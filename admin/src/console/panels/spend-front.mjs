@@ -5,6 +5,7 @@
  * Paid and list price are never one sum: a plan's runs stand in a card of their own, and what jobs hold now is a part of today's bar with a
  * colour of its own. What was not read says so, and is no bar and no $0.00.
  */
+import { spendChange } from "./spend-change.mjs";
 import { capitalised, listed } from "../../words.mjs";
 import { WINDOW_WORDS } from "../../counter-restore.mjs";
 import { hrefOf } from "../addresses.mjs";
@@ -57,7 +58,7 @@ export function spendPaidDays(v, { merged }) {
   // Without a limit of its own a project is held to the deployment's, whose number today is not the project's.
   const own = n.project === null || today?.ofProject === true, day = n.days?.find((one) => one.today) ?? null;
   const now = own && today !== null ? marked(today.usedMicros, today) : day === null ? NOT_KNOWN : paidText(day);
-  const top = html`<p class="sp-n"><span><b>${now}</b> today</span><span><b>${paidText(paid)}</b> ${rangeOf(v) === "mtd" ? "this month" : `in ${rangeShort(v)}`}</span><span><b>${merged}</b> merged</span></p>`;
+  const top = html`<p class="sp-n"><span><b>${now}</b> today</span><span><b>${paidText(paid)}</b> ${rangeOf(v) === "mtd" ? "this month" : `in ${rangeShort(v)}`}</span><span><b>${merged}</b> merged</span></p>${rangeOf(v) === "7d" ? spendChange(v) : null}`;
   if (n.days === null) return card(title, html`${top}${say("The run records could not be read, so no day is drawn.")}`, { end });
   const cap = own && today?.capMicros > 0 ? today.capMicros : null;
   const held = n.days.some((one) => one.today && one.heldMicros > 0);

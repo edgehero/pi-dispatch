@@ -249,6 +249,8 @@ async function start(overrides = {}) {
     log: (line) => seen.logs.push(line),
     readTokens: overrides.readTokens ?? (() => ({ file: FILE })),
     findToken: overrides.findToken ?? ((file, presented) => file.tokens.find((e) => e.sha256 === sha256(presented)) ?? null),
+    ...(overrides.lookAtInvitation ? { lookAtInvitation: overrides.lookAtInvitation } : {}),
+    ...(overrides.cameIn ? { cameIn: overrides.cameIn } : {}),
     consumeLoginCode: overrides.consumeLoginCode ?? ((code) => {
       codesTried.push(code);
       const name = codes.get(code);
@@ -512,7 +514,7 @@ test("the route table: every route declares auth and write, writes are POST, and
   }
   // Only signing in and out, and remembering this browser (issue #849), exempt a write from read-only mode: each changes this browser's own credential and
   // nothing else. Reads need no exemption.
-  assert.deepEqual(ROUTES.filter((r) => r.readOnlyExempt).map((r) => r.path).sort(), ["/api/device/remember", "/login", "/login/approve", "/login/approve/wait", "/login/code", "/login/typed-code", "/logout"]);
+  assert.deepEqual(ROUTES.filter((r) => r.readOnlyExempt).map((r) => r.path).sort(), ["/api/device/remember", "/login", "/login/approve", "/login/approve/wait", "/login/code", "/login/look", "/login/typed-code", "/logout"]);
   // Issue #1191: and the chat's, none an action: a message, a Stop and a tool call write nothing of the deployment's by
   // themselves (a write the fleet chat asks for goes through the console's own action, under its read-only switch).
   assert.deepEqual(ROUTES.filter((r) => r.readJson).map((r) => [r.path, r.auth, r.write]), [["/api/chat/tool", "fleet-chat", false], ["/api/chat", "operator", false], ["/api/chat/stop", "operator", false], ["/api/chat/note", "operator", false], ["/api/trigger-check", "viewer", false], ["/api/triggers-file-check", "viewer", false]], "the event checker, the whole-file check and the chat's are the read-only JSON POSTs, never an operator action");
@@ -878,6 +880,38 @@ test("every page: signed out it redirects to /login; signed in it loads its data
     assert.equal(head.text, "", `HEAD ${path} has no body`);
     assertSecurityHeaders(head, `HEAD ${path}`);
   }
+});
+
+test("a page a person opens is a visit by their own name, and Home and System get when they were last here in their query; a HEAD is none (#1724)", async () => {
+  const visits = [];
+  let answer = null;
+  const c = await start({ pageDeps: { fleet: { snapshot: async () => ({}) }, lastHere: { visit: async (name, { look }) => { visits.push([name, look]); return answer; } } } });
+  const { cookie } = await c.login();
+  visits.length = 0;
+  const open = async (path, more = {}) => { const got = await c.send({ path, headers: { cookie }, ...more }); assert.equal(got.status, 200, path); return c.loads.at(-1).query; };
+  assert.deepEqual(await open("/"), {}, "nobody knows when they were here");
+  answer = { any: { before: T0 - 14 * 3_600_000, began: T0 }, look: { before: T0 - 15 * 3_600_000, began: T0 } };
+  assert.deepEqual(Object.keys(await open("/")), ["since", "seen"]);
+  assert.deepEqual(Object.keys(await open("/system")), ["seen"]);
+  assert.equal("seen" in (await open("/runs")), false, "no other page has it");
+  assert.deepEqual(visits.map(([, look]) => look), [true, true, true, false]);
+  assert.equal(new Set(visits.map(([who]) => who)).size, 1);
+  await open("/", { method: "HEAD" });
+  assert.equal(visits.length, 4);
+  const reads = [];
+  const closed = await start({ config: { readOnly: true }, pageDeps: { fleet: { snapshot: async () => ({}) }, lastHere: { read: async (name) => { reads.push(name); return answer; }, visit: () => assert.fail("a console that takes no changes writes none") } } });
+  const there = await closed.login();
+  assert.equal((await closed.send({ path: "/", headers: { cookie: there.cookie } })).status, 200);
+  assert.deepEqual([Object.keys(closed.loads.at(-1).query), reads.length > 0], [["since", "seen"], true]);
+});
+
+test("an agent's look at a page is no visit, and it is told nothing of when anybody was here (#1724)", async () => {
+  const file = { ...FILE, tokens: [...FILE.tokens, { name: "bot", role: "agent", sha256: sha256(AGENT_TOKEN), createdAt: "2026-10-01T00:00:00.000Z" }] };
+  const never = () => assert.fail("an agent was taken for a visitor");
+  const c = await start({ readTokens: () => ({ file }), pageDeps: { fleet: { snapshot: async () => ({}) }, lastHere: { visit: never, read: never } } });
+  const { cookie } = await c.login(AGENT_TOKEN);
+  assert.equal((await c.send({ path: "/", headers: { cookie } })).status, 200);
+  assert.deepEqual(c.loads.at(-1).query, {});
 });
 
 test("a viewer is refused an operator page 403, and gets every viewer page", async () => {
@@ -1657,12 +1691,12 @@ test("a sign-in link refused 429 by the rate limit is never read: the limiter an
 });
 
 test("the login routes answer every status NOTICE_OF_STATUS maps, so each notice the script can show is one the server can cause", async () => {
-  assert.deepEqual(Object.keys(NOTICE_OF_STATUS).sort(), ["/login", "/login/approve", "/login/approve/wait", "/login/code", "/login/typed-code"]);
+  assert.deepEqual(Object.keys(NOTICE_OF_STATUS).sort(), ["/login", "/login/approve", "/login/approve/wait", "/login/code", "/login/look", "/login/typed-code"]);
   for (const path of Object.keys(NOTICE_OF_STATUS)) {
     const route = lookupRoute("POST", path)?.route;
     assert.ok(route?.readOnlyExempt && route.auth === "none", `${path} is a sign-in route`);
   }
-  const seenStatus = { "/login": new Set(), "/login/code": new Set(), "/login/typed-code": new Set(), "/login/approve": new Set(), "/login/approve/wait": new Set() };
+  const seenStatus = { "/login": new Set(), "/login/code": new Set(), "/login/typed-code": new Set(), "/login/approve": new Set(), "/login/approve/wait": new Set(), "/login/look": new Set() };
   // A link's code on /login/code, a typed short code on /login/typed-code (issue #882): each route as its page posts it.
   const codes = { "/login/code": ["n", "m", "q", "k"].map((ch) => ch.repeat(43)), "/login/typed-code": ["NNNN-NNNN", "MMMM-MMMM", "QQQQ-QQQQ", "KKKK-KKKK"] };
   let readable = true;
@@ -1712,6 +1746,13 @@ test("the login routes answer every status NOTICE_OF_STATUS maps, so each notice
   approveReadable = false;
   seenStatus["/login/approve/wait"].add((await approving.post("/login/approve/wait", { request: second })).status);
   approveReadable = true;
+  // Issue #1734, a look at an invitation: refused, held back, and a tokens file that cannot be read.
+  let lookReadable = true;
+  const looking = await start({ readTokens: () => (lookReadable ? { file: FILE } : { refusal: "unreadable" }), lookAtInvitation: (code) => (code === "u".repeat(43) ? { refusal: "used" } : { name: "vera", by: null, expiresAt: 1, binding: null }) });
+  seenStatus["/login/look"].add((await looking.post("/login/look", { code: "u".repeat(43) })).status);
+  seenStatus["/login/look"].add((await limited.post("/login/look", { code: "u".repeat(43) })).status);
+  lookReadable = false;
+  seenStatus["/login/look"].add((await looking.post("/login/look", { code: "w".repeat(43) })).status);
   for (const [path, statuses] of Object.entries(seenStatus)) {
     assert.deepEqual([...statuses].sort(), Object.keys(NOTICE_OF_STATUS[path]).map(Number).sort(), path);
   }
@@ -2710,6 +2751,41 @@ test("browser invitation redemption refuses rotation, role escalation, recreatio
     else assert.equal(result.headers["set-cookie"], undefined, "no session cookie for a replacement");
     assert.equal((await c.post("/login/code", { code })).status, 401, "consumption is one use even on mismatch");
   }
+});
+
+test("whoever signs in, by a token or a code, is handed on once as somebody who came in, and a refused sign-in is not (issue #1734)", async () => {
+  const came = [];
+  const file = structuredClone(FILE), viewer = file.tokens.find((entry) => entry.role === "viewer"), code = "m".repeat(43);
+  secrets.add(code);
+  const c = await start({ readTokens: () => ({ file }), findToken: (f, given) => (given === "pdc_right" ? viewer : null), consumeLoginCode: (given) => (given === code ? { name: viewer.name } : { refusal: "used" }), cameIn: (name) => came.push(name) });
+  assert.equal((await c.post("/login", { token: "pdc_wrong" })).status, 401);
+  assert.deepEqual(came, []);
+  assert.equal((await c.post("/login", { token: "pdc_right" })).status, 200);
+  assert.equal((await c.post("/login/code", { code })).status, 200);
+  assert.deepEqual(came, [viewer.name, viewer.name]);
+});
+
+test("a look at an invitation says who invites and whom, signs nobody in and writes nothing; anything else is refused alike (issue #1734)", async () => {
+  const file = structuredClone(FILE);
+  const viewer = file.tokens.find((entry) => entry.role === "viewer");
+  const binding = { sha256: viewer.sha256, createdAt: viewer.createdAt, role: "viewer", generation: file.generation };
+  const code = "l".repeat(43);
+  secrets.add(code);
+  const c = await start({ readTokens: () => ({ file }), lookAtInvitation: (given) => (given === code ? { name: viewer.name, by: "alice", expiresAt: Date.parse("2026-10-15T12:00:00.000Z"), binding } : { refusal: "used" }), consumeLoginCode: () => assert.fail("a look spends nothing") });
+  const rows = c.audit.rows.length;
+  const seen = await c.post("/login/look", { code });
+  assert.deepEqual([seen.status, seen.json()], [200, { name: viewer.name, by: "alice", until: "2026-10-15T12:00:00.000Z" }]);
+  assert.equal(seen.headers["set-cookie"], undefined);
+  assert.equal(c.sessions.live.size, 0);
+  assert.equal(c.audit.rows.length, rows, "nothing happened, so no row");
+  const refused = await c.post("/login/look", { code: "m".repeat(43) });
+  assert.equal(refused.status, 401);
+  for (const body of [{}, { code: 7 }, { code: "<script>" }]) assert.equal((await c.post("/login/look", body)).text, refused.text, "the same answer for every other code");
+  file.generation += 1;
+  assert.equal((await c.post("/login/look", { code })).text, refused.text, "everyone was signed out since");
+  // A server handed no store refuses, and a held back look is told to wait as a sign-in is.
+  assert.equal((await (await start({ readTokens: () => ({ file }) })).post("/login/look", { code })).status, 401);
+  assert.equal((await (await start({ limiter: { take: () => false, retryAfterSec: () => 3 } })).post("/login/look", { code })).status, 429);
 });
 
 test("a token kept for a role this console does not know signs in nowhere: its secret and its one-time code are both 401 (issue #761)", async () => {

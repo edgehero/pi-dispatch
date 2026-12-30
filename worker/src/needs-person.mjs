@@ -2,8 +2,9 @@
  * The operator's script for what waits for a person (issue #1326, `PI_ON_NEEDS_PERSON`, `INT-ON-NEEDS-PERSON-HOOK-CONTRACT`).
  *
  * `makeOnNeedsPerson` runs it, as the failure script is run (`runHookScript`, on-failure.mjs): one absolute path, an argv array, no
- * shell, no stdio, a deadline, and never a throw. Its arguments are `<id> <event> <cue> <host> [priority [steps where]]`, each an id, a
- * reviewed name, a count or a closed word (needs-person-events.mjs). Never a question's text, a title or a choice.
+ * shell, no stdio, a deadline, and never a throw. Its arguments are `<id> <event> <cue> <host> <priority> <steps> <where>
+ * <project> <goals> <address> <tasks>`, each an id, a reviewed name, a closed word (needs-person-events.mjs), a number or a path of ids. Never a
+ * question's text, a title or a choice. Since issue #1724 all eleven are always there, empty where nothing is known, so each keeps its place.
  *
  * `makeNeedsPerson` decides when. ONCE PER REQUEST: a request's token is its event, its id and its generation, claimed with one
  * `SET NX` in Valkey, so a park seen twice, a worker that starts again and two workers that see one fault run the script once. Where the
@@ -23,7 +24,8 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { needsPersonOf } from "./needs-person-events.mjs";
 import { runHookScript } from "./on-failure.mjs";
-import { REQUEST_DEFAULT_PRIORITY } from "./request-contract.mjs";
+import { isProjectId } from "./project-id.mjs";
+import { needAddressOf } from "./request-address.mjs";
 import { SIGN_IN_TOLD_KEPT_MS, WORK_KEPT_MS } from "./retention.mjs";
 
 export const NEEDS_TOLD_PREFIX = "needs:told:";
@@ -36,17 +38,24 @@ export const NEEDS_HELD_MAX_MS = 24 * 3_600_000;
 const HELD_READ_MAX = 500;
 const COMMAND_MS = 5_000;
 
-/** Arguments are read by their place, so a To do whose steps are counted says a priority too: `normal` where it has none. */
-const argvOf = (jobId, said, host) => [jobId, said.event, said.cue, host, ...(said.steps !== undefined ? [said.priority ?? REQUEST_DEFAULT_PRIORITY, String(said.steps), said.where] : said.priority === null ? [] : [said.priority])];
+const COUNT_MAX = 9999;
+const counted = (n) => (Number.isSafeInteger(n) && n >= 0 && n <= COUNT_MAX ? String(n) : "");
+/** The last four arguments, each as text: the project's id, how many goals it holds up, its path in the console and how many tasks wait. Empty where one is not known. */
+const aboutArgs = ({ project = null, goals = null, address = null, tasks = null }) => [
+	isProjectId(project) ? project : "",
+	counted(goals),
+	typeof address === "string" && /^\/[\x21-\x7e]{0,2047}$/.test(address) && !address.startsWith("//") ? address : "",
+	counted(tasks),
+];
 
-/** `fire({ jobId, event, cue, priority, steps?, where? })` -> void. `publish` is the history's (`makeHookRunsPublisher`, `kind: "needs"`). */
+/** `fire({ jobId, event, cue, priority, steps?, where?, project, goals, address, tasks })` -> void. `publish` is the history's (`makeHookRunsPublisher`, `kind: "needs"`). */
 export function makeOnNeedsPerson({ command, timeoutMs = 10_000, spawnFn = spawn, realExecutablePath, hostEnv = process.env, host = "", log = () => {}, publish = () => {} }) {
 	return function fire(fields) {
 		const said = needsPersonOf(fields);
 		if (said === null) return;
 		const jobId = typeof fields.jobId === "string" ? fields.jobId : null;
 		runHookScript({
-			command, argv: argvOf(jobId, said, host), needed: 3, timeoutMs, spawnFn, hostEnv,
+			command, argv: [jobId, said.event, said.cue, host, said.priority ?? "", said.steps === undefined ? "" : String(said.steps), said.where ?? "", ...aboutArgs(fields)], needed: 3, timeoutMs, spawnFn, hostEnv,
 			...(realExecutablePath ? { realExecutablePath } : {}),
 			done: (code, detail) => {
 				try { log("on_needs_person", { jobId, event: said.event, code, detail }); } catch { /* a sink that throws changes nothing */ }
@@ -74,9 +83,10 @@ function heldOf(raw) {
 
 /**
  * `fire` is `makeOnNeedsPerson`'s. `council(id)` answers a council's record, or null for none; `open({ kind, id, generation })` whether the
- * request still waits, null where that could not be read.
+ * request still waits, null where that could not be read. `about({ event, cue, id, jobId })` answers `{ project, goals, item }`, each null where it is
+ * not known. `host` is this machine's name, which the page of a login's sign-in goes by. `about` is asked once a request is claimed, and one that fails or takes too long costs those words and never the message.
  */
-export function makeNeedsPerson({ redis, fire, council = async () => null, open = async () => true, now = Date.now, log = () => {}, setIntervalFn = setInterval, clearIntervalFn = clearInterval }) {
+export function makeNeedsPerson({ redis, fire, council = async () => null, open = async () => true, about = async () => null, host = null, now = Date.now, log = () => {}, setIntervalFn = setInterval, clearIntervalFn = clearInterval }) {
 	const tokenOf = ({ event, id, generation }) => createHash("sha256").update(JSON.stringify([event, id, generation])).digest("hex");
 	const note = (what, error) => { try { log("needs_person_unavailable", { what, code: typeof error?.code === "string" ? error.code : "error" }); } catch { /* nothing */ } };
 
@@ -88,7 +98,9 @@ export function makeNeedsPerson({ redis, fire, council = async () => null, open 
 		let first = null;
 		for (const one of [asked, ...beside]) if ((await claim(one)) && first === null) first = one;
 		if (first === null) return false;
-		fire({ jobId: first.jobId, ...needsPersonOf(first) });
+		const said = needsPersonOf(first), of = { event: said.event, cue: said.cue, id: first.id, jobId: first.jobId };
+		const known = await bounded(Promise.resolve().then(() => about(of))).catch((error) => (note("about", error), null));
+		fire({ jobId: first.jobId, ...said, project: known?.project ?? null, goals: known?.goals ?? null, address: needAddressOf({ ...of, host, item: known?.item ?? null }), ...(Number.isSafeInteger(first.tasks) ? { tasks: first.tasks } : {}) });
 		return true;
 	}
 
@@ -157,6 +169,8 @@ export function makeNeedsPerson({ redis, fire, council = async () => null, open 
 		/** Without being waited for, whatever comes of it. */
 		tell: (asked, beside) => void tell(asked, beside).catch((error) => note("tell", error)),
 		hold: (asked) => void hold(asked).catch((error) => note("hold", error)),
+		/** Settles once the request's claim did, for a caller that keeps it until then. */
+		say: tell,
 		look,
 		start() { if (timer === null) { timer = setIntervalFn(() => void look(), NEEDS_LOOK_MS); timer?.unref?.(); } },
 		close() { if (timer !== null) clearIntervalFn(timer); timer = null; },

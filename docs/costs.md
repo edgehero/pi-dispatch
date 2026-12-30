@@ -157,6 +157,8 @@ labeled `unmeasured (OQ-002)`.
 ## The surfaces
 
 - Spend (`/spend`) shows caps, actual running-job holds, settled charts and an estimate of the same ledgered runs on another model, for 24 hours or this week.
+- Under what was paid in 7 days Spend says how much more or less that is than the 7 days before, in paid dollars alone, and names the automation that made most of the difference.
+  It says nothing where a machine's runs of either week, or your plans, could not be read.
 - Breakdown (`/spend/breakdown?range=7d|30d|mtd`) shows the classified cost fold and plan comparisons. Its per-flow what-if uses the median ledger profile, multiplied by the flow's runs in the selected window. Unknown models offer nearby priced ids; a flow without ledgered history has a seeded band.
 - `/dispatch insights [7d|30d|mtd]` prints Spend's URL. `/dispatch insights whatif <provider>/<model> --flow <flow>` prints Breakdown's answer URL. Saved flow what-if links at `/spend` redirect there.
 - The `dispatch_costs` tool returns the fold as JSON in which **every monetary value carries its

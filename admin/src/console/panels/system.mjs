@@ -8,7 +8,8 @@
  *   - `p-wsc-now`: only where the fleet starts nothing: a pause, a pause window, no worker, no machine that starts a job. With what
  *     waits meanwhile and the button that helps;
  *   - `p-wsc-look`, Needs a look: each problem, what it stops and its fix. The problems are Home's (`healthOf`): one list, so its
- *     line of health and this page never count differently. Not there where nothing is wrong and everything was read;
+ *     line of health and this page never count differently. Under them what works again and refused work meanwhile (#1724).
+ *     Not there where nothing is wrong, nothing was repaired and everything was read;
  *   - `p-wsc-line`, In line: the first jobs that wait, each with why and its one action;
  *   - `p-wsc-limits`: the money and the jobs of today and this week, and every limit that is full or past the soft hold;
  *   - `p-wsc-machines`: a line a machine, a square a slot;
@@ -41,6 +42,8 @@ import {
   hostQueuesUnasked, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, shownPath, snapshotMissingText, upgradeLeverCtx, usdText,
   WAITING_CUT_TEXT, waitBucketOf, waitingFloor, waitingPausedUnread, workersOnline, cancellable } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { awayRows } from "../away-rows.mjs";
+import { repairedLines } from "./fault.mjs";
 import { wfCard } from "./frame.mjs";
 import { homePlansLine } from "./home.mjs";
 import { planWatch } from "./plan-watch.mjs";
@@ -55,6 +58,7 @@ import {
 /** The page's own words, exported for the ledger and the tests. */
 export const SYSTEM_WORDS = Object.freeze({
   problems: "Needs a look",
+  again: "Works again",
   noProblems: "No problem in what was read.",
   allGood: "all good",
   machines: "Machines",
@@ -257,12 +261,14 @@ export function systemLook(view) {
   ].filter((n) => n !== null);
   // Issue #1746: a plan that is nearly full or may stop is no problem yet, so it stands under them and is in no number.
   const plans = s.subscriptionAuth ? planWatch(view) : [];
-  if (problems.length === 0 && notes.length === 0 && plans.length === 0) return null;
+  // Issue #1724: what works again since its reader last saw what is wrong, with the work it refused. It is no problem, so nothing counts it.
+  const again = repairedLines({ ...view, now: view.now ?? view.data?.now });
+  if (problems.length === 0 && notes.length === 0 && plans.length === 0 && again.length === 0) return null;
   const more = problems.length - LOOK_MAX;
   const all = hrefTo(view, "parked", { kind: "do" });
   return wfCard({
-    title: SYSTEM_WORDS.problems,
-    body: html`${problems.length > 0 ? ui.lineList(problems.slice(0, LOOK_MAX).map((it) => problemRow(it, view.role === "operator")), { say: true }) : plans.length > 0 ? null : line(SYSTEM_WORDS.noProblems)}${more <= 0 ? null : all === null ? line(`${count(more)} more.`) : html`<a class="cl-more" href="${all}">${count(more)} more</a>`}${plans.length === 0 ? null : ui.lineList(plans.map((row) => ({ mark: ui.icon("clock", { size: "sm" }), title: row.title, small: row.small, href: row.href })), { say: true })}${notes.map(line)}`,
+    title: problems.length === 0 && notes.length === 0 && plans.length === 0 ? SYSTEM_WORDS.again : SYSTEM_WORDS.problems,
+    body: html`${problems.length > 0 ? ui.lineList(problems.slice(0, LOOK_MAX).map((it) => problemRow(it, view.role === "operator")), { say: true }) : plans.length > 0 || notes.length === 0 ? null : line(SYSTEM_WORDS.noProblems)}${more <= 0 ? null : all === null ? line(`${count(more)} more.`) : html`<a class="cl-more" href="${all}">${count(more)} more</a>`}${plans.length === 0 ? null : ui.lineList(plans.map((row) => ({ mark: ui.icon("clock", { size: "sm" }), title: row.title, small: row.small, href: row.href })), { say: true })}${ui.lineList(again, { say: true })}${notes.map(line)}`,
   });
 }
 
@@ -382,14 +388,16 @@ const erroredHosts = (s) => new Map(queueErrorsOf(s).filter((e) => e.queue.index
 /** What is said of a registry that was not read whole: nothing of it, a part, or not this time. */
 const registryText = (s) => (hostsUnread(s) ? HOSTS_UNREAD_TEXT : registryReadInPart(s) ? registryPartText(s) : REGISTRY_UNREAD_TEXT);
 /** Why no machine is drawn: none was read, or none is there. */
-const noMachineText = (s) => (s.queue?.fleetDegraded ? registryText(s) : HOSTS_EMPTY.body);
+const noMachineText = (s) => (s.queue?.fleetDegraded ? registryText(s) : awayRows(s).length > 0 ? "No machine answers." : HOSTS_EMPTY.body);
 
 /**
  * Machines: a line each, its slots as squares, and a mark where something is wrong with its row, which Health says in words. Its slots
  * follow one rule (`rowSlots`): none is drawn free from a registry nobody read this tick.
  */
 export const systemMachines = systemPanel(SYSTEM_WORDS.machines, (s, view) => {
-  const hosts = hostRows(s);
+  // Issue #1734: a machine that does not answer has no slot to give, so it is not drawn and not counted. Needs a look has it.
+  const away = awayRows(s).map((row) => row.name);
+  const hosts = hostRows(s).filter(({ h }) => !away.includes(h.name));
   const errored = erroredHosts(s);
   const rows = hosts.slice(0, MACHINES_MAX).map(({ h, sl }) => {
     return machineLine(h.name, sl, { wrong: machineNotes(s, view, h, sl, errored).length > 0, takes: takesJobs(s, h), href: hrefTo(view, "host", { name: h.name }) });
@@ -397,7 +405,8 @@ export const systemMachines = systemPanel(SYSTEM_WORDS.machines, (s, view) => {
   const fleet = hrefTo(view, "fleet");
   const more = hosts.length - rows.length;
   const notes = [
-    rows.length > 0 ? null : noMachineText(s),
+    rows.length > 0 || away.length > 0 ? null : noMachineText(s),
+    away.length === 0 ? null : `${away.length === 1 ? away[0] : `${count(away.length)} machines`} ${away.length === 1 ? "does" : "do"} not answer, and ${away.length === 1 ? "its" : "their"} slots are not counted.`,
     activeUnread(s) ? activeUnreadText(s, Array.isArray(s.active) ? s.active.length : 0) : null,
   ].filter((n) => n !== null);
   return wfCard({

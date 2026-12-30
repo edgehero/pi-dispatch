@@ -248,6 +248,8 @@ const KEY_FAMILIES = new Map([
 	["roadmap-list-lock:*", [["worker/src/roadmap-store.mjs", "lock: `roadmap-list-lock:${l}`"]]],
 	// Issue #1416: what the egress proxies refused, a display of seven days.
 	["faults", [["worker/src/fault-store.mjs", 'FAULTS_KEY = "faults"']]],
+	// Issue #1734: the messages a person switched off.
+	["notify:off", [["worker/src/host-seen.mjs", 'NOTIFY_OFF_KEY = "notify:off"']]],
 	["egress:refused:*", [["worker/src/egress-refusals.mjs", 'REFUSAL_KEY_PREFIX = "egress:refused:"']]],
 	// Issue #1361: the fleet's upgrade from the console, and which console drives it.
 	["fleet:*", [["worker/src/machine-names.mjs", 'FLEET_UPGRADE_KEY = "fleet:upgrade"'], ["admin/src/fleet-upgrade.mjs", 'FLEET_UPGRADE_LEASE_KEY = "fleet:upgrade:lease"']]],
@@ -351,6 +353,8 @@ const KEY_FAMILIES = new Map([
 	["notify:off", [["worker/src/notify-switch.mjs", 'NOTIFY_OFF_KEY = "notify:off"']]],
 	["runs:*", [["worker/src/run-mirror.mjs", '"runs:index"']]],
 	["console:audit", [["worker/src/console-audit.mjs", '"console:audit"']]],
+	["console:here:*", [["admin/src/last-here.mjs", '"console:here:"']]],
+	["automation:changed", [["admin/src/automation-changed.mjs", '"automation:changed"']]],
 	["console:trail:*", [["worker/src/processor.mjs", "`console:trail:"]]],
 	["sandbox:*", [["worker/src/sandbox-sessions.mjs", '"sandbox:shells"'], ["worker/src/sandbox-inventory.mjs", '"sandbox:inventory:hosts"'], ["worker/src/sandbox-prepare-requests.mjs", "`sandbox:prepare:pending:"]]],
 	["sandbox-gateway:*", [["worker/src/sandbox-gateway-protocol.mjs", 'prefix = "sandbox-gateway:"']]],

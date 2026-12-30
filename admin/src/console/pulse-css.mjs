@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "7c014cb03f713b7a3eb0e14bc8a8a5ecd2a5db794795c9683fbd38147630863e";
+export const PULSE_CSS_SHA256 = "a90a94bd0b9aea87f0adad63c6a6a57d342f15f84ad8c1f9de5ae0167e57bd14";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1182,8 +1182,8 @@ input.cst-n { width: 76px; }
 .wps-wide { grid-column: 1 / -1; }
 .wps .wf-sys__l { overflow-wrap: anywhere; }
 .wps-forms .wf-fold summary > span { flex: none; max-width: 45%; text-align: right; overflow-wrap: anywhere; }  /* a target's id has no space to break at */
-.wps form.act:has(> :is(.field, .ae-forms)) { display: grid; gap: 10px; justify-items: start; }  /* a form of boxes, and its button under them */
-.wps form.act > :is(.field, .ae-forms, .tk__acts) { justify-self: stretch; }
+:is(.wps, .wkc-pick) form.act:has(> :is(.field, .ae-forms)) { display: grid; gap: 10px; justify-items: start; }  /* a form of boxes, and its button under them */
+:is(.wps, .wkc-pick) form.act > :is(.field, .ae-forms, .tk__acts) { justify-self: stretch; }
 .wps .wl-open:not([open]) > form.act { display: none; }  /* closed, a form of boxes is not laid out either: the grid above would lay it out at its button's width, past the card */
 .wps .tk__acts > .wl-open[open] { flex-basis: 100%; }  /* an open form has the card's width, its button the others' line */
 .wps-chart { display: grid; gap: 6px; min-width: 0; margin: 0; container-type: inline-size; }
@@ -2892,6 +2892,7 @@ button.link { padding: 0; background: none; font-size: inherit; }
 }
 .calm .wf-props dd { overflow-wrap: anywhere; }  /* a list of skills has no space to break at but its commas */
 .sp-n { display: flex; flex-wrap: wrap; gap: 4px 34px; margin: 0 0 18px; color: var(--ink-muted); font-size: 14.5px; line-height: 30px; }
+.sp-n + .sp-up { margin: -6px 0 16px; }
 .sp-n b { color: var(--ink); font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
 @media (max-width: 988px) {
   .sp-n { gap: 0 22px; }
@@ -3008,7 +3009,7 @@ button.link { padding: 0; background: none; font-size: inherit; }
 .calm .wk-chart { max-height: 150px; }
 .rq-do::first-letter { text-transform: uppercase; }
 .calm .wk-chart--days { max-height: 48px; }  /* the days alone, with no bar over them */
-.calm .wf-cols--even > .wf-stack > [data-panel] { display: grid; }
+.calm .wf-cols--even > .wf-stack > [data-panel]:not(:empty) { display: grid; }
 .calm .wk__tot { margin: 0; }
 .hm-none { padding: 18px 24px; }
 .wf-tip__b .keyrow { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; }

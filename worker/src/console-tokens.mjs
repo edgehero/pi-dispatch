@@ -153,6 +153,12 @@ export function parseTokensFile(text, path) {
 	return carried ? { version: 1, generation, tokens, carry: { kept, extras, top } } : { version: 1, generation, tokens };
 }
 
+/** Who invited the person named `name` (issue #1734), or null where the file does not say. */
+export function invitedByOf(file, name) {
+	const by = Object.hasOwn(file?.carry?.extras ?? {}, name) ? file.carry.extras[name].invitedBy : null;
+	return typeof by === "string" && TOKEN_NAME_RE.test(by) ? by : null;
+}
+
 /**
  * The entries `parseTokensFile` kept for a role this build does not know (issue #761), as written: none when the file
  * carries nothing. They sign in nowhere, count as no operator and match no setup grant, because no reader of `tokens`
@@ -399,7 +405,7 @@ function iso(now) {
  * never silently replaces someone's secret. So is a name an entry kept for a role this build does not know holds (issue
  * #761): the file would then hold the name twice, which the release that knows that role refuses.
  */
-export function addToken({ path, name, role, fs = nodeFs, now = () => Date.now(), random = randomBytes, uid = processUid(), expect = undefined }) {
+export function addToken({ path, name, role, fs = nodeFs, now = () => Date.now(), random = randomBytes, uid = processUid(), expect = undefined, invitedBy = undefined }) {
 	if (typeof name !== "string" || !TOKEN_NAME_RE.test(name)) {
 		return { invalid: "a token name is 1 to 32 characters of a-z, 0-9, '.', '_' and '-', starting with a letter or digit" };
 	}
@@ -414,7 +420,9 @@ export function addToken({ path, name, role, fs = nodeFs, now = () => Date.now()
 	if (keptEntry) return { invalid: `a token named "${name}" already exists, with the role \`${keptEntry.role}\` that this pi-dispatch-console does not know; choose another name` };
 	const token = newToken(random);
 	const entry = { name, role, sha256: hashToken(token), createdAt: iso(now) };
-	const written = writeTokens(path, { ...loaded.file, tokens: [...loaded.file.tokens, entry] }, loaded.text, fs, random);
+	// Issue #1734: who invited this person, for their own pages to say. A carried field, which an older reader keeps and ignores.
+	const by = typeof invitedBy === "string" && TOKEN_NAME_RE.test(invitedBy) ? { invitedBy } : {};
+	const written = writeTokens(path, { ...loaded.file, tokens: [...loaded.file.tokens, { ...entry, ...by }] }, loaded.text, fs, random);
 	if (written.invalid) return written;
 	return { token, entry };
 }

@@ -17,8 +17,10 @@
  * WHAT A ROLE SEES (REQ-CONSOLE-SECURITY (l)). An operator reads a request's own words. A viewer, and an agent's page, read each row's kind,
  * project, how long it waits and how much it holds up, and no button.
  */
+import { allAnswerers } from "./looks-along.mjs";
 import { createHash } from "node:crypto";
-import { isTodo, todoDayMs } from "@edgehero/pi-dispatch/question-todo";
+import { isTodo, todoDayMs, todoHeld } from "@edgehero/pi-dispatch/question-todo";
+import { requestKeyOf } from "@edgehero/pi-dispatch/request-address";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { backText } from "../../council-door.mjs";
@@ -30,7 +32,7 @@ import { hrefOf } from "../addresses.mjs";
 import { workIsPeoples } from "../../work-view.mjs";
 import { shortRef } from "../../words.mjs";
 import { taskMatcher } from "../search.mjs";
-import { cardOf, cardOfQuestion, goalKeeps, goalsOfTask } from "../task-board.mjs";
+import { cardOf, cardOfQuestion, goalKeeps, goalsOfTask, requestsOf } from "../task-board.mjs";
 import { todoDayText, todoReportedText } from "../todo-part.mjs";
 import { comesFirst } from "../pause-part.mjs";
 import { answererNotes } from "./answerer.mjs";
@@ -99,10 +101,11 @@ export function cutWords(text, max = NEEDS_WORDS) {
 
 // ---- which rows --------------------------------------------------------------------------------------------------------------
 
-/** A row's own key in an address: twelve digits of a digest over its kind and its record's id, so it says nothing and lasts as long as the row. */
+/** A row's own key in an address: twelve digits of a digest over its record's id, so it says nothing and lasts as long as the row. A request's is the one a message names it by (issue #1724). */
 export function needKeyOf(it) {
   const p = it.request ?? null;
-  const own = p !== null ? p.question?.id ?? p.questionId ?? p.approval?.requestId ?? p.jobId : it.hold?.[0] ?? it.jobId ?? `${it.ref ?? ""} ${it.project ?? ""}${typeof it.need === "string" ? ` ${it.need}` : ""}`;
+  if (p !== null) return requestKeyOf(p.question?.id ?? p.questionId ?? p.approval?.requestId ?? p.jobId);
+  const own = it.hold?.[0] ?? it.jobId ?? `${it.ref ?? ""} ${it.project ?? ""}${typeof it.need === "string" ? ` ${it.need}` : ""}`;
   return createHash("sha256").update(`${it.kind}\n${own}`).digest("hex").slice(0, 12);
 }
 
@@ -216,6 +219,28 @@ export function needsReads(snapshot, query, now, { page = "parked", goals = null
     items: [...new Set([...rows.map((it) => needTaskOf(view, it)), ...answered.map((p) => askItemOf(view, p))].filter((item) => typeof item === "string"))],
     answered,
   };
+}
+
+/**
+ * The first that waits for a person and is not on task `own` (issue #1724, After Send), by the order of Home's list, with how many wait after it and whether that is a floor; null for none. A machine's
+ * trouble is no request, and is not in it.
+ */
+export function nextAskOf(view, own) {
+  const got = queueOf({ ...view, page: "overview", query: {} });
+  if (got === null) return null;
+  const rest = got.attention.filter((it) => needTaskOf(view, it) !== own);
+  return rest.length === 0 ? null : { it: rest[0], more: rest.length - 1, atLeast: got.counted?.atLeast === true };
+}
+
+/** What task `own`'s load reads to say it: that one's words, by their store, and the task it is on. Null while `own` asks itself, or is not under way: its page names no next one then. `checks` is
+ * whether the checks of a change a person approved run on it (issue #1734), while it is on no lane. */
+export function nextAskReads(snapshot, own, now, { checks = false } = {}) {
+  if (!(checks ? cardOf(snapshot, own) === null : ["line", "work"].includes(cardOf(snapshot, own)?.lane)) || requestsOf(snapshot, own).some((p) => typeof p.answering !== "string" && todoHeld(p.question, now) === null)) return null;
+  const view = { role: "viewer", now, data: { snapshot } };
+  const it = nextAskOf(view, own)?.it ?? null;
+  const p = it?.request ?? null, item = it === null ? null : needTaskOf(view, it);
+  const id = p === null || typeof p !== "object" || typeof p.resident === "string" ? null : p.reason === "awaiting-approval" ? p.approval?.requestId : p.question?.id;
+  return { questions: ids(p?.reason === "awaiting-approval" ? [] : [id]), approvals: ids(p?.reason === "awaiting-approval" ? [id] : []), items: typeof item === "string" ? [item] : [] };
 }
 
 // ---- the list ----------------------------------------------------------------------------------------------------------------
@@ -407,12 +432,13 @@ export function askFirst(view, it, { tag = true } = {}) {
 }
 
 /** The ones after the first, a line each: its mark, what it asks, what it says or holds, and whose it is. `tag` whether the project is named. */
-export const askNext = (view, items, { tag = true } = {}) => ui.lineList(items.map((it) => {
+export const askNext = (view, items, { tag = true, since = false } = {}) => ui.lineList(items.map((it) => {
   const operator = operatorOf(view);
-  const says = operator ? rowSays(view, it) : null;
+  // Who looks along reads what pi-dispatch itself says of a line, never a request's words.
+  const says = operator ? rowSays(view, it) : since && it.raised === true && typeof it.detail === "string" ? it.detail : null;
   const holds = holdsText(view, it);
   const whose = (tag ? ptagHtml(it.project, view.data.snapshot) : null) ?? askerHtml(view, it);
-  return { mark: it.kind === "goal-decisions" ? "flag" : itemMark(it, { viewer: !operator }), title: rowTitle(view, it), small: says !== null ? cutWords(says) : holds === null ? null : capital(holds), href: needHref(view, it), end: html`<small>${whose}</small>` };
+  return { mark: it.kind === "goal-decisions" ? "flag" : itemMark(it, { viewer: !operator }), title: rowTitle(view, it), small: says !== null ? cutWords(says) : holds === null ? null : capital(holds), href: needHref(view, it), end: html`<small>${since && Number.isFinite(it.at) ? timeHtml(it.at, view.now, { since: it.since ?? "Since" }) : null}${whose}</small>` };
 }), { say: true });
 
 // ---- the open one ------------------------------------------------------------------------------------------------------------
@@ -432,7 +458,7 @@ export function needInFull(view, it) {
   const run = p !== null && typeof p.resident !== "string";
   const lines = !operator || (card === null && record === null) ? [] : storyOf(card, record, view, { max: STORY_LINES, answers: run ? answersOf([p], record, view) : [] });
   const story = lines.length === 0 ? null : storyHtml(lines, view);
-  const common = { now: view.now, viewer: !operator, story, more: taskHref, titleHref: operator ? taskHref : null, goals: operator ? goalsHeldHtml(view, p !== null ? holdIdOf(p) : it.hold?.[0] ?? null) : null, id: NEED_ANCHOR, task: item === null ? null : titleOf(view, item) };
+  const common = { now: view.now, viewer: !operator, story, more: taskHref, titleHref: operator ? taskHref : null, goals: operator ? goalsHeldHtml(view, p !== null ? holdIdOf(p) : it.hold?.[0] ?? null) : null, id: NEED_ANCHOR, task: item === null ? null : titleOf(view, item), readers: allAnswerers(view) };
   if (it.withCouncil === true) {
     const at = typeof it.council.project === "string" ? councilHref(it.council.project, it.council.id) : null;
     const said = html`${standsText(it.council, view.now)}. ${operator ? DECIDE_NOW_TEXT : null}`;

@@ -18,8 +18,8 @@ import { drawNeeds, needsFleet } from "./helpers/needs-goldens.mjs";
 import { pauseReads, paused } from "./helpers/pause-goldens.mjs";
 import { TASKS_NOW, active, drawTasks, tasksSnapshot } from "./helpers/task-goldens.mjs";
 import { TODO_ID, onHome, todoFleet, todoRecord, todoSnapshot } from "./helpers/todo-acts-goldens.mjs";
-import { ASK, ASK_TEXT, drawTask, gh, taskFleet } from "./helpers/task-page-goldens.mjs";
-import { BESIDE, CHANGE, CHANGE_COMMIT, CHANGE_DIGEST, CHANGE_DRAW, CHANGE_JOB, CHANGE_PLAN, CHANGE_REQUEST, CHANGE_ROW, TAKE_BACK_PLAN, applied, changeData, drawBeside, drawChange, textsOf } from "./helpers/protected-change-goldens.mjs";
+import { ASK, ASK_TEXT, GATE, drawTask, gh, taskFleet } from "./helpers/task-page-goldens.mjs";
+import { BESIDE, CHANGE, CHANGE_COMMIT, CHANGE_DIGEST, CHANGE_DRAW, CHANGE_JOB, CHANGE_PLAN, CHANGE_REQUEST, CHANGE_ROW, TAKE_BACK_PLAN, applied, changeData, drawBeside, drawChange, drawDeclined, RECORD, textsOf } from "./helpers/protected-change-goldens.mjs";
 
 // A change to a protected file on the console (issue #1571, REQ-PROTECTED-CHANGE, the WorkTaskCalm card): who reads its lines, what a person
 // is offered under them, what each form posts, and that nothing a file or pi wrote is markup or pi-dispatch's own word.
@@ -143,6 +143,49 @@ test("what stands on the branch is said with its commit, who approved it and Tak
   assert.ok(text(page).includes(CHANGE_WORDS.checks) && !text(page).includes("Nothing runs, waits or asks"), "pi goes on by itself, so the task waits");
   for (const over of [{ went: 1 }, { last: { word: "identity" } }, { state: "taken-back" }]) assert.ok(!text(await of(over)).includes(CHANGE_WORDS.checks), JSON.stringify(over));
   assert.ok(text(main(await drawChange(CHANGE, { row: null, changes: { unreachable: true } }))).includes(CHANGE_WORDS.unread));
+});
+
+test("issue #1734: after Approve the page says where the change is, until pi went on with it", async () => {
+  const steps = (html) => [...(/<ol class="sp">([^]*?)<\/ol>/.exec(String(html).slice(String(html).indexOf(CHANGE_WORDS.approved)))?.[1] ?? "").matchAll(/sp__s--(\w+)"[^>]*><i>[^]*?<\/i><b>([^<]*)<\/b><small>([^]*?)<\/small>/g)].map((m) => `${m[1]} ${m[2]}, ${text(m[3])}`);
+  const of = async (over) => steps(await drawChange(CHANGE, { row: null, changes: [applied(over)] }));
+  assert.deepEqual((await of({})).map((s) => s.replace(/ops, .*/, "ops").replace(/ +([ ,])/g, "$1")), ["done One commit, 7c2e9b4, by ops", "now Its checks run, 2 hours at most", "to pi goes on, in a new run", "to Merge, yours, on GitHub"]);
+  assert.deepEqual((await of({ state: "applying" })).slice(0, 2), ["now One commit, in ops's name", "to Its checks run, 2 hours at most"]);
+  // Whose the merge is, its own steps say; and nothing above them says that nothing runs.
+  const applying = String(await draw("task-change-applying.operator"));
+  assert.equal(steps(applying)[3], "to Merge, yours, on GitHub");
+  assert.ok(text(applying).includes(CHANGE_WORDS.applying) && !text(applying).includes("Nothing runs, waits or asks"));
+  for (const over of [{ went: 1 }, { state: "applying", at: 0 }, { last: { word: "dropped" } }, { last: { word: "merged" } }, { state: "undoing", undo: { by: "sam", at: TASKS_NOW } }, { state: "taken-back", undo: { by: "sam" } }]) assert.deepEqual(await of(over), [], JSON.stringify(over));
+  // Two on one task: the newest is the one that is on its way.
+  assert.deepEqual(steps(await drawChange(CHANGE, { row: null, changes: [applied({ went: 1 }), applied({ requestId: "f".repeat(64) })] })), []);
+  assert.deepEqual(steps(await draw("task-change-done.viewer")), [], "a viewer reads no commit and no name");
+});
+
+test("issue #1734: while the checks of an approved change run, its page names the next request in its own words, and offers a message", async () => {
+  const read = [];
+  const of = async ({ role = "operator", changes = [applied()], parked = [GATE] } = {}) => {
+    const snapshot = await tasksSnapshot({ parked });
+    const fleet = (s) => { const f = taskFleet(s, { over: { changesOn: async () => ({ changes }) } }); return { ...f, requestTexts: async (ids, ...more) => { read.push(ids); return f.requestTexts(ids, ...more); } }; };
+    return text(main(String(await drawTask(gh("api", 183), { role, snapshot, records: { [gh("api", 183)]: RECORD }, fleet, beside: { doneAsks: { of: async () => null, ready: async () => true } } }))));
+  };
+  const said = await of();
+  assert.match(said, /Next: Raise this task's limit from \$5\.00 to \$8\.00 to finish 14 flaky tests\?/);
+  assert.ok(said.includes("Tell me when it is done"));
+  assert.ok(JSON.stringify(read).includes(GATE.approval.requestId));
+  read.length = 0;
+  assert.ok(!(await of({ changes: [applied({ went: 1 })] })).includes("Next:"));
+  assert.ok(!(await of({ role: "viewer" })).includes("Next:"));
+  assert.ok(!JSON.stringify(read).includes(GATE.approval.requestId), "read for nobody who sees no line of it");
+});
+
+test("issue #1734: after Decline the page says what pi does without it, with the way back while there is one", async () => {
+  const page = main(String(await drawDeclined()));
+  assert.ok(text(page).includes(`${CHANGE_WORDS.declined} ${CHANGE_WORDS.declinedBack}`) && text(page).includes("Declined the change to a protected file on api#183: Not in this pull request"));
+  assert.deepEqual(actions(page), ["answer-withdraw"]);
+  for (const opts of [{ taken: true }, { readOnly: true }]) {
+    const said = text(main(String(await drawDeclined(opts))));
+    assert.ok(said.includes(CHANGE_WORDS.declined) && !said.includes(CHANGE_WORDS.declinedBack), JSON.stringify(opts));
+  }
+  assert.ok(!text(main(String(await drawDeclined({ role: "viewer" })))).includes(CHANGE_WORDS.declined));
 });
 
 test("Needs you has the lines and the three ways to answer them, as its task has", async () => {

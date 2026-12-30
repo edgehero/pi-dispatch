@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { doneGoals, goalOfTasks } from "../src/console/goal-part.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { FLEET_BAND_ROWS, FLEET_ROWS_MAX } from "../src/console/panels/roadmap-gantt.mjs";
 import { PROJECT_ROWS, TIMELINE_WORDS } from "../src/console/panels/projects-timeline.mjs";
 import { panelOf } from "./helpers/panel-of.mjs";
-import { TIMELINE_DRAW } from "./helpers/timeline-goldens.mjs";
+import { TIMELINE_DRAW, timelineDraw, timelineMade } from "./helpers/timeline-goldens.mjs";
 
 // Issue #1363, calm since #1720 (the WorkTimelineCalm card): Projects > Timeline. A few tasks of every project by title over the weeks, each
 // with what it waits for; what a person's answer moves; whether the goals make it; and under The rest of it the drawing with every arrow,
@@ -240,4 +241,72 @@ test("what the drawing leaves out is always said: a bar cut at the 16th week, it
   assert.match(panelOf(far, "p-wtlc-rest"), /<b>The same, as a table<\/b><span>1 row<\/span>/);
   // The chart itself says where it ends, and where the rest is.
   assert.match(say(await page("", { data: { roadmaps: both } }), "p-wtlc-chart"), /The chart ends on 17 Jan 2027, after 16 weeks\. What is planned later is under Every link between tasks\./);
+});
+
+test("a goal that is completed or proven, and whose goal each task is (issue #1723): the days for every reader, a goal's name for an operator alone", async () => {
+  const drawn = Object.fromEntries(await Promise.all(["operator", "viewer"].map(async (role) => [role, await TIMELINE_DRAW[`projects-timeline-ended.${role}`]()])));
+  const goals = say(drawn.operator, "p-wtlc-goals");
+  assert.match(goals, /Exports are stable 11 days of slack Billing launch 7 days of slack The API is safe to build on completed, proven from 13 Oct Customers can sign in proven since 5 Oct/, "what is open first");
+  const chart = panelOf(drawn.operator, "p-wtlc-chart");
+  assert.equal(chart.match(/class="tl9-ok"/g).length, 1, "a check on the day it was completed, and no more than three goals over the chart");
+  assert.match(chart, /Goals<a class="cl-more" href="\/goals">1 more/);
+  // The words behind the bar while a person points at it, and the same for whoever reads the page aloud.
+  const says = [...chart.matchAll(/<text class="tl9-t tl9-f[^>]*>([^<]*)</g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(says)], ["Exports are stable, 24 Oct", "no goal of its own", "no goal", "Billing launch, 1 Nov"]);
+  assert.match(chart, /aria-label="Export limit: per key or per account: needs you, [^"]*, for Exports are stable, 24 Oct"/);
+  // What stays: a task's own goal and what that one helps; and a goal keeps its number wherever it stands.
+  const [, stays, number] = /<li class="gof-u ([^"]*)"><a class="gof-o(\d+)" href="\/projects\/api\/roadmap\/github%3Aacme%2Fapi%23131"/.exec(chart);
+  assert.ok(stays.split(" ").includes(`gof-k${number}`));
+  assert.match(chart, new RegExp(`<li class="tl9-goal gof-u [^"]*gof-k${number}[^"]*"><a class="gof-o\\d+" href="[^"]+"><span>Billing launch`), "the goal it helps stays too");
+  const other = drawn.viewer;
+  for (const name of ["Billing launch", "Exports are stable", "The API is safe to build on", "Customers can sign in"]) assert.ok(!other.includes(name), name);
+  assert.match(say(other, "p-wtlc-goals"), /A goal completed on 6 Oct completed, proven from 13 Oct/);
+  assert.match(say(other, "p-wtlc-goals"), /takes one from the goal on 24 Oct\./);
+  assert.match(panelOf(other, "p-wtlc-chart"), />a goal, 24 Oct</);
+  // Where the goals were not read nothing is said of one, and nothing steps back.
+  const unread = panelOf(await page(), "p-wtlc-chart");
+  assert.doesNotMatch(unread, /tl9-f|gof-o/);
+});
+
+test("whose goal a task is, over what the goals' read holds: its own, the one of the issue it closes, the one that counts all of its project's Now and Next, or none (issue #1723)", () => {
+  const goal = (id, more = {}) => ({ id, state: "work", named: [], ...more });
+  const [a, b, over] = [goal("a", { named: ["api"] }), goal("b"), goal("c", { state: "completed", named: ["web"] })];
+  const of = (goals) => goalOfTasks(goals);
+  const task = (n, more = {}) => ({ ref: `github:acme/api#${n}`, project: "api", lane: "now", closes: [], ...more });
+  const read = { goals: [a, b, over], sorted: [], tasks: { "github:Acme/api#1": { goal: "b" }, "github:acme/api#2": { goal: null, over: "c" } } };
+  assert.equal(of(read)(task(1)), b, "whatever the letters of its reference");
+  assert.equal(of(read)(task(2)), over, "one whose goal is over still says it");
+  assert.equal(of(read)(task(7, { closes: ["github:acme/api#1"] })), b, "a pull request is for the goal of the issue it closes");
+  assert.equal(of(read)(task(8)), a, "the one goal of the project counts all of Now and Next");
+  assert.equal(of(read)(task(8, { lane: "later" })), null);
+  assert.equal(of({ ...read, sorted: ["api"] })(task(8)), null, "not where a person or pi gave its tasks to goals");
+  assert.equal(of({ ...read, goals: [a, { ...b, named: ["api"] }, over] })(task(8)), null, "nor where two goals name it");
+  assert.equal(of(read)(task(8, { project: "web" })), null, "nor for a goal that is over");
+  for (const unread of [null, { unreadable: true }, { goals: [a, b, over], sorted: [] }]) assert.equal(of(unread)(task(1)), undefined, "and nothing is said where it was not read, as in an agent's copy");
+});
+
+test("which goals stand as done: every completed one, and a proven one for its days, never one a person ended (issue #1723)", () => {
+  const goal = (id, state, completed, proven = null, more = {}) => ({ id, name: id, projects: [], state, steps: { completed: { at: completed }, ...(proven !== null && { proven: { at: proven } }) }, ...more });
+  const goals = { goals: [goal("old", "completed", NOW - 90 * DAY), goal("edge", "proven", NOW - 30 * DAY, NOW - 14 * DAY), goal("past", "proven", NOW - 29 * DAY, NOW - 14 * DAY - 1), goal("new", "completed", NOW - DAY), goal("ended", "completed", NOW - DAY, null, { ended: NOW }), { id: "open", name: "open", projects: [], state: "work" }] };
+  assert.deepEqual(doneGoals(goals, NOW, 14).map((g) => g.id), ["new", "edge", "old"]);
+  assert.deepEqual(doneGoals(null, NOW, 14), []);
+});
+
+test("a completed goal whose days are over waits for a test, a long name keeps its day in sight, two goals say so, and one project's page has its own goals alone (issue #1723)", async () => {
+  const sample = timelineMade();
+  const [, exports, safe] = sample.sample.goals;
+  exports.name = "Every customer of the northwind platform can export every table";
+  sample.sample.kept[safe.id].steps = { ...sample.sample.kept[safe.id].steps, completed: { at: NOW - 9 * DAY, on: "api/safe" }, from: NOW - 9 * DAY, tested: null };
+  sample.sample.parts["api/safe"] = { state: "works", since: NOW - 9 * DAY, works: NOW - 9 * DAY };
+  const html = await timelineDraw(sample);
+  assert.match(say(html, "p-wtlc-goals"), /The API is safe to build on completed, waits for a test/);
+  assert.match(say(html, "p-wtlc-goals"), /takes one from Every customer of the northwind platform/, "what is completed loses no day, so the goal is named");
+  const chart = panelOf(html, "p-wtlc-chart");
+  assert.match(chart, />Every customer of the northwind platform…, 24 Oct</);
+  for (const [, words] of chart.matchAll(/<text class="tl9-t tl9-f[^>]*>([^<]*)</g)) assert.ok(words.length <= 56, words);
+  const web = await timelineDraw({ ...timelineMade(), query: "project=web" });
+  assert.doesNotMatch(say(web, "p-wtlc-goals"), /The API is safe to build on/); assert.match(say(web, "p-wtlc-goals"), /Customers can sign in proven since 5 Oct/);
+  // Given to neither of two goals that claim it, until a person says which.
+  const two = await page("", { data: { goals: { today: NOW / DAY | 0, sorted: [], goals: [], tasks: { [A(1)]: { goal: null, two: ["g1", "g2"] } } } } });
+  assert.match(panelOf(two, "p-wtlc-chart"), /aria-label="api#1: [^"]*, for two goals"/);
 });

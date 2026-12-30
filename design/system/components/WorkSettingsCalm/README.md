@@ -1,6 +1,6 @@
 Settings, calm: is everything connected, and does it tell me when it should?
 
-**Built (#1717, part of #1675).** It took the place of WorkSettings, on the same address. The defaults, pauses and limits it had are at `/settings/defaults` until WorkDefaultsCalm is built. The two switches hold for every machine, and its script stays where it runs. A machine with an earlier worker is named, since it does not listen to them. Three more switches come with their own work: a machine that goes away (#1734), a late task (#1699) and a task you asked about (#1724). The buttons for tools are the ones this release knows.
+**Built (#1717, part of #1675).** It took the place of WorkSettings, on the same address. The defaults, pauses and limits it had are at `/settings/defaults` until WorkDefaultsCalm is built. The switches hold for every machine, and its script stays where it runs. The one for a task you asked about came with #1724. A machine with an earlier worker is named, since it does not listen to them. The one for a machine that goes away came with #1734; the one for a late task comes with its own work (#1699). The buttons for tools are the ones this release knows.
 
 **How a person uses it.**
 - **Connected**: every connection on a line with whether it works. What is wrong is red and says what. A line opens its form.
@@ -13,7 +13,7 @@ Settings, calm: is everything connected, and does it tell me when it should?
 
 **Panels.** `p-wsec-con`, `p-wsec-safe`, `p-wsec-tell`, `p-wsec-gen`, `p-wsec-tools`, `p-wsec-rest`, `p-wsec-find`, `p-wsec-g`, `p-wsec-notify`, `p-wsec-int`, `p-wsec-conn`, `p-wsec-backup`, `p-wsec-logins`, `p-wsec-states`.
 
-**The server provides.** As before: the settings of this deployment, its connections and machines. New: a search over the settings, two switches for what is told, and one line each for the last backup, who may sign in and the audit log.
+**The server provides.** As before: the settings of this deployment, its connections and machines. New: a search over the settings, switches for what is told, and one line each for the last backup, who may sign in and the audit log.
 
 **Why it works this way.** Nine sections in a side list, each a page, so nobody saw at once that a sign-in had ended.
 

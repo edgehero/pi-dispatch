@@ -123,7 +123,8 @@ export const applyIt = (outcome) => async (entry, ctx) => {
   if (got.unreadable) return unwritten(got);
   if (got.outcome === "stale") return { invalid: STALE };
   if (got.outcome === "busy") return { invalid: "The goals were being changed at the same moment, so nothing was saved: try again" };
-  return { ok: true };
+  // Issue #1724: a goal that was made opens on its own page, which says how to begin.
+  return { ok: true, ...(outcome === "goal-made" && { goalMade: entry.target }) };
 };
 /** The record `goal` is stored as, with what `fields` puts in place of its own: a field that is undefined goes. */
 const recordWith = (goal, fields) => {

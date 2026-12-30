@@ -178,6 +178,18 @@ test("Needs a look: each problem on a line with what it stops and its fix, the c
   assert.ok(viewer.includes("Docker daemon unreachable") && !viewer.includes("data-action"));
 });
 
+test("what works again and refused work meanwhile stands under the problems and is none of them; by itself it is good news (#1724)", () => {
+  const run = { run: "gh-1", job: "gh-1", queue: "pi-jobs", task: "github:acme/web#7", at: NOW - 3 * H, reason: "egress-proxy-stopped" };
+  const faults = { rows: [], repaired: [{ id: "f1", cause: "network", parts: { host: "build3" }, since: NOW - H, count: 1, runs: [run] }] };
+  const beside = said(systemLook, snapshot({ faults }));
+  assert.match(beside, /^Needs a look build3's doctor fails .*build3 works again Since [^.]+\. web#7 was refused meanwhile, and can run now\. Run it again$/);
+  assert.match(said(systemHeadline, snapshot({ faults })), /with 1 problem/);
+  const alone = said(systemLook, snapshot({ ...CALM, faults }));
+  assert.match(alone, /^Works again build3 works again/);
+  assert.match(said(systemHeadline, snapshot({ ...CALM, faults })), /Running/);
+  assert.equal(draw(systemLook, snapshot({ ...CALM, faults: { rows: [], repaired: [{ ...faults.repaired[0], since: NOW - 30 * H }] } })), "", "a day later nobody is told any more");
+});
+
 test("Needs a look: gone only over reads made whole; each read that failed is named, by its own fixed words", () => {
   const lost = said(systemLook, snapshot({ ...CALM, doctor: { unreachable: "timeout at build3.lan" }, waiting: { unreachable: true } }));
   assert.match(lost, /^Needs a look No problem in what was read\. Not read: .* and .*, so a problem may be missing\.$/);
@@ -435,7 +447,7 @@ test("In line, by reason: a job in the queue of a host the registry no longer na
   const waiting = withGoneHosts(read, { hosts: snapshot().hostBudgets, degraded: null });
   for (const role of ["operator", "viewer"]) {
     const out = said(systemQueues, snapshot({ waiting }), { role });
-    assert.match(out, /\. It is in pi-jobs@zeta, whose machine is not in the registry/);
+    assert.match(out, /\. It is in pi-jobs@zeta, whose machine does not answer/);
     assert.match(out, /@zeta 1 in line, its machine not in the registry/);
     assert.ok(!out.includes("@old"), "a queue with nothing in line is not listed");
   }

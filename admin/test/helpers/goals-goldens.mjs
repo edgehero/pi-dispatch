@@ -113,6 +113,9 @@ export async function goalDepsOf(more = {}, told = {}, decide = null) {
   return { ...deps, ...(main !== null && { mainCheck: mainCheckOver({ "web-works": main }) }), goals: goalsDeps(sample, { events: EVENTS, slack: SLACK, ...said }), goalsDrafts: piDeps(sample, pi) };
 }
 export async function drawGoals(name = "goals", { query = "", sample = {}, told = {}, decide = null, deps = null, ...rest } = {}) { return drawProjectPage(name, { query, deps: deps ?? (await goalDepsOf(sample, told, decide)), ...rest }); }
+/** Issue #1724: the goals with one more that has no task yet, made an hour ago; `over` changes it. */
+export const BARE_GOAL = "g0000000000c7";
+export const bareGoal = (over = {}) => ({ goals: [...GOALS, { id: BARE_GOAL, name: "Customers can pay by invoice", helps: [], projects: ["api"], parts: [], day: "2027-02-01", from: "store", made: { at: ago(0, 1), by: "sam", role: "person" }, ...over }] });
 const draw = (name, opts) => async () => { const got = await drawGoals(name, opts); if (got.status !== (opts?.status ?? 200)) throw new Error(`HTTP ${got.status}`); return got.html; };
 const both = (state, name, opts) => ({ [`${state}.operator`]: draw(name, opts), [`${state}.viewer`]: draw(name, { ...opts, role: "viewer" }) });
 /** What else a goal can be once its work is done, or as it is about to be (issue #1723): the goal it is of, what differs of the sample, and what happened. */
@@ -147,6 +150,8 @@ export const GOALS_DRAW = Object.freeze({
   ...both("goal", "goal", { query: `id=${ID.exports}` }), "goal-top.operator": draw("goal", { query: `id=${ID.launch}` }), ...both("goal-completed", "goal", { query: `id=${ID.checkout}`, told: { main: MAIN.works } }), "goal-proven.operator": draw("goal", { query: `id=${ID.signin}` }), ...Object.fromEntries(Object.entries(ENDS).map(([name, [id, sample, told]]) => [`goal-${name}.operator`, draw("goal", { query: `id=${id}`, sample, told })])),
   "goal-late.operator": draw("goal", { query: `id=${ID.fast}` }),
   ...both("goal-decide", "goal", { query: `id=${ID.launch}`, decide: DECIDE }),
+  // Issue #1724: a goal somebody just made, with the ways to its first task.
+  "goal-new.operator": draw("goal", { query: `id=${BARE_GOAL}`, sample: bareGoal() }), "goal-new.viewer": draw("goal", { query: `id=${BARE_GOAL}`, sample: bareGoal(), role: "viewer" }),
   "goal-ended.operator": draw("goal", { query: `id=${ID.old}&form=end` }), "goal-no-day.operator": draw("goal", { query: `id=${ID.answers}` }), "goal-say.operator": draw("goal", { query: `id=${ID.answers}&form=reached` }),
   ...Object.fromEntries(["change", "help", "task", "end"].map((form) => [`goal-${form}.operator`, draw("goal", { query: `id=${ID.exports}&form=${form}` })])),
   "goal-gone.operator": draw("goal", { query: "id=g00000000beef", status: 404 }),

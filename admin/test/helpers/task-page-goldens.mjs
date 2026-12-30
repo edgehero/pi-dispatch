@@ -3,7 +3,9 @@ import { agentReadProjection } from "../../src/agent-read.mjs";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { answererPublicRow } from "../../src/answerer-data.mjs";
 import { RUN_GONE_ANSWER, ANSWER_WITHDRAW_REFUSALS, APPROVAL_POLICY_MOVED } from "../../src/job-actions.mjs";
-import { FOLLOWED, TASKS_NOW, tasksFleet, tasksSnapshot, waitRow } from "./task-goldens.mjs";
+import { loginsFixture } from "./logins-fixture.mjs";
+import { goalsDeps } from "./goal-reads.mjs";
+import { FOLLOWED, TASKS_NOW, TASK_GOALS, tasksFleet, tasksSnapshot, waitRow } from "./task-goldens.mjs";
 
 // A task's own page (issue #1357, the WorkTaskCalm card) in every state it draws, over the board's own canned deployment: the
 // card's question and approval with the words it draws them with; a drafted answer, offered, opened and not made; a question
@@ -99,7 +101,7 @@ export function taskFleet(snapshot, { titles = TITLES, openers = OPENERS, texts 
 }
 
 /** The page's data for `item`, as a load for `role` reads it. */
-export async function taskData(item, { snapshot = null, parked = null, role = "operator", readOnly = false, query = "", fleet = null, records = RECORDS, live = undefined, drafts = null, fleetChat = undefined, folderTasks = undefined, findings = null, beside = {} } = {}) {
+export async function taskData(item, { chat = false, snapshot = null, parked = null, role = "operator", readOnly = false, query = "", fleet = null, records = RECORDS, live = undefined, drafts = null, fleetChat = undefined, folderTasks = undefined, findings = null, beside = {} } = {}) {
   const parsed = parsePageQuery("task", new URLSearchParams(`item=${encodeURIComponent(item)}${query === "" ? "" : `&${query}`}`));
   assert.ok(parsed.query, parsed.refusal);
   const s = snapshot ?? (await tasksSnapshot({ parked: parked ?? [ASK, GATE] }));
@@ -112,7 +114,7 @@ export async function taskData(item, { snapshot = null, parked = null, role = "o
     ...(folderTasks === undefined ? {} : { folderTasks }),
     ...beside,
   };
-  return { query: parsed.query, data: await loadPageData("task", parsed.query, deps, live === true ? { live: true, readOnly } : { role, readOnly }) };
+  return { query: parsed.query, data: await loadPageData("task", parsed.query, deps, live === true ? { live: true, readOnly } : { role, readOnly, ...(chat && { chat: true }) }) };
 }
 
 /** The whole page for `role`, each panel it streams checked to be the page's own. */
@@ -169,7 +171,56 @@ const RED_AND_STUCK = Object.freeze({ followUp: null, mergeable: "conflict" });
 /** One task pi asks about while its pull request is red and does not merge: what its request's row says beside the ask. */
 export const meanwhileSnapshot = () => tasksSnapshot({ list: [{ ...FOLLOWED.find((f) => f.item === gh("web", 704)), ...RED_AND_STUCK }], running: [], waiting: [], parked: [{ ...ASK, target: "acme/web#704", project: "web" }] });
 
+/** Issue #1724: api#160 is planned and nothing started it: what is known of it, and the automation its label would start. */
+const START = Object.freeze({ project: "api", known: true, pull: false, lane: "now", waitsOn: [], triggersUnread: false, off: false, last: { ask: null }, offers: [{ key: "a".repeat(16), name: "Fix api issues", models: "with models from Strong", labels: ["pi:fix"] }] });
+const plannedTask = (over = {}, opts = {}) => drawTask(gh("api", 160), { records: {}, fleet: (s) => taskFleet(s, { titles: { ...TITLES, [gh("api", 160)]: "Customers can schedule an export" } }), beside: { taskStart: async (_item, { offers }) => { const { offers: list, last, off, triggersUnread, ...rest } = { ...START, ...over }; return offers ? { ...rest, offers: list, last, off, triggersUnread } : rest; } }, ...opts });
+/** Issue #1724: api#131 as a person just answered it, with a machine that sends a message and two more requests that wait. */
+const answeredTask = async (opts = {}) => drawTask(gh("api", 131), {
+  snapshot: await tasksSnapshot({ parked: [{ ...ASK, answering: ANSWER_JOB }, GATE, DRAFTED], waiting: [waitRow({ jobId: ANSWER_JOB, queue: "pi-jobs@mini1", item: gh("api", 131), project: "api", state: "waiting", bucket: "slot", queuedAt: ago(20_000) })] }),
+  fleet: (s) => taskFleet(s, { over: { answerBackCheck: async () => ({ plan: PLAN }) } }), beside: { doneAsks: { of: async () => null, ready: async () => true } }, ...opts,
+});
+
+/** Issue #1734: the task's machine stopped answering, with its run kept there; `work` changes what became of it. */
+export const machineAway = async (opts = {}, work = {}) => {
+  const item = gh("api", 163), at = ago(42 * MIN);
+  const waiting = [waitRow({ jobId: "gh-a1.r1", queue: "pi-jobs@build3", item, project: "api", state: "waiting", bucket: "slot", queuedAt: ago(41 * MIN) })];
+  const snapshot = await tasksSnapshot({ parked: [], waiting, over: { away: { rows: [{ name: "build3", at, ageMs: 42 * MIN, away: true, back: null, work: [{ runId: "gh-a1", jobId: "gh-a1.r1", was: true, what: "kept", item, project: "api", keptAt: ago(43 * MIN), by: null, ...work }] }] } } });
+  return drawTask(item, { snapshot, ...opts });
+};
+/** Issue #1734: a task whose run its machine's end cut short, with nothing kept of it. */
+export const machineCut = async (opts = {}, work = {}) => {
+  const item = gh("api", 163), at = ago(42 * MIN);
+  const snapshot = await tasksSnapshot({ parked: [], waiting: [], over: { away: { rows: [{ name: "build3", at, ageMs: 42 * MIN, away: true, back: null, work: [{ runId: "gh-a1", jobId: "gh-a1", was: true, what: "cut", item, project: "api", keptAt: null, by: null, over: true, ...work }] }] } } });
+  return drawTask(item, { snapshot, ...opts });
+};
+/** Issue #1734: a task that waits for the login its model runs on, with two others behind the same one; `over` changes the wait, `ran` the models that ran here. */
+export const waitsForLogin = async (over = {}, { ran = ["qwen/qwen3-coder"], over: more = null, ...opts } = {}) => {
+  const item = gh("api", 163), out = over.why === "login-signed-out";
+  const { status, text } = loginsFixture(TASKS_NOW, (_, { row }) => { if (out) row("claude-team").state = "reauth-required"; });
+  const wait = { bucket: "check", known: true, connection: "claude-team", host: "mini1", why: "subscription-quota", resetAt: TASKS_NOW + 80 * MIN, dueAt: TASKS_NOW + 5 * MIN, credit: "not-marked", ...over };
+  const waiting = [163, 171, 172].map((n) => waitRow({ jobId: `gh-lw${n}`, item: gh("api", n), project: "api", queuedAt: ago(20 * MIN), ...wait }));
+  const runs = ran.map((model, i) => ({ jobId: `gh-ok${i}`, provider: "openrouter", model, exitCode: 0, endedAt: new Date(ago((i + 1) * HOUR)).toISOString(), project: "web" }));
+  const snapshot = await tasksSnapshot({ parked: [], running: [], waiting, over: { subscriptionAuth: status } });
+  return drawTask(item, { snapshot: { ...snapshot, runs: [...runs, ...(snapshot.runs ?? [])], ...more?.(snapshot) }, beside: { loginText: async () => text }, ...opts });
+};
+const SIGNED_OUT = Object.freeze({ why: "login-signed-out", resetAt: null, credit: undefined, giveUpAt: TASKS_NOW + 6 * 24 * HOUR });
 export const TASK_DRAW = Object.freeze({
+  "task-waits-plan.operator": () => waitsForLogin(),
+  // Issue #1734: a task that asks, to who looks along where the people are known, with the goals it holds up by their day.
+  "task-looks.viewer": () => drawTask(gh("api", 131), { ...only(ASK), role: "viewer", beside: { goals: goalsDeps({ ...TASK_GOALS, holds: TASK_GOALS.holds.map((h) => (h.item === gh("api", 131) ? { ...h, id: Q131 } : h)) }), answerers: () => ({ answer: ["ops", "sam"], by: {} }) } }),
+  "task-waits-plan.viewer": () => waitsForLogin({}, { role: "viewer" }),
+  "task-waits-plan-models.operator": () => waitsForLogin({}, { ran: ["qwen/qwen3-coder", "deepseek/deepseek-v3.2"] }),
+  "task-waits-sign-in.operator": () => waitsForLogin(SIGNED_OUT),
+  "task-waits-sign-in.viewer": () => waitsForLogin(SIGNED_OUT, { role: "viewer" }),
+  "task-planned.operator": () => plannedTask(),
+  "task-planned.viewer": () => plannedTask({}, { role: "viewer" }),
+  "task-planned-nobody.operator": () => plannedTask({ offers: [] }),
+  "task-answered-next.operator": () => answeredTask(),
+  "task-answered-next.viewer": () => answeredTask({ role: "viewer" }),
+  "task-machine-away.operator": () => machineAway(),
+  "task-machine-away.viewer": () => machineAway({ role: "viewer" }),
+  "task-machine-cut.operator": () => machineCut(),
+  "task-machine-cut.viewer": () => machineCut({ role: "viewer" }),
   "task-follow-stopped.operator": () => followedTask(704),
   "task-follow-stopped.viewer": () => followedTask(704, {}, { role: "viewer" }),
   "task-follow-read-only.operator": () => followedTask(704, {}, { readOnly: true }),

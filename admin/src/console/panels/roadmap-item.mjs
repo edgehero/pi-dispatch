@@ -24,6 +24,7 @@ import { workSpentTail } from "../../work-view.mjs";
 import { ROADMAP_ITEM_LOG_ROWS } from "../../roadmap-view.mjs";
 import { councilFlagged } from "../../council-view.mjs";
 import { itemMark } from "../needs-you.mjs";
+import { startBody } from "../task-start-part.mjs";
 import { clockHtml, dayText, exactTimeHtml, moneyHtml, plural, snapshotMissingText, timeHtml, withCreditHtml } from "./common.mjs";
 import { SPLIT_EVIDENCE_WHY_WORDS } from "./spend.mjs";
 import { DONE_WORDS, ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, roadmapModel, writerText } from "./roadmap.mjs";
@@ -346,7 +347,10 @@ export function roadmapItemWhere(view) {
   const closed = it?.closed ? html`<p class="kn-w">It is closed on the forge, and leaves the roadmap at the next update.</p>` : null;
   const marks = it ? html`<div class="tk__acts">${laneBadge(it, x.card)}${itemTags(m, it)}</div>` : null;
   const asked = requestLine(x);
-  const acts = m.act && !it?.closed ? html`<div class="tk__acts">${moveFold(x)}${ui.actForm({ action: pinned ? "roadmap-unpin" : "roadmap-pin", hidden: [["project", m.id], ["ref", x.ref]], label: pinned ? "Unpin" : "Pin here", kind: ["sm"], icon: "flag" })}</div>` : null;
+  const places = m.act && !it?.closed ? html`${moveFold(x)}${ui.actForm({ action: pinned ? "roadmap-unpin" : "roadmap-pin", hidden: [["project", m.id], ["ref", x.ref]], label: pinned ? "Unpin" : "Pin here", kind: ["sm"], icon: "flag" })}` : null;
+  // Issue #1724: Start it stands beside them on one that is planned and that nothing started, with what takes it, or why nothing does.
+  const start = it?.closed ? null : startBody(view, view.data?.roadmapItem?.start, x.ref.toLowerCase(), { stands: false, out: places });
+  const acts = start ?? (places === null ? null : html`<div class="tk__acts">${places}</div>`);
   return card({ title: W.onTitle, body: html`${lanesHtml(x)}${apart}${why}${closed}${marks}${asked === null ? null : html`<div data-ask>${asked}</div>`}${acts}` });
 }
 
@@ -518,12 +522,12 @@ function soFar(x) {
   return ["not known", "its work record could not be read"];
 }
 
-/** When it starts, in one short sentence for the card; every condition is under Where it stands, in words. */
+/** That it is worked now, or what a roadmap that is driven waits for, in one short sentence for the card; every condition is under Where it stands, in words. A person may start it before that (issue #1724). */
 function startsShort(x) {
   if (x.done !== null || x.lane === null || x.lane === "notPlanned" || x.item?.closed) return null;
-  if (x.lane !== "now") return "It can be started once it is in Now.";
+  if (x.lane !== "now") return "Nothing starts it by itself before it is in Now.";
   if (x.item?.status?.running?.length > 0) return "It is being worked now.";
-  if (x.item?.blockers.length > 0) return "It can be started once what blocks it closes.";
+  if (x.item?.blockers.length > 0) return "Nothing starts it by itself before what blocks it closes.";
   return null;
 }
 

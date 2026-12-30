@@ -302,7 +302,7 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 		// `pull_request.merged`; anything it does not say reads as open, the direction that keeps a question shown. Issue
 		// #1309: and when it closed, `closed_at` on the issue view, a merged pull request's too.
 		const state = typeof issue?.state !== "string" ? null : issue.state !== "closed" ? "open" : issue?.pull_request?.merged === true ? "merged" : "closed";
-		return { labels: labelNames(issue?.labels), title: typeof issue?.title === "string" ? issue.title : "", body: typeof issue?.body === "string" ? issue.body : "", state, closedAt: state === "open" ? null : forgeTimeOf(issue?.closed_at ?? issue?.pull_request?.merged_at) };
+		return { labels: labelNames(issue?.labels), title: typeof issue?.title === "string" ? issue.title : "", body: typeof issue?.body === "string" ? issue.body : "", state, closedAt: state === "open" ? null : forgeTimeOf(issue?.closed_at ?? issue?.pull_request?.merged_at), ...(target?.type !== "pull_request" && issue?.pull_request ? { isPullRequest: true } : {}) };
 	}
 
 	/**

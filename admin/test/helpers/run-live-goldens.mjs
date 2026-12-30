@@ -68,6 +68,14 @@ export const recovering = ({ queued = false, fleet = {}, ...over } = {}) => ({
 /** The recovery itself, ended: what it went on from and what became of the calls that were open. */
 const recovered = () => endedRecord({ jobId: `${LIVE_ID}.r1`, target: TARGET, recoveryOf: LIVE_ID, queuedAt: iso(NOW - 24 * MIN), startedAt: iso(NOW - 22 * MIN), endedAt: iso(NOW - 4 * MIN), recovered: { from: "live", n: 1, fromAttempt: 1, checkpointSeq: 3, orphans: 4, replayed: 2, interrupted: 1, notStarted: 1 }, checkpoints: { written: 5, failed: 0, skipped: 0 }, stalledRepick: true, artifacts: null });
 
+/** Issue #1734: a run that build3 stopped at, and that went on there 42 minutes later; `back` its machine's row, `before` what the lost try's record holds. */
+const TOKENS = { input: 21_000, output: 3_100, total: 24_100, calls: 12, cost: 0.31, rootTotal: 24_100, childTotal: 0, otherTotal: 0 };
+const USAGE = { v: 1, models: [{ provider: "anthropic", model: "claude-sonnet-5-5", calls: 12, input: 21_000, output: 3_100, cacheRead: 0, cacheWrite: 0, cost: 0.31 }] };
+export const cutShort = ({ back = { from: NOW - 64 * MIN, at: NOW - 22 * MIN }, before = {} } = {}) => ({
+  id: `${LIVE_ID}.r1`, record: { ...recovered(), host: "build3" }, records: { [LIVE_ID]: lost({ host: "build3", tokens: TOKENS, usage: USAGE, startedAt: iso(NOW - 80 * MIN), endedAt: iso(NOW - 23 * MIN), ...before }) }, work: { record: WORK() },
+  fleet: { snapshot: async () => ({ ...SNAPSHOT(), away: { rows: back === null ? [] : [{ name: "build3", at: NOW - 5_000, ageMs: 5_000, away: false, back, work: [{ jobId: `${LIVE_ID}.r1`, runId: LIVE_ID, was: true, what: "on", item: TARGET.replace(/^/, "github:"), project: "web", keptAt: NOW - 65 * MIN, by: null }] }] } }) },
+});
+
 /** A run refused before its container started. */
 export const refusedRecord = (over = {}) => stopped({
   outcome: "policy", reason: "egress-proxy-missing", host: "build3", backend: "podman", budgetReserved: false, exitCode: null, startedAt: iso(NOW - 9 * MIN), endedAt: iso(NOW - 9 * MIN + 400), turns: null, tokens: null, usage: null, dollars: null, mainCredential: null, roleChoice: null, loaded: null, progress: null, skillSteps: null, resources: null, session: null, bundle: null, limits: null, size: null, ...over,
@@ -214,6 +222,9 @@ export const RUN_LIVE_DRAW = Object.freeze({
   "run-live-recovery-queued.operator": draw(LIVE_WORLDS["recovery-queued"]),
   // The recovery's own page once it ended: which one it was, and what became of the calls that were open.
   "run-live-recovered.operator": draw(() => ({ id: `${LIVE_ID}.r1`, record: recovered(), records: { [LIVE_ID]: lost() }, work: { record: WORK() } })),
+  // Issue #1734: its machine was away in between, which is known for a day, with what was paid before and after.
+  "run-live-recovered-away.operator": draw(() => cutShort()),
+  "run-live-recovered-away.viewer": draw(() => cutShort(), "viewer"),
   "run-live-being-answered.operator": draw(LIVE_WORLDS["being-answered"]),
   "run-live-answered.operator": draw(LIVE_WORLDS.answered),
   "run-live-answered.viewer": draw(LIVE_WORLDS.answered, "viewer"),

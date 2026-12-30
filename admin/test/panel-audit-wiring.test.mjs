@@ -27,6 +27,7 @@ import { ACTIONS } from "../src/console/actions.mjs";
 import { runCli } from "../src/console/cli.mjs";
 import { PLAN_USE_LOOKED_KEY, PLAN_USE_LOOKED_MS } from "@edgehero/pi-dispatch/plan-use";
 import { PAGES, PLAN_PAGES } from "../src/console/pages.mjs";
+import { LAST_HERE_KEY, VISIT } from "../src/last-here.mjs";
 import { cleanTouch, makeTouchStore } from "@edgehero/pi-dispatch/touch-state";
 import { makeZeroTouchFixStore } from "@edgehero/pi-dispatch/zero-touch-fixes";
 import { recordingProxy, scriptCommands } from "./helpers/recording-proxy.mjs";
@@ -1171,6 +1172,11 @@ const WIRE_EXCEPTIONS = Object.freeze(["POST /login"]);
  */
 const planLook = (where, c) => PLAN_PAGES.some((id) => where === `GET ${PAGES[id].path}`) && c.name === "SET" && c.args.length === 4 && c.args[0] === PLAN_USE_LOOKED_KEY && /^\d{13}$/.test(c.args[1]) && c.args[2] === "PX" && Number(c.args[3]) === PLAN_USE_LOOKED_MS;
 /**
+ * The one write of a page somebody opens (issue #1724): when that person was last here, their own hash and nothing of the deployment. Known by its whole script and its key, so any other write of a
+ * page still fails; the state document, a stream and a preview send none, and nor does a console that takes no changes.
+ */
+const isVisit = (c) => c.name === "EVAL" && c.script === VISIT && JSON.stringify(c.args).includes(`"${LAST_HERE_KEY}ops"`);
+/**
  * The one write of a console's start (issue #1572): the time zone a week starts and ends in, which the worker that closes a week reads.
  * A console that takes no changes says none (`cli.mjs`).
  */
@@ -1259,17 +1265,20 @@ test("on the wire, every page of the console, its state document and streams, an
     const answered = {}, looked = new Set();
     // A short wait after each answer, for what the request still sends once it has answered (a queue's close). A
     // command that comes later still is judged with the next request: the rule is the same for all of them.
-    const judge = async (where, res, wait = 120) => {
+    const judge = async (where, res, wait = 120, opened = false) => {
       await settle(wait);
-      const all = proxy.take(), sent = all.filter((c) => !planLook(where, c));
-      if (sent.length < all.length) looked.add(where);
+      const all = proxy.take(), rest = all.filter((c) => !planLook(where, c));
+      if (rest.length < all.length) looked.add(where);
+      const visits = rest.filter(isVisit).length;
+      assert.ok(opened ? (res.status === 200 ? visits === 1 : visits <= 1) : visits === 0, `${where}: a page somebody opens is one visit, and nothing else is (${visits})`);
+      const sent = opened ? rest.filter((c) => !isVisit(c)) : rest;
       const bad = notReads(sent, named);
       answered[where] = res.status;
       if (bad.length > 0) wrote[where] = bad;
     };
-    for (const [id, page] of Object.entries(PAGES)) await judge(`GET ${page.path}${WIRE_PAGE_QUERY[id] ?? ""}`, await call("GET", `${page.path}${WIRE_PAGE_QUERY[id] ?? ""}`));
+    for (const [id, page] of Object.entries(PAGES)) await judge(`GET ${page.path}${WIRE_PAGE_QUERY[id] ?? ""}`, await call("GET", `${page.path}${WIRE_PAGE_QUERY[id] ?? ""}`), 120, true);
     // The runs page's touched filter reads the zero touch report (issue #1076): the second page that repaired on a view.
-    await judge("GET /runs?touched=1", await call("GET", "/runs?touched=1"));
+    await judge("GET /runs?touched=1", await call("GET", "/runs?touched=1"), 120, true);
     await judge("GET /api/state", await call("GET", "/api/state"));
     for (const [id, page] of Object.entries(PAGES)) if (page.live) await judge(`GET /api/events?page=${id}`, await call("GET", `/api/events?page=${id}${id === "run" ? "&id=local-wire-done" : id === "host" ? "&name=wirehost" : ""}`, { stream: true }), 60);
     for (const action of ACTIONS) await judge(`preview ${action.name}`, await call("POST", `/api/act/${action.name}/preview`, { body: bodies[action.name] ?? {} }));
@@ -1282,7 +1291,7 @@ test("on the wire, every page of the console, its state document and streams, an
     const empty = await withConsole((call) => walk(call, wirePreviewBodies({ repo, digest: "0".repeat(64) })));
     assert.deepEqual(empty.started, WIRE_START, "the console's start sends reads, and its time zone");
     assert.deepEqual(empty.wrote, {}, "on an empty Valkey: each request against what it sent that is not a read");
-    assert.deepEqual((await scanAll()).filter((key) => key !== PLAN_USE_LOOKED_KEY), ["console:audit", "week:zone"], "and a console pointed at a Valkey that holds nothing leaves it holding nothing but the row of the sign-in and its time zone");
+    assert.deepEqual((await scanAll()).filter((key) => key !== PLAN_USE_LOOKED_KEY), ["console:audit", `${LAST_HERE_KEY}ops`, "week:zone"], "and a console pointed at a Valkey that holds nothing leaves it holding nothing but the row of the sign-in, when that person was here and its time zone");
     assert.ok(Object.keys(empty.answered).length >= Object.keys(PAGES).length + ACTIONS.length, "every page and every action was walked");
 
     // 2. A seeded fleet: a live host and what a pruning reader removes, a job that waits, one that failed, one held, and

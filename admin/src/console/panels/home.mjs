@@ -15,6 +15,8 @@ import * as ui from "../kit.mjs";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { artifactFileHref, artifactFrameHref, artifactPageHref } from "../../artifact-links.mjs";
 import { ASK_FIRST_WORDS } from "../ask-first-words.mjs";
+import { AWAY_LINES, failedSince, SINCE_MOST_MS, SINCE_QUERY } from "../../last-here.mjs";
+import { shortItem } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { faultOverLines } from "./fault.mjs";
 import { homeHealthLine } from "./home-health.mjs";
@@ -24,14 +26,16 @@ import { homeMainLine, mainFactsOf } from "./main-check.mjs";
 import { usd2 } from "../../panel.mjs";
 import { markHtml } from "../needs-you.mjs";
 import { dayWords, goalSlackWords } from "../goal-part.mjs";
-import { dayLine, goalMark, goalRow, isDone, isLate, stateOf } from "../goals-draw.mjs";
+import { dayLine, goalCalled, goalMark, goalRow, isDone, isLate, stateOf } from "../goals-draw.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
-import { RUN_ID_RE, canAct, count, moneyHtml, plural, snapshotMissingText, unaskedQueuesText, waitingFloor } from "./common.mjs";
+import { RUN_ID_RE, canAct, count, moneyHtml, plural, snapshotMissingText, unaskedQueuesText, waitingFloor, timeHtml } from "./common.mjs";
 import { TIMELINE_DEFAULTS, timelineModel } from "../timeline.mjs";
 import { UNREAD, activeUnread, hostsOf, hrefTo, needsCountOf, needsNotes, needsOf, overviewHeadline, projectsByJob, waitingOf, waitsNeedingAPerson } from "./overview.mjs";
 import { HOME_LANES, ptagHtml, wfCard } from "./frame.mjs";
+import { awayLead } from "./host-away.mjs";
 import { NEEDS_WORDS_OF_PAGE, askFirst, askNext, decisionNotes, decisionsMissing, goalsHeldIds, queueOf } from "./needs.mjs";
 import { PINS_UNREAD_TEXT, pinStays, pinnedBy, subjectOf } from "./pins.mjs";
+import { LOOK_WORDS, answerersOf, anyAnswerer } from "./looks-along.mjs";
 import { asksSuggestion } from "./runs.mjs";
 import { planShort, planTone } from "./plan-use.mjs";
 import { planWatchLines } from "./plan-watch.mjs";
@@ -69,6 +73,9 @@ export const HOME_WORDS = Object.freeze({
   runsList: "What pi did",
   runsTimeline: "Timeline",
   runsQuiet: "Nothing ran in this time, and nothing is in line.",
+  awayList: "All that pi did",
+  awayMergedUnread: "What was merged could not be read.",
+  awayGoalsUnread: "Whether a goal was completed or proven could not be read.",
 });
 
 /** Issue #1476: the windows Home's run timeline offers, and its own, which the Timeline page's default (24h) is not. */
@@ -113,7 +120,7 @@ export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
     const n = lane !== "you" ? count(block.lanes[lane]?.count ?? 0) : need === null ? "-" : `${need.atLeast ? "\u2265" : ""}${count(need.count)}`;
     // A lane opens on the board (#1357), and Needs you its own tab, which has all of it.
     const href = lane === "you" ? hrefTo(view, "parked") ?? "/parked" : `${hrefTo(view, "tasks", lane === "done" ? { all: lane } : null) ?? "/tasks"}#lane-${lane}`;
-    return html`<a class="fl__s tone-${w.tone}${lane === "you" ? " fl__s--you" : ""}" href="${href}"><span class="fl__l">${ui.icon(w.icon, { size: "sm" })}${lane === "you" && view.role !== "operator" ? HOME_WORDS.youViewer : w.name}</span><b>${n}</b><span class="fl__t" aria-hidden="true"></span></a>`;
+    return html`<a class="fl__s tone-${w.tone}${lane === "you" && view.role !== "viewer" ? " fl__s--you" : ""}" href="${href}"><span class="fl__l">${ui.icon(w.icon, { size: "sm" })}${lane === "you" && view.role !== "operator" ? (view.role === "viewer" ? LOOK_WORDS.lane : HOME_WORDS.youViewer) : w.name}</span><b>${n}</b><span class="fl__t" aria-hidden="true"></span></a>`;
   });
   // What runs on no task (a schedule's or a folder's run) is on no lane, so Working alone would say less than runs. Not over lanes read in part.
   const offTask = block.read === "whole" ? (Array.isArray(s.active) ? s.active : []).filter((row) => typeof row?.jobId === "string" && workItemOfRun(row) === null).length : 0;
@@ -130,14 +137,17 @@ export const homeYou = homePanel(HOME_WORDS.youTitle, (s, view) => {
   const operator = view.role === "operator";
   const W = HOME_WORDS;
   const { need, items, counted, first, next } = got;
-  const title = operator ? W.youTitle : W.youViewer;
+  const title = operator ? W.youTitle : answerersOf(view).length > 0 ? `Waits for ${anyAnswerer(view)}` : W.youViewer;
   const notes = html`${decisionNotes(got)}${needsNotes(s, view, need, items, { brief: true })}`;
   if (first === null) {
     const short = need.unread.length > 0 || s.work?.read !== "whole" || counted === null || counted.atLeast || decisionsMissing(got);
     const good = !short && !need.noWorker;
+    // Issue #1734: who looks along has nothing to do here, so nothing that waits is no news to them.
+    if (good && view.role === "viewer" && String(notes) === "") return html``;
     return html`<div class="wf-card hm-none"><p class="tln__h tone-${good ? "ok" : "attention"}">${good ? ui.mark("ready") : markHtml("failed")}<span>${short ? NEEDS_WORDS_OF_PAGE.emptyRead : need.noWorker ? NEEDS_WORDS_OF_PAGE.emptyStopped : operator ? NEEDS_WORDS_OF_PAGE.emptyTitle : NEEDS_WORDS_OF_PAGE.emptyViewer}</span></p>${notes}</div>`;
   }
   const all = html`<a class="cl-more" href="${hrefTo(view, "parked") ?? "/parked"}">${counted === null || (counted.count < 2 && !counted.atLeast) ? W.allTasks : counted.atLeast ? `At least ${count(counted.count)} on Tasks` : `All ${count(counted.count)} on Tasks`}</a>`;
+  if (view.role === "viewer") return wfCard({ title, sub: LOOK_WORDS.nothing, body: html`${askNext(view, [first, ...next], { since: true })}${all}${notes}` });
   return wfCard({ title, body: html`${askFirst(view, first)}${askNext(view, next)}${all}${notes}` });
 });
 
@@ -172,12 +182,13 @@ export function homeGoals(view) {
   if (got === null) return html``;
   const goals = homeGoalsOf(view);
   if (goals === null) return wfCard({ title: W.goalsTitle, end: all, body: html`<p class="wf-sys__l">${W.goalsUnread}</p>` });
+  if (goals.open.length === 0 && view.role === "viewer" && !goals.proven) return html``;
   if (goals.open.length === 0) return wfCard({ title: W.goalsTitle, end: got.goals.length > 0 ? all : null, body: html`<p class="wf-sys__l">${goals.proven ? W.goalsProven : operator ? W.goalsNone : W.goalsNoneViewer}</p>${canAct(view) ? html`<div class="tk__acts">${ui.btn({ href: `${hrefOf("goals", { form: "new" })}#p-wgl-new`, kind: ["sm"], icon: "plus", label: "New goal" })}</div>` : null}` });
   const { today } = got;
   const tag = (id) => ptagHtml(id, s);
   const lines = [...goals.rest.slice(0, HOME_GOALS + (HOME_GOALS - goals.first.length)), ...(goals.held === null ? [] : [goals.held])].map((g) => ({
-    mark: goalMark(stateOf(g), operator), title: operator && g.name !== null ? g.name : "A goal", href: hrefOf("goal", { id: g.id }),
-    small: html`${g.projects.slice(0, 1).map(tag)}${g.projects.length > 1 ? html`<span>+${count(g.projects.length - 1)}</span>` : null}<span>${isDone(g) ? dayLine(g, today, { by: "" }) : g.day !== null && g.day !== undefined ? isLate(g) ? dayLine(g, today, { by: "" }).trim() : dayWords(g.day, today) : "No day"}</span>`,
+    mark: goalMark(stateOf(g), operator), title: goalCalled(g, operator, today), href: hrefOf("goal", { id: g.id }),
+    small: html`${g.projects.slice(0, 1).map(tag)}${g.projects.length > 1 ? html`<span>+${count(g.projects.length - 1)}</span>` : null}${!isDone(g) && !isLate(g) && !(operator && g.name !== null) && g.day ? null : html`<span>${isDone(g) ? dayLine(g, today, { by: "" }) : g.day !== null && g.day !== undefined ? isLate(g) ? dayLine(g, today, { by: "" }).trim() : dayWords(g.day, today) : "No day"}</span>`}`,
   }));
   return wfCard({ title: W.goalsTitle, end: all, body: html`${goals.first.length === 0 ? null : html`<ul class="gl-rows">${goals.first.map((g) => goalRow(g, { by: goals.by, operator, today, tag }))}</ul>`}${ui.lineList(lines)}` });
 }
@@ -206,7 +217,8 @@ export function homeHeadline(view) {
   const by = operator ? "you" : "a person";
   const needs = held > 0 ? `It waits for ${held === 1 ? "one answer" : `${count(held)} answers`} from ${by}.`
     : n > 0 ? `${capital(`${least}${plural(n, "request")}`)} ${n === 1 && least === "" ? "needs" : "need"} ${by}.` : got.counted.atLeast ? "" : `Nothing needs ${by}.`;
-  return html`${machine === null ? null : `${capital(String(machine.short))}. `}${stands} ${needs}`;
+  const away = awayLead(view);
+  return html`${away === null ? null : html`${away} `}${machine === null ? null : `${capital(String(machine.short))}. `}${stands} ${needs}`;
 }
 
 /** How many of what pi suggests Home draws: the first with its reason, the others as lines; the rest are on their own automations' pages. */
@@ -387,16 +399,18 @@ function runsRowSvg(row, model, view, operator) {
 
 /**
  * The axis under the rows: each tick's time, and now's cap. The half hours, the ticks near now and those near the right edge
- * drop on a narrow screen (`tax--wide`), where they would sit under the cap or past the edge.
+ * drop on a narrow screen (`tax--wide`), where they would sit under the cap or past the edge. Of a whole day every second hour drops there too.
  */
 function runsAxisSvg(model) {
-  const ticks = model.axis.filter((t) => t.label !== null).map((t) => {
+  // The browser writes each hour again in the reader's own zone (`data-axis-at`, script.mjs), as every time beside it.
+  const labels = model.axis.filter((t) => t.label !== null);
+  const ticks = labels.map((t, i) => {
     const half = new Date(t.at).getUTCMinutes() !== 0;
     const near = model.current && Math.abs(Number(t.x) - Number(model.nowX)) < 15;
     const edge = Number(t.x) > 90;
-    return html`<text class="tax${half || near || edge ? " tax--wide" : ""}" x="${t.x}%" y="14" text-anchor="middle">${t.label}</text>`;
+    return html`<text class="tax${half || near || edge || (labels.length > 5 && new Date(t.at).getUTCMinutes() === 0 && i % 2 === 1) ? " tax--wide" : ""}" x="${t.x}%" y="14" text-anchor="middle" data-axis-at="${t.at}" data-axis="hour">${t.label}</text>`;
   });
-  const cap = model.current ? html`<rect class="tnowcap" x="${model.nowX}%" y="2" width="46" height="18" rx="9" transform="translate(-23 0)"/><text class="tnowcap-t" x="${model.nowX}%" y="15" text-anchor="middle">${model.nowLabel}</text>` : null;
+  const cap = model.current ? html`<rect class="tnowcap" x="${model.nowX}%" y="2" width="46" height="18" rx="9" transform="translate(-23 0)"/><text class="tnowcap-t" x="${model.nowX}%" y="15" text-anchor="middle" data-axis-at="${model.now}" data-axis="hour">${model.nowLabel}</text>` : null;
   return html`<span></span><svg class="rsum__r rsum__r--axis" height="24" aria-hidden="true">${ticks}${cap}</svg>`;
 }
 
@@ -405,6 +419,45 @@ function runsCut(model) {
   const cut = Number.isSafeInteger(model.rowsMore?.rows) && model.rowsMore.rows > 0 ? model.rowsMore : null;
   return cut === null ? null : `${plural(cut.rows, "more project")}, with ${plural(cut.items, "more item")}, on the Timeline.`;
 }
+
+/**
+ * What happened since its reader was last here (issue #1724), `{ sub, body }` over the chart, or null: how much was merged, the tasks whose last run failed, and each goal that was completed or
+ * proven. What was not read is said, and is never a 0. `since` comes with the page's query (last-here.mjs), at least 3 hours and at most a day back.
+ */
+function homeAway(s, view) {
+  const since = view.query?.since;
+  if (!Number.isSafeInteger(since) || since >= view.now || view.now - since > SINCE_QUERY.since) return null;
+  const operator = view.role === "operator";
+  const whole = view.now - since < SINCE_MOST_MS - 60_000;
+  // Merged, by the read Last 7 days stands on: all of it, or at least this many.
+  const m = view.data?.weekSpend?.merged ?? null;
+  const merged = Array.isArray(m?.lastDay) ? m.lastDay.filter((at) => at >= since).length : null;
+  const total = (n, word, floor = false) => html`<span><b>${floor ? "at least " : ""}${count(n)}</b> ${word}</span>`;
+  const failed = failedSince(s.runsDay, since, view.now);
+  // The panel's last line counts runs: where one failed and its task was done after, the number of tasks says which it is.
+  const mended = failed !== null && s.runsDay.runs.filter((r) => r?.outcome === "failed" && r.endedAt >= since && r.endedAt <= view.now).length > failed.reduce((n, f) => n + f.times, 0);
+  const events = Array.isArray(view.data?.goalNews?.events) ? view.data.goalNews.events : null;
+  const goals = new Map((view.data?.goals?.goals ?? []).map((g) => [g.id, g]));
+  // A goal that came to both is said once, by the last of them, and one that is neither any more is no good news.
+  const reached = new Map();
+  for (const e of [...(events ?? [])].sort((a, b) => a.at - b.at)) if (e.at >= since && ["completed", "proven"].includes(e.k) && goals.get(e.goal)?.state === e.k) reached.set(e.goal, e.k);
+  const ends = ["proven", "completed"].map((k) => [k, [...reached.values()].filter((v) => v === k).length]).filter(([, n]) => n > 0);
+  const totals = [merged === null ? null : total(merged, "merged", m.partial === true || m.state !== "ready"), failed === null ? null : total(failed.length, mended ? "still failed" : "failed", s.runsDay.partial === true), ...ends.map(([k, n]) => total(n, `${n === 1 ? "goal" : "goals"} ${k}`))].filter(Boolean);
+  const titleOf = (item) => (operator ? view.data?.workTitles?.titles?.[item] ?? null : null);
+  const lines = [
+    // What failed keeps a line, however many goals came to their end.
+    ...[...reached].reverse().slice(0, (failed ?? []).length > 0 ? AWAY_LINES - 1 : AWAY_LINES).map(([id, k]) => ({ mark: goalMark(k, operator), title: `${operator && goals.get(id).name ? goals.get(id).name : "A goal"} is ${k}`, small: ptagOf(goals.get(id).projects?.[0]?.id ?? goals.get(id).projects?.[0], s), href: hrefOf("goal", { id }) })),
+    ...(failed ?? []).map(({ item, run, times }) => ({ mark: ui.mark("fix"), title: html`${titleOf(item) ?? (workItemOfRun(run) === null ? "A job" : shortItem(item))} failed${times === 1 ? "" : times === 2 ? " twice" : ` ${count(times)} times`}`, small: ptagOf(run.project, s), href: operator ? hrefTo(view, "run", { id: run.jobId }) : null })),
+  ];
+  // What this page did not ask for is not unread: a week chosen on Last 7 days may read no money, and a console may have no goals.
+  const missing = [merged === null && (view.data?.weekSpend?.unread || m !== null) ? HOME_WORDS.awayMergedUnread : null, failed === null ? UNREAD.runs : null, view.data?.goalNews && (events === null || view.data?.goals?.unreadable) ? HOME_WORDS.awayGoalsUnread : null].filter(Boolean);
+  const all = hrefTo(view, "runs");
+  return {
+    sub: whole ? html`since you were last here, ${timeHtml(since, view.now)}` : "the last 24 hours",
+    body: html`${totals.length === 0 ? null : html`<p class="wk__tot">${totals}</p>`}${ui.lineList(lines.slice(0, AWAY_LINES))}${all === null ? null : html`<a class="cl-more" href="${all}">${HOME_WORDS.awayList}</a>`}${missing.map((n) => html`<p class="wf-sys__l rsum__note">${n}</p>`)}`,
+  };
+}
+const ptagOf = (project, s) => (typeof project === "string" ? ptagHtml(project, s, { cut: true }) : null);
 
 /**
  * `p-whc-today`, Today (issue #1476): what ran and what is next, as bars. One row per project, from the same model and the same reads as the
@@ -416,7 +469,8 @@ function runsCut(model) {
 export const homeRuns = homePanel(HOME_WORDS.runsTitle, (s, view) => {
   if (!Number.isFinite(view.now)) return wfCard({ title: HOME_WORDS.runsTitle, body: html`<p class="wf-sys__l">${snapshotMissingText(view)}</p>` });
   const operator = view.role === "operator";
-  const zoom = typeof view.query?.window === "string" && HOME_RUNS_ZOOMS.includes(view.query.window) ? view.query.window : HOME_RUNS_ZOOM;
+  const away = homeAway(s, view);
+  const zoom = typeof view.query?.window === "string" && HOME_RUNS_ZOOMS.includes(view.query.window) ? view.query.window : away === null ? HOME_RUNS_ZOOM : "24h";
   const projects = projectsByJob(s);
   const parked = (Array.isArray(s.parked) ? s.parked : []).map((p) => ({ ...p, project: typeof p?.project === "string" ? p.project : projects.get(p?.jobId) ?? null }));
   const model = timelineModel({ now: view.now, zoom, rows: "project", runs: s.runsDay ?? [], active: Array.isArray(s.active) ? s.active : [], hostJobs: hostsOf(s), waiting: s.waiting ?? null, parked });
@@ -437,7 +491,7 @@ export const homeRuns = homePanel(HOME_WORDS.runsTitle, (s, view) => {
   const { day } = needsOf(s, { now: view.now });
   const wrong = [["failed", day.failed], ["refused", day.refused]].filter(([, n]) => n > 0).map(([outcome, n], i) => html`${i === 0 ? null : " and "}<a href="${hrefTo(view, "runs", { outcome })}">${day.floor ? "at least " : ""}${count(n)} ${outcome}</a>`);
   const quiet = model.empty && runsWhole && w !== null && waitingFloor(w) === null && !activeUnread(s);
-  const seg = ui.seg(HOME_RUNS_ZOOMS.map((z) => ({ label: z, href: hrefTo(view, "overview", { window: z === HOME_RUNS_ZOOM ? null : z }), on: z === zoom })), { label: "Range" });
+  const seg = ui.seg(HOME_RUNS_ZOOMS.map((z) => ({ label: z, href: hrefTo(view, "overview", { window: z === HOME_RUNS_ZOOM && away === null ? null : z }), on: z === zoom })), { label: "Range" });
   const timeline = hrefTo(view, "timeline", { zoom: zoom === TIMELINE_DEFAULTS.zoom ? null : zoom });
   const list = hrefTo(view, "runs");
   const end = html`${seg}${list === null ? null : html`<a class="link" href="${list}">${HOME_WORDS.runsList}</a>`}${timeline === null ? null : html`<a class="link" href="${timeline}">${HOME_WORDS.runsTimeline}</a>`}`;
@@ -448,5 +502,5 @@ export const homeRuns = homePanel(HOME_WORDS.runsTitle, (s, view) => {
   const key = html`${`Since ${sinceWords(model.start, view.now)}, and ${nextWords(model.end - view.now)}. `}<span class="keyrow">${RUNS_KEY.map(([cls, word]) => html`<span><i class="lg ${cls}"></i>${word}</span>`)}</span>`;
   const help = { what: HOME_WORDS.runsTitle, body: key, docs: "docs/console.md#home" };
   const none = quiet ? html`<p class="wf-sys__l">${HOME_WORDS.runsQuiet}</p>` : null;
-  return wfCard({ title: HOME_WORDS.runsTitle, help, end, body: html`${rows.length > 0 ? html`<div class="rsum">${rows}${runsAxisSvg(model)}</div>` : none}${wrong.length === 0 ? null : html`<p class="wf-sys__l rsum__note">Last 24 hours: ${wrong}.</p>`}${notes.map((n) => html`<p class="wf-sys__l rsum__note">${n}</p>`)}` });
+  return wfCard({ title: HOME_WORDS.runsTitle, ...(away !== null && { sub: away.sub }), help, end, body: html`${away?.body ?? null}${rows.length > 0 ? html`<div class="rsum">${rows}${runsAxisSvg(model)}</div>` : none}${wrong.length === 0 ? null : html`<p class="wf-sys__l rsum__note">Last 24 hours: ${wrong}.</p>`}${notes.map((n) => html`<p class="wf-sys__l rsum__note">${n}</p>`)}` });
 });

@@ -86,6 +86,8 @@ test("the label job drive queues is the drive trigger's: its run fields as the r
 	}
 	assert.deepEqual(await driveScopeOf({ member: "gitlab:acme/sub/web", ref: "gitlab:acme/sub/web#4", projectIdOf: async (p) => (p === "acme/sub/web" ? 7 : null) }), { kind: "gitlab", repo: "acme/sub/web", projectId: 7 });
 	assert.deepEqual(await driveScopeOf({ member: "azure:Fabrikam/api", ref: "azure:Fabrikam#77", trigger: { run: { repository: "web" } } }), { kind: "azure", repo: "Fabrikam/web", azure: { project: "Fabrikam", repository: "web" } });
+	const azure = async (ref) => (await driveScopeOf({ member: "azure:Fleet/shop", ref, trigger: { run: { repository: "shop" } } })).repo;
+	assert.deepEqual([await azure("azure:fleet#42"), await azure("azure:Fleet#42"), await azure("azure:FLEET#42")], ["Fleet/shop", "Fleet/shop", "FLEET/shop"], "a reference of the board is in lower case, and the window goes by the name as it is written");
 	assert.equal(await driveScopeOf({ member: "gitlab:acme/web", ref: "gitlab:acme/web#4", projectIdOf: async () => null }), null, "no project id read: no start");
 });
 

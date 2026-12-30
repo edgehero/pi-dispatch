@@ -28,12 +28,13 @@
  * that the ask ends `unstarted`: the issue is there, with no label, and starting it is a person's again.
  */
 import { SKILL_ASKS_TICK_MS } from "./skill-ask-taker.mjs";
-import { NEW_TASK_AGREE_MS, NEW_TASK_FINISH_MS, NEW_TASK_LEASE_MS, NEW_TASK_SETTLED, askStands, automationWith, newTaskDeliveryId, taskAutomationsOf, wordless } from "./new-task.mjs";
+import { NEW_TASK_AGREE_MS, NEW_TASK_FINISH_MS, NEW_TASK_LEASE_MS, NEW_TASK_SETTLED, askStands, automationWith, itemStartDeliveryId, labelsHold, newTaskDeliveryId, taskAutomationsOf, wordless, workedOn } from "./new-task.mjs";
 import { NEW_TASK_OPTIONS, NEW_TASK_STARTED_BY, isTaskStart, taskBegun, taskGivenUp, taskStartStands } from "./new-task-job.mjs";
+import { labelDeferredStart } from "./deferred-start.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { makeRefused, newItemRef } from "./roadmap-asks.mjs";
 import { LABEL_EVENT, driveRunFields, driveScopeOf } from "./roadmap-drive-start.mjs";
-import { memberRepo } from "./roadmap-items.mjs";
+import { memberRepo, workNamesOf } from "./roadmap-items.mjs";
 import { isForgeTriggerOf, queuedByOf } from "./trigger-identity.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 import { workItemOf } from "./work-record.mjs";
@@ -92,6 +93,24 @@ export const makeLabelJob = ({ readTriggers, queueFor, enqueue }) => async (data
 	return enqueue(data.kind, fields, await queueFor(data.kind, fields));
 };
 
+/**
+ * The job Start it queues (issue #1724): the automation's own label job on an issue that is there, `item` its title, text and labels as the forge has them
+ * now. It is marked by its delivery alone, as Run again is: the issue is somebody's on the forge, so nothing says the console opened it.
+ */
+export function itemStartJobFields({ ask, base, scope, number, item }) {
+	const deferredStart = labelDeferredStart(item.labels ?? [], { any: base.on?.any, all: base.on?.all, none: base.on?.none });
+	return {
+		repo: scope.repo,
+		...(scope.projectId !== undefined && { projectId: scope.projectId }),
+		...(scope.azure !== undefined && { azure: scope.azure }),
+		target: { type: "issue", number, title: item.title, body: item.body },
+		...driveRunFields(base.run, base.on, scope.repo),
+		...(deferredStart !== undefined && { deferredStart }),
+		queuedBy: queuedByOf(base),
+		trigger: { event: LABEL_EVENT[scope.kind], action: "labeled", deliveryId: itemStartDeliveryId(ask.id), sender: {}, matched: { index: ask.automation.index, type: "label", label: ask.automation.labels[0] } },
+	};
+}
+
 /** How often a pickup looks again at who joined a given-up job before it is tried again later. */
 const LEAVE_TRIES = 5;
 
@@ -145,9 +164,10 @@ const AUTOMATION_WHY = Object.freeze({ changed: "automation-changed", off: "auto
  * that forge's credential; `makeItem(member, { title, body })` `{ number, actor }` and `labelItem(member, number, labels)`,
  * both throwing as new-task-forges.mjs says; `projectIdOf(path)` GitLab's; `work` the work store;
  * `queueFor(kind, fields)` job-placement.mjs `taskQueueOf`'s; `enqueue(kind, fields, queue)` `enqueueForgeJob`'s answer on that queue;
- * `hasJob(jobId, queue)` whether it holds a job; `asks` ask-time.mjs' times. One look at a time, and `tick` never throws.
+ * `hasJob(jobId, queue)` whether it holds a job; `asks` ask-time.mjs' times. `readItem(scope, number)` an issue as the forge has it now and `busyRefs()` what
+ * is being worked, for Start it: without them this host takes no such ask. One look at a time, and `tick` never throws.
  */
-export function makeNewTaskTaker({ tasks, host = "worker", projects, readTriggers, serves, makeItem, labelItem, projectIdOf, work, queueFor, enqueue, hasJob, asks, giveGoal = null, now = Date.now, log = () => {} }) {
+export function makeNewTaskTaker({ tasks, host = "worker", projects, readTriggers, serves, makeItem, labelItem, projectIdOf, work, queueFor, enqueue, hasJob, asks, giveGoal = null, readItem = null, busyRefs = null, now = Date.now, log = () => {} }) {
 	let timer = null;
 	// When each issue that still waits for its job was last tried, so a forge or a queue that answers nothing is asked every
 	// ten seconds and not at every look.
@@ -174,7 +194,7 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 		if (found === undefined || found.digest !== digest) return "changed";
 		if (found.not !== null) return found.not === "off" ? "off" : "changed";
 		const own = automationWith(file.text, file.path, index, ask.options);
-		return own.refusal === undefined ? { entry: own.entry, base: found.entry } : "changed";
+		return own.refusal === undefined ? { entry: own.entry, base: found.entry, entries } : "changed";
 	}
 
 	async function settle(row, state, more = {}) {
@@ -321,14 +341,78 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 				log("new_task_queued", { ask: row.id, jobId: started.jobId, ...(started.theirs && { theirs: true }) });
 			}
 		}
-		let unlabelled = {};
+		return settle(row, "started", { ...started, ...(await labelled(ask, serving)) });
+	}
+
+	/** The label, last: null once it is on, or why it is not. The run is there either way. */
+	async function labelled(ask, serving) {
 		try {
 			if (!serving) throw new Error("no credential for it here");
 			await labelItem(ask.member, numberOf(ask), ask.automation.labels);
+			return {};
 		} catch (error) {
-			unlabelled = { why: "label-failed", ...(Number.isSafeInteger(error?.status) && { status: error.status }) };
+			return { why: "label-failed", ...(Number.isSafeInteger(error?.status) && { status: error.status }) };
 		}
-		return settle(row, "started", { ...started, ...unlabelled });
+	}
+
+	/**
+	 * An issue's facts for a start, `{ scope, item }`, or why it starts nothing. Nothing is written yet, so each of these is certain. A page that was
+	 * drawn before a run of it began offers the button still, so what ran on it is read here, by the page's own rule.
+	 */
+	async function startable(ask, { base, entries }) {
+		try {
+			const scope = await driveScopeOf({ member: ask.member, ref: ask.ref, trigger: base, projectIdOf });
+			if (scope === null) return { why: "unread" };
+			const item = await readItem(scope, numberOf(ask));
+			// An Azure work item's state is its process's own word, which the reader leaves unread: the person who pressed saw it.
+			if (item?.isPullRequest === true || !(item?.state === "open" || (scope.kind === "azure" && item?.state === null))) return { why: item === null || item === undefined ? "unread" : "not-open" };
+			const members = (projects() ?? []).find((p) => p?.id === ask.project)?.members ?? [];
+			for (const name of workNamesOf(ask.ref, [...members, ask.member, `${scope.kind}:${scope.repo}`])) {
+				const kept = await work.read(name);
+				if (kept.error !== undefined || kept.newer === true) return { why: "unread" };
+				if (workedOn(kept.record)) return { why: "ran" };
+			}
+			const held = labelsHold(entries, { kind: scope.kind, index: ask.automation.index, carried: item.labels, added: ask.automation.labels });
+			if (held !== null) return { why: held };
+			// Just before the claim: a run somebody else started since the page was drawn is never doubled.
+			return [...(await busyRefs())].some((ref) => ref.toLowerCase() === ask.ref.toLowerCase()) ? { why: "busy" } : { scope, item };
+		} catch (error) {
+			log("new_task_failed", { ask: ask.id, code: codeOf(error) });
+			return { why: "unread" };
+		}
+	}
+
+	/**
+	 * Start it on an issue that is there (issue #1724). THE QUEUE IS ON THE ASK BEFORE THE FIRST ADD, as a new task's is, and the job's id is the ask's, so
+	 * one press is one run whichever host goes on with it. Before that write everything it ends in is certain. After it a host that finds no job
+	 * cannot know that none is on its way, so the ask ends `unknown` and the page says to look at the task.
+	 */
+	async function startItem(held, serving = true) {
+		let row = held;
+		const { ask } = row;
+		const { kind } = memberRepo(ask.member);
+		const jobId = forgeDeliveryJobId(kind, itemStartDeliveryId(ask.id));
+		let started = { jobId };
+		if (ask.state === "taken" || !(await hasJob(jobId, ask.queue))) {
+			const late = ask.state === "made" && (await tasks.now()) - Date.parse(ask.madeAt) > NEW_TASK_FINISH_MS;
+			const found = late ? "late" : serving ? automationNow(ask) : null;
+			if (found === null) return ask.state === "taken" ? settle(row, "refused", { why: "unread" }) : null;
+			if (typeof found === "string") return ask.state === "taken" ? settle(row, "refused", { why: AUTOMATION_WHY[found] }) : settle(row, "unknown", { why: "not-finished" });
+			const got = await startable(ask, found);
+			if (got.why !== undefined) return ask.state === "taken" ? settle(row, "refused", { why: got.why }) : null;
+			const fields = itemStartJobFields({ ask, base: found.base, ...got, number: numberOf(ask) });
+			row = await claim(row, ask.state === "taken" ? { state: "made", madeAt: iso(await tasks.now()), queue: await queueFor(kind, fields) } : {});
+			if (row === null) return null;
+			const queued = await enqueue(kind, fields, row.ask.queue);
+			// The window its label's job takes. One that runs is the run somebody started a moment ago; one that has ended would make this press do
+			// nothing, so the page says when it may be pressed again.
+			if (queued?.deduplicated === true) {
+				if (queued.survivor === "ended") return settle(row, "refused", { why: "just-ended", ...(Number.isSafeInteger(queued.windowEndsAt) && { until: queued.windowEndsAt }) });
+				started = { jobId: queued.survivingJobId, theirs: true };
+			}
+			log("new_task_queued", { ask: row.id, jobId: started.jobId, ...(started.theirs && { theirs: true }) });
+		}
+		return settle(row, "started", { ...started, ...(await labelled(ask, serving)) });
 	}
 
 	/** Whether this host may act on the ask: its project holds the repository here, and it can reach the forge as itself. */
@@ -340,6 +424,8 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 
 	async function consider(row, at) {
 		const ask = row.ask;
+		const onItem = ask.mode === "item";
+		if (onItem && (readItem === null || busyRefs === null)) return;
 		if (ask.state === "made") {
 			// Its own host goes on at once; another leaves it to that host for a while. Past the time a run is still started for it, any
 			// host may end it: one whose project or credential is gone everywhere would otherwise be said to be on its way for a day.
@@ -349,11 +435,11 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 			if (now() - (tried.get(row.id) ?? -Infinity) < NEW_TASK_RETRY_MS) return;
 			tried.set(row.id, now());
 			const held = await claim(row, {});
-			return held === null ? undefined : void (await finish(held, serving));
+			return held === null ? undefined : void (await (onItem ? startItem : finish)(held, serving));
 		}
 		const may = mine(ask);
 		if (may === false) return;
-		const now0 = ask.mode === "start" && may === true ? automationNow(ask) : undefined;
+		const now0 = (ask.mode === "start" || onItem) && may === true ? automationNow(ask) : undefined;
 		if (now0 === null) return;
 		const no = may === "member-gone" ? may : AUTOMATION_WHY[now0] ?? null;
 		// Hosts' files may differ for a moment after an edit: one that does not agree leaves the ask to one that does, then says no.
@@ -361,6 +447,10 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 		const held = await claim(row, { state: "taken" });
 		if (held === null) return;
 		log("new_task_taken", { ask: row.id, mode: ask.mode });
+		if (onItem) {
+			tried.set(row.id, now());
+			return void (await startItem(held));
+		}
 		const made = await open(held);
 		if (!made) return;
 		tried.set(row.id, now());

@@ -52,7 +52,7 @@ export const SETUP_WORDS = Object.freeze({
   subscription: "Check your provider's terms for your plan first.",
   recipe: "Each opens a filled-in form. Its preview shows the change to the triggers file before anything is saved.",
   key: "Write-only: a key is never shown again, and never goes in a chat.",
-  link: "It works once, for 60 seconds. They see where work is, and no titles or text.",
+  link: "It works once, for a day. They see where work is, and no titles or text.",
   viewerRole: "An operator does these steps. Their progress shows here.",
   readOnly: "This console is read-only, so it changes nothing here. The commands under Or in a terminal still work on the machine.",
   noGrant: "No page can switch this on: whoever starts the console decides whether it may set its machine up.",
@@ -335,7 +335,7 @@ function firstBody(view) {
   return html`${whatNext(view)}<ul class="wf-next">${Object.entries(TRIGGER_RECIPES).map(row)}</ul>${open ? html`<div class="tk__acts">${ui.btn({ href: hrefOf("starters"), label: "Choose a starter", icon: "plus", kind: ["sm"] })}${ui.btn({ href: hrefOf("trigger-add"), label: "Start from scratch", icon: "edit", kind: ["sm", "ghost"] })}</div>` : null}${note(open ? SETUP_WORDS.recipe : "This console is read-only, so it adds none.")}`;
 }
 
-/** A viewer's one-use link. Its form's answer is private to the session that asked (`data-setup-private`). */
+/** A viewer's one-use link, good for a day (issue #1734). Its form's answer is private to the session that asked (`data-setup-private`). */
 export function setupViewer(view) {
   if (!operator(view)) return null;
   const state = stateOf(view);

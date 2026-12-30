@@ -369,6 +369,34 @@ and the page says that the label was not taken. An event of Azure DevOps names a
 worker keeps a digest of its own account's address beside the work item, never the address, and tells its own label from
 someone else's by that.
 
+## Start an issue that is there
+
+An open issue of a project's repository that its roadmap or a goal holds, and that nothing has started, says on its page, under **Before it starts**, what starts it, what it waits
+for and where it stands on the roadmap. **Start it** starts an automation on it from there, so you need not put the label on at the forge. Where several
+automations can take it, you pick one. The run is the automation's own: its skill, model, limits and permissions, with
+nothing to choose. For a run with choices of its own, use [New task](#a-task-made-in-the-console).
+
+1. The preview says which automation, on which models, the most it may cost, the label the issue gets and who may merge. It also says what the
+   issue still waits for, and that Now is full where it is. Neither holds it back.
+2. After Confirm a machine that holds the project reads the issue as it is then, puts the run in line and puts the label on last. It has 5 minutes to
+   take it, and after that nothing starts.
+3. The page follows it. It says why nothing started: the issue is closed, a run worked on it before, a label on it keeps the automation away or starts
+   another one first, something works on it already, the automation changed or is off, or the forge did not answer. When a run of the same automation ended there a moment ago, it says from when you can press again.
+
+When a machine stops just as it adds the run, the page says that it is not known whether it is in line. Look at the task before you press again. If only the
+label could not be put on, the run goes on all the same.
+
+Whoever wrote the issue, you are the one who starts it. Its author gets no rights by it, so follow-ups still ask whether that person may write to the repository. Who may press is
+the same as for [a new task](#who-may), and the audit log has it as `task-start`.
+
+The same button is on the item's own page on the [Roadmap](roadmaps.md#the-roadmap-tab), and on a plan beside each of its tasks that nothing started. Where a
+plan's task can be started in several ways, the plan leads to its page. A plan has no such button while drive starts the project's tasks.
+
+## What comes next
+
+After you answered, a task's page names the next request that waits for you, by the order of Home, so you need not go back to a list. It says
+how many wait after that one. A task that is done names the goal it was for, and what is left of that goal.
+
 ## A task with no forge
 
 A project whose members are folders has no issue to keep a task in, so pi-dispatch keeps it (issue #1358). An operator makes one in

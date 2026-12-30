@@ -69,7 +69,7 @@ const CLEAN = Object.freeze({ count: 0, files: [], filesMore: 0, left: [], leftM
 const MANY = Object.freeze({ count: 5_200, files: Array.from({ length: 50 }, (_, i) => ({ path: `assets/generated/a-rather-long-name-of-a-file-${String(i).padStart(4, "0")}.json` })), filesMore: 5_150, left: [], leftMore: 0, over: true });
 
 /** The page's data, as a load for an operator reads it. */
-export async function newTaskData({ goals = null, query = "", triggers = NEW_TASK_TRIGGERS, projects = PROJECTS, snapshot = {}, asked = null, drafted = null, drafter = DRAFTER, look = LOOK, role = "operator", readOnly = false, env = {}, who = { role, readOnly }, roadmap = { unreadable: "none" }, titles = {}, chatState = null, work = {} } = {}) {
+export async function newTaskData({ goals = null, taskStart = null, query = "", triggers = NEW_TASK_TRIGGERS, projects = PROJECTS, snapshot = {}, asked = null, drafted = null, drafter = DRAFTER, look = LOOK, role = "operator", readOnly = false, env = {}, who = { role, readOnly }, roadmap = { unreadable: "none" }, titles = {}, chatState = null, work = {} } = {}) {
   const parsed = parsePageQuery("task-new", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   const s = await tasksSnapshot({ over: { ...DAY, ...(projects === null ? {} : { projects: { projects } }), ...snapshot } });
@@ -85,6 +85,7 @@ export async function newTaskData({ goals = null, query = "", triggers = NEW_TAS
     fleetChat: chatState === null ? null : { state: async () => chatState },
   };
   deps.fleet.roadmap = { ...deps.fleet.roadmap, read: async () => roadmap };
+  if (taskStart !== null) deps.taskStart = taskStart;
   if (goals !== null) deps.goals = goalsDeps({ now: TASKS_NOW, projects: [], goals });
   const board = deps.fleet.workTitles;
   deps.fleet.workTitles = async (items) => {

@@ -4,7 +4,7 @@ import { changeShown } from "../../src/protected-change-view.mjs";
 import { parseHunks, rebuild, shownRows } from "../../../worker/src/protected-patch.mjs";
 import { drawNeeds, needsFleet } from "./needs-goldens.mjs";
 import { TASKS_NOW, tasksSnapshot } from "./task-goldens.mjs";
-import { ASK, ASK_TEXT, drawTask, gh, recordOf, run, taskFleet } from "./task-page-goldens.mjs";
+import { ANSWER_JOB, ASK, ASK_TEXT, PLAN, drawTask, gh, inLine, recordOf, run, taskFleet } from "./task-page-goldens.mjs";
 
 // A change to a protected file on its task and in Needs you (issue #1571, the WorkApproveChangeCalm card): the card's own words and lines, the
 // ones that take, a branch that moved, an identity that cannot push it, a long one, and what stands on the branch after an approval.
@@ -53,7 +53,7 @@ export const CHANGE_ROW = Object.freeze({ kind: "github", answered: false, chain
 const TEXT = "Let CI run the export tests against a real database? They need one beside them. I can't push a workflow file. The rest is on #184.";
 export const textsOf = (value) => ({ [CHANGE_REQUEST]: { expiresAt: TASKS_NOW + 72 * 60 * MIN, summary: TEXT, request: { priority: "normal", blocks: [], links: [], details: [] }, change: value } });
 const CHECK = { ok: true, limitMicros: 2_000_000 };
-const RECORD = recordOf(CHANGE_ITEM, "api", { runs: [run(CHANGE_JOB, { flow: "fix", reason: "awaiting-approval", settledMicros: 410_000, endedAt: ago(19 * MIN) })], spentMicros: 410_000, pr: { state: "open", number: 184, head: CHANGE_HEAD, movedAt: ago(20 * MIN) }, since: ago(60 * MIN) });
+export const RECORD = recordOf(CHANGE_ITEM, "api", { runs: [run(CHANGE_JOB, { flow: "fix", reason: "awaiting-approval", settledMicros: 410_000, endedAt: ago(19 * MIN) })], spentMicros: 410_000, pr: { state: "open", number: 184, head: CHANGE_HEAD, movedAt: ago(20 * MIN) }, since: ago(60 * MIN) });
 const fleetOf = (value, { check = CHECK, changes = [] } = {}) => (s) => taskFleet(s, { titles: { [CHANGE_ITEM]: "Run the export tests in CI" }, openers: { [CHANGE_ITEM]: "lee" }, texts: textsOf(value), checks: { [CHANGE_JOB]: check }, over: { changesOn: async () => (Array.isArray(changes) ? { changes } : changes) } });
 export const drawChange = (value = CHANGE, { row = CHANGE_ROW, check, changes, ...opts } = {}) => drawTask(CHANGE_ITEM, { parked: row === null ? [] : [row], records: { [CHANGE_ITEM]: RECORD }, fleet: fleetOf(value, { check, changes }), ...opts });
 /** The data of its task's page as a load for `who` reads it, an operator's own where it says nothing. */
@@ -66,6 +66,13 @@ export const BESIDE = Object.freeze({ ...ASK, target: "acme/api#183", jobId: "gh
 export const drawBeside = (first, { row = CHANGE_ROW, over = {}, ...opts } = {}) => {
   const texts = { ...textsOf(CHANGE), [ASK.question.id]: ASK_TEXT };
   return drawTask(CHANGE_ITEM, { parked: [...(row === null ? [] : [row]), { ...BESIDE, first }], records: { [CHANGE_ITEM]: RECORD }, fleet: (s) => taskFleet(s, { titles: { [CHANGE_ITEM]: "Run the export tests in CI" }, openers: { [CHANGE_ITEM]: "lee" }, texts, over: { changesOn: async () => ({ changes: row === null ? [applied()] : [] }), ...over } }), ...opts });
+};
+/** Issue #1734: the change a person declined, with their answer in line, or taken by a worker. */
+export const drawDeclined = async ({ taken = false, ...opts } = {}) => {
+  const said = { ...PLAN, what: "approval", target: "acme/api#183", said: { decision: "declined", label: null, words: "Not in this pull request", action: "protected-change" } };
+  const { snapshot, fleet } = await inLine(null, { ...CHANGE_ROW, answering: ANSWER_JOB });
+  const back = taken ? { why: "taken", refusal: "A worker took it.", answer: { what: said.what, by: said.by, at: said.at, target: said.target, said: said.said }, auditSeq: 45 } : { plan: said, auditSeq: 45 };
+  return drawTask(CHANGE_ITEM, { snapshot, records: { [CHANGE_ITEM]: RECORD }, fleet: (s) => ({ ...fleet(s), ...fleetOf(CHANGE)(s), answerBackCheck: async () => back }), ...opts });
 };
 const needs = async ({ role = "operator", readOnly = false } = {}) => {
   const snapshot = await tasksSnapshot({ parked: [CHANGE_ROW] });
@@ -90,6 +97,9 @@ export const CHANGE_DRAW = Object.freeze({
   "task-change-unread.operator": () => drawChange({ ...CHANGE, last: { word: "unread", at: ago(MIN) } }, { changes: [applied({ state: "applying", last: { word: "unread", at: ago(MIN) } })] }),
   "task-change-stuck.operator": () => drawChange(CHANGE, { row: null, changes: [applied({ last: { word: "unreached", at: ago(MIN) }, undo: { by: "sam", at: ago(9 * MIN), commit: "9a3".padEnd(40, "1") } })] }),
   "task-change-done.operator": () => drawChange(CHANGE, { row: null, changes: [applied()] }),
+  "task-change-applying.operator": () => drawChange(CHANGE, { row: null, changes: [applied({ state: "applying", commit: undefined })], beside: { doneAsks: { of: async () => null, ready: async () => true } } }),
+  "task-change-done.viewer": () => drawChange(CHANGE, { row: null, changes: [applied()], role: "viewer" }),
+  "task-change-declined.operator": () => drawDeclined(),
   "task-change-over.operator": () => drawChange(CHANGE, { row: null, changes: [applied({ last: { word: "dropped", at: ago(MIN) } })] }),
   "task-change-first.operator": () => drawBeside({ change: true, state: "waits" }),
   "task-change-first.viewer": () => drawBeside({ change: true, state: "waits" }, { role: "viewer" }),

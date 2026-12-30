@@ -70,7 +70,7 @@ async function both(goals, name, body) {
   const out = await act(name).preview(body, ctxOf(goals));
   assert.equal(out.refusal ?? out.unchanged, undefined, `${name} ${JSON.stringify(body)}`);
   const said = await act(name).apply({ payload: JSON.parse(JSON.stringify(out.payload)), target: out.target }, ctxOf(goals));
-  assert.deepEqual(said, { ok: true });
+  assert.deepEqual(said, name === "goal-make" ? { ok: true, goalMade: out.target } : { ok: true });
   return { ...out, undo: GOAL_SET_WRITE_RULES[name].inverse(out) };
 }
 const make = async (goals, body) => (await both(goals, "goal-make", body)).target;

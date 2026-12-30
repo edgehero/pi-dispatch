@@ -61,6 +61,9 @@ export function countedWords(subs) {
   const [proven, completed] = [subs.filter((x) => stateOf(x) === "proven").length, subs.filter((x) => isOver(stateOf(x))).length];
   return proven === completed ? `${count(proven)} of ${count(subs.length)} proven` : `${count(completed)} of ${count(subs.length)} completed, ${count(proven)} proven`;
 }
+/** What a goal is called on a list: its name, or to who may not read that, its day ("A goal by 15 Jan"), so that two of them never read alike (issue #1734). */
+export const goalCalled = (g, operator, today) => (operator && g.name !== null ? g.name : isDone(g) || (g.day === null && g.days === undefined) ? "A goal" : `A goal by ${(g.days ?? [g.day]).map((d) => dayWords(d, today)).join(" or ")}`);
+
 /**
  * A goal as a line of a list that opens it: its name and day, the marks of its subgoals with those that need a look first (its own mark where it has
  * none), and under them the projects that work toward it, its days of slack and how many of its subgoals are proven. `by` the goals by id, `tag`
@@ -72,7 +75,7 @@ export function goalRow(g, { by, operator, today, tag }) {
   const day = !open ? dayLine(g, today) : `By ${g.days === undefined ? dayWords(g.day, today) : g.days.map((d) => dayWords(d, today)).join(" or ")}`;
   const marks = subs.length === 0 ? goalMark(stateOf(g), operator) : subs.map((x) => goalMark(stateOf(x), operator));
   const counted = subs.length === 0 ? null : html`<span>${countedWords(subs)}</span>`;
-  return html`<li><a class="gl-row" href="${hrefOf("goal", { id: g.id })}"><span class="gl-row__n"><b>${operator && g.name !== null ? g.name : "A goal"}</b><small>${day}</small></span><span class="gl-ms">${marks}</span><span class="gl-row__s"><span class="gl-ps">${g.projects.map((id) => tag(id))}</span>${open ? html`<span>${goalSlackWords(g.slack)}</span>` : null}${counted}</span></a></li>`;
+  return html`<li><a class="gl-row" href="${hrefOf("goal", { id: g.id })}"><span class="gl-row__n"><b>${goalCalled(g, operator, today)}</b>${open && !(operator && g.name !== null) ? null : html`<small>${day}</small>`}</span><span class="gl-ms">${marks}</span><span class="gl-row__s"><span class="gl-ps">${g.projects.map((id) => tag(id))}</span>${open ? html`<span>${goalSlackWords(g.slack)}</span>` : null}${counted}</span></a></li>`;
 }
 
 // ---- over time ----------------------------------------------------------------------------------------------------------------
@@ -165,6 +168,13 @@ const STEP_WORDS = Object.freeze({ completed: "Completed", proven: "Proven" });
 /** Both steps with their days, at the end of a goal's row. A step still to come is an outline, and is read as one. */
 export function goalEnds(g, today) {
   return html`<ul class="ge">${goalSteps(g, today).map((s) => html`<li class="ge-1${s.on ? " ge-1--on" : ""}">${stepMark(s.step)}<span><b>${STEP_WORDS[s.step]}</b> ${s.day ?? (s.step === "proven" ? (s.provable ? "7 days later" : "needs a part") : "no day yet")}${s.proof ? html`<small>${proofBars(s.proof.days)}${proofWords(g)}</small>` : null}</span></li>`)}</ul>`;
+}
+/** What goal `g` still needs, in a few words: `subs` its subgoals that were not ended, `needs` the tasks of its path. */
+export function goalLeft(g, subs, needs = g.path.map((t) => t.ref)) {
+  const open = subs.filter((x) => !isDone(x)).length;
+  const tasks = new Set([...needs, ...g.later]).size;
+  const broke = g.parts.some((p) => p.state === "broke");
+  return subs.length > 0 ? `${plural(open, "subgoal")} to go` : tasks > 0 ? `${plural(tasks, "task")} to go` : broke ? "a part of it broke" : g.asks ? "all of its tasks are done" : g.parts.length > 0 && g.done > 0 ? `${g.parts.length === 1 ? "its part does" : "its parts do"} not work yet` : g.done > 0 ? (g.done === 1 ? "its one task is done" : "all of its tasks are done") : "no tasks yet";
 }
 /** A goal from its start to its proof, three steps with their days: the strip on top of its page. `left` what the middle step says of what is still to do. */
 export function goalTrack(g, today, { left = null, again = false } = {}) {

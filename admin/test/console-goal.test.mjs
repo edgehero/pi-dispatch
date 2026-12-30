@@ -12,9 +12,9 @@ import { parsePageQuery, pageQueryString } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { drawMessage } from "./helpers/chat-draw.mjs";
 import { messageView } from "../src/console/chat-parts.mjs";
-import { GOAL_DRAW, GOAL_PLAN_MAKING, GOAL_PLAN_OPEN, GOAL_PROJECTS, GOAL_TRIGGERS, PLAN_ID, roadmapRead } from "./helpers/goal-goldens.mjs";
+import { GOAL_DRAW, GOAL_PLAN_MAKING, GOAL_PLAN_OPEN, GOAL_PROJECTS, GOAL_TRIGGERS, PLAN_ID, goalLanes, roadmapRead } from "./helpers/goal-goldens.mjs";
 import { drawNewTask, newTaskData } from "./helpers/new-task-goldens.mjs";
-import { Event, runConsoleScript } from "./helpers/script-dom.mjs";
+import { Event, fakeStorage, runConsoleScript } from "./helpers/script-dom.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { TASKS_NOW } from "./helpers/task-goldens.mjs";
 
@@ -316,4 +316,45 @@ test("the Drive card names a wait on links not read whole by the worker's own wo
   const worker = await import("@edgehero/pi-dispatch/roadmap-drive");
   const { DRIVE_LINKS_UNREAD } = await import("../src/console/panels/roadmap.mjs");
   assert.equal(DRIVE_LINKS_UNREAD, worker.DRIVE_LINKS_UNREAD);
+});
+
+test("New task opened from a goal has its name, its day and what its tasks are for, and keeps its words apart from another goal's (#1724)", async () => {
+  const of = "g0000000000c7";
+  const goals = [{ v: 1, id: of, name: "Customers can pay by invoice", day: "2027-02-01", helps: [], projects: ["api"], parts: [], from: "store", made: { at: TASKS_NOW, by: "sam", role: "person" } }];
+  const query = `goal=1&project=api&of=${of}`;
+  const tab = fakeStorage();
+  const open = async (q) => runConsoleScript(CONSOLE_SCRIPT, await drawNewTask({ query: q, goals, triggers: GOAL_TRIGGERS, projects: GOAL_PROJECTS, roadmap: roadmapRead() }), { url: `/tasks/new?${q}`, sessionStorage: tab });
+  const page = await drawNewTask({ query, goals, triggers: GOAL_TRIGGERS, projects: GOAL_PROJECTS, roadmap: roadmapRead() });
+  assert.match(page, /<textarea[^>]*name="goal"[^>]*>Customers can pay by invoice<\/textarea>/);
+  assert.match(page, /name="by"[^>]* value="2027-02-01"/);
+  assert.match(page, new RegExp(`<select class="select" name="aim"[^>]*>.*?<option value="${of}" selected>Customers can pay by invoice</option>`));
+  const w = await open(query);
+  field(w, "title1").value = "Make the first invoice";
+  field(w, "title1").dispatchEvent(new Event("input", { bubbles: true }));
+  assert.deepEqual([tab.getItem("pd-goal"), JSON.parse(tab.getItem(`pd-goal:${of}`)).tasks[0].title], [null, "Make the first invoice"]);
+  // One that is gone leaves the form, for no goal, and says so.
+  const gone = await drawNewTask({ query: "goal=1&project=api&of=g0000000000c8", goals, triggers: GOAL_TRIGGERS, projects: GOAL_PROJECTS, roadmap: roadmapRead() });
+  assert.match(gone, /<select class="select" name="aim"[^>]*><option value="" selected>/);
+  assert.match(gone, /The goal you came from is not there any more, so these tasks are for none\./);
+  // Where no machine keeps the project's roadmap the way does not end: its page says how one is kept, and a task alone needs none.
+  const kept = await drawNewTask({ query: `goal=1&project=docs&of=${of}`, goals, triggers: GOAL_TRIGGERS.filter((t) => t.on.type !== "cron"), projects: GOAL_PROJECTS, roadmap: roadmapRead() });
+  const tile = kept.slice(kept.indexOf("No machine keeps its roadmap"));
+  assert.deepEqual([...tile.matchAll(/<a class="btn[^"]*" href="([^"]*)"/g)].slice(0, 2).map((m) => m[1]), ["/projects/docs/roadmap", "/tasks/new?project=docs"]);
+});
+
+test("a plan offers Start it on each issue that nothing started, a way to the task where several automations take it, and none while drive starts them (#1724)", async () => {
+  const offer = (n) => ({ key: `${n}.${"a".repeat(64)}`, name: `Fix ${n}`, models: "", labels: ["pi:fix"] });
+  const asked = [];
+  const [one, two, next] = GOAL_PLAN_OPEN.tasks.filter((t) => t.state === "made" && !t.closedAt).map((t) => t.ref);
+  const taskStart = async (item) => (asked.push(item), { known: true, pull: false, lane: "now", waitsOn: [], off: false, offers: item === one ? [offer(1)] : [offer(1), offer(2)], last: { ask: null } });
+  const read = roadmapRead({ ...goalLanes(GOAL_PLAN_OPEN), plans: [GOAL_PLAN_OPEN] });
+  const draw = (more = {}) => drawNewTask({ query: `goal=1&project=api&plan=${PLAN_ID}`, triggers: GOAL_TRIGGERS, projects: GOAL_PROJECTS, roadmap: read, taskStart, ...more });
+  const html = await draw();
+  assert.deepEqual([...asked].sort(), [one, two, next].sort(), "one that is closed is not asked after");
+  assert.match(html, new RegExp(`data-action="task-start"[^]*name="item" value="${one}"[^]*Start it`));
+  assert.match(html, new RegExp(`href="/tasks/${encodeURIComponent(two)}"[^>]*>(?:(?!</a>)[^])*Start it`));
+  asked.length = 0;
+  const drives = { projects: GOAL_PROJECTS.map((p) => (p.id === "api" ? { ...p, roadmap: { mode: "drive", nowLimit: 5 } } : p)), roadmap: roadmapRead({ ...goalLanes(GOAL_PLAN_OPEN), plans: [GOAL_PLAN_OPEN], real: { on: true, by: "ops", at: new Date(TASKS_NOW).toISOString() } }) };
+  assert.doesNotMatch(await draw(drives), /task-start/);
+  assert.deepEqual(asked, []);
 });

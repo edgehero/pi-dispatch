@@ -1,6 +1,6 @@
 System, calm: is everything running, and if not, what do I press?
 
-**Built (#1714, part of #1675).** It took the place of WorkSystem, on the same address. The line of a fault that is over (`p-wsc-again`) comes with #1724, and the lines of a machine that does not answer (`p-wsc-gone`) with #1734. `p-wsc-now` says on top why nothing starts, and `p-wsc-head` is the button at the title.
+**Built (#1714, part of #1675).** It took the place of WorkSystem, on the same address. The line of a fault that is over (`p-wsc-again`) is one of Needs a look (#1724). The line of a machine that does not answer (`p-wsc-gone`) is one of them too (#1734). `p-wsc-now` says on top why nothing starts, and `p-wsc-head` is the button at the title.
 
 **How a person uses it.**
 - **Once it works again (#1724)** the line of a fault stays until you have seen it. It says since when, and which work was refused meanwhile, with Run it again.

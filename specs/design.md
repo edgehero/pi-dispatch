@@ -4576,8 +4576,8 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   `pi-dispatch-console open` (issue #849). A failure names the created/reused operator and exact host `link` recovery,
   so losing a link is actionable; `./pi-dispatch console` is the way back in on success. Existing tokens
   are preserved on retry, and multiple operator choices are explicit. Only `token add` and `token rotate` print
-  durable tokens. The granted browser can create **viewer** entries only and return a one-use 60-second fragment
-  link in the initiating operator's confirmation response. It never appears in server HTML, shared flash,
+  durable tokens. The granted browser can create **viewer** entries only and return a one-use fragment
+  link, good for a day (#1734: a person sends it to somebody who opens it later; it waits for a button, so a preview of it in a chat app uses nothing up), in the initiating operator's confirmation response. It never appears in server HTML, shared flash,
   role caches, live panels, state APIs or audit. The script may show/copy that private result under the existing
   CSP; it uses a relative same-origin destination and builds any absolute copy from validated console-origin
   facts. The code binds the created token incarnation, viewer role and file generation at redemption, so rotation,
@@ -10174,6 +10174,17 @@ What became of a run's work is read from the forge in a few looks that a worker 
   REJECTED: showing the tasks one by one as they come, since half a list has needs that point at nothing; filling a form that has words in it, for which the page offers the draft and waits for a press;
   and the task lines drawn again by the server at each change, which would take the field a person is in: the server and the browser script draw the order with one function (`goalSaid`).
 - **Traces to**: `REQ-NEW-TASK`, `INT-NEW-TASK-ASKS`, `INT-PLAN-DRAFTS`, `INT-WORK-RECORD`, `DES-FOLLOW-UPS`, `DES-ROADMAPS`, `DES-OPERATOR-CONSOLE`,
+- **Start it is the same ask with an issue that is there** (AMENDED 2026-12-29, #1724). The console keeps the ask and the worker reads the issue, queues the job and
+  puts the label on, in that order: the label first would start the automation from its event, without the preview's say-so on record, or start nothing where pi-dispatch's own events are dropped.
+  The queue is on the ask before the add, so a host that stops there leaves another one the job's id to look for. A host that finds no job cannot
+  know that none is on its way, so it says that it is not known. REJECTED: the giving up of a new task, which rests on the item's record naming
+  the run (`openedFor`): that note says the console opened the issue, and here it did not. The issue's text is read by the worker and never sent by the page, so what starts is the issue as it is.
+  The job takes the window its label takes, so a person who labels the issue at the same moment and this press are one run: on Azure DevOps too, whose project the window spells as the project's member does and the board in lower case.
+  Our own label's event is dropped by the receiver; one signed in as another account takes it for a person's, and joins the run while the window lasts. NOT COVERED: such an event more than ten minutes late starts a run, as any label then does.
+  What ran on the issue is asked of its work record at the preview and again at the worker, since a page may be older than that run: on Azure DevOps by
+  the name of each repository of the project it is in (`workNamesOf`), since a run is noted under the one it ran in and the board names the project alone. REJECTED: options for the one run, as New task has: the
+  button is one step, and New task is there for a run of one's own.
+- **Traces to**: `REQ-NEW-TASK`, `INT-NEW-TASK-ASKS`, `INT-WORK-RECORD`, `DES-FOLLOW-UPS`, `DES-ROADMAPS`, `DES-OPERATOR-CONSOLE`,
   `CONST-TRIGGER-AUTHOR-GATE`
 
 ## DES-FOLDER-TASK
@@ -20387,7 +20398,9 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   Refused by name: expired data, a `/command` run (a command runs only from its reviewed trigger), an answer to a
   parked run (answer again from the inbox instead), a cron trigger gone from the file or served by another host.
   The forge job's 10-minute semantic window, and the local and cron minute windows, can still take the re-run as a
-  duplicate; only the enqueue can tell, and it says so by name with nothing queued.
+  duplicate; only the enqueue can tell, and it says so by name with nothing queued. AMENDED 2026-12-29 (#1724): a person's
+  re-run of the very run that holds the forge window, once that run ended, frees it first and is queued. The delete compares the
+  owner, so of two presses one makes a run and the other meets that run's window. An agent's re-run keeps the window whole.
 - **Bulk actions**: the preview lists every affected job, at most 100 (`BULK_MAX`), with each failed job's
   `attemptsMade` and `finishedOn`, and the ticket binds that exact list and each job's state; a set larger than 100
   shows the first 100 and says how many more matched. The confirm acts per job, re-checking each one, so a job
@@ -20881,6 +20894,12 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     `PULSE_TOKENS_SHA256`. It holds `bundle.css` to `PULSE_CSS_SHA256` or to exactly one version recorded as waiting
     (`DESIGN_CSS_WAITING_SHA256`), because a change to the look lands in the design first and is pasted by a console
     pull request that measures it on the console's pages. A third version fails until it is pasted or recorded.
+    **AMENDED 2026-12-30 (#1675): the design's rules stand twice.** A merge took one side's `design/system/README.md`,
+    and two rules of the other side were gone from `main` with every check green. `admin/test/design-rules.test.mjs` now
+    holds the numbered rules of *Building a page from its card* and *A calm page* by title, order and number
+    (`DESIGN_RULES`), and the heading of the routes to the rows of its table. A rule's text may change without the test,
+    its title may not. It is a step of `pins are exact`, so it runs on every pull request, where the whole suite runs
+    only for a release.
     - **Pasted with #750, re-measured with #752:** tabular figures on numbers only. `bundle.css` set them on `body`, and
       on running text they widen a hyphen, so an id like gh-2f6a read "gh - 2f6a". The design now sets them only on the
       classes that hold counts, money, times, table figures and the timeline's times (`.kpi b`, `.count`, `.tbl td.num`,
@@ -22558,7 +22577,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     Scheduled line, the Schedules table, the TUI, the status tool), so a planted 3,000-character id widened the overview
     to 23,512 px. REJECTED: a bound per surface, one rule per printer that the next printer would forget.
   - **A row says where its job is.** A job in a host's own queue (`pi-jobs@<name>`) that no registry row names, in a
-    registry that was read, adds "It is in `pi-jobs@zeta`, whose machine is not in the registry" to its sentence: only
+    registry that was read, adds "It is in `pi-jobs@zeta`, whose machine does not answer" to its sentence: only
     that machine's worker takes a job from it. **AMENDED 2026-12-25 (#1361)**: the read marks such a row and its queue
     (`goneHost`, `withGoneHosts`), so every page says it alike (Home, the board, a task, a run, System, Fleet, Jobs and
     the machine's own page): "For one machine alone, which is gone" is a reason of its own, before any other the row
@@ -30411,10 +30430,14 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-29 (#1743, a To do's step holds the thing itself) | **`DES-TASK-DRAFT` AMENDED**: the steps of an open To do are a draft on the same ways, why it reads so little, and why they go into the request itself. |
 | 2026-12-29 (#1708, Projects and a project's pages, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**: NEW bullet "Projects and a project's Overview". **`DES-SKILLS-PAGE` AMENDED**: what a skill does, in the words of its own description. |
 | 2026-12-29 (#1768, the width check in two halves) | **`DES-OPERATOR-CONSOLE` AMENDED**, two phrases: the job the width check runs in, and that CI makes its runs in two parts on two runners, since one run took 42 of its 44 minutes. **UNCHANGED, checked**: every page, width, theme and sign-in it measures, both controls in every lane, its deadline and its four lanes. |
+| 2026-12-29 (#1724, run it again at once) | The bullet on re-runs AMENDED: a person's re-run of the run that holds the semantic window, once it ended, frees that window and is queued. Found in a live lab: System offered Run it again on work a fault had refused, and the window took every press as a duplicate for ten minutes. |
+| 2026-12-29 (#1724, Start it) | **`DES-NEW-TASK` AMENDED**, NEW bullet: Start it is a new task's ask with an issue that is there, why the worker reads it, why the label is last, and why a lost add is said to be not known. |
+| 2026-12-29 (#1734, inviting someone to look along) | **`DES-BROWSER-FIRST-RUN-SETUP` AMENDED**, Tokens and invitations: a day, and a button before it is used. |
 | 2026-12-28 (#1721, Home > Timeline is hours a server draws) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet of that name: `../hours.mjs` and `panels/timeline-hours.mjs`, every choice in the address, the interactive library behind one line and loaded when that is opened, and one list of what was not read; `DES-BROWSER-FIRST-RUN-SETUP`: the two pages' new panel ids. |
 | 2026-12-29 (#1717, Settings, Connections and Ask pi, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Settings, Connections and Ask pi, calm": why the two switches are the deployment's, what the search reads, and one tree for a talk on its page and in the dock. |
 | 2026-12-29 (#1756, signing in again before it ends) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW bullet "Signing in again before it ends": one table of how long a sign-in lasts, the browser step outside the lock, what is noted beside the tokens, a mark in place of an account's id, and when a start needs no confirm. |
 | 2026-12-29 (#1745, a To do a person does not agree with) | **`DES-SETTLED-ANSWERS` AMENDED**, NEW bullet "A no to a To do, and a rule": why both stand in the lists that were there, why the box for every time is never ticked beforehand, why a rule refuses no To do by itself, and why an opened site is no settled answer. |
+| 2026-12-30 (#1675, no rule of the design is lost in a merge) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": `admin/test/design-rules.test.mjs` holds the design's numbered rules by title, order and number, and the heading of the routes to its table, on every pull request. |
 | 2026-12-28 (#1719, main of a project, and a fault's picture) | **`DES-OPERATOR-CONSOLE` AMENDED**, two NEW bullets of those names. **`DES-MAIN-AFTER-MERGE` and `DES-ONE-FAULT-ONE-REQUEST` UNCHANGED, checked**: the page of main and the picture read what those two write. |
 | 2026-12-29 (#1720, a task by its title in time, and one view a page) | **`DES-OPERATOR-CONSOLE` AMENDED**, two NEW bullets of those names, and the roadmaps' timeline bullet names where the drawing with every arrow stands. |
 | 2026-12-29 (#1320, what each agent can do) | **NEW `DES-AGENT-TABLE`**: why a table beside the venues', what its words mean, why every `run` field is listed, where a job is judged and why it has a reason of its own. **`DES-CONTAINER-BACKEND-REGISTRY` UNCHANGED, checked**: its table and its words are read, not changed. |

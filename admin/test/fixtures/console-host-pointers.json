@@ -30,6 +30,7 @@
         "panels/connections-readonly",
         "panels/connections-sign-in-readonly",
         "panels/council-voting-readonly",
+        "panels/devices-invited-readonly",
         "panels/devices-readonly",
         "panels/dispatcher-starts-read-only",
         "panels/dispatchers-read-only",
@@ -387,6 +388,26 @@
       "reason": "A console that cannot read Valkey has no worker to ask, so doctor on the host is how a person finds out why (section D).",
       "pages": [
         "error-503"
+      ]
+    },
+    {
+      "kind": "command",
+      "snippet": "pi-dispatch service restart",
+      "until": "D",
+      "reason": "What to try on a machine that does not answer (issue #1734): no worker runs there that could carry out a request, so a person types it on that machine (issue #1293, section D).",
+      "pages": [
+        "panels/host-away",
+        "panels/host-away-idle"
+      ]
+    },
+    {
+      "kind": "command",
+      "snippet": "pi-dispatch service status",
+      "until": "D",
+      "reason": "What to try on a machine that does not answer (issue #1734): no worker runs there that could carry out a request, so a person types it on that machine (issue #1293, section D).",
+      "pages": [
+        "panels/host-away",
+        "panels/host-away-idle"
       ]
     },
     {

@@ -1,7 +1,7 @@
 {
   "card": "WorkHomeCalm",
   "pr": 1706,
-  "words": "c5338af3e753d85c143a1bce790dad5c81220c9a94340f63391604581b975146",
+  "words": "1fab9882dff53f93ebe49eabda1ea9718c3e65e9a4df94ad60c3942c3afe36e3",
   "elements": [
     {"el":"p-whc-start","kind":"panel","status":"new","as":"p-whc-next","source":"admin/src/console/panels/new-task.mjs#homeLine","golden":["overview.operator"],"shows":["Write the task","Fix a bug"]},
     {"el":"p-whc-you","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeYou","golden":["overview.operator","overview.viewer"],"shows":["All 4 on Tasks"]},
@@ -12,7 +12,7 @@
     {"el":"p-whc-tips","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeSuggest","golden":["panels/overview-suggestions.operator"],"shows":["pi suggests","Look at it","Not now"]},
     {"el":"p-whc-week","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeWeek","golden":["panels/overview-week-merged.operator"],"shows":["Last 7 days","merged","paid"]},
     {"el":"p-whc-states","kind":"panel","status":"illustrative","reason":"the card's list of states; each is held below on the panel it belongs to"},
-    {"el":"p-whc-morning","kind":"panel","status":"illustrative","reason":"#1724: in the morning Today opens on the night"},
+    {"el":"p-whc-morning","kind":"panel","status":"new","as":"p-whc-today","source":"admin/src/console/panels/home.mjs#homeRuns","golden":["panels/overview-away.operator","panels/overview-away.viewer"],"shows":["since you were last here"],"reason":"the same panel: Today opens on the time since a person was last here, 3 to 24 hours"},
     {"el":"p-whc-menu","kind":"panel","status":"illustrative","reason":"the menu of a phone, open; WorkShell's ledger holds the menu as built"},
     {"el":"One sentence under the greeting: the goal that ends first, and what it needs from you","kind":"readme","status":"new","panel":"p-headline","source":"admin/src/console/panels/home.mjs#homeHeadline","golden":["overview.operator"],"shows":"4 requests need you."},
     {"el":"What should pi do next? is one line that takes the sentence to New task","kind":"readme","status":"new","panel":"p-whc-next","source":"admin/src/console/panels/new-task.mjs#homeLine","golden":["overview.operator"],"shows":["Write the task","Review a pull request"]},
@@ -21,7 +21,7 @@
     {"el":"Goals: each with its day, its projects, its slack, its subgoals and how many are proven","kind":"readme","status":"new","panel":"p-whc-goals","source":"admin/src/console/panels/home.mjs#homeGoals","golden":["panels/overview-goals.operator"],"shows":["Billing launch","0 of 2 proven","24 Oct"]},
     {"el":"Where the work is: the six lanes as numbers","kind":"readme","status":"new","panel":"p-whc-work","source":"admin/src/console/panels/home.mjs#homeFlow","golden":["overview.operator"],"shows":["In line","Working","Needs you","In review","Ready to merge","Done"]},
     {"el":"Today: what ran and what is next, as bars; What pi did opens the same as a list","kind":"readme","status":"new","panel":"p-whc-today","source":"admin/src/console/panels/home.mjs#homeRuns","golden":["overview.operator"],"shows":["What pi did","24h","Timeline"]},
-    {"el":"In the morning Today opens on the night","kind":"readme","status":"illustrative","reason":"#1724, not in #1706"},
+    {"el":"In the morning Today opens on the night","kind":"readme","status":"new","panel":"p-whc-today","source":"admin/src/last-here.mjs#lastHereIn","golden":["panels/overview-away.operator"],"shows":["since you were last here"]},
     {"el":"Pinned: each pinned page or file as a small picture with its name","kind":"readme","status":"new","panel":"p-whc-pins","source":"admin/src/console/panels/home.mjs#homePins","golden":["panels/overview-pins.operator"],"shows":["decisions.html","after.png"],"reason":"who pinned it, how long it stays and Unpin are on All kept pages (WorkKeptPages)"},
     {"el":"One that is gone says so","kind":"state","status":"new","panel":"p-whc-pins","source":"admin/src/console/pin-checks.mjs#makePinChecks","golden":["panels/overview-pins-gone.operator"],"shows":"No longer kept"},
     {"el":"pi suggests: the first one with its reason, to try here","kind":"readme","status":"new","panel":"p-whc-tips","source":"admin/src/console/panels/home.mjs#homeSuggest","golden":["panels/overview-suggestions.operator"],"shows":["3 releases this week had errors only after an hour.","It comes from release-watch,"]},
@@ -34,6 +34,7 @@
     {"el":"The run history could not be read","kind":"state","status":"new","panel":"p-whc-today","source":"admin/src/console/panels/home.mjs#homeRuns","golden":["panels/overview-residents.operator"],"shows":"so only what runs and waits is drawn."},
     {"el":"What Home has today","kind":"provides","status":"real","source":"admin/src/console/panels/overview.mjs#needsItemsOf"},
     {"el":"The order of Needs you by how many goals a request holds up (#1674)","kind":"provides","status":"new","source":"admin/src/console/panels/needs.mjs#queueOf"},
+    {"el":"A machine does not answer","kind":"state","status":"new","source":"admin/src/console/panels/host-away.mjs#awayLead","golden":["panels/overview-machine-away.operator"],"shows":["build3 is away since","tasks wait for it"],"reason":"Open build3 stands on System and on each task that waits for it; the sentence under the greeting is text alone, as every other one there."},
     {"el":"The December story: titles, steps, times and amounts","kind":"sample","status":"illustrative","reason":"sample data; the goldens draw their own fixed deployment"},
     {"el":"A goal that was completed and is not proven yet","kind":"readme","status":"new","panel":"p-whc-goals","source":"admin/src/console/panels/home.mjs#homeGoals","golden":["panels/overview-goals-held.operator"],"shows":["The API is safe to build on","completed, 2 of 7 days"]}
   ]

@@ -8,11 +8,14 @@ import { dayKey } from "@edgehero/pi-dispatch/budget";
 import { DOLLAR_KEY_PREFIX } from "@edgehero/pi-dispatch/dollar-budget";
 import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connection";
 import { createForkStore } from "@edgehero/pi-dispatch/fork-store";
-import { makeQueue } from "@edgehero/pi-dispatch/queue";
+import { enqueueForgeJob, makeQueue } from "@edgehero/pi-dispatch/queue";
+import { checkpointPointerKey } from "@edgehero/pi-dispatch/run-checkpoint";
 import { entryQuestionDigest } from "@edgehero/pi-dispatch/pickup-file-gates";
 import { makeQuestionStore, QUESTION_RECORD_PREFIX } from "@edgehero/pi-dispatch/question-record";
+import { givenAwayKey, makeRecoveryEnqueuer, wasGivenAway } from "@edgehero/pi-dispatch/recovery-queue";
 import { makeRecordWriter } from "@edgehero/pi-dispatch/run-history";
 import { closeInbox, listInboxPublic, markState, pushSteer, registerLive, STEER_MAX_MESSAGES } from "@edgehero/pi-dispatch/steer-inbox";
+import { startElsewhere } from "../src/job-actions.mjs";
 import { deploymentOn, servedConsole } from "./helpers/console-serve.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -262,6 +265,79 @@ test("a run's page takes a message, and lets one be withdrawn, exactly where the
     assert.deepEqual([page.split("pi read it <time").length - 1, page.includes("was not recorded")], [1, false], "one message was read, and when");
     for (const role of ["viewer", "agent"]) assert.doesNotMatch(await c.page("s-open", role), /alice|pi read it/, role);
     for (const role of ["operator", "viewer", "agent"]) assert.ok(!(await c.page("s-open", role)).includes("WORDS-OF-ONE-MESSAGE"), `${role}: no message's words on the page`);
+  } finally {
+    await c.stop();
+  }
+});
+
+test("a run whose machine went away is started again on another one: it leaves that machine's line first, once, and is put back where nothing new starts", live, async () => {
+  const dep = world();
+  const away = makeQueue(parseConnection(STORE, { failFast: true }), { name: "pi-jobs@build3" });
+  v.held.push(async () => { await away.obliterate({ force: true }); await away.close(); });
+  const wait = async (id, n) => {
+    const target = { type: "issue", number: n, title: "Sort exports" };
+    await job(id, data(0, { target }));
+    dep.write(id, { outcome: "failed", reason: "recovery-enqueued", exitCode: null, target: `acme/web#${n}` });
+    await away.add("github", data(0, { target, recoveryOf: id, recovery: 1 }), { jobId: `${id}.r1`, attempts: 1 });
+    await v.redis.set(checkpointPointerKey(id), JSON.stringify({ v: 1, host: "build3", hostQueue: "pi-jobs@build3", seq: 1, attempt: 1, at: 1_000, jobDir: "job-abc" }));
+  };
+  await wait("a-one", 901); await wait("a-back", 902); await wait("a-none", 903);
+  const c = await servedConsole(dep);
+  const ask = (jobId, host = "build3") => c.preview("start-elsewhere", { jobId, host });
+  const inLine = async () => (await v.queue.getJobs(["waiting"])).filter((j) => /^acme\/web$/.test(j.data.repo) && [901, 902, 903].includes(j.data.target.number)).map((j) => j.data.target.number);
+  try {
+    // Nothing else starts from it, and it leaves only the machine that has it.
+    assert.match((await c.preview("rerun", { jobId: "a-one" })).text, /goes on as a-one\.r1, which is in line/);
+    assert.match((await ask("a-one", "mini1")).text, /does not wait for mini1 any more/);
+    assert.equal((await ask("a-one", "../x")).status, 400);
+    const first = await ask("a-one"), second = await ask("a-one");
+    assert.match(first.text, /What it had done on build3 is not used/);
+    assert.match(first.text, /If build3 is only cut off, it may still be at work on it\. That is paid too, and stops once build3 is back/);
+    assert.equal(await v.redis.get(givenAwayKey("a-one")), null, "a preview gives nothing away");
+    assert.equal(first.json.paid, true);
+    assert.ok(await away.getJob("a-one.r1"), "a preview moves nothing");
+    const [one, two] = await Promise.all([first, second].map((p) => c.confirm("start-elsewhere", { ticket: p.json.ticket })));
+    assert.deepEqual([one.status, two.status].sort(), [200, 409], `${one.text} ${two.text}`);
+    assert.deepEqual([await inLine(), await away.getJob("a-one.r1"), await v.redis.get(checkpointPointerKey("a-one"))], [[901], undefined, null]);
+    // That machine was only cut off: its container ends there, and its worker asks for the recovery again.
+    const made = (await v.queue.getJob("a-one")).timestamp;
+    assert.equal(await wasGivenAway(v.redis, { id: "a-one", data: {}, attemptsStarted: 0, timestamp: made }), true);
+    assert.equal(await wasGivenAway(v.redis, { id: "a-one", data: {}, attemptsStarted: 0, timestamp: made + 1 }), false, "delivered again it is a new job");
+    const enqueue = makeRecoveryEnqueuer({ redis: v.redis, queues: { shared: () => v.queue, host: () => away } });
+    const lost = await v.queue.getJob("a-one"), pointer = { v: 1, host: "build3", hostQueue: "pi-jobs@build3", seq: 2, attempt: 1, at: 2_000, jobDir: "job-abc" };
+    assert.deepEqual([await enqueue({ job: { id: lost.id, name: lost.name, data: { ...lost.data, recover: true }, timestamp: lost.timestamp, attemptsStarted: lost.attemptsStarted }, cause: "infra", pointer }), await away.getJob("a-one.r1")], [{ enqueued: false, reason: "given-away" }, undefined]);
+    // Its machine took it up again between the preview and the confirm.
+    const late = await ask("a-back");
+    const { Worker } = await import("bullmq");
+    const worker = new Worker("pi-jobs@build3", null, { connection: parseConnection(STORE) });
+    const took = await worker.getNextJob("t");
+    const refused = await c.confirm("start-elsewhere", { ticket: late.json.ticket });
+    assert.deepEqual([took.id, refused.status, await inLine()], ["a-back.r1", 409, [901]], refused.text);
+    assert.equal(await v.redis.get(givenAwayKey("a-back")), null, "it goes on there, so nothing stops it");
+    await took.moveToCompleted("ok", "t", false); await worker.close();
+    // The queue takes the new run as a second one of the same work: the old one stands in line as it did.
+    await enqueueForgeJob(v.queue, "github", data(0, { target: { type: "issue", number: 903, title: "Sort exports" }, trigger: { deliveryId: "d-903", sender: { login: "octo", id: 5 }, matched: { index: 0, type: "label", label: "pi" } } }));
+    const none = await ask("a-none");
+    const got = await c.confirm("start-elsewhere", { ticket: none.json.ticket });
+    assert.equal(got.status, 409, got.text);
+    const back = await away.getJob("a-none.r1");
+    assert.deepEqual([await back.getState(), back.data.recoveryOf, (await inLine()).sort()], ["waiting", "a-none", [901, 903]]);
+    assert.notEqual(await v.redis.get(checkpointPointerKey("a-none")), null, "what it had done is still kept");
+    assert.equal(await v.redis.get(givenAwayKey("a-none")), null);
+    // Whether it left the line got no answer: nothing new starts, so nothing may stop the machine that has it.
+    const deaf = (...args) => { const queue = makeQueue(...args); queue.remove = async () => { throw new Error("timed out"); }; return queue; };
+    const lostAnswer = await startElsewhere({ jobId: "a-none", leaves: { jobId: "a-none.r1", queue: "pi-jobs@build3", lost: { jobId: "a-none", starts: 2 } } }, { url: STORE, queueFn: deaf, enqueueFn: () => assert.fail("nothing is started") });
+    assert.deepEqual([lostAnswer.partial, await v.redis.get(givenAwayKey("a-none"))], [true, null]);
+    // An add that nobody confirmed may have landed: two runs of one task is the worse end, so the old one stays out.
+    const asked = { jobId: "a-none", leaves: { jobId: "a-none.r1", queue: "pi-jobs@build3", lost: { jobId: "a-none", starts: 2 } } };
+    const unsure = { invalid: "it may have been added", partial: true };
+    assert.deepEqual(await startElsewhere(asked, { url: STORE, enqueueFn: async () => unsure }), unsure);
+    assert.deepEqual([await away.getJob("a-none.r1"), JSON.parse(await v.redis.get(givenAwayKey("a-none")))], [undefined, { job: "a-none", at: null, starts: 2 }]);
+    // Who looks along reads whom they can ask: the operators, and no other token of this console.
+    const home = (await c.ask("/", { cookie: c.cookies.viewer })).text;
+    assert.match(home, /ask the-operator/);
+    assert.ok(!home.includes("the-agent"));
+    for (const role of ["viewer", "agent"]) assert.equal((await c.preview("start-elsewhere", { jobId: "a-none", host: "build3" }, { cookie: c.cookies[role] })).status, 403, role);
   } finally {
     await c.stop();
   }

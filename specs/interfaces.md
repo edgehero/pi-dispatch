@@ -9959,6 +9959,9 @@ issue and started its run, then its outcome. `worker/src/new-task.mjs`, written 
   nobody sees (`unseen.mjs`, #1242) in one is refused at the press and never where it is read back. Every reader rebuilds it (`askOf`): one out of its shape, or of a newer `v`, is acted on by nobody.
 - **`goal`** (AMENDED 2026-12-28, #1674): the id of the goal a person picked for it, null for "it needs none", absent where nobody said. The worker gives it once the issue is there and before its job is in line (`new-task-goal.mjs`), under the person's name, unless somebody said by then what the task is for. A goal that is gone, or a write that did not work, is a log line
   (`new_task_goal_gone`, `new_task_goal_unwritten`) and holds up nothing. No version moves: an earlier worker leaves it out.
+- **`mode` `item`** (AMENDED 2026-12-29, #1724, Start it): `ref`, the issue that is there, stands from the press on, with no `title`, `body` or `goal` and with empty `options`. The digest that keeps one press apart from the next is over the mode and the issue in
+  lower case, and every end frees it. States: `taken` while the issue is read; `made` once its queue is on the ask, just before its job is added; then `started`, `refused` (nothing was started, `why` also `not-open`, `ran` (its work record has a run or a pull request), `label-held`, `other-first` (`labelsHold`: what the label's event would start there instead), `busy`, `just-ended` with `until`, or `unread`) or `unknown` (`not-finished`: a host stopped around the add, and no job is found). Its job is the automation's label job with `trigger.deliveryId`
+  `console-<ask id>`, no `startedBy` and no `newTask`, and it writes no `openedFor`. An earlier worker or console rebuilds no such ask, so it leaves it alone: with none that knows it, it ends `expired` with nothing started.
 - **States**: `pending`; `taken` (a host claimed it and may be asking the forge); `made` (the issue is `ref`, its job not known to be in
   line); and the ends `started` (`jobId`, with `theirs` where someone else's label came first), `opened` (mode `open`), `unstarted`
   (the issue is there, no run), `refused` (nothing made), `unknown` (not known whether it was made) and `expired`. `why` is one of
@@ -13972,7 +13975,7 @@ never touches it.
 ## INT-RECOVERY-JOB
 
 **worker -> BullMQ -> the worker holding the checkpoint.** The job that continues a lost `run.recover` run, and the
-two Valkey keys that keep it to one per recovery number and bound its wait (issue #645,
+Valkey keys that keep it to one per recovery number, bound its wait and say that a person started the run elsewhere (issue #645,
 `DES-RECOVERY-ROUTED-TO-CHECKPOINT-HOST`). Exported from `@edgehero/pi-dispatch/recovery-queue` (`RECOVERY_CAP`,
 `RECOVERY_TTL_MS`, `RECOVERY_CLAIM_TTL_MS`, `RECOVER_CLAIM_PREFIX`, `RECOVER_PENDING_KEY`, `recoveryJobId`,
 `recoveryClaimKey`, `pendingMember`, `runIdOf`).
@@ -13998,6 +14001,9 @@ two Valkey keys that keep it to one per recovery number and bound its wait (issu
   retention).
 - **Claim**: `run:recover:claim:<sanitized run id>:<n>`, `SET <key> <host> PX 7d NX` (`RECOVERY_CLAIM_TTL_MS`, the
   pointer's life). Deleted again only when this call's add failed.
+- **Given away** (NEW 2026-12-29, #1734): `run:recover:away:<sanitized run id>`, `{"job":"<job id>","at":<ms or null>,"starts":<n>}` for 7 days: the attempt that `start-elsewhere` replaced (`REQ-HOST-AWAY-IS-SAID`), when its job was made (BullMQ's `timestamp`, compared as equal or not, so a job that a forge delivers again under the same id is not meant; null where the queue had let go of it) and how often the queue had handed that job out by
+  then (BullMQ's `attemptsStarted`, so no machine's clock is in it). It means the attempts up to that one, and no later one. Written before the recovery leaves its line, deleted again where nothing new was queued. An enqueuer reads it before its claim and once more after its add,
+  which it then takes out (`given-away`); a second look that fails leaves the add standing (`job_recovery_away_unread`); the worker that still runs the attempt reads it where it looks for a cancel, and stops as for `operator-cancel` (`job_given_away`). A worker of an earlier release reads none, and its run goes on.
 - **Pending**: the sorted set `run:recover:pending`, member `{"q":"<queue>","id":"<job id>","host":"<checkpoint
   host>","at":<enqueue ms>}` (JSON; a member without a valid host or `at` is dropped as malformed), score the current
   deadline. Added by the claim's winner after the add; claimed by the host-lost sweep's `ZREM` once due; re-added with
@@ -18660,14 +18666,16 @@ onFailureTimeoutMs; worker/test/on-failure.test.mjs; worker/test/start-wiring.te
 ## INT-NOTIFY-SWITCH
 
 **Producer**: the console's `notify-off` and `notify-on` (#1717). **Consumer**: every worker, where it would run `PI_ON_FAILURE` or
-`PI_ON_NEEDS_PERSON`. Two switches for the whole deployment; the scripts stay each machine's own.
+`PI_ON_NEEDS_PERSON`. Switches for the whole deployment; the scripts stay each machine's own.
 
 - **`notify:off`**, a hash with no expiry: a kind that is off (`failure` for `INT-ON-FAILURE-HOOK-CONTRACT`, `needs` for
-  `INT-ON-NEEDS-PERSON-HOOK-CONTRACT`; the closed list `NOTIFY_KINDS`) to `{ by, at }`, the session's name and the time. **No field is on.** A field
+  `INT-ON-NEEDS-PERSON-HOOK-CONTRACT`, `done` and `machine` for that script's events of those names alone, #1724 and #1734; the closed list `NOTIFY_KINDS`) to `{ by, at }`, the session's name and the time. **No field is on.** A field
   is off whatever it holds, and where it holds something else the reader says neither who nor when.
 - **Read at each event**, by `HEXISTS`, in the place of the spawn: after a request's own claim (`needs:told:*`), so **what happens while a kind
   is off is not told later**. Held back, it logs `notify_switched_off { kind, jobId }`, and no entry joins `INT-HOOK-RUNS-KEY`, since nothing ran.
 - **No answer in two seconds, or an error, runs the script** (`notify_switch_unread { kind, code }`): one push too many is heard, one lost is not.
+- **An event of its own (AMENDED 2026-12-29, #1724)**: `NOTIFY_EVENT_KINDS` names the events that ask their own switch and not `needs`: `done`, and since #1734 `machine`. While `done` is off no task's page
+  offers the message.
 - **Nothing about a job stands on it.** The listener does not wait for it, and the comments on an item do not ask it.
 - **`notifySwitch`** on the host's row (`INT-HOST-REGISTRY-CONTRACT`) says the worker listens.
 
@@ -18681,11 +18689,17 @@ admin/test/settings-front.test.mjs; admin/test/console-actions.test.mjs; admin/t
 How it is run, stopped, resolved and gated is `INT-ON-FAILURE-HOOK-CONTRACT`'s, by the same code (`runHookScript`); what follows is
 its own.
 
-- **Argv**: `<jobId> <event> <cue> <host> [priority [steps where]]` (the last two AMENDED 2026-12-29, #1743). `event` and `cue` come from the closed table `NEEDS_PERSON_EVENTS`
+- **Argv (AMENDED 2026-12-29, #1724 and #1734)**: `<jobId> <event> <cue> <host> <priority> <steps> <where> <project> <goals> <address> <tasks>`, always eleven. One that is not known is the
+  empty string and keeps its place; until #1724 there were four, a fifth where the request had a priority, and `steps` and `where` for a To do (#1743). `event` and `cue` come from the closed table `NEEDS_PERSON_EVENTS`
   (worker/src/needs-person-events.mjs); an event or a cue outside it runs nothing. `priority` is `blocking`, `high`, `normal` or `low`, and
-  the fifth element exists only where the request has one. `jobId` is the asking job's id, a resident's name for `resident-question`, a
-  fault's id for `fault`, a login's id for `sign-in` (its request is that one sign-in, and for a login that lasts by its renewals, ChatGPT's, its last renewal too, so both cues of one end are one; two that end on one morning are one run, each with its own claim), the After a merge automation's id for `main`. `steps` and `where` are there for a `todo` whose steps name a place: their count, and the kind they share or
-  `several` (`NEEDS_PLACES`); the fifth element is `normal` then where the request has no priority. The comment that opens such a To do says the same place in a fixed sentence (`TODO_WHERE_COMMENTS`), and never a step's words. No word an agent, an issue or a person wrote is ever an element (`CONST-ISSUE-TEXT-IS-DATA`).
+  empty where the request has none. `steps` and `where` are there for a `todo` whose steps name a place: their count, and the kind they share or
+  `several` (`NEEDS_PLACES`). The comment that opens such a To do says the same place in a fixed sentence (`TODO_WHERE_COMMENTS`), and never a step's words. `project` is the id of a project in `projects.json`, never its name. `goals` is how many goals the request
+  holds up (`heldUp`, `REQ-GOALS`), `0` for none and empty where the goals could not be read. `address` is a path of the console, which the
+  script puts after its own `PI_CONSOLE_PUBLIC_URL` (`needAddressOf`, worker/src/request-address.mjs): the task at its request, else
+  `/parked?pick=<key>#need`, where the key is the first twelve hex digits of the sha256 of `request\n<request id>`, the one the console's list opens
+  by; a fault's own page; for `sign-in` the steps of that login on its machine (`/settings/connections/subscriptions/sign-in?host=<host>&connection=<id>`); and `/parked` for `take-out`, which is no request yet. It holds ids alone, starts with one `/` and is printable ASCII. The three
+  are read once the request is claimed, in at most five seconds; what fails costs those words and never the message. `jobId` is the asking job's id, a resident's name for `resident-question`, a
+  fault's id for `fault`, a login's id for `sign-in` (its request is that one sign-in, and for a login that lasts by its renewals, ChatGPT's, its last renewal too, so both cues of one end are one; two that end on one morning are one run, each with its own claim), the After a merge automation's id for `main`, the machine's name for `machine`. `tasks` is how many tasks wait for that machine, and empty for every other event. No word an agent, an issue or a person wrote is ever an element (`CONST-ISSUE-TEXT-IS-DATA`).
 
   | `event` | Told by | `cue` |
   |---|---|---|
@@ -18696,6 +18710,8 @@ its own.
   | `fault` | the fault store, when the fleet opens a fault (`REQ-ONE-FAULT-ONE-REQUEST`) | the fault's cause (`INT-FAULT-REASONS`) |
   | `sign-in` | this machine's look at its logins (`sign-in-watch.mjs`, #1756), when one ends soon, on the first morning, or has ended | `ends`, or `ended` |
   | `main` | the question store, when an After a merge automation asks how the default branch gets fixed (issue #1581); and that automation, once the pull request that takes a merge out is open | `question`, or `take-out` |
+  | `done` | the worker's look at `needs:done`, for a task a person asked to hear of | `merged`, or `closed` |
+  | `machine` | another machine's look at when each was last seen (`INT-HOST-SEEN-KEYS`), for one that work waits for | `away`, or `back` |
 
 - **Once per request**: `needs:told:<sha256 of [event, request id, generation]>` is claimed with `SET NX` for 35 days (a sign-in's for 400, #1756) before the script
   runs. Whoever does not get the claim runs nothing. A run that asks again under a new generation is a new request. **Where the claim gets no
@@ -18706,15 +18722,19 @@ its own.
   there; and never when the request is closed. A request that cannot be held is told at once.
 - **`needs:passed` is not this hook's (NEW 2026-12-28, #1706)**: the console's hash of who a request was passed to (`admin/src/needs-passed.mjs`), field the id the request is held by, value `{ v: 1, to, by, at }`: two names of the tokens file and a time in ms. Written in one Lua step against the value the
   preview read; each write drops the fields older than 90 days, and the key goes 90 days after the last. It holds no word of a request, moves no right and pushes nothing. An unknown `v` reads as nobody.
-- **Told for nothing else**: not a question already open under its key, not one whose reply is held already, not a run that ends, a refusal,
+- **A finished task, only where it was asked for (NEW 2026-12-29, #1724)**: `needs:done`, a hash the console writes, field the task's reference, value
+  `{ v: 1, by, at, was, open? }`: a name of the tokens file, a time in ms, the end the task already had, in ms, or null, and `open: true` where its issue was open beside that end: the issue closing is then an end too. At most 500. Each worker with this script looks every
+  minute (`makeNeedsDone`); a task whose end (`endedOf`, what the board calls Done) is another than `was` is told under its own claim, generation `at`, with its
+  last run's id as `jobId`, and leaves the hash after that, only where the entry is still the one that was read. An entry goes after 35 days. Another `v` is left alone.
+- **Told for nothing else**: not a question already open under its key, not one whose reply is held already, not any other run or task that ends, a refusal,
   a drafted answer or a withdrawal. A paused sandbox (#1567) tells when it falls asleep and not again when it ends.
 - **AMENDED 2026-12-29 (#1717)**: while the switch of `needs` is off (`INT-NOTIFY-SWITCH`) the claim is taken and the script does not run, now or later.
 - **Nothing flows back**: it is called without being waited for, after the request is saved and commented. One `on_needs_person` log line
   `{ jobId, event, code, detail }`, and the history of `INT-HOOK-RUNS-KEY`. Unset is absence: no store, no timer, no key.
 - **Mixed fleet**: a worker of an earlier release tells nothing of what its own runs ask, and leaves the keys alone.
 
-**Code evidence**: worker/src/needs-person.mjs; worker/src/needs-person-events.mjs; worker/src/on-failure.mjs -> runHookScript;
-worker/src/processor.mjs; worker/src/start.mjs; worker/test/needs-person.test.mjs; worker/test/processor-question.test.mjs;
+**Code evidence**: worker/src/needs-person.mjs; worker/src/needs-person-events.mjs; worker/src/needs-about.mjs; worker/src/needs-done.mjs; worker/src/request-address.mjs; worker/src/on-failure.mjs -> runHookScript;
+worker/src/processor.mjs; worker/src/start.mjs; worker/test/needs-person.test.mjs; worker/test/needs-done.test.mjs; worker/test/processor-question.test.mjs;
 worker/test/processor-approval.test.mjs; worker/test/fault-hold.integration.test.mjs; worker/test/resident-questions.test.mjs;
 worker/test/start-wiring.test.mjs; admin/test/settings-pages.test.mjs; admin/test/connections-hooks.test.mjs.
 
@@ -18729,9 +18749,9 @@ worker/test/start-wiring.test.mjs; admin/test/settings-pages.test.mjs; admin/tes
   after the people's tokens, never remembers it on a browser, and judges its session against the kept entries on every
   request; the session reaches the fleet chat's two routes alone.
 - **AMENDED 2026-11-14 (#882), the login codes beside it**: `console-login-codes/` holds two kinds of code, each file
-  named by the sha256 of the code and holding `{name, expiresAt}` (a viewer invitation's link adds `binding`), 0600,
+  named by the sha256 of the code and holding `{name, expiresAt}` (a viewer invitation's link adds `binding`, and since #1734 `by`, who invites, and `made: true` where the entry was made for it), 0600,
   written exclusively, in a 0700 folder the console refuses when it is open to other accounts. A LINK's code is 32
-  random bytes as base64url, exactly 43 characters, `expiresAt` at most 60 seconds on (`LINK_TTL_MS`). A SHORT code is 5
+  random bytes as base64url, exactly 43 characters, `expiresAt` at most 60 seconds on (`LINK_TTL_MS`), or a day for one with a `binding` (`INVITE_TTL_MS`, #1734). A SHORT code is 5
   random bytes as 8 symbols of `SHORT_CODE_ALPHABET` (Crockford's base32, `0-9A-Z` without I, L, O and U), whose file is
   named by scrypt (`SHORT_CODE_SCRYPT`: N 16384, r 8, p 1, 32 bytes as hex, so it has a code file's shape) of that
   canonical spelling under the drop's salt, `.short-code-salt` (32 random bytes as hex, 0600, this account's, made
@@ -19101,7 +19121,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     held or dated job started now, `target` its job id, and `cooldown-clear`, `target` the model's reference; (issue #1309, AMENDED
     2026-12-14) `follow-up-stop` and `follow-up-resume`, `target` the item (and `follow-up-again` until 2026-12-23); (issue #1568, AMENDED 2026-12-23)
     (#1317, AMENDED 2026-12-24) `knowledge-adopt` and `knowledge-reconfirm`, `target` the triggers file, and `knowledge-dismiss`, `target` the project and the note's id, none with a word of an answer;
-    `settled-drop`, an answer taken off a task, `settled-project-drop`, one taken off a project, `target` its id, `settled-rule-change` (issue #1745, AMENDED 2026-12-29), a rule of a project put in other words, `target` the project and none of them, `decision-answer` and `decision-undo` (issue #1573, AMENDED 2026-12-24), a goal's decision answered and taken back, `target` the project and no word of either, `request-pass` (issue #1706, AMENDED 2026-12-28), who a request was passed to, `target` the request's item and no word of it, `finish-set`, the lines a task is done by, and `task-end`, how a task ends, `target` the item and none of the words; (issue #1358, AMENDED
+    `settled-drop`, an answer taken off a task, `settled-project-drop`, one taken off a project, `target` its id, `settled-rule-change` (issue #1745, AMENDED 2026-12-29), a rule of a project put in other words, `target` the project and none of them, `decision-answer` and `decision-undo` (issue #1573, AMENDED 2026-12-24), a goal's decision answered and taken back, `target` the project and no word of either, `task-tell` (issue #1724), a message asked for or taken back, `target` the task, `task-start` (issue #1724), an automation started on an issue, `target` the issue, `start-elsewhere` (issue #1734), a run started again away from a machine that does not answer, `target` the run it leaves, `start-other-model` (issue #1734), a waiting job started on another model, `target` the job, `request-pass` (issue #1706, AMENDED 2026-12-28), who a request was passed to, `target` the request's item and no word of it, `finish-set`, the lines a task is done by, and `task-end`, how a task ends, `target` the item and none of the words; (issue #1358, AMENDED
     2026-12-13) `task-create`, a new task asked for, and `task-draft`, a draft of one, `target` the repository with its forge before it
     and never the words, and `task-draft-stop`, `target` the draft's job id; (issue #1328, AMENDED 2026-12-24) `project-view-set`,
     `project-view-delete`, `project-view-default`, `project-view-propose`, `project-view-adopt` and `project-view-dismiss`, `target`
@@ -19394,16 +19414,22 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   the key, and its preview says that the provider's future jobs use the key instead and that the write leaves the
   fallback in place for the other providers whose variables name it. An older console refuses the new source.
 - **Private viewer result**: the token role is fixed to viewer; the existing unique-name/expected-input writer
-  supplies the entry and discards plaintext. Mint a one-use 60-second login code only after its audit/write
+  supplies the entry and discards plaintext. Mint a one-use login code, good for a day (#1734; 60 seconds before), only after its audit/write
   succeeds. Bind the private code record to the exact created token hash/incarnation, viewer role and current
   tokens-file generation; redemption revalidates all three before making a session. Rotation, role change,
   revocation/recreation with the same name, or generation change invalidates it. Return a same-origin
-  `/login/code#<code>&next=/setup` link only to the initiating operator's confirm response. A dedicated private
+  `/login/code#<code>&invite=1` link only to the initiating operator's confirm response. A dedicated private
   success path displays/copies it rather than using the generic success reload. It is absent from SSR,
   shared flash, caches, state APIs, SSE/reconnect and logs. Never persist that DOM result to browser storage;
   remove it when its result expires or sign-in changes. Explain loopback/tunnel reachability and that a link
   grants a session, not a retained token. If minting fails, explicitly report the retained viewer entry and host
   recovery. Revoke is separately confirmed against that exact entry, never an independent same-name replacement.
+  **AMENDED 2026-12-29 (#1734)**: `setup-viewer-add`, `setup-viewer-withdraw` and `setup-viewer-revoke` each take `{name}` alone, a
+  viewer's; the preview reads the entry and the confirm acts on that one. The answer to an add is
+  `{invitation: {href, expiresAt, name}}`. `POST /login/look` `{code}`, with no session, same-origin, behind the sign-in limiter and
+  allowed on a read-only console, answers 200 `{name, by, until}` for an invitation that still fits its entry and 401
+  `{error, link: "used"}` for everything else, a host's live link included; it writes no row and spends nothing. An entry made by an
+  invitation carries `invitedBy`, a field an older reader keeps and does not read.
 - **Bootstrap link**: host `up --console` preserves or creates an operator entry without printing/retaining its
   durable plaintext, takes the operator from `--name` (which must name an existing operator once one exists) or asks explicitly among multiple operators, and only after
   bounded console health succeeds hands the existing one-use 60-second link to `pi-dispatch-console open` (issue #849),
@@ -21789,6 +21815,50 @@ readers; the worker's side is `worker/src/skill-ask-taker.mjs`, and one skill's 
 - **The log**: `repository_skills_read` `{ kind, state, why?, reason? }` for each read and `skill_asks_failed` `{ code }` once
   for a fault that lasts. Neither names the repository.
 - **Acceptance**: `REQ-OPERATOR-CONSOLE-SCREENS`, "a project's Skills".
+
+## INT-HOST-SEEN-KEYS
+
+**Each worker → Valkey → every console, and the other workers.** When a machine was last seen and what it ran then (NEW 2026-12-29, issue #1734, `REQ-HOST-AWAY-IS-SAID`), kept after its registry row has ended.
+`worker/src/host-seen.mjs`; read for a page by `admin/src/away-reads.mjs`.
+
+- **`host:seen`**: a set of names. **`host:seen:<name>`**: a hash for 30 days, written with each beat in one Lua step on Valkey's clock: `at`, the beat; `jobs`, what it ran, as its registry row has it; and once it was
+  away for two minutes or more `from`, `back`, `lost` and `all`: its last beat before, its first after, what it ran before, and whether no machine at all was heard from then. How long ago a beat was is read off the key's expiry, never off a clock.
+- **`host:heard`**: a hash for 30 days: `at`, the newest beat of any machine, and `from` and `to`, the last two minutes or more without one. Where that covers a machine's own absence, Valkey may have been away and not the machine: then `all` is 1, or nothing is kept where it ran nothing.
+- **`host:away`**: a hash, field a machine's name, value `<last beat> <tasks>`, with ` unsaid` after it where the switch held the message back: what a message was sent for, until the one that it is back. It leaves only where it still holds what was read.
+- **A machine that is renamed or retired** leaves all of them. None holds a title, a question or an answer; a machine's name is the most of a person that is in one.
+- **Mixed fleet**: a worker of an earlier release writes none of them. Where a newer one ran on that machine before, its registry row still stands while its record grows old: then it is not away, and another worker's beat marks the record (`older`, ms) and removes it after two minutes of both. A write that failed costs a line on a page and never a beat or a job.
+
+## INT-LAST-HERE-KEY
+
+**The console → Valkey → every console's Home and System.** When each person was last here (NEW 2026-12-29, issue #1724), so that Today can open on
+the time they were away and what works again keeps its line until they have seen it. The console's own module, `admin/src/last-here.mjs`.
+
+- **Key**: `console:here:<name>`, a hash for the name of a token (at most 128 characters), `any:last`, `any:before`, `any:began` for every page and `look:last`,
+  `look:before`, `look:began` for the pages that show what is wrong (Home and System), each ms. `last` is the newest page, `began` when this visit began and `before`
+  the last page of the visit before it. A visit is over after 30 minutes without a page. 60 days after the last write it expires.
+- **Writes**: one Lua step for a page that a person's session gets with `GET`: never a `HEAD`, a live stream, an API read or an agent's token. A time never goes back, so two
+  consoles whose clocks differ keep the later one. A console that takes no changes writes none and only reads. It is the one write a page's opening sends (`admin/test/panel-audit-wiring.test.mjs`). A write or a read is given up after a second, and then nobody knows when they were here.
+- **Reads**: the same step answers the times, and the page's query carries them on, by the minute: `since` on Home, where they were away for at least 3 hours and came back at most an hour
+  ago, at most 24 hours back; and `seen` on Home and System. They are in the query since a page's live stream is shared by everybody who asks the same and knows no person. An address may
+  hold either: a number of 13 digits, or the page is refused with 400. One that is too old draws the ordinary page.
+- **Nothing else is kept**: no address, no task and no count of visits. No agent, model or export reads it.
+
+## INT-AUTOMATION-CHANGED-KEY
+
+**The console → Valkey → every console's page of an automation.** What an automation was before a person last changed it, and who added it (NEW 2026-12-29, issue #1724), so that its page
+can set the runs before beside the runs since and put it back, and can say how its first run went. The console's own module, `admin/src/automation-changed.mjs`.
+
+- **Key**: `automation:changed`, a hash. Field: the automation's mark (`automationMark` of `worker/src/trigger-identity.mjs`: its event, name, kind and flow), never its row.
+  Value: `{ "v": 1, "at", "by", "was", "now" }`: `at` ms, `by` the name of the token, `was` and `now` the same keys of `run`, null for one that is not set. The keys are those of
+  its models (`provider`, `model`, `models`, `modelSelection`, `fallbackModels`, `auxiliaryModels`, `thinkingLevel`), its limits (`maxTurns`, `maxCostUsd`, `maxSubscriptionUsd`,
+  `idleTimeoutMinutes`, `stallTimeoutMinutes`, `maxMinutes`) and its instructions (`instructions`, `task`), and no other: no secret reference, image or grant is ever in it.
+  A field of `made ` and the mark is an automation's beginning, `{ "v": 1, "at", "by" }`: who added it in the console, and when. Its page opens with its first run until it has ten.
+- **Writes**: after a person's confirm wrote the triggers file, from the two texts of that write, whichever form or Undo made it. One it added replaces what was kept of another with its mark. An agent's write keeps none. It is given up after
+  a second and never fails or delays the write it is about beyond that. Two changes within an hour are one, from what stood before the first; one that ends where it began goes.
+- **Bounds**: 60 days, 128 automations, 16 KiB a value. Past the first two the oldest goes; a value past the last is not kept, and the one it had goes, so no older change is taken for the newest.
+- **Reads**: `was` and `now` are judged again when they are read, and another version or an unknown key is nobody's change. A change whose `now` the file no longer holds is not offered to be put back.
+- **Not in it**: a change by hand in the file, by an older console or by a tool; a change of a pool that several automations share; and a change of name, kind or flow, which makes another automation.
+  Two automations with one mark have none.
 
 ## INT-ARTIFACT-PINS-KEY
 
@@ -26488,6 +26558,11 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-28 (#1683, #1687, shared model pools) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `modelPools`, a pool's name on `run.modelSelection` and on a review, file version 27 and job data version 30. **`INT-MODEL-SELECTION-STATE`, `INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `pool` and `weights` of a shared pool at the draw, and a fresh draw where the pool changed. **`INT-MERGE-GATE-STATE` AMENDED**: a review's own pool in its identity. |
 | 2026-12-28 (#1710, the automations, one question a page) | **`INT-CONSOLE-STATE-API` AMENDED**, additive: the query `change` of an automation's page, and `triggerIndex`, `triggerType`, `recent`, `quotaReserve`, `applies`' `run` and `outcomes`' `mergedWeeks` in the page state. No action, body, key, file or version changes. |
 | 2026-12-28 (#1709, a project's Settings and its council, one question a page) | **`INT-CONSOLE-STATE-API` AMENDED**, its extension of #751: seven viewer pages under `/projects/<id>/settings/`. No action, body, key, file or version changes. |
+| 2026-12-29 (#1724, Start it) | **`INT-NEW-TASK-ASKS` AMENDED**: an ask's `mode` `item`, its `ref` from the press on, its own words for why nothing started, and the job it makes. No version moves: an earlier host leaves one alone. `task-start` in the audit list. Job data UNCHANGED, checked. |
+| 2026-12-29 (#1724, who added an automation) | `INT-AUTOMATION-CHANGED-KEY` also holds who added an automation, and when. |
+| 2026-12-29 (#1724, after a change) | **NEW `INT-AUTOMATION-CHANGED-KEY`**: `automation:changed`, what an automation's models, limits and instructions were before a person last changed them, its bounds, and what is not in it. **`INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked**: the file holds the values of now and no history. |
+| 2026-12-29 (#1724, what is new since you were last here) | **NEW `INT-LAST-HERE-KEY`**: `console:here:<name>`, when each person last opened a page and last saw what is wrong, its one-step write, and `since` and `seen` in a page's query. **`INT-FAULTS-KEY` UNCHANGED, checked**: what works again is worked out from the ends and faults it holds. |
+| 2026-12-29 (#1724, what a message says, and a task that is done) | **`INT-ON-NEEDS-PERSON-HOOK-CONTRACT` AMENDED**: a script gets ten arguments, always: after the priority the steps of a To do and where they are done (#1743), then the project, the goals it holds up and the address, each empty where it is not known; NEW event `done` and NEW key `needs:done`. **`INT-NOTIFY-SWITCH` AMENDED**: the kind `done`, and `NOTIFY_EVENT_KINDS`. |
 | 2026-12-28 (#1706, what pi read, and who has a request) | **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: a question's `read`, 1 to 8 files with what pi found there. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_READ`. **`INT-ON-NEEDS-PERSON-HOOK-CONTRACT` AMENDED**: `needs:passed` beside its keys. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `request-pass`. The job data's version is UNCHANGED, checked: nothing of either is on a job. |
 | 2026-12-28 (#1706, the time a run worked) | **`INT-WORK-RECORD` AMENDED**: `startedAt`, `workedMs` and `pausedMs` on a run of the record, each absent where it is not known. |
 | 2026-12-29 (#1707, pi drafts a goal's tasks) | **NEW `INT-PLAN-DRAFTS`**: `projects:plan-drafts`, a draft's fields, states and times, its job at data version 32, what the runner gets and gives back. **`INT-ROADMAP-STATE` AMENDED**: a plan's `aim` and `helps`. |
@@ -26500,6 +26575,8 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-29 (#1720, the panels of a list's move) | **`INT-ROADMAP-STATE` AMENDED**, "The console's reads of the lists": `GET /api/roadmap/list-board` answers `p-wlc-board`, `p-wlc-changed` and `p-wlc-rest`, an operator's with the titles of the items they name. No key and no field is new. |
 | 2026-12-29 (#1320, what each agent can do) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.agent`, `"pi"` alone, no version moves. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `agentLacks` and the reason `agent-guarantee-missing`, additive, `v` stays 1. UNCHANGED, checked: the job data version (`JOB_DATA_VERSION`), no job carries an agent yet. |
 | 2026-12-29 (#1778, three starter skills pi left out) | **`INT-STARTER-FORMAT` AMENDED**: every shipped skill is loaded by pi's own loader. `state-of-things`, `voice-check` and `compliance-check` had a description with a colon that no quotes held, and the desk skill `support-desk` too, which a desk reads without that loader. `INT-STARTER-LEDGER` UNCHANGED, checked: an applied starter is offered the new copy as any other change. |
+| 2026-12-29 (#1734, a machine that does not answer) | **NEW `INT-HOST-SEEN-KEYS`**: when each machine was last seen, and what a message was sent for. **`INT-RECOVERY-JOB` AMENDED**: `run:recover:away:<run id>`, an attempt that was started again elsewhere. **`INT-NOTIFY-SWITCH` AMENDED**: the kind `machine`. **`INT-ON-NEEDS-PERSON-HOOK-CONTRACT` AMENDED**: a eleventh argument, how many tasks wait, and the event `machine`. |
+| 2026-12-29 (#1734, inviting someone to look along) | **`INT-CONSOLE-SETUP-HOST` AMENDED**: the three viewer actions by name, `POST /login/look`, `invitedBy`. **`INT-CONSOLE-TOKENS-FILE-CONTRACT` AMENDED**: an invitation's code lives a day and holds `by` and `made`. |
 | 2026-12-29 (#1778, one set of tools for each agent) | **NEW `INT-DISPATCH-TOOLS`**: one server with one client, and no call does anything until the agent's own output names it. UNCHANGED, checked: `INT-CONTAINER-JOB-INPUTS` (no new input; nothing starts the server yet) and the outbox's request file. |
 | 2026-12-30 (#1320, try an agent) | **NEW `INT-AGENT-TRIAL-KEYS`**. **`INT-HOST-REQUESTS` AMENDED**: `agent-try`. The image's capabilities label gains `agentTrial`. UNCHANGED, checked: `INT-TRIGGERS-FILE-CONTRACT` (`run.agent` is `"pi"` alone), the job data version and the run record. |
 | 2026-12-30 (#1778, how full Antigravity is) | **NEW `INT-AGENT-USE-KEY`**: `dispatch:agent-use` and what is run for it. **`INT-CONSOLE-STATE-API` AMENDED**: a row in `GET /api/plans`. |

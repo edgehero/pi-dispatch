@@ -1,6 +1,6 @@
 /**
- * The two switches of "When it tells you" on Settings (issue #1717, the WorkSettingsCalm card): whether the machines run their script
- * when a job fails, and when something waits for a person. For the whole deployment (`INT-NOTIFY-SWITCH`); the scripts stay each machine's.
+ * The switches of "When it tells you" on Settings (issue #1717, the WorkSettingsCalm card): whether the machines run their script
+ * when a job fails, when something waits for a person, when a machine that work waits for goes away (issue #1734), and when a task somebody asked about is done (issue #1724). For the whole deployment (`INT-NOTIFY-SWITCH`); the scripts stay each machine's.
  *
  *   notify-off   Nothing of that kind is told from now on, and what happens meanwhile is not told later.
  *   notify-on    It is told again, by each machine that has a script.
@@ -13,7 +13,7 @@ import { writeUnanswered } from "../job-actions.mjs";
 
 export const NOTIFY_ACTION_NAMES = Object.freeze(["notify-off", "notify-on"]);
 /** What each kind is, in the middle of a sentence. */
-const WHEN = Object.freeze({ needs: "when something needs you", failure: "when a job fails" });
+const WHEN = Object.freeze({ needs: "when something needs you", failure: "when a job fails", machine: "when a machine with work goes away", done: "when a task you asked about is done" });
 const UNREAD = "Whether it is on could not be read, so nothing was changed. Try again in a moment.";
 const refuse = (refusal, status = 409) => ({ refusal, status });
 

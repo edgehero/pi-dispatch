@@ -60,6 +60,11 @@ export const weeklyAlone = (s, { row, now }) => {
 const both = (s) => { s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; };
 // Closed by the provider, closed for a moment, and a count nobody knows since a backup was put back.
 const closed = (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { closed: "provider-closed", spent: 91_200_000, reserved: 0, left: 8_800_000 }); row("claude-own").credit = creditFixture(now, { closed: "refused-for-now", opens: now + 40 * 60_000 }); row("chatgpt-main").credit = creditFixture(now, { spent: null, reserved: null, left: null, before: null, sure: null, start: null, end: null, closed: "count-unknown", opens: null }); };
+/** Issue #1734: two logins signed out, with one task behind the first and three behind the other. */
+export const SIGNED_OUT = Object.freeze({
+  logins: (s, { row }) => { row("claude-own").state = "disconnected"; row("ultra-main").state = "reauth-required"; },
+  work: (s) => { const wait = (n, connection, host) => ({ jobId: `gh-w${n}`, queue: "pi-jobs", state: "delayed", why: "login-signed-out", known: true, bucket: "check", connection, host }); s.waiting = { ...s.waiting, rows: [wait(1, "claude-own", "mini2"), ...[2, 3, 4].map((n) => wait(n, "ultra-main", "mini1")), wait(5, "claude-own", "mini1")] }; },
+});
 const noWork = (s) => { s.triggers = { triggers: [] }; s.projects = { missing: true }; };
 
 /** The WorkLoginsCalm card's own morning: one job waits for the full login, and what a job reads when nobody could tell which wait. */
@@ -142,7 +147,8 @@ export const LOGINS_DRAW = Object.freeze({
   "connections-logins-agent.viewer": () => drawLogins({ role: "agent" }),
   "connections-logins-readonly.operator": () => drawLogins({ readOnly: true }),
   "connections-logins-one.operator": () => drawLogins({ logins: (s, { row }) => { only("claude-team")(s); Object.assign(row("claude-team"), { credit: null, sameAccount: undefined, name: undefined, plan: undefined }); s.hosts.mini1.bound = { anthropic: s.hosts.mini1.bound.anthropic }; }, work: noWork }),
-  "connections-logins-out.operator": () => drawLogins({ logins: (s, { row }) => { row("claude-own").state = "disconnected"; row("ultra-main").state = "reauth-required"; } }),
+  "connections-logins-out.operator": () => drawLogins(SIGNED_OUT),
+  "connections-logins-out.viewer": () => drawLogins({ ...SIGNED_OUT, role: "viewer" }),
   "connections-logins-away.operator": () => drawLogins({ logins: (s, { row }) => { s.partial = true; s.state = "partial"; Object.assign(row("claude-own"), { state: "other-host", quota: undefined, credit: undefined, name: undefined, plan: undefined }); delete s.hosts.mini2; s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; } }),
   "connections-logins-left.operator": () => drawLogins({ logins: (s, { row }) => { s.partial = true; s.state = "partial"; Object.assign(row("claude-own"), { state: "other-host", quota: undefined, credit: undefined, name: undefined, plan: undefined }); delete s.hosts.mini2.logins["claude-own"]; both(s); } }),
   "connections-logins-weekly.operator": () => drawLogins({ logins: weeklyAlone }),

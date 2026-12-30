@@ -96,7 +96,8 @@ import { DISK_HOLD_REASON } from "./disk-guard.mjs";
 import { checkpointFloor } from "./disk-marks.mjs";
 import { makeDiskKeeping } from "./disk-keeping.mjs";
 import { makeDiskOperations } from "./host-disk.mjs";
-import { jobStateNow, lostJobsOf } from "./host-lost.mjs";
+import { hostRetryKey, jobStateNow, lostJobsOf } from "./host-lost.mjs";
+import { jobsOn } from "./machine-names.mjs";
 import { CONTAINER_INFRA_EXIT } from "./record-reason.mjs";
 import { transientError } from "./transient.mjs";
 import { makeGitHubHost } from "./github-host.mjs";
@@ -120,6 +121,7 @@ import { decisionModelIn } from "./model-status.mjs";
 import { capabilityTokens, serializeCaps } from "./capabilities.mjs";
 import { heldLabels, makeHostArch } from "./host-labels.mjs";
 import { cronFingerprint } from "./fingerprint.mjs";
+import { lostInLine, makeAwayLook, markSeen } from "./host-seen.mjs";
 import { heldProviders, hostNamesField, liveHostNamesOf, makeHostRegistry, putBackField, readLiveHosts } from "./host-registry.mjs";
 import { plainSettingsField } from "./plain-settings.mjs";
 import { endpointStatusFields, ENDPOINT_STATUS_VERSION } from "./endpoint-status.mjs";
@@ -139,7 +141,7 @@ import { readOutcomes } from "./outcomes.mjs";
 import { makePortfolioSnapshot, readLocalRuns } from "./portfolio-snapshot.mjs";
 import { makeWorkSetStore } from "./work-set-store.mjs";
 import { makeWorkSets } from "./work-set-start.mjs";
-import { ROADMAP_READ_MS, memberRepo, readersOverOneRequest, readRoadmapItem, readRoadmapItems } from "./roadmap-items.mjs";
+import { ROADMAP_READ_MS, memberRepo, readersOverOneRequest, readRoadmapItem, readByNames, readRoadmapItems } from "./roadmap-items.mjs";
 import { githubRoadmapDoneReader, githubRoadmapItemReader, githubRoadmapReader } from "./roadmap-items-github.mjs";
 import { gitlabRoadmapDoneReader, gitlabRoadmapItemReader, gitlabRoadmapReader, makeGitLabRoadmapRequest } from "./roadmap-items-gitlab.mjs";
 import { forgejoRoadmapDoneReader, forgejoRoadmapItemReader, forgejoRoadmapReader } from "./roadmap-items-forgejo.mjs";
@@ -269,8 +271,10 @@ import { makeProtectedChangeStore } from "./protected-change-store.mjs";
 import { effectiveCostCapMicros, optionalUsdMicros } from "./money.mjs";
 import { turnsAsNumber } from "./no-limit.mjs";
 import { makeOnFailure } from "./on-failure.mjs";
+import { makeNeedsAbout } from "./needs-about.mjs";
+import { makeNeedsDone } from "./needs-done.mjs";
 import { makeNeedsPerson, makeOnNeedsPerson } from "./needs-person.mjs";
-import { NOTIFY_SWITCH_VERSION, heldToSwitch } from "./notify-switch.mjs";
+import { NOTIFY_SWITCH_VERSION, heldToSwitch, makeNotifySwitch } from "./notify-switch.mjs";
 import { askedEventOf, openedNeedOf } from "./needs-person-events.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
@@ -346,7 +350,8 @@ import { makeNewTasks } from "./new-task.mjs";
 import { makeGiveGoal } from "./new-task-goal.mjs";
 import { makeLabelJob, makeNewTaskTaker, makeTaskStartCheck } from "./new-task-taker.mjs";
 import { makeOwnPlacement, makeOwnQueuePaused, taskQueueOf } from "./job-placement.mjs";
-import { makeFolderTasks } from "./folder-tasks.mjs";
+import { folderTaskFacts, makeFolderTasks } from "./folder-tasks.mjs";
+import { parseLocalItem } from "./local-item.mjs";
 import { makeFolderQuestionPolicy, makeFolderTaskRuntime } from "./folder-task-runtime.mjs";
 import { makeFolderTaskTaker } from "./folder-task-taker.mjs";
 import { makeFolderApply, serveFolderChanges } from "./folder-apply-operation.mjs";
@@ -1325,6 +1330,7 @@ export async function startWorker(
 		makeScopeClaimSweeper: makeScopeClaimSweeperFn = makeScopeClaimSweeper,
 		makeClaimSweeper: makeClaimSweeperFn = makeClaimSweeper,
 		makeHostRegistry: makeHostRegistryFn = makeHostRegistry,
+		makeAwayLook: makeAwayLookFn = makeAwayLook,
 		// Issue #1355: the fetch behind a project's Skills page, so a test can see what it is asked for with no forge.
 		readRepositorySkills: readRepositorySkillsFn = readRepositorySkills,
 		readRepositoryViews: readRepositoryViewsFn = readRepositoryViews,
@@ -2508,6 +2514,8 @@ export async function startWorker(
 		if (got.error !== undefined || (got.newer === true && !older)) throw Object.assign(new Error("the item's work record could not be read"), { code: got.error ?? "newer" });
 		return got.record ?? null;
 	};
+	// The same for an item as a board names it, whose record may be under another name (an Azure work item's repository).
+	const recordHere = (item) => readByNames(item, (projects.current ?? []).flatMap((p) => p?.members ?? []), (name) => workRecordAt(name, { older: true }));
 	const itemRecordOf = async (job, { older = false } = {}) => {
 		const item = workItemOf(job.kind, job.repo, job.target);
 		return item === null ? null : workRecordAt(item, { older });
@@ -3875,7 +3883,7 @@ export async function startWorker(
 	const hostTz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
 	const endpointSlots = makeInFlight();
 	const endpointStatusNow = () => endpointStatusFields(modelEndpoints.current, endpointSlots, config.workerNameDeclared);
-	const registry = makeHostRegistryFn({ redis, name: config.workerName, log });
+	const registry = makeHostRegistryFn({ redis, name: config.workerName, log, seen: typeof redis?.eval === "function" ? (name, jobs) => markSeen(redis, name, jobs) : null });
 	const retainedNow = makeSandboxTelemetry({ list: () => listSandboxesFn({ sandboxDir: config.sandboxDir, throwOnReadFailure: true }), deadline: sandboxDeadline, retentionHours: config.sandboxRetentionHours, canOpen: (manifest) => !sandboxSyncRefusal({ jobId: manifest.jobId, manifest, blessed: config.backends }), now, log });
 	// Issue #596, phase 2: one integer of the host budget's snapshot for the beat, or "" before the worker exists.
 	const snapshotField = (key) => {
@@ -4452,6 +4460,8 @@ export async function startWorker(
 		hasJob: async (jobId, queue) => Boolean(await queueNamed(queue).getJob(jobId)),
 		// Issue #1674: the goal the person picked for it on New task.
 		giveGoal: makeGiveGoal({ read: readGoalsNow, store: auditedGoals, now }),
+		// Issue #1724, Start it: the issue as its forge has it now, and what is worked anywhere in the fleet.
+		readItem: (scope, number) => readItemNow({ ...scope, target: { type: "issue", number } }), busyRefs,
 	}).start());
 	// Issue #1581: the look at the default branch after a merge, once a minute, one worker at a time for each automation.
 	const mainFixes = makeMainFixes({
@@ -4852,7 +4862,7 @@ export async function startWorker(
 	if (needsRuns) extraClosers.push(needsRuns);
 	const needsCouncils = needsRuns ? makeCouncilStore({ redis, now }) : null;
 	const needsPerson = needsRuns ? makeNeedsPerson({
-		redis, now, log,
+		redis, now, log, host: config.workerName ?? null,
 		fire: heldToSwitch({ redis, kind: "needs", log, fire: makeOnNeedsPerson({ command: config.onNeedsPerson, timeoutMs: config.onNeedsPersonTimeoutMs, host: config.workerName ?? "", hostEnv: env, log, publish: needsRuns.publish, realExecutablePath: scriptGate(realExecutable) }) }),
 		council: async (id) => (await needsCouncils.stored(id)) ?? null,
 		open: async ({ kind, id, generation }) => {
@@ -4861,10 +4871,28 @@ export async function startWorker(
 			if (kind === "approval") return got.request?.state === "pending";
 			return got.record?.state === "open" && got.record.generation === generation;
 		},
+		about: makeNeedsAbout({ questions: questionStore, approvals: approvalStore, projects: () => projects.current, residents: () => residentBlockForQuestions?.() ?? null, goals: readGoalsNow, itemProject: async (item) => parseLocalItem(item)?.project ?? (await recordHere(item))?.project ?? null }),
 	}) : null;
 	if (needsPerson) { needsPerson.start(); extraClosers.push(needsPerson); }
 	// Issue #1756: renews the ChatGPT logins no job uses, and says once of each sign-in that it ends soon or has ended.
 	if (subscriptions?.auth) extraClosers.push(makeSignInWatchFn({ auth: subscriptions.auth, tell: needsPerson?.tell ?? null, now: () => Number(now()), log }).start());
+	// Issue #1724: and a finished task, only where a person asked to hear of that one.
+	if (needsPerson) {
+		const needsDone = makeNeedsDone({ redis, now, log, tell: needsPerson.say, factsOf: async (item) => {
+			if (parseLocalItem(item) !== null) { const task = await folderTaskStore.read(item); return task === null ? null : { folder: folderTaskFacts(task) }; }
+			const record = await recordHere(item);
+			return record === null ? null : workFactsOf(record);
+		} });
+		needsDone.start();
+		extraClosers.push(needsDone);
+		// Issue #1734: and another machine that does not answer while work waits for it. This one is never told of by itself.
+		const awayLook = makeAwayLookFn({ redis, self: config.workerName, log, tell: needsPerson.say, off: async () => (await makeNotifySwitch({ redis }).read()).machine !== null, waitsFor: async (name, jobs) => {
+			const { waiting, active } = await jobsOn(queueNamed(hostQueueName(name)), { gone: true });
+			return waiting.length + active.length + Number(await redis.hlen(hostRetryKey(name))) + await lostInLine({ redis, queue: queueNamed(QUEUE), name, jobs });
+		} });
+		awayLook.start();
+		extraClosers.push(awayLook);
+	}
 	// Issue #1674: how the goals stand, kept each look. It asks no forge and calls no model, and writes no audit row: a person's change does.
 	extraClosers.push(makeGoalLook({
 		store: goalStore, log,

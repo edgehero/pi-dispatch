@@ -1,5 +1,5 @@
 /**
- * What can need a person, in closed words (issue #1326, `INT-ON-NEEDS-PERSON-HOOK-CONTRACT`): each event of `PI_ON_NEEDS_PERSON`
+ * What a person is told of, in closed words (issue #1326, `INT-ON-NEEDS-PERSON-HOOK-CONTRACT`): each event of `PI_ON_NEEDS_PERSON`
  * and the cues it may carry. A leaf, so the history (hook-runs.mjs), the script's runner and the console judge by the one table.
  *
  * Every word here is this project's own. Nothing an agent, an issue or a page wrote can stand in one: a cue off its event's list
@@ -23,6 +23,10 @@ export const NEEDS_PERSON_EVENTS = Object.freeze({
 	main: Object.freeze(["question", "take-out"]),
 	// A login's sign-in ends soon, or has ended (issue #1756). The login's name stands where a job's id does.
 	"sign-in": Object.freeze(["ends", "ended"]),
+	// A task somebody asked to hear of is over (issue #1724). Finished work says nothing otherwise.
+	done: Object.freeze(["merged", "closed"]),
+	// Another machine that work waits for does not answer, or is back (issue #1734). Its name stands where a job's id does.
+	machine: Object.freeze(["away", "back"]),
 });
 
 /** Where the steps of a To do are done, in one word: the place they share, or `several` (issue #1743). */

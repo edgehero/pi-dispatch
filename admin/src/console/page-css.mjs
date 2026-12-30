@@ -84,7 +84,7 @@ import { LINES_CSS } from "./lines-css.mjs";
 import { PROJECT_CSS } from "./project-css.mjs";
 import { PROGRESS_CSS, PROGRESS_PAGE_CSS } from "./progress-css.mjs";
 import { ASSISTANT_CSS } from "./assistant-css.mjs";
-import { GOALS_CSS, ROADMAP_CSS } from "./goals-css.mjs";
+import { GOALS_CSS, ROADMAP_CSS, TIMELINE_GOALS_CSS } from "./goals-css.mjs";
 /**
  * The console's own rules after the Pulse stylesheet (issue #737): what the shell needs that `components/bundle.css`
  * does not draw (`SHELL_CSS`), each page's own rules (`PAGE_CSS`), and the one function that confines a block of rules
@@ -408,6 +408,10 @@ const BTN_SIZES = Object.freeze(["sm", "lg", "round"]);
 export const SECONDARY_BTN = `.btn${BTN_KINDS.filter((k) => !BTN_SIZES.includes(k)).map((k) => `:not(.btn--${k})`).join("")}`;
 
 export const SHELL_CSS = `
+.ask1 .code { white-space: normal; overflow-wrap: anywhere; }
+.ask1__t.ask1__t { overflow-wrap: anywhere; }
+.ask1 > .act > .field + .btn { margin-top: 10px; }
+.cl small .wf-ptag { max-width: 100%; height: auto; min-height: 20px; white-space: normal; overflow-wrap: anywhere; }
 .as-w{display:grid;gap:10px;min-width:0}
 /* Settings' search on a phone, whose top line has none (issue #1717). It goes by the frame's own width, so it stands in no page's sheet, whose widths are moved. */
 section:has(> .st-find:only-child),.wf-search.st-find{display:none}
@@ -451,6 +455,9 @@ main:focus{outline:none}
 .live-note{display:grid;gap:var(--space-3);min-width:0}
 .live-note:not(:has(>:not([hidden]))){position:absolute}
 .live-note__at:has(>time:empty){display:none}
+:root{--project-4:var(--parked)}
+.wf--looks{--parked:var(--ink-muted);--parked-ink:var(--ink-muted);--parked-tint:var(--surface-2);--on-parked:var(--surface)}
+.wf--looks :is(.wf-pdot--4,.wf-ptag--4::before){background:var(--project-4)}
 main.stale section[data-panel] .card:not(.card--tint){--ink-faint:var(--ink-muted);--stale-ring:inset 0 0 0 1px var(--line-strong);background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
 ${SECONDARY_BTN}{box-shadow:var(--stale-ring,none)}
 .cmd{align-items:flex-start}
@@ -767,6 +774,7 @@ main>.cards-4>section>.card{height:100%}
 const TASK_CSS = `
 .tc--6{grid-template-columns:repeat(6,minmax(0,1fr))}
 @media ${PHONE}{.tc--6{grid-template-columns:minmax(0,1fr)}}
+#p-wkc-ask .wf-card .pg-say{margin:0;overflow-wrap:anywhere;font-size:18px;line-height:26px;font-weight:700}
 `;
 
 /** Issue #1668: a long name breaks, and a reader who may not read the parts has one card in the last row, which then takes the row instead of half of it. */
@@ -792,7 +800,7 @@ const AUTOMATION_CSS = `
   #p-wa1c-models .wf-card__h .btn .ic { display: none; }
 }
 `;
-export const PAGE_CSS = Object.freeze({ chat: ASSISTANT_CSS, config: CONNECT_CSS, "settings-credentials": CONNECT_CSS, connections: CONNECT_CSS, "connections-mcp": CONNECT_CSS, "connections-subscriptions": CONNECT_CSS, "connections-sign-in": CONNECT_CSS, insights: SPEND_CSS, "insights-breakdown": SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "models-edit": `${POOL_CSS}${SPEND_CSS}`, models: POOL_CSS, "model-pool": POOL_CSS, "task-new": MIX_BAR_CSS, "sandbox-gateway": GATEWAY_CONSOLE_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${SETTINGS_CALM_CSS}${ERROR_CSS}`, secrets: SETTINGS_CALM_CSS, devices: SETTINGS_CALM_CSS, updates: SETTINGS_CALM_CSS, "settings-defaults": SETTINGS_CALM_CSS, overview: `${OVERVIEW_CSS}${HOME_CSS}${PROGRESS_CSS}`, system: `${OVERVIEW_CSS}${FLEET_CSS}`, fleet: FLEET_CSS, jobs: FLEET_CSS, locks: FLEET_CSS, venues: FLEET_CSS, network: FLEET_CSS, host: `${FLEET_CSS}${HOST_CSS}`, "host-disk": `${FLEET_CSS}${HOST_CSS}`, "host-settings": `${FLEET_CSS}${HOST_CSS}`, "host-retire": `${FLEET_CSS}${HOST_CSS}`, upgrade: `${FLEET_CSS}${HOST_CSS}`, runs: RUNS_CSS, "kept-pages": RUNS_CSS, artifact: RUNS_CSS, sandboxes: RUNS_CSS, "zero-touch": RUNS_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}`, run: `${POOL_CSS}${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}${RUNS_CSS}`, "trigger-history": `${LOADED_CSS}${LINES_CSS}`, trigger: `${POOL_CSS}${LINES_CSS}${AUTOMATION_CSS}`, "trigger-edit": `${LOADED_CSS}${POOL_CSS}${LINES_CSS}${SETTING_EDIT_CSS}`, "answer-rules": ANSWERER_CSS, resident: `${PINNED_CSS}${RESIDENTS_CSS}`, "resident-messages": RESIDENTS_CSS, "resident-history": RESIDENTS_CSS, "resident-edit": `${RESIDENTS_CSS}${SETTING_EDIT_CSS}`, task: TASK_CSS, outcomes: `${WEEK_CSS}${RUNS_CSS}`, "project-progress": `${PROGRESS_CSS}${PROGRESS_PAGE_CSS}${PROGRESS_READER_CSS}`, "project-home": PROGRESS_CSS, projects: PROGRESS_CSS, goals: GOALS_CSS, "project-roadmap": ROADMAP_CSS, goal: `${PROGRESS_CSS}${GOALS_CSS}`, automation: `${POOL_CSS}${LINES_CSS}`, "automation-map": LINES_CSS, "trigger-add": `${LINES_CSS}${SETTING_EDIT_CSS}`, "trigger-check": LINES_CSS, watch: LINES_CSS, "trigger-merging": LINES_CSS, "watch-board": LINES_CSS, dispatchers: LINES_CSS, ...Object.fromEntries([...PROJECT_SETTINGS_PAGES, "council"].map((page) => [page, `${POOL_CSS}${LINES_CSS}${PROJECT_CSS}`])) });
+export const PAGE_CSS = Object.freeze({ chat: ASSISTANT_CSS, config: CONNECT_CSS, "settings-credentials": CONNECT_CSS, connections: CONNECT_CSS, "connections-mcp": CONNECT_CSS, "connections-subscriptions": CONNECT_CSS, "connections-sign-in": CONNECT_CSS, insights: SPEND_CSS, "insights-breakdown": SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "models-edit": `${POOL_CSS}${SPEND_CSS}`, models: POOL_CSS, "model-pool": POOL_CSS, "task-new": MIX_BAR_CSS, "sandbox-gateway": GATEWAY_CONSOLE_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${SETTINGS_CALM_CSS}${ERROR_CSS}`, secrets: SETTINGS_CALM_CSS, devices: SETTINGS_CALM_CSS, updates: SETTINGS_CALM_CSS, "settings-defaults": SETTINGS_CALM_CSS, overview: `${OVERVIEW_CSS}${HOME_CSS}${PROGRESS_CSS}`, system: `${OVERVIEW_CSS}${FLEET_CSS}`, fleet: FLEET_CSS, jobs: FLEET_CSS, locks: FLEET_CSS, venues: FLEET_CSS, network: FLEET_CSS, host: `${FLEET_CSS}${HOST_CSS}`, "host-disk": `${FLEET_CSS}${HOST_CSS}`, "host-settings": `${FLEET_CSS}${HOST_CSS}`, "host-retire": `${FLEET_CSS}${HOST_CSS}`, upgrade: `${FLEET_CSS}${HOST_CSS}`, runs: RUNS_CSS, "kept-pages": RUNS_CSS, artifact: RUNS_CSS, sandboxes: RUNS_CSS, "zero-touch": RUNS_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}`, run: `${POOL_CSS}${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}${RUNS_CSS}`, "trigger-history": `${LOADED_CSS}${LINES_CSS}`, trigger: `${POOL_CSS}${LINES_CSS}${AUTOMATION_CSS}`, "trigger-edit": `${LOADED_CSS}${POOL_CSS}${LINES_CSS}${SETTING_EDIT_CSS}`, "answer-rules": ANSWERER_CSS, resident: `${PINNED_CSS}${RESIDENTS_CSS}`, "resident-messages": RESIDENTS_CSS, "resident-history": RESIDENTS_CSS, "resident-edit": `${RESIDENTS_CSS}${SETTING_EDIT_CSS}`, task: TASK_CSS, outcomes: `${WEEK_CSS}${RUNS_CSS}`, "project-progress": `${PROGRESS_CSS}${PROGRESS_PAGE_CSS}${PROGRESS_READER_CSS}`, "project-home": PROGRESS_CSS, projects: PROGRESS_CSS, goals: GOALS_CSS, "project-roadmap": ROADMAP_CSS, "projects-timeline": TIMELINE_GOALS_CSS, goal: `${PROGRESS_CSS}${GOALS_CSS}`, automation: `${POOL_CSS}${LINES_CSS}`, "automation-map": LINES_CSS, "trigger-add": `${LINES_CSS}${SETTING_EDIT_CSS}`, "trigger-check": LINES_CSS, watch: LINES_CSS, "trigger-merging": LINES_CSS, "watch-board": LINES_CSS, dispatchers: LINES_CSS, ...Object.fromEntries([...PROJECT_SETTINGS_PAGES, "council"].map((page) => [page, `${POOL_CSS}${LINES_CSS}${PROJECT_CSS}`])) });
 
 /**
  * Every page's rules, each confined to `body[data-page="<page>"]`, in the table's order. Pages with the same rules share one copy, confined

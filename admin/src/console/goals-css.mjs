@@ -33,6 +33,13 @@ ${Array.from({ length: HOVER_GOALS }, (_, i) => `.gof:not(.rm-lanes--dragging):h
 @media (max-width: 760px) { .gof .gtip { display: none; } }
 @media (hover: none) { .gof .gtip { display: none; } }
 @media (prefers-reduced-motion: reduce) { .gof-u { transition: none; } .gtip { transition-duration: 0s; } }`;
+/** Projects > Timeline: a goal that is completed or proven is a check, and a task's goal stands behind its bar, in the place of its words, while a person points at it. */
+export const TIMELINE_GOALS_CSS = `.tl9-ok { fill: var(--ok-tint); stroke: var(--ok); stroke-width: 1.6; } .tl9-goal .tl9-okp { fill: none; stroke: var(--ok-ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tl9-f { display: none; }
+@media (hover: hover) and (min-width: 761px) {
+.tl9 li > a:is(:hover, :focus-visible) .tl9-f { display: inline; fill: var(--ink); font-weight: 650; } .tl9 li > a:is(:hover, :focus-visible) svg:has(.tl9-f) .tl9-w { display: none; } .tl9 li > a:is(:hover, :focus-visible) svg:has(.tl9-f--over) .tl9-b { opacity: .26; }
+}
+${HOVER_CSS}`;
 export const GOALS_CSS = `
 ${STEPS_CSS}
 .d7 { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 4px 0; padding: 0; list-style: none; } .d7 li { display: grid; gap: 2px; padding: 12px 12px 10px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; line-height: 19px; align-content: start; } .d7 small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
