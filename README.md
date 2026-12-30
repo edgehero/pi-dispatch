@@ -71,7 +71,17 @@ subscription.
 pi install npm:@edgehero/pi-dispatch-admin
 ```
 
-**In one command**, from a new empty folder, on a Mac or Linux:
+**In one line**, on a Mac or Linux (from release 5.10.0 on):
+
+```bash
+curl -fsSL https://github.com/edgehero/pi-dispatch/releases/latest/download/install.sh | sh
+```
+
+It makes one folder, `~/pi-dispatch`, and needs no root. Where Node.js is missing it puts one in that folder. Then it lists what it will do, asks once and
+opens your browser, already signed in. [Read it first](install.sh) if you like: its checksum is in the notes of each release. A second machine joins with a line
+of its own, from **Fleet > Add a machine** ([how](docs/multi-host.md#add-a-machine)).
+
+**With npx**, the same from a new empty folder, on a Mac or Linux:
 
 ```bash
 mkdir my-dispatch && cd my-dispatch

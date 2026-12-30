@@ -506,6 +506,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "setup-talk-github": "setup-talk-github",
     "setup-talk-apply": "setup-talk-apply",
     "setup-talk-undo": "setup-talk-undo",
+    // Issue #1762: a machine joins with one line, and has a password of its own.
+    "host-join-line": "host-join-line", "host-join-drop": "host-join-drop", "host-own-password": "host-own-password", "host-key-send": "host-key-send",
     "setup-ready-again": "setup-ready-again",
     "settled-project-drop": "settled-project-drop",
     // Issue #1745: a rule a person wrote beside a no to a To do, in other words.
@@ -620,6 +622,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "model-role-edit": [...MODEL_ROLE_EDIT_FIELDS], "model-pool-edit": [...MODEL_POOL_EDIT_FIELDS],
     "resident-add": [...RESIDENT_ENTRY_FIELDS], "resident-edit": [...RESIDENT_ENTRY_FIELDS], "resident-delete": [...RESIDENT_ENTRY_FIELDS], "fleet-chat-declare": [...RESIDENT_ENTRY_FIELDS],
     "setup-talk-say": ["question", "text", "picks", "forge", "repos", "path", "ask", "key", "repo", "usd", "step"], "setup-talk-github": ["org"], "setup-talk-apply": ["digest"], "setup-talk-undo": [], "setup-ready-again": [],
+    "host-join-line": [], "host-join-drop": ["user"], "host-own-password": ["host"], "host-key-send": ["host", "id"],
     "starter-apply": [...STARTER_APPLY_FIELDS], "starter-undo": [...STARTER_UNDO_FIELDS], "starter-upgrade": [...STARTER_UPGRADE_FIELDS], "starter-rollback": [...STARTER_ROLLBACK_FIELDS],
     "trigger-environment-edit": ["index", "pageDigest", "name", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "backend", "maxTurns", "memory", "cpus", "progress", "statusComment", "steer", "recover", "keyOrder", "entryKeyOrder"],
     "automation-add": ["trigger", "entry"],
@@ -732,7 +735,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1320: the trial of an agent that is not pi.
   // Issue #1734: a run started again on another machine, and one on another model. Issue #1762: the setup talk's four, and
   // Try again of a machine that gets ready by itself.
-  assert.equal(ACTIONS.length, 336 + SETUP_ACTION_NAMES.length);
+  // And the line of Add a machine and its three.
+  assert.equal(ACTIONS.length, 340 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -744,7 +748,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-credit", "host-auth-credit-count", "host-auth-credit-stop", "host-auth-default", "host-auth-extra", "host-auth-extra-stop", "host-auth-logout", "host-auth-next", "host-auth-remove", "host-disk-clean", "host-forge-connect", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "login-choose", "merge-grant-on", "pause-window-delete", "plan-credit-use", "plan-remove", "project-bundle-unset", "project-view-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-receiver-uninstall", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "setup-worker-uninstall", "split-remove", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-credit", "host-auth-credit-count", "host-auth-credit-stop", "host-auth-default", "host-auth-extra", "host-auth-extra-stop", "host-auth-logout", "host-auth-next", "host-auth-remove", "host-disk-clean", "host-forge-connect", "host-join-drop", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "login-choose", "merge-grant-on", "pause-window-delete", "plan-credit-use", "plan-remove", "project-bundle-unset", "project-view-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-receiver-uninstall", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "setup-worker-uninstall", "split-remove", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -878,6 +882,11 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["setup-talk-github", {}, twice("An App that GitHub made stays there until you delete it on its settings page."), null, "Create on GitHub", "Opened GitHub's form"],
     ["setup-talk-apply", {}, twice("Undo takes all of it away again."), null, "Set it up", "Set it up"],
     ["setup-talk-undo", {}, twice("Set it up again from the same answers."), null, "Undo it", "Took it all away again"],
+    ["host-join-line", {}, twice("you can take the line back while nobody has used it."), null, "Make the line", "Made a line for one machine"],
+    ["host-join-drop", { target: "mini1", payload: { machine: true } }, twice("make a new line for it."), null, "Take it off", "mini1 is off"],
+    ["host-join-drop", { target: "a line that waits", payload: { machine: false } }, twice("make a new line for it."), null, "Take it off", "Took the line back"],
+    ["host-own-password", { target: "mini1" }, twice("it keeps its own. The shared one is not given back from here."), null, "Give it its own", "mini1 has a password of its own, and starts again with it"],
+    ["host-key-send", { target: "build4", payload: { what: "the OpenRouter key" } }, twice("take it away on build4's settings."), null, "Send it", "Sent the OpenRouter key to build4"],
     ["setup-ready-again", { target: "mini1" }, twice("It only starts what is missing."), null, "Try again", "Trying again on mini1"],
     ["settled-drop", { plan: { ref: "web#538" } }, twice("The next answer to the question settles it again."), null, "Let pi ask again", "pi may ask again on web#538"],
     ["settled-project-drop", { plan: { project: "web", rule: "Look first." } }, twice("Write it again beside an answer to a To do, with the box for every time ticked."), null, "Take it back", "project web has this rule no more"],
@@ -11722,6 +11731,18 @@ test("host-upgrade over its routes: every package and version, the pi pin, what 
   assert.equal((await c.act("host-upgrade", { host: "mini1", version: "5.7.0", packages: ["evil@1"] })).status, 400, "a field the action does not take");
 });
 
+test("host-upgrade: Undo does not put Valkey's machine back to a release that shuts out a machine with a password of its own (#1762)", async () => {
+  const { paths } = deployment();
+  const rows = [{ name: "mini1", version: "5.10.0" }, { name: "mini2", version: "5.10.0", valkeyUser: "machine-0a1b2c3d" }], undo = { host: "mini1", version: "5.6.0", undo: true };
+  const ask = async (needs, body = undo) => (await start({ paths, a: { hostRequests: upgradeFake(), upgradeFacts, fleetUpgrade: { rows: async () => rows }, joinLines: { needs: () => needs } } })).act("host-upgrade", body);
+  const no = await ask({ names: ["mini2"] });
+  assert.equal(no.status, 409);
+  assert.match(no.json().error, /^mini1 has the queue, and mini2 has a password of its own there\. 5\.6\.0 does not know it/);
+  assert.equal((await ask({ names: [] })).status, 200);
+  assert.match((await ask(null)).json().summary.join("\n"), /If mini1 is the machine with the queue, give it the shared one first/);
+  assert.equal((await ask({ names: ["mini2"] }, { host: "mini1", version: "5.7.0" })).status, 200, "an upgrade forgets nobody");
+});
+
 test("host-upgrade refuses: going back outside Undo, an Undo that is not a going back, a stale plan, the host's own refusals, a loose install said the #1354 way, and nothing applied (#1293)", async () => {
   const { paths } = deployment();
   const hostRequests = upgradeFake();
@@ -15768,6 +15789,26 @@ test("issue #1762: what a run costs is said with the model behind its role, by t
   };
   assert.match(await said({ default: { strong: "anthropic/claude-opus-5-5" } }), /^It runs with anthropic\/claude-opus-5-5; /);
   assert.match(await said({ default: { strong: "anthropic/claude-opus-5-5" }, web: { strong: { candidates: ["openai/gpt-5.5", "anthropic/claude-sonnet-5"] } } }), /^It runs with openai\/gpt-5\.5 or anthropic\/claude-sonnet-5; /);
+});
+
+test("issue #1762: a line, a machine's own password and a key through the real pipeline: a person's alone, and no code, password or key in an answer or the audit", async () => {
+  const { KEY, SECRET, joinWorld } = await import("./helpers/join-world.mjs");
+  const w = deleteWorld({ entries: [] }), j = joinWorld({ env: { OPENROUTER_API_KEY: SECRET }, asks: (r) => (r.phase === "plan" ? { state: "planned", digest: "d".repeat(64), sealKeyId: KEY } : { state: "applied" }) });
+  const c = await start({ paths: w.paths, a: { ...w.a, joinLines: j.lines, hostRequests: { askHost: async () => ({ state: "refused" }) } } });
+  const bodies = () => [["host-join-line", {}], ["host-join-drop", { user: "machine-00000000" }], ["host-own-password", { host: "mini1" }], ["host-key-send", { host: "mini1", id: "provider:openrouter" }]];
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) for (const [name, body] of bodies()) { const cookie = await c.cookieFor(token); assert.equal((await c.act(name, body, cookie)).status, 403, name); }
+  const said = [], press = async (name, body) => { const got = await c.both(name, body); assert.equal(got.confirm?.status, 200, `${name}: ${got.preview.error ?? got.confirm?.text}`); said.push(JSON.stringify(got.preview), got.confirm.text); return got.preview; };
+  assert.equal((await press("host-join-line", {})).atOnce, true);
+  const { code, user } = (await j.lines.view()).waiting[0];
+  const taken = await press("host-join-drop", { user });
+  assert.match(taken.summary.join("\n"), /^Take this line back/);
+  assert.match((await press("host-own-password", { host: "mini1" })).summary.join("\n"), /password of its own[^]*starts again with it/);
+  assert.match((await press("host-key-send", { host: "mini1", id: "provider:openrouter" })).summary.join("\n"), /Send the OpenRouter key to mini1[^]*sealed to mini1/);
+  const own = (await j.lines.machines()).own.mini1, off = await press("host-join-drop", { user: own });
+  assert.match(off.summary.join("\n"), /^Take mini1 off\n[^]*out at once/);
+  const password = j.asked.find((r) => r.op === "valkey-own" && r.secret).secret.value.toString("utf8"), kept = JSON.stringify(c.auditRows?.() ?? seen.audit);
+  for (const secret of [SECRET, password, code, code.replaceAll("-", "")]) for (const text of [...said, kept]) assert.ok(!text.includes(secret), "it is on the page of who made it, and nowhere else");
+  assert.match((await c.act("host-join-drop", { user: own })).json().error, /no password here any more/);
 });
 
 test("issue #1358: only open the issue is free, names no automation and asks for no run", live, async (t) => {

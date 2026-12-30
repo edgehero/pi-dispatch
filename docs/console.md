@@ -985,7 +985,7 @@ opens the page it pointed at.
 | `/fleet/host/disk?name=build3` | A machine's disk ([below](#a-machines-disk)): how much can go and **Free space now**, what fills it by kind and what stays with why, and what the machine cleans by itself, with its marks to change. Live, but its numbers are the worker's own, measured now and then. |
 | `/fleet/host/settings?name=build3` | A machine's Settings ([A machine's Settings](#a-machines-settings)): what runs on it, what it is, how much it takes, what it keeps, what it holds and what was asked of it, a line each, with the form behind the line. Operator only, not live. |
 | `/fleet/host/retire?name=build3` | Rename or retire a machine ([below](#retire-or-rename-a-machine)): what to settle first, each with its way, then its retirement and its new name. Operator only, live. |
-| `/fleet/add` | Add a machine ([below](#add-a-machine)): Valkey's address, the one step typed on the new machine, its first beat, and how it compares with the others. `?name=` is the new machine's name. Operator only, live. |
+| `/fleet/add` | Add a machine ([below](#add-a-machine)): one line to paste on it, and what it may use once it came. `?for=` asks that of one machine on a later day. `?by=hand` has the four steps by hand, and `?name=` is the new machine's name in them. Operator only, live. |
 | `/fleet/upgrade` | Upgrade the fleet ([below](#upgrade-the-fleet)): how it stands and the one thing to press, each machine in its order with how long it took, the way back, and what stays yours. Operator only, live. |
 | `/fleet/network` | Fleet's Network ([Network](#network)): what the egress proxies refused in the last 7 days, by host, automation, project and machine; what is worth allowing; every list of hosts, with one open to change (`?list=everyone`, `?list=project-web`, `?list=automation-3`); what a job reaches; and which machines record. `?by=project` and `?by=automation` group it. A viewer reads the numbers and no host. |
 | `/fleet/locks` | The named locks ([Locks](#locks)): each lock the triggers file names with the triggers naming it, its state and holder, who waits oldest first and when each gives up, how a lock is set, and every state a lock can be in. Read once, no change made here. |
@@ -1233,7 +1233,21 @@ For an operator, from a machine's page or its Settings, and from the page of a m
 
 #### Add a machine
 
-For an operator, from Fleet's head. The four steps are in [multi-host.md](multi-host.md#add-a-machine). Valkey's address is a button only in a console on
+For an operator, from Fleet's head. **Make the line** makes one line to paste on the new machine, with the address of this one and a code that works once, within an hour
+([what it does](multi-host.md#add-a-machine)). Opening the page makes none. The code is kept in the console's memory alone: open the page again and it is there, for
+every operator of this console, and after a restart of the console the line is named without it.
+
+- **The first time** the page asks whether other machines on your network may reach this one, since that opens an address. **Let them in** shows what changes before you confirm.
+- **While it waits** the page looks by itself. After 5 minutes it has the three things that may be wrong, and **Make a new line**. With several lines the oldest is on top, each with its own **Copy** and
+  **Take it back**, and of more than two only the newest stands open. A line that a machine used in the meantime is not taken back: the page then shows that machine.
+- **A machine has joined** once it reports with the password of its line. Until then the page says that it starts, and after 5 minutes that it does not report. One that did not get to the end and took
+  everything away again is said too, for a day or until you make a new line.
+- **Once it came** it shows its size, whether its release, clock, triggers file, projects and limits are those of the others, and **What may it use?**: **Sign in** for a plan, on that machine, and
+  **Send it** for a key or a git account of this one. **Take it off** shuts it out at once. What could not be read is said, and never drawn as none.
+- **On a later day** the same question is behind **What may it use?** in each machine's [Settings](#a-machines-settings). After a restart of the console it may offer to send a git account that the machine
+  has; the press then says so and sends nothing.
+
+**Do it by hand** has the [four steps](multi-host.md#add-a-machine-by-hand). There, Valkey's address is a button only in a console on
 Valkey's own machine that was started with `--host-setup`; elsewhere the page says where to go. The step to type has Valkey's address as this console reads it, with its user name where it has one, and shows no password. A machine that is here
 gets its labels on its Settings.
 
@@ -2886,6 +2900,8 @@ mkdir my-dispatch && cd my-dispatch
 npx --yes --ignore-scripts @edgehero/pi-dispatch@5.9.0 up --console
 ```
 
+[`install.sh`](../install.sh), a file of each release, does the same in `~/pi-dispatch` and brings Node.js along where it is missing ([README](../README.md#install-in-four-steps)).
+
 Run from npm's cache, `up --console` checks the platform, the folder, the deployment's settings, the tokens file and the
 service manager first, so a refusal leaves nothing behind. It then lists what it will do and asks once: **y** for yes to
 all, **a** to be asked before each step, anything else to stop. Yes means exactly `--yes`: every command is still printed, and
@@ -3088,6 +3104,10 @@ change, each with its audit row:
   into the forge's webhook form. A receiver that had no way of checking set gets `token` for GitLab and `basic` for Azure DevOps.
 - **Move them** (`host-jobs-move`), on the page that [renames or retires a machine](#retire-or-rename-a-machine): the jobs in line for a machine, given
   to the others while it works on. The preview names each job, up to 40 for each place, and where it goes. No Undo, since a job is not sent back.
+- **Make the line** (`host-join-line`), on [Add a machine](#add-a-machine): one line for one new machine, good for an hour and one use. The press is the confirm. Five may wait at once.
+- **Take it back** and **Take it off** (`host-join-drop`): a line that nobody used, or a machine's password. That machine is out at once, and no other notices. No Undo: make a new line.
+- **Give it its own** (`host-own-password`), on a machine's Settings: a password of its own for Valkey in place of the shared one, sealed to that machine and tried there first. It starts again with it once its jobs are done. A console or a panel that runs there keeps the shared one until you start it again.
+- **Send it** (`host-key-send`): a provider key or a git account of this machine, sealed to the new one. The page and the log never show it.
 - **Rename a machine** (`host-rename`), on the machine's Settings ([rename or retire a machine](multi-host.md#rename-or-retire-a-machine)).
 - **Remove a leftover**, and **Remove all leftovers**, on the machine's page under Jobs: a job
   container that was not seen to stop when its job ended, or one left from before the worker started. The preview is the

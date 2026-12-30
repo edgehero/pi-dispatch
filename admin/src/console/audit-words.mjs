@@ -141,12 +141,16 @@ host-image-list: looked at the images on %|looked at the images of a machine
 host-image-pull: pulled an image on %|pulled an image
 host-import-pi: copied a pi setup to jobs on %|copied a pi setup to jobs
 host-jobs-move: gave the waiting jobs of % to other machines|gave a machine's waiting jobs to others
+host-join-drop: took a machine's password away
+host-join-line: made a line for a new machine
+host-key-send: sent a key to %|sent a key to a machine
 host-leftover-remove: removed a leftover on %|removed a leftover
 host-log-read: read the log of %|read the log of a machine
 host-mcp-login: signed in to an MCP server on %|signed in to an MCP server
 host-mcp-logout: signed out of an MCP server on %|signed out of an MCP server
 host-metrics-timer: switched the numbers of % on or off|switched a machine's numbers on or off
 host-name: gave % its name|gave a machine its name
+host-own-password: gave % a password of its own|gave a machine a password of its own
 host-pi-update: updated pi on %|updated pi on a machine
 host-proxy-reload: loaded the network rules on % again|loaded the network rules again
 host-proxy-rules: wrote the network rules on %|wrote the network rules

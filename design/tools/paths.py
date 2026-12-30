@@ -60,7 +60,7 @@ TAKEN_OVER = {
     "WorkSpendViews": "WorkSpendSplitCalm",
     "WorkModelsEdit": "WorkModelsEditCalm",
     "WorkRunTimeline": "WorkRunTimelineCalm",  # 1721
-    "WorkSetup": "WorkSetupCalm", "WorkFirstRun": "WorkFirstRunCalm",  # 1762
+    "WorkSetup": "WorkSetupCalm", "WorkFirstRun": "WorkFirstRunCalm", "WorkHostAdd": "WorkHostAddCalm",  # 1762
     "WorkCredentials": "WorkCredentialsCalm",
     "WorkMcpSignIn": "WorkMcpSignInCalm",
     "WorkLogins": "WorkLoginsCalm",

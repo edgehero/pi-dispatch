@@ -20,6 +20,7 @@ on:
       - "package.json" # the ROOT one only (a bare path does not match nested workspace package.json files)
       - ".github/workflows/repo-release.yml"
       - ".github/scripts/release-notes.mjs"
+      - ".github/scripts/install-script.mjs"
   workflow_dispatch: {}
 
 permissions:
@@ -94,6 +95,14 @@ jobs:
           printf '\n**Upgrading**: %s/%s/blob/v%s/docs/upgrading.md\n' \
             "${{ github.server_url }}" "${{ github.repository }}" "${{ steps.v.outputs.version }}" >> /tmp/notes.md
 
+      # Issue #1762: what Add a machine's one line fetches, with this release's exact versions in it. Its checksum goes in the notes, so a
+      # person who reads the script first can see that it is the one they ran.
+      - name: Build install.sh
+        if: steps.v.outputs.release == 'yes'
+        run: |
+          SUM=$(node .github/scripts/install-script.mjs /tmp)
+          printf '\n**install.sh**: SHA-256 `%s`\n' "$SUM" >> /tmp/notes.md
+
       - name: Create GitHub Release
         if: steps.v.outputs.release == 'yes'
         env:
@@ -101,4 +110,5 @@ jobs:
         run: |
           gh release create "v${{ steps.v.outputs.version }}" \
             --title "pi-dispatch v${{ steps.v.outputs.version }}" \
-            --notes-file /tmp/notes.md
+            --notes-file /tmp/notes.md \
+            /tmp/install.sh

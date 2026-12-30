@@ -158,6 +158,23 @@ test("every action that stops a worker says how many sandboxes that wait it clos
   assert.doesNotMatch(await back([at("a", "5.8.1")]), /for an answer/, "it runs its old release already, so only its image goes back");
 });
 
+test("the machine with the queue does not go back to a release that forgets the machines' own passwords while one needs its own", async () => {
+  const stores = { triggers: 1, settings: 1, pauseWindows: 1, projects: 1 };
+  const back = async ({ from = "5.9.0", needs = { names: [] }, live = [{ name: "a", version: "5.10.0", jobs: [] }, { name: "b", version: "5.10.0", jobs: [], valkeyUser: "machine-0a1b2c3d" }] } = {}) => {
+    const record = { v: 1, id: "f".repeat(32), to: "5.10.0", by: "ann", at: 1, rev: 1, state: "stopped", phase: "machines", reason: "asked", tries: 0, pausedBefore: [], waits: null, resumedAt: null, endedAt: null, machines: [{ name: "a", from, state: "done", step: "doctor", stores }, { name: "b", from, state: "done", step: "doctor", stores }] };
+    return FLEET_UPGRADE_ACTIONS.find((a) => a.name === "fleet-upgrade-back").preview({ host: "a" }, { now: () => 5, session: { name: "ann" }, a: {
+      joinLines: { needs: ({ host, rows }) => { assert.deepEqual([host, rows], ["a", live]); return needs; } },
+      fleetUpgrade: { rows: async () => live, read: async () => ({ record }), self: () => "a", changing: async () => [], planWithStores: async () => ({ state: "planned", plan: { stores } }) },
+    } });
+  };
+  assert.match((await back({ needs: { names: ["b"] } })).refusal, /^a has the queue, and b has a password of its own there\. 5\.9\.0 does not know it, and shuts it out/);
+  assert.match((await back({ needs: { names: ["b", "c"] } })).refusal, /b and c have passwords of their own there/);
+  assert.match((await back({ needs: { unread: true } })).refusal, /could not be read/);
+  assert.equal((await back({ needs: { names: ["b"] }, from: "5.10.0" })).refusal, undefined, "a release that knows them");
+  assert.equal((await back()).refusal, undefined, "nobody needs one");
+  assert.match((await back({ needs: null })).summary.join("\n"), /b has a password of its own for the queue\. If a is the machine with the queue, give it the shared one first/, "a console elsewhere cannot look");
+});
+
 test("the images of a machine are kept ten minutes as it named them, a tick that landed is on them, and a row is read or said as not read", async () => {
   let at = 1_000_000, read = { row: { name: "mini1", version: "5.9.0", hostRequests: 1 } };
   const candidates = [{ id: id("a"), tags: ["acme/job:1"], family: null, adopted: false }];

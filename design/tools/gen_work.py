@@ -2181,7 +2181,7 @@ MAP_PAGES = [
     ("Disk", "/fleet/host/disk", [], "System &gt; Fleet &gt; a machine &gt; What fills it", "WorkDiskCalm"),
     ("Machine settings", "/fleet/host/settings", [], "System &gt; Fleet &gt; a machine &gt; Settings", "WorkHostSettingsCalm"),
     ("Rename or retire", "/fleet/host/retire", [], "System &gt; Fleet &gt; a machine &gt; Rename or retire", "WorkHostRetireCalm"),
-    ("Add a machine", "/fleet/add", [], "System &gt; Fleet &gt; Add a machine", "WorkHostAdd"),
+    ("Add a machine", "/fleet/add", [], "System &gt; Fleet &gt; Add a machine", "WorkHostAddCalm"),
     ("Upgrade", "/fleet/upgrade", [], "System &gt; Fleet &gt; Upgrade", "WorkUpgradeCalm"),
     ("Venues", "/fleet/venues", ["/fleet/venue"], "System &gt; Fleet &gt; Venues", "WorkVenuesCalm"),
     ("Locks", "/fleet/locks", [], "System &gt; Fleet &gt; Locks", "WorkLocksCalm"),

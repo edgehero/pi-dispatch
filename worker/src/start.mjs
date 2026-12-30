@@ -82,11 +82,12 @@ import { homedir, networkInterfaces, release as osRelease, userInfo } from "node
 import { dirname, basename, join, resolve as resolvePath, isAbsolute } from "node:path";
 import { CONTAINER_GLOBAL_PI_DIR } from "./container-spec.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
+import { keepMachines, machinesPath, ownValkeyUser } from "./valkey-machines.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 import { configError, ensureJobsDir, ensureResidentsDir, ensureSandboxDir, ensureUnderAccountRoot, loadConfig } from "./config.mjs";
 import { passwdNameFrom, probeTcpAddress, readSubuidRanges, resolveWorkerValkey } from "./podman-stack.mjs";
 import { valkeyClientContext } from "./valkey-endpoint.mjs";
-import { authRefusalFor, makeRedisClient, onValkeyError, parseConnection, valkeyAuthState, valkeyPasswordFor } from "./connection.mjs";
+import { askedUntilBack, authRefusalFor, makeRedisClient, onValkeyError, parseConnection, valkeyAuthState, valkeyPasswordFor } from "./connection.mjs";
 import { reconcileGated, reloadSchedules, removeSwitchedOff } from "./cron.mjs";
 import { makeGitHubAuth } from "./get-token.mjs";
 import { ForgeRetry, InfraRetry, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, checkDraftAnswerSource } from "./processor.mjs";
@@ -1511,7 +1512,7 @@ export async function startWorker(
 	if (sealLoaded?.key) log("host_seal_key", { keyId: sealLoaded.key.keyId, created: sealLoaded.created === true });
 	else if (sealLoaded?.refusal) log("host_seal_key_refused", { file: HOST_SEAL_KEY_FILE, reason: sealLoaded.refusal });
 	const hostSeal = sealLoaded?.key ? hostSealOpener(sealLoaded.key) : null;
-	const valkey = await judgeValkey({ url: config.valkeyUrl, venues: { localUsed: localBlessed, podmanUsed: podmanBlessed, openshellUsed: openshellBlessed }, env });
+	const valkey = await judgeValkey({ url: config.valkeyUrl, venues: { localUsed: localBlessed, podmanUsed: podmanBlessed, openshellUsed: openshellBlessed }, env, log });
 	for (const note of valkey.notes ?? []) log("valkey_note", { note });
 	if (valkey.pinned) log("valkey_pinned", { address: valkey.pinned.address, port: valkey.pinned.port, heldBy: valkey.pinned.heldBy });
 	// Every client below connects through connection.mjs' JudgedConnector, which judges the (pinned) address again on
@@ -4019,6 +4020,8 @@ export async function startWorker(
 		// Whether this host DRAINS a queue of its own. Every worker publishes a row; only a host that declared
 		// a name has somewhere for routed work to go, and a reader must not invent a queue for one that has not.
 		routes: config.workerNameDeclared,
+		// Issue #1762: the name it signs in to Valkey under where it has a password of its own, so taking it off ends that one alone.
+		valkeyUser: ownValkeyUser(valkey.url) ?? "",
 		// What this host can serve that another might not (issue #57, `OQ-032`): the secret and wait profiles
 		// it has declared. NAMES only, never the resolver paths behind them -- a path is PII on Windows and
 		// operator topology everywhere, and the receiver only needs to know WHICH host, not what it runs.
@@ -4503,6 +4506,8 @@ export async function startWorker(
 	});
 	extraClosers.push(mainChecks.start());
 	extraClosers.push(progressLook.start());
+	// Issue #1762: on Valkey's own machine the list of who has a password there, put back whenever Valkey started again. Elsewhere there is no list.
+	extraClosers.push((({ stop }) => ({ close: stop }))(keepMachines({ client: redis, path: machinesPath(onceTriggersFile), log })));
 	// Issue #1358: the tasks of a project with no forge, which the host that has the folder takes (folder-task-taker.mjs), held to
 	// what `run-enqueue` is held to. Its run goes on this host's own queue where it has one: the folder is here.
 	extraClosers.push(makeFolderTaskTaker({
@@ -7258,7 +7263,7 @@ export function workerValkeyContext(valkey, env, { cwd = process.cwd(), readEnv 
  * deployment `.env` is the one in the working directory (the unit's WorkingDirectory is the deployment folder), read
  * only for PI_VALKEY_SHARED; nothing else of it is loaded into this process.
  */
-async function defaultJudgeValkey({ url, venues, env }) {
+async function defaultJudgeValkey({ url, venues, env, log }) {
 	const envPath = join(process.cwd(), ".env");
 	let envText = null;
 	try {
@@ -7293,7 +7298,7 @@ async function defaultJudgeValkey({ url, venues, env }) {
 		subuids: readSubuidRanges({ user, euid, fs }),
 		configError,
 	});
-	await refuseValkeyAuth(valkey, env);
+	await refuseValkeyAuth(valkey, env, { log });
 	return valkey;
 }
 
@@ -7304,9 +7309,9 @@ async function defaultJudgeValkey({ url, venues, env }) {
  * clients, it was an endless stream of NOAUTH errors from a worker that looked alive. Nothing answering is left to the
  * clients' own retries, as before. Exported for its test; `authState` is the seam.
  */
-export async function refuseValkeyAuth(valkey, env, { cwd = process.cwd(), authState = valkeyAuthState } = {}) {
+export async function refuseValkeyAuth(valkey, env, { cwd = process.cwd(), authState = valkeyAuthState, log = () => {}, sleep } = {}) {
 	const context = workerValkeyContext(valkey, env, { cwd });
-	const { state, error } = await authState(valkey.url, { context, servername: valkey.servername ?? null });
+	const { state, error } = await askedUntilBack(() => authState(valkey.url, { context, servername: valkey.servername ?? null }), valkey.url, { log, ...(sleep ? { sleep } : {}) });
 	// Gate round 2 of PR #478: a database the server does not have (`/16` on a default Valkey) is a refusal, exit 2.
 	if (state === "dbrange") throw configError(error);
 	if (state === "noauth" || state === "wrongpass") throw configError(authRefusalFor(state, valkey.url, context));

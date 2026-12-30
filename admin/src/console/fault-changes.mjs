@@ -16,7 +16,7 @@ export const FAULT_CHANGE_KINDS = Object.freeze({
     host-restart host-leftover-remove host-import-pi host-upgrade host-pi-update host-canary host-restore host-rename host-name host-retire host-image-pull host-image-adopt host-disk-clean
     setup-worker-install setup-worker-start setup-worker-stop setup-worker-restart setup-worker-uninstall setup-receiver-install setup-receiver-start setup-receiver-stop setup-receiver-restart setup-receiver-uninstall receiver-restart
     fleet-upgrade-start fleet-upgrade-stop fleet-upgrade-go-on fleet-upgrade-end fleet-upgrade-back fleet-upgrade-rerun
-    host-global-write host-endpoint-set host-forge-connect integration-add integration-remove mcp-server-add setting-everywhere`)),
+    host-global-write host-endpoint-set host-forge-connect host-key-send host-own-password host-join-drop integration-add integration-remove mcp-server-add setting-everywhere`)),
   no: Object.freeze(kinds(`
     run-enqueue cancel-active cancel-held held-cancel-all cancel-queued start-now held-change cooldown-clear failed-retry failed-remove failed-retry-all failed-remove-all run-fork trigger-fire roadmap-update-now run-rerun
     parked-answer question-answer todo-report todo-tick todo-hold todo-release question-withdraw approval-end answer-withdraw council-take-over steer steer-withdraw change-approve change-take-back fleet-pause fleet-resume
@@ -28,7 +28,7 @@ export const FAULT_CHANGE_KINDS = Object.freeze({
     council-decide-on council-decide-off envelope-set priorities-set allocation-revert board-freeze board-unfreeze board-clear board-revert board-adopt zero-touch-group zero-touch-name zero-touch-instruction zero-touch-undo
     zero-touch-draft zero-touch-draft-stop zero-touch-settings zero-touch-settle sandbox-end device-remove sessions-end-all resident-add resident-edit resident-delete main-test main-let-go merge-floor-add merge-grant-person learned-later fleet-chat-declare merge-grant-on merge-grant-shadow envelope-rebase health-set task-end follow-up-stop
     follow-up-resume notify-off notify-on settled-drop settled-project-drop settled-rule-change decision-answer decision-undo goal-make goal-change goal-help goal-reached goal-end goal-task goal-place goal-unmake goals-organise goals-organise-stop goals-keep goals-leave goals-undo goals-may part-mark question-keep question-free todo-photo week-photo subscription-login-cancel setup-console-install setup-console-start fault-try fault-go-on finish-set answer-draft-drop standing-answer-add knowledge-adopt knowledge-dismiss
-    knowledge-reconfirm setup-talk-say setup-doctor setup-viewer-add setup-viewer-withdraw setup-viewer-revoke host-doctor host-backup host-log-read host-venue-check host-agent-try host-metrics-timer host-retire-gone host-jobs-move host-image-list dollar-counter-restore
+    knowledge-reconfirm setup-talk-say setup-doctor setup-viewer-add setup-viewer-withdraw setup-viewer-revoke host-doctor host-backup host-log-read host-venue-check host-agent-try host-metrics-timer host-retire-gone host-join-line host-jobs-move host-image-list dollar-counter-restore
     portfolio-manager-setup split-remove plan-save plan-remove model-checks-save trigger-fire-elsewhere resident-log-read host-auth-usage host-auth-trial github-app-create github-app-callback console-restart change-applied
     change-taken-back host-settings-read host-global-read host-bundle-try host-updates-look`)),
 });

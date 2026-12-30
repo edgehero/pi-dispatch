@@ -31,7 +31,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkProjectTimelineCalm: "Planned by #1792, in the one layout of #1352: A project's Timeline, calm; its ledger arrives when it is built.",
   WorkAgentTask: "Planned by #1778 and #1320: an agent other than pi on a task; its ledger arrives when it is built.",
   WorkModelAgent: "Planned by #1778 and #1320: which agent runs a model; its ledger arrives when it is built.",
-  WorkHostAddCalm: "Planned by #1762, in the one layout of #1352: Add a machine with one line to paste; it takes WorkHostAdd's ledger over when it is built.",
   WorkQuietHours: "Planned by #1693, in the one layout of #1352: quiet hours for one automation or a project, and a pause until a time.",
   WorkModelsCalm: "Proposed by #1675, in the one layout of #1352: a panel for each pool, from before a pool had a name. WorkPools (#1683) is what Models became.",
 });
@@ -90,7 +89,6 @@ const NOT_CALM = Object.freeze({
   "error-400": "One sentence and a way back (WorkSignIn).",
   "error-404": "One sentence and a way back (WorkSignIn).",
   fault: "One request in full, which has no limit (WorkFaultCalm).",
-  "host-add": "#1762 draws it as one line to paste (WorkHostAddCalm).",
   "models-all": "Every pool, model and wait in numbers, behind a line of Models (WorkModels).",
   "project-runs": "Not built yet: #1792 builds it by WorkProjectRunsCalm.",
   "resident-new": "Not built yet: #1792 builds it by WorkAlwaysOnNewCalm.",

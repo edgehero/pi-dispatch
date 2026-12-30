@@ -40,7 +40,9 @@ test("Fleet's pages draw their panels in the cards' order, under the tab of the 
     "locks-one.operator": ["Locks", ["p-wlc-all", "p-wlc-line", "p-wlc-held", "p-wlc-set"]],
     "host-settings.operator": ["Settings", ["p-whsc-run", "p-whsc-id", "p-whsc-asked", "p-whsc-room", "p-whsc-keep", "p-whsc-hold", "p-whsc-f1", "p-whsc-f2", "p-whsc-f3", "p-whsc-f4", "p-whsc-f5", "p-whsc-f6", "p-whsc-f7", "p-whsc-f8", "p-whsc-f9", "p-whsc-f10", "p-whsc-f11", "p-whsc-f12"]],
     "host-retire.operator": [null, ["p-whrc-bound", "p-whrc-retire", "p-whrc-rename", "p-whrc-all", "p-whrc-steps", "p-whrc-renamef", "p-whrc-now"]],
-    "host-add-joined.operator": ["Machines", ["p-wha-valkey", "p-wha-install", "p-wha-wait", "p-wha-checks"]],
+    "host-add-joined.operator": ["Machines", ["p-whac-s1", "p-whac-s2", "p-whac-s3", "p-whac-s4"]],
+    "host-add-slow.operator": ["Machines", ["p-whac-line", "p-whac-stuck"]],
+    "host-add-came.operator": ["Machines", ["p-whac-then", "p-whac-line"]],
     "upgrade-stopped.operator": [null, ["p-wupc-stop", "p-wupc-order", "p-wupc-back", "p-wupc-yours", "p-wupc-full", "p-wupc-what", "p-wupc-backs"]],
     "venues.operator": ["Venues", ["p-wvc-all", "p-wvc-compare", "p-wvc-one", "p-wvc-serves", "p-wvc-fl", "p-wvc-gw"]],
   };

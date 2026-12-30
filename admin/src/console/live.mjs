@@ -763,7 +763,7 @@ export function makeLiveHub({
       // `degraded`: what it was last drawn from a failed load, while it holds nothing (see the header).
       // `dquery`/`dkey`: the part of the query the page's data depends on and its canonical text (`dataQueryOf`,
       // `dataKeyOf`), which the load is shared by; `qkey` keys the view.
-      const refresh = ["sandboxes", "setup", "setup-talk"].includes(page) && typeof lastEventId !== "string";
+      const refresh = ["sandboxes", "setup", "setup-talk", "host-add"].includes(page) && typeof lastEventId !== "string";
       const sub = { kind: "page", res, sessionId, session: { name: String(session?.name ?? ""), role: String(session?.role ?? "") }, page, query, qkey: String(queryKeyOf(page, query)), dquery: dataQueryOf(page, query), dkey: String(dataKeyOf(page, query)), needsFull: true, holds: refresh || typeof lastEventId === "string", refresh, said: null, degraded: null, cursor: page === "run" && typeof lastEventId === "string" && TRANSCRIPT_ID_RE.test(lastEventId) ? lastEventId : null, format: "html", jobId: null, transcriptDone: false, recordWord: null };
       subs.add(sub);
       startTimer();

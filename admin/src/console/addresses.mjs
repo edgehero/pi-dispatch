@@ -712,6 +712,8 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
     "p-whs-proxy": "#p-whsc-f7", "p-whs-image": "#p-whsc-f8", "p-whs-images": "#p-whsc-f9", "p-whs-valkey": "#p-whsc-f10", "p-whs-console": "#p-whsc-f11", "p-whs-requests": "#p-whsc-f12",
     "p-wdk-alone": `${PAGE_PATHS["host-disk"]}?#p-wdkc-xwhen`,
   }),
+  // Issue #1762: the four steps by hand, which stand behind Do it by hand.
+  [PAGE_PATHS["host-add"]]: Object.freeze({ "p-wha-valkey": `${PAGE_PATHS["host-add"]}?by=hand&#p-whac-s1`, "p-wha-install": `${PAGE_PATHS["host-add"]}?by=hand&#p-whac-s2`, "p-wha-wait": `${PAGE_PATHS["host-add"]}?by=hand&#p-whac-s3`, "p-wha-checks": `${PAGE_PATHS["host-add"]}?by=hand&#p-whac-s4` }),
   [PAGE_PATHS["host-retire"]]: Object.freeze({ "p-whr-bound": "#p-whrc-all", "p-whr-gone": "#p-whrc-now", "p-whr-steps": "#p-whrc-steps", "p-whr-rename": "#p-whrc-renamef" }),
   [PAGE_PATHS.upgrade]: Object.freeze({ "p-wup-order": "#p-wupc-full", "p-wup-after": "#p-wupc-yours", "p-wup-what": "#p-wupc-stop", "p-wup-back": "#p-wupc-backs" }),
   [PAGE_PATHS.venues]: Object.freeze({

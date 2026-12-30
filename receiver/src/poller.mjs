@@ -257,7 +257,7 @@ export async function startPoller(env = process.env, deps = {}) {
 		makeRedisFn = makeRedisClient,
 		makeResolveGitHubAuthority: makeResolveGitHubAuthorityFn = makeResolveGitHubAuthority,
 		// Issue #464 (gate round 3): the start-time judgement of VALKEY_URL, as the receiver's (start.mjs).
-		judgeValkey = (url, opts) => judgeValkeyAtStart(url, valkeyClientContext({ env: opts.env }), { now: opts.now, ...(opts.sleep ? { sleep: opts.sleep } : {}) }),
+		judgeValkey = (url, opts) => judgeValkeyAtStart(url, valkeyClientContext({ env: opts.env }), { now: opts.now, log: opts.log, ...(opts.sleep ? { sleep: opts.sleep } : {}) }),
 		// Issue #970: the heartbeat's writer, `{ beat(fields), remove() }`, injected as start.mjs injects the receiver's publisher.
 		makePollerStatusFn = makePollerBeat,
 		// Issue #1136: the job lifecycle feed's writer, `{ write(event, fields) }`, and the reaper of its day files. Left out
@@ -337,7 +337,7 @@ export async function startPoller(env = process.env, deps = {}) {
 	let ownRedis = false;
 	// Issue #464 (gate round 3): judged before this process builds its own Valkey clients: a refusal exits 2, nothing
 	// answering for 20 s exits 1, never a poller running on a queue that cannot connect.
-	if (redisClient === null || queueFn === undefined || queueFn === null) await judgeValkey(cfg.valkeyUrl, { env, now, sleep });
+	if (redisClient === null || queueFn === undefined || queueFn === null) await judgeValkey(cfg.valkeyUrl, { env, now, sleep, log: (event, fields) => out({ event, ...fields }) });
 	if (redisClient === null) {
 		// Through connection.mjs, as every Valkey client of this project (issue #464): it judges and pins the address.
 		redisClient = makeRedisFn(cfg.valkeyUrl);

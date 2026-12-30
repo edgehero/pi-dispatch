@@ -427,7 +427,7 @@ test("over every golden: no row of a list shows three chips, no card's line is l
  * needed and otherwise, in that same place, the icon of what the job waits for; and a roadmap update's changes, whose rows start with how each ended. The next test holds Fleet's.
  */
 const SLOT_LISTS = Object.freeze({
-  tr: ["p-woc-list", "p-wkn-rest", "p-wntc-steps", "p-wjc-fall", "p-wha-checks", "p-wtc-board", "p-wrm-decisions", "p-wwl-workflows"],
+  tr: ["p-woc-list", "p-wkn-rest", "p-wntc-steps", "p-wjc-fall", "p-whac-s4", "p-wtc-board", "p-wrm-decisions", "p-wwl-workflows"],
   li: ["p-wecc-never", "p-wfc-state", "p-wac-look", "p-whc-look", "p-whc-probes", "p-whc-week-open", "p-whsc-f12", "p-wrmc-all", "p-wse-notify", "p-wupc-left"],
 });
 const SLOT = /^(?:\s*<(?!span class="mk)[^>]*>)*\s*<span class="mk(?: mk--[a-z]+)?"/;

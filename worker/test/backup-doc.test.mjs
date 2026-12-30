@@ -173,6 +173,7 @@ const FIXED_STORES = new Map([
 	[".pi-dispatch-backup-run.plist", [["worker/src/backup-record.mjs", 'BACKUP_RUN_PLIST = ".pi-dispatch-backup-run.plist"']]],
 	[".pi-dispatch-backup-run.log", [["worker/src/backup-record.mjs", 'BACKUP_RUN_LOG = ".pi-dispatch-backup-run.log"']]],
 	// Issue #1762: how the machine got ready after the one yes, and the setup talk with its Undo.
+	["valkey-machines.json", [["worker/src/valkey-machines.mjs", 'VALKEY_MACHINES_FILE = "valkey-machines.json"']]],
 	["setup-ready.json", [["worker/src/setup-files.mjs", 'SETUP_READY_FILE = "setup-ready.json"']]],
 	["setup-listen.json", [["worker/src/setup-files.mjs", 'SETUP_LISTEN_FILE = "setup-listen.json"']]],
 	["setup-talk.json", [["admin/src/setup-talk.mjs", 'TALK_FILE = "setup-talk.json"']]],
@@ -370,6 +371,8 @@ const KEY_FAMILIES = new Map([
 	["steer:steered:*", [["receiver/src/steer.mjs", "`steer:steered:"]]],
 	["local:event:*", [["worker/src/local-event-store.mjs", '"local:event:state:"'], ["worker/src/local-event-store.mjs", '"local:event:receipt:"'], ["worker/src/local-event-store.mjs", '"local:event:index"']]],
 	["trigger-fire:*", [["admin/src/trigger-fire.mjs", "`trigger-fire:"]]],
+	["pi-dispatch:join:*", [["worker/src/join-code.mjs", 'JOIN_BOX_PREFIX = "pi-dispatch:join:"']]],
+	["pi-dispatch:joined:*", [["worker/src/valkey-machines.mjs", 'JOINED_PREFIX = "pi-dispatch:joined:"']]],
 	["pi-dispatch:owner", [["worker/src/valkey-auth.mjs", '"pi-dispatch:owner"']]],
 	["pi-dispatch:sched-stalls", [["worker/src/scheduler-stall-guard.mjs", '"pi-dispatch:sched-stalls"']]],
 ]);

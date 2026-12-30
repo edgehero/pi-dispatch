@@ -535,6 +535,7 @@ const FILE_READERS = {
 	makeResidentEntriesReader: { not: "the residents block, which the resident supervisor reads each tick, never a job in line" },
 	dirname: { not: "the file's folder, which a resident's folder may not be or hold; the file itself is not read" },
 	makeDiskKeepingFn: { not: "the images the file names (issue #1422), read before one is removed, so that none of them goes; no job is judged by it" },
+	machinesPath: { not: "the list beside the file of the machines that have a password of their own (issue #1762); the file itself is not read" },
 	startersDirOf: { not: "the starters folder beside the file (issue #1193), whose desk/ folders a desk mounts; the file itself is not read" },
 };
 
@@ -547,7 +548,7 @@ test("every reader of the triggers file the worker wires is a gate of the list, 
 		const at = line.search(/\bonceTriggersFile\b/);
 		if (at < 0 || /const onceTriggersFile =/.test(line) || /^\s*\/\//.test(line)) return;
 		// The factory nearest before the path on its line, or the line above's where the path stands alone in its options.
-		const name = /\bdirname\(onceTriggersFile\)/.test(line) ? "dirname" : /\bstartersDirOf\(onceTriggersFile\)/.test(line) ? "startersDirOf" : callee(line.slice(0, at)) ?? callee(lines[i - 1] ?? "");
+		const name = /\bdirname\(onceTriggersFile\)/.test(line) ? "dirname" : /\bstartersDirOf\(onceTriggersFile\)/.test(line) ? "startersDirOf" : /\bmachinesPath\(onceTriggersFile\)/.test(line) ? "machinesPath" : callee(line.slice(0, at)) ?? callee(lines[i - 1] ?? "");
 		found[name] = (found[name] ?? 0) + 1;
 	});
 	assert.deepEqual(Object.fromEntries(Object.entries(found).sort()), Object.fromEntries(Object.entries(FILE_READERS).map(([name, row]) => [name, row.count ?? 1]).sort()));

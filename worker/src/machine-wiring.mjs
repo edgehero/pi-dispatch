@@ -7,7 +7,7 @@ import * as nodeFs from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { makeAgentTry } from "./agent-trial.mjs";
-import { makeRedisClient, parseConnection } from "./connection.mjs";
+import { defaultValkeyContext, makeRedisClient, parseConnection, valkeyAuthState } from "./connection.mjs";
 import { dropImageClaims, makeDockerExec, recordPull } from "./disk-docker.mjs";
 import { deploymentOf, keptRuns } from "./disk-keeping.mjs";
 import { openQuestions } from "./question-record.mjs";
@@ -22,6 +22,7 @@ import { MACHINE_BOUND } from "./machine-contract.mjs";
 import { makeBundleTry, makeGlobalFiles, makeSettingsRead, makeUpdatesLook } from "./machine-manage.mjs";
 import { makeEndpointSet } from "./machine-endpoints.mjs";
 import { makeForgeConnect } from "./forge-connect.mjs";
+import { makeValkeyOwn } from "./valkey-own.mjs";
 import { proxiesHere, removeProxies, removeTimer, removeWorker, valkeyIsHere } from "./machine-here.mjs";
 import { freeJournalLock, nameInUseAgain, readJournal, writeJournal } from "./machine-journal.mjs";
 import { automationsOn, claimName, freeName, boundHere, boundInValkey, failedOn, fleetUpgrading, finishMoves, hostChangingKey, markChanging, mergeBound, nameTaken } from "./machine-names.mjs";
@@ -157,6 +158,7 @@ export function wireMachine({ config, env, umask, redis, connection, deployDir, 
 		"global-write": globals["global-write"],
 		"mcp-servers": globals["mcp-servers"],
 		"forge-connect": makeForgeConnect({ host, envFile, seal, receiver, restart, managed, lock, now }),
+		"valkey-own": makeValkeyOwn({ host, envFile, seal, valkeyHere: shared.valkeyHere, receiver, restart, managed, lock, now, signsIn: async (url, password) => (await valkeyAuthState(url, { context: { ...defaultValkeyContext(), password: { environment: password } } })).state === "ok" }),
 		"endpoint-set": makeEndpointSet({ host, dir: deployDir, config, fs, lock, render, reload, log }),
 		"metrics-timer": makeMetricsTimer({ host, dir: deployDir, home, platform, uid, fs, cliPath, managed, lock, log, ready: () => fs.existsSync(new URL("./metrics-cli.mjs", import.meta.url)) }),
 	};

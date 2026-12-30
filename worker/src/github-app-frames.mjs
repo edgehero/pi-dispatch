@@ -37,6 +37,7 @@ import * as nodeFs from "node:fs";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { flattenPem } from "./env-registry.mjs";
 import { buildFormPage, buildManifest, mintAppJwt } from "./github-app-setup.mjs";
 import { ENV_WRITER_FS, readEnvAssignments, updateEnvFile } from "./env-file.mjs";
 import { GITHUB_APP_LIMITS, HOST_LIMITS, githubAppKeysOf, githubAppStartOf, githubCallbackOf, githubCallbackQueryOf, sealedShape } from "./setup-contract.mjs";
@@ -63,11 +64,6 @@ const TAB_WORDS = Object.freeze({
 	"form-opened": "GitHub's form for this setup was already opened, and it is served once. Go back to the tab it opened, or stop this setup in the console and start it again.",
 });
 const tabPage = (text) => `<!doctype html>\n<meta charset="utf-8">\n<title>pi-dispatch: GitHub App</title>\n<p>${text}</p>\n`;
-
-/** The PEM as one `.env` line: its newlines written `\n`, the form `normalizeAppPrivateKey` reads back (config.mjs). */
-export function flattenPem(pem) {
-	return String(pem).trim().replace(/\r?\n/g, "\\n");
-}
 
 /** The default listener seam: an http server bound to `host` on a port of the kernel's choice. */
 async function defaultListen(host, handler) {

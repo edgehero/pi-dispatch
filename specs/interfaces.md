@@ -16891,6 +16891,8 @@ workers as unknown. No run-record or job-data version changes.
   expiresAt, lifetimeMs, renewable, revocable }`, `state` one of `MCP_SIGN_IN_STATES`. Never a token, a client id, a scope, a
   digest or a path. `[]` says the host has none; absent (a worker before the field) reads as null, which is how the console tells
   the two apart. Display alone: a pickup reads the host's own store.
+- **`valkeyUser` (AMENDED 2026-12-30, #1762)**: the user this worker signs in to Valkey as, `machine-<8>` where it has a password of its own and "" for
+  the shared one (`INT-VALKEY-MACHINES`). Never a password. Additive: a row of an earlier worker has none, which reads as not known.
 - **`sealKey` and `sealKeyId` (AMENDED 2026-12-10, #1293, PR 5)**: the public half of the host's seal key
   (`INT-HOST-SEAL-KEY`), base64url of its 32 raw bytes, 43 characters, and its id, the first 16 hex of their SHA-256; ""
   for none (a worker that answers no host requests, one on Windows, or one that refused its key file). `readLiveHosts`
@@ -19281,6 +19283,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 
 ## INT-CONSOLE-SETUP-HOST
 
+- **AMENDED 2026-12-30 (#1762): a start is read back for at most 5 seconds on macOS.** `launchctl bootstrap` answers before what it loaded runs, so one look called a worker that starts well
+  `readback-unavailable`. The host looks again every 250 ms until it runs. One that never does keeps that answer. Linux is UNCHANGED, checked: systemd says `active` before the command ends.
 - **AMENDED 2026-12-29 (#1762): four commands of a new machine, and four files.** Each command is a fixed child of the console under its grant, bound to the deployment as the others are; none takes a
   command, a host or a key's path, and none prints a credential.
   - `pi-dispatch setup ready` finishes what the yes was for. `setup-ready.json` (0600) is `{ v: 1, yes: { at, by }, at, pid, engine, parts, saw }`, `parts` one of `queue`, `proxy`, `worker` and `image` each with its `state` (`to-do`, `working`,
@@ -20505,6 +20509,61 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   inside the 4,096 bytes a sealed value may hold. UNCHANGED, checked: the file, the row, the binding, opening, removal.
 - **Traces to**: `DES-BROWSER-MANAGED-DEPLOYMENT`, `INT-HOST-REQUESTS`, `INT-HOST-REGISTRY-CONTRACT`,
   `REQ-CONSOLE-SECURITY`, `OQ-063`.
+
+## INT-JOIN-CODE
+
+- **Status**: **IMPLEMENTED** (issue #1762, 2026-12-30). `worker/src/join-code.mjs`, `join.mjs` (`pi-dispatch join`), `install.sh` and
+  `.github/scripts/install-script.mjs`; the console's side in `admin/src/join-lines.mjs` and `admin/src/console/join-actions.mjs`. Held by
+  `worker/test/join.integration.test.mjs`, `valkey-machines.integration.test.mjs`, `install-script.test.mjs` and `admin/test/join-lines.test.mjs`.
+- **The line**: `curl -fsSL https://github.com/edgehero/pi-dispatch/releases/download/v<release>/install.sh | sh -s -- <address> <code> [--name <name>]`. The address is
+  Valkey's (`host[:port][/db]`, or a whole `rediss://` or `valkeys://` one), never with a user or a password in it.
+- **The code**: twelve signs of an alphabet of 32 (no 0, O, 1 or I), shown as `K7QX-9M2D-4TFA`, taken in any case and with or without dashes. The first four name the
+  Valkey user `join-<4>` and are its password. That user may read one key once (`GETDEL` on `pi-dispatch:join:<4>`) and nothing else. The other
+  eight are never sent.
+- **The box**: `pi-dispatch:join:<4>`, for an hour: `{ v: 1, salt, nonce, ct }`, AES-256-GCM under scrypt (N 2^17, r 8, p 1) of the eight signs, bound to the four.
+  Inside, at most 4 MiB: `{ v: 1, user, password, from, tz, files, env, settings }`, `files` the triggers, projects, scoped limits and pause windows as text,
+  `env` and `settings` the keys of `JOIN_ENV_KEYS` and `JOIN_SETTINGS_KEYS` alone. No provider key, forge credential, label, slot count or path.
+- **Refusals** are a closed list (`JOIN_REFUSALS`). Used, too old, unknown and wrong are one answer. What can fail without the code (the engine and its lists of what stands there, the folder and
+  every file name it would write, the way to Valkey) is asked before it is used.
+- **The end**: exit 0 once the machine's registry row is there, 1 where it did not get there and took itself away again (services, Podman's units, containers with their
+  unnamed volumes, networks and files it made; nothing that stood there before, and nothing at all of a list the engine did not give; what stays is named, an image it fetched too). A job that came meanwhile is named with the command that ends it and never taken
+  away: nothing on it says which worker of this account began it. It says `-` under `pi-dispatch:joined:<user>`, which ends its password, 2 where
+  nothing was done. A machine whose account runs a worker already is refused before the code is used: its service and units have one name each. No output holds the code or the password.
+- **A worker that ends at once** (`stops`): its service is asked every five seconds whether it runs, and three times no in a row is the end (launchd starts one that failed again after ten seconds), so nobody waits the two
+  minutes. The last eight lines of the worker's own log since its install are printed then, and after the two minutes too, every secret of its `.env` taken out. A removal whose plan grew old because the worker ended meanwhile is planned again, six times at most.
+- **`install.sh`** is an asset of each release with that release's exact versions filled in, its SHA-256 in the notes. It asks nothing, refuses root, writes in one folder, and puts Node.js there against a checksum
+  of its own where the machine has none that fits. Its call stands in braces on the last line, so a download cut off anywhere runs nothing. Where `join` was ended by a signal it cannot take its work away, so the folder stays and
+  the script says how to remove what is left. With no code it sets up the first machine: `up --console`.
+- **Who makes one**: an operator, from the console on Valkey's own machine with the host setup grant, at most five at a time. An agent, a tool and the
+  Assistant never. The code is in that console's memory alone, and in no payload, summary, log or audit row.
+- **What it does not hold**: without TLS the machine's own password crosses the network when it signs in, so who records that network has it; the
+  documents say to use one you trust, or a VPN. 40 bits behind that scrypt is what guessing a recorded box costs.
+- **Traces to**: `INT-VALKEY-MACHINES`, `INT-HOST-SEAL-KEY`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-CONSOLE-SECURITY`, `OQ-063`.
+
+## INT-VALKEY-MACHINES
+
+- **Status**: **IMPLEMENTED** (issue #1762, 2026-12-30). `worker/src/valkey-machines.mjs` and `valkey-own.mjs`, held by `worker/test/valkey-machines.integration.test.mjs`
+  and `valkey-own.test.mjs`.
+- **The file**: `valkey-machines.json` (0600) beside the triggers file on Valkey's own machine: `{ v: 1, machines: [{ user, hash, name, at, until, line, used }], gone: [user], undone: [{ line, at }] }`, at most 200. `user` is
+  `machine-<8 of a-z0-9>`, `hash` the SHA-256 of its password (32 random bytes), `until` stands while nobody came with it, `line` the four signs of the line that waits. `used` is when its line was seen used
+  or named, and null for a machine that was here before it got a password of its own, so a page never says that one came. `undone` has the last five machines that said they left again (`LEFT_AGAIN`), each by when its line was
+  made and when that was seen. `gone` is who was taken off while Valkey did not answer. A file out of its shape makes no line and is never written over.
+- **MEASURED on Valkey 8.1.13**: users set with `ACL SETUSER` are gone after a restart of the container, while the queue stays. So the worker and the console of Valkey's machine set those of
+  the list again whenever their connection is ready, and once a minute, by the list as it is then and holding its lock, so one taken off meanwhile is not put back. A BullMQ worker whose user is missing gets `WRONGPASS`, tries again by itself, and goes on once it is back. A worker, receiver, poller
+  or watch collector that STARTS meanwhile waits too, every 3 seconds for three minutes and every 30 after that (`askedUntilBack`), and logs `valkey_own_password_refused` once an hour: to end would be for good, since a refused configuration is not started again.
+- **What a machine's user may** (`MACHINE_ACL`): everything on every key and channel, but no `ACL`, `CONFIG`, `SHUTDOWN`, `DEBUG`, replication, `MODULE`, `MONITOR`, `MIGRATE`, `SAVE`, `FLUSHALL`,
+  `FLUSHDB`, `SWAPDB`, `CLIENT KILL` or `CLIENT PAUSE`. So one that was taken off cannot let itself in again. Users that this list does not name are another's and stay.
+- **A password ends** when a person takes the machine off (at once, its connections with it), when the machine retires, when it runs with a newer one, when a line was not used within its hour,
+  and when a machine says that it could not join.
+- **`valkey-own`**, a host request (`INT-HOST-REQUESTS`), gives a machine of the fleet its own: `{ user }` to plan, and `sealed` with the apply alone (`INT-HOST-SEAL-KEY`). The worker signs in with it once
+  before it writes `VALKEY_URL` and `VALKEY_PASSWORD`, both in one write, and starts again drained. A client that runs there already and signs in under another user than the file now names keeps its own password
+  and says that it has to be started again, as a console does. Reasons of its own: `holds-valkey`, `valkey-shadowed`, `valkey-unknown`; `process-failed` where the file could not be written and is as it was.
+  Where the machine did not take it the user is taken away again; where that is not known it stays.
+- **An earlier release forgets the list.** So neither the fleet upgrade nor the Undo of a single one puts Valkey's own machine back to one from before it (`own-passwords.mjs`) while a machine
+  needs its own: until it started since on the shared one. A list, a registry or an `.env` of this console that does not read refuses it too.
+  A machine that itself went back says nothing of its password, so it counts until a person takes its own off, which the refusal names. A console on another machine cannot read the list, and says in the preview whose row names a user of its own.
+- **The registry row** has `valkeyUser` (`INT-HOST-REGISTRY-CONTRACT`): `machine-<8>`, `""` for the shared password. A row without it says nothing.
+- **Traces to**: `INT-JOIN-CODE`, `INT-HOST-REQUESTS`, `INT-HOST-REGISTRY-CONTRACT`, `REQ-CONSOLE-SECURITY`, `OQ-063`.
 
 ## INT-ENV-REGISTRY
 
@@ -26595,6 +26654,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-29 (#1717, two switches for what tells a person) | **NEW `INT-NOTIFY-SWITCH`**: `notify:off`, its two kinds, that no answer runs the script, and that nothing is told later. **`INT-ON-FAILURE-HOOK-CONTRACT`, `INT-ON-NEEDS-PERSON-HOOK-CONTRACT` AMENDED**: neither runs while its switch is off. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `notifySwitch`. `INT-HOOK-RUNS-KEY` UNCHANGED, checked: it holds what ran. No job data, trigger or file version changes. |
 | 2026-12-29 (#1756, signing in again before it ends) | **`INT-SUBSCRIPTION-CREDENTIAL-STORE` AMENDED**: `signInKnown` and `outSince`, a login's browser step outside its lock, and `loginEnds` and `outSince` in the published status. **`INT-ON-NEEDS-PERSON-HOOK-CONTRACT` AMENDED**: NEW event `sign-in` with the cues `ends` and `ended`. |
 | 2026-12-29 (#1762, setting up is a subscription and a talk) | **`INT-CONSOLE-SETUP-HOST` AMENDED**: `setup ready`, `setup listen`, `setup look` and `setup login`, and the files `setup-ready.json`, `setup-listen.json`, `setup-talk.json` and `setup-talk-undo.json`; the queue is ready only where Valkey asks for the password this deployment has, `setup listen` keeps `POLL_REPOS` to what was picked and never changes a person's, and one confirmed `setup look` may write the installation's number. **`INT-STARTER-FORMAT` AMENDED**: `desk:<name>` among what is left out, and `run.repository` on an Azure DevOps label or comment.  No version moves. |
+| 2026-12-30 (#1762, a machine with one line) | **NEW `INT-JOIN-CODE`** and **`INT-VALKEY-MACHINES`**: the line, its code and box, `pi-dispatch join`, `install.sh`, and a password for each machine. **`INT-CONSOLE-SETUP-HOST` AMENDED**: a start on macOS is read back for up to 5 seconds. **`INT-HOST-REQUESTS` AMENDED**: `valkey-own`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `valkeyUser`, additive. |
 | 2026-12-28 (#1719, what each round of the fix came to) | **`INT-MAIN-CHECK-STATE` AMENDED**: `fix.rounds`, additive, no new `v`: an older worker keeps the key as it copies the fix, and an older console does not read it. |
 | 2026-12-29 (#1720, the panels of a list's move) | **`INT-ROADMAP-STATE` AMENDED**, "The console's reads of the lists": `GET /api/roadmap/list-board` answers `p-wlc-board`, `p-wlc-changed` and `p-wlc-rest`, an operator's with the titles of the items they name. No key and no field is new. |
 | 2026-12-29 (#1320, what each agent can do) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.agent`, `"pi"` alone, no version moves. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `agentLacks` and the reason `agent-guarantee-missing`, additive, `v` stays 1. UNCHANGED, checked: the job data version (`JOB_DATA_VERSION`), no job carries an agent yet. |

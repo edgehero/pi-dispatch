@@ -1096,6 +1096,8 @@ export const CONSOLE_SCRIPT = `"use strict";
     var to = here && own(here, id) ? here[id] : own(OLD_PANEL_ANCHORS, id) ? OLD_PANEL_ANCHORS[id] : null;
     // A list names the places it may be at, by the page's state: the first the page draws.
     if (Array.isArray(to)) to = to.filter(function (at) { return !emptyOrGone(at.replace(/^#/, "")); })[0] || null;
+    // \`&#\` keeps what the address asks for beside what the new one says itself: the machine's name in \`?name=\`.
+    if (to && to.indexOf("&#") !== -1) { var more = location.search.slice(1).split("&").filter(function (part) { return part !== "" && to.indexOf(part) === -1; }).join("&"); to = to.replace("&#", (more ? "&" + more : "") + "#"); }
     if (to && to.charAt(0) === "/") { location.replace(to.replace("?#", (location.search || "?") + "#")); return; }
     if (to && to.charAt(0) === "#") to = to.slice(1);
     var target = to ? document.getElementById(to) : null;
@@ -2333,6 +2335,25 @@ ${FIT_JS}
     var copy = tpl && tpl.content && typeof tpl.content.cloneNode === "function" ? tpl.content.cloneNode(true) : null;
     if (copy && typeof el.insertBefore === "function") outside(function () { el.insertBefore(copy, el.firstChild); });
   }
+  // What changed on a page since it was opened, for who does not see it: a part has a \`data-live-tell\` for each thing it speaks of, with whom it
+  // is about and where that one stands. The place that is read aloud (\`#live-tell\`) gets those that stand elsewhere than when last read. That
+  // place is never swapped, or nothing would be read (issue #1762). What stood there when the page was first read is no news, and neither is one
+  // that was there then without words, since its row had not been read.
+  var told = null;
+  function tellLive() {
+    var from = document.querySelector("[data-live-tells]"), place = document.getElementById("live-tell"), first = told === null, fresh = [];
+    if (!from || !place) return;
+    if (first) told = Object.create(null);
+    var all = from.querySelectorAll("[data-live-tell]");
+    for (var i = 0; i < all.length; i++) {
+      var of = all[i].getAttribute("data-of"), is = all[i].getAttribute("data-is"), words = all[i].getAttribute("data-live-tell");
+      if (words === "") { if (first) told[of] = "unread"; continue; }
+      if (told[of] !== is && told[of] !== "unread") fresh.push(words);
+      told[of] = is;
+    }
+    if (!first && fresh.length) place.textContent = fresh.join(" ");
+  }
+  tellLive();
   // The ONE panel swap, for a stream's panel and a held one's update alike. IT NEVER DROPS THE FOCUS (issue #737): a
   // focused button holds no panel, so the swap replaces it and the browser hands the focus to the page's body. On the
   // System page Machines is drawn anew on every tick, so a keyboard reader on its Pause buttons was sent back to the
@@ -2371,6 +2392,7 @@ ${FIT_JS}
       tickMarks(el);
     });
     if (keep) keepFocus(el, keep);
+    tellLive();
   }
   // NOR THE READER'S PLACE (issue #1357). New markup draws every box that scrolls at its start, so each update of the Tasks
   // board threw a reader of Ready to merge back to In line. What scrolls inside a panel is a named region (its keyboard

@@ -1,6 +1,7 @@
 import { AbstractConnector, Command, Redis } from "ioredis";
 import { Socket, connect as netConnect } from "node:net";
 import { connect as tlsConnect } from "node:tls";
+import { ownValkeyUser } from "./join-code.mjs";
 import { valkeyAuthRefusal, VALKEY_PASSWORD_KEY } from "./valkey-auth.mjs";
 import { valkeySchemeOf, valkeyTarget } from "./podman-stack.mjs";
 import { DEFAULT_VALKEY_URL, decodedUserinfo, judgeValkeyAtStart as judgeEndpointAtStart, judgedEndpoint, killSwitchValkeyUrls, defaultValkeyContext, namesSameValkey, urlShown, useValkeyContext, valkeyClientContext, valkeyContextFromKeys, VALKEY_CONTEXT_KEYS, valkeyPasswordFor, valkeyDbRangeSentence, valkeyRefusal, valkeyUrlFor, valkeyUrlProblem } from "./valkey-endpoint.mjs";
@@ -361,7 +362,7 @@ export const VALKEY_COMMAND_TIMEOUT_MS = 5_000;
  * `parseConnection`'s options, so it connects through `JudgedConnector` like every other client. `lazyConnect` and
  * `failFast` as ioredis and `parseConnection` read them.
  */
-export function makeRedisClient(url, { servername = null, context = null, failFast = false, lazyConnect = false, judge = null, withoutPassword = false, disconnectTimeoutMs = null, noOfflineQueue = false, commandTimeoutMs = null, freshContext = false } = {}) {
+export function makeRedisClient(url, { servername = null, context = null, failFast = false, lazyConnect = false, judge = null, withoutPassword = false, disconnectTimeoutMs = null, noOfflineQueue = false, commandTimeoutMs = null, freshContext = false, readyCheck = true, connectTimeoutMs = null } = {}) {
 	// `disconnectTimeoutMs` (issue #599): how long ioredis's `disconnect()` waits for a socket to close before it destroys
 	// it (its default is 2 s, on a ref'd timer). A one-shot read that must not hold its process passes 0.
 	// A shell monitor must reconnect across an outage without accumulating stale control commands (#771).
@@ -371,7 +372,9 @@ export function makeRedisClient(url, { servername = null, context = null, failFa
 	// never sent again: `BoundedRedis` takes it out of the offline queue, and no resend covers what was on a connection that
 	// died.
 	const bounded = Number.isSafeInteger(commandTimeoutMs) && commandTimeoutMs > 0;
-	const options = { ...parseConnection(url, { failFast, servername, context, judge, withoutPassword, freshContext }), ...(noOfflineQueue ? { enableOfflineQueue: false, maxRetriesPerRequest: 1 } : {}), ...(lazyConnect ? { lazyConnect: true } : {}), ...(Number.isSafeInteger(disconnectTimeoutMs) && disconnectTimeoutMs >= 0 ? { disconnectTimeout: disconnectTimeoutMs } : {}), ...(bounded ? { commandTimeout: commandTimeoutMs, autoResendUnfulfilledCommands: false } : {}) };
+	// `readyCheck: false` (issue #1762): a join's code signs in as a user that may take one box and ask nothing, INFO included, and ioredis
+	// would say so on the terminal. `connectTimeoutMs`: how long one connection may take to open, where `failFast`'s 2 s is too short for a far one.
+	const options = { ...parseConnection(url, { failFast, servername, context, judge, withoutPassword, freshContext }), ...(noOfflineQueue ? { enableOfflineQueue: false, maxRetriesPerRequest: 1 } : {}), ...(lazyConnect ? { lazyConnect: true } : {}), ...(Number.isSafeInteger(disconnectTimeoutMs) && disconnectTimeoutMs >= 0 ? { disconnectTimeout: disconnectTimeoutMs } : {}), ...(bounded ? { commandTimeout: commandTimeoutMs, autoResendUnfulfilledCommands: false } : {}), ...(readyCheck ? {} : { enableReadyCheck: false }), ...(Number.isSafeInteger(connectTimeoutMs) && connectTimeoutMs > 0 ? { connectTimeout: connectTimeoutMs } : {}) };
 	return bounded ? new BoundedRedis(options) : new Redis(options);
 }
 
@@ -453,20 +456,39 @@ async function dbRangeSentenceFor(url, client, { context, servername, makeClient
  * credential asked once (issue #468): a Valkey that refuses it is a refusal (a configError, exit 2, like a refused
  * owner), since a restart sends the same credential, and names VALKEY_PASSWORD without its value. Nothing answering
  * stays what it was: the command's own connect says it could not reach Valkey. `checkAuth` is a seam, the real check
- * unless the caller injected its own `judge` (a test standing in for the host, which has no Valkey to ask).
+ * unless the caller injected its own `judge` (a test standing in for the host, which has no Valkey to ask). `log` is a
+ * service's: then a machine's own password that is refused is asked again (`askedUntilBack`), where a command says it at once.
  */
 export async function judgeValkeyAtStart(url, context, opts = {}) {
 	const endpoint = await judgeEndpointAtStart(url, context, opts);
 	const checkAuth = opts.checkAuth !== undefined ? opts.checkAuth : opts.judge ? null : valkeyAuthState;
 	if (checkAuth) {
 		const where = context ?? defaultValkeyContext();
-		const { state, error } = await checkAuth(url, { context: where, servername: endpoint?.servername ?? null });
+		const ask = () => checkAuth(url, { context: where, servername: endpoint?.servername ?? null });
+		const { state, error } = opts.log ? await askedUntilBack(ask, url, { log: opts.log, sleep: opts.sleep }) : await ask();
 		// Gate round 2 of PR #478: a database the server does not have is a refusal too, never database 0.
 		if (state === "dbrange") throw Object.assign(new Error(error), { piDispatchConfig: true, valkeyRefused: true, valkeyDbRange: true });
 		const refusal = state === "noauth" || state === "wrongpass" ? authRefusalFor(state, url, where) : null;
 		if (refusal) throw Object.assign(new Error(refusal), { piDispatchConfig: true, valkeyRefused: true, valkeyAuth: state });
 	}
 	return endpoint;
+}
+
+/**
+ * `ask()`'s answer, asked again for as long as Valkey refuses a machine's OWN password (issue #1762). Valkey forgets its users at a restart, and
+ * the worker or the console of its machine puts them back: until one of those runs, a machine that is in the fleet gets the same WRONGPASS as one
+ * that was taken off. Ending here would be for good, since no service manager starts a refused configuration again. So it waits, every 3
+ * seconds for three minutes and every 30 after that, and says so once an hour. It takes no job meanwhile. A shared password that is wrong stays wrong and is said at once.
+ */
+export async function askedUntilBack(ask, url, { log = () => {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+	for (let waited = 0, said = -Infinity; ; ) {
+		const got = await ask();
+		if (got.state !== "wrongpass" || ownValkeyUser(url) === null) return got;
+		if (waited - said >= 3_600_000) { said = waited; log("valkey_own_password_refused", { user: ownValkeyUser(url), waits: "Valkey does not know this machine's password. It is put back once pi-dispatch runs on Valkey's own machine. If this machine was taken off, make a new line for it, or uninstall it" }); }
+		const ms = waited < 180_000 ? 3000 : 30_000;
+		await sleep(ms);
+		waited += ms;
+	}
 }
 
 /** The refusal sentence for an auth state, naming where the password would come from (never its value). */
@@ -503,6 +525,8 @@ function sameValkeyServer(a, b) {
 	return !x.error && !y.error && x.host === y.host && x.port === y.port;
 }
 
+const userOf = (url) => { try { return new URL(url).username; } catch { return ""; } };
+
 /**
  * What a `freshPassword` client's refresh does with `context` as it is now (`JudgedConnector`'s method below has the
  * rules): `{ take: true, password }` to send `password` (null: none) from the next connect on; `{ take: false, declined }`
@@ -516,7 +540,8 @@ function freshPasswordVerdict(judge, context, held) {
 	if ((context.envPath ?? null) !== (judge?.context?.envPath ?? null)) return { take: false, declined: null };
 	const { password, from } = valkeyPasswordFor(judge.url, context);
 	const fromFile = from !== "VALKEY_URL" && from !== "the environment";
-	if (fromFile && !sameValkeyServer(context.url?.file ?? DEFAULT_VALKEY_URL, judge.url)) return { take: false, declined: (password ?? null) !== (held ?? null) };
+	// Issue #1762: another user in the file than the one this client signs in as, too: the password there is that user's, and this one keeps its own.
+	if (fromFile && (!sameValkeyServer(context.url?.file ?? DEFAULT_VALKEY_URL, judge.url) || userOf(context.url?.file ?? DEFAULT_VALKEY_URL) !== userOf(judge.url))) return { take: false, declined: (password ?? null) !== (held ?? null) };
 	return { take: true, password: password ?? null };
 }
 

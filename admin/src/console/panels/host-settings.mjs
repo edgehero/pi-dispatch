@@ -15,6 +15,7 @@ import { HOST_DESCRIPTION_MAX, HOST_PERSON_TEXT_MAX } from "@edgehero/pi-dispatc
 import { loginReasonWords } from "@edgehero/pi-dispatch/login-words";
 import { HOST_LOGIN_OPERATIONS, MACHINE_LIMITS } from "@edgehero/pi-dispatch/setup-contract";
 import { disksOf, markedDisk } from "../../machine-view.mjs";
+import { docsHref } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { diskReasonWords, imageCalled } from "../disk-actions.mjs";
 import { html } from "../html.mjs";
@@ -27,7 +28,7 @@ import { props, wfCard } from "./automation-page.mjs";
 import { doctorStale } from "../../doctor-view.mjs";
 import { ageText, canAct, doctorAskedLine, hostDescriptionOf, plural, restartNeededOf, rowLastSeen, timeHtml, upgradeAskedLine, upgradeFold, upgradeOfferOf } from "./common.mjs";
 import { labelsOf, machineProblems } from "./fleet.mjs";
-import { acts, doctorOf, list, note, tableOf, operatorOf } from "./fleet-parts.mjs";
+import { act, acts, doctorOf, list, note, tableOf, operatorOf } from "./fleet-parts.mjs";
 import { concurrencyAboveBudget, restartAsked } from "./host.mjs";
 import { budgetNowText } from "./host-room.mjs";
 import { ask, askBlocked, blockedNote, byHand, fold, line, machineOf, nameOf, noRow, pullRelease, readOf, said, says } from "./machine-parts.mjs";
@@ -240,7 +241,7 @@ export const REQUEST_WORDS = Object.freeze({
   "egress-lists": "The lists of allowed addresses", "disk-clean": "Clean up its disk", "image-adopt": "Which images may go", rename: "Rename it", retire: "Take it out of the fleet", "image-pull": "Pull the job image", "proxy-reload": "Reload the proxy's rules",
   "proxy-rules": "Take the proxy's new rules", "service-log": "Read the worker's log", "venue-check": "Check a venue for real", "agent-try": "Try another agent", "metrics-timer": "The metrics file",
   "settings-read": "Read its settings", "bundle-try": "Try a secret bundle", "updates-look": "Look for newer packages", "global-files": "Read its global files", "global-write": "Change a global file", "mcp-servers": "Its list of integrations", "endpoint-set": "Change a model server or private device", "forge-connect": "Connect a forge",
-  "counted-dollars": "What its runs spent",
+  "counted-dollars": "What its runs spent", "valkey-own": "A password of its own for Valkey",
   // Issue #1605: a change of the logins it keeps, and of the credit that comes with a plan (issue #1606).
   "auth-add": "Add a login", "auth-edit": "Change a login's name or plan", "auth-default": "Another default login", "auth-next": "The list of next logins", "auth-credit": "A plan's included credit",
   "auth-credit-stop": "Stop using a plan's included credit", "auth-credit-count": "The count of a plan's included credit", "auth-remove": "Remove a login",
@@ -429,9 +430,32 @@ export function settingsImages(view) {
 
 // ---- Valkey's address and this console, on its own machine alone -------------------------------------------------------------
 
+/** How this machine gets in to the queue: `own`, `shared`, or null for not published. The registry says it, and the list where its worker has not started again yet. */
+const passwordOf = (view) => { const user = machineOf(view)?.valkeyUser ?? null; return user === null ? null : user === "" ? "shared" : "own"; };
+/** Whether every other machine that runs has one of its own: then the shared one is this machine's alone, and can end. */
+const sharedAlone = (view) => { const others = list(view.data?.snapshot?.hostBudgets).filter((h) => h?.name !== nameOf(view)); return others.length > 0 && others.every((h) => typeof h?.valkeyUser === "string" && h.valkeyUser !== ""); };
+/** Another machine's password for the queue: the shared one until a person presses this, once. */
+export function settingsPassword(view) {
+  const has = passwordOf(view), got = view.data?.ownPasswords ?? null;
+  if (got === null || machineOf(view) === null) return html``;
+  const listedAs = got.own?.[nameOf(view)] ?? null;
+  // A release that does not say which password it uses: the list does, where this machine has one of its own.
+  if (has === null && listedAs !== null) return wfCard({ title: "Its password for the queue", body: html`${note(`${nameOf(view)} has a password of its own. Its release does not say whether it uses it.`)}${got.cannot === null ? acts([canAct(view) ? act(view, "host-join-drop", "Take it off now", [["user", listedAs]], { icon: "cancel" }) : null]) : null}` });
+  if (has === null) return wfCard({ title: "Its password for the queue", body: note(`${nameOf(view)} uses the password that machines share. Its release can have none of its own: upgrade it first.`) });
+  const user = has === "own" && got.own?.[nameOf(view)] === machineOf(view).valkeyUser ? machineOf(view).valkeyUser : null;
+  // A worker that started after it was given one and still uses the shared one does not have it, such as with an older `.env` put back.
+  const waits = has === "shared" && Object.hasOwn(got.own ?? {}, nameOf(view)) && !(machineOf(view).startedAt > got.since?.[nameOf(view)]);
+  return wfCard({
+    title: "Its password for the queue",
+    body: has === "own" ? html`${note(html`${nameOf(view)} has a password of its own. It ends when the machine retires, and no other does. <a class="link" href="${hrefOf("host-retire", { name: nameOf(view) })}">Retire it</a>`)}${user !== null && got.cannot === null ? html`${acts([canAct(view) ? act(view, "host-join-drop", "Take it off now", [["user", user]], { icon: "cancel" }) : null])}${note("For one that is lost or not yours any more: it is out at once, also in the middle of a job.")}` : null}`
+      : html`${note(`${nameOf(view)} uses the password that machines share. With one of its own, it can be taken off without a new one for the rest.`)}${waits ? note("It has one already, and uses it once its worker starts again.") : got.cannot === null ? acts([ask(view, "host-own-password", "Give it its own", { icon: "key" })]) : got.words ? note(got.words) : null}${waits ? null : blockedNote(view)}`,
+    end: canAct(view) ? html`<a class="link" href="${hrefOf("host-add", { for: nameOf(view) })}">What may it use?</a>` : null,
+  });
+}
+
 export function settingsValkey(view) {
   const valkey = readOf(view).own?.valkey ?? null;
-  if (valkey === null) return html``;
+  if (valkey === null) return settingsPassword(view);
   const closed = Object.hasOwn(VALKEY_FINISHED_WORDS, valkey.finished ?? "") ? VALKEY_FINISHED_WORDS[valkey.finished] : null;
   const form = canAct(view) ? ui.actForm({
     action: "valkey-listen", label: "Preview the change", kind: ["sm"], icon: "eye",
@@ -439,7 +463,7 @@ export function settingsValkey(view) {
   }) : null;
   return wfCard({
     title: "Valkey's address", sub: "this is its machine",
-    body: html`${closed === null ? null : says("attention", ui.mark("fix"), html`<b>Valkey listens on 127.0.0.1 alone.</b> ${closed}`)}${props([["Now", closed !== null || valkey.listen === null ? "127.0.0.1 alone" : `127.0.0.1 and ${valkey.listen}`]])}${form}${says("attention", ui.mark("fix"), html`<b>Whoever holds the address with its password can do anything in this fleet.</b>`)}`,
+    body: html`${closed === null ? null : says("attention", ui.mark("fix"), html`<b>Valkey listens on 127.0.0.1 alone.</b> ${closed}`)}${props([["Now", closed !== null || valkey.listen === null ? "127.0.0.1 alone" : `127.0.0.1 and ${valkey.listen}`]])}${form}${says("attention", ui.mark("fix"), html`<b>Whoever holds the address with its password can do anything in this fleet.</b>`)}${sharedAlone(view) ? note(html`<b>The shared password can end.</b> Every other machine that runs has one of its own. ${ui.outLink({ href: docsHref("docs/secrets.md#end-the-shared-password"), label: "How to change it" })}`) : null}`,
   });
 }
 
@@ -584,7 +608,7 @@ export function settingsHolds(view) {
       { name: "Jobs go through the proxy", value: fence.now === null ? null : `${fence.now === "0" ? "no" : "yes"}${fence.later ? ", its .env has changed" : ""}`, own: fence.now === "0", href: "#p-whsc-f7" },
       { name: "Terminal from here", value: unread ? null : set === null ? "not set" : set.target ? set.target : "this computer", own: set !== null, href: "#p-whsc-f5" },
       { name: "Metrics file", value: readOf(view).metrics === true ? "turn it on or off" : null, href: "#p-whsc-f6" },
-      address,
+      address ?? (passwordOf(view) === null || !view.data?.ownPasswords ? null : { name: "Its password for the queue", value: passwordOf(view) === "own" ? "its own" : "the shared one", own: passwordOf(view) === "own", href: "#p-whsc-f10" }),
     ], { label: title })}${acts([offer === null || release === null ? null : ask(view, "host-image-pull", `Pull ${release}`, { hidden: [["release", release]] })])}`,
   });
 }

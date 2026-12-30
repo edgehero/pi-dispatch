@@ -13,8 +13,6 @@ REACH = {
     "WorkModels": {"to": ["WorkModelsCalm"],
         "named": {"Change a role": "Change", "Open its weights": "Open the weights", "When pi advises": "When pi suggests something"}, "behind": {"Compare in full": ["30 days", "90 days", "More numbers"], "Change its weights": ["The weights, to copy", "Open the automation"]},
         "state": {"It cools down": ["Clear cooldown"], "Its limit is used up": ["Jobs"], "It could not be read": ["Reload"]}},
-    "WorkHostAdd": {"to": ["WorkHostAddCalm"],
-        "behind": {"Fleet": ["Jobs", "Locks", "Machines", "Network", "Venues"]}, "panel": {"Do it by hand": ["p-wha-valkey", "p-wha-install", "p-wha-wait", "p-wha-checks", "p-wha-states"]}},
     # drawn on 28 Dec, after the owner asked whether all pages were checked
     # what came as a part of a page, and has no page of its own
     "WorkPlanCredit": {"to": ["WorkSpendCalm", "WorkLoginsCalm", "WorkAutomationEditCalm"], "named": {"Go on with the plan's credit when the plan is full": "A plan's extra credit"}, "behind": {"The credit a plan includes": ["Add a credit", "Change"]}, "panel": {"The credit a plan includes": ["p-wpc-set"]}, "state": {"The included credit, in every state": ["Add it", "Change the amount", "Set the count", "Store another key", "Upgrade mini4"]}},

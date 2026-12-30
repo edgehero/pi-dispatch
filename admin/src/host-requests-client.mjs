@@ -29,7 +29,7 @@
  * ten minutes (`recent()`), so a page can say a doctor run was asked until its result is published.
  */
 import { randomBytes } from "node:crypto";
-import { BACKUP_LIMITS, ELSEWHERE_OPERATIONS, HOST_CHILD_OPERATIONS, HOST_LIMITS, HOST_MCP_OPERATIONS, HOST_OPERATIONS, HOST_PHASES, UPGRADE_LIMITS, forgeSealKey, hostInputOf, loginOp } from "@edgehero/pi-dispatch/setup-contract";
+import { BACKUP_LIMITS, ELSEWHERE_OPERATIONS, HOST_CHILD_OPERATIONS, HOST_LIMITS, HOST_MCP_OPERATIONS, HOST_OPERATIONS, HOST_PHASES, UPGRADE_LIMITS, VALKEY_OWN_SEAL_KEY, forgeSealKey, hostInputOf, loginOp } from "@edgehero/pi-dispatch/setup-contract";
 import { enqueueHostRequest, keptApart, listHostRequests, readHostRequest, waitHostRequest } from "@edgehero/pi-dispatch/host-requests";
 import { envKeyOf } from "@edgehero/pi-dispatch/env-registry";
 import { sealForHost, sealedShape } from "@edgehero/pi-dispatch/host-seal";
@@ -40,9 +40,9 @@ export const secretOp = (op, input) => op === "env-set" && (input?.mode === "add
 /** Whether a host operation is a sign-in's answer (issue #1293 PR 6b, an MCP server's by #1264), which travels sealed as a secret's value does. */
 export const loginAnswer = (op, input) => loginOp(op) && input?.step === "answer";
 /** Whether a host operation carries a value sealed to the host's key at its apply. */
-export const sealedOp = (op, input) => secretOp(op, input) || op === "forge-connect" || loginAnswer(op, input);
+export const sealedOp = (op, input) => secretOp(op, input) || op === "forge-connect" || op === "valkey-own" || loginAnswer(op, input);
 /** The key name a sealed value is bound to: a secret's own name, a forge's, a sign-in answer's connection, session and question. */
-const sealKeyOf = (op, input) => (secretOp(op, input) ? input.key : op === "forge-connect" ? forgeSealKey(input.forge) : loginSealKey(input));
+const sealKeyOf = (op, input) => (secretOp(op, input) ? input.key : op === "forge-connect" ? forgeSealKey(input.forge) : op === "valkey-own" ? VALKEY_OWN_SEAL_KEY : loginSealKey(input));
 
 /** Whether a host operation names a `.env` key only the console's own host may change (`INT-ENV-REGISTRY` `local`). */
 export const localKeyOp = (op, input) => (op === "env-set" || op === "env-unset") && envKeyOf(input?.key)?.class === "local";
@@ -99,7 +99,7 @@ export function hostTransport({ host, op, input = {}, row, rowUnread = false, se
   // A secret's set: the queue alone, where the row says its worker answers and publishes its seal key; never the child.
   // A sign-in too (issue #1293 PR 6b), every step: what the provider asks is answered sealed, so a host that publishes no
   // seal key is refused before its session starts rather than at its first question.
-  if (secretOp(op, input) || op === "forge-connect" || loginOp(op)) {
+  if (secretOp(op, input) || op === "forge-connect" || op === "valkey-own" || loginOp(op)) {
     if (rowUnread === true) return { refused: "registry-unread" };
     if (!row) return { refused: "host-not-live" };
     if (!(Number.isSafeInteger(row.hostRequests) && row.hostRequests >= 1)) return { refused: "host-takes-no-requests", version: typeof row.version === "string" && /^[0-9A-Za-z.+-]{1,32}$/.test(row.version) ? row.version : null };

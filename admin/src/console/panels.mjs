@@ -57,7 +57,8 @@ export {
 export {
   fleetAll, fleetFilter, fleetHeadline, fleetLine, fleetMachines, fleetRest, fleetShow, fleetState
 } from "./panels/fleet.mjs";
-export { addChecks, addInstall, addValkey, addWait } from "./panels/host-add.mjs";
+export { HOST_ADD_PANELS } from "./panels/host-add.mjs";
+export { addHeadEnd } from "./panels/host-join.mjs";
 export { retireBound, retireGone, retireIt, retireRename, retireRenameIt, retireSettle, retireState, retireSteps } from "./panels/host-retire.mjs";
 export { upgradeBack, upgradeBacks, upgradeBars, upgradeBegan, upgradeHeadEnd, upgradeLeft, upgradeOrder, upgradeStands, upgradeStart, upgradeTitle, upgradeUntil, upgradeYours } from "./panels/fleet-upgrade.mjs";
 export { jobsActive, jobsQueues, jobsHeld, jobsFailed, jobsPause, jobsSchedules, jobsHead, jobsState, jobsRunning, jobsHeldFirst, jobsBad, jobsLines, jobsNext, fleetHead } from "./panels/jobs.mjs";

@@ -426,6 +426,10 @@ test("freshContext: each connect sends the password the context gives then; the 
 		assert.equal(passwordDeclinedOf(hiddenShell), false, "a file that cannot be read now says nothing of a password (the console names the file instead)");
 		now = byName("by-name-again", "redis://localhost:1", { absent: true });
 		assert.equal(passwordDeclinedOf(hiddenShell), false);
+		// Issue #1762: the file has another user now (this machine got a password of its own). That password is that user's: this client keeps the pair it has.
+		now = byName("of-machine", "redis://machine-0a1b2c3d@127.0.0.1:1");
+		assert.equal(await connectOnce(hiddenShell), "database");
+		assert.equal(passwordDeclinedOf(hiddenShell), true, "and the console says that it has to start again");
 		// The taken path clears the record: a new password for the client's own Valkey is sent, and a later declining file
 		// is no news until a reconnect declines it.
 		now = byName("named-again", "redis://127.0.0.1:1");
