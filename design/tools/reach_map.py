@@ -9,6 +9,7 @@ AUTOS = r"triage new api issues|fix (api|billing|frontend) issues(, merging)?|an
 CHOICES = ["Show 2 more", "Bill it", "Charge from day one", "Free until March", "In the app", "Ops does each one", "Start clean", "The partner's desk", "Type your own", "Us, by mail", "No date yet", "Charge for exports at launch, or later?", "Do we bill for work done before the launch?", "How do refunds go at first?", "Who answers customers in the first week?"]
 
 REACH = {
+    "WorkIntegrations": {"to": ["WorkIntegrationsCalm"], "shown": {"Add one": ["Integrations"]}, "state": {"Add opens this": ["Add Linear", "Close", "How Linear makes a token"]}},
     "WorkModels": {"to": ["WorkModelsCalm"],
         "named": {"Change a role": "Change", "Open its weights": "Open the weights", "When pi advises": "When pi suggests something"}, "behind": {"Compare in full": ["30 days", "90 days", "More numbers"], "Change its weights": ["The weights, to copy", "Open the automation"]},
         "state": {"It cools down": ["Clear cooldown"], "Its limit is used up": ["Jobs"], "It could not be read": ["Reload"]}},
@@ -33,5 +34,4 @@ NO_CALM_PAGE = {
     "WorkNeedsYou": "the parts of a request (needs_full.py), which each page with one draws", "WorkAssistantChanges": "the cards inside the Assistant's conversation",
     "WorkPoolMix": "a part of Models and of an automation, drawn for #1683", "WorkPoolPick": "what Use another pool opens, built by #1683",
     "WorkQuietHours": "what Quiet hours opens, drawn for #1693", "WorkSignInAgain": "signing in to a subscription again (signin.py), which Subscriptions, System and a task open, for #1756", "WorkAgentTask": "an agent other than pi on a task and beside the rest of pi-dispatch, which a task, a run and Outcomes show, for #1778 and #1320", "WorkModelAgent": "which agent runs a model, which Models, an automation, a pool, a run and Fleet show, for #1778 and #1320", "WorkPlanUse": "how full each plan is (planuse.py), which each page with a plan draws, for #1746", "WorkTodo": "the steps of a To do (step_ in needs_full.py), which each page with one draws, for #1743", "WorkSignIn": "one card with one button, before there is a page",
-    "WorkIntegrations": "one dialog with one button: what it adds, and what it may reach",
 }
