@@ -7,6 +7,49 @@ read-only mount, not an image rebuild — and the same is true of a per-trigger 
 any conformant image gets the overlay. What the overlay cannot deliver is a **toolchain** (apt packages, a
 language runtime, system libraries); that is what [job-image.md](job-image.md) is for.
 
+## Bring your own pi setup
+
+Already use pi? Your models, skills, persona and extensions come along, so jobs work the way your own sessions do. Run this in the
+folder you installed into, whenever your setup changes:
+
+```bash
+./node_modules/.bin/pi-dispatch import-pi --with-packages
+# then, in that folder's .env, point at the copy it made:
+PI_GLOBAL_PI_DIR=/absolute/path/to/my-dispatch/pi-global
+./node_modules/.bin/pi-dispatch doctor     # checks that the copy holds no credential
+```
+
+| What comes along | What never does |
+|---|---|
+| Your custom models, as definitions only | `auth.json`, and any key written into a file (the import refuses it) |
+| Your skills and persona | Your sessions, themes and settings |
+| Your extensions, each listed by name as it copies them | The `/dispatch` extension itself, and any extension you have turned off in pi |
+| The packages you installed with `pi install`, pinned at the version you have | Anything a project asks to install: only you choose what gets installed |
+| Your MCP servers, with credentials as references only | Secrets of any kind: the copy is read by jobs, so it holds none |
+
+**Read the list it prints.** An extension is code, and it runs in every job, beside work that may come from a stranger's issue text. Skip
+extensions with `--no-extensions`. To keep all your packages, or one package or extension, out of one trigger's jobs, use the switches on that trigger's page
+(`"packages": false` and `"excludeExtensions"` in the triggers file).
+
+Your projects still win. A job layers your setup under the project's own `.pi/` folder, so a project's skill replaces yours of the same
+name, and a small safety floor sits under both, which neither can remove. To add a language or a system tool rather than a pi setting, build
+your own [job image](job-image.md). The details are below, and each run says what it
+really got ([What a job gets](what-a-job-gets.md)).
+
+### The rules it keeps
+
+Four trust levels layer, most trusted first: the image's baked safety floor, the global overlay
+(mounted read only at `/opt/pi-global`) with its staged packages and a trigger's `run.skillsDir`, the repo's `.pi/`, and the task text, which is never
+instructions ([what layers, and who wins](#what-layers-and-who-wins)).
+
+- **Nothing installs at job time.** Every job runs with `PI_OFFLINE=1`, so pi's resolver cannot shell out to npm. A package is staged on the host, at an
+  exact version, always with `--ignore-scripts` ([`workflows.md`](workflows.md)).
+- **A repo's own `.pi/extensions` do run**, because the checkout is the default branch and merging is the gate. Nothing installs packages because a repo asks. On a run's
+  record they are counts, and a failed one's button opens the commit that ran ([what a run loaded](console.md#what-a-run-loaded)).
+- **MCP servers are yours, not the repo's.** A repo's `.pi/mcp.json` is never read for a job, and a trigger names the servers its jobs connect:
+  in the file, or by a person on its page in the console, never by a `dispatch_*` tool ([`mcp.md`](mcp.md)).
+- **Sessions save the full transcript to disk**, which is a real disclosure: read [`sessions.md`](sessions.md) before you turn them on.
+
 ## Enable it
 
 ```bash

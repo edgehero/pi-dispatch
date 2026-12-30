@@ -2,8 +2,7 @@
 
 For an operator-reviewed next-attempt model fallback list, see [Model failover](model-failover.md).
 
-This page is the detail behind the [Triggers](../README.md#triggers) section of the README. A trigger is
-one entry in `triggers.json`. It says what starts a job and what that job runs.
+A trigger is one entry in `triggers.json`. It says what starts a job and what that job runs.
 
 ```jsonc
 { "triggers": [
@@ -161,7 +160,7 @@ remain hypothetical and cannot authorize a real job.
 
 pi-dispatch is the trigger layer. Every entry is one `{ on, run }` pair: **`on` is what fires it**, and
 **`run` is what it runs**, either a flow or a registered command (`flow` names a `.pi/skills/<flow>` in
-the target repo: see [Flows](../README.md#flows-the-custom-prompt-a-trigger-runs) for what that file is, and
+the target repo: see [Flows](#flows-in-detail) for what that file is, and
 [Multi-stage workflows](#multi-stage-workflows-and-third-party-pi-extensions) for chaining skills or
 staging a workflow extension).
 
@@ -836,6 +835,44 @@ unknown key, a near miss of the block's name (`resident`, `Residents`) or an ent
 file, as a malformed trigger does. No console form or tool writes the block, and every writer keeps it as it is. Upgrade
 every worker, then every receiver, then the console before you add it, and again before an entry needs a later
 version ([upgrading](upgrading.md)).
+
+## Each `run` field in a line
+
+`run` names a `flow` or a registered pi `command`. Everything else is optional:
+
+- `steer`: a running job takes messages ([steering](steering.md)).
+- `resume`, `awaitInput`: follow up jobs continue the session, and the agent can ask and wait ([sessions](sessions.md)).
+- `recover`: a lost run continues from its last checkpoint ([durable runs](durable-runs.md)).
+- `progress`, `statusComment`: the agent names its phase, and one comment on the issue keeps the numbers ([below](#optional-run-fields)).
+- `image`: this trigger's own job image ([job image](job-image.md)).
+- `secrets`, `secretsProfile`, `secretBundle`: vault references, and a project's one shared environment ([secrets](secrets.md#recipe-d-one-environment-for-a-whole-project)).
+- `mcp`, `forge`: MCP servers for its jobs ([MCP](mcp.md)).
+- `packages`: opts out of the staged pi packages ([workflows](workflows.md)).
+- `excludeTools`: removes named tools of pi's own or an MCP server's ([excluded tools](exclude-tools.md)).
+- `excludeExtensions`: leaves named staged packages and overlay extensions out of its jobs ([leaving one out](exclude-tools.md#leaving-an-extension-out-runexcludeextensions)).
+- `excludeExtensionTools`: removes named tools an extension adds. If no staged package or overlay extension brought a name, the job can stop before its agent starts ([an extension's tools](exclude-tools.md#an-extensions-tools-runexcludeextensiontools)).
+- `provider`, `model`: the model its jobs run on ([choosing the model](#choosing-the-model-and-the-turn-limit)).
+- `modelSelection`: choose one model at random from a reviewed list, keeping its choice through retries ([random model pools](#choosing-randomly-from-a-reviewed-pool)).
+- `models`, `fallbackModels`, `maxCostUsd`: the models a job may call, the ones to try when one is rate limited, and its own dollar cap ([limiting models](#limiting-which-models-a-job-may-call), [fallback models](model-failover.md), [a dollar cap](#a-dollar-cap-per-job)).
+- `maxSubscriptionUsd`: how much its subscription calls may use, counted at list price, since those calls leave the dollar cap ([a subscription allowance](#a-subscription-allowance-per-job)).
+- `replicas`: races independent sandboxes on one event ([replicas](replicas.md)).
+- `waitFor`: holds a job, unstarted and unbilled, until a time or your own check ([waiting](wait-for.md)).
+- `locks`: the jobs of every trigger that names the same lock run one at a time, on any host ([named locks](locks.md)).
+- `instructions`, `skillsDir`, `github`, `portfolio`: the rest are [below](#optional-run-fields).
+
+On a trigger's page in the console, a person changes `flow`, `provider`, `model`, `maxCostUsd`, `maxSubscriptionUsd`, `models`, `fallbackModels`, `modelSelection`, `mcp`, `packages`, `excludeTools`, `excludeExtensions` and
+`excludeExtensionTools` with one preview and one Confirm ([what a trigger's jobs get](console.md#what-a-triggers-jobs-get)). The page writes this host's file,
+so on a fleet where each host keeps its own, a host keeps what it has until its copy changes. A few others have the page's Edit form. The rest change in the file, and editing the file works as it always has.
+
+`excludeExtensions` keeps an extension's code from loading in a job, though its files stay readable. `excludeExtensionTools` removes only the tool, so the rest of that extension still runs. Neither stops what an
+agent that can run commands, write files or edit files can reach ([what exclusion does not stop](exclude-tools.md#what-exclusion-does-not-stop)). A file that uses either needs
+`"version": 2`, so every worker, receiver and console must run a release that can read both. A release that cannot ignores them and runs the job with what the file turned off. The [upgrade notes](upgrading.md#what-a-fleet-needs-before-a-trigger-leaves-something-out) say which release, and what to do until then. While a running
+worker cannot read them, the page refuses the change and names it.
+
+A whole project can get one environment from your secrets manager, granted once and read fresh at each job start. Quiet
+hours pause a repo or folder by weekday and timezone ([`pause-windows.md`](pause-windows.md)). The
+portfolio manager example plans a budget split for the week and reports what it asked for
+([`portfolio-manager.md`](portfolio-manager.md)).
 
 ## Optional `run` fields
 
@@ -2106,6 +2143,27 @@ trigger sets `quotaReserve` start:
   leaves it as it is. The trigger's page has no field for it. Write it in the file by hand.
 
 ## Flows in detail
+
+A **flow** is a pi skill, a Markdown instruction file, committed to the target repo at `.pi/skills/<flow>/SKILL.md`. That file
+is the prompt. A trigger only names the flow, so each repo can define the same flow name its own way.
+
+```markdown
+<!-- .pi/skills/tidy/SKILL.md -->
+---
+name: tidy
+description: Format, fix lint, and tighten types across the repo.
+ai-trigger: allow        # opt-in for AI-INITIATED runs only (the dispatch_run tool, job chaining). Default deny.
+---
+
+Run the formatter and linter and fix what they report; tighten obvious type holes.
+Keep the diff minimal and open a PR titled "tidy: <what changed>". Do not change behavior.
+```
+
+The flow holds the standing instructions. The **task** is the one off request: your `--task`, a trigger's `task`, or the issue
+or comment text. Flows are read from the **default branch**, so a flow must be merged before a trigger can use it. That merge
+is the repo's consent. `ai-trigger` only decides which flows a model may start. It does not decide who may fire a job: a cron
+or forge trigger in your reviewed `triggers.json` runs its flow either way
+([multi stage workflows](workflows.md)).
 
 **A skill arrives whole.** Put `references/`, templates or scripts next to your `SKILL.md`. They are
 copied into the job container with it. A relative path in your skill will find a file that is actually

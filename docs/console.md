@@ -122,7 +122,7 @@ pi-dispatch service install --console
 ```
 
 That is a LaunchAgent on macOS, a `systemctl --user` unit on Linux (`--system` prints the sudo commands instead) and
-an nssm service on Windows, like the worker's ([`README.md`](../README.md#run-as-a-service)). The unit runs
+an nssm service on Windows, like the worker's ([`service.md`](service.md)). The unit runs
 `pi-dispatch-console serve --deployment <this folder>`, so it reads this folder's `.env` and tokens file.
 `service status --console`, `start`, `stop`, `restart` and `uninstall` take the same flag.
 
@@ -2900,7 +2900,7 @@ mkdir my-dispatch && cd my-dispatch
 npx --yes --ignore-scripts @edgehero/pi-dispatch@5.9.0 up --console
 ```
 
-[`install.sh`](../install.sh), a file of each release, does the same in `~/pi-dispatch` and brings Node.js along where it is missing ([README](../README.md#install-in-four-steps)).
+[`install.sh`](../install.sh), a file of each release, does the same in `~/pi-dispatch` and brings Node.js along where it is missing ([README](../README.md#install)).
 
 Run from npm's cache, `up --console` checks the platform, the folder, the deployment's settings, the tokens file and the
 service manager first, so a refusal leaves nothing behind. It then lists what it will do and asks once: **y** for yes to

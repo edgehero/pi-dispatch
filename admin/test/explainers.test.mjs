@@ -220,9 +220,9 @@ test("the Zero touch picture says what the page counts, and that the number move
   const rule = /^const GOAL = (\d+);\nconst HIGH = (\d+);$/m.exec(page);
   assert.deepEqual([rule[1], rule[2]], ["5", "30"], "the rows' sample rates and their words follow these");
   assert.match(words, /guide, not permission: you decide/);
-  const readme = flat(read("README.md"));
-  assert.ok(readme.includes("Nothing moves a project for you: the number tells you, and you decide."), "the caption");
-  assert.ok(readme.includes("It counts per project and repository, not per kind of work"), "the words beside it");
+  const doc = flat(read("docs/stepping-back.md"));
+  assert.ok(doc.includes("Nothing moves a project for you: the number tells you, and you decide."), "the caption");
+  assert.ok(doc.includes("It counts per project and repository, not per kind of work"), "the words beside it");
 });
 
 test("the encoder plays back exactly what went in, stores only what changed, and merges a frame that changed nothing", () => {
@@ -256,38 +256,45 @@ test("the encoder plays back exactly what went in, stores only what changed, and
   assert.deepEqual({ width: decodePng(pngOf(width, height, first)).width, same: decodePng(pngOf(width, height, first)).rgba.equals(first) }, { width, same: true });
 });
 
-test("the root README shows every picture in both themes, a still to who asked for less motion, with the alt text it was drawn with", () => {
-  const readme = read("README.md");
+/** Where each picture is shown on GitHub: the README holds the one that says what the product is, the rest stand with their subject. */
+const SHOWN_IN = { "how-close-you-stay": "README.md", "one-job": "docs/stepping-back.md", "when-to-step-back": "docs/stepping-back.md", "many-at-once": "docs/stepping-back.md", "limits-inside-limits": "docs/common-worries.md", "in-and-out-of-the-box": "docs/common-worries.md" };
+
+test("every picture is shown where its subject is, in both themes, a still to who asked for less motion, with the alt text it was drawn with", () => {
+  assert.deepEqual(Object.keys(SHOWN_IN).sort(), EXPLAINERS.map((e) => e.name).sort());
   for (const { name, alt } of EXPLAINERS) {
-    const start = readme.indexOf(`srcset="docs/images/explain/${name}-dark-still.png`);
-    assert.ok(start > 0, `${name} is shown`);
-    const block = readme.slice(readme.lastIndexOf("<picture>", start), readme.indexOf("</picture>", start));
+    const path = SHOWN_IN[name];
+    const page = read(path);
+    const dir = path === "README.md" ? DIR : DIR.replace("docs/", "");
+    const start = page.indexOf(`srcset="${dir}/${name}-dark-still.png`);
+    assert.ok(start > 0, `${name} is shown in ${path}`);
+    const block = page.slice(page.lastIndexOf("<picture>", start), page.indexOf("</picture>", start));
     // The first source that matches wins, so the stills have to come first and the dark still before the light one.
     const order = [
-      `media="(prefers-reduced-motion: reduce) and (prefers-color-scheme:dark)" srcset="docs/images/explain/${explainerFile(name, "dark", true)}?v=`,
-      `media="(prefers-reduced-motion: reduce)" srcset="docs/images/explain/${explainerFile(name, "light", true)}?v=`,
-      `media="(prefers-color-scheme: dark)" srcset="docs/images/explain/${explainerFile(name, "dark")}?v=`,
-      `<img src="docs/images/explain/${explainerFile(name, "light")}?v=`,
+      `media="(prefers-reduced-motion: reduce) and (prefers-color-scheme:dark)" srcset="${dir}/${explainerFile(name, "dark", true)}?v=`,
+      `media="(prefers-reduced-motion: reduce)" srcset="${dir}/${explainerFile(name, "light", true)}?v=`,
+      `media="(prefers-color-scheme: dark)" srcset="${dir}/${explainerFile(name, "dark")}?v=`,
+      `<img src="${dir}/${explainerFile(name, "light")}?v=`,
     ].map((part) => block.indexOf(part));
     assert.ok(order.every((at) => at >= 0), `${name}: every source is there: ${order}`);
     assert.deepEqual(order, [...order].sort((a, b) => a - b), `${name}: sources in the order they must be tried`);
-    assert.ok(block.includes(`alt="${alt}"`), `${name}: the README's alt text is the one in launch/explainers.mjs`);
+    assert.ok(block.includes(`alt="${alt}"`), `${name}: ${path}'s alt text is the one in launch/explainers.mjs`);
   }
-  const top = readme.slice(0, readme.indexOf("## For engineers\n"));
-  for (const { name } of EXPLAINERS) assert.ok(top.includes(`explain/${name}.png`), `${name} is for the half written for someone who does not write code`);
+  const readme = read("README.md");
+  assert.ok(readme.slice(0, readme.indexOf("## For engineers\n")).includes("explain/how-close-you-stay.png"), "in the half written for someone who does not write code");
 });
 
 test("the one-job picture says at once what a folder job does instead", () => {
   // The picture ends in a proposed change, and a job on a folder has none. It is the one simplification the words cannot
   // carry, so the caption has to, right under it.
-  const readme = read("README.md");
-  const after = readme.slice(readme.indexOf("explain/one-job.png"));
+  const page = read("docs/stepping-back.md");
+  const after = page.slice(page.indexOf("explain/one-job.png"));
   assert.match(after.slice(after.indexOf("</picture>")), /^<\/picture>\n\n<sub>[^<]*the job edits that folder directly\.<\/sub>/);
 });
 
 test("the paragraph that says what the loop is comes before the picture of it", () => {
   const readme = read("README.md");
-  assert.ok(readme.indexOf("You type, it works, you check") < readme.indexOf("explain/how-close-you-stay"));
+  const said = readme.indexOf("You start close and step back when you have seen enough");
+  assert.ok(said > 0 && said < readme.indexOf("explain/how-close-you-stay"));
 });
 
 test("the npm page shows its two pictures by absolute URL: light and moving wherever only the fallback is drawn, and either theme where a reader's setting can choose", () => {
