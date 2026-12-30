@@ -124,6 +124,11 @@ host, and the preview names each host that cannot take the change. pi-dispatch m
 Fleet's [Network](console.md#network) has every list with what was refused, a project's Settings and an automation's Edit tab
 have their own, and pi may ask for a host itself ([hosts it asks to reach](questions.md#hosts-it-asks-to-reach)).
 
+**A To do can open one too** (`todo-site`, issue #1745). Where pi asks a person for work after a site was closed to it, the To do names the site, and one press
+allows it on the list you pick and lets pi go on ([when you don't agree](questions.md#when-you-dont-agree)). The site is the first answer only where its name comes
+from somebody who may start a job or write to the repository. A stranger can write a name in an issue, and pi would try it. For an
+[always-on automation](residents.md#a-to-do) the site goes on the list of the automation that works on the issue, and not on the resident's own `egress`, which only its entry has.
+
 **A connection that is already open stays open until it ends.** The proxy decides when a connection opens, so a block stops
 the next one. To end what is open now, end the job.
 

@@ -665,10 +665,15 @@ there: such a worker takes version 1 alone and refuses any other number as `page
 last good page and its questions as they were. A resident that writes 2 all the same sees that refusal on its page and in
 its feed, and loses nothing it asked before.
 
+**A site that was closed.** Where the block names an `item`, the worker adds the sites that were refused to the runs of that item in the last 7 days, and the page has
+**Let pi read** one as it has for a job ([when you don't agree](questions.md#when-you-dont-agree)). It opens for the automation that works on that item, which the preview names, or for its
+project or everyone. The resident's own `egress` stays as its entry says. A block without an item has the other answers alone.
+On a page of version 3 the `request` of a To do may also say `tried` (in `todo`), `changed`, and, with an `item`, `egressHosts`, each [as a job's](questions.md#what-pi-tried-first).
+
 **On its page.** The To do is drawn in Needs you as a task's is, its home being its page: its steps to tick, the day it is
 needed by and when it becomes High, whom it is for, and one form with **Ordered, not in yet** (a day it waits for, at most
 60 days away; it then asks nobody until that day, when it asks "Did it arrive?"), **Done** with what it asked to have back,
-and **Can't do this** with why; **Remind me…** asks again on a day. Each tick applies at once and is undone by the same
+and **I don't agree**, which asks what it should do in its place, **I can't do it** with why among it; **Remind me…** asks again on a day. Each tick applies at once and is undone by the same
 box; a day and a report preview first. A report is free: it starts no run and spends nothing, so its confirm is not a paid
 one, and nothing is posted anywhere. A person reports it, on a console; no tool does, and the Assistant may draft it as a
 card the person confirms. Home and the board draw it as a row and a card whose buttons lead to its form on this page.
@@ -680,7 +685,9 @@ the steps a person ticked and the order they said stands:
 {"v":1,"id":"…","mode":"answer","source":"console","content":{"key":"web-app-access","generation":1,"answer":{"report":{"outcome":"done","reference":"acme-labeler","note":"added it"},"ticked":[1,2],"ordered":{"day":"2026-12-11","note":"on its way"}}}}
 ```
 
-`outcome` is `done` (with `reference`, `date` and `note` as the person gave them) or `cannot` (with `note`, why). `ticked`
+`outcome` is `done` (with `reference`, `date` and `note` as the person gave them), `cannot` (with `note`, why), or, since issue #1745, what the person says to do in place of the work:
+`lookup` (look it up; `hosts` are the sites that are open now for the jobs of the item), `self` (do it yourself), `another` (another way, in `note`) or `leave` (leave it out). Don't ask for the same thing again after one of those four, unless
+something changed. A resident of before that meets a word it does not know should read `note` and go on without the work. `ticked`
 lists the steps from 1. `over` is there where a person said that it was over already at that step: nobody did the ones after it. `steps` is there only where [pi wrote them anew](questions.md#ask-pi-for-the-steps): what each says to do, in the order the numbers count. `ordered` is there only where a person said it was ordered until a day and reported it after; a
 reminder's day and note are the person's own and never reach the resident. A To do a person holds stays when its entry
 stops asking, until its day; taking it off the page ends it at once.
