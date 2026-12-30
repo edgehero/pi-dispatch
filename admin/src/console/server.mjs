@@ -288,7 +288,7 @@ function sendFailure(ctx, status, sentence, { headers = {}, page = null } = {}) 
   const session = ctx.session ? { name: ctx.session.name, role: ctx.session.role, ...(ctx.session.deviceHash ? { remembered: deviceIdOf(ctx.session.deviceHash) } : {}) } : ctx.peek ? peekForNav(deps, req) : null;
   let out;
   try {
-    out = deps.errorPage({ ...page, kind, status, sentence, theme: themeOf(req.headers.cookie), session, readOnly: Boolean(deps.config?.readOnly), restart: session ? restartNoticeOf(deps) : null, data: session ? keptNavOf(deps) : null });
+    out = deps.errorPage({ ...page, kind, status, sentence, theme: themeOf(req.headers.cookie), session, readOnly: Boolean(deps.config?.readOnly), restart: session ? restartNoticeOf(deps) : null, data: session ? keptNavOf(deps) : null, ...(kind === "operators-only" && session?.role === "viewer" ? { answerers: answerersNow(deps) } : {}) });
   } catch (e) {
     deps.log?.(`console: the ${kind} error page could not be drawn (${e?.name ?? "error"}), so the refusal went as JSON`);
     return sendError(res, status, sentence, headers);
@@ -316,6 +316,15 @@ function keptNavOf(deps) {
   try {
     const parkedCount = deps.pageDeps?.fleet?.keptCount?.() ?? null;
     return parkedCount === null ? null : { parkedCount };
+  } catch {
+    return null;
+  }
+}
+
+/** Who can answer here, for the page that is not a viewer's (issue #1734), or null: the file is read again, since a refusal is rare and names people. */
+function answerersNow(deps) {
+  try {
+    return deps.pageDeps?.answerers?.() ?? null;
   } catch {
     return null;
   }
@@ -508,6 +517,7 @@ function startSession(ctx, entry, file, action, extra = {}, { remember = false, 
     deps.log(`console: audit append failed (${e?.code ?? "error"}), so the sign-in was refused`);
     return sendError(res, 500, "the audit log could not be written, so the sign-in was refused; check the console's log directory");
   }
+  deps.cameIn(entry.name);
   if (replacing) {
     const done = deps.devices.end(replacing.hash, replacing.reason);
     ctx.record({ actor: { name: replacing.record.name, role: replacing.record.role, session: null }, action: "device-ended", target: deviceIdOf(replacing.hash), outcome: done.unerased ? "failed" : "ok", reason: replacing.record.name !== entry.name ? "another person signed in on this browser" : replacing.reason === "removed" ? "unused for longer than any browser keeps the cookie" : "the same person signed in again after the device's token changed" });
@@ -725,6 +735,21 @@ async function postLoginCode(ctx) {
   // ever sent to one of this console's own pages; anything else, or nothing, lands on the overview. The script checks
   // the answer's shape again before it navigates. Issue #882: a code the host made remembers the browser where it may.
   return startSession(ctx, entry, file, "login-code", { next: realPages.returnPathOf(ctx.body.next) ?? "/" }, { invited: consumed.binding !== undefined, hostMade: consumed.binding === undefined, audit: { kind } });
+}
+
+/**
+ * What an invitation's page says before its button is pressed (issue #1734): who invites, and whom. NOTHING IS SPENT and nobody is signed in, so a chat app that opens the link to draw a
+ * preview does not use it up. It answers for an invitation alone: a host's own link is refused here as one never made. Behind the sign-in limiter, as every use of a code is.
+ */
+async function postLoginLook(ctx) {
+  if (rateLimited(ctx, "/login/look")) return;
+  const got = ctx.deps.lookAtInvitation(typeof ctx.body.code === "string" ? ctx.body.code : "");
+  const refuse = () => sendJson(ctx.res, 401, { error: "this invitation was used or taken back, or it is too old; ask the person who sent it for a new one", link: "used" });
+  if (!got || got.refusal) return refuse();
+  const file = tokensOr503(ctx);
+  if (!file) return;
+  if (!invitationMatches(got.binding, file.tokens.find((t) => t.name === got.name), file)) return refuse();
+  return sendJson(ctx.res, 200, { name: got.name, by: got.by, until: new Date(got.expiresAt).toISOString() });
 }
 
 /**
@@ -1435,6 +1460,7 @@ export const ROUTES = Object.freeze([
   { method: "POST", path: "/login", auth: "none", write: true, readOnlyExempt: true, handler: postLogin },
   { method: "GET", path: "/login/code", auth: "none", write: false, handler: (ctx) => sendHtml(ctx.res, 200, loginCodePage({ theme: themeOf(ctx.req.headers.cookie) })) },
   { method: "POST", path: "/login/code", auth: "none", write: true, readOnlyExempt: true, handler: postLoginCode },
+  { method: "POST", path: "/login/look", auth: "none", write: true, readOnlyExempt: true, handler: postLoginLook },
   // Issue #882: the sign-in page's Sign-in code field. The same handler as the link page's; its own path picks the sign-in page's notices.
   { method: "POST", path: "/login/typed-code", auth: "none", write: true, readOnlyExempt: true, handler: postLoginCode },
   { method: "POST", path: "/login/approve", auth: "none", write: true, readOnlyExempt: true, handler: postLoginApprove },
@@ -1827,7 +1853,7 @@ async function dispatch(req, res, deps) {
     const role = ctx.session.role === "agent" && route.action ? null : roleRefusal(ctx.session, route.auth);
     if (role) {
       if (route.write) record({ actor: actorOf(ctx), action: "refused", target: route.path, outcome: "refused", reason: `role: ${role}` });
-      return sendFailure(ctx, 403, role, { page: { kind: "operators-only" } });
+      return sendFailure(ctx, 403, role, { page: { kind: "operators-only", ...(typeof route.page === "string" ? { page: route.page } : {}) } });
     }
   }
 
@@ -1861,6 +1887,7 @@ async function dispatch(req, res, deps) {
  *     the CLI; `streamAcquire(id)` and `streamRelease(id)` the streams'.
  *   - `cookies`: `sessionCookie(id, {maxAgeSec, secure})`, `clearSessionCookie()`, `readSessionCookie(header)` (the one session a
  *     request runs as), `readSessionCookies(header)` (every one a sign-out ends), `sessionDigest(id)`.
+ *   - `lookAtInvitation(code)` -> `{name, by, expiresAt, binding}` | `{refusal}`, spending nothing (issue #1734); refuses all without it.
  *   - `consumeLoginCode(code)` -> `{name}` | `{refusal, kind?}`, `kind` being `expired` when the code alone shows that (the CLI binds the codes directory, fs and clock).
  *   - `tickets`: `issue({...})` -> `{ticket}`, `redeem({sessionId, ticket, action})` -> `{entry}` | `{refusal}`.
  *   - `audit.append(row)`: synchronous, throws on failure.
@@ -1899,6 +1926,8 @@ export function createConsoleServer({
   setupLogins = null,
   keptTokens = realKeptTokens,
   consumeLoginCode,
+  cameIn = () => {},
+  lookAtInvitation = () => ({ refusal: "unavailable" }),
   writePauseWindows,
   actionDeps = null,
   pages = realPages,
@@ -1917,7 +1946,7 @@ export function createConsoleServer({
 }) {
   const limits = { ...SERVER_LIMITS, streamsTotal: STREAMS_TOTAL_MAX, streamsOperatorReserve: STREAMS_OPERATOR_RESERVE, ...limitsOverride };
   const refusalRows = makeLoginLimiter({ now, perMinute: REFUSAL_ROWS_PER_MINUTE, burst: 2 * REFUSAL_ROWS_PER_MINUTE });
-  const deps = { devices, config, fs, now, random, audit, sessions, cookies, tickets, limiter, log, readTokens, findToken, findWorkerToken, chat, setupLogins, keptTokens, consumeLoginCode, writePauseWindows, actionDeps, refusalRows, quieted: { count: 0 }, pages, pageDeps, hub, stateOf, errorPage, limits, streams: { open: 0 }, gateway, consoleOrigin, restartNotice, approvals, writes, arrivedOverLan };
+  const deps = { devices, config, fs, now, random, audit, sessions, cookies, tickets, limiter, log, readTokens, cameIn, findToken, findWorkerToken, chat, setupLogins, keptTokens, lookAtInvitation, consumeLoginCode, writePauseWindows, actionDeps, refusalRows, quieted: { count: 0 }, pages, pageDeps, hub, stateOf, errorPage, limits, streams: { open: 0 }, gateway, consoleOrigin, restartNotice, approvals, writes, arrivedOverLan };
   // `connectionsCheckingInterval` makes the two timeouts bite within a second of expiring rather than within node's
   // default 30: a client holding connections open without sending holds a slot of `maxConnections` only that long.
   const serverOptions = { headersTimeout: limits.headersTimeout, requestTimeout: limits.requestTimeout, connectionsCheckingInterval: limits.connectionsCheckingInterval };

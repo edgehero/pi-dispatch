@@ -14,7 +14,7 @@ import { docsHref } from "../words.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { canAct } from "./panels/common.mjs";
-import { exactTimeHtml } from "./when.mjs";
+import { clockHtml, exactTimeHtml } from "./when.mjs";
 
 export const CHANGE_WORDS = Object.freeze({
   title: "A change to a protected file",
@@ -45,7 +45,10 @@ export const CHANGE_WORDS = Object.freeze({
   permission: "How to turn on the permission",
   unread: "What became of a change to a protected file here could not be read. The next refresh tries again.",
   unknown: "Its lines could not be read just now. The next refresh tries again.",
+  applying: "The change a person approved is being put on its branch. Its checks and pi follow by themselves, and nothing asks for you now.",
   checks: "The checks run on the change a person approved, and pi goes on after them. Nothing asks for you now.",
+  declined: "pi goes on without it: these lines are not applied. What it built so far stays on its pull request.",
+  declinedBack: "Withdraw brings the request back, where you can still approve it or ask for something else.",
   stuck: "Nobody can say yet whether it was taken back. Take it back looks first, so it is never done twice.",
   unsure: "The forge stopped answering while it was put there, so nobody can say yet whether it stands. pi-dispatch looks again every minute.",
 });
@@ -166,8 +169,29 @@ export function changeWays(p, change, view, { id, at, check = null, drew = null 
 const APPLYING_SHOWN_MS = 20 * 60_000;
 const short = (sha) => html`<span class="code">${sha.slice(0, 7)}</span>`;
 
+const STEP_ICONS = Object.freeze({ done: "done", now: "running", to: "clock" });
+/**
+ * What happens after Approve (issue #1734, the WorkApproveChangeCalm card's `p-wacc-after`): one commit, its checks, a new run, and the merge, for the newest change that is on its way there. Once pi went on, the steps
+ * of the task itself say the rest, so this is null. `merge` is whose the merge is, as the task's own steps word it.
+ */
+const goingOn = (c, view) => c?.state === "applying" && c.last === undefined && view.now - c.at < APPLYING_SHOWN_MS;
+function afterApprove(c, view, merge) {
+  const going = goingOn(c, view);
+  if (!going && (c === undefined || !changeWaits(c) || c.undo !== undefined)) return null;
+  const steps = [
+    [going ? "now" : "done", "One commit", going ? `in ${c.by}'s name` : html`${short(c.commit)}, by ${c.by}, ${clockHtml(c.at, view.now)}`],
+    [going ? "to" : "now", "Its checks run", "2 hours at most"],
+    ["to", "pi goes on", "in a new run"],
+    ["to", "Merge", merge ?? "a person's"],
+  ];
+  return html`<ol class="sp">${steps.map(([state, name, small]) => html`<li class="sp__s sp__s--${state}"${state === "now" ? html` aria-current="step"` : null}><i>${ui.icon(STEP_ICONS[state], { size: "sm" })}</i><b>${name}</b><small>${small}</small></li>`)}</ol>`;
+}
+
+/** What pi does without a change a person declined, and the way back while the answer waits in line. `line` is whether Withdraw stands beside it. */
+export const declinedSays = (line) => html`<p class="wf-sys__l">${CHANGE_WORDS.declined}</p>${line ? html`<p class="wf-sys__l">${CHANGE_WORDS.declinedBack}</p>` : null}`;
+
 /** What became of the changes on a task, `over` once its pull request is, newest first: each that stands on its branch, was taken back or could not be, an operator's. Null for none. */
-export function changesDone(read, view, { over = false } = {}) {
+export function changesDone(read, view, { over = false, merge = null } = {}) {
   if (view?.role !== "operator" || read === null || read === undefined) return null;
   if (read.unreachable === true) return html`<p class="ny__s">${CHANGE_WORDS.unread}</p>`;
   // One the branch was read without is over for a reader; its request says so. The worker looks on, since a push can land late.
@@ -187,14 +211,14 @@ export function changesDone(read, view, { over = false } = {}) {
     const dropped = c.last?.word === "dropped" && !gone;
     return ui.banner({ status: dropped ? "attention" : "ok", sm: true, title: dropped ? `Pushed over on #${c.pr}` : `Applied to #${c.pr}`, body: html`${said}${stuck ? CHANGE_WORDS.stuck : c.state === "undoing" ? "It is being taken back." : why ?? appliedSays(c)}`, ...(act === null ? {} : { actions: act }) });
   };
-  return html`<div data-slot-here>${rows.map(one)}</div>${rows.some((c) => c.state === "applied" && c.last === undefined) ? html`<p class="wf-sys__l">${CHANGE_WORDS.backSays}</p>` : null}`;
+  return html`<div data-slot-here>${rows.map(one)}</div>${over ? null : afterApprove(rows[0], view, merge)}${rows.some((c) => c.state === "applied" && c.last === undefined) ? html`<p class="wf-sys__l">${CHANGE_WORDS.backSays}</p>` : null}`;
 }
 
 /** What follows an approval, for its task's page: the commit, its checks, pi, and `merge` as the task's own steps word it. */
 export const changeThen = (pr, merge) => ui.stepRow([{ state: "git", title: "One commit", small: `on #${pr}, in your name` }, { state: "to", title: "Its checks run", small: CHANGE_WORDS.checksAtMost }, { state: "to", title: "pi goes on", small: "in a new run" }, { state: "to", title: "Merge", small: merge }]);
 
 /** What the task waits for while the checks of an approved change run, for whoever may read that there is one. Null for nothing. */
-export const checksWait = (read, view, { over = false } = {}) => (view?.role === "operator" && !over && Array.isArray(read?.changes) && read.changes.some(changeWaits) ? CHANGE_WORDS.checks : null);
+export const checksWait = (read, view, { over = false } = {}) => (view?.role === "operator" && !over && Array.isArray(read?.changes) ? (read.changes.some(changeWaits) ? CHANGE_WORDS.checks : read.changes.some((c) => goingOn(c, view)) ? CHANGE_WORDS.applying : null) : null);
 
 // ---- the two steps ---------------------------------------------------------------------------------------------------------------------
 

@@ -1,4 +1,5 @@
 /** Settings > Secrets, Access, Updates, Audit log and Defaults for every job, drawn calm (issue #1722). */
+import { DEVICES_DRAW } from "./helpers/devices-goldens.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { RESIDENT_AUDIT_EVENTS, RESIDENT_SEGMENT_REASONS } from "../../worker/src/resident-records.mjs";
@@ -44,6 +45,7 @@ test("a switched message is said by when it is told, and one of a later release 
   assert.equal(did("notify-off", "failure"), "switched off what is told when a job fails");
   assert.equal(did("notify-on", "needs"), "switched on what is told when something needs you");
   assert.equal(did("notify-off", "done"), "switched off what is told when a task somebody asked about is done");
+  assert.equal(did("notify-off", "machine"), "switched off what is told when a machine with work goes away");
   assert.equal(did("notify-off", "moon"), "switched off a message");
 });
 
@@ -182,6 +184,15 @@ test("Access: what each may do names your own people, and a viewer reads nothing
   assert.match(words(panel(html, "p-wacs-who")), /ops you, now changes things/);
   const viewer = await drawSettings("devices", "", { role: "viewer" });
   for (const id of ["p-wacs-who", "p-wacs-may"]) assert.doesNotMatch(words(panel(viewer, id)), /ci-agent|\bops\b/, id);
+});
+
+test("Access: somebody invited stands with until when, and can be taken back; Revoke acts here for a viewer alone (issue #1734)", async () => {
+  const invited = await DEVICES_DRAW["devices-invited.operator"]();
+  assert.match(words(panel(invited, "p-wacs-who")), /lee invited, not opened yet\. The link works until/);
+  assert.match(words(panel(invited, "p-dev-invite")), /lee was invited by you, not opened yet/);
+  const acts = (html) => [...String(html).matchAll(/data-action="(setup-viewer-[a-z]+)"[^>]*>\s*<input type="hidden" name="name" value="([^"]+)"/g)].map((m) => `${m[1]} ${m[2]}`).sort();
+  assert.deepEqual(acts(invited), ["setup-viewer-revoke lee", "setup-viewer-revoke watcher", "setup-viewer-withdraw lee"], "an agent's or an operator's token is the host's to end");
+  assert.deepEqual(acts(await DEVICES_DRAW["devices-invited-readonly.operator"]()), []);
 });
 
 // ---- what the two reviews of #1722 found ----

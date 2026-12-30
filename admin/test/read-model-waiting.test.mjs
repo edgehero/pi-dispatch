@@ -1411,6 +1411,26 @@ test("failed jobs stay in Fleet while only the newest unanswered retry for the s
   assert.deepEqual(why(after), { "gh-earlier": "duplicate", "manual:daily:2": "duplicate" }, "when no replacement is in flight, a retry asks again");
 });
 
+test("a run whose recovery waits for a machine that is gone asks for no retry: its work is in line there, and only a machine that is back takes it (#1734)", async (t) => {
+  const logsDir = tempDir("pd-1734-kept-");
+  const v = fakeValkey();
+  const failed = [["gh-kept", 7], ["gh-other", 8]].map(([id, number], i) => {
+    const finishedOn = AT - (i + 1) * 1000;
+    nodeFs.writeFileSync(join(logsDir, `${id}.json`), JSON.stringify({ v: 1, jobId: id, outcome: "failed", startedAt: new Date(finishedOn - 1).toISOString(), endedAt: new Date(finishedOn).toISOString(), kind: "github", target: `acme/web#${number}`, flow: "fix" }));
+    return { id, finishedOn, attemptsMade: 1 };
+  });
+  v.hset("bull:pi-jobs:gh-kept", jobHash({ deid: "acme/web#7:fix" }));
+  addJob(v, "pi-jobs@mini9", "gh-kept.r1", { state: "waiting" });
+  const queue = { ...quietQueue(), async getFailed() { return failed; } };
+  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { makeQueueFn: () => queue, parseConnectionFn: () => ({}), redisFn: () => snapshotValkey(v), readLiveHostsFn: async () => ({ hosts: [{ name: "mini1" }] }), discoverHostQueuesFn: async () => ["pi-jobs@mini9"], nowFn: () => AT, readOnly: true });
+  t.after(() => reader.dispose());
+  const s = await reader.snapshot(ASK);
+  const row = s.waiting.rows.find((r) => r.jobId === "gh-kept.r1");
+  assert.deepEqual([row.item, row.goneHost], ["github:acme/web#7", "mini9"]);
+  assert.deepEqual(s.failed.rows.filter((r) => r.jobId === "gh-kept").map((r) => r.retryAside ?? null), ["queued"]);
+  assert.deepEqual(s.failed.rows.filter((r) => r.jobId === "gh-other").map((r) => r.retryAside ?? null), [null]);
+});
+
 test("the snapshot shows each job in line at its trigger's size, and a fork or a chained job at its project's, which the worker gives it (#1610)", async (t) => {
   const dir = tempDir("pd-1610-waiting-");
   const at = (name, value) => { nodeFs.writeFileSync(join(dir, name), JSON.stringify(value)); return join(dir, name); };

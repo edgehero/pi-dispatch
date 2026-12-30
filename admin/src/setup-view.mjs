@@ -4,7 +4,7 @@ import { firstRunState, FIRST_RUN_STATES, doctorHostsOf, doctorStale } from "./d
 import { GITHUB_APP_REASONS, GITHUB_APP_SHAPES, GITHUB_APP_STEPS, SETUP_OPERATIONS, SETUP_REASONS, githubAppName } from "@edgehero/pi-dispatch/setup-contract";
 import { looseSetupAdvice } from "@edgehero/pi-dispatch/setup-host-entry";
 
-export const SETUP_ACTIONS = Object.freeze([...SETUP_OPERATIONS, "setup-viewer-add", "setup-viewer-revoke"]);
+export const SETUP_ACTIONS = Object.freeze([...SETUP_OPERATIONS, "setup-viewer-add", "setup-viewer-withdraw", "setup-viewer-revoke"]);
 export const SETUP_PROGRESS_STATES = Object.freeze({
   starting: ["running", "Starting"], applied: ["ok", "Applied"], failed: ["failed", "Failed"],
   partial: ["attention", "Partly applied"], unknown: ["attention", "Outcome unknown"], timeout: ["attention", "Timed out"], refused: ["attention", "Refused"],

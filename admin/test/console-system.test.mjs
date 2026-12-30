@@ -447,7 +447,7 @@ test("In line, by reason: a job in the queue of a host the registry no longer na
   const waiting = withGoneHosts(read, { hosts: snapshot().hostBudgets, degraded: null });
   for (const role of ["operator", "viewer"]) {
     const out = said(systemQueues, snapshot({ waiting }), { role });
-    assert.match(out, /\. It is in pi-jobs@zeta, whose machine is not in the registry/);
+    assert.match(out, /\. It is in pi-jobs@zeta, whose machine does not answer/);
     assert.match(out, /@zeta 1 in line, its machine not in the registry/);
     assert.ok(!out.includes("@old"), "a queue with nothing in line is not listed");
   }

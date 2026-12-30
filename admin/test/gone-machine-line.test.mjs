@@ -20,7 +20,7 @@ import { row, viewOf, snapshot as homeSnapshot, waitingOf } from "./helpers/over
 import { LIVE_ID, inLine, livePanels } from "./helpers/run-live-goldens.mjs";
 import { drawTasks, tasksSnapshot, waitRow } from "./helpers/task-goldens.mjs";
 
-const SAID = "It is in pi-jobs@mini4, whose machine is not in the registry";
+const SAID = "It is in pi-jobs@mini4, whose machine does not answer";
 const WAY_ON = `<a class="link" href="${hrefOf("host", { name: "mini4" })}">Open mini4, where Retire moves its jobs</a>`;
 const wordsOf = (page) => String(page).replace(/<script[^]*?<\/script>/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,;])/g, "$1");
 const LEFT = Object.freeze({ jobId: "gh-left", queue: "pi-jobs@mini4", goneHost: "mini4", state: "waiting", bucket: "slot", why: null, known: false, host: null, dueAt: null, untilAt: null });
@@ -78,7 +78,7 @@ test("The board, a run's own page, System, the timeline and what an agent reads 
   const snap = homeSnapshot({ waiting: waitingOf([left], { byQueue: [{ queue: "pi-jobs@mini4", inLine: 1, goneHost: "mini4" }] }) });
   assert.ok(wordsOf(systemLine(viewOf(snap))).includes(SAID));
   const run = Object.values(await livePanels(inLine({ ...LEFT, jobId: LIVE_ID }))).join("");
-  assert.match(wordsOf(run), /In line for a machine that is gone in line Why it waits: It is in pi-jobs@mini4, whose machine is not in the registry\. Open mini4, where Retire moves its jobs/);
+  assert.match(wordsOf(run), /In line for a machine that is gone in line Why it waits: It is in pi-jobs@mini4, whose machine does not answer\. Open mini4, where Retire moves its jobs/);
   const board = await tasksSnapshot({ waiting: [waitRow({ ...LEFT, jobId: "gh-c9e1", item: "github:acme/api#163", project: "api" })] });
   assert.match(wordsOf(await drawTasks({ snapshot: board })), /for a machine that is gone/i);
   const dated = await tasksSnapshot({ waiting: [waitRow({ ...LEFT, jobId: "gh-c9e1", item: "github:acme/api#163", project: "api", why: "deferred-start", known: true, dueAt: 9e12 })] });

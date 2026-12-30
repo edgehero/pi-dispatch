@@ -36,8 +36,8 @@ test("every kind there is belongs to exactly one of the three, and one that is n
   });
   // Every kind a list or a card is built with is one of them.
   const kindsOf = (file, re) => [...readFileSync(new URL(file, SOURCE), "utf8").matchAll(re)].map((m) => m[1]);
-  // That no worker is online is said above the list and counted nowhere; the others are a tab's and a button's.
-  const built = kindsOf("console/panels/overview.mjs", /\bkind: "([a-z-]+)"/g).filter((word) => !["worker", "do", "sm", "primary"].includes(word));
+  // That no worker is online, and that a machine does not answer (issue #1734), is said above the list and counted nowhere; the others are a tab's and a button's.
+  const built = kindsOf("console/panels/overview.mjs", /\bkind: "([a-z-]+)"/g).filter((word) => !["worker", "away", "do", "sm", "primary"].includes(word));
   const said = kindsOf("console/task-board.mjs", /return "([a-z]+(?:-[a-z]+)*)";/g).filter((word) => /-/.test(word));
   assert.ok(built.length >= 4 && said.includes("merge-left"), `${built} ${said}`);
   for (const kind of [...built, ...said]) assert.ok(Object.hasOwn(NEED_KINDS, kind), `${kind} is a kind of its own`);

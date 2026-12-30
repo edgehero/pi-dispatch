@@ -62,7 +62,9 @@ async function draw(data, role, { readOnly = false } = {}) {
 function homeRows(page) {
   const panel = panelInner(page, "p-whc-you");
   const [first, ...lines] = panel.split(/<li>/);
-  return [first.slice(first.indexOf('<div class="ask1"')), ...lines.map((l) => l.slice(0, l.indexOf("</li>")))];
+  const rest = lines.map((l) => l.slice(0, l.indexOf("</li>")));
+  // Who looks along has them as lines alone (issue #1734): none of them is theirs to answer.
+  return first.includes('<div class="ask1"') ? [first.slice(first.indexOf('<div class="ask1"')), ...rest] : rest;
 }
 const text = (h) => h.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
 

@@ -3,8 +3,8 @@
  *
  * `makeOnNeedsPerson` runs it, as the failure script is run (`runHookScript`, on-failure.mjs): one absolute path, an argv array, no
  * shell, no stdio, a deadline, and never a throw. Its arguments are `<id> <event> <cue> <host> <priority> <steps> <where>
- * <project> <goals> <address>`, each an id, a reviewed name, a closed word (needs-person-events.mjs), a number or a path of ids. Never a
- * question's text, a title or a choice. Since issue #1724 all ten are always there, empty where nothing is known, so each keeps its place.
+ * <project> <goals> <address> <tasks>`, each an id, a reviewed name, a closed word (needs-person-events.mjs), a number or a path of ids. Never a
+ * question's text, a title or a choice. Since issue #1724 all eleven are always there, empty where nothing is known, so each keeps its place.
  *
  * `makeNeedsPerson` decides when. ONCE PER REQUEST: a request's token is its event, its id and its generation, claimed with one
  * `SET NX` in Valkey, so a park seen twice, a worker that starts again and two workers that see one fault run the script once. Where the
@@ -38,15 +38,17 @@ export const NEEDS_HELD_MAX_MS = 24 * 3_600_000;
 const HELD_READ_MAX = 500;
 const COMMAND_MS = 5_000;
 
-const GOALS_MAX = 9999;
-/** The last three arguments, each as text: the project's id, how many goals it holds up and its path in the console. Empty where one is not known. */
-const aboutArgs = ({ project = null, goals = null, address = null }) => [
+const COUNT_MAX = 9999;
+const counted = (n) => (Number.isSafeInteger(n) && n >= 0 && n <= COUNT_MAX ? String(n) : "");
+/** The last four arguments, each as text: the project's id, how many goals it holds up, its path in the console and how many tasks wait. Empty where one is not known. */
+const aboutArgs = ({ project = null, goals = null, address = null, tasks = null }) => [
 	isProjectId(project) ? project : "",
-	Number.isSafeInteger(goals) && goals >= 0 && goals <= GOALS_MAX ? String(goals) : "",
+	counted(goals),
 	typeof address === "string" && /^\/[\x21-\x7e]{0,2047}$/.test(address) && !address.startsWith("//") ? address : "",
+	counted(tasks),
 ];
 
-/** `fire({ jobId, event, cue, priority, steps?, where?, project, goals, address })` -> void. `publish` is the history's (`makeHookRunsPublisher`, `kind: "needs"`). */
+/** `fire({ jobId, event, cue, priority, steps?, where?, project, goals, address, tasks })` -> void. `publish` is the history's (`makeHookRunsPublisher`, `kind: "needs"`). */
 export function makeOnNeedsPerson({ command, timeoutMs = 10_000, spawnFn = spawn, realExecutablePath, hostEnv = process.env, host = "", log = () => {}, publish = () => {} }) {
 	return function fire(fields) {
 		const said = needsPersonOf(fields);
@@ -98,7 +100,7 @@ export function makeNeedsPerson({ redis, fire, council = async () => null, open 
 		if (first === null) return false;
 		const said = needsPersonOf(first), of = { event: said.event, cue: said.cue, id: first.id, jobId: first.jobId };
 		const known = await bounded(Promise.resolve().then(() => about(of))).catch((error) => (note("about", error), null));
-		fire({ jobId: first.jobId, ...said, project: known?.project ?? null, goals: known?.goals ?? null, address: needAddressOf({ ...of, host, item: known?.item ?? null }) });
+		fire({ jobId: first.jobId, ...said, project: known?.project ?? null, goals: known?.goals ?? null, address: needAddressOf({ ...of, host, item: known?.item ?? null }), ...(Number.isSafeInteger(first.tasks) ? { tasks: first.tasks } : {}) });
 		return true;
 	}
 

@@ -152,7 +152,7 @@ test("a viewer, an agent and the state document read counts, days and closed wor
   const s = await tasksSnapshot({ parked: [rowOf(record())] });
   const home = (role) => String(homeYou({ page: "overview", role, readOnly: false, query: {}, env: {}, now: TASKS_NOW, pages: PAGES, data: { now: TASKS_NOW, snapshot: s, requestTexts: { texts: { [QID]: { text: record().text, todo: questionTodoOf(record()) } } } } }));
   assert.match(home("operator"), /By Fri 30 Oct[^]*EVIL&lt;img[^<]* buy two batteries\?[^]*Details/);
-  assert.match(home("viewer"), /By Fri 30 Oct[^]*To do, ops#16[^]*Details/);
+  assert.match(home("viewer"), /href="\/tasks\?pick=[^"]*"[^]*To do, ops#16[^]*By Fri 30 Oct/);
   for (const secret of SECRETS) assert.ok(!home("viewer").includes(secret), secret);
 });
 

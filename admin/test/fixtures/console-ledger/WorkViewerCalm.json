@@ -1,0 +1,32 @@
+{
+  "card": "WorkViewerCalm",
+  "pr": 1734,
+  "words": "6fb33070118233e3cc8424663092df62bec8d1e869b39176dfa33e6700cf4d3f",
+  "elements": [
+    {"el":"p-wvwc-work","kind":"panel","status":"new","as":"p-whc-work","source":"admin/src/console/panels/home.mjs#homeFlow","golden":["panels/overview-looks.viewer"],"shows":["In line","Waits","Ready to merge"]},
+    {"el":"p-wvwc-goals","kind":"panel","status":"new","as":"p-whc-goals","source":"admin/src/console/panels/home.mjs#homeGoals","golden":["panels/overview-looks.viewer"],"shows":["A goal by 14 Nov","days of slack"]},
+    {"el":"p-wvwc-waits","kind":"panel","status":"new","as":"p-whc-you","source":"admin/src/console/panels/home.mjs#homeYou","golden":["panels/overview-looks.viewer"],"shows":["Waits for ops or sam","you have nothing to do"]},
+    {"el":"p-wvwc-today","kind":"panel","status":"new","as":"p-whc-today","source":"admin/src/console/panels/home.mjs#homeRuns","golden":["panels/overview-looks.viewer"],"shows":"Today"},
+    {"el":"p-wvwc-week","kind":"panel","status":"new","as":"p-whc-week","source":"admin/src/console/panels/home.mjs#homeWeek","golden":["panels/overview-looks.viewer"],"shows":"Last 7 days"},
+    {"el":"p-wvwc-may","kind":"panel","status":"new","source":"admin/src/console/panels/looks-along.mjs#homeLooks","golden":["panels/overview-looks.viewer"],"shows":["You look along","You see where work is","You do not see what it says","To do more, ask ops or sam","ops invited you on"]},
+    {"el":"p-wvwc-door","kind":"panel","status":"illustrative","reason":"A state of the sign-in page, which draws no panel of a page: the lines below name the stored page that holds its words."},
+    {"el":"p-wvwc-late","kind":"panel","status":"illustrative","reason":"A state of the sign-in page, which draws no panel of a page: the lines below name the stored page that holds its words."},
+    {"el":"p-wvwc-tasks","kind":"panel","status":"new","as":"p-wtc-board","source":"admin/src/console/panels/tasks-calm.mjs#calmBoard","golden":["tasks.viewer"],"shows":["In line","Ready to merge"]},
+    {"el":"p-wvwc-task","kind":"panel","status":"new","as":"p-wkc-ask","source":"admin/src/console/panels/task.mjs#taskAsk","golden":["panels/task-looks.viewer"],"shows":["Waits for ops or sam","What pi asks, only ops and sam can read.","It holds up","A goal by 24 Oct"],"reason":"Which tasks wait for the answer is a count (2 blocks) and no numbers: pi names them in its request, and nothing pi wrote is read here (REQ-CONSOLE-SECURITY (l))."},
+    {"el":"p-wvwc-shut","kind":"panel","status":"illustrative","reason":"A refused page is one card and no panel of a page: error-403.viewer holds its words, as the line below says."},
+    {"el":"p-wvwc-states","kind":"panel","status":"illustrative","reason":"Each state stands on the page it belongs to: nothing that waits and no goal is a panel that is not there (admin/test/console-looks-along.test.mjs), a machine away is on its own page (below)."},
+    {"el":"**Where the work is** leads, as six numbers. The lane is called Waits and has no purple","kind":"readme","status":"new","panel":"p-whc-work","source":"admin/src/console/panels/home.mjs#homeFlow","golden":["panels/overview-looks.viewer"],"shows":["Waits","wf wf--looks"]},
+    {"el":"**Goals** are named by their day, with their marks, their slack and their counts","kind":"readme","status":"new","panel":"p-whc-goals","source":"admin/src/console/panels/home.mjs#homeGoals","golden":["panels/overview-looks.viewer"],"shows":["A goal by 24 Oct","proven"]},
+    {"el":"**Waits for ops or sam** names the people who can answer. Each line is a number, a kind and a time","kind":"readme","status":"new","panel":"p-whc-you","source":"admin/src/console/panels/home.mjs#homeYou","golden":["panels/overview-looks.viewer"],"shows":["Question, api#131","Approval, web#415"]},
+    {"el":"**Today** draws the same bars. **Last 7 days** is the same as for everyone","kind":"readme","status":"new","panel":"p-whc-today","source":"admin/src/console/panels/home.mjs#homeRuns","golden":["panels/overview-looks.viewer"],"shows":"Today"},
+    {"el":"**You look along** says what they see, what they do not see, and whom to ask for more","kind":"readme","status":"new","panel":"p-wvwc-may","source":"admin/src/console/panels/looks-along.mjs#homeLooks","golden":["panels/overview-looks.viewer"],"shows":["a title, a question, or what pi wrote"],"reason":"Sign out stands with the name in the sidebar, as for everyone."},
+    {"el":"**The sidebar** has the same pages, without New task and Ask pi","kind":"readme","status":"new","source":"admin/src/console/shell.mjs#shellHtml","holds":"wf--looks"},
+    {"el":"**The link** opens one screen with one button","kind":"readme","status":"new","source":"admin/src/console/shell.mjs#loginCodePage","golden":["login-code.anonymous"],"shows":["Someone invites you to look along","You cannot change or break anything.","Come in"]},
+    {"el":"A link that was used or is too old","kind":"state","status":"new","source":"admin/src/console/shell.mjs#loginCodePage","golden":["login-code.anonymous"],"shows":"This link was used, or is too old"},
+    {"el":"**A page that is not for them** says for whom it is, and never shows an empty page or an error","kind":"readme","status":"new","source":"admin/src/console/error-pages.mjs#forbiddenContent","golden":["error-403.viewer"],"shows":["This page is for ops and sam","You were not signed out"]},
+    {"el":"A machine does not answer","kind":"state","status":"new","panel":"p-whc-away","source":"admin/src/console/panels/host-away.mjs#hostAway","golden":["panels/host-away.viewer"],"shows":"What to do is for"},
+    {"el":"The access was ended: who ended it","kind":"state","status":"illustrative","reason":"No record says who ended a session's token, so the sign-in page says that it was ended and not by whom."},
+    {"el":"On a phone Projects takes the place of Ask pi in the bar","kind":"state","status":"new","source":"admin/src/console/shell.mjs#shellHtml","golden":["panels/overview-looks.viewer"],"shows":"wf-tabbar"},
+    {"el":"Card sample names, dates, amounts and counts","kind":"sample","status":"illustrative","reason":"the card draws the December story; the console draws its own fixture, whose facts the goldens show"}
+  ]
+}

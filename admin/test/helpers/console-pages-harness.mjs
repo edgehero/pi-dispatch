@@ -392,7 +392,7 @@ export async function renderStatic() {
     "error-404.operator": () => err({ kind: "no-page", status: 404, session: STATIC_SESSIONS.operator }),
     "error-404.viewer": () => err({ kind: "no-page", status: 404, session: STATIC_SESSIONS.viewer }),
     "error-400.operator": () => err({ kind: "bad-query", status: 400, sentence: refusal, page: "runs", session: STATIC_SESSIONS.operator }),
-    "error-403.viewer": () => err({ kind: "operators-only", status: 403, session: STATIC_SESSIONS.viewer }),
+    "error-403.viewer": () => err({ kind: "operators-only", status: 403, session: STATIC_SESSIONS.viewer, page: "audit", answerers: { answer: ["ops", "sam"], by: {} } }),
     "error-421.anonymous": () => err({ kind: "host", status: 421, host: "myhost.lan", port: 7788 }),
     "error-503.anonymous": () => err({ kind: "unavailable", status: 503 }),
   };

@@ -2807,27 +2807,31 @@ stateTest("Replace key requires fresh input after Preview again and proactively 
 const bootAccess = async () => boot((await DEVICES_DRAW["devices-invite.operator"]()).replace(/(<body\b[^>]*)(>)/, '$1 data-live="devices"$2'), { url: "/settings/access", timers: fakeTimers(NOW) });
 
 stateTest("viewer invitation stays in the initiating slot, disappears on expiry or session end, and rejects external addresses", async () => {
-  const href = `/login/code#${"v".repeat(43)}&next=/setup`;
-  for (const ending of ["expiry", "session", "close", "revoke"]) {
+  const href = `/login/code#${"v".repeat(43)}&invite=1`;
+  for (const ending of ["expiry", "session", "close", "back"]) {
     const w = await bootAccess();
     await setupPreview(w, "setup-viewer-add");
     slotOf(w).querySelector("[data-confirm]").click();
-    await w.fetch.open("/api/act/setup-viewer-add/confirm").answer(200, { ok: true, invitation: { href, expiresAt: NOW + 60000 }, viewer: { name: "guest", identity: "a".repeat(32) } });
+    await w.fetch.open("/api/act/setup-viewer-add/confirm").answer(200, { ok: true, invitation: { href, expiresAt: NOW + 24 * 3600000, name: "guest" } });
     const privateBox = w.document.querySelector("[data-setup-invitation]");
     assert.ok(privateBox);
     assert.equal(text(privateBox.querySelector("code")), `http://127.0.0.1:4790${href}`);
     assert.equal(w.location.reloads, 0);
-    if (ending === "expiry") w.tick(60000);
+    assert.match(text(slotOf(w).querySelector("[data-slot-message]")), /^Send this link to guest yourself. It works once, until \d/);
+    assert.equal(text(slotOf(w).querySelector("[data-slot-title]")), "The link for guest");
+    assert.equal(slotOf(w).querySelector("[data-confirm]").hidden, true, "there is nothing left to confirm");
+    assert.equal(text(slotOf(w).querySelector("[data-cancel]")), "Done");
+    if (ending === "expiry") { w.tick(60000); assert.ok(w.document.querySelector("[data-setup-invitation]"), "a minute later it still works"); w.tick(24 * 3600000); }
     if (ending === "session") w.streams[0].emit("end", { reason: "revoked" });
-    if (ending === "close") slotOf(w).querySelector("[data-cancel]").click();
-    if (ending === "revoke") {
+    if (ending === "close") { slotOf(w).querySelector("[data-cancel]").click(); assert.equal(w.location.reloads, 1, "and Access names the invitation now"); }
+    if (ending === "back") {
       const revoke = w.document.querySelector("[data-setup-revoke]");
       assert.ok(revoke);
       w.submit(revoke);
-      assert.deepEqual(w.fetch.open("/api/act/setup-viewer-revoke/preview").body, { name: "guest", identity: "a".repeat(32) });
-      await w.fetch.open("/api/act/setup-viewer-revoke/preview").answer(200, { ok: true, ticket: "revoke-ticket", html: bar({ title: "Revoke guest" }) });
+      assert.deepEqual(w.fetch.open("/api/act/setup-viewer-withdraw/preview").body, { name: "guest" });
+      await w.fetch.open("/api/act/setup-viewer-withdraw/preview").answer(200, { ok: true, ticket: "revoke-ticket", html: bar({ title: "Take back the invitation of guest" }) });
       slotOf(w).querySelector("[data-confirm]").click();
-      assert.deepEqual(w.fetch.open("/api/act/setup-viewer-revoke/confirm").body, { ticket: "revoke-ticket" });
+      assert.deepEqual(w.fetch.open("/api/act/setup-viewer-withdraw/confirm").body, { ticket: "revoke-ticket" });
     }
     assert.equal(w.document.body.textContent.includes(href), false, ending);
   }
@@ -2837,6 +2841,44 @@ stateTest("viewer invitation stays in the initiating slot, disappears on expiry 
   await w.fetch.open("/api/act/setup-viewer-add/confirm").answer(200, { ok: true, invitation: { href: `https://foreign.invalid${href}` } });
   assert.equal(w.document.querySelector("[data-setup-invitation]"), null);
   assert.equal(w.document.body.textContent.includes("foreign.invalid"), false);
+});
+
+// Issue #1734: a chat app that opens a link to draw a preview of it must use nothing up, so the page looks and its button alone signs in.
+stateTest("an invitation's page says who invites, keeps its address until the button, and only the button uses the link", async () => {
+  const code = "v".repeat(43);
+  const open = () => boot(String(loginCodePage()), { url: `/login/code#${code}&invite=1`, timers: fakeTimers(NOW) });
+  const state = (w) => [...w.document.querySelectorAll("[data-link-state]")].filter((el) => !el.hidden).map((el) => el.getAttribute("data-link-state"));
+  const w = open();
+  assert.deepEqual(calls(w, "/login/look").map((c) => c.body), [{ code }]);
+  assert.equal(calls(w, "/login/code").length, 0);
+  await w.fetch.open("/login/look").answer(200, { name: "lee", by: "<b>ops</b>", until: "2026-10-15T12:00:00.000Z" });
+  assert.deepEqual(state(w), ["invited"]);
+  assert.match(text(w.document.querySelector('[data-link-state="invited"]')), /<b>ops<\/b> invites you to look along.*Come in as lee/);
+  w.tick(3600000);
+  assert.equal(calls(w, "/login/code").length, 0, "nothing is used while nobody presses");
+  const come = w.document.querySelector("[data-invite-in]");
+  come.click();
+  come.click();
+  assert.deepEqual(calls(w, "/login/code").map((c) => c.body), [{ code }], "once");
+  await w.fetch.open("/login/code").answer(401, { error: "used", link: "used" });
+  assert.deepEqual(state(w), ["invite-late"]);
+  assert.doesNotMatch(text(w.document.querySelector('[data-link-state="invite-late"]')), /pi-dispatch|60 seconds/, "no command of a host they have never seen");
+  // Held back by the limiter: the link was not tried, so the button works again.
+  const held = open();
+  await held.fetch.open("/login/look").answer(200, { name: "lee", by: null, until: "2026-10-15T12:00:00.000Z" });
+  assert.match(text(held.document.querySelector('[data-link-state="invited"]')), /Someone invites you/);
+  held.document.querySelector("[data-invite-in]").click();
+  await held.fetch.open("/login/code").answer(429, { error: "wait" });
+  assert.deepEqual([state(held), held.document.querySelector("[data-invite-in]").disabled], [["invited"], false]);
+  const late = open();
+  await late.fetch.open("/login/look").answer(401, { error: "used", link: "used" });
+  assert.deepEqual(state(late), ["invite-late"]);
+  // No answer: it looks again by itself, and still uses nothing.
+  const dark = open();
+  await dark.fetch.open("/login/look").fail();
+  dark.tick(2000);
+  await dark.fetch.open("/login/look").answer(200, { name: "lee", by: "ops", until: "2026-10-15T12:00:00.000Z" });
+  assert.deepEqual([state(dark), calls(dark, "/login/code").length], [["invited"], 0]);
 });
 
 // Issue #1265: Create on GitHub's answer carries the address of GitHub's form, for the confirming person alone.

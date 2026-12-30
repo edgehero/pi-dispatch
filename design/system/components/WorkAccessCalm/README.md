@@ -1,6 +1,6 @@
 Settings > Access, calm: who can get in, and what may each of them do?
 
-**Built (#1722, part of #1675).** It took the place of the section Access of WorkSecurity, on the same address. Inviting works as before until #1734 builds the link that works a day (`p-wacs-inv`) and the preview of Revoke (`p-wacs-rev`): a token is made, renewed and ended on the host, so Rotate and Revoke say the command.
+**Built (#1722, part of #1675).** It took the place of the section Access of WorkSecurity, on the same address. An invitation works for a day, only its button uses it, and it can be taken back (#1734). A viewer's access is ended here, behind the preview every change has; an operator's and an agent's token are made, renewed and ended on the host, so Rotate and Revoke say the command there.
 
 **How a person uses it.**
 - **Who can get in**: people and agents, with their role in words, and when they were last here. Rotate gives a new secret. Revoke ends it at once.
