@@ -15335,6 +15335,43 @@ a tunnel.
 - **The console names a guarantee as the thing a person knows** (`GUARANTEES[key].can`), one phrase for the refusal, the run's page, Fleet and
   Edit; its key is never shown. The table is drawn from the build, as Venues draws the promises, so it stands while Valkey is down.
 
+## DES-DISPATCH-TOOLS-MCP
+
+- **Decision** (issue #1778): pi-dispatch's own tools reach an agent that is not pi through ONE MCP server inside the job
+  (`image/runner/src/dispatch-tools.mjs`, `INT-DISPATCH-TOOLS`). An agent that speaks MCP needs no code of ours to ask a person something, and a
+  second agent later needs none either. pi keeps its tools as they are: it runs them in its own process, which no server can better.
+- **One definition, two hosts.** Each tool is a factory that takes pi's extension api. The server hands the same factory an api of three members, so the
+  words, the schema, the bounds and what is written can't drift. A factory that asks for a fourth member stops the server from being made. The alternative, a second
+  definition per tool, was refused: the await tool alone has nine offers that change its words.
+- **What pi did around a tool is done here**: raw types unconverted, the schema's bounds, the holder of a name at each call, a throw as an error
+  result. A test compares the bounds with pi's own judge, value by value, and holds every tool's schema to the words this judge knows.
+- **HTTP on the container's loopback, and not a process of its own.** The tools keep what they were told in memory until the signed exit line, and only the runner holds the key to
+  that. A child on stdio would hold it where the agent started it.
+- **Whoever runs as the agent could call it**, a repository's script too, since the token stands in the agent's configuration. In pi nothing outside its process can, and
+  a test of main, the lines of done and a withdrawn question reach the worker signed by the runner. Two things keep such a script out:
+  1. **One client.** The first `initialize` gets a session id, and there is no second. The adapter starts its agent, waits for `connected`, and only then hands it the task, so
+     nothing of the repository has run. From then on the id is in the agent's memory. An agent's program file that its user may run and not read (mode 0711, as
+     `runner-node` is) has its memory, environment and open files closed to every other process of that user, by the kernel.
+  2. **Its own output.** A call is held, with nothing done or written, until the agent's output names it (`witness`). One naming lets one call through, and a call nobody
+     named is refused after 10 seconds.
+- **What an adapter owes before it can declare `mcpTools`**, each measured by its trial: the wait; the closed file, under a user that is not root and may trace no
+  process; no command of the repository's own at the agent's start; a session id that is in no file, no output and no child's environment or open files; and one connection for the whole
+  run, since a second `initialize` is refused and an agent that reconnects has no tools from then on. `connected` never fails, so the adapter sets its own time limit and watches for the agent's exit.
+- **Not on OpenShell.** Its proxy reads the memory of each program that opens a connection, and a program at 0711 reached nothing there. So an agent that needs the closed file is
+  refused on that venue until it is measured there.
+- **What was refused.** Judging only the call that ends a run: a script could then still write a verdict or spend the run's one question. The output alone: it cuts long texts, so a script
+  could cancel the agent's call and send the same beginning with another end.
+- **Measured on Antigravity 1.6.5** (2026-12-29, offline, on a stand-in model): it connects before it has a task, once, and sends the session id with every request. Its
+  `stream-json` output names a tool call with its arguments within 30 ms of the call and before the tool answers, and keeps 512 characters of each text followed by an ellipsis. With the file
+  at 0711 a command it ran could read none of `/proc/<pid>/environ`, `maps`, `mem` and `fd`; at 0755 all of them. The session id was in no file.
+- **A call can be taken back** by MCP's `notifications/cancelled` and by a client that hangs up. The protocol says a lost connection is no cancel, for networks that lose them;
+  on a loopback it is a client that is gone.
+- **One call at a time, and the first that ends the run ends it.** pi ends after a message only when each of its calls ends; here the later ones are refused. A question that
+  waits inside its call (`pause`) holds the others for as long.
+- **A task that follows** is a tool only here (`follow-on.mjs`): pi writes the outbox's request file itself, as its prompt says. The tool writes the
+  same file, so the worker's caps and the skill's opt-in judge it unchanged.
+- **Nothing starts it yet.** The trial of an agent does first (#1320), and it says whether that agent reads a server's schema and stops when told.
+
 ## DES-PER-TRIGGER-TOOL-EXCLUSIONS
 
 **Resume loadout policy (issue #693).** Thread, parked and recovered jobs accept pi 1.4.0's recorded
@@ -30363,3 +30400,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-28 (#1719, main of a project, and a fault's picture) | **`DES-OPERATOR-CONSOLE` AMENDED**, two NEW bullets of those names. **`DES-MAIN-AFTER-MERGE` and `DES-ONE-FAULT-ONE-REQUEST` UNCHANGED, checked**: the page of main and the picture read what those two write. |
 | 2026-12-29 (#1720, a task by its title in time, and one view a page) | **`DES-OPERATOR-CONSOLE` AMENDED**, two NEW bullets of those names, and the roadmaps' timeline bullet names where the drawing with every arrow stands. |
 | 2026-12-29 (#1320, what each agent can do) | **NEW `DES-AGENT-TABLE`**: why a table beside the venues', what its words mean, why every `run` field is listed, where a job is judged and why it has a reason of its own. **`DES-CONTAINER-BACKEND-REGISTRY` UNCHANGED, checked**: its table and its words are read, not changed. |
+| 2026-12-29 (#1778, one set of tools for each agent) | **NEW `DES-DISPATCH-TOOLS-MCP`**: why one server over the tools' own factories, why in the runner's process, why it has one client, and why a call does nothing until the agent's own output names it. `DES-AGENT-TABLE` UNCHANGED, checked: pi's row and its tools are what they were. |
