@@ -4387,6 +4387,9 @@ judges that when it takes the job.
   the preview lists it. If the trigger was deleted, changed kind, stopped matching that label or action, or runs
   another flow, the re-run is refused: start it again from the forge.
 
+**Let pi go on** stands beside it on a run that another agent than pi had, or that was refused for one. It is the same re-run, held to
+pi. A folder run keeps the model it had. See [Which agent worked on a task](agents.md#which-agent-worked-on-a-task).
+
 **Run after** (issue #1126): a forge or cron run's re-run (scheduled or fired by hand), and a cron trigger's Fire now,
 take an optional date
 (`2026-12-01`, 00:00 UTC, or an instant with its zone, such as `2026-12-01T08:00Z`). The job is held until then and

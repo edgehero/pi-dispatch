@@ -204,7 +204,7 @@ export function residentHoldLine(name, entry, ctx) {
 
 /** The entry a preview is about, as the file has it now, and what the deployment runs where it names no model. */
 const entryOf = ({ index, pageDigest }, ctx) => triggerToMark({ index, pageDigest, paths: ctx.a.paths, surface: "console", fs: ctx.fs }).entry;
-const modelsHere = (ctx) => {
+export const modelsHere = (ctx) => {
   const settings = readSettingsView({ settingsFile: ctx.a.paths.settingsFile, fs: ctx.fs });
   // The console's own read of the `.env` (`modelsEnv`) is null where that file, or a line that names a model, could not be read: not known, never the default.
   const env = typeof ctx.a.modelsEnv === "function" ? ctx.a.modelsEnv() : ctx.a.env;

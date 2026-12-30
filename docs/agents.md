@@ -137,6 +137,26 @@ A try that never started, or left no record of its work, counts as no work. A jo
 
 **Always pi's, whatever you choose**: an automation that runs a command, a resident, a council, a canary, a watch rule, a step of a dispatcher's workflow, a run you fork, and what pi-dispatch asks a model itself, such as a draft for a goal. They are made of pi. The helpers of a run (`auxiliaryModels`) are pi's as well: one on a Google model draws from the month Google gives apps such as pi.
 
+## Which agent worked on a task
+
+A run that another agent than pi worked on, or was refused for, says so: on its page, in Runs, on its task and in Tasks. Outcomes and the comparison on Models count the same model with another agent on a line of its own, so you see whether changing it helped. pi is
+named nowhere, since it runs everything else.
+
+**A task keeps the agent it began with.** One agent can't read what another said and thought, so your answer, an approval and a failed check go on with the same one. A new comment starts a new run: it follows what you chose on Models, also after Let pi go on, unless its automation goes on in a kept talk (`run.resume`) on an issue. A review is a run of its own, from its own pool.
+
+**Let pi go on**: on the page of such a run you can give the work to pi. The preview says what that means:
+
+- pi gets the task, and what stands in its files or on its branch now
+- it does not get the talk, so it reads the code again. A run that was refused has no talk
+- what it draws from, by the models pi can get there. Where the automation names a role, the preview can't say it
+
+A run on a folder keeps the model it had, so its work doesn't move from a plan to a key.
+
+That run stays with pi, and so do its answers, approvals and follow-ups. pi never takes over by itself, and only an operator can ask for it. Where its pool gives its models to Antigravity alone, give pi a share of one first. A task that pi-dispatch keeps itself runs again on its own page, and a
+cron run on a repository on its trigger's page, so neither has the button.
+
+A run that says it is done after a tool it asked for was refused is not done: it ends as [`agent-tool-refused`](reasons.md#agent-tool-refused), and names the tool.
+
 ## A model with each of its agents in a pool
 
 Each agent draws from a limit of its own, so a [pool](model-pools.md) can hold the same model twice, with a share for each:

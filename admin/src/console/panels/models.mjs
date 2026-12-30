@@ -6,6 +6,7 @@
  * Every class is bundle.css's own. A number nobody could read is "not known", a count over a part of the runs is `≥`, and a share
  * stands with the count behind it.
  */
+import { agentLabel } from "@edgehero/pi-dispatch/model-agents";
 import { modelSelectionShares, modelShareText } from "@edgehero/pi-dispatch/model-ref";
 import { scaledSplit } from "../../model-agent-reach.mjs";
 import { ADVICE_BAR, COMPARE_AT_LEAST, COMPARISON_DAYS } from "../../model-comparison.mjs";
@@ -227,19 +228,22 @@ function groupTitle(view, g) {
 function groupTables(view, g, ready) {
   const label = g.randomized ? poolName(view, g.index) : `the role ${g.role}, skill ${g.flow}`;
   const name = shortNames(g.rows.map((r) => r.ref));
+  // The same model with another agent is a line of its own (issue #1778), and pi's says so beside it. A line of pi's that drew nothing beside it is left out.
+  const others = g.rows.some((r) => r.agent !== undefined), rows = !others ? g.rows : g.rows.filter((r) => r.runs > 0 || r.agent !== undefined || !g.rows.some((one) => one.ref === r.ref && one.agent !== undefined));
+  const which = (r) => (others ? small(code(name(r.ref)), `with ${agentLabel(r.agent)}`) : code(name(r.ref)));
   const num = (words) => ({ words, num: true });
   const mute = (c) => html`<span class="muted">${c}</span>`;
   const time = (r) => (r.medianMs === null ? NOT_KNOWN : durText(r.medianMs));
   const turns = (r) => (r.medianTurns === null ? NOT_KNOWN : String(r.medianTurns));
   const paid = (r) => (!(r.creditRuns > 0) ? (r.paidPerRunMicros === null ? NOT_KNOWN : usd(r.paidPerRunMicros)) : small(r.paidPerRunMicros === null ? "none paid" : usd(r.paidPerRunMicros), `${plural(r.creditRuns, "run")} on included credit`));
   const runs = (r) => small(String(r.runs), r.runs > 0 ? `${pct(r.completed, r.runs)} completed` : "none drew it");
-  if (!ready) return tableOf(`Runs of ${label}`, ["Model", num("Runs"), num("Paid a run"), num("Turns"), num("Time")], g.rows.map((r) => [code(name(r.ref)), runs(r), paid(r), turns(r), time(r)]), { cls: "wt--refs" });
-  const main = g.rows.map((r) => {
+  if (!ready) return tableOf(`Runs of ${label}`, ["Model", num("Runs"), num("Paid a run"), num("Turns"), num("Time")], rows.map((r) => [which(r), runs(r), paid(r), turns(r), time(r)]), { cls: "wt--refs" });
+  const main = rows.map((r) => {
     const p = r.pulls;
-    if (!p.enough) return [mute(code(name(r.ref))), mute(runs(r)), mute(small(`${p.merged} of ${p.decided}`, "too few to compare")), "", "", "", "", ""];
-    return [code(name(r.ref)), runs(r), ofShare(p.merged, p.decided), ofShare(p.firstPass, p.firstPassOf), ofShare(p.sentBack, p.opened), ofShare(p.stood, p.stoodOf, "too soon"), each(p.paidPerMergedMicros, p, p.creditPerMergedMicros), each(p.listPerMergedMicros, p)];
+    if (!p.enough) return [mute(which(r)), mute(runs(r)), mute(small(`${p.merged} of ${p.decided}`, "too few to compare")), "", "", "", "", ""];
+    return [which(r), runs(r), ofShare(p.merged, p.decided), ofShare(p.firstPass, p.firstPassOf), ofShare(p.sentBack, p.opened), ofShare(p.stood, p.stoodOf, "too soon"), each(p.paidPerMergedMicros, p, p.creditPerMergedMicros), each(p.listPerMergedMicros, p)];
   });
-  const more = g.rows.map((r) => [code(name(r.ref)), r.pulls.notKnown > 0 ? small(String(r.pulls.opened), `${r.pulls.notKnown} not read`) : String(r.pulls.opened), String(r.pulls.reverted), String(r.pulls.checksFailed), paid(r), turns(r), time(r), ofShare(r.pulls.touched, r.pulls.touchedOf, r.pulls.merged === 0 ? "" : NOT_KNOWN)]);
+  const more = rows.map((r) => [which(r), r.pulls.notKnown > 0 ? small(String(r.pulls.opened), `${r.pulls.notKnown} not read`) : String(r.pulls.opened), String(r.pulls.reverted), String(r.pulls.checksFailed), paid(r), turns(r), time(r), ofShare(r.pulls.touched, r.pulls.touchedOf, r.pulls.merged === 0 ? "" : NOT_KNOWN)]);
   return html`${tableOf(`What each model of ${label} delivered`, ["Model", num("Runs"), num("Merged"), num("First pass"), num("Sent back"), num("Stood"), num("Paid, each merged"), num("At list price")], main, { cls: "wt--refs" })}${g.otherPool > 0 ? note(`${plural(g.otherPool, "more run")} drew from another set of models and ${g.otherPool === 1 ? "is" : "are"} not compared.`) : null}${fold("More numbers", html`${tableOf(`More of what each model of ${label} delivered`, ["Model", num("Opened"), num("Reverted"), num("Checks failed after"), num("Paid a run"), num("Turns"), num("Time"), num("Touched")], more, { cls: "wt--refs" })}${note("Paid a run, turns and time are the middle run's. Touched is a merged change a person had to answer, approve or steer.")}`, { sub: "opened, reverted, turns, time" })}`;
 }
 export const comparisonDays = (view) => (COMPARISON_DAYS.includes(Number(view?.query?.days)) ? Number(view.query.days) : COMPARISON_DAYS[0]);
@@ -265,7 +269,7 @@ export const piMark = () => html`<span class="wf-pi wf-pi--sm" aria-label="pi">p
 /** One advice in words, and where its change is made. Its two rows come from the group it stands in, so its numbers are the table's. */
 function adviceItem(view, c, a) {
   const g = list(c.groups).find((x) => x.kind === a.kind && (a.kind === "pool" ? x.index === a.index : x.role === a.role && x.flow === a.flow && x.scope === a.scope));
-  const [to, from] = [sideRef(a.to), sideRef(a.from)].map((ref) => g?.rows.find((r) => r.ref === ref));
+  const [to, from] = [sideRef(a.to), sideRef(a.from)].map((ref) => g?.rows.find((r) => r.ref === ref && r.agent === undefined));
   if (!to?.pulls || !from?.pulls) return null;
   const name = shortNames(g.rows.map((r) => r.ref));
   const offered = editOffered(view) && typeof a.digest === "string";

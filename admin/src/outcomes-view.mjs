@@ -6,6 +6,7 @@
  * numbers and the runs, and no repository: its split by repository is left out, a page narrowed to one has no number (`withheld`), and a
  * row's task and repository are left out too.
  */
+import { outcomeModelOf } from "@edgehero/pi-dispatch/outcomes";
 import { outcomeKey } from "./words.mjs";
 
 export const OUTCOME_DAYS = Object.freeze([7, 30, 90]);
@@ -166,7 +167,7 @@ export function outcomesApi(view, { nowMs, project = null } = {}) {
     byProject: rows("project", (g) => ({ project: g.key })),
     byAutomation: rows("trigger", (g) => ({ row: g.row, kind: g.kind })),
     bySkill: rows("flow", (g) => ({ skill: g.key })),
-    byModel: rows("model", (g) => ({ model: g.key })),
+    byModel: rows("model", (g) => { const { model, agent } = outcomeModelOf(g.key); return { model, ...(agent === null ? {} : { agent }) }; }),
     byForge: rows("forge", (g) => ({ forge: g.key })),
   };
 }

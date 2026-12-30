@@ -229,3 +229,11 @@ test("where a pool has a version for a project, a run counts for the version its
   const d = at({ records: [...world.records, ...reviews], pools: [review("default"), review("web")] }, world);
   assert.deepEqual(d.groups.filter((g) => g.part === "review").map((g) => [g.together, g.rows.reduce((n, row) => n + row.runs, 0)]), [[true, 4], [true, 4]]);
 });
+
+test("the same model with another agent is a row of its own, and no advice counts it (issue #1778)", () => {
+  const world = comparisonWorld(NOW), drawn = world.records.filter((r) => r.modelWhy === "random" && `${r.provider}/${r.model}` === POOL_A).map((r) => r.jobId);
+  const with_ = (ids) => at({ records: world.records.map((r) => (ids.includes(r.jobId) ? { ...r, agent: "antigravity" } : r)) }, world);
+  const rows = with_(drawn.slice(0, 5)).groups.find((g) => g.group === "pool:2").rows;
+  assert.deepEqual(rows.map((r) => [r.ref, r.agent ?? null, r.runs]).sort((a, b) => a[2] - b[2]), [[POOL_A, "antigravity", 5], [POOL_B, null, 26], [POOL_A, null, 29]]);
+  assert.deepEqual([at({}, world), with_(drawn)].map((c) => c.advice.some((a) => a.kind === "pool")), [true, false], "all of the better one's runs were another agent's, so pi's share of it is not advised");
+});

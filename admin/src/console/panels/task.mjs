@@ -12,6 +12,7 @@
  * WHAT A ROLE SEES. The same parts; a viewer, and an agent's page, get no title, no words of pi's or a request's, no check
  * names and no buttons. A skill's declared steps are the repository's own words and show to every role (#1355).
  */
+import { otherAgentOf, piMayGoOn, workersOf } from "../../run-agent.mjs";
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { todoClosedSites, todoWordsOf } from "../todo-part.mjs";
 import { isProtectedChange } from "../../protected-change-view.mjs";
@@ -504,7 +505,7 @@ function askCard(view) {
     // An agent's copy holds no work record, so it says that and never that there is no such task.
     if (view.data?.task === undefined && s.work?.read === "whole" && !s.parkedUnreachable) return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${TASK_PAGE_WORDS.notInCopy}</p>`);
     if (record === null) return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${work?.unread ? TASK_WORDS.recordUnread : work?.newer ? WORK_NEWER : s.work?.read !== "whole" ? TASK_WORDS.unread : s.parkedUnreachable ? TASK_WORDS.asksUnread : view.data?.task?.work === null ? `${TASK_PAGE_WORDS.noRecord} ${TASK_PAGE_WORDS.oldRecord}` : TASK_PAGE_WORDS.noRecord}</p>${forgeWhole(view, item)}`);
-    return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${s.work?.read !== "whole" ? TASK_WORDS.unread : s.parkedUnreachable ? TASK_WORDS.asksUnread : checksWait(view.data?.protectedChanges, view, { over: ["merged", "closed"].includes(record.pr?.state) }) ?? TASK_PAGE_WORDS.recordOnly}</p>`);
+    return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${s.work?.read !== "whole" ? TASK_WORDS.unread : s.parkedUnreachable ? TASK_WORDS.asksUnread : checksWait(view.data?.protectedChanges, view, { over: ["merged", "closed"].includes(record.pr?.state) }) ?? TASK_PAGE_WORDS.recordOnly.replace("What pi did", workersOf(record.runs).length === 0 ? "What was asked" : `What ${workersOf(record.runs).join(" and ")} did`)}</p>`);
   }
   const at = boardView(view);
   const lane = HOME_LANES[card.lane];
@@ -725,7 +726,11 @@ function soFarHtml(view) {
   const { card, record, requests } = taskOf(view);
   const { workedMs, waitedMs } = workedAndWaited(record, { now: view.now, started: card?.lane === "work" && !view.data?.questionPauses?.byRun?.[card.jobs[0]] ? activeRow(view, card.jobs[0])?.startedAt ?? null : null, asked: requests.filter((p) => answeringJobOf(p, view) === null).map(waitingSinceOf) });
   const read = operatorOf(view) ? readHtml(view) : null;
-  const facts = [...(workedMs > 0 ? [["pi worked", durText(workedMs)]] : []), ...(waitedMs > 0 ? [[operatorOf(view) ? "It waited for you" : "It waited for a person", durText(waitedMs)]] : [])];
+  // Issue #1778: what another agent worked on it is said by its name, and is no work of pi's.
+  const others = new Map();
+  for (const run of record?.runs ?? []) { const name = otherAgentOf(run); if (name !== null && run.workedMs > 0) others.set(name, (others.get(name) ?? 0) + run.workedMs); }
+  const pis = workedMs - [...others.values()].reduce((n, v) => n + v, 0);
+  const facts = [...[...others].map(([name, v]) => [`${name} worked`, durText(v)]), ...(pis > 0 ? [["pi worked", durText(pis)]] : []), ...(waitedMs > 0 ? [[operatorOf(view) ? "It waited for you" : "It waited for a person", durText(waitedMs)]] : [])];
   return facts.length === 0 && read === null ? null : html`<div class="st-f">${facts.length === 0 ? null : html`<h3>${TASK_PAGE_WORDS.soFar}</h3>${facts.map(([k, v]) => html`<p>${k}<b>${v}</b></p>`)}`}${read}</div>`;
 }
 
@@ -792,7 +797,7 @@ export function taskRest(view) {
   const facts = factsOf(at, item, { card, record, run, requests, roadmap, whole: true }).filter(([k]) => k !== "Status" && k !== "Started by");
   const by = openedByOf(view, item);
   if (by !== null) facts.push(["Opened by", by]);
-  if (Number.isSafeInteger(record?.since) && Number.isFinite(view.now) && view.now >= record.since) facts.push(["pi has been on it", ageText(view.now - record.since)]);
+  if (Number.isSafeInteger(record?.since) && Number.isFinite(view.now) && view.now >= record.since && workersOf(record.runs).length > 0) facts.push([`${workersOf(record.runs).join(" and ")} ${workersOf(record.runs).length === 1 ? "has" : "have"} been on it`, ageText(view.now - record.since)]);
   // What the run that asked spent of its own limit, where both are known: an operator's, as its answer's cost is.
   const limit = requests.length === 0 || !operator ? null : view.data?.parkedChecks?.[requests[0].jobId]?.limitMicros ?? null;
   const asking = (Array.isArray(record?.runs) ? record.runs : []).find((r) => r.runId === requests[0]?.jobId) ?? null;
@@ -817,12 +822,16 @@ export function taskRest(view) {
   const all = change === null && !loneSet(view) ? null : html`${soFarHtml(view)}${operator && runIdOf(view) !== null ? html`<p><a class="link" href="${hrefTo(view, "run", { id: runIdOf(view) })}#transcript">Transcript</a></p>` : null}`;
   const guarded = requests.some((p) => isProtectedChange(p));
   const applied = view.data?.protectedChanges ?? null;
+  // Issue #1778: the last run was another agent's, or was refused for one, and nothing runs or waits: a person may let pi go on, from that run's own page.
+  const latest = record?.runs?.[0] ?? null;
+  const goesOnBy = canAct(view) && latest?.final === true && piMayGoOn(latest) && !(card?.jobs?.length > 0) && !(card?.waits?.length > 0) && RUN_ID_RE.test(latest.runId ?? "") ? latest : null;
   const rows = [
     guarded ? { icon: "shield", title: CHANGE_WORDS.reach, small: "how each kind of line is read", id: "task-reach", body: reachTable() } : null,
     guarded ? { icon: "chain", title: "How it travels", small: "who moves each step on", id: "task-travels", body: changeJourney(operator) } : null,
     guarded && operator && Array.isArray(applied?.changes) && applied.changes.length === 0 ? { icon: "done", title: "Applied", small: "none yet on this task", id: "task-applied", body: html`<p>${CHANGE_WORDS.none}</p>` } : null,
     index === null || hrefTo(view, "trigger", { index }) === null ? null : { icon: "bolt", title: "Its automation", small: (trigger === null ? null : triggerWords(trigger, view.role)) ?? `Trigger ${index + 1}`, href: hrefTo(view, "trigger", { index }) },
     record === null || runs === 0 ? null : { icon: "runs", title: "Runs of this task", small: count(runs), id: "task-runs", body: workBody(record, view, { now: view.now, asked: requests.length > 0 }) },
+    goesOnBy === null ? null : { icon: "play", title: "Let pi go on", small: `${goesOnBy.ran === false ? "refused for " : ""}${otherAgentOf(goesOnBy) ?? "another agent"}${goesOnBy.ran === false ? "" : " had it"}, and pi draws from another limit`, href: `${hrefTo(view, "run", { id: goesOnBy.runId })}#p-wra-pi` },
     closed === null ? null : { icon: "globe", title: "What was closed to pi", small: `${plural(closed.count, "site")}, ${plural(closed.times, "time")}`, id: "task-closed", body: closed.html },
     lines.length === 0 ? null : { icon: "clock", title: "Everything that happened", small: plural(eventsOf(lines), "event"), id: "task-all", body: html`${storyHtml(lines, view)}${all}` },
     asks.length === 0 ? null : { icon: "shield", title: "What was checked", small: "by pi-dispatch", id: "task-checked", body: asks.map((x) => props(x.checked)) },

@@ -17,6 +17,7 @@
  */
 import { WORK_RUNS_KEPT } from "@edgehero/pi-dispatch/work-record";
 import { awayTaskOf } from "../away-rows.mjs";
+import { otherAgentOf, workersOf } from "../../run-agent.mjs";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { isTodo, todoSaidText, todoWay } from "@edgehero/pi-dispatch/question-todo";
 import { onClock } from "../when.mjs";
@@ -929,7 +930,7 @@ export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = []
   const add = (ms, text, icon = "info") => { if (Number.isSafeInteger(ms) && ms > 0) lines.push({ at: ms, text, icon }); };
   for (const run of Array.isArray(record?.runs) ? record.runs : []) {
     const spent = (Number.isSafeInteger(run.settledMicros) && run.settledMicros > 0) || run.creditMicros > 0 ? html`, ${withCreditHtml(run.settledMicros, run.creditMicros)}` : null;
-    add(run.endedAt, html`${startedAgain(run, record.runs) ? "Another run" : CAUSE_SUBJECTS[run.cause] ?? "A run"} ${run.final === true ? workEndedWord(run) : "ended an attempt"}${spent}`, run.final === true && run.outcome === "failed" ? "failed" : run.final === true && run.outcome === "policy" ? "refused" : workAskedWord(run) !== null ? "parked" : "done");
+    add(run.endedAt, html`${startedAgain(run, record.runs) ? "Another run" : CAUSE_SUBJECTS[run.cause] ?? "A run"} ${run.final === true ? workEndedWord(run) : "ended an attempt"}${otherAgentOf(run) === null ? null : `, with ${otherAgentOf(run)}`}${spent}`, run.final === true && run.outcome === "failed" ? "failed" : run.final === true && run.outcome === "policy" ? "refused" : workAskedWord(run) !== null ? "parked" : "done");
   }
   const pr = card === null ? record?.pr ?? null : card.pr;
   const label = pr === null || (card ?? record) === null ? null : pullRequestOf({ item: (card ?? record).item, type: (card ?? record).type, pr }, view)?.label ?? "Its pull request";
@@ -1020,9 +1021,9 @@ export function factsOf(view, item, { card, record, run, roadmap = null, request
   const own = localShort(item) !== null;
   facts.push(["Project", html`${ptagOf(project, s)}${project === null ? null : " "}${own ? "kept in pi-dispatch" : parts?.repo ?? item}`]);
   facts.push(...(own ? folderFacts(view, item) : []));
-  const people = card?.pr?.ours === false;
+  const people = card?.pr?.ours === false, who = card?.lane === "work" && workersOf(record?.runs).length === 0 ? ["pi"] : workersOf(record?.runs);
   const flow = run?.flow ?? card?.last?.flow ?? null;
-  facts.push(["Who", people ? "a person's pull request" : html`<span class="wf-pi wf-pi--sm" aria-label="pi">pi</span> pi${flow === null ? null : `, flow ${flow}`}`]);
+  facts.push(["Who", people ? "a person's pull request" : html`${who.includes("pi") ? html`<span class="wf-pi wf-pi--sm" aria-label="pi">pi</span> ` : null}${who.length === 0 ? "nobody yet" : who.join(" and ")}${flow === null ? null : `, flow ${flow}`}`]);
   const index = Number.isSafeInteger(run?.triggerIndex) ? run.triggerIndex : card?.last?.triggerIndex ?? null;
   const trigger = index === null ? null : (Array.isArray(s?.triggers?.triggers) ? s.triggers.triggers : []).find((t) => t?.index === index) ?? null;
   const triggerAt = index === null ? null : hrefTo(view, "trigger", { index });

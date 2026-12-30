@@ -206,3 +206,11 @@ test("the jobs it refuses, what it widens and a file an older machine misreads a
   assert.deepEqual(got(["trigger row 1 (label) flow: triage to triage, memory: - to 6g"]).change, ["Memory: not set", "6g"], "only what changes");
   assert.deepEqual(words(["trigger row 1 (label) flow: triage to review, memory: - to 6g"])[0], ["Flow: triage to review", "Memory: not set to 6g"]);
 });
+
+test("a re-run that pi takes over says what pi gets, what it draws from and that it stays with it (#1778)", () => {
+  const got = (plan) => askOf("rerun", { out: { summary: ["Let pi go on with gh-1: a github run"], payload: { plan } }, label: "Let pi go on", undo: "Cancel the new run", undoable: true, subject: { ref: "web#491", text: "Fix the export" } });
+  const pi = got({ agent: "pi", from: "Antigravity", draws: "the month Google gives apps such as pi" });
+  assert.match(pi.title, /^Let pi go on with Fix the export\?$/); assert.equal(pi.go, "Let pi go on");
+  assert.deepEqual(pi.lines.slice(0, 3).map((l) => [l.words, l.small]), [["It gets no talk of Antigravity", "so it reads the code again"], ["It draws from the month Google gives apps such as pi", ""], ["Its follow-ups stay with pi", ""]]);
+  assert.match(got({}).title, /^Run Fix the export again\?$/); assert.equal(got({}).go, "Run again");
+});

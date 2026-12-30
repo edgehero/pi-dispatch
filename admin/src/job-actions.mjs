@@ -48,6 +48,8 @@ import { isTodo, normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_HO
 import { settledEntries } from "@edgehero/pi-dispatch/settled";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { readCheckpointPointer, removeCheckpointPointer } from "@edgehero/pi-dispatch/run-checkpoint";
+import { DEFAULT_AGENT } from "@edgehero/pi-dispatch/agents";
+import { drawnFrom, otherAgentOf, piDrawsFrom, piGoesOnRefusal } from "./run-agent.mjs";
 import { QUEUE, makeQueue, closeWithin, consoleQueueConnection, enqueueForgeJob, enqueueLateForgeJob, enqueueLocalJobReporting, enqueueTriggerRunReporting, forgeDeliveryJobId, hostQueueName, swallowedRunSentence } from "@edgehero/pi-dispatch/queue";
 import { jobNeeds, loginWishes, routeForgeJob } from "@edgehero/pi-dispatch/capabilities";
 import { loadSchedules } from "@edgehero/pi-dispatch/schedules";
@@ -709,8 +711,10 @@ function runFieldsOf(entry, flow, repo) {
 // under its parent's cap, ran again under the deployment's, which may be no limit at all.
 // Issue #1321: and the labels its machine must hold, so work that needs a gpu is refused on a machine without one again too.
 export function randomRerunFields(data) {
-  // Issue #1778: `agent` with them, or a chained child kept with pi would be judged by the choice.
-  const allowance = { ...(data.agent !== undefined && data.agent !== null ? { agent: data.agent } : {}), ...(data.maxTurns !== undefined && data.maxTurns !== null ? { maxTurns: data.maxTurns } : {}), ...(data.maxCostUsd !== undefined && data.maxCostUsd !== null ? { maxCostUsd: data.maxCostUsd } : {}), ...(data.maxSubscriptionUsd !== undefined ? { maxSubscriptionUsd: data.maxSubscriptionUsd } : {}), ...(typeof data.thinkingLevel === "string" && data.fork === undefined ? { thinkingLevel: data.thinkingLevel } : {}), ...(Array.isArray(data.requires) ? { requires: data.requires } : {}) };
+  // Issue #1778: `agent` with them, or a chained child kept with pi would be judged by the choice. And its models with it: pi goes on with the very model it was given, since the
+  // deployment's own may be one that a key pays for, where this one was on a plan.
+  const itsModels = data.agent !== undefined && data.agent !== null ? Object.fromEntries(["provider", "model", "fallbackModels", "models"].filter((field) => data[field] !== undefined && data[field] !== null).map((field) => [field, data[field]])) : {};
+  const allowance = { ...itsModels, ...(data.agent !== undefined && data.agent !== null ? { agent: data.agent } : {}), ...(data.maxTurns !== undefined && data.maxTurns !== null ? { maxTurns: data.maxTurns } : {}), ...(data.maxCostUsd !== undefined && data.maxCostUsd !== null ? { maxCostUsd: data.maxCostUsd } : {}), ...(data.maxSubscriptionUsd !== undefined ? { maxSubscriptionUsd: data.maxSubscriptionUsd } : {}), ...(typeof data.thinkingLevel === "string" && data.fork === undefined ? { thinkingLevel: data.thinkingLevel } : {}), ...(Array.isArray(data.requires) ? { requires: data.requires } : {}) };
   if (data.modelSelection === undefined && data.auxiliaryModels === undefined) return allowance;
   return { ...(data.modelSelection !== undefined ? { modelSelection: data.modelSelection } : {}), ...(data.auxiliaryModels !== undefined ? { auxiliaryModels: data.auxiliaryModels } : {}), ...(data.models !== undefined ? { models: data.models } : {}), ...allowance };
 }
@@ -2402,9 +2406,17 @@ function notParkedRefusal(jobId, record) {
  * says of the run (`goesOnRefusal`): one that still goes on is refused before anything else of its data is judged.
  */
 export async function judgeRerun(asked = {}) {
-  const got = await judgedRerun(asked);
+  const said = asked.agent === DEFAULT_AGENT ? piGoesOnRefusal(asked.record) : null;
+  const got = said !== null ? { refusal: said } : withAgent(await judgedRerun(asked), asked);
   // Issue #1360: what never was in a container left no point a fork could go on from, whatever an earlier attempt kept.
   return !got.refusal && neverInContainer(asked.record) ? { ...got, neverStarted: true } : got;
+}
+/** A re-run that a person gave to pi (issue #1778): its job names pi, so neither the choice for its model nor a split of its pool is asked again, and its follow-ups stay with pi. */
+function withAgent(got, { agent, data }) {
+  if (got.refusal || agent !== DEFAULT_AGENT) return got;
+  // A folder run's job is made of its own data, so its models are kept here too, and its preview says them.
+  const job = got.kind === "local" ? { ...got.job, ...randomRerunFields({ ...data, agent }) } : { ...got.job, agent };
+  return { ...got, agent, job, ...(got.kind === "local" ? { runFields: runFieldsSummary(job) } : {}) };
 }
 async function judgedRerun({ record, data, live = null, triggersPath = null, env = {}, dated = null, localRepoProblemFn = localRepoProblem, gitDirtyFn = gitDirty, loadSchedulesFn = loadSchedules, random = randomBytes, fs = nodeFs, now = Date.now } = {}) {
   const jobId = record?.jobId;
@@ -2530,6 +2542,8 @@ async function judgedRerun({ record, data, live = null, triggersPath = null, env
  */
 export async function planRerun({
   url,
+  // Issue #1778: what a job runs on that names no model, by the service's own `.env` and the settings, or null where that was not read. For the limit pi draws from alone.
+  deployment = null,
   logsDir,
   jobId,
   triggersPath = null,
@@ -2554,6 +2568,8 @@ export async function planRerun({
   after = null,
   // Issue #1734: the machine that does not answer, whose queue has the run's recovery in line (`startElsewhere`), or null.
   leaving = null,
+  // Issue #1778: "pi" where a person lets pi go on with a run of another agent, else null.
+  agent = null,
 } = {}) {
   if (typeof jobId !== "string" || !JOB_ID_RE.test(jobId)) return { refusal: RERUN_BAD_ID };
   const dated = Number.isSafeInteger(after) ? { at: after, source: "console" } : null;
@@ -2594,13 +2610,16 @@ export async function planRerun({
       const lost = before === jobId ? found : await fleet.find(before);
       leaves = { jobId: live.queued, queue: held.queue, kept: kept !== null, lost: { jobId: before, at: lost?.job?.timestamp ?? (before === jobId ? held.job.data.recoveryOfCreatedAt : null) ?? null, starts: lost?.job?.attemptsStarted ?? Number.MAX_SAFE_INTEGER } };
     }
-    const judged = await judgeRerun({ record: { ...record, jobId }, data, live: leaves === null ? live : { ...live, queued: null }, triggersPath, env, dated, localRepoProblemFn, gitDirtyFn, loadSchedulesFn, random, fs, now });
+    const judged = await judgeRerun({ record: { ...record, jobId }, data, live: leaves === null ? live : { ...live, queued: null }, triggersPath, env, dated, agent, localRepoProblemFn, gitDirtyFn, loadSchedulesFn, random, fs, now });
     if (judged.refusal) return { refusal: judged.refusal };
+    const toPi = agent === DEFAULT_AGENT, pool = toPi ? drawnFrom(judged.job, pools) : null;
+    const noShare = toPi ? piGoesOnRefusal({ ...record, jobId }, { pool }) : null;
+    if (noShare !== null) return { refusal: noShare };
     const { kind, job, match, ...rest } = judged;
     const queue = kind === "forge" ? forgeQueueName(judged.forge, job, fleet.hosts) : localQueueName(env);
     if (leaves !== null && (kind !== "forge" || queue === leaves.queue)) return { refusal: `only ${leaving} can run ${jobId}, so it waits for that machine; nothing was changed` };
     const reserve = estimateReserve(job, { overlay, env, modelEndpoints, builtinModel, notional, pools });
-    return { plan: { kind, jobId, ...(leaves === null ? {} : { leaves }), ...(touchSource ? { touchSource } : {}), queue, job, ...rest, reserve }, already: await look(fleet.queueOf(queue), match), ...(live === null ? { goesOnUnread: true } : {}) };
+    return { plan: { kind, jobId, ...(leaves === null ? {} : { leaves }), ...(touchSource ? { touchSource } : {}), queue, job, ...rest, ...(toPi ? { from: otherAgentOf(record), draws: piDrawsFrom(job, pool, deployment) } : {}), reserve }, already: await look(fleet.queueOf(queue), match), ...(live === null ? { goesOnUnread: true } : {}) };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the run or its job (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued`, unread: true }));
@@ -2694,7 +2713,7 @@ export async function enqueueRerun(plan, { url, queueFn = makeQueue, parseConnec
       adds = 1;
       const { id, existing } = kind === "local"
         ? await enqueueLocalJobReporting(queue, { folder: plan.job.folder, flow: plan.job.flow, task: plan.job.task, ...randomRerunFields(plan.job), ...(interventionOrigin === "agent" ? { agentStart: true } : {}), now: new Date(now()) })
-        : await enqueueTriggerRunReporting(queue, plan.schedule, { now: new Date(now()), ...(interventionOrigin === "agent" ? { agentStart: true } : {}), ...(datedPlan(plan.deferredStart) ? { deferredStart: { at: plan.deferredStart.at, source: "console" } } : {}) });
+        : await enqueueTriggerRunReporting(queue, plan.schedule, { now: new Date(now()), ...(interventionOrigin === "agent" ? { agentStart: true } : {}), ...(plan.agent === DEFAULT_AGENT ? { agent: plan.agent } : {}), ...(datedPlan(plan.deferredStart) ? { deferredStart: { at: plan.deferredStart.at, source: "console" } } : {}) });
       if (existing === undefined) {
         lost = true;
         return enqueueUnread(what, id);

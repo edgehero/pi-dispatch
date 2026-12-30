@@ -15367,6 +15367,17 @@ a tunnel.
 - **The switch is a constant and no setting** (`JOB_AGENTS`, `worker/src/agents.mjs`). What runs beside a sign-in it can read is not made safe by a person who ticks a box.
 - **The previews and `triggers check` count by the pickup's own functions** (`agentReach`, `openPool`, `openOfList`, `openIfPlanned`, `heldAgentOf`, `agentJobGoesOn`): the same needs, the same lines of a pool, the same rule for what is always pi's.
 
+## DES-AGENT-ON-A-TASK
+
+- **Decision** (issue #1778, `REQ-AGENT-ON-A-TASK`): the record names an agent other than pi, and nothing for pi. **Rejected**: `"agent": "pi"` on every record, which would change each of them and say nothing new.
+- **Let pi go on is a re-run with one more field** (`rerun`, `agent: "pi"`), and no new way to queue. So its preview, its reserve, its duplicate rule and its refusals are the re-run's (`judgeRerun`), asked again at Confirm. **Rejected**: a hand-over with a summary that
+  a model writes, as the design card had it. It costs money before pi began, and pi reads the branch and the thread anyway.
+- **Why it takes a person**: pi draws from another limit, and knows nothing of what was said.
+- **A kept talk is work that began** (`keepsTalk`): it is read by whether its file is there and within the days a talk is kept, since a talk that can't be used is still pi's.
+- **The refused tools come from the signed line that ended the run** (`parseExitRefusedTools`), and only as names this build knows (`AGENT_TOOL_NAMES`). The page draws no word a model chose.
+- **`agent-tool-refused` ends for good**: the next try would meet the same refusal. Its agent reports success there with code 0, as its trial saw (`DES-AGENT-TRIAL`), so its own word is not taken.
+- **Outcomes count a model with another agent apart** (`outcomeModelKey`): one sum would hide whether changing it helped.
+
 ## DES-DISPATCH-TOOLS-MCP
 
 - **Decision** (issue #1778): pi-dispatch's own tools reach an agent that is not pi through ONE MCP server inside the job
@@ -30549,3 +30560,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-30 (#1778, only this login) | **NEW `DES-LOGIN-LIMITS`**: one function, that it narrows the list of next logins and is no list of its own, and why `true` needs the login beside it. UNCHANGED, checked: `DES-WORK-LOGINS`, whose rules of a next login all stand. |
 | 2026-12-30 (#1778, the login with the most room) | **`DES-LOGIN-LIMITS` AMENDED**: room is an order of the list of next logins, all or none of the readings, the hours of a pause window, and why a login was taken is kept where it was. |
 | 2026-12-30 (#1778, which agent runs a model) | **NEW `DES-AGENT-OF-A-MODEL`**: one line for a provider, a split beside the candidates, and a switch that is no setting. UNCHANGED, checked: `DES-MODEL-FAILOVER`, whose draw gets a pool without the closed lines, and `DES-AGENT-TABLE`: pi is its only row. |
+| 2026-12-30 (#1778, the agent on a task) | **NEW `DES-AGENT-ON-A-TASK`**: pi is said by saying nothing, Let pi go on is a re-run with one more field, and a refused tool is not done. |

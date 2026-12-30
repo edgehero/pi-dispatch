@@ -219,3 +219,11 @@ async function startOnce({
 	}
 }
 
+
+/**
+ * The runner's own last word on a run that went on after a tool it was refused (issue #1778), as `{ code, reason, refusedTools }`, or null for every other end. It says it is done, exits
+ * with 0 and reports success, and a person would take a branch without its tests for finished work.
+ */
+export function refusedToolExit(run) {
+	return run?.end === "refused-tool" ? { code: 2, reason: "agent-tool-refused", refusedTools: run.refused } : null;
+}

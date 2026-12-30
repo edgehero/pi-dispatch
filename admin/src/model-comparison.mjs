@@ -19,7 +19,8 @@
  * here, and what it spent and how long it took are the run's.
  */
 import { createHash } from "node:crypto";
-import { outcomeCostOf } from "@edgehero/pi-dispatch/outcomes";
+import { outcomeCostOf, outcomeModelKey, outcomeModelOf } from "@edgehero/pi-dispatch/outcomes";
+import { recordedAgent } from "@edgehero/pi-dispatch/run-history";
 import { OUTCOME_UNFOLLOWED_PURPOSES } from "@edgehero/pi-dispatch/outcome-record";
 import { MODEL_ROLE_RE } from "@edgehero/pi-dispatch/model-roles";
 import { SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
@@ -194,8 +195,9 @@ export function compareModels({ report = null, records = null, unread = false, w
   }
   const rowsOf = (own, extra = []) => {
     const by = new Map(extra.map((ref) => [ref, []]));
-    for (const r of own) by.set(refOf(r), [...(by.get(refOf(r)) ?? []), r]);
-    return [...by].map(([ref, list]) => rowOf(ref, list, ready ? list.flatMap((r) => byOpener.get(r.jobId) ?? []) : null, attemptsOf)).slice(0, COMPARISON_LIMITS.models);
+    // Issue #1778: the same model with another agent is a row of its own, `agent` its name.
+    for (const r of own) { const key = outcomeModelKey(refOf(r), r.agent); by.set(key, [...(by.get(key) ?? []), r]); }
+    return [...by].map(([key, list]) => { const { model: ref, agent } = outcomeModelOf(key); return { ...rowOf(ref, list, ready ? list.flatMap((r) => byOpener.get(r.jobId) ?? []) : null, attemptsOf), ...(agent === null ? {} : { agent }) }; }).slice(0, COMPARISON_LIMITS.models);
   };
   const recent = worked.filter((r) => endOf(r) >= sinceMs);
 
@@ -235,8 +237,10 @@ export function compareModels({ report = null, records = null, unread = false, w
 
   const advice = [];
   const advise = (item) => advice.push({ ...item, digest: adviceDigest(item, days) });
+  // An advice weighs one model against another, so it looks at pi's rows alone: another agent's draw from another limit, and no share of a model moves between two agents by itself.
+  const own = (g) => (g.rows.every((row) => row.agent === undefined) ? g : { ...g, rows: g.rows.filter((row) => row.agent === undefined) });
   if (ready) {
-    for (const g of poolGroups.filter((one) => one.shared === undefined)) {
+    for (const g of poolGroups.filter((one) => one.shared === undefined).map(own)) {
       // One step a pool: the model beaten most clearly, by the one that beats it.
       const beaten = g.rows.map((from) => ({ from, won: bestOver(from, g.rows) })).filter((x) => x.won !== null)
         .sort((a, b) => spentPerMerged(b.from.pulls) - spentPerMerged(a.from.pulls) || a.from.pulls.mergeShare - b.from.pulls.mergeShare)[0];
@@ -246,8 +250,8 @@ export function compareModels({ report = null, records = null, unread = false, w
       const shareOf = (selection) => modelSelectionShares(selection).find((x) => x.ref === moved).share;
       advise({ kind: "pool", group: g.group, index: g.index, flow: g.flow, randomized: true, by: beaten.won.by, to: beaten.won.row, from: beaten.from, weights, moved, weight: weights[moved], shareWas: shareOf(g.selection), shareNew: shareOf({ strategy: "random", candidates: g.selection.candidates, weights }) });
     }
-    for (const item of sharedAdvice(poolGroups.filter((one) => one.shared !== undefined))) advise(item);
-    for (const g of roleGroups) {
+    for (const item of sharedAdvice(poolGroups.filter((one) => one.shared !== undefined).map(own))) advise(item);
+    for (const g of roleGroups.map(own)) {
       const ref = roles.find((r) => r.role === g.role && r.scope === g.scope)?.model ?? null;
       const from = g.rows.find((row) => row.ref === ref);
       const won = from ? bestOver(from, g.rows) : null;
@@ -281,7 +285,7 @@ export function comparisonForAgent(comparison) {
   if (comparison === null || typeof comparison !== "object") return null;
   const model = (ref) => (splitModelEntry(ref) ? ref : null);
   const row = (r) => ({
-    ref: model(r.ref), runs: count(r.runs), completed: count(r.completed), paidPerRunMicros: count(r.paidPerRunMicros), paidRuns: count(r.paidRuns), ...(r.creditRuns > 0 ? { creditRuns: count(r.creditRuns) } : {}), medianTurns: count(r.medianTurns), medianMs: count(r.medianMs),
+    ref: model(r.ref), ...(recordedAgent(r.agent) === null ? {} : { agent: r.agent }), runs: count(r.runs), completed: count(r.completed), paidPerRunMicros: count(r.paidPerRunMicros), paidRuns: count(r.paidRuns), ...(r.creditRuns > 0 ? { creditRuns: count(r.creditRuns) } : {}), medianTurns: count(r.medianTurns), medianMs: count(r.medianMs),
     pulls: r.pulls === null ? null : Object.fromEntries([...["opened", "merged", "closed", "decided", "notKnown", "firstPass", "firstPassOf", "sentBack", "stood", "stoodOf", "reverted", "checksFailed", "paidPerMergedMicros", "listPerMergedMicros", "costUnknown", "costInDoubt", "touched", "touchedOf"].map((key) => [key, count(r.pulls[key])]), ...(r.pulls.creditPerMergedMicros > 0 ? [["creditPerMergedMicros", count(r.pulls.creditPerMergedMicros)]] : []), ["enough", r.pulls.enough === true]]),
   });
   const about = (g) => ({ kind: ["pool", "shared-change", "shared-own"].includes(g.kind) ? g.kind : "role", ...(g.shared ? { pool: MODEL_ROLE_RE.test(g.shared.name) ? g.shared.name : null, part: g.part === "review" ? "review" : "work", ...(g.together === true ? { together: true } : {}) } : {}), index: count(g.index), role: MODEL_ROLE_RE.test(g.role ?? "") ? g.role : null, scope: g.kind === "role" && (g.scope === "default" || isProjectId(g.scope)) ? g.scope : g.shared && (g.shared.scope === "default" || isProjectId(g.shared.scope)) ? g.shared.scope : null, flow: SKILL_NAME_RE.test(g.flow ?? "") ? g.flow : null, randomized: g.randomized === true });

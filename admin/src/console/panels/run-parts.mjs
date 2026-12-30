@@ -1,3 +1,4 @@
+import { piMayGoOn } from "../../run-agent.mjs";
 import { refusedBeforeSpend } from "../../costs.mjs";
 import { QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { CHAIN_MAX_PER_JOB_DEFAULT } from "@edgehero/pi-dispatch/config";
@@ -52,6 +53,9 @@ export function runningWithoutRecord(view) {
   if (view.data?.run?.record) return false;
   return (view.data?.transcript?.exists === true && view.data.transcript.ended !== true) || (isProgressSnapshot(view.data?.progress) && !view.data.progress.ended) || view.data?.chat?.jobState === "active";
 }
+
+/** The way to Let pi go on (issue #1778), beside the button that runs it again: that one would meet the same agent. Null where pi has no share of its models, which the card says. */
+export const letPiGoOn = (view, record, kind) => (!piMayGoOn(record) || view.data?.rerunCheck?.pi === false ? null : ui.btn({ href: "#p-wra-pi", label: "Let pi go on", kind, icon: "play" }));
 
 /**
  * Whether the record is a run REFUSED BEFORE IT STARTED (issue #710): a policy outcome (never retried,

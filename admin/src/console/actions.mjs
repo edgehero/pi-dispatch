@@ -186,7 +186,7 @@ import { DISK_ACTIONS, DISK_ACTION_NAMES, DISK_WRITE_RULES } from "./disk-action
 import { MACHINE_ACTIONS, MACHINE_ACTION_NAMES, MACHINE_WRITE_RULES } from "./machine-actions.mjs";
 import { SPEND_ACTIONS, SPEND_ACTION_NAMES, SPEND_WRITE_RULES, planFileActions } from "./spend-actions.mjs";
 import { readResidentsBlock } from "../residents-view.mjs";
-import { LOGIN_ACTION_NAMES, LOGIN_WRITE_RULES, makeLoginActions, residentHoldLine, residentLoginLines } from "./login-actions.mjs";
+import { LOGIN_ACTION_NAMES, LOGIN_WRITE_RULES, makeLoginActions, modelsHere, residentHoldLine, residentLoginLines } from "./login-actions.mjs";
 import { EGRESS_ACTION_NAMES, EGRESS_WRITE_RULES, makeEgressActions, makeEgressAnswer } from "./egress-actions.mjs";
 import { INTEGRATION_ACTION_NAMES, INTEGRATION_WRITE_RULES, makeIntegrationActions } from "./integration-actions.mjs";
 import { ELSEWHERE_ACTION_NAMES, elsewhereWriteRules, makeElsewhereActions } from "./elsewhere-actions.mjs";
@@ -299,6 +299,19 @@ function runAfterOf(body, ctx) {
   const judged = requestedAfter(raw, { now: Number(typeof ctx.now === "function" ? ctx.now() : Date.now()), maxMs: deferredStartMaxOf(ctx.a?.env) });
   return judged.refusal ? { refusal: RUN_AFTER_REFUSALS[judged.refusal] } : { at: judged.at };
 }
+/** Issue #1778: whose run a re-run becomes, `{ name }`: pi's where a person lets pi go on with a run of another agent, else null, so it runs as any re-run does. */
+function piGoesOnOf(body, ctx) {
+  const raw = body?.agent;
+  if (raw === undefined || raw === null || raw === "") return { name: null };
+  if (ctx.session?.role === "agent" || ctx.surface === "tool") return { refusal: "Only a person lets pi go on with a run of another agent, since it draws from another limit. Nothing was queued." };
+  return raw === "pi" ? { name: raw } : { refusal: 'agent takes "pi" alone: no other agent is given a run. Nothing was queued.' };
+}
+/** What pi gets of it, what it draws from, and what stays with it. */
+const piGoesOnLines = (p) => [
+  `pi gets ${p.kind === "forge" ? "the task with its comments, and its branch as it is now" : p.kind === "cron" ? "the skill and the task its trigger names now, and its folder as it is" : "the same skill and task, and its folder as it is now"}. ${p.neverStarted === true ? `${p.from ?? "The other agent"} never started on it` : `It gets no talk of ${p.from ?? "another agent"}, so it reads the code again`}.`,
+  ...(p.draws === null || p.draws === undefined ? [] : [`It draws from ${p.draws}.`]),
+  "Its follow-ups stay with pi.",
+];
 const rerunAuthorityDigest = p => sha256(JSON.stringify({ kind: p.kind, jobId: p.jobId ?? null, queue: p.queue, job: p.job ?? null, schedule: p.schedule ?? null, reserve: p.reserve ?? null }));
 
 /** The count rule every sentence here follows (`confirm-view.mjs` `plural`), re-exported where it always was. */
@@ -2833,9 +2846,9 @@ const jobActions = [
     async preview(body, ctx) {
       const jobId = jobIdOf(body);
       const { rm, paths } = ctx.a;
-      const after = runAfterOf(body, ctx);
-      if (after.refusal) return { refusal: after.refusal };
-      const read = await rm.planRerun({ url: paths.valkeyUrl, logsDir: paths.logsDir, jobId, triggersPath: paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), fs: ctx.fs, now: ctx.now, ...(after.at !== null ? { after: after.at } : {}) });
+      const after = runAfterOf(body, ctx), agent = piGoesOnOf(body, ctx);
+      if (after.refusal ?? agent.refusal) return { refusal: after.refusal ?? agent.refusal };
+      const read = await rm.planRerun({ url: paths.valkeyUrl, logsDir: paths.logsDir, jobId, triggersPath: paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), fs: ctx.fs, now: ctx.now, ...(after.at !== null ? { after: after.at } : {}), ...(agent.name !== null ? { agent: agent.name, deployment: modelsHere(ctx) } : {}) });
       const got = planned(read);
       if (!got.plan) return got;
       const p = got.plan;
@@ -2855,7 +2868,7 @@ const jobActions = [
         reserve: p.reserve ?? null,
         holds: holdsOf(p),
         ...(read?.already ? { already: true } : {}),
-        summary: [`Re-run ${jobId}: a ${what}`, `On queue ${p.queue}${typeof p.job?.flow === "string" ? `, flow ${p.job.flow}` : ""}`, ...(p.kind === "local" ? runFieldsLines(p.runFields, "It runs with", deploymentLimits(ctx)) : runFieldsLines(p.runFields, "It runs as its trigger says now")), ...(after.at !== null ? [`Held until ${new Date(after.at).toISOString()}: at that moment the worker reads ${p.kind === "cron" ? "the trigger" : "the item"} again and starts against it as it is then`] : []), ...(already ? [already] : []), ...goesOnUnread(ctx, jobId, read)],
+        summary: [agent.name === null ? `Re-run ${jobId}: a ${what}` : `Let pi go on with ${jobId}: a ${what}`, ...(agent.name === null ? [] : piGoesOnLines(p)), `On queue ${p.queue}${typeof p.job?.flow === "string" ? `, flow ${p.job.flow}` : ""}`, ...(p.kind === "local" ? runFieldsLines(p.runFields, "It runs with", deploymentLimits(ctx)) : runFieldsLines(p.runFields, "It runs as its trigger says now")), ...(after.at !== null ? [`Held until ${new Date(after.at).toISOString()}: at that moment the worker reads ${p.kind === "cron" ? "the trigger" : "the item"} again and starts against it as it is then`] : []), ...(already ? [already] : []), ...goesOnUnread(ctx, jobId, read)],
       };
     },
     async apply(entry, ctx) {
@@ -2870,7 +2883,7 @@ const jobActions = [
       }
       // The confirmed plan's own date, so the fresh plan is the same plan (a forge job carries it in its data).
       const datedAt = entry.payload.plan.job?.deferredStart?.at ?? entry.payload.plan.deferredStart?.at;
-      const fresh = await rm.planRerun({ url: paths.valkeyUrl, logsDir: paths.logsDir, jobId: entry.target, triggersPath: paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), ...replay, fs: ctx.fs, now: ctx.now, lookAlready: false, ...(Number.isSafeInteger(datedAt) ? { after: datedAt } : {}) });
+      const fresh = await rm.planRerun({ url: paths.valkeyUrl, logsDir: paths.logsDir, jobId: entry.target, triggersPath: paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), ...replay, fs: ctx.fs, now: ctx.now, lookAlready: false, ...(Number.isSafeInteger(datedAt) ? { after: datedAt } : {}), ...(entry.payload.plan.agent !== undefined ? { agent: entry.payload.plan.agent } : {}) });
       // A re-plan whose reads went unanswered (issue #961) showed no change: nothing was sent, and Valkey is why.
       if (fresh?.unread === true) return { unreachable: true };
       // Whether it still goes on was read at the preview and is not now: the person was not told that this may be a second run beside it.
@@ -4452,7 +4465,7 @@ const WRITE_RULES = {
     done: (out) => `Queued an update of ${out.payload.project}'s roadmap`,
   },
   rerun: {
-    fields: ["jobId", "after"],
+    fields: ["jobId", "after", "agent"],
     danger: false,
     // The new job's cancel, decided at the confirm (`atConfirm`): the enqueue mints its id. At the preview (`result`
     // undefined) the bar says the banner will offer it. An answer without the job's id or queue (`enqueueRerun` answers
@@ -4461,8 +4474,8 @@ const WRITE_RULES = {
     // The sentence and the button are judged alike, so a banner never says "No undo: Cancel <id> before it starts".
     undo: (out, body, result) => (result === undefined ? UNDO_SENTENCES.rerunBefore : rerunCancel(result) ? `Cancel ${result.jobId} before it starts` : UNDO_SENTENCES.rerunUnnamed),
     inverse: (out, body, result) => (rerunCancel(result) ? { action: "cancel-queued", body: { jobId: result.jobId, queue: result.queue } } : null),
-    confirmLabel: (out) => paidLabel("Re-run", out.reserve),
-    done: (out) => `Queued a re-run of ${out.target}`,
+    confirmLabel: (out) => paidLabel(out.payload?.plan?.agent === undefined ? "Re-run" : "Let pi go on", out.reserve),
+    done: (out) => (out.payload?.plan?.agent === undefined ? `Queued a re-run of ${out.target}` : `Queued: pi goes on with ${out.target}`),
   },
   // Issue #1166: a free answer (a resident's question) is no paid act, so its button says what it does, with no reserve.
   "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice", "answers", "keep", "again", "fromFolder", "fromEarlier", "uncommitted"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : toFolder(out) ? FOLDER_ANSWER_UNDO : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true || (out.payload?.plan?.aboutMain !== undefined && out.reserve === null) ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },

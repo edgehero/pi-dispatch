@@ -656,7 +656,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "run-fork": ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
     "trigger-fire": ["index", "after", "pageDigest"],
     "package-canary": ["index", "name", "version"], "package-adopt": ["name", "version"], "package-undo": ["name"],
-    rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "choice", "answers", "draftRunId", "draftDigest", "keep"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
+    rerun: ["jobId", "after", "agent"], "parked-answer": ["jobId", "text", "decision", "choice", "answers", "draftRunId", "draftDigest", "keep"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
     "question-answer": ["questionId", "generation", "text", "decision", "choice", "answers", "keep", "again", "fromFolder", "fromEarlier", "uncommitted"], "question-withdraw": ["questionId", "generation"], "request-pass": ["id", "to"],
     "change-approve": ["requestId", "digest"], "change-take-back": ["kind", "repo", "branch", "requestId", "commit"],
     "todo-report": ["questionId", "generation", "outcome", "reference", "date", "note", "photo", "keep", "rule", "fromFolder", "fromEarlier", "uncommitted"], "todo-tick": ["questionId", "generation", "steps", "done", "over"], "todo-hold": ["questionId", "generation", "hold", "day", "until", "note"], "todo-release": ["questionId", "generation"], "approval-end": ["requestId"], "council-take-over": ["council"], "council-decide-on": ["project"], "council-decide-off": ["project"], "answer-withdraw": ["jobId", "queue"],
@@ -1229,6 +1229,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["package-adopt", { target: "pi-lint@1.4.3", payload: { name: "pi-lint", from: "1.4.2" } }, twice("Put each machine back as it was, at 1.4.2"), { action: "package-undo", body: { name: "pi-lint" } }, "Adopt pi-lint@1.4.3", "Asked every machine to adopt pi-lint@1.4.3"],
     ["package-undo", { target: "pi-lint@1.4.2" }, twice("Adopt it again from the Updates page, while its canary's run is retained"), null, "Undo", "Asked every machine to go back to pi-lint@1.4.2"],
     ["rerun", { target: "gh-r", reserve: r(2_000_000) }, twice(U.rerunBefore), null, "Re-run for up to $2.00", "Queued a re-run of gh-r"],
+    ["rerun", { target: "gh-r", reserve: r(2_000_000), payload: { plan: { agent: "pi" } } }, twice(U.rerunBefore), null, "Let pi go on for up to $2.00", "Queued: pi goes on with gh-r"],
     ["rerun", { target: "gh-r", reserve: zero }, twice(U.rerunBefore), null, "Re-run (zero-rated)", "Queued a re-run of gh-r"],
     // Issue #1357: an answer's Undo is Withdraw until its run starts; the banner names the job its confirm queued.
     ["parked-answer", { target: "gh-p", reserve: r(2_000_000), payload: { says: { run: "gh-p", confirm: "Approve and resume", done: "Approved web#415's raise to $2.00" } } }, twice("Withdraw, until gh-p starts again: your answer is taken back, and the request waits for you again"), null, "Approve and resume for up to $2.00", "Approved web#415's raise to $2.00"],

@@ -210,6 +210,8 @@ export const waitsForLogin = async (over = {}, { ran = ["qwen/qwen3-coder"], ove
   return drawTask(item, { snapshot: { ...snapshot, runs: [...runs, ...(snapshot.runs ?? [])], ...more?.(snapshot) }, beside: { loginText: async () => text }, ...opts });
 };
 const SIGNED_OUT = Object.freeze({ why: "login-signed-out", resetAt: null, credit: undefined, giveUpAt: TASKS_NOW + 6 * 24 * HOUR });
+export const OTHER_AGENT_TASK = Object.freeze({ records: { [gh("api", 77)]: recordOf(gh("api", 77), "api", { runs: [run("gh-7701", { flow: "fix", cause: "answer", outcome: "failed", reason: "agent-tool-refused", agent: "antigravity", settledMicros: 0, workedMs: 16 * MIN, endedAt: ago(HOUR) }), run("gh-7700", { flow: "fix", reason: null, agent: "antigravity", settledMicros: 0, workedMs: 32 * MIN, endedAt: ago(3 * HOUR) })], since: ago(4 * HOUR) }) } });
+
 export const TASK_DRAW = Object.freeze({
   "task-waits-plan.operator": () => waitsForLogin(),
   // Issue #1734: a task that asks, to who looks along where the people are known, with the goals it holds up by their day.
@@ -280,6 +282,9 @@ export const TASK_DRAW = Object.freeze({
   "task-review.operator": () => drawTask(gh("web", 521)),
   "task-ready.operator": () => drawTask(gh("web", 516)),
   "task-done.operator": () => drawTask(gh("api", 157)),
+  // Issue #1778: another agent worked on it, so a person may let pi go on.
+  "task-other-agent.operator": () => drawTask(gh("api", 77), OTHER_AGENT_TASK),
+  "task-other-agent.viewer": () => drawTask(gh("api", 77), { ...OTHER_AGENT_TASK, role: "viewer" }),
   "task-unknown.operator": () => drawTask(gh("web", 1)),
   "task-unread.operator": async () => { const s = await tasksSnapshot({ parked: [], partial: true, over: { parkedUnreachable: "timeout" } }); return drawTask(gh("api", 131), { snapshot: s, records: "unread", fleet: (x) => taskFleet(x, { titles: null }) }); },
   "task-long.operator": () => drawTask(LONG_ITEM, { parked: [longParked], records: {}, fleet: (s) => taskFleet(s, { titles: { [LONG_ITEM]: "W".repeat(200) }, texts: { [Q131]: { text: LONG.repeat(4), request: { ...ASK_TEXT.request, summary: LONG.repeat(3), recommendation: { choice: "per-key", sure: "unsure", why: LONG, change: LONG }, effects: { "per-key": LONG, "per-account": LONG }, blocks: [{ ref: `${LONG_ITEM.slice(7)}`, kind: "issue", why: LONG }], details: [{ title: "W".repeat(60), body: `${LONG}\n${LONG}` }], links: [link("W".repeat(60), `https://github.com/acme/${LONG}`)] } } }, over: { questionChoices: async () => ({ choices: { [Q131]: [{ key: "per-key", label: "W".repeat(40) }, { key: "per-account", label: "Per account" }] }, words: {} }) } }) }),

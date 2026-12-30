@@ -68,8 +68,8 @@ export function agentOfJob(job, provider, { choice = {}, ran = false } = {}) {
 	return typeof provider === "string" && Object.hasOwn(choice, provider) ? choice[provider] : DEFAULT_AGENT;
 }
 
-/** Whether a job goes on after an answer, an approval or a crash. pi had it, since no other agent takes jobs. `data` is the job's own. */
-export const agentJobGoesOn = (data) => Boolean(data?.recoveryOf || data?.parkedReply || data?.approvalRequestId || data?.questionContinuation);
+/** Whether a job goes on after an answer, an approval or a crash, or goes back to a change it made. pi had it, since no other agent takes jobs. `data` is the job's own. */
+export const agentJobGoesOn = (data) => Boolean(data?.recoveryOf || data?.followUp || data?.parkedReply || data?.approvalRequestId || data?.questionContinuation);
 /** Whether a queued job was tried before. That says nothing of what the try came to: one may have failed before its model was chosen. */
 export const agentJobRetried = (job) => Number(job?.attemptsMade) > 0 || Number(job?.stalledCounter) > 0;
 /** The model a try worked on, by its record, or null for one that started no container, and for none. */
@@ -96,6 +96,14 @@ export async function closedOnGoing(job, refs, { choice = {}, ran = null, onPlan
 
 /** Whether a job is another agent's whose jobs do not run (`JOB_AGENTS`). A name that is no agent at all is the later check's, which says so. */
 export const agentShut = (agent) => !agentOpen(agent) && Object.hasOwn(TRIAL_AGENTS, String(agent));
+
+/**
+ * The agent that keeps a job from running where it is refused `agent-not-allowed`, for its record and its page: the first of its lines whose agent takes no jobs, or null.
+ */
+export function shutAgentOf(job, { choice = {} } = {}) {
+	const lines = job?.modelSelection === undefined ? [{ agent: agentOfJob(job, job?.provider, { choice }) }] : (job.modelSelection.candidates ?? []).flatMap((ref) => linesOf(job.modelSelection, ref, { job, choice }));
+	return lines.find((line) => agentShut(line.agent))?.agent ?? null;
+}
 
 /**
  * The lines of a pool's model, `[{ agent, weight }]`: the pool's own split, or one line with the agent its jobs have. An automation that is held to one agent has that agent's line
