@@ -23,6 +23,7 @@ import {
 	writeChildLedger,
 } from "../src/usage-meter.mjs";
 import { MAX_ALLOWED_MODELS, MODEL_REF_PATTERN } from "../../../worker/src/model-ref.mjs";
+import { PIDS_CEILING } from "../../../worker/src/job-size.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 /**
@@ -443,6 +444,7 @@ test("a row id must be printable ASCII before the worker's rule: U+212A KELVIN S
 });
 
 test("at most CHILD_LEDGER_MAX_FILES names are tracked; the rest count as unmetered without being opened", () => {
+	assert.equal(CHILD_LEDGER_MAX_FILES, PIDS_CEILING, "issue #1739: every child the largest job can have alive");
 	const files = {};
 	const total = CHILD_LEDGER_MAX_FILES + 88;
 	for (let i = 0; i < total; i += 1) files[`${i + 1}.${i.toString(16).padStart(16, "0")}.json`] = json(ledger());
@@ -451,7 +453,7 @@ test("at most CHILD_LEDGER_MAX_FILES names are tracked; the rest count as unmete
 	assert.equal(fs.opened.length, CHILD_LEDGER_MAX_FILES, "only the tracked names are opened");
 	assert.deepEqual([first.files.size, first.flooded, first.unmetered, first.processes], [CHILD_LEDGER_MAX_FILES, 88, 88, total]);
 	assert.equal(first.totals.total, CHILD_LEDGER_MAX_FILES * 10);
-	delete fs.files[Object.keys(files).at(-1)];
+	delete fs.files[Object.keys(files).sort().at(-1)]; // one past the cap: names are taken in their order
 	const second = fold(fs, first);
 	assert.deepEqual([second.flooded, second.unmetered], [88, 88], "a high-water mark: fewer extra names later does not undo the count");
 });

@@ -36,6 +36,11 @@ test("the argv: every isolation flag, a read-only root with a tmpfs /tmp, -i for
 	assert.ok(!args.includes("--cgroup-parent=pidispatch.slice"), "never the jobs' parent: their quota must not cover a resident");
 });
 
+test("issue #1739: a resident's process limit follows its memory, as a job's does", () => {
+	const of = (memMiB) => buildResidentRunArgs({ ...spec(), memMiB }).filter((arg) => arg.startsWith("--pids-limit"));
+	assert.deepEqual([of(1024), of(4096), of(8192), of(65536)], [["--pids-limit=512"], ["--pids-limit=512"], ["--pids-limit=1024"], ["--pids-limit=4096"]]);
+});
+
 test("the argv carries nothing to steer a resident and no other mount: no -p, -t, -d, daemon socket, entrypoint or extra -v (#1136)", () => {
 	const args = buildResidentRunArgs(spec());
 	for (const flag of ["-p", "-t", "-d", "--entrypoint", "--privileged", "--pid", "--ipc", "--userns", "--device"]) assert.ok(!args.includes(flag), flag);

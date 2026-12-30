@@ -765,11 +765,11 @@ export function parseExitThinkingLevel(text) {
  * `RESOURCE_KEYS` (image/runner/src/cgroup-usage.mjs), which the worker cannot import at run time; a test holds the
  * two lists equal.
  */
-export const RESOURCE_KEYS = Object.freeze(["memPeak", "swapPeak", "oomKills", "memSomeUsec", "memFullUsec", "cpuUsec", "throttledUsec", "throttled", "pidsPeak"]);
+export const RESOURCE_KEYS = Object.freeze(["memPeak", "swapPeak", "oomKills", "memSomeUsec", "memFullUsec", "cpuUsec", "throttledUsec", "throttled", "pidsPeak", "pidsRefused"]);
 
 /**
  * What the job's container used, off the decisive exit line (`decisiveExitLine`, issue #596): `{ memPeak, swapPeak,
- * oomKills, memSomeUsec, memFullUsec, cpuUsec, throttledUsec, throttled, pidsPeak }`, each a safe non-negative integer
+ * oomKills, memSomeUsec, memFullUsec, cpuUsec, throttledUsec, throttled, pidsPeak, pidsRefused }`, each a safe non-negative integer
  * or null, or null.
  *
  * REBUILT as an explicit literal over RESOURCE_KEYS, never passed through: extra keys are dropped, and a key the

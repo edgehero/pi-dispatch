@@ -1039,7 +1039,10 @@ jobs:
       # still running at 100 s, Docker Desktop stopped at 90 s), so the real runner could hang the job to its timeout.
       # Filled anonymous memory cannot be reclaimed without swap (`--memory-swap` equals `--memory`), so the kill is
       # prompt and certain.
-      - name: "RUNNER: the exit line reports resources, and a runner killed for memory is reported (issue #596)"
+      # A third run (issue #1739) starts more processes than its `--pids-limit` lets it and is then killed, so the
+      # supervisor's signed line must say how many starts were refused (`pidsRefused`): `node` that cannot start a thread
+      # hangs without a word, and that count is the only trace of it.
+      - name: "RUNNER: the exit line reports resources, a runner killed for memory and starts refused by the process limit (issues #596, #1739)"
         run: |
           JOB=$(mktemp -d)
           echo "Reply with the single word ok." > "$JOB/prompt.md"
@@ -1048,11 +1051,17 @@ jobs:
           const kept = [];
           for (;;) kept.push(Buffer.allocUnsafe(16 * 1024 * 1024).fill(1));
           GROW
+          cat > "$JOB/crowd.mjs" <<'CROWD'
+          // Start 90 processes that stay, whatever is refused, and end by a kill, which only the supervisor can report.
+          import { spawn } from "node:child_process";
+          for (let i = 0; i < 90; i += 1) spawn("sleep", ["20"], { stdio: "ignore" }).on("error", () => {});
+          setTimeout(() => process.kill(process.pid, "SIGKILL"), 1500);
+          CROWD
           chmod -R a+rX "$JOB"
           key=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
           run_keyed() {
             printf '%s\n' "$key" | timeout 300 docker run -i --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
-              --pids-limit=512 "$@" -v "$JOB:/job:ro" \
+              --pids-limit="${PIDS:-512}" "$@" -v "$JOB:/job:ro" \
               -e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
               -e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e PI_MAX_COST_MICROS=0 -e PI_EXIT_AUTH=stdin -e PI_JOB_ID=r596 \
               "$IMAGE_REF" 2>&1
@@ -1072,8 +1081,12 @@ jobs:
             || { echo "$body"; echo "::error::the signed exit line carries no resources block with a peak: the record would say nothing about memory"; exit 1; }
           set +e
           out=$(run_keyed --memory=64m --memory-swap=64m -v "$JOB/grow.mjs:/app/image/runner/run-job.mjs:ro"); code=$?
+          crowded=$(PIDS=64 run_keyed --memory=1g --memory-swap=1g -v "$JOB/crowd.mjs:/app/image/runner/run-job.mjs:ro")
           set -e
           rm -rf "$JOB"
+          body=$(signed_last "$crowded") || { echo "$crowded" | tail -5; echo "::error::a job at its process limit left no signed exit line"; exit 1; }
+          echo "$body" | grep -Eq '"pidsRefused":[1-9]' \
+            || { echo "$body"; echo "::error::90 processes were started under a limit of 64 and the exit line says none was refused: a build that hangs at the limit would leave no trace"; exit 1; }
           [ "$code" = 137 ] || { echo "$out" | tail -5; echo "::error::at 64m the stand-in exited $code, want 137: it was not killed for memory, so this proves nothing"; exit 1; }
           body=$(signed_last "$out") || { echo "$out" | tail -5; echo "::error::a runner killed for memory left no signed exit line: the supervisor did not survive it, did not write one, or the entrypoint does not start it"; exit 1; }
           if ! echo "$body" | grep -q '"code":137,"reason":"oom-killed"' || ! echo "$body" | grep -q '"by":"supervisor"' || ! echo "$body" | grep -Eq '"oomKills":[1-9]'; then
@@ -1083,7 +1096,7 @@ jobs:
           peak=$(echo "$body" | sed -nE 's/.*"memPeak":([0-9]+).*/\1/p')
           [ "${peak:-0}" -ge 60397978 ] \
             || { echo "$body"; echo "::error::the supervisor's line reports a memPeak of ${peak:-none}, under 90% of the 64m limit: the worker would read this kill as the host's and retry it"; exit 1; }
-          echo "OK: resources on the signed line, and a runner killed for memory ends on a signed oom-killed line at its limit"
+          echo "OK: resources on the signed line, and a runner killed for memory ends on a signed oom-killed line at its limit, and starts refused by the process limit are counted"
 
       # --- DES-JOB-USER-INFERRED-READ-BACK-ON-REQUEST (issue #341) ---
       # The runner's own user is uid 1001, the image's, which is exactly the one host shape that can never show

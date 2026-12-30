@@ -25,7 +25,7 @@ export { containerSpec, CONTAINER_GLOBAL_PI_DIR, CONTAINER_SESSION_DIR, CONTAINE
 import { isAbsolute, relative } from "node:path";
 import { SIZE_LABEL_CPU, SIZE_LABEL_MEM, assertCidFile, assertJobUser, containerSpec } from "./container-spec.mjs";
 import { LAYOUTS } from "./job-layout.mjs";
-import { CGROUP_PARENT, CPU_SHARES_MAX, CPU_SHARES_MIN } from "./job-size.mjs";
+import { CGROUP_PARENT, CPU_SHARES_MAX, CPU_SHARES_MIN, PIDS_CEILING, PIDS_FLOOR } from "./job-size.mjs";
 import { EGRESS_ENV_KEYS, isNonSecretEnvKey } from "./redact-secrets.mjs";
 
 /** The fixed isolation flags. Not configurable -- these ARE the boundary. */
@@ -44,10 +44,11 @@ export const ISOLATION_FLAGS = [
 	"--cap-drop=ALL", // pi would otherwise inherit the launching user's capabilities
 	"--security-opt",
 	"no-new-privileges",
-	"--pids-limit=512", // bound a fork bomb (UNVERIFIED figure; measured headroom ~4.5x, see spec). FIXED, never per size
 	// `--shm-size` LEFT this array in issue #596: it is now min(1g, memory/2) of the job's size, a value, and this array
 	// is the literal, value-free set (see `--network` in `argsFromSpec`). It is emitted beside `--memory` instead, still
 	// on every argv, and still NOT `--ipc=host` (Chromium OOMs on the default 64MB /dev/shm; host IPC shares the host ns).
+	// `--pids-limit` left it the same way in issue #1739: `pidsLimitOf` of the size's memory, 512 to 4096, and the builder
+	// refuses a spec without one, so no argv goes out with nothing to bound a fork bomb.
 ];
 
 /**
@@ -92,7 +93,8 @@ export const ISOLATION_FLAGS = [
  * `DOCKER_EXTRA_ALLOWED`, or it is refused. The deny-list stays for its named reasons and its tests.
  */
 export const DOCKER_EXTRA_FORBIDDEN = [
-	// Each of the six logical flags in ISOLATION_FLAGS, `--shm-size` (in that array until issue #596 made it a size),
+	// Each of the five logical flags in ISOLATION_FLAGS, `--shm-size` and `--pids-limit` (in that array until issues #596 and
+	// #1739 made them a size),
 	// and the argv member beside them that the worker's own machinery reads back. A flag missing from here is a flag the
 	// array cannot defend.
 	"--rm", // `--rm=false` leaves the container behind; verified against docker 27.4.0. `ephemeral` rests on it.
@@ -452,8 +454,9 @@ function argsFromSpec(spec, { userns }) {
 	// before this feature existed. Same shape as the sessionDir/outboxDir/globalPiDir mounts below.
 	// Issue #596: the job's size. `--memory-swap` equal to `--memory`, so no swap beyond it; `--cpus` the host ceiling,
 	// absent when the runtime's CPU count is unknown (`hostCpuCeiling` says why that fails open); `--cpu-shares` the job's
-	// weight; `--shm-size` min(1g, memory/2).
-	const args = ["run", `--name=${spec.name}`, ...ISOLATION_FLAGS, `--memory=${spec.memory}`, `--memory-swap=${spec.memorySwap}`];
+	// weight; `--shm-size` min(1g, memory/2). Issue #1739: `--pids-limit` first of them, where the fixed one stood, so the
+	// argv of a job of at most 4g is the one it always had.
+	const args = ["run", `--name=${spec.name}`, ...ISOLATION_FLAGS, `--pids-limit=${spec.pidsLimit}`, `--memory=${spec.memory}`, `--memory-swap=${spec.memorySwap}`];
 	if (spec.cpus !== null) args.push(`--cpus=${spec.cpus}`);
 	args.push(`--cpu-shares=${spec.cpuShares}`, `--shm-size=${spec.shmSize}`);
 	// THE AGGREGATE CPU RESERVE (issue #596, phase 2). `--cpus` above bounds ONE job; what keeps the host's reserve free
@@ -512,7 +515,7 @@ function argsFromSpec(spec, { userns }) {
  * The size fields of a spec, re-checked for a hand-built one (issue #596): `memory` and `shmSize` in the spelling
  * `formatMemory` writes, `memorySwap` EQUAL to `memory` (a spec that allows swap is refused, never repaired), `cpus` a
  * positive number of CPUs with at most two decimals (a CPU budget may be fractional, issue #596 phase 2) or null,
- * `cpuShares` an integer in the runtime's range, and `labels` absent or exactly the two size labels with integer values.
+ * `cpuShares` an integer in the runtime's range, `pidsLimit` one from 512 to 4096 (issue #1739), and `labels` absent or exactly the two size labels with integer values.
  * A spec from before these fields is refused rather than given `--memory-swap=undefined`.
  */
 function labelsOk(labels) {
@@ -529,8 +532,9 @@ function assertSizing(spec) {
 		&& memoryish(spec.shmSize)
 		&& (spec.cpus === null || (typeof spec.cpus === "string" && /^(?:0|[1-9]\d{0,5})(?:\.\d{1,2})?$/.test(spec.cpus) && Number(spec.cpus) > 0))
 		&& labelsOk(spec.labels)
+		&& Number.isSafeInteger(spec.pidsLimit) && spec.pidsLimit >= PIDS_FLOOR && spec.pidsLimit <= PIDS_CEILING
 		&& Number.isSafeInteger(spec.cpuShares) && spec.cpuShares >= CPU_SHARES_MIN && spec.cpuShares <= CPU_SHARES_MAX;
-	if (!ok) throw new Error(`docker run: refusing a spec whose size fields are not containerSpec's (memory, memorySwap equal to it, cpus, cpuShares, shmSize): ${JSON.stringify({ memory: spec.memory ?? null, memorySwap: spec.memorySwap ?? null, cpus: spec.cpus ?? null, cpuShares: spec.cpuShares ?? null, shmSize: spec.shmSize ?? null })}`);
+	if (!ok) throw new Error(`docker run: refusing a spec whose size fields are not containerSpec's (memory, memorySwap equal to it, cpus, cpuShares, shmSize, pidsLimit): ${JSON.stringify({ memory: spec.memory ?? null, memorySwap: spec.memorySwap ?? null, cpus: spec.cpus ?? null, cpuShares: spec.cpuShares ?? null, shmSize: spec.shmSize ?? null, pidsLimit: spec.pidsLimit ?? null })}`);
 }
 
 /**

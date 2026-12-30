@@ -28,7 +28,7 @@ import { isResidentNamespace, residentContainerName, residentNameProblem, reside
 import { BARE_ENV_NAME, ISOLATION_FLAGS, PODMAN_PINNED_FLAGS, assertJobEnvArgv, jobClientEnv, jobEnvArgs } from "./docker-run.mjs";
 import { runWithInput } from "./endpoint-grants.mjs";
 import { secretFileNameAllowed, secretFileNamesDistinct } from "./secret-file-names.mjs";
-import { CPU_SHARES_MAX, PARENTLESS_SHARES_MAX, cpuSharesOf, formatCpus, formatMemory, shmMiBOf } from "./job-size.mjs";
+import { CPU_SHARES_MAX, PARENTLESS_SHARES_MAX, cpuSharesOf, formatCpus, formatMemory, pidsLimitOf, shmMiBOf } from "./job-size.mjs";
 import { modelListProblem } from "./model-ref.mjs";
 import { subscriptionAuthValue } from "./env-allowlist.mjs";
 import { RESIDENT_HEARTBEAT_CONTAINER_PATH, RESIDENT_HEARTBEAT_MOUNT, mountableHostPath, residentPaths } from "./residents.mjs";
@@ -269,7 +269,7 @@ export function buildResidentRunArgs(spec) {
 	if (bin === "podman" && user === null) throw new Error("resident run: a podman resident runs keep-id, which needs a user");
 	const memory = formatMemory(memMiB);
 	const shares = cpuSharesOf(cpuCenti);
-	const args = ["run", `--name=${residentContainerName(name)}`, ...ISOLATION_FLAGS, `--memory=${memory}`, `--memory-swap=${memory}`, `--cpus=${formatCpus(cpuCenti)}`];
+	const args = ["run", `--name=${residentContainerName(name)}`, ...ISOLATION_FLAGS, `--pids-limit=${pidsLimitOf(memMiB)}`, `--memory=${memory}`, `--memory-swap=${memory}`, `--cpus=${formatCpus(cpuCenti)}`];
 	args.push(`--cpu-shares=${Math.min(cgroupParent === null ? PARENTLESS_SHARES_MAX : CPU_SHARES_MAX, shares)}`, `--shm-size=${formatMemory(shmMiBOf(memMiB))}`);
 	if (cgroupParent !== null) args.push(`--cgroup-parent=${cgroupParent}`);
 	args.push(`--label=${SIZE_LABEL_MEM}=${memMiB}`, `--label=${SIZE_LABEL_CPU}=${cpuCenti}`);

@@ -41,6 +41,11 @@ export const RESOURCE_KEYS = Object.freeze([
 	"throttledUsec", // cpu.stat `throttled_usec` (v1: throttled_time / 1000): time held back by the CPU limit
 	"throttled", // cpu.stat `nr_throttled`: periods in which the CPU limit held it back
 	"pidsPeak", // pids.peak: the most processes at once
+	// pids.events `max` (issue #1739): how often a process or thread was refused because the job was at its limit. `node`
+	// that cannot start its threads does not stop, it hangs, so this is the one trace of a build that stood still. Measured
+	// on Linux 6.10: 35 refused starts, `max 35`. Null where the job's own cgroup has no limit of its own and
+	// counted nothing: a limit further up refuses there, and a newer kernel (6.11) counts it there alone. Not measured on Podman.
+	"pidsRefused",
 ]);
 
 export const CGROUP_ROOT = "/sys/fs/cgroup";
@@ -115,6 +120,12 @@ function v1Path(read, controller) {
 	return `${CGROUP_ROOT}/${controller}`;
 }
 
+/** `max` of pids.events, or null: also for a zero of a cgroup whose own limit is `max` (see `pidsRefused` above). */
+function refusedStarts(events, limit) {
+	const refused = count(flatKeyed(events).get("max"));
+	return refused === 0 && limit?.trim() === "max" ? null : refused;
+}
+
 function readV2(dir, read) {
 	const events = flatKeyed(read(`${dir}/memory.events`));
 	const pressure = read(`${dir}/memory.pressure`);
@@ -129,6 +140,7 @@ function readV2(dir, read) {
 		throttledUsec: count(cpu.get("throttled_usec")),
 		throttled: count(cpu.get("nr_throttled")),
 		pidsPeak: count(read(`${dir}/pids.peak`)?.trim()),
+		pidsRefused: refusedStarts(read(`${dir}/pids.events`), read(`${dir}/pids.max`)),
 	};
 }
 
@@ -150,6 +162,7 @@ function readV1(read, exists) {
 		throttledUsec: usecOfNsec(cpu.get("throttled_time")),
 		throttled: count(cpu.get("nr_throttled")),
 		pidsPeak: null,
+		pidsRefused: null,
 	};
 }
 

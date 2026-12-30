@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { operatorQuotaCommand, reservePlan } from "../src/cpu-reserve.mjs";
-import { ISOLATION_FLAGS } from "../src/docker-run.mjs";
 import { cpuReserveChecks, doctorHostBudget, hostBudgetChecks, jobSizeChecks, render, sizeSuggestionChecks } from "../src/doctor.mjs";
 import { DOCTOR_LABEL_MAX, assignCheckIds, buildDoctorRecord, parseDoctorRecord } from "../src/doctor-results.mjs";
 import { BUDGET_RECHECK_MS, NEVER_FITS_RECHECK_MS, RESERVE_CPUS_FROM, RESERVE_MEMORY_MAX_MIB, RESERVE_MEMORY_MIN_MIB, computeHostBudget, hostBudgetSettings, makeHostBudget } from "../src/host-budget.mjs";
-import { DEFAULT_JOB_SIZE, JOB_CPUS_FLOOR_CENTI, SHM_CEILING_MIB, cpuCeilingCenti, formatCpus, formatMemory, jobSizeEnv, parseCpus, parseMemory, shmMiBOf, wholeCpusOf } from "../src/job-size.mjs";
+import { DEFAULT_JOB_SIZE, JOB_CPUS_FLOOR_CENTI, SHM_CEILING_MIB, cpuCeilingCenti, formatCpus, formatMemory, jobSizeEnv, parseCpus, parseMemory, PIDS_CEILING, PIDS_FLOOR, pidsLimitOf, shmMiBOf, wholeCpusOf } from "../src/job-size.mjs";
 import { parseProjects } from "../src/projects.mjs";
 import { parseScopedLimits } from "../src/scoped-limits.mjs";
 import { SUGGEST_MIN_SAMPLES, SUGGEST_WINDOW_DAYS, SUGGEST_WINDOW_RUNS, suggestSize } from "../src/size-suggest.mjs";
@@ -370,9 +369,12 @@ test("docs/sizing.md restates the budget's rules as the code has them", () => {
 	const small = computeHostBudget(auto, { memTotalMiB: 65536, hostCpus: 4 });
 	says(`a 4 CPU machine has a CPU budget of ${formatCpus(small.cpuCenti)}, which holds ${word(Math.floor(small.cpuCenti / DEFAULT_JOB_SIZE.cpuCenti))} default job of ${formatCpus(DEFAULT_JOB_SIZE.cpuCenti)} CPUs at a time`);
 	// The fixed caps every size shares.
-	const pids = ISOLATION_FLAGS.find((f) => f.startsWith("--pids-limit=")).slice("--pids-limit=".length);
-	says(`**Processes** are capped at ${pids} per job`);
-	says(`**Processes** stay at ${pids} per job whatever the size`);
+	// Issue #1739: the process limit follows the memory.
+	says(`**Processes** follow the memory: ${PIDS_FLOOR} up to \`${formatMemory(4096)}\`, then 128 for each GB, at most ${PIDS_CEILING}`);
+	for (const [gb, limit] of [[4, "512"], [8, "1,024"], [10, "1,280"], [32, "4,096"]]) {
+		assert.equal(pidsLimitOf(gb * 1024).toLocaleString("en-US"), limit);
+		assert.ok(new RegExp(`\\n\\| ${gb === 4 ? "up to " : ""}\`${gb}g\`${gb === 32 ? " and more" : ""} \\| ${limit} \\|`).test(doc), `docs/sizing.md's table shows ${gb}g`);
+	}
 	assert.equal(shmMiBOf(2000), 1000, "half");
 	assert.equal(shmMiBOf(SHM_CEILING_MIB * 4), SHM_CEILING_MIB);
 	says(`**\`/dev/shm\`** is half the job's memory, at most \`${formatMemory(SHM_CEILING_MIB)}\`.`);

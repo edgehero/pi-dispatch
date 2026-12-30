@@ -284,7 +284,8 @@ flow or repository. The wrapper returns the application's status, 70 when the di
 127 when the requested command cannot start, and 143 when interrupted.
 
 **Size and rendering.** Start with the default job size, **4 GiB and CPU size 2**, and one browser at a time.
-Docker and Podman use CPU size as a weight, not a two-core ceiling. The fixed pid limit is 512; `/dev/shm` is
+Docker and Podman use CPU size as a weight, not a two-core ceiling. At this size a job may have 512
+processes and threads ([more memory gives more](sizing.md#how-many-processes-a-job-may-have)); `/dev/shm` is
 half the job's memory, at most 1 GiB, and counts toward the same memory limit. On Docker 29.8.2 / Linux arm64,
 the offline Chromium fixture peaked at 878 MiB and 135 tasks; Electron at 260 MiB and 115 tasks (cgroup v2
 `memory.peak` and `pids.peak`, including cache and the probe, without pi or your dev server). These are observations,

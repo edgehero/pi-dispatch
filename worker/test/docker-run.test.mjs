@@ -252,10 +252,23 @@ test("ISOLATION_FLAGS is frozen intent -- the exact set the spec pins", () => {
 		"--cap-drop=ALL",
 		"--security-opt",
 		"no-new-privileges",
-		"--pids-limit=512",
 	]);
 	// Issue #596: `--shm-size` is a SIZE now (min(1g, memory/2)), emitted beside `--memory`, and so not in this literal set.
 	assert.equal(ISOLATION_FLAGS.some((f) => f.startsWith("--shm-size")), false);
+	// Issue #1739: so is `--pids-limit`.
+	assert.equal(ISOLATION_FLAGS.some((f) => f.startsWith("--pids-limit")), false);
+});
+
+test("issue #1739: the process limit follows the job's memory, once on every argv, and no spec goes out without one", () => {
+	const limitOf = (args) => args.filter((a) => a.startsWith("--pids-limit"));
+	for (const [memMiB, limit] of [[512, 512], [4096, 512], [4097, 512], [4104, 513], [8192, 1024], [10240, 1280], [32768, 4096], [65536, 4096]]) {
+		const sized = { ...base, size: { memMiB, cpuCenti: 200 } };
+		assert.deepEqual(limitOf(buildDockerRunArgs(sized)), [`--pids-limit=${limit}`], `${memMiB} MiB`);
+		assert.deepEqual(limitOf(buildPodmanRunArgs({ ...sized, user: "1234:1234" })), [`--pids-limit=${limit}`]);
+	}
+	const spec = containerSpec(base);
+	for (const pidsLimit of [undefined, null, 0, -1, 511, 4097, "512", 600.5]) assert.throws(() => dockerArgsFromSpec({ ...spec, pidsLimit }), /size fields are not containerSpec's/, String(pidsLimit));
+	for (const extra of [["--pids-limit=-1"], ["--pids-limit", "0"]]) assert.throws(() => buildDockerRunArgs({ ...base, extraFlags: extra }), /refus/);
 });
 
 test("the job's size reaches the argv beside --memory, on both runtimes, in one fixed order (issue #596)", () => {
@@ -307,7 +320,7 @@ test("the builder REFUSES a hand-built spec whose size allows swap, or that has 
 });
 
 test("every flag that sets a CPU or memory bound, a weight or an OOM preference is refused in dockerExtra (issue #596)", () => {
-	for (const flag of ["-m", "-c", "--cpu-shares", "--cpu-quota", "--cpu-period", "--cpuset-cpus", "--memory-reservation", "--memory-swap", "--blkio-weight", "--device-read-bps", "--device-write-bps", "--device-read-iops", "--device-write-iops", "--oom-score-adj", "--shm-size", "--cpus", "--memory"]) {
+	for (const flag of ["-m", "-c", "--cpu-shares", "--cpu-quota", "--cpu-period", "--cpuset-cpus", "--memory-reservation", "--memory-swap", "--blkio-weight", "--device-read-bps", "--device-write-bps", "--device-read-iops", "--device-write-iops", "--oom-score-adj", "--shm-size", "--cpus", "--memory", "--pids-limit"]) {
 		assert.ok(DOCKER_EXTRA_FORBIDDEN.includes(flag), `${flag} must be denied`);
 		assert.throws(() => buildDockerRunArgs({ ...base, extraFlags: [flag, "1"] }), /supersede the isolation boundary/, flag);
 		assert.throws(() => buildDockerRunArgs({ ...base, extraFlags: [`${flag}=1`] }), /supersede the isolation boundary/, `${flag}=1`);

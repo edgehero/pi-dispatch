@@ -95,6 +95,7 @@ runner's last line (issue #596). It is in each `<logsDir>/<jobId>.json`, and a p
 | `cpuUsec` | CPU time used, in microseconds |
 | `throttledUsec`, `throttled` | time and periods the CPU limit held it back |
 | `pidsPeak` | the most processes at once |
+| `pidsRefused` | how often a process or thread was refused because the job was at its [process limit](sizing.md#how-many-processes-a-job-may-have). Above 0, a program in it may have hung. Null where it cannot be told: a job image from before this field, a machine with cgroup v1 (which gives no `pidsPeak` either), or a job whose own cgroup has no limit, where `pidsPeak` near the limit shows it. Not measured on Podman |
 
 - Each field is a whole number, or null when the venue did not expose it. The whole block is null for a run on an
   older job image, or on a venue that hides the cgroup. A runner killed before its last line still has one: the

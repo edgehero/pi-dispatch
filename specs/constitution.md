@@ -504,7 +504,8 @@ passing, on the record — issue #80.)
   read `/dev/null`; **given any other attempt**, the exit key is written and stdin closed, as before issue #680.
   **Given any job's size** (issue #596): its argv carries `--memory` and an EQUAL `--memory-swap` at the size the
   worker resolved at pickup (its project row's, else `PI_JOB_MEMORY` and `PI_JOB_CPUS`, else `4g` and `2`),
-  `--cpu-shares` for its CPUs, `--shm-size` at most half its memory, `--pids-limit=512`, and `--cpus` at the host
+  `--cpu-shares` for its CPUs, `--shm-size` at most half its memory, `--pids-limit` at 128 a GiB of its memory from 512 to
+  4096 (AMENDED 2026-12-30, #1739: 512 for every size before), and `--cpus` at the host
   ceiling, or no `--cpus` with `cpu_ceiling_unknown` logged where the runtime gave no CPU count; given a job whose
   payload names a size, the argv is the same as for one that names none; given any of those flags in
   `dockerExtra`, the builder refuses the argv; and given a live probe, it reads back `memory.swap.max` 0 and the
@@ -2273,6 +2274,7 @@ passing, on the record — issue #80.)
 
 | Date | Change |
 |---|---|
+| 2026-12-30 | Issue #1739. `CONST-ISOLATION-CONTAINER-PER-JOB` **AMENDED**: the process limit of a job follows its memory, 512 to 4096, where it was 512 for every size. Still on every argv: the builder refuses a spec without it. |
 | 2026-12-30 (#1320, try an agent) | **`CONST-PI-VERSION-PINNED` AMENDED**: the program of an agent that is not pi is pinned by version, address and checksum. `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: a trial calls no paid model and has no network, and no job runs with that agent. `CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked. |
 | 2026-12-26 (#1268, what a learning automation starts) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, the owner's decision: NEW clause "Dispatcher exception". `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-ISSUE-TEXT-IS-DATA` and `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: a dispatcher merges nothing, no text names a target, and every start is held or gated before spend. |
 | 2026-12-25 (#1323, integrations and vendor alerts) | **`CONST-HMAC-OVER-RAW-BODY` AMENDED**: a watch source may name the format `alertmanager` (check `bearer`) or `sentry` (Sentry's own signature); one check per format, declared by the source, and the delivery's identifier from the verified body. |

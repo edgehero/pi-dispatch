@@ -453,6 +453,12 @@ nothing.
 - **If a resident of yours has pages, questions or messages**, run `pi-dispatch doctor`: it warns where their folder is in the system's temporary folder, which is emptied by itself. Set
   `PI_RESIDENTS_DIR` to a folder that stays, and move what is there while the worker is stopped.
 
+### A job with more memory may have more processes (#1739)
+
+- **Above `4g` the [limit](sizing.md#how-many-processes-a-job-may-have) grows**, 128 for each GB: 1,024 at `8g`, 1,280 at `10g`, at most 4,096. It was 512 for every size, and a large build
+  that reached it could hang without an error. A job of `4g` or less keeps 512. Always-on automations follow the same rule at their next start.
+- **A run says when it reached the limit**, under Resources. That needs this release's job image too.
+
 ### pi looks at your goals by itself, and that costs money (#1674)
 
 **After this upgrade pi [organises your goals](goals.md#let-pi-organise-them) without being asked, for at most $0.40 a look and 4 looks a day: up to $1.60 a day for the whole
@@ -2498,6 +2504,13 @@ Release numbers come from the git tags.
 | `wait:job:*` in Valkey | NEW `leaseQueue`: the queue the job waits on, empty for the shared one. An earlier release ignores it. |
 | `resident:inbox-seq:*` in Valkey | NEW: the highest number of each resident's answers and messages ([backup](backup.md)). The first answer after the upgrade goes on from `inbox.seq` in the residents' folder, which is still written. |
 | Rolling back | Nothing to do: an earlier release goes on from the file. |
+
+#### Starts refused by the process limit (#1739)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Run records, `resources` | NEW `pidsRefused`, null on a run of an older job image. An earlier worker leaves it out of the records it writes, and an earlier console does not show it. |
+| Everything else | Nothing. |
 
 #### Goals with subgoals (#1674)
 

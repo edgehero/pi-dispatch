@@ -4,8 +4,9 @@
  * line of a fleet worker that has no triggers file to read a size from. Pure, from facts doctor already read; the size, the
  * misfit and the project of a trigger are each the worker's own function.
  */
+import { OPENSHELL_BACKENDS } from "./backends.mjs";
 import { neverFits, projectBudgetRow } from "./host-budget.mjs";
-import { formatMemory, resolveJobSize } from "./job-size.mjs";
+import { formatMemory, parseMemory, pidsLimitOf, resolveJobSize } from "./job-size.mjs";
 import { cpusText } from "./size-suggest.mjs";
 import { sizedTriggers } from "./trigger-projects.mjs";
 
@@ -29,6 +30,12 @@ export function triggerSizeFacts({ entries = [], rows = [], projects = [], limit
 		}
 	});
 }
+
+/**
+ * What a memory a trigger sets brings along (issue #1739), in words: `, at most 1024 processes`. Nothing where its project's memory decides,
+ * nor on OpenShell, whose driver has one limit for every size.
+ */
+export const triggerSizePidsWords = ({ memory }, venue = null) => (memory === undefined || OPENSHELL_BACKENDS.includes(venue) ? "" : `, at most ${pidsLimitOf(parseMemory(memory))} processes`);
 
 /** What a trigger sets, in words: `memory 6g and 1 CPU`, `memory 6g, with its project's CPUs`. */
 export function triggerSizeSetWords({ memory, cpus }) {

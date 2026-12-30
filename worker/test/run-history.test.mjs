@@ -2464,7 +2464,7 @@ test("makeSettledRecord reports every record it found and refused, with its sour
 // Issue #596: what the container used, and the supervisor's out-of-memory report
 // ---------------------------------------------------------------------------------------------
 
-const FULL = { memPeak: 602259456, swapPeak: 0, oomKills: 1, memSomeUsec: 12, memFullUsec: 3, cpuUsec: 50062, throttledUsec: 0, throttled: 0, pidsPeak: 19 };
+const FULL = { memPeak: 602259456, swapPeak: 0, oomKills: 1, memSomeUsec: 12, memFullUsec: 3, cpuUsec: 50062, throttledUsec: 0, throttled: 0, pidsPeak: 19, pidsRefused: 0 };
 const exitWith = (fields) => `noise\n${JSON.stringify({ event: "exit", jobId: "j", code: 0, ...fields })}\n`;
 
 test("RESOURCE_KEYS is the runner's own list, in its order (the worker cannot import the runner at run time)", () => {
