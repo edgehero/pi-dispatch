@@ -1,6 +1,6 @@
 import { automationDigest } from "@edgehero/pi-dispatch/trigger-identity";
-import { FAULT_CAUSES } from "@edgehero/pi-dispatch/fault-reasons";
-import { FAULT_FIRST_TRY_MINUTES_DEFAULT, FAULT_RUNS_DEFAULT, FAULT_TRY_EVERY_MINUTES_DEFAULT, faultHost } from "@edgehero/pi-dispatch/fault-judge";
+import { aboutFault, FAULT_CAUSES } from "@edgehero/pi-dispatch/fault-reasons";
+import { FAULT_FIRST_TRY_MINUTES_DEFAULT, FAULT_RUNS_DEFAULT, FAULT_TRY_EVERY_MINUTES_DEFAULT, faultHost, laterRun, needsAll } from "@edgehero/pi-dispatch/fault-judge";
 import { FORGE_LABELS } from "./words.mjs";
 
 /**
@@ -91,6 +91,28 @@ export function faultRows(state, { entries = null, logins = null } = {}) {
   });
   const open = rows.filter((row) => row.closedAt === null).sort((a, b) => a.openedAt - b.openedAt);
   return [...open, ...rows.filter((row) => row.closedAt !== null).sort((a, b) => b.closedAt - a.closedAt)];
+}
+
+/** The most work a line of what works again names. */
+export const REPAIRED_RUNS_MAX = 20;
+/**
+ * What works again and refused work meanwhile (issue #1724), `[{ id, cause, parts, since, runs }]`, the newest first. A run that a fault stopped and that nothing starts again by itself (no fault was
+ * opened for it, or it goes on from another run) waits for a person: it is named once a later run used all that the fault can be about and got past it, `since` when that ended, and no longer once its
+ * task had a later run. The runs of an open fault go on by themselves, so they are not here.
+ */
+export function repairedRows(state, { entries = null, logins = null } = {}) {
+  const groups = new Map();
+  for (const end of state.ends) {
+    if (end.good || end.fault === null || end.fault === undefined || (end.of !== undefined && end.goes !== false) || state.ends.some((other) => laterRun(end, other))) continue;
+    const shared = aboutFault(end.fault, end.facts);
+    const good = state.ends.filter((other) => other.good && (other.startedAt ?? other.at) >= end.at && needsAll({ ...end.fault, shared }, other.facts)).sort((a, b) => a.at - b.at)[0];
+    if (good === undefined) continue;
+    const key = JSON.stringify([end.fault.group, ...Object.entries(shared).sort()]);
+    const was = groups.get(key) ?? { id: end.run, cause: end.fault.cause, parts: partsOf({ shared }, entries, logins), since: good.at, runs: [] };
+    // Stopped twice, it works since the last time it began to.
+    groups.set(key, { ...was, since: Math.max(was.since, good.at), runs: [{ run: end.run, job: end.job, queue: end.queue, task: end.task, at: end.at, reason: end.reason }, ...was.runs] });
+  }
+  return [...groups.values()].map((row) => ({ ...row, count: row.runs.length, runs: row.runs.slice(0, REPAIRED_RUNS_MAX) })).sort((a, b) => b.since - a.since);
 }
 
 /** The three settings as this deployment's environment has them. A worker reads its own machine's. */

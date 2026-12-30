@@ -184,7 +184,7 @@ function doneBy(nt, view) {
   if (a === null && nt.unplaced !== true) return null;
   const list = a === null || offered.length > 1 ? pick({ go: "automation", label: "Automation", value: a === null ? "" : String(a.index), options: [...(a === null ? unpicked(null) : []), ...offered.map((x) => ({ value: String(x.index), label: automationText(x) }))] }) : null;
   const open = a === null ? null : html`<p>${a.labels.length === 1 ? "Label" : "Labels"} ${listed(a.labels.map(code))}. <a class="link" href="${hrefTo(view, "trigger", { index: a.index })}">Open this automation</a></p>`;
-  return { name: "Done by", value: a === null ? "pick one" : automationName(a), strong: true, when: "start", id: "wntc-by", open: a === null, body: html`${list}${open}${draftPlaced(nt)}${leftOut(nt, view)}` };
+  return { name: "Done by", value: a === null ? "pick one" : automationName(a), strong: true, when: "start", id: "wntc-by", open: a === null, body: html`${nt.named === true ? html`<p>The automation you came from takes no task of ${nt.project.id}.</p>` : null}${list}${open}${draftPlaced(nt)}${leftOut(nt, view)}` };
 }
 
 /** Issue #1674: the goal it is for: the one that fits is chosen, and a person picks another. Null where there is none to pick. */

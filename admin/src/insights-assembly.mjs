@@ -12,7 +12,7 @@
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { restoreHolders } from "./counter-restore.mjs";
-import { cheapestInUse, deliveredIn, lostCounters, paidByDay, paidTables, spendPartOf } from "./spend-data.mjs";
+import { CHANGE_MS, cheapestInUse, deliveredIn, lostCounters, paidByDay, paidChange, paidTables, spendPartOf } from "./spend-data.mjs";
 import { planFieldsOf } from "./subscription-plans.mjs";
 import { recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
 import { basename } from "node:path";
@@ -785,9 +785,11 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
   // Issue #1361: the fleet's records and what its runs delivered, where the caller has readers for them (the console does). With
   // none the page is about this host's files alone, as every other caller of the folds is, and says so.
   const sinceMs = costsSinceMs(window, nowMs);
+  // Issue #1724: Spend's 7 days stand beside the 7 before them.
+  const changeSaid = view === "spend" && window === "7d";
   const fleetReads = view === "spend" || view === "breakdown"
     ? Promise.all([
-      typeof reads.records === "function" ? reads.records({ sinceMs: Math.min(sinceMs, costsSinceMs("week", nowMs), costsSinceMs("mtd", nowMs), nowMs - INSIGHTS_DAY_MS), nowMs, ...bound(INSIGHTS_READ_MS) }).catch(() => ({ records: null, unread: true })) : null,
+      typeof reads.records === "function" ? reads.records({ sinceMs: Math.min(sinceMs, costsSinceMs("week", nowMs), costsSinceMs("mtd", nowMs), nowMs - INSIGHTS_DAY_MS, ...(changeSaid ? [nowMs - 2 * CHANGE_MS] : [])), nowMs, ...bound(INSIGHTS_READ_MS) }).catch(() => ({ records: null, unread: true })) : null,
       view === "breakdown" && typeof reads.records === "function" ? registryRead() : null,
       typeof reads.delivered === "function" ? reads.delivered({ nowMs, ...bound(INSIGHTS_READ_MS) }).catch(() => null) : undefined,
     ])
@@ -859,6 +861,14 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
   const subscriptions = subs?.subscriptions ?? [];
   if (subs?.invalid || subs?.unreadable) out.plansUnread = true;
   paidWith(subscriptions);
+  // Issue #1724: only where every machine's runs of both weeks were read, and the plans too: what a plan carried would count as paid.
+  if (changeSaid && given !== null && !out.plansUnread && !out.records.partial && nowMs - 2 * CHANGE_MS >= out.records.fromMs) {
+    const both = given.filter((r) => recordInstant(r) >= nowMs - 2 * CHANGE_MS && (!project || recordInProject(r, project)));
+    const file = io.triggers({ triggersPath: paths.triggersPath });
+    const known = !["unreadable", "refused"].includes(fileCaseOfView(file, "triggers"));
+    out.change = paidChange(both, { nowMs, subscriptions, pricing, join: known ? attributeRunsToTriggers({ records: both, triggers: file?.triggers ?? [] }) : null });
+    if (out.change?.most) out.change.most.label = automationName((file?.triggers ?? []).find((t) => t.index === out.change.most.index), out.change.most.index);
+  }
   if (delivered !== undefined) {
     out.delivered = deliveredIn(delivered, { sinceMs, nowMs, project: project || null });
     // Issue #1716: what each project's work came to in 30 days, off the same report, whatever the range is: most work merges days after its run.

@@ -34,7 +34,9 @@ import { FLEET_BAND_ROWS, FLEET_ROWS_MAX, GANTT_RANGES, GANTT_WEEKS_MAX, council
 import { ROADMAP_PARTS, roadmapItemHref } from "./roadmap-tab.mjs";
 import { itsCouncilLink, projectTag } from "./project-list-parts.mjs";
 import { COUNCILS_UNREAD_TEXT } from "./overview.mjs";
-import { GOAL_DATE_WORDS, datedGoals, goalDays, goalLines, goalLink, goalOnGantt, missingWords, slackWords } from "../goal-part.mjs";
+import { GOAL_DATE_WORDS, datedGoals, dayWords, doneGoals, goalDays, goalLines, goalLink, goalOfTasks, goalOnGantt, goalsNear, missingWords, slackWords } from "../goal-part.mjs";
+import { HOVER_GOALS } from "../goals-css.mjs";
+import { goalMark, isDone, stateOf } from "../goals-draw.mjs";
 import { fromPlanTag } from "./goal.mjs";
 import { BAR_KINDS, barsHtml, barsKey } from "./timeline-bars.mjs";
 import { askedIn } from "../needs-calm.mjs";
@@ -145,7 +147,8 @@ export function timelineModel(view) {
       const after = [...new Set([...bar.deps, ...blockedBy])].filter((a) => a !== bar.ref).map((ref) => ({ ref, flow: bar.deps.includes(ref) && !blockedBy.includes(ref) }));
       const item = lanes.get(bar.ref) ?? null;
       const since = (item?.status?.parked ?? []).map((p) => p.since).filter(Number.isFinite);
-      rows.push({ ...bar, project, m, item, blocked: blockedBy.length > 0, blockedBy, after, edges: after.map((a) => a.ref), parkedFrom: since.length > 0 ? Math.min(...since) : null, title: titles[bar.ref] ?? null });
+      const lane = ["now", "next", "later"].find((l) => m.lanes[l].some((i) => i.ref === bar.ref)) ?? null;
+      rows.push({ ...bar, project, m, item, lane, closes: factOf.get(bar.ref)?.closes ?? [], blocked: blockedBy.length > 0, blockedBy, after, edges: after.map((a) => a.ref), parkedFrom: since.length > 0 ? Math.min(...since) : null, title: titles[bar.ref] ?? null });
     }
   }
   // What each item holds up: everything that waits on it, followed down every arrow, across projects.
@@ -171,13 +174,18 @@ export function timelineModel(view) {
   for (const r of rows) r.short = short;
   const done = doneAll.sort((a, b) => b.end - a.end).slice(0, ROADMAP_DONE_MAX);
   const goals = datedGoals(view?.data?.goals ?? null);
+  const ended = doneGoals(view?.data?.goals ?? null, now, ROADMAP_DONE_DAYS);
+  const goalOf = goalOfTasks(view?.data?.goals ?? null);
+  const goalById = new Map((view?.data?.goals?.goals ?? []).map((g) => [g.id, g]));
+  // One that two goals claim is given to neither until a person says which.
+  const forTwo = new Set(Object.entries(view?.data?.goals?.tasks ?? {}).filter(([, at]) => at.goal === null && at.two !== undefined).map(([ref]) => ref.toLowerCase()));
   const lists = listTimelineRows(view?.data?.centralLists ?? null, rows);
   const shownIds = projects.map((p) => p.project);
   const query = view?.query ?? {};
   const project = typeof query.project === "string" ? query.project : null;
   const only = query.only === "stuck";
   const range = GANTT_RANGES.includes(query.range) ? query.range : "all";
-  const model = { operator, act: operator && view?.readOnly !== true, now, got, projects, shownIds, unread, rows, done, doneAll, doneCut, doneUnread, lists, goals, heldUp, short, project, only, range, titles, listsRead: view?.data?.centralLists ?? null };
+  const model = { operator, act: operator && view?.readOnly !== true, now, got, projects, shownIds, unread, rows, done, doneAll, doneCut, doneUnread, lists, goals, ended, goalOf, forTwo, goalById, today: view?.data?.goals?.today ?? Math.floor(now / DAY_MS), heldUp, short, project, only, range, titles, listsRead: view?.data?.centralLists ?? null };
   if (view) models.set(view, model);
   return model;
 }
@@ -204,6 +212,8 @@ const kept = (t, r) => inFilter(t, r.project) && (!t.only || stuck(r));
 
 /** The goals the page draws under its project filter: with one project chosen, the ones it is part of. */
 const goalsShown = (t) => t.goals.filter((g) => t.project === null || g.projects.includes(t.project));
+/** The goals of the filter that are completed, or were proven in the days that Done looks back (issue #1723). */
+const endedShown = (t) => t.ended.filter((g) => t.project === null || g.projects.includes(t.project));
 /** The bands the drawing with every link has, under the page's filters: a project each, each central list, then Done (14 days). */
 function bandsOf(t) {
   const keep = (r) => kept(t, r);
@@ -255,6 +265,21 @@ const lower = (text) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
 const nameOf = (t, ref) => (t.operator && typeof t.titles[ref] === "string" && t.titles[ref].trim() !== "" ? t.titles[ref] : t.short(ref));
 /** A goal by its name, an operator's; by its day to every other reader. */
 const goalName = (t, g) => (t.operator && g.name !== null ? g.name : `The goal on ${goalDays(g, t.now)}`);
+/** One that is completed or proven: a viewer reads it by the day it was completed. */
+const endedName = (t, g) => (t.operator && g.name !== null ? g.name : `A goal completed on ${dayText(g.goal.steps.completed.at, t.now)}`);
+/** Its state behind its mark: the day it is or can be proven, or that it waits for a test. */
+const endedWords = ({ goal: { state, steps, proof } }, now) => (state === "proven" ? `proven since ${dayText(steps.proven.at, now)}` : proof === null ? "completed" : proof.due > now ? `completed, proven from ${dayText(proof.due, now)}` : "completed, waits for a test");
+/** The longest name that fits over the narrowest chart with a mouse, its day behind it. */
+const SAID_NAME = 42;
+/** The goal a task is for, as it stands behind its bar while a person points at it: its name and day. Null where the goals were not read. */
+function goalSays(t, r, g, leads) {
+  if (g === undefined) return null;
+  if (g === null && t.forTwo.has(r.ref.toLowerCase())) return "for two goals";
+  if (g === null) return leads ? "no goal of its own" : "no goal";
+  const day = isDone(g) ? (g.ended !== undefined ? "ended" : g.state) : g.days !== undefined ? g.days.map((d) => dayWords(d, t.today)).join(" or ") : g.day === null ? "no day" : dayWords(g.day, t.today);
+  const name = t.operator && g.name !== null ? g.name : "a goal";
+  return `${name.length > SAID_NAME ? `${name.slice(0, SAID_NAME - 1).trimEnd()}…` : name}, ${day}`;
+}
 
 /** What kind of bar a task has (`BAR_KINDS`), and the words behind it: what it waits for, never a sentence. */
 function barOf(t, r) {
@@ -277,7 +302,9 @@ function rowOf(t, r, goal) {
   const { kind, words } = barOf(t, r);
   const title = nameOf(t, r.ref);
   const said = [kind === "you" ? words : [kind === "hold" || kind === "plan" ? null : BAR_KINDS[kind], words].filter(Boolean).join(", ") || BAR_KINDS[kind], `${dayText(r.waiting && Number.isFinite(r.since) ? r.since : r.start, t.now)} to ${dayText(r.end - 1, t.now)}`, goal ? BAR_KINDS.goal : null].filter(Boolean).join(", ");
-  return { title, href: roadmapItemHref(r.project, r.ref), kind, words, goal, start: r.start, end: r.end, say: `${title}: ${said}` };
+  const own = t.goalOf(r);
+  const says = goalSays(t, r, own, goal);
+  return { title, href: roadmapItemHref(r.project, r.ref), kind, words, goal, start: r.start, end: r.end, say: `${title}: ${said}${says === null ? "" : own === null ? `, ${says}` : `, for ${says}`}`, own, says };
 }
 
 /** Which tasks of a project come first where not all are drawn: what needs a person, what leads to a goal, what is worked, what waits. */
@@ -299,7 +326,7 @@ function chartOf(t) {
   const picked = new Set([...busy].sort((a, b) => rankOf(per.get(a)[0] ?? {}) - rankOf(per.get(b)[0] ?? {})).slice(0, CHART_PROJECTS));
   const drawn = busy.filter((id) => picked.has(id));
   const each = t.project !== null ? ALONE_ROWS : Math.min(PROJECT_ROWS, Math.max(1, Math.floor(CHART_ROWS / Math.max(1, drawn.length))));
-  return { win, goals, ends, all, inside, per, totals, drawn, each, hidden: busy.length - drawn.length };
+  return { win, goals, ended: endedShown(t), ends, all, inside, per, totals, drawn, each, hidden: busy.length - drawn.length };
 }
 
 /** The page's filter in a line, with the way out of it; null for none. */
@@ -333,17 +360,22 @@ export function timelineChart(view) {
   const seg = ui.seg(GANTT_RANGES.map((r) => ({ label: r === "all" && c.goals.length > 0 ? W.toGoal : W.ranges[r], href: hereHref(t, { range: r === "all" ? null : r }), on: r === t.range })), { label: W.how });
   const top = html`${filterLine(t)}${missingLines(t, c).map(note)}`;
   const inWeeks = c.goals.filter((g) => goalOnGantt(g, { now: t.now, operator: t.operator }).at.some((ms) => ms >= c.win.from && ms < c.win.to));
-  if (c.inside.length === 0 && inWeeks.length === 0) {
+  const endedIn = c.ended.filter((g) => g.goal.steps.completed.at >= c.win.from);
+  if (c.inside.length === 0 && inWeeks.length + endedIn.length === 0) {
     const empty = c.all.length > 0
       ? ui.empty({ status: "idle", icon: "clock", title: W.noneInRange, body: `${plural(c.all.length, "task")} ${c.all.length === 1 ? "stands" : "stand"} outside ${dayText(c.win.from, t.now)} to ${dayText(c.win.to - DAY_MS, t.now)}.` })
       : t.only && t.rows.length > 0 ? ui.empty({ status: "ok", icon: "done", title: W.noneStuck, body: W.noneStuckBody }) : ui.empty({ status: "idle", icon: "folder", title: W.none, body: W.noneBody });
     return card({ title: W.chartTitle, end: seg, body: html`${top}${empty}` });
   }
   const goals = inWeeks.slice(0, CHART_GOALS);
-  const goalRows = goals.map((g) => ({ title: goalName(t, g), href: hrefOf("goal", { id: g.id }), at: goalOnGantt(g, { now: t.now, operator: t.operator }).at, words: goalDays(g, t.now) }));
+  const endedDrawn = endedIn.slice(0, CHART_GOALS - goals.length);
+  const goalRows = [
+    ...goals.map((g) => ({ title: goalName(t, g), href: hrefOf("goal", { id: g.id }), at: goalOnGantt(g, { now: t.now, operator: t.operator }).at, words: goalDays(g, t.now), own: t.goalById.get(g.id) })),
+    ...endedDrawn.map((g) => ({ title: endedName(t, g), href: hrefOf("goal", { id: g.id }), at: [g.goal.steps.completed.at], words: endedWords(g, t.now), done: true, own: g.goal })),
+  ];
   const more = (n, href) => (n > 0 ? html`<a class="cl-more" href="${href}">${n} more</a>` : null);
   const groups = [
-    ...(goalRows.length === 0 ? [] : [{ head: html`<h3>${W.goals}${more(c.goals.length - goals.length, hrefOf("goals"))}</h3>`, goals: goalRows }]),
+    ...(goalRows.length === 0 ? [] : [{ head: html`<h3>${W.goals}${more(c.goals.length + c.ended.length - goalRows.length, hrefOf("goals"))}</h3>`, goals: goalRows }]),
     ...c.drawn.map((id) => {
       const rows = c.per.get(id).slice(0, c.each);
       const rest = t.project === id ? hrefOf("project-roadmap", { id, view: "timeline" }) : hereHref(t, { project: id });
@@ -351,8 +383,12 @@ export function timelineChart(view) {
     }),
   ];
   const drawn = groups.flatMap((g) => g.rows ?? []);
+  // What stays while a person points at a task or a goal (`HOVER_CSS`, goals-css.mjs): each goal of the chart has a number, and 0 is no goal.
+  const numbers = new Map();
+  for (const g of [...goalRows, ...drawn].map((r) => r.own)) if (g && !numbers.has(g.id) && numbers.size + 1 < HOVER_GOALS) numbers.set(g.id, numbers.size + 1);
+  const point = (r) => ({ over: r.own ? (numbers.has(r.own.id) ? `gof-o${numbers.get(r.own.id)}` : null) : r.own === null ? "gof-o0" : null, stays: `gof-u ${r.own ? goalsNear(r.own, t.goalById, { down: r.says === undefined }).filter((id) => numbers.has(id)).map((id) => `gof-k${numbers.get(id)}`).join(" ") : "gof-k0"}`.trim() });
   const others = c.hidden > 0 ? html`<p class="tl9-n"><a class="cl-more" href="#${ALONE_ID}">${plural(c.hidden, "more project")}</a></p>` : null;
-  return card({ title: W.chartTitle, end: seg, body: html`${top}${barsHtml({ groups, win: c.win, now: t.now, day: (ms) => dayText(ms, t.now).replace(/ \d{4}$/, "") })}${others}${barsKey(drawn, t)}` });
+  return card({ title: W.chartTitle, end: seg, body: html`${top}${barsHtml({ groups, point, win: c.win, now: t.now, day: (ms) => dayText(ms, t.now).replace(/ \d{4}$/, "") })}${others}${barsKey(drawn, t)}` });
 }
 
 /** The drawing with every arrow, what it leaves out and how it is drawn, the path to each goal, and the same facts as tables. */
@@ -613,16 +649,17 @@ export function timelineGoals(view) {
   const t = timelineModel(view);
   if (t === null || t.projects.length === 0) return null;
   if (!Array.isArray(view.data?.goals?.goals)) return card({ title: W.goalsTitle, body: note(GOAL_DATE_WORDS.unread) });
-  const goals = goalsShown(t);
-  if (goals.length === 0) return card({ title: W.goalsTitle, body: html`<p class="wf-sys__l">${W.goalsNone} <a class="link" href="${hrefOf("goals")}">${W.goals}</a></p>` });
+  const [goals, ended] = [goalsShown(t), endedShown(t)];
+  if (goals.length + ended.length === 0) return card({ title: W.goalsTitle, body: html`<p class="wf-sys__l">${W.goalsNone} <a class="link" href="${hrefOf("goals")}">${W.goals}</a></p>` });
   const shown = goals.slice(0, GOAL_ROWS);
-  const more = goals.length - shown.length;
+  const done = ended.slice(0, GOAL_ROWS - shown.length);
+  const more = goals.length + ended.length - shown.length - done.length;
   const rows = shown.map((g) => {
     const why = g.got.state === "unknown" ? missingWords(g, (ref) => nameOf(t, ref))[0] ?? null : null;
     return { mark: g.got.state === "late" || g.got.state === "past" ? "attention" : "flag", title: why === null ? goalName(t, g) : html`${goalName(t, g)}<small>${why}</small>`, small: slackWords(g), href: hrefOf("goal", { id: g.id }) };
   });
   // One a person holds up, where it is known that the goals end later for it: the last day of each hangs on it.
   const waits = t.rows.filter((r) => r.status === "parked").map((r) => ({ r, moves: shown.filter((g) => ["slack", "late"].includes(g.got.state) && drives(t, g, r.ref)) })).sort((a, b) => b.moves.length - a.moves.length)[0];
-  const costs = waits === undefined || waits.moves.length === 0 ? null : `Each day that ${nameOf(t, waits.r.ref)} waits takes one from ${waits.moves.length === shown.length ? (shown.length === 1 ? "it" : shown.length === 2 ? "both" : "each of them") : waits.moves.map((g) => goalName(t, g)).join(" and ")}.`;
-  return card({ title: W.goalsTitle, body: html`${ui.lineList(rows)}${more > 0 ? html`<p><a class="cl-more" href="${hrefOf("goals")}">${more} more</a></p>` : null}${costs === null ? null : note(costs)}` });
+  const costs = waits === undefined || waits.moves.length === 0 ? null : `Each day that ${nameOf(t, waits.r.ref)} waits takes one from ${waits.moves.length === shown.length && done.length === 0 ? (shown.length === 1 ? "it" : shown.length === 2 ? "both" : "each of them") : waits.moves.map((g) => (t.operator && g.name !== null ? g.name : lower(goalName(t, g)))).join(" and ")}.`;
+  return card({ title: W.goalsTitle, body: html`${ui.lineList([...rows, ...done.map((g) => ({ mark: goalMark(stateOf(g.goal), t.operator), title: endedName(t, g), small: endedWords(g, t.now), href: hrefOf("goal", { id: g.id }) }))])}${more > 0 ? html`<p><a class="cl-more" href="${hrefOf("goals")}">${more} more</a></p>` : null}${costs === null ? null : note(costs)}` });
 }

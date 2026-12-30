@@ -23,23 +23,27 @@ import { forgeLinkOf } from "../../read-model.mjs";
 import { FOUND_MAKING_MS } from "@edgehero/pi-dispatch/finish-line";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { folderAsk, folderSoFar, folderWords } from "./folder-task.mjs";
-import { WORK_NEWER, waitingSinceOf, workedAndWaited } from "../../work-view.mjs";
+import { WORK_NEWER, waitingSinceOf, workAskedWord, workedAndWaited } from "../../work-view.mjs";
 import { repositoryPath } from "../../transcript-files.mjs";
 import { html, linesOf } from "../html.mjs";
 import { hrefOf } from "../addresses.mjs";
 import * as ui from "../kit.mjs";
-import { foldHtml, holdIdOf, onItsTask, taskHoldId, wholeWithin } from "../needs-you.mjs";
+import { foldHtml, holdIdOf, itemMark, onItsTask, taskHoldId, wholeWithin } from "../needs-you.mjs";
 import { askedIn, needCalmHtml, needsGround } from "../needs-calm.mjs";
-import { goalRow } from "../goals-draw.mjs";
+import { goalLeft, goalMark, goalRow, isDone, stateOf, stateWord } from "../goals-draw.mjs";
 import { settledList } from "../settled-part.mjs";
 import { cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf } from "../task-board.mjs";
 import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, draftsUnread, durText, moneyHtml, plural, snapshotMissingText, clockHtml, withCreditHtml } from "./common.mjs";
 import { END_WORDS, endChoiceText, endTagText, taskEndBody } from "../task-end-part.mjs";
 import { comesFirst, pauseAt, pauseHtml, pauseLineHtml } from "../pause-part.mjs";
+import { START_LANES, startBody } from "../task-start-part.mjs";
 import { PASS_ACTION } from "../pass-actions.mjs";
+import { DONE_TELL_ACTION } from "../done-tell-actions.mjs";
+import { isOver } from "@edgehero/pi-dispatch/needs-done";
 import { DECIDE_NOW_TEXT, choiceHtml, councilHref, decideNowForm, saidNoText, sayNoText, standsText } from "../council-part.mjs";
-import { HOME_LANES } from "./frame.mjs";
+import { HOME_LANES, ptagHtml } from "./frame.mjs";
+import { needHref, nextAskOf, rowTitle } from "./needs.mjs";
 import { hrefTo, needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
 import { chainInput, chainParts } from "./task-chain.mjs";
 import { taskChain } from "../../task-chain.mjs";
@@ -51,6 +55,7 @@ import { FIX_MARK, NO_MARK, READY_MARK, TASK_WORDS, actsOf, activeRow, closedWhi
 
 /** The page's own words, the WorkTaskCalm card's, for the ledger and the tests. */
 export const TASK_PAGE_WORDS = Object.freeze({
+  itsGoal: "Its goal",
   fresh: "Your answer starts a new run of the flow that asked.",
   // Issue #1719: of the answers about main, the others only change what waits or what is merged.
   freshMain: "Only Try once more and your own words start a new run of the fix.",
@@ -88,6 +93,7 @@ export const TASK_PAGE_WORDS = Object.freeze({
   message: "Message pi",
   noOwn: "There is no such task: it was never made here, or it ended more than 35 days ago.",
   noRecord: "No task by this reference: pi has started nothing on it and nothing of it waits. A task begins with a trigger's label on an issue, or its phrase in a comment.",
+  before: "Before it starts",
   recordOnly: "Nothing runs, waits or asks on this task now. What pi did on it is beside and below.",
   notInCopy: "Nothing runs, waits or asks on this task now. Whether pi worked on it before is not in this copy of the page.",
   oldRecord: "This console reads no work records, so what earlier runs did on this task is not shown.",
@@ -459,6 +465,8 @@ function askCard(view) {
   if (own !== null) return wfCard(own.title ?? (card === null ? TASK_PAGE_WORDS.now : HOME_LANES[card.lane].name), own.sub, own.body);
   if (card === null && localShort(item) !== null && s.work?.read === "whole") return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${TASK_PAGE_WORDS.noOwn}</p>`);
   if (card === null) {
+    const planned = beforeItStarts(view);
+    if (planned !== null) return planned;
     // An agent's copy holds no work record, so it says that and never that there is no such task.
     if (view.data?.task === undefined && s.work?.read === "whole" && !s.parkedUnreachable) return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${TASK_PAGE_WORDS.notInCopy}</p>`);
     if (record === null) return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${work?.unread ? TASK_WORDS.recordUnread : work?.newer ? WORK_NEWER : s.work?.read !== "whole" ? TASK_WORDS.unread : s.parkedUnreachable ? TASK_WORDS.asksUnread : view.data?.task?.work === null ? `${TASK_PAGE_WORDS.noRecord} ${TASK_PAGE_WORDS.oldRecord}` : TASK_PAGE_WORDS.noRecord}</p>${forgeWhole(view, item)}`);
@@ -566,6 +574,48 @@ function doneParts(view) {
   return { sub, body: html`<ul class="dm">${rows}</ul>${foundBeside(found, view)}<p class="wf-sys__l">${judged === null ? null : html`${doneJudged(judged, lines.length, view)} `}${who}</p>${canAct(view) ? doneForm(got, view, TASK_PAGE_WORDS.doneChange) : null}` };
 }
 
+/** `p-wkc-start` (issue #1724): a task that is planned and that nothing started, with Start it. Null where the page knows of no such task. */
+function beforeItStarts(view) {
+  const got = view.data?.start ?? null;
+  const item = itemOf(view);
+  const body = startBody(view, got, item, { known: goalsFor(view, item).length > 0, out: forgeOut(view, item) });
+  return body === null ? null : wfCard(TASK_PAGE_WORDS.before, null, body);
+}
+
+/** Tell me when it is done (issue #1724), or who asked for it: only where a machine is there that tells, and while there is an end to wait for. */
+function tellActs(view, { card, record }) {
+  const got = view.data?.tell ?? null;
+  if (!canAct(view) || got === null || got.unread || view.data?.start?.ran) return null;
+  const form = (on, label, kind) => ui.actForm({ action: DONE_TELL_ACTION, hidden: [["item", itemOf(view)], ["on", on]], label, kind, atOnce: true });
+  if (got.asked) return html`<div class="tk__acts"><p class="wf-sys__l">${got.asked.by} asked for a message when it is done.</p>${form("off", "Send no message", ["ghost", "sm"])}</div>`;
+  if (!got.ready || card?.lane === "done" || view.data?.folderTask?.task?.closed || isOver(record)) return null;
+  return html`<div class="tk__acts">${form("on", "Tell me when it is done", ["sm"])}</div>`;
+}
+
+/**
+ * The next request that waits, with how many more (issue #1724, After Send): on a task a person just did their part of, while pi goes on with it. The task says that by itself: nothing on it asks, and the last
+ * run of it that ended had asked.
+ */
+function nextAsk(view, { card, record, requests }) {
+  if (!operatorOf(view) || askingNow(view).length > 0 || !["line", "work"].includes(card?.lane)) return null;
+  const ended = (Array.isArray(record?.runs) ? record.runs : []).filter((r) => Number.isFinite(r?.endedAt)).sort((a, b) => a.endedAt - b.endedAt).at(-1) ?? null;
+  if (requests.length === 0 && (ended === null || workAskedWord(ended) === null)) return null;
+  const next = nextAskOf(view, itemOf(view));
+  if (next === null) return html`<p class="wf-sys__l">Nothing else waits for you.</p>`;
+  const { it, more, atLeast } = next;
+  return ui.lineList([{ mark: itemMark(it), title: html`Next: ${rowTitle(view, it)}`, href: needHref(view, it), small: html`${ptagHtml(it.project, view.data.snapshot)}${more === 0 ? null : html`${atLeast ? "at least " : null}${count(more)} more`}` }]);
+}
+
+/** On a task that is over, the goal it was for and what that one still needs (issue #1724); an operator's, since a goal's name is. */
+function itsGoal(view) {
+  const goals = operatorOf(view) && Array.isArray(view.data?.goals?.goals) ? view.data.goals.goals : [];
+  const g = goals.find((x) => x.id === view.data?.goals?.finished && x.name !== null) ?? null;
+  if (g === null) return null;
+  const subs = g.subgoals.map((id) => goals.find((x) => x.id === id)).filter((x) => x !== undefined && x.ended === undefined);
+  const state = stateOf(g);
+  return html`<h3 class="wf-h3">${TASK_PAGE_WORDS.itsGoal}</h3>${ui.lineList([{ mark: goalMark(state), title: g.name, small: isDone(g) ? stateWord(state) : goalLeft(g, subs), href: hrefOf("goal", { id: g.id }) }])}`;
+}
+
 /** `p-wkc-done`: when it is done: its five steps with the sentence that says why it came back or what it waits for, what it is done by, and its rounds and its cost. How long pi keeps its place stands with the question (`pauseOf`), once. */
 export function taskWhen(view) {
   const task = taskOf(view);
@@ -577,15 +627,14 @@ export function taskWhen(view) {
   if (steps === null && done === null) return html``;
   const facts = [
     ...(steps?.facts ?? []),
-    ...(roadmap?.lane ? [[TASK_PAGE_WORDS.road, html`<a class="link" href="${hrefTo(view, "project-roadmap", { id: roadmap.project })}">${ROAD_LANES[roadmap.lane] ?? roadmap.lane}</a>`]] : []),
+    ...(roadmap?.lane ? [[TASK_PAGE_WORDS.road, html`<a class="link" href="${hrefTo(view, "project-roadmap", { id: roadmap.project })}">${START_LANES[roadmap.lane] ?? roadmap.lane}</a>`]] : []),
   ];
   const box = facts.length === 0 ? null : html`<div class="st-f${done === null ? " st-f--row" : ""}">${facts.map(([k, v]) => html`<p>${k}<b>${v}</b></p>`)}</div>`;
   const means = done === null ? null : html`<div class="wf-stack"><h3 class="dm-h">${TASK_PAGE_WORDS.done}${done.sub === null ? null : html` <small>${done.sub}</small>`}${ui.tip(TASK_PAGE_WORDS.doneHelp)}</h3>${done.body}</div>`;
   const under = means !== null && box !== null ? html`<div class="st-2">${means}${box}</div>` : html`${means}${box}`;
   const acts = lineActs(view, card, requests);
-  return html`<div class="wf-card"><div class="wf-card__h"><h2>${TASK_PAGE_WORDS.when}</h2>${steps === null ? null : ui.tip(steps.help)}${steps?.sub ? html`<span class="wf-card__sub">${steps.sub}</span>` : null}</div>${steps?.body ?? null}${acts}${under}</div>`;
+  return html`<div class="wf-card"><div class="wf-card__h"><h2>${TASK_PAGE_WORDS.when}</h2>${steps === null ? null : ui.tip(steps.help)}${steps?.sub ? html`<span class="wf-card__sub">${steps.sub}</span>` : null}</div>${steps?.body ?? null}${acts}${tellActs(view, task)}${nextAsk(view, task)}${under}${itsGoal(view)}</div>`;
 }
-const ROAD_LANES = Object.freeze({ now: "Now", next: "Next", later: "Later" });
 
 /** The questions people answered on this task, which no run of it asks again, as the line that opens them: `{ small, body }`; how many, to a viewer. Null for none. */
 function settledBody(view) {

@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "7c014cb03f713b7a3eb0e14bc8a8a5ecd2a5db794795c9683fbd38147630863e";
+export const PULSE_CSS_SHA256 = "422288ffa3f0e999d6b1952185eb513b11cbdea341ee813215e112fe872ce4a2";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2892,6 +2892,7 @@ button.link { padding: 0; background: none; font-size: inherit; }
 }
 .calm .wf-props dd { overflow-wrap: anywhere; }  /* a list of skills has no space to break at but its commas */
 .sp-n { display: flex; flex-wrap: wrap; gap: 4px 34px; margin: 0 0 18px; color: var(--ink-muted); font-size: 14.5px; line-height: 30px; }
+.sp-n + .sp-up { margin: -6px 0 16px; }
 .sp-n b { color: var(--ink); font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
 @media (max-width: 988px) {
   .sp-n { gap: 0 22px; }

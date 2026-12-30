@@ -8,7 +8,8 @@
  *   - `p-wsc-now`: only where the fleet starts nothing: a pause, a pause window, no worker, no machine that starts a job. With what
  *     waits meanwhile and the button that helps;
  *   - `p-wsc-look`, Needs a look: each problem, what it stops and its fix. The problems are Home's (`healthOf`): one list, so its
- *     line of health and this page never count differently. Not there where nothing is wrong and everything was read;
+ *     line of health and this page never count differently. Under them what works again and refused work meanwhile (#1724).
+ *     Not there where nothing is wrong, nothing was repaired and everything was read;
  *   - `p-wsc-line`, In line: the first jobs that wait, each with why and its one action;
  *   - `p-wsc-limits`: the money and the jobs of today and this week, and every limit that is full or past the soft hold;
  *   - `p-wsc-machines`: a line a machine, a square a slot;
@@ -41,6 +42,7 @@ import {
   hostQueuesUnasked, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, shownPath, snapshotMissingText, upgradeLeverCtx, usdText,
   WAITING_CUT_TEXT, waitBucketOf, waitingFloor, waitingPausedUnread, workersOnline, cancellable } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { repairedLines } from "./fault.mjs";
 import { wfCard } from "./frame.mjs";
 import { homePlansLine } from "./home.mjs";
 import { planWatch } from "./plan-watch.mjs";
@@ -55,6 +57,7 @@ import {
 /** The page's own words, exported for the ledger and the tests. */
 export const SYSTEM_WORDS = Object.freeze({
   problems: "Needs a look",
+  again: "Works again",
   noProblems: "No problem in what was read.",
   allGood: "all good",
   machines: "Machines",
@@ -257,12 +260,14 @@ export function systemLook(view) {
   ].filter((n) => n !== null);
   // Issue #1746: a plan that is nearly full or may stop is no problem yet, so it stands under them and is in no number.
   const plans = s.subscriptionAuth ? planWatch(view) : [];
-  if (problems.length === 0 && notes.length === 0 && plans.length === 0) return null;
+  // Issue #1724: what works again since its reader last saw what is wrong, with the work it refused. It is no problem, so nothing counts it.
+  const again = repairedLines({ ...view, now: view.now ?? view.data?.now });
+  if (problems.length === 0 && notes.length === 0 && plans.length === 0 && again.length === 0) return null;
   const more = problems.length - LOOK_MAX;
   const all = hrefTo(view, "parked", { kind: "do" });
   return wfCard({
-    title: SYSTEM_WORDS.problems,
-    body: html`${problems.length > 0 ? ui.lineList(problems.slice(0, LOOK_MAX).map((it) => problemRow(it, view.role === "operator")), { say: true }) : plans.length > 0 ? null : line(SYSTEM_WORDS.noProblems)}${more <= 0 ? null : all === null ? line(`${count(more)} more.`) : html`<a class="cl-more" href="${all}">${count(more)} more</a>`}${plans.length === 0 ? null : ui.lineList(plans.map((row) => ({ mark: ui.icon("clock", { size: "sm" }), title: row.title, small: row.small, href: row.href })), { say: true })}${notes.map(line)}`,
+    title: problems.length === 0 && notes.length === 0 && plans.length === 0 ? SYSTEM_WORDS.again : SYSTEM_WORDS.problems,
+    body: html`${problems.length > 0 ? ui.lineList(problems.slice(0, LOOK_MAX).map((it) => problemRow(it, view.role === "operator")), { say: true }) : plans.length > 0 || notes.length === 0 ? null : line(SYSTEM_WORDS.noProblems)}${more <= 0 ? null : all === null ? line(`${count(more)} more.`) : html`<a class="cl-more" href="${all}">${count(more)} more</a>`}${plans.length === 0 ? null : ui.lineList(plans.map((row) => ({ mark: ui.icon("clock", { size: "sm" }), title: row.title, small: row.small, href: row.href })), { say: true })}${ui.lineList(again, { say: true })}${notes.map(line)}`,
   });
 }
 

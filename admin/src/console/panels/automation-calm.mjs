@@ -6,6 +6,8 @@
  *   p-wam-main     how main stands, for one that tests it;
  *   p-wa1c-you     what waits for a person from it, the first to answer here;
  *   p-wa1c-did     30 days: merged, first time right, what each cost, a bar a week; the rest of the numbers one press away;
+ *                  a new automation has what it waits for there, and what its first run came to, until 10 runs are in (issue #1724);
+ *   p-wa1c-changed after a change of its models, limits or instructions: the runs before beside the runs since, until 10 are in;
  *   p-wa1c-models  what its runs draw from, who draws now, and what each model merged for this automation alone;
  *   p-wa1c-weights, p-wa1c-another   its weights, or another pool, opened by their own address;
  *   p-wa1c-limits  a week of hours with its runs, and the limits a person asks for most;
@@ -33,6 +35,8 @@ import { automationPickHref, namedParts, reviewOfRow, rowPoolTitle } from "../po
 import { boardOf } from "../task-board.mjs";
 import { clockHtml } from "../when.mjs";
 import { grantNow } from "./automation-merging.mjs";
+import { automationNew } from "./automation-first.mjs";
+import { automationChangedPanel, changedMark, comparesRuns } from "./automation-since.mjs";
 import { automationWeek, historyKnown, runsOf, startOf } from "./automation-week.mjs";
 import { AUTOMATION_NEEDS_SHOWN, AUTOMATION_WORDS, appliesBody, appliesFirst, automationCardKeep, automationMain, automationNeeds, automationOf, automationTabHref, chainBody, deliveredBody, holdBody, mayPress, noRowCard, opensNoPullRequest, schedulesHeld, setInHtml, unservedLines, wfCard } from "./automation-page.mjs";
 import { poolsFor } from "./automation-pool.mjs";
@@ -168,12 +172,19 @@ function eachCost(n) {
   return total(usd(n.costPerMergedMicros), listed === null ? "paid each" : `paid each, and ${usd(listed)} at list price on plans`);
 }
 
+const inFull = (view, t) => opensAtEnd("wa1c-delivered", "In full", deliveredBody(view, t));
+/** Whether the runs before and since a change stand where Last 30 days does: until enough are in, once there is something to set side by side, and never over what a new automation says there. */
+const sinceStands = (view) => { const t = automationOf(view); return t !== null && comparesRuns(view.data?.automationChanged) && automationNew(view, paidAtMost(view, t), null) === null; };
+
 /** `p-wa1c-did`: what 30 days came to in three numbers and a bar a week; every number of before behind In full. */
 export function automationDid(view) {
   const t = automationOf(view);
   if (t === null) return null;
   const end = html`<a class="link" href="${automationTabHref(view, "trigger-history")}">History</a>`;
-  const full = opensAtEnd("wa1c-delivered", "In full", deliveredBody(view, t));
+  const full = html`${changedMark(view, view.data.automationChanged)}${inFull(view, t)}`;
+  const fresh = automationNew(view, paidAtMost(view, t), full);
+  if (fresh !== null) return fresh;
+  if (sinceStands(view)) return null;
   const runs = runsOf(view).filter((r) => startOf(r) >= view.now - 30 * DAY);
   if (historyKnown(view) && runs.length === 0 && view.data.triggerDetail.historyIncomplete !== true) {
     const start = you(view) && changesOffered(view) && t.off !== true ? html`<div class="tk__acts">${ui.btn({ kind: ["sm"], icon: "play", label: t.type === "cron" ? "Fire it once" : "Start it once", href: `${automationTabHref(view, "trigger-history")}#${t.type === "cron" ? "wahc-schedule" : "wahc-start"}` })}</div>` : null;
@@ -329,6 +340,19 @@ export function automationAnother(view) {
 // ---- when it may run, and its limits --------------------------------------------------------------------------------------------------
 
 
+/** The micros a run of it may cost, by the rules that would judge its next job: null for no limit, undefined where neither says. */
+function paidAtMost(view, t) {
+  const run = list(view.data?.applies?.rows).find((r) => r.run !== undefined)?.run;
+  if (run !== undefined) return run.micros;
+  return typeof t.maxCostUsd === "string" && !isNoLimit(t.maxCostUsd) ? Number(t.maxCostUsd) * 1e6 : undefined;
+}
+/** `p-wa1c-changed`: the runs before a change beside the runs since. Nothing where nothing was changed, or it never ran. */
+export function automationSince(view) {
+  const t = automationOf(view);
+  if (t === null) return null;
+  return automationChangedPanel(view, view.data?.automationChanged ?? null, sinceStands(view) ? { end: html`<a class="link" href="${automationTabHref(view, "trigger-history")}">History</a>`, full: inFull(view, t) } : {});
+}
+
 /** The limits a person asks for most, each the value that counts: bold where this automation set it, grey where it comes from elsewhere. */
 function limitLines(view, t, quiet) {
   const run = list(view.data?.applies?.rows).find((r) => r.run !== undefined)?.run ?? null, to = (at) => editHref(view, at);
@@ -469,20 +493,21 @@ export function automationRest(view) {
 
 /** The page's panels, in the order the card draws them. */
 export const AUTOMATION_PANELS = Object.freeze([
-  ["p-wa1c-state", automationState], ["p-wam-main", automationMain], ["p-wa1c-you", automationNeedsYou], ["p-wa1c-did", automationDid],
+  ["p-wa1c-state", automationState], ["p-wam-main", automationMain], ["p-wa1c-you", automationNeedsYou], ["p-wa1c-did", automationDid], ["p-wa1c-changed", automationSince],
   ["p-wa1c-models", automationModels], ["p-wa1c-weights", automationWeights], ["p-wa1c-another", automationAnother],
   ["p-wa1c-limits", automationLimits], ["p-wa1c-steps", automationStepsLine], ["p-wa1c-tasks", automationLatest], ["p-wa1c-rest", automationRest],
 ]);
 
 /**
- * Where each stands: what needs a person beside what 30 days came to, then its models and its week in full width. With nothing that needs one the
+ * Where each stands: what needs a person beside what 30 days came to, or beside what a change did while its runs are few, then its models and its week in full width. With nothing that needs one the
  * numbers lead, and its latest tasks stand beside them.
  */
 export function automationLayout(view) {
   const two = (left, right) => ({ cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: left }, { cls: "wf-stack", items: right }] });
   const t = view === null ? null : automationOf(view), needs = t !== null && automationNeedsYou(view) !== null;
-  const top = needs ? two(["p-wa1c-you"], ["p-wa1c-did"]) : two(["p-wa1c-did"], ["p-wa1c-tasks"]);
+  const [came, other] = t !== null && sinceStands(view) ? ["p-wa1c-changed", "p-wa1c-did"] : ["p-wa1c-did", "p-wa1c-changed"];
+  const top = needs ? two(["p-wa1c-you"], [came]) : two([came], ["p-wa1c-tasks"]);
   const foot = needs ? [two(["p-wa1c-tasks"], ["p-wa1c-rest"])] : ["p-wa1c-rest"];
   const spare = needs ? [] : ["p-wa1c-you"];
-  return [{ cls: "calm", items: ["p-wa1c-state", "p-wam-main", ...spare, top, "p-wa1c-models", "p-wa1c-weights", "p-wa1c-another", "p-wa1c-limits", "p-wa1c-steps", ...foot] }];
+  return [{ cls: "calm", items: ["p-wa1c-state", "p-wam-main", ...spare, top, other, "p-wa1c-models", "p-wa1c-weights", "p-wa1c-another", "p-wa1c-limits", "p-wa1c-steps", ...foot] }];
 }

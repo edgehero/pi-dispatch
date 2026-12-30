@@ -49,8 +49,8 @@ const stepsShown = (steps, operator, parts = 0) => {
   return { completed: { at, ...(on !== undefined && { on }), ...(ref !== undefined && { ref }), ...(role !== undefined && { said: true }), ...(operator && by !== undefined && { by }) }, tested: steps.tested, proven: steps.proven, tests: steps.from !== null || parts > 0 };
 };
 
-/** Every goal of `read` (`makeGoalReader`) as the pages draw it, what comes first first. */
-export function goalsShown(read, { operator = false } = {}) {
+/** Every goal of `read` (`makeGoalReader`) as the pages draw it, what comes first first. `task` a task whose page asks: `finished` is then the goal it was finished for, or null (issue #1724). */
+export function goalsShown(read, { operator = false, task = null } = {}) {
   const now = standsNow(read);
   const parts = new Map(read.projects.flatMap((project) => partsOf(project).map((part) => [partKey(project.id, part.id), part.name])));
   const goals = goalOrder(read.goals, now.goals).map((id) => {
@@ -68,7 +68,7 @@ export function goalsShown(read, { operator = false } = {}) {
       done: [...read.done.values()].filter((d) => d.goal === id).length,
     };
   });
-  return { at: read.at, today: read.today, newer: read.unread.length, sorted: [...now.sorted.keys()], goals, free: tasksWithoutGoal(now), held: Object.fromEntries(heldUp(now.goals)), tasks: Object.fromEntries([...now.tasks].map(([ref, at]) => [ref, at])) };
+  return { at: read.at, today: read.today, newer: read.unread.length, sorted: [...now.sorted.keys()], goals, ...(task !== null && { finished: [...read.done].find(([ref]) => ref.toLowerCase() === task.toLowerCase())?.[1].goal ?? null }), free: tasksWithoutGoal(now), held: Object.fromEntries(heldUp(now.goals)), tasks: Object.fromEntries([...now.tasks].map(([ref, at]) => [ref, at])) };
 }
 
 /**
@@ -129,9 +129,9 @@ export function makeGoalsService({ redis, logsDir, fs, projects, queues = async 
   return {
     store,
     /** `{ goals, free, held, ... }` (`goalsShown`), or `{ unreadable }`. */
-    async shown({ operator = false } = {}) {
+    async shown({ operator = false, task = null } = {}) {
       const got = await recent();
-      return got.unreadable ? got : goalsShown(got.read, { operator });
+      return got.unreadable ? got : goalsShown(got.read, { operator, task });
     },
     /** `goalDetail` of one goal, null where there is none, or `{ unreadable }`. */
     async detail(id) {

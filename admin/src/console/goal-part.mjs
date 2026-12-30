@@ -53,6 +53,31 @@ export const datedGoals = (goals) => rowsOf(goals).filter((g) => !over(g) && (g.
 export const provenSoon = (goals, now) => rowsOf(goals).filter((g) => g.ended === undefined && g.state === "completed" && Number.isFinite(g.proof?.due) && g.proof.due > now)
   .map((g) => ({ id: g.id, projects: g.projects, due: g.proof.due })).sort((a, b) => a.due - b.due);
 
+/** Every goal that is completed or proven, the newest first, one that was proven more than `days` ago left out: `[{ id, name, projects, goal }]`, `goal` the row as the page read it. */
+export const doneGoals = (goals, now, days) => rowsOf(goals).filter((g) => g.ended === undefined && isOver(g.state) && (g.state !== "proven" || g.steps.proven.at >= now - days * DAY_MS))
+  .map((g) => ({ id: g.id, name: g.name, projects: g.projects, goal: g })).sort((a, b) => b.goal.steps.completed.at - a.goal.steps.completed.at);
+
+/**
+ * Which goal each task is for, over every project: `({ ref, project, lane, closes }) => goal | null`. Its own, else the goal of the issue its pull request closes, else the one goal that counts all of
+ * its project's Now and Next (`ROADMAP_GOALS_WORDS.counts`). Undefined where the goals were not read, and where
+ * which goal each task was given to is not in them, as in an agent's copy.
+ */
+export function goalOfTasks(goals) {
+  if (!Array.isArray(goals?.goals) || goals.tasks === undefined) return () => undefined;
+  const byId = new Map(goals.goals.map((g) => [g.id, g]));
+  const taskOf = new Map(Object.entries(goals.tasks).map(([ref, at]) => [ref.toLowerCase(), at]));
+  const only = (id) => { const of = (goals.sorted ?? []).includes(id) ? [] : goals.goals.filter((g) => !over(g) && g.named.includes(id)); return of.length === 1 ? of[0] : null; };
+  return ({ ref, project, lane, closes }) => {
+    const at = taskOf.get(ref.toLowerCase()) ?? taskOf.get((closes ?? []).find((on) => taskOf.has(on.toLowerCase()))?.toLowerCase());
+    return byId.get(at?.goal ?? at?.over) ?? (lane === "later" ? null : only(project));
+  };
+}
+/** Every goal `g` helps, however many levels up, itself first; and with `down` everything that helps it too. `byId` every goal by its id. */
+export function goalsNear(g, byId, { down = true } = {}) {
+  const reach = (next) => { const seen = new Set([g.id]); for (const id of seen) for (const on of next(byId.get(id) ?? g)) seen.add(on); return seen; };
+  return [...new Set([...reach((x) => x.helps), ...(down ? reach((x) => x.subgoals) : [])])];
+}
+
 /** The goals of project `id` that are not over: the ones that name it or a part of it first, then the ones a task of it is for, each kind by its day. */
 export function goalsOfProject(goals, id) {
   const near = (g) => (g.named.includes(id) || g.parts.some((p) => p.project === id) ? 0 : g.tasks.some((t) => t.project === id) ? 1 : 2);
@@ -85,18 +110,21 @@ export function goalSlackWords({ word, days }) {
 }
 
 /** Why the slack is not known, a sentence each, naming the items: `short` a reference as the page draws it. */
-export function missingWords({ got }, short) {
+export function missingWords({ got }, short, on = () => false) {
   const of = (why) => got.missing.filter((row) => row.why === why);
   const refs = (rows) => named(rows.map((row) => short(row.ref)));
   const none = of("no-forecast"), passed = of("forecast-passed"), items = of("item-unread"), links = of("links-unread"), blockers = of("blocker-unread");
   const project = (why) => got.projects.filter((p) => p.why === why).map((p) => p.id);
+  // `on(id)` whether that project keeps a roadmap: one whose first update has not run yet has nothing to read either.
+  const [first, off] = [project("none").filter(on), project("none").filter((id) => !on(id))];
   return [
     none.length > 0 ? `${refs(none)} ${none.length === 1 ? "has" : "have"} no forecast.` : null,
     passed.length > 0 ? `The forecast of ${refs(passed)} went by with ${passed.length === 1 ? "it" : "them"} still open.` : null,
     items.length > 0 ? `${refs(items)} ${items.length === 1 ? "was" : "were"} not read on the forge.` : null,
     links.length > 0 ? `What blocks ${refs(links)} was not read whole.` : null,
     blockers.length > 0 ? `${refs(blockers)} ${blockers.length === 1 ? "waits" : "wait"} for ${named([...new Set(blockers.flatMap((row) => row.on))].map(short))}, which no read of the goal's projects holds.` : null,
-    project("none").length > 0 ? `${named(project("none"))} ${project("none").length === 1 ? "keeps" : "keep"} no roadmap, so what the goal needs there is not known.` : null,
+    off.length > 0 ? `${named(off)} ${off.length === 1 ? "keeps" : "keep"} no roadmap, so what the goal needs there is not known.` : null,
+    first.length > 0 ? `The roadmap of ${named(first)} waits for its first update, so what the goal needs there is not known.` : null,
     project("items-unread").length > 0 ? `The open items of ${named(project("items-unread"))} were not read whole, so what is left there is not known.` : null,
     project("unread").length > 0 ? `The roadmap of ${named(project("unread"))} could not be read.` : null,
   ].filter(Boolean);

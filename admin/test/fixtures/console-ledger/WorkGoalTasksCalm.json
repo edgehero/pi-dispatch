@@ -1,7 +1,7 @@
 {
  "card": "WorkGoalTasksCalm",
  "pr": 1707,
- "words": "8627c3fccf3d1a839eb1ed4ee431b8867160541a99749f39dddaced7674047fb",
+ "words": "a072d17a667c50f2ce3cea916b34e83e385716454aa94eba8a8f436be2796c1e",
  "elements": [
   {
    "el": "p-wgn-goal",
@@ -448,8 +448,15 @@
   {
    "el": "From a goal: Plan its tasks opens this filled in (#1724)",
    "kind": "readme",
-   "status": "illustrative",
-   "reason": "#1723 and #1724, not in #1707"
+   "status": "new",
+   "panel": "p-wntc-steps",
+   "source": "admin/src/console/panels/goal.mjs#goalForm",
+   "golden": [
+    "panels/task-new-goal-of.operator"
+   ],
+   "shows": [
+    "Customers can pay by invoice"
+   ]
   },
   {
    "el": "The projects with their repositories and roadmaps: the Now limit, how full Now is, whether drive starts by itself, its automation",

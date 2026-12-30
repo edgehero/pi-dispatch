@@ -191,7 +191,7 @@ test("what it may cost: the project's measured median to its 80th percentile, in
   const evidence = (itemCost, why = null) => ({ at: iso(NOW - 9 * 3_600_000), jobId: null, triggerId: "portfolio", projects: { web: { roadmap: null, roadmapWhy: "off", itemCost, ...(why ? { itemCostWhy: why } : {}) } } });
   const cost = (d) => page(R(3), d).then((p) => text(panel(p.html, "p-wric-cost")));
   const measured = await cost(data({ cost: evidence({ items: 11, medianMicros: 600_000, p80Micros: 1_500_000, medianDays: 2, p80Days: 6, complete: true }) }));
-  assert.match(measured, /What it may take 2 days of work \$0\.60 to \$1\.50 As 11 tasks of web that closed in 90 days: half took that or less, 8 in 10 at most 6 days\. So far: \$1\.87 , across 2 runs It can be started once it is in Now\./);
+  assert.match(measured, /What it may take 2 days of work \$0\.60 to \$1\.50 As 11 tasks of web that closed in 90 days: half took that or less, 8 in 10 at most 6 days\. So far: \$1\.87 , across 2 runs Nothing starts it by itself before it is in Now\./);
   assert.doesNotMatch(measured, /not read/i);
   assert.match(await cost(data({ cost: evidence({ items: 7, medianMicros: 1, p80Micros: 2, medianDays: 1, p80Days: 1, complete: false }) })), /1 day of work[\s\S]*As 7 tasks[\s\S]*Some of those days, or of their runs, were not read\./);
   const credited = { items: 5, medianMicros: 600_000, p80Micros: 1_500_000, medianDays: 2, p80Days: 6, complete: true };
@@ -317,7 +317,7 @@ test("its load: the roadmap with its log whole, the item's work record and its p
   assert.deepEqual(asked.read, [["web", { logRows: ROADMAP_LOG_MAX }]], "every row the log keeps");
   assert.deepEqual(asked.work, ["github:acme/web#3"], "the work record, by the item as a task's page names it");
   assert.equal(asked.evidence, 1);
-  assert.deepEqual(got.roadmapItem, { work: { none: true, item: "github:acme/web#3" }, cost: null });
+  assert.deepEqual(got.roadmapItem, { work: { none: true, item: "github:acme/web#3" }, cost: null, start: null });
   assert.deepEqual(asked.titles, [roadmapItemRefs(d.roadmap, "github:Acme/Web#3")]);
   // The fleet chat's copy of the page reads no title; a viewer's neither.
   for (const who of [{ role: "operator", chat: true }, { role: "viewer" }]) {
@@ -352,14 +352,14 @@ test("no page says that an item starts by itself once it is in Now, whatever the
     const d = data();
     d.snapshot.projects.projects[0].roadmap.mode = mode;
     const cost = text(panel((await page(R(3), d)).html, "p-wric-cost"));
-    assert.match(cost, /It can be started once it is in Now\./, mode);
+    assert.match(cost, /Nothing starts it by itself before it is in Now\./, mode);
     assert.doesNotMatch(cost, /[Ii]t starts/, mode);
     // In Now and blocked: nothing starts it the moment that closes.
     const held = data();
     held.snapshot.projects.projects[0].roadmap.mode = mode;
     held.roadmap.facts.items.find((i) => i.ref === R(1)).blockedBy = [R(3)];
     const blocked = text(panel((await page(R(1), held)).html, "p-wric-cost"));
-    assert.match(blocked, /It can be started once what blocks it closes\./, mode);
+    assert.match(blocked, /Nothing starts it by itself before what blocks it closes\./, mode);
     assert.doesNotMatch(blocked, /[Ii]t starts/, mode);
   }
 });
@@ -377,4 +377,24 @@ test("when an item starts is said from what the flow may do alone and from who p
   assert.match(await starts(R(1), with_(data({ pins: { [R(1)]: "now" } }), wide, { placed: { [R(1)]: "roadmap-job" } })), may, "a pin says it");
   assert.match(await starts(R(1), data()), may, "an old roadmap, the switch off");
   assert.match(await starts(R(1), with_(data(), wide)), leaves, "and on");
+});
+
+test("Start it stands on the page of an item that nothing started, by the rule of a task's own page, and its load asks for nobody else (#1724)", async () => {
+  const start = { project: "web", known: true, pull: false, lane: "now", waitsOn: [], triggersUnread: false, off: false, offers: [{ key: `1.${"a".repeat(64)}`, name: "Fix web issues", models: "with models from Strong", labels: ["pi:fix"] }], last: { ask: null } };
+  const at = (more) => { const d = data({ work: { none: true, item: "github:acme/web#3" } }); d.roadmapItem.start = { ...start, ...more }; return d; };
+  const { html } = await page(R(3), at());
+  assert.match(html, /Fix web issues<\/b> takes it, with models from Strong/);
+  assert.match(html, /data-action="task-start"[^]*name="item" value="github:acme\/web#3"[^]*Start it/);
+  assert.match((await page(R(3), at({ offers: [] }))).html, /No automation takes an issue of this repository/);
+  for (const opts of [{ role: "viewer" }, { readOnly: true }]) assert.doesNotMatch((await page(R(3), at(), opts)).html, /task-start|pi:fix/);
+  const asked = [];
+  const load = (who, work, d = data()) => loadPageData("project-roadmap-item", parsePageQuery("project-roadmap-item", new URLSearchParams({ id: "web", item: "github:Acme/Web#3" })).query, {
+    fleet: { snapshot: async () => d.snapshot, workTitles: async () => ({ titles: {} }) }, roadmap: { read: async () => d.roadmap }, now: () => NOW,
+    work: { ofItem: async () => work }, taskStart: async (item, opts) => (asked.push([item, opts.offers]), start),
+  }, who);
+  assert.equal((await load({ role: "operator" }, { none: true })).roadmapItem.start, start);
+  await load({ role: "viewer" }, { none: true });
+  assert.deepEqual(asked, [["github:acme/web#3", true], ["github:acme/web#3", false]], "which automations take it is an operator's to read");
+  for (const [who, work] of [[{ role: "agent" }, { none: true }], [{ role: "operator", chat: true }, { none: true }], [{ role: "operator" }, { record: { runs: [{ runId: "gh-1" }] } }], [{ role: "operator" }, { unread: true }]]) assert.equal((await load(who, work)).roadmapItem.start, null);
+  assert.equal(asked.length, 2);
 });
