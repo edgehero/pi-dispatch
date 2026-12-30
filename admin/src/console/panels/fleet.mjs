@@ -27,7 +27,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { tile, wfCard } from "./automation-page.mjs";
 import {
-  BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, RUN_ID_RE, ageText, beatAgeOf, canAct, doctorAskedLine, hostDescriptionOf, hostOperation, hostsUnread, killSwitchUnreadForms, plural, progressText,
+  BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, RUN_ID_RE, ageText, beatAgeOf, canAct, clockHtml, doctorAskedLine, hostDescriptionOf, hostOperation, hostsUnread, killSwitchUnreadForms, plural, progressText,
   registryReadInPart, restartNeededOf, rowLastSeen, upgradeAskedLine, upgradeButton, upgradeOfferOf, waitingFloor, waitingPausedUnread,
 } from "./common.mjs";
 import { act, acts, doctorOf, fleetUnreadText, freeWords, heldByWords, hostHref, itemOf, jobAct, jobTitle, list, machineLine, note, operatorOf, rowSlots, runLink, sharedOnly, stopped, takesJobs, sharedWays, slotJobs, taskOf, venueHref, waitActs, waitHtml, waitIcon, whileJobEnded } from "./fleet-parts.mjs";
@@ -37,6 +37,7 @@ import { upgradeLine } from "./fleet-upgrade.mjs";
 import { RETIRE_OFF_WORDS } from "../machine-actions.mjs";
 import { RETIRE_STEP_WORDS, said } from "./machine-parts.mjs";
 import { waitingSentence } from "./overview.mjs";
+import { awayRows } from "../away-rows.mjs";
 import { hostResidentsLine } from "./residents.mjs";
 
 /** A machines panel with no row: the registry as it was last read, and one read in part whose rows did not answer. */
@@ -268,6 +269,8 @@ export function fleetMachines(view) {
   if (hostsUnread(s)) return wfCard({ title: "Machines", body: note(HOSTS_UNREAD_TEXT) });
   if (all.length === 0) {
     if (s.queue?.fleetDegraded) return wfCard({ title: "Machines", body: note(registryReadInPart(s) ? HOSTS_PART_EMPTY_TEXT : HOSTS_LAST_EMPTY_TEXT) });
+    const away = awayRows(s);
+    if (away.length > 0) return wfCard({ title: "Machines", body: ui.lineList(away.map((row) => ({ mark: ui.mark("fix"), title: row.name, small: html`No sign of it since ${clockHtml(row.at, view.now)}`, href: hostHref(row.name) }))) });
     return tile(FLEET_WORDS.none, FLEET_WORDS.noneSays, ui.mark(), canAct(view) ? acts([ui.btn({ kind: ["sm"], label: "Set up", href: hrefOf("setup") })]) : null);
   }
   const rows = shown(view);
@@ -417,7 +420,7 @@ export function fleetHeadline(view) {
   const s = view.data?.snapshot;
   if (!s || hostsUnread(s)) return "How many machines there are is not known.";
   const hosts = machinesOf(view);
-  if (hosts.length === 0) return s.queue?.fleetDegraded ? "How many machines there are is not known." : "No machine yet.";
+  if (hosts.length === 0) return s.queue?.fleetDegraded ? "How many machines there are is not known." : awayRows(s).length > 0 ? "No machine answers." : "No machine yet.";
   const slots = hosts.map((h) => rowSlots(s, h));
   const used = slots.reduce((n, sl) => n + sl.run + sl.hold, 0);
   const total = slots.every((sl) => sl.unknown === null && sl.total !== null) ? slots.reduce((n, sl) => n + sl.total, 0) : null;

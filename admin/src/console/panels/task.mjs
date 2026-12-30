@@ -43,10 +43,14 @@ import { DONE_TELL_ACTION } from "../done-tell-actions.mjs";
 import { isOver } from "@edgehero/pi-dispatch/needs-done";
 import { DECIDE_NOW_TEXT, choiceHtml, councilHref, decideNowForm, saidNoText, sayNoText, standsText } from "../council-part.mjs";
 import { HOME_LANES, ptagHtml } from "./frame.mjs";
+import { allAnswerers, anyAnswerer } from "./looks-along.mjs";
 import { needHref, nextAskOf, rowTitle } from "./needs.mjs";
 import { hrefTo, needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
 import { chainInput, chainParts } from "./task-chain.mjs";
 import { taskChain } from "../../task-chain.mjs";
+import { awayTaskOf, cutTaskOf } from "../away-rows.mjs";
+import { taskAway, taskCut } from "./host-away.mjs";
+import { taskLoginWait, waitsForLogin } from "./login-wait.mjs";
 import { SET_WORDS, setParts, setSay, setSpent } from "../set-part.mjs";
 import { setOfItem } from "../../work-set-view.mjs";
 import { answeringJobOf, answersOf, approvalEndsHtml, draftStateOf, requestParts, withdrawQuestionHtml } from "./request.mjs";
@@ -308,10 +312,10 @@ function endCard(view, card, record, need) {
   const operator = operatorOf(view);
   const got = view.data?.finishLine ?? null;
   const kept = [...(view.data?.boardFindings?.byItem?.[card.item] ?? [])].reverse().find((r) => r.head === card.verdict?.head) ?? null;
-  return needsGround(TASK_PAGE_WORDS.needs, [html`<article class="rq" data-ask data-full aria-label="${END_WORDS.title}"><header class="rq-h">${ptagOf(card.project, view.data?.snapshot ?? null)}<span class="wf-tag wq-tag">${endTagText(f)}</span></header><h2 class="rq-q">${END_WORDS.title}</h2>${taskEndBody({
+  return needsGround(needsWords(view), [html`<article class="rq" data-ask data-full aria-label="${END_WORDS.title}"><header class="rq-h">${ptagOf(card.project, view.data?.snapshot ?? null)}<span class="wf-tag wq-tag">${endTagText(f)}</span></header><h2 class="rq-q">${END_WORDS.title}</h2>${taskEndBody({
     item: itemOf(view), f, rounds: record?.rounds ?? [], holds: f.cause === "review" ? kept?.holds ?? {} : {}, n: (f.cause === "review" ? card.verdict?.count : f.cause === "checks" ? card.checks?.failed : null) ?? null, yours: card.verdict?.yours ?? null,
     red: card.checks?.state === "failed", conflict: card.mergeable === "conflict", spentMicros: card.spentMicros, creditMicros: card.creditMicros, limitText: Number.isSafeInteger(f.limit) ? followUpItemText(f.limit) : null, forge: FORGE_LABELS[itemParts(card.item)?.kind] ?? "its forge",
-    lead: need.lead, detail: need.detail, fold: need.fold ?? null, finish: operator && got !== null && !got.unread && got.digest !== undefined ? { lines: got.finish?.lines ?? [], digest: got.digest } : null, acts: operator && canAct(view), viewer: !operator,
+    lead: need.lead, detail: need.detail, fold: need.fold ?? null, finish: operator && got !== null && !got.unread && got.digest !== undefined ? { lines: got.finish?.lines ?? [], digest: got.digest } : null, acts: operator && canAct(view), viewer: !operator, readers: allAnswerers(view),
   })}</article>`], { tone: "parked", n: 1 });
 }
 
@@ -332,7 +336,10 @@ function whoAsked(view, p) {
 function lineActs(view, card, requests) {
   if (card?.lane !== "line" || requests.length > 0) return null;
   const at = boardView(view);
-  const acts = actsOf(card, at, { cancel: TASK_PAGE_WORDS.unline });
+  // Issue #1734: the panel of a wait for a plan or a sign-in has the button beside its others.
+  if (localShort(itemOf(view)) === null && waitsForLogin(waitLine(card, at))) return null;
+  // Quiet too where another panel leads with the machine it waits for.
+  const acts = actsOf(card, at, { cancel: TASK_PAGE_WORDS.unline, quiet: awayTaskOf(view.data?.snapshot, itemOf(view)) !== null });
   return acts.length === 0 ? waitActs(waitLine(card, at), at) : html`<div class="tk__acts" data-slot-here>${acts}</div>`;
 }
 
@@ -356,13 +363,22 @@ export function pauseOf(p, view) {
   return pauseHtml(pause, view, { id: p.question.id, several: (p.request?.questions ?? 0) > 1, bar: canAct(view) && (p.request?.questions ?? 0) > 0, answered: answeringJobOf(p, view) !== null, held: view.data?.snapshot?.queue?.pausedState === true });
 }
 
+/** Whose the merge is, as the steps of the task say it, or null. */
+function mergeSays(task, view) {
+  const input = chainInput(task, view);
+  return input === null ? null : taskChain(input).find((s) => s.step === "merge")?.text || null;
+}
+
 /** `p-wkc-ask`: the request that waits, in full; or what puts the task in front of a person, or what the steps above do not say of a run at work or in line. */
 export function taskAsk(view) {
-  const { card, record } = taskOf(view);
-  const pr = card?.pr ?? record?.pr ?? null;
-  const done = changesDone(view.data?.protectedChanges ?? null, view, { over: pr?.state === "merged" || pr?.state === "closed" });
+  const task = taskOf(view);
+  const pr = task.card?.pr ?? task.record?.pr ?? null;
+  const done = changesDone(view.data?.protectedChanges ?? null, view, { over: pr?.state === "merged" || pr?.state === "closed", merge: mergeSays(task, view) });
   return done === null ? askCard(view) : html`<div class="wf-stack">${askCard(view)}${wfCard(CHANGE_WORDS.approved, null, done)}</div>`;
 }
+
+/** Over what a task asks: Needs you, or for whom it waits to who looks along (issue #1734). */
+const needsWords = (view) => (operatorOf(view) ? TASK_PAGE_WORDS.needs : `Waits for ${anyAnswerer(view)}`);
 
 /** Request `p` as the calm drawing takes it, with what its run spent and what waits behind it. What its pull request has stands over it (`taskStates`). */
 const partsOf = (p, view, { at, title = null, behind = null, run = null, i = 0 }) => requestParts(p, view, { id: `ans-${i + 1}`, at, facts: { title, beside: null, who: whoAsked(view, p), behind, spentMicros: run?.settledMicros ?? null, creditMicros: run?.creditMicros ?? null } });
@@ -429,8 +445,7 @@ export function taskThen(view) {
   const p = loneChange(view);
   const change = p === null ? null : view.data?.requestTexts?.texts?.[p.approval?.requestId]?.change ?? null;
   if (change === null || !canAct(view)) return html``;
-  const input = chainInput(taskOf(view), view);
-  const merge = input === null ? null : taskChain(input).find((s) => s.step === "merge")?.text || null;
+  const merge = mergeSays(taskOf(view), view);
   return html`<div class="wf-card"><div class="wf-card__h"><h2>${CHANGE_WORDS.then}</h2></div>${changeThen(change.pr, merge)}</div>`;
 }
 
@@ -448,22 +463,26 @@ function askCard(view) {
     const lines = change === null ? [] : storyLines(view);
     const parts = requests.map((p, i) => {
       const got = partsOf(p, view, { at, title, behind, run: runOf(p.jobId), i });
-      return needCalmHtml(blocksNamed(got.item, view, item), { now: view.now, viewer: !operator, heading: !one || taskAsks(view) === null, parts: got.parts, who: askerOf(view, p), out: forgeOut(view, item), goals: goalsHeldHtml(view, holdIdOf(p)), holdsLeft: true, story: change === null || lines.length === 0 ? null : storyHtml(lines.slice(-CHANGE_STORY_SHOWN), view), under: html`${approvalEndsHtml(p, view)}${pauseOf(p, view)}`, id: one ? null : `ask-${p.jobId}` });
+      return needCalmHtml(blocksNamed(got.item, view, item), { now: view.now, viewer: !operator, readers: allAnswerers(view), heading: !one || taskAsks(view) === null, parts: got.parts, who: askerOf(view, p), out: forgeOut(view, item), goals: goalsHeldHtml(view, holdIdOf(p)), holdsLeft: true, story: change === null || lines.length === 0 ? null : storyHtml(lines.slice(-CHANGE_STORY_SHOWN), view), under: html`${approvalEndsHtml(p, view)}${pauseOf(p, view)}`, id: one ? null : `ask-${p.jobId}` });
     });
     // Issue #1461: and an always-on automation's question on it, answered on its page, as Needs you draws it.
     const asked = cardQuestions(card);
-    if (asked.length > 0) parts.push(...wholeWithin(needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s)).filter((it) => it.kind === "resident-question" && asked.includes(residentQuestionIdOf(it.request)))).map((it) => needCalmHtml(onItsTask(it), { now: view.now, viewer: !operator })));
+    if (asked.length > 0) parts.push(...wholeWithin(needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s)).filter((it) => it.kind === "resident-question" && asked.includes(residentQuestionIdOf(it.request)))).map((it) => needCalmHtml(onItsTask(it), { now: view.now, viewer: !operator, readers: allAnswerers(view) })));
     // Issue #1470: a task whose only open request is a To do held until a day needs nobody: it is in line.
     const held = requests.some((p) => todoHeld(p.question, view.now) !== null);
     const soFar = localShort(item) === null ? null : folderSoFar(view);
     const mine = askingNow(view).length > 0;
-    const ask = needsGround(mine ? TASK_PAGE_WORDS.needs : held ? HOME_LANES.line.name : requests.every((p) => isTodo(p.question)) ? TASK_PAGE_WORDS.reported : TASK_PAGE_WORDS.answered, parts, { tone: mine ? "parked" : null, n: mine ? askingNow(view).length + asked.length : null });
+    const ask = needsGround(mine ? needsWords(view) : held ? HOME_LANES.line.name : requests.every((p) => isTodo(p.question)) ? TASK_PAGE_WORDS.reported : TASK_PAGE_WORDS.answered, parts, { tone: mine ? "parked" : null, n: mine ? askingNow(view).length + asked.length : null });
     return soFar === null ? ask : html`<div class="wf-stack">${ask}${wfCard(soFar.title, soFar.sub, soFar.body)}</div>`;
   }
   // Issue #1358: a task pi-dispatch keeps itself says where it stands from its own record, and what a person does with its change.
   const own = localShort(item) === null || card === null && view.data?.folderTask?.task == null ? null : folderAsk(view, card);
   if (own !== null) return wfCard(own.title ?? (card === null ? TASK_PAGE_WORDS.now : HOME_LANES[card.lane].name), own.sub, own.body);
   if (card === null && localShort(item) !== null && s.work?.read === "whole") return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${TASK_PAGE_WORDS.noOwn}</p>`);
+  // Issue #1734: a run that its machine's end cut short has no record, so without this the task said that nothing ran yet.
+  // One that no machine has ended yet stands in line, and would not start there.
+  const cut = isOver(record) || ["you", "work", "done"].includes(card?.lane) ? null : cutTaskOf(s, item, record?.runs);
+  if (cut !== null && (card?.lane !== "line" || cut.work.over === false)) return taskCut(view, cut);
   if (card === null) {
     const planned = beforeItStarts(view);
     if (planned !== null) return planned;
@@ -479,16 +498,21 @@ function askCard(view) {
   if (card.lane === "you") {
     const items = needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s));
     const need = needOf(card, at, items);
-    if (need.said !== undefined) return wfCard(TASK_PAGE_WORDS.needs, null, line(need.said));
+    if (need.said !== undefined) return wfCard(needsWords(view), null, line(need.said));
     if (need.item.kind === "task-end") return endCard(view, card, record, need.item);
     // Issue #1495: an always-on automation's item names the automation that asked as its reference (`onItsTask`): the task is this page.
-    const drawn = (it) => needCalmHtml(onItsTask({ ...it, project: card.project, slot: projectSlot(card.project, s), ref: it.linkedRef ? it.ref : shortRef(item), refTitle: it.linkedRef ? it.refTitle : wholeRef(item), refHref: null, at: it.at ?? card.since, title: null }), { now: view.now, viewer: !operator, heading: it.kind === "resident-question", out: it.linkedRef ? null : forgeOut(view, item), goals: goalsHeldHtml(view, taskHoldId(item)) });
+    const drawn = (it) => needCalmHtml(onItsTask({ ...it, project: card.project, slot: projectSlot(card.project, s), ref: it.linkedRef ? it.ref : shortRef(item), refTitle: it.linkedRef ? it.refTitle : wholeRef(item), refHref: null, at: it.at ?? card.since, title: null }), { now: view.now, viewer: !operator, readers: allAnswerers(view), heading: it.kind === "resident-question", out: it.linkedRef ? null : forgeOut(view, item), goals: goalsHeldHtml(view, taskHoldId(item)) });
     // Issue #1495: a task whose open requests are always-on automations' questions draws every one of them, as the board's open
     // task does, their words and requests within the panel's share (`wholeWithin`); it drew the first alone.
     const asked = need.item.kind === "resident-question" ? wholeWithin(items.filter((it) => it.kind === "resident-question" && cardQuestions(card).includes(residentQuestionIdOf(it.request)))) : [];
-    if (asked.length > 1) return needsGround(TASK_PAGE_WORDS.needs, asked.map(drawn), { tone: "parked", n: asked.length });
-    return needsGround(TASK_PAGE_WORDS.needs, [drawn(need.item)], { tone: "parked", n: 1 });
+    if (asked.length > 1) return needsGround(needsWords(view), asked.map(drawn), { tone: "parked", n: asked.length });
+    return needsGround(needsWords(view), [drawn(need.item)], { tone: "parked", n: 1 });
   }
+  // Issue #1734: what it waits for is said before what its last step was, which may be hours old.
+  const waits = awayTaskOf(s, item);
+  if (waits !== null) return taskAway(view, waits);
+  const login = card.lane === "line" ? taskLoginWait(view, waitLine(card, at), actsOf(card, at, { quiet: true }).find((act) => String(act).includes('data-action="cancel-queued"')) ?? null) : null;
+  if (login !== null) return login;
   if (localShort(item) !== null) return folderLine(card, lane, at);
   if (card.lane === "work") {
     const p = progressOf(view, card.jobs[0]);
@@ -597,7 +621,9 @@ function tellActs(view, { card, record }) {
  * run of it that ended had asked.
  */
 function nextAsk(view, { card, record, requests }) {
-  if (!operatorOf(view) || askingNow(view).length > 0 || !["line", "work"].includes(card?.lane)) return null;
+  // Issue #1734: while the checks of an approved change run, no job of the task stands anywhere, and a person did their part of it too.
+  const checks = card === null && record !== null && checksWait(view.data?.protectedChanges, view, { over: ["merged", "closed"].includes(record.pr?.state) }) !== null;
+  if (!operatorOf(view) || askingNow(view).length > 0 || !(checks || ["line", "work"].includes(card?.lane))) return null;
   const ended = (Array.isArray(record?.runs) ? record.runs : []).filter((r) => Number.isFinite(r?.endedAt)).sort((a, b) => a.endedAt - b.endedAt).at(-1) ?? null;
   if (requests.length === 0 && (ended === null || workAskedWord(ended) === null)) return null;
   const next = nextAskOf(view, itemOf(view));

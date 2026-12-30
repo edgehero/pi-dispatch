@@ -26,7 +26,7 @@ import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
 import { isTodo, todoWay } from "@edgehero/pi-dispatch/question-todo";
 import { onClock } from "../when.mjs";
 import { questionSetForm } from "../question-set-part.mjs";
-import { CHANGE_WORDS, changeWays } from "../protected-change-part.mjs";
+import { CHANGE_WORDS, changeWays, declinedSays } from "../protected-change-part.mjs";
 import { isProtectedChange } from "../../protected-change-view.mjs";
 import { keepBox } from "../project-keep.mjs";
 import { TODO_WORDS, returnedHtml, todoReportFacts, todoClock, todoReportedText, todoUntilText, todoWays, todoWordsOf } from "../todo-part.mjs";
@@ -409,6 +409,8 @@ export function answeredHtml(p, view) {
   const given = operator ? own(view.data?.requestGiven, p.jobId) : null;
   const chat = given !== null && Array.isArray(given.decisions) && given.decisions.includes(id) && typeof given.by === "string";
   const answer = got?.plan ?? got?.answer ?? null;
+  // Issue #1734: what pi does without a change to a protected file that a person declined.
+  const declined = isProtectedChange(p) && answer?.said?.decision === "declined" ? (line) => declinedSays(line && canAct(view)) : () => null;
   // Issue #1470: a To do is reported, so what was given and what Withdraw takes back are named so.
   const todo = isTodo(p.question);
   if (answer !== null || chat || operator && active?.console === true) {
@@ -427,13 +429,13 @@ export function answeredHtml(p, view) {
       const { plan } = got;
       const act = canAct(view) ? ui.actForm({ action: "answer-withdraw", hidden: [["jobId", id], ["queue", plan.queue]], label: REQUEST_WORDS.withdraw, kind: ["sm", "ghost"] }) : null;
       const back = todo ? `takes the report back, and the To do ${Number.isSafeInteger(plan.heldUntil) ? `goes on waiting for ${todoUntilText(plan.heldUntil)}` : "asks again"}` : plan.waits === false ? "takes the answer back; no open question of it is on record, so it may not ask again" : "takes the answer back and the request waits again";
-      return html`<div data-slot-here>${ui.banner({ status: "ok", sm: true, title, body: html`${by}${run} is in line.${row} Until it starts, Withdraw ${onClock(back, todo ? todoClock(plan.heldUntil) : null)}.`, actions: act })}</div>${goes}${report}`;
+      return html`<div data-slot-here>${ui.banner({ status: "ok", sm: true, title, body: html`${by}${run} is in line.${row} Until it starts, Withdraw ${onClock(back, todo ? todoClock(plan.heldUntil) : null)}.`, actions: act })}</div>${goes}${report}${declined(true)}`;
     }
     if (Object.hasOwn(DECIDES_NOTHING, got?.why ?? "")) return ui.banner({ status: "attention", sm: true, title: `${answer.by}'s ${todo ? "report" : "answer"} decides nothing`, body: html`It said: ${title}. ${DECIDES_NOTHING[got.why]}${row}` });
     if (got?.why === "unread") return ui.banner({ status: "attention", sm: true, title, body: html`${by}Whether a worker has taken it could not be read. The next refresh tries again.${row}` });
     const wait = active === null ? heldLine(id, view) : null;
     const where = active !== null && Number.isFinite(active.startedAt) ? html`${run} started at ${exactTimeHtml(active.startedAt)}.` : active !== null ? html`${run} is running.` : wait !== null ? html`A worker took it, and ${run} waits again: ${wait}.` : html`${run} took it.`;
-    return html`${ui.banner({ status: "ok", sm: true, title, body: html`${by}${where}${row} ${todo ? REQUEST_WORDS.noUndoReport : REQUEST_WORDS.noUndo}` })}${goes}${report}`;
+    return html`${ui.banner({ status: "ok", sm: true, title, body: html`${by}${where}${row} ${todo ? REQUEST_WORDS.noUndoReport : REQUEST_WORDS.noUndo}` })}${goes}${report}${declined(false)}`;
   }
   if (todo) return html`<article class="stt">${ui.mark()}<div><b>${todoReportedText(operator ? p.answeringBy ?? null : null)}</b><p>${runLinkOf(view, id)} takes the report on ${item}${operator ? ". What was sent could not be read just now" : ""}.</p></div></article>`;
   const sent = sentDraftOf(p.jobId, view);

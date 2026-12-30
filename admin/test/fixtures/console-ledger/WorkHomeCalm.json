@@ -1,7 +1,7 @@
 {
   "card": "WorkHomeCalm",
   "pr": 1706,
-  "words": "663f2b214338d9e006af83da4bcd3c28975edd5bfcaac5ccb57d0f94fdda473c",
+  "words": "1fab9882dff53f93ebe49eabda1ea9718c3e65e9a4df94ad60c3942c3afe36e3",
   "elements": [
     {"el":"p-whc-start","kind":"panel","status":"new","as":"p-whc-next","source":"admin/src/console/panels/new-task.mjs#homeLine","golden":["overview.operator"],"shows":["Write the task","Fix a bug"]},
     {"el":"p-whc-you","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeYou","golden":["overview.operator","overview.viewer"],"shows":["All 4 on Tasks"]},
@@ -34,6 +34,7 @@
     {"el":"The run history could not be read","kind":"state","status":"new","panel":"p-whc-today","source":"admin/src/console/panels/home.mjs#homeRuns","golden":["panels/overview-residents.operator"],"shows":"so only what runs and waits is drawn."},
     {"el":"What Home has today","kind":"provides","status":"real","source":"admin/src/console/panels/overview.mjs#needsItemsOf"},
     {"el":"The order of Needs you by how many goals a request holds up (#1674)","kind":"provides","status":"new","source":"admin/src/console/panels/needs.mjs#queueOf"},
+    {"el":"A machine does not answer","kind":"state","status":"new","source":"admin/src/console/panels/host-away.mjs#awayLead","golden":["panels/overview-machine-away.operator"],"shows":["build3 is away since","tasks wait for it"],"reason":"Open build3 stands on System and on each task that waits for it; the sentence under the greeting is text alone, as every other one there."},
     {"el":"The December story: titles, steps, times and amounts","kind":"sample","status":"illustrative","reason":"sample data; the goldens draw their own fixed deployment"},
     {"el":"A goal that was completed and is not proven yet","kind":"readme","status":"new","panel":"p-whc-goals","source":"admin/src/console/panels/home.mjs#homeGoals","golden":["panels/overview-goals-held.operator"],"shows":["The API is safe to build on","completed, 2 of 7 days"]}
   ]

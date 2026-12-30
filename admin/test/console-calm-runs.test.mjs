@@ -18,7 +18,7 @@ import { sandboxKept, sandboxOne } from "../src/console/panels/sandboxes.mjs";
 import { zeroTouchAsk, zeroTouchFix, zeroTouchScore, zeroTouchWhy } from "../src/console/panels/zero-touch.mjs";
 import { KEPT_WHOLE, drawKept } from "./helpers/kept-goldens.mjs";
 import { drawEnded, endedPanels, endedRecord } from "./helpers/run-ended-goldens.mjs";
-import { LIVE_WORLDS, SPENT, atWork, liveProgress } from "./helpers/run-live-goldens.mjs";
+import { LIVE_WORLDS, SPENT, atWork, cutShort, liveProgress } from "./helpers/run-live-goldens.mjs";
 import { runConsoleScript } from "./helpers/script-dom.mjs";
 import { OUTCOME_NAMES, outcomeReport, outcomeWorld } from "./helpers/outcome-goldens.mjs";
 import { sandboxFixture } from "./helpers/sandbox-goldens.mjs";
@@ -540,4 +540,14 @@ test("#1713 a word both rows of the drawing need is in the key where the narrowe
   const html = String(outcomesHeld(outcomes({ ...NONE, pullRequests: 32, merged: 20, stable: 17, afterUnknown: 3 })));
   assert.equal([...html.matchAll(/<i class="ice--unknown"><\/i>not known/g)].length, 1);
   assert.match(html, /<span><i class="ice--unknown"><\/i>not known/);
+});
+
+test("#1734 a run that was cut short and went on says it once, with how long its machine was away while that is known, and what was paid before and after", async () => {
+  const took = async (over, role = "operator") => { const html = await drawEnded({ role, ...cutShort(over) }); return textOf(/<section id="p-wrnc-took"[^]*?<\/section>/.exec(html)?.[0] ?? /What it took[^]*?<\/section>/.exec(html)[0]); };
+  assert.match(await took(), /It was cut short once ?, and went on from what was kept\. build3 was away for 42 minutes\. \$0\.31 was paid until then, and \$0\.71 after\./);
+  assert.match(await took({ back: null }), /went on from what was kept\. \$0\.31 was paid/);
+  assert.match(await took({ before: { tokens: null, usage: null } }), /What it cost until then was not metered\./);
+  const viewer = await took({}, "viewer");
+  assert.match(viewer, /It was cut short once/);
+  assert.doesNotMatch(viewer, /\$|paid|metered/, "a viewer reads no money");
 });

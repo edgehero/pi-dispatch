@@ -3,7 +3,7 @@ import * as nodeFs from "node:fs";
 import { randomBytes } from "node:crypto";
 import { SETUP_ENV_OPERATIONS, SETUP_OPERATIONS, SETUP_REASONS, SETUP_LIMITS } from "@edgehero/pi-dispatch/setup-contract";
 import { addToken, revokeToken, readTokensSnapshot, TOKEN_NAME_RE, tokenNames } from "@edgehero/pi-dispatch/console-tokens";
-import { loginCodesDir, mintLoginCode } from "./console/login-codes.mjs";
+import { INVITE_TTL_MS, loginCodesDir, mintLoginCode, pendingInvitations, withdrawInvitations } from "./console/login-codes.mjs";
 import { apiKeyVariable, nonApiKeyKind, needsHostAuthentication } from "@edgehero/pi-dispatch/provider-key";
 import { acquireSetupLock, setupDeploymentIdentity } from "@edgehero/pi-dispatch/setup-lock";
 import { SETUP_REASON_WORDS } from "./setup-reason-words.mjs";
@@ -13,7 +13,7 @@ import { PRIVATE_INPUT_MAX, PRIVATE_INPUT_TTL_MS, PRIVATE_KEY_PENDING, makePriva
 
 // Issue #1293 (PR 4): the child's two `.env` operations are no Set up action of their own: the console reaches them only
 // through a host's settings actions (`host-env-set`, `host-env-unset`), for a key the registry classes `local`.
-export const SETUP_ACTION_NAMES = Object.freeze([...SETUP_OPERATIONS.filter((name) => !SETUP_ENV_OPERATIONS.includes(name)), "setup-viewer-add", "setup-viewer-revoke"]);
+export const SETUP_ACTION_NAMES = Object.freeze([...SETUP_OPERATIONS.filter((name) => !SETUP_ENV_OPERATIONS.includes(name)), "setup-viewer-add", "setup-viewer-withdraw", "setup-viewer-revoke"]);
 /** Every operation this module asks the child for: the Set up actions and the `.env` operations behind host settings. */
 export const SETUP_CHILD_NAMES = Object.freeze([...SETUP_ACTION_NAMES, ...SETUP_ENV_OPERATIONS]);
 const isSetupEnvAction = (action) => SETUP_ENV_OPERATIONS.includes(action);
@@ -42,7 +42,6 @@ const problem = (refusal, status = 409) => ({ refusal, status });
 const invalid = (text, partial = false) => ({ invalid: text, ...(partial ? { partial: true } : {}) });
 const configurationDrift = exposure => exposure?.reason === "configuration-drift" ? "The deployment configuration changed or conflicts with this console environment. Review the shell/deployment overrides and restart the console before previewing again. Nothing was started." : null;
 const stepOf = action => isSetupEnvAction(action) ? "env" : action.startsWith("setup-worker-") ? "worker" : action.startsWith("setup-receiver-") ? "forge" : action === "setup-egress-start" ? "egress" : isSetupKeyAction(action) ? "provider" : action === "setup-doctor" ? "doctor" : "token";
-const safeId = value => typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
 
 /**
  * All dependencies are explicit; production supplies the fixed worker child and the real session/token readers.
@@ -55,7 +54,6 @@ export function makeSetupActions({ broker, enabled = false, reason = null, entry
   const held = store.held;
   /** This module's own entries in the shared store: a secret's preview is never this module's to discard or redeem. */
   const mine = () => [...held.entries()].filter(([, entry]) => entry.owner === "setup");
-  const receipts = new Map();
   const progress = new Map();
   const active = new Map();
   let closed = false;
@@ -78,7 +76,6 @@ export function makeSetupActions({ broker, enabled = false, reason = null, entry
     if (!sameDeployment()) {
       for (const [ref] of mine()) discard(ref);
       for (const entry of active.values()) entry.controller.abort();
-      receipts.clear();
       return false;
     }
     if (!granted() || session?.role !== "operator" || typeof session.id !== "string") return false;
@@ -98,10 +95,8 @@ export function makeSetupActions({ broker, enabled = false, reason = null, entry
     for (const entry of active.values()) if (entry.session.id === id) entry.controller.abort();
   }
   function sweep() {
-    const at = now();
     // The store's own sweep asks each entry's `authorized` (this module's for its own) and its expiry.
     store.sweep();
-    for (const [id, receipt] of receipts) if (receipt.expiresAt <= at) receipts.delete(id);
     for (const entry of active.values()) if (!authorized(entry.session)) entry.controller.abort();
   }
   const timer = interval(sweep, 250);
@@ -111,7 +106,7 @@ export function makeSetupActions({ broker, enabled = false, reason = null, entry
     const got = store.hold({ ...data, owner: "setup", action, session, value: value ? value : null, key: isSetupKeyAction(action), authorized });
     if (got.refusal) return problem(got.refusal === PRIVATE_KEY_PENDING ? got.refusal : "Setup has reached its private preview limit. Confirm or cancel an existing preview before retrying.", got.status);
     const ref = got.ref, expiresAt = got.expiresAt;
-    return { target: action === "setup-viewer-add" || action === "setup-viewer-revoke" ? data.name : stepOf(action), payload: { setupRef: ref }, ttlMs: expiresAt - now(), expiresAt, onDiscard: () => discard(ref) };
+    return { target: action.startsWith("setup-viewer-") ? data.name : stepOf(action), payload: { setupRef: ref }, ttlMs: expiresAt - now(), expiresAt, onDiscard: () => discard(ref) };
   }
   function tokenSnapshot() {
     const got = readTokensSnapshot({ path: tokensPath, fs });
@@ -122,20 +117,24 @@ export function makeSetupActions({ broker, enabled = false, reason = null, entry
     if (!SETUP_CHILD_NAMES.includes(action)) return problem("Unknown setup action.", 400);
     if (!operations.includes(action)) return problem("This operation is unavailable for the local deployment. Use its applicable terminal instructions.", 403);
     if (signal?.aborted) return problem("The setup preview was disconnected. Enter its inputs again.");
-    if (action === "setup-viewer-add" || action === "setup-viewer-revoke") {
+    if (action.startsWith("setup-viewer-")) {
       const name = body.name;
       if (typeof name !== "string" || !TOKEN_NAME_RE.test(name)) return problem("A viewer name uses 1 to 32 lowercase letters, digits, dots, underscores or hyphens.", 400);
       const before = tokenSnapshot();
       if (!before) return problem("The protected tokens file could not be read. Run pi-dispatch doctor on the host.");
       // Every name the file holds, one kept for a role this console does not know included (issue #761).
-      if (action === "setup-viewer-add" && tokenNames(before.file).includes(name)) return problem("That token name already exists. Choose a new viewer name.");
-      let identity = null;
-      if (action === "setup-viewer-revoke") {
-        const receipt = safeId(body.identity) ? receipts.get(body.identity) : null;
-        identity = receipt?.name === name ? receipt.entry : null;
-        if (!identity || !before.file.tokens.some(t => t.name === name && t.role === "viewer" && t.sha256 === identity.sha256 && t.createdAt === identity.createdAt)) return problem("The created viewer entry is no longer available for this Undo. Use the host token commands to review it.");
-      }
-      return { ...hold(action, session, { name, before, identity }), summary: [action === "setup-viewer-add" ? `Add viewer ${name}` : `Revoke viewer ${name}`, action === "setup-viewer-add" ? "Create a viewer entry and a one-use link valid for 60 seconds. It grants a session, not a retained token; another person needs a tunnel to this console. The host can issue another link later." : "End this viewer's sessions on their next request. A replaced entry will never be revoked by this Undo."] };
+      const viewer = before.file.tokens.find(t => t.name === name && t.role === "viewer") ?? null;
+      if (action === "setup-viewer-add" && viewer === null && tokenNames(before.file).includes(name)) return problem("That name has a token here that is no viewer's. Choose another name.");
+      if (action !== "setup-viewer-add" && viewer === null) return problem(`${name} is no viewer of this console. Reload the page; an operator's or an agent's token is ended on the host.`);
+      // The entry as it is now is what the confirm acts on: one that was made again under the name since is never taken for it.
+      const identity = viewer === null ? null : { sha256: viewer.sha256, createdAt: viewer.createdAt, role: "viewer" };
+      const waiting = pendingInvitations({ dir: loginCodesDir(tokensPath), fs, now, file: before.file }).filter(i => i.name === name);
+      if (action === "setup-viewer-withdraw" && waiting.length === 0) return problem(`No invitation of ${name} waits: it was opened, or it ended. Revoke lets ${name} no longer in.`);
+      const summary = action === "setup-viewer-add"
+        ? [viewer === null ? `Invite ${name}` : `Invite ${name} again`, `${name} may look, and change nothing: where work is, what it delivered and what it cost, with no title and no text.`, "The link works once and for a day. Send it yourself; whoever holds it can come in as this person. They need a way to reach this console.", ...(waiting.length > 0 ? ["The link they have not opened yet stops working."] : [])]
+        : action === "setup-viewer-withdraw" ? [`Take back the invitation of ${name}`, `The link stops working. ${name} was not in yet.`]
+        : [`Let ${name} no longer in`, `${name} is signed out at once, in every browser. Nothing else changes, for ${name} never changed anything. There is no Undo: a new invitation lets ${name} in again.`, ...(waiting.length > 0 ? ["The link they have not opened yet stops working."] : [])];
+      return { ...hold(action, session, { name, before, identity }), summary };
     }
     // Issue #1293: a `local` key's change, its name and value checked again by the child, which plans it.
     let envInput = null;
@@ -223,20 +222,41 @@ export function makeSetupActions({ broker, enabled = false, reason = null, entry
         viewerLock = acquireSetupLock(deployment, { fs, random, by: "console" });
         if (viewerLock.refusal) return invalid("Another host setup operation holds this deployment lock, or the deployment cannot be verified. Inspect the host and preview again after it finishes.");
         if (!authorized(session)) return invalid("The setup sign-in ended before the viewer write. Nothing was changed.");
+        const { name, identity, before } = privateEntry, dir = loginCodesDir(tokensPath);
+        const same = file => file?.tokens.some(t => t.name === name && t.sha256 === identity.sha256 && t.createdAt === identity.createdAt && t.role === "viewer") === true;
         if (action === "setup-viewer-revoke") {
-          const result = revokeToken({ path: tokensPath, name: privateEntry.name, identity: privateEntry.identity, expect: privateEntry.before.text, fs, random });
-          return result.invalid ? invalid("The viewer entry or tokens file changed; nothing was revoked.") : { ok: true, state: "applied" };
+          const result = revokeToken({ path: tokensPath, name, identity, fs, random });
+          if (result.invalid) return invalid("The viewer entry or tokens file changed; nothing was revoked.");
+          // Its link would be refused all the same, since its entry is gone: this only takes the file away.
+          withdrawInvitations({ dir, name, fs, now });
+          return { ok: true, state: "applied" };
         }
-        const result = addToken({ path: tokensPath, name: privateEntry.name, role: "viewer", expect: privateEntry.before.text, fs, random, now });
-        if (!result.entry) return invalid("The tokens file changed or the viewer could not be saved. Review it on the host before retrying.");
-        delete result.token;
-        const identity = random(16).toString("hex");
-        receipts.set(identity, { name: privateEntry.name, entry: result.entry, expiresAt: now() + 300_000 });
-        const binding = { sha256: result.entry.sha256, createdAt: result.entry.createdAt, role: "viewer", generation: privateEntry.before.file.generation };
+        // Taken back first, by the one unlink that wins: from here nobody comes in by it.
+        const taken = identity === null ? { removed: 0, left: 0, made: null } : withdrawInvitations({ dir, name, fs, now });
+        if (taken.left > 0) return invalid(`The invitation of ${name} could not be taken back, so its link may still work. Revoke ${name} instead.`);
+        if (action === "setup-viewer-withdraw") {
+          if (taken.removed === 0) return invalid(`Nothing was taken back: ${name} came in a moment ago, or the link ended. Revoke lets ${name} no longer in.`);
+          // The entry goes with the link it was made for: nobody ever came in by it. One that was changed on the host since is somebody's, and stays.
+          const gone = taken.made === null || !same(tokenSnapshot()?.file) ? { ok: true } : revokeToken({ path: tokensPath, name, identity: { sha256: taken.made.sha256, createdAt: taken.made.createdAt, role: "viewer" }, fs, random });
+          return gone.invalid ? invalid(`The link no longer works, but ${name} is still in the list: the tokens file could not be written. Revoke takes the name out.`, true) : { ok: true, state: "applied" };
+        }
+        let entry = identity, made = taken.made !== null;
+        if (identity === null) {
+          const result = addToken({ path: tokensPath, name, role: "viewer", expect: before.text, invitedBy: session.name, fs, random, now });
+          if (!result.entry) return invalid("The tokens file changed or the viewer could not be saved. Review it on the host before retrying.");
+          delete result.token;
+          entry = result.entry;
+          made = true;
+        }
+        // As the file is now: everyone may have been signed out since the preview, and a link bound to before that would be refused.
+        const file = tokenSnapshot()?.file ?? null;
+        if (identity !== null && !same(file)) return invalid(`The token of ${name} changed after the preview, so no link was made. Preview again.`);
+        const binding = { sha256: entry.sha256, createdAt: entry.createdAt, role: "viewer", generation: (file ?? before.file).generation };
         const mintAt = now();
-        const minted = mintCode({ dir: loginCodesDir(tokensPath), name: privateEntry.name, binding, fs, random, now: () => mintAt });
-        if (!minted.code) return invalid(`Viewer ${privateEntry.name} was saved, but no invitation could be made. On the host, run pi-dispatch-console link --name ${privateEntry.name}; use token revoke to remove it. Do not add it again.`, true);
-        return { ok: true, state: "applied", invitation: { href: `/login/code#${minted.code}&next=/setup`, expiresAt: mintAt + 60_000, name: privateEntry.name }, viewer: { name: privateEntry.name, identity } };
+        const minted = mintCode({ dir, name, binding, by: session.name, made, fs, random, now: () => mintAt });
+        if (!minted.code) return invalid(`Viewer ${name} was saved, but no invitation could be made. Invite ${name} again; on the host, pi-dispatch-console token revoke --name ${name} removes it.`, true);
+        // `invite` tells the link's own page to ask before it signs anybody in. Who invites, and whom, it reads from this console.
+        return { ok: true, state: "applied", invitation: { href: `/login/code#${minted.code}&invite=1`, expiresAt: mintAt + INVITE_TTL_MS, name } };
       }
       if (STARTS_WORKER.has(action)) {
         let exposure;
@@ -318,7 +338,7 @@ export function makeSetupActions({ broker, enabled = false, reason = null, entry
   // `granted` alone, for a page that only needs to know whether to send a person to /setup (issue #849): the deployment check, without the provider read `state` makes.
   return { preview, apply, state, discard, endSession, granted,
     cancel({ sessionId, ref }) { const entry = held.get(ref); if (entry?.session.id === sessionId) discard(ref); },
-    close() { closed = true; clearIntervalFn(timer); for (const [ref] of mine()) discard(ref); if (ownStore) store.close(); for (const entry of active.values()) entry.controller.abort(); receipts.clear(); },
+    close() { closed = true; clearIntervalFn(timer); for (const [ref] of mine()) discard(ref); if (ownStore) store.close(); for (const entry of active.values()) entry.controller.abort(); },
     privateSize: () => mine().length,
   };
 }

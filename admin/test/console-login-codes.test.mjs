@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { test } from "node:test";
-import { SHORT_CODE_ALPHABET, SHORT_CODE_SCRYPT, SHORT_TTL_MS, clearLoginCodes, codeKindOf, consumeLoginCode, loginCodesDir, mintLoginCode, shortCodeName, shortCodeOf, showShortCode } from "../src/console/login-codes.mjs";
+import { SHORT_CODE_ALPHABET, SHORT_CODE_SCRYPT, SHORT_TTL_MS, clearLoginCodes, codeKindOf, consumeLoginCode, loginCodesDir, lookAtInvitation, mintLoginCode, shortCodeName, shortCodeOf, showShortCode } from "../src/console/login-codes.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // One-time login codes (issue #640). Real files: single use rests on the kernel's unlink, and the refusals on modes and
@@ -242,6 +242,33 @@ test("browser viewer codes retain a validated exact-incarnation binding while or
   fs.writeFileSync(join(dir, `${sha(forged)}.json`), JSON.stringify({ name: "observer", expiresAt: new Date(T0 + 60_000).toISOString(), binding: { ...binding, role: "operator" } }), { mode: 0o600 });
   assert.ok(consumeLoginCode({ dir, code: forged, now }).refusal);
   assert.equal(fs.existsSync(join(dir, `${sha(forged)}.json`)), false);
+});
+
+test("an invitation lives a day and a host's link 60 seconds, whatever a file claims; a look spends nothing (issue #1734)", { skip: !posix }, () => {
+  const { dir } = setup();
+  const now = clock();
+  const DAY = 24 * 3600000;
+  const binding = { sha256: "a".repeat(64), createdAt: new Date(T0).toISOString(), role: "viewer", generation: 0 };
+  const { code } = mintLoginCode({ dir, name: "observer", binding, by: "alice", made: true, now });
+  now.advance(DAY - 1);
+  for (let i = 0; i < 3; i += 1) assert.deepEqual(lookAtInvitation({ dir, code, now }), { name: "observer", by: "alice", expiresAt: T0 + DAY, binding });
+  assert.deepEqual(consumeLoginCode({ dir, code, now }), { name: "observer", codeKind: "link", binding });
+  assert.ok(lookAtInvitation({ dir, code, now }).refusal, "used");
+  const late = mintLoginCode({ dir, name: "observer", binding, now }).code;
+  now.advance(DAY + 1);
+  assert.ok(lookAtInvitation({ dir, code: late, now }).refusal, "a day later");
+  assert.ok(consumeLoginCode({ dir, code: late, now }).refusal);
+  // A host's own link: a look never says that one is live, and a file that claims a day for it is refused.
+  const host = mintLoginCode({ dir, name: "alice", now }).code;
+  assert.ok(lookAtInvitation({ dir, code: host, now }).refusal);
+  assert.equal(consumeLoginCode({ dir, code: host, now }).name, "alice", "and the look did not spend it");
+  const long = Buffer.alloc(32, 7).toString("base64url");
+  fs.writeFileSync(join(dir, `${sha(long)}.json`), JSON.stringify({ name: "alice", expiresAt: new Date(now() + DAY).toISOString() }), { mode: 0o600 });
+  assert.ok(consumeLoginCode({ dir, code: long, now }).refusal);
+  const longer = Buffer.alloc(32, 8).toString("base64url");
+  fs.writeFileSync(join(dir, `${sha(longer)}.json`), JSON.stringify({ name: "observer", expiresAt: new Date(now() + 2 * DAY).toISOString(), binding }), { mode: 0o600 });
+  assert.ok(lookAtInvitation({ dir, code: longer, now }).refusal, "nor more than a day for an invitation");
+  assert.ok(consumeLoginCode({ dir, code: longer, now }).refusal);
 });
 
 // ---- the short code (issue #882) ----

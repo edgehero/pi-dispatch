@@ -119,6 +119,7 @@ const SAYS_NOTHING = {
   "plan-draft-actions.mjs": 1, // the same of a draft of a goal's tasks (issue #1707)
   "steps-draft-actions.mjs": 1, // and of the steps of a To do (issue #1743)
   "done-tell-actions.mjs": 1, // the confirm's own read of the task (issue #1724), before its one write
+  "start-elsewhere-actions.mjs": 1, // the confirm plans anew over what is there now (issue #1734), before its claim and its add
   "goals-draft-actions.mjs": 1, // the same of a look at the goals (issue #1674)
   "fix-draft-actions.mjs": 1, // the stop's own read of the draft (issue #1314), before its one write; a write left unanswered says "may or may not be stopped"
 };

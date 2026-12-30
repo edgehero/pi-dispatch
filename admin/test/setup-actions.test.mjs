@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import { EventEmitter } from "node:events";
 import { join } from "node:path";
 import { test } from "node:test";
-import { addToken, readTokensFile, rotateToken, revokeToken, endAllSessions } from "@edgehero/pi-dispatch/console-tokens";
+import { addToken, invitedByOf, readTokensFile, rotateToken, revokeToken, endAllSessions } from "@edgehero/pi-dispatch/console-tokens";
 import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { makeSetupActions, SETUP_ACTION_NAMES, SETUP_CHILD_NAMES, SETUP_SERVICES_KEEP_MS, isSetupKeyAction } from "../src/setup-actions.mjs";
@@ -12,7 +12,7 @@ import { PROVIDER_KEY_NAMES } from "../src/provider-key-names.mjs";
 import { apiKeyVariable } from "@edgehero/pi-dispatch/provider-key";
 import { actionNamed, previewAction, confirmAction, cancelAction, readSetupExposure } from "../src/console/actions.mjs";
 import { makeConfirmTickets } from "../src/console/confirm.mjs";
-import { consumeLoginCode, invitationMatches, loginCodesDir, mintLoginCode } from "../src/console/login-codes.mjs";
+import { consumeLoginCode, forgetEndedInvitations, invitationMatches, loginCodesDir, mintLoginCode, pendingInvitations } from "../src/console/login-codes.mjs";
 import { makeSessionStore } from "../src/console/sessions.mjs";
 import { SETUP_OPERATIONS } from "@edgehero/pi-dispatch/setup-contract";
 import { acquireSetupLock } from "@edgehero/pi-dispatch/setup-lock";
@@ -62,10 +62,10 @@ function fixture(t, options = {}) {
   };
 }
 
-test("setup registrations and policy cover every worker operation plus the two private viewer operations", () => {
+test("setup registrations and policy cover every worker operation plus the three private viewer operations", () => {
   // Issue #1293 (PR 4): the child's two .env operations are no Set up action: a host's settings actions reach them.
   const envOps = ["setup-env-set", "setup-env-unset"];
-  assert.deepEqual(SETUP_ACTION_NAMES, [...SETUP_OPERATIONS.filter((name) => !envOps.includes(name)), "setup-viewer-add", "setup-viewer-revoke"]);
+  assert.deepEqual(SETUP_ACTION_NAMES, [...SETUP_OPERATIONS.filter((name) => !envOps.includes(name)), "setup-viewer-add", "setup-viewer-withdraw", "setup-viewer-revoke"]);
   assert.deepEqual(SETUP_CHILD_NAMES, [...SETUP_ACTION_NAMES, ...envOps]);
   for (const name of SETUP_ACTION_NAMES) assert.equal(actionNamed(name).agent.mode, "person", name);
   for (const name of envOps) assert.equal(actionNamed(name), null, `${name} is no console action of its own`);
@@ -309,7 +309,7 @@ test("viewer invitation is private, bound to its exact incarnation/generation, c
   assert.equal(f.readTokens().file.tokens.length, 1);
   const result = await f.confirm("setup-viewer-add", p.body.ticket);
   assert.equal(result.status, 200);
-  assert.match(result.body.invitation.href, /^\/login\/code#[A-Za-z0-9_-]{43}&next=\/setup$/);
+  assert.match(result.body.invitation.href, /^\/login\/code#[A-Za-z0-9_-]{43}&invite=1$/);
   const code = result.body.invitation.href.split("#")[1].split("&")[0];
   assert.ok(!JSON.stringify([f.audit, f.flash, f.service.state("operator", {})]).includes(code));
   const taken = consumeLoginCode({ dir: loginCodesDir(f.path), code, now: f.now });
@@ -319,11 +319,155 @@ test("viewer invitation is private, bound to its exact incarnation/generation, c
   assert.ok(consumeLoginCode({ dir: loginCodesDir(f.path), code, now: f.now }).refusal);
   for (const replacement of [{ ...viewer, role: "operator" }, { ...viewer, sha256: "a".repeat(64) }, { ...viewer, createdAt: new Date(T0 + 1).toISOString() }]) assert.equal(invitationMatches(taken.binding, replacement, file), false);
   assert.equal(invitationMatches(taken.binding, viewer, { ...file, generation: 1 }), false);
-  const undo = await f.preview("setup-viewer-revoke", result.body.viewer);
+  const undo = await f.preview("setup-viewer-revoke", { name: "observer" });
   assert.equal(undo.status, 200);
   rotateToken({ path: f.path, name: "observer", now: f.now });
   assert.equal((await f.confirm("setup-viewer-revoke", undo.body.ticket)).status, 409);
   assert.equal(f.readTokens().file.tokens.some(row => row.name === "observer"), true);
+});
+
+// Issue #1734: an invitation is a link for a day that somebody else opens, so it can be taken back, made again and ended.
+const invite = async (f, name = "observer") => {
+  const p = await f.preview("setup-viewer-add", { name });
+  const done = await f.confirm("setup-viewer-add", p.body.ticket);
+  return { p, done, code: done.body.invitation?.href.split("#")[1].split("&")[0] };
+};
+const waits = (f) => pendingInvitations({ dir: loginCodesDir(f.path), now: f.now, file: f.readTokens().file });
+const names = (f) => f.readTokens().file.tokens.map((row) => row.name);
+
+test("an invitation says who invites, shows on Access while nobody used it, and one taken back lets nobody in and leaves no entry", async t => {
+  const f = fixture(t);
+  const { code, done } = await invite(f);
+  assert.equal(done.body.invitation.expiresAt, f.now() + 24 * 3600000);
+  const by = waits(f)[0].by;
+  assert.equal(typeof by, "string");
+  assert.deepEqual(waits(f), [{ name: "observer", by, expiresAt: f.now() + 24 * 3600000 }]);
+  assert.equal(invitedByOf(f.readTokens().file, "observer"), by);
+  const back = await f.preview("setup-viewer-withdraw", { name: "observer" });
+  assert.equal(back.status, 200);
+  assert.equal((await f.confirm("setup-viewer-withdraw", back.body.ticket)).status, 200);
+  assert.deepEqual(waits(f), []);
+  assert.ok(consumeLoginCode({ dir: loginCodesDir(f.path), code, now: f.now }).refusal);
+  assert.ok(!names(f).includes("observer"), "nobody ever came in by it, so its entry goes too");
+  assert.equal((await f.preview("setup-viewer-withdraw", { name: "observer" })).status, 409);
+});
+
+test("somebody who came in between the preview and the confirm keeps their access: Take it back says so, and Revoke ends it", async t => {
+  const f = fixture(t);
+  const { code } = await invite(f);
+  const back = await f.preview("setup-viewer-withdraw", { name: "observer" });
+  assert.equal(consumeLoginCode({ dir: loginCodesDir(f.path), code, now: f.now }).name, "observer");
+  const late = await f.confirm("setup-viewer-withdraw", back.body.ticket);
+  assert.equal(late.status, 409);
+  assert.match(late.body.error, /came in a moment ago/);
+  assert.ok(names(f).includes("observer"));
+  const end = await f.preview("setup-viewer-revoke", { name: "observer" });
+  assert.equal((await f.confirm("setup-viewer-revoke", end.body.ticket)).status, 200);
+  assert.ok(!names(f).includes("observer"));
+});
+
+test("a viewer who is known is invited again with the same entry; the older link stops, and taking the new one back keeps the entry", async t => {
+  const f = fixture(t);
+  const first = await invite(f);
+  assert.equal(consumeLoginCode({ dir: loginCodesDir(f.path), code: first.code, now: f.now }).name, "observer");
+  const entry = f.readTokens().file.tokens.find((row) => row.name === "observer");
+  const second = await invite(f), third = await invite(f);
+  assert.notEqual(second.code, third.code);
+  assert.deepEqual(f.readTokens().file.tokens.find((row) => row.name === "observer"), entry);
+  assert.ok(consumeLoginCode({ dir: loginCodesDir(f.path), code: second.code, now: f.now }).refusal, "one link at a time");
+  assert.equal(waits(f).length, 1);
+  const back = await f.preview("setup-viewer-withdraw", { name: "observer" });
+  assert.equal((await f.confirm("setup-viewer-withdraw", back.body.ticket)).status, 200);
+  assert.ok(names(f).includes("observer"), "they were in before, so Take it back ends the link alone");
+});
+
+test("one who never came in leaves no entry behind, also where an earlier invitation ended unused; one who did keeps theirs", async t => {
+  const f = fixture(t), day = 24 * 3600000;
+  // The operator signs in anew each day: their own session is over by then.
+  let me = f.session;
+  const nextDay = () => {
+    f.advance(day + 3600000);
+    const file = f.readTokens().file, own = file.tokens.find((row) => row.name === "operator");
+    me = f.sessions.peek(f.sessions.create({ name: "operator", role: "operator", tokenHash: own.sha256, generation: file.generation ?? 0 }).id, file);
+  };
+  const invited = async () => { const p = await f.preview("setup-viewer-add", { name: "observer" }, me); const done = await f.confirm("setup-viewer-add", p.body.ticket, me); assert.equal(done.status, 200, JSON.stringify(done.body)); return done.body.invitation.href.split("#")[1].split("&")[0]; };
+  const takeBack = async () => { const back = await f.preview("setup-viewer-withdraw", { name: "observer" }, me); const done = await f.confirm("setup-viewer-withdraw", back.body.ticket, me); assert.equal(done.status, 200, JSON.stringify([back.body, done.body])); };
+  const first = await invited();
+  nextDay();
+  assert.deepEqual(waits(f), [], "it ended");
+  assert.ok(consumeLoginCode({ dir: loginCodesDir(f.path), code: first, now: f.now }).refusal);
+  // A link for somebody else cleans up what is over, and not what the first one still says.
+  mintLoginCode({ dir: loginCodesDir(f.path), name: "operator", now: f.now });
+  await invited();
+  await takeBack();
+  assert.ok(!names(f).includes("observer"));
+  await invited();
+  nextDay();
+  const used = await invited();
+  assert.equal(consumeLoginCode({ dir: loginCodesDir(f.path), code: used, now: f.now }).name, "observer");
+  await invited();
+  await takeBack();
+  assert.ok(names(f).includes("observer"), "they came in by the second one");
+  // Somebody whose first link ended came in by a link that the host made: a later one that is taken back leaves them in.
+  await invited();
+  nextDay();
+  const all = () => fs.readdirSync(loginCodesDir(f.path)).filter((n) => n.endsWith(".json")).map((n) => JSON.parse(fs.readFileSync(join(loginCodesDir(f.path), n), "utf8")));
+  revokeToken({ path: f.path, name: "observer", identity: { ...(({ sha256, createdAt }) => ({ sha256, createdAt }))(f.readTokens().file.tokens.find((row) => row.name === "observer")), role: "viewer" } });
+  await invited();
+  nextDay();
+  mintLoginCode({ dir: loginCodesDir(f.path), name: "operator", now: f.now });
+  assert.deepEqual(all().filter((one) => one.name === "observer").map((one) => [one.made, Object.hasOwn(one, "by")]), [[true, false]], "what ended says no more who invited them");
+  forgetEndedInvitations({ dir: loginCodesDir(f.path), name: "observer", now: f.now });
+  assert.deepEqual(all().filter((one) => one.name === "observer"), []);
+  await invited();
+  forgetEndedInvitations({ dir: loginCodesDir(f.path), name: "observer", now: f.now });
+  assert.equal(waits(f).length, 1, "a link that still works stays");
+  await takeBack();
+  assert.ok(names(f).includes("observer"));
+  await invited();
+  f.advance(31 * day);
+  mintLoginCode({ dir: loginCodesDir(f.path), name: "operator", now: f.now });
+  assert.equal(fs.readdirSync(loginCodesDir(f.path)).filter((n) => n.endsWith(".json")).length, 1, "nothing stays for ever");
+});
+
+test("a link that could not be taken away is said to work still, and Revoke ends it", { skip: process.geteuid?.() === 0 && "root may remove any file" }, async t => {
+  const f = fixture(t), dir = loginCodesDir(f.path);
+  const { code } = await invite(f);
+  const back = await f.preview("setup-viewer-withdraw", { name: "observer" });
+  fs.chmodSync(dir, 0o500);
+  const got = await f.confirm("setup-viewer-withdraw", back.body.ticket);
+  fs.chmodSync(dir, 0o700);
+  assert.deepEqual([got.status, /could not be taken back, so its link may still work\. Revoke observer instead/.test(got.body.error)], [409, true], got.body.error);
+  assert.ok(names(f).includes("observer"));
+  const end = await f.preview("setup-viewer-revoke", { name: "observer" });
+  assert.equal((await f.confirm("setup-viewer-revoke", end.body.ticket)).status, 200);
+  assert.ok(consumeLoginCode({ dir, code, now: f.now }).refusal || !names(f).includes("observer"));
+});
+
+test("no link is made for an entry that changed after the preview", async t => {
+  const f = fixture(t), known = () => f.readTokens().file.tokens.find((row) => row.name === "observer");
+  const { code } = await invite(f);
+  assert.equal(consumeLoginCode({ dir: loginCodesDir(f.path), code, now: f.now }).name, "observer");
+  const p = await f.preview("setup-viewer-add", { name: "observer" });
+  const { sha256, createdAt } = known();
+  revokeToken({ path: f.path, name: "observer", identity: { sha256, createdAt, role: "viewer" } });
+  addToken({ path: f.path, name: "observer", role: "viewer", now: f.now });
+  assert.notEqual(known().sha256, sha256);
+  const got = await f.confirm("setup-viewer-add", p.body.ticket);
+  assert.equal(got.status, 409);
+  assert.match(got.body.error, /changed after the preview, so no link was made|entry or tokens file changed/);
+  assert.deepEqual(waits(f), []);
+});
+
+test("a revoke ends the link too, and an operator's or an agent's token is never ended or invited from the browser", async t => {
+  const f = fixture(t);
+  const { code } = await invite(f);
+  const end = await f.preview("setup-viewer-revoke", { name: "observer" });
+  assert.equal((await f.confirm("setup-viewer-revoke", end.body.ticket)).status, 200);
+  assert.deepEqual(pendingInvitations({ dir: loginCodesDir(f.path), now: f.now }), []);
+  assert.ok(consumeLoginCode({ dir: loginCodesDir(f.path), code, now: f.now }).refusal);
+  addToken({ path: f.path, name: "robot", role: "agent", now: f.now });
+  for (const name of ["robot", names(f)[0]]) for (const action of ["setup-viewer-add", "setup-viewer-withdraw", "setup-viewer-revoke"]) assert.equal((await f.preview(action, { name })).status, 409, `${action} ${name}`);
 });
 
 test("failed code mint reports its retained viewer entry and recovery rather than hiding the token-file mutation", async t => {
@@ -331,7 +475,7 @@ test("failed code mint reports its retained viewer entry and recovery rather tha
   const p = await f.preview("setup-viewer-add", { name: "observer" });
   const result = await f.confirm("setup-viewer-add", p.body.ticket);
   assert.equal(result.status, 409);
-  assert.match(result.body.error, /was saved.*no invitation.*link --name observer/);
+  assert.match(result.body.error, /was saved.*no invitation.*token revoke --name observer/);
   assert.doesNotMatch(result.body.html, /Nothing was changed/);
   assert.equal(f.readTokens().file.tokens.some(row => row.name === "observer"), true);
   assert.equal(f.audit.at(-1).outcome, "failed");
@@ -638,7 +782,7 @@ test("viewer invitation expiry is bound to the actual mint time even when the fi
   const p = await f.preview("setup-viewer-add", { name: "observer" });
   const result = await f.confirm("setup-viewer-add", p.body.ticket);
   assert.equal(result.status, 200);
-  assert.equal(result.body.invitation.expiresAt, T0 + 60_000);
+  assert.equal(result.body.invitation.expiresAt, T0 + 24 * 3600000);
   const record = JSON.parse(fs.readFileSync(join(loginCodesDir(f.path), fs.readdirSync(loginCodesDir(f.path))[0]), "utf8"));
   assert.equal(Date.parse(record.expiresAt), result.body.invitation.expiresAt);
 });
@@ -727,9 +871,9 @@ test("a viewer name an entry of a role this console does not know holds is taken
   const before = fs.readFileSync(f.path, "utf8");
   const p = await f.preview("setup-viewer-add", { name: "observer" });
   assert.equal(p.status, 409);
-  assert.match(p.body.error, /That token name already exists/);
-  // An undo names the viewer it made by a receipt; a kept entry has none, and is never revoked from the browser.
-  assert.equal((await f.preview("setup-viewer-revoke", { name: "observer", identity: "0".repeat(32) })).status, 409);
+  assert.match(p.body.error, /has a token here that is no viewer/);
+  // A kept entry is no viewer, so the browser neither revokes it nor takes an invitation of it back.
+  for (const action of ["setup-viewer-revoke", "setup-viewer-withdraw"]) assert.equal((await f.preview(action, { name: "observer" })).status, 409, action);
   assert.equal(fs.readFileSync(f.path, "utf8"), before, "nothing was written");
   assert.deepEqual(f.readTokens().file.carry.kept, [kept]);
 });

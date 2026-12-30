@@ -28,6 +28,7 @@ import {
   registryPartText, registryReadInPart, rowLastSeen, timeHtml, unaskedQueuesText, unreadHostText, upgradeAskedLine, upgradeFold, upgradeOfferOf, waitingFloor, waitingPausedUnread,
 } from "./common.mjs";
 import { labelsOf, machineProblems, slotTiles, waitsFor } from "./fleet.mjs";
+import { awayOf } from "../away-rows.mjs";
 import { WHAT_IT_IS, act, acts, cellActs, doctorOf, jobAct, jobTitle, list, moreLink, note, operatorOf, ref, rowSlots, runLink, tableOf, taskOf, venueHref, waitActs, waitHtml, waitIcon, whileJobEnded } from "./fleet-parts.mjs";
 import { ask, blockedNote, byHand, fold, line, machineOf, nameOf, noRow, notSaid, pullImage, readOf, said, says, settingsHref } from "./machine-parts.mjs";
 import { ptagHtml } from "./frame.mjs";
@@ -133,6 +134,8 @@ function moreOf(view, kind) {
  */
 export function hostLook(view) {
   const h = machineOf(view);
+  // Issue #1734: a machine that does not answer has a panel of its own above, which says all there is to say of now.
+  if (awayOf(view.data?.snapshot, nameOf(view)) !== null) return null;
   if (h === null) {
     const why = noRow(view);
     const go = why.kind === "console" && operatorOf(view) ? [settingsHref(nameOf(view)), "Its settings"] : why.kind === "gone" && operatorOf(view) ? [hrefOf("host-retire", { name: nameOf(view) }), "Retire it"] : why.kind !== "unread" ? [hrefOf("fleet"), "Every machine"] : null;
@@ -247,7 +250,7 @@ export function silentText(s, name, h) {
   const others = list(s.hostBudgets).filter((o) => o.name !== name && beatAgeOf(o) !== null && beatAgeOf(o) <= ROUTE_FRESH_MS).length;
   const own = lineOf(s, name);
   const now = own === null || own === 0 ? "" : `, ${own} now`;
-  const lead = h === null ? "It is gone" : "It has missed three heartbeats";
+  const lead = h === null ? (awayOf(s, name) === null ? "It is gone" : "It does not answer") : "It has missed three heartbeats";
   if (others > 0) return `${lead}: another machine takes the shared jobs, and those for ${name} alone wait in its line${now}.`;
   if (hostsUnread(s) || registryReadInPart(s)) return `${lead}: those for ${name} alone wait in its line${now}. Whether another machine takes the shared jobs is not known.`;
   return `${lead}, and no other machine beats: the shared jobs wait, and so do those for ${name} alone${now}.`;
@@ -274,6 +277,8 @@ export const JOBS_LINES = 4;
  * known, or no row of the machine is left, the running jobs are lines too, so none is on the machine unseen.
  */
 export function hostJobs(view) {
+  // Issue #1734: of a machine that does not answer, the panel above says what was on it and what becomes of each; whether one is at work there nobody knows.
+  if (awayOf(view.data?.snapshot, nameOf(view)) !== null) return null;
   const title = `Jobs on ${nameOf(view)}`;
   if (!view.data?.snapshot) return wfCard({ title, body: note("Not known: the jobs on this machine could not be read.") });
   const { s, h, active, waiting, gap, floor, pausedUnread, readWaits } = onIt(view);

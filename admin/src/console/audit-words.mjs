@@ -293,6 +293,7 @@ setup-receiver-stop: stopped the receiver
 setup-receiver-uninstall: uninstalled the receiver
 setup-viewer-add: invited % to look along|invited someone to look along
 setup-viewer-revoke: let % no longer in|let someone no longer in
+setup-viewer-withdraw: took back the invitation of %|took back an invitation
 setup-worker-install: set up the worker
 setup-worker-restart: restarted the worker
 setup-worker-start: started the worker
@@ -300,6 +301,8 @@ setup-worker-stop: stopped the worker
 setup-worker-uninstall: uninstalled the worker
 split-remove: removed the split of the budget
 standing-answer-add: adopted an answer pi may use again
+start-elsewhere: started % again on another machine|started a run again on another machine
+start-other-model: started % on another model|started a waiting task on another model
 start-now: started a job now
 starter-apply: applied a starter
 starter-rollback: put a starter back to an earlier copy
@@ -377,8 +380,8 @@ const PREVIEW_CANCELLED = "cancelled a preview";
 const RUN_TARGET_RE = /^[A-Za-z0-9._:-]{8,200}$/;
 const NAME_TARGET_RE = /^[A-Za-z0-9][A-Za-z0-9@._ -]{0,63}$/;
 /** The two messages of the deployment (issue #1717), by the word their switch is kept under. */
-const TOLD = Object.freeze({ needs: "when something needs you", failure: "when a job fails", done: "when a task somebody asked about is done" });
-const RUN_KINDS = new Set(["cancel-active", "run-fork", "run-rerun", "steer", "steer-withdraw", "parked-answer"]);
+const TOLD = Object.freeze({ needs: "when something needs you", failure: "when a job fails", machine: "when a machine with work goes away", done: "when a task somebody asked about is done" });
+const RUN_KINDS = new Set(["cancel-active", "run-fork", "run-rerun", "start-elsewhere", "steer", "steer-withdraw", "parked-answer"]);
 
 /** The base form of each verb the tables start with, for a row that was refused or failed: "tried to restart the worker, and was refused". */
 const BASE = Object.freeze(Object.fromEntries(`added add|adopted adopt|answered answer|applied apply|approved approve|asked ask|backed back|came come|cancelled cancel|changed change|checked check|chose choose|cleared clear|closed close|connected connect|copied copy|created create|decided decide|deleted delete|dismissed dismiss|dropped drop|ended end|finished finish|forked fork|freed free|froze freeze|gave give|invited invite|kept keep|left leave|let let|linked link|loaded load|looked look|made make|marked mark|moved move|named name|narrowed narrow|opened open|paused pause|pinned pin|proposed propose|pulled pull|put put|ran run|read read|removed remove|renamed rename|renewed renew|replaced replace|restarted restart|resumed resume|retired retire|said say|saved save|sent send|set set|settled settle|signed sign|started start|stopped stop|switched switch|tested test|ticked tick|took take|tried try|uninstalled uninstall|unpinned unpin|unset unset|updated update|upgraded upgrade|went go|withdrew withdraw|wrote write`.split("|").map((p) => p.split(" "))));

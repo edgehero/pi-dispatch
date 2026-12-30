@@ -23,7 +23,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkFirstRunCalm: "Planned by #1762, in the one layout of #1352: setting up as a talk; it takes WorkFirstHome's ledger over when it is built.",
   WorkAgentTask: "Planned by #1778 and #1320: an agent other than pi on a task; its ledger arrives when it is built.",
   WorkModelAgent: "Planned by #1778 and #1320: which agent runs a model; its ledger arrives when it is built.",
-  WorkViewerCalm: "Planned by #1734: what someone who may look and not change anything sees; the ledgers of the pages keep a viewer's parts until it is built.",
   WorkHostAddCalm: "Planned by #1762, in the one layout of #1352: Add a machine with one line to paste; it takes WorkHostAdd's ledger over when it is built.",
   WorkQuietHours: "Planned by #1693, in the one layout of #1352: quiet hours for one automation or a project, and a pause until a time.",
   WorkModelsCalm: "Proposed by #1675, in the one layout of #1352: a panel for each pool, from before a pool had a name. WorkPools (#1683) is what Models became.",

@@ -37,10 +37,16 @@
  * one leaves the other as it was, so a person can open the link here and type the code on a phone. REJECTED: tying the
  * two so that the first one used ends the other. `/dispatch console --link` hands its link to this machine's browser,
  * which uses it at once, so the code it prints beside it would always be dead by the time anyone read it.
+ *
+ * AN INVITATION LIVES A DAY (issue #1734). A link made for a viewer (`binding`) is sent to another person, who opens it when they read it, so it lives `INVITE_TTL_MS` where a host's own link
+ * lives 60 seconds. What a day adds is bounded four ways: it signs in a viewer and never another role; it is tied to that person's entry as it was made, so a revoked, rotated or remade entry
+ * ends it; it can be taken back while nobody used it (`withdrawInvitations`); and opening it does nothing. Its page LOOKS (`lookAtInvitation`, which spends nothing) and only its button posts
+ * the code, so a chat app that opens a link to draw a preview does not use it up. The lifetime belongs to the binding, never to what a file claims: a code without one is held to 60 seconds.
  */
 import * as nodeFs from "node:fs";
 import { createHash, randomBytes, scryptSync } from "node:crypto";
 import { dirname, join } from "node:path";
+import { TOKEN_NAME_RE } from "@edgehero/pi-dispatch/console-tokens";
 
 /** A link's code: 32 random bytes as base64url, always 43 characters. */
 const CODE_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -50,6 +56,8 @@ const EXPIRY_SKEW_MS = 5000;
 
 /** How long a link's code lives: opened within a minute, by a click. */
 export const LINK_TTL_MS = 60000;
+/** How long an invitation's link lives (issue #1734): sent to another person, who opens it when they read it. */
+export const INVITE_TTL_MS = 24 * 3600000;
 /** How long a short code lives (issue #882): read off a terminal and typed, perhaps on a phone, which takes longer than a click. */
 export const SHORT_TTL_MS = 5 * 60000;
 
@@ -203,13 +211,27 @@ function processUid() {
   return typeof process.geteuid === "function" ? process.geteuid() : undefined;
 }
 
+/** `name` came in, by whatever way: what an invitation of theirs that ended still says (`MADE_KEPT_MS`) is over. Best effort, never throws. */
+export function forgetEndedInvitations({ dir, name, fs = nodeFs, now = () => Date.now(), uid = processUid() }) {
+  const t = now();
+  for (const one of invitationsIn(dir, fs, t, uid, { ended: true })) if (one.name === name && !(one.expiresAt > t)) try { fs.unlinkSync(one.file); } catch { /* already gone */ }
+}
+
+/** `{ expiresAt }` of an invitation that ended and that an entry was made for, or null. */
+function endedMade(text, t) {
+  try {
+    const raw = JSON.parse(text), expiresAt = Date.parse(raw?.expiresAt);
+    return raw.made === true && expiresAt <= t ? { expiresAt } : null;
+  } catch { return null; }
+}
+
 /**
  * Read one code file and remove it: `{name, expiresAt}` when THIS call removed it, else null (gone, already taken, or
  * not a regular file, which is removed too: nothing else belongs here). Defence in depth beside the directory check
  * (issue #708): a file with any group or other permission bit, or one another account owns, was not written by
  * `mintLoginCode` (0600, this account), so it is removed and refused rather than read.
  */
-function take(file, fs, uid) {
+function take(file, fs, uid, t) {
   let text;
   try {
     const st = fs.lstatSync(file);
@@ -221,6 +243,9 @@ function take(file, fs, uid) {
   } catch {
     return null;
   }
+  // An invitation that ended stays, refused, for what it says of its person's entry (`MADE_KEPT_MS`): opening it late takes that away from nobody.
+  const over = endedMade(text, t);
+  if (over !== null) return over;
   try {
     fs.unlinkSync(file);
   } catch {
@@ -228,13 +253,15 @@ function take(file, fs, uid) {
   }
   try {
     const raw = JSON.parse(text);
-    return { name: raw?.name, expiresAt: Date.parse(raw?.expiresAt), ...(Object.hasOwn(raw ?? {}, "binding") ? { binding: raw.binding } : {}) };
+    return { name: raw?.name, expiresAt: Date.parse(raw?.expiresAt), ...(Object.hasOwn(raw ?? {}, "binding") ? { binding: raw.binding } : {}), ...(Object.hasOwn(raw ?? {}, "by") ? { by: raw.by } : {}) };
   } catch {
     return { name: undefined, expiresAt: Number.NaN };
   }
 }
 
-/** Remove every expired (or unreadable) code file in the drop. Best effort, never throws. */
+/** How long an invitation that ended keeps saying that its person's entry was made for it, so that taking back a later one still takes the entry out. */
+const MADE_KEPT_MS = 30 * 86_400_000;
+/** Remove every expired (or unreadable) code file in the drop, one that an entry was made for a month later. Best effort, never throws. */
 function reap(dir, fs, t) {
   let names;
   try {
@@ -248,7 +275,11 @@ function reap(dir, fs, t) {
     try {
       const raw = JSON.parse(fs.readFileSync(file, "utf8"));
       const expiresAt = Date.parse(raw?.expiresAt);
-      if (Number.isFinite(expiresAt) && expiresAt > t) continue;
+      if (Number.isFinite(expiresAt) && expiresAt + (raw.made === true ? MADE_KEPT_MS : 0) > t) {
+        // Who invited them is for the link's own page, and that is over.
+        if (expiresAt <= t && raw.by !== undefined) fs.writeFileSync(file, JSON.stringify({ ...raw, by: undefined }), { mode: 0o600 });
+        continue;
+      }
     } catch {
       // unreadable or not JSON: nothing can consume it, so it goes too
     }
@@ -317,10 +348,11 @@ function removeCode(dir, fs, name) {
  * Make a code for token `name`, valid for `ttlMs`: `{code}` (to put in the link's fragment, printed once) or
  * `{refusal}`. With `short` (issue #882), a short code too, valid for `shortTtlMs`: `{code, short}`, `short` in its
  * canonical spelling (`showShortCode` prints it), or nothing at all when either cannot be written. A viewer invitation
- * (`binding`) is a link alone: it is handed over in a browser, never typed. The caller has already checked that `name` is
+ * (`binding`) is a link alone: it is handed over in a browser, never typed. `by` is who invites, which its page says, and `made` whether the person's
+ * entry was made for this link, so that taking it back takes the entry too. The caller has already checked that `name` is
  * in the tokens file.
  */
-export function mintLoginCode({ dir, name, fs = nodeFs, now = () => Date.now(), random = randomBytes, ttlMs = LINK_TTL_MS, binding = undefined, short = false, shortTtlMs = SHORT_TTL_MS }) {
+export function mintLoginCode({ dir, name, fs = nodeFs, now = () => Date.now(), random = randomBytes, binding = undefined, by = undefined, made = false, ttlMs = binding === undefined ? LINK_TTL_MS : INVITE_TTL_MS, short = false, shortTtlMs = SHORT_TTL_MS }) {
   if (binding !== undefined && !validBinding(binding)) return { refusal: "the viewer invitation binding is invalid; create a new invitation" };
   if (binding !== undefined && short) return { refusal: "a viewer invitation is a link alone, with no code to type" };
   if (typeof name !== "string" || name === "") return { refusal: "a login code needs the name of a token in the tokens file" };
@@ -329,7 +361,7 @@ export function mintLoginCode({ dir, name, fs = nodeFs, now = () => Date.now(), 
   const t = now();
   reap(dir, fs, t);
   const code = random(32).toString("base64url");
-  const refused = writeCode(dir, fs, codeHash(code), { name, expiresAt: new Date(t + ttlMs).toISOString(), ...(binding === undefined ? {} : { binding }) });
+  const refused = writeCode(dir, fs, codeHash(code), { name, expiresAt: new Date(t + ttlMs).toISOString(), ...(binding === undefined ? {} : { binding, ...(personName(by) ? { by } : {}), ...(made === true ? { made: true } : {}) }) });
   if (refused) return { refusal: refused };
   if (!short) return { code };
   // Both or neither: a person told that nothing was made must not leave a live link behind.
@@ -373,7 +405,7 @@ export function codePending({ dir, code, fs = nodeFs }) {
  * where the code alone shows that. The refusal never quotes the code. Each kind is held to its own life: a file that
  * claims longer than its kind's (allowing a few seconds of clock step) was written by something else.
  */
-export function consumeLoginCode({ dir, code, fs = nodeFs, now = () => Date.now(), ttlMs = LINK_TTL_MS, shortTtlMs = SHORT_TTL_MS, uid = processUid() }) {
+export function consumeLoginCode({ dir, code, fs = nodeFs, now = () => Date.now(), ttlMs = LINK_TTL_MS, inviteTtlMs = INVITE_TTL_MS, shortTtlMs = SHORT_TTL_MS, uid = processUid() }) {
   const codeKind = codeKindOf(code);
   const what = codeKind === "short-code" ? "sign-in code" : "login link";
   const used = `this ${what} is not valid: it was already used, has expired, or was never made. Run \`pi-dispatch-console link --name <name>\` for a new one`;
@@ -392,17 +424,74 @@ export function consumeLoginCode({ dir, code, fs = nodeFs, now = () => Date.now(
     }
     fileName = shortCodeName(shortCodeOf(code), salted.salt);
   }
-  const taken = take(join(dir, `${fileName}.json`), fs, uid);
+  const taken = take(join(dir, `${fileName}.json`), fs, uid, t);
   reap(dir, fs, t);
   if (!taken) return { refusal: used, codeKind };
   if (!Number.isFinite(taken.expiresAt) || taken.expiresAt <= t) {
     return { kind: "expired", codeKind, refusal: `this ${what} has expired. Run \`pi-dispatch-console link --name <name>\` for a new one` };
   }
-  if (taken.expiresAt > t + (codeKind === "link" ? ttlMs : shortTtlMs) + EXPIRY_SKEW_MS) return { refusal: used, codeKind };
+  if (taken.expiresAt > t + (codeKind !== "link" ? shortTtlMs : Object.hasOwn(taken, "binding") ? inviteTtlMs : ttlMs) + EXPIRY_SKEW_MS) return { refusal: used, codeKind };
   if (typeof taken.name !== "string" || taken.name === "") return { refusal: used, codeKind };
   // A short code never carries an invitation's binding: one that does was not written by `mintLoginCode`.
   if (Object.hasOwn(taken, "binding") && (codeKind !== "link" || !validBinding(taken.binding))) return { refusal: used, codeKind };
   return { name: taken.name, codeKind, ...(taken.binding === undefined ? {} : { binding: taken.binding }) };
+}
+
+const personName = (name) => typeof name === "string" && TOKEN_NAME_RE.test(name);
+
+/** The invitations in the drop that nobody used yet: `[{ file, name, by, expiresAt, made }]`, the first to end first. A folder or a file that this account alone could not have written holds none. With `ended`, those that ended unused as well. */
+function invitationsIn(dir, fs, t, uid, { ended = false } = {}) {
+  if (dirProblem(dir, fs, { create: false })) return [];
+  let names;
+  try { names = fs.readdirSync(dir); } catch { return []; }
+  return names.filter((n) => CODE_FILE_RE.test(n)).flatMap((n) => {
+    try {
+      const file = join(dir, n), st = fs.lstatSync(file);
+      if (!st.isFile() || (uid !== undefined && ((st.mode & 0o077) !== 0 || st.uid !== uid))) return [];
+      const raw = JSON.parse(fs.readFileSync(file, "utf8")), expiresAt = Date.parse(raw?.expiresAt);
+      if (!validBinding(raw?.binding) || !personName(raw.name) || !(expiresAt > t || ended) || expiresAt > t + INVITE_TTL_MS + EXPIRY_SKEW_MS) return [];
+      return [{ file, name: raw.name, by: personName(raw.by) ? raw.by : null, expiresAt, made: raw.made === true, binding: raw.binding }];
+    } catch { return []; }
+  }).sort((a, b) => a.expiresAt - b.expiresAt);
+}
+
+/**
+ * Who was invited and has not come in yet, `[{ name, by, expiresAt }]`, for the page Access; with `file` (the tokens file) those alone whose link still fits its entry. The code itself is on no
+ * disk, so nobody can be shown a link again.
+ */
+export function pendingInvitations({ dir, fs = nodeFs, now = () => Date.now(), uid = processUid(), file = null }) {
+  return invitationsIn(dir, fs, now(), uid).filter((i) => file === null || invitationMatches(i.binding, file.tokens.find((t) => t.name === i.name), file)).map(({ name, by, expiresAt }) => ({ name, by, expiresAt }));
+}
+
+/**
+ * What an invitation's page says before anybody presses its button: `{ name, by, expiresAt }`, with nothing spent, or `{ refusal, kind? }` as `consumeLoginCode` answers it. A code that is no
+ * invitation is refused alike, so this never says that somebody else's sign-in link is live.
+ */
+export function lookAtInvitation({ dir, code, fs = nodeFs, now = () => Date.now(), uid = processUid() }) {
+  const refused = { refusal: "this invitation was used or taken back, or it is too old" };
+  if (codeKindOf(code) !== "link") return refused;
+  const t = now(), name = `${codeHash(code)}.json`;
+  const found = invitationsIn(dir, fs, t, uid).find((i) => i.file === join(dir, name));
+  return found === undefined ? refused : { name: found.name, by: found.by, expiresAt: found.expiresAt, binding: found.binding };
+}
+
+/**
+ * Take back every invitation of `name` that nobody used: `{ removed, left, made }`. The file's `unlinkSync` decides as it does for a person who comes in at that moment: a link counts as taken
+ * back only where this call removed it. One that ended unused goes too and counts for nothing but `made`, which is the binding of an entry that was made for one of those links, which the caller then takes out of the tokens file.
+ */
+export function withdrawInvitations({ dir, name, fs = nodeFs, now = () => Date.now(), uid = processUid() }) {
+  let removed = 0, left = 0, made = null;
+  const t = now();
+  for (const one of invitationsIn(dir, fs, t, uid, { ended: true }).filter((i) => i.name === name)) {
+    try {
+      fs.unlinkSync(one.file);
+      if (one.expiresAt > t) removed += 1;
+      if (one.made) made = one.binding;
+    } catch (e) {
+      if (e?.code !== "ENOENT") left += 1;
+    }
+  }
+  return { removed, left, made };
 }
 
 /** Browser invitations cannot follow a same-name replacement into a different role or token incarnation (#774). */
