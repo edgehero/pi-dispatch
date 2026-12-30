@@ -31,6 +31,8 @@ import { residentPaths } from "./residents.mjs";
 export const ASK_PICTURE_WAITS = 5;
 /** How old a folder must be before the sweep judges it: its question may be on its way to the store. */
 export const ASK_PICTURES_SETTLE_MS = 3600 * 1000;
+/** How many questions are read at once: a store reads the first 1,000 of a list (`readMany`), and one it left out would look gone. */
+const CLEAR_AT_ONCE = 200;
 /** The states of a question whose pictures stay. */
 const STANDS = Object.freeze(["open", "answered", "claimed"]);
 
@@ -83,15 +85,20 @@ export function makeResidentPictures({ residentsDir, storeDir, limits = {}, host
 			throw error;
 		}
 	};
-	/** The folders `asks` whose question does not stand, by `records(ids)` (`readMany`), go: how many, or null where it did not answer. One that a newer release wrote stands. */
-	const clear = async (asks, records) => {
-		const got = await records(asks.map((ask) => ask.slice(0, 64)));
-		if (!got?.ok) return null;
-		return asks.filter((ask) => {
-			const record = got.records.get(ask.slice(0, 64)) ?? null;
-			const stands = record !== null && (record.newer === true || (STANDS.includes(record.state) && askPicturesIdOf(record.id, record.askedRunId) === ask));
-			return !stands && remove(ask);
-		}).length;
+	/** The folders `asks` whose question does not stand, by `records(ids)` (`readMany`), go: `{ removed }`, with `unread` where it did not answer. One that a newer release wrote stands. */
+	const clear = async (asks, records, stopped = () => false) => {
+		let removed = 0;
+		for (let i = 0; i < asks.length && !stopped(); i += CLEAR_AT_ONCE) {
+			const some = asks.slice(i, i + CLEAR_AT_ONCE);
+			const got = await records(some.map((ask) => ask.slice(0, 64)));
+			if (!got?.ok) return { removed, unread: true };
+			removed += some.filter((ask) => {
+				const record = got.records.get(ask.slice(0, 64)) ?? null;
+				const stands = record !== null && (record.newer === true || (STANDS.includes(record.state) && askPicturesIdOf(record.id, record.askedRunId) === ask));
+				return !stands && remove(ask);
+			}).length;
+		}
+		return { removed };
 	};
 
 	return {
@@ -109,7 +116,8 @@ export function makeResidentPictures({ residentsDir, storeDir, limits = {}, host
 			if (!on) return { request: settleRequestImages(request, { kept: null }) };
 			// An ask that stands, or one copied before that could not be published yet: what was copied then.
 			const had = keptOf(ask);
-			if (standing || images.every((image) => had.files.some((f) => f.name === image.file))) return { request: settleRequestImages(request, { kept: had, host }) };
+			// A folder of this very ask is what a person saw when it was asked, whole or not, and also where a later release wrote its list: never written over.
+			if (standing || fs.existsSync(join(root, ask))) return { request: settleRequestImages(request, { kept: had, host }) };
 			const most = residentPagesLimits(pages, limits);
 			const secrets = secretValues.filter((v) => typeof v === "string" && v.length >= 8).map((v) => Buffer.from(v));
 			const why = new Map();
@@ -139,7 +147,7 @@ export function makeResidentPictures({ residentsDir, storeDir, limits = {}, host
 			waits.delete(ask);
 			try {
 				if (files.length > 0) write(ask, files);
-				return { request: settleRequestImages(request, { kept: { files, why }, host }), ...(files.length > 0 && had.files.length === 0 ? { copied: true } : {}) };
+				return { request: settleRequestImages(request, { kept: { files, why }, host }), ...(files.length > 0 ? { copied: true } : {}) };
 			} catch (error) {
 				log("resident_pictures_not_kept", { name, code: codeOf(error) });
 				return { request: settleRequestImages(request, { kept: { files: [] }, host }) };
@@ -153,7 +161,7 @@ export function makeResidentPictures({ residentsDir, storeDir, limits = {}, host
 		/** The asks `[{ id, digest }]` of which nobody knows whether they were taken: the ones whose question does not stand go. Whether `records` answered. Never throws. */
 		async recheck(asks, records) {
 			const names = on ? asks.map(({ id, digest }) => askPicturesIdOf(id, digest)).filter((ask) => ask !== null) : [];
-			try { return names.length === 0 || (await clear(names, records)) !== null; } catch { return false; }
+			try { return (await clear(names, records)).unread !== true; } catch { return false; }
 		},
 		/** The pictures of question `id` go, but for the ones of its ask `digest` where that is given. Never throws. */
 		drop(id, digest = null) {
@@ -181,12 +189,7 @@ export function makeResidentPictures({ residentsDir, storeDir, limits = {}, host
 					removed += 1;
 				} catch (error) { log("resident_pictures_unremoved", { code: codeOf(error) }); }
 			}
-			const asks = old.filter((name) => ASK_PICTURES_RE.test(name));
-			for (let i = 0; i < asks.length && !stopped(); i += 200) {
-				const gone = await clear(asks.slice(i, i + 200), records);
-				if (gone === null) break;
-				removed += gone;
-			}
+			removed += (await clear(old.filter((name) => ASK_PICTURES_RE.test(name)), records, stopped)).removed;
 			if (removed > 0) log("resident_pictures_removed", { removed });
 			return { removed };
 		},

@@ -256,8 +256,15 @@ test("a copy that was there before stays where a later release wrote its questio
 	const two = w.q("two", { files: ["ask-a.png", "ask-gone.png"] });
 	await w.look(two);
 	later = true;
+	w.put("ask-a.png", JPG);
 	await w.look(two);
-	assert.ok(w.kept().includes(w.folder("two")));
+	const shown = (key) => fs.readFileSync(join(w.storeDir, ".asks", w.folder(key), "files", "ask-a.png"));
+	assert.deepEqual(shown("two"), PNG, "never written over with today's file");
+	// A list of its files that only a later release reads.
+	const list = join(w.storeDir, ".asks", w.folder("one"), "manifest.json");
+	fs.writeFileSync(list, JSON.stringify({ ...JSON.parse(fs.readFileSync(list, "utf8")), v: 99 }));
+	await w.look(w.q("one"));
+	assert.deepEqual([shown("one"), JSON.parse(fs.readFileSync(list, "utf8")).v], [PNG, 99]);
 });
 
 test("where the store does not say whether it took a question, its copy stays until the page asks it no more, and goes unless it stands (issue #1704)", async () => {
@@ -271,6 +278,8 @@ test("where the store does not say whether it took a question, its copy stays un
 	for (const key of ["one", "took"]) assert.deepEqual(fs.readFileSync(join(w.storeDir, ".asks", w.folder(key), "files", "ask-a.png")), PNG, "with the picture of the moment they were first asked");
 	for (let i = 0; i < 5; i += 1) await w.look(w.q(`key-${i}`));
 	assert.deepEqual(w.kept(), [w.folder("took"), w.folder("key-4")].sort(), "new keys on every read leave one read's copies, and the one that stands");
+	for (let i = 0; i < 5; i += 1) await w.look(w.q("key-4", { words: `words-${i}` }));
+	assert.deepEqual(w.kept(), [w.folder("took"), w.folder("key-4", "words-4")].sort(), "and so do other words under one key");
 	const answers = many;
 	many = () => ({ ok: false, error: "ECONNRESET" });
 	await w.look();
@@ -278,6 +287,16 @@ test("where the store does not say whether it took a question, its copy stays un
 	many = answers;
 	await w.look();
 	assert.deepEqual(w.kept(), [w.folder("took")], "and the next read looks again");
+});
+
+test("many copies in doubt are looked up in parts, as a store reads the first of a long list alone (issue #1704)", async () => {
+	const w = disk();
+	const asks = Array.from({ length: 450 }, (_, i) => ({ id: createHash("sha256").update(`q${i}`).digest("hex"), digest: digestOf(`d${i}`) }));
+	for (const { id, digest } of asks) fs.mkdirSync(join(w.storeDir, ".asks", askPicturesIdOf(id, digest)), { recursive: true });
+	const read = [];
+	const records = async (ids) => { read.push(ids.length); return { ok: true, records: new Map(ids.map((id) => [id, { id, state: "open", askedRunId: asks.find((ask) => ask.id === id).digest }])) }; };
+	assert.equal(await w.pictures.recheck(asks, records), true);
+	assert.deepEqual([w.kept().length, Math.max(...read) <= 200, read.reduce((a, b) => a + b, 0)], [450, true, 450]);
 });
 
 const url = process.env.VALKEY_TEST_URL;
