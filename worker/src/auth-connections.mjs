@@ -8,6 +8,8 @@ import { authError, createAuthStore, estimatedGoogleGrantEnd, validateAuthCreden
 import { connectionRouteProblem } from "./subscription-catalog.mjs";
 import { createDefaultAuthAdapters } from "./community-auth-adapters.mjs";
 import { credentialDropTokenAllowed } from "./credential-refresh.mjs";
+import { accountMark } from "./sign-in-facts.mjs";
+import { SIGN_IN_IDLE_MS, SIGN_IN_LASTS, signInEndOf } from "./sign-in-ends.mjs";
 import { snapshotLogin } from "./job-logins.mjs";
 import { subscriptionRoute } from "./subscription-routes.mjs";
 
@@ -19,6 +21,8 @@ export const AUTH_SNAPSHOT_MARGIN_MS = 5 * 60_000 + 60_000;
 // margin ended it before OpenAI permits renewal; the runner capability proves this shorter floor.
 export const AUTH_RENEWABLE_MARGIN_MS = 60_000;
 export const AUTH_RENEWABLE_MIN_RUNWAY_MS = 4 * 60_000;
+/** An instant this far ahead of now was written by a clock that was wrong, not by one that is a little fast. */
+const CLOCK_AHEAD_MS = 24 * 3_600_000;
 /** How long a usage read needs its access token: what the read itself may take. */
 export const AUTH_USAGE_LEASE_MS = 15_000;
 /** What makes a login the login it is: its row, in its written order, without the fields that only people read (`UNSIGNED_CONNECTION_FIELDS`). */
@@ -39,6 +43,24 @@ function authFailure(error, fallback) {
  */
 const SIGN_IN_ID_RE = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const signInIdOf = (saved) => (saved?.credential && saved.signIn?.generation === saved.generation && SIGN_IN_ID_RE.test(String(saved.signIn.id)) ? saved.signIn.id : null);
+
+/**
+ * Issue #1756: what this store knows of the sign-in it holds: `at` its instant, `endsAt` the end its provider named, `account` the mark of whose it is
+ * (`accountMark`). Beside `signIn` and by its id, not in it: a release from before this writes `signIn` anew at each renewal, which would drop them, and
+ * copies every other field, also into a sign-in of its own, which has another id. So they count for the sign-in they were written for alone.
+ */
+function knownOf(saved) {
+	const known = saved?.signInKnown;
+	if (known === null || typeof known !== "object" || !SIGN_IN_ID_RE.test(String(known.id)) || known.id !== saved.signIn?.id) return {};
+	return saved.credential && signInIdOf(saved) === null ? {} : known;
+}
+/** Until when a stored row is signed in (sign-in-ends.mjs). An instant of this machine that is still to come was a wrong clock's, and no day follows from it, nor from what its provider named beside it: that was counted from the same clock. */
+function signInEnd(provider, saved, at) {
+	const own = knownOf(saved), past = (instant) => (instant > at + CLOCK_AHEAD_MS ? null : instant ?? null);
+	return signInEndOf(provider, { at: past(saved?.credential?.grantStartedAt ?? own.at), renewedAt: past(saved?.lastRefreshAt), endsAt: own.at > at + CLOCK_AHEAD_MS ? null : own.endsAt ?? null });
+}
+
+const outSinceOf = (saved) => (Number.isSafeInteger(saved?.outSince) && saved.outSince > 0 ? saved.outSince : null);
 
 /**
  * Issue #1605: whether two of this host's logins are one account, as a closed word for its status: `same-as:<id>` (the first
@@ -81,6 +103,11 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 	function safe(row, saved, active, state = saved?.state ?? "disconnected", compatibility = state === "adapter-unavailable" ? "unavailable" : state === "other-host" ? "unknown" : "verified") {
 		// A Google AI Ultra row has no quota windows (auth-policy.mjs, issue #1397): an empty list, never the default pair.
 		const status = { id: row.id, provider: row.provider, adapter: row.adapter, ownerHost: row.ownerHost, active, state, compatibility, expiresAt: saved?.credential?.expires ?? null, generation: saved?.generation ?? 0, accountGroup: saved?.accountGroup ?? null, signInId: signInIdOf(saved), lastRefreshAt: saved?.lastRefreshAt ?? null, extraUsage: saved?.extraUsage ?? "unknown", extraUsageCreditMicros: row.extraUsageCreditMicros ?? null, quotaWindows: [...(row.quotaWindows ?? [])] };
+		if (row.ownerHost === host) {
+			status.loginEnds = state === "connected" ? signInEnd(row.provider, saved, now()) : null;
+			// Since when it is out: only of one that was in, and only from this release on.
+			if (saved && state === saved.state && state !== "connected" && outSinceOf(saved) !== null) status.outSince = saved.outSince;
+		}
 		// Issue #1605: the owner's words for its login, from the owner's own file. Every reader for a viewer, an agent or
 		// `/api/state` leaves them out (subscription-status.mjs `readSubscriptionStatus`).
 		if (row.ownerHost === host) for (const field of CONNECTION_TEXT_FIELDS) if (row[field] !== undefined) status[field] = row[field];
@@ -157,20 +184,134 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 			return await (saved?.state === "refresh-uncertain" && requested.readOnly !== true ? store.transaction(id, judge) : judge(saved));
 		} catch (error) { return authFailure(error, "auth-store-unavailable"); }
 	}
+	/** What the adapter heard beside the tokens of a credential it just got (sign-in-facts.mjs), or nothing. */
+	const saidOf = (adapter, credential) => { try { return adapter.said?.(credential.access) ?? {}; } catch { return {}; } };
+	/**
+	 * A person signs in, the first time or again (issue #1756). The browser step holds no lock and changes nothing: the sign-in in use goes on
+	 * serving and renewing for the jobs that run, and is replaced in one short step once the new one is in hand. A cancel, a wrong code, a time
+	 * that ran out, another account and a process that ends in between all leave it as it was.
+	 *
+	 * ANOTHER ACCOUNT is refused where the provider says which one it is: ChatGPT by its own check in the adapter, Claude and Google by the mark this
+	 * store keeps (`accountMark`). It is a login of its own. Where a person signed this one out there is nothing to protect: Claude and Google then
+	 * take the new account, with a group of its own, so no limit of the old one is held against it. ChatGPT's adapter refuses it there too, as it did.
+	 *
+	 * REJECTED: ending the old sign-in at the provider after the swap. Nothing says that a provider keeps the new one then, and the old one ends by itself.
+	 */
 	async function login(id, { interaction, signal } = {}) {
 		const row = await connection(id);
 		const adapter = await validate(row);
+		// Under the lock for a moment: a folder that cannot be written is said before a person signs in, and a renewal that runs now is waited for.
+		const begun = await store.transaction(id, async (saved) => (matching(row, saved) ? saved : initial(row)), { signal });
+		const result = await adapter.login({ interaction, signal, connection: row, previous: begun });
+		const credential = validateAuthCredential(result.credential ?? result, { provider: row.provider });
+		if (credential.expires <= now()) throw authError("auth-credential-expired");
+		const { endsAt, accountId } = saidOf(adapter, credential);
 		return store.transaction(id, async (saved, write) => {
-			const current = matching(row, saved) ? saved : initial(row);
-			const disabled = { ...current, generation: current.generation + 1, state: "disconnected", credential: null };
-			await write(disabled);
-			const result = await adapter.login({ interaction, signal, connection: row, previous: current });
-			const credential = validateAuthCredential(result.credential ?? result, { provider: row.provider });
-			if (credential.expires <= now()) throw authError("auth-credential-expired");
-			const next = { ...disabled, state: "connected", credential, signIn: { id: randomUUID(), generation: disabled.generation }, registration: result.registration ?? current.registration, lastRefreshAt: now() };
+			// The login as it is NOW: one that was taken out or given another client while the browser was open is another login.
+			const held = (await read()).connections.find((entry) => entry.id === id);
+			if (!held || ["provider", "adapter", "ownerHost"].some((field) => held[field] !== row[field]) || !issuedFor(adapter, held, { credential })) throw authError("auth-binding-changed");
+			const current = matching(row, saved) ? saved : begun;
+			// Signed out by someone, or signed in and out, while the browser was open: what was done last stands.
+			if (current.state === "disconnected" && current.generation !== begun.generation) throw authError("auth-binding-changed");
+			const registration = result.registration ?? current.registration ?? begun.registration;
+			// ChatGPT's adapter compared with the login as it was before the browser. Another sign-in may have been first since.
+			const subject = current.registration?.subject;
+			if (typeof subject === "string" && typeof registration.subject === "string" && subject !== registration.subject) throw authError("auth-account-changed");
+			const before = knownOf(current).account ?? null;
+			const account = accountId === undefined ? null : accountMark(row.provider, registration.hostId, accountId);
+			const another = account !== null && before !== null && account !== before;
+			if (another && current.state !== "disconnected") throw authError("auth-account-changed");
+			// The person cancelled while the code was exchanged: nothing is written, so that a cancel is one.
+			signal?.throwIfAborted();
+			const generation = current.generation + 1, signInId = randomUUID();
+			const next = {
+				...current, generation, state: "connected", credential, ...(another ? { accountGroup: randomUUID() } : {}),
+				signIn: { id: signInId, generation }, signInKnown: { id: signInId, at: now(), ...(endsAt === undefined ? {} : { endsAt }), ...(account === null ? {} : { account }) },
+				registration, lastRefreshAt: now(), outSince: undefined,
+			};
+			// Read before the write: once it is stored nothing may fail and call it failed.
+			const active = (await read()).bindings[row.provider] === id;
 			await write(next);
-			return safe(row, next, (await read()).bindings[row.provider] === id);
+			return safe(held, next, active);
 		}, { signal });
+	}
+	/** One renewal under the login's lock, its marker first: `{ row }`, the row as it now stands, or `{ failed }`, the refusal, with the store as that failure leaves it. */
+	async function renew(row, adapter, saved, write) {
+		await write({ ...saved, state: "refresh-uncertain" });
+		try {
+			// Once renewal begins, caller cancellation cannot discard a rotated replacement.
+			const credential = validateAuthCredential(await adapter.refresh({ credential: saved.credential, connection: row, previous: saved, signal: AbortSignal.timeout(15_000) }), { provider: row.provider });
+			const generation = saved.generation + 1;
+			const { endsAt, accountId } = saidOf(adapter, credential);
+			// A login of before issue #1756 learns whose it is here, so that the next sign-in can be held to it.
+			const id = signInIdOf(saved), known = knownOf(saved);
+			const learns = accountId !== undefined && saved.registration !== undefined && known.account === undefined ? { account: accountMark(row.provider, saved.registration.hostId, accountId) } : {};
+			const next = { ...saved, credential, state: "connected", generation, signIn: id === null ? undefined : { id, generation }, signInKnown: id === null ? undefined : { ...known, id, ...(endsAt === undefined ? {} : { endsAt }), ...learns }, lastRefreshAt: now() };
+			await write(next);
+			return { row: next };
+		} catch (error) {
+			// Only the adapter's read-only preflight, or a request that never left, can prove the old grant never reached a provider. Issue #1397: an
+			// adapter whose grant a refresh never rotates may also say a refusal left it as it was (`grantKept`, Google's
+			// `invalid_client`): the grant is kept, and the refusal is not retried.
+			if (error.beforeRefresh === true || error.grantKept === true) await write(saved);
+			else if (error.code?.startsWith("auth-") && error.uncertain !== true) await write({ ...saved, state: error.transient ? "connected" : "reauth-required", ...(error.transient ? {} : { credential: null, outSince: now() }) });
+			// Nobody can use it until a person signs in: the marker stays, now with since when. One of a renewal under way has none.
+			else await write({ ...saved, state: "refresh-uncertain", outSince: now() });
+			return { failed: { ok: false, reason: error.code?.startsWith("auth-") ? error.code : "auth-refresh-uncertain", unavailable: error.transient === true } };
+		}
+	}
+	/**
+	 * Issue #1756: renews what no job does. Each login of this host whose sign-in lasts by its renewals (ChatGPT's) and that nothing renewed for a
+	 * week, so that it does not end. And each that can have ended by its day, once its access token is over: that is how the machine finds out
+	 * that it is out, where a person would else hear it from the job that needed it. On the path a job uses, under the same lock, and never one whose state is in doubt. Answers what it did,
+	 * `[{ id, ok, reason? }]`. One that fails for something that passes is tried at the next look.
+	 *
+	 * A process that ended in the middle of a renewal left its marker, and nobody can say whether the provider answered. With the lock free no
+	 * renewal is under way, so the login is out, and since now: that is what a person is told by.
+	 *
+	 * A CLOCK CAN BE WRONG, then or now. A login last renewed at an instant that is still to come would wait for it, and end meanwhile. But a machine
+	 * that starts with its clock behind sees every login so. So that alone renews one only if the next look finds it still so, and only a login that lasts by it.
+	 * `earliestRefreshAt` is the provider's own instant, and holds in each case.
+	 */
+	const aheadAt = new Map();
+	async function renewIdle({ idleMs = SIGN_IN_IDLE_MS } = {}) {
+		const done = [];
+		const ahead = (id, saved) => {
+			if (!(saved.lastRefreshAt > now() + CLOCK_AHEAD_MS)) { aheadAt.delete(id); return false; }
+			if (aheadAt.get(id)?.of !== saved.lastRefreshAt) aheadAt.set(id, { of: saved.lastRefreshAt, look });
+			return aheadAt.get(id).look !== look;
+		}, look = Symbol("look");
+		const left = (saved) => saved?.state === "refresh-uncertain" && outSinceOf(saved) === null;
+		const due = (saved, { id, provider }) => {
+			if (saved?.state !== "connected" || !saved.credential) return false;
+			if (saved.credential.earliestRefreshAt > now()) return false;
+			if (SIGN_IN_LASTS[provider]?.renews === true) return ahead(id, saved) || !(saved.lastRefreshAt !== null && saved.lastRefreshAt + idleMs > now());
+			const { from } = signInEnd(provider, saved, now());
+			return from !== null && from <= now() && saved.credential.expires <= now();
+		};
+		for (const row of (await read()).connections) {
+			if (row.ownerHost !== host) continue;
+			try {
+				const seen = store.read(row.id);
+				if (!matching(row, seen)) continue;
+				if (left(seen)) { await store.transaction(row.id, async (saved, write) => { if (matching(row, saved) && left(saved)) await write({ ...saved, outSince: now() }); }); continue; }
+				if (!due(seen, row)) continue;
+				const adapter = await validate(row);
+				const said = await store.transaction(row.id, async (saved, write) => (!matching(row, saved) || !due(saved, row) || !issuedFor(adapter, row, saved) || !(await rowStillStands(row)) ? null : renew(row, adapter, saved, write)));
+				if (said !== null) done.push(said.failed ? { id: row.id, ok: false, reason: said.failed.reason } : { id: row.id, ok: true });
+			} catch (error) { done.push({ id: row.id, ok: false, reason: authFailure(error, "auth-store-unavailable").reason }); }
+		}
+		return done;
+	}
+	/** How each login of this host stands, for its own watch alone (sign-in-watch.mjs): by its sign-in's id, which outlives the credential here and is published nowhere. */
+	async function signIns() {
+		return (await read()).connections.flatMap((row) => {
+			if (row.ownerHost !== host) return [];
+			let saved = null;
+			try { saved = store.read(row.id); } catch { return []; }
+			if (!matching(row, saved)) return [];
+			return [{ id: row.id, provider: row.provider, state: saved.state, signIn: SIGN_IN_ID_RE.test(String(saved.signIn?.id)) ? saved.signIn.id : null, ends: saved.state === "connected" ? signInEnd(row.provider, saved, now()) : null, renewedAt: SIGN_IN_LASTS[row.provider]?.renews === true ? saved.lastRefreshAt ?? null : null, outSince: outSinceOf(saved) }];
+		});
 	}
 	/**
 	 * An access token until `deadlineAt`, or for `leaseMs` from when this login is this call's alone (issue #1639): a usage read has no
@@ -195,22 +336,9 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 			if (current.credential.expires <= neededUntil && tooEarly && (!renewable || leaseEnd(current.credential) <= now() + minimum)) return { ok: false, reason: "auth-refresh-too-early", wait: "subscription-auth", until: current.credential.earliestRefreshAt, unavailable: false, connection: row.id };
 			if (current.credential.expires <= neededUntil && !tooEarly) {
 				if (!refresh) return { ok: false, reason: "auth-snapshot-too-short" };
-				await write({ ...current, state: "refresh-uncertain" });
-				try {
-					// Once renewal begins, caller cancellation cannot discard a rotated replacement.
-					const credential = validateAuthCredential(await adapter.refresh({ credential: current.credential, connection: row, previous: current, signal: AbortSignal.timeout(15_000) }), { provider: row.provider });
-					const generation = current.generation + 1;
-					const signInId = signInIdOf(current);
-					current = { ...current, credential, state: "connected", generation, signIn: signInId === null ? undefined : { id: signInId, generation }, lastRefreshAt: now() };
-					await write(current);
-				} catch (error) {
-					// Only the adapter's read-only preflight can prove the old grant never reached a provider. Issue #1397: an
-					// adapter whose grant a refresh never rotates may also say a refusal left it as it was (`grantKept`, Google's
-					// `invalid_client`): the grant is kept, and the refusal is not retried.
-					if (error.beforeRefresh === true || error.grantKept === true) await write(current);
-					else if (error.code?.startsWith("auth-") && error.uncertain !== true) await write({ ...current, state: error.transient ? "connected" : "reauth-required", ...(error.transient ? {} : { credential: null }) });
-					return { ok: false, reason: error.code?.startsWith("auth-") ? error.code : "auth-refresh-uncertain", unavailable: error.transient === true };
-				}
+				const renewed = await renew(row, adapter, current, write);
+				if (renewed.failed) return renewed.failed;
+				current = renewed.row;
 			}
 			signal?.throwIfAborted();
 			if (!(await rowStillStands(row))) return { ok: false, reason: "auth-binding-changed" };
@@ -244,7 +372,7 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 		if (row.ownerHost !== host) throw authError("auth-owner-host");
 		return store.transaction(id, async (saved, write) => {
 			const current = matching(row, saved) ? saved : initial(row);
-			await write({ ...current, generation: current.generation + 1, state: "disconnected", credential: null });
+			await write({ ...current, generation: current.generation + 1, state: "disconnected", credential: null, ...(current.credential ? { outSince: now() } : {}) });
 			let confirmed = false;
 			try { const adapter = await validate(row); confirmed = current.credential ? (await adapter.revoke?.({ credential: current.credential, signal: signal ?? AbortSignal.timeout(15_000) }))?.confirmed === true : !saved?.credential; } catch {}
 			return { id, state: "disconnected", remoteRevocationConfirmed: confirmed };
@@ -265,7 +393,7 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 		return { kind: "observation", observedAt: now(), connectionId: id, provider: row.provider, ownerHost: row.ownerHost, accountGroup: prepared.snapshot.accountGroup, generation: prepared.snapshot.generation, payload: await adapter.usage({ access: Object.values(prepared.snapshot.env)[0], signal }) };
 	}
 	return {
-		status, defaults, kept, ownerOf, next, creditOf, check, login, logout, prepareSnapshot, validateSnapshot, usage,
+		status, defaults, kept, ownerOf, next, creditOf, check, login, logout, renewIdle, signIns, prepareSnapshot, validateSnapshot, usage,
 		// Reading a sibling's committed replacement must never rotate a provider grant itself.
 		readSnapshot: (provider, options) => prepareSnapshot(provider, { ...options, refresh: false }),
 		watch: (id, changed) => store.watch?.(id, changed),

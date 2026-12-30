@@ -3145,39 +3145,44 @@ test("unticking the box before trying again sends the next attempt without remem
 // Issue #1293 (PR 6b): a subscription's sign-in on the host that owns it, followed in the connection's box.
 stateTest("a sign-in on its owner host: the confirm's session followed in the connection's box, its link opened in a new tab, its answer posted once and cleared, its cancel posted", async () => {
   const SESSION = "5e".repeat(16);
-  const markup = readFileSync(new URL("./fixtures/console/panels/connections-subscription.operator.html", import.meta.url), "utf8");
-  const w = await boot(markup, { url: "/settings/connections/subscriptions", timers: fakeTimers(NOW) });
+  const markup = readFileSync(new URL("./fixtures/console/panels/connections-sign-in-soon.operator.html", import.meta.url), "utf8");
+  const w = await boot(markup, { url: "/settings/connections/subscriptions/sign-in?host=mini2&connection=claude-own", timers: fakeTimers(NOW) });
   // On load the box asks whether this person already runs a sign-in of the connection (a reload picks it up again).
-  await w.fetch.open("/api/host/login?host=mini1&connection=claude-work").answer(200, { none: true });
+  await w.fetch.open("/api/host/login?host=mini2&connection=claude-own").answer(200, { none: true });
   w.submit(formOf(w, "host-auth-login"));
-  assert.deepEqual(w.fetch.open("/api/act/host-auth-login/preview").body, { host: "mini1", connection: "claude-work" });
-  await w.fetch.open("/api/act/host-auth-login/preview").answer(200, { ok: true, ticket: "login-ticket", action: "host-auth-login", html: bar({ title: "Sign in claude-work on mini1" }) });
+  assert.deepEqual(w.fetch.open("/api/act/host-auth-login/preview").body, { host: "mini2", connection: "claude-own" });
+  await w.fetch.open("/api/act/host-auth-login/preview").answer(200, { ok: true, ticket: "login-ticket", action: "host-auth-login", html: bar({ title: "Sign in claude-own on mini2" }) });
   slotOf(w).querySelector("[data-confirm]").click();
-  await w.fetch.open("/api/act/host-auth-login/confirm").answer(200, { ok: true, action: "host-auth-login", host: "mini1", connection: "claude-work", loginSession: SESSION, change: { summary: "Started" } });
+  await w.fetch.open("/api/act/host-auth-login/confirm").answer(200, { ok: true, action: "host-auth-login", host: "mini2", connection: "claude-own", loginSession: SESSION, change: { summary: "Started" } });
   assert.equal(w.reloads ?? 0, 0, "never reloaded away from the session");
-  const live = w.document.querySelector("[data-host-login-live]");
+  const live = w.document.querySelector("[data-host-login-live]"), box = w.document.querySelector("[data-host-login-box]");
   assert.equal(live.hidden, false);
-  await w.fetch.open(`/api/host/login?host=mini1&session=${SESSION}`).answer(200, { session: SESSION, host: "mini1", connection: "claude-work", state: "running", frames: [{ t: "link", url: "https://claude.ai/oauth/authorize?x=1" }, { t: "code", code: "ABCD-1234" }], ask: { n: 1, t: "ask", kind: "text", hint: "callback-url" }, outcome: null });
+  await w.fetch.open(`/api/host/login?host=mini2&session=${SESSION}`).answer(200, { session: SESSION, host: "mini2", connection: "claude-own", state: "running", frames: [{ t: "link", url: "https://claude.ai/oauth/authorize?x=1" }, { t: "code", code: "ABCD-1234" }], ask: { n: 1, t: "ask", kind: "text", hint: "callback-url" }, outcome: null });
   const link = live.querySelector("a");
   assert.equal(text(link), "Open the provider's sign-in page");
   assert.equal(link.href ?? link.getAttribute("href"), "https://claude.ai/oauth/authorize?x=1");
   assert.equal(link.target ?? link.getAttribute("target"), "_blank", "in a new tab");
   assert.match(text(live), /Type this code there: ABCD-1234/);
-  assert.match(text(live), /Paste the whole address the browser ended on, the page on 127\.0\.0\.1 that did not load/);
-  const input = live.querySelector("input[data-host-login-answer]");
+  assert.match(text(box), /Paste the whole address the browser ended on, the page on 127\.0\.0\.1 that did not load/);
+  const input = box.querySelector("input[data-host-login-answer]");
   w.type(input, "http://localhost:1455/auth/callback?code=client-canary");
-  w.submit(live.querySelector("form"));
+  w.submit(box.querySelector("form.lgn-in__ask"));
   const answer = w.fetch.open("/api/host/login/answer");
-  assert.deepEqual(answer.body, { host: "mini1", session: SESSION, ask: 1, text: "http://localhost:1455/auth/callback?code=client-canary" });
+  assert.deepEqual(answer.body, { host: "mini2", session: SESSION, ask: 1, text: "http://localhost:1455/auth/callback?code=client-canary" });
   assert.equal(input.value, "", "cleared as it is sent");
   await answer.answer(200, { ok: true });
-  await w.fetch.open(`/api/host/login?host=mini1&session=${SESSION}`).answer(200, { session: SESSION, state: "running", frames: [{ t: "link", url: "https://claude.ai/oauth/authorize?x=1" }], ask: null, outcome: null });
-  assert.equal(text(live).includes("client-canary"), false, "the answer is never shown back");
-  live.querySelectorAll("button").find((b) => text(b) === "Cancel the sign-in").click();
-  assert.deepEqual(w.fetch.open("/api/host/login/cancel").body, { host: "mini1", session: SESSION });
+  await w.fetch.open(`/api/host/login?host=mini2&session=${SESSION}`).answer(200, { session: SESSION, state: "running", frames: [{ t: "link", url: "https://claude.ai/oauth/authorize?x=1" }], ask: null, outcome: null });
+  assert.equal(text(box).includes("client-canary"), false, "the answer is never shown back");
+  box.querySelectorAll("button").find((b) => text(b) === "Cancel the sign-in").click();
+  assert.deepEqual(w.fetch.open("/api/host/login/cancel").body, { host: "mini2", session: SESSION });
   await w.fetch.open("/api/host/login/cancel").answer(200, { ok: true });
-  await w.fetch.open(`/api/host/login?host=mini1&session=${SESSION}`).answer(200, { session: SESSION, state: "failed", frames: [], ask: null, outcome: { t: "failed", code: "auth-login-cancelled" } });
-  assert.match(text(live), /The sign-in on mini1 ended: auth-login-cancelled\./);
+  await w.fetch.open(`/api/host/login?host=mini2&session=${SESSION}`).answer(200, { session: SESSION, state: "failed", frames: [], ask: null, outcome: { t: "failed", code: "auth-login-cancelled" } });
+  assert.match(text(box), /Not signed in: You stopped it\. ?Nothing changed: the sign-in it had stays until it ends\./);
+});
+
+stateTest("a usage read says the windows it read in the slot", async () => {
+  const markup = readFileSync(new URL("./fixtures/console/panels/connections-subscription.operator.html", import.meta.url), "utf8");
+  const w = await boot(markup, { url: "/settings/connections/subscriptions", timers: fakeTimers(NOW) });
   // A usage read says the windows it read in the slot.
   w.submit(formOf(w, "host-auth-usage"));
   await w.fetch.open("/api/act/host-auth-usage/preview").answer(200, { ok: true, ticket: "usage-ticket", action: "host-auth-usage", html: bar({ title: "Read claude-work's usage on mini1" }) });
@@ -3252,15 +3257,15 @@ stateTest("issue #1264: a sign-in to an MCP server in its own box: the site in t
 stateTest("issue #1397: Google's notice in a sign-in box is the worker's fixed words and terms link, before the provider's page, and an unreviewed notice shows nothing", async () => {
   const { LOGIN_NOTICES } = await import("@edgehero/pi-dispatch/auth-login-frames");
   const SESSION = "6f".repeat(16);
-  const markup = readFileSync(new URL("./fixtures/console/panels/connections-subscription.operator.html", import.meta.url), "utf8");
-  const w = await boot(markup, { url: "/settings/connections/subscriptions", timers: fakeTimers(NOW) });
-  await w.fetch.open("/api/host/login?host=mini1&connection=claude-work").answer(200, { none: true });
+  const markup = readFileSync(new URL("./fixtures/console/panels/connections-sign-in-soon.operator.html", import.meta.url), "utf8");
+  const w = await boot(markup, { url: "/settings/connections/subscriptions/sign-in?host=mini2&connection=claude-own", timers: fakeTimers(NOW) });
+  await w.fetch.open("/api/host/login?host=mini2&connection=claude-own").answer(200, { none: true });
   w.submit(formOf(w, "host-auth-login"));
-  await w.fetch.open("/api/act/host-auth-login/preview").answer(200, { ok: true, ticket: "login-ticket", action: "host-auth-login", html: bar({ title: "Sign in claude-work on mini1" }) });
+  await w.fetch.open("/api/act/host-auth-login/preview").answer(200, { ok: true, ticket: "login-ticket", action: "host-auth-login", html: bar({ title: "Sign in claude-own on mini2" }) });
   slotOf(w).querySelector("[data-confirm]").click();
-  await w.fetch.open("/api/act/host-auth-login/confirm").answer(200, { ok: true, action: "host-auth-login", host: "mini1", connection: "claude-work", loginSession: SESSION, change: { summary: "Started" } });
-  const live = w.document.querySelector("[data-host-login-live]");
-  await w.fetch.open(`/api/host/login?host=mini1&session=${SESSION}`).answer(200, { session: SESSION, host: "mini1", connection: "claude-work", state: "running", frames: [{ t: "notice", id: "google-unpaid-services", text: "frame-text-canary" }, { t: "notice", id: "unreviewed" }, { t: "link", url: "https://accounts.google.com/o/oauth2/v2/auth?client_id=x" }], ask: null, outcome: null });
+  await w.fetch.open("/api/act/host-auth-login/confirm").answer(200, { ok: true, action: "host-auth-login", host: "mini2", connection: "claude-own", loginSession: SESSION, change: { summary: "Started" } });
+  const live = w.document.querySelector("[data-host-login-live]"), box = w.document.querySelector("[data-host-login-box]");
+  await w.fetch.open(`/api/host/login?host=mini2&session=${SESSION}`).answer(200, { session: SESSION, host: "mini2", connection: "claude-own", state: "running", frames: [{ t: "notice", id: "google-unpaid-services", text: "frame-text-canary" }, { t: "notice", id: "unreviewed" }, { t: "link", url: "https://accounts.google.com/o/oauth2/v2/auth?client_id=x" }], ask: null, outcome: null });
   const notice = LOGIN_NOTICES["google-unpaid-services"];
   const links = live.querySelectorAll("a");
   assert.equal(links.length, 2, "the terms and the sign-in page, nothing for the unreviewed notice");
@@ -3273,17 +3278,75 @@ stateTest("issue #1397: Google's notice in a sign-in box is the worker's fixed w
   assert.equal(text(live).includes("frame-text-canary"), false, "never the frame's own words");
 });
 
+stateTest("issue #1756: Start begins a sign-in at the press where nothing is lost by it, its steps fill as it goes, and what it ended as is said with what to do next", async () => {
+  const SESSION = "5f".repeat(16), at = `/api/host/login?host=mini2&session=${SESSION}`;
+  const markup = readFileSync(new URL("./fixtures/console/panels/connections-sign-in-soon.operator.html", import.meta.url), "utf8");
+  const begun = async (page = markup) => {
+    const w = await boot(page, { url: "/settings/connections/subscriptions/sign-in?host=mini2&connection=claude-own", timers: fakeTimers(NOW) });
+    await w.fetch.open("/api/host/login?host=mini2&connection=claude-own").answer(200, { none: true });
+    w.submit(formOf(w, "host-auth-login"));
+    await w.fetch.open("/api/act/host-auth-login/preview").answer(200, { ok: true, ticket: "t", action: "host-auth-login", atOnce: true, html: bar({ title: "Sign in" }) });
+    await w.fetch.open("/api/act/host-auth-login/confirm").answer(200, { ok: true, action: "host-auth-login", host: "mini2", connection: "claude-own", loginSession: SESSION, change: { summary: "Started" } });
+    return { w, of: (part) => w.document.querySelector(`[data-host-login-${part}]`) };
+  };
+  const ask = { n: 1, t: "ask", kind: "text", hint: "code" }, running = { session: SESSION, state: "running", frames: [{ t: "link", url: "https://claude.ai/oauth/authorize?x=1" }], ask, outcome: null };
+  const good = await begun();
+  assert.equal(good.of("start").hidden, false, "until it runs");
+  await good.w.fetch.open(at).answer(200, running);
+  assert.equal(good.of("start").hidden, true, "nothing to start twice");
+  assert.match(text(good.of("live")), /Open the provider's sign-in page/); assert.match(text(good.of("ask")), /Paste the code the provider shows/); assert.match(text(good.of("end")), /Cancel the sign-in/);
+  assert.equal(good.of("done").hidden, true);
+  good.w.type(good.of("ask").querySelector("input"), "the-code"); good.w.submit(good.of("ask").querySelector("form"));
+  await good.w.fetch.open("/api/host/login/answer").answer(200, { ok: true });
+  await good.w.fetch.open(at).answer(200, { ...running, state: "done", ask: null, outcome: { t: "done", state: "connected" }, until: "signed in until 8 Jan, expected" });
+  assert.equal(text(good.of("live")).trim(), "", "an address of a sign-in that ended opens nothing");
+  assert.equal(good.of("done").hidden, false); assert.equal(good.of("start").hidden, true); assert.match(text(good.of("done")), /Claude, own is signed in until 8 Jan, expected.*went on the whole time/);
+  assert.ok(good.w.document.activeElement === good.of("done").querySelector("[tabindex]"), "and is read out");
+  for (const [code, words, add] of [["auth-account-changed", /Not signed in: That is another account\. ?Nothing changed: the sign-in it had stays until it ends\./, true], ["auth-login-timeout", /It took longer than 5 minutes/, false], ["auth-binding-changed", /^\s*Not signed in: The login was taken out, signed out or changed while you signed in\.\s*$/, false], ["auth-of-a-later-release", /The sign-in on mini2 ended: auth-of-a-later-release\. ?Nothing changed/, false]]) {
+    const bad = await begun();
+    await bad.w.fetch.open(at).answer(200, { ...running, state: "failed", ask: null, outcome: { t: "failed", code } });
+    assert.equal(text(bad.of("live")).trim(), "", code);
+    assert.match(text(bad.of("end")), words, code); assert.equal(bad.of("start").hidden, false, "it can be started again"); assert.equal(bad.of("done").hidden, true);
+    const link = bad.of("end").querySelector("a");
+    assert.equal(link === null ? null : link.href ?? link.getAttribute("href"), add ? "/settings/connections/subscriptions#p-wlgc-add" : null, code);
+  }
+  // A machine of an earlier release logs the login out first, so there nothing says that it kept what it had.
+  const older = markup.replace(/ data-keeps(?:="[^"]*")?/, ""); assert.notEqual(older, markup);
+  const gone = await begun(older);
+  await gone.w.fetch.open(at).answer(200, { ...running, state: "failed", ask: null, outcome: { t: "failed", code: "auth-login-timeout" } });
+  assert.match(text(gone.of("end")), /It took longer/); assert.doesNotMatch(text(gone.of("end")), /Nothing changed/);
+});
+
+stateTest("issue #1756: a refused answer is read out beside its box, and a sign-in the console no longer keeps can be started again", async () => {
+  const SESSION = "4f".repeat(16), at = `/api/host/login?host=mini2&session=${SESSION}`;
+  const markup = readFileSync(new URL("./fixtures/console/panels/connections-sign-in-soon.operator.html", import.meta.url), "utf8");
+  for (const status of [401, 404, 409]) {
+    const w = await boot(markup, { url: "/settings/connections/subscriptions/sign-in?host=mini2&connection=claude-own", timers: fakeTimers(NOW) }), of = (part) => w.document.querySelector(`[data-host-login-${part}]`);
+    const running = { session: SESSION, state: "running", frames: [], ask: { n: 1, t: "ask", kind: "text", hint: "code" }, outcome: null };
+    await w.fetch.open("/api/host/login?host=mini2&connection=claude-own").answer(200, running);
+    const input = of("ask").querySelector("input"); w.type(input, "x"); w.submit(of("ask").querySelector("form"));
+    await w.fetch.open("/api/host/login/answer").answer(409, { error: "It asks that no more." });
+    await w.fetch.open(at).answer(200, running);
+    const refused = of("ask").querySelector("[role=alert]"); assert.equal(text(refused), "It asks that no more."); assert.equal(of("ask").querySelector("input").getAttribute("aria-describedby"), refused.id);
+    assert.equal(of("start").hidden, true);
+    of("ask").querySelector("input").focus();
+    w.tick(2000); await w.fetch.open(at).answer(status, { error: "No sign-in of yours has that id on that host." });
+    assert.ok(w.document.activeElement === of("live"), "who was typing is told, where the words are");
+    assert.equal(of("start").hidden, false, String(status)); assert.match(text(of("live")), /No sign-in of yours/); assert.equal(text(of("ask")).trim() + text(of("end")).trim(), "", "nothing left to send or cancel");
+  }
+});
+
 stateTest("a sign-in under way is picked up again after a reload, and leaving the page clears an answer typed and not sent", async () => {
   const SESSION = "6f".repeat(16);
-  const markup = readFileSync(new URL("./fixtures/console/panels/connections-subscription.operator.html", import.meta.url), "utf8");
-  const w = await boot(markup, { url: "/settings/connections/subscriptions", timers: fakeTimers(NOW) });
-  await w.fetch.open("/api/host/login?host=mini1&connection=claude-work").answer(200, { session: SESSION, state: "running", frames: [], ask: { n: 2, t: "ask", kind: "text", hint: "code" }, outcome: null });
-  const live = w.document.querySelector("[data-host-login-live]");
-  assert.match(text(live), /Paste the code the provider shows/);
-  const input = live.querySelector("input[data-host-login-answer]");
+  const markup = readFileSync(new URL("./fixtures/console/panels/connections-sign-in-soon.operator.html", import.meta.url), "utf8");
+  const w = await boot(markup, { url: "/settings/connections/subscriptions/sign-in?host=mini2&connection=claude-own", timers: fakeTimers(NOW) });
+  await w.fetch.open("/api/host/login?host=mini2&connection=claude-own").answer(200, { session: SESSION, state: "running", frames: [], ask: { n: 2, t: "ask", kind: "text", hint: "code" }, outcome: null });
+  const live = w.document.querySelector("[data-host-login-live]"), box = w.document.querySelector("[data-host-login-box]");
+  assert.match(text(box), /Paste the code the provider shows/);
+  const input = box.querySelector("input[data-host-login-answer]");
   w.type(input, "typed-not-sent");
   w.windowEvent("pagehide", { persisted: false });
   assert.equal(input.value, "");
   w.tick(2000);
-  assert.ok(calls(w, `/api/host/login?host=mini1&session=${SESSION}`).length >= 1, "it goes on reading the session");
+  assert.ok(calls(w, `/api/host/login?host=mini2&session=${SESSION}`).length >= 1, "it goes on reading the session");
 });

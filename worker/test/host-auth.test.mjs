@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { EventEmitter } from "node:events";
 import * as fs from "node:fs";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { hostLoginKey, loginFrameShape, loginSealKey, makeAuthOperations, makeHostLogins, parseLoginRecord } from "../src/host-auth.mjs";
+import { clearLeftLogin, hostLoginKey, hostLoginNowKey, loginFrameShape, loginSealKey, makeAuthOperations, makeHostLogins, parseLoginRecord } from "../src/host-auth.mjs";
 import { hostSealOpener, loadHostSealKey, sealForHost } from "../src/host-seal.mjs";
 import { makeHostOperations } from "../src/host-operations.mjs";
 import { carriesSealed, enqueueHostRequest, hostRequestOf, hostRequestsQueueName } from "../src/host-requests.mjs";
@@ -31,7 +31,7 @@ function childFake() {
 /** A session manager on fakes: its spawns, its published records, its timers and its group kills, all seen. */
 function loginsWorld(over = {}) {
 	const spawned = [];
-	const published = [];
+	const published = [], store = new Map();
 	const timers = [];
 	const kills = [];
 	const lines = [];
@@ -40,13 +40,13 @@ function loginsWorld(over = {}) {
 	const logins = makeHostLogins({
 		host: "mini2", cliPath: "/opt/pd/cli.mjs", cwd: "/srv/pd", env: { PI_WORKER_NAME: "mini2" }, execPath: "/usr/bin/node",
 		spawn: (bin, args, opts) => { const child = childFake(); spawned.push({ bin, args, opts, child }); return child; },
-		publish: async (key, value, ttlMs) => { published.push({ key, value, ttlMs, record: JSON.parse(value) }); },
+		publish: async (key, value, ttlMs) => { store.set(key, value); if (key !== hostLoginNowKey("mini2")) published.push({ key, value, ttlMs, record: JSON.parse(value) }); },
 		now: () => clock, random: () => Buffer.from(String(n++).repeat(32).slice(0, 32), "hex"),
 		setTimer: (fn, ms) => { const t = { fn, ms, cleared: false }; timers.push(t); return t; }, clearTimer: (t) => { if (t) t.cleared = true; },
 		platform: "linux", killGroup: (pid, sig) => kills.push([pid, sig]), log: (event, fields) => lines.push([event, fields]),
 		...over,
 	});
-	return { logins, spawned, published, timers, kills, lines, tick: (ms) => { clock += ms; }, last: () => published.at(-1) };
+	return { logins, store, spawned, published, timers, kills, lines, tick: (ms) => { clock += ms; }, last: () => published.at(-1) };
 }
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -139,24 +139,38 @@ test("a sign-in is killed at its bound, ends on a cancel, and fails on a child t
 	const child = w.spawned[1].child;
 	assert.deepEqual(w.logins.cancel(SESSION), { refusal: "login-gone" });
 	assert.deepEqual(w.logins.cancel(b.session), { ok: true });
+	assert.deepEqual(w.logins.cancel(b.session), { ok: true }, "a second press is the same one");
 	assert.deepEqual(child.stdin.lines, [`${JSON.stringify({ cancel: true })}\n`]);
+	await flush();
+	assert.equal(parseLoginRecord(w.last().value, { host: "mini2", session: b.session }).state, "running", "the child says how it ended");
+	child.say({ t: "failed", code: "auth-callback-invalid" });
 	await flush();
 	assert.deepEqual(parseLoginRecord(w.last().value, { host: "mini2", session: b.session }).outcome, { t: "failed", code: "auth-login-cancelled" });
 	assert.deepEqual(w.logins.cancel(b.session), { unchanged: true });
+	// One that says nothing is ended here, and one whose sign-in was written just then is done: "cancelled" would be untrue of it.
+	const silent = w.logins.start("claude-work");
+	w.logins.cancel(silent.session);
 	w.timers.filter((t) => t.ms === 2000).at(-1).fn();
+	await flush();
+	assert.deepEqual(parseLoginRecord(w.last().value, { host: "mini2", session: silent.session }).outcome, { t: "failed", code: "auth-login-cancelled" });
 	assert.deepEqual(w.kills.at(-1), [4242, "SIGKILL"], "a cancelled child is killed after its grace");
+	const late = w.logins.start("claude-work"), ends = { basis: "expected", from: 5, to: 9 };
+	w.logins.cancel(late.session);
+	w.spawned[3].child.say({ t: "done", state: "connected", ends: { ...ends, extra: 1 } });
+	await flush();
+	assert.deepEqual(parseLoginRecord(w.last().value, { host: "mini2", session: late.session }).outcome, { t: "done", state: "connected", ends });
 	const c = w.logins.start("claude-work");
-	w.spawned[2].child.emit("close", 1);
+	w.spawned[4].child.emit("close", 1);
 	await flush();
 	assert.deepEqual(parseLoginRecord(w.last().value, { host: "mini2", session: c.session }).outcome, { t: "failed", code: "auth-unavailable" });
 	// A child that keeps asking past the CLI's own bound is ended here too.
 	const d = w.logins.start("claude-work");
-	for (let i = 0; i <= HOST_LIMITS.loginAsksMax; i++) w.spawned[3].child.say({ t: "ask", kind: "text", hint: "code" });
+	for (let i = 0; i <= HOST_LIMITS.loginAsksMax; i++) w.spawned[5].child.say({ t: "ask", kind: "text", hint: "code" });
 	await flush();
 	assert.deepEqual(parseLoginRecord(w.last().value, { host: "mini2", session: d.session }).outcome, { t: "failed", code: "auth-login-too-many-asks" });
 	// A child that writes past 64 KiB is ended and killed: its output is frames, never a stream to keep.
 	const e = w.logins.start("claude-work");
-	w.spawned[4].child.stdout.emit("data", "x".repeat(64 * 1024 + 1));
+	w.spawned[6].child.stdout.emit("data", "x".repeat(64 * 1024 + 1));
 	await flush();
 	assert.deepEqual(parseLoginRecord(w.last().value, { host: "mini2", session: e.session }).outcome, { t: "failed", code: "auth-login-output-too-long" });
 	assert.deepEqual(w.kills.at(-1), [4242, "SIGKILL"]);
@@ -268,6 +282,7 @@ test("auth-login answer: sealed to this host for this request and question, open
 	const cplan = await ops.plan("auth-login", cancel);
 	assert.deepEqual(cplan.plan, { step: "cancel", connection: "claude-work", session, running: true });
 	assert.deepEqual(await ops.apply("auth-login", cancel, cplan.digest), { state: "applied", reason: "ready", effects: ["stop-login"] });
+	w.spawned.at(-1).child.say({ t: "failed", code: "auth-login-cancelled" });
 	assert.deepEqual((await ops.plan("auth-login", cancel)).state, "unchanged");
 	assert.equal((await ops.plan("auth-login", { ...cancel, session: SESSION })).reason, "login-gone");
 	assert.equal((await ops.plan("auth-login", { ...cancel, connection: "other" })).reason, "login-gone", "a session is its connection's");
@@ -388,4 +403,27 @@ test("a usage window's reset time is one a Date can hold: past 8.64e15 ms it is 
 	const forged = { ...read, plan: { ...read.plan, windows: [{ window: "five-hour", scope: "account", usedPercent: 3, resetAt: far, state: "available" }] } };
 	assert.equal(valid("auth-usage", "apply", forged), false, "a reset time no Date holds is off the contract");
 	assert.equal(valid("auth-usage", "apply", { ...read, plan: { ...read.plan, observedAt: far } }), false);
+});
+
+test("the worker after one that was killed takes back the box of its sign-in, and nothing that ended or that it starts itself (#1756)", async () => {
+	const w = loginsWorld(), redis = { get: async (key) => w.store.get(key) ?? null, del: async (key) => w.store.delete(key) };
+	const flush = () => new Promise((resolve) => setImmediate(resolve));
+	const a = w.logins.start("claude-work");
+	await flush();
+	assert.ok(w.store.has(hostLoginKey("mini2", a.session)));
+	await clearLeftLogin(redis, "mini1");
+	assert.ok(w.store.has(hostLoginKey("mini2", a.session)), "another host's is not looked at");
+	await clearLeftLogin(redis, "mini2");
+	assert.equal(w.store.has(hostLoginKey("mini2", a.session)), false, "killed while it ran");
+	const closing = w.logins.close();
+	w.spawned[0].child.say({ t: "failed", code: "auth-login-cancelled" });
+	w.spawned[0].child.emit("close", 2);
+	await closing;
+	await flush();
+	const ended = w.store.get(hostLoginKey("mini2", a.session));
+	await clearLeftLogin(redis, "mini2");
+	assert.equal(JSON.parse(ended).state, "failed");
+	assert.equal(w.store.get(hostLoginKey("mini2", a.session)), ended, "one that ended keeps its words");
+	await clearLeftLogin({ get: async () => { throw new Error("away"); }, del: async () => assert.fail("nothing to delete") }, "mini2");
+	await clearLeftLogin({ get: async () => "../x", del: async () => assert.fail("not a session") }, "mini2");
 });

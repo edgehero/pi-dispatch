@@ -18,8 +18,9 @@
  * WHAT IS KEPT, AND WHERE. The credential (`access`, `refresh`, `expires`, `dpopKey`, the last `dpopNonce`, the
  * `clientId` the grant was issued to and `grantStartedAt`) is written to this host's private store alone
  * (auth-store.mjs). A job's snapshot carries the access token and nothing else; the refresh token, the key and the
- * client secret never leave this host. No account subject is read or kept: the ID token is checked as pi checks it and
- * dropped.
+ * client secret never leave this host. The ID token is checked as pi checks it and dropped. Its account subject is read
+ * once at the sign-in (issue #1756) and kept only as a mark this store alone can compare (sign-in-facts.mjs
+ * `accountMark`), so that signing in again as somebody else changes nothing.
  *
  * THE CLIENT is the connection row's (auth-policy.mjs): `"pi"`, pi's own Desktop client, which pi says Google approved
  * for pi alone, or the operator's own `{ id, secret }`. A grant belongs to the client it was issued to, so a policy that
@@ -31,6 +32,7 @@ import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createJiti } from "jiti";
 import { GOOGLE_DPOP_NONCE_RE, authError, validateAuthCredential } from "./auth-store.mjs";
+import { makeSignInFacts, subjectOf } from "./sign-in-facts.mjs";
 
 export const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 /**
@@ -168,7 +170,7 @@ async function boundedText(response, maxBytes = 128 * 1024) {
  * its caller aborted for any reason but a timeout (a person's cancel) is that abort, handed on as it is, never a network
  * failure.
  */
-export function googleTokenFetch({ fetch = globalThis.fetch } = {}) {
+export function googleTokenFetch({ fetch = globalThis.fetch, facts = null } = {}) {
 	return async (input, options = {}) => {
 		if (String(input) !== GOOGLE_TOKEN_URL) throw authError("auth-endpoint-unsupported");
 		let response;
@@ -180,6 +182,12 @@ export function googleTokenFetch({ fetch = globalThis.fetch } = {}) {
 			if (error?.code === "auth-response-invalid") throw error;
 			if (options.signal?.aborted && options.signal.reason?.name !== "TimeoutError") throw options.signal.reason;
 			throw authError("auth-network-unavailable", { transient: true, uncertain: true });
+		}
+		if (facts !== null && response.status === 200) {
+			let body = null;
+			try { body = JSON.parse(text); } catch { /* pi says what is wrong with it */ }
+			// An ID token comes with a sign-in, not with a renewal.
+			if (typeof body?.id_token === "string") facts.note(body.access_token, { accountId: subjectOf(body.id_token) });
 		}
 		return new Response([204, 205, 304].includes(response.status) ? null : text, { status: response.status, headers: response.headers });
 	};
@@ -216,7 +224,7 @@ export function pinnedModuleSource(files, name) {
  * pi's `createGoogleAiUltraOAuth`, evaluated from the pinned bytes with this module's transport and clock. Each pinned
  * file is evaluated once, from its own text, its imports filled from the others' evaluations.
  */
-export function loadGoogleAiUltraOAuth({ fetch = globalThis.fetch, now = () => Date.now(), verify = verifyPinnedGoogleAiUltraOAuth, evaluate = null } = {}) {
+export function loadGoogleAiUltraOAuth({ fetch = globalThis.fetch, now = () => Date.now(), verify = verifyPinnedGoogleAiUltraOAuth, evaluate = null, facts = null } = {}) {
 	const files = verify();
 	const run = evaluate ?? ((text, options) => createJiti(import.meta.url, { fsCache: false, moduleCache: false }).evalModule(text, options));
 	const modules = {};
@@ -234,7 +242,7 @@ export function loadGoogleAiUltraOAuth({ fetch = globalThis.fetch, now = () => D
 	};
 	const module = load(PROTOCOL_FILE);
 	if (typeof module.configureDispatchAuth !== "function" || typeof module.createGoogleAiUltraOAuth !== "function") throw authError("auth-adapter-unavailable");
-	module.configureDispatchAuth(googleTokenFetch({ fetch }), now);
+	module.configureDispatchAuth(googleTokenFetch({ fetch, facts }), now);
 	return module.createGoogleAiUltraOAuth;
 }
 
@@ -332,14 +340,16 @@ const REFRESH_MS = 15_000;
  */
 export function createGoogleAiUltraAuthAdapter({ client = null, fetch = globalThis.fetch, now = () => Date.now(), readFile = readFileSync, load = null, validationError = (error) => codeOf(error) ?? authError("auth-adapter-unavailable", { transient: true }) } = {}) {
 	const verify = () => verifyPinnedGoogleAiUltraOAuth({ readFile });
+	const facts = makeSignInFacts({ now });
 	let loaded = null;
-	const oauthFor = (resolved) => (load ?? (() => (loaded ??= loadGoogleAiUltraOAuth({ fetch, now, verify }))))()(resolved);
+	const oauthFor = (resolved) => (load ?? (() => (loaded ??= loadGoogleAiUltraOAuth({ fetch, now, verify, facts }))))()(resolved);
 	const clientOf = (connection) => client ?? googleAiUltraClient(connection?.client);
 	function validate() {
 		try { verify(); } catch (error) { throw validationError(error); }
 	}
 	return {
 		async validate() { validate(); },
+		said: (access) => facts.take(access),
 		/** Whether a stored credential was issued to the client the connection's policy names now (no call to Google). */
 		issuedFor({ connection, credential }) {
 			try { return credential?.clientId === clientOf(connection).clientId; } catch { return false; }

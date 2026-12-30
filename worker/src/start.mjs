@@ -11,6 +11,7 @@ import { mcpSignInsField } from "./mcp-sign-in-view.mjs";
 import { configuredSubscriptions } from "./subscription-config.mjs";
 import { publishSubscriptionStatus } from "./subscription-status.mjs";
 import { makePlanUse } from "./plan-use.mjs";
+import { makeSignInWatch } from "./sign-in-watch.mjs";
 import { readBusy as canaryBusy } from "./canary-lock.mjs";
 import { makeReadModelRoles } from "./model-roles-file.mjs";
 import { makeLastValidTriggers, makeReadModelPools } from "./model-pools-file.mjs";
@@ -183,7 +184,7 @@ import { gitDirty, localRepoProblem } from "./git-dirty.mjs";
 import { readFlowGate } from "./flow-gate.mjs";
 import { headOf } from "./folder-git.mjs";
 import { manualTriggerJobId } from "./job-id.mjs";
-import { makeAuthOperations, makeHostLogins } from "./host-auth.mjs";
+import { clearLeftLogin, makeAuthOperations, makeHostLogins } from "./host-auth.mjs";
 import { wiredHostUpgrade } from "./host-upgrade.mjs";
 import { makeWorkerRestart } from "./worker-restart.mjs";
 import { bootRestartNeeded } from "./restart-needed.mjs";
@@ -1415,6 +1416,8 @@ export async function startWorker(
 		// The boot sweep of orphaned job directories, a seam so a wiring test drives it against a directory of its own.
 		sweepOrphanJobDirs: sweepOrphanJobDirsFn = sweepOrphanJobDirs,
 		sweepSecretFiles: sweepSecretFilesFn = sweepSecretFiles,
+		// Issue #1756: the look at how long the logins stay signed in, a seam so a wiring test drives it.
+		makeSignInWatch: makeSignInWatchFn = makeSignInWatch,
 		// Issue #812: the expiry a finished job's model attempt key is given, a seam so a wiring test sees which id the
 		// listeners below hand it, since the harness's client is closed by the time a test drives one.
 		finishModelAttempt: finishModelAttemptFn = finishModelAttempt,
@@ -4853,6 +4856,8 @@ export async function startWorker(
 		},
 	}) : null;
 	if (needsPerson) { needsPerson.start(); extraClosers.push(needsPerson); }
+	// Issue #1756: renews the ChatGPT logins no job uses, and says once of each sign-in that it ends soon or has ended.
+	if (subscriptions?.auth) extraClosers.push(makeSignInWatchFn({ auth: subscriptions.auth, tell: needsPerson?.tell ?? null, now: () => Number(now()), log }).start());
 	// Issue #1674: how the goals stand, kept each look. It asks no forge and calls no model, and writes no audit row: a person's change does.
 	extraClosers.push(makeGoalLook({
 		store: goalStore, log,
@@ -6212,6 +6217,7 @@ export async function startWorker(
 			const hostLogins = subscriptions || mcpAuth
 				? makeHostLoginsFn({ host: config.workerName, cliPath: fileURLToPath(new URL("./cli.mjs", import.meta.url)), cwd: deployDir, env, publish: (key, value, ttlMs) => Promise.race([redis.set(key, value, "PX", ttlMs), new Promise((_, reject) => setTimeout(reject, 3_000, new Error("login publish did not answer")).unref?.())]), mcpChanged: () => registry.publish(), log })
 				: null;
+			if (hostLogins) void clearLeftLogin(redis, config.workerName);
 			if (hostLogins) extraClosers.push({ close: () => hostLogins.close() });
 			const authOps = makeAuthOperations({
 				host: config.workerName,

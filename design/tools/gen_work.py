@@ -2198,6 +2198,7 @@ MAP_PAGES = [
     ("Secrets", "/settings/secrets", ["/config/secrets"], "System &gt; Settings &gt; Secrets", "WorkSecretsCalm"),
     ("Connections", "/settings/connections", ["/config/connections"], "System &gt; Settings &gt; Connections", "WorkConnectionsCalm"),
     ("Subscriptions", "/settings/connections/subscriptions", [], "System &gt; Settings &gt; Connections &gt; Subscriptions", "WorkLoginsCalm"),
+    ("Signing in again", "/settings/connections/subscriptions/sign-in", [], "System &gt; Settings &gt; Connections &gt; Subscriptions &gt; Signing in again", "WorkSignInAgain"),
     ("MCP servers", "/settings/connections/mcp", [], "System &gt; Settings &gt; Connections &gt; MCP servers", "WorkMcpSignInCalm"),
     ("Notifications", "/settings/notifications", [], "System &gt; Settings &gt; Notifications", "WorkSettingsCalm"),
     ("Integrations", "/settings/integrations", [], "System &gt; Settings &gt; Integrations", "WorkIntegrations"),

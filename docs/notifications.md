@@ -199,6 +199,7 @@ The worker runs this script once each time something starts to wait for a person
 | `resident-question` | an always-on automation asks on its page | `page` | the automation's name |
 | `todo` | a step only a person can do | `action` | the job |
 | `fault` | several runs stopped for one fault, and work waits for it ([one fault](reasons.md#what-happens-when-several-runs-stop-for-one-fault)) | what broke, such as `provider` | the fault |
+| `sign-in` | a login's [sign-in](subscription-auth.md#signing-in-again-before-it-ends) ends soon (the first morning, at 8 o'clock on its machine), or has ended | `ends`, or `ended` | the login's id |
 | `main` | main stays broken after a merge and pi stops fixing it by itself, or it opened the pull request that takes a merge out ([after a merge](triggers.md#after-a-merge)) | `question`, or `take-out` for that pull request | the automation's id |
 
 - **`priority`** is there only when the request has one: `blocking`, `high`, `normal` or `low`. Your script decides what to do with it.
@@ -208,6 +209,7 @@ The worker runs this script once each time something starts to wait for a person
   [Needs you page](console.md#needs-you) says what.
 - **Once for each request**, also with several machines. A set of questions is one. A run that asks again later is a new one.
 - **With a council that may answer first**, the script runs only when the council leaves the question to you, or can no longer be asked.
+- **An end of a sign-in is told once.** Who heard that it ends does not hear again that it ended, unless the login was signed in to in between, or for ChatGPT renewed. Two that end on one morning are one message, with the id of one of them. A login you signed out yourself is not told.
 - **It does not run** for a finished job, a refusal before a run, a question that a held reply answers already, a drafted answer, or a
   question that is taken back.
 - **A fault calls both scripts**, `PI_ON_FAILURE` for the run that failed and this one for the work that waits. If one script serves

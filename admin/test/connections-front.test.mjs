@@ -113,12 +113,12 @@ test("an agent reads of a login whose machine is silent only that, in every part
   assert.doesNotMatch(await drawn("agent"), /another host/i); assert.match(await drawn("agent"), /No word from its machine/); assert.match(await drawn("operator"), /Owned by another host/);
 });
 
-test("each login that wants a sign-in has one box on Subscriptions, on its card or, past the first four, in full", async () => {
+test("each login that wants a sign-in has its way to the steps on Subscriptions, on its card and in full, past the first four too", async () => {
   const ids = Array.from({ length: 6 }, (_, i) => `claude-x${i}`);
   const html = await drawLogins({ logins: (s, { row }) => { for (const id of ids) { s.connections.push({ ...row("claude-own"), id, name: null, state: "disconnected", active: false, credit: null }); s.hosts.mini2.logins[id] = { provider: "anthropic", ownerHost: "mini2" }; } } });
-  const boxes = (el) => el.querySelectorAll("[data-host-login-box]").map((b) => b.getAttribute("data-connection")).filter((id) => ids.includes(id));
-  const front = boxes(part(html, "p-wlgc-each")), rest = boxes(part(html, "p-wlgc-all"));
-  assert.equal(front.length, 4); assert.deepEqual([...front, ...rest].sort(), ids, "one each, and none twice");
+  const steps = (el) => [...new Set(el.querySelectorAll("a").map((a) => /subscriptions\/sign-in\?host=mini2&(?:amp;)?connection=([^#]+)#p-wsia-steps/.exec(a.getAttribute("href") ?? "")?.[1]))].filter((id) => ids.includes(id));
+  assert.equal(steps(part(html, "p-wlgc-each")).length, 4); assert.deepEqual(steps(part(html, "p-wlgc-all")).sort(), ids);
+  assert.doesNotMatch(html, /data-host-login-box/, "the box a sign-in is followed in stands on the page of its steps");
 });
 
 test("where the model keys are is said of the jobs too: one that holds its key itself is named beside a relay that answers", () => {

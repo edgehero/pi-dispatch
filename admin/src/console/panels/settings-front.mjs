@@ -29,6 +29,7 @@ import { filesRead, list, moreLink, note } from "./fleet-parts.mjs";
 import { integrationState } from "./integrations.mjs";
 import { loginsOf, signInWanted, stateOf } from "./logins.mjs";
 import { says } from "./machine-parts.mjs";
+import { signInHref } from "./sign-in-lines.mjs";
 import { generalSettings, hookResult, knownSettings, ownHost, scriptOn, settingNow, settingWords, SCRIPT_KEYS } from "./settings.mjs";
 
 const DAY_MS = 86_400_000;
@@ -58,7 +59,7 @@ function connections(view) {
     mark: wrongLogins ? ui.mark("fix") : "plug", title: "Subscriptions", href: hrefOf("connections-subscriptions"), bad: wrongLogins,
     small: unreadLogins ? "which there are could not be read" : m.logins.length === 0 ? (m.partial ? "not every machine's logins could be read" : "no login yet") : `${plural(m.logins.length, "login")} of ${plural(providers, "provider")}${m.partial ? ", and not all could be read" : ""}`,
     end: said.length > 0 ? wrong(said.join(", ")) : unreadLogins || m.partial || m.logins.length === 0 ? null : works("work"),
-    button: out.length > 0 && may(view) ? html`<a class="btn btn--sm" href="${hrefOf("connections-subscriptions")}">Sign in<span class="sr"> to the login that needs it</span></a>` : null,
+    button: out.length > 0 && may(view) ? html`<a class="btn btn--sm" href="${out.length === 1 ? signInHref(out[0]) : hrefOf("connections-sign-in")}">Sign in<span class="sr"> to the login that needs it</span></a>` : null,
   };
   const inventory = providerInventoryView(v.providerKeys), ready = inventory.state === "ready";
   const set = ready ? inventory.rows.filter((r) => r.status === "configured") : [], missing = ready ? inventory.rows.filter((r) => r.status === "missing" && r.usage.length > 0) : [];

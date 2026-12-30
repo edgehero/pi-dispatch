@@ -8,7 +8,9 @@ import { connectionRowFields } from "@edgehero/pi-dispatch/auth-policy";
 import { planLimitName } from "@edgehero/pi-dispatch/plan-use-view";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
 import { extraUsageOf, pastPlan, planPaysOf } from "../../login-reach.mjs";
+import { SIGN_IN_LASTS } from "@edgehero/pi-dispatch/sign-in-ends";
 import { GOOGLE_TERMS, PROVIDER_AUTH_GUIDES } from "../../provider-help.mjs";
+import { signInStands, signInText } from "../../sign-in-view.mjs";
 import { changesOffered, clockHtml, deploymentUnread, exactTimeHtml, hostRowOf, timeHtml, usdText } from "./common.mjs";
 import { PLAN_USE_WORDS } from "./plan-use.mjs";
 import { plansPart } from "./plans-part.mjs";
@@ -51,8 +53,8 @@ export const NO_USAGE_READ_TEXT = "OpenAI gives apps no number, so a full plan i
  * (PR 6b) it is the way in only where that host's worker takes no requests from the console: one that does signs the
  * connection in itself, as any other host's does.
  */
-export const BROWSER_LOGIN_WORDS = "Sign it in here: this console starts the login on its own host, shows the provider's page and any code it gives, and asks you what the provider asks. Signing in again logs the connection out until it finishes.";
-function browserLogin(view, row) {
+export const BROWSER_LOGIN_WORDS = "Sign it in here: this console starts the login on its own host, shows the provider's page and any code it gives, and asks you what the provider asks. The sign-in it has stays until the new one works.";
+export function browserLogin(view, row) {
   const here = view?.data?.browserLogin ?? null;
   if (!allowed(view) || here === null || typeof row?.id !== "string" || (row.ownerHost !== null && row.ownerHost !== undefined && here.host !== null && row.ownerHost !== here.host)) return null;
   return html`<div class="lgn-in" data-login-box data-connection="${row.id}"><p class="wf-sys__l">${BROWSER_LOGIN_WORDS}</p>${ui.btn({ label: `Sign in ${row.id} here`, kind: ["sm", "primary"], type: "button" })}<div class="lgn-in__live" data-login-live hidden aria-live="polite"></div></div>`;
@@ -74,16 +76,9 @@ const versionOf = (view, host) => { const v = hostRowOf(view, host)?.version; re
 export const AUTH_ACTION_OF = Object.freeze({ login: "host-auth-login", logout: "host-auth-logout", usage: "host-auth-usage", trial: "host-auth-trial" });
 const AUTH_LABELS = Object.freeze({ logout: "Sign out", usage: "Read usage", trial: "Authorize one quota trial" });
 
-/**
- * A connection's sign-in on the host that owns it: the button, and the box the page's script fills with the session once
- * it is confirmed (the provider's link to open in a new tab, a code, a paste box for what it asks, Cancel). On the
- * console's own host whose worker takes no requests, the browser sign-in above; on another host whose worker takes none,
- * or publishes no seal key, the reason.
- */
-export function signIn(view, row, host, { label = "Sign in", kind = ["sm", "primary"] } = {}) {
-  if (authRowState(view, host) === "no-seal") return html`<p class="wf-sys__l">${host}'s worker publishes no seal key, so no sign-in is started from here: what the provider asks would reach it unsealed. It is from before sealed values, or it refused its key file (its log says host_seal_key_refused).</p>`;
-  return html`<div class="lgn-in" data-host-login-box data-host="${host}" data-connection="${row.id}">${ui.actForm({ action: AUTH_ACTION_OF.login, hidden: [["host", host], ["connection", row.id]], label, kind })}<div class="lgn-in__live" data-host-login-live hidden aria-live="polite"></div></div>`;
-}
+export const noSealText = (host) => `${host}'s worker publishes no seal key, so no sign-in is started from here: what the provider asks would reach it unsealed. It is from before sealed values, or it refused its key file (its log says host_seal_key_refused).`;
+/** The way to a login's sign-in from where its operations stand together: its steps are on a page of their own (#1756). */
+const toSignIn = (view, row, host) => (authRowState(view, host) === "no-seal" ? html`<p class="wf-sys__l">${noSealText(host)}</p>` : ui.btn({ kind: ["sm"], icon: "plug", label: html`Sign in<span class="sr"> to ${row.id}</span>`, href: `${hrefOf("connections-sign-in", { host, connection: row.id })}#p-wsia-steps` }));
 
 function trialNote(row) {
   if (!row.quota.blockedUnknownReset) return null;
@@ -116,7 +111,7 @@ export function commands(view, row, quotaOnly, drawn = []) {
   const box = verbs.includes("login") && state !== "ok" && view?.data?.browserLogin?.host === host ? browserLogin(view, row) : null;
   const rest = box === null ? verbs : verbs.filter((verb) => verb !== "login");
   if (state === "none") return html`${note}${box}${rest.length > 0 ? html`<p class="wf-sys__l">${host}'s worker${versionOf(view, host)} takes no requests from the console, so ${rest.length === 1 ? "this is" : "these are"} done on the host.</p>` : null}${fold}`;
-  const controls = rest.filter((verb) => !drawn.includes(verb)).map((verb) => (verb === "login" ? signIn(view, row, host) : ui.actForm({ action: AUTH_ACTION_OF[verb], hidden: [["host", host], ["connection", row.id]], label: AUTH_LABELS[verb], kind: ["sm"] })));
+  const controls = rest.filter((verb) => !drawn.includes(verb)).map((verb) => (verb === "login" ? toSignIn(view, row, host) : ui.actForm({ action: AUTH_ACTION_OF[verb], hidden: [["host", host], ["connection", row.id]], label: AUTH_LABELS[verb], kind: ["sm"] })));
   return html`${note}${box}${controls.length > 0 ? html`<div class="tk__acts">${controls}</div>` : null}${fold}`;
 }
 
@@ -157,26 +152,13 @@ function expiredWords(row) {
 
 const said = (value, hint) => html`<span>${value}</span><small class="wf-hint">${hint}</small>`;
 const googleOwn = row => row.provider === "google-ai-ultra";
-/** Whether Google's week since the sign-in is over, so that its card says to sign in again. */
-export const weekIsOver = (row, now) => googleOwn(row) && row.estimatedGrantEndAt != null && row.estimatedGrantEndAt <= now;
-/**
- * When a login's sign-in ends (issue #1630). No provider publishes an end but by refusing: the machine renews the sign-in when a job needs it.
- * Google ends one after a week (issue #1397), which is an estimate and no credential check, so a passed end marks this one value and the
- * login keeps its state. The words are one span: a badge lays out its children as flex items, which would set the time apart as a column.
- */
+/** Until when a login is signed in, in the one form of every page (#1756), with why under it. */
 function signInEnds(row, now, agent) {
-  if (row.state === "disconnected") return said("Not signed in", "its jobs wait for a sign-in");
-  if (row.state === "reauth-required") return said("Not signed in", "its provider wants a new sign-in");
-  if (row.state === "refresh-uncertain") return said("Not known", "nobody knows how its last renewal ended");
-  if (googleOwn(row)) {
-    if (row.estimatedGrantEndAt == null) return said("End not published", "Google ends it 7 days after the sign-in");
-    const end = exactTimeHtml(row.estimatedGrantEndAt);
-    return weekIsOver(row, now)
-      ? ui.badge("attention", html`<span>Expected end reached at ${end}. Sign in again.</span>`)
-      : said(html`Expected ${end}`, "7 days after the sign-in. Sign in again then");
-  }
-  if (row.state !== "connected") return said("Not known", credentialsOf(row, agent)[1]);
-  return said("No end known", row.ownerHost === null ? "its machine renews it when a job needs it" : `${row.ownerHost} renews it when a job needs it`);
+  const at = signInStands(row, now), text = signInText(row, now);
+  if (at === null) return said("Not known", credentialsOf(row, agent)[1]);
+  if (at.kind === "out") return said(at.since === null ? text : html`Signed out since ${clockHtml(at.since, now)}`, row.state === "disconnected" ? "its jobs wait for a sign-in" : row.state === "refresh-uncertain" ? "nobody knows how its last renewal ended" : "its provider wants a new sign-in");
+  const why = at.kind === "unknown" ? "its provider gave no day, and it was signed in before this release or elsewhere" : at.kind === "renews" ? `${row.ownerHost ?? "its machine"} renews it in time, also when nothing uses it` : row.ends.basis === "said" ? "as its provider said" : `expected, ${SIGN_IN_LASTS[row.provider].days} days after ${row.provider === "openai" ? "its last renewal" : "the sign-in"}`;
+  return at.soon ? html`${ui.badge("attention", html`<span>${text}</span>`)}<small class="wf-hint">${why}</small>` : said(text, why);
 }
 
 /** The machine's quota reserve, on a plan it can hold: a setting of that machine, so its Change goes to Settings. */

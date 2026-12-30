@@ -1,6 +1,6 @@
 Signing in to a subscription again: when does each end, and can I do it before it does?
 
-**Planned (#1756).** Not built. As built the button is there only once a login is signed out, or once Google's week is over.
+**Built (#1756), by the rules of #1675**, at `/settings/connections/subscriptions/sign-in`, but for this. A machine that is off says no day, since only that machine knows it. With the steps of one login open, Before it ends and the message are not drawn, and the last card is about its own provider.
 
 **How a person uses it.**
 - **When each sign-in ends** is one line of 30 days for each login, the first to end on top, with who uses it. The light part of a bar is where the provider can end it sooner.

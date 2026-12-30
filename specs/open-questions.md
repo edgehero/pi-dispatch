@@ -3438,7 +3438,7 @@ adversarial passes did.
     other apps. Not measured: that the plan's token is accepted there, that the fields come as read, that a missing `remainingPercentage` beside a
     reset is nothing left, how fine the number is, and whether each model's part adds up to the whole. Until then the number is shown and acted on by
     nothing (`DES-PLAN-USE-SHOWN`), and another shape shows as not known, a share above 0 and up to 1 too, since nobody could ask whether it is a fraction.
-  - **No account subject is kept.** The ID token's `sub` is checked as pi checks it and dropped. So two connections
+  - **No account subject is kept.** The ID token's `sub` is checked as pi checks it and dropped (since #1756 with a mark of it that only that login's row can compare). So two connections
     signed in to one Google account are two accounts here: each keeps its own quota record and its own allowance, while
     Google counts one. Whether that matters depends on how Google counts the allowance, which only a live account shows.
 - **What would close it**: a sign-in, a week of renewals and a monthly allowance used up on a real Google AI Ultra
@@ -3446,6 +3446,21 @@ adversarial passes did.
   error, headers and timing recorded; each item then becomes a test against a recorded fixture, or a change.
 - **Traces**: `DES-HOST-OWNED-SUBSCRIPTION-AUTH`, `INT-AUTH-CONNECTIONS-FILE-CONTRACT`,
   `INT-SUBSCRIPTION-CREDENTIAL-STORE`, `REQ-SUBSCRIPTION-AUTHENTICATION`.
+
+## OQ-065: What only a live sign-in at Claude and ChatGPT shows
+
+- **Status**: **OPEN** (2026-12-29, issue #1756). Signing in again was built and tested against recorded and made-up answers. No live sign-in was made for it.
+- **Question**: does each of these hold, and where it does not, what changes?
+  - **The day Anthropic names.** Its documentation says that a sign-in has a last day and warns three days before. It does not say in which field the token answer names that day. The code reads
+    `refresh_token_expires_in`, in seconds, at a sign-in and at each renewal. Where it is absent the page says 30 days after the sign-in, and calls it expected.
+  - **Whose account it is.** The code reads `account.uuid` of the same answer. Where it is absent, another account cannot be told apart, and takes the login's place as before.
+  - **A renewal does not move the last day** of a Claude sign-in. Where it did, the page would name too early a day until the provider's own arrives.
+  - **Two sign-ins side by side.** That a new sign-in does not end the old one at Anthropic, OpenAI or Google while a job still works with it. Where it does, that job takes over the new one at its next renewal, and a call in
+    between can fail.
+  - **ChatGPT's 30 days** count from the last renewal, and a weekly renewal keeps it going without a person.
+- **What would close it**: one sign-in and one renewal of each plan by its owner, with the names of the fields in the answer (never their values), a second sign-in while a job runs, one with another account, and a
+  ChatGPT login that nothing used for two weeks.
+- **Traces**: `REQ-WORK-LOGINS`, `INT-SUBSCRIPTION-CREDENTIAL-STORE`, `DES-HOST-OWNED-SUBSCRIPTION-AUTH`.
 
 ## Revision History
 
@@ -3659,3 +3674,4 @@ adversarial passes did.
 | 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`OQ-062` AMENDED**, still OPEN: what a host a question names is held against on OpenShell. |
 | 2026-12-25 (#1363, pi 1.12.0) | `OQ-005` gains its pi 1.12.0 re-check bullet. No status changes. |
 | 2026-12-26 (#1311, the model relay) | **`OQ-011` AMENDED**: the accepted risk is narrower for a job whose key goes through the relay. No status changes. |
+| 2026-12-29 (#1756, signing in again before it ends) | NEW **`OQ-065`**, what only a live sign-in at Claude and ChatGPT shows. **`OQ-064` AMENDED**, words only: a mark of the account is kept, not its subject. |

@@ -167,6 +167,7 @@ export const SHOTS = Object.freeze([
   ["connections", "connections", ""],
   // Issue #1717: what Connections has a page of its own for.
   ["connections-subscriptions", "connections-subscriptions", ""],
+  ["connections-sign-in", "connections-sign-in", ""],
   ["connections-mcp", "connections-mcp", ""],
   // Issue #1362: the three pages of Settings that are new in its one frame.
   ["settings-notifications", "settings-notifications", ""],

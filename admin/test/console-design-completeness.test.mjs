@@ -21,7 +21,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkIssues: "Planned by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
   WorkSetupCalm: "Planned by #1762, in the one layout of #1352: Set up as one page to add a subscription; it takes WorkSetupSteps's ledger over when it is built.",
   WorkFirstRunCalm: "Planned by #1762, in the one layout of #1352: setting up as a talk; it takes WorkFirstHome's ledger over when it is built.",
-  WorkSignInAgain: "Planned by #1756: when each sign-in ends, and signing in again before it does; its ledger arrives when it is built.",
   WorkAgentTask: "Planned by #1778 and #1320: an agent other than pi on a task; its ledger arrives when it is built.",
   WorkModelAgent: "Planned by #1778 and #1320: which agent runs a model; its ledger arrives when it is built.",
   WorkViewerCalm: "Planned by #1734: what someone who may look and not change anything sees; the ledgers of the pages keep a viewer's parts until it is built.",

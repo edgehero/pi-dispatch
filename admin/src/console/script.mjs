@@ -223,6 +223,7 @@ import { SAYS_NOTHING_CHANGED } from "../words.mjs";
 import { NO_LIMIT_WORDS } from "../no-limit-words.mjs";
 import { LOGIN_NOTICES } from "@edgehero/pi-dispatch/auth-login-frames";
 import { MCP_AUTH_WORDS } from "@edgehero/pi-dispatch/mcp-sign-in-view";
+import { LOGIN_ENDED_WORDS } from "../sign-in-words.mjs";
 
 /**
  * How long the page waits before it asks again, when the console did not answer (a sign-in post, a one-time link's
@@ -335,6 +336,7 @@ export const CONSOLE_SCRIPT = `"use strict";
   var LOGIN_NOTICES = ${JSON.stringify(LOGIN_NOTICES)};
   // Issue #1264: how a sign-in to an MCP server failed, in the words of the host's own command.
   var MCP_AUTH_WORDS = ${JSON.stringify(MCP_AUTH_WORDS)};
+  var LOGIN_ENDED_WORDS = ${JSON.stringify(LOGIN_ENDED_WORDS)};
   function own(obj, key) {
     return obj !== null && typeof obj === "object" && Object.prototype.hasOwnProperty.call(obj, key);
   }
@@ -1197,6 +1199,11 @@ export const CONSOLE_SCRIPT = `"use strict";
     var op = box.getAttribute("data-login-op") || "auth-login";
     var mcp = op === "mcp-login";
     if (!live || !host || !connection) return;
+    // Issue #1756: on the sign-in page the question, the end and the button that starts it each have their own step.
+    var askAt = box.querySelector("[data-host-login-ask]") || live;
+    var endAt = box.querySelector("[data-host-login-end]") || live;
+    var startAt = box.querySelector("[data-host-login-start]");
+    var keeps = box.getAttribute("data-keeps") !== null;
     var id = null;
     var shown = "";
     var timer = null;
@@ -1215,18 +1222,23 @@ export const CONSOLE_SCRIPT = `"use strict";
       var now = document.activeElement;
       var here = follow && (!now || now === document.body || (typeof box.contains === "function" && box.contains(now)));
       reveal();
-      live.textContent = "";
+      live.textContent = askAt.textContent = endAt.textContent = "";
+      if (startAt) startAt.hidden = state.state === "running";
       var opens = null;
-      (mcp && state.outcome ? [] : state.frames || []).forEach(function (f) {
+      ((mcp || startAt) && state.outcome ? [] : state.frames || []).forEach(function (f) {
         var kind = f.t;
         if (kind === "link") { var p = el("p"); var a = el("a", mcp ? "Open the sign-in page at " + siteOf(f.url) : "Open the provider's sign-in page", mcp ? "btn btn--sm btn--primary" : "link"); a.href = f.url; a.target = "_blank"; a.rel = "noopener noreferrer"; p.appendChild(a); live.appendChild(p); opens = a; }
         if (kind === "code") { var c = el("p", "Type this code there: "); c.appendChild(el("b", f.code)); live.appendChild(c); }
         if (kind === "notice") { var n = loginNotice(f, el); if (n) live.appendChild(n); }
       });
       var ended = state.outcome ? state.outcome.t : null;
-      if (ended === "done") live.appendChild(el("p", mcp ? "Signed in to " + connection + " on " + host + ". Reload to see it here." : "Signed in on " + host + ": " + connection + " is " + state.outcome.state + "."));
-      if (ended === "failed") live.appendChild(el("p", mcp && own(MCP_AUTH_WORDS, state.outcome.code) ? "Not signed in: " + MCP_AUTH_WORDS[state.outcome.code] + "." : "The sign-in on " + host + " ended: " + state.outcome.code + "."));
-      if (state.state === "gone") live.appendChild(el("p", "The sign-in on " + host + " is no longer kept: it ended a while ago. Reload to see the connection's state."));
+      var doneAt = ended === "done" && startAt ? document.querySelector("[data-host-login-done]") : null;
+      if (doneAt) { doneAt.hidden = false; if (startAt) startAt.hidden = true; var untilAt = doneAt.querySelector("[data-host-login-until]"); if (untilAt && typeof state.until === "string") untilAt.textContent = state.until; }
+      if (ended === "done") endAt.appendChild(el("p", mcp ? "Signed in to " + connection + " on " + host + ". Reload to see it here." : "Signed in on " + host + ": " + connection + " is " + state.outcome.state + "."));
+      if (ended === "failed") endAt.appendChild(el("p", mcp && own(MCP_AUTH_WORDS, state.outcome.code) ? "Not signed in: " + MCP_AUTH_WORDS[state.outcome.code] + "." : !mcp && own(LOGIN_ENDED_WORDS, state.outcome.code) ? "Not signed in: " + LOGIN_ENDED_WORDS[state.outcome.code] + "." : "The sign-in on " + host + " ended: " + state.outcome.code + "."));
+      if (ended === "failed" && keeps && state.outcome.code !== "auth-binding-changed") endAt.appendChild(el("p", "Nothing changed: the sign-in it had stays until it ends."));
+      if (ended === "failed" && !mcp && state.outcome.code === "auth-account-changed" && box.getAttribute("data-add")) { var add = el("a", "Add it as a login", "btn btn--sm"); add.href = box.getAttribute("data-add"); endAt.appendChild(add); }
+      if (state.state === "gone") endAt.appendChild(el("p", "The sign-in on " + host + " is no longer kept: it ended a while ago. Reload to see the connection's state."));
       if (state.state === "running" && state.ask) {
         var ask = state.ask;
         var form = el("form", null, "lgn-in__ask");
@@ -1261,23 +1273,32 @@ export const CONSOLE_SCRIPT = `"use strict";
             poll();
           }, function () { text = null; shown = ""; refusal = "The console could not be reached, so the answer may not have been sent. Read what the sign-in shows before you answer again."; poll(); });
         });
-        live.appendChild(form);
-        if (refusal) live.appendChild(el("p", refusal));
+        askAt.appendChild(form);
+        if (refusal) { var refused = el("p", refusal); refused.id = input.id + "-refused"; refused.setAttribute("role", "alert"); input.setAttribute("aria-describedby", refused.id); askAt.appendChild(refused); }
         if (mcp && ask.hint === "callback-url") live.appendChild(el("p", "In a browser on " + host + " itself nothing needs pasting: this page finishes by itself."));
       }
       if (state.state === "running") {
         var stop = el("button", "Cancel the sign-in", "btn btn--sm btn--ghost");
         stop.setAttribute("type", "button");
-        stop.addEventListener("click", function () { stop.disabled = true; post("/api/host/login/cancel", { host: host, session: id }, true).then(function (r) { if (!r.ok) live.appendChild(el("p", errorOf(r))); shown = ""; poll(); }); });
-        live.appendChild(stop);
+        stop.addEventListener("click", function () { stop.disabled = true; post("/api/host/login/cancel", { host: host, session: id }, true).then(function (r) { if (!r.ok) endAt.appendChild(el("p", errorOf(r))); shown = ""; poll(); }); });
+        endAt.appendChild(stop);
       }
       // A sign-in page to open comes before the address to paste after it, but for an answer to give again; with neither, the box itself, so what it says is read.
       if (here && (state.ask || state.state !== "running")) {
         follow = false;
-        var next = (refusal ? null : opens) || live.querySelector("[data-host-login-answer]") || live.querySelector("select") || live;
-        if (next === live) live.setAttribute("tabindex", "-1");
+        var next = (refusal ? null : opens) || askAt.querySelector("[data-host-login-answer]") || askAt.querySelector("select") || (doneAt ? doneAt.querySelector("[tabindex]") : null) || endAt;
+        if (next === endAt) endAt.setAttribute("tabindex", "-1");
         if (typeof next.focus === "function") next.focus();
       }
+    }
+    // The console keeps no such sign-in: it began anew, or the person's own session ended. Nothing here can go on, so it is to start again.
+    function lost(text) {
+      var held = document.activeElement && typeof box.contains === "function" && box.contains(document.activeElement);
+      id = null; shown = ""; refusal = "";
+      live.textContent = askAt.textContent = endAt.textContent = "";
+      if (startAt) startAt.hidden = false;
+      say(text);
+      if (held) { live.setAttribute("tabindex", "-1"); if (typeof live.focus === "function") live.focus(); }
     }
     function poll() {
       if (timer !== null) { clearTimeout(timer); timer = null; }
@@ -1285,7 +1306,7 @@ export const CONSOLE_SCRIPT = `"use strict";
       fetch("/api/host/login?host=" + encodeURIComponent(host) + "&session=" + encodeURIComponent(id), { credentials: "same-origin" }).then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (json) { return { ok: res.ok, status: res.status, body: json }; });
       }).then(function (r) {
-        if (!r.ok) { if (r.status === 503) timer = setTimeout(poll, 4000); else say(errorOf(r)); return; }
+        if (!r.ok) { if (r.status === 503) timer = setTimeout(poll, 4000); else lost(errorOf(r)); return; }
         show(r.body);
         if (r.body.state === "running") timer = setTimeout(poll, 2000);
       }).catch(function () { timer = setTimeout(poll, 4000); });
