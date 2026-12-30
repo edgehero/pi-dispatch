@@ -1,5 +1,6 @@
 import { PIDS_CEILING, pidsLimitOf } from "@edgehero/pi-dispatch/job-size";
 import { recordedSecretFiles, modelRolesTelemetryOf, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
+import { didBy, otherAgentOf, refusedToolsText } from "../../run-agent.mjs";
 import { leftNoChange } from "../../outcomes-view.mjs";
 import { OUTCOME_STEP_DELAYS_MS, OUTCOME_UNFOLLOWED_PURPOSES, outcomePending } from "@edgehero/pi-dispatch/outcome-record";
 import { CI_FILES_TEXT, NO_CHANGE_WORD, OUTCOME_NEWER_TEXT, OUTCOME_UNREAD_TEXT, emptyText, isMergedOutcome, notFollowedText, outcomeAfterText, outcomeChangeText, outcomeChecksText, outcomeFirstPassText, outcomeReviewText, unknownText } from "../outcome-words.mjs";
@@ -971,7 +972,7 @@ export function runEndedHeadline(view) {
   const word = endedWord(r, view);
   const clause = fromNewerRelease(r) ? null : deliveryClause(view);
   const kind = fromNewerRelease(r) ? null : endedMark(r);
-  return html`${kind === null ? null : html`${ui.mark(kind, { beside: true })} `}<span>${attempt}${attempt === "" ? word : `${word.charAt(0).toLowerCase()}${word.slice(1)}`}${took === null ? "" : `${word === NO_CHANGE_WORD ? "," : ""} in ${took}`}${clause === null ? "" : ` · ${clause}`}</span>`;
+  return html`${kind === null ? null : html`${ui.mark(kind, { beside: true })} `}<span>${attempt}${attempt === "" ? word : `${word.charAt(0).toLowerCase()}${word.slice(1)}`}${took === null ? "" : `${word === NO_CHANGE_WORD ? "," : ""} in ${took}`}${otherAgentOf(r) === null || refusedBeforeStart(r) ? "" : `, with ${otherAgentOf(r)}`}${clause === null ? "" : ` · ${clause}`}</span>`;
 }
 
 /** What became of this run's work as a worker followed it: `{ facts, pending }`, or `{ says }` where there is none to show. */
@@ -1135,7 +1136,7 @@ export function runDid(view) {
   const p = recordedProgress(r.progress);
   const calls = p === undefined ? null : `${plural(p.steps ?? 0, "call")}${p.failed > 0 ? `, ${count(p.failed)} failed` : ""}`;
   const lead = steps === null && names === null ? html`<p class="wf-sys__l">${r.skillSteps ? "Its skill's steps were not recorded." : "No steps are recorded."}</p>` : null;
-  return wfCard({ title: "What pi did", sub: tookText(r), body: html`<div class="run-did__b" data-live-fold>${steps}${names}${lead}${possibleCalls(view)}${steps !== null && !operatorOf(view) ? html`<p class="wf-sys__l">pi's own note on each step is for operators.</p>` : null}${foldHtml("Tool calls and turns", body ?? html`<p>This run's record holds no progress (${why}).</p>`, { sub: calls ?? "not recorded" })}${failedCallsFold(view)}</div>${operatorOf(view) && view.data?.transcript?.exists ? null : endedTranscriptLine(view)}` });
+  return wfCard({ title: `What ${didBy(r)} did`, sub: tookText(r), body: html`<div class="run-did__b" data-live-fold>${steps}${names}${lead}${possibleCalls(view)}${steps !== null && !operatorOf(view) ? html`<p class="wf-sys__l">pi's own note on each step is for operators.</p>` : null}${foldHtml("Tool calls and turns", body ?? html`<p>This run's record holds no progress (${why}).</p>`, { sub: calls ?? "not recorded" })}${failedCallsFold(view)}</div>${operatorOf(view) && view.data?.transcript?.exists ? null : endedTranscriptLine(view)}` });
 }
 
 /** The transcript's line of an ended run: what became of it. `data-tx-none` marks that there is none to open. */
@@ -1296,6 +1297,8 @@ export function runEndedProps(view) {
     ["Took", html`${tookText(r) ?? "-"}${Number.isFinite(ended) ? html` · ${timeHtml(ended, view.now)}` : null}`],
     ["Turns", turns],
     ["Model", html`${[r.provider, r.model].filter(Boolean).join(" / ") || "-"}${onLogin(r, view)}${role === null ? "" : `, for the role ${role}`}`],
+    ["Agent", otherAgentOf(r)],
+    ["Tools it was refused", refusedToolsText(r)],
     ["Drew from", poolDrawnHtml(view, r)],
     ["Used", operator ? usedText(cost.cost) : null],
     ["Follow-ups", back],

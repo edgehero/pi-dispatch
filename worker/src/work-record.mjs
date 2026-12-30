@@ -43,6 +43,7 @@ import { isProjectId } from "./project-id.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
 import { reviewFindingsOf, reviewSignature } from "./review-stage.mjs";
 import { WORK_KEPT_MS } from "./retention.mjs";
+import { recordedAgent } from "./run-history.mjs";
 import { finishOf, finishText } from "./finish-line.mjs";
 import { personTestsOf, personTestsText, testsTogether } from "./person-tests.mjs";
 import { mergeSettled, projectEntries, projectSettledOf, replacedBy, SETTLED_VERSION, settledNewer, settledOf } from "./settled.mjs";
@@ -357,6 +358,8 @@ export function workRunOf({ job, record, final, runId, project = null, pausedMs 
 			...(typeof record.provider === "string" && typeof record.model === "string" && splitModelEntry(`${record.provider}/${record.model}`) !== null
 				? { provider: record.provider, model: record.model, ...(Array.isArray(record.notionalProviders) && record.notionalProviders.includes(record.provider) ? { notional: true } : {}) }
 				: {}),
+			// Issue #1778: the agent that worked on it, where that was not pi.
+			...(recordedAgent(record.agent) !== null && { agent: record.agent }),
 			endedAt: msOf(record.endedAt),
 			// Issue #1706: when this attempt began, for how long pi worked on a task. One that started no container worked not at all.
 			...(containerRan(record) && msOf(record.startedAt) !== null ? { startedAt: msOf(record.startedAt), ...(Number.isSafeInteger(pausedMs) && pausedMs > 0 ? { pausedMs } : {}) } : {}),

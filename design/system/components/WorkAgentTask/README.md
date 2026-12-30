@@ -1,10 +1,10 @@
 An agent other than pi, on a task: who did what, and what of pi-dispatch changes with it?
 
-**Planned (#1778, on the table of #1320).** Not built. Today pi runs every job.
+**Built in part (#1778, on the table and the trial of #1320).** Who worked on a run and a task, Let pi go on, a refused tool, and a line of its own on Outcomes and Models. The wait for its limit, two agents at once and what each used of its plan come with real jobs. No job runs with another agent than pi yet, and no setting changes that.
 
 **How a person uses it.**
 - **A task keeps the agent it began with.** Your answer, a check that failed and your comment go on in the same talk, and one agent can't read the talk of another. So when its limit is full the task waits.
-- **Let pi go on** is a person's choice, on one task. pi gets the task, the branch as it is, the answers and a summary, and the task stays with pi from then on. It does not get the talk, so it reads the code again, and it draws from the month of Google AI Ultra.
+- **Let pi go on** is a person's choice, on one task. pi gets the task and what stands on its branch now, not the talk, and what follows stays with pi.
 - **A review is a run of its own**, from its own pool. So another agent can look at the work, and that is a reason to have two.
 - **The story says who did it by name**: Antigravity began, pi reviewed it. Where nothing depends on the agent, on Home, Goals and Roadmap, its name does not stand.
 - **What stands around a job is the same for each agent**: lines, locks, hours, limits of a project, the box, the network, pull requests, merging, goals and messages.
@@ -15,7 +15,7 @@ An agent other than pi, on a task: who did what, and what of pi-dispatch changes
 
 **Panels.** `p-wat-story`, `p-wat-keeps`, `p-wat-over`, `p-wat-rest`, `p-wat-live`, `p-wat-where`, `p-wat-deliv`, `p-wat-box`, `p-wat-states`.
 
-**The server provides.** The work record of a task and its runs, the kept conversations (docs/sessions.md), questions that start a new run (docs/questions.md), and `run.review` with a pool of its own. New are the agent on each run, pi-dispatch's own tools as an MCP server, and a hand-over with a summary.
+**The server provides.** The work record of a task and its runs, the kept conversations (docs/sessions.md), questions that start a new run (docs/questions.md), and `run.review` with a pool of its own. New are the agent on each run, pi-dispatch's own tools as an MCP server, and Let pi go on, a re-run with one more field.
 
 **Why it works this way.** The owner, 29 Dec: also take a look at how this will fit with tasks and other things from pi-dispatch. WorkModelAgent has the choice itself. What stands under Antigravity is what its documents say, and sample data: no trial has measured it.
 

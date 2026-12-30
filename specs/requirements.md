@@ -9234,6 +9234,21 @@ writes retain their existing interactive confirmation. This adds no unattended p
   gives back the file as it was; an agent token is refused.
 - **Traces**: `DES-AGENT-OF-A-MODEL`, `INT-TRIGGERS-FILE-CONTRACT`, `INT-MODEL-SELECTION-STATE`, `REQ-MODEL-POLICY`, `CONST-BUDGET-BEFORE-TOKENS`.
 
+## REQ-AGENT-ON-A-TASK
+
+- **ADDED 2026-12-30 (#1778).** Why: a task is many runs, and one agent can't read what another said and thought. A person also has to see who did the work, since each agent draws from a limit of its own.
+- **Statement**: the record of a run names its agent where that was not pi, or the agent it was refused for (`INT-RUN-HISTORY-FILE-CONTRACT`). A run's page, Runs, a task's page, Tasks, Outcomes and the comparison on Models say it, with the same model
+  under another agent as a line of its own. pi is said nowhere: a deployment with pi alone has no word more.
+- **A task keeps its agent.** An answer, an approval, a follow-up, a recovery, and a run that goes on in an issue's kept talk stay with the agent that began. A new comment is a new start and follows the choice; so does one that goes on in a pull request's talk, whose key is known only once
+  its head branch is read. No agent takes a task over by itself.
+- **Let pi go on** is a person's choice on one run that another agent had, or that was refused for one. The preview says what pi gets (the task, and what stands in its files or on its branch now), what it does not get (the talk), and what it draws from, by the models pi can get there: its pool's
+  open ones, its own with its next ones, or the deployment's. A folder run keeps its own model, so no work moves from a plan to a key. The new run, its answers and its follow-ups stay with pi. It is refused for a run of pi's own and where its pool has no share for pi, and is not offered to a viewer, an agent token or a tool. A folder task that pi-dispatch keeps and a cron run on a repository have no re-run on their run's page, so they have none of this either.
+- **A tool that was refused is not done**: a run whose agent says it is done after a tool it asked for was refused ends as `agent-tool-refused`, with the tools by name, from a list of this build. A name a model or a server made up is `other`.
+- **No real job runs with another agent yet** (`REQ-AGENT-OF-A-MODEL`), so today this is seen on a run that was refused for its agent.
+- **Acceptance**: `worker/test/agent-of-a-task.test.mjs`, `worker/test/run-history.test.mjs`, `admin/test/let-pi-go-on.test.mjs`: pi's records are the bytes they were; a run of another agent is named on its page for a viewer too; a re-run with pi carries `agent: "pi"` and names the limit; an agent
+  token is refused before anything is read.
+- **Traces**: `DES-AGENT-ON-A-TASK`, `INT-RUN-HISTORY-FILE-CONTRACT`, `REQ-AGENT-OF-A-MODEL`, `CONST-BUDGET-BEFORE-TOKENS`.
+
 ## REQ-AGENT-TRIAL
 
 - **ADDED 2026-12-30 (#1320).** Why: what an agent says of itself is not what it does. Antigravity ends a run in which each tool was refused with success, and hands
@@ -17997,6 +18012,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | Date | Change |
 |---|---|
 | 2026-12-30 (#1778, the numbers of Antigravity) | **`REQ-AGENT-USE-SHOWN` AMENDED**: each limit is said with its group of models. |
+| 2026-12-30 (#1778, the agent on a task) | **NEW `REQ-AGENT-ON-A-TASK`**: who worked is said where it was not pi, a task keeps its agent, and only a person lets pi go on. UNCHANGED, checked: `REQ-AGENT-OF-A-MODEL`, whose switch stays shut. |
 | 2026-12-30 (#1778, which agent runs a model) | **NEW `REQ-AGENT-OF-A-MODEL`**: chosen once for a provider's models, a split in a pool, and no job with another agent than pi. **`REQ-AGENT-GUARANTEES` AMENDED**: what is not in it. UNCHANGED, checked: `REQ-MODEL-POLICY`, whose pools and lists draw by their own rules once the closed lines are left out, and `REQ-AGENT-TRIAL`: a trial still opens nothing. |
 | 2026-12-30 (#1778, how full Antigravity is) | **NEW `REQ-AGENT-USE-SHOWN`**: an agent with limits of its own says how full they are, by its machine and apart from every login. UNCHANGED, checked: `REQ-PLAN-USE-SHOWN`, whose words and ages it takes over, and `REQ-SUBSCRIPTION-AUTHENTICATION`: this sign-in is none of pi-dispatch's. |
 | 2026-12-30 (#1778, the numbers of Antigravity) | **`REQ-AGENT-USE-SHOWN` AMENDED**: each limit is said with its group of models. |

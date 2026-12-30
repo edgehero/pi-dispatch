@@ -2,6 +2,7 @@
 	"agent-cancel",
 	"agent-guarantee-missing",
 	"agent-not-allowed",
+	"agent-tool-refused",
 	"allocation-cap",
 	"answer-draft-config-changed",
 	"answer-draft-refused",

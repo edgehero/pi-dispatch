@@ -1,4 +1,5 @@
 import { UNATTRIBUTED_BACKEND, declarationOf, servesOf } from "@edgehero/pi-dispatch/backends";
+import { otherAgentOf } from "../../run-agent.mjs";
 import { agentLacksText } from "./agents.mjs";
 import { CHAT_REFUSALS, QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
@@ -32,7 +33,7 @@ import { hrefTo } from "./overview.mjs";
 import { pausedRequestOf, requestOfRun } from "./request.mjs";
 import { forkOffer, messageNotTaken, ownTaskLink, ownTaskOf, rerunRefusal } from "./run-actions.mjs";
 import { NOT_RECORDED, endedProgress, endedTranscriptLine, failedCallsKept, pullOver, recoveryRows, runCould, runEndedActs, runEndedHeadline, runEndedProps, starterText } from "./run-ended.mjs";
-import { ASKING, REASON_FIXES, TRANSCRIPT_UNREAD_TEXT, callWords, councilLink, kindLabel, letGoOnBy, letGoOnHtml, neededText, phaseBody, possibleCalls, reasonHtml, recordOf, recoveredFrom, recordProgressBody, recordSteps, refusedBeforeStart, runEnded, runIdOf, runningWithoutRecord, startedNowHtml, stepDuration } from "./run-parts.mjs";
+import { ASKING, REASON_FIXES, TRANSCRIPT_UNREAD_TEXT, callWords, councilLink, kindLabel, letGoOnBy, letGoOnHtml, letPiGoOn, neededText, phaseBody, possibleCalls, reasonHtml, recordOf, recoveredFrom, recordProgressBody, recordSteps, refusedBeforeStart, runEnded, runIdOf, runningWithoutRecord, startedNowHtml, stepDuration } from "./run-parts.mjs";
 import { windowFloor } from "./runs.mjs";
 import { titleOf } from "./tasks.mjs";
 
@@ -558,6 +559,7 @@ export function runLiveFacts(view) {
     ["Let go on by", letGoOnBy(view)],
     ["Machine", facts.host ? `${facts.host}${facts.backend ? `, ${facts.backend}` : ""}` : inLine ? "none yet" : r === null ? "not known yet" : "not known"],
     ["Its host needs", neededText(r)],
+    ["Agent", otherAgentOf(r)],
     ["Its agent can't", agentLacksText(r)],
     ["Its login", r === null ? null : runLoginsHtml(r, view)],
     ["Model", model === "" ? (inLine ? "chosen when it starts" : "not known") : model],
@@ -693,7 +695,7 @@ export function runRefused(view) {
   const proxy = token === "egress-proxy-missing" && typeof r.host === "string" && r.host !== "" && canAct(view) ? hostOperation(view, { action: "egress-start", host: r.host, label: `Start the proxy on ${r.host}`, icon: "play", argv: ["pi-dispatch", "up"], kind: ["sm", "primary"], cls: "wf-sys__l" }) : null;
   const lead = !operator || proxy !== null ? null : fix !== null ? ui.btn({ href: fix.href, label: fix.label, kind: ["sm", "primary"], icon: fix.icon }) : link !== null ? ui.btn({ href: link.href, label: link.label, kind: ["sm", "primary"] }) : null;
   const config = operator && s.id === "refused" && /^[a-f0-9]{64}$/.test(r.touchScopeId ?? "") ? ui.btn({ href: `${hrefOf("settings-defaults")}?becauseRun=${encodeURIComponent(r.jobId)}`, label: "Fix configuration", kind: ["sm"], icon: "config" }) : null;
-  const again = canAct(view) && runIdOf(view) !== null && r.purpose !== "council" && localShort(r.target) === null && rerunRefusal(r, view) === null ? ui.btn({ href: "#p-actions", label: "Run again", kind: ["sm", "ghost"], icon: "rerun" }) : null;
+  const again = canAct(view) && runIdOf(view) !== null && r.purpose !== "council" && localShort(r.target) === null && rerunRefusal(r, view) === null ? ui.btn({ href: "#p-actions", label: "Run again", kind: ["sm", "ghost"], icon: "rerun" }) : null, toPi = again === null ? null : letPiGoOn(view, r, ["sm", "ghost"]);
   const doctorAsk = s.id !== "refused" ? null : operator ? hostOperation(view, { action: "host-doctor", host: r.host ?? null, label: `Run doctor on ${r.host ?? "its host"}`, icon: "doctor", argv: ["pi-dispatch", "doctor"], cls: "wf-sys__l" }) : small("Ask an operator to run the host's doctor checks.");
   // A run a person cancelled was refused by no rule: its host's state had no part in it.
   const facts = s.id === "cancelled" ? props([["Reason", token === null ? "its record names none" : html`<span class="code">${bannerCut(token)}</span>`], ["Its machine", cell(r.host)]]) : props([
@@ -707,7 +709,7 @@ export function runRefused(view) {
   const docs = said?.known && docsHref(said.anchor) ? html` ${ui.outLink({ href: docsHref(said.anchor), label: "What this reason means" })}` : null;
   return wfCard({
     title: s.id === "cancelled" ? LIFE_STATES.cancelled.title : "Why it was refused",
-    body: html`<p class="wf-say">${s.id === "cancelled" ? null : html`${ui.mark("fix", { beside: true })} `}<span>${reasonHtml(view, { token, said, word: "refused" })}</span></p>${token === "auth-model-not-offered" ? notOfferedHtml(view, r) : null}${startedNowHtml(r, view)}${said?.known ? html`<p class="wf-say"><span><b>What to do:</b> ${ui.withCode(said.next)}</span></p>` : null}${proxy}${acts(lead, config, again)}${facts}${small(html`Nothing was spent. It never started, so there is no workspace to open.${docs}`)}${doctorAsk}`,
+    body: html`<p class="wf-say">${s.id === "cancelled" ? null : html`${ui.mark("fix", { beside: true })} `}<span>${reasonHtml(view, { token, said, word: "refused" })}</span></p>${token === "auth-model-not-offered" ? notOfferedHtml(view, r) : null}${startedNowHtml(r, view)}${said?.known ? html`<p class="wf-say"><span><b>What to do:</b> ${ui.withCode(said.next)}</span></p>` : null}${proxy}${acts(lead, config, again, toPi)}${facts}${small(html`Nothing was spent. It never started, so there is no workspace to open.${docs}`)}${doctorAsk}`,
   });
 }
 

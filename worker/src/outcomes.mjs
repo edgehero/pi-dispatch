@@ -19,7 +19,7 @@ import { recordCreditMicros } from "./cost-fold.mjs";
 import { meteredMicros, notionalMicros } from "./dollar-budget.mjs";
 import { OUTCOME_KINDS, OUTCOME_UNFOLLOWED_PURPOSES, isMerged, outcomePending } from "./outcome-record.mjs";
 import { OUTCOME_MAX_RETENTION_DAYS, makeOutcomeStore, outcomeTtlMs } from "./outcome-store.mjs";
-import { RECORD_CLOCK_SKEW_MS, RUNNER_COMPLETED_REASONS } from "./run-history.mjs";
+import { RECORD_CLOCK_SKEW_MS, RUNNER_COMPLETED_REASONS, recordedAgent } from "./run-history.mjs";
 import { TOUCH_CAUSES, makeTouchStore } from "./touch-state.mjs";
 import { zeroTouchProjectMatches } from "./zero-touch.mjs";
 
@@ -61,7 +61,18 @@ export function outcomeTriggerOf(record) {
 }
 /** The run a record belongs to: a recovery's is the run it continues. */
 const rootOf = (record) => (typeof record?.recoveryOf === "string" && record.recoveryOf !== "" ? record.recoveryOf : record?.jobId);
-const modelOf = (record) => (typeof record?.provider === "string" && typeof record?.model === "string" ? `${record.provider}/${record.model}` : null);
+/**
+ * The model of a run in the split by model. One that another agent than pi worked with is a value of its own (issue #1778): the same model with another agent draws from another
+ * limit and works another way, so its numbers beside pi's say whether changing it helped.
+ */
+export const outcomeModelKey = (model, agent) => (recordedAgent(agent) === null ? model : `${model}${WITH_AGENT}${agent}`);
+/** `{ model, agent }` of such a value, `agent` null for pi. */
+export function outcomeModelOf(key) {
+	const at = typeof key === "string" ? key.lastIndexOf(WITH_AGENT) : -1, agent = at < 0 ? null : recordedAgent(key.slice(at + WITH_AGENT.length));
+	return agent === null ? { model: key, agent } : { model: key.slice(0, at), agent };
+}
+const WITH_AGENT = " with ";
+const modelOf = (record) => (typeof record?.provider === "string" && typeof record?.model === "string" ? outcomeModelKey(`${record.provider}/${record.model}`, record.agent) : null);
 
 /**
  * What one run was billed and what its subscription calls would have cost, in micro-dollars: `{ billed, notional }`, `billed`

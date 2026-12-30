@@ -1607,5 +1607,20 @@ export function makeSessionStore({
 		} catch { return refused; }
 	}
 
-	return { resolveSession, promoteSession, reapSessions, isParked, readParkedInfo, readModelSelectionBinding, stageRecovered };
+	/**
+	 * Issue #1778: whether this machine keeps the talk a job goes on in. pi had every talk that is kept, since no other agent takes jobs yet, so a task with one stays with pi
+	 * whatever a person chose for its models since: no agent reads the talk of another. Whether it is there and not past the days a talk is kept: `resolveSession` judges whether it
+	 * can still be used, and a talk that can't be is still work pi began. A pull request's key needs its head branch, which only the prepare step reads, so it answers false for one.
+	 */
+	function keepsTalk(job) {
+		if (!sessionsDir || job?.resume !== true) return false;
+		try {
+			const key = sessionKeyFor(job);
+			const kept = key === null ? null : fs.lstatSync(canonicalFile(key));
+			return kept?.isFile() === true && !(ttlDays > 0 && now() - kept.mtimeMs > ttlDays * 86400000);
+		} catch {
+			return false;
+		}
+	}
+	return { keepsTalk, resolveSession, promoteSession, reapSessions, isParked, readParkedInfo, readModelSelectionBinding, stageRecovered };
 }

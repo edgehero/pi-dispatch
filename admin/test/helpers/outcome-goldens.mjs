@@ -157,6 +157,8 @@ export const WEEK_DRAW = Object.freeze({
 export const OUTCOMES_DRAW = Object.freeze({
   "outcomes-populated.operator": () => drawOutcomes(),
   "outcomes-populated.viewer": () => drawOutcomes("", { role: "viewer" }),
+  // Issue #1778: a model that another agent than pi worked with too is a line of its own.
+  "outcomes-other-agent.operator": () => { const world = outcomeWorld(); return drawOutcomes("by=model", { world: { ...world, records: world.records.map((r, i) => (i % 4 === 1 ? { ...r, provider: "google-ai-ultra", model: "gemini-4-neon", ...(i % 8 === 1 ? { agent: "antigravity" } : {}) } : r)) } }); },
   "outcomes-readonly.operator": () => drawOutcomes("", { readOnly: true, options: { followedHere: false } }),
   "outcomes-empty.operator": () => drawOutcomes("", { world: outcomeWorld({ rows: [] }) }),
   "outcomes-empty.viewer": () => drawOutcomes("", { role: "viewer", world: outcomeWorld({ rows: [] }) }),

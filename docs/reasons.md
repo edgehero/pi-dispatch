@@ -1277,6 +1277,15 @@ API key pays for.
 What to do: let pi run those models again, on Spend > Models > What runs each model, or by taking the provider out of `modelAgents`. Where the pool names the agent, take that split out of the pool. To keep one automation with pi, set
 `run.agent` to `"pi"` there. See [agents](agents.md#which-agent-runs-a-model).
 
+### agent-tool-refused
+
+An agent other than pi said it was done, but a tool it had asked for was refused. That is not done: a part of the work may be missing. The run's page names the tool. What it
+changed is kept, and the job is not tried again, since the next try would meet the same refusal.
+
+pi does not end this way: a tool it may not use is not there for it, so it works without. No job of this release runs with another agent, so you do not meet this yet.
+
+What to do: allow the tool in the automation where the work needs it, or run it with pi.
+
 ### backend-floor-unobserved
 
 `PI_BACKEND_FLOOR` asks for guarantees, and this host is not observed to give one of them right now. Examples: the

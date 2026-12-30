@@ -17,6 +17,7 @@ import * as ui from "../kit.mjs";
 import { shortOf } from "../pool-mix.mjs";
 import { AGENTS_HREF, TRY_HREF } from "./agents.mjs";
 import { plural, triggerNameAt } from "./common.mjs";
+import { agentDraws } from "../../run-agent.mjs";
 import { tableOf } from "./fleet-parts.mjs";
 import { loginsDrawn, loginsOf } from "./logins.mjs";
 import { editHref, editOffered, list, modelsOf } from "./models.mjs";
@@ -24,8 +25,6 @@ import { agentTitle, agentUseOf, planLines, planUseOf } from "./plan-use.mjs";
 import { acts, card, fold, note, say } from "./spend-parts.mjs";
 
 const NAMED = 3;
-/** What each agent draws from, by its provider: Google gives its own agent other limits than apps such as pi. */
-const DRAWS = Object.freeze({ "google-ai-ultra": Object.freeze({ [DEFAULT_AGENT]: "the month Google gives apps such as pi", antigravity: "its own 5 hours and week, and not pi's month" }) });
 export const MODEL_AGENT_WORDS = Object.freeze({
   title: "What runs each model",
   once: "You choose it here once. Automations and pools go on naming models.",
@@ -92,7 +91,7 @@ export function modelsAgents(view) {
     return [
       html`<b>${on(row.provider)}</b><small class="wt-n">${refs.slice(0, 2).map(short).join(", ")}${refs.length > 2 ? ` and ${refs.length - 2} more` : ""}</small>`,
       html`<b>${agentLabel(row.chosen)}</b>${split ? html`<small class="wt-n">and both in a pool</small>` : null}`,
-      DRAWS[row.provider]?.[row.chosen] ?? "its plan",
+      agentDraws(row.provider, row.chosen) ?? "its plan",
       offered ? ui.btn({ label: "Change", href: changeHref(row), kind: ["sm", "ghost"], icon: "edit" }) : "",
     ];
   });
@@ -128,8 +127,8 @@ export function modelsAgentChange(view) {
   if (row.tried === null && row.chosen === DEFAULT_AGENT) return card(title, html`${say(row.trialsUnread ? "Whether another agent was tried could not be read just now." : `${row.label} was not tried at the version this release takes.`)}${acts(ui.btn({ label: `Try ${row.label}`, href: TRY_HREF, kind: "sm", icon: "play" }))}`);
   const then = (ones) => idle(view, ones.map((one) => ({ ...one, noneFor: will(one)?.noneFor })));
   const without = free.filter((one) => !one.off && stands(one) === "none");
-  const other = row.tried === null ? null : option({ name: "wma-agent", key: "agent", value: row.agent, on: row.chosen === row.agent, title: `${row.label}, Google's own agent`, body: html`${limitsOf(view, row, row.agent)}<small>It draws from ${DRAWS[row.provider][row.agent]}. ${MODEL_AGENT_WORDS.terms}.</small>` });
-  const rest = toPi.length === 0 ? null : html`<div class="wf-opts" role="radiogroup" aria-label="For those">${option({ name: "wma-rest", key: "rest", value: "pi", on: true, title: `Keep pi for ${toPi.length === 1 ? "that one" : `those ${toPi.length}`}`, body: html`<small>${toPi.length === 1 ? "It draws" : "They draw"} from ${DRAWS[row.provider][DEFAULT_AGENT]}</small>` })}${option({ name: "wma-rest", key: "rest", value: "leave", on: false, title: `Leave these models out of ${toPi.length === 1 ? "it" : "them"}`, body: html`<small>One with no other model starts nothing</small>` })}</div>`;
+  const other = row.tried === null ? null : option({ name: "wma-agent", key: "agent", value: row.agent, on: row.chosen === row.agent, title: `${row.label}, Google's own agent`, body: html`${limitsOf(view, row, row.agent)}<small>It draws from ${agentDraws(row.provider, row.agent)}. ${MODEL_AGENT_WORDS.terms}.</small>` });
+  const rest = toPi.length === 0 ? null : html`<div class="wf-opts" role="radiogroup" aria-label="For those">${option({ name: "wma-rest", key: "rest", value: "pi", on: true, title: `Keep pi for ${toPi.length === 1 ? "that one" : `those ${toPi.length}`}`, body: html`<small>${toPi.length === 1 ? "It draws" : "They draw"} from ${agentDraws(row.provider, DEFAULT_AGENT)}</small>` })}${option({ name: "wma-rest", key: "rest", value: "leave", on: false, title: `Leave these models out of ${toPi.length === 1 ? "it" : "them"}`, body: html`<small>One with no other model starts nothing</small>` })}</div>`;
   const each = toPi.map((one) => ({ mark: "minus", title: then([one]), small: [one.off ? "off" : null, one.lacks.length > 0 ? `needs it to ${listed(lackWords(one.lacks))}` : null, stands(one) === "none" ? `has ${will(one)?.keyOnly ? "no other model a plan pays for" : "no other model"}` : will(one)?.ifPlanned ? "goes on only where a plan pays for its next model" : null].filter(Boolean).join("; ") }));
   const touched = html`<div class="ag-w" data-with="${row.agent}" data-shown-with="${row.agent}"${row.chosen === row.agent ? null : html` hidden`}><h3 class="wf-h4">For ${plural(reach.length, "automation")} with these models</h3>${ui.lineList([
     needy.length === 0 ? null : { mark: "minus", title: `${plural(needy.length, "automation needs", "automations need")} what it can't do`, small: named(view, needy), href: AGENTS_HREF },
@@ -141,7 +140,7 @@ export function modelsAgentChange(view) {
   ].filter(Boolean), { say: true })}${each.length === 0 ? null : fold(`Why, for ${each.length === 1 ? "that one" : `each of the ${each.length}`}`, ui.lineList(each, { say: true }))}${rest}${why.length === 0 ? null : fold("What it can't do, or was not seen to do", html`<ul class="wf-next">${lackWords(why).map((words) => html`<li>${ui.icon("minus", { size: "sm" })}<span>${words}</span></li>`)}</ul>`)}</div>`;
   const gone = row.tried !== null || row.chosen === DEFAULT_AGENT ? null : say(`${row.label} is chosen now. ${row.trialsUnread ? "Whether it was tried could not be read just now" : "It was not tried at the version this release takes"}, so only pi can be chosen here.`);
   const warn = html`<p class="wf-say tone-attention">${ui.mark("fix")} <span><b>${MODEL_AGENT_WORDS.none(row.label)}</b> ${without.length === 0 ? "Choose it now only to have it ready." : row.chosen === row.agent ? `${then(without)} ${without.length === 1 ? "starts" : "start"} nothing until one does${row.tried === null ? `. Choose pi to have ${without.length === 1 ? "it" : "them"} start again` : `, unless ${without.length === 1 ? "it stays" : "they stay"} with pi`}.` : `${then(without)} would start nothing until one does, unless ${without.length === 1 ? "it stays" : "they stay"} with pi.`} <a class="link" href="${TRY_HREF}">What has to hold first</a></span></p>`;
-  return card(title, html`${warn}${gone}${row.tried === null && alone.length > 0 ? say(`${then(alone)} ${alone.length === 1 ? "draws" : "draw"} from a pool that gives these models to ${row.label} alone. Take that split out of the pool.`) : null}<form class="act" data-action="model-agent-edit" autocomplete="off">${ui.hiddenFields([["op", "choose"], ["provider", row.provider], ["expected", row.digest]])}<div class="wf-opts" role="radiogroup" aria-label="${title}">${option({ name: "wma-agent", key: "agent", value: DEFAULT_AGENT, on: row.chosen === DEFAULT_AGENT || row.tried === null, title: DEFAULT_AGENT, body: html`${limitsOf(view, row, DEFAULT_AGENT)}<small>It draws from ${DRAWS[row.provider][DEFAULT_AGENT]}. It does everything your automations need.</small>` })}${other}</div>${other === null || reach.length === 0 ? null : touched}${acts(ui.btn({ type: "submit", kind: ["sm", "primary"], label: "Preview the change", icon: "eye", scripted: true }), ui.btn({ label: "Leave it", href: `${hrefOf("models")}#p-wpls-agents`, kind: ["sm", "ghost"] }))}</form>${note(MODEL_AGENT_WORDS.undo)}`);
+  return card(title, html`${warn}${gone}${row.tried === null && alone.length > 0 ? say(`${then(alone)} ${alone.length === 1 ? "draws" : "draw"} from a pool that gives these models to ${row.label} alone. Take that split out of the pool.`) : null}<form class="act" data-action="model-agent-edit" autocomplete="off">${ui.hiddenFields([["op", "choose"], ["provider", row.provider], ["expected", row.digest]])}<div class="wf-opts" role="radiogroup" aria-label="${title}">${option({ name: "wma-agent", key: "agent", value: DEFAULT_AGENT, on: row.chosen === DEFAULT_AGENT || row.tried === null, title: DEFAULT_AGENT, body: html`${limitsOf(view, row, DEFAULT_AGENT)}<small>It draws from ${agentDraws(row.provider, DEFAULT_AGENT)}. It does everything your automations need.</small>` })}${other}</div>${other === null || reach.length === 0 ? null : touched}${acts(ui.btn({ type: "submit", kind: ["sm", "primary"], label: "Preview the change", icon: "eye", scripted: true }), ui.btn({ label: "Leave it", href: `${hrefOf("models")}#p-wpls-agents`, kind: ["sm", "ghost"] }))}</form>${note(MODEL_AGENT_WORDS.undo)}`);
 }
 
 /** On Change models, the way to each choice: nothing while pi runs every model and nothing else was tried. */

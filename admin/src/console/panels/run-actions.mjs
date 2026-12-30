@@ -1,5 +1,6 @@
 import { anyAnswerer } from "./looks-along.mjs";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
+import { otherAgentOf, piMayGoOn } from "../../run-agent.mjs";
 import { questionStateForRun } from "@edgehero/pi-dispatch/question-record";
 import { isTodo, todoCameBack, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { onClock } from "../when.mjs";
@@ -11,6 +12,7 @@ import { FORK_THINKING_LEVELS } from "../../run-fork.mjs";
 import { forkArchiveFact } from "@edgehero/pi-dispatch/fork-job";
 import { workItemOfRun } from "../../work-view.mjs";
 import { QUESTION_EXPIRY_DAYS } from "./parked.mjs";
+import { hrefOf } from "../addresses.mjs";
 import { hrefTo } from "./overview.mjs";
 import { pauseAt, pauseHtml, runPauseOf } from "../pause-part.mjs";
 import { answeredHtml, pausedRequestOf, requestFull, requestOfRun } from "./request.mjs";
@@ -487,7 +489,18 @@ function rerunCard(r, view) {
   const model = check === null ? null : html`<span>${typeof check.poolName === "string" ? `drawn again from ${poolTitleOf(check.poolName)} when it starts` : check.pool !== null && check.pool !== undefined ? `drawn again from its pool of ${check.pool} when it starts` : typeof check.model === "string" ? html`<span class="code">${check.model}</span>` : "the deployment's default"}</span>${ran === null ? null : html`<span class="wf-hint">This run used <span class="code">${ran}</span></span>`}`;
   const after = !forge && !cron ? null : [html`<label for="rerun-after">Run after</label>`, html`${ui.input({ id: "rerun-after", name: "after", placeholder: "now, or 2026-12-01T08:00Z", autocomplete: "off", spellcheck: false, describedBy: "rerun-after-hint" })}<span class="wf-hint" id="rerun-after-hint">A day alone is 00:00 UTC. It reads ${cron ? "the trigger" : "the item"} again at that moment; empty runs it now.</span>`];
   const rows = [["Starts", html`<span>${starts}</span>`], after, model === null ? null : ["Model", model], ["Reserves", html`<span>${reservesText(check?.reserve, check?.left)}</span>`], ["Undo", "cancels the new run before it starts"]].filter((row) => row !== null);
-  return part("p-wra-rerun", "Run again", html`${formHtml(ui.actForm({ action: "rerun", hidden: [["jobId", r.jobId]], label: "Run again", kind: runEnded(view) ? "primary" : ["paid"], icon: "rerun", fields: props(rows) }))}${isSchedulerJobId(r.jobId) ? note(html`A cron run is fired again with Fire now on its trigger's page, as the trigger reads now.`) : null}`);
+  return part("p-wra-rerun", "Run again", html`${formHtml(ui.actForm({ action: "rerun", hidden: [["jobId", r.jobId]], label: "Run again", kind: runEnded(view) && !piMayGoOn(r) ? "primary" : ["paid"], icon: "rerun", fields: props(rows) }))}${isSchedulerJobId(r.jobId) ? note(html`A cron run is fired again with Fire now on its trigger's page, as the trigger reads now.`) : null}`);
+}
+
+/**
+ * Let pi go on (issue #1778, the WorkAgentTask card's `p-wat-over`): on a run of another agent alone, or one refused for it. A person's choice, since pi draws from another limit
+ * and gets none of the talk. Offered where the run can run again, and where a pool has a share of its model with pi.
+ */
+function piGoesOnCard(r, view) {
+  if (!piMayGoOn(r) || ownTaskOf(r) !== null) return null;
+  const other = otherAgentOf(r) ?? "another agent";
+  if (view.data?.rerunCheck?.pi === false) return part("p-wra-pi", "Let pi go on", note(html`Its pool has no share of a model with pi, so pi can't go on with it. <a class="link" href="${hrefOf("models")}">Give pi a share</a> first.`));
+  return part("p-wra-pi", "Let pi go on", html`<p class="ask1__t">pi gets the task and what stands in its files now. ${neverInContainer(r) ? null : html`It does not get the talk of ${other}, so it reads the code again. `}It draws from another limit than ${other}.</p>${formHtml(ui.actForm({ action: "rerun", hidden: [["jobId", r.jobId], ["agent", "pi"]], label: "Let pi go on", icon: "play" }))}${note("Its follow-ups stay with pi.")}`);
 }
 
 /** Why a fork is not offered, by the code its reader or its planner answers: a title and a sentence. */
@@ -587,5 +600,5 @@ export function runActionsPanel(view) {
   const fork = forkOffer(r, view);
   const ended = view.data?.chat?.state === "finished" && !ASKING.includes(recordReason(r)) ? [["No message", `It has ended, so nothing reads one.${fork.ok ? " A fork takes one with it." : ""}`]] : [];
   const why = [...(rerun === null ? [] : [["Not offered for a re-run", refusalText(rerun)]]), ...(fork.ok ? [] : [[fork.title, fork.text]])];
-  return html`<div class="wf-stack">${rerun === null ? rerunCard(r, view) : null}${fork.ok ? forkCard(r, fork, runEnded(view)) : null}${states(why.length === 0 ? [] : [...ended, ...why])}</div>`;
+  return html`<div class="wf-stack">${rerun === null ? piGoesOnCard(r, view) : null}${rerun === null ? rerunCard(r, view) : null}${fork.ok ? forkCard(r, fork, runEnded(view)) : null}${states(why.length === 0 ? [] : [...ended, ...why])}</div>`;
 }

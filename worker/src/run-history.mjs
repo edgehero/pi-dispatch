@@ -30,6 +30,7 @@ import { isProjectId } from "./project-id.mjs";
 import { HOST_CPUS_MAX, HOST_MEMORY_MAX_MIB, HOST_SLOTS_MAX, recordedJobSize } from "./job-size.mjs";
 import { afterMs, waitArmed } from "./wait-for.mjs";
 import { GUARANTEE_NAMES } from "./agents.mjs";
+import { TRIAL_AGENTS } from "./agent-trial-record.mjs";
 import { jobNeeds, parseCaps, secretProfileNeeded } from "./capabilities.mjs";
 import { cronRunPrefixes, scheduledForMillis } from "./bullmq-internals.mjs";
 import { EARLIER_MAX, recordedEarlier } from "./run-earlier.mjs";
@@ -338,7 +339,15 @@ export const ACTIVITY_RUNNER_REASONS = Object.freeze(["idle", "stalled"]);
  * refusal (image/runner/src/outcome.mjs providerStopRefused). It is named in the set itself, beside `provider-auth-refused`,
  * because the operator's fix is the request or the model, not a budget, and a retry would likely meet the same refusal.
  */
-export const RUNNER_POLICY_REASONS = new Set(["secret-files-unusable", "provider-auth-refused", "provider-stop-refusal", "model-relay-refused", "model-pool-check-refused", "cost-cap", "model-not-allowed", "subscription-allowance", "model-roles-invalid", "model-roles-shadowed", "cost-cap-unenforceable", "model-policy-unenforceable", ...MCP_RUNNER_REASONS, ...EXCLUDE_RUNNER_REASONS, ...ANSWER_DRAFT_RUNNER_REASONS, ...COUNCIL_RUNNER_REASONS, ...TASK_DRAFT_RUNNER_REASONS, ...FIX_DRAFT_RUNNER_REASONS, ...AWAIT_INPUT_RUNNER_REASONS, ...PROGRESS_RUNNER_REASONS, ...NOTES_RUNNER_REASONS, ...STEER_RUNNER_REASONS, ...ACTIVITY_RUNNER_REASONS, "question-group-refused", "question-group-unanswered", "approval-config-invalid", "approval-without-session", "approval-shadowed", "approval-decision-invalid"]);
+/**
+ * Issue #1778: a run whose agent said it was done after a tool it asked for was refused. pi never ends so: a tool it may not use is not there. Antigravity reports success and
+ * exits with 0, so its own word is not taken. A determinate stop: the same task would meet the same refusal.
+ */
+export const AGENT_RUNNER_REASONS = Object.freeze(["agent-tool-refused"]);
+/** The tools of the agents other than pi, as each names its own (Antigravity 1.6.5), which is what `refusedTools` may hold. Anything else is `other`, so no name a model or a server chose is kept. */
+export const AGENT_TOOL_NAMES = Object.freeze(["ask_question", "call_mcp_tool", "define_subagent", "edit_file", "invoke_subagent", "list_resources", "manage_subagents", "manage_task", "read_file", "read_resource", "run_command", "run_workflow", "schedule", "search_web", "send_message", "swarm", "update_steps", "write_file"]);
+export const OTHER_AGENT_TOOL = "other";
+export const RUNNER_POLICY_REASONS = new Set(["secret-files-unusable", "provider-auth-refused", "provider-stop-refusal", "model-relay-refused", "model-pool-check-refused", "cost-cap", "model-not-allowed", "subscription-allowance", "model-roles-invalid", "model-roles-shadowed", "cost-cap-unenforceable", "model-policy-unenforceable", ...MCP_RUNNER_REASONS, ...EXCLUDE_RUNNER_REASONS, ...ANSWER_DRAFT_RUNNER_REASONS, ...COUNCIL_RUNNER_REASONS, ...TASK_DRAFT_RUNNER_REASONS, ...FIX_DRAFT_RUNNER_REASONS, ...AWAIT_INPUT_RUNNER_REASONS, ...PROGRESS_RUNNER_REASONS, ...NOTES_RUNNER_REASONS, ...STEER_RUNNER_REASONS, ...ACTIVITY_RUNNER_REASONS, ...AGENT_RUNNER_REASONS, "question-group-refused", "question-group-unanswered", "approval-config-invalid", "approval-without-session", "approval-shadowed", "approval-decision-invalid"]);
 
 /**
  * The runner's reasons that ride a COMPLETED exit (`code: 0`) and that the worker acts on, closed (issue #625). One so
@@ -369,6 +378,12 @@ export function parseExitReason(text) {
 	if (parsed === null) return null;
 	if (parsed?.code === 0 && RUNNER_COMPLETED_REASONS.has(parsed?.reason)) return parsed.reason;
 	return parsed?.code === 2 && RUNNER_POLICY_REASONS.has(parsed?.reason) ? parsed.reason : null;
+}
+
+/** Issue #1778: the tools an agent was refused, off the line that ended its run for it: this build's own names, each once, in its order. Null on every other line. */
+export function parseExitRefusedTools(text) {
+	const line = decisiveExitLine(text);
+	return line?.code === 2 && AGENT_RUNNER_REASONS.includes(line?.reason) ? recordedRefusedTools(line.refusedTools) : null;
 }
 
 /** Only authenticated runner metadata, never the model's summary. The worker still checks the declared action. */
@@ -1075,6 +1090,20 @@ export function recordedAgentLacks(missing) {
 	return lacks.length > 0 ? lacks : null;
 }
 
+/**
+ * The record's `agent` (issue #1778): the agent other than pi that ran this job or that it was refused for, a name of the trials' table, else null. A record without the field
+ * is pi's, so every record there was says the same as before.
+ */
+export function recordedAgent(name) {
+	return typeof name === "string" && Object.hasOwn(TRIAL_AGENTS, name) ? name : null;
+}
+/** The record's `refusedTools` (issue #1778), REBUILT to `AGENT_TOOL_NAMES`, `other` last for whatever is none of them, or null for none. */
+export function recordedRefusedTools(tools) {
+	if (!Array.isArray(tools) || tools.length === 0) return null;
+	const named = AGENT_TOOL_NAMES.filter((name) => tools.includes(name));
+	return [...named, ...(tools.slice(0, 64).some((name) => !AGENT_TOOL_NAMES.includes(name)) ? [OTHER_AGENT_TOOL] : [])];
+}
+
 /** A record's `needs` read back: its known tokens, or an empty list for a record without any. */
 export function needsOfRecord(record) {
 	return tokensOf(record?.needs);
@@ -1600,7 +1629,7 @@ export function recordedFollowUp(value) {
 	return got === null ? null : { try: got.try, of: got.of, cause: got.cause, ...(got.fresh === true && { fresh: true }) };
 }
 
-export function buildRecord({ job, result, error, startedAt, endedAt, host = null, defaultBackend = null, project = null, size = null, capacity = null, earlier = null, maxTurns = null, limits = null, touchTracking = false, startedNow = null }) {
+export function buildRecord({ job, result, error, startedAt, endedAt, host = null, defaultBackend = null, project = null, size = null, capacity = null, earlier = null, maxTurns = null, limits = null, touchTracking = false, startedNow = null, agent: ranAgent = null }) {
 	const data = job.data ?? {};
 	const fork = recordedFork(data.fork, sourceModel(result, error));
 	const kind = data.kind ?? job.name;
@@ -1629,6 +1658,9 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 	const needs = recordedNeeds(data, source.requires);
 	const lacks = recordedLacks(source.lacksLabels);
 	const agentLacks = recordedAgentLacks(source.lacksGuarantees);
+	// Issue #1778: which agent, where it was not pi, and the tools it was refused.
+	const agent = recordedAgent(source.agent ?? ranAgent);
+	const refusedTools = agent !== null && AGENT_RUNNER_REASONS.includes(source.reason) ? recordedRefusedTools(source.refusedTools) : null;
 	const secretFiles = recordedSecretFiles(source.secretFiles);
 	// Issue #704: only for a job whose project has a secret bundle, so no other record can carry either key.
 	const bundle = recordedBundle(source.bundle);
@@ -2037,6 +2069,10 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// Which of its labels the machine that refused it did not hold. CONDITIONAL, after `needs`: on that refusal alone.
 		...(lacks !== null ? { lacks } : {}),
 		...(agentLacks !== null ? { agentLacks } : {}),
+		// Issue #1778 (INT-RUN-HISTORY-FILE-CONTRACT): the agent that ran it, or that it was refused for, and what that one was refused. CONDITIONAL, after
+		// `agentLacks`: never for pi, so every other record is byte-identical. Additive, so `v` stays.
+		...(agent !== null ? { agent } : {}),
+		...(refusedTools !== null ? { refusedTools } : {}),
 		// Why this failed attempt was not its job's end (issue #1422, INT-RUN-HISTORY-FILE-CONTRACT): the fault of the machine it
 		// waits for, one closed word (`HOST_FAULT_CAUSES`). CONDITIONAL, after `lacks`: gone from the record once the job ends
 		// without another run, and replaced with the record by that run. Additive, so `v` stays.
@@ -2418,6 +2454,7 @@ function exitFacts(exitText, keyed) {
 	const exitLineCode = parseExitCode(exitText);
 	const exitWhy = parseExitWhy(exitText);
 	const exitCostRefusal = parseExitCostRefusal(exitText);
+	const refusedTools = parseExitRefusedTools(exitText);
 	const modelRoles = keyed && exitAuth === "verified" ? parseExitModelRoles(exitText) : null;
 	const providerFailure = keyed && exitAuth === "verified" ? parseExitProviderFailure(exitText) : null;
 	const providerRefusal = keyed && exitAuth === "verified" ? parseExitProviderRefusal(exitText) : null;
@@ -2451,7 +2488,7 @@ function exitFacts(exitText, keyed) {
 	// `resources` (issue #596) only when the line carried a block, and `exitOomKilled` only when true, for the same reason.
 	// `recovery` (issue #645) only when the line carried one, for the same reason, and `steer` (issue #646) the same.
 	// `providerMessage` (issue #1106) only beside a provider error on a signed line, for the same reason.
-	return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(councilDigest ? { councilDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), ...(mainVerdictDigest ? { mainVerdictDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerRefusal ? { providerRefusal } : {}), ...(refusedCalls !== null ? { refusedCalls } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(["other-calls", "calls-in-flight", "unmetered", "file-unwritten"].includes(pauseSkipped) ? { pauseSkipped } : {}), ...(thinkingLevel !== null ? { thinkingLevel } : {}), ...(keyed ? { exitAuth } : {}) };
+	return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(refusedTools !== null ? { refusedTools } : {}), ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(councilDigest ? { councilDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), ...(mainVerdictDigest ? { mainVerdictDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerRefusal ? { providerRefusal } : {}), ...(refusedCalls !== null ? { refusedCalls } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(["other-calls", "calls-in-flight", "unmetered", "file-unwritten"].includes(pauseSkipped) ? { pauseSkipped } : {}), ...(thinkingLevel !== null ? { thinkingLevel } : {}), ...(keyed ? { exitAuth } : {}) };
 }
 
 /** The wait whose answer the first signed `answered` line in `text` says was read (issue #1567), or null. */

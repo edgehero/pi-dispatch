@@ -1,6 +1,7 @@
 import { modelPickedLater, pickupModelPrecheck, pickupModelRoles } from "./model-roles.mjs";
 import { resolveModelPool } from "./model-pools.mjs";
-import { AGENT_NOT_ALLOWED, agentJobGoesOn, agentJobRetried, agentOfJob, closedModels, closedOnGoing, modelOfTry } from "./model-agents.mjs";
+import { AGENT_NOT_ALLOWED, agentJobGoesOn, agentJobRetried, agentOfJob, agentShut, closedModels, closedOnGoing, modelOfTry, shutAgentOf } from "./model-agents.mjs";
+import { DEFAULT_AGENT } from "./agents.mjs";
 import { namedPoolOf } from "./model-ref.mjs";
 import { folderTaskOfJob } from "./local-item.mjs";
 import { makeRoleHolds, makeRoleLimited } from "./role-holds.mjs";
@@ -41,7 +42,7 @@ import { CANCELLED_BEFORE_START_COMMENT, LOCK_COMMENTS, ENDED_AFTER_TOOLS, LOGIN
 import { attemptComment, refusalNetText } from "./refusal-net.mjs";
 import { NETNS_KEEPER_YOUNG_HOLD_MAX_MS, netnsKeeperCrashLoopSentence, netnsKeeperLoopAgainSentence } from "./netns-keeper.mjs";
 import { PODMAN_RESTART_HOLD_EXPIRED, PODMAN_RESTART_HOLD_MAX_MS, PODMAN_RESTART_HOLD_RECHECK_MS } from "./runtime-observations.mjs";
-import { dueInLineMs, earlierFrom, recordOfThisJob, recordReadable, targetFor } from "./run-history.mjs";
+import { dueInLineMs, earlierFrom, recordedAgent, recordOfThisJob, recordReadable, targetFor } from "./run-history.mjs";
 import { isPerMachineHost } from "./backends.mjs";
 import { hash16 } from "./fleet-lease.mjs";
 import { LOCK_WAIT_MAX_DEFAULT_MS, lockQueueKey, makeLockKeeper } from "./named-locks.mjs";
@@ -489,7 +490,7 @@ function confirmedAtOf(job) {
 /** Whether a try's record, one this build can read, says that no container of it started and nothing was held for it. */
 const triedInVain = (record) => recordReadable(record) && record.reason === "container-never-started" && record.budgetReserved === false && record.exitCode === null;
 
-export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), readModelPools = () => ({}), readModelAgents = () => ({}), findAgent = (data) => data?.agent, hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, findLocks = () => ({ locks: [] }), findTriggerSize = () => ({}), lockStore = null, lockKeeper = null, lockWaitMaxMs = () => LOCK_WAIT_MAX_DEFAULT_MS, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), leaveSlot = null, leftSlotWaits = () => {}, wakesHeld = () => false, waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
+export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), readModelPools = () => ({}), readModelAgents = () => ({}), findAgent = (data) => data?.agent, keepsTalk = () => false, hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, findLocks = () => ({ locks: [] }), findTriggerSize = () => ({}), lockStore = null, lockKeeper = null, lockWaitMaxMs = () => LOCK_WAIT_MAX_DEFAULT_MS, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), leaveSlot = null, leftSlotWaits = () => {}, wakesHeld = () => false, waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
 	// The lost-lock gate's rejection lines, said ONCE per job id, stall count and attempt. The gate runs before every
 	// deferral (pause window, wait, scope or endpoint busy), and BullMQ never resets a job's stall count, so a stalled
 	// scheduled job whose record is refused meets the gate again on every deferred pickup: a 30-minute scope-busy hold
@@ -1643,7 +1644,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		let limitsRecord = null;
 		// Issue #1706: how long this job waited for a person in its own sandbox, for the work record: that is not time it worked.
 		let pausedMs = 0;
-		const recordAfterGate = (args) => recordRun({ ...args, ...(pausedMs > 0 ? { pausedMs } : {}), project, size, capacity, earlier, maxTurns: pickupMaxTurns, limits: limitsRecord, ...(startedNow ? { startedNow } : {}) });
+		// Issue #1778: the agent that runs it, where that is not pi, for the record of whatever end it gets.
+		let ranAgent = null;
+		const recordAfterGate = (args) => recordRun({ ...args, ...(pausedMs > 0 ? { pausedMs } : {}), project, size, capacity, earlier, maxTurns: pickupMaxTurns, limits: limitsRecord, ...(startedNow ? { startedNow } : {}), ...(ranAgent !== null ? { agent: ranAgent } : {}) });
 
 		// The MATCHED ROW's scope keys both the in-process slot and the fleet lease (issue #498), the same string
 		// `budgetCapsFor` hashes below and the boot sweeper hashes from the file: a qualified `github:acme/web` row holds
@@ -1876,6 +1879,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// inside the ordinary record/release try below; no early throw may strand the scope slots already held.
 		let selectionError = null;
 		let selectionRefused = null;
+		// Issue #1778: whose jobs do not run, for the record of one that is refused for it.
+		let refusedAgent = null;
 		let selectionWait = null;
 		// Issue #1605: which logins this job runs on and who chose them, as decided at this pickup (login-source.mjs).
 		let loginSource = null;
@@ -2053,7 +2058,10 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// pool does. A model this job worked on with pi stays pi's, by its last try's record; what is not known of a try is not taken for one.
 				const agentChoice = readModelAgents(), held = findAgent(job.data);
 				if (held !== undefined) effective = { ...effective, agent: held };
-				const goesOn = agentJobGoesOn({ ...effective, questionContinuation: job.data?.questionContinuation });
+				// A task keeps the agent it began with: a follow-up goes back to a change pi made, and one that goes on in a talk goes on in pi's. Asked only where a choice or a split could answer otherwise.
+				const chosen = Object.keys(agentChoice).length > 0 || effective.modelSelection?.agents !== undefined;
+				const goesOn = agentJobGoesOn({ ...effective, questionContinuation: job.data?.questionContinuation, followUp: job.data?.followUp }) || (chosen && keepsTalk(job.data));
+				refusedAgent = shutAgentOf(effective, { choice: agentChoice });
 				// The models of a list whose agent takes no jobs, and the job as the first of the others would run it: what a login is asked for.
 				let closed = [], placeable = effective;
 				if (effective.modelSelection === undefined) {
@@ -2064,6 +2072,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					const open = list.filter((ref) => !closed.includes(ref));
 					if (closed.includes(list[0]) && open.length > 0) placeable = { ...effective, ...splitModelEntry(open[0]), fallbackModels: open.slice(1) };
 					if (open.length === 0) { deps?.log?.("refused_agent_not_allowed", { jobId: job.id, agent: agentOfJob(effective, effective.provider, { choice: agentChoice }) }); const error = new Error("no job runs with the agent of its model"); error.modelSelectionReason = AGENT_NOT_ALLOWED; throw error; }
+					const first = `${placeable.provider}/${placeable.model}`, agent = agentOfJob(effective, placeable.provider, { choice: agentChoice, ran: ran === first });
+					if (agent !== DEFAULT_AGENT && !agentShut(agent) && effective.agent === undefined && !goesOn) effective = { ...effective, agent };
 				}
 				// Issue #1605: a login lives on one machine. Asked once the job's model is known and before any is drawn or any key is
 				// judged: elsewhere the job is handed back at no cost, and only the machine that keeps the login starts it.
@@ -2794,7 +2804,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				return result;
 			}
 			if (selectionRefused) {
-				const result = await resultToFaults({ outcome: "policy", reason: selectionRefused, exitCode: null, turns: null, tokens: null, budgetReserved: false }, { startedAt, endedAt: new Date().toISOString() });
+				const result = await resultToFaults({ outcome: "policy", reason: selectionRefused, exitCode: null, turns: null, tokens: null, budgetReserved: false, ...(selectionRefused === AGENT_NOT_ALLOWED && refusedAgent !== null ? { agent: refusedAgent } : {}) }, { startedAt, endedAt: new Date().toISOString() });
 				await settleSteer({ result });
 				recordAfterGate({ job, result, startedAt, endedAt: new Date().toISOString() });
 				return result;
@@ -2973,6 +2983,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				};
 			})();
 			const noStepNotice = makeNoStepNotice({ redis, jobId: runIdOf(job), log: (event, fields) => deps?.log?.(event, { ...fields, jobId: job.id }), now });
+			ranAgent = recordedAgent(effectiveJob.agent);
 			const result = await runJob(effectiveJob, {
 				queueJobId: String(job.id),
 				// Cleanup precedes the queue decision. Reserve a separate sandbox name only for
@@ -4302,7 +4313,7 @@ export function makeLiveProcessors() {
 	};
 }
 
-export function createWorker({ connection, name, stopContainer, containerName, hostQueue = null, checkLease = null, scopeLease = null, findLocks, findTriggerSize, lockStore = null, lockWaitMaxMs, lockKeeperTickMs = LOCK_KEEPER_TICK_MS, checkTimeoutMs, concurrency, getSettings, readModelRoles, readModelAgents, findAgent, readModelPools, redis, deps, recordRun, settledRecord = null, previousRecord = null, limiter, pauseUntil, pauseHold = null, pauseWindowsNewer, triggersNewer, scopedLimits, projects, jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), waitState, afterMaxMs, deferredStartMaxMs, jobLimits, checkSlots = makeInFlight(), checkSlotCount, concurrencyNow, intervalMs, maxWaitMs, maxChecks, maxFaults, hostSlots = makeInFlight(), endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels, extraClosers = [], hostBudget: hostBudgetOptions = null, runningJobs = makeRunningJobs(), waitEpisodes = makeWaitEpisodes(), liveProcessors = makeLiveProcessors() }) {
+export function createWorker({ connection, name, stopContainer, containerName, hostQueue = null, checkLease = null, scopeLease = null, findLocks, findTriggerSize, lockStore = null, lockWaitMaxMs, lockKeeperTickMs = LOCK_KEEPER_TICK_MS, checkTimeoutMs, concurrency, getSettings, readModelRoles, readModelAgents, findAgent, keepsTalk, readModelPools, redis, deps, recordRun, settledRecord = null, previousRecord = null, limiter, pauseUntil, pauseHold = null, pauseWindowsNewer, triggersNewer, scopedLimits, projects, jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), waitState, afterMaxMs, deferredStartMaxMs, jobLimits, checkSlots = makeInFlight(), checkSlotCount, concurrencyNow, intervalMs, maxWaitMs, maxChecks, maxFaults, hostSlots = makeInFlight(), endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels, extraClosers = [], hostBudget: hostBudgetOptions = null, runningJobs = makeRunningJobs(), waitEpisodes = makeWaitEpisodes(), liveProcessors = makeLiveProcessors() }) {
 	// One Worker per queue name (issue #57). A host-affine job -- one whose folder, secret resolver or wait
 	// check lives on THIS machine -- is enqueued to `pi-jobs@<name>` rather than filtered for at pickup,
 	// because BullMQ has no selective pop and the put-it-back alternative does not work: promotion out of
@@ -4393,6 +4404,7 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 			readModelPools,
 			...(readModelAgents ? { readModelAgents } : {}),
 			...(findAgent ? { findAgent } : {}),
+			...(keepsTalk ? { keepsTalk } : {}),
 			// Issue #596, phase 2: the ONE host budget. `multiHost` is whether this worker declared a fleet (a host queue):
 			// without one it declares no fleet and no other host is there to wait for, so a size that never fits here is refused rather than
 			// deferred for a host that does not exist (gate round 2 of phase 2).

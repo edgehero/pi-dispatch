@@ -6,7 +6,7 @@ a review is a run of its own. Most of pi-dispatch stands around the agent and do
 MCP. Some of it is pi, and stays pi."""
 from gen_work48 import *
 
-AGT = "**Planned (#1778, on the table of #1320).** Not built. Today pi runs every job."
+AGT = "**Built in part (#1778, on the table and the trial of #1320).** Who worked on a run and a task, Let pi go on, a refused tool, and a line of its own on Outcomes and Models. The wait for its limit, two agents at once and what each used of its plan come with real jobs. No job runs with another agent than pi yet, and no setting changes that."
 
 
 def three(*cols):
@@ -23,8 +23,8 @@ def task_page():
     keeps = wcard("A task keeps its agent", '<p class="pg-say">One agent can&#39;t read what another said and thought</p>' + plain([
         ("comment", "Your answer, a failed check and your comment", "They go on with the same agent, in the same talk"), ("shield", "A review is a run of its own", "It draws from its own pool. So another agent can look at the work"),
         ("clock", "When its limit is full, the task waits", "Until Thu 09:00, or until you let pi go on with it")]), id_="p-wat-keeps")
-    over = wcard("Let pi go on opens this", '<p class="pg-say">Let pi go on with this task?</p><p class="ask1__t">pi gets the task, the branch, your answers and a summary. It reads the code again, and keeps this task.</p>' + limit_("Month", "resets 1 Jan", GOOGLE_MONTH) +
-                 acts(btn("Let pi go on", "primary", "play"), btn("Keep waiting", "ghost")), id_="p-wat-over", sub="gemini-4-neon")
+    over = wcard("Let pi go on opens this", '<p class="pg-say">Let pi go on with this task?</p><p class="ask1__t">pi gets the task with its comments, and its branch as it is now. It gets no talk of Antigravity, so it reads the code again.</p>' + limit_("Month", "resets 1 Jan", GOOGLE_MONTH) +
+                 acts(btn("Let pi go on", "primary", "play"), btn("Cancel", "ghost")) + note("It draws from the month Google gives apps such as pi. Its follow-ups stay with pi."), id_="p-wat-over", sub="gemini-4-neon")
     live = wcard("While it runs", plain_wt([("On the page of a run", 0), ("pi", 0), ("Antigravity", 0)], [[t, says(a, ""), says(b, "", s)] for t, a, b, s in [
         ("Follow what it does", 1, 1, ""), ("Its steps, and Done means", 1, 1, ""), ("Cancel", 1, 1, "its files are kept"), ("Message it", 1, 0, "write a comment: it reads that once it is done"),
         ("What it uses", 1, 1, "in tokens and in % of the plan, without a list price"), ("Pictures, files and its sandbox after", 1, 1, "")]]), id_="p-wat-live")
@@ -68,7 +68,7 @@ CARDS49 = [("WorkAgentTask", 3600, 1200, "An agent other than pi on a task: who 
 README49 = {
     "WorkAgentTask": rd("An agent other than pi, on a task: who did what, and what of pi-dispatch changes with it?",
                         "- **A task keeps the agent it began with.** Your answer, a check that failed and your comment go on in the same talk, and one agent can't read the talk of another. So when its limit is full the task waits.\n"
-                        "- **Let pi go on** is a person's choice, on one task. pi gets the task, the branch as it is, the answers and a summary, and the task stays with pi from then on. It does not get the talk, so it reads the code again, and it draws from the month of Google AI Ultra.\n"
+                        "- **Let pi go on** is a person's choice, on one task. pi gets the task and what stands on its branch now, not the talk, and what follows stays with pi.\n"
                         "- **A review is a run of its own**, from its own pool. So another agent can look at the work, and that is a reason to have two.\n"
                         "- **The story says who did it by name**: Antigravity began, pi reviewed it. Where nothing depends on the agent, on Home, Goals and Roadmap, its name does not stand.\n"
                         "- **What stands around a job is the same for each agent**: lines, locks, hours, limits of a project, the box, the network, pull requests, merging, goals and messages.\n"
@@ -77,7 +77,7 @@ README49 = {
                         "- **A run with it has no list price.** It says tokens and % of the plan, and is left out of the sum of list prices, which the page says.\n"
                         "- **Its sign-in has to be solved first.** pi's sign-in never comes into the box of a job. Antigravity's would, so no job runs with it until the trial shows that a job can't read it.",
                         ["p-wat-story", "p-wat-keeps", "p-wat-over", "p-wat-rest", "p-wat-live", "p-wat-where", "p-wat-deliv", "p-wat-box", "p-wat-states"],
-                        "The work record of a task and its runs, the kept conversations (docs/sessions.md), questions that start a new run (docs/questions.md), and `run.review` with a pool of its own. New are the agent on each run, pi-dispatch's own tools as an MCP server, and a hand-over with a summary.",
+                        "The work record of a task and its runs, the kept conversations (docs/sessions.md), questions that start a new run (docs/questions.md), and `run.review` with a pool of its own. New are the agent on each run, pi-dispatch's own tools as an MCP server, and Let pi go on, a re-run with one more field.",
                         "The owner, 29 Dec: also take a look at how this will fit with tasks and other things from pi-dispatch. WorkModelAgent has the choice itself. What stands under Antigravity is what its documents say, and sample data: no trial has measured it.\n\n" + BOUND, AGT),
 }
 

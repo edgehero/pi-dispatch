@@ -102,10 +102,11 @@ export function createModelAgentActions({ paths, env = {}, fs = nodeFs, now = Da
       return openIfPlanned(refs, shut, { planned }) ? null : openOfList(refs, shut, { planned }).length === 0;
     };
     const judge = async (data, _hosts, job) => {
-      // One that goes on had pi, and pi goes on with it. Of one that was tried before the worker reads which model it worked on, which nobody here does.
+      // One that goes on had pi, and pi goes on with it. Of one that was tried before the worker reads which model it worked on, and of one that may go on in a talk
+      // whether its machine keeps that talk, which nobody here does.
       if (!plain(data) || agentJobGoesOn(data)) return {};
       const [was, will] = [stops(data, before), stops(data, after)];
-      if (was === false && will === true && agentJobRetried(job)) return { unknown: true };
+      if (was === false && will === true && (agentJobRetried(job) || data.resume === true)) return { unknown: true };
       return will === null || was === null ? { unknown: true } : will && !was ? { refused: AGENT_NOT_ALLOWED } : {};
     };
     let timer;

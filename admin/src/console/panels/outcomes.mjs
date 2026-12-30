@@ -11,6 +11,8 @@
  * Every number is `outcomesView`'s, which is the worker's one report: nothing is counted here. A NUMBER NOBODY CAN VOUCH FOR IS NO
  * NUMBER: where a run may be missing (`short`), a count is at least what it says and a zero is "not known".
  */
+import { agentLabel } from "@edgehero/pi-dispatch/model-agents";
+import { outcomeModelOf } from "@edgehero/pi-dispatch/outcomes";
 import { OUTCOME_DAYS, OUTCOME_ROWS, OUTCOME_SPLITS, leftNoChange } from "../../outcomes-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { FORGE_WORDS } from "../../new-task-view.mjs";
@@ -56,6 +58,7 @@ function nameOf(view, split, key, label = null) {
   if (key === null) return { trigger: "no automation on record", flow: "no skill", model: "no model on record" }[split] ?? NOT_RECORDED;
   if (split === "forge") return FORGE_WORDS[key] ?? key;
   if (split === "repository") return key.slice(key.indexOf(":") + 1);
+  if (split === "model") { const { model, agent } = outcomeModelOf(key); return agent === null ? key : `${model}, with ${agentLabel(agent)}`; }
   if (split !== "trigger") return key;
   const row = /^rule:(\d+)$/.exec(key);
   return label ?? (row !== null ? `Trigger ${Number(row[1]) + 1}` : `Schedule ${key.slice("cron:".length)}`);

@@ -150,6 +150,8 @@ const REFUSED_WORK = (reason = "over-budget") => {
 const UNREAD = () => { throw new Error("ECONNREFUSED"); };
 const BY_HAND = Object.freeze({ kind: "local", triggerIndex: null, triggerType: null, session: { resumed: false, reason: "disabled", bytes: null }, artifacts: null, bundle: null, credentials: undefined, forgeTokenEnd: undefined });
 
+const OTHER_AGENT = () => ({ record: FAILED({ reason: "agent-tool-refused", agent: "antigravity", refusedTools: ["run_command", "write_file"], provider: "google-ai-ultra", model: "gemini-4-neon" }), work: { record: FAILED_WORK() }, outcome: { record: NO_CHANGE() }, fleet: { rerunCheck: async () => ({ ok: true }) } });
+
 export const RUN_ENDED_DRAW = Object.freeze({
   "run-ended.operator": () => drawEnded(),
   "run-ended.viewer": () => drawEnded({ role: "viewer" }),
@@ -162,6 +164,11 @@ export const RUN_ENDED_DRAW = Object.freeze({
   // Issue #1655: runs under no automation, a task on a folder's and one from a terminal: neither names one's settings.
   "run-ended-folder-task.operator": () => drawEnded({ id: "folder-task-ops-15-1", record: endedRecord({ jobId: "folder-task-ops-15-1", ...BY_HAND, target: "local:ops#15", project: "ops" }), work: { none: true }, outcome: { record: null }, fleet: { runTrigger: async () => null } }),
   "run-ended-by-hand.operator": () => drawEnded({ id: "local-9b1d2c7e", record: endedRecord({ jobId: "local-9b1d2c7e", ...BY_HAND, target: "local:notes", project: null }), work: { none: true }, outcome: { record: null }, fleet: { runTrigger: async () => null } }),
+  // Issue #1778: another agent worked on it, and was refused a tool it asked for; and one that was refused for its agent, whose pool has no share for pi.
+  "run-ended-other-agent.operator": () => drawEnded(OTHER_AGENT()),
+  "run-ended-other-agent.viewer": () => drawEnded({ role: "viewer", ...OTHER_AGENT() }),
+  "run-ended-agent-not-allowed.operator": () => drawEnded({ record: REFUSED({ reason: "agent-not-allowed", agent: "antigravity", budgetReserved: false, provider: "google-ai-ultra", model: "gemini-4-neon" }), work: { record: REFUSED_WORK("agent-not-allowed") }, outcome: { record: null }, runLog: { state: () => ({ state: "none" }) }, fleet: { toolLog: async () => ({ absent: true }), rerunCheck: async () => ({ ok: true, pi: false }) } }),
+  "run-ended-agent-not-allowed-pi.operator": () => drawEnded({ record: REFUSED({ reason: "agent-not-allowed", agent: "antigravity", budgetReserved: false, provider: "google-ai-ultra", model: "gemini-4-neon" }), work: { record: REFUSED_WORK("agent-not-allowed") }, outcome: { record: null }, runLog: { state: () => ({ state: "none" }) }, fleet: { toolLog: async () => ({ absent: true }), rerunCheck: async () => ({ ok: true }) } }),
   // Every read beside the record's own failed: each part says so.
   "run-ended-unread.operator": () => drawEnded({ work: { unread: true }, outcome: { unread: true }, runLog: { state: () => ({ state: "unread" }) }, fleet: { runsPage: async () => UNREAD(), jobStatus: async () => UNREAD(), transcriptMeta: async () => UNREAD(), toolLog: async () => UNREAD(), artifacts: async () => ({ state: "unreadable", counts: { kept: 3 } }), workTitles: async () => ({ unreachable: true }), runTrigger: async () => null } }),
   "run-ended-long-names.operator": () => drawEnded({ id: LONG.id, record: longRecord(), work: { record: endedWork({ item: `github:${LONG.repo}#1234`, project: LONG.project }) }, runLog: { state: () => ({ state: "elsewhere", host: LONG.host }) }, fleet: { workTitles: async (items) => ({ titles: { [items[0]]: "W".repeat(200) }, openedBy: {} }), toolLog: async () => ({ ...TOOL_LOG, calls: [{ tool: "t".repeat(64), line: "l".repeat(200), error: "e".repeat(400), at: NOW }] }) } }),

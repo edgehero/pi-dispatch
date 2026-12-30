@@ -29,6 +29,7 @@
  * `runsFind`, `runsDay`, `runsList`, `runsAll`, `runsTable` and `runsAsks` draw them and add only fixed text and the wrappers, so a test reads what a panel shows without parsing its markup, as `timeline.mjs` splits its
  * model from its drawing.
  */
+import { otherAgentOf } from "../../run-agent.mjs";
 import { countText, outcomeCardBody } from "./outcome-parts.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { refusedBeforeStart } from "./run-parts.mjs";
@@ -412,7 +413,8 @@ function byCell(r, view, subscriptions) {
   const name = triggerName(triggerFilterValueOf(r ?? {}), view);
   const flow = given(r?.flow) ? r.flow : null;
   const model = runModelWhereText(r, subscriptions, runLoginText(r, view)) ?? (given(r?.model) ? r.model : null);
-  return over(name ?? flow, [name !== null && flow !== name ? flow : null, model].filter(given).join(" · "));
+  const other = otherAgentOf(r);
+  return over(name ?? flow, [name !== null && flow !== name ? flow : null, other === null ? model : given(model) ? `${model} with ${other}` : `with ${other}`].filter(given).join(" · "));
 }
 
 /** What a run paid, or the plan it ran on, over its tokens and its job cap. A run that never started has no tokens to miss. */

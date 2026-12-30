@@ -109,6 +109,7 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1746: how full each plan is, one part on every page that shows one.
   WorkPlanUse: 1746,
   // Issue #1778: which agent runs a model.
+  WorkAgentTask: 1778,
   WorkModelAgent: 1778,
   // Issue #1683: Models with shared pools, the page of one, a pool on an automation, and the drawing they share.
   WorkPools: 1683, WorkPool: 1683, WorkPoolPick: 1683, WorkPoolMix: 1683,

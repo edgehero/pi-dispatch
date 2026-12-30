@@ -23,6 +23,7 @@ import { fromNewerRelease } from "../../newer-release.mjs";
 import { stepLine, stepStates } from "../../skill-steps-words.mjs";
 import { workItemOfRun, workMergeText } from "../../work-view.mjs";
 import { isNoLimit } from "../../no-limit-words.mjs";
+import { didBy, refusedToolsText } from "../../run-agent.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { backOf } from "../away-rows.mjs";
 import { html } from "../html.mjs";
@@ -37,7 +38,7 @@ import { artifactHref, capChargeMicros, continuedAs, costParts, deliveryClause, 
 import { rerunRefusal, forkOffer, runActionsPanel, runInbox, runQuestion, waitsOnRecord } from "./run-actions.mjs";
 import { requestOfRun } from "./request.mjs";
 import { laterProgress, quietOf, recoveryKey, runAttempt, runCouldRead, runJourney, runLiveFacts, runLiveProgress, runMergeGate, runRecovery, runStateOf, runWorkspace, spentSoFar, standsStill, workingOn } from "./run-live.mjs";
-import { COUNCIL_VOTES, councilHrefOf, fixActions, queuedChildrenHtml, reasonHtml, recordOf, runEnded, startedNowHtml, stepDuration } from "./run-parts.mjs";
+import { COUNCIL_VOTES, councilHrefOf, fixActions, letPiGoOn, queuedChildrenHtml, reasonHtml, recordOf, runEnded, startedNowHtml, stepDuration } from "./run-parts.mjs";
 import { runReview, runWork } from "./run.mjs";
 import { triggerWords } from "./tasks.mjs";
 
@@ -83,7 +84,7 @@ export function runOut(view) {
   const add = open && review === "none" && operator && Number.isSafeInteger(t?.index) && reviewOfAutomation(t) === null ? hrefOf("trigger-merging", { index: t.index }) : null;
   const change = pull === null ? pairs.find(([k]) => k === "Change")?.[1] ?? null : null;
   const hosts = view.data?.refusals?.count ?? 0;
-  const never = endedBeforeContainer(r);
+  const never = endedBeforeContainer(r), tools = refusedToolsText(r);
   const lines = ui.lineList([
     checks === null || never ? null : { mark: ui.mark(checks.mark), title: "Checks", small: checks.text, href: "#p-wr-outcome" },
     review === null || never ? null : { mark: ui.mark(reviewMark(review)), title: "Review", small: add === null ? review : "none: add one", href: add ?? (verdict ? "#p-wr-review" : "#p-wr-outcome") },
@@ -91,6 +92,7 @@ export function runOut(view) {
     after === null ? null : { mark: ui.mark(), title: "After the merge", small: after, href: "#p-wr-outcome" },
     change === null || never || !clean && r.purpose !== undefined ? null : { mark: ui.mark(), title: "Change", small: change, href: "#p-wr-outcome" },
     hosts > 0 ? { mark: ui.mark("fix"), title: `${plural(hosts, "host")} refused`, small: "by the network proxy", href: "#p-wr-hosts" } : null,
+    tools === null ? null : { mark: ui.mark("fix"), title: `${plural(r.refusedTools.length, "tool")} refused`, small: tools, href: "#p-wr-props" },
   ]);
   const why = clean ? null : html`${lacked === null || token ? html`<p class="ask1__t">${reasonHtml(view, { token, said, word: outcomeWord(r.outcome, token).word })}</p>` : null}${lacked === null ? null : lacked.sentences.map((sentence) => html`<p class="ask1__t">${sentence}</p>`)}${said?.known && token !== "recovery-enqueued" ? html`<p class="ask1__t"><b>What to do:</b> ${ui.withCode(said.next)}</p>` : null}`;
   // pi's own last words, from the operator's stream while its transcript is kept: the panel holds the empty place alone.
@@ -98,7 +100,8 @@ export function runOut(view) {
   const votes = councilHrefOf(r) === null ? null : ui.btn({ href: councilHrefOf(r), label: COUNCIL_VOTES, kind: "primary", icon: "fleet" });
   const merge = votes ?? (open && pull.pr.draft !== true && pull.href ? ui.outLink({ href: pull.href, label: `Merge ${pull.label} on ${FORGE_LABELS[pull.kind] ?? "its forge"}`, btn: ["sm", "primary"], icon: "pr" }) : null);
   const again = !clean && canAct(view) && localShort(r.target) === null && r.purpose !== "council" && rerunRefusal(r, view) === null ? ui.btn({ href: "#p-actions", label: "Try again", kind: "sm", icon: "rerun" }) : null;
-  const acts = operator ? html`<div class="tk__acts">${fixActions(r, view, { token, lacked, after: html`${merge}${again}` })}</div>` : null;
+  const toPi = again === null ? null : letPiGoOn(view, r, "sm");
+  const acts = operator ? html`<div class="tk__acts">${fixActions(r, view, { token, lacked, after: html`${merge}${again}${toPi}` })}</div>` : null;
   const queueUnread = view.data?.chat?.unreachable ? html`<p class="warn">The queue could not be read, so whether this run is at work again is not known. The next refresh tries again.</p>` : null;
   return wfCard({ title: "What came out", end: overLink("#p-wr-outcome", "In full"), body: html`<p class="pg-say">${outSays(view, r, clean)}</p>${goesOn(r, view) ? html`<p class="ask1__t">This run continues as ${continuedAs(view)}.</p>` : null}${queueUnread}${why}${words}${startedNowHtml(r, view)}${lines}${queuedChildrenHtml(r, view)}${acts}` });
 }
@@ -154,7 +157,7 @@ export function runDidShort(view) {
   const { g, notes } = notesOf(view, r);
   const steps = reportedSteps(r.skillSteps, { completed: r.outcome === "completed" });
   const link = operatorOf(view) && view.data?.transcript?.exists ? overLink("#transcript", "Transcript") : overLink("#p-wr-did", "In full");
-  const card = (body) => wfCard({ title: "What pi did", sub: tookText(r), end: link, body });
+  const card = (body) => wfCard({ title: `What ${didBy(r)} did`, sub: tookText(r), end: link, body });
   if (steps === null) {
     const phases = g !== null && g.skillSteps?.reported !== true ? g.phases : [];
     const calls = callsText(recordedProgress(r.progress));

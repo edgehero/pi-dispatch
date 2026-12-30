@@ -621,11 +621,13 @@ export async function enqueueLocalJobReporting(queue, fields, { dataVersions } =
  * `manualTriggerJobId`'s, so `localEventContext` reports `source: "cron"` with `scheduledFor: null`. `agentStart` is the
  * one mark added beside the nonce: an agent fired it by itself, with no person's confirm (issue #1456, `addLocalJob`'s).
  */
-export async function enqueueTriggerRunReporting(queue, schedule, { now = new Date(), jobId = manualTriggerJobId({ triggerId: schedule.schedulerId, now }), deferredStart, agentStart } = {}) {
+export async function enqueueTriggerRunReporting(queue, schedule, { now = new Date(), jobId = manualTriggerJobId({ triggerId: schedule.schedulerId, now }), deferredStart, agentStart, agent } = {}) {
 	return addReporting(queue, async (enqueueNonce) => {
 		// `--after` (issue #1126): the fire's date, at job level, stamped so an older worker defers the job rather than run
 		// it now. Absent, the data is the schedule's exactly as before, with only the nonce added.
-		const data = deferredStart === undefined ? withModelSelectionGeneration(schedule.data) : stampJobData({ ...withModelSelectionGeneration(schedule.data), deferredStart });
+		// `agent` (issue #1778): a person let pi go on with it. It asks for no version: an older worker has no other agent than pi.
+		const extra = { ...(deferredStart !== undefined && { deferredStart }), ...(agent !== undefined && { agent }) };
+		const data = Object.keys(extra).length === 0 ? withModelSelectionGeneration(schedule.data) : stampJobData({ ...withModelSelectionGeneration(schedule.data), ...extra });
 		await queue.add(schedule.name, { ...data, ...(agentStart === true && { agentStart: true }), enqueueNonce }, { ...schedule.opts, jobId });
 		return { id: jobId };
 	});

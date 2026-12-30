@@ -2691,7 +2691,7 @@ export async function startWorker(
 	let noteDriveStart = null;
 	// Issue #1316: the same for a person's start on a health target's issue (health-repair.mjs), built beside it.
 	let healthRepair = null;
-	const recordRun = ({ job, result, error, startedAt, endedAt, project, size = null, capacity = null, earlier = null, maxTurns = null, limits = null, startedNow = null, pausedMs = 0 }) => {
+	const recordRun = ({ job, result, error, startedAt, endedAt, project, size = null, capacity = null, earlier = null, maxTurns = null, limits = null, startedNow = null, agent = null, pausedMs = 0 }) => {
 		// The project (issue #499) was resolved at the pickup gate and rides here as `project` (an id or null), so a live
 		// edit of projects.json mid-run cannot make the record disagree with what the job was counted against. A record
 		// path that ends BEFORE the pickup gate (the wait gate's refusals) passes none, and resolves from the live ref
@@ -2701,7 +2701,7 @@ export async function startWorker(
 		// four `recordRun` call sites byte-unchanged and `buildRecord` a pure function of its arguments.
 		// The default venue rides the same way and for the same reason (#277): it is the value the registry
 		// below is built with, so the record resolves a job's venue exactly as dispatch does.
-		const record = buildRecord({ job, result, error, startedAt, endedAt, host: config.workerName, defaultBackend: config.defaultBackend, project: projectId, size, capacity, earlier, maxTurns, limits, touchTracking: true, startedNow });
+		const record = buildRecord({ job, result, error, startedAt, endedAt, host: config.workerName, defaultBackend: config.defaultBackend, project: projectId, size, capacity, earlier, maxTurns, limits, touchTracking: true, startedNow, agent });
 		writeRecord(record);
 		planUse?.ran(record);
 		// Issue #1311: a machine that counts beside the meter moves on to `enforce` by itself once the two have agreed for long enough.
@@ -5609,6 +5609,7 @@ export async function startWorker(
 		readModelPools,
 		readModelAgents,
 		findAgent: makeFindAgent({ triggersPath: onceTriggersFile, lastValid: lastValidTriggers }),
+		keepsTalk: sessionStore.keepsTalk,
 		redis,
 		recordRun,
 		settledRecord,
