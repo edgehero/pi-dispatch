@@ -411,8 +411,8 @@ test("what the page says the metrics file holds is what the file holds: every me
 
 test("what each project got for its money stands right under the first chart", () => {
   // Issue #1716: the days, and where the money went under them with what merged, before the limits; the rest one line away.
-  const [state, two, rest, parts] = SPEND_LAYOUTS.insights[0].items;
-  assert.deepEqual([state, two.items[0].items, two.items[1].items, rest, parts.cls], ["p-wspc-state", ["p-wspc-days", "p-wspc-where"], ["p-wspc-limits", "p-wspc-plans", "p-wspc-if"], "p-wspc-rest", "rg-part"]);
+  const [state, two, plans, rest, parts] = SPEND_LAYOUTS.insights[0].items;
+  assert.deepEqual([state, two.items[0].items, two.items[1].items, plans, rest, parts.cls], ["p-wspc-state", ["p-wspc-days", "p-wspc-where"], ["p-wspc-limits", "p-wspc-if"], "p-wspc-plans", "p-wspc-rest", "rg-part"]);
 });
 
 test("the capacity chart writes its slots and its now above the line, and its hours can be said in the reader's own zone", () => {
@@ -565,11 +565,11 @@ test("a plan's mark stands at the percent used from which new starts wait, which
   // `quotaReserveBlock` holds a start from `reservePercent` used on, so a reserve of 70 is marked at 70, and 60 used is not at it.
   const drawn = async (reservePercent, usedPercent) => {
     const plans = fleetSubscriptions();
-    plans.connections = [{ ...plans.connections[0], reservePercent, quota: { ...plans.connections[0].quota, windows: [{ ...plans.connections[0].quota.windows[0], usedPercent }] } }];
+    plans.connections = [{ ...plans.connections[0], reservePercent, quota: { ...plans.connections[0].quota, observedAt: NOW - 60_000, windows: [{ ...plans.connections[0].quota.windows[0], usedPercent }] } }];
     const bar = /<svg class="pbar tone-([a-z]+)"[^]*?<\/svg>/.exec(markup(await drawSpend("insights", { plans }), "p-wspc-planall"));
     return [bar[1], Number(/class="pbar__hold" x1="([\d.]+)%"/.exec(bar[0])?.[1] ?? NaN)];
   };
-  assert.deepEqual([await drawn(70, 60), await drawn(70, 70), await drawn(null, 99)], [["ok", 70], ["attention", 70], ["ok", NaN]]);
+  assert.deepEqual([await drawn(70, 60), await drawn(70, 70), await drawn(null, 80)], [["ok", 70], ["ok", 70], ["attention", NaN]], "yellow is from 80% on, whatever is kept back");
 });
 
 // ---- what the calm pages say (issue #1716) ------------------------------------------------------------------------------------------

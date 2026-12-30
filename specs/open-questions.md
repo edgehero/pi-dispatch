@@ -3435,6 +3435,11 @@ adversarial passes did.
     counts match the Gemini API's for the same request (a plan that reports fewer tokens, or none for its thinking,
     would make the figure low), and whether Google's per-model prices for the plan's ids move apart from the Gemini
     API's, which pi's catalog would then show only at a pi bump.
+  - **How full the month is (AMENDED 2026-12-29, #1746).** The address `v1alpha:getUsagePerUserQuota` and the fields of its answer
+    (`remainingPercentage`, `resetTime`, `modelUsages`) are from the public code of two tools that use them and from Google's page about the plan in
+    other apps. Not measured: that the plan's token is accepted there, that the fields come as read, that a missing `remainingPercentage` beside a
+    reset is nothing left, how fine the number is, and whether each model's part adds up to the whole. Until then the number is shown and acted on by
+    nothing (`DES-PLAN-USE-SHOWN`), and another shape shows as not known, a share above 0 and up to 1 too, since nobody could ask whether it is a fraction.
   - **No account subject is kept.** The ID token's `sub` is checked as pi checks it and dropped. So two connections
     signed in to one Google account are two accounts here: each keeps its own quota record and its own allowance, while
     Google counts one. Whether that matters depends on how Google counts the allowance, which only a live account shows.
@@ -3464,6 +3469,7 @@ adversarial passes did.
 
 | Date | Change |
 |---|---|
+| 2026-12-29 (#1746, how full each plan is) | **`OQ-064` AMENDED**, one item more: the address and the answer that say how much of a Google AI Ultra plan's month is used. It stays open. |
 | 2026-12-22 (#1563, pi 1.11.0) | `OQ-005` gains its pi 1.11.0 re-check bullet. No status changes. |
 | 2026-12-12 (#1403, pi 1.10.0) | `OQ-005` records review of 1.9.1 and 1.10.0 against their published artifacts. `OQ-018` UNCHANGED, checked: the package-path and enablement mirrors still match the pinned artifact. |
 | 2026-12-08 (#1254, drive in force) | **`OQ-057`**: the pointer now says the "Roadmap drive exception" is in force (accepted on PR #1280) with that day's widening (a job's and a resident's item in Now counts; the switch opens at its bar to anyone). Dispatchers still gain nothing: both questions stay open for them. |

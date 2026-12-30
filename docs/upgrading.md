@@ -570,6 +570,19 @@ Settings, Connections and Ask pi are drawn anew, and subscriptions and MCP serve
 - **Upgrade every worker before you count on a switch.** A worker of 5.9.0 runs its scripts whatever it says. Each upgraded worker says in its heartbeat that it listens (`notifySwitch`), and Settings names one that does not.
 - **Going back to 5.9.0**: its scripts run again whatever the switch said. The key stays, unread, until you upgrade again.
 
+### Each plan says how full it is, and when that was read (#1746)
+
+Subscriptions, Connections, Models, Change models, Spend and `/plans` in `pi-dispatch chat` show [the same numbers](subscription-auth.md#how-full-each-plan-is):
+Claude by each limit, Google AI Ultra by its month, and ChatGPT without a percent, since OpenAI gives apps none.
+
+- **The worker reads a plan's use while somebody looks**, at most once in five minutes for each login. Until now it read Claude's only when a job
+  asked for it, and Google's never. The read is free. Google's is not confirmed on a live account, holds no job, and says "not known" where it fails.
+- **New in Valkey:** `dispatch:plan-use` and `dispatch:plan-use-looked`. Older releases do not read them.
+- **A stored quota observation has a `name` for a limit of one family of models.** An older worker reads it as before and leaves the name out.
+- **Mixed versions:** a machine on an older release publishes what its quota status measured, and its Google plan shows no number. Upgrade a machine to
+  have its plans read when a page is opened.
+- **A model of a pool that ran in the last 30 days is no longer called Not checked.** Its newest run says whether it worked.
+
 ### Spend and Change models say one line a thing (#1716)
 
 Spend, its Breakdown, Budget split and Capacity, and Change models are drawn anew. Every address and link still works, and one to a part of

@@ -1,0 +1,136 @@
+/**
+ * How full each plan is, the same on every page and in the terminal (issue #1746): the number a provider gave with the time it was read, ChatGPT without
+ * one, and what each reader gets.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { NOW } from "../../launch/fixture-deployment.mjs";
+import { PAGES, PLAN_PAGES, loadPageData } from "../src/console/pages.mjs";
+import { plansApi } from "../src/console/plans-api.mjs";
+import { planWatch, planWatchLines } from "../src/console/panels/plan-watch.mjs";
+import { plansPart } from "../src/console/panels/plans-part.mjs";
+import { explainWait } from "../src/console/wait-words.mjs";
+import { subscriptionAuthForAgent, subscriptionAuthView } from "../src/subscription-auth-view.mjs";
+import { drawLogins } from "./helpers/logins-goldens.mjs";
+import { loginsFixture } from "./helpers/logins-fixture.mjs";
+import { drawModels, modelsSnapshot } from "./helpers/models-goldens.mjs";
+import { chatgptFull, plansUsed } from "./helpers/plan-use-fixture.mjs";
+import { drawSpend } from "./helpers/spend-goldens.mjs";
+
+const HOUR = 3_600_000, DAY = 24 * HOUR;
+const wordsOf = (html) => String(html).replace(/<script[^]*?<\/script>/g, " ").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").replace(/ ([.,;])/g, "$1");
+const panel = (page, id) => { const at = String(page).indexOf(`id="${id}"`); assert.ok(at > 0, `the page has ${id}`); return String(page).slice(at, String(page).indexOf("</section>", at)).replace(/^[^>]*>/, ""); };
+const data = (change, role = "operator") => {
+  const { status, text } = loginsFixture(NOW, change), auth = subscriptionAuthView(status, { now: NOW });
+  return { role, now: NOW, data: { now: NOW, subscriptionAuth: role === "agent" ? subscriptionAuthForAgent(auth) : status, snapshot: { subscriptionAuth: status, triggers: { triggers: [] } }, ...(role === "operator" ? { loginText: text } : {}) } };
+};
+const spend = (change, role = "operator") => { const { status, text } = loginsFixture(NOW, change); return drawSpend("insights", { role, plans: status, loginText: text }); };
+const models = async (name, change, role = "operator") => {
+  const { status, text } = loginsFixture(NOW, change), auth = subscriptionAuthView(status, { now: NOW });
+  return String(await drawModels(name, { role, change: (m) => { m.subscriptionAuth = auth; m.keyReads = []; }, data: { ...(role === "agent" ? {} : { snapshot: { ...modelsSnapshot(), subscriptionAuth: status } }), ...(role === "operator" ? { loginText: text } : {}) } }));
+};
+/** Every bar of a page by its label for a screen reader, without which plan it is of: two pages name a plan their own way. */
+const bars = (html) => [...String(html).matchAll(/aria-label="([^"]* used(?:, an old number)?)"/g)].map(([, label]) => label.replace(/&#39;/g, "'"));
+
+test("a plan has the same number on Subscriptions, Connections, Models, Change models, Spend and in the terminal", async () => {
+  const pages = {
+    subscriptions: panel(await drawLogins({ logins: plansUsed }), "p-wlgc-each"), models: panel(await models("models-all", plansUsed), "p-wm2-plans"),
+    change: panel(await models("models-edit", plansUsed), "p-wmec-quota"), front: panel(await models("models", plansUsed), "p-wpls-plans"), spend: await spend(plansUsed),
+  };
+  const said = plansApi(data(plansUsed)).plans.map((plan) => `${plan.name} ${plan.read} ${plan.lines.join(" ")}`).join(" ");
+  for (const [name, page] of Object.entries({ ...pages, said })) {
+    const words = wordsOf(page);
+    for (const share of ["38%", "61%", "84%", "44%"]) assert.ok(words.includes(share), `${name} has ${share}: ${words}`);
+    assert.ok(words.includes("Week, Fable only"), `${name} names the limit of one family`);
+  }
+  // Connections has room for the two fullest of each.
+  const front = wordsOf(panel(await drawLogins({ page: "connections", logins: plansUsed }), "p-wcc-subs"));
+  for (const share of ["61%", "84%", "44%"]) assert.ok(front.includes(share), front);
+  const times = (html) => new Set([...String(html).matchAll(/read (?:<[^>]+>)*([0-9A-Z][^<,]*)/g)].map(([, at]) => at.trim()));
+  // The two fixtures have a clock each: Connections and Subscriptions one, the pages of Spend another.
+  for (const name of ["change", "front", "spend"]) assert.deepEqual(times(pages[name]), times(pages.models), `${name} says the same times`);
+  assert.equal(times(pages.models).size, 2);
+});
+
+test("ChatGPT has no bar, no percent and no room on any page, and says what is known", async () => {
+  for (const change of [plansUsed, chatgptFull]) {
+    const alone = (s, tools) => { change(s, tools); s.connections = s.connections.filter((row) => row.provider === "openai"); for (const row of s.connections) row.credit = null; for (const host of Object.values(s.hosts)) host.logins = Object.fromEntries(Object.entries(host.logins).filter(([id]) => id === "chatgpt-main")); };
+    const pages = { subscriptions: panel(await drawLogins({ logins: alone }), "p-wlgc-each"), connections: panel(await drawLogins({ page: "connections", logins: alone }), "p-wcc-subs"), models: panel(await models("models-all", alone), "p-wm2-plans"), change: panel(await models("models-edit", alone), "p-wmec-quota") };
+    for (const [name, page] of Object.entries(pages)) {
+      assert.deepEqual(bars(page), [], name); assert.doesNotMatch(wordsOf(page).replace("from 10% to 100%", ""), /\d%|has room/, name);
+    }
+    assert.match(wordsOf(pages.subscriptions), /OpenAI gives apps no number\. pi-dispatch did 53 runs on it in 7 days/);
+    assert.match(pages.subscriptions, /href="https:\/\/chatgpt\.com\/[^"]*"/);
+  }
+  const full = wordsOf(panel(await drawLogins({ logins: chatgptFull }), "p-wlgc-each"));
+  assert.match(full, /OpenAI did not say until when\. One run tries it again at/); assert.match(full, /OpenAI does not say which/);
+});
+
+test("a number of more than 5 minutes ago is grey, and Read again is offered beside it to an operator alone", async () => {
+  const page = panel(await drawLogins({ logins: plansUsed }), "p-wlgc-each");
+  const own = page.slice(page.indexOf("Claude, own")), team = page.slice(page.indexOf("Claude, work"), page.indexOf("Claude, own"));
+  assert.match(own, /tone-old/); assert.match(own, /Read again/); assert.doesNotMatch(team, /tone-old|Read again/);
+  assert.doesNotMatch(panel(await drawLogins({ logins: plansUsed, role: "viewer" }), "p-wlgc-each"), /Read again|chatgpt\.com/);
+});
+
+test("Google opened has each model's part, its week and its last day; ChatGPT opened has its runs and what counts for it", async () => {
+  const page = wordsOf(panel(await drawLogins({ logins: plansUsed }), "p-wlgc-each"));
+  for (const said of ["By model", "gemini-4-neon", "31%", "13%", "What you use in Gemini yourself", "Google asks for it every week", "Until 9 Jan", "See what uses it", "9 of them today", "Last worked", "Last full on", "For 2h", "Keep some of it for yourself"]) assert.ok(page.includes(said), `${said} in ${page}`);
+});
+
+test("a plan asks for a look when it is full or from 80% used, and Google from two weeks before its last day, with what has no other model", () => {
+  const kinds = (change, over = {}) => planWatch({ ...data(change), ...over }).map((row) => row.kind);
+  assert.deepEqual(kinds(plansUsed), ["plan-high"]); assert.deepEqual(kinds(chatgptFull), ["plan-full", "plan-high"]);
+  assert.match(wordsOf(planWatch(data(chatgptFull))[0].small), /OpenAI did not say until when\. The next try is/);
+  const late = data(plansUsed); late.now = late.data.now = Date.parse("2026-12-29T09:00:00Z");
+  late.data.snapshot.triggers.triggers = [{ index: 0, name: "Fix api issues", provider: "google-ai-ultra", model: "gemini-4-neon" }, { index: 1, name: "Nightly", modelSelection: { candidates: ["google-ai-ultra/gemini-4-neon", "openai/gpt-6.2-sol"] } }, { index: 2, name: "Other", provider: "anthropic" }];
+  const ends = planWatch(late).find((row) => row.kind === "plan-ends");
+  assert.match(wordsOf(ends.title), /Google AI Ultra may stop after 9 Jan/); assert.match(ends.small, /2 automations can run on it\. Fix api issues has no other model, so its jobs would wait/);
+  assert.match(wordsOf(planWatchLines(data(plansUsed))), /84% of its week, Fable only/);
+  assert.deepEqual(planWatch(data(plansUsed, "agent")), [], "an agent's page names no plan");
+});
+
+test("a number that only shows, Google's, never says that jobs wait for it, and a limit the newest answer left out says when it was read", async () => {
+  const change = (s, tools) => {
+    plansUsed(s, tools); const { row, now } = tools;
+    row("ultra-main").use.reading.windows[0] = { ...row("ultra-main").use.reading.windows[0], usedPercent: 100, state: "exhausted" };
+    row("claude-team").use.reading.windows[2].at = now - 2 * HOUR;
+  };
+  const [full, ...others] = planWatch(data(change)); assert.equal(full.kind, "plan-full");
+  assert.match(wordsOf(full.small), /By its number alone: no job waits for it until Google refuses one/); assert.doesNotMatch(wordsOf(full.small), /Its jobs wait/);
+  assert.deepEqual(others, [], "an old number is no warning");
+  const page = panel(await drawLogins({ logins: change }), "p-wlgc-each"), team = page.slice(page.indexOf("Claude, work"), page.indexOf("Claude, own"));
+  assert.match(wordsOf(team), /Fable only 84% read \d\d:\d\d/); assert.equal(bars(team).filter((label) => /an old number/.test(label)).length, 1);
+  assert.match(plansApi(data(change)).plans[0].lines.join(" "), /Fable only: 84%, read \d\d:\d\d/);
+});
+
+test("a page with a plan asks for a new number when a person opens it, never for an agent, and is drawn whatever that does", async () => {
+  for (const name of PLAN_PAGES) assert.ok(Object.hasOwn(PAGES, name), name);
+  const asked = async (name, who, planLook) => { let n = 0; await loadPageData(name, {}, { now: () => NOW, env: {}, planLook: () => { n += 1; return planLook?.(); } }, who).catch(() => {}); return n; };
+  assert.equal(await asked("connections-subscriptions", { role: "operator" }), 1); assert.equal(await asked("models", { role: "viewer" }, () => Promise.reject(new Error("no Valkey"))), 1);
+  assert.equal(await asked("models", { role: "agent" }), 0); assert.equal(await asked("models", { role: "operator", chat: true }), 0); assert.equal(await asked("runs", { role: "operator" }), 0);
+  // `GET /api/spend` is read as a viewer whatever the token, an agent's too, and a dashboard asks for it all day. `/plans` in the terminal is a person.
+  assert.equal(await asked("insights", { role: "viewer" }), 1); assert.equal(await asked("insights", { role: "viewer", dashboard: true }), 0); assert.equal(await asked("connections-subscriptions", { role: "viewer", dashboard: true }), 1);
+});
+
+test("the terminal's answer has a person's plans, names for an operator alone, and nothing for an agent", () => {
+  const plans = (role) => plansApi(data(chatgptFull, role));
+  assert.deepEqual(plans("operator").plans.map((plan) => plan.name).slice(0, 2), ["Claude, work", "Claude, own"]);
+  const viewer = JSON.stringify(plans("viewer")); assert.doesNotMatch(viewer, /Claude, work|Claude Max/); assert.match(viewer, /claude-team/);
+  assert.equal(plans("agent"), null);
+  assert.equal(plansApi({ role: "operator", now: NOW, data: { now: NOW, subscriptionAuth: { state: "unavailable", partial: true, connections: [] }, snapshot: null } }), null);
+  const chat = plans("operator").plans.find((plan) => plan.provider === "openai"); assert.doesNotMatch(chat.lines.join(" "), /%/); assert.match(chat.lines.join(" "), /did not say until when/);
+});
+
+test("a job that waits for a full ChatGPT says when the next try is, and one with an end says that", () => {
+  const { status } = loginsFixture(NOW, chatgptFull), connections = subscriptionAuthView(status, { now: NOW }).connections;
+  const words = (row, role = "operator") => JSON.stringify(explainWait({ known: true, bucket: "check", why: "subscription-quota", connection: "chatgpt-main", host: "mini1", ...row }, { now: NOW, role, connections }));
+  assert.match(words({ resetAt: null }), /did not say until when\. The next try is at/); assert.doesNotMatch(words({ resetAt: NOW + HOUR }), /next try/);
+  assert.doesNotMatch(words({ resetAt: null }, "agent"), /next try/);
+});
+
+test("a login's machine that is off keeps its last number, grey, with its time", () => {
+  const view = data(plansUsed), away = { id: "claude-far", provider: "anthropic", ownerHost: "mini9", state: "unknown", use: { reading: { observedAt: NOW - 2 * DAY, windows: [{ window: "seven-day", scope: "account", name: null, usedPercent: 71, resetAt: NOW + DAY, state: "available" }], models: [] }, failedAt: null, full: null, runs7d: null, runsToday: null, workedAt: null } };
+  view.data.subscriptionAuth.away = [away];
+  const html = String(plansPart(view).list); assert.match(wordsOf(html), /claude-far on mini9.*71%/); assert.match(wordsOf(html), /its machine is off/); assert.ok(bars(html).some((label) => /71% used, an old number/.test(label)));
+});

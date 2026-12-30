@@ -7,6 +7,7 @@ import { recordedModelSelection } from "@edgehero/pi-dispatch/model-selection-re
 import { namedPoolOf } from "@edgehero/pi-dispatch/model-ref";
 import { isModelPoolName } from "@edgehero/pi-dispatch/model-pools";
 import { modelPoolShown } from "./pool-names.mjs";
+import { withoutPlanUse } from "./subscription-auth-view.mjs";
 import { countedCredentials } from "@edgehero/pi-dispatch/job-credentials-record";
 import { FORGE_TOKEN_ENDS } from "@edgehero/pi-dispatch/forge-token-end";
 import { activityKinds } from "@edgehero/pi-dispatch/job-limit-rules";
@@ -428,6 +429,8 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (ERROR_MAPS.has(key) && value !== null && typeof value === "object" && !Array.isArray(value)) {
     return Object.fromEntries(Object.entries(value).slice(0, 5000).filter(([name, code]) => ID.test(name) && typeof code === "string" && REPLY_CODE.test(code)));
   }
+  // Issue #1746: how full each plan is and what ran on it is a person's, so the snapshot's logins go without it too.
+  if (key === "subscriptionAuth" && Array.isArray(value?.connections)) { const { uses, ...rest } = value; value = withoutPlanUse(rest); }
   // Issue #1683: a shared pool by its name, with the version its jobs meet; an entry or a job in line holds the name alone.
   if (key === "modelPool") return modelPoolShown(value) ?? undefined;
   if (key === "poolName") return isModelPoolName(value) ? value : undefined;

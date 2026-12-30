@@ -182,7 +182,7 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
   pi-dispatch chat <run-id | issue-url> --fork-as-job [--entry <id>] [--position before|at] [--provider <id>] [--model <id>] [--thinking <level>] [--message <text>] [--yes]
   pi-dispatch chat <run-id | issue-or-PR-url | session-key> [--fork] [--force] [--tools] [--pi <path>] [--console <addr>] [--yes]
                            open a run's chat here, through the operator console (PI_CONSOLE_TOKEN, else a prompt):
-                           a running job is followed live and steered (Enter; /later <text>; /withdraw <id>;
+                           a running job is followed live and steered (Enter; /later <text>; /withdraw <id>; /plans;
                            Ctrl+C detaches), a parked one is answered, and a finished one (or a session key, or
                            --fork) opens in your own pi as a fork of its stored transcript, on the host that keeps
                            the sessions, with tools off unless --tools; the stored transcript is never changed.

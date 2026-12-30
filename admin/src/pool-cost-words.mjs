@@ -201,43 +201,4 @@ export function drawnRunBillingLine(record, cost, capMicros = null, subscription
  */
 export const PLAN_MAY_BE_MISSING = "What a machine says of its plans was not read whole, so one may be missing here.";
 export const NO_PLAN_REPORTED = "No machine says that a plan is signed in.";
-
-/**
- * One subscription connection's window usage in its own unit (for Spend's "On plans", Home and Models):
- * - Claude: 5-hour and 7-day windows with percent used (and reserve if set)
- * - Google AI Ultra: monthly allowance (available / exhausted)
- * - ChatGPT: limit reported only when met (available / exhausted)
- * Never expressed as paid dollars.
- */
-export function planWindowSummary(conn) {
-  if (!conn || typeof conn !== "object") return "status unknown";
-  if (conn.state === "reauth-required" || conn.expired === true) return "needs signing in again";
-  if (conn.state === "disconnected") return "disconnected";
-  if (conn.state === "refresh-uncertain") return "refresh uncertain";
-  if (conn.state === "adapter-unavailable") return "adapter unavailable";
-  const quota = conn.quota;
-  const provider = conn.provider;
-  if (provider === "google-ai-ultra") {
-    const monthly = Array.isArray(quota?.windows) ? quota.windows.find((w) => w.window === "monthly") : null;
-    if (monthly?.state === "exhausted" || quota?.state === "exhausted") return "monthly allowance exhausted";
-    return "monthly allowance available";
-  }
-  if (provider === "openai") {
-    if (quota?.state === "exhausted") return "limit met";
-    return "within limit (reported when met)";
-  }
-  const windows = Array.isArray(quota?.windows) ? quota.windows.filter((w) => w.scope === "account" && (["five-hour", "seven-day", "monthly"].includes(w.window) || (w.window === "other" && w.id !== "provider-error"))) : [];
-  if (windows.length > 0) {
-    const parts = windows.map((w) => {
-      const label = { "five-hour": "5h", "seven-day": "7d", monthly: "month", other: "other limit" }[w.window];
-      if (w.state === "exhausted") return `${label}: exhausted`;
-      if (Number.isFinite(w.usedPercent)) return `${label}: ${Math.round(w.usedPercent)}% used`;
-      return `${label}: unknown`;
-    });
-    const reserve = Number.isInteger(conn.reservePercent) ? ` (${conn.reservePercent}% reserve)` : "";
-    return `${parts.join(", ")}${reserve}`;
-  }
-  if (quota?.state === "exhausted") return "window exhausted";
-  if (quota?.state === "available") return "within window";
-  return "window unknown";
-}
+export const NO_PLAN_SIGNED_IN = "No plan is signed in, so every run is paid by its key.";

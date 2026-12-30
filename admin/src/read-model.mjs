@@ -3405,11 +3405,11 @@ export async function readIntake({ url, redisFn = makeRedisClient, timeoutMs = 2
  * `{ state: "unavailable" }`, and so is a registry that was never read: which machines to ask was then not known. One read in
  * part, or kept from before, may lack a machine, so a plan may be missing (`missing`) whatever the machines asked said.
  */
-async function plansOfFleet(redis, view) {
+async function plansOfFleet(redis, view, now = Date.now) {
   const none = { state: "unavailable", partial: true, connections: [] };
   if (view.degraded !== null && view.hosts.length === 0) return none;
   try {
-    const got = await readSubscriptionStatus(redis, view.hosts.map((h) => h.name));
+    const got = await readSubscriptionStatus(redis, view.hosts.map((h) => h.name), { now });
     return view.degraded === null ? got : { ...got, state: "partial", partial: true, missing: true };
   } catch {
     return none;
@@ -3432,7 +3432,7 @@ export async function readSubscriptionStatusOf({ url, redisFn = makeRedisClient,
     redis.on?.("error", () => {});
     const hosts = await withTimeout(readLiveHosts(redis, { now, timeoutMs: Math.max(250, Math.floor(timeoutMs / 2)), prune: false }), timeoutMs, { unreachable: "timed out reaching the registry" });
     if (hosts.unreachable || !Array.isArray(hosts.hosts)) return null;
-    return await readSubscriptionStatus(redis, hosts.hosts.map((h) => h.name), { timeoutMs, text });
+    return await readSubscriptionStatus(redis, hosts.hosts.map((h) => h.name), { timeoutMs, text, now });
   } catch {
     return null;
   } finally {
@@ -7742,7 +7742,7 @@ export function createFleetReader(
     // is `{ state: "unavailable" }`, as the snapshot's.
     async subscriptionAuth() {
       const { view } = await fleetRead();
-      return plansOfFleet(redis, view);
+      return plansOfFleet(redis, view, nowFn);
     },
     async waiting() {
       const { queues, view } = await fleetRead();
@@ -8239,7 +8239,7 @@ export function createFleetReader(
         // Issue #712: each host's last published doctor run, `{ hosts, more }` or `{ unreachable }`, through the worker's
         // own allowlist (`readDoctorResults`). Labels are another host's redacted text: every surface escapes them.
         doctor: await doctorResults(),
-        subscriptionAuth: await plansOfFleet(redis, registry),
+        subscriptionAuth: await plansOfFleet(redis, registry, nowFn),
         // This console's or panel's own host, by the worker's name rule over the deployment's env, so a "does not load"
         // sentence quotes this host's doctor before another's (each host has its own copy of the files). Null when the
         // declared name is one the worker refuses.

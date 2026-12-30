@@ -1,7 +1,7 @@
 {
   "card": "WorkModelsEditCalm",
   "pr": 1716,
-  "words": "74dc9a0b67a052baa089742a60396d8f2e5b548251a75d478b532861e13e93d7",
+  "words": "5f76d8e2e45d8f4774ca4ded3669c0659db8fb6021bb8c98e2c6216e7eec864f",
   "elements": [
     {"el":"p-wmec-look","kind":"panel","status":"new","source":"admin/src/console/panels/models-change.mjs#changeLook","golden":["panels/models-edit-said.operator"],"shows":"Time to replace"},
     {"el":"p-wmec-canary","kind":"panel","status":"new","source":"admin/src/console/panels/models-change.mjs#changeCanary","golden":["panels/models-edit-said.operator"],"shows":"as editor"},
@@ -13,7 +13,7 @@
     {"el":"p-wmec-weights","kind":"panel","status":"new","source":"admin/src/console/panels/models-edit.mjs#modelsEditPools","golden":["panels/models-edit-said.operator"],"shows":"Weight"},
     {"el":"p-wmec-try","kind":"panel","status":"new","source":"admin/src/console/panels/models-edit.mjs#modelsEditCanary","golden":["panels/models-edit-said.operator"],"shows":"In numbers"},
     {"el":"p-wmec-watch","kind":"panel","status":"new","source":"admin/src/console/panels/models-edit.mjs#modelsEditChecks","golden":["panels/models-edit-said.operator"],"shows":"Model lifecycle checks"},
-    {"el":"p-wmec-quota","kind":"panel","status":"new","source":"admin/src/console/panels/models-edit.mjs#modelsEditQuota","golden":["panels/models-edit-said.operator"],"shows":"Plans"},
+    {"el":"p-wmec-quota","kind":"panel","status":"new","source":"admin/src/console/panels/models-edit.mjs#modelsEditQuota","golden":["panels/models-edit-said.operator"],"shows":["How full each plan is","Week"]},
     {"el":"p-wmec-states","kind":"panel","status":"new","source":"admin/src/console/panels/models-edit.mjs#modelsEditStates","golden":["panels/models-edit-unreadable.operator"],"shows":["Not read","The triggers file does not load"],"reason":"What stands on top where nothing can be drawn. The card draws it, and the page's other states, under the page; each of those is drawn where it holds."},
     {"el":"**Before 1 March**: a role whose model retires, with the replacement you checked.","kind":"readme","status":"new","panel":"p-wmec-look","source":"admin/src/console/panels/models-change.mjs#changeLook","golden":["panels/models-edit-populated.operator"],"shows":["Before","1 March","Replace it","replace="]},
     {"el":"Without one it is gone.","kind":"readme","status":"new","panel":"p-wmec-look","source":"admin/src/console/panels/models-change.mjs#changeLook","golden":["panels/models-edit-retired.operator"],"shows":"retired on 1 September"},
@@ -22,7 +22,7 @@
     {"el":"**Roles**: a line for each with its model, what it falls back to and who uses it. Change opens its form.","kind":"readme","status":"new","panel":"p-wmec-roles","source":"admin/src/console/panels/models-change.mjs#changeRoles","golden":["panels/models-edit-said.operator"],"shows":["claude-opus-5-5, then gpt-5","2 automations","Change","New role"]},
     {"el":"**Pools**: the mix of each (WorkPoolMix), with Change its weights.","kind":"readme","status":"new","panel":"p-wmec-pools","source":"admin/src/console/panels/models-change.mjs#changePools","golden":["panels/models-edit-said.operator"],"shows":["2 of 4 can run now","Change its weights"]},
     {"el":"**Ask which models retire**: a switch for each provider. It changes no role.","kind":"readme","status":"new","panel":"p-wmec-retire","source":"admin/src/console/panels/models-change.mjs#changeRetire","golden":["panels/models-edit-said.operator"],"shows":["Ask Anthropic","Ask OpenAI","It warns"]},
-    {"el":"**The rest of it**: Try a model first, a paid check of a pool, and the plans.","kind":"readme","status":"new","panel":"p-wmec-rest","source":"admin/src/console/panels/models-change.mjs#changeRest","golden":["panels/models-edit-said.operator"],"shows":["Try a model first","Check a pool","Plans"]},
+    {"el":"**The rest of it**: Try a model first, a paid check of a pool, and the plans.","kind":"readme","status":"new","panel":"p-wmec-rest","source":"admin/src/console/panels/models-change.mjs#changeRest","golden":["panels/models-edit-said.operator"],"shows":["Try a model first","Check a pool","How full each plan is"]},
     {"el":"Where a provider names no day, or a machine's worker is of an earlier release, a line says retires and names none.","kind":"readme","status":"new","panel":"p-wmec-look","source":"admin/src/console/panels/models-change.mjs#changeLook","golden":["panels/models-edit-said.operator"],"shows":"claude-opus-5-5 retires"},
     {"el":"Pools lists the shared ones first (#1683), then each automation's own.","kind":"readme","status":"new","panel":"p-wmec-pools","source":"admin/src/console/panels/models-change.mjs#changePools","golden":["panels/models-edit-shared.operator"],"shows":"Pools"},
     {"el":"Roles and pools in the triggers file, doctor's key reads, paid checks, plan reads, model-proposals.json, kept canaries, and each machine's worker.","kind":"provides","status":"new","panel":"p-wmec-watch","source":"admin/src/console/panels/models-edit.mjs#modelsEditChecks","golden":["panels/models-edit-populated.operator"],"shows":"model-proposals.json"},

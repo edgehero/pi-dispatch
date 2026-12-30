@@ -321,6 +321,8 @@ test("auth-logout, auth-usage and auth-trial: request and response on the owner 
 	assert.deepEqual(read.plan.windows, [{ window: "five-hour", scope: "account", usedPercent: 42, resetAt: instant + 3_600_000, state: "available" }, { window: "seven-day", scope: "account", usedPercent: null, resetAt: null, state: "unknown" }], "closed words and whole percents; nothing else of a window");
 	assert.deepEqual([read.state, read.effects, read.plan.quota, read.plan.observedAt], ["applied", ["read-usage"], "available", instant]);
 	assert.equal(valid("auth-usage", "apply", read), true);
+	const month = await makeAuthOperations({ host: "mini2", auth: authFake({ usage: { kind: "observation", quota: { observedAt: instant, state: "available", windows: [{ window: "monthly", scope: "account", usedPercent: 44, resetAt: null, state: "available" }] } } }) }).apply("auth-usage", c, usage.digest);
+	assert.equal(month.plan.windows[0].window, "monthly", "a Google AI Ultra plan's month keeps its name (issue #1746)"); assert.equal(valid("auth-usage", "apply", month), true);
 	assert.equal((await makeAuthOperations({ host: "mini2", auth: authFake({ usage: { kind: "unavailable", reason: "auth-usage-unsupported" } }) }).apply("auth-usage", c, usage.digest)).reason, "auth-usage-unsupported");
 	assert.equal((await makeAuthOperations({ host: "mini2", auth: authFake({ usage: { kind: "unavailable", reason: "auth-refresh-too-early" } }) }).apply("auth-usage", c, usage.digest)).reason, "usage-unavailable", "a closed word, never the code it carried");
 

@@ -54,6 +54,7 @@ import { readSandboxGateways } from "../sandbox-gateways.mjs";
 import { operatorLifecycleFeed } from "./lifecycle-api.mjs";
 import { readRunLog, runLogRedactor, runLogSecrets, runLogState } from "../run-log.mjs";
 import { residentsDirPath } from "@edgehero/pi-dispatch/config";
+import { lookAtPlans } from "@edgehero/pi-dispatch/plan-use";
 import { makeResidentsService, readResidentLocal } from "../residents-view.mjs";
 import { poolOfJob, poolReader } from "../pool-names.mjs";
 import { projectsRead, readTaskTriggers, taskPlaces, withFolderLook } from "../new-task-view.mjs";
@@ -1251,6 +1252,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       agentTrials: () => m.updatesView.readAgentTrials(redis),
       // Issue #1605: the hosts' logins with the names and plans a person gave them, for an operator's page alone.
       loginText: () => m.readModel.readSubscriptionStatusOf({ url: side.paths.valkeyUrl, now, text: true }),
+      // Issue #1746: a person looks at a page with a plan's bar on it, so the machines that keep the logins read a new number.
+      planLook: () => (redis ? lookAtPlans(redis, now()) : undefined),
       // Issue #849: the remembered browsers, for their page. The listing carries each record's hash for the actions; the page needs none of them.
       // Issue #1362: who has a token here, by name and role, for an operator's Settings > Access. Never a digest.
       people: () => {

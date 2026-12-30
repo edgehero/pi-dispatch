@@ -1824,7 +1824,9 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   with 2,000 stale members beside 4 holds it answered no hold on every call. And the rule holds for the console as
   for the tools: given any page of the console (a GET) or any action's preview, on a Valkey that holds nothing or on
   a seeded fleet, then every command sent to Valkey is a read, no queue key is created and no stale entry removed
-  (signing in, which appends its audit row, is the one named exception). AMENDED 2026-11-25 (#1076): the zero touch
+  (signing in, which appends its audit row, is the one named exception). AMENDED 2026-12-29 (#1746): a page that shows a plan sets one key
+  with a life of a minute, `dispatch:plan-use-looked`, which says that somebody looks (`REQ-PLAN-USE-SHOWN`); nothing else is written by a view.
+  AMENDED 2026-11-25 (#1076): the zero touch
   page's repair of a pending accounting entry and of a pending fix was a second named exception, and is gone. That
   page and the touched runs list (`/runs?touched=1`, which reads the same report) count what a settle would record,
   and an operator's confirmed `zero-touch-settle` records it (`REQ-OPERATOR-CONSOLE-ACTIONS`). The wire test seeds one
@@ -13623,6 +13625,8 @@ What a person answered on a task stays settled for its later runs and reviews (i
 
 ## REQ-TERMINAL-CHAT
 
+- **AMENDED 2026-12-29 (#1746), the plans.** In either mode `/plans` shall say how full each plan is, in the words of `GET /api/plans`
+  (`plansText`), and send nothing to the run. A console without that address says that it has none (`worker/test/chat-view.test.mjs`).
 - **AMENDED 2026-12-22 (#1566), a set of questions.** A run whose open question is a set shall show its questions by number, their
   choices by key, pi's suggestion and what was answered so far, from `/api/run`'s `set`, in either mode, and take commands alone:
   `/pick`, `/say`, `/ask`, `/take`, `/clear` and `/send` (`SET_COMMANDS`, `parseSetInput`). Only `/send` reaches the console, as the same
@@ -16329,6 +16333,32 @@ says so in its own words.
   `worker/test/login-uses.integration.test.mjs` (a sleeping run over the real stores), `admin/test/wait-words.test.mjs` (signed out),
   `admin/test/console-actions.test.mjs` (the console's side, and an agent refused), `receiver/test/login-routing.test.mjs` (placing), `admin/test/login-choice.test.mjs` (every door but a person's).
 
+## REQ-PLAN-USE-SHOWN
+
+- **Statement (2026-12-29, #1746)**: Wherever a console or a terminal shows a login's plan, it shall say how full the plan is by the number its
+  provider gave and the time that number was read, the same on every page, and shall say that it is not known where no such number is there. No
+  part of a plan is worked out from what pi-dispatch itself did. Anthropic's limits are shown each by its own name, Google's as one month, and a
+  provider that gives apps no number (OpenAI) has no bar and no percent: what pi-dispatch did on the plan is said as a count and a time.
+  - A number older than five minutes, of a login that is signed out or of a machine that is off, is old: it is drawn apart, and is no warning
+    and no room. After the limit's reset it is not known.
+  - A limit without a number is "not known", never 0%. One nobody here knows is shown by its provider's name for it, at most 40 characters.
+  - The limits a login's `quotaWindows` leaves out are not shown, except one that is full or at the login's reserve, since it holds jobs.
+  - Opening a page that shows a plan asks for a new number: one read for each login in five minutes, whatever the number of pages and consoles, on
+    the machine that keeps the login. It spends nothing, and it renews no sign-in: with a token that ended the old number stays, since a renewal without an
+    answer would take the login from its jobs. REJECTED: renewing for a page, as a job does.
+    An agent's read, the Assistant's and a dashboard's `GET /api/spend` ask for none: nobody looks.
+  - A limit that a newer answer left out keeps the time it was read itself, and is old by that time. It names no plan while a newer number is there, and it is gone with its reset.
+  - Home, System and Models name a plan from 80% used, full or signed out, and the end of a plan its provider calls a pilot from 14 days
+    before.
+- **Showing is not acting**: no number that is read only to be shown starts, holds or ends a job, and a read that fails holds none.
+- **A model that ran is never called not checked** (`REQ-MODEL-POLICY`): its newest completed or provider-failed run of the last 30 days is its check
+  line, unless a newer check says that it cannot run. Only a run that the same login paid for counts, or on a key where the key does.
+- **Who reads it**: operators and viewers, a viewer with the login's id in place of its name. An agent token gets none of `/plans`, no page asks for a number for it, and its copy of Models holds
+  each login's shares as before, without a name.
+- **Verified by**: `worker/test/plan-use.test.mjs`, `worker/test/plan-use-view.test.mjs`, `worker/test/model-pool-checks.test.mjs`,
+  `worker/test/chat-view.test.mjs`, `admin/test/plans-on-pages.test.mjs`, `admin/test/plans-read.test.mjs`.
+- **Traces**: `DES-PLAN-USE-SHOWN`, `INT-PLAN-USE-KEY`, `INT-CONSOLE-STATE-API`, `OQ-064`.
+
 ## REQ-PLAN-CREDIT
 
 - **Work goes on with the API credit that comes with a plan (2026-12-25, #1606).** A Claude or a ChatGPT plan may bring API credit for each
@@ -17689,6 +17719,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-29 (#1746, how full each plan is) | **NEW `REQ-PLAN-USE-SHOWN`**: only the number a provider gave, with its time, the same on every page and in the terminal, and none of it acted on. **`REQ-TERMINAL-CHAT` AMENDED**: `/plans`. **`REQ-SUBSCRIPTION-AUTHENTICATION`, `REQ-MODEL-POLICY` and `REQ-PLAN-CREDIT` UNCHANGED, checked**: what admission judges is as it was. **The rule that a view writes nothing (#1036) AMENDED**: a page with a plan on it says that somebody looks, in one key that lives a minute. |
 | 2026-12-30 (#1320, try an agent) | **NEW `REQ-AGENT-TRIAL`**. **`REQ-AGENT-GUARANTEES` AMENDED**: pi-dispatch's own tools and the MCP servers a person allows are two guarantees, eighteen in all. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the trial on Updates, its action, and what it saw on Venues. `REQ-PACKAGE-UPDATES` UNCHANGED, checked: a trial is no canary, runs no job and adopts nothing. |
 | 2026-12-29 (#1320, what each agent can do) | **NEW `REQ-AGENT-GUARANTEES`**. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-SCREENS` (Venues and Edit show no more until a line is opened), `REQ-MACHINE-LABELS`, `REQ-TRIGGER-THINKING-LEVEL`, `REQ-MODEL-POLICY`. |
 | 2026-12-28 (#1710, the automations, one question a page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Automations, one automation with its tabs Edit, Merging and History, and New automation as the six calm cards; a line for every setting with the value that holds; what a model merged for one automation alone; the pool of a review also under a merge grant. (g1), (g3) and the bullets of #1359 name the new cards. UNCHANGED, checked: `REQ-WHAT-APPLIES`, `REQ-DELEGATED-MERGE`, `REQ-FOLLOW-UPS`, `REQ-MODEL-POLICY`, `REQ-STARTERS`, `REQ-CONSOLE-SECURITY` (what each role is told and may press). |
