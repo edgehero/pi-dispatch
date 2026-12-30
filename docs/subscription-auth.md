@@ -425,7 +425,8 @@ reading. A number is one that the provider gave, with the time it was read. pi-d
 
 ### Antigravity on a machine
 
-Antigravity is Google's own agent. On a Google AI plan it has limits of its own, five hours and a week, apart from the month that pi draws from. If it is
+Antigravity is Google's own agent. On a Google AI plan it has limits of its own, apart from the month that pi draws from on Google AI Ultra: five hours and a week on Pro and Ultra, and
+a week alone on the free plan and Plus ([Google's plans](https://antigravity.google/docs/plans/)). If it is
 installed on a machine that runs a worker, and signed in there, Subscriptions, Models, Spend and `/plans` show how full those limits are. No job runs with it: [pi runs every job](agents.md).
 
 1. Install Antigravity's command-line program on the machine and sign in with it, as the account that runs the worker.

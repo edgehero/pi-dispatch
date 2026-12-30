@@ -1,7 +1,7 @@
 /**
  * How full Antigravity is, Google's own agent, on each machine that is signed in to it (issue #1778, `DES-AGENT-USE-SHOWN`), for showing it.
  *
- * IT IS ANOTHER LIMIT THAN pi'S. Google gives apps such as pi a month and its own agent five hours and a week, on one account. So the two never
+ * IT IS ANOTHER LIMIT THAN pi'S. On Google AI Ultra, apps such as pi have a month and Google's own agent has five hours and a week, on one account. So the two never
  * stand in one row, and no number here says anything of a login of pi-dispatch: which account Antigravity is signed in to, it does not say, and
  * neither does a page.
  *
