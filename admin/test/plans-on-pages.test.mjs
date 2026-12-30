@@ -109,6 +109,8 @@ test("a page with a plan asks for a new number when a person opens it, never for
   const asked = async (name, who, planLook) => { let n = 0; await loadPageData(name, {}, { now: () => NOW, env: {}, planLook: () => { n += 1; return planLook?.(); } }, who).catch(() => {}); return n; };
   assert.equal(await asked("connections-subscriptions", { role: "operator" }), 1); assert.equal(await asked("models", { role: "viewer" }, () => Promise.reject(new Error("no Valkey"))), 1);
   assert.equal(await asked("models", { role: "agent" }), 0); assert.equal(await asked("models", { role: "operator", chat: true }), 0); assert.equal(await asked("runs", { role: "operator" }), 0);
+  // `GET /api/spend` is read as a viewer whatever the token, an agent's too, and a dashboard asks for it all day. `/plans` in the terminal is a person.
+  assert.equal(await asked("insights", { role: "viewer" }), 1); assert.equal(await asked("insights", { role: "viewer", dashboard: true }), 0); assert.equal(await asked("connections-subscriptions", { role: "viewer", dashboard: true }), 1);
 });
 
 test("the terminal's answer has a person's plans, names for an operator alone, and nothing for an agent", () => {

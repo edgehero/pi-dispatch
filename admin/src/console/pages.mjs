@@ -2468,8 +2468,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // the first run's checklist; null where the caller passes none.
   const data = { page: name, now, env: forgeEnvOf(deps.env), deployment: deps.deployment ?? null };
   // Issue #1746: a person opens a page with a plan's bar on it. The key says no more than that, the machine that keeps the login reads at most once in
-  // five minutes, and a Valkey that does not answer costs this page nothing. An agent's read and the chat's are nobody looking.
-  if (PLAN_PAGES.includes(name) && who?.role !== "agent" && who?.chat !== true && typeof deps.planLook === "function") Promise.resolve().then(() => deps.planLook()).catch(() => {});
+  // five minutes, and a Valkey that does not answer costs this page nothing. An agent's read and the chat's are nobody looking,
+  // nor is a dashboard that reads Spend's numbers every minute; `GET /api/plans` is a person's own `/plans`.
+  if (PLAN_PAGES.includes(name) && who?.role !== "agent" && who?.chat !== true && (who?.dashboard !== true || name === "connections-subscriptions") && typeof deps.planLook === "function") Promise.resolve().then(() => deps.planLook()).catch(() => {});
   // This load's deadline, and the ways a read runs under it (see above). `cut` marks the load; `within` is the
   // deadline's, remembering whether it handed out less than a read's own bound, which with a deadline that has passed
   // by the time that read's view returns says the view was cut too.

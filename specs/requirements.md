@@ -16296,6 +16296,7 @@ says so in its own words.
   - Opening a page that shows a plan asks for a new number: one read for each login in five minutes, whatever the number of pages and consoles, on
     the machine that keeps the login. It spends nothing, and it renews no sign-in: with a token that ended the old number stays, since a renewal without an
     answer would take the login from its jobs. REJECTED: renewing for a page, as a job does.
+    An agent's read, the Assistant's and a dashboard's `GET /api/spend` ask for none: nobody looks.
   - A limit that a newer answer left out keeps the time it was read itself, and is old by that time. It names no plan while a newer number is there, and it is gone with its reset.
   - Home, System and Models name a plan from 80% used, full or signed out, and the end of a plan its provider calls a pilot from 14 days
     before.
