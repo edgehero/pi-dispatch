@@ -174,9 +174,10 @@ function asks({ take = () => ({ ok: true, role: "opened" }), records = [] } = {}
 	const calls = [];
 	const kept = new Set();
 	const pictures = {
-		settle: ({ id, digest, request: of, taken }) => { calls.push(["settle", digest, taken]); kept.add(`${id}.${digest}`); return { request: { ...of, details: of.details.map((d) => ({ ...d, images: d.images.map((image) => ({ ...image, size: 100 })) })) } }; },
+		settle: ({ id, digest, request: of, taken }) => { calls.push(["settle", digest, taken]); const copied = !kept.has(`${id}.${digest}`); kept.add(`${id}.${digest}`); return { copied, request: { ...of, details: of.details.map((d) => ({ ...d, images: d.images.map((image) => ({ ...image, size: 100 })) })) } }; },
 		forget: (id, digest) => kept.delete(`${id}.${digest}`),
 		drop: () => 0,
+		recheck: async () => true,
 	};
 	const store = { onResident: async () => ({ ok: true, records }), publish: async (ask) => { calls.push(["publish", ask.runId]); const out = take(ask); return out.ok ? { ...out, record: { id: residentQuestionId("desk", ask.key), generation: 1 } } : out; } };
 	const questions = makeResidentQuestions({ store, seqs: { take: async () => 1 }, residentsDir: tempDir("resident-pictures-asks-"), pictures });
@@ -204,6 +205,79 @@ test("a question the store does not take leaves no copy, and those after the hou
 	const reworded = asks({ take: (ask) => (ask.runId === digestOf("new") ? { refused: "question-rate" } : { ok: true, role: "re-asked" }), records: [{ id: residentQuestionId("desk", "old"), state: "open", askedRunId: digestOf("before") }] });
 	await reworded.sync(reworded.q("new"), reworded.q("old"));
 	assert.deepEqual([...reworded.kept].map((ask) => ask.slice(65)), [digestOf("old")]);
+});
+
+/** The same questions over the real keeper: `answers(ask)` is what the store says to a publish, `records` what it lists, `many(ids)` what it reads of ids. */
+function kept({ answers, records = [], many = () => ({ ok: true, records: new Map() }), limits = {} }) {
+	const w = disk({ limits });
+	fs.renameSync(join(w.residentsDir, "fleet-desk"), join(w.residentsDir, "desk"));
+	const store = {
+		onResident: async () => ({ ok: true, records }),
+		publish: async (ask) => { const out = answers(ask); return out.ok ? { ...out, record: { id: residentQuestionId("desk", ask.key), generation: 1 } } : out; },
+		readMany: async (ids) => many(ids),
+	};
+	const questions = makeResidentQuestions({ store, seqs: { take: async () => 1 }, residentsDir: w.residentsDir, pictures: w.pictures });
+	const q = (key, { words = key, files = ["ask-a.png"] } = {}) => ({ key, digest: digestOf(words), cue: "input", options: "free-text", question: "Which?", request: request(...files) });
+	const folder = (key, words = key) => askPicturesIdOf(residentQuestionId("desk", key), digestOf(words));
+	const lookAt = (...asked) => questions.sync({ name: "desk", lease: { key: "k", value: () => "v" }, worker: "mini2", questions: asked });
+	return { ...w, q, folder, look: lookAt, put: (name, bytes) => fs.writeFileSync(join(w.residentsDir, "desk", "pages", name), bytes) };
+}
+
+test("a copy of a question the hour has no room for is gone from the disk, and takes no room from the next (issue #1704)", async () => {
+	const big = Buffer.concat([PNG, Buffer.alloc(600 * 1024, 7)]);
+	const published = [];
+	const w = kept({
+		limits: { maxRunMb: 1 },
+		answers: (ask) => { published.push(ask); return ask.key === "new" ? { refused: "question-rate" } : { ok: true, role: "re-asked" }; },
+		records: [{ id: residentQuestionId("desk", "old"), state: "open", askedRunId: digestOf("before") }, { id: residentQuestionId("desk", "told"), state: "claimed", askedRunId: digestOf("told"), request: request("ask-a.png") }],
+	});
+	w.put("ask-a.png", big);
+	const got = await w.look(w.q("new"), w.q("old"), w.q("told"), w.q("newer"));
+	assert.equal(w.kept().includes(w.folder("new")), false, "its copy is gone");
+	assert.equal(w.kept().includes(w.folder("newer")), false, "and the next new one was not copied");
+	assert.deepEqual(published.find((ask) => ask.key === "old").request.details[0].images, [{ file: "ask-a.png", caption: "What ask-a.png shows", size: big.length }], "the open one has the room of the one that went");
+	assert.equal(got.limited, 2, "an answered question that is asked as before waits for nothing");
+	assert.ok(published.some((ask) => ask.key === "told"));
+});
+
+test("a copy that was there before stays where a later release wrote its question, and what this read copied for it goes (issue #1704)", async () => {
+	let later = false;
+	const w = kept({ answers: () => (later ? { refused: "question-newer" } : { ok: true, role: "opened" }), many: (ids) => ({ ok: true, records: new Map(ids.map((id) => [id, { id, newer: true }])) }) });
+	w.put("ask-a.png", PNG);
+	await w.look(w.q("one"));
+	later = true;
+	await w.look(w.q("one"));
+	await w.look();
+	assert.deepEqual(w.kept(), [w.folder("one")], "its question still names it");
+	for (const words of ["a", "b", "c"]) await w.look(w.q("one", { words }));
+	assert.deepEqual(w.kept(), [w.folder("one")], "and other words on every read leave nothing beside it");
+	// One of its two files was never there: what is kept of it is a copy all the same.
+	later = false;
+	const two = w.q("two", { files: ["ask-a.png", "ask-gone.png"] });
+	await w.look(two);
+	later = true;
+	await w.look(two);
+	assert.ok(w.kept().includes(w.folder("two")));
+});
+
+test("where the store does not say whether it took a question, its copy stays until the page asks it no more, and goes unless it stands (issue #1704)", async () => {
+	let many = (ids) => ({ ok: true, records: new Map(ids.filter((id) => id === residentQuestionId("desk", "took")).map((id) => [id, { id, state: "open", askedRunId: digestOf("took") }])) });
+	const w = kept({ answers: () => ({ error: "ECONNRESET" }), many: (ids) => many(ids) });
+	w.put("ask-a.png", PNG);
+	await w.look(w.q("one"), w.q("took"));
+	w.put("ask-a.png", JPG);
+	await w.look(w.q("one"), w.q("took"));
+	assert.equal(w.kept().length, 2, "both are asked still");
+	for (const key of ["one", "took"]) assert.deepEqual(fs.readFileSync(join(w.storeDir, ".asks", w.folder(key), "files", "ask-a.png")), PNG, "with the picture of the moment they were first asked");
+	for (let i = 0; i < 5; i += 1) await w.look(w.q(`key-${i}`));
+	assert.deepEqual(w.kept(), [w.folder("took"), w.folder("key-4")].sort(), "new keys on every read leave one read's copies, and the one that stands");
+	const answers = many;
+	many = () => ({ ok: false, error: "ECONNRESET" });
+	await w.look();
+	assert.equal(w.kept().length, 2, "where the questions can't be read nothing goes");
+	many = answers;
+	await w.look();
+	assert.deepEqual(w.kept(), [w.folder("took")], "and the next read looks again");
 });
 
 const url = process.env.VALKEY_TEST_URL;

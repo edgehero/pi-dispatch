@@ -297,6 +297,9 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 		}
 	};
 
+	/** Issue #1704, per resident: the asks whose pictures were copied and of which the store did not say that they stand. In memory: a restart leaves them to the sweep. */
+	const unsure = new Map();
+
 	return {
 		/**
 		 * The page's questions (`residentPageQuestions` of a judged page) to their records, `worker` the entry's. `{ opened,
@@ -326,6 +329,10 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 					pictures?.drop(record.id);
 				} else counts.failed++;
 			}
+			const doubted = unsure.get(name) ?? new Map();
+			unsure.set(name, doubted);
+			const left = [...doubted].filter(([, { id, digest }]) => wanted.get(id)?.digest !== digest);
+			if (left.length > 0 && (await pictures?.recheck(left.map(([, ask]) => ask), (ids) => store.readMany(ids)))) for (const [ask] of left) doubted.delete(ask);
 			let asked = false;
 			/** The bytes of the pictures each question on the page keeps (issue #1704). */
 			const room = new Map(listed.records.filter((record) => wanted.has(record.id)).map((record) => [record.id, askPictureBytes(record.request)]));
@@ -338,7 +345,7 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 				const id = residentQuestionId(name, q.key);
 				const had = listed.records.find((record) => record.id === id && record.askedRunId === q.digest);
 				// One more question after the hour's last would copy its pictures for nothing: it waits, as the one before it.
-				if (counts.limited && askPictureCount(asks) > 0 && !listed.records.some((record) => record.id === id && record.state === "open")) {
+				if (counts.limited && had === undefined && askPictureCount(asks) > 0 && !listed.records.some((record) => record.id === id && record.state === "open")) {
 					counts.limited++;
 					continue;
 				}
@@ -354,9 +361,14 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 				const sites = q.options !== "todo" || typeof q.item !== "string" || closedSites === null ? undefined : had !== undefined ? had.closedSites : await closedSites({ item: q.item.toLowerCase(), named: request?.egressHosts ?? [] }).catch(() => undefined);
 				const out = await store.publish({ resident: name, key: q.key, cue: q.cue, options: q.options, ...(Array.isArray(q.choices) ? { choices: q.choices } : {}), text: q.question, ...(typeof q.item === "string" ? { item: q.item } : {}), ...(request !== null && Object.keys(request).length > 0 ? { request } : {}), ...(sites !== undefined ? { closedSites: sites } : {}), mode: "page", runId: q.digest, at: now(), worker }, { fence });
 				if (out.refused === "question-fenced") return { ...counts, fenced: true };
-				// Issue #1704: what was copied for a question the store did not take goes at once, or a page that names new keys on every read
-				// would leave a set of pictures behind each minute. Where the store did not answer it may stand, and they stay for it.
-				if (out.refused && had === undefined && pictures?.forget(id, q.digest)) room.set(id, before);
+				// Issue #1704: what this read copied for a question the store refused goes at once, or a page that names new keys on every read would leave
+				// a set of pictures behind each minute. A copy that was there before it stays: a later release may have written the question it is of. And
+				// where the store did not answer the question may stand, so its copy stays until a read whose page does not ask it any more looks (`recheck`).
+				const copy = `${id}.${q.digest}`;
+				if (out.ok) doubted.delete(copy);
+				else if (out.refused && shown.copied) {
+					if (pictures.forget(id, q.digest)) room.set(id, before);
+				} else if (had === undefined && askPictureCount(request) > 0) doubted.set(copy, { id, digest: q.digest });
 				if (out.refused === "question-rate") {
 					// The resident opened as many questions as an hour takes (`QUESTION_RESIDENT_OPENS_MAX`): this block waits for a
 					// later read, once the window lets it. The pass goes on: a later block that rewords an open question (or keeps

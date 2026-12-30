@@ -83,13 +83,24 @@ export function makeResidentPictures({ residentsDir, storeDir, limits = {}, host
 			throw error;
 		}
 	};
+	/** The folders `asks` whose question does not stand, by `records(ids)` (`readMany`), go: how many, or null where it did not answer. One that a newer release wrote stands. */
+	const clear = async (asks, records) => {
+		const got = await records(asks.map((ask) => ask.slice(0, 64)));
+		if (!got?.ok) return null;
+		return asks.filter((ask) => {
+			const record = got.records.get(ask.slice(0, 64)) ?? null;
+			const stands = record !== null && (record.newer === true || (STANDS.includes(record.state) && askPicturesIdOf(record.id, record.askedRunId) === ask));
+			return !stands && remove(ask);
+		}).length;
+	};
 
 	return {
 		on,
 		/**
 		 * The scrubbed `request` of the ask `{ id, digest }` with its pictures settled: `{ request }`, or `{ changing: true }` while a file it
 		 * names is being written, and then the ask waits for the next read. `standing` says that this very ask has a record, whose pictures are the
-		 * ones it was asked with, and `taken` is the bytes the resident's other questions keep. Never throws.
+		 * ones it was asked with, and `taken` is the bytes the resident's other questions keep. `copied` beside it says that nothing of this ask was
+		 * there before, so whoever learns that it was not taken may take the copy away. Never throws.
 		 */
 		settle({ name, pages, id, digest, request, secretValues = [], standing = false, taken = 0 }) {
 			const images = imagesOf(request);
@@ -128,7 +139,7 @@ export function makeResidentPictures({ residentsDir, storeDir, limits = {}, host
 			waits.delete(ask);
 			try {
 				if (files.length > 0) write(ask, files);
-				return { request: settleRequestImages(request, { kept: { files, why }, host }) };
+				return { request: settleRequestImages(request, { kept: { files, why }, host }), ...(files.length > 0 && had.files.length === 0 ? { copied: true } : {}) };
 			} catch (error) {
 				log("resident_pictures_not_kept", { name, code: codeOf(error) });
 				return { request: settleRequestImages(request, { kept: { files: [] }, host }) };
@@ -138,6 +149,11 @@ export function makeResidentPictures({ residentsDir, storeDir, limits = {}, host
 		forget(id, digest) {
 			const ask = on ? askPicturesIdOf(id, digest) : null;
 			return ask !== null && remove(ask);
+		},
+		/** The asks `[{ id, digest }]` of which nobody knows whether they were taken: the ones whose question does not stand go. Whether `records` answered. Never throws. */
+		async recheck(asks, records) {
+			const names = on ? asks.map(({ id, digest }) => askPicturesIdOf(id, digest)).filter((ask) => ask !== null) : [];
+			try { return names.length === 0 || (await clear(names, records)) !== null; } catch { return false; }
 		},
 		/** The pictures of question `id` go, but for the ones of its ask `digest` where that is given. Never throws. */
 		drop(id, digest = null) {
@@ -167,14 +183,9 @@ export function makeResidentPictures({ residentsDir, storeDir, limits = {}, host
 			}
 			const asks = old.filter((name) => ASK_PICTURES_RE.test(name));
 			for (let i = 0; i < asks.length && !stopped(); i += 200) {
-				const some = asks.slice(i, i + 200);
-				const got = await records(some.map((ask) => ask.slice(0, 64)));
-				if (!got?.ok) break;
-				for (const ask of some) {
-					const record = got.records.get(ask.slice(0, 64)) ?? null;
-					const stands = record !== null && (record.newer === true || (STANDS.includes(record.state) && askPicturesIdOf(record.id, record.askedRunId) === ask));
-					if (!stands && remove(ask)) removed += 1;
-				}
+				const gone = await clear(asks.slice(i, i + 200), records);
+				if (gone === null) break;
+				removed += gone;
 			}
 			if (removed > 0) log("resident_pictures_removed", { removed });
 			return { removed };
