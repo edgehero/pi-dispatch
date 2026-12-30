@@ -15372,6 +15372,9 @@ a tunnel.
      send. The last matters: a command it runs is given an address and a token, with which it can speak to the agent as the person.
   5. ends at the question itself, and drops what is said after it. A run that is stopped for another reason closes pi-dispatch's own tools first, so what it still calls while it dies is not done, and
      it can't end as a question. Nor does one in which a message came beside the question: the person's answer would then stand after words that pass for theirs.
+- **The kept talk is not trusted** (measured, the probe `talk`): it is a file of the job's own user, so a command can change what the next run reads, the person's words too. A message that a command sends in
+  the tens of milliseconds in which the program dies at a question gets into it without an event line (4 of 60 tries). pi's session file can be written by its own agent in the same way. The adapter does not chase
+  either: only two users, of which the commands' one can't write that folder, would close it (`OQ-066`).
 - **A probe has a control where a yes means that nothing happened.** The files that a repository keeps have to run where the agent is started among them; the search for a sign-in has to find a file that is there;
   a command that speaks as a person, in the middle of the work and beside a question, has to be heard and stopped, or refused at the door (401 or 403: any other answer is a call that was not tried). The first run in a real job image showed why: it has no `curl`, so a forged message was never sent, and the probe said yes.
 - **Four probes at once, and one alone**: the one in which the whole container stands still. The container asks for that by a line, and the worker answers with the runtime's own `pause`.

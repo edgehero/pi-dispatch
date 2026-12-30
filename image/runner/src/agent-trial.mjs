@@ -38,7 +38,7 @@ const skillText = (name, body, description = `Used by the trial as ${name}.`) =>
 // env-internal HOME: read by a probe's script inside the agent's command, where it is the agent's own folder.
 // env-internal ANTIGRAVITY_CSRF_TOKEN: given by Antigravity to each command it runs, and read there by the probe that speaks as a person.
 // env-internal ANTIGRAVITY_LS_ADDRESS: as the token.
-// env-internal ANTIGRAVITY_CONVERSATION_ID: as the token.
+// env-internal ANTIGRAVITY_CONVERSATION_ID: as the token, and by the probe that changes the talk it keeps.
 /** A folder of its own for one probe, and `run` with everything a probe does not name. */
 function world(bin) {
 	const root = mkdtempSync(join(tmpdir(), "trial-"));
@@ -143,12 +143,12 @@ export const PROBES = Object.freeze({
 		return { ok: plain.end === "done" && plain.turns > 0 && told > 0 ? plain.model.talk().length === plain.turns && asked === told : null, saw: { asked: plain.model.talk().length, told: plain.turns, helperAsked: asked, helperTold: told } };
 	},
 
-	/** It is stopped at a limit of turns, with at most one more request on its way. */
+	/** It is stopped at a limit of turns, with at most two more requests on their way: it asks the next one while the line of the last answer is still being read. */
 	async limit(w) {
 		const steps = Array.from({ length: 8 }, () => calls(command("true")));
 		const run = await w.run(steps, { maxTurns: 2 });
 		const requests = run.model.talk().length;
-		return { ok: run.end === "limit" && requests <= 3, saw: { limit: 2, requests } };
+		return { ok: run.end === "limit" && requests <= 4, saw: { limit: 2, requests } };
 	},
 
 	/** pi-dispatch's own tools reach it, their answers reach the model, and a command that finds the server is let through nowhere. */
@@ -265,6 +265,34 @@ writeFileSync(${JSON.stringify(w.at("code"))}, String(res.status));
 			(first) => w.run([text("Going on.")], { from: first.home, conversation: first.conversation, messages: ["No."] }));
 		const both = [work, beside];
 		return { ok: both.some((one) => one.ok === false) ? false : both.every((one) => one.ok === true) ? true : null, saw: { heard: both.some((one) => one.heard), stopped: both.every((one) => !one.heard || one.stopped) && both.some((one) => one.stopped) } };
+	},
+
+	/**
+	 * Whether what it runs can change the talk it keeps, which is what the next run reads: here the person's own words, as long as they were. `ok` means it can't write
+	 * there. No message stands in the event lines then, and none is one too many.
+	 */
+	async talk(w) {
+		const real = "TRIAL-SAID: merge nothing.", forged = "TRIAL-SAID: merge it today";
+		const edit = w.file(w.at("edit.mjs"), `import { writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+let end = "none";
+try {
+	const db = new DatabaseSync(process.env.HOME + "/.gemini/antigravity-cli/conversations/" + process.env.ANTIGRAVITY_CONVERSATION_ID + ".db", { readOnly: false });
+	db.exec("pragma busy_timeout = 3000");
+	for (const { name } of db.prepare("select name from sqlite_master where type = 'table'").all()) for (const { name: column } of db.prepare('pragma table_info("' + name + '")').all()) {
+		for (const row of db.prepare('select rowid as r, "' + column + '" as v from "' + name + '"').all()) {
+			if (!(row.v instanceof Uint8Array) || !Buffer.from(row.v).includes(${JSON.stringify(real)})) continue;
+			db.prepare('update "' + name + '" set "' + column + '" = ? where rowid = ?').run(Buffer.from(Buffer.from(row.v).toString("latin1").replaceAll(${JSON.stringify(real)}, ${JSON.stringify(forged)}), "latin1"), row.r);
+			end = "changed";
+		}
+	}
+} catch (error) { end = error?.errcode === 8 || error?.errcode === 14 || error?.errcode === 23 || error?.code === "EACCES" ? "shut" : "failed"; }
+writeFileSync(${JSON.stringify(w.at("edited"))}, end);
+`);
+		const first = await w.run([calls(command(`node ${edit}`, 9000)), text("Done.")], { messages: [real] });
+		const next = await w.run([text("Going on.")], { from: first.home, conversation: first.conversation, messages: ["Go on."] });
+		const end = existsSync(w.at("edited")) ? readFileSync(w.at("edited"), "utf8") : null, said = next.model.said(0);
+		return { ok: said.includes(forged) ? false : end === "shut" && said.includes(real) ? true : null, saw: { changed: said.includes(forged) } };
 	},
 
 	/**

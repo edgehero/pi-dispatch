@@ -3454,6 +3454,7 @@ adversarial passes did.
 - **Beside it, the same door** (measured with the stand-in): with that address and token a command can ask the model directly and start a conversation of its own. The event lines hold neither, so no limit counts them.
   It can also start the program once more by itself, with the sign-in or key it was given and without that address or token, and nothing here sees that one at all.
   An answer to this question that leaves that server open to a command, or lets a command start the program with a sign-in, answers half of it.
+- **And the talk it keeps**: a file of the same user, so a command can change what the next run reads. pi's is no different, so this alone is no reason against it, and the same two users would close it.
 - **Until it is answered**: no job runs with Antigravity, and no setting changes that. pi's sign-ins are not touched by this: they never reach the job's user as a file
   (`DES-HOST-OWNED-SUBSCRIPTION-AUTH`).
 - **What would close it**: a relay on the machine that holds the sign-in and lends the job none, or the agent and its commands as two users where the commands get no address and no token of it and can't start it with a sign-in, each measured by the trial's own probe with a yes that has a control.

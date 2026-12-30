@@ -219,6 +219,9 @@ test("each promise gets its word from the probes, money never a yes, and what no
 	const measured = trialRow(record({}, { no: ["cost", "loaded", "steering", "signIn", "hidden"] }));
 	assert.deepEqual(GUARANTEE_NAMES.filter((name) => measured[name].word === "asserted"), ["excludeTools", "awaitInput", "recoverTranscript", "resumeTranscript", "liveTranscript", "personaInSystemPrompt", "skills", "mcpTools", "thinkingLevel"]);
 	assert.equal(measured.subscriptionAuth.word, "absent");
+	// The talk it keeps can be changed by what it runs, as pi's can: said beside the word, and no reason to take it away.
+	const kept = trialRow(record({}, { no: ["talk"] })).resumeTranscript;
+	assert.deepEqual([kept.word, /A command can change that talk/.test(kept.words), /change/.test(row.resumeTranscript.words)], ["asserted", true, false]);
 	for (const [probe, name] of [["limit", "tokenBudget"], ["hidden", "tokenBudget"], ["exclusion", "excludeTools"], ["question", "awaitInput"], ["question", "resumeTranscript"], ["pause", "awaitInput"], ["recovery", "recoverTranscript"], ["transcript", "liveTranscript"], ["rules", "personaInSystemPrompt"], ["skills", "skills"], ["tools", "mcpTools"], ["thinking", "thinkingLevel"]]) {
 		assert.equal(trialRow(record({}, { no: [probe] }))[name].word, "absent", `${probe} said no`);
 		assert.equal(trialRow(record({}, { unknown: [probe] }))[name].word, null, `${probe} could not tell`);

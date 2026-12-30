@@ -20,7 +20,8 @@ import { DISPATCH_SERVER, hostTools, serveDispatchTools } from "./dispatch-tools
  * WHAT COUNTS AS DONE. It ends with SUCCESS and exit code 0 after a tool was refused, so its own word is not taken: a refused tool is its own ending here.
  *
  * WHO SPEAKS. Any command it runs is told the address and the key of its local server, and can put a message into the talk as if a person had. It can't be kept
- * from that, but it shows: a message in the event lines that this file did not send ends the run. What does NOT show is a talk of its own that a command starts at that
+ * from that, but while it works it shows: a message in the event lines that this file did not send ends the run. One that comes as it dies has no line any more, and the
+ * talk itself is a file of the same user, so what a next run reads of it is not to be trusted (the probe `talk`), as pi's is not. What does NOT show either is a talk of its own that a command starts at that
  * address: neither its steps nor what it asks the model are in the event lines, so no limit here sees it. The trial measures that (`hidden`), and it is one of the two things that keep every real job from it; the other is a sign-in that its commands can read.
  */
 /** Where the image keeps the program: owned by root and closed to the job's user (0711), so what that user runs can't read its memory either. */

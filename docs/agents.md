@@ -73,6 +73,8 @@ that image. After that a trial takes less than a minute.
 
 Until both are solved, a real job with it is refused, and no setting changes that.
 
+A command can also change the conversation that Antigravity keeps, your own words too, before its next run reads it. pi's can be changed in the same way.
+
 An agent is tried for one version. When a release of pi-dispatch names a newer one, the page says that this one was not tried yet.
 
 If a trial can't start:
