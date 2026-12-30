@@ -63,12 +63,12 @@ that image. After that a trial takes less than a minute.
 | Seen of Antigravity 1.6.5 | |
 |---|---|
 | Holds by itself | tools you forbid, a question and its answer, going on after a crash or in a later run, showing live what it does, your rules, your skills, pi-dispatch's own tools, the thinking level |
-| Does not hold | a limit in dollars, a limit of turns or tokens, counting its helpers, model roles, a message while it works, saying what it loaded, a subscription, pi extensions |
+| Does not hold | a limit in dollars, a limit of turns or tokens, counting its helpers, model roles, a message while it works, saying what it loaded, keeping its sign-in from what it runs, pi extensions |
 | Not tried | the MCP servers you allow |
 
 **No job runs with it**, for two reasons:
 
-- **Its sign-in**: what Antigravity runs, a repository's own script too, can read it.
+- **Its sign-in**: what Antigravity runs, a repository's own script too, can read it. Antigravity itself does run on a Google plan, with limits of its own beside the ones pi has there. That is why *run on a subscription* says no: a job would give the sign-in away.
 - **A second conversation**: a command it runs can use its model by itself, start another conversation with it, or start the program once more. None of that shows in what Antigravity reports, so no limit counts it and no page shows it.
 
 Until both are solved, a real job with it is refused, and no setting changes that.
