@@ -446,6 +446,13 @@ nothing.
 
 ## 5.10.0
 
+### Two requests for one issue no longer run twice, and a resident's answers keep their numbers (#1737, #1761)
+
+- **A second request for an issue whose job waits on one machine's own queue** now ends beside it. Before, it took that job's place and both ran. While a machine still runs an earlier
+  release, it can do so for the requests it picks up, so upgrade the workers together. Nothing to do for what waits already.
+- **If a resident of yours has pages, questions or messages**, run `pi-dispatch doctor`: it warns where their folder is in the system's temporary folder, which is emptied by itself. Set
+  `PI_RESIDENTS_DIR` to a folder that stays, and move what is there while the worker is stopped.
+
 ### pi looks at your goals by itself, and that costs money (#1674)
 
 **After this upgrade pi [organises your goals](goals.md#let-pi-organise-them) without being asked, for at most $0.40 a look and 4 looks a day: up to $1.60 a day for the whole
@@ -486,6 +493,13 @@ pi could not read the first lines of `state-of-things` (`founder-weekly`), `voic
   the scoped limits. This browser's times and three switches stay on Settings. Old links and bookmarks open the new page, with the form they opened.
 - **Secrets, Access, Updates and the audit log** say in lines what they said in tables. The tables are one click away, on the same page.
 - **Nothing is stored in another way**, and no setting, action or permission changed. An older console beside a new one shows the same facts.
+
+### A task says who opened it and who replied (#1792)
+
+- **What happened on a task's page begins where the task did**: who opened it, who replied, each with a first sentence, and what picked it up. [Only operators read those words](work.md#what-the-record-holds).
+- **It comes with the next look** of an upgraded worker at a task that is still followed. Until then the page says nothing of it. A task on Azure DevOps has none.
+- **A look reads the comments of an issue or a pull request once for each change of it**, with the read permission pi-dispatch already has, and starts no run and no model. That is two to four more requests to the forge for an issue, about nine for a pull request on GitHub, and up to one for each of its newest twenty reviews on Forgejo. An item nobody changes is read again after six hours on Forgejo and GitLab, and not at all on GitHub.
+- **The words are kept in Valkey** for 35 days after the last look, in a key of their own, `work:sd:`. An older worker or console never reads it.
 
 ### A message says where it leads, and a finished task can send one (#1724)
 
@@ -2464,6 +2478,15 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 Release numbers come from the git tags.
 
 ### 5.10.0
+
+#### A wait's holder and a resident's numbers (#1737, #1761)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `wait:key:*` in Valkey | Names the queue before the job's id, only for a job that waits on a machine's own queue. An earlier release beside it does not find that job and takes its place, as it did before. A wait that an earlier release began names no queue. A second request for that item then asks again every 15 seconds, until this release picks the first one up or one of the two goes on. |
+| `wait:job:*` in Valkey | NEW `leaseQueue`: the queue the job waits on, empty for the shared one. An earlier release ignores it. |
+| `resident:inbox-seq:*` in Valkey | NEW: the highest number of each resident's answers and messages ([backup](backup.md)). The first answer after the upgrade goes on from `inbox.seq` in the residents' folder, which is still written. |
+| Rolling back | Nothing to do: an earlier release goes on from the file. |
 
 #### Goals with subgoals (#1674)
 

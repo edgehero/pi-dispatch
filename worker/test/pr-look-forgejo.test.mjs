@@ -71,15 +71,70 @@ test("Forgejo measured: a pull request is found open first, then as it ended, an
 	const listed = call("open pull requests").answer;
 	const n = listed.find((p) => p.head.ref === "pi/issue-1");
 	const found = await forgejo.findWorkPullRequest({ request: async (m, path) => (path.includes("page=2") ? [] : open.request(m, path)), repo, branch: "pi/issue-1" });
-	assert.deepEqual(found, { number: n.number, state: "open", draft: false, head: n.head.sha, base: "main", authorId: 2, openedAt: null, mergedAt: null, mergeCommit: null, changedFiles: null }, "this lab kept neither its opening time nor its count of files");
+	assert.deepEqual(found, { number: n.number, state: "open", draft: false, head: n.head.sha, base: "main", authorId: 2, openedAt: null, mergedAt: null, mergeCommit: null, changedFiles: null, said: null }, "this lab kept neither its opening time nor its count of files");
 	for (const [label, branch, state] of [["find merged by base and head", "pi/issue-5", "merged"], ["find closed by base and head", "pi/issue-4", "closed"], ["find by base and head, none", "pi/issue-6", null]]) {
 		const ended = lab("repo default branch", label);
-		const got = await forgejo.findWorkPullRequest({ request: async (m, path) => (path.includes("/pulls?state=open") ? [] : ended.request(m, path)), repo, branch });
+		const got = await forgejo.findWorkPullRequest({ request: async (m, path) => (path.includes("/pulls?state=") ? [] : ended.request(m, path)), repo, branch });
 		assert.equal(got === null ? null : got.state, state, label);
 	}
 	assert.equal(call("find by base and head, an older merged one and a new open one").answer.merged, true, "why the open list is asked first");
 	const other = lab("repo default branch", "find merged by base and head");
 	assert.equal(await forgejo.findWorkPullRequest({ request: async (m, path) => (path.includes("/pulls?state=open") ? [] : other.request(m, path.replace("stranger/web", repo))), repo: "stranger/web", branch: "pi/issue-5" }), null, "another repository's");
+});
+
+// Issue #1738: what Forgejo 15.0.13 answered for branches with two pull requests that both ended (the lab of 2026-12-30).
+const ENDED = JSON.parse(readFileSync(new URL("./fixtures/work-lab/forgejo-ended.json", import.meta.url), "utf8"));
+const endedLab = ({ closed = null } = {}) => {
+	const asked = [];
+	const request = async (_method, path) => {
+		asked.push(path);
+		if (path.includes("/pulls?state=open")) return [];
+		if (closed !== null && path.includes("/pulls?state=closed")) return closed(Number(/[?&]page=(\d+)/.exec(path)[1]));
+		if (path === `/repos/${ENDED.repository.split(",")[0]}`) return { default_branch: "main" };
+		const found = ENDED.calls.find((c) => c.path === `/api/v1${path}`);
+		if (!found) throw Object.assign(new Error(`no lab answer for ${path}`), { status: 599 });
+		if (found.status !== 200) throw Object.assign(new Error("lab status"), { status: found.status });
+		return structuredClone(found.answer);
+	};
+	return { asked, request, find: (branch) => forgejo.findWorkPullRequest({ request, repo: "human/web", branch }) };
+};
+const closedList = ENDED.calls.find((c) => c.label === "closed, no sort").answer;
+
+test("issue #1738, measured: of two that ended the newest is found, however each ended", async () => {
+	for (const [branch, oldest, newest, state] of [["pi/issue-13", 1, 2, "merged"], ["pi/issue-20", 3, 4, "closed"], ["pi/issue-30", 5, 6, "merged"]]) {
+		const w = endedLab();
+		assert.equal(ENDED.calls.find((c) => c.path.endsWith(`/pulls/main/${branch}`)).answer.number, oldest, "what the lookup alone answers");
+		const got = await w.find(branch);
+		assert.deepEqual([got.number, got.state], [newest, state], branch);
+		assert.equal(w.asked.filter((p) => p.includes("state=closed")).length, 1, "one request more");
+	}
+	const none = endedLab();
+	assert.equal(await none.find("pi/issue-99"), null);
+	assert.equal(none.asked.some((p) => p.includes("state=closed")), false, "a branch without one asks for no list");
+});
+
+test("issue #1738: a fork's branch of the same name is passed over, a list in another order is read whole, and one that does not say is no answer", async () => {
+	const fork = closedList.map((p) => (p.number === 2 ? { ...p, head: { ...p.head, repo: { full_name: "stranger/web" } } } : p));
+	assert.equal((await endedLab({ closed: (n) => (n === 1 ? fork : []) }).find("pi/issue-13")).number, 1);
+	const turned = [...closedList].reverse();
+	assert.equal((await endedLab({ closed: (n) => [turned.slice(0, 3), turned.slice(3)][n - 1] ?? [] }).find("pi/issue-20")).number, 4, "oldest first: the page that ends at the one known ends nothing");
+	const three = [{ ...closedList.find((p) => p.number === 2), number: 9 }, ...closedList];
+	assert.equal((await endedLab({ closed: (n) => (n === 1 ? three : []) }).find("pi/issue-13")).number, 9, "of three the highest number");
+	// Each page newer than the one known, and none of the branch: the pages run out.
+	const busy = endedLab({ closed: (n) => Array.from({ length: 50 }, (_, i) => ({ ...closedList[0], number: 9000 - (n - 1) * 50 - i })) });
+	assert.deepEqual(await busy.find("pi/issue-13"), { ambiguous: true });
+	assert.equal(busy.asked.filter((p) => p.includes("state=closed")).length, forgejo.FORGEJO_PULL_PAGES);
+	// The one known is the newest: one request, whatever the closed ones before it.
+	const quiet = endedLab({ closed: () => closedList.filter((p) => p.number !== 2) });
+	assert.equal((await quiet.find("pi/issue-13")).number, 1);
+	assert.equal(quiet.asked.filter((p) => p.includes("state=closed")).length, 1);
+	// A list this account may not read is unread, and neither "none" nor the older one.
+	const closed = endedLab({ closed: () => { throw Object.assign(new Error("x"), { status: 403 }); } });
+	assert.equal(await forgejo.findWorkPullRequest({ request: closed.request, repo: "human/web", branch: "pi/issue-13", unread: "unread" }), "unread");
+	const opened = endedLab();
+	assert.deepEqual([(await forgejo.findWorkPullRequest({ request: async (m, path) => { const got = await opened.request(m, path); return got.number === 1 ? { ...got, state: "open", merged: false } : got; }, repo: "human/web", branch: "pi/issue-13" })).number, opened.asked.some((p) => p.includes("state=closed"))], [1, false], "one opened again since the open list was read is the answer");
+	assert.deepEqual(await endedLab({ closed: () => ({ message: "odd" }) }).find("pi/issue-13"), { ambiguous: true });
+	assert.deepEqual(await endedLab({ closed: () => [{ number: "2" }] }).find("pi/issue-13"), { ambiguous: true });
 });
 
 test("Forgejo measured: each failed check comes with its word, its note and its link; a name lasts from run to run", async () => {
@@ -236,7 +291,7 @@ test("issue #1357: a look on Forgejo reads the issue's own title, and the pull r
 	// The lab's answers had their titles taken out, so one is put in: Forgejo gives both in the answer a look reads anyway.
 	const answers = (titles) => ({ request: async (_method, path) => ({ ...structuredClone(call(path.includes("/pulls/") ? "pr1 settled, clean" : "issue 1").answer), ...titles }), repo, number: 1 });
 	assert.equal((await forgejo.lookPullRequestOf(answers({ title: "Sort exports by date" }))).title, "Sort exports by date");
-	assert.deepEqual(await forgejo.itemStateOf(answers({ state: "open", title: "Exports <b>sorted</b>" })), { etag: null, state: "open", closedAt: null, title: "Exports <b>sorted</b>", openedBy: "stranger", labels: null, closedAs: null }, "with who opened it, in the same answer");
+	assert.deepEqual(await forgejo.itemStateOf(answers({ state: "open", title: "Exports <b>sorted</b>" })), { etag: null, state: "open", closedAt: null, title: "Exports <b>sorted</b>", openedBy: "stranger", labels: null, closedAs: null, openedAt: null, said: null }, "with who opened it, in the same answer");
 	assert.equal((await forgejo.itemStateOf(answers({ state: "open", title: "x", user: { login: "a b" } }))).openedBy, null, "a name that is no login is nobody's");
 	// Issue #1572: what a task was for is read from its labels, and one that was closed is finished: Forgejo says no more than that it is.
 	const closed = await forgejo.itemStateOf(answers({ state: "closed", title: "x", labels: [{ name: "customer" }, { name: "" }, { id: 4 }, null, { name: "area/api" }] }));

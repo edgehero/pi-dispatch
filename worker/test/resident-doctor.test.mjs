@@ -128,6 +128,15 @@ test("every closed refusal reason has a fix; the proxy line says egress-off and 
 	assert.deepEqual(residentDoctorChecks({ entries, workerName: "mini9", read: null, egress: { ok: true } }), [], "not even the proxy line");
 });
 
+test("issue #1761: doctor warns once where the residents' folder is in the temporary folder, and only for one with pages, questions or messages", async () => {
+	const said = async (entry, env) => (await doctorResidents({ seams: { readResidents: async () => ({ residents: [], unreadable: null }), residentEgressReady: async () => ({ ok: true }) }, env, url: "redis://x", residents: { triage: { ...entries.triage, ...entry } }, localHost: "mini2" })).filter((c) => /temporary folder/.test(c.label));
+	const plain = { pages: undefined, messages: undefined };
+	assert.deepEqual((await said({ ...plain, pages: { questions: true } }, {})).map((c) => [c.ok, c.warn]), [[false, true]], "the default folder");
+	assert.equal((await said({ ...plain, messages: { people: true } }, {})).length, 1);
+	assert.equal((await said(plain, {})).length, 0, "nothing of it is only there");
+	assert.equal((await said({ ...plain, pages: { questions: true } }, { PI_RESIDENTS_DIR: "/srv/pi-dispatch/residents" })).length, 0);
+});
+
 test("doctorResidents reads the statuses of this host's residents only, through its seams, bounded, and asks the proxy per venue they name (#1136)", async () => {
 	const asked = [];
 	const checks = await doctorResidents({

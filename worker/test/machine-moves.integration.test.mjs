@@ -350,6 +350,8 @@ test("a claim that names a queue names the one its job is on now, and only that 
 	assert.equal(at(JSON.stringify({ d: "d1", q: 1, queue: from }), "x"), JSON.stringify({ d: "d1", q: 1, queue: "pi-jobs@gpu" }));
 	assert.equal(at(from, "gh-2"), "pi-jobs");
 	assert.equal(at(`17 ${from} d1`, "x"), "17 pi-jobs@gpu d1");
+	// Issue #1737: a wait's lease.
+	assert.deepEqual([at(`${from} d1`, "x"), at(`${from} gh-2`, "x"), at("gh-2", "x")], ["pi-jobs@gpu d1", "pi-jobs gh-2", "gh-2"]);
 	assert.equal(at(JSON.stringify({ gen: 4, sent: [{ jobId: "d1", queue: from }, { jobId: "z", queue: "pi-jobs@other" }] })), JSON.stringify({ gen: 5, sent: [{ jobId: "d1", queue: "pi-jobs@gpu" }, { jobId: "z", queue: "pi-jobs@other" }] }), "its writers read it again");
 	for (const text of ["pi-jobs@older", JSON.stringify({ queue: "pi-jobs@older" }), "{ not json pi-jobs@old", JSON.stringify({ title: `about ${from}` }), "", null]) assert.equal(at(text, "x"), text);
 });
@@ -358,14 +360,14 @@ test("every kind of claim is moved in Valkey, its expiry kept, and one that chan
 	const host = nameOf(), from = hostQueueName(host), mark = `mv${process.pid}`;
 	const hashes = ["a start of the roadmap's drive", "an item's dated jobs"];
 	const keys = Object.entries(CLAIM_KEYS).filter(([, match]) => match.includes("*")).map(([what, match]) => [match.replace("*", mark), hashes.includes(what)]);
-	assert.equal(keys.length, 6, "a new kind of claim is tried here too");
+	assert.equal(keys.length, 7, "a new kind of claim is tried here too");
 	for (const [key, hash] of keys) { if (hash) await redis.hset(key, "f", JSON.stringify({ queue: from })); else await redis.set(key, from, "EX", 500); }
 	const [, [racy]] = keys;
 	const real = redis.eval.bind(redis);
 	let raced = false;
 	const client = new Proxy(redis, { get: (t, k) => (k !== "eval" ? (typeof t[k] === "function" ? t[k].bind(t) : t[k]) : async (...a) => { if (a[2] === racy && !raced) { raced = true; await redis.set(racy, JSON.stringify({ more: 1, queue: from }), "EX", 500); } return real(...a); }) });
 	try {
-		assert.equal(await moveClaims(client, host, () => QUEUE), 6);
+		assert.equal(await moveClaims(client, host, () => QUEUE), 7);
 		assert.equal(await redis.get(racy), JSON.stringify({ more: 1, queue: QUEUE }));
 		for (const [key, hash] of keys) { assert.ok((hash ? await redis.hget(key, "f") : await redis.get(key)).includes(QUEUE), key); if (!hash) assert.ok(await redis.ttl(key) > 400, `${key} still ends`); }
 		assert.equal(await moveClaims(redis, host, () => QUEUE), 0, "again is nothing more");

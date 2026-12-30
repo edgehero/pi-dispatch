@@ -36,10 +36,11 @@
  * The keys, all under one prefix so an operator can see the whole feature with one `KEYS wait:*`:
  *   wait:held                 SET of held job ids -- an index the readers and the worker's sweep prune, never a
  *                             source of truth
- *   wait:job:<jobId>          HASH { since, faults, throttles, checks, target, label, dedupId, after, a:<profile> },
+ *   wait:job:<jobId>          HASH { since, faults, throttles, checks, target, label, dedupId, after, leaseQueue, a:<profile> },
  *                             TTL sized to the hold
  *   wait:done:<dedupId>       STRING jobId -- this target's wait was satisfied, briefly remembered
- *   wait:key:<dedupId>        STRING jobId -- the supersede lease, TTL sized to the expected hold
+ *   wait:key:<dedupId>        STRING jobId, or `<queueName> <jobId>` for a job on a queue other than the shared one (issue
+ *                             #1737) -- the supersede lease, TTL sized to the expected hold
  *   wait:cleared:<jobId>      STRING <ms> -- this job's own conditions cleared (issue #1602), so while a later gate (a lock, a busy
  *                             repository) holds it, no other job's lease or mark ends it. The value is when the job was queued,
  *                             so another job under the same id does not have it. 25 hours, renewed at each pickup, and gone
@@ -98,6 +99,19 @@ const LEASE_MIN_MS = 5 * 60 * 1000;
 export const HELD_SET = "wait:held";
 export const jobKey = (jobId) => `wait:job:${jobId}`;
 export const leaseKey = (dedupId) => `wait:key:${dedupId}`;
+/**
+ * Who holds a supersede lease, `{ jobId, queueName }`, `queueName` null where the lease names none (issue #1737). A job on the
+ * shared queue writes its id alone, as every release did, so an older worker beside this one, an older console's cancel and
+ * a worker gone back a release read it as they always have. Only a job on a machine's own queue names its queue, and a
+ * moved one follows (`claimOn`, machine-claims.mjs), then `pi-jobs <jobId>`.
+ */
+export function leaseHolder(value) {
+	if (typeof value !== "string" || value === "") return { jobId: null, queueName: null };
+	const m = /^(\S{1,200}) (\S{1,200})$/.exec(value);
+	return m ? { jobId: m[2], queueName: m[1] } : { jobId: value, queueName: null };
+}
+/** A job's lease as it is written, `ownQueue` the queue it is on where that is not the shared one: see `leaseHolder`. */
+const leaseValue = (jobId, ownQueue) => (typeof ownQueue === "string" && /^\S{1,200}$/.test(ownQueue) ? `${ownQueue} ${jobId}` : jobId);
 export const satisfiedKey = (dedupId) => `wait:done:${dedupId}`;
 export const clearedKey = (jobId) => `wait:cleared:${jobId}`;
 export const datedLeaseKey = (key) => `wait:dated:${key}`;
@@ -253,6 +267,22 @@ export function answerOf(verdict) {
 export function makeWaitState({ redis, now = () => Date.now(), counterTtlMs = 25 * 3600 * 1000 }) {
 	const leaseMs = (untilMs) => Math.max(LEASE_MIN_MS, (untilMs ?? 0) - now() + LEASE_SLACK_MS);
 
+	/**
+	 * Whether a lease's holder lives (issue #1737): asked for on the queue its lease names, on the shared one, where a machine
+	 * that is retired gives its jobs before their leases are written again, and on the one its last hold was on. True where one
+	 * has it, false where none does, null where one could not say or the hold is of a release that did not write its queue.
+	 */
+	const holderLive = async (holder, leaseQueue, isLive) => {
+		const heldOn = await redis.hget(jobKey(holder), "leaseQueue");
+		let live = false;
+		for (const queue of new Set([leaseQueue, null, heldOn || null])) {
+			const answer = await isLive(holder, queue);
+			if (answer === true) return true;
+			if (answer !== false) live = null;
+		}
+		return live === false && leaseQueue === null && typeof heldOn !== "string" && (await redis.hget(jobKey(holder), "since")) ? null : live;
+	};
+
 	return {
 		/**
 		 * Record (or refresh) a hold. `since` is written ONCE with HSETNX so a re-pick does not restart the
@@ -262,7 +292,7 @@ export function makeWaitState({ redis, now = () => Date.now(), counterTtlMs = 25
 		 * `afterMs` is the job's own `after` instant (`afterMs(job.data)`), written as `after` beside the label in
 		 * the same HSET when it is a whole number of milliseconds; the hold's lease horizon `untilMs` never is.
 		 */
-		async hold(jobId, { dedupId, target, label, untilMs, afterMs = null, source = null, dateLabel = null }) {
+		async hold(jobId, { dedupId, target, label, untilMs, afterMs = null, source = null, dateLabel = null, ownQueue = null }) {
 			try {
 				const key = jobKey(jobId);
 				const ttl = leaseMs(untilMs);
@@ -272,7 +302,9 @@ export function makeWaitState({ redis, now = () => Date.now(), counterTtlMs = 25
 				await redis.hsetnx(key, "since", String(now()));
 				// A dated hold (issue #1126) also says where its date came from, `source` and the date label, for
 				// the console's In line; the caller passes only values `deferred-start.mjs` produced, and a reader checks them again.
-				await redis.hset(key, "target", target ?? "", "label", label ?? "", "dedupId", dedupId ?? "", ...(Number.isSafeInteger(afterMs) ? ["after", String(afterMs)] : []), ...(typeof source === "string" ? ["source", source, "dateLabel", dateLabel ?? ""] : []));
+				// `leaseQueue` is the queue the job was on at this hold, empty for the shared one (issue #1737): `claim` asks there too
+				// when the lease names none, as one that an older release wrote, or wrote again after a rollback, does not.
+				await redis.hset(key, "target", target ?? "", "label", label ?? "", "dedupId", dedupId ?? "", "leaseQueue", ownQueue ?? "", ...(Number.isSafeInteger(afterMs) ? ["after", String(afterMs)] : []), ...(typeof source === "string" ? ["source", source, "dateLabel", dateLabel ?? ""] : []));
 				await redis.pexpire(key, ttl);
 				await redis.sadd(HELD_SET, jobId);
 				// Refresh OUR lease only, and re-read to find out whether it IS ours: `hold` is no longer
@@ -280,7 +312,7 @@ export function makeWaitState({ redis, now = () => Date.now(), counterTtlMs = 25
 				// ever winning a lease), so ownership is a question rather than an assumption.
 				// Extending a lease this job LOST would hand the winner a longer deafening window than its own
 				// hold asked for, which is the failure the three-way claim exists to avoid.
-				if (dedupId && (await redis.get(leaseKey(dedupId))) === jobId) await redis.pexpire(leaseKey(dedupId), ttl);
+				if (dedupId && leaseHolder(await redis.get(leaseKey(dedupId))).jobId === jobId) await redis.pexpire(leaseKey(dedupId), ttl);
 			} catch {
 				// Fail open: an unrecorded hold is an invisible row, not a wrong decision.
 			}
@@ -300,21 +332,35 @@ export function makeWaitState({ redis, now = () => Date.now(), counterTtlMs = 25
 		 * holder we cannot check produces neither: the caller re-defers and asks again, which costs one wake
 		 * and decides nothing until the answer is known.
 		 *
-		 * `isLive` returns true, false, or null/undefined for "cannot tell" (no probe wired, or it threw).
+		 * `isLive` returns true, false, or null/undefined for "cannot tell" (no probe wired, or it threw). It is asked about
+		 * the queue the lease names (issue #1737): a job on a machine's own queue is not on the shared one, and "gone" there
+		 * let the newcomer take the place over, so both ran and both were paid. `ownQueue` is the queue this
+		 * job is on where that is not the shared one, else null, and `isLive` is handed null for the shared one.
+		 *
+		 * "Gone" is said only where it is on none of the queues it could be on (`holderLive`), and a hold that does not say its
+		 * queue is an older release's: not known. A holder of an older release that is in its very first check has no hold yet
+		 * and is read as gone, as before.
 		 */
-		async claim(jobId, { dedupId, untilMs, isLive }) {
+		async claim(jobId, { dedupId, untilMs, isLive, ownQueue = null }) {
 			if (!dedupId) return { ok: true }; // no semantic identity to coalesce on (a job id is unique already)
 			try {
 				const key = leaseKey(dedupId);
-				const won = await redis.set(key, jobId, "PX", leaseMs(untilMs), "NX");
+				const value = leaseValue(jobId, ownQueue);
+				const won = await redis.set(key, value, "PX", leaseMs(untilMs), "NX");
 				if (won) return { ok: true };
-				const holder = await redis.get(key);
-				if (!holder || holder === jobId) return { ok: true }; // expired between the two calls, or it is us
+				const current = await redis.get(key);
+				const { jobId: holder, queueName: holderQueue } = leaseHolder(current);
+				if (holder === null || holder === jobId) {
+					// Expired between the two calls, or it is us. Ours from an older release, or from before a move, names the wrong queue
+					// or none, and the hold that follows says that it names the right one: written again here first.
+					if (holder !== null && current !== value) await redis.set(key, value, "PX", leaseMs(untilMs));
+					return { ok: true };
+				}
 
 				let live = null;
 				if (typeof isLive === "function") {
 					try {
-						live = await isLive(holder);
+						live = await holderLive(holder, holderQueue, isLive);
 					} catch {
 						live = null; // a probe that threw has not told us the holder is alive
 					}
@@ -322,7 +368,7 @@ export function makeWaitState({ redis, now = () => Date.now(), counterTtlMs = 25
 				if (live === false) {
 					// The holder can no longer wake. Take the lease over rather than leaving a key that
 					// refuses every later delivery for this target until it expires.
-					await redis.set(key, jobId, "PX", leaseMs(untilMs));
+					await redis.set(key, value, "PX", leaseMs(untilMs));
 					return { ok: true, tookOverFrom: holder };
 				}
 				if (live !== true) return { retry: true, holder };
@@ -427,8 +473,7 @@ export function makeWaitState({ redis, now = () => Date.now(), counterTtlMs = 25
 				await redis.srem(HELD_SET, jobId);
 				await redis.del(jobKey(jobId));
 				if (dedupId) {
-					const holder = await redis.get(leaseKey(dedupId));
-					if (holder === jobId) await redis.del(leaseKey(dedupId));
+					if (leaseHolder(await redis.get(leaseKey(dedupId))).jobId === jobId) await redis.del(leaseKey(dedupId));
 				}
 			} catch {
 				// Fail open: the TTLs are the backstop, and every field here is advisory.

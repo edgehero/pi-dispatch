@@ -232,7 +232,9 @@ import { makeProjectViewFiles, readRepositoryViews } from "./project-view-files.
 import { makeResidentQuestions } from "./resident-questions.mjs";
 import { makeResidentMessageFlow } from "./resident-message-flow.mjs";
 import { makeResidentMessages } from "./resident-messages.mjs";
+import { makeResidentInboxSeq } from "./resident-seq.mjs";
 import { makeResidentForgeRead, makeResidentForgeReader } from "./resident-forge-read.mjs";
+import { makeItemSaid } from "./item-said.mjs";
 import { artifactsComment } from "./artifacts-comment.mjs";
 import { queueReceipt } from "./terminal-receipt.mjs";
 import { makeReceiptPoster, receiptStands } from "./receipt-post.mjs";
@@ -3269,7 +3271,9 @@ export async function startWorker(
 		// Issue #1573: what a person merged, they took with the tests that were open on it.
 		if (record?.pr?.state === "merged") await personTests.merged(looked.item, record.pr.number);
 		return followUps.consider({ ...looked, record });
-	}, now, log });
+	}, now, log,
+	// Issue #1792: who opened an item and who replied on it, read by the reader a resident's and a council's reads have.
+	said: makeItemSaid({ redis, redact: publishRedactor(secretValuesIn(env)), read: ({ kind, repo, ...rest }) => residentForgeReader.read({ repo: `${kind}:${repo}`, ...rest }) }) });
 	const workLookTicker = setInterval(() => void workLook.tick().catch(() => {}), WORK_LOOK_LIMITS.tickMs);
 	workLookTicker.unref?.();
 	// Issue #1308: what became of a forge run's work. The same reads and the same forges as the look above, and nothing that
@@ -5197,7 +5201,9 @@ export async function startWorker(
 	// one question store; a question it asks arms the question sweep as a skill's does.
 	// Issue #1495: the instances a resident's question's request is judged against, as a job's is (`requestForgeOf`).
 	const residentForgeHosts = { gitlab: config.gitlab?.apiUrl ?? null, forgejo: config.forgejo?.apiUrl ?? null, azure: config.azure?.orgUrl ?? null };
-	const residentQuestions = typeof config.residentsDir === "string" && config.residentsDir !== "" ? makeResidentQuestions({ store: questionStore, residentsDir: config.residentsDir, forgeHosts: residentForgeHosts, closedSites, onAsked: (opened = []) => {
+	// Issue #1761: the numbers of the files in a resident's /inbox, which outlive its folder.
+	const residentInboxSeq = makeResidentInboxSeq({ redis });
+	const residentQuestions = typeof config.residentsDir === "string" && config.residentsDir !== "" ? makeResidentQuestions({ store: questionStore, seqs: residentInboxSeq, residentsDir: config.residentsDir, forgeHosts: residentForgeHosts, closedSites, onAsked: (opened = []) => {
 		startQuestionSweep();
 		// Issue #1326: its name stands where a job's id does.
 		if (needsPerson) for (const q of opened) needsPerson.tell({ ...askedEventOf({ ...q, resident: true }), priority: q.priority, steps: q.steps, where: q.where, jobId: q.name, id: q.id, generation: q.generation });
@@ -5409,7 +5415,7 @@ export async function startWorker(
 		messages: typeof config.residentsDir === "string" && config.residentsDir !== "" ? (() => {
 			const store = makeResidentMessages({ redis, now });
 			const reads = makeResidentForgeRead({ store, residentsDir: config.residentsDir, audit: residentAudit, host: config.workerName, forge: residentForgeReader, now, log });
-			return makeResidentMessageFlow({ store, residentsDir: config.residentsDir, audit: residentAudit, host: config.workerName, reads, now, log });
+			return makeResidentMessageFlow({ store, seqs: residentInboxSeq, residentsDir: config.residentsDir, audit: residentAudit, host: config.workerName, reads, now, log });
 		})() : null,
 		// Issue #1192: a resident's own pins, from its pins file, into `artifact:pins`, its answer into its /inbox.
 		pins: makeResidentPinsSync({ redis, now, log }),

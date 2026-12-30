@@ -89,6 +89,8 @@ import { makeNoStepNotice } from "./no-step.mjs";
 
 
 export const QUEUE = "pi-jobs";
+/** The queue a job is on where that is a machine's own, else null: what its wait's lease names (issue #1737). */
+const ownQueueOf = (job) => (typeof job?.queueName === "string" && job.queueName !== QUEUE ? job.queueName : null);
 
 /** The key the host-wide in-flight count lives under. One machine, one counter, whatever the queue. */
 export const HOST_SLOT_KEY = "host";
@@ -1212,7 +1214,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// target for the rest of the hold. Optional: an unwired probe means the holder cannot be
 				// checked, which ADMITS and says so -- one duplicate run beats one dropped delivery, which is
 				// `OQ-027`'s call ("one wasted vault read beats one dropped job") on this feature's terms.
-				const claim = await waitState.claim(job.id, { dedupId, untilMs: holdUntil, isLive: deps?.isJobLive });
+				const claim = await waitState.claim(job.id, { dedupId, untilMs: holdUntil, isLive: deps?.isJobLive, ownQueue: ownQueueOf(job) });
 				if (claim.heldBy) {
 					// Another delivery for this same target and flow is already holding. Both would clear
 					// together and both would be paid, which is the accumulation the acceptance forbids.
@@ -1223,10 +1225,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					// for both; refusing would drop a delivery over a holder that may be gone. So decide
 					// nothing: re-defer briefly and ask again once the probe can answer.
 					deps?.log?.("wait_supersede_unverified", { jobId: job.id, heldBy: claim.holder ?? null, delayMs: SUPERSEDE_RECHECK_MS });
+					// Held all the same: the one that goes first of the two then says so (`markSatisfied`), and the other ends. Without a hold
+					// it said nothing, and a holder whose machine was busy at its instant ran, and was paid, after it (issue #1737).
+					await waitState.hold(job.id, { dedupId, target: targetFor(job.data?.kind, job.data), label: waitLabel(job.data), untilMs: holdUntil, afterMs: holdUntil, ownQueue: ownQueueOf(job) });
 					await deferTo(job, token, nowMs + SUPERSEDE_RECHECK_MS, "wait-supersede", { project, holder: claim.holder });
 				}
 				if (claim.tookOverFrom) deps?.log?.("wait_lease_taken_over", { jobId: job.id, from: claim.tookOverFrom });
-				await waitState.hold(job.id, { dedupId, target: targetFor(job.data?.kind, job.data), label: waitLabel(job.data), untilMs: holdUntil, afterMs: holdUntil });
+				await waitState.hold(job.id, { dedupId, target: targetFor(job.data?.kind, job.data), label: waitLabel(job.data), untilMs: holdUntil, afterMs: holdUntil, ownQueue: ownQueueOf(job) });
 				deps?.log?.("wait_deferred", { jobId: job.id, until: new Date(holdUntil).toISOString(), label: waitLabel(job.data) });
 				await deferTo(job, token, holdUntil, "wait-after", { project });
 			}
@@ -1262,7 +1267,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					// the lease, so a job that never wins one has no `since`, never reaches the maximum, and
 					// re-wakes forever with no record and no bound. There is no deciding check to run first
 					// here -- that is the whole condition -- so the bound applies directly.
-					await waitState.hold(job.id, { dedupId, target: targetFor(job.data?.kind, job.data), label: waitLabel(job.data), untilMs: nowMs + maxWaitMs(), afterMs: holdUntil });
+					await waitState.hold(job.id, { dedupId, target: targetFor(job.data?.kind, job.data), label: waitLabel(job.data), untilMs: nowMs + maxWaitMs(), afterMs: holdUntil, ownQueue: ownQueueOf(job) });
 					if (held >= maxWaitMs()) {
 						return await refuseWait("wait-expired", "wait_expired", { reason: "max-wait-unchecked", denials, heldForMs: held }, `Gave up waiting: this deployment could not run the check often enough to answer within the maximum wait. Not run.`);
 					}
@@ -1301,7 +1306,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						checkSlots.release(WAIT_CHECK_KEY);
 						const denials = await waitState.noteThrottle(job.id, { denied: true });
 						if (denials === THROTTLE_ALARM) deps?.log?.("wait_capacity_exceeded", { jobId: job.id, denials, slots: checkSlotCount(), where: "fleet", hint: "raise PI_WAIT_CHECK_SLOTS or PI_CONCURRENCY, lengthen PI_WAIT_INTERVAL_MS, or hold fewer jobs" });
-						await waitState.hold(job.id, { dedupId, target: targetFor(job.data?.kind, job.data), label: waitLabel(job.data), untilMs: nowMs + maxWaitMs(), afterMs: holdUntil });
+						await waitState.hold(job.id, { dedupId, target: targetFor(job.data?.kind, job.data), label: waitLabel(job.data), untilMs: nowMs + maxWaitMs(), afterMs: holdUntil, ownQueue: ownQueueOf(job) });
 						const wait = Math.max(THROTTLE_FLOOR_MS, Math.floor(waitBackoffMs(intervalMs(), held) / 4));
 						const delay = wait + Math.floor(wait * 0.1 * random());
 						deps?.log?.("wait_check_throttled", { jobId: job.id, delayMs: delay, slots: checkSlotCount(), where: "fleet" });
@@ -1321,12 +1326,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					// determinate refusal, and paying for a subprocess first inverts the free-before-costly rule
 					// this gate's own header invokes. Tier 1 already claims in this order.
 					// One that cleared before goes on to its check whoever holds the lease, or may hold it.
-					const claim = await waitState.claim(job.id, { dedupId, untilMs: nowMs + waitBackoffMs(intervalMs(), held), isLive: deps?.isJobLive });
+					const claim = await waitState.claim(job.id, { dedupId, untilMs: nowMs + waitBackoffMs(intervalMs(), held), isLive: deps?.isJobLive, ownQueue: ownQueueOf(job) });
 					if (claim.heldBy && !clearedBefore) {
 						return await supersededBy(claim.heldBy, { heldBy: claim.heldBy }, "Another delivery for this target is already waiting on the same conditions. Not run.");
 					}
 					if (claim.retry && !clearedBefore) {
 						deps?.log?.("wait_supersede_unverified", { jobId: job.id, heldBy: claim.holder ?? null, delayMs: SUPERSEDE_RECHECK_MS });
+						await waitState.hold(job.id, { dedupId, target: targetFor(job.data?.kind, job.data), label: waitLabel(job.data), untilMs: nowMs + maxWaitMs(), afterMs: holdUntil, ownQueue: ownQueueOf(job) }); // as in the `after` tier
 						await deferTo(job, token, nowMs + SUPERSEDE_RECHECK_MS, "wait-supersede", { project, holder: claim.holder });
 					}
 
@@ -1425,7 +1431,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					if (expired) return expired;
 
 					const delay = nextWakeMs();
-					await waitState.hold(job.id, { dedupId, target: targetFor(job.data?.kind, job.data), label: waitLabel(job.data), untilMs: nowMs + delay, afterMs: holdUntil });
+					await waitState.hold(job.id, { dedupId, target: targetFor(job.data?.kind, job.data), label: waitLabel(job.data), untilMs: nowMs + delay, afterMs: holdUntil, ownQueue: ownQueueOf(job) });
 					deps?.log?.("wait_deferred", { jobId: job.id, profile: checked, fault, heldForMs: held, delayMs: delay });
 					await deferTo(job, token, nowMs + delay, "wait-hold", { project });
 				}

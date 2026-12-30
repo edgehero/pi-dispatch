@@ -18,8 +18,9 @@
  *     `/inbox` folder, then the record moves to claimed (`deliver`, `{ seq, at }`). The file first: written under a
  *     temporary name, mode 0444, and renamed, so the resident never reads half of one; a file of the same answer already
  *     there (a crash between the rename and the move, or a move the lease refused) counts as written, and only the move
- *     runs. Its sequence comes from a counter file beside the folder (`inbox.seq`, never mounted), raised before the
- *     file is written, so no number is ever used twice, a removed file's included. After each pass the folder holds the
+ *     runs. Its sequence is one past the highest that Valkey, the counter file beside the folder (`inbox.seq`, never
+ *     mounted) and the files there know, taken in Valkey (resident-seq.mjs, issue #1761) and written to the counter before the
+ *     file is, so no number is ever used twice, a removed file's included, also where the folder was emptied. After each pass the folder holds the
  *     files of the answers still owed or delivered to a question on the page, and nothing else: every file whose id
  *     names no answered or delivered record of the resident goes (a closed, withdrawn, expired or asked-again
  *     question's, and one an earlier life of the same key left).
@@ -96,13 +97,15 @@ export function residentCounterLeftoverRe(counterPath) {
 }
 
 /**
- * The next sequence of a resident's inbox folder: one past the larger of its counter (`counterPath`, beside the folder,
- * never mounted) and every file's (`files`, id -> `{ seq }`), written to the counter (a temporary name, then a rename)
- * before any file takes it, so no number is ever used twice, a removed file's included. A counter that is not one stops
- * delivery (a person looks): guessing from the files alone could use a removed file's number again. Shared by the
- * answers (`inbox.seq`) and, since issue #1266, the messages (`messages.seq`).
+ * The next sequence of a resident's inbox folder: one past the highest of its counter (`counterPath`, beside the folder,
+ * never mounted), every file's (`files`, id -> `{ seq }`), those its records say were `delivered`, and Valkey's (`seqs`,
+ * resident-seq.mjs), taken in Valkey first (issue #1761: the folder may be emptied, or another host's) and written to the
+ * counter (a temporary name, then a rename) before any file takes it, so no number is ever used twice, a removed file's
+ * included. A counter that is not one stops delivery (a person looks): guessing from the files alone could use a removed
+ * file's number again. Where Valkey does not answer, nothing is delivered in this pass. Shared by the answers (`inbox.seq`)
+ * and, since issue #1266, the messages (`messages.seq`).
  */
-export function residentInboxNextSeq(counterPath, files, { fs = nodeFs } = {}) {
+export async function residentInboxNextSeq(counterPath, files, { seqs, name, kind, delivered = [], fs = nodeFs } = {}) {
 	let counted = 0;
 	try {
 		const raw = fs.readFileSync(counterPath, "utf8");
@@ -112,8 +115,8 @@ export function residentInboxNextSeq(counterPath, files, { fs = nodeFs } = {}) {
 	} catch (error) {
 		if (error?.code !== "ENOENT") throw error;
 	}
-	const seq = Math.max(counted, ...[...files.values()].map((f) => f.seq)) + 1;
-	if (seq > RESIDENT_ANSWER_SEQ_MAX) throw Object.assign(new Error("the inbox counter is full"), { code: "counter-full" });
+	const floor = Math.max(counted, ...[...files.values()].map((f) => f.seq), ...delivered.filter((n) => Number.isSafeInteger(n) && n > 0 && n <= RESIDENT_ANSWER_SEQ_MAX));
+	const seq = await seqs.take({ name, kind, floor, max: RESIDENT_ANSWER_SEQ_MAX });
 	const tmp = join(dirname(counterPath), `.${basename(counterPath)}.${randomBytes(6).toString("hex")}`);
 	try {
 		fs.writeFileSync(tmp, `${seq}\n`, { mode: 0o600, flag: "wx" });
@@ -232,13 +235,13 @@ function fenceOf(lease) {
 }
 
 /**
- * The holder's seam (start.mjs wires it; the supervisor asks it). `store` is `makeQuestionStore`'s, `residentsDir`
+ * The holder's seam (start.mjs wires it; the supervisor asks it). `store` is `makeQuestionStore`'s, `seqs` `makeResidentInboxSeq`'s, `residentsDir`
  * `PI_RESIDENTS_DIR`; `onAsked(opened)` is called when a question opens or is asked again (the worker
  * arms its question sweep), with the ones that opened, `{ name, id, generation, cue, options, priority }`, for the operator's script (issue #1326).
  * Every method answers counts, `{ fenced: true }` where the lease was no longer held, or `{ failed: code }`.
  */
-export function makeResidentQuestions({ store, residentsDir, forgeHosts = {}, closedSites = null, onAsked = () => {}, now = () => Date.now(), fs = nodeFs, log = () => {} } = {}) {
-	if (!store || typeof residentsDir !== "string" || residentsDir === "") throw new TypeError("makeResidentQuestions needs the question store and the residents directory");
+export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = {}, closedSites = null, onAsked = () => {}, now = () => Date.now(), fs = nodeFs, log = () => {} } = {}) {
+	if (!store || typeof seqs?.take !== "function" || typeof residentsDir !== "string" || residentsDir === "") throw new TypeError("makeResidentQuestions needs the question store, the inbox numbers and the residents directory");
 	/** The answer files in a folder, id -> `{ seq, name }`, and the temporary names a crash left; none for a folder not made. */
 	const listInbox = (dir) => {
 		let names;
@@ -258,7 +261,7 @@ export function makeResidentQuestions({ store, residentsDir, forgeHosts = {}, cl
 		return { files, leftovers };
 	};
 	/** The next sequence of the answers' folder (`residentInboxNextSeq` over `inbox.seq`). */
-	const nextSeq = (paths, files) => residentInboxNextSeq(paths.inboxSeq, files, { fs });
+	const nextSeq = (name, paths, files, records) => residentInboxNextSeq(paths.inboxSeq, files, { seqs, name, kind: "answers", delivered: records.map((r) => r.answer?.delivered?.seq), fs });
 	/** The residents whose counter leftovers this process removed. */
 	const counterSwept = new Set();
 	/** Name -> `{ version, at }`: the resident's `v` before this process's last full delivery pass, and when it ran. */
@@ -408,7 +411,9 @@ export function makeResidentQuestions({ store, residentsDir, forgeHosts = {}, cl
 				if (seq === undefined) {
 					if (!held()) return { ...counts, fenced: true };
 					try {
-						seq = nextSeq(paths, inbox.files);
+						seq = await nextSeq(name, paths, inbox.files, listed.records);
+						// Valkey was asked in between: a lease that lapsed meanwhile writes no file, and costs a number no one sees.
+						if (!held()) return { ...counts, fenced: true };
 						const fileName = residentAnswerFileName(seq, file.id);
 						writeAnswer(paths, fileName, file.text);
 						inbox.files.set(file.id, { seq, name: fileName });

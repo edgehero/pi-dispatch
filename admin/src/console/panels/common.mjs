@@ -72,7 +72,7 @@ export function durText(ms) {
 // given on here, where every panel takes its other words from.
 import { clockHtml, exactTimeHtml, utcText } from "../when.mjs";
 import { faultsUnread } from "../../faults-view.mjs";
-export { clockHtml, dayText, exactTimeHtml, hourHtml, timeHtml, utcText } from "../when.mjs";
+export { clockHtml, dayText, exactTimeHtml, hourHtml, nextHtml, timeHtml, utcText } from "../when.mjs";
 
 /** A record's ISO instant as millis, or NaN. */
 const msOf = (iso) => (typeof iso === "string" ? Date.parse(iso) : Number.NaN);
@@ -779,7 +779,7 @@ const PAGE_UNREAD = Object.freeze({
   // (`needsUnread`): it knows the query, and the list view draws no Needs you.
   tasks: (d, operator) => setsUnread(d) || d.needsUnread === true || lanesUnread(d.snapshot) || (operator && d.workTitles?.unreachable === true) || d.task?.work?.unread === true,
   // Its own page: the same, and what its request stands on: its words, whether it can be answered here, whether a draft does.
-  task: (d, operator) => setsUnread(d) || draftsUnread(d.answerer) || (operator && Boolean(d.folderTask?.unreadable)) || (operator && d.snapshot?.councilsUnreachable === true && Object.keys(d.requestRuns ?? {}).length > 0) || (operator && checksUnread(d.parkedChecks)) || lanesUnread(d.snapshot) || (operator && d.workTitles?.unreachable === true) || d.task?.work?.unread === true || d.settled?.unread === true || d.finishLine?.unread === true || (operator && d.requestTexts?.unreachable === true),
+  task: (d, operator) => setsUnread(d) || draftsUnread(d.answerer) || (operator && Boolean(d.folderTask?.unreadable)) || (operator && d.snapshot?.councilsUnreachable === true && Object.keys(d.requestRuns ?? {}).length > 0) || (operator && checksUnread(d.parkedChecks)) || lanesUnread(d.snapshot) || (operator && d.workTitles?.unreachable === true) || (operator && d.taskSaid?.unread === true) || d.task?.work?.unread === true || d.settled?.unread === true || d.finishLine?.unread === true || (operator && d.requestTexts?.unreachable === true),
   // Issue #1358: what New task says it could not read: the projects, the triggers file, the goals a task may be for, where a draft of pi's
   // stands, and what became of the task or the plan its address names. An operator's alone, as the page is.
   "task-new": (d, operator) => operator && (d.goals?.unreadable !== undefined || d.goal?.unread === true || d.goal?.planUnread === true || Boolean(d.goal?.drafted?.unreadable) || (d.newTask === null || d.newTask?.projects === null || d.newTask?.triggersUnread === true || Boolean(d.newTask?.asked?.unreadable) || Boolean(d.newTask?.drafted?.unreadable))),

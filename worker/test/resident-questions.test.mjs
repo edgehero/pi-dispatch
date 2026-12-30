@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { makeResidentInboxSeq, residentInboxSeqKey } from "../src/resident-seq.mjs";
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import * as fs from "node:fs";
@@ -98,7 +99,7 @@ async function world({ closedSites } = {}) {
 	const logs = [];
 	const asked = [];
 	const opened = [];
-	const questions = makeResidentQuestions({ store, residentsDir, ...(closedSites ? { closedSites } : {}), onAsked: (rows) => { asked.push(clock.now()); opened.push(...rows); }, now: clock.now, log: (event, fields) => logs.push([event, fields]) });
+	const questions = makeResidentQuestions({ store, seqs: makeResidentInboxSeq({ redis }), residentsDir, ...(closedSites ? { closedSites } : {}), onAsked: (rows) => { asked.push(clock.now()); opened.push(...rows); }, now: clock.now, log: (event, fields) => logs.push([event, fields]) });
 	const inbox = join(residentsDir, name, "inbox");
 	const files = () => (fs.existsSync(inbox) ? fs.readdirSync(inbox).sort() : []);
 	const read = (file) => JSON.parse(fs.readFileSync(join(inbox, file), "utf8"));
@@ -118,7 +119,7 @@ test.after(async () => {
 		if (found.length) await redis.del(...found);
 		cursor = next;
 	} while (cursor !== "0");
-	for (const name of names) await redis.del(residentLeaseKey(name), residentGenKey(name));
+	for (const name of names) await redis.del(residentLeaseKey(name), residentGenKey(name), residentInboxSeqKey(name));
 	await redis.quit();
 });
 
@@ -214,7 +215,7 @@ test("a crash between the file and the claim, or a claim the lease refused: the 
 	// The claim fails once, after the file was renamed into place.
 	let fail = true;
 	const flaky = { ...w.store, deliver: async (args) => (fail ? ((fail = false), { error: "ECONNRESET" }) : w.store.deliver(args)) };
-	const crashing = makeResidentQuestions({ store: flaky, residentsDir: w.residentsDir, now: w.clock.now });
+	const crashing = makeResidentQuestions({ store: flaky, seqs: makeResidentInboxSeq({ redis }), residentsDir: w.residentsDir, now: w.clock.now });
 	assert.deepEqual(await crashing.deliver({ name: w.name, lease: w.lease }), { delivered: 0, removed: 0, failed: 1 });
 	const [written] = w.files();
 	assert.match(written, /^000001-/);
@@ -284,7 +285,7 @@ test("the counter's temporary name is never left beside it: a failed rename remo
 	const leftovers = () => fs.readdirSync(dir).filter((n) => n.startsWith(".inbox.seq."));
 	await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE) });
 	await w.answer("route", { decision: "approved" });
-	const full = makeResidentQuestions({ store: w.store, residentsDir: w.residentsDir, now: w.clock.now, fs: { ...fs, renameSync: (from, to) => (to.endsWith("inbox.seq") ? (() => { throw Object.assign(new Error("no room"), { code: "ENOSPC" }); })() : fs.renameSync(from, to)) } });
+	const full = makeResidentQuestions({ store: w.store, seqs: makeResidentInboxSeq({ redis }), residentsDir: w.residentsDir, now: w.clock.now, fs: { ...fs, renameSync: (from, to) => (to.endsWith("inbox.seq") ? (() => { throw Object.assign(new Error("no room"), { code: "ENOSPC" }); })() : fs.renameSync(from, to)) } });
 	assert.deepEqual(await full.deliver({ name: w.name, lease: w.lease }), { delivered: 0, removed: 0, failed: 1 });
 	assert.deepEqual(leftovers(), [], "a rename that failed takes its temporary name with it");
 	// A crash between the counter's write and its rename: the next process's first pass removes what it left.
@@ -292,8 +293,8 @@ test("the counter's temporary name is never left beside it: a failed rename remo
 	fs.writeFileSync(join(dir, ".inbox.seq.kept"), "");
 	assert.deepEqual(await w.questions.deliver({ name: w.name, lease: w.lease }), { delivered: 1, removed: 0, failed: 0 });
 	assert.deepEqual(leftovers(), [".inbox.seq.kept"], "only the counter's own temporary names go");
-	assert.equal(fs.readFileSync(join(dir, "inbox.seq"), "utf8"), "1\n");
-	assert.deepEqual(w.files().map((f) => f.slice(0, 6)), ["000001"]);
+	assert.equal(fs.readFileSync(join(dir, "inbox.seq"), "utf8"), "2\n", "the failed pass had taken 1 in Valkey: a gap, never a number twice (#1761)");
+	assert.deepEqual(w.files().map((f) => f.slice(0, 6)), ["000002"]);
 });
 
 test("a pass that could not read every id of the resident's set removes no file: a delivered answer past the read's bound keeps its file (#1166)", { skip }, async () => {
@@ -450,7 +451,7 @@ test("the holder's delivery pass reads the resident's records only when one move
 	const w = await world();
 	let reads = 0;
 	const counted = { ...w.store, onResident: (...a) => (reads++, w.store.onResident(...a)) };
-	const holder = makeResidentQuestions({ store: counted, residentsDir: w.residentsDir, now: w.clock.now });
+	const holder = makeResidentQuestions({ store: counted, seqs: makeResidentInboxSeq({ redis }), residentsDir: w.residentsDir, now: w.clock.now });
 	await holder.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(...many(30)) });
 	const pass = () => holder.deliver({ name: w.name, lease: w.lease });
 	reads = 0;
@@ -616,4 +617,59 @@ test("issue #1462: a To do on a version 2 page opens its record, a person's tick
 	await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: v2(TODO, other, ROUTE) });
 	assert.equal((await w.store.hold({ id: residentQuestionId(w.name, "other-access"), generation: 1, ...hold, by: "rob" })).ok, true);
 	assert.deepEqual(await w.questions.withdrawAll({ name: w.name, lease: w.lease }), { withdrawn: 1, failed: 0, held: 1 });
+});
+
+test("issue #1761: a residents' folder that was emptied, or is another worker's, does not start the numbers again, and a deployment from before the key goes on from its file", { skip }, async () => {
+	const w = await world();
+	const dir = join(w.residentsDir, w.name);
+	const give = async (key) => {
+		await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE, WHY, QUEUE) });
+		await w.answer(key, { route: { decision: "approved" }, why: { text: "Because." }, queue: { choice: "fix" } }[key]);
+		assert.equal((await w.questions.deliver({ name: w.name, lease: w.lease, force: true })).delivered, 1);
+		return w.files().map((f) => Number(f.slice(0, 6))).at(-1);
+	};
+	// The counter of a release from before the key: 41 taken, nothing in Valkey.
+	fs.mkdirSync(dir, { recursive: true });
+	fs.writeFileSync(join(dir, "inbox.seq"), "41\n");
+	assert.equal(await give("route"), 42);
+	assert.equal(await redis.hget(residentInboxSeqKey(w.name), "answers"), "42");
+	assert.equal(await redis.ttl(residentInboxSeqKey(w.name)), -1, "it outlives any time a resident stands still");
+	fs.rmSync(dir, { recursive: true });
+	assert.equal(await give("why"), 43, "the resident acted on 42, so 1 would be an answer it never reads");
+	// Valkey back from an older backup: the file is ahead, then the record of the last one delivered is.
+	await redis.del(residentInboxSeqKey(w.name));
+	fs.rmSync(dir, { recursive: true });
+	assert.equal(await give("queue"), 44);
+});
+
+test("issue #1761: without Valkey's number, or with one that is none, no answer is written, and the next pass does", { skip }, async () => {
+	const w = await world();
+	await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE) });
+	await w.answer("route", { decision: "approved" });
+	const logs = [];
+	const down = makeResidentQuestions({ store: w.store, seqs: { take: async () => { throw Object.assign(new Error("down"), { code: "ECONNRESET" }); } }, residentsDir: w.residentsDir, now: w.clock.now, log: (event, f) => logs.push([event, f.code]) });
+	assert.deepEqual(await down.deliver({ name: w.name, lease: w.lease }), { delivered: 0, removed: 0, failed: 1 });
+	assert.deepEqual([w.files(), fs.existsSync(join(w.residentsDir, w.name, "inbox.seq")), logs], [[], false, [["resident_answer_unwritable", "ECONNRESET"]]]);
+	await redis.hset(residentInboxSeqKey(w.name), "answers", "x1");
+	assert.equal((await w.questions.deliver({ name: w.name, lease: w.lease, force: true })).failed, 1);
+	assert.deepEqual([w.files(), w.logs.at(-1)[1].code], [[], "counter-invalid"]);
+	await redis.del(residentInboxSeqKey(w.name));
+	// The lease lapses while Valkey is asked: a number is lost, and no file of a worker that is no longer the holder is written.
+	let held = true;
+	const lapsing = makeResidentQuestions({ store: w.store, seqs: { take: async (a) => { held = false; return makeResidentInboxSeq({ redis }).take(a); } }, residentsDir: w.residentsDir, now: w.clock.now });
+	assert.equal((await lapsing.deliver({ name: w.name, lease: w.lease, held: () => held })).fenced, true);
+	assert.deepEqual(w.files(), []);
+	assert.equal((await w.questions.deliver({ name: w.name, lease: w.lease, force: true })).delivered, 1);
+});
+
+test("issue #1761: numbers are taken once each, two workers at a time too, answers and messages apart", { skip }, async () => {
+	const name = `q${randomBytes(5).toString("hex")}`;
+	names.push(name);
+	const seqs = [makeResidentInboxSeq({ redis }), makeResidentInboxSeq({ redis })];
+	const got = await Promise.all(Array.from({ length: 40 }, (_, i) => seqs[i % 2].take({ name, kind: "answers", floor: 0, max: 999_999 })));
+	assert.deepEqual(got.sort((a, b) => a - b), Array.from({ length: 40 }, (_, i) => i + 1));
+	assert.equal(await seqs[0].take({ name, kind: "messages", floor: 0, max: 999_999 }), 1);
+	await assert.rejects(seqs[0].take({ name, kind: "messages", floor: 999_999, max: 999_999 }), { code: "counter-full" });
+	assert.equal(await seqs[0].take({ name, kind: "messages", floor: 0, max: 999_999 }), 2, "a full one takes nothing");
+	await assert.rejects(seqs[0].take({ name, kind: "pages", floor: 0, max: 9 }), TypeError);
 });

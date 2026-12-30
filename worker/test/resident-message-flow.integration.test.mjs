@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { makeResidentInboxSeq, residentInboxSeqKey } from "../src/resident-seq.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import { join } from "node:path";
@@ -45,7 +46,7 @@ async function world({ people = true, pair = true } = {}) {
 	const calls = [];
 	const real = makeResidentMessages({ redis, now: clock.now });
 	const store = new Proxy(real, { get: (target, key) => (...args) => (calls.push(key), target[key](...args)) });
-	const flow = makeResidentMessageFlow({ store, residentsDir, audit, host: "mini2", now: clock.now, log: (event, fields) => logs.push([event, fields]) });
+	const flow = makeResidentMessageFlow({ store, seqs: makeResidentInboxSeq({ redis }), residentsDir, audit, host: "mini2", now: clock.now, log: (event, fields) => logs.push([event, fields]) });
 	const lease = async (n, host = "mini2") => {
 		const l = makeResidentLease({ redis, name: n, host, now: clock.now });
 		assert.equal((await l.acquire()).held, true);
@@ -78,7 +79,7 @@ test.after(async () => {
 	for (const l of leases) await l.release();
 	for (const n of names) {
 		for (const id of await redis.zrange(residentMessagesOrderKey(n), 0, -1)) await redis.del(residentMessageKey(id));
-		await redis.del(residentMessagesOrderKey(n), residentMessagesVersionKey(n), residentOutboxKey(n), residentLeaseKey(n), residentGenKey(n));
+		await redis.del(residentMessagesOrderKey(n), residentMessagesVersionKey(n), residentOutboxKey(n), residentLeaseKey(n), residentGenKey(n), residentInboxSeqKey(n));
 		let cursor = "0";
 		do {
 			const [next, found] = await redis.scan(cursor, "MATCH", `resident:msgs:rate:${n}:*`, "COUNT", 500);
@@ -134,7 +135,7 @@ test("delivery behind the lease: held() is asked before each file, and a lease t
 	w.clock.tick();
 	await w.store.push({ to: w.a, by: "ops", text: "two" });
 	let asks = 0;
-	const out = await w.flow.deliver({ name: w.a, block: w.block(), lease: w.la, held: () => ++asks <= 2 });
+	const out = await w.flow.deliver({ name: w.a, block: w.block(), lease: w.la, held: () => ++asks <= 3 });
 	assert.deepEqual(out, { delivered: 1, refused: 0, removed: 0, failed: 0, fenced: true }, "the first passed, the second's file was never written");
 	assert.deepEqual(w.files(w.a), [`000001-${one.record.id}.json`]);
 	// A lease another holder took: the store's fence writes nothing, and the file stays for the next holder's claim.
@@ -150,17 +151,17 @@ test("no resend after a restart: a file a crash left before its claim is claimed
 	const w = await world();
 	const pushed = await w.store.push({ to: w.a, by: "ops", text: "once" });
 	// A crash between the rename and the claim: the file is there, the record still queued.
-	const crashed = makeResidentMessageFlow({ store: { ...w.store, deliver: async () => { throw new Error("killed"); } }, residentsDir: w.residentsDir, audit: { append() {} }, host: "mini2", now: w.clock.now });
+	const crashed = makeResidentMessageFlow({ store: { ...w.store, deliver: async () => { throw new Error("killed"); } }, seqs: makeResidentInboxSeq({ redis }), residentsDir: w.residentsDir, audit: { append() {} }, host: "mini2", now: w.clock.now });
 	await assert.rejects(crashed.deliver({ name: w.a, block: w.block(), lease: w.la }), /killed/);
 	assert.deepEqual(w.files(w.a), [`000001-${pushed.record.id}.json`]);
 	assert.equal((await w.store.read(pushed.record.id)).record.state, "queued");
 	// A new process: the file found by its id counts as written, and only the claim runs, under number 1.
-	const next = makeResidentMessageFlow({ store: w.store, residentsDir: w.residentsDir, audit: { append() {} }, host: "mini2", now: w.clock.now });
+	const next = makeResidentMessageFlow({ store: w.store, seqs: makeResidentInboxSeq({ redis }), residentsDir: w.residentsDir, audit: { append() {} }, host: "mini2", now: w.clock.now });
 	assert.equal((await next.deliver({ name: w.a, block: w.block(), lease: w.la })).delivered, 1);
 	assert.deepEqual(w.files(w.a), [`000001-${pushed.record.id}.json`]);
 	assert.equal((await w.store.read(pushed.record.id)).record.seq, 1);
 	// And a third process meets it delivered: nothing is written, the counter stays.
-	const third = makeResidentMessageFlow({ store: w.store, residentsDir: w.residentsDir, audit: { append() {} }, host: "mini2", now: w.clock.now });
+	const third = makeResidentMessageFlow({ store: w.store, seqs: makeResidentInboxSeq({ redis }), residentsDir: w.residentsDir, audit: { append() {} }, host: "mini2", now: w.clock.now });
 	assert.deepEqual(await third.deliver({ name: w.a, block: w.block(), lease: w.la }), { delivered: 0, refused: 0, removed: 0, failed: 0 });
 	assert.equal(fs.readFileSync(w.paths(w.a).seq, "utf8"), "1\n");
 	// A number is never used twice: the next message takes 2.
@@ -238,7 +239,7 @@ test("the outbox: a send and an answer settled, each audited with its digest and
 	assert.deepEqual(await w.flow.outbox({ name: w.a, block: w.block(), lease: w.la }), { sent: 1, refused: 0, failed: 0 });
 	assert.equal((await w.store.queued(w.b)).records.length, 2, "one message each, never twice");
 	// A new process (a restart, or another holder) reading the same file sends nothing again.
-	const next = makeResidentMessageFlow({ store: w.store, residentsDir: w.residentsDir, audit: { append: (row) => w.rows.push(row) }, host: "mini2", now: w.clock.now });
+	const next = makeResidentMessageFlow({ store: w.store, seqs: makeResidentInboxSeq({ redis }), residentsDir: w.residentsDir, audit: { append: (row) => w.rows.push(row) }, host: "mini2", now: w.clock.now });
 	assert.deepEqual(await next.outbox({ name: w.a, block: w.block(), lease: w.la }), { sent: 0, refused: 0, failed: 0 });
 	assert.equal((await w.store.queued(w.b)).records.length, 2);
 	// What the file no longer lists is pruned: its settlements hold the file's ids alone.
@@ -366,7 +367,7 @@ test("a quiet outbox, eight days on: its settlements have no time to live, so a 
 	const pttl = await redis.pttl(residentOutboxKey(w.a));
 	if (pttl > 0 && pttl <= 8 * 86_400_000) await redis.del(residentOutboxKey(w.a));
 	assert.equal(pttl, -1, "no time to live while the outbox lists an id");
-	const restarted = makeResidentMessageFlow({ store: w.store, residentsDir: w.residentsDir, audit: { append: (row) => w.rows.push(row) }, host: "mini2", now: w.clock.now });
+	const restarted = makeResidentMessageFlow({ store: w.store, seqs: makeResidentInboxSeq({ redis }), residentsDir: w.residentsDir, audit: { append: (row) => w.rows.push(row) }, host: "mini2", now: w.clock.now });
 	assert.deepEqual(await restarted.outbox({ name: w.a, block: w.block(), lease: w.la }), { sent: 0, refused: 0, failed: 0 });
 	assert.equal(w.rows.filter((r) => r.event === "message-sent" || r.event === "message-replied").length, 2, "one row each, never a second send");
 	assert.equal((await w.store.queued(w.b)).records.length, 1);
@@ -393,7 +394,7 @@ test("an answer write that fails is tried again on the next tick: the outbox is 
 		}
 		return fs.renameSync(from, to);
 	} };
-	const flow = makeResidentMessageFlow({ store: w.store, residentsDir: w.residentsDir, audit: { append() {} }, host: "mini2", now: w.clock.now, fs: wrapped, log: (event, fields) => w.logs.push([event, fields]) });
+	const flow = makeResidentMessageFlow({ store: w.store, seqs: makeResidentInboxSeq({ redis }), residentsDir: w.residentsDir, audit: { append() {} }, host: "mini2", now: w.clock.now, fs: wrapped, log: (event, fields) => w.logs.push([event, fields]) });
 	w.outbox(w.a, { version: 1, out: [{ id: "s1", to: w.b, text: "x" }] });
 	assert.equal((await flow.outbox({ name: w.a, block: w.block(), lease: w.la })).sent, 1);
 	assert.equal(fs.existsSync(join(w.paths(w.a).inbox, RESIDENT_OUTBOX_FILE)), false, "the write failed");
@@ -417,7 +418,7 @@ test("a pass that did not read the whole thread, or could not read a record, rem
 	fs.writeFileSync(join(w.paths(w.a).messages, copy), fs.readFileSync(join(w.paths(w.a).messages, `000002-${two.record.id}.json`)));
 	for (const partial of [{ complete: false }, { unreadable: 1 }]) {
 		const store = { ...w.store, addressed: async (...args) => ({ ...(await w.store.addressed(...args)), ...partial }) };
-		const flow = makeResidentMessageFlow({ store, residentsDir: w.residentsDir, audit: { append() {} }, host: "mini2", now: w.clock.now });
+		const flow = makeResidentMessageFlow({ store, seqs: makeResidentInboxSeq({ redis }), residentsDir: w.residentsDir, audit: { append() {} }, host: "mini2", now: w.clock.now });
 		assert.equal((await flow.deliver({ name: w.a, block: w.block(), lease: w.la, force: true })).removed, 0, JSON.stringify(partial));
 		assert.equal(w.files(w.a).length, 3, "nothing removed");
 	}
@@ -472,4 +473,24 @@ test("refusals are audited as the store bounds them: one row each inside the sen
 	w.outbox(w.a, { version: 1, out: [{ id: "next-hour", read: {} }] });
 	await w.flow.outbox({ name: w.a, block: w.block(), lease: w.la });
 	assert.equal(w.rows.filter((r) => r.event === "message-refused").length, 32);
+});
+
+test("issue #1761: a message after the residents' folder was emptied is numbered after the last one", { skip, timeout: 30_000 }, async () => {
+	const w = await world();
+	await w.store.push({ to: w.a, by: "ops", text: "one" });
+	await w.flow.deliver({ name: w.a, block: w.block(), lease: w.la });
+	fs.rmSync(join(w.residentsDir, w.a), { recursive: true });
+	w.clock.tick();
+	const two = await w.store.push({ to: w.a, by: "ops", text: "two" });
+	assert.equal((await w.flow.deliver({ name: w.a, block: w.block(), lease: w.la })).delivered, 1);
+	assert.deepEqual(w.files(w.a), [`000002-${two.record.id}.json`]);
+	const key = `resident:inbox-seq:${w.a}`;
+	assert.deepEqual(await redis.hgetall(key), { messages: "2" }, "its own number, apart from the answers'");
+	// Valkey's number gone as well, as after a restore: the messages' own records still say how far it was.
+	await redis.del(key);
+	fs.rmSync(join(w.residentsDir, w.a), { recursive: true });
+	w.clock.tick();
+	const three = await w.store.push({ to: w.a, by: "ops", text: "three" });
+	await w.flow.deliver({ name: w.a, block: w.block(), lease: w.la });
+	assert.ok(w.files(w.a).includes(`000003-${three.record.id}.json`), w.files(w.a).join());
 });

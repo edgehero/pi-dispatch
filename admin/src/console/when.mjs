@@ -12,7 +12,8 @@
  *   - `clockHtml`, the same where a column or a lane's card is narrow: the time alone on the reader's own day ("17:39"),
  *     the day with it on any other ("6 Oct 15:01");
  *   - `nextHtml`, when something comes round again, where a name or a day is enough (a plan's limit, issue #1746): the time on the
- *     reader's own day, the weekday for the six days after it ("Mon"), then the date ("1 Jan");
+ *     reader's own day, the weekday for the six days after it ("Mon"), then the date ("1 Jan"). A story's lines have it too (issue #1792):
+ *     the time today, the date of any day before it;
  *   - `hourHtml`, the time alone whatever the day is, for a line that stands under its day (the audit log's);
  *   - `waitHtml`, how long something has waited, as a duration ("9h 37m"), for a column that says it is one.
  *

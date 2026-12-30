@@ -34,7 +34,7 @@ import { goalLeft, goalMark, goalRow, isDone, stateOf, stateWord } from "../goal
 import { settledList } from "../settled-part.mjs";
 import { cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf } from "../task-board.mjs";
 import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
-import { RUN_ID_RE, ageText, canAct, count, draftsUnread, durText, moneyHtml, plural, snapshotMissingText, clockHtml, withCreditHtml } from "./common.mjs";
+import { RUN_ID_RE, ageText, canAct, count, draftsUnread, durText, moneyHtml, plural, snapshotMissingText, clockHtml, nextHtml, withCreditHtml } from "./common.mjs";
 import { END_WORDS, endChoiceText, endTagText, taskEndBody } from "../task-end-part.mjs";
 import { comesFirst, pauseAt, pauseHtml, pauseLineHtml } from "../pause-part.mjs";
 import { START_LANES, startBody } from "../task-start-part.mjs";
@@ -698,9 +698,9 @@ const STORY_SHOWN = 8;
 /** Everything pi-dispatch keeps of what happened on the task, oldest first. */
 function storyLines(view) {
   const { card, record, requests } = taskOf(view);
-  return card === null && record === null ? [] : storyOf(card, record, boardView(view), { max: Infinity, answers: answersOf(requests, record, view) });
+  return card === null && record === null ? [] : storyOf(card, record, boardView(view), { max: Infinity, whole: true, answers: answersOf(requests, record, view) });
 }
-export const storyHtml = (lines, view) => ui.story(lines.map((l) => ({ at: clockHtml(l.at, view.now), kind: STORY_KINDS[l.icon] ?? l.icon, title: l.text })));
+export const storyHtml = (lines, view) => ui.story(lines.map((l) => ({ at: l.loose === true ? null : nextHtml(l.at, view.now), kind: STORY_KINDS[l.icon] ?? l.icon, title: l.text, text: l.small ?? null })));
 
 /**
  * The files pi read on it (issue #1706), an operator's alone: first those it told of with its question, each with what it found there, then the
@@ -732,13 +732,24 @@ function soFarHtml(view) {
 /** The run whose transcript tells the most now: the one at work, the one that asks, or the last that ended. */
 const runIdOf = (view) => { const { card, record, requests } = taskOf(view); return [card?.jobs[0], requests[0]?.jobId, card?.waits[0], card?.last?.runId, record?.runs?.[0]?.runId].find((id) => typeof id === "string" && RUN_ID_RE.test(id)) ?? null; };
 
+/** How many of a story's lines are something that happened. */
+const eventsOf = (lines) => lines.filter((l) => l.unread !== true && l.aside !== true).length;
+/** A story as its panel has room for: how it began, what of it could not be read and that there are earlier comments stay at its head, with how much is not here, then its newest. */
+function shownOf(lines) {
+  if (lines.length <= STORY_SHOWN) return lines;
+  const head = lines.filter((l, i) => i === 0 || l.unread === true || l.aside === true);
+  const rest = lines.filter((l) => !head.includes(l));
+  const newest = rest.slice(head.length + 1 - STORY_SHOWN);
+  return [...head, { at: 0, loose: true, icon: "more", text: `${count(eventsOf(rest) - eventsOf(newest))} more in between` }, ...newest];
+}
+
 /** `p-wkc-way`: what happened on the task, oldest first, its newest lines, and beside it what pi put into it so far. */
 export function taskWay(view) {
   const lines = storyLines(view);
   if (lines.length === 0 || loneChange(view) !== null || loneSet(view)) return html``;
   const id = operatorOf(view) ? runIdOf(view) : null;
   const so = soFarHtml(view);
-  const said = storyHtml(lines.slice(-STORY_SHOWN), view);
+  const said = storyHtml(shownOf(lines), view);
   return html`<div class="wf-card"><div class="wf-card__h"><h2>${TASK_PAGE_WORDS.story}</h2>${id === null ? null : html`<span class="wf-card__end"><a class="link" href="${hrefTo(view, "run", { id })}#transcript">Transcript</a></span>`}</div>${so === null ? said : html`<div class="st-2">${said}${so}</div>`}</div>`;
 }
 
@@ -813,7 +824,7 @@ export function taskRest(view) {
     index === null || hrefTo(view, "trigger", { index }) === null ? null : { icon: "bolt", title: "Its automation", small: (trigger === null ? null : triggerWords(trigger, view.role)) ?? `Trigger ${index + 1}`, href: hrefTo(view, "trigger", { index }) },
     record === null || runs === 0 ? null : { icon: "runs", title: "Runs of this task", small: count(runs), id: "task-runs", body: workBody(record, view, { now: view.now, asked: requests.length > 0 }) },
     closed === null ? null : { icon: "globe", title: "What was closed to pi", small: `${plural(closed.count, "site")}, ${plural(closed.times, "time")}`, id: "task-closed", body: closed.html },
-    lines.length === 0 ? null : { icon: "clock", title: "Everything that happened", small: plural(lines.length, "event"), id: "task-all", body: html`${storyHtml(lines, view)}${all}` },
+    lines.length === 0 ? null : { icon: "clock", title: "Everything that happened", small: plural(eventsOf(lines), "event"), id: "task-all", body: html`${storyHtml(lines, view)}${all}` },
     asks.length === 0 ? null : { icon: "shield", title: "What was checked", small: "by pi-dispatch", id: "task-checked", body: asks.map((x) => props(x.checked)) },
     settled === null ? null : { icon: "done", title: TASK_PAGE_WORDS.settled, small: settled.small, id: "task-settled", body: settled.body },
     { icon: "config", title: operator ? "Cost, model and machine" : "Its facts", small: spent, id: "task-facts", body: html`${props(facts)}${folderWords(view)}${hoodOf(at, item, { card, record, run, runId: runIdOf(view) })}` },

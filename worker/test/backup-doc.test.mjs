@@ -263,6 +263,8 @@ const KEY_FAMILIES = new Map([
 	["resident:budget:*", [["worker/src/resident-state.mjs", 'RESIDENT_BUDGET_PREFIX = "resident:budget:"']]],
 	["resident:lease:*", [["worker/src/resident-lease.mjs", 'RESIDENT_LEASE_PREFIX = "resident:lease:"']]],
 	["resident:gen:*", [["worker/src/resident-lease.mjs", 'RESIDENT_GEN_PREFIX = "resident:gen:"']]],
+	// Issue #1761: the numbers of a resident's answers and messages, which outlive its folder.
+	["resident:inbox-seq:*", [["worker/src/resident-seq.mjs", 'RESIDENT_INBOX_SEQ_PREFIX = "resident:inbox-seq:"']]],
 	["resident:status:*", [["worker/src/resident-state.mjs", 'RESIDENT_STATUS_PREFIX = "resident:status:"']]],
 	["resident:segments:*", [["worker/src/resident-state.mjs", 'RESIDENT_SEGMENTS_PREFIX = "resident:segments:"']]],
 	// Issue #1153: the duplicate-name note, ephemeral.

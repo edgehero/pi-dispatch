@@ -207,6 +207,14 @@ test("removeHeldJob deletes the hold keys BEFORE the job, and takes the lease on
 	]);
 });
 
+test("issue #1737: removeHeldJob takes a lease that names its job's queue, and leaves another job's", async () => {
+	for (const [holder, taken] of [["pi-jobs@mini-1 j1", true], ["pi-jobs j1", true], ["pi-jobs@mini-1 j2", false]]) {
+		const { ops, redis, queue } = heldWorld({ hash: { since: "1", dedupId: "d1" }, holder });
+		await removeHeldJob({ redis, queue, jobId: "j1" });
+		assert.equal(ops.some((op) => op[0] === "del" && op[1] === "wait:key:d1"), taken, holder);
+	}
+});
+
 test("removeHeldJob leaves another job's supersede lease alone", async () => {
 	const { ops, redis, queue } = heldWorld({ hash: { since: "1", dedupId: "d1" }, holder: "j2" });
 	await removeHeldJob({ redis, queue, jobId: "j1" });

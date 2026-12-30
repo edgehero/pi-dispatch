@@ -60,7 +60,7 @@ const KEPT = Object.freeze({
   [ID.signin]: kept("proven", ago(51), [["work", ago(60)], ["completed", ago(58)], ["proven", ago(51)]], { steps: { completed: { at: ago(58), on: "web/sign-in" }, from: ago(58), tested: ago(55), proven: { at: ago(51) } } }), [ID.fast]: kept("late", ago(1), [["work", ago(37)], ["late", ago(1)]]), [ID.answers]: kept("none", ago(20), [["none", ago(20)]], { began: false }),
 });
 const ASKS = Object.freeze([
-  { id: "q".repeat(8), kind: "question", item: gh("api", 131), at: ago(0, 5), line: "How many rows may one export hold?" }, { id: "a".repeat(8), kind: "approval", item: gh("api", 170), at: ago(1), line: "Pull request #171 changes the export format." },
+  { id: "c1".repeat(32), kind: "question", item: gh("api", 131), at: ago(0, 5), line: "How many rows may one export hold?" }, { id: "c2".repeat(32), kind: "approval", item: gh("api", 170), at: ago(1), line: "Pull request #171 changes the export format." },
 ]);
 const DONE = Object.freeze(Object.fromEntries([[120, "exports", 1_400_000, 122], [124, "exports", 900_000, 125], [310, "checkout", 2_300_000, 314]].map(([n, on, micros, pull], i) => { const repo = n > 300 ? "web" : "api"; return [gh(repo, n), { goal: ID[on], project: repo, at: ago(2 + i * 9), micros, pull: gh(repo, pull) }]; })));
 export const SAMPLE = Object.freeze({ now: PAGES_NOW, projects: PROJECTS, roadmaps: ROADMAPS, goals: GOALS, set: SET, parts: PARTS, kept: KEPT, holds: ASKS, done: DONE, work: { [gh("api", 131)]: { runs: 2, spentMicros: 1_100_000 }, [gh("web", 520)]: { runs: 3, spentMicros: 700_000 }, [gh("billing", 261)]: { runs: 1, spentMicros: 300_000 } } });
@@ -102,17 +102,32 @@ export const DECIDE = Object.freeze([
 const WEB_TESTS = { index: 9, type: "after_merge", id: "web-works", name: "After a merge on web", forge: "github", repository: "acme/web", paths: ["src/**"], flow: "smoke", main: { proof: "skill", hold: true, fix: "pi:fix", status: false } };
 const mainAt = makeStates({ now: PAGES_NOW, repo: "acme/web", id: "web-works" });
 export const MAIN = Object.freeze({ works: mainAt.works(), fails: mainAt.failsWith(mainAt.fixAt()) });
+/** Issue #1792: the same two requests as Needs you has them, for the page of a goal that waits for them, with the first one's words and choices. */
+const asking = (over) => ({ kind: "github", project: "api", answered: false, chainCount: 0, pendingScan: { jobId: null }, answering: false, reason: "awaiting-input", ...over });
+export const GOAL_PARKED = Object.freeze([
+  asking({ target: "acme/api#131", jobId: "gh-9a31", parkedAt: ago(0, 5), ageMs: 5 * HOUR, question: { id: ASKS[0].id, state: "open", mode: "resume", cue: "decision", cueWords: "Needs a decision", options: "choice", choiceKeys: ["fifty", "million"] }, request: { priority: "high", choices: 2 } }),
+  asking({ target: "acme/api#170", jobId: "gh-9a70", parkedAt: ago(1), ageMs: DAY, reason: "awaiting-approval", approval: { requestId: ASKS[1].id, action: "merge" }, request: null }),
+]);
+const GOAL_TEXT = Object.freeze({ text: "How many rows may one export hold?", request: { summary: "One export can hold any number of rows today, and the largest ran for 40 minutes.", recommendation: { choice: "fifty", sure: "likely", why: "98 of 100 exports are smaller than that", change: null }, effects: {}, details: [], links: [], blocks: [] } });
+const GOAL_APPROVAL = Object.freeze({ summary: "Pull request #171 changes the export format.", request: { recommendation: null, effects: {}, details: [], links: [], blocks: [] } });
+const askedOfGoal = (words) => ({
+  parkedAnswerCheck: async () => ({ ok: true, limitMicros: 1_000_000 }),
+  questionChoices: async (ids) => ({ choices: ids.includes(ASKS[0].id) ? { [ASKS[0].id]: [{ key: "fifty", label: "50,000 rows" }, { key: "million", label: "A million rows" }] } : {}, words: {} }),
+  requestTexts: async () => (words === null ? { unreachable: true } : { texts: { [ASKS[0].id]: words, [ASKS[1].id]: GOAL_APPROVAL } }),
+});
 /** The console over the sample: `more` in place of what the sample has, `told` other things that happened, `decide` what billing's roadmap asks. */
 export async function goalDepsOf(more = {}, told = {}, decide = null) {
   const sample = { ...SAMPLE, ...more };
   // `weeks` how web's parts went, `main` what a worker keeps of web's main, tested after each merge; without it nothing tests main anywhere.
-  const { pi = {}, main = null, weeks = null, ...said } = told;
+  // `parked` the requests as Needs you has them, `words` what the first says, null where that was not read.
+  const { pi = {}, main = null, weeks = null, parked = null, words = GOAL_TEXT, ...said } = told;
   const record = decide === null ? null : askedNow(decisionsOf(null), decide, { at: ago(0, 7), jobId: "repeat:roadmap-billing:1" });
-  const deps = await projectDeps({ projects: sample.projects, roadmaps: sample.roadmaps, titles: TITLES, ...(main !== null && { triggers: [WEB_TESTS] }), ...(weeks !== null && { parts: { lines: { web: weeks } } }), ...(record !== null && { decisions: { rows: [{ project: "billing", open: decide.length, since: ago(0, 7) }] } }) });
+  const deps = await projectDeps({ projects: sample.projects, roadmaps: sample.roadmaps, titles: TITLES, ...(main !== null && { triggers: [WEB_TESTS] }), ...(weeks !== null && { parts: { lines: { web: weeks } } }), ...(parked !== null && { tasks: { parked, list: [], running: [], waiting: [] } }), ...(record !== null && { decisions: { rows: [{ project: "billing", open: decide.length, since: ago(0, 7) }] } }) });
   if (record !== null) deps.roadmap = { ...deps.roadmap, decisions: async (ids) => ({ rows: ids.map((project) => ({ project, ...decisionsShown(record, { items: [] }) })) }) };
+  if (parked !== null) deps.fleet = { ...deps.fleet, ...askedOfGoal(words) };
   return { ...deps, ...(main !== null && { mainCheck: mainCheckOver({ "web-works": main }) }), goals: goalsDeps(sample, { events: EVENTS, slack: SLACK, ...said }), goalsDrafts: piDeps(sample, pi) };
 }
-export async function drawGoals(name = "goals", { query = "", sample = {}, told = {}, decide = null, deps = null, ...rest } = {}) { return drawProjectPage(name, { query, deps: deps ?? (await goalDepsOf(sample, told, decide)), ...rest }); }
+export async function drawGoals(name = "goals", { query = "", sample = {}, told = {}, decide = null, deps = null, ...rest } = {}) { return drawProjectPage(name, { query, deps: deps ?? (await goalDepsOf(sample, name === "goal" ? { parked: GOAL_PARKED, ...told } : told, decide)), ...rest }); }
 /** Issue #1724: the goals with one more that has no task yet, made an hour ago; `over` changes it. */
 export const BARE_GOAL = "g0000000000c7";
 export const bareGoal = (over = {}) => ({ goals: [...GOALS, { id: BARE_GOAL, name: "Customers can pay by invoice", helps: [], projects: ["api"], parts: [], day: "2027-02-01", from: "store", made: { at: ago(0, 1), by: "sam", role: "person" }, ...over }] });
@@ -148,6 +163,11 @@ export const GOALS_DRAW = Object.freeze({
   "goals-pi-failed.operator": draw("goals", { told: { pi: { looks: [lookOf({ state: "failed", why: "model", costMicros: 0 })] } } }), "goals-pi-short.operator": draw("goals", { query: "form=pi", told: { pi: { terms: { needsMicros: 900_000 } } } }),
   "goals-unread.operator": async () => (await drawGoals("goals", { deps: await down() })).html, "goals-newer.operator": draw("goals", { sample: { unread: ["g0000000000ff"] }, told: { events: [] } }), "goals-read-only.operator": draw("goals", { readOnly: true }),
   ...both("goal", "goal", { query: `id=${ID.exports}` }), "goal-top.operator": draw("goal", { query: `id=${ID.launch}` }), ...both("goal-completed", "goal", { query: `id=${ID.checkout}`, told: { main: MAIN.works } }), "goal-proven.operator": draw("goal", { query: `id=${ID.signin}` }), ...Object.fromEntries(Object.entries(ENDS).map(([name, [id, sample, told]]) => [`goal-${name}.operator`, draw("goal", { query: `id=${id}`, sample, told })])),
+  // Issue #1792: its request when its words were not read, when Needs you has it no more, and for one who may change nothing.
+  "goal-ask-unread.operator": draw("goal", { query: `id=${ID.exports}`, told: { words: null } }), "goal-ask-gone.operator": draw("goal", { query: `id=${ID.exports}`, told: { parked: [] } }), "goal-ask-gone.viewer": draw("goal", { query: `id=${ID.exports}`, told: { parked: [] }, role: "viewer" }), "goal-ask-read-only.operator": draw("goal", { query: `id=${ID.exports}`, readOnly: true }),
+  // Issue #1792: the first of them has its answer in line, and then both.
+  "goal-ask-answered.operator": draw("goal", { query: `id=${ID.exports}`, told: { parked: [{ ...GOAL_PARKED[0], answering: "gh-console-0123456789abcdef" }, GOAL_PARKED[1]] } }),
+  "goal-ask-answered-all.operator": draw("goal", { query: `id=${ID.exports}`, told: { parked: GOAL_PARKED.map((p) => ({ ...p, answering: "gh-console-0123456789abcdef" })) } }),
   "goal-late.operator": draw("goal", { query: `id=${ID.fast}` }),
   ...both("goal-decide", "goal", { query: `id=${ID.launch}`, decide: DECIDE }),
   // Issue #1724: a goal somebody just made, with the ways to its first task.

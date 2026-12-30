@@ -20198,11 +20198,11 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   - **The time rule: one function, the server's in UTC and the script's in the reader's zone** (AMENDED 2026-12-15,
     #1325). Every instant a console panel writes is a `<time datetime="<ISO, UTC>">` of `admin/src/console/when.mjs`,
     whose `timeWords(form, ms, now, utc)` writes the text of both: the server's with the zone named, and `/static/console.js`,
-    which is served the function's own source, the reader's. Four forms, a call site's choice by what its time is for:
+    which is served the function's own source, the reader's. Six forms, a call site's choice by what its time is for:
     an age (`timeHtml`), an instant whole (`exactTimeHtml`: schedules, deadlines, logs, audit rows, a window's ends), the
-    clock with its day where that is not today (`clockHtml`: after "at" and "since", a story, a lane's card, a run's own three
+    clock with its day where that is not today (`clockHtml`: after "at" and "since", a lane's card, a run's own three
     times, which as ages all read "4h ago"), the clock alone on a line that stands under its day (`hourHtml`: the audit
-    log's lines, #1722) and a wait as a duration (`waitHtml`, drawn by Home > Timeline since #1721); `data-time` names each but the first. WHY AN AGE: `2026-10-08 17:39 UTC+2` on every row is
+    log's lines, #1722), the date alone where it is not today (`nextHtml`: a login's next reset, and since #1792 a story's lines) and a wait as a duration (`waitHtml`, drawn by Home > Timeline since #1721); `data-time` names each but the first. WHY AN AGE: `2026-10-08 17:39 UTC+2` on every row is
     read before it is understood, and whoever scans a list asks how long ago (the owner's decision of 9 Dec).
     WHY A WEEKDAY AND A CLOCK within the last 7 days, where the sample cards once drew "3 days ago": ten runs of one day
     would all have read the same. WHY HOURS UP TO TWELVE past midnight: at 00:50 a run of 23:50 was an hour ago.
@@ -20923,6 +20923,11 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     with a part of it open, a preview or a fault has a limit of its own (`CALM_OPEN`), where it had none.
     - *Rejected:* a limit of fewer words for the whole page. A page that asks for a decision needs its text, and a page
       with eight short parts is calm at 300 words.
+    **AMENDED 2026-12-30 (#1792): a task's story begins with the people.** The worker reads the comments on the look it makes
+    anyway, and only where the item changed, so a page still never asks a forge (`REQ-TASK-STORY`).
+    - *Rejected:* reading them as the page opens. A page would wait on a forge, and each view would spend the budget the jobs use.
+    - *Rejected:* the whole text of a reply. The forge has it one press away, and a stranger's long text is no part of a calm page.
+    - *Rejected:* a line for pi's plan, which the card drew. No run reports one, so the line would be made up.
     - **Pasted with #750, re-measured with #752:** tabular figures on numbers only. `bundle.css` set them on `body`, and
       on running text they widen a hyphen, so an id like gh-2f6a read "gh - 2f6a". The design now sets them only on the
       classes that hold counts, money, times, table figures and the timeline's times (`.kpi b`, `.count`, `.tbl td.num`,
@@ -30496,3 +30501,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-30 (#1778, how full Antigravity is) | **NEW `DES-AGENT-USE-SHOWN`**: the worker runs the program a person named, asks for the sign-in first, takes no number from an answer nobody saw, and calls silence about credits not known. |
 | 2026-12-30 (#1778, the numbers of Antigravity) | **`DES-AGENT-USE-SHOWN` AMENDED**: the shape that was seen is read, a limit without its share is not known, and an unused one has no reset. |
 | 2026-12-30 (#1742, #1771, #1772, #1773, #1786, five faults of the console's pages) | **`DES-OPERATOR-CONSOLE` AMENDED**. A banner's text keeps 340 px, or what a phone has beside the tile, and buttons that do not fit beside it stand under it, on every page: `.banner` wraps where it had three columns, whose last took the width its buttons asked for. "Two checks hold the look": the width check fails a banner higher than 300 px above a phone's width, and runs three named pages at the width where each was wrong (`EXTRA_WIDTHS`). Secrets leads who may change nothing to a value and never to its form. An automation's Keys counts a key file once, and its raise and what it waits for are said as not shown to an agent. `secretBundlesView` gives an automation that starts on an event `maybe`, the bundles of the projects with a repository on its forge, and What jobs hold names them. **Code evidence**: design/system/components/bundle.css; .github/scripts/console-width-check.mjs -> bannerProblems, EXTRA_WIDTHS; admin/src/console/panels/secrets.mjs -> envChange; admin/src/console/panels/automation-edit-calm.mjs -> getsLines, askLines, whenLines; admin/src/read-model.mjs -> secretBundlesView; admin/src/console/held-by-jobs.mjs -> jobsHold, jobsHoldShort. |
+| 2026-12-30 (#1792, a task's story begins with the people) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": the comments are read on the look that is made anyway and one sentence of each is kept, with what was rejected. |

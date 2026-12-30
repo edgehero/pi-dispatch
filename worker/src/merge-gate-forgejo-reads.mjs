@@ -26,7 +26,7 @@
  * for a 403 or 404: the gate turns a null into a reason word. Anything else throws, and the gate's job retries.
  */
 import { MAIN_STATUS_CONTEXT, MERGE_GATE_READ_MS, commitsOf, pathsOf, readChangeSet as readGitChangeSet, reviewWordOf, tallyChecks, withoutMain } from "./merge-gate-reads.mjs";
-import { workLabelsOf, workLoginOf } from "./work-record.mjs";
+import { saidStampOf, workLabelsOf, workLoginOf } from "./work-record.mjs";
 
 const SHA = /^[0-9a-f]{40}$/;
 const unreadable = (error) => error?.status === 403 || error?.status === 404;
@@ -297,13 +297,45 @@ const idOf = (user) => (Number.isSafeInteger(user?.id) ? user.id : null);
  * Forgejo 15.0.13 on 2026-12-23 (worker/test/fixtures/outcome-lab/forgejo.json) for all five merge styles; a fast-forward's
  * merge commit is the pull request's own head.
  */
-const lifeOf = (pr) => ({ openedAt: timeOf(pr.created_at), mergedAt: pr.merged === true ? timeOf(pr.merged_at) : null, mergeCommit: pr.merged === true && SHA.test(pr.merge_commit_sha ?? "") ? pr.merge_commit_sha : null, changedFiles: Number.isSafeInteger(pr.changed_files) ? pr.changed_files : null });
+const lifeOf = (pr) => ({ openedAt: timeOf(pr.created_at), mergedAt: pr.merged === true ? timeOf(pr.merged_at) : null, mergeCommit: pr.merged === true && SHA.test(pr.merge_commit_sha ?? "") ? pr.merge_commit_sha : null, changedFiles: Number.isSafeInteger(pr.changed_files) ? pr.changed_files : null, said: saidStampOf(pr.comments, timeOf(pr.updated_at)) });
+
+/**
+ * The newest ended pull request of `branch` with a number above `known`: `{ pr }`, `{}` where there is none, `{ ambiguous: true }` where
+ * the pages ran out before `known`, and null where Forgejo refused the read. The list comes by number, newest first (measured), and
+ * ends at `known`, so this is one request but on a busy repository. A page in another order proves nothing by where it ends: then the
+ * list is read to its end. The order by last change is not used: a comment on the older one puts it first (measured).
+ */
+async function newestEndedOf({ request, repo, branch, known }) {
+	let best, before = Infinity, ordered = true;
+	try {
+		for (let page = 1; page <= FORGEJO_PULL_PAGES; page += 1) {
+			const list = await request("GET", `${repoPath(repo)}/pulls?state=closed&limit=${PAGE}&page=${page}`);
+			if (!Array.isArray(list)) return { ambiguous: true };
+			if (list.length === 0) return best === undefined ? {} : { pr: best };
+			for (const pr of list) {
+				if (!Number.isSafeInteger(pr?.number)) return { ambiguous: true };
+				if (pr.number >= before) ordered = false;
+				before = pr.number;
+				if (pr.number > known && pr.number > (best?.number ?? 0) && pr.head?.ref === branch && pr.head.repo?.full_name?.toLowerCase() === String(repo).toLowerCase() && SHA.test(pr.head.sha ?? "")) best = pr;
+			}
+			if (ordered && (best !== undefined || before <= known)) return best === undefined ? {} : { pr: best };
+		}
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+	return { ambiguous: true };
+}
 
 /**
  * The newest pull request whose head is `branch` on the run's own repository, open first, else one that ended, in GitHub's
  * read's shape. Measured: the base and head lookup answers a merged or closed pull request, and goes on answering the
  * older merged one while a new one is open, so the open list is always asked first (`findJobPullRequest`). `{ ambiguous: true }`
  * where that list did not say: more open pull requests than are read, or two on the branch.
+ *
+ * Of two that ENDED the lookup answers the oldest, however each ended (issue #1738; measured on Forgejo 15.0.13 on 2026-12-30,
+ * worker/test/fixtures/work-lab/forgejo-ended.json), so it says only that there is one, and from which number on to look:
+ * `newestEndedOf` reads the ended ones back to it.
  */
 export async function findWorkPullRequest({ request, repo, branch, unread = null }) {
 	const open = await openPullRequestOf({ request, repo, branch, unread });
@@ -319,6 +351,11 @@ export async function findWorkPullRequest({ request, repo, branch, unread = null
 		throw error;
 	}
 	if (pr?.head?.ref !== branch || pr.head.repo?.full_name?.toLowerCase() !== String(repo).toLowerCase() || !Number.isSafeInteger(pr.number) || !SHA.test(pr.head.sha ?? "")) return null;
+	// One opened since the open list was read is the answer itself.
+	const newer = pr.state === "open" ? {} : await newestEndedOf({ request, repo, branch, known: pr.number });
+	if (newer === null) return unread;
+	if (newer.ambiguous) return newer;
+	if (newer.pr !== undefined) pr = newer.pr;
 	return { number: pr.number, state: pr.state === "open" ? "open" : pr.merged === true ? "merged" : "closed", draft: pr.draft === true, head: pr.head.sha, base: pr.base?.ref ?? null, authorId: idOf(pr.user), ...lifeOf(pr) };
 }
 
@@ -413,7 +450,7 @@ export async function itemStateOf({ request, repo, number }) {
 		throw error;
 	}
 	const state = issue?.state === "closed" ? "closed" : issue?.state === "open" ? "open" : null;
-	return state === null ? null : { etag: null, state, closedAt: state === "closed" ? timeOf(issue.closed_at) : null, closedAs: state === "closed" ? "closed" : null, labels: workLabelsOf(issue.labels), title: typeof issue.title === "string" ? issue.title : null, openedBy: workLoginOf(issue.user?.login) };
+	return state === null ? null : { etag: null, state, closedAt: state === "closed" ? timeOf(issue.closed_at) : null, closedAs: state === "closed" ? "closed" : null, labels: workLabelsOf(issue.labels), title: typeof issue.title === "string" ? issue.title : null, openedBy: workLoginOf(issue.user?.login), openedAt: timeOf(issue.created_at), said: saidStampOf(issue.comments, timeOf(issue.updated_at)) };
 }
 
 /** How many pages of the repository's activity are read for the last push to one branch; past them it is not known. */

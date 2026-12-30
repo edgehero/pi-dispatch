@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { makeInFlight } from "../src/scoped-limits.mjs";
 import { makeCheckWaitSkew } from "../src/triggers-file.mjs";
 import { WAIT_AFTER_MAX_DEFAULT_MS } from "../src/wait-for.mjs";
-import { START_NOW_TTL_MS, WAIT_ANSWERS, WAIT_ANSWER_PREFIX, WAIT_PROFILE_FIELD_RE, answerOf, makeWaitState, parseStartNow, startNowKey, startNowValue } from "../src/wait-state.mjs";
+import { START_NOW_TTL_MS, WAIT_ANSWERS, WAIT_ANSWER_PREFIX, WAIT_PROFILE_FIELD_RE, answerOf, leaseHolder, makeWaitState, parseStartNow, startNowKey, startNowValue } from "../src/wait-state.mjs";
 import { deferRecordOf, withDeferRecords } from "./helpers/defer-redis.mjs";
 
 // index.mjs imports bullmq; skip below the node floor / without deps, hard-fail in CI (mirrors pause-gate).
@@ -250,6 +250,142 @@ test("a VANISHED holder's lease is taken over, never left as a tombstone", { ski
 	assert.equal(second.moves.length, 1, "the work is not dropped on the floor");
 	assert.ok(seen.logs.some((l) => l.e === "wait_lease_taken_over"), "and the takeover is visible");
 	assert.equal(await redis.get("wait:key:acme/web#7:deploy#0"), "gh-2", "the lease now names the live holder");
+});
+
+// --- a holder on a machine's own queue (issue #1737) ------------------------------------------------------
+
+const LEASE = "wait:key:acme/web#7:deploy#0";
+const P1 = [{ profile: "jira" }];
+/** Two requests for one item, the first held on `queue`, the second on `second`; `on` is where each job really is. */
+async function twoRequests({ queue = "pi-jobs@mini-1", second = "pi-jobs", before = async () => {} } = {}) {
+	const redis = fakeRedis();
+	const state = makeWaitState({ redis, now: () => NOW });
+	const wait = forge([{ after: iso(NOW + 3600 * 1000) }]);
+	const on = new Map([["gh-1", queue], ["gh-2", second]]);
+	const asked = [];
+	const h = harness({ redis, waitState: state, deps: { isJobLive: async (id, name) => (asked.push([id, name]), on.get(id) === (name ?? "pi-jobs")) } });
+	const pick = async (id) => {
+		const { job, moves } = spyJob(wait, { id });
+		if (on.get(id) !== undefined) job.queueName = on.get(id);
+		let result = "deferred";
+		try { result = await h.processor(job, "tok", new AbortController().signal); } catch (e) { assert.equal(e.name, "DelayedError"); }
+		return { result, moves };
+	};
+	await pick("gh-1");
+	await before({ redis, state, on });
+	return { redis, state, on, asked, pick, seen: h.seen };
+}
+
+test("issue #1737: a second request for an item whose job waits on a machine's own queue ends beside it, and never takes its place", { skip }, async () => {
+	for (const second of ["pi-jobs", "pi-jobs@mini-2", "pi-jobs@mini-1"]) {
+		const w = await twoRequests({ second });
+		assert.equal(await w.redis.get(LEASE), "pi-jobs@mini-1 gh-1", "the lease says where its job is");
+		const { moves } = await w.pick("gh-2");
+		assert.deepEqual(w.asked, [["gh-1", "pi-jobs@mini-1"]], "and is asked for there");
+		assert.equal(w.seen.logs.some((l) => l.e === "wait_lease_taken_over"), false, second);
+		assert.equal(moves.length, 0, "it ends: one item, one paid run");
+		assert.equal(await w.redis.get(LEASE), "pi-jobs@mini-1 gh-1");
+	}
+	const gone = await twoRequests({ before: async ({ on }) => on.delete("gh-1") });
+	assert.equal((await gone.pick("gh-2")).moves.length, 1, "one that is really gone is still taken over");
+	assert.equal(await gone.redis.get(LEASE), "gh-2", "a job on the shared queue writes its id alone, which older workers read");
+});
+
+test("issue #1737: a lease of an older release names no queue, so a job not on the shared one is asked for again and never taken over", { skip }, async () => {
+	const older = async ({ redis }) => { await redis.set(LEASE, "gh-1"); redis.hashes.get("wait:job:gh-1").delete("leaseQueue"); };
+	const w = await twoRequests({ before: older });
+	const { moves } = await w.pick("gh-2");
+	assert.deepEqual([moves.length, moves[0].ts], [1, NOW + mod.SUPERSEDE_RECHECK_MS]);
+	assert.ok(w.seen.logs.some((l) => l.e === "wait_supersede_unverified"));
+	assert.equal(await w.redis.get(LEASE), "gh-1", "still the older job's");
+	// The older job is picked up by this release: its lease names its queue from then on.
+	await w.pick("gh-1");
+	assert.equal(await w.redis.get(LEASE), "pi-jobs@mini-1 gh-1");
+	assert.equal((await w.pick("gh-2")).moves.length, 0);
+	// Its hold gone (it ended, or expired), nothing says that it lives: taken over, as before.
+	const ended = await twoRequests({ before: async (x) => { await older(x); x.redis.hashes.delete("wait:job:gh-1"); x.on.delete("gh-1"); } });
+	await ended.pick("gh-2");
+	assert.equal(await ended.redis.get(LEASE), "gh-2");
+});
+
+test("issue #1737: a job of an older release on a busy machine, passed at its instant by the second request, ends instead of being paid too", { skip }, async () => {
+	for (const waits of [[{ after: iso(NOW + 3600 * 1000) }], P1]) {
+		let at = NOW, go = false;
+		const redis = fakeRedis();
+		const w = tier2({ redis, now: () => at, waitState: makeWaitState({ redis, now: () => at }), deps: { isJobLive: async (id, name) => id === "gh-1" && name === "pi-jobs@mini-1", checkWait: async () => (go ? GO : NOT_YET) } });
+		const pick = async (id, queueName) => {
+			const { job } = spyJob(forge(waits), { id });
+			job.queueName = queueName;
+			try { return (await w.processor(job, "tok", new AbortController().signal)).reason ?? "ran"; } catch (e) { assert.equal(e.name, "DelayedError"); return "deferred"; }
+		};
+		assert.equal(await pick("gh-1", "pi-jobs@mini-1"), "deferred");
+		await redis.set(LEASE, "gh-1"); // as an older release leaves both
+		redis.hashes.get("wait:job:gh-1").delete("leaseQueue");
+		assert.equal(await pick("gh-2", "pi-jobs"), "deferred");
+		assert.ok(w.seen.logs.some((l) => l.e === "wait_supersede_unverified"));
+		at += 3600 * 1000 + 60_000;
+		go = true;
+		if (waits === P1) redis.store.delete(LEASE); // a check is asked only by the one that has the lease
+		assert.equal(await pick("gh-2", "pi-jobs"), "ran");
+		assert.equal(await pick("gh-1", "pi-jobs@mini-1"), "wait-superseded");
+		assert.equal(w.seen.containerCalls, 1, "one item, one paid run");
+	}
+});
+
+test("issue #1737: a holder is gone only where it is on no queue it could be on", { skip }, async () => {
+	// Its lease written bare by an older worker, after a rollback of its machine: its last hold says the queue.
+	const back = await twoRequests({ before: ({ redis }) => redis.set(LEASE, "gh-1") });
+	assert.equal((await back.pick("gh-2")).moves.length, 0);
+	assert.deepEqual(back.asked, [["gh-1", null], ["gh-1", "pi-jobs@mini-1"]]);
+	// Its machine retired: the job is on the shared queue already, and its lease still names the machine's.
+	const moved = await twoRequests({ before: async ({ on }) => on.set("gh-1", "pi-jobs") });
+	assert.equal((await moved.pick("gh-2")).moves.length, 0);
+	assert.equal(await moved.redis.get(LEASE), "pi-jobs@mini-1 gh-1");
+	// One queue that could not say is not "gone".
+	const unsure = makeWaitState({ redis: back.redis, now: () => NOW });
+	assert.deepEqual(await unsure.claim("gh-2", { dedupId: "acme/web#7:deploy#0", untilMs: NOW + 1000, isLive: async (_id, name) => (name === null ? null : false) }), { retry: true, holder: "gh-1" });
+	// Gone, and taken over by a job on a machine's own queue: the lease names that one's.
+	const own = await twoRequests({ second: "pi-jobs@mini-2", before: async ({ on }) => on.delete("gh-1") });
+	await own.pick("gh-2");
+	assert.equal(await own.redis.get(LEASE), "pi-jobs@mini-2 gh-2");
+});
+
+test("issue #1737: a wait on a check names its queue too", { skip }, async () => {
+	const w = tier2({ deps: { checkWait: async () => NOT_YET, isJobLive: async (_id, name) => name === "pi-jobs@mini-1" } });
+	const one = spyJob(forge(P1), { id: "gh-1" });
+	one.job.queueName = "pi-jobs@mini-1";
+	await assert.rejects(w.processor(one.job, "tok", new AbortController().signal), { name: "DelayedError" });
+	const heldOn = (x) => x.redis.hashes.get("wait:job:gh-1").get("leaseQueue");
+	assert.equal(heldOn(w), "pi-jobs@mini-1");
+	assert.equal(await w.redis.get(LEASE), "pi-jobs@mini-1 gh-1");
+	assert.equal((await w.processor(spyJob(forge(P1), { id: "gh-2" }).job, "tok", new AbortController().signal)).reason, "wait-superseded");
+	// The same of a job that found no slot for its check, on this machine or in the fleet: it holds without having the lease.
+	const busy = makeInFlight();
+	busy.tryAcquire("wait-check", 1);
+	for (const full of [{ checkSlots: busy }, { checkLease: { acquire: async () => null } }]) {
+		const x = tier2(full);
+		await assert.rejects(x.processor(one.job, "tok", new AbortController().signal), { name: "DelayedError" });
+		assert.equal(heldOn(x), "pi-jobs@mini-1");
+	}
+});
+
+test("issue #1737: a lease that names its queue is extended, let go and followed after a move as its job's own", { skip }, async () => {
+	const w = await twoRequests();
+	w.redis.pexpires.length = 0;
+	await w.state.hold("gh-1", { target: "t", label: "l", dedupId: "acme/web#7:deploy#0", untilMs: NOW + 1000 });
+	assert.ok(w.redis.pexpires.some((p) => p.key === LEASE), "the next hold extends it");
+	await w.state.release("gh-2", { dedupId: "acme/web#7:deploy#0" });
+	assert.equal(await w.redis.get(LEASE), "pi-jobs@mini-1 gh-1", "another job's end leaves it");
+	// What a move leaves, `claimOn` in machine-claims.mjs: the queue it is on now.
+	await w.redis.set(LEASE, "pi-jobs gh-1");
+	w.on.set("gh-1", "pi-jobs");
+	assert.equal((await w.pick("gh-2")).moves.length, 0, "its holder is found on the shared queue");
+	await w.pick("gh-1");
+	assert.equal(await w.redis.get(LEASE), "gh-1");
+	await w.redis.set(LEASE, "pi-jobs@mini-1 gh-1");
+	await w.state.release("gh-1", { dedupId: "acme/web#7:deploy#0" });
+	assert.equal(await w.redis.get(LEASE), null);
+	assert.deepEqual([leaseHolder("gh-1"), leaseHolder("pi-jobs@m gh-1"), leaseHolder(""), leaseHolder(null)], [{ jobId: "gh-1", queueName: null }, { jobId: "gh-1", queueName: "pi-jobs@m" }, { jobId: null, queueName: null }, { jobId: null, queueName: null }]);
 });
 
 test("an unverifiable holder decides NOTHING -- it re-asks rather than admitting or refusing", { skip }, async () => {
