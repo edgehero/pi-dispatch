@@ -63,13 +63,13 @@ const AUTH_KEY = '"auth":"';
 export const EXIT_TAIL_BYTES = 8 * 1024;
 /**
  * The most one exit line may take, its two newlines and its signature included (issue #800,
- * INT-RUNNER-EXIT-CODE-PROTOCOL): the tail, less the supervisor's longest line at a 44-character job id (493), which can
- * follow it when the runner is killed after writing, less 19 to spare. Held here at the writer, on every path, because
+ * INT-RUNNER-EXIT-CODE-PROTOCOL): the tail, less the supervisor's longest line at a 44-character job id (524), which can
+ * follow it when the runner is killed after writing, less 20 to spare. 7680 until issue #1739's `pidsRefused` made that line 31 longer. Held here at the writer, on every path, because
  * no one field's cap can hold it: the fields a run can carry together passed the tail before this existed.
  * REJECTED: raising the worker's tail. It does nothing for an older worker reading a newer image, and that pairing is
  * exactly what a host mid-upgrade runs.
  */
-export const EXIT_LINE_MAX_BYTES = 7680;
+export const EXIT_LINE_MAX_BYTES = 7648;
 /**
  * The most a line may take with a form of `loaded` on it (issue #800, INT-RUNNER-EXIT-CODE-PROTOCOL): 6 KiB, which leaves the
  * 2 KiB of the tail a line had before that field existed. `EXIT_LINE_MAX_BYTES` sets aside the supervisor's line and nothing
@@ -122,11 +122,11 @@ export function messageRoom(base) {
  * The supervisor's longest line with its job id taken out: `oom-killed` beside `SIGKILL`, every `resources` key at the
  * largest safe integer, signed, with both newlines. Pinned against the real writer in exit-line.test.mjs.
  */
-export const SUPERVISOR_LINE_BYTES = 449;
+export const SUPERVISOR_LINE_BYTES = 480;
 
 /**
- * The most this job's line may take. EXIT_LINE_MAX_BYTES holds up to a 63-character id, and a cron trigger's id alone
- * may be 176 (worker/src/triggers.mjs CRON_ID_MAX), which makes `pi-job-repeat_<id>_<millis>` 207: past 63, each
+ * The most this job's line may take. EXIT_LINE_MAX_BYTES holds up to a 64-character id, and a cron trigger's id alone
+ * may be 176 (worker/src/triggers.mjs CRON_ID_MAX), which makes `pi-job-repeat_<id>_<millis>` 207: past 64, each
  * character the supervisor's line grows by comes off this one, so the pair still fits the tail.
  */
 export function exitLineMaxBytes(jobId) {

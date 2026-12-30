@@ -24,12 +24,23 @@ const V2 = {
 	[`${CGROUP_ROOT}/memory.pressure`]: "some avg10=0.00 avg60=0.00 avg300=0.00 total=1234\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=567\n",
 	[`${CGROUP_ROOT}/cpu.stat`]: "usage_usec 50062\nuser_usec 7964\nsystem_usec 42098\nnr_periods 3\nnr_throttled 2\nthrottled_usec 900\nnr_bursts 0\nburst_usec 0\n",
 	[`${CGROUP_ROOT}/pids.peak`]: "6\n",
+	[`${CGROUP_ROOT}/pids.events`]: "max 35\n",
+	[`${CGROUP_ROOT}/pids.max`]: "64\n",
 };
 
 test("reads every key off a cgroup v2 job, in RESOURCE_KEYS order", () => {
 	const r = readCgroupUsage({ fs: fakeFs(V2) });
 	assert.deepEqual(Object.keys(r), [...RESOURCE_KEYS]);
-	assert.deepEqual(r, { memPeak: 602259456, swapPeak: 1048576, oomKills: 1, memSomeUsec: 1234, memFullUsec: 567, cpuUsec: 50062, throttledUsec: 900, throttled: 2, pidsPeak: 6 });
+	assert.deepEqual(r, { memPeak: 602259456, swapPeak: 1048576, oomKills: 1, memSomeUsec: 1234, memFullUsec: 567, cpuUsec: 50062, throttledUsec: 900, throttled: 2, pidsPeak: 6, pidsRefused: 35 });
+});
+
+test("issue #1739: starts refused at the process limit are counted, and a zero of a cgroup without a limit of its own is not known", () => {
+	const read = (events, max) => readCgroupUsage({ fs: fakeFs({ ...V2, [`${CGROUP_ROOT}/pids.events`]: events, [`${CGROUP_ROOT}/pids.max`]: max }) }).pidsRefused;
+	assert.equal(read("max 0\n", "512\n"), 0);
+	assert.equal(read("max 0\n", "max\n"), null, "under crun the limit, and on a newer kernel its count, is the parent's");
+	assert.equal(read("max 3\n", "max\n"), 3, "an older kernel counts them in the job's own");
+	assert.equal(read("max 803\nother 1\n", undefined), 803);
+	for (const bad of [undefined, "", "max\n", "max -1\n", "max 1.5\n"]) assert.equal(read(bad, "512\n"), null, String(bad));
 });
 
 test("only oom_kill is read from memory.events: under crun the job's leaf shows oom 0 and max 0 beside a real kill", () => {
@@ -91,7 +102,7 @@ test("cgroup v1 reads the cheap half and leaves the rest null", () => {
 		[`${CGROUP_ROOT}/cpu/cpu.stat`]: "nr_periods 10\nnr_throttled 3\nthrottled_time 7000\n",
 	};
 	const r = readCgroupUsage({ fs: fakeFs(files) });
-	assert.deepEqual(r, { memPeak: 123456, swapPeak: null, oomKills: 2, memSomeUsec: null, memFullUsec: null, cpuUsec: 5000, throttledUsec: 7, throttled: 3, pidsPeak: null });
+	assert.deepEqual(r, { memPeak: 123456, swapPeak: null, oomKills: 2, memSomeUsec: null, memFullUsec: null, cpuUsec: 5000, throttledUsec: 7, throttled: 3, pidsPeak: null, pidsRefused: null });
 });
 
 test("no cgroup filesystem at all is null, and nothing a filesystem does makes it throw", () => {

@@ -358,7 +358,7 @@ test("the tail this budget is measured against is the worker's: a signed line of
 	assert.equal((await throughSink(`${noise}\n${padded(EXIT_TAIL_BYTES + 1)}`)).exitAuth, "unverified", "its head left the tail, so the MAC cannot verify");
 });
 
-test("the supervisor's longest line is the 449 this budget sets aside, plus its job id, measured on the real writer", () => {
+test("the supervisor's longest line is the 480 this budget sets aside, plus its job id, measured on the real writer", () => {
 	const lengths = [];
 	for (const [signal, oomKills] of [["SIGKILL", 1], ["SIGTERM", 0], ["SIGSTKFLT", 0], ["SIGVTALRM", 0]]) {
 		const verdict = deathFields(signal, { oomKills });
@@ -366,15 +366,15 @@ test("the supervisor's longest line is the 449 this budget sets aside, plus its 
 		lengths.push(Buffer.byteLength(line));
 	}
 	assert.equal(Math.max(...lengths), SUPERVISOR_LINE_BYTES, `the lines were ${lengths}`);
-	// The arithmetic the constant states: 8192 less the supervisor's line at a 44-character id, less 19 to spare.
-	assert.equal(SUPERVISOR_LINE_BYTES + JOB_ID.length, 493);
-	assert.equal(EXIT_TAIL_BYTES - 493 - 19, EXIT_LINE_MAX_BYTES);
+	// The arithmetic the constant states: 8192 less the supervisor's line at a 44-character id, less 20 to spare.
+	assert.equal(SUPERVISOR_LINE_BYTES + JOB_ID.length, 524);
+	assert.equal(EXIT_TAIL_BYTES - 524 - 20, EXIT_LINE_MAX_BYTES);
 });
 
-test("the budget shrinks with a job id past 63 characters, so the pair still fits", () => {
+test("the budget shrinks with a job id past 64 characters, so the pair still fits", () => {
 	assert.equal(exitLineMaxBytes(JOB_ID), EXIT_LINE_MAX_BYTES);
-	assert.equal(exitLineMaxBytes("x".repeat(63)), EXIT_LINE_MAX_BYTES);
-	assert.equal(exitLineMaxBytes("x".repeat(64)), EXIT_LINE_MAX_BYTES - 1);
+	assert.equal(exitLineMaxBytes("x".repeat(64)), EXIT_LINE_MAX_BYTES);
+	assert.equal(exitLineMaxBytes("x".repeat(65)), EXIT_LINE_MAX_BYTES - 1);
 	assert.equal(exitLineMaxBytes(LONGEST_JOB_ID), EXIT_TAIL_BYTES - SUPERVISOR_LINE_BYTES - LONGEST_JOB_ID.length);
 	assert.equal(exitLineMaxBytes(undefined), EXIT_LINE_MAX_BYTES);
 });
@@ -411,9 +411,9 @@ test("the numbers INT-RUNNER-EXIT-CODE-PROTOCOL states are measured here: every 
 	// new field moves these, and the spec's sentence with them.
 	const fields = { ...worstFields(), reason: "error" };
 	const line = `\n${signExitLine(JSON.stringify({ event: "exit", jobId: JOB_ID, ...fields, resources: LONGEST_RESOURCES }), KEY)}\n`;
-	assert.equal(line.length, 8429);
+	assert.equal(line.length, 8460);
 	const withSupervisor = line.length + SUPERVISOR_LINE_BYTES + JOB_ID.length;
-	assert.equal(withSupervisor, 8922);
+	assert.equal(withSupervisor, 8984);
 	assert.ok(withSupervisor > EXIT_TAIL_BYTES);
 	const spec = readFileSync(new URL("../../../specs/interfaces.md", import.meta.url), "utf8");
 	const section = spec.slice(spec.indexOf("**The whole line has a limit of its own (issue #800)"), spec.indexOf("**The job user cannot read its own inputs (issue #341)**"));
@@ -421,7 +421,7 @@ test("the numbers INT-RUNNER-EXIT-CODE-PROTOCOL states are measured here: every 
 	assert.ok(section.includes(`\`EXIT_LINE_LOADED_MAX_BYTES\`, ${EXIT_LINE_LOADED_MAX_BYTES.toLocaleString("en-US")} bytes`), "the spec names the lower limit");
 });
 
-test("a maximal line stays at or under 7,680 bytes and verifies, with the code, the reason and the money intact", async () => {
+test("a maximal line stays at or under 7,648 bytes and verifies, with the code, the reason and the money intact", async () => {
 	const fields = worstFields();
 	const uncut = `\n${signExitLine(JSON.stringify({ event: "exit", jobId: JOB_ID, ...fields, resources: LONGEST_RESOURCES }), KEY)}\n`;
 	assert.ok(uncut.length > EXIT_LINE_MAX_BYTES, `the premise: this line is ${uncut.length} before the writer fits it`);
@@ -443,8 +443,8 @@ test("a maximal line stays at or under 7,680 bytes and verifies, with the code, 
 	assert.match(parsed.message, /^403 [\s\S]*\.\.\. \[truncated \d+ chars\]$/);
 	assert.ok(exitLineJson(parsed.message).length - 2 <= EXIT_MESSAGE_FLOOR_BYTES);
 	assert.ok(exitLineJson(parsed.message).length - 2 > EXIT_MESSAGE_FLOOR_BYTES - 6, "the floor, spent");
-	assert.equal(Buffer.byteLength(line), 6979);
-	assert.equal(Buffer.byteLength(line) + SUPERVISOR_LINE_BYTES + JOB_ID.length, 7472, "inside the tail with the supervisor's line, 720 bytes to spare");
+	assert.equal(Buffer.byteLength(line), 7010);
+	assert.equal(Buffer.byteLength(line) + SUPERVISOR_LINE_BYTES + JOB_ID.length, 7534, "inside the tail with the supervisor's line, 658 bytes to spare");
 });
 
 test("issue #985: the message's room is the line's own, a 256-byte head while the line stays under 7 KiB, and past that the marker alone, never an empty message while the marker fits", () => {
@@ -653,9 +653,9 @@ function everydayFields() {
 	const message = `403 ${'<p class="x">Forbidden.</p>\n'.repeat(600)}`;
 	return { ...capExitMessage({ code: 2, reason: "provider-auth-refused", message }), turns: 4, retryTurns: 0, tokens: Object.fromEntries(TOKEN_KEYS.map((key) => [key, key === "metered" ? true : 99_999])), usage: { v: 1, piAi: "1.5.0", models: [{ provider: "anthropic", model: "claude-sonnet-4-5-20250929", calls: 9, input: 99_999, output: 99_999, cacheRead: 99_999, cacheWrite: 99_999, cacheWrite1h: 0, reasoning: 0, total: 99_999, cost: 12.5, unpriced: 0, providerBilled: 0 }] }, session: { resumed: false, reason: "absent" }, replaySafe: false, toolsStarted: 1 };
 }
-function linedAtBudget(fields, loaded) {
+function linedAtBudget(fields, loaded, resources = LONGEST_RESOURCES) {
 	const out = [];
-	const writer = createExitWriter({ key: KEY, jobId: JOB_ID, write: (s) => out.push(s), exit: () => {}, resources: () => LONGEST_RESOURCES });
+	const writer = createExitWriter({ key: KEY, jobId: JOB_ID, write: (s) => out.push(s), exit: () => {}, resources: () => resources });
 	writer.note({ loaded });
 	writer.writeExit(fields);
 	return out[0];
@@ -722,7 +722,7 @@ test("a form of `loaded` grows the line only to its own limit, past which the fi
 	assert.match(whole.message, /^m+\.\.\. \[truncated \d+ chars\]$/);
 	assert.ok(bytesOf(linedWith(fields(bare + 1, over), { maxBytes: EXIT_LINE_MAX_BYTES })) <= EXIT_LINE_WITH_MESSAGE_FLOOR_MAX_BYTES);
 
-	// 7680 stays the limit of a line with no `loaded`, noted or not.
+	// 7648 stays the limit of a line with no `loaded`, noted or not.
 	const hardFit = EXIT_LINE_MAX_BYTES - bytesOf(linedWith(fields(0), { note: false, maxBytes: EXIT_LINE_MAX_BYTES }));
 	const atHardCap = linedWith(fields(hardFit), { note: false, maxBytes: EXIT_LINE_MAX_BYTES });
 	assert.equal(bytesOf(atHardCap), EXIT_LINE_MAX_BYTES);
@@ -863,7 +863,10 @@ test("a long non-ASCII error is held to 2 KiB as written before any form is chos
 	assert.match(body.message, /^中+\.\.\. \[truncated \d+ chars\]$/);
 	assert.ok(exitLineJson(body.message).length - 2 <= EXIT_MESSAGE_MAX_BYTES, "held as written");
 	assert.equal((await throughSink(out[0])).exitAuth, "verified");
-	assert.equal(bodyOf(linedAtBudget({ ...capped, turns: 4 }, longestNames())).loaded.cut.form, "full", "every list at its cap too");
+	// Every measurement at 12 digits, a terabyte or 11 days of CPU time. At 2^53 each, which no run has, the line was 10 bytes
+	// under this limit, and issue #1739's key takes it to the next form.
+	const widest = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, 999_999_999_999]));
+	assert.equal(bodyOf(linedAtBudget({ ...capped, turns: 4 }, longestNames(), widest)).loaded.cut.form, "full", "every list at its cap too");
 	const worstForm = bodyOf(linedAtBudget({ ...capped, turns: 4 }, maximalLoaded()));
 	assert.equal(worstForm.loaded.cut.form, "compact", "and only every count at its bound as well takes the next form");
 	assert.match(worstForm.message, /^中+\.\.\. \[truncated \d+ chars\]$/, "with the error held to no less than the 2 KiB above");

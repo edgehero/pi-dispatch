@@ -48,7 +48,7 @@ export const INJECT_LIMITS = Object.freeze({
 	// The binding one, and its reason is NOT disk. Every loaded skill contributes a <name> and a
 	// description (spec-capped at 1024 chars) to the SYSTEM PROMPT of every job of that trigger, so
 	// this bounds the cached prefix rather than the filesystem. UNVERIFIED figure, in the sense
-	// ISOLATION_FLAGS' --pids-limit=512 is: a ceiling on absurdity, not a measured budget.
+	// a job's --pids-limit is: a ceiling on absurdity, not a measured budget.
 	maxDirs: 64,
 	maxFiles: 512,
 	maxBytes: 4 << 20,

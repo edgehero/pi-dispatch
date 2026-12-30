@@ -759,7 +759,7 @@ Evidence convention as in `constitution.md`.
   scanned once, so a long line in small chunks costs linear time. The code is still never inferred from provider
   prose: a message that holds the sentence, or even the code, is no evidence. pi-ai's two retryable ChatGPT outages,
   `subscription_sharing_usage_unavailable` and `subscription_sharing_user_unavailable`, are not quota codes. The
-  longest code makes the worst-case line 8,429 characters (the issue #800 paragraph below). The test fixtures are
+  longest code makes the worst-case line 8,460 characters (the issue #800 paragraph below). The test fixtures are
   synthetic shapes verified against the pinned pi 1.5.2 (`image/runner/test/fixtures/chatgpt-usage-limit.mjs`). Exit
   codes, signing and supervisor precedence are UNCHANGED, checked.
 
@@ -1122,26 +1122,26 @@ refactor apart.
   a job id past 44 characters, a nonzero `providerBilled`, or what a non-ASCII `message` costs on the line (six bytes a
   code unit, where the cap counts it as one).
 
-  **The whole line has a limit of its own (issue #800): `EXIT_LINE_MAX_BYTES`, 7680 bytes for the whole write**, its
+  **The whole line has a limit of its own (issue #800): `EXIT_LINE_MAX_BYTES`, 7648 bytes for the whole write**, its
   two newlines and its signature included. Every field above can ride one line, and measured at the pin that line is
-  8,429 characters before the writer fits it, `providerRefusal` and `refusedCalls` (issue #1606) included, `costNotional` and `allowanceMicros` (issue #1008) included at their
+  8,460 characters before the writer fits it, `providerRefusal` and `refusedCalls` (issue #1606) included, `costNotional` and `allowanceMicros` (issue #1008) included at their
   widest, 17 characters and 13 digits, and issue #1055's `turnsWarned` and `timeWarned`, issue #1058's
   `unpricedNotional` and `costUnreportedNotional` and issue #1136's `unansweredBoundMicros`, `inflightBoundMicros` and
   `keylessRefused` (a resident's only) at the width of every other counter (through the writer, its message held to
-  the 256-byte head, 6,979, and 7,472 with the supervisor's line); a supervisor's line after the unfitted one (493 at a
-  44-character job id) makes 8,922, past
+  the 256-byte head, 7,010, and 7,534 with the supervisor's line); a supervisor's line after the unfitted one (524 at a
+  44-character job id) makes 8,984, past
   the 8,192-character tail, so
-  the MAC of a genuine line could already be lost and with it every field, the dollars settling at the floor. 7680
-  is 8192 less those 493 less 19 to spare. A job id past 63 characters takes its excess off the limit
+  the MAC of a genuine line could already be lost and with it every field, the dollars settling at the floor. 7648
+  is 8192 less those 524 less 20 to spare (7680 until 2026-12-30: #1739's `pidsRefused` made the supervisor's line 31 longer). A job id past 64 characters takes its excess off the limit
   (`exitLineMaxBytes`), because a cron trigger's id can make `PI_JOB_ID` 207 characters and the supervisor's line grows with it. The
   one writer (`createExitWriter`, `image/runner/src/exit-line.mjs`) holds this on every path, and the result always
   verifies:
-  - **A form of `loaded` has a lower limit: `EXIT_LINE_LOADED_MAX_BYTES`, 6,144 bytes for the whole write.** 7680 sets aside the supervisor's line and nothing more, and the line is not the
+  - **A form of `loaded` has a lower limit: `EXIT_LINE_LOADED_MAX_BYTES`, 6,144 bytes for the whole write.** 7648 sets aside the supervisor's line and nothing more, and the line is not the
     job's last write: the process lives on until its event loop drains (`process.exitCode`, `image/runner/run-job.mjs`), so an extension's timer, a child that outlived the session or a shutdown log can
     still write to stdout. A few hundred bytes after a 7.6 KB line put its head out of the tail: the MAC failed, every field read null and the dollars settled at the floor, for a field nothing decides by.
     6,144 leaves the 2 KiB a line had inside the tail before that field existed. A form may grow the line only up to it: the largest form under it, then the smallest form with `message` cut to the room under it, then no form and
-    `loadedCut: true`, with the rest of the line held to 7680. **7680 stays the hard cap for everything that settles money.** A line with no `loaded` on it can still pass 6,144, as it could
-    before the field existed. REJECTED: lowering 7680 to this, which would cut the message of a line that does not carry the field.
+    `loadedCut: true`, with the rest of the line held to 7648. **7648 stays the hard cap for everything that settles money.** A line with no `loaded` on it can still pass 6,144, as it could
+    before the field existed. REJECTED: lowering 7648 to this, which would cut the message of a line that does not carry the field.
   - **ASCII.** The body is written with every code unit past `0x7f` escaped as `\uXXXX`, before it is signed. The
     worker's sink decodes each stdout chunk alone, so a multi-byte character a pipe hands over in two chunks became
     U+FFFD and failed the MAC. The bytes signed, the bytes written and the text the worker verifies are one string, and
@@ -1529,8 +1529,11 @@ refactor apart.
   rootful Docker 29, rootless Podman 4.9, rootful and rootless Podman 5.8) just before the exit line is written, in
   the one writer every path uses (the decided line, the catch path, the SIGTERM line), and adds it as the LAST field
   before the signature: `resources: { memPeak, swapPeak, oomKills, memSomeUsec, memFullUsec, cpuUsec, throttledUsec,
-  throttled, pidsPeak }`, from `memory.peak`, `memory.swap.peak` (null where absent), `memory.events` `oom_kill`, `memory.pressure` `some`/`full` `total`, `cpu.stat`
-  `usage_usec`/`throttled_usec`/`nr_throttled` and `pids.peak`. Each is a safe non-negative integer or null (a file
+  throttled, pidsPeak, pidsRefused }`, from `memory.peak`, `memory.swap.peak` (null where absent), `memory.events` `oom_kill`, `memory.pressure` `some`/`full` `total`, `cpu.stat`
+  `usage_usec`/`throttled_usec`/`nr_throttled`, `pids.peak` and (NEW 2026-12-30, #1739) `pids.events` `max`, the starts of a process or
+  thread refused at the limit: measured, 35 refused and `max 35`. Its zero is null where the job's own `pids.max` is `max`: a limit
+  further up then refuses, and from Linux 6.11 on (kernel source, not measured) that is counted there alone. Podman puts `pids.max` in the
+  job's own cgroup (measured, docs/podman.md), so the count is expected to work there; nobody has read it. Each is a safe non-negative integer or null (a file
   missing or malformed); the block is omitted when nothing could be read, so such a line is byte-identical to before.
   From `memory.events` only `oom_kill` is read: under crun the limit sits on the parent scope and the job's leaf shows
   `oom 0` beside a real kill (measured). cgroup v1 is read for the cheap half (peak, OOM kills, CPU time and
@@ -1539,7 +1542,7 @@ refactor apart.
   tells a job that fit from one that needed more. Telemetry like `tokens`, with ONE exception: `oomKills` and `memPeak` gate the OOM classification below,
   and nothing else reads the block for a decision. Produced inside the job's container, so a job can inflate every
   number: advisory, and a later sizing suggestion must clamp it and never apply itself. The worker rebuilds it
-  (`parseExitResources`: an explicit literal over the nine keys, a present value that is not a safe non-negative
+  (`parseExitResources`: an explicit literal over the ten keys, a present value that is not a safe non-negative
   integer nulls the whole block). The line that test measures, every key at 2^53 - 1, stays inside the 6 KiB that test holds, and every line stays inside `EXIT_LINE_MAX_BYTES`, the writer's own limit.
   Since the same release the image's entrypoint starts a **supervisor** (`image/runner/supervise.mjs`, an entry file
   that always calls `image/runner/src/supervise.mjs`, under the same exec-only node and `--disable-sigusr1`) between
@@ -3770,8 +3773,8 @@ a sandbox not confirmed gone marks the run's result `lingering`, its exit code u
     another**, and that carve-out must be re-made in every image it names. `docs/job-image.md` is the
     operator-facing form of this list; the `image` CI job is its executable form; `OQ-012` is the honest
     statement that nothing in this repo enforces it.
-  - Flags: `--pull=never --rm --init --cap-drop=ALL --security-opt no-new-privileges --pids-limit=512`, then the
-    job's size (issue #596, below) `--memory=<m> --memory-swap=<m> [--cpus=<host ceiling>] --cpu-shares=<s>
+  - Flags: `--pull=never --rm --init --cap-drop=ALL --security-opt no-new-privileges`, then the
+    job's size (issue #596, below) `--pids-limit=<p> --memory=<m> --memory-swap=<m> [--cpus=<host ceiling>] --cpu-shares=<s>
     --shm-size=<shm>`, and -- **unless `PI_EGRESS=0`** -- `--network=pi-job-<jobId>-net`. Last before the image,
     `--workdir=/workspace` (issue #683, refused in `dockerExtra` in both spellings): the image's own WORKDIR is
     `/sandbox` since then (a copying venue's writable tree), so the job starts in its workspace mount because the argv
@@ -3977,7 +3980,10 @@ a sandbox not confirmed gone marks the run's result `lingering`, its exit code u
       1024 instead. `--cgroup-parent` is refused in `dockerExtra` in both spellings. No aggregate `memory.max` is set:
       a parent memory limit makes the kernel kill the LARGEST job in the parent, not the one that grew (measured), so
       it is an operator-only backstop (`docs/backends.md`).
-    `--pids-limit=512` stays fixed. `dockerExtra` refuses every flag that sets a CPU or memory bound, a weight or an
+    `--pids-limit` follows the memory too (AMENDED 2026-12-30, #1739): `pidsLimitOf`, one for each 8 MiB, at least 512, which every
+    size had, and at most 4096. Two of three running builds of 10 GB had reached 512, and `node` that cannot start a thread hangs rather
+    than fails (measured). REJECTED: a key of its own, since what needs more processes needs their memory too. `ISOLATION_FLAGS` no longer
+    holds the flag; the builder refuses a spec without it (`assertSizing`), so it is on every argv, a resident's and a sandbox's too. `dockerExtra` refuses every flag that sets a CPU or memory bound, a weight or an
     OOM preference (`-m`, `-c`, `--cpu-shares`, `--cpu-quota`, `--cpu-period`, `--cpu-rt-*`, `--cpuset-*`,
     `--memory-reservation`, `--memory-swap`, `--memory-swappiness`, `--kernel-memory`, `--blkio-weight*`,
     `--device-{read,write}-{bps,iops}`, `--oom-score-adj`, `--shm-size`, `--cpus`). Disk I/O, disk space and the
@@ -4838,7 +4844,7 @@ a sandbox not confirmed gone marks the run's result `lingering`, its exit code u
   exactly these.
   Absence of `-it` is worth knowing rather than relying on: with no TTY, pi enters print mode
   automatically. Pass `-p` explicitly anyway — inferring behaviour from TTY presence is fragile.
-- **Open**: `--pids-limit=512` is **UNVERIFIED** — no authoritative figure for headless Chromium exists in
+- **Open**: the 512 of `--pids-limit` up to 4 GiB is **UNVERIFIED** — no authoritative figure for headless Chromium exists in
   any vendor documentation. Chromium spawns browser + renderer + GPU + zygote + crashpad per page, plus
   node/pi/git/gh. 512 is a guess wearing a number's clothing, exactly like `OQ-002`'s RAM estimate, and
   it gets measured on the same run rather than trusted. `--init` makes it more survivable by reaping
@@ -5538,7 +5544,7 @@ sibling rather than an extension of the GitHub one for the same reason.
   - **The argv is built by the SAME builder as the venue's jobs.** `buildSandboxRunArgs` calls the venue's
     job builder (`buildDockerRunArgs` on `local`, `buildPodmanRunArgs` on `podman`) through its `extraFlags`
     seam, so `ISOLATION_FLAGS` and the size flags reach this container **by construction**:
-    `--pull=never --rm --init --cap-drop=ALL --security-opt no-new-privileges --pids-limit=512 --memory=<m>
+    `--pull=never --rm --init --cap-drop=ALL --security-opt no-new-privileges --pids-limit=<p> --memory=<m>
     --memory-swap=<m> [--cpus=<host ceiling>] --cpu-shares=<s> --shm-size=<shm>`. **The size is the RUN's**
     (issue #596): the manifest records the size the job was given (`size`, `{ memMiB, cpuCenti, source }`), and
     the sandbox reopens the run at it, so the shell has the memory, the swap bound and the CPU weight the job had;
@@ -6261,7 +6267,7 @@ is its only entry point (`worker/src/live-probes.mjs`, driven from `doctor.mjs`)
     a pass:
     - `isolation`: one `docker exec` of a constant script reading `/proc/1/status` and the cgroup files. `CapBnd`
       must be zero and `NoNewPrivs` 1 (`CapEff` alone is zero for any non-root image with no flags at all),
-      `pids.max` must equal the imported `--pids-limit` and `memory.max` the size's memory. A literal
+      `pids.max` must equal the `--pids-limit` of the size it runs at and `memory.max` the size's memory. A literal
       `max` fails; a bound that could not be read is not read back. Since issue #596 it also reads
       `memory.swap.max`, which must be `0` (else a job may swap past its size: a failure), `cpu.max`, which must be
       the `--cpus` ceiling the argv carried as `<ceiling x 100000> 100000`, or `max 100000` with none (a failure
@@ -10848,7 +10854,8 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
                    "oomKills": <int> | null,
                    "memSomeUsec": <int> | null, "memFullUsec": <int> | null,              // runner (or its supervisor) just before the exit line;
                    "cpuUsec": <int> | null, "throttledUsec": <int> | null,                // bytes, microseconds and counts
-                   "throttled": <int> | null, "pidsPeak": <int> | null } | null,
+                   "throttled": <int> | null, "pidsPeak": <int> | null,
+                   "pidsRefused": <int> | null } | null,
     "size":    { "memMiB": <int>, "cpuCenti": <int>,                                    // issue #596, phase 1: the size the job was GIVEN,
                  "source": "project" | "env" | "default" } | null,                       // resolved at pickup
     "hostBudget": { "memMiB": <int> | "off" | null, "cpuCenti": <int> | "off" | null,   // issue #596, phase 2: the budget a never-fits
@@ -10977,7 +10984,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   `memory.peak`, the most it held at once, page cache included), `swapPeak` (bytes, `memory.swap.peak`, the most it
   held in swap at once, which `memPeak` does not count; null on cgroup v1 or where the file is absent), `oomKills` (processes the kernel killed for memory),
   `memSomeUsec` and `memFullUsec` (`memory.pressure` totals), `cpuUsec` (CPU time), `throttledUsec` and `throttled`
-  (time and periods the CPU limit held it back) and `pidsPeak`. Integers only, so PII-free by construction. A key the
+  (time and periods the CPU limit held it back), `pidsPeak` and `pidsRefused` (#1739; the run page says it as **Process limit** where it is above 0). Integers only, so PII-free by construction. A key the
   venue does not expose is null; the block is null when the run reported none: an image from before the field, a
   container that died before any line, or a forged block (any present value that is not a safe non-negative integer).
   A job killed for memory records `reason: "oom-killed"` (outcome `policy`, never retried) and the supervisor's
@@ -26697,6 +26704,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-29 (#1778, one set of tools for each agent) | **NEW `INT-DISPATCH-TOOLS`**: one server with one client, and no call does anything until the agent's own output names it. UNCHANGED, checked: `INT-CONTAINER-JOB-INPUTS` (no new input; nothing starts the server yet) and the outbox's request file. |
 | 2026-12-30 (#1320, try an agent) | **NEW `INT-AGENT-TRIAL-KEYS`**. **`INT-HOST-REQUESTS` AMENDED**: `agent-try`. The image's capabilities label gains `agentTrial`. UNCHANGED, checked: `INT-TRIGGERS-FILE-CONTRACT` (`run.agent` is `"pi"` alone), the job data version and the run record. |
 | 2026-12-29 (#1751, a full Fable limit, and the credit first) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.planCredit: false` turns the credit off. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: what is written for a new credit's `usedBy` is `every`; absent still means `marked`. **The stored record of a job's logins** gains the optional `extra` and `moved.<provider>.part`. No version changes. |
+| 2026-12-30 (#1739, the process limit follows the memory) | **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: `--pids-limit` is of the job's size, 512 to 4096, and left `ISOLATION_FLAGS`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `resources` gains `pidsRefused`, additive, which an older worker leaves out, and `EXIT_LINE_MAX_BYTES` is 7648, 32 less, so that the longer supervisor's line still fits the tail behind the longest line of a job. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the same key in the record, `v` stays 1. **`INT-SANDBOX-CONTRACT` AMENDED**: the sandbox has the limit of the run's size. |
 | 2026-12-30 (#1778, how full Antigravity is) | **NEW `INT-AGENT-USE-KEY`**: `dispatch:agent-use` and what is run for it. **`INT-CONSOLE-STATE-API` AMENDED**: a row in `GET /api/plans`. |
 | 2026-12-30 (#1737, #1738, #1761: a wait's holder, a branch's newest pull request, the numbers of a resident's inbox) | **`INT-WAIT-PROFILES-CONTRACT` AMENDED**: `wait:key:<dedupId>` names the queue of a holder on a machine's own queue, and `wait:job:<id>` gains `leaseQueue`. **`INT-WORK-RECORD` CORRECTED**, Forgejo's reads: of two pull requests that ended, the lookup by base and head answers the oldest. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: NEW `resident:inbox-seq:<name>`. **`INT-STEER-INBOX-CONTRACT` AMENDED**: a resident's numbers are taken in Valkey first. UNCHANGED, checked: `INT-DEFERRED-START`, whose lease named its queue already. |
 | 2026-12-30 (#1792, what people said on a task) | **NEW `INT-WORK-SAID`**, a bullet of the work record: `work:sd:<item>`, when an item was opened and its newest five replies, for an operator's own page of it. `itemStateOf` and the pull request reads answer `openedAt` and `said`. No version moves. |

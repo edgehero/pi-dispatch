@@ -105,10 +105,11 @@ test("EVERY size parseMemory accepts round-trips through the emitted --memory an
 });
 
 test("a size becomes --memory, an EQUAL --memory-swap, the host ceiling as --cpus, round(cpus x 1024) shares and min(1g, memory/2) of shm", () => {
-	assert.deepEqual(containerSizing({ memMiB: 4096, cpuCenti: 200 }, 14), { memory: "4g", memorySwap: "4g", cpus: "13", cpuShares: 2048, shmSize: "1g" });
-	assert.deepEqual(containerSizing({ memMiB: 1024, cpuCenti: 50 }, 4), { memory: "1g", memorySwap: "1g", cpus: "3", cpuShares: 512, shmSize: "512m" });
-	assert.deepEqual(containerSizing({ memMiB: 512, cpuCenti: 25 }, 2), { memory: "512m", memorySwap: "512m", cpus: "2", cpuShares: 256, shmSize: "256m" });
-	assert.deepEqual(containerSizing({ memMiB: 1536, cpuCenti: 125 }, null), { memory: "1536m", memorySwap: "1536m", cpus: null, cpuShares: 1280, shmSize: "768m" });
+	assert.deepEqual(containerSizing({ memMiB: 4096, cpuCenti: 200 }, 14), { memory: "4g", memorySwap: "4g", cpus: "13", cpuShares: 2048, shmSize: "1g", pidsLimit: 512 });
+	assert.deepEqual(containerSizing({ memMiB: 1024, cpuCenti: 50 }, 4), { memory: "1g", memorySwap: "1g", cpus: "3", cpuShares: 512, shmSize: "512m", pidsLimit: 512 });
+	assert.deepEqual(containerSizing({ memMiB: 512, cpuCenti: 25 }, 2), { memory: "512m", memorySwap: "512m", cpus: "2", cpuShares: 256, shmSize: "256m", pidsLimit: 512 });
+	assert.equal(containerSizing({ memMiB: 10240, cpuCenti: 200 }, 14).pidsLimit, 1280, "issue #1739: the process limit follows the memory");
+	assert.deepEqual(containerSizing({ memMiB: 1536, cpuCenti: 125 }, null), { memory: "1536m", memorySwap: "1536m", cpus: null, cpuShares: 1280, shmSize: "768m", pidsLimit: 512 });
 	assert.equal(shmMiBOf(2048), 1024);
 	assert.equal(shmMiBOf(2049), 1024);
 	assert.equal(shmMiBOf(2047), 1023);

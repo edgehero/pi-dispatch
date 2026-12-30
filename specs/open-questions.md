@@ -126,7 +126,7 @@ Status values: `OPEN` (unanswered) · `WATCH` (not a question — a known-incomi
   that does not declare `exitAuth`, and for code running inside the runner process. One boundary condition on the accidental
   half, recorded so the close is not read as unconditional: the leading newline closes a dangling write
   only because the runner emits its own line in a single `write()` that lands atomically. That no longer holds
-  for every success line (CORRECTED 2026-11-03, issue #800): a line may now take 7,680 bytes
+  for every success line (CORRECTED 2026-11-03, issue #800): a line may now take 7,648 bytes
   (`EXIT_LINE_MAX_BYTES`), and a write over `PIPE_BUF` (4 KiB) can interleave with another writer on the same
   pipe. Such a line fails its MAC, reads as no verified line and settles at the floor, which fails closed; the
   catch-path line was already in that position. **The same residual covers what is on the line:** code inside the runner

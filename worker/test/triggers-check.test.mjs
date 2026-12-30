@@ -570,7 +570,7 @@ test("issue #1610: each trigger's own job size is listed by row, and one that ca
 	assert.equal(got.code, 0, got.err);
 	const lines = got.out.split("\n");
 	assert.deepEqual(lines.filter((l) => /^(size|warning)/.test(l)), [
-		'size row 2 (label, "Build"): memory 20g, with its project\'s CPUs',
+		'size row 2 (label, "Build"): memory 20g, with its project\'s CPUs, at most 2560 processes',
 		"size row 3 (comment): 1 CPU, with its project's memory",
 		'warning: row 2 (label, "Build"): its job size (20g, 4 CPUs) is larger than the hostShare of this host\'s budget that shop (50%) may use, so every such job is refused before anything is spent (job-size-exceeds-share). To fix it: lower run.memory or run.cpus on that trigger, or raise the project\'s hostShare in scoped-limits.json',
 	]);
@@ -580,6 +580,17 @@ test("issue #1610: each trigger's own job size is listed by row, and one that ca
 	assert.deepEqual(sizes([LABEL]), []);
 	const plain = await check(deployment({ "triggers.json": { triggers: [LABEL] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` }));
 	assert.doesNotMatch(plain.out, /^size |job gets the size/m, "a file that sets none says nothing of it");
+	// Issue #1739: OpenShell has one process limit for every size, whether the trigger names that venue or the deployment does.
+	for (const [run, env] of [[{ ...build.run, backend: "openshell" }, ""], [build.run, "PI_BACKENDS=openshell,docker\n"]]) {
+		const shell = await check(deployment({ "triggers.json": { version: 24, triggers: [{ ...build, run }] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}${env}` }));
+		assert.match(shell.out, /^size row 1 \(label, "Build"\): memory 20g, with its project's CPUs$/m, shell.err);
+	}
+	const own = await check(deployment({ "triggers.json": { version: 24, triggers: [{ ...build, run: { ...build.run, backend: "local" } }] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}PI_BACKENDS=openshell,local\n` }));
+	assert.match(own.out, /^size row 1 .*at most 2560 processes$/m, "the trigger's own venue counts");
+	// A venue that only the shell sets is not known: no count is said, and the budget is judged as before.
+	const shellOnly = await check(deployment({ "triggers.json": { version: 24, triggers: [build] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}PI_HOST_MEMORY_BUDGET=8g\n` }), [], { PI_BACKENDS: "openshell" });
+	assert.match(shellOnly.out, /^size row 1 \(label, "Build"\): memory 20g, with its project's CPUs$/m);
+	assert.match(shellOnly.out, /^warning: .*larger than this host's budget/m);
 	// With an auto budget there is nothing to hold it against here, and a file that does not load is said, never guessed past.
 	const auto = await check(deployment({ "triggers.json": { version: 24, triggers: [build] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` }));
 	assert.doesNotMatch(auto.out, /^warning/m);

@@ -31,7 +31,7 @@ import { READ_BACK_BY_A_LIVE_PROBE } from "./backend-conformance.mjs";
 import { containerSpec, memoryBytes } from "./container-spec.mjs";
 import { CGROUP_PARENT, DEFAULT_JOB_SIZE } from "./job-size.mjs";
 import { cpuMaxLine, parseCpuMaxRead } from "./cpu-reserve.mjs";
-import { ISOLATION_FLAGS, buildDockerRunArgs } from "./docker-run.mjs";
+import { buildDockerRunArgs } from "./docker-run.mjs";
 import { DEFAULT_EGRESS_PROXY, EGRESS_PROXY_PORT, createJobNetworkWith, networkEndpoints, networkNameFor, removeNetworkOrSay } from "./egress.mjs";
 import { proxyAddressesOn } from "./endpoint-grants.mjs";
 import { detachBlockedSentence, makeDetachGate } from "./netns-keeper.mjs";
@@ -265,10 +265,9 @@ export function parseStatus(output) {
 	};
 }
 
-/** The pids bound the builder passes, read off the imported flags rather than restated. */
-export function expectedPidsLimit(flags = ISOLATION_FLAGS) {
-	const flag = flags.find((f) => typeof f === "string" && f.startsWith("--pids-limit="));
-	return flag ? Number(flag.slice("--pids-limit=".length)) : null;
+/** The pids bound the builder passes at the default size, from the spec rather than restated (issue #1739: it follows the memory). */
+export function expectedPidsLimit(spec = containerSpec({ image: "i", name: "n", workspace: "/w" })) {
+	return spec.pidsLimit;
 }
 
 /** The memory bound in bytes, from the spec's own default (`4g`), never a literal. */
@@ -285,7 +284,7 @@ export function expectedBounds(size = DEFAULT_JOB_SIZE, hostCpus = null, cpuBudg
 	const spec = containerSpec({ image: "i", name: "n", workspace: "/w", size, hostCpus, cpuBudgetCenti, cgroupParent });
 	// ROUNDED (issue #596, gate round 3 of phase 1): under a CPU budget the ceiling may be fractional (`3.3`), and
 	// `3.3 * 100000` is 329999.99999999994 in floating point, while the runtime writes the integer quota 330000.
-	return { pidsLimit: expectedPidsLimit(), memoryBytes: memoryBytes(spec.memory), cpuShares: spec.cpuShares, cpuMax: spec.cpus === null ? "max 100000" : `${Math.round(Number(spec.cpus) * 100000)} 100000` };
+	return { pidsLimit: expectedPidsLimit(spec), memoryBytes: memoryBytes(spec.memory), cpuShares: spec.cpuShares, cpuMax: spec.cpus === null ? "max 100000" : `${Math.round(Number(spec.cpus) * 100000)} 100000` };
 }
 
 /**
@@ -310,7 +309,7 @@ const notReadBack = (property, why) => verdict(property, false, `not read back: 
  * ISOLATION, read from PID 1 (docker-init under `--init`, running as the job user). `CapBnd` must be ZERO and
  * `NoNewPrivs` 1: `CapEff` alone is zero for any non-root image with or without `--cap-drop=ALL` (measured: the
  * raw image reads CapEff 0 and CapBnd 00000000a80425fb), so a check on it would pass a container with no boundary.
- * The pids and memory bounds come from the imported flags and the spec's default. On cgroup v2 a literal `max` is a
+ * The pids and memory bounds come from the spec's default. On cgroup v2 a literal `max` is a
  * FAILURE (the bound was not applied, as on rootless docker without delegation); a bound that could not be read at
  * all is "not read back", never a pass.
  */

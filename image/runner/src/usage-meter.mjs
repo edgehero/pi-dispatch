@@ -4414,11 +4414,14 @@ export const CHILD_LEDGER_MAX_ROWS = 256;
  */
 export const CHILD_LEDGER_ROWS = 100;
 /**
- * The most ledger names one fold reads. A job runs at most `--pids-limit=512` processes at once, so 512 ledgers is
- * every child a busy job can have alive; a name past it counts as unmetered without being opened. It bounds the tick's
- * synchronous reads and the marks held in memory against a flood of files in the directory.
+ * The most ledger names one fold reads. A job runs at most 4096 processes at once, at the largest `--pids-limit` a size
+ * gets (the worker's `PIDS_CEILING`, held equal by a test), so that many ledgers is every child a busy job can have alive; a
+ * name past it counts as unmetered without being opened. It bounds the tick's synchronous reads and the marks held in memory
+ * against a flood of files in the directory. 512 until issue #1739, when every size had that limit. Measured in the job image
+ * with a few models in each: 4096 ledgers take 0.3 s at the first tick and about 50 ms at each one after it. With 100 models in
+ * every one of them, which no real job has, a tick took 1.3 s and the marks 830 MB on a Mac.
  */
-export const CHILD_LEDGER_MAX_FILES = 512;
+export const CHILD_LEDGER_MAX_FILES = 4096;
 export const CHILD_LEDGER_STATES = Object.freeze(["starting", "running", "done"]);
 /**
  * The ledger format's version. 2 since the four floor counters (issue #500 part E's review), 3 since `costUnreported` (issue

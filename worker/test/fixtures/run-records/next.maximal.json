@@ -189,7 +189,8 @@
     "cpuUsec": 960000000,
     "throttledUsec": 12000,
     "throttled": 3,
-    "pidsPeak": 88
+    "pidsPeak": 88,
+    "pidsRefused": null
   },
   "size": {
     "memMiB": 4096,

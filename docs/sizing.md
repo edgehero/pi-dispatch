@@ -33,7 +33,7 @@ A size isolates **memory and CPU**, and nothing else.
 - **CPU is shared by weight, inside a ceiling.** Under contention a job with more `cpus` gets more CPU than one with
   fewer. No single job may use more than the host's CPU budget, and all jobs together stay inside it where the
   [CPU reserve](#5-the-cpu-reserve-across-all-jobs) is in place.
-- **Processes** are capped at 512 per job, the same for every size.
+- **Processes** follow the job's memory too: [how many a job may have](#how-many-processes-a-job-may-have).
 - **Disk I/O bandwidth is not isolated.** Jobs share the disk: one job that reads or writes a lot slows the others.
 - **Disk space is not isolated.** A job's clone, its build output and its container's writable layer all land on the
   machine's disk, and one job can fill it for everyone.
@@ -241,7 +241,8 @@ A size lives on a project's row in the scoped-limits file, so first group the re
 - **No swap beyond memory.** A job that needs more memory needs a bigger size, not swap.
 - **`/dev/shm`** is half the job's memory, at most `1g`. Nothing sets it separately, and what a job writes there
   counts toward its memory.
-- **Processes** stay at 512 per job whatever the size.
+- **Processes** follow the memory: 512 up to `4g`, then 128 for each GB, at most 4096
+  ([how many a job may have](#how-many-processes-a-job-may-have)). Nothing sets it separately.
 - **A size needs `"version": 3`,** and only a `project:<id>` row may carry one. The tools (`dispatch_limit_add`,
   `dispatch_limit_edit`) write the version for you, behind your confirm. The panel's limit dialogs (`m`) keep a row's
   size as it is and cannot set one.
@@ -257,6 +258,27 @@ A size lives on a project's row in the scoped-limits file, so first group the re
   two by itself.
 
 The full rules are in [job sizes](scoped-limits.md#job-sizes-version-3).
+
+### How many processes a job may have
+
+A job may have so many processes and threads at once, so that one job cannot fill the machine with them:
+
+| Memory | Processes and threads |
+|---|---|
+| up to `4g` | 512 |
+| `8g` | 1,024 |
+| `10g` | 1,280 |
+| `32g` and more | 4,096 |
+
+**A job at this limit may hang and give no error.** `node` that cannot start a thread waits for it forever. A large build gets there: a Java
+language server alone took 142 threads. To see it, open the run and look under Resources for **Process limit**: it says how many
+starts were refused. The run's record has the number in `pidsRefused`.
+
+**Give such a job more memory.** For one that runs now, `docker update --pids-limit 1024 <job container>` lets it start more at once, without a
+restart. A program that hangs already may stay so.
+`pi-dispatch triggers check` shows the limit of each trigger that sets a memory of its own.
+
+The OpenShell venue has a limit of its own, 2,048 for every size.
 
 ## 3. The host budget
 

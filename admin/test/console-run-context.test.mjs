@@ -175,6 +175,18 @@ test("issue #888: resources say what bounded the run, and why it kept the 30-min
   assert.doesNotMatch(String(runResources(view({ run: { record: record({}) } }))), /Limits|Last step seen/, "a record without limits shows no row");
 });
 
+test("issue #1739: the resources say when the process limit refused a start, and nothing where it never did or was not read", () => {
+  const resources = { memPeak: 1, swapPeak: 0, oomKills: 0, memSomeUsec: 0, memFullUsec: 0, cpuUsec: 1, throttledUsec: 0, throttled: 0, pidsPeak: 512 };
+  const out = (pidsRefused) => String(runResources(view({ run: { record: record({ resources: { ...resources, pidsRefused } }) } })));
+  assert.match(out(39), /<dt>Process limit<\/dt><dd>reached: 39 starts refused/);
+  assert.match(out(1), /reached: 1 start refused/);
+  for (const none of [0, null, undefined]) assert.doesNotMatch(out(none), /Process limit/);
+  // More memory is said only where it brings more: not at the most a job gets, nor on a venue with one limit for every size.
+  const advice = (over) => /A job with more memory/.test(String(runResources(view({ run: { record: record({ resources: { ...resources, pidsRefused: 3 }, ...over }) } }))));
+  const size = (memMiB) => ({ size: { memMiB, cpuCenti: 200, source: "project" } });
+  assert.deepEqual([advice(size(8192)), advice(size(32768)), advice({ ...size(8192), backend: "openshell-bind" }), advice({ size: null })], [true, false, false, false]);
+});
+
 test("a capped run's cost panel says what the cap charged, the part above pi's price, the calls that waited, the warning and the refusal's numbers; a run without them renders as before (issue #985)", () => {
   const tokens = { input: 1000, output: 100, total: 1100, cost: 27.51, metered: true, calls: 663, costCapMicros: 150_000_000, costRefused: 1, costChargedMicros: 118_940_000, costLiftedMicros: 91_420_000, costWaited: 12, costWarned: 1 };
   const capped = record({ outcome: "policy", reason: "cost-cap", why: "over-cap", tokens, costRefusal: { spentMicros: 118_940_000, inflightMicros: 30_780_000, externalMicros: 0, boundMicros: 15_100_000 } });

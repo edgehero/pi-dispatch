@@ -138,7 +138,8 @@ test("isolation FAILS on a nonzero CapBnd even with CapEff 0, which is what a no
 });
 
 test("isolation reads its bounds from the imported flags and the spec default, not literals", () => {
-	assert.equal(expectedPidsLimit(), Number(ISOLATION_FLAGS.find((f) => f.startsWith("--pids-limit=")).split("=")[1]));
+	assert.equal(`--pids-limit=${expectedPidsLimit()}`, buildDockerRunArgs({ image: "i", name: "n", workspace: "/w" }).find((f) => f.startsWith("--pids-limit=")));
+	assert.equal(expectedBounds({ memMiB: 10240, cpuCenti: 200 }).pidsLimit, 1280, "issue #1739: of the size it tests");
 	assert.equal(expectedMemoryBytes("4g"), 4 * 1024 ** 3);
 	assert.equal(expectedMemoryBytes(), 4 * 1024 ** 3, "the spec's own default is 4g");
 	const wrong = isolationVerdict(parseStatus(HELD_STATUS.replace("pids.max:512", "pids.max:4096")));

@@ -7291,8 +7291,8 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
     name, entry)`, the detector's liveness on Linux), is RETIRED as it stands: its mark joins one aggregate (a
     `running` file's unresolved calls stay counted) and its name a set, and it is never read or listed again, since a
     dead child cannot change what it reported. Any state, because a child killed with SIGKILL (pi's own bash tool
-    kills a timed-out command tree so) never writes `done`, and must not hold an open slot for the rest of the job. At most 512 OPEN names (tracked, not `done`,
-    not already unmetered) are read (`CHILD_LEDGER_MAX_FILES`, the job's pids limit: every child a busy job can have
+    kills a timed-out command tree so) never writes `done`, and must not hold an open slot for the rest of the job. At most 4096 OPEN names (tracked, not `done`,
+    not already unmetered) are read (`CHILD_LEDGER_MAX_FILES`, 512 until #1739, the most any size's pids limit allows: every child a busy job can have
     alive); a further name counts as unmetered without being opened (`flooded`), which bounds the tick and the memory
     a flood of files can cost. Open, not ever seen: a job that runs thousands of short pi children over its life
     (`pi --version` in a loop) is not flooded.

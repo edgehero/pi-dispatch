@@ -1,3 +1,4 @@
+import { PIDS_CEILING, pidsLimitOf } from "@edgehero/pi-dispatch/job-size";
 import { recordedSecretFiles, modelRolesTelemetryOf, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
 import { leftNoChange } from "../../outcomes-view.mjs";
 import { OUTCOME_STEP_DELAYS_MS, OUTCOME_UNFOLLOWED_PURPOSES, outcomePending } from "@edgehero/pi-dispatch/outcome-record";
@@ -344,6 +345,9 @@ const timePairs = (r) => [
 
 /** Where a run's size came from, the worker's `JOB_SIZE_SOURCES` in words (issue #1610). */
 const SIZE_SOURCE_WORDS = Object.freeze({ trigger: "set on its automation", project: "its project's", env: "the deployment's", default: "built in" });
+/** Whether more memory brings more processes (issue #1739, job-size.mjs `pidsLimitOf`): not at the ceiling, nor on OpenShell, which has one limit for every size. */
+const morePids = (r) => !String(r.backend).startsWith("openshell") && Number.isSafeInteger(r.size?.memMiB) && pidsLimitOf(r.size.memMiB) < PIDS_CEILING;
+
 /** The memory and processors it had and used, as `{ meter, pairs }`. */
 function resourceParts(r) {
   const x = r.resources ?? null;
@@ -355,6 +359,8 @@ function resourceParts(r) {
     ["CPU time", x && Number.isFinite(x.cpuUsec) ? `${(x.cpuUsec / 1e6).toFixed(1)} s` : null],
     ["Throttled", x && Number.isFinite(x.throttledUsec) ? `${(x.throttledUsec / 1e6).toFixed(1)} s` : null],
     ["Peak processes", x ? cell(x.pidsPeak) : null],
+    // Issue #1739: a program that cannot start a process or a thread may hang instead of stopping.
+    ["Process limit", x?.pidsRefused > 0 ? `reached: ${count(x.pidsRefused)} ${x.pidsRefused === 1 ? "start" : "starts"} refused, which can make a program hang${morePids(r) ? ". A job with more memory gets more processes" : ""}` : null],
     ["Peak swap", x?.swapPeak != null ? mib(x.swapPeak) : null],
     ["Memory pressure", x ? `${(x.memSomeUsec ?? 0) / 1e6} s some, ${(x.memFullUsec ?? 0) / 1e6} s full` : null],
     ["Throttled periods", x?.throttledPeriods],

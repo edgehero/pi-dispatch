@@ -21,6 +21,9 @@
  *     mapping compresses the weights. The order holds on both, which is what a share promises here.
  *   - `--shm-size=min(1g, memory/2)`: Chromium needs a large `/dev/shm` (the reason `1g` was there), and `/dev/shm`
  *     is charged to the container's memory, so it may not be most of a small size.
+ *   - `--pids-limit=<memory / 8 MiB>`, 512 to 4096 (issue #1739): how many processes and threads the job may have at once.
+ *     512 for every size until then, and a large build reached it: `node` that cannot start a thread does not stop, it hangs.
+ *     No key of its own, since what needs more processes needs their memory too; the ceiling keeps it a bound on a fork bomb.
  *   - `--cpus=<host ceiling>`: the host's CPU budget, else its CPU count minus a reserve (`cpuCeilingCenti`), the same for every job. It
  *     bounds ONE job: no single job can use more than the ceiling. It does not keep a core free across jobs, because
  *     each container's quota is its own and they do not sum (measured: two busy jobs on a 4-core cpuset with
@@ -268,16 +271,27 @@ export function unenforcedSizeFlags(facts) {
 	return flags;
 }
 
+/** How many processes and threads a job of the largest size may have; the runner's `CHILD_LEDGER_MAX_FILES` equals it. */
+export const PIDS_CEILING = 4096;
+/** What every job may have, up to the default size: the limit of every size before issue #1739. */
+export const PIDS_FLOOR = 512;
+const MIB_PER_PID = 8;
+
+/** `--pids-limit` for a size: 128 a GiB of memory, 512 to 4096. */
+export function pidsLimitOf(memMiB) {
+	return Math.min(PIDS_CEILING, Math.max(PIDS_FLOOR, Math.floor(memMiB / MIB_PER_PID)));
+}
+
 /**
  * What a size becomes on a container's argv, as `containerSpec` fields: `{ memory, memorySwap, cpus, cpuShares,
- * shmSize }`. `memory` and `memorySwap` are the SAME string by construction; `cpus` is the host ceiling
+ * shmSize, pidsLimit }`. `memory` and `memorySwap` are the SAME string by construction; `cpus` is the host ceiling
  * (`cpuCeilingCenti`, which may be fractional, `3.5`, under a CPU budget) or null.
  */
 export function containerSizing(size, hostCpus = null, cpuBudgetCenti = null) {
 	assertJobSize(size);
 	const memory = formatMemory(size.memMiB);
 	const ceiling = cpuCeilingCenti(hostCpus, cpuBudgetCenti);
-	return { memory, memorySwap: memory, cpus: ceiling === null ? null : formatCpus(ceiling), cpuShares: cpuSharesOf(size.cpuCenti), shmSize: formatMemory(shmMiBOf(size.memMiB)) };
+	return { memory, memorySwap: memory, cpus: ceiling === null ? null : formatCpus(ceiling), cpuShares: cpuSharesOf(size.cpuCenti), shmSize: formatMemory(shmMiBOf(size.memMiB)), pidsLimit: pidsLimitOf(size.memMiB) };
 }
 
 /** Throws unless `size` is `{ memMiB, cpuCenti }` within the floors and ceilings above. */

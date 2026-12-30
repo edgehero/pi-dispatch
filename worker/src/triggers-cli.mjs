@@ -55,7 +55,7 @@ import { hostBudgetSettings } from "./host-budget.mjs";
 import { jobSizeDefaults } from "./job-size.mjs";
 import { parseProjects } from "./projects.mjs";
 import { parseScopedLimits } from "./scoped-limits.mjs";
-import { triggerSizeChecks, triggerSizeFacts, triggerSizeSetWords } from "./trigger-size-doctor.mjs";
+import { triggerSizeChecks, triggerSizeFacts, triggerSizePidsWords, triggerSizeSetWords } from "./trigger-size-doctor.mjs";
 
 const USAGE = `pi-dispatch triggers check [file]
     judge a triggers file by the rules the worker, the receiver (serve), the poller and the watch collector load it
@@ -259,9 +259,16 @@ const SIZE_ENV_KEYS = Object.freeze(["PI_PROJECTS_FILE", "PI_SCOPED_LIMITS_FILE"
  */
 function sizeLines({ text, result, settingsOf }, { cwd, readText }) {
 	if ((result.sizes ?? []).length === 0) return [];
-	const lines = result.sizes.map((t) => `size ${rowText(t)}: ${triggerSizeSetWords(t)}`);
+	const settings = settingsOf(SIZE_ENV_KEYS), entries = JSON.parse(text).triggers;
+	// Where a trigger names no venue its jobs run on the first of PI_BACKENDS (config.mjs `defaultBackend`), asked for on its own: a
+	// problem with it leaves out how many processes, and the budget is judged all the same.
+	const venues = settingsOf(["PI_BACKENDS"]);
+	const pidsWords = (t) => {
+		const own = entries?.[t.index]?.run?.backend;
+		return own === undefined && venues.problem ? "" : triggerSizePidsWords(t, own ?? String(venues.env?.PI_BACKENDS ?? "").split(",")[0].trim());
+	};
+	const lines = result.sizes.map((t) => `size ${rowText(t)}: ${triggerSizeSetWords(t)}${pidsWords(t)}`);
 	lines.push("note: a job gets the size its trigger has in the worker's own file when it is picked up, so an edit reaches the jobs already in line");
-	const settings = settingsOf(SIZE_ENV_KEYS);
 	if (settings.problem) return [...lines, `note: whether these sizes fit this host was not judged: ${settings.problem}`];
 	const env = settings.env;
 	try {
@@ -269,7 +276,7 @@ function sizeLines({ text, result, settingsOf }, { cwd, readText }) {
 		const { memMiB, cpuCenti } = jobSizeDefaults(env);
 		const budget = hostBudgetSettings(env, { memMiB, cpuCenti });
 		const amount = (half, key) => (half.mode === "value" ? half[key] : half.mode === "off" ? Infinity : null);
-		const facts = triggerSizeFacts({ entries: JSON.parse(text).triggers, rows: result.sizes.reduce((rows, t) => ((rows[t.index] = { label: rowText(t), served: true, own: null }), rows), []), projects: load("PI_PROJECTS_FILE", parseProjects), limits: load("PI_SCOPED_LIMITS_FILE", parseScopedLimits), env });
+		const facts = triggerSizeFacts({ entries, rows: result.sizes.reduce((rows, t) => ((rows[t.index] = { label: rowText(t), served: true, own: null }), rows), []), projects: load("PI_PROJECTS_FILE", parseProjects), limits: load("PI_SCOPED_LIMITS_FILE", parseScopedLimits), env });
 		const warned = triggerSizeChecks(facts, { memMiB: amount(budget.memory, "memMiB"), cpuCenti: amount(budget.cpus, "cpuCenti") }, { fleet: Boolean(env.PI_WORKER_NAME) }).filter((c) => c.warn === true);
 		for (const { label, fix } of warned) lines.push(`warning: ${label}. To fix it: ${fix}`);
 	} catch (error) {

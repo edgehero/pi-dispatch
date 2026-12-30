@@ -287,6 +287,7 @@ export function containerSpec({
 		// is capped at their default weight; under the parent it competes only with sibling jobs and orders them.
 		cpuShares: cgroupParent === null ? Math.min(sizing.cpuShares, PARENTLESS_SHARES_MAX) : sizing.cpuShares,
 		shmSize: sizing.shmSize,
+		pidsLimit: sizing.pidsLimit,
 		cgroupParent,
 		// Issue #596, phase 2: the size the job was started at, as two labels on the container, so doctor can hold the host
 		// budget's ledger against what actually runs (`pi.dispatch.mem` in MiB, `pi.dispatch.cpu` in hundredths). Integers
