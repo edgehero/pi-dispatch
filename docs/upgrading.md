@@ -454,6 +454,14 @@ deployment.** It begins only where there is a goal, so also where `projects.json
 - **Upgrade the job image with the workers.** An older image is refused before it spends anything (`job-image-goals-draft-unsupported`), and an older worker leaves the job alone.
 - **Each look counts in your budgets**, with its whole cap held before it starts. Where a budget is full there is no look that day.
 
+### Three starter skills that pi left out are used now (#1778)
+
+pi could not read the first lines of `state-of-things` (`founder-weekly`), `voice-check` (`marketing`) and `compliance-check` (`sales`), so runs worked without them: the Monday page of `founder-weekly` had only its one-line task to go by.
+
+- **If you use one of these starters**, open its page after the upgrade: it says A newer copy. [Upgrade it](starters.md#upgrading-one) and its next run has the skill.
+- **Its runs may do a little more than before**: `marketing` and `sales` now check each draft before they keep it. Their cost caps stay as they are.
+- **`support` says A newer copy too.** Only the quotes around one description changed there, and nothing it does.
+
 ### Settings has a page for what every job gets, and four pages that lead with what matters (#1722)
 
 - **The settings of a job moved to a page of their own**, [Defaults for every job](console.md#defaults-for-every-job) (`/settings/defaults`): every setting, the `.env` file, the pause windows and

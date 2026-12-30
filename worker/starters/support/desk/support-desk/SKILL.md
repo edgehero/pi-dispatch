@@ -1,6 +1,6 @@
 ---
 name: support-desk
-description: A page of today's support questions: answered, handed back to a person, and waiting.
+description: "A page of today's support questions: answered, handed back to a person, and waiting."
 ---
 
 # Support desk

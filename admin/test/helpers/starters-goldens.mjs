@@ -103,13 +103,14 @@ function laterDocs() {
 
 /**
  * The built-ins with founder-weekly as 5.6.0 shipped it: the one whose version 1 ledger is current and offers its Record. #1264
- * changed every built-in's README, so its own README of then is kept as a fixture.
+ * changed every built-in's README and #1778 one of its skills, so the files of then are kept as fixtures.
  */
 function builtinsOfThen() {
-  const readme = fs.readFileSync(new URL("../fixtures/starters/founder-weekly-5.6.0/README.md", import.meta.url), "utf8");
+  const THEN = ["README.md", "skills/state-of-things/SKILL.md"];
+  const then = (path) => fs.readFileSync(new URL(`../fixtures/starters/founder-weekly-5.6.0/${path}`, import.meta.url), "utf8");
   return builtinStarters().map((s) => {
     if (s.name !== "founder-weekly") return s;
-    const got = starterFromFiles(readStarterFolder(join(BUILTIN_STARTERS_DIR, s.name)).files.map((f) => (f.path === "README.md" ? { ...f, text: readme } : f)));
+    const got = starterFromFiles(readStarterFolder(join(BUILTIN_STARTERS_DIR, s.name)).files.map((f) => (THEN.includes(f.path) ? { ...f, text: then(f.path) } : f)));
     assert.ok(got.doc, got.refused);
     return { ...s, doc: got.doc, files: got.files };
   });

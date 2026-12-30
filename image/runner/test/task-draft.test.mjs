@@ -148,6 +148,8 @@ test("what it reads is the repository's own: no .git, no link, no binary, nothin
 	const view = repositoryView(files, INPUT, () => false);
 	assert.equal(view.paths[0], "src/export.js", "what the person named comes first");
 	assert.deepEqual([view.readme, view.skills], ["# Exports", "frontend-fix: Fixes a page"]);
+	const quoted = repo({ ".pi/skills/frontend-fix/SKILL.md": "---\nname: frontend-fix\ndescription: \"One thing: the page\"\n---\nbody\n" });
+	assert.equal(repositoryView(quoted, INPUT, () => false).skills, "frontend-fix: One thing: the page", "a description in quotes, without them");
 	assert.deepEqual(readLookAnswer("- READ `a.js`\nREAD b.js\nFIND x y\nREAD c.js\nRUN rm"), { read: ["a.js", "b.js"], find: ["x y"] });
 	assert.deepEqual(headOf("one\ntwo\nthree\n", 9), { text: "one\ntwo", cut: true });
 	assert.equal(headOf("é".repeat(10), 7).text, "ééé", "never half a character");

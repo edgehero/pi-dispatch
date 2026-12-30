@@ -1,6 +1,6 @@
 ---
 name: voice-check
-description: Check a draft against brand/voice.md and facts.md before it is kept: tone, banned words, and every claim backed by facts.md.
+description: "Check a draft against brand/voice.md and facts.md before it is kept: tone, banned words, and every claim backed by facts.md."
 ---
 
 # Check the voice

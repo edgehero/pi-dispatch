@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { loadSkillsFromDir } from "@earendil-works/pi-coding-agent";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { BUILTIN_STARTERS_DIR, DESK_EVERY_MAX, DESK_EVERY_MIN, STARTER_LEDGER_FILE, STARTER_LIMITS, STARTER_RESIDENT_FIELDS, STARTER_TRIGGER_RUN_FIELDS, builtinStarters, deskCommandProblem, deskNameOf, fillPlaceholders, isDeskCommand, caseTwinsOf, readAppliedStarters, readStarterFolder, resolveStarter, starterFilesDigestOf, starterFromFiles, starterTextOf, validateStarter } from "../src/starter-format.mjs";
 const { cpSync, mkdirSync, writeFileSync } = fs;
@@ -82,6 +83,25 @@ test("each starter's words: a README with its cost, its parts and a what to conn
 			}
 		}
 	}
+});
+
+// The words test above reads a frontmatter by its lines, and passed while pi dropped three of these skills: a colon and a space in a plain
+// YAML value is a second key. So the loader a job uses is asked, and a skill it leaves out is named with its reason.
+test("every skill we ship, of a starter, a desk, an example or the console, is loaded by pi's own loader under its own name (#1778)", () => {
+	const roots = builtins.flatMap(({ name }) => ["skills", "desk"].map((kind) => join(BUILTIN_STARTERS_DIR, name, kind)));
+	const examples = new URL("../../examples/", import.meta.url).pathname;
+	// The console's own skill ships in the admin package.
+	roots.push(new URL("../../admin/skills/", import.meta.url).pathname, join(examples, ".pi", "skills"), ...fs.readdirSync(examples).map((name) => join(examples, name, ".pi", "skills")));
+	const present = roots.filter((dir) => fs.existsSync(dir));
+	const shipped = [], loaded = [];
+	for (const dir of present) {
+		shipped.push(...fs.readdirSync(dir).filter((name) => fs.existsSync(join(dir, name, "SKILL.md"))).map((name) => join(dir, name)));
+		const got = loadSkillsFromDir({ dir, source: "test" });
+		assert.deepEqual(got.diagnostics.map((d) => `${d.path}: ${d.message}`), []);
+		loaded.push(...got.skills.map((skill) => join(dir, skill.name)));
+	}
+	assert.deepEqual(loaded.sort(), shipped.sort());
+	assert.ok(shipped.length >= 47, `${shipped.length} skills found: a folder moved, and this looked past it`);
 });
 
 const minimal = (over = {}) => ({
