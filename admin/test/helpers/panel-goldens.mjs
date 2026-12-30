@@ -1,4 +1,5 @@
 import { HOME_HEALTH } from "./home-health-goldens.mjs";
+import { repairedRows } from "../../src/faults-view.mjs";
 import { SETUP_DRAW } from "./setup-goldens.mjs";
 import { NETWORK_DRAW, networkReads } from "./network-goldens.mjs";
 import { OUTCOMES_DRAW, cannedOutcomes, missedWorld, outcomeWorld, outcomesOver } from "./outcome-goldens.mjs";
@@ -995,6 +996,11 @@ function overviewSnapshot(over = {}) {
 }
 
 /** Nothing needs a person (the OverviewAllClear card): no question, no failure or refusal, every doctor passing. */
+/** Issue #1724: build3's network proxy stopped a run at night and works again, and nobody started the work it refused. */
+const REPAIRED_FAULTS = { rows: [], repaired: repairedRows({ v: 1, faults: [], ends: [
+  { run: "gh-r-161-1", job: "gh-r-161-1", queue: "pi-jobs", task: "github:acme/billing#161", at: NOW - 7 * HOUR, startedAt: NOW - 7 * HOUR, reason: "egress-proxy-stopped", good: false, goes: true, fault: { cause: "network", group: "network" }, facts: { machine: "build3", venue: "build3|local", image: "build3|job:5", automation: "a" }, work: "w" },
+  { run: "gh-r-172-1", job: "gh-r-172-1", queue: "pi-jobs", task: "github:acme/api#172", at: NOW - 2 * HOUR, startedAt: NOW - 3 * HOUR, reason: null, good: true, fault: null, facts: { machine: "build3", venue: "build3|local", image: "build3|job:5", automation: "a" }, work: "w" },
+] }) };
 const CALM = Object.freeze({
   parked: [],
   failed: { rows: [], more: 0 },
@@ -2552,6 +2558,10 @@ const DRAW = {
   // behind it failed: each says so, and none draws a 0 or a calm line.
   "system-problems.operator": async () => systemLive(overviewSnapshot()),
   "system-problems.viewer": async () => systemLive(overviewSnapshot(), { session: VIEWER }),
+  // Issue #1724: what works again, with the work it refused, under the problems and by itself where none is left.
+  "system-repaired.operator": async () => systemLive(overviewSnapshot({ faults: REPAIRED_FAULTS })),
+  "system-repaired-alone.operator": async () => systemLive(overviewSnapshot({ ...CALM, faults: REPAIRED_FAULTS })),
+  "system-repaired-alone.viewer": async () => systemLive(overviewSnapshot({ ...CALM, faults: REPAIRED_FAULTS }), { session: VIEWER }),
   "system-readonly.operator": async () => systemLive(overviewSnapshot(), { readOnly: true }),
   "system-paused.operator": async () => systemLive(overviewSnapshot({ ...CALM, queue: { ...overviewSnapshot().queue, pausedState: true } })),
   // Issue #1360, Scheduled next: everything paused with four scopes beside it, a schedule nobody ran; and nothing planned at all.

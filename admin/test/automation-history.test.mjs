@@ -388,3 +388,12 @@ test("a day whose runs were not metered never says that nothing was paid", async
   assert.doesNotMatch(day([run(1), run(2)]), /\$0\.00/);
   assert.match(day([run(1), run(2, { input: 1, output: 1, cost: 0.5, byModel: [{ provider: "openai", model: "gpt-5.5", cost: 0.5 }] })]), /\$0\.50 paid, 1 not metered/);
 });
+
+test("issue #1724: a label automation leads to the roadmap whose open issues have Start it, to Projects where several do, and to none where no roadmap holds its forge's issues", async () => {
+  const of = async (projects) => /href="([^"]+)"[^>]*>(?:<svg[^]*?<\/svg>)?Pick an? (?:issue|project)/.exec(openedOf(await drawHistory({ state: { change: (s) => { s.projects = { ...s.projects, projects }; } } }), "wahc-start"))?.[1] ?? null;
+  const project = (id, mode, member = `github:acme/${id}`) => ({ id, name: id, members: [member], roadmap: { mode } });
+  assert.equal(await of([project("web", "proposed")]), "/projects/web/roadmap");
+  assert.equal(await of([project("web", "proposed"), project("api", "proposed")]), "/projects");
+  assert.equal(await of([project("web", "off")]), null);
+  assert.equal(await of([project("web", "proposed", "gitlab:acme/web")]), null);
+});

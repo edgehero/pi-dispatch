@@ -152,7 +152,7 @@ test("Projects > Timeline: a diamond under the last of the goal's projects, its 
   assert.match(said(path), /8 days of slack\. api#1 \(needs you\), web#5, then Billing launch on 27 Oct\./);
   assert.match(said(panel(html, "p-wtlc-you")), /api#1 waits for your answer, holds up web#5 and Billing launch, for 1 day/);
   // The two cards that lead: the goal over the chart with its day, and whether it makes it.
-  assert.match(panel(html, "p-wtlc-chart"), /<li class="tl9-goal"><a href="\/goals\/[^"]+"><span>Billing launch<\/span>/);
+  assert.match(panel(html, "p-wtlc-chart"), /<li class="tl9-goal[^"]*"><a[^>]* href="\/goals\/[^"]+"><span>Billing launch<\/span>/);
   assert.match(said(panel(html, "p-wtlc-goals")), /Billing launch 8 days of slack Each day that api#1 waits takes one from it\./);
   // Where no goal is on it, neither the flag nor the marks: an item off the path holds up what waits for it alone.
   const none = await timeline({ ...both(null, null), parked });

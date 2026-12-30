@@ -7,6 +7,7 @@
  * none. A viewer reads the runs, their outcomes and costs and every row of What its jobs get, with no reason code, no title and
  * no button; an agent token reads ids, outcomes, times and counts (`automationHistoryForAgent`), and no row of what its jobs get.
  */
+import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 import { scheduledOccurrences, scheduleOffInstalledText } from "../../trigger-list.mjs";
 import { TRIGGER_GETS_WORDS, triggerGetsOf } from "../../trigger-gets-view.mjs";
 import { MACHINES_WORDS, triggerMachinesOf } from "../../trigger-machines-view.mjs";
@@ -145,12 +146,17 @@ export function startWords(view, t) {
 
 export const START_TITLES = Object.freeze({ label: "Start it on an issue", comment: "Start it with a comment", pull_request: "Start it on a pull request", issue: "Start it on an issue", watch: "Start it from a finding" });
 
-/** How it starts where it is no schedule: `{ title, body }`, with New task for a label automation. */
+/** The projects with a roadmap whose repositories are on the automation's forge: each open issue there has Start it (issue #1724). */
+const roadmapsFor = (view, t) => (Array.isArray(view?.data?.snapshot?.projects?.projects) ? view.data.snapshot.projects.projects : []).filter((p) => p?.roadmap && p.roadmap.mode !== "off" && (Array.isArray(p.members) ? p.members : []).some((m) => memberRepo(m)?.kind === (t.forge ?? t.runKind)));
+
+/** How it starts where it is no schedule: `{ title, body }`, with an issue to pick and New task for a label automation. */
 export function startPart(view) {
   const t = automationOf(view);
   if (!drawn(view) || t.type === "cron") return null;
   const off = t.off === true ? " It is switched off, so nothing starts it now." : "";
-  const task = t.type === "label" && canAct(view) && changesOffered(view) && t.off !== true ? html`<div class="tk__acts">${ui.btn({ kind: ["sm"], icon: "plus", label: "New task", href: hrefOf("task-new", { automation: String(view.query.index + 1) }) })}</div>` : null;
+  const plans = t.type === "label" ? roadmapsFor(view, t) : [];
+  const pick = plans.length === 0 ? null : ui.btn({ kind: ["sm"], icon: "issue", label: plans.length === 1 ? "Pick an issue" : "Pick a project", href: plans.length === 1 ? hrefOf("project-roadmap", { id: plans[0].id }) : hrefOf("projects") });
+  const task = t.type === "label" && canAct(view) && changesOffered(view) && t.off !== true ? html`<div class="tk__acts">${pick}${ui.btn({ kind: ["sm"], icon: "plus", label: "New task", href: hrefOf("task-new", { automation: String(view.query.index + 1) }) })}</div>` : null;
   return { title: START_TITLES[t.type] ?? "How it starts", body: html`${say(`${startWords(view, t)}${off}`)}${task}` };
 }
 

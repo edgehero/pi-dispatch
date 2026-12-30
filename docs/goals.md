@@ -16,7 +16,8 @@ the roadmap against. No goal starts a run. One thing about goals costs money: pi
 | Goals it helps | any number up to 20. It is then a subgoal of each |
 | What belongs to it | whole projects, [parts](progress.md) of a project, and a label |
 
-**New goal** on Goals makes one. Everything else is on the goal's own page, under **The rest of it**: change it, let it help another goal,
+**New goal** on Goals makes one and opens its page. That starts with **Plan its tasks**, which has pi-dispatch [open the issues](console.md#a-goal-as-several-tasks) you write for
+it and gives each to the goal, and with **Give it a task**. Everything else is on the goal's own page, under **The rest of it**: change it, let it help another goal,
 give it a task, say that it is completed, or end it. Each shows a preview with what it does to the other goals, waits for your Confirm, is in the audit
 log and has an Undo. Only a signed-in operator can: no agent, job or page a job made changes a goal. pi can, as far as you
 [let it](#what-pi-may-do), and the Assistant can only ask it to look.

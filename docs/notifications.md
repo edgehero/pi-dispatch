@@ -25,13 +25,14 @@ A result that could not be read is said as that, never as "none". The lists go s
 how your script ended, never that a message arrived. The agent's `dispatch_connections` reads the same facts, with no path.
 See [Connections](console.md#connections).
 
-## The two switches
+## The switches
 
-On Settings (`/settings`), **When it tells you** has a switch for each kind: **When something needs you** and **When a job fails**. Each is for the
-whole deployment, on until an operator turns it off. A press applies at once, writes an audit row and can be undone.
+On Settings (`/settings`), **When it tells you** has a switch for each kind: **When something needs you**, **When a job fails** and **When a task
+you asked about is done**. Each is for the whole deployment, on until an operator turns it off. A press applies at once, writes an audit row and can be undone.
 
 - **Off runs no script** of that kind, on any machine. The scripts stay where they are, in each machine's `.env`. The comments on an issue go on.
 - **What happens while it is off is not told later.** Turning it on again starts no burst.
+- **The third is for the same script as the first**, and each is held back alone. While it is off, a task's page does not offer Tell me when it is done.
 - **"A machine stops taking jobs" is of the second kind**, since it runs `PI_ON_FAILURE`. Fleet and Home say it either way.
 - **A worker of 5.9.0 or earlier does not listen** and runs its scripts whatever the switch says. Settings names such a machine, and Notifications says it in the machine's row.
 - **When Valkey gives no answer the script runs**: one push too many costs a glance, one that never came costs the wait.
@@ -189,7 +190,7 @@ PI_ON_NEEDS_PERSON=/opt/pi/needs-you.sh
 The worker runs this script once each time something starts to wait for a person:
 
 ```
-/opt/pi/needs-you.sh <jobId> <event> <cue> <host> [priority [steps where]]
+/opt/pi/needs-you.sh <jobId> <event> <cue> <host> <priority> <steps> <where> <project> <goals> <address>
 ```
 
 | `event` | When | `cue` | First argument |
@@ -201,16 +202,20 @@ The worker runs this script once each time something starts to wait for a person
 | `fault` | several runs stopped for one fault, and work waits for it ([one fault](reasons.md#what-happens-when-several-runs-stop-for-one-fault)) | what broke, such as `provider` | the fault |
 | `sign-in` | a login's [sign-in](subscription-auth.md#signing-in-again-before-it-ends) ends soon (the first morning, at 8 o'clock on its machine), or has ended | `ends`, or `ended` | the login's id |
 | `main` | main stays broken after a merge and pi stops fixing it by itself, or it opened the pull request that takes a merge out ([after a merge](triggers.md#after-a-merge)) | `question`, or `take-out` for that pull request | the automation's id |
+| `done` | a task is done that you asked to hear of, with **Tell me when it is done** on its page | `merged`, or `closed` | the task's last run |
 
-- **`priority`** is there only when the request has one: `blocking`, `high`, `normal` or `low`. Your script decides what to do with it.
-- **`steps` and `where`** are there only for a To do whose steps say where they are done: how many there are, and `computer`, `page`, `message`,
-  `place`, or `several` where they are not all in one place. A priority always stands before them then. So your message can say "2 steps, on your computer".
+- **`priority`** is `blocking`, `high`, `normal` or `low`. Your script decides what to do with it.
+- **`steps` and `where`** are there for a To do whose steps say where they are done: how many there are, and `computer`, `page`, `message`,
+  `place`, or `several` where they are not all in one place. So your message can say "2 steps, on your computer".
+- **`project`** is the id of its project in `projects.json`, and **`goals`** how many goals wait for this one answer, `0` for none.
+- **`address`** is where the console shows this request, such as `/tasks/github%3Aacme%2Fapi%23131#p-wkc-ask`. Put it after your console's own address.
+- **There are always ten.** One that is not known is empty and keeps its place, so `${10}` is the address whatever else is missing.
 - **Ids and fixed words only.** No question, title or answer is ever an argument. Your message says that something waits, and the
   [Needs you page](console.md#needs-you) says what.
 - **Once for each request**, also with several machines. A set of questions is one. A run that asks again later is a new one.
 - **With a council that may answer first**, the script runs only when the council leaves the question to you, or can no longer be asked.
 - **An end of a sign-in is told once.** Who heard that it ends does not hear again that it ended, unless the login was signed in to in between, or for ChatGPT renewed. Two that end on one morning are one message, with the id of one of them. A login you signed out yourself is not told.
-- **It does not run** for a finished job, a refusal before a run, a question that a held reply answers already, a drafted answer, or a
+- **It does not run** for a finished job or task you did not ask to hear of, a refusal before a run, a question that a held reply answers already, a drafted answer, or a
   question that is taken back.
 - **A fault calls both scripts**, `PI_ON_FAILURE` for the run that failed and this one for the work that waits. If one script serves
   both, ignore the event you do not want.
@@ -230,7 +235,9 @@ holds them:
 #!/bin/sh
 case "$2" in
   failed|policy) text="Job $1 ended $2 ($3) on ${4:-this host}"; page="/run?id=$1" ;;
-  *)             text="$2 waits for you ($3) on ${4:-this host}"; page="/parked" ;;
+  done)          text="${8:+$8: }your task is done"; page="${10}" ;;
+  *)             text="${8:+$8: }$2 waits for you ($3)"; page="${10}"
+                 case "$9" in ""|0) ;; 1) text="$text. It holds up 1 goal" ;; *) text="$text. It holds up $9 goals" ;; esac ;;
 esac
 case "$7" in computer) text="$text: $6 on your computer" ;; page) text="$text: $6 on a web page" ;; message) text="$text: $6 to send" ;; ?*) text="$text: $6 to do" ;; esac
 case "$5" in blocking) priority=1 ;; low) priority=-1 ;; *) priority=0 ;; esac

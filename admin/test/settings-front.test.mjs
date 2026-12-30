@@ -72,7 +72,7 @@ test("what was not read is said as that: never a dash, a none, or fine", async (
   assert.match(said(bare, "p-wsec-con"), /What is connected could not be read/);
   assert.match(said(bare, "p-wsec-safe"), /Backup which there are could not be read .*Who may sign in could not be read .*Secrets could not be read .*Audit log could not be checked/);
   assert.match(said(bare, "p-wsec-tell"), /When something needs you .*not known When a job fails .*not known .*Which machines have a script could not be read/);
-  for (const id of ["p-wsec-con", "p-wsec-safe", "p-wsec-tell"]) { assert.doesNotMatch(said(bare, id).replace("Finished work never sends.", ""), /\bnone\b|\bworks?\b|chain holds/, id); assert.deepEqual(forms(panel(bare, id)), [], id); }
+  for (const id of ["p-wsec-con", "p-wsec-safe", "p-wsec-tell"]) { assert.doesNotMatch(said(bare, id).replace("Other finished work sends nothing.", ""), /\bnone\b|\bworks?\b|chain holds/, id); assert.deepEqual(forms(panel(bare, id)), [], id); }
   assert.match(newerWords({ data: { updates: null } }), /not known/);
   const files = async (over) => said(await settingsWhole({ snapshot: { ...settingsSnapshot(), ...over } }), "p-wsec-rest");
   assert.match(await files({ scopedLimits: { invalid: "x" }, settings: { invalid: "x" } }), /Defaults for every job its file does not load .*Limits its file does not load/);
@@ -80,11 +80,11 @@ test("what was not read is said as that: never a dash, a none, or fine", async (
   assert.match(await files({ scopedLimits: { missing: true } }), /Limits none/);
 });
 
-test("the two switches are the deployment's: each sends its kind, on or off, and the page names every machine that tells nobody or does not listen", async () => {
+test("the switches are the deployment's: each sends its kind, on or off, and the page names every machine that tells nobody or does not listen", async () => {
   const on = await settingsWhole();
-  assert.deepEqual(forms(panel(on, "p-wsec-tell")), [["notify-off", { kind: "needs" }], ["notify-off", { kind: "failure" }]]);
+  assert.deepEqual(forms(panel(on, "p-wsec-tell")), [["notify-off", { kind: "needs" }], ["notify-off", { kind: "failure" }], ["notify-off", { kind: "done" }]]);
   const off = await settingsWhole({}, { off: { failure: { by: "ops", at: NOW - 26 * HOUR } }, older: ["build3"] });
-  assert.deepEqual(forms(panel(off, "p-wsec-tell")), [["notify-off", { kind: "needs" }], ["notify-on", { kind: "failure" }]]);
+  assert.deepEqual(forms(panel(off, "p-wsec-tell")), [["notify-off", { kind: "needs" }], ["notify-on", { kind: "failure" }], ["notify-off", { kind: "done" }]]);
   assert.match(said(off, "p-wsec-tell"), /When a job fails off since .*build3 runs an older release and does not listen to these switches/);
   assert.doesNotMatch(said(on, "p-wsec-tell"), /older release/);
   for (const over of [{ readOnly: true }, { role: "viewer" }]) assert.deepEqual(forms(panel(await settingsWhole(over), "p-wsec-tell")), [], JSON.stringify(over));
@@ -236,7 +236,7 @@ test("each machine whose worker does not hear the switches is named, on Settings
   const hosts = ["mini1", "build3", "build4", "build5", "build6"], snapshot = { ...settingsSnapshot(), hostBudgets: hosts.map((name) => ({ name, hostRequests: 1, startedAt: NOW - HOUR })) };
   const answers = Object.fromEntries(hosts.slice(1).map((name) => [name, { env: { PI_ON_FAILURE: "/opt/hooks/page.sh" }, set: [], unread: [], pending: [], overlay: {} }]));
   assert.match(said(await settingsWhole({ snapshot, answers }, { older: hosts }), "p-wsec-tell"), /mini1, build3, build4, build5 and build6 run an older release and do not listen to these switches/);
-  const rowsOf = async (older) => panel(await drawSettings("settings-notifications", "", { answers, snapshot: { ...snapshot, hostBudgets: snapshot.hostBudgets.map((h) => ({ ...h, notifySwitch: !older.includes(h.name) })) } }), "p-wse-notify").querySelectorAll("tr").map(words).filter((r) => /does not listen to the two switches/.test(r)).map((r) => r.split(" ")[0]);
+  const rowsOf = async (older) => panel(await drawSettings("settings-notifications", "", { answers, snapshot: { ...snapshot, hostBudgets: snapshot.hostBudgets.map((h) => ({ ...h, notifySwitch: !older.includes(h.name) })) } }), "p-wse-notify").querySelectorAll("tr").map(words).filter((r) => /does not listen to the switches/.test(r)).map((r) => r.split(" ")[0]);
   assert.deepEqual(await rowsOf(["build4"]), ["build4"]); assert.deepEqual(await rowsOf([]), []);
 });
 

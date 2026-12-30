@@ -880,6 +880,38 @@ test("every page: signed out it redirects to /login; signed in it loads its data
   }
 });
 
+test("a page a person opens is a visit by their own name, and Home and System get when they were last here in their query; a HEAD is none (#1724)", async () => {
+  const visits = [];
+  let answer = null;
+  const c = await start({ pageDeps: { fleet: { snapshot: async () => ({}) }, lastHere: { visit: async (name, { look }) => { visits.push([name, look]); return answer; } } } });
+  const { cookie } = await c.login();
+  visits.length = 0;
+  const open = async (path, more = {}) => { const got = await c.send({ path, headers: { cookie }, ...more }); assert.equal(got.status, 200, path); return c.loads.at(-1).query; };
+  assert.deepEqual(await open("/"), {}, "nobody knows when they were here");
+  answer = { any: { before: T0 - 14 * 3_600_000, began: T0 }, look: { before: T0 - 15 * 3_600_000, began: T0 } };
+  assert.deepEqual(Object.keys(await open("/")), ["since", "seen"]);
+  assert.deepEqual(Object.keys(await open("/system")), ["seen"]);
+  assert.equal("seen" in (await open("/runs")), false, "no other page has it");
+  assert.deepEqual(visits.map(([, look]) => look), [true, true, true, false]);
+  assert.equal(new Set(visits.map(([who]) => who)).size, 1);
+  await open("/", { method: "HEAD" });
+  assert.equal(visits.length, 4);
+  const reads = [];
+  const closed = await start({ config: { readOnly: true }, pageDeps: { fleet: { snapshot: async () => ({}) }, lastHere: { read: async (name) => { reads.push(name); return answer; }, visit: () => assert.fail("a console that takes no changes writes none") } } });
+  const there = await closed.login();
+  assert.equal((await closed.send({ path: "/", headers: { cookie: there.cookie } })).status, 200);
+  assert.deepEqual([Object.keys(closed.loads.at(-1).query), reads.length > 0], [["since", "seen"], true]);
+});
+
+test("an agent's look at a page is no visit, and it is told nothing of when anybody was here (#1724)", async () => {
+  const file = { ...FILE, tokens: [...FILE.tokens, { name: "bot", role: "agent", sha256: sha256(AGENT_TOKEN), createdAt: "2026-10-01T00:00:00.000Z" }] };
+  const never = () => assert.fail("an agent was taken for a visitor");
+  const c = await start({ readTokens: () => ({ file }), pageDeps: { fleet: { snapshot: async () => ({}) }, lastHere: { visit: never, read: never } } });
+  const { cookie } = await c.login(AGENT_TOKEN);
+  assert.equal((await c.send({ path: "/", headers: { cookie } })).status, 200);
+  assert.deepEqual(c.loads.at(-1).query, {});
+});
+
 test("a viewer is refused an operator page 403, and gets every viewer page", async () => {
   const c = await start();
   const { cookie } = await c.login(VIEW_TOKEN);

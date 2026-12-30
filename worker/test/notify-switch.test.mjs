@@ -20,11 +20,11 @@ const fired = (redis, kind, over = {}) => { const ran = [], logs = []; return { 
 
 test("each kind is on until a person turns it off, says who did, and is on again after", async () => {
 	const redis = hashes(), sw = makeNotifySwitch({ redis });
-	assert.deepEqual(await sw.read(), { failure: null, needs: null });
+	assert.deepEqual(await sw.read(), { failure: null, needs: null, done: null });
 	await sw.turnOff("failure", { by: "ops", at: 1_700_000_000_000 });
-	assert.deepEqual(await sw.read(), { failure: { by: "ops", at: 1_700_000_000_000 }, needs: null });
+	assert.deepEqual(await sw.read(), { failure: { by: "ops", at: 1_700_000_000_000 }, needs: null, done: null });
 	await sw.turnOn("failure");
-	assert.deepEqual(await sw.read(), { failure: null, needs: null });
+	assert.deepEqual(await sw.read(), { failure: null, needs: null, done: null });
 	await assert.rejects(sw.turnOff("finished", { by: "ops", at: 1 }), RangeError); await assert.rejects(sw.turnOn("finished"), RangeError);
 	assert.deepEqual([...redis.all.get(NOTIFY_OFF_KEY).keys()], []);
 });
@@ -40,7 +40,7 @@ test("a field that holds anything else is off, and names nobody", async () => {
 });
 
 test("a script runs while its own switch is on, whatever the other one says, and what was held back is one line in the log", async () => {
-	for (const kind of NOTIFY_KINDS) {
+	for (const kind of ["failure", "needs"]) {
 		const redis = hashes(), sw = makeNotifySwitch({ redis }), other = NOTIFY_KINDS.find((k) => k !== kind);
 		await sw.turnOff(other, { by: "ops", at: 1 });
 		const got = fired(redis, kind);
@@ -54,6 +54,18 @@ test("a script runs while its own switch is on, whatever the other one says, and
 		await sw.turnOn(kind); await settled();
 		assert.equal(got.ran.length, 1);
 	}
+});
+
+test("issue #1724: a task somebody asked to hear of has a switch of its own, on the script for what waits", async () => {
+	const redis = hashes(), sw = makeNotifySwitch({ redis }), done = { event: "done", cue: "merged", jobId: "gh-1" }, asks = { event: "question", cue: "decision", jobId: "gh-2" };
+	const got = fired(redis, "needs"), failure = fired(redis, "failure");
+	await sw.turnOff("needs", { by: "ops", at: 1 });
+	got.fire(done); got.fire(asks); await settled();
+	assert.deepEqual(got.ran, [done], "it waits for nobody");
+	await sw.turnOff("done", { by: "ops", at: 1 }); await sw.turnOn("needs");
+	got.fire(done); got.fire(asks); failure.fire({ jobId: "gh-3", event: "done" }); await settled();
+	assert.deepEqual([got.ran, failure.ran], [[done, asks], [{ jobId: "gh-3", event: "done" }]], "and of the failure's script it says nothing");
+	assert.deepEqual(got.logs, [["notify_switched_off", { kind: "needs", jobId: "gh-2" }], ["notify_switched_off", { kind: "done", jobId: "gh-1" }]]);
 });
 
 test("a switch nobody can read runs the script, after a bound", async () => {

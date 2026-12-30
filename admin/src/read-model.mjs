@@ -68,7 +68,7 @@ import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failov
 import * as nodeFs from "node:fs";
 import { declaredLocks, queuedByEntries } from "@edgehero/pi-dispatch/triggers-file";
 import { makeFaultStore } from "@edgehero/pi-dispatch/fault-store";
-import { faultLogin, faultRows, faultSettingsOf } from "./faults-view.mjs";
+import { faultLogin, faultRows, repairedRows, faultSettingsOf } from "./faults-view.mjs";
 import { LOCK_HOLDER_JOB_RE, holderOf, lockClaimKey, lockFactsKey, lockQueueKey } from "@edgehero/pi-dispatch/named-locks";
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { validateFollowUp } from "@edgehero/pi-dispatch/follow-up";
@@ -7467,13 +7467,15 @@ export function createFleetReader(
     const settings = faultSettingsOf(dollarEnvFn() ?? {});
     const state = await faultStoreOf(redis).read().catch(() => null);
     if (state === null) return { rows: [], unreadable: "error", settings };
-    if (state.faults.length === 0) return { rows: [], settings };
+    if (state.faults.length === 0 && !state.ends.some((end) => end.fault)) return { rows: [], settings };
     let entries = null;
     try { entries = queuedByEntries(fs.readFileSync(paths.triggersPath, "utf8"), paths.triggersPath); } catch { /* an automation then has no name here */ }
     // Issue #1605: how many logins a machine has of a provider, asked only where a fault is of one.
     const hosts = [...new Set(state.faults.map(faultLogin).filter((login) => login !== null).map((login) => login.host))];
     const got = hosts.length === 0 ? null : await readSubscriptionStatus(redis, hosts).catch(() => null);
-    return { rows: faultRows(state, { entries, logins: got?.state === "ready" ? got.connections : null }), settings };
+    const named = { entries, logins: got?.state === "ready" ? got.connections : null };
+    const repaired = repairedRows(state, named);
+    return { rows: faultRows(state, named), ...(repaired.length > 0 && { repaired }), settings };
   }
   const faultWrite = (write) => trackedWrite(redis, async (client) => {
     let failed = false;
@@ -7585,7 +7587,7 @@ export function createFleetReader(
       tryNow: (id) => faultWrite((store, open) => store.patch(id, (fault) => (open(fault) ? { nextTryAt: nowFn(), checkedAt: nowFn() } : null))),
       letGo: (id, by) => faultWrite((store) => store.letGo(id, by)),
     },
-    // Issue #1717: the two switches for what tells a person something, `{ failure, needs }`, each null for on or who turned it off and
+    // Issue #1717: the switches for what tells a person something, `{ failure, needs, done }`, each null for on or who turned it off and
     // when; `{ unread }` where nobody could say. And a person's press of one.
     notifySwitch: {
       async read() {

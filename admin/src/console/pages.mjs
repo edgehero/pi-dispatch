@@ -5,6 +5,7 @@ import { GOALS_PI_FORMS } from "./panels/goals-pi.mjs";
 import { GOALS_LAYOUT, GOALS_PANELS, GOAL_FILTERS, NEWS_FILTERS, goalQuery, goalsHeadEnd, goalsHeadline, goalsTabs } from "./panels/goals-page.mjs";
 import { GOAL_FORMS, GOAL_LAYOUT, GOAL_PANELS, goalPageEnd, goalPageSub, goalPageTitle } from "./panels/goal-page.mjs";
 import { isGoalId } from "@edgehero/pi-dispatch/goals";
+import { workedOn } from "@edgehero/pi-dispatch/new-task";
 import { spendNumbers } from "../spend-view.mjs";
 import { signInStands } from "../sign-in-view.mjs";
 import { subscriptionAuthView } from "../subscription-auth-view.mjs";
@@ -265,6 +266,8 @@ import { agentReadProjection } from "../agent-read.mjs";
 import { runNoLimit, runAnswerDraft, runReview } from "./panels/run.mjs";
 import { outcomeShort, runLimits, runLoadedPart, runMoney, runRelated, runTerminal } from "./panels/run-ended.mjs";
 import { runAsked, runAsksNow, runDidShort, runFound, runLiveRest, runLook, runMade, runNow, runOut, runRest, runTook, runUse } from "./panels/run-calm.mjs";
+import { changedAutomation } from "../automation-changed.mjs";
+import { AWAY_LINES, failedSince, LOOK_PAGES, lastHereIn } from "../last-here.mjs";
 import { HOME_RUNS_ZOOMS, homeFlow, homeGoals, homeGreeting, homeHeadline, homePins, homeRuns, homeSuggest, homeWeek, homeYou } from "./panels/home.mjs";
 import { SEARCH_MAX, SEARCH_PATH, allCards, searchWords, taskMatcher } from "./search.mjs";
 import { itemParts } from "./panels/tasks.mjs";
@@ -274,7 +277,7 @@ import { planDraftPanel } from "./panels/plan-draft.mjs";
 import { withStepsAsked } from "../steps-draft-view.mjs";
 import { taskDraftPanel } from "./panels/task-draft.mjs";
 import { draftOnFolder } from "../task-draft-view.mjs";
-import { NEEDS_WORDS_OF_PAGE, needsPanel, needsReads, needsRest } from "./panels/needs.mjs";
+import { NEEDS_WORDS_OF_PAGE, nextAskReads, needsPanel, needsReads, needsRest } from "./panels/needs.mjs";
 import { requestOfRun } from "./panels/request.mjs";
 import { runPauseOf } from "./pause-part.mjs";
 import { PAUSES_READ_MAX, readPausedSandboxes } from "./paused-sandboxes.mjs";
@@ -902,8 +905,8 @@ const PAGE_PARAMS = Object.freeze({
   sandboxes: ["id", "repo", "index", "ref", "host", "pin", "request", "gatewaySelect", "fromRun", "publish"],
   // Issue #1356: the timeline's query is the Timeline page's now; the overview answers 308 there with it. Home's own are
   // `week=today`, its Last 7 days on Today, and (issue #1476) `window`, its run summary's window.
-  overview: ["week", "window", "kind"],
-  system: [],
+  overview: ["week", "window", "kind", "since", "seen"],
+  system: ["seen"],
   timeline: [...TIMELINE_QUERY_KEYS, "every", "run"],
   runs: [...RUN_FILTER_FIELDS, "before", "touched", "days", "scope"],
   outcomes: ["days", "by", "show", "part", "week", "of", ...OUTCOME_SPLITS.map(([key]) => key)],
@@ -929,7 +932,7 @@ const PAGE_PARAMS = Object.freeze({
   task: ["item", "draft", "change", "do", "lines"],
   // Issue #1358: what the form is for, or the ask whose outcome the page shows. `options`: the automation the person's options were
   // set for, which they did not pick.
-  "task-new": ["project", "repository", "folder", "automation", "options", "goal", "ask", "draft", "plan", "tasks"],
+  "task-new": ["project", "repository", "folder", "automation", "options", "goal", "of", "ask", "draft", "plan", "tasks"],
   // Issue #1357: which page of the list; never `page`, which the event stream's own address takes.
   parked: ["project", "goal", "q", "part", "kind", "pick"],
   // Issue #1580: the fault, by its id; none, the one that is open longest.
@@ -1195,6 +1198,10 @@ export function parsePageQuery(name, searchParams) {
       return { query: Object.freeze({ ...(host === null ? {} : { host }), ...(forge === null ? {} : { forge }), ...(endpoint === null ? {} : { endpoint }), ...(file === null ? {} : { file }) }) };
     }
     // Issue #1361: Fleet's filters, each held to its own rule; one that no machine has now draws "None matches", never a refusal.
+    case "system": {
+      const times = lastHereIn(one, ["seen"]);
+      return times.refusal ? times : { query: Object.freeze(times) };
+    }
     case "fleet": {
       const show = one("show"), label = one("label"), venue = one("venue"), state = one("state"), version = one("version");
       if (show !== null && show !== "" && !Object.hasOwn(SHOWS, show)) return { refusal: `show must be one of ${Object.keys(SHOWS).join(", ")}` };
@@ -1678,7 +1685,9 @@ export function parsePageQuery(name, searchParams) {
       if (runsWindow !== null && !HOME_RUNS_ZOOMS.includes(runsWindow)) return { refusal: `window must be one of ${HOME_RUNS_ZOOMS.join(", ")}` };
       const kind = one("kind");
       if (kind !== null && !Object.hasOwn(NEED_GROUPS, kind)) return { refusal: `kind must be one of ${Object.keys(NEED_GROUPS).join(", ")}` };
-      return { query: Object.freeze({ ...(week === null ? {} : { week }), ...(runsWindow === null ? {} : { window: runsWindow }), ...(kind === null ? {} : { kind }) }) };
+      const times = lastHereIn(one, ["since", "seen"]);
+      if (times.refusal) return times;
+      return { query: Object.freeze({ ...(week === null ? {} : { week }), ...(runsWindow === null ? {} : { window: runsWindow }), ...(kind === null ? {} : { kind }), ...times }) };
     }
     case "tasks": {
       // Issue #1357: closed values, a project id and an item's reference, each refused by its rule and never echoed.
@@ -1733,12 +1742,15 @@ export function parsePageQuery(name, searchParams) {
       if (options !== null && !/^[1-9]\d{0,3}$/.test(options)) return { refusal: "options must be a trigger's row, as its page numbers it, from 1" };
       const goal = one("goal");
       if (goal !== null && goal !== "1") return { refusal: "goal must be 1, or left out" };
+      // Issue #1724: the goal its tasks are for, where Plan its tasks opened it.
+      const of = one("of");
+      if (of !== null && (!isGoalId(of) || goal === null)) return { refusal: "of must be a goal's id, with goal=1" };
       // Issue #1310: a goal's plan by its id, on its project; and how many task rows its form shows at first.
       const plan = one("plan");
       if (plan !== null && (!/^[a-f0-9]{16}$/.test(plan) || goal === null || project === null)) return { refusal: "plan must be a plan's id (16 of 0-9 and a-f), with goal=1 and its project" };
       const tasks = one("tasks");
       if (tasks !== null && !/^[1-8]$/.test(tasks)) return { refusal: "tasks must be how many tasks the form shows, 1 to 8" };
-      return { query: Object.freeze({ ...(plan === null ? {} : { plan }), ...(tasks === null ? {} : { tasks: Number(tasks) }), ...(project === null ? {} : { project }), ...(repository === null ? {} : { repository }), ...(folder === null ? {} : { folder: Number(folder) - 1 }), ...(automation === null ? {} : { automation: Number(automation) - 1 }), ...(options === null ? {} : { options: Number(options) - 1 }), ...(goal === null ? {} : { goal: true }), ...(ask === null ? {} : { ask }), ...(draft === null ? {} : { draft }) }) };
+      return { query: Object.freeze({ ...(plan === null ? {} : { plan }), ...(of === null ? {} : { of }), ...(tasks === null ? {} : { tasks: Number(tasks) }), ...(project === null ? {} : { project }), ...(repository === null ? {} : { repository }), ...(folder === null ? {} : { folder: Number(folder) - 1 }), ...(automation === null ? {} : { automation: Number(automation) - 1 }), ...(options === null ? {} : { options: Number(options) - 1 }), ...(goal === null ? {} : { goal: true }), ...(ask === null ? {} : { ask }), ...(draft === null ? {} : { draft }) }) };
     }
     case "parked": {
       const part = one("part");
@@ -1787,13 +1799,14 @@ export function pageQueryString(name, query) {
   if (name === "trigger-add" && q.source) p.set("source", q.source);
   if (name === "trigger-add" && q.dispatcher) p.set("dispatcher", q.dispatcher);
   // Home's week and its run summary's window, so a live page's reconnect keeps both (issue #1476).
-  if (name === "overview") for (const k of PAGE_PARAMS.overview) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
+  if (name === "overview") for (const k of ["week", "window", "kind"]) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
+  if (LOOK_PAGES.includes(name)) for (const k of ["since", "seen"]) if (Number.isSafeInteger(q[k])) p.set(k, String(q[k]));
   if (name === "task") {
     for (const k of PAGE_PARAMS.task) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
     if (q.change === true) p.set("change", "1");
   }
   if (name === "task-new") {
-    for (const k of ["project", "repository", "ask", "draft", "plan"]) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
+    for (const k of ["project", "repository", "of", "ask", "draft", "plan"]) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
     for (const k of ["folder", "automation", "options"]) if (Number.isSafeInteger(q[k])) p.set(k, String(q[k] + 1));
     if (q.goal === true) p.set("goal", "1");
     if (Number.isSafeInteger(q.tasks)) p.set("tasks", String(q.tasks));
@@ -1901,8 +1914,9 @@ export function dataQueryOf(name, query) {
   if (name === "timeline") return Object.freeze({ ...(query?.zoom === "7d" || Number.isSafeInteger(query?.anchor) ? { zoom: query.zoom } : {}), ...(Number.isSafeInteger(query?.anchor) ? { anchor: query.anchor } : {}), ...(query?.run ? { run: query.run } : {}) });
   // Home's run summary's window (issue #1476) chooses how the same snapshot is drawn too, so Home's streams on any window read
   // once a tick; its week chooses what is read (`weekSpend`), so it stays.
-  if (name === "overview" && query && Object.hasOwn(query, "window")) {
-    const { window: _drawnOnly, ...read } = query;
+  // When its reader was last here (#1724) chooses what is said of it as well, on System too.
+  if (LOOK_PAGES.includes(name) && query && ["window", "since", "seen"].some((key) => Object.hasOwn(query, key))) {
+    const { window: _drawnOnly, since: _said, seen: _seen, ...read } = query;
     return Object.freeze(read);
   }
   // Issue #1360: a port typed on Sandboxes only chooses what is said of a workspace that is read already.
@@ -2518,6 +2532,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // after the snapshot and the goals (and, for a search, the titles), by the rule the panel draws with (`queueOf`).
   let needsFound = null;
   const needsHere = () => (name === "project-main" && data.snapshot ? needsFound ??= mainReads(data.snapshot, data.mainChecks ?? null, q, now) : !data.snapshot || !(name === "overview" || name === "project-home" || name === "parked" || (name === "tasks" && q.view !== "list")) ? null : needsFound ??= needsReads(data.snapshot, q, now, { page: name, goals: data.goals ?? null, titles: data.workTitles?.titles ?? null }));
+  // Issue #1724, After Send: the next request a task's page names, once pi goes on with an answer to this one.
+  let nextFound = null;
+  const nextHere = () => (name !== "task" || !data.snapshot || typeof q.item !== "string" ? null : nextFound ??= nextAskReads(data.snapshot, q.item, now));
   const searchKeep = (card) => (searchOf ??= taskMatcher(q.q, data.workTitles?.titles ?? null))(card);
   const boardQuery = onBoard ? { ...q, now, ...(name === "tasks" && { calm: q.view !== "list" }), ...(searching && { keep: searchKeep, ...(who?.live === true && who?.role === undefined && { keepToo: taskMatcher(q.q) }) }) } : name === "task" ? { open: q.item, only: true } : name === "trigger-tasks" ? { view: q.as === "list" ? "list" : null, all: q.show === "all" || q.show === "came" ? "done" : null, keep: automationKeep, now } : null;
   const asked = (read) => deadline.settle(read, passed);
@@ -3190,7 +3207,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       deps.work && task !== null ? askedOr(() => deps.work.ofItem(task), { unread: true }) : null,
       typeof deps.portfolioEvidence === "function" ? askedOr(() => Promise.resolve(deps.portfolioEvidence()).catch(() => ({ unread: true })), { unread: true }) : null,
     ]);
-    data.roadmapItem = { work, cost };
+    data.roadmapItem = { work, cost, start: task === null ? null : await startOf(task, work) };
   };
   // Central lists: every declared list (with its lanes, on the fleet's Timeline), and on the Lists tab the one drawn
   // whole (`?id=`, else the first). A page's read (`keep: false`), so a GET writes nothing: not even the drop of a
@@ -3323,6 +3340,15 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
           // Issue #1710: and by the model that wrote each, and by week.
           const got = await outcomesAsk({ days: 30, filters: { trigger: outcomeKeyOf(t) }, query: { by: "model" }, starts: weekStarts(now) });
           data.delivered = { ...got, list: null, names: [] };
+        },
+        // Issue #1724: what a person last changed of it, with its runs before and since. Not for an agent: what a person changed is a person's.
+        async () => {
+          const t = data.triggerDetail?.trigger ?? null;
+          if (name !== "trigger" || t === null || who?.role === "agent" || typeof deps.automationChanged?.read !== "function" || !deps.paths?.triggersPath) return;
+          const report = opensNoPullRequest(t) || typeof deps.outcomes !== "function" ? null : async () => (await drawn(() => deps.outcomes({ days: 90, filters: { trigger: outcomeKeyOf(t) }, within })))?.report ?? null;
+          const got = await askedOr(() => changedAutomation({ store: deps.automationChanged, triggersPath: deps.paths.triggersPath, fs: deps.fs ?? nodeFs, index: q.index, detail: data.triggerDetail, report }), null);
+          data.automationChanged = got?.changed ?? null;
+          data.automationMade = got?.made ?? null;
         },
         async () => {
           if (name !== "trigger" || data.triggerDetail === null || automationSpendStarted === null) return;
@@ -3942,7 +3968,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       if (onRoadmaps !== null && onRoadmaps.questions.length + onRoadmaps.approvals.length > 0) await requestWordsRead(onRoadmaps, []);
       return;
     }
-    const need = needsHere();
+    const need = needsHere() ?? nextHere();
     const onLanes = boardQuery === null ? null : boardRequestIds(data.snapshot, boardQuery);
     const ids = onLanes !== null ? (need === null ? onLanes : { questions: [...new Set([...onLanes.questions, ...need.questions])], approvals: [...new Set([...onLanes.approvals, ...need.approvals])] }) : need ?? (name === "trigger" ? automationAsks() : needsYouRequestIds(data.snapshot, now, null));
     if (ids.questions.length + ids.approvals.length === 0) return;
@@ -4144,7 +4170,11 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (!(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
     // A project's Overview names the tasks of what waits (`needsHere`); its roadmap's have a read of their own.
     const named = name === "timeline" ? hoursItems(data).map((item) => ({ item })) : name === "fault" ? faultItems(data, q).map((item) => ({ item })) : name === "project-home" ? [] : name === "trigger" ? automationAsks().items.map((item) => ({ item })) : ["system", "fleet", "jobs", "locks", "host", "connections-subscriptions"].includes(name) ? fleetItems(data.snapshot).map((item) => ({ item })) : searching ? allCards(data.snapshot) : name === "parked" ? [] : cardsToRead(data.snapshot, boardQuery);
-    const items = [...new Set([...named.map((card) => card.item), ...(typeof boardQuery?.open === "string" ? [boardQuery.open] : []), ...(searching ? [] : needsHere()?.items ?? [])])];
+    const items = [...new Set([...named.map((card) => card.item), ...(typeof boardQuery?.open === "string" ? [boardQuery.open] : []),
+      // Those Today may name as failed while somebody was away (#1724); a live read knows no person, so it asks for the newest of the day.
+      // And the work that System says a repaired fault had refused.
+      ...(name === "system" ? (data.snapshot.faults?.repaired ?? []).flatMap((row) => row.runs).filter((run) => /^(github|gitlab|forgejo|azure|local):/.test(run.task ?? "")).slice(0, 9).map((run) => run.task) : []),
+      ...(name === "overview" ? (failedSince(data.snapshot.runsDay, now - 86_400_000, now) ?? []).slice(0, AWAY_LINES).filter(({ item, run }) => item !== run.jobId).map(({ item }) => item) : []), ...(searching ? [] : (needsHere() ?? nextHere())?.items ?? [])])];
     if (items.length > 0) data.workTitles = await askedOr(() => titlesInParts(deps.fleet, items), { unreachable: true });
   };
   // Issue #1357: what each running task on the board does now, whole (the snapshot's rows carry its numbers alone): pi's
@@ -4205,6 +4235,21 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // Issue #1706: who a request was passed to, on the pages that draw requests: names of people, so an operator's load alone, and none for the fleet chat.
   const passedRead = async () => {
     if (reads.includes("requestTexts") && name !== "projects-timeline" && imagesLoad(who) && typeof deps.passed?.read === "function") data.passed = await askedOr(() => deps.passed.read(), { unread: true });
+  };
+  // Issue #1724: whether somebody asked to hear when this task is done, and whether a machine is there that tells: a person's name, so by the same rule.
+  const tellRead = async () => {
+    if (name !== "task" || typeof boardQuery?.open !== "string" || !imagesLoad(who) || typeof deps.doneAsks?.of !== "function") return;
+    data.tell = await askedOr(() => Promise.all([deps.doneAsks.of(boardQuery.open), deps.doneAsks.ready()]).then(([asked, ready]) => ({ asked, ready }), () => ({ unread: true })), { unread: true });
+  };
+  /** What the roadmap says of `item` and what may take it; null for one that something works on or worked on (`work` its record, as read), and for an agent. */
+  const startOf = async (item, work) => {
+    if (who?.chat === true || who?.role === "agent" || typeof deps.taskStart !== "function") return null;
+    if (cardOf(data.snapshot, item) !== null || work?.unread || work?.newer || workedOn(work?.record)) return null;
+    return askedOr(() => Promise.resolve().then(() => deps.taskStart(item, { offers: imagesLoad(who) })).catch(() => ({ unread: true })), { unread: true });
+  };
+  // Issue #1724, Start it: what the roadmap says of a task that nothing started yet, and for an operator the automations that may take it and what became of the last press.
+  const startRead = async () => {
+    if (name === "task" && typeof boardQuery?.open === "string") data.start = await startOf(boardQuery.open, data.task?.work);
   };
   // Issue #1568: what people settled on the task. The words are an operator's load's alone, by the rule a review's findings follow;
   // every other role reads how many. None for an agent, nor for the fleet chat, whose model is given no person's words.
@@ -4307,7 +4352,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const goalsRead = async () => {
     if (!reads.includes("goals") || typeof deps.goals?.shown !== "function") return;
     const operator = (who?.role === "operator" || (who?.live === true && who?.role === undefined)) && who?.chat !== true;
-    data.goals = await askedOr(() => deps.goals.shown({ operator }), { unreadable: "timeout" });
+    data.goals = await askedOr(() => deps.goals.shown({ operator, ...(name === "task" && { task: q.item }) }), { unreadable: "timeout" });
+    // Issue #1724: which goals were completed or proven while somebody was away.
+    if (name === "overview" && typeof deps.goals.news === "function") data.goalNews = await askedOr(() => deps.goals.news({ operator, n: 200 }), { unreadable: "timeout" });
   };
   const snapshotReads = async () => {
     await Promise.all([snapshotRead(), goalsRead()]);
@@ -4345,8 +4392,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       data.mainPage = mainPageRead(data.snapshot ?? null, data.mainChecks ?? null, q, now);
     }
     if (searching) await workTitlesRead();
-    await together([...(requestsBeside ? [taskRequestsRead] : []), activeHoldsRead, setupRead, firstRunRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await Promise.all([projectCouncilRead(), projectSettledRead(), projectHealthRead(), projectNetworkRead(), projectLoginRead()]); }, triggerListRead, automationReads, triggerDetailRead, elsewhereRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, async () => { if (name !== "projects-timeline") await requestTextsRead(); }, councilsSettledRead, councilTallyRead, projectPagesRead, async () => { if (name !== "project-home") await roadmapRead(); }, roadmapItemRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, async () => { if (!searching) await workTitlesRead(); }, taskProgressRead, taskRead, taskCouncilsRead, passedRead]);
-    await Promise.all([(async () => { if (!requestsBeside) await taskRequestsRead(); await requestTailsRead(); })(), storyTodoRead(), settledRead(), finishRead(), name === "projects-timeline" ? requestTextsRead() : null, pausesRead(), folderTaskRead()]);
+    await together([...(requestsBeside ? [taskRequestsRead] : []), activeHoldsRead, setupRead, firstRunRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await Promise.all([projectCouncilRead(), projectSettledRead(), projectHealthRead(), projectNetworkRead(), projectLoginRead()]); }, triggerListRead, automationReads, triggerDetailRead, elsewhereRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, async () => { if (name !== "projects-timeline") await requestTextsRead(); }, councilsSettledRead, councilTallyRead, projectPagesRead, async () => { if (name !== "project-home") await roadmapRead(); }, roadmapItemRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, async () => { if (!searching) await workTitlesRead(); }, taskProgressRead, taskRead, taskCouncilsRead, passedRead, tellRead]);
+    await Promise.all([(async () => { if (!requestsBeside) await taskRequestsRead(); await requestTailsRead(); })(), storyTodoRead(), settledRead(), finishRead(), name === "projects-timeline" ? requestTextsRead() : null, pausesRead(), folderTaskRead(), startRead()]);
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since
   // issue #942 the host that kept the files, asked over its artifacts channel. That read takes its bounds from `within`,
@@ -4567,11 +4614,16 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       const item = m === null ? null : workItemOf(m[1], m[2], { type: "issue", number: Number(m[3]) });
       return [ref, item === null ? { none: true } : (await askedOr(() => Promise.resolve().then(() => deps.work.ofItem(item)).catch(() => ({ unread: true })), { unread: true })) ?? { none: true }];
     })));
+    // Issue #1724, Start it: for each of its issues that stands in Now or Next and that nothing started, unless drive starts them.
+    const drives = !unread && driveStartsOf(project, read.drive);
+    const lanesNow = goalLanesMap(unread ? null : read);
+    const waits = !plan || drives ? [] : plan.tasks.filter((t) => t.state === "made" && !t.closedAt && ["now", "next"].includes(lanesNow.get(t.ref)));
+    const starts = Object.fromEntries(await Promise.all(waits.map(async (t) => [t.ref, await startOf(t.ref.toLowerCase(), work[t.ref])])));
     data.goal = {
-      ...base, at, ...(drafted !== null && { drafted }),
+      ...base, at, starts, ...(drafted !== null && { drafted }),
       now: nowOf(project, unread ? null : read),
-      drive: !unread && driveStartsOf(project, read.drive),
-      lanes: goalLanesMap(unread ? null : read),
+      drive: drives,
+      lanes: lanesNow,
       ...(plan !== undefined && { plan }), ...(unread && typeof query?.plan === "string" && { planUnread: true }),
       titles, work,
     };
@@ -4608,7 +4660,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const d = got.delivered;
     if (d?.state !== "ready") return { state: d?.state ?? "unavailable" };
     const days = Object.fromEntries((spendNumbers(got).days ?? []).map((day) => [day.date, { merged: day.merged, atLeast: day.mergedAtLeast === true, passed: d.passByDay?.[day.date]?.yes ?? 0, passUnknown: d.passByDay?.[day.date]?.unknown ?? 0 }]));
-    return { state: "ready", days, partial: d.partial === true, notKnown: d.notKnown, undated: d.undated, missedFromMs: d.missedFromMs, followedFromMs: d.followedFromMs, followedHere: d.followedHere, recordsGone: d.recordsGone === true };
+    return { state: "ready", days, lastDay: d.lastDay ?? null, partial: d.partial === true, notKnown: d.notKnown, undated: d.undated, missedFromMs: d.missedFromMs, followedFromMs: d.followedFromMs, followedHere: d.followedHere, recordsGone: d.recordsGone === true };
   };
   const weekSpendRead = async () => {
     if (!reads.includes("weekSpend") || q.week === "today" || typeof deps.insights !== "function") return;

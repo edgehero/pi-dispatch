@@ -1,7 +1,7 @@
 {
   "card": "WorkAutomationCalm",
   "pr": 1710,
-  "words": "f9f2bdad83c0cd46bb60ef3bfbee32f04357c55d51996a824506a3c4a894dc70",
+  "words": "748a6aeb430b6b6de90d5e697256b0cf4f1c55d8db18bb5cdd5b48e42dddf644",
   "elements": [
     {
       "el": "p-wa1c-you",
@@ -140,20 +140,49 @@
     {
       "el": "p-wa1c-just",
       "kind": "panel",
-      "status": "illustrative",
-      "reason": "How a new automation opens comes with #1724, which has its rules and its pictures; no code draws it yet"
+      "status": "new",
+      "as": "p-wa1c-did",
+      "source": "admin/src/console/panels/automation-first.mjs#automationNew",
+      "golden": [
+        "panels/automation-made.operator",
+        "panels/automation-made.viewer"
+      ],
+      "shows": [
+        "Just made",
+        "Its first run"
+      ],
+      "reason": "it stands where Last 30 days stands, which takes the place from 10 runs on"
     },
     {
       "el": "p-wa1c-first",
       "kind": "panel",
-      "status": "illustrative",
-      "reason": "What its first run came to comes with #1724, which has its rules and its pictures; no code draws it yet"
+      "status": "new",
+      "as": "p-wa1c-did",
+      "source": "admin/src/console/panels/automation-first.mjs#automationNew",
+      "golden": [
+        "panels/automation-first-run.operator",
+        "panels/automation-first-run.viewer"
+      ],
+      "shows": [
+        "After its first run",
+        "What it came to"
+      ],
+      "reason": "it stands where Last 30 days stands, which takes the place from 10 runs on"
     },
     {
       "el": "p-wa1c-changed",
       "kind": "panel",
-      "status": "illustrative",
-      "reason": "The runs before and since a change comes with #1724, which has its rules and its pictures; no code draws it yet"
+      "status": "new",
+      "source": "admin/src/console/panels/automation-since.mjs#automationChangedPanel",
+      "golden": [
+        "panels/automation-changed.operator",
+        "panels/automation-changed.viewer"
+      ],
+      "shows": [
+        "After a change",
+        "runs before"
+      ],
+      "reason": "it stands where Last 30 days stands, which is back once 10 runs are in"
     },
     {
       "el": "p-wa1c-follow",

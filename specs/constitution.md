@@ -1452,6 +1452,20 @@ passing, on the record — issue #80.)
   own author check is not widened: the merge gate leaves the pull request of such an issue to a person where the issue's
   author is an account with no write access of its own.
 
+  **AMENDED 2026-12-29 (#1724, the owner's decision of 28 Dec): START IT, on an issue that is there (`REQ-NEW-TASK`, "Start it").** A signed-in
+  operator may start one label trigger of the reviewed triggers file on an open issue of a repository a project names, whoever wrote the issue, as putting
+  that trigger's label on it would. **The say-so is the operator's**, as for a new task and no less: a confirm of a preview, with a ticket of their own
+  session, and no agent token, tool, fleet chat card or kept page asks for one. **It starts what that person chose and nothing in its place**: the trigger is
+  held by its place and the digest of its whole entry, judged at the preview and again by the worker that takes it. **Nothing of the run can be given with
+  it**: flow, model, limits, image and permissions are the reviewed file's, so what may merge there may merge here. **The worker reads the issue itself**,
+  just before it starts it: one that is closed, is a pull request, could not be read or had a run already starts nothing, and nor does one whose labels keep that trigger away or
+  start an earlier one, as the receiver would judge the label's event. Its title and text stay data
+  (`CONST-ISSUE-TEXT-IS-DATA`) and its author is given no rights: the issue is not recorded as the operator's (`openedFor`), so whatever asks for its author's
+  write access still does. It is marked by a `console-` delivery id that no forge sends, and the audit log names the person. **Once**: one confirm starts at most
+  one job, whose id follows from what was confirmed, and it passes every gate and reserve a labelled job passes. What it does NOT admit: another issue, trigger or
+  repository in the place of one that changed; a trigger that is off, runs a command, starts several runs or starts on a date; and a second run beside one that
+  works on the issue or waits for a person about it.
+
   **AMENDED 2026-12-20 (#1310): A GOAL, which opens issues and starts nothing.** A signed-in operator may confirm a goal of up
   to 8 tasks for one project with a roadmap, in New task or on the fleet chat's card bound to its very body (`chat-card`: the
   person's own session and ticket, never the fleet chat's or a tool's). **The say-so is the operator's**, as above. **It writes
@@ -2458,3 +2472,4 @@ passing, on the record — issue #80.)
 | 2026-12-26 (#1311, a job's forge tokens end with it) | **`CONST-TOKEN-SCOPED-PER-JOB` AMENDED**, narrower and never wider: a GitHub App token lives as long as its attempt and not an hour past it. A PAT, a `gh` login and the tokens of GitLab, Forgejo and Azure DevOps are the operator's, so nothing changes for them. **`CONST-BUDGET-BEFORE-TOKENS` and `CONST-RETRY-INFRA-ONLY` UNCHANGED, checked**: no gate moved, a retry mints its own token as it did, and a revocation decides no outcome. |
 | 2026-12-26 (#1311, the model relay) | **`CONST-EGRESS-POLICY-IN-THE-ARGV` AMENDED**: a relay for model calls is admitted on `local` and `podman` under four conditions, with its compromise story. The rejection of a TLS-terminating proxy stands. **`CONST-VENUE-EGRESS-LAYER` UNCHANGED, checked**: it is for venues that declare their own layer. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: every gate before the start is as it was, and the relay is a second bound after it. |
 | 2026-12-27 (#1250, #1443, GitLab merges and follows up) | **`CONST-MERGE-NEVER-AUTOMATIC` AMENDED**, its "Delegated merge exception (#834)": a GitLab trigger may hold a grant in `merge` mode, with a merge identity of its own on the host (`GITLAB_MERGE_TOKEN`), and what the protection must hold where a forge has no required approvals. Its Acceptance no longer names GitLab's merging file unreachable. The rule itself, the scan and its four exempt files are unchanged. **`CONST-BUDGET-BEFORE-TOKENS` and `CONST-TOKEN-SCOPED-PER-JOB` UNCHANGED, checked**: a follow-up on GitLab is a job like any other, and no job gets the merge identity. |
+| 2026-12-29 (#1724, Start it) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**: AN OPERATOR START gains START IT, one label trigger of the reviewed file on an open issue that is there, on an operator's confirm alone, with nothing of the run to choose. |

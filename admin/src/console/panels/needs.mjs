@@ -18,7 +18,8 @@
  * project, how long it waits and how much it holds up, and no button.
  */
 import { createHash } from "node:crypto";
-import { isTodo, todoDayMs } from "@edgehero/pi-dispatch/question-todo";
+import { isTodo, todoDayMs, todoHeld } from "@edgehero/pi-dispatch/question-todo";
+import { requestKeyOf } from "@edgehero/pi-dispatch/request-address";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { backText } from "../../council-door.mjs";
@@ -30,7 +31,7 @@ import { hrefOf } from "../addresses.mjs";
 import { workIsPeoples } from "../../work-view.mjs";
 import { shortRef } from "../../words.mjs";
 import { taskMatcher } from "../search.mjs";
-import { cardOf, cardOfQuestion, goalKeeps, goalsOfTask } from "../task-board.mjs";
+import { cardOf, cardOfQuestion, goalKeeps, goalsOfTask, requestsOf } from "../task-board.mjs";
 import { todoDayText, todoReportedText } from "../todo-part.mjs";
 import { comesFirst } from "../pause-part.mjs";
 import { answererNotes } from "./answerer.mjs";
@@ -99,10 +100,11 @@ export function cutWords(text, max = NEEDS_WORDS) {
 
 // ---- which rows --------------------------------------------------------------------------------------------------------------
 
-/** A row's own key in an address: twelve digits of a digest over its kind and its record's id, so it says nothing and lasts as long as the row. */
+/** A row's own key in an address: twelve digits of a digest over its record's id, so it says nothing and lasts as long as the row. A request's is the one a message names it by (issue #1724). */
 export function needKeyOf(it) {
   const p = it.request ?? null;
-  const own = p !== null ? p.question?.id ?? p.questionId ?? p.approval?.requestId ?? p.jobId : it.hold?.[0] ?? it.jobId ?? `${it.ref ?? ""} ${it.project ?? ""}${typeof it.need === "string" ? ` ${it.need}` : ""}`;
+  if (p !== null) return requestKeyOf(p.question?.id ?? p.questionId ?? p.approval?.requestId ?? p.jobId);
+  const own = it.hold?.[0] ?? it.jobId ?? `${it.ref ?? ""} ${it.project ?? ""}${typeof it.need === "string" ? ` ${it.need}` : ""}`;
   return createHash("sha256").update(`${it.kind}\n${own}`).digest("hex").slice(0, 12);
 }
 
@@ -216,6 +218,27 @@ export function needsReads(snapshot, query, now, { page = "parked", goals = null
     items: [...new Set([...rows.map((it) => needTaskOf(view, it)), ...answered.map((p) => askItemOf(view, p))].filter((item) => typeof item === "string"))],
     answered,
   };
+}
+
+/**
+ * The first that waits for a person and is not on task `own` (issue #1724, After Send), by the order of Home's list, with how many wait after it and whether that is a floor; null for none. A machine's
+ * trouble is no request, and is not in it.
+ */
+export function nextAskOf(view, own) {
+  const got = queueOf({ ...view, page: "overview", query: {} });
+  if (got === null) return null;
+  const rest = got.attention.filter((it) => needTaskOf(view, it) !== own);
+  return rest.length === 0 ? null : { it: rest[0], more: rest.length - 1, atLeast: got.counted?.atLeast === true };
+}
+
+/** What task `own`'s load reads to say it: that one's words, by their store, and the task it is on. Null while `own` asks itself, or is not under way: its page names no next one then. */
+export function nextAskReads(snapshot, own, now) {
+  if (!["line", "work"].includes(cardOf(snapshot, own)?.lane) || requestsOf(snapshot, own).some((p) => typeof p.answering !== "string" && todoHeld(p.question, now) === null)) return null;
+  const view = { role: "viewer", now, data: { snapshot } };
+  const it = nextAskOf(view, own)?.it ?? null;
+  const p = it?.request ?? null, item = it === null ? null : needTaskOf(view, it);
+  const id = p === null || typeof p !== "object" || typeof p.resident === "string" ? null : p.reason === "awaiting-approval" ? p.approval?.requestId : p.question?.id;
+  return { questions: ids(p?.reason === "awaiting-approval" ? [] : [id]), approvals: ids(p?.reason === "awaiting-approval" ? [id] : []), items: typeof item === "string" ? [item] : [] };
 }
 
 // ---- the list ----------------------------------------------------------------------------------------------------------------

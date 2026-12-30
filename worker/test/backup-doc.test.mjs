@@ -351,6 +351,8 @@ const KEY_FAMILIES = new Map([
 	["notify:off", [["worker/src/notify-switch.mjs", 'NOTIFY_OFF_KEY = "notify:off"']]],
 	["runs:*", [["worker/src/run-mirror.mjs", '"runs:index"']]],
 	["console:audit", [["worker/src/console-audit.mjs", '"console:audit"']]],
+	["console:here:*", [["admin/src/last-here.mjs", '"console:here:"']]],
+	["automation:changed", [["admin/src/automation-changed.mjs", '"automation:changed"']]],
 	["console:trail:*", [["worker/src/processor.mjs", "`console:trail:"]]],
 	["sandbox:*", [["worker/src/sandbox-sessions.mjs", '"sandbox:shells"'], ["worker/src/sandbox-inventory.mjs", '"sandbox:inventory:hosts"'], ["worker/src/sandbox-prepare-requests.mjs", "`sandbox:prepare:pending:"]]],
 	["sandbox-gateway:*", [["worker/src/sandbox-gateway-protocol.mjs", 'prefix = "sandbox-gateway:"']]],

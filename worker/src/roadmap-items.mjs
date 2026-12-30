@@ -149,6 +149,27 @@ export function memberRepo(member) {
 }
 
 /**
+ * The names an item's work record may have, its own first. An Azure work item belongs to its whole project (`azure:shop#7`), and a run on it is
+ * noted under the repository it ran in (`azure:shop/web#7`), so there each of `members` in that project is asked too. Everything else has one.
+ */
+export function workNamesOf(ref, members = []) {
+	const item = String(ref).toLowerCase();
+	const [, project, number] = /^azure:([^/#!]+)#([0-9]+)$/.exec(item) ?? [];
+	if (project === undefined) return [item];
+	const repos = members.map(memberRepo).filter((m) => m?.kind === "azure" && m.repo.toLowerCase().split("/")[0] === project);
+	return [...new Set([item, ...repos.map((m) => `azure:${m.repo.toLowerCase()}#${number}`)])];
+}
+
+/** What `read(name)` first answers that is not null, over the names `ref`'s record may have (`workNamesOf`); null where none has one. */
+export async function readByNames(ref, members, read) {
+	for (const name of workNamesOf(ref, members)) {
+		const got = await read(name);
+		if (got !== null && got !== undefined) return got;
+	}
+	return null;
+}
+
+/**
  * One reader's item, `{ kind: "issue"|"pr", number, path?, title, updatedAt, draft, author, blockedBy, blocks, parent,
  * children, closes, labels?, linksUnread? }` (links as `{ path?, number, pull? }`; `path` where the item's own path is not its repository's,
  * as an Azure work item's project), as the item a roadmap keeps, or null for one that is not an item.

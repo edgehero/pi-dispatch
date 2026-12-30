@@ -138,6 +138,8 @@ function twelveLogins(s, { row }) {
     s.hosts.mini2.logins[id] = { provider: "anthropic", ownerHost: "mini2" };
   }
 }
+/** The runs whose cost is known, each: what more or less was paid is said over those alone. */
+const pricedRecords = () => fleetRecords().filter((r) => r.dollars !== null);
 const states = {
   "spend-no-dollar-window.viewer": () => drawSpend("insights", { role: "viewer", payload: recordMoneyState("paid") }),
   "spend-partial-money.viewer": () => drawSpend("insights", { role: "viewer", payload: recordMoneyState("partial") }),
@@ -158,6 +160,9 @@ const states = {
   "spend-populated.operator": () => drawSpend("insights", { payload: fleetPayload() }),
   "spend-populated.viewer": () => drawSpend("insights", { role: "viewer", query: "range=7d&paths=full", payload: fleetPayload("spend", { role: "viewer" }) }),
   // Issue #1361: a console that takes no changes; one project; ninety days whose first half no machine kept; and a deployment that ran nothing.
+  // Issue #1724: how much more was paid than in the 7 days before, and the automation that made most of it; for a viewer too, and less than before.
+  "spend-more.operator": async () => { const p = await fleetPayload("spend", { records: pricedRecords() }); p.change = { nowMicros: 43_260_000, beforeMicros: 31_160_000, moreMicros: 12_100_000, runsBefore: 9, most: { index: 0, label: "Fix billing issues", moreMicros: 9_400_000 } }; return drawSpend("insights", { payload: p }); },
+  "spend-less.viewer": async () => { const p = await fleetPayload("spend", { role: "viewer", records: pricedRecords() }); p.change = { nowMicros: 43_260_000, beforeMicros: 50_160_000, moreMicros: -6_900_000, runsBefore: 14, most: null }; return drawSpend("insights", { role: "viewer", payload: p }); },
   "spend-read-only.operator": () => drawSpend("insights", { readOnly: true, payload: fleetPayload() }),
   "spend-project.viewer": () => drawSpend("insights", { role: "viewer", query: "range=7d&project=api", payload: fleetPayload("spend", { role: "viewer", project: "api" }) }),
   "spend-not-followed-here.operator": () => { const records = fleetRecords(); const lost = { ...records.find((r) => r.jobId === "run-020"), jobId: "run-beside", target: "acme/web#9999" }; return drawSpend("insights", { payload: fleetPayload("spend", { records, delivered: { ...fleetDelivered([...records, lost]), followedHere: false } }) }); },

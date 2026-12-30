@@ -435,3 +435,14 @@ test("GitLab: the roadmap's request posts GraphQL to the same GitLab with the sa
   assert.match(forge, /if \(kind === "gitlab"\) return makeGitLabRoadmapRequest\(\{ apiUrl: config\.gitlab\.apiUrl, token, timeoutMs: ROADMAP_READ_MS \}\);/);
   assert.match(src, /const readRoadmapItemNow = [^\n]*forgeRoadmapRequest\(kind, repo\)/);
 });
+
+test("an item's work is asked by every name its record may have: an Azure work item's repositories, and one name for all else (#1724)", async () => {
+	const { readByNames, workNamesOf } = await import("../src/roadmap-items.mjs");
+	const members = ["azure:Shop/Web", "azure:shop/api", "azure:other/api", "github:shop/web"];
+	assert.deepEqual(workNamesOf("azure:Shop#7", members), ["azure:shop#7", "azure:shop/web#7", "azure:shop/api#7"]);
+	for (const ref of ["azure:shop/web#7", "azure:shop/web!7", "github:Shop/Web#7", "gitlab:shop/web!7"]) assert.deepEqual(workNamesOf(ref, members), [ref.toLowerCase()]);
+	const read = async (name) => (name === "azure:shop/api#7" ? { name } : null);
+	assert.deepEqual(await readByNames("azure:Shop#7", members, read), { name: "azure:shop/api#7" });
+	assert.equal(await readByNames("azure:shop#8", members, read), null);
+	await assert.rejects(readByNames("azure:shop#7", members, async () => { throw new Error("down"); }), /down/, "what was not read is never none");
+});

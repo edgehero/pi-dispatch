@@ -7,7 +7,7 @@
 const kinds = (text) => text.split(/\s+/).filter(Boolean);
 export const FAULT_CHANGE_KINDS = Object.freeze({
   yes: Object.freeze(kinds(`
-    trigger-add trigger-edit trigger-delete trigger-off trigger-on trigger-run-set trigger-arm main-set triggers-copy triggers-put-back answer-rule-set watch-set watch-rule-set watch-source-set dispatcher-set
+    trigger-add trigger-edit trigger-delete trigger-off trigger-on trigger-run-set trigger-put-back trigger-arm main-set triggers-copy triggers-put-back answer-rule-set watch-set watch-rule-set watch-source-set dispatcher-set
     setting-set setting-unset host-env-set host-env-unset host-setting-set host-setting-unset project-add project-edit project-delete project-bundle-set project-bundle-unset
     secret-profile-add secret-profile-remove secret-bundle-add secret-bundle-remove host-secret-add host-secret-replace host-webhook-secret setup-provider-key setup-provider-key-replace host-auth-login host-auth-logout host-mcp-login host-mcp-logout
     host-auth-add host-auth-edit host-auth-remove host-auth-default host-auth-next host-auth-credit host-auth-credit-count host-auth-credit-stop host-auth-extra host-auth-extra-stop host-auth-link host-auth-unlink login-choose plan-credit-use
@@ -23,7 +23,7 @@ export const FAULT_CHANGE_KINDS = Object.freeze({
     fleet-resume-deployment queue-pause queue-resume resident-pause resident-resume resident-restart resident-message resident-message-withdraw artifact-pin artifact-unpin request-pass model-pool-check dispatcher-pause dispatcher-resume
     workflow-pause workflow-resume workflow-cancel dispatcher-start-mark dispatcher-start-on dispatcher-start-off dispatcher-starts-stop dispatcher-starts-resume dispatcher-proposal-dismiss merge-gate-stop merge-gate-resume roadmap-move roadmap-add roadmap-make roadmap-pin roadmap-unpin roadmap-apply roadmap-dismiss roadmap-view roadmap-drive-on
     roadmap-drive-off roadmap-drive-stop roadmap-drive-resume list-add list-edit list-delete list-move list-pin list-unpin project-view-set project-view-delete project-view-default project-view-propose project-view-adopt
-    project-view-dismiss project-view-repository task-create plan-create plan-close plan-task-again task-draft task-draft-stop plan-draft plan-draft-stop steps-draft steps-draft-stop folder-task-create folder-task-again folder-task-apply folder-task-put-back folder-task-drop parts-draft parts-draft-stop
+    project-view-dismiss project-view-repository task-create task-start task-tell plan-create plan-close plan-task-again task-draft task-draft-stop plan-draft plan-draft-stop steps-draft steps-draft-stop folder-task-create folder-task-again folder-task-apply folder-task-put-back folder-task-drop parts-draft parts-draft-stop
     pause-windows-set trigger-name pause-window-add pause-window-edit pause-window-delete limit-add limit-edit limit-delete roadmap-settings council-settings council-undo council-mandate council-notes council-narrow
     council-decide-on council-decide-off envelope-set priorities-set allocation-revert board-freeze board-unfreeze board-clear board-revert board-adopt zero-touch-group zero-touch-name zero-touch-instruction zero-touch-undo
     zero-touch-draft zero-touch-draft-stop zero-touch-settings zero-touch-settle sandbox-end device-remove sessions-end-all resident-add resident-edit resident-delete main-test main-let-go merge-floor-add merge-grant-person learned-later fleet-chat-declare merge-grant-on merge-grant-shadow envelope-rebase health-set task-end follow-up-stop
