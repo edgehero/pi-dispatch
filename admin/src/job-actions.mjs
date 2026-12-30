@@ -47,6 +47,7 @@ import { ownWordsIn, questionSetOf, setAnswerOf, setAnswerSaid } from "@edgehero
 import { isTodo, normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_HOLD_NOTE_MAX, TODO_NOTE_MAX, TODO_REFERENCE_MAX, todoDayMs, todoDayOf, todoHoldNote, todoHoldProblem, todoHoldStands, todoRecordHeld, todoReportText, todoWay, todoUnseen } from "@edgehero/pi-dispatch/question-todo";
 import { settledEntries } from "@edgehero/pi-dispatch/settled";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
+import { readCheckpointPointer, removeCheckpointPointer } from "@edgehero/pi-dispatch/run-checkpoint";
 import { QUEUE, makeQueue, closeWithin, consoleQueueConnection, enqueueForgeJob, enqueueLateForgeJob, enqueueLocalJobReporting, enqueueTriggerRunReporting, forgeDeliveryJobId, hostQueueName, swallowedRunSentence } from "@edgehero/pi-dispatch/queue";
 import { jobNeeds, loginWishes, routeForgeJob } from "@edgehero/pi-dispatch/capabilities";
 import { loadSchedules } from "@edgehero/pi-dispatch/schedules";
@@ -64,7 +65,7 @@ import { folderTaskOfJob, localItemOfRecord, localShort } from "@edgehero/pi-dis
 import { canonicalJson } from "@edgehero/pi-dispatch/priorities";
 import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 import { boundAnswerText, consoleAnswerBy, consoleDraftOf, consoleQuestionOf, PANEL_ANSWER_BY } from "@edgehero/pi-dispatch/console-answer";
-import { runIdOf } from "@edgehero/pi-dispatch/recovery-queue";
+import { giveAway, givenAwayKey, recoveryClaimKey, runIdOf } from "@edgehero/pi-dispatch/recovery-queue";
 import * as steerInbox from "@edgehero/pi-dispatch/steer-inbox";
 import { parkedVerdictOf, QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { carriedQuestion, carriedQuestionEnds, removeQueuedJob } from "@edgehero/pi-dispatch/cancel-state";
@@ -77,6 +78,7 @@ import { planFolderAnswer, sentAgainFrom, writeFolderAnswer } from "./folder-que
 import { FOLDER_CHANGE_READ_MS, FOLDER_LOOK_EXACT_MS } from "@edgehero/pi-dispatch/folder-changes";
 import { readTodoPhoto, TODO_PHOTO_REFUSALS } from "@edgehero/pi-dispatch/todo-photo";
 import { HELD_CHANGE_WHYS, HELD_CHECK_KEEP, heldChangeOf, heldChangeRefusal } from "./held-change.mjs";
+import { OTHER_MODEL_REFUSALS, OTHER_MODEL_WHYS, otherModelOf } from "./other-model.mjs";
 import { DEFER_MODEL_REF_RE } from "@edgehero/pi-dispatch/defer-reasons";
 import { loginCooldownsKey, modelCooldownKey, readCooldownRows } from "@edgehero/pi-dispatch/model-cooldowns";
 import { releaseCooldownJobs } from "@edgehero/pi-dispatch/pause-release";
@@ -1856,8 +1858,8 @@ const START_NOW_CAD_LUA = "if redis.call('GET', KEYS[1]) == ARGV[1] then return 
 const declaredFor = (limits, queue) => (typeof limits.checksOf === "function" ? limits.checksOf(queue) : limits.declared ?? null);
 const heldDigest = (raw) => createHash("sha256").update(raw).digest("hex");
 
-/** One held job for a change: where it is, its waiting row, its data as stored and its hold's own hash; or why not. */
-async function readHeldForChange({ fleet, redis, jobId, queue, now, timeoutMs, projects = null, triggers = null }) {
+/** One held job for a change: where it is, its waiting row, its data as stored and its hold's own hash; or why not. `whys` are the waits the change is for. */
+async function readHeldForChange({ fleet, redis, jobId, queue, now, timeoutMs, projects = null, triggers = null, whys = HELD_CHANGE_WHYS }) {
   const found = await fleet.find(jobId, queue);
   if (!found) return { refusal: `${notInFleet(jobId, fleet)}; nothing was changed`, status: 404 };
   const state = await found.job.getState().catch(() => "unknown");
@@ -1866,7 +1868,7 @@ async function readHeldForChange({ fleet, redis, jobId, queue, now, timeoutMs, p
   const read = await readWaitingRow(redis, { q, jobId, state, now, timeoutMs, projects, triggers });
   if (read?.unreachable || !read?.row) return { refusal: heldChangeRefusal("unread", { jobId }), status: 503 };
   const row = read.row;
-  if (row.known !== true || !HELD_CHANGE_WHYS.includes(row.why) || !Number.isSafeInteger(row.recordedAt)) return { refusal: heldChangeRefusal("reason", { jobId }), status: 409 };
+  if (row.known !== true || !whys.includes(row.why) || !Number.isSafeInteger(row.recordedAt)) return { refusal: heldChangeRefusal("reason", { jobId }), status: 409 };
   const raw = await redis.hget(queueKeyOf(q, jobId), "data");
   let data = null;
   try {
@@ -1982,6 +1984,101 @@ export async function changeHeldJob({ url, jobId, after = null, check = HELD_CHE
     if (Number(wrote) !== 1) return { invalid: heldChangeRefusal("moved", { jobId }) };
     const woken = await within(Promise.resolve().then(() => held.found.job.promote()).then(() => true), timeoutMs, () => false).catch(() => false);
     return { ok: true, jobId, queue: held.found.queue, woken };
+  } catch (err) {
+    return { unreachable: err?.message ?? String(err) };
+  } finally {
+    release();
+    work.then(release, release);
+  }
+}
+
+// ── Start a waiting job on another model, this one time (issue #1734) ────────────────────────────────────────────────
+
+/** Another model in a waiting job's data, only while it still waits and its data is what the preview read. KEYS: the delayed set, the job. ARGV: id, data as read, data now. */
+const OTHER_MODEL_LUA = `if redis.call('ZSCORE', KEYS[1], ARGV[1]) == false then return -1 end
+if redis.call('HGET', KEYS[2], 'data') ~= ARGV[2] then return -2 end
+redis.call('HSET', KEYS[2], 'data', ARGV[3])
+return 1`;
+const otherModelRefusal = (kind, jobId) => `${jobId}: ${OTHER_MODEL_REFUSALS[kind]}`;
+
+/** The waiting job and what it becomes on `ref`: `{ held, data }`, or `{ refusal, status }`. */
+async function readForOtherModel({ fleet, redis, jobId, queue, ref, onPlans, allowed, now, timeoutMs }) {
+  const held = await readHeldForChange({ fleet, redis, jobId, queue, now, timeoutMs, whys: OTHER_MODEL_WHYS });
+  if (held.refusal) return { refusal: held.status === 404 ? held.refusal : otherModelRefusal(held.status === 503 ? "unread" : "reason", jobId), status: held.status };
+  if (held.row.payer === "credit") return { refusal: otherModelRefusal("credit", jobId), status: 409 };
+  const change = otherModelOf(held.data, ref, { onPlans, allowed });
+  if (change.refusal) return { refusal: otherModelRefusal(change.refusal, jobId), status: change.refusal === "model" ? 400 : 409 };
+  return { held, data: change.data };
+}
+
+/**
+ * Plan a start on another model (issue #1734): free, and it writes nothing. `ref` is `provider/model`, `onPlans` the providers a login pays here and
+ * `allowed` the deployment's list. Returns `{ plan: { jobId, queue, why, recordedAt, digest, target, was, data } }`, `was` the model it had where it names one and `data` what the job becomes, for its
+ * price; `{ refusal, status }` or `{ unreachable }`.
+ */
+export async function planOtherModel({ url, jobId, queue = null, ref, onPlans = [], allowed = null, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, timeoutMs = 2500, now = Date.now } = {}) {
+  if (typeof jobId !== "string" || !JOB_ID_RE.test(jobId)) return { refusal: "a job id is letters, digits and . _ : -, at most 200 characters", status: 400 };
+  let fleet = null;
+  let redis = null;
+  const release = releaseOf(() => fleet, () => redis);
+  const work = (async () => {
+    fleet = await openFleet({ url, redisFn, queueFn, parseConnectionFn, timeoutMs, readOnly: true });
+    redis = boundedClient(redisFn, url);
+    const got = await readForOtherModel({ fleet, redis, jobId, queue, ref, onPlans, allowed, now, timeoutMs });
+    if (got.refusal) return got;
+    const { held, data } = got;
+    return { plan: { jobId, queue: held.found.queue, why: held.row.why, recordedAt: held.row.recordedAt, digest: heldDigest(held.raw), target: targetOf(held.data), was: typeof held.data.model === "string" ? held.data.model : null, data } };
+  })();
+  try {
+    return await within(work, timeoutMs, () => ({ unreachable: "timed out reaching the queue" }));
+  } catch (err) {
+    return { unreachable: err?.message ?? String(err) };
+  } finally {
+    release();
+    work.then(release, release);
+  }
+}
+
+/**
+ * Start a waiting job on another model (issue #1734), after `planOtherModel`; `expect` is the plan's `{ queue, digest }`. The job is read and judged
+ * again, its model written in one step only while it still waits with the same data (`OTHER_MODEL_LUA`), and then it is woken. A worker picks it up as
+ * any job, with every limit and check. `{ ok: true, jobId, queue, woken }`, `{ invalid }`, `{ invalid, partial: true }` or `{ unreachable }`.
+ */
+export async function startOnOtherModel({ url, jobId, ref, onPlans = [], allowed = null, expect, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, timeoutMs = 2500, now = Date.now } = {}) {
+  if (typeof expect?.queue !== "string" || !/^[0-9a-f]{64}$/.test(expect?.digest ?? "")) return { invalid: "the preview's queue and digest are required" };
+  let fleet = null;
+  let redis = null;
+  let sent = false;
+  let late = false;
+  const release = releaseOf(() => fleet, () => redis);
+  const unsure = { invalid: `${jobId}: the other model may or may not have been written, since Valkey did not answer in time. Its page says which one it is on`, partial: true };
+  const work = (async () => {
+    fleet = await openFleet({ url, redisFn, queueFn, parseConnectionFn, timeoutMs });
+    redis = boundedClient(redisFn, url);
+    const got = await readForOtherModel({ fleet, redis, jobId, queue: expect.queue, ref, onPlans, allowed, now, timeoutMs });
+    if (got.refusal) return { invalid: got.refusal };
+    const { held, data } = got;
+    if (held.found.queue !== expect.queue) return { invalid: otherModelRefusal("moved", jobId) };
+    if (heldDigest(held.raw) !== expect.digest) return { invalid: otherModelRefusal("changed", jobId) };
+    // Answered already that nothing was reached: then nothing is written after it.
+    if (late) return { unreachable: "timed out reaching the queue" };
+    sent = true;
+    let wrote;
+    try {
+      wrote = await redis.eval(OTHER_MODEL_LUA, 2, queueKeyOf(held.q, QUEUE_KEY.delayed), queueKeyOf(held.q, jobId), jobId, held.raw, JSON.stringify(data));
+    } catch {
+      return unsure;
+    }
+    if (Number(wrote) !== 1) return { invalid: otherModelRefusal(Number(wrote) === -2 ? "changed" : "moved", jobId) };
+    // One that was not woken is looked at within minutes, as every waiting job is.
+    const woken = await Promise.resolve().then(() => held.found.job.promote()).then(() => true, () => false);
+    return { ok: true, jobId, queue: held.found.queue, woken };
+  })();
+  try {
+    return await within(work, timeoutMs, () => {
+      late = true;
+      return sent ? unsure : { unreachable: "timed out reaching the queue" };
+    });
   } catch (err) {
     return { unreachable: err?.message ?? String(err) };
   } finally {
@@ -2452,6 +2549,8 @@ export async function planRerun({
   now = Date.now,
   // Issue #1126: "Run after", an instant the caller already judged (`requestedAfter`), or null to re-run now.
   after = null,
+  // Issue #1734: the machine that does not answer, whose queue has the run's recovery in line (`startElsewhere`), or null.
+  leaving = null,
 } = {}) {
   if (typeof jobId !== "string" || !JOB_ID_RE.test(jobId)) return { refusal: RERUN_BAD_ID };
   const dated = Number.isSafeInteger(after) ? { at: after, source: "console" } : null;
@@ -2480,12 +2579,25 @@ export async function planRerun({
     // The record under the id asked for, so each sentence names it as before.
     // Whether the run still goes on is asked of the queue at the preview and again at Confirm, which re-plans.
     const live = await goesOnFacts({ record, jobId, found: found ? { ...found, redis } : null, getJob: (id) => fleet.find(id), progressOf: (id) => readProgress(redis, id, { timeoutMs }) });
-    const judged = await judgeRerun({ record: { ...record, jobId }, data, live, triggersPath, env, dated, localRepoProblemFn, gitDirtyFn, loadSchedulesFn, random, fs, now });
+    // Issue #1734: a run that waits for a machine which does not answer still goes on, there alone. It may start anew only by leaving that line.
+    let leaves = null;
+    if (leaving !== null) {
+      if (live === null) return { refusal: `whether ${jobId} still waits for ${leaving} could not be read; nothing was changed, try again`, unread: true };
+      const held = live.active === null && typeof live.queued === "string" ? await fleet.find(live.queued, hostQueueName(leaving)) : null;
+      if (held === null || held.queue !== hostQueueName(leaving) || recoveryRunOf(held.job.data) === null) return { refusal: `${jobId} does not wait for ${leaving} any more; nothing was changed` };
+      const kept = await readCheckpointPointer({ redis, runId: jobId });
+      // Which attempt is given away: that machine may only be cut off and still at work on it (`giveAway`).
+      const n = held.job.data.recovery, before = Number.isSafeInteger(n) && n > 1 ? `${jobId}.r${n - 1}` : jobId;
+      const lost = before === jobId ? found : await fleet.find(before);
+      leaves = { jobId: live.queued, queue: held.queue, kept: kept !== null, lost: { jobId: before, at: lost?.job?.timestamp ?? (before === jobId ? held.job.data.recoveryOfCreatedAt : null) ?? null, starts: lost?.job?.attemptsStarted ?? Number.MAX_SAFE_INTEGER } };
+    }
+    const judged = await judgeRerun({ record: { ...record, jobId }, data, live: leaves === null ? live : { ...live, queued: null }, triggersPath, env, dated, localRepoProblemFn, gitDirtyFn, loadSchedulesFn, random, fs, now });
     if (judged.refusal) return { refusal: judged.refusal };
     const { kind, job, match, ...rest } = judged;
     const queue = kind === "forge" ? forgeQueueName(judged.forge, job, fleet.hosts) : localQueueName(env);
+    if (leaves !== null && (kind !== "forge" || queue === leaves.queue)) return { refusal: `only ${leaving} can run ${jobId}, so it waits for that machine; nothing was changed` };
     const reserve = estimateReserve(job, { overlay, env, modelEndpoints, builtinModel, notional, pools });
-    return { plan: { kind, jobId, ...(touchSource ? { touchSource } : {}), queue, job, ...rest, reserve }, already: await look(fleet.queueOf(queue), match), ...(live === null ? { goesOnUnread: true } : {}) };
+    return { plan: { kind, jobId, ...(leaves === null ? {} : { leaves }), ...(touchSource ? { touchSource } : {}), queue, job, ...rest, reserve }, already: await look(fleet.queueOf(queue), match), ...(live === null ? { goesOnUnread: true } : {}) };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the run or its job (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued`, unread: true }));
@@ -2628,6 +2740,67 @@ export async function enqueueRerun(plan, { url, queueFn = makeQueue, parseConnec
     // Started, never awaited: the answer does not wait for a QUIT.
     route.close();
     void closeWithin(queue, QUEUE_CLOSE_TIMEOUT_MS);
+  }
+}
+
+/** How long one start on another machine keeps every other one of the same run out, should its console stop halfway. */
+const ELSEWHERE_CLAIM_MS = 60_000;
+/** Take a job that no worker holds out of its queue, and answer what puts it back as it was; null where one took it or it is gone. */
+async function takeOut(queue, jobId) {
+  const job = await queue.getJob(jobId);
+  if (!job || !QUEUED_STATES.includes(await job.getState()) || (await queue.remove(jobId)) !== 1) return null;
+  const { attempts, removeOnComplete, removeOnFail } = job.opts;
+  return () => queue.add(job.name, job.data, { jobId, attempts, removeOnComplete, removeOnFail });
+}
+
+/**
+ * Start a run anew that waits for a machine which does not answer (issue #1734), by the plan `planRerun` made with `leaving`: its recovery leaves
+ * that machine's line first, so the queue never runs both, and what it kept is let go once the new one is queued. Before that the attempt is marked
+ * as given away: a machine that is only cut off may still work on it, and stops it once it is back. Where the new one is
+ * not queued the recovery goes back in that line without the mark, and the run waits as it did. `{ ok: true, jobId, queue }`, or `enqueueRerun`'s own answers.
+ */
+export async function startElsewhere(plan, { url, queueFn = makeQueue, redisFn = makeRedisClient, parseConnectionFn = parseConnection, enqueueFn = enqueueRerun, connectTimeoutMs = 2500, ...deps } = {}) {
+  if (typeof plan?.leaves?.jobId !== "string" || typeof plan.leaves.queue !== "string" || typeof plan.leaves.lost?.jobId !== "string" || !Number.isSafeInteger(plan.leaves.lost.starts)) return { refusal: "not a plan to start somewhere else" };
+  const { leaves, ...rerun } = plan;
+  const connected = await connectedQueue({ url, options: { name: leaves.queue }, queueFn, parseConnectionFn, connectTimeoutMs });
+  if (!connected.queue) return { unreachable: connected.unreachable };
+  const { queue } = connected;
+  const redis = boundedClient(redisFn, url);
+  // One press alone goes on: BullMQ's remove answers a job that somebody took out a moment ago as it answers its own.
+  const claim = recoveryClaimKey(plan.jobId, "elsewhere");
+  let mine = false;
+  try {
+    try { mine = (await redis.set(claim, leaves.queue, "PX", ELSEWHERE_CLAIM_MS, "NX")) === "OK"; } catch (err) { return { unreachable: `${boundedText(err?.message ?? String(err))}; nothing was changed` }; }
+    if (!mine) return { refusal: `${plan.jobId} is being started somewhere else already; nothing was changed` };
+    try { await giveAway({ redis, runId: plan.jobId, ...leaves.lost }); } catch (err) {
+      if (!refusedByValkey(err)) void Promise.resolve().then(() => redis.del(givenAwayKey(plan.jobId))).catch(() => {});
+      return { unreachable: `${boundedText(err?.message ?? String(err))}; nothing was changed` };
+    }
+    const keep = () => redis.del(givenAwayKey(plan.jobId));
+    let putBack;
+    try { putBack = await takeOut(queue, leaves.jobId); } catch (err) {
+      // Either way nothing new starts, so the machine may go on with it. Unmarked, it is not stopped, and its recovery is queued again if it left.
+      await keep().catch(() => {});
+      if (refusedByValkey(err)) return { unreachable: `${boundedText(err.message)}; nothing was changed` };
+      return { invalid: `Whether ${plan.jobId} left the line could not be read, and nothing new was started. Its page says where it is`, partial: true };
+    }
+    if (putBack === null) {
+      await keep().catch(() => {});
+      return { refusal: `${plan.jobId} was taken up again meanwhile, so nothing was changed` };
+    }
+    const got = await enqueueFn(rerun, { url, queueFn, parseConnectionFn, connectTimeoutMs, ...deps });
+    if (got?.ok === true) {
+      await removeCheckpointPointer({ redis, runId: plan.jobId });
+      return got;
+    }
+    // An add that was not confirmed may have landed: the recovery stays out, since two runs of one task is the worse end.
+    if (got?.partial === true) return got;
+    try { await keep(); await putBack(); } catch { return { invalid: `Nothing new was started, and ${plan.jobId} could not be put back in line. Run it again from its page`, partial: true }; }
+    return got;
+  } finally {
+    if (mine) await Promise.resolve().then(() => redis.del(claim)).catch(() => {});
+    void closeWithin(queue, QUEUE_CLOSE_TIMEOUT_MS);
+    redis.disconnect?.();
   }
 }
 

@@ -4882,7 +4882,54 @@ test("issue #1326: with PI_ON_NEEDS_PERSON set the worker runs that script once 
 			}
 		},
 	});
-	assert.deepEqual(read().sort(), [`10 gh-1326 question decision needs-1326 high    0 /parked?pick=${requestKeyOf(asked.id)}#need`, `10 gh-1327 question decision needs-1326     0 /parked?pick=${requestKeyOf(other.id)}#need`], "ten arguments, the empty ones in their place");
+	assert.deepEqual(read().sort(), [`11 gh-1326 question decision needs-1326 high    0 /parked?pick=${requestKeyOf(asked.id)}#need `, `11 gh-1327 question decision needs-1326     0 /parked?pick=${requestKeyOf(other.id)}#need `], "eleven arguments, the empty ones in their place");
+});
+
+test("issue #1734: each beat keeps when this machine was last seen, and the look at the others is started and counts what they left in the shared line", { skip }, async () => {
+	const { seenKey, SEEN_SET, HEARD_KEY } = await import("../src/host-seen.mjs");
+	const { makeQueue } = await import("../src/queue.mjs");
+	const { parseConnection } = await import("../src/connection.mjs");
+	const { STALLED_FAILED_REASON } = await import("../src/bullmq-internals.mjs");
+	const { checkpointPointerKey } = await import("../src/run-checkpoint.mjs");
+	const { randomBytes } = await import("node:crypto");
+	const { join } = await import("node:path");
+	const { writeFileSync, chmodSync } = await import("node:fs");
+	const tail = randomBytes(4).toString("hex"), me = `seen-${tail}`, gone = `gone-${tail}`, run = `gh-lost-${tail}`;
+	const script = join(tempDir("away-look-"), "notify.sh");
+	writeFileSync(script, "#!/bin/sh\n");
+	chmodSync(script, 0o755);
+	const makeAuth = async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" });
+	const looks = [];
+	let registry = null;
+	const makeHostRegistry = (args) => { registry = args; return { self: () => args.name, publish: async () => {}, livePeers: async () => ({ hosts: [] }), start: async () => {}, beat: async () => {}, close: async () => {} }; };
+	const makeAwayLook = (args) => { const look = { args, started: 0, closed: 0, start() { look.started += 1; return look; }, close: async () => { look.closed += 1; } }; looks.push(look); return look; };
+	await runStart({ makeAuth, makeHost: () => fakeHost(), makeHostRegistry, durable: { makeAwayLook } });
+	assert.equal(looks.length, 0, "without the script there is nobody to tell");
+	await runStart({
+		env: { PI_ON_NEEDS_PERSON: script, PI_WORKER_NAME: me }, makeAuth, makeHost: () => fakeHost(), makeHostRegistry, durable: { makeAwayLook },
+		whileRunning: async ({ captured }) => {
+			const { redis } = captured;
+			const queue = makeQueue(parseConnection(VALKEY_URL));
+			try {
+				await registry.seen(me, "[]");
+				assert.ok(Number(await redis.hget(seenKey(me), "at")) > 0, "its beat keeps when it was seen");
+				assert.deepEqual([looks.length, looks[0].started, looks[0].args.self, await looks[0].args.off()], [1, 1, me, false]);
+				await redis.set(checkpointPointerKey(run), JSON.stringify({ v: 1, host: gone, hostQueue: null, seq: 1, attempt: 1, at: 1_000, jobDir: "job-abc" }), "PX", 60_000);
+				// A job whose machine went away while it ran: BullMQ puts it back in line with this mark, for its next worker to fail.
+				await queue.add("github", { kind: "github", repo: "o/r", recover: true }, { jobId: run });
+				assert.equal(await looks[0].args.waitsFor(gone, [{ id: run }]), 0);
+				await redis.hset(queue.toKey(run), "defa", STALLED_FAILED_REASON);
+				assert.equal(await looks[0].args.waitsFor(gone, [{ id: run }]), 1);
+				assert.equal(await looks[0].args.waitsFor(gone, []), 0);
+			} finally {
+				await queue.remove(run).catch(() => {});
+				await queue.close();
+				await redis.del(checkpointPointerKey(run), seenKey(me), HEARD_KEY);
+				await redis.srem(SEEN_SET, me);
+			}
+		},
+	});
+	assert.equal(looks[0].closed, 1);
 });
 
 // ── issue #278: which daemon the job credentials travel to ─────────────────────────────────────────────────

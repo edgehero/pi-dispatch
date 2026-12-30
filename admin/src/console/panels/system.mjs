@@ -42,6 +42,7 @@ import {
   hostQueuesUnasked, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, shownPath, snapshotMissingText, upgradeLeverCtx, usdText,
   WAITING_CUT_TEXT, waitBucketOf, waitingFloor, waitingPausedUnread, workersOnline, cancellable } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { awayRows } from "../away-rows.mjs";
 import { repairedLines } from "./fault.mjs";
 import { wfCard } from "./frame.mjs";
 import { homePlansLine } from "./home.mjs";
@@ -387,14 +388,16 @@ const erroredHosts = (s) => new Map(queueErrorsOf(s).filter((e) => e.queue.index
 /** What is said of a registry that was not read whole: nothing of it, a part, or not this time. */
 const registryText = (s) => (hostsUnread(s) ? HOSTS_UNREAD_TEXT : registryReadInPart(s) ? registryPartText(s) : REGISTRY_UNREAD_TEXT);
 /** Why no machine is drawn: none was read, or none is there. */
-const noMachineText = (s) => (s.queue?.fleetDegraded ? registryText(s) : HOSTS_EMPTY.body);
+const noMachineText = (s) => (s.queue?.fleetDegraded ? registryText(s) : awayRows(s).length > 0 ? "No machine answers." : HOSTS_EMPTY.body);
 
 /**
  * Machines: a line each, its slots as squares, and a mark where something is wrong with its row, which Health says in words. Its slots
  * follow one rule (`rowSlots`): none is drawn free from a registry nobody read this tick.
  */
 export const systemMachines = systemPanel(SYSTEM_WORDS.machines, (s, view) => {
-  const hosts = hostRows(s);
+  // Issue #1734: a machine that does not answer has no slot to give, so it is not drawn and not counted. Needs a look has it.
+  const away = awayRows(s).map((row) => row.name);
+  const hosts = hostRows(s).filter(({ h }) => !away.includes(h.name));
   const errored = erroredHosts(s);
   const rows = hosts.slice(0, MACHINES_MAX).map(({ h, sl }) => {
     return machineLine(h.name, sl, { wrong: machineNotes(s, view, h, sl, errored).length > 0, takes: takesJobs(s, h), href: hrefTo(view, "host", { name: h.name }) });
@@ -402,7 +405,8 @@ export const systemMachines = systemPanel(SYSTEM_WORDS.machines, (s, view) => {
   const fleet = hrefTo(view, "fleet");
   const more = hosts.length - rows.length;
   const notes = [
-    rows.length > 0 ? null : noMachineText(s),
+    rows.length > 0 || away.length > 0 ? null : noMachineText(s),
+    away.length === 0 ? null : `${away.length === 1 ? away[0] : `${count(away.length)} machines`} ${away.length === 1 ? "does" : "do"} not answer, and ${away.length === 1 ? "its" : "their"} slots are not counted.`,
     activeUnread(s) ? activeUnreadText(s, Array.isArray(s.active) ? s.active.length : 0) : null,
   ].filter((n) => n !== null);
   return wfCard({

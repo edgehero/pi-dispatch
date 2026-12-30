@@ -20,6 +20,7 @@ import { mainStepOf } from "../../main-check-view.mjs";
 import { rejectionStays, reviewOfAutomation, testsSaid } from "../review-part.mjs";
 import { cardQuestions, raisedKindOf } from "../task-board.mjs";
 import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
+import { waitsForLogin } from "./login-wait.mjs";
 import { ageText, clockHtml, count, moneyHtml, plural, withCreditHtml } from "./common.mjs";
 import { mainFactsOf } from "./main-check.mjs";
 import { hrefTo } from "./overview.mjs";
@@ -140,7 +141,7 @@ function standsText(task, t, steps, view) {
   if (card.lane === "review" && t.verdict?.yours > 0) return { lead: CHAIN_WORDS[operator ? "yours" : "theirs"], text: `${capitalised(testsSaid(t.verdict, card.followUp ?? null).join("; "))}.` };
   if (card.lane === "line") {
     const wait = waitLine(card, view);
-    const more = wait.row === null ? null : waitMoreHtml(wait.row, { ctx: waitContextOf(task.s, view.role, view.now, view.data?.loginText), href: (name, query) => hrefTo(view, name, query), operator, drop: (l) => l.page === "run" });
+    const more = wait.row === null || waitsForLogin(wait) ? null : waitMoreHtml(wait.row, { ctx: waitContextOf(task.s, view.role, view.now, view.data?.loginText), href: (name, query) => hrefTo(view, name, query), operator, drop: (l) => l.page === "run" });
     return { lead: wait.text, text: null, more };
   }
   if (card.lane === "work") {

@@ -13,7 +13,7 @@ import { readSubscriptionStatusOf } from "../src/read-model.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { parseDocument } from "./helpers/script-dom.mjs";
 import { creditFixture, loginsFixture, loginsWork } from "./helpers/logins-fixture.mjs";
-import { weeklyAlone, drawLogins } from "./helpers/logins-goldens.mjs";
+import { SIGNED_OUT, weeklyAlone, drawLogins } from "./helpers/logins-goldens.mjs";
 import { PROJECT_SETTINGS_DRAW, projectSettingsPage } from "./helpers/project-settings-goldens.mjs";
 
 const NOW = Date.UTC(2026, 6, 18, 15, 50);
@@ -120,6 +120,24 @@ test("Connections: a card a login, its buttons for a person, its state before it
 test("Connections: a provider's logins stand together, whichever machine keeps them", async () => {
   const page = part(await drawLogins({ logins: (s) => { const k = s.connections.findIndex((c) => c.id === "claude-own"); s.connections.push(...s.connections.splice(k, 1)); } }), "p-wlgc-all");
   assert.deepEqual([...text(page).matchAll(/ · (\S+) · kept on/g)].map((m) => m[1]), ["claude-team", "claude-own", "chatgpt-main", "ultra-main"]);
+});
+
+test("issue #1734: a login to sign in to stands first, the most awaited before the others, with the work that waits for it", async () => {
+  for (const role of ["operator", "viewer"]) {
+    const page = await drawLogins({ ...SIGNED_OUT, role });
+    const at = ["ultra-main", "claude-own", "claude-team", "chatgpt-main"].map((id) => page.indexOf(card(page, id)));
+    assert.deepEqual(at, [...at].sort((a, b) => a - b), `${role}: ${at}`);
+    assert.match(text(card(page, "ultra-main")), /3 tasks wait for it, and cost nothing\. Work that needs it goes on by itself once somebody signed in\. It waits 7 days at most, then ends and says so\./);
+    // A login of the same id on another machine is another one.
+    assert.match(text(card(page, "claude-own")), /1 task waits for it, and costs nothing\./);
+    // And on the page's front, where the cards stand.
+    const front = text(part(page, "p-wlgc-each")), names = role === "viewer" ? ["ultra-main", "claude-own", "claude-team"] : ["Google", "Claude, own", "Claude, work"];
+    const places = names.map((name) => front.indexOf(name));
+    assert.deepEqual(places, [...places].sort((a, b) => a - b), `${role}: ${places} in ${front.slice(0, 400)}`);
+    assert.ok(places.every((n) => n >= 0), front.slice(0, 600));
+    assert.match(front, /3 tasks wait for it, and cost nothing\. Its jobs wait for the sign-in, 7 days at most\./);
+  }
+  assert.doesNotMatch(await drawLogins({ ...SIGNED_OUT, role: "agent" }), /wait for it, and cost/);
 });
 
 test("Connections: signed out, away and of an earlier release each say what its jobs do and offer only what works", async () => {

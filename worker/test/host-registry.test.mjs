@@ -952,3 +952,13 @@ test("issue #1632: a reader takes the closed list alone, by kind, and an older o
 	assert.equal((await readLiveHosts(old, { now: () => NOW })).hosts[0].plainSettings, null);
 	await before.close();
 });
+
+test("issue #1734: a beat hands on its name and what it runs, and one whose record of it fails is a beat all the same", async () => {
+	for (const seen of [async () => { throw new Error("ECONNREFUSED"); }, () => { throw new Error("no script"); }]) {
+		const redis = fakeRedis(), logs = [], told = [];
+		const registry = makeHostRegistry({ redis, name: "h1", now: () => 1_000, log: (e) => logs.push(e), seen: (...args) => { told.push(args); return seen(); } });
+		await registry.start({ jobs: "[1]" });
+		assert.deepEqual([redis.hashes.get(hostKey("h1")).name, told[0], logs.includes("host_registry_unreachable")], ["h1", ["h1", "[1]"], false]);
+		await registry.close();
+	}
+});

@@ -21,6 +21,8 @@ const isItem = (item) => typeof item === "string" && WORK_ITEM_RE.test(item);
 /** `{ event, cue, id, jobId, item, host }` -> its path: on its task where it has one, else opened in the list. A login's sign-in goes to its steps, on `host`. */
 export function needAddressOf({ event, cue = null, id = null, jobId = null, item = null, host = null }) {
 	if (event === "done") return isItem(item) ? taskPath(item) : REQUESTS_PATH;
+	// A machine's own page leads with it.
+	if (event === "machine") return typeof jobId === "string" ? `/fleet/host?name=${encodeURIComponent(jobId)}` : REQUESTS_PATH;
 	if (event === "fault") return typeof jobId === "string" ? `/parked/fault?id=${encodeURIComponent(jobId)}` : REQUESTS_PATH;
 	if (event === "sign-in") return typeof host === "string" && host !== "" && typeof jobId === "string" ? `/settings/connections/subscriptions/sign-in?host=${encodeURIComponent(host)}&connection=${encodeURIComponent(jobId)}` : "/settings/connections/subscriptions";
 	// The pull request that takes a merge out is no request of its own yet: the list has it with the automation.

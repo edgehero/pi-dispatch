@@ -471,11 +471,18 @@ pi could not read the first lines of `state-of-things` (`founder-weekly`), `voic
 
 ### A message says where it leads, and a finished task can send one (#1724)
 
-- **Your `PI_ON_NEEDS_PERSON` script now always gets ten arguments** ([which](notifications.md#pi_on_needs_person-when-something-waits-for-you)). The first five are as they were, and `priority` is empty where
+- **Your `PI_ON_NEEDS_PERSON` script now always gets eleven arguments** ([which](notifications.md#pi_on_needs_person-when-something-waits-for-you)). The first five are as they were, and `priority` is empty where
   it was left out. A script that reads `$1` to `$5` keeps working. One that counts its arguments, or uses `$#`, has to change.
 - **To have a message open the request itself**, use `${10}`, with the braces, in place of `/parked`, as [the example](notifications.md#pushover) does.
 - **A finished task sends one only where you pressed Tell me when it is done** on its page, as the event `done`. A script that names each event it knows needs that one too.
 - **Upgrade the workers together.** An older one gives the old arguments and never looks at the tasks you asked to hear of.
+
+### A machine that does not answer says so, and an invitation works for a day (#1734)
+
+- **You may get a message you did not get before**: a [machine that has not answered for 10 minutes](multi-host.md#a-machine-that-does-not-answer) while work waits for it, and one when it is back, as the event
+  `machine` of `PI_ON_NEEDS_PERSON`. It needs a second machine to send it. Switch it off on **Settings > Notifications**.
+- **It starts with the upgrade.** A machine is known from the first beat of a worker of 5.10.0 on. One that was off before that is not mentioned.
+- **A link that [invites someone to look along](console.md#invite-someone-to-look-along) works for a day**, where it was 60 seconds, and only its button uses it. The link of an operator still ends after 60 seconds.
 
 ### A goal is completed, and then proven (#1723)
 

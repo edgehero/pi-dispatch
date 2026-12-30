@@ -68,6 +68,7 @@ import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failov
 import * as nodeFs from "node:fs";
 import { declaredLocks, queuedByEntries } from "@edgehero/pi-dispatch/triggers-file";
 import { makeFaultStore } from "@edgehero/pi-dispatch/fault-store";
+import { makeAwayReads } from "./away-reads.mjs";
 import { faultLogin, faultRows, repairedRows, faultSettingsOf } from "./faults-view.mjs";
 import { LOCK_HOLDER_JOB_RE, holderOf, lockClaimKey, lockFactsKey, lockQueueKey } from "@edgehero/pi-dispatch/named-locks";
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
@@ -1485,8 +1486,8 @@ import { readResidentForgeReads, readResidentLivingPage, readResidentQuestions, 
 export { planTriggerFire, enqueueTriggerFire } from "./trigger-fire.mjs";
 export { enqueueModelPoolChecks } from "./pool-check-data.mjs";
 export { enqueueGoalsDraft, enqueuePartsDraft, enqueuePlanDraft, enqueueStepsDraft, enqueueTaskDraft } from "./task-draft-data.mjs";
-export { changeHeldJob, clearModelCooldown, planCooldownClear, planHeldChange, planStartNow, startNowJob, startNowRefusal, START_NOW_SKIP_OF } from "./job-actions.mjs";
-export { readOpenTodo, alreadyQueuedLine, dispatchRunAlready, goesOnUnreadLine, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, changeTodo, enqueueParkedAnswer, enqueueQuestionAnswer, planTodoChange, planTodoReport, keepTodoPhoto, todoPhotoOf, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, questionAnswerInLine, withdrawQuestion, planApprovalEnd, endApproval, planCouncilTakeOver, takeCouncil, planAnswerWithdraw, withdrawAnswer, ANSWER_WITHDRAW_REFUSALS, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
+export { changeHeldJob, clearModelCooldown, planCooldownClear, planHeldChange, planOtherModel, planStartNow, startOnOtherModel, startNowJob, startNowRefusal, START_NOW_SKIP_OF } from "./job-actions.mjs";
+export { readOpenTodo, alreadyQueuedLine, dispatchRunAlready, goesOnUnreadLine, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, changeTodo, enqueueParkedAnswer, enqueueQuestionAnswer, planTodoChange, planTodoReport, keepTodoPhoto, todoPhotoOf, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, questionAnswerInLine, withdrawQuestion, planApprovalEnd, endApproval, planCouncilTakeOver, takeCouncil, planAnswerWithdraw, withdrawAnswer, ANSWER_WITHDRAW_REFUSALS, planRerun, startElsewhere, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
 export { planChangeApprove, planChangeTakeBack, sendChangeStep } from "./protected-change-jobs.mjs";
 export { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 
@@ -7457,6 +7458,7 @@ export function createFleetReader(
     return got.why === "unsure" || got.why === "unreachable" ? { ...got, why: tracked.mayStand ? "unsure" : "unreachable" } : got;
   };
 
+  const awayReads = makeAwayReads({ redis, queueNamed, now: nowFn });
   // Issue #1580. The store answers `false` for a fault that is no longer open and for a Valkey that did not take the write alike, so which
   // of the two it was is told by its log.
   const faultStoreOf = (client, failed = () => {}) => makeFaultStore({ redis: client, settings: () => ({ runs: 1, firstMs: 0, everyMs: 0 }), now: nowFn, log: failed, timeoutMs: FLEET_READ_TIMEOUT_MS });
@@ -7584,7 +7586,7 @@ export function createFleetReader(
       tryNow: (id) => faultWrite((store, open) => store.patch(id, (fault) => (open(fault) ? { nextTryAt: nowFn(), checkedAt: nowFn() } : null))),
       letGo: (id, by) => faultWrite((store) => store.letGo(id, by)),
     },
-    // Issue #1717: the switches for what tells a person something, `{ failure, needs, done }`, each null for on or who turned it off and
+    // Issue #1717: the switches for what tells a person something, `{ failure, needs, machine, done }`, each null for on or who turned it off and
     // when; `{ unread }` where nobody could say. And a person's press of one.
     notifySwitch: {
       async read() {
@@ -7849,6 +7851,8 @@ export function createFleetReader(
       const refusedAsked = opts?.refusedHosts === true ? refusedRead() : null;
       // Issue #1573: and the decisions each project's goal waits for.
       const decisionsRead = goalDecisionsOf(projectsView);
+      // Issue #1734: the machines that do not answer, or are back since less than a day, with what became of their work.
+      const awayRead = withTimeout(awayReads.read({ hosts: registry.hosts }), FLEET_READ_TIMEOUT_MS, { rows: [], unreadable: "timeout" }).catch(() => ({ rows: [], unreadable: "error" }));
       // Issue #737: the waiting jobs, started now beside the queue reads and awaited at the end (cached, so at most one
       // read per WAITING_TTL_MS). Null when this call did not ask for them.
       const waitingRead = waiting === true ? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, opts?.freshWaiting === true, registry, opts?.workQuick === true) : null;
@@ -8235,6 +8239,8 @@ export function createFleetReader(
         ...(await stoppedRead.then((got) => (got?.none === true ? {} : { workflowsStopped: got }))),
         // Issue #1580: `{ rows, settings }`, or with `unreadable` where they were not read, and then no page says that there is none.
         faults: await faultsRead,
+        // Issue #1734: `{ rows }`, or with `unreadable` where it was not read; absent where every machine answers and did all day.
+        ...(await awayRead.then((got) => (got.rows.length === 0 && got.unreadable === undefined ? {} : { away: got }))),
         // Issue #712: each host's last published doctor run, `{ hosts, more }` or `{ unreachable }`, through the worker's
         // own allowlist (`readDoctorResults`). Labels are another host's redacted text: every surface escapes them.
         doctor: await doctorResults(),
@@ -10192,8 +10198,8 @@ function waitingProjectOf({ record, kind, deid, jobId, projectList, triggerList 
 
 /**
  * The item a waiting forge job is on (`github:acme/web#12`, as `workItemOf` spells it), read off its dedup id like its
- * repository above, or null. Two kinds of forge job carry no such id, a recovery and a late message's, and both follow a
- * run of the item, whose record the looks then follow: the lanes find them by that.
+ * repository above, or null. Two kinds of forge job carry no such id. A recovery is read by the id of the run it goes on from
+ * (`hydrateWaiting`); a late message's job follows a run of the item, whose record the looks then follow: the lanes find it by that.
  */
 function waitingItemOf(kind, deid, jobId) {
   // Issue #1358: a run of a task pi-dispatch keeps itself has no window, and names its task in its id.
@@ -10225,6 +10231,14 @@ async function hydrateWaiting(redis, entries, { heldIds, projectList, triggerLis
       e.atHeld = cmds.length;
       cmds.push(["hgetall", jobKey(e.jobId)]);
     }
+    // Issue #1734: a recovery is queued with no window of its own, and may wait six hours for a machine that is away. The run it goes on from has
+    // one, in the shared line or in that machine's: whose task it is, and that this work is in line already, is read off that.
+    e.atBase = null;
+    if (RECOVERY_JOB_ID_RE.test(e.jobId)) {
+      e.atBase = cmds.length;
+      const base = e.jobId.replace(RECOVERY_JOB_ID_RE, "");
+      for (const q of [{ name: String(e.q?.name ?? "").replace(/@.*$/, "") }, e.q]) cmds.push(["hget", jobKeyOf(q, base), JOB_FIELD.dedupId]);
+    }
   }
   const got = await batched(redis, cmds);
   // The scheduler's next instant, once per queue and scheduler.
@@ -10247,8 +10261,9 @@ async function hydrateWaiting(redis, entries, { heldIds, projectList, triggerLis
   const rows = [];
   const scheduled = [];
   for (const e of entries) {
-    const [name, deid, , atm, attemptsMade, stc, timestamp] = e.fields;
+    const [name, ownDeid, , atm, attemptsMade, stc, timestamp] = e.fields;
     if (e.fields.length === 0 || e.fields.every((v) => v === null || v === undefined)) continue;
+    const deid = ownDeid ?? (e.atBase === null ? null : got[e.atBase]?.value ?? got[e.atBase + 1]?.value ?? null);
     const nextRaw = e.rjk !== null ? (nexts[nextAt.get(e.atNext)]?.value ?? null) : null;
     const schedulerNext = e.rjk !== null && isSchedulerNext(e.jobId, e.rjk, nextRaw);
     const dueAt = e.state === "delayed" && e.score !== null && e.score !== undefined && e.score !== "" ? dueOfScore(e.score) : null;
@@ -10598,7 +10613,14 @@ export function withGoneHosts(got, registry) {
   if (!Array.isArray(got?.byQueue)) return got;
   const gone = new Map(got.byQueue.map((q) => [q.queue, goneHostOf(q.queue, registry)]).filter(([, name]) => name !== null));
   if (gone.size === 0) return got;
-  const mark = (row) => (gone.has(row.queue) ? { ...row, goneHost: gone.get(row.queue) } : row);
+  const mark = (row) => {
+    if (!gone.has(row.queue)) return row;
+    const marked = { ...row, goneHost: gone.get(row.queue) };
+    // What is kept beside a row, and never in it, goes with its copy: work that waits for a machine that is gone is in line all the same.
+    if (waitingWork.has(row)) waitingWork.set(marked, waitingWork.get(row));
+    if (waitingCopies.has(row)) waitingCopies.add(marked);
+    return marked;
+  };
   return { ...got, rows: got.rows.map(mark), byQueue: got.byQueue.map(mark) };
 }
 

@@ -32,7 +32,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { SPEND_DRAW } from "./spend-goldens.mjs";
 import { FAULT_DRAW } from "./fault-goldens.mjs";
-import { FLEET_DRAW } from "./fleet-goldens.mjs";
+import { AWAY_ROW, FLEET_DRAW } from "./fleet-goldens.mjs";
 import { MESSAGES_FILE, OVERVIEW_PINS, RESIDENTS_DRAW, RESIDENTS_PAIR_FILE } from "./residents-goldens.mjs";
 import { RESIDENT_CHANGE_AT } from "../../src/console/panels/resident-edit.mjs";
 import { EDIT_CHANGE_AT } from "../../src/console/panels/automation-edit.mjs";
@@ -69,7 +69,7 @@ import { CHAT_VIEW_DRAW } from "./chat-proposed-view-goldens.mjs";
 import { PAGES as CONSOLE_PAGES } from "../../src/console/pages.mjs";
 import { drawProjectViewPreview } from "../../src/console/project-view-page.mjs";
 import { CUSTOM_VIEWS, drawViews, PAGES_ON, PROJECT_VIEWS_DRAW, viewsDeps } from "./project-views-page-goldens.mjs";
-import { TASKS_DRAW, TASK_GOALS, drawTasks, followedSnapshot, goalDay, tasksSnapshot } from "./task-goldens.mjs";
+import { TASKS_DRAW, TASKS_NOW, TASK_GOALS, drawTasks, followedSnapshot, goalDay, tasksSnapshot } from "./task-goldens.mjs";
 import { HEAD, SIG, memoryAsks, stopped } from "./follow-up-asks-fixture.mjs";
 import { FOLLOW_DRAW, FOLLOW_ENTRY, SHADOW_TOTALS, followEntry, followPage } from "./follow-up-goldens.mjs";
 import { NEEDS_DRAW, drawNeeds } from "./needs-goldens.mjs";
@@ -1016,6 +1016,11 @@ const CALM = Object.freeze({
   doctor: { hosts: [doctorRow("build3", 2 * HOUR), doctorRow("mini1", HOUR, { ok: 41, checks: [{ id: "fleet.42", level: "warn", label: "this host's worker admits no job on the podman venue" }] })], more: 0 },
   waiting: waitingOf(WAITING_BY_BUCKET.retry.slice(0, 1)),
 });
+/** Issue #1734: build3 stopped 42 minutes ago, so nothing refreshes its row and only the others are read. */
+export const awaySnapshot = () => {
+  const s = overviewSnapshot({ ...CALM, away: { rows: [AWAY_ROW] } });
+  return { ...s, hostBudgets: s.hostBudgets.filter((h) => h.name !== AWAY_ROW.name), queue: { ...s.queue, workers: 2 } };
+};
 
 /**
  * A deployment before its first job (WorkSetupSteps and WorkFirstHome): read, with no run on record and no trigger. `doctor` is the
@@ -1444,16 +1449,18 @@ function customViewWorld() {
   });
 }
 const homeSuggests = (opts = {}, dispatchers = startsFixture(NOW).service) => overviewLive(overviewSnapshot(CALM), { ...opts, dispatchers });
+/** The people of this console as a viewer's page reads them (issue #1734): two who can answer, one of whom invited the viewer. */
+export const ANSWERERS = () => ({ answer: ["ops", "sam"], by: { watcher: { by: "ops", at: TASKS_NOW - 9 * 86_400_000 } } });
 /** Issue #1314: Home where runs keep asking: over the learning automations' suggestions, with pi's draft to read, or none yet and a fix to have drafted. */
 const homeAsks = (drafted) => homeSuggests({ zeroTouch: async () => { const report = zeroTouchFixture(NOW); if (!drafted) for (const g of report.groups) g.draft = null; return report; } });
-const homeFull = async (role = "operator") => drawTasks({
+const homeFull = async (role = "operator", more = {}) => drawTasks({
   page: "overview", role, snapshot: { ...(await tasksSnapshot()), runsDay: overviewSnapshot().runsDay },
   goals: goalsDeps({
     ...TASK_GOALS, goals: TASK_GOALS.goals.map((g) => (g.day === undefined ? { ...g, day: goalDay(37) } : g)),
     // Each task planned from today for nine days, so that a goal has days to spare and says how many.
     roadmaps: Object.fromEntries(Object.entries(TASK_GOALS.roadmaps).map(([id, r]) => [id, { ...r, current: { roadmap: { ...r.current.roadmap, forecast: Object.fromEntries(r.current.roadmap.lanes.now.map((ref) => [ref, { start: goalDay(0), days: 9 }])) } } }])),
   }),
-  beside: { insights: () => fleetPayload("spend"), dispatchers: startsFixture(NOW).service, zeroTouch: async () => zeroTouchFixture(NOW), pins: { read: async () => OVERVIEW_PINS } },
+  beside: { insights: () => fleetPayload("spend"), dispatchers: startsFixture(NOW).service, zeroTouch: async () => zeroTouchFixture(NOW), pins: { read: async () => OVERVIEW_PINS }, ...more },
 });
 const homeOver = (snapshot, opts) => overviewLive(overviewSnapshot({ ...CALM, work: snapshot.work, parked: snapshot.parked }), opts);
 const FILE_FORM_CONFIRM = Object.freeze({
@@ -2545,6 +2552,8 @@ const DRAW = {
   // Issue #1706: Home with everything on it at once, the most a calm page holds: a request, goals with a day, the day's runs, pins, a suggestion and the week.
   "overview-full.operator": async () => homeFull(),
   "overview-full.viewer": async () => homeFull("viewer"),
+  // Issue #1734: the same for who looks along where the people are known: who can answer, and who invited them.
+  "overview-looks.viewer": async () => homeFull("viewer", { answerers: ANSWERERS }),
   "overview-week-merged-part.viewer": async () => overviewLive(overviewSnapshot(), { session: VIEWER, insights: () => fleetPayload("spend", { delivered: missedDelivered() }) }),
   "overview-week-merged-early.operator": async () => overviewLive(overviewSnapshot(), { insights: () => fleetPayload("spend", { delivered: missedDelivered(5.5) }) }),
   "overview-week-not-started.operator": async () => overviewLive(overviewSnapshot(), { insights: () => fleetPayload("spend", { delivered: { state: "not-started" } }) }),
@@ -2560,6 +2569,10 @@ const DRAW = {
   "system-repaired.operator": async () => systemLive(overviewSnapshot({ faults: REPAIRED_FAULTS })),
   "system-repaired-alone.operator": async () => systemLive(overviewSnapshot({ ...CALM, faults: REPAIRED_FAULTS })),
   "system-repaired-alone.viewer": async () => systemLive(overviewSnapshot({ ...CALM, faults: REPAIRED_FAULTS }), { session: VIEWER }),
+  // Issue #1734: a machine that does not answer leads System and Home.
+  "system-machine-away.operator": async () => systemLive(awaySnapshot()),
+  "system-machine-away.viewer": async () => systemLive(awaySnapshot(), { session: VIEWER }),
+  "overview-machine-away.operator": async () => overviewLive(awaySnapshot()),
   "system-readonly.operator": async () => systemLive(overviewSnapshot(), { readOnly: true }),
   "system-paused.operator": async () => systemLive(overviewSnapshot({ ...CALM, queue: { ...overviewSnapshot().queue, pausedState: true } })),
   // Issue #1360, Scheduled next: everything paused with four scopes beside it, a schedule nobody ran; and nothing planned at all.

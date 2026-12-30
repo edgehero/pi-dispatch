@@ -1,7 +1,7 @@
 {
   "card": "WorkSetupSteps",
   "pr": 1721,
-  "words": "57648d4cad457b179d993df7f84048ad7503870cb58009c21387f19677af32c0",
+  "words": "a72786632c70a5092dbbd92df85f63e56f12588938902cbb7e1eb58e86d8f22b",
   "elements": [
     {"el":"p-wsuc-next","kind":"panel","status":"new","source":"admin/src/console/panels/setup.mjs#SETUP_PANELS","golden":["panels/setup-starting.operator","panels/setup-starting.viewer","panels/setup-ready.operator"],"shows":"Do this next"},
     {"el":"p-wsuc-todo","kind":"panel","status":"new","source":"admin/src/console/panels/setup.mjs#SETUP_PANELS","golden":["panels/setup-starting.operator","panels/setup-starting.viewer"],"shows":"Then these"},
@@ -19,7 +19,7 @@
     {"el":"Then these: what is left","kind":"readme","status":"new","panel":"p-wsuc-todo","source":"admin/src/console/panels/setup.mjs#SETUP_PANELS","golden":["panels/setup-starting.operator"],"shows":["Add a model","Choose a first automation","fix issues, tidy a folder, or answer @pi","only for work on a forge"]},
     {"el":"Ready: what is done, small","kind":"readme","status":"new","panel":"p-wsuc-done","source":"admin/src/console/panels/setup.mjs#SETUP_PANELS","golden":["panels/setup-starting.operator"],"shows":["pi-dispatch is found","Its queue answers","You are signed in"]},
     {"el":"Add another model","kind":"readme","status":"new","panel":"p-wsuc-model","source":"admin/src/console/panels/setup.mjs#SETUP_PANELS","golden":["panels/setup-starting.operator"],"shows":["Sign in with ChatGPT","Claude subscription","An API key","Saving a key makes no paid call."],"reason":"The card checks a key with one paid call under a cent; the page makes none, and says what tells whether it works."},
-    {"el":"Let someone look along","kind":"readme","status":"new","panel":"p-wsuc-look","source":"admin/src/console/panels/setup.mjs#SETUP_WORDS","golden":["panels/setup-starting.operator"],"shows":["Make a link","It works once, for 60 seconds.","data-action=\"setup-viewer-add\""]},
+    {"el":"Let someone look along","kind":"readme","status":"new","panel":"p-wsuc-look","source":"admin/src/console/panels/setup.mjs#SETUP_WORDS","golden":["panels/setup-starting.operator"],"shows":["Make a link","It works once, for a day.","data-action=\"setup-viewer-add\""]},
     {"el":"The next step takes the place of the one that is done","kind":"readme","status":"new","panel":"p-wsuc-next","source":"admin/src/console/panels/setup.mjs#SETUP_PANELS","golden":["panels/setup-ready.operator"],"shows":"Do this next"},
     {"el":"The rest of it: the services, the doctor, and the same in a terminal","kind":"readme","status":"new","panel":"p-wsuc-rest","source":"admin/src/console/panels/setup.mjs#SETUP_PANELS","golden":["panels/setup-starting.operator"],"shows":["Services on build3","1 of 4 running","Run doctor","Or in a terminal"]},
     {"el":"Carried over: each step says how it stands: Starting, Not yet, To do, Not known, stale or timed out","kind":"readme","status":"new","panel":"p-wsuc-todo","source":"admin/src/console/panels/setup.mjs#SETUP_PANELS","golden":["panels/setup-starting.operator"],"shows":["Starting: ","Not yet: "]},

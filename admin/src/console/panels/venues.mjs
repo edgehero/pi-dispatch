@@ -24,7 +24,10 @@ import { hostsAsLastRead, hostsUnread, plural, registryPartText, registryReadInP
 import { hostHref, linkHost, list, note, operatorOf, tableOf, venueHref } from "./fleet-parts.mjs";
 import { LEFT_OUT_TEXT, notSaid } from "./machine-parts.mjs";
 import { REGISTRY_UNREAD_TEXT } from "./overview.mjs";
+import { awayRows } from "../away-rows.mjs";
 
+/** Why no machine is on the page: each is away, or there is none. */
+const noneText = (view) => (awayRows(view.data?.snapshot).length > 0 ? "No machine answers." : "No machine is registered.");
 /** The page's own words, for the ledger and the tests. */
 export const VENUES_WORDS = Object.freeze({
   short: "Where a job can run",
@@ -113,7 +116,7 @@ export function venuesAsks(view) {
   const rest = list(view.data?.snapshot?.hostBudgets).map((h) => h?.name).filter((name) => typeof name === "string" && !floored.has(name));
   if (rest.length > 0) rows.push({ mark: "done", title: listed(rest), small: view.role === "agent" ? LEFT_OUT_TEXT : rest.length === 1 ? "asks for nothing" : "ask for nothing", href: "#p-wvc-fl" });
   if (m.unpublished.length > 0) rows.push({ mark: "attention", title: listed(m.unpublished), small: "not published", href: "#p-wvc-fl" });
-  return wfCard({ title: VENUES_WORDS.shortFloors, body: html`${rows.length > 0 ? ui.lineList(rows, { say: true }) : note(unread(view) || lastRead(view) || registryReadInPart(view.data?.snapshot) ? "Not known: the machines were not read." : "No machine is registered.")}` });
+  return wfCard({ title: VENUES_WORDS.shortFloors, body: html`${rows.length > 0 ? ui.lineList(rows, { say: true }) : note(unread(view) || lastRead(view) || registryReadInPart(view.data?.snapshot) ? "Not known: the machines were not read." : noneText(view))}` });
 }
 
 /** `p-wvc-gate`: where the gateway of each machine that allows OpenShell runs; one on another machine is a problem. */
@@ -176,7 +179,7 @@ export function venuesFloors(view) {
   const floored = new Set([...m.floors.map((f) => f.host), ...m.unpublished]);
   const rest = list(view.data?.snapshot?.hostBudgets).map((h) => h?.name).filter((name) => typeof name === "string" && !floored.has(name));
   const rows = [...asked, ...(rest.length > 0 ? [[linked(rest), view.role === "agent" ? LEFT_OUT_TEXT : rest.length === 1 ? "asks for nothing" : "ask for nothing"]] : []), ...(m.unpublished.length > 0 ? [[linked(m.unpublished), "not published"]] : [])];
-  return wfCard({ title: VENUES_WORDS.floors, body: html`${rows.length > 0 ? props(rows) : unread(view) || lastRead(view) || registryReadInPart(view.data?.snapshot) ? null : note("No machine is registered.")}${readNote(view)}${note(VENUES_WORDS.floorsNote)}` });
+  return wfCard({ title: VENUES_WORDS.floors, body: html`${rows.length > 0 ? props(rows) : unread(view) || lastRead(view) || registryReadInPart(view.data?.snapshot) ? null : note(noneText(view))}${readNote(view)}${note(VENUES_WORDS.floorsNote)}` });
 }
 
 export function venuesGateway(view) {

@@ -1,7 +1,7 @@
 {
   "card": "WorkRunCalm",
   "pr": 1713,
-  "words": "3655dca7f669f30e496d864c69511e3656aad989c45f8aa48cfbe484ed615c4e",
+  "words": "055b61d82b4bda6eeba1232668463dd0c040f04ca04718b89fdf4d3299ad3cc6",
   "elements": [
     {"el":"p-wrnc-out","kind":"panel","status":"new","source":"admin/src/console/panels/run-calm.mjs#runOut","golden":["panels/run-ended.operator"],"shows":"What came out"},
     {"el":"p-wrnc-look","kind":"panel","status":"new","source":"admin/src/console/panels/run-calm.mjs#runLook","golden":["panels/run-ended.operator"],"shows":"How it looks"},
@@ -79,7 +79,7 @@
     {"el":"The work record (#1309): its runs, pull request, checks, review, whether it merges and its follow-ups","kind":"provides","status":"new","source":"admin/src/work-view.mjs#makeWorkService","holds":"aliasOf","reason":"read through a pull request's join to its issue; follow-ups are part 3's"},
     {"el":"A run whose automation has No limit: turns with no \"of\", the deployment's cap where it is set, and what can still stop it","kind":"readme","status":"new","panel":"p-wr-nolimit","source":"admin/src/console/panels/run-ended.mjs#runNoLimit","golden":["panels/run-no-limit.operator"],"shows":"What can still stop it"},
     {"el":"A review's verdict and findings (#1310), which the job image has to declare","kind":"provides","status":"new","source":"admin/src/work-view.mjs#workVerdicts","holds":"count","reason":"the verdict's word and how many on the work record for every role; its keys and lines from the item's findings key, an operator's read alone (`makeWorkService` `findingsOf`); the job image's `reviewFindings`"},
-    {"el":"A run that was cut short says in one line which machine, for how long, and what was done again cost","kind":"readme","status":"illustrative","reason":"#1734 builds it: today the run's own part Recovery names the try before it and the checkpoint it went on from."},
+    {"el":"A run that was cut short says in one line which machine, for how long, and what was done again cost","kind":"readme","status":"new","panel":"p-wrnc-cost","source":"admin/src/console/panels/run-calm.mjs#runTook","golden":["panels/run-live-recovered-away.operator"],"shows":["It was cut short once","was away for 42 minutes","was paid until then"],"reason":"It says what was paid before and after. Which part of that was work done again is in no record, so none is named."},
     {"el":"Sort exports by date, web#516, attempt gh-4c2e, #523, gh-77d0, the review gh-9c15 and what it found, web#521's findings, sam, the turns, the costs and times","kind":"sample","status":"illustrative","reason":"sample data; the panel golden draws the same task from a sample record"},
     {"el":"gh-4c2e on Claude Max, drawn from its pool (43%); gh-77d0 $0.18 on OpenRouter","kind":"sample","status":"illustrative","reason":"sample data for #1457's lines"}
   ]

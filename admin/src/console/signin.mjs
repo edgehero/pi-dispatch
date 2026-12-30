@@ -46,8 +46,8 @@ import { ENDED_REASONS, LAN_SIGN_IN_NOTICES, SIGN_IN_NOTICES, endedNotices } fro
 /** The notices a link page can show: it has no ended session and no token to be wrong, so a subset of the sign-in's. */
 export const LINK_NOTICES = Object.freeze(["unreachable", "rate", "tokens", "audit", "other"]);
 
-/** The link page's states (the WorkSignIn card): signing in, used or unknown, expired, a browser already signed in, a link with no code. */
-export const LINK_STATES = Object.freeze(["wait", "used", "expired", "signed-in", "nocode"]);
+/** The link page's states (the WorkSignIn card): signing in, used or unknown, expired, a browser already signed in, a link with no code; and an invitation's two (issue #1734, the WorkViewerCalm card): what it is, with its one button, and one that no longer works. */
+export const LINK_STATES = Object.freeze(["wait", "used", "expired", "signed-in", "nocode", "invited", "invite-late"]);
 
 /** The sentence a page without JavaScript shows; the sign-in posts JSON from the script, so it cannot work without it. */
 export const NO_SCRIPT_TEXT = "The console needs JavaScript to sign in.";
@@ -233,13 +233,18 @@ function linkState(state, shown, { status, icon, title, body }) {
   return html`<div class="signin__state" data-link-state="${state}"${state === shown ? REVEAL : html` hidden`}><div class="signin__top">${MARK}${ui.tile(status, { icon })}</div><h2>${title}</h2>${body}${TOKEN_INSTEAD}</div>`;
 }
 
+/** An invitation's state: for somebody who knows nothing of this console, so with no command of its host. */
+function inviteState(state, shown, body) {
+  return html`<div class="signin__state" data-link-state="${state}"${state === shown ? REVEAL : html` hidden`}><div class="signin__top">${MARK}</div>${body}</div>`;
+}
+
 /**
  * The one-time link's page, in `state` (`LINK_STATES`; the server draws `wait`, and the script switches to `used` or
  * `nocode`): what is happening, the command for a new link where one is needed, and the token form's link. `notice` is
  * one of `LINK_NOTICES` to draw shown, for a panel golden alone (as `signInContent`'s refusals): the server draws none,
  * and the script shows the one an answer selects.
  */
-export function linkContent({ state = "wait", notice = null } = {}) {
+export function linkContent({ state = "wait", notice = null, invite = { by: "", name: "" } } = {}) {
   const shown = LINK_STATES.includes(state) ? state : "wait";
   const states = [
     linkState("wait", shown, { status: "running", icon: "hourglass", title: "Signing in with a one-time link", body: html`<p class="muted">This takes a moment. The link is taken out of your browser history first, so it cannot be used again from there.</p>` }),
@@ -248,6 +253,9 @@ export function linkContent({ state = "wait", notice = null } = {}) {
     linkState("expired", shown, { status: "attention", icon: "attention", title: "This sign-in link has expired", body: html`<p class="muted">A link works for 60 seconds after it is made.</p>${NEW_LINK}` }),
     linkState("signed-in", shown, { status: "ok", icon: "done", title: "You are already signed in", body: html`<p class="muted">This browser is signed in already. To sign in as someone else, sign out and make a new link.</p><a class="link" href="/">Go to the console</a>` }),
     linkState("nocode", shown, { status: "attention", icon: "attention", title: "This link carries no code", body: html`<p class="muted">Copy the whole link, or make a new one.</p>${NEW_LINK}` }),
+    // The script writes the two names, which it asks the console for: a link can claim nothing about who sent it. Opening the page signs nobody in; the button does.
+    inviteState("invited", shown, html`<h2><span data-invite-by>${invite.by === "" ? "Someone" : invite.by}</span> invites you to look along</h2><p class="muted">You see what pi works on here. You cannot change or break anything.</p><button class="btn btn--primary btn--lg" type="button" data-invite-in><span>Come in as <span data-invite-name>${invite.name}</span></span></button><p class="muted">The link works once. You are signed out again after a while, and then need a new one.</p>`),
+    inviteState("invite-late", shown, html`<h2>This link was used, or is too old</h2><p class="muted">Ask the person who sent it for a new one. That takes a minute.</p>${TOKEN_INSTEAD}`),
   ];
   const entries = LINK_NOTICES.map((k) => [k, SIGN_IN_NOTICES[k]]);
   return html`<section id="p-link" data-panel><div class="card signin">

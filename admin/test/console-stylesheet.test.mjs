@@ -60,7 +60,7 @@ test("no class sets again what one of its kinds before it set: the kind would lo
 });
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "422288ffa3f0e999d6b1952185eb513b11cbdea341ee813215e112fe872ce4a2", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "a90a94bd0b9aea87f0adad63c6a6a57d342f15f84ad8c1f9de5ae0167e57bd14", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
@@ -105,9 +105,10 @@ test("every custom property the bundle, the shell and the pages read is a token 
   // The shell re-points one token, the faint ink, on a stale page's flat panels (where its words sit on the canvas, on
   // which the token promises no contrast), and declares one property of its own there, the ring those panels hand their
   // secondary controls (SHELL_CSS's header). Nothing else.
-  assert.deepEqual([...declared(SHELL_CSS)], ["--ink-faint", "--stale-ring"]);
+  // Issue #1734: and the four of what waits for a person, for one who looks along, for whom nothing does: a project's own purple is kept in a property of its own.
+  assert.deepEqual([...declared(SHELL_CSS)].sort(), ["--ink-faint", "--on-parked", "--parked", "--parked-ink", "--parked-tint", "--project-4", "--stale-ring"]);
   assert.ok(tokens.has("--ink-faint") && !tokens.has("--stale-ring"));
-  const shellOwn = new Set(["--stale-ring"]);
+  const shellOwn = new Set(["--stale-ring", "--project-4"]);
   for (const [label, css] of [["bundle.css", PULSE_CSS], ["SHELL_CSS", SHELL_CSS], ["pageCss()", pageCss()]]) {
     for (const name of read(css)) assert.ok(tokens.has(name) || own.has(name) || (label === "SHELL_CSS" && shellOwn.has(name)), `${label} reads ${name}, which tokenCss() defines`);
   }

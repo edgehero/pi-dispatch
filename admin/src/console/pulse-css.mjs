@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "422288ffa3f0e999d6b1952185eb513b11cbdea341ee813215e112fe872ce4a2";
+export const PULSE_CSS_SHA256 = "a90a94bd0b9aea87f0adad63c6a6a57d342f15f84ad8c1f9de5ae0167e57bd14";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1182,8 +1182,8 @@ input.cst-n { width: 76px; }
 .wps-wide { grid-column: 1 / -1; }
 .wps .wf-sys__l { overflow-wrap: anywhere; }
 .wps-forms .wf-fold summary > span { flex: none; max-width: 45%; text-align: right; overflow-wrap: anywhere; }  /* a target's id has no space to break at */
-.wps form.act:has(> :is(.field, .ae-forms)) { display: grid; gap: 10px; justify-items: start; }  /* a form of boxes, and its button under them */
-.wps form.act > :is(.field, .ae-forms, .tk__acts) { justify-self: stretch; }
+:is(.wps, .wkc-pick) form.act:has(> :is(.field, .ae-forms)) { display: grid; gap: 10px; justify-items: start; }  /* a form of boxes, and its button under them */
+:is(.wps, .wkc-pick) form.act > :is(.field, .ae-forms, .tk__acts) { justify-self: stretch; }
 .wps .wl-open:not([open]) > form.act { display: none; }  /* closed, a form of boxes is not laid out either: the grid above would lay it out at its button's width, past the card */
 .wps .tk__acts > .wl-open[open] { flex-basis: 100%; }  /* an open form has the card's width, its button the others' line */
 .wps-chart { display: grid; gap: 6px; min-width: 0; margin: 0; container-type: inline-size; }
@@ -3009,7 +3009,7 @@ button.link { padding: 0; background: none; font-size: inherit; }
 .calm .wk-chart { max-height: 150px; }
 .rq-do::first-letter { text-transform: uppercase; }
 .calm .wk-chart--days { max-height: 48px; }  /* the days alone, with no bar over them */
-.calm .wf-cols--even > .wf-stack > [data-panel] { display: grid; }
+.calm .wf-cols--even > .wf-stack > [data-panel]:not(:empty) { display: grid; }
 .calm .wk__tot { margin: 0; }
 .hm-none { padding: 18px 24px; }
 .wf-tip__b .keyrow { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; }

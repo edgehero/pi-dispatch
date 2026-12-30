@@ -88,7 +88,7 @@ test("SIGN_IN_NOTICES: each kind drawn in a STATUS_KINDS status with a sprite ic
 
 test("NOTICE_OF_STATUS maps each sign-in route's statuses to a SIGN_IN_NOTICES kind, or to none; network failures and other statuses are the script's", () => {
   assert.ok(Object.isFrozen(NOTICE_OF_STATUS));
-  assert.deepEqual(Object.keys(NOTICE_OF_STATUS), ["/login", "/login/code", "/login/typed-code", "/login/approve", "/login/approve/wait"]);
+  assert.deepEqual(Object.keys(NOTICE_OF_STATUS), ["/login", "/login/code", "/login/look", "/login/typed-code", "/login/approve", "/login/approve/wait"]);
   for (const [route, byStatus] of Object.entries(NOTICE_OF_STATUS)) {
     assert.ok(Object.isFrozen(byStatus), route);
     for (const [status, kind] of Object.entries(byStatus)) {

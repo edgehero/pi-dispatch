@@ -998,7 +998,7 @@ const WAIT_PAUSED_UNKNOWN = Object.freeze({ short: "slot or pause", long: "waits
 function waitTitle(i, now) {
   const w = TIMELINE_WAIT_WORDS[i.bucket];
   let what;
-  if (i.goneHost) what = `is for ${i.goneHost} alone, which is not in the registry`;
+  if (i.goneHost) what = `is for ${i.goneHost} alone, which does not answer`;
   else if (i.pausedUnknown) what = WAIT_PAUSED_UNKNOWN.long;
   else if (i.bucket === "unknown" && i.why !== null) what = `${i.why}, no explanation yet`;
   else if (i.bucket === "due" && i.dueAt !== null) what = `due since ${whenText(i.dueAt, now)} UTC; no worker has taken it`;

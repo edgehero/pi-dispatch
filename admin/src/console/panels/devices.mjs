@@ -32,7 +32,8 @@ export const DEVICES_WORDS = Object.freeze({
   thisInvited: "This browser is not remembered: a sign-in from an invitation cannot be. Ask an operator for a token of your own.",
   none: "No browser is remembered.",
   ends: "A remembered browser also ends when its token is revoked or rotated, its role changes, or everyone is signed out.",
-  invite: "A one-use link, good for 60 seconds, signs someone in to watch: a viewer session, never a token they keep. The other person needs a route or their own tunnel to this console.",
+  invite: "They see where work is, what it delivered and what it cost. No titles, no text, and no button that changes something.",
+  inviteLink: "You get a link that works once, for a day. Send it yourself: whoever holds it can come in. They need a route or their own tunnel to this console.",
   allBody: "Ends every session now, forgets every remembered browser and stops every sign-in link not opened yet, including viewer invitations. Every token still works. You are signed out too: sign in again with your token, or run `./pi-dispatch console` on the host.",
 });
 
@@ -110,18 +111,26 @@ export function devicesEndAll(view) {
   return wfCard({ title: "Sign everyone out", body: html`<p>${ui.withCode(DEVICES_WORDS.allBody)}</p>${ui.actForm({ action: "sessions-end-all", label: "Sign everyone out", kind: ["sm", "danger"], icon: "logout" })}` });
 }
 
+const INVITE_TITLE = "Invite someone to look along";
+/** Who was invited and has not come in yet, an operator's to read. */
+const invitedOf = (view) => (view.role === "operator" && Array.isArray(view.data?.people?.invited) ? view.data.people.invited : []);
+
 /**
  * `p-dev-invite` (issue #1293, table C: "a viewer invitation made on Access"): invite a viewer, an operator's, moved here
- * from Set up. A one-use link good for 60 seconds that grants a viewer session (`setup-viewer-add`, under the host setup
+ * from Set up. A one-use link good for a day (issue #1734) that grants a viewer session (`setup-viewer-add`, under the host setup
  * grant, which writes the tokens file through the setup lock); the token command folds below it, and is all a console
  * without the grant, or a read-only one, offers, with the reason.
  */
 export function devicesInvite(view) {
   if (view.role !== "operator") return html``;
   const fold = ui.fallback([[...FIRST_RUN_COMMANDS.token]], { host: stepSentenceText(firstRunCommandHint(FIRST_RUN_COMMANDS.token)) });
-  if (view.readOnly) return wfCard({ title: "Invite a viewer", body: html`<p>This console is read-only, so it invites no one.</p>${fold}` });
-  if (view.data?.setupGranted !== true) return wfCard({ title: "Invite a viewer", body: html`<p>This console has no host setup grant, so a viewer's token is made on the host.</p>${fold}` });
-  return wfCard({ title: "Invite a viewer", body: html`<p>${DEVICES_WORDS.invite}</p><div data-setup-private="viewer">${actForm("setup-viewer-add", { label: "Preview inviting a viewer", fields: field("name", "Viewer name", { required: true, max: 32 }) })}</div>${fold}` });
+  if (view.readOnly) return wfCard({ title: INVITE_TITLE, body: html`<p>This console is read-only, so it invites no one.</p>${fold}` });
+  if (view.data?.setupGranted !== true) return wfCard({ title: INVITE_TITLE, body: html`<p>This console has no host setup grant, so a viewer's token is made on the host.</p>${fold}` });
+  const waits = invitedOf(view).map((i) => ({
+    mark: ui.icon("clock", { size: "sm" }), title: `${i.name} was invited`, small: html`${i.by === null ? null : i.by === view.name ? "by you, " : `by ${i.by}, `}not opened yet. The link works until ${clockHtml(i.expiresAt, view.data?.now)}`,
+    button: ui.actForm({ action: "setup-viewer-withdraw", hidden: [["name", i.name]], label: html`Take it back<span class="sr"> the invitation of ${i.name}</span>`, kind: ["sm"] }),
+  }));
+  return wfCard({ title: INVITE_TITLE, body: html`${waits.length === 0 ? null : ui.lineList(waits, { say: true })}<div data-setup-private="viewer">${actForm("setup-viewer-add", { label: "Make the link", icon: "eye", fields: field("name", "Name", { required: true, max: 32 }) })}</div><p>${DEVICES_WORDS.invite}</p>${note(DEVICES_WORDS.inviteLink)}${fold}` });
 }
 
 // ---- the page itself (issue #1722, the WorkAccessCalm card) ---------------------------------------------------------------
@@ -149,6 +158,8 @@ function lastSeen(view, name) {
 function lastWords(view, p) {
   if (!p.known) return ACCESS_WORDS.unknown;
   if (p.name === view.name) return "you, now";
+  const invited = invitedOf(view).find((i) => i.name === p.name);
+  if (invited !== undefined) return html`invited, not opened yet. The link works until ${clockHtml(invited.expiresAt, view.data?.now)}`;
   const seen = lastSeen(view, p.name);
   if (p.role === "agent" && seen.changes > 0) return html`${view.data?.peopleSeenWhole === false ? `${seen.changes} changes or more` : plural(seen.changes, "change")} today, the last at ${clockHtml(seen.changedAt)}`;
   return seen.at === null ? (view.data?.peopleSeen ? ACCESS_WORDS.never : ACCESS_WORDS.unseen) : timeHtml(seen.at, view.data?.now);
@@ -163,7 +174,11 @@ export function accessWho(view) {
   const acts = (p) => {
     if (p.name === view.name || !p.known) return null;
     const of = (label) => html`${label}<span class="sr"> the token of ${p.name}</span>`;
-    return html`${p.role === "viewer" ? null : ui.btn({ href: "#p-wacs-xwho", label: of("Rotate"), icon: "rerun", kind: ["sm", "ghost"] })}${ui.btn({ href: "#p-wacs-xwho", label: of("Revoke"), icon: "cancel", kind: ["sm", "ghost"] })}`;
+    // A viewer's access is ended here, behind its preview (issue #1734): that only ever takes away. An operator's or an agent's token is the host's to end.
+    const revoke = p.role === "viewer" && view.data?.setupGranted === true && !view.readOnly
+      ? ui.actForm({ action: "setup-viewer-revoke", hidden: [["name", p.name]], label: of("Revoke"), icon: "cancel", kind: ["sm", "ghost"] })
+      : ui.btn({ href: "#p-wacs-xwho", label: of("Revoke"), icon: "cancel", kind: ["sm", "ghost"] });
+    return html`${p.role === "viewer" ? null : ui.btn({ href: "#p-wacs-xwho", label: of("Rotate"), icon: "rerun", kind: ["sm", "ghost"] })}${revoke}`;
   };
   const line = (p) => html`<li><span class="ac-i" aria-hidden="true">${p.role === "agent" ? ui.icon("bolt", { size: "sm" }) : initials(p.name)}</span><span><b>${p.name}</b><small>${lastWords(view, p)}</small></span><span class="ac-r">${ROLE_SAYS[p.role] ?? p.role}</span><span class="ac-b">${acts(p)}</span></li>`;
   const order = [...read.people].sort((a, b) => Number(b.name === view.name) - Number(a.name === view.name));

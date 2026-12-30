@@ -222,6 +222,7 @@ import { TRANSCRIPT_QUIET_MS, TRANSCRIPT_WORDS } from "./transcript.mjs";
 import { SAYS_NOTHING_CHANGED } from "../words.mjs";
 import { NO_LIMIT_WORDS } from "../no-limit-words.mjs";
 import { LOGIN_NOTICES } from "@edgehero/pi-dispatch/auth-login-frames";
+import { INVITE_TTL_MS } from "./login-codes.mjs";
 import { MCP_AUTH_WORDS } from "@edgehero/pi-dispatch/mcp-sign-in-view";
 import { LOGIN_ENDED_WORDS } from "../sign-in-words.mjs";
 
@@ -322,6 +323,7 @@ export const CONSOLE_SCRIPT = `"use strict";
   var CONFIRM_SIGNED_OUT = ${JSON.stringify(CONFIRM_SIGNED_OUT)};
   var LIVE_NOTE_KEYS = ${JSON.stringify(Object.keys(LIVE_NOTES))};
   var RETRY_MS = ${JSON.stringify(RETRY_MS)};
+  var INVITE_TTL_MS = ${JSON.stringify(INVITE_TTL_MS)};
   var SIGN_IN_TRIES_MAX = ${JSON.stringify(SIGN_IN_TRIES_MAX)};
   var SIGN_IN_RETRY_FOR_MS = ${JSON.stringify(SIGN_IN_RETRY_FOR_MS)};
   var SIGN_IN_GAVE_UP = ${JSON.stringify(SIGN_IN_GAVE_UP)};
@@ -583,13 +585,19 @@ export const CONSOLE_SCRIPT = `"use strict";
     // so its code is read and posted as a first visit's is. (Dropping the fragment below fires no hashchange.)
     if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") window.addEventListener("hashchange", function () { location.reload(); });
     var frag = location.hash.length > 1 ? location.hash.slice(1) : "";
-    history.replaceState(null, "", location.pathname);
     var amp = frag.indexOf("&");
     var code = amp < 0 ? frag : frag.slice(0, amp);
     var next = null;
+    var invite = false;
     if (amp >= 0) {
-      try { next = new URLSearchParams(frag.slice(amp + 1)).get("next"); } catch (e) { next = null; }
+      try {
+        var said = new URLSearchParams(frag.slice(amp + 1));
+        next = said.get("next");
+        invite = said.get("invite") === "1";
+      } catch (e) { next = null; }
     }
+    // Issue #1734: an invitation keeps its address until its button is pressed, so a reload is no lost link. Any other code leaves the history at once.
+    if (!invite) history.replaceState(null, "", location.pathname);
     // The card's state: each [data-link-state] is the server's, and exactly the one named shows.
     var linkState = function (state) {
       var all = typeof document.querySelectorAll === "function" ? document.querySelectorAll("[data-link-state]") : [];
@@ -601,7 +609,7 @@ export const CONSOLE_SCRIPT = `"use strict";
     var stopLink = function () {
       code = null;
       next = null;
-      linkState("used");
+      linkState(invite ? "invite-late" : "used");
       gaveUp("link");
     };
     // A browser that is already in has no use for a new link, whatever became of this one. Only ever moves off a state that says the link failed.
@@ -625,7 +633,8 @@ export const CONSOLE_SCRIPT = `"use strict";
           // Refused. A 429 is the sign-in limiter's, which answers before the code is read: the link was not tried,
           // so the state stays (not used) and the notice says to wait. A 401 is the link's own refusal; a 503 or a
           // 500 comes after the server took the code, so it is spent, and a new link is the way on.
-          if (r.status !== 429) linkState(r.status === 401 && r.body && r.body.link === "expired" ? "expired" : "used");
+          if (r.status !== 429) linkState(invite ? "invite-late" : r.status === 401 && r.body && r.body.link === "expired" ? "expired" : "used");
+          else if (invite) { var again = document.querySelector("[data-invite-in]"); if (again) again.disabled = false; }
           if (r.status === 401) showSignedInIfSo();
           refusedSignIn("/login/code", r);
         }, function () {
@@ -635,7 +644,33 @@ export const CONSOLE_SCRIPT = `"use strict";
           later(function () { sendCode(tries + 1, from); }, RETRY_MS);
         });
       };
-      sendCode(0, nowMs());
+      // An invitation is looked at, which spends nothing, and signs in by its button alone (issue #1734): what opens a link to draw a preview of it uses nothing up.
+      var look = function (tries, from) {
+        if (!mayPost(tries, from, nowMs())) return stopLink();
+        post("/login/look", { code: code }).then(function (r) {
+          var b = r.body || {}, name = document.querySelector("[data-invite-name]"), by = document.querySelector("[data-invite-by]"), come = document.querySelector("[data-invite-in]");
+          if (!r.ok || typeof b.name !== "string" || !name || !by || !come) {
+            if (r.status === 401) { linkState("invite-late"); showSignedInIfSo(); }
+            refusedSignIn("/login/look", r);
+            return;
+          }
+          name.textContent = b.name;
+          if (typeof b.by === "string") by.textContent = b.by;
+          showOnly(null);
+          linkState("invited");
+          come.addEventListener("click", function () {
+            if (come.disabled) return;
+            come.disabled = true;
+            history.replaceState(null, "", location.pathname);
+            sendCode(0, nowMs());
+          });
+        }, function () {
+          showOnly("unreachable");
+          later(function () { look(tries + 1, from); }, RETRY_MS);
+        });
+      };
+      if (invite) look(0, nowMs());
+      else sendCode(0, nowMs());
     }
   }
   // Where a sign-in may land: one of this console's own page paths, or since issue #882 a run's short link
@@ -1489,7 +1524,7 @@ ${FIT_JS}
   function forgetSetupInvitation() {
     if (setupInviteTimer !== null && typeof clearTimeout === "function") clearTimeout(setupInviteTimer);
     setupInviteTimer = null;
-    if (setupInviteBox) setupInviteBox.textContent = "This private invitation is no longer shown. Ask for a new link on the host if needed.";
+    if (setupInviteBox) setupInviteBox.textContent = "This link is no longer shown. Access says whether it was opened, and makes a new one.";
     setupInviteBox = null;
   }
   function cancelSetupTicket() {
@@ -1498,8 +1533,8 @@ ${FIT_JS}
     slotTicket = null;
     post("/api/act/" + action + "/cancel", { ticket: ticket }, true).catch(function () { /* expiry and session cleanup remain the backstop */ });
   }
-  function showSetupInvitation(invitation, started, viewer) {
-    if (setupPrivateEnded || signingOut || !invitation || typeof invitation.href !== "string" || !(new RegExp("^/login/code#[A-Za-z0-9_-]{43}&next=/setup$")).test(invitation.href)) return false;
+  function showSetupInvitation(invitation, started) {
+    if (setupPrivateEnded || signingOut || !invitation || typeof invitation.href !== "string" || !(new RegExp("^/login/code#[A-Za-z0-9_-]{43}&invite=1$")).test(invitation.href)) return false;
     var href;
     try {
       var address = new URL(invitation.href, location.href);
@@ -1507,7 +1542,10 @@ ${FIT_JS}
       href = address.href;
     } catch (e) { return false; }
     forgetSetupInvitation();
-    slotSays("Viewer created. Copy this one-use link privately; it is good for at most 60 seconds. The viewer needs a route or their own tunnel to this console.");
+    var name = typeof invitation.name === "string" && /^[a-z0-9][a-z0-9._-]{0,31}$/.test(invitation.name) ? invitation.name : null;
+    var ends = typeof invitation.expiresAt === "number" ? new Date(invitation.expiresAt) : null;
+    var until = ends === null || isNaN(ends.getTime()) ? "for a day" : "until " + timeWords("clock", ends.getTime(), nowMs(), false);
+    slotSays("Send this link to " + (name || "them") + " yourself. It works once, " + until + ". It shows here once, and they need a way to reach this console.");
     var message = inSlot("[data-slot-message]");
     if (!message || typeof document.createElement !== "function") return false;
     var box = document.createElement("div");
@@ -1516,20 +1554,24 @@ ${FIT_JS}
     var command = document.createElement("div"); command.className = "cmd";
     var code = document.createElement("code"); code.textContent = href;
     var copy = document.createElement("button"); copy.setAttribute("type", "button"); copy.hidden = true;
-    copy.setAttribute("data-copy", ""); copy.className = "btn btn--sm"; copy.textContent = "Copy invitation";
+    copy.setAttribute("data-copy", ""); copy.className = "btn btn--sm"; copy.textContent = "Copy the link";
     command.appendChild(code); command.appendChild(copy); box.appendChild(command);
-    if (viewer && typeof viewer.name === "string" && /^[a-z0-9][a-z0-9._-]{0,31}$/.test(viewer.name) && typeof viewer.identity === "string" && /^[0-9a-f]{32}$/.test(viewer.identity)) {
-      var revoke = document.createElement("form"); revoke.setAttribute("data-action", "setup-viewer-revoke"); revoke.setAttribute("data-setup-revoke", ""); revoke.className = "su-act";
-      for (var field of ["name", "identity"]) {
-        var hidden = document.createElement("input"); hidden.setAttribute("type", "hidden"); hidden.setAttribute("name", field); hidden.setAttribute("value", viewer[field]); revoke.appendChild(hidden);
-      }
-      var undo = document.createElement("button"); undo.setAttribute("type", "submit"); undo.className = "btn btn--ghost btn--sm"; undo.textContent = "Preview revoking this viewer"; revoke.appendChild(undo); box.appendChild(revoke);
+    if (name !== null) {
+      var back = document.createElement("form"); back.setAttribute("data-action", "setup-viewer-withdraw"); back.setAttribute("data-setup-revoke", ""); back.className = "su-act";
+      var hidden = document.createElement("input"); hidden.setAttribute("type", "hidden"); hidden.setAttribute("name", "name"); hidden.setAttribute("value", name); back.appendChild(hidden);
+      var undo = document.createElement("button"); undo.setAttribute("type", "submit"); undo.className = "btn btn--ghost btn--sm"; undo.textContent = "Take it back"; back.appendChild(undo); box.appendChild(back);
     }
     message.after(box);
+    // The question is answered: what stands here now is the link, and one way out of it, after which the page names the invitation.
+    var title = inSlot("[data-slot-title]"), mark = inSlot("[data-slot-icon=said]"), confirm = inSlot("[data-confirm]"), done = inSlot("[data-cancel]");
+    if (title) title.textContent = name === null ? "The link" : "The link for " + name;
+    if (mark) mark.hidden = true;
+    if (confirm) confirm.hidden = true;
+    if (done) done.textContent = "Done";
     setupInviteBox = box;
     copyButtons(box);
-    // Subtract the whole request round trip, a conservative lifetime that does not trust a browser/server clock offset.
-    var remaining = Math.max(0, 60000 - Math.max(0, Date.now() - started));
+    // On the screen no longer than the link works, by this request's own round trip, which trusts neither clock.
+    var remaining = Math.max(0, INVITE_TTL_MS - Math.max(0, Date.now() - started));
     setupInviteTimer = later(forgetSetupInvitation, remaining);
     slotDisable("[data-cancel]", false);
     return true;
@@ -2067,7 +2109,7 @@ ${FIT_JS}
       var b = c.body || {};
       if (c.ok) {
         if (slotAction === "setup-viewer-add" && b.invitation) {
-          if (!showSetupInvitation(b.invitation, confirmStarted, b.viewer)) slotSays("The viewer was created, but the private invitation could not be displayed safely. Mint a new link on the host; do not add the viewer again.");
+          if (!showSetupInvitation(b.invitation, confirmStarted)) slotSays("The invitation was made, but its link could not be shown safely. Take it back on Access, and invite them again.");
           return;
         }
         // Issue #1293 (PR 6b): a sign-in started on its host: its box follows the session, so the page is not reloaded away.
@@ -2153,7 +2195,7 @@ ${FIT_JS}
     else if (t.hasAttribute("data-put")) putInForm(t);
     else if (t.hasAttribute("data-again")) { if (slotAsk) askAction(slotAsk.frame, slotAsk.action, slotAsk.body, true); else if (slotForm) preview(slotForm, slotForm.querySelector("input[data-action-is]") ? actionOf(slotForm) : slotAction, slotLabel, slotOpener, true); }
     else if (t.hasAttribute("data-reload")) { if (!t.hasAttribute("href")) { if (slotEnded !== null) toLogin(slotEnded); else if (slotMade) reloadDone(); else location.reload(); } }
-    else closeSlot();
+    else { var invited = setupInviteBox !== null; closeSlot(); if (invited) location.reload(); }
   });
   // ---- held panels: a form in use is never swapped away under the person using it ----
   // A control a person types into or picks from (a text field, a text area, a list), never a button: a button holds

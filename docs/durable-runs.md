@@ -120,6 +120,9 @@ If the machine holding the checkpoint has not taken the recovery within six hour
 machine is still alive. While it is (it still reports in), or the queue is paused, or the check cannot be made, the
 wait is extended an hour at a time, for at most seven days. Once the machine is gone, or after seven days, the
 recovery is taken off the queue, recorded as `recovery-host-lost`, commented on the issue and `on_failure` fires.
+Until then its task and the machine's page say that it waits, and offer to start it again on another machine
+([a machine that does not answer](multi-host.md#a-machine-that-does-not-answer)). After that no worker recovers the old attempt, and
+a machine that was only cut off stops it once it is back.
 
 ## What the agent sees
 

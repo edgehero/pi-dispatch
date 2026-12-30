@@ -1209,7 +1209,7 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   is held until the council leaves it to its person. What it leaves out stays left out: completions, refusals before spend, a drafted or
   withdrawn question. Still no transport. Unset, the worker builds nothing and behaves as before.
 - **AMENDED 2026-12-29 (#1717)**: an operator may turn either command off for the whole deployment, from Settings, and on again
-  (`INT-NOTIFY-SWITCH`), and apart from them the message of a finished task (#1724). All are on until then. What happens while one is off is not told later, a switch nobody can read is on, and the page
+  (`INT-NOTIFY-SWITCH`), and apart from them the message of a finished task (#1724) and of a machine that went away (#1734). All are on until then. What happens while one is off is not told later, a switch nobody can read is on, and the page
   names each machine whose worker does not listen to it.
 - **AMENDED 2026-12-29 (#1724)**: that command is also given the request's project, how many goals it holds up and its own path in the console, each empty where
   it is not known, so a message leads to the request and never to a list. A finished task sends one, with the event `done`, only where a person asked to hear of
@@ -3032,6 +3032,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `admin/test/console-pages.test.mjs` ("the run page's children carry a reason only when it is a token"),
     `admin/test/job-actions.test.mjs` ("a parked answer's refusal for a run that is not parked names how it ended only
     in tokens: a reason or an outcome that is no token reaches no refusal").
+    **AMENDED 2026-12-29 (#1734, the owner's decision of 28 Dec), who can answer, by name**: given a viewer's session, a page may name
+    the operators of this console, as those who can answer or whom a page is for, and the operator who invited that viewer
+    with the day of it. A name and nothing else about them: no role, sign-in, browser or address, never another viewer, and never on an
+    agent token's page, in the fleet chat's reads or in `/api/state`. Where the tokens file cannot be read the page says "a person", as it did. A viewer's
+    page draws nothing in the colour of what waits for its reader, no control, and no link to a page that is not theirs; a
+    page they are refused says whose it is and that they are still signed in. Tests: `admin/test/console-looks-along.test.mjs`
+    (over every stored page of a viewer, and which loads read the names).
   - (m) **The Spend views’ reads** (2026-10-18, insights move to the console; AMENDED 2026-12-20 by #1359: four views, and
     the map, (g5), whose read this is too). Given a viewer's session, then
     the routes in `REQ-OPERATOR-CONSOLE-SCREENS` (e) and (g5), their map/list and what-if queries are answered as a read (a GET, no ticket, no audit row, no write)
@@ -3436,7 +3443,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - **Settings**: Connected (`p-wsec-con`), Kept safe (`p-wsec-safe`), When it tells you (`p-wsec-tell`), How it works for you (`p-wsec-gen`), Tools pi can use (`p-wsec-tools`) and The rest
     of it (`p-wsec-rest`). The part something is wrong in shall lead. A backup, a sign-in or an audit log that was not read shall say so, never none and never fine, and so shall machines that were not read, or not all of them. A login is signed out only where a sign-in is what it wants. The line of the audit
     log is an operator's alone, as its page is. The deployment's own settings, pause windows and scoped limits stand at `/settings/defaults` (page `settings-defaults`).
-  - **When it tells you** has three switches for the whole deployment, `notify-off` and `notify-on` (`REQ-OPERATOR-CONSOLE-ACTIONS`). It shall name a machine without a script, and one whose worker does
+  - **When it tells you** has four switches for the whole deployment, `notify-off` and `notify-on` (`REQ-OPERATOR-CONSOLE-ACTIONS`). It shall name a machine without a script, and one whose worker does
     not hear the switches yet.
   - **Its search** (`p-wsec-find`, `?q=`) shall find a setting of the deployment, a project or an automation by the name a person reads or by its key, with its value now and a link to where it is changed. A folder's path is
     in no search. Each role shall find what it may already open and no more: an agent's holds no setting of the deployment and nothing of a project. A value that is set and not shown says that, and one that
@@ -5010,7 +5017,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
       preview's `waitingLine`, so the two say why alike, for every role: a `due` row "Due since <time>; no worker has
       taken it", an `unknown` row "Recorded reason: <token>, no explanation yet"; a placeholder the row lacks says the
       bucket's title, never a sentence with a hole), and for a job in the queue of a host no registry row names, in a
-      registry that was read, "It is in `pi-jobs@zeta`, whose machine is not in the registry", under a reason of its own with the way to that machine's page (AMENDED 2026-12-25, #1361: on every page that says why a job waits). The bar of reasons gives
+      registry that was read, "It is in `pi-jobs@zeta`, whose machine does not answer", under a reason of its own with the way to that machine's page (AMENDED 2026-12-25, #1361: on every page that says why a job waits). The bar of reasons gives
       each segment at least the room its glyph and count need and wraps onto more rows when they do not fit one; each
       row's action stands at the row's right at every width, and every name in a row's sentence (a host, a stray host
       queue, the job holding a slot, a wait check's profiles) breaks anywhere where it must, so the longest name holds a
@@ -6787,7 +6794,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     fleet is upgraded, and where what waits could not be read. A job that went shall not run on both machines, the same delivery sent again shall start nothing, the next event for the same work shall join it for as long as it would have, and a move cut short shall be
     finished by that machine's worker within a minute or by the next move (`DES-MACHINE-LEAVES-NOTHING-UNREAD`). No Undo.
     Acceptance: `worker/test/machine-moves.integration.test.mjs`, `console-actions.test.mjs`.
-  - **AMENDED 2026-12-29 (#1717): `notify-off` and `notify-on`** (`kind`: `failure`, `needs` or, since #1724, `done`), not destructive, done by the console itself and a person's alone: whether the machines' scripts of that kind run
+  - **AMENDED 2026-12-29 (#1717): `notify-off` and `notify-on`** (`kind`: `failure`, `needs` or, since #1724, `done`, and since #1734, `machine`), not destructive, done by the console itself and a person's alone: whether the machines' scripts of that kind run
     at all (`INT-NOTIFY-SWITCH`). Each applies at once, since it starts, stops and spends nothing. Its plan shall say that no machine runs its script for it and that what happens meanwhile is not told later. One that is so already is refused. Undo is the other one.
     Acceptance: `console-actions.test.mjs`, `lost-answers.valkey.test.mjs`.
   - `host-name` (`host`): this console's own machine, which has no `PI_WORKER_NAME`, gets the name it goes by already, through the setup
@@ -6968,6 +6975,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
   The audit row names the project, never the question or the answer (`admin/test/console-actions.test.mjs`).
 - **AMENDED 2026-12-28 (#1706), pass a request to someone** (`request-pass`, fields `id` and `to`). A person's alone: for no agent token, no tool, no chat card and no page a job wrote. Free, previewed and confirmed. `to` is an operator of the tokens file or empty, which takes the
   name away; a request that waits for nobody any more, a name that cannot sign in as an operator and a pass over one made since the preview are refused, and nothing is written. Its Undo puts the name of before back. The audit row names the request, never a word of it (`admin/test/request-pass.test.mjs`).
+- **AMENDED 2026-12-29 (#1734), Start again on another machine** (`start-elsewhere`, fields `jobId` and `host`). A person's alone: for no agent token, no tool, no chat card and no page a job wrote. Paid, planned as
+  a re-run is and planned once more at the confirm (`REQ-HOST-AWAY-IS-SAID`). A run its machine took up again meanwhile is left alone. It has no undo; the new run is cancelled on its task.
+- **AMENDED 2026-12-29 (#1734), Start it on another model** (`start-other-model`, fields `jobId` and `model`). A person's alone: for no agent token, no tool, no chat card and no page a job wrote. PAID, its preview the
+  model, that a key pays and the most it may cost (`REQ-LOGIN-WAIT-IS-SAID`). Refused, with nothing written, where the job changed or left the line, where the logins or the live machines cannot be read or a part of one did not arrive (a login that a machine names in its registry row counts, also while its status is not there), and for a model on a plan or outside the
+  automation's list. It has no undo; the task is cancelled once it runs. The audit row names the job (`admin/test/console-actions.test.mjs`, `admin/test/wait-levers.test.mjs`).
 - **AMENDED 2026-12-29 (#1724), Start it** (`task-start`, fields `item` and `with`, the automation by its place and digest). A person's alone: for no agent token, no tool, no chat card and no page a job wrote. PAID, its preview the automation, its
   models and turns, the label the issue gets, what it waits for, whether Now is full and who may merge, the confirm "Start it for up to $X". Refused, with nothing written, where the automation changed, the item is a pull request, a run worked on it before or somebody started it a moment ago. The confirm keeps
   an ask; what became of it is on the task's page (`REQ-NEW-TASK`). It has no Undo: the run is taken out of line on its task. The audit row names the task (`admin/test/task-start.test.mjs`).
@@ -10485,6 +10497,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 - **What is written**: the automation's gate is judged on the triggers file as it stands, and the request is taken in one step, before anything is written, so no decline, deadline or second person comes between. The worker then mints the merge identity's token for that one repository, with Contents write, and Workflows
   write only for a workflow file, and pushes one commit whose parent is exactly the head the person saw. Where the head moved nothing is applied: the change is judged again on the new head and shown again with that said, or goes back to pi where it no longer applies. The commit is written down before it is pushed and is
   the same commit however often it is tried, so a worker that dies in between neither loses it nor makes two. One worker at a time writes to a branch (AMENDED 2026-12-24). A push whose end nobody saw stays written down for as long as it can land and its pull request can merge, and is settled by reading the branch: a commit that stands there always has its entry, its audit row and its way back. What the branch holds is asked of the branch: a forge's pull request can name the commit before for a moment after a push. No page says that nothing was applied unless the branch was read without it. Nothing is ever forced. A person or a job may push over it all the same: the page then says that it was pushed over and no longer that it was applied, pi goes on at once and is told that its commit is gone, and no waiting sandbox is told that it stands there; that is read when the checks are looked at and after every run on the item. An identity that cannot push it leaves the branch as it is, and the page gives the person the patch and what to switch on. The page says how a change travels in steps of its own, and how its request is written without what only a question has: no council, draft or To do is named there. **What it lacks is said before the approval where it can be known** (AMENDED 2026-12-24): no merge App on the repository, or one without Workflows for a workflow file, read when the change is proposed and without making a token, and by doctor for every automation that names the gate; a look that got no answer says nothing. A rule of the branch is known only by the push.
+- **AMENDED 2026-12-29 (#1734), what the page says after an answer**: after an approval the four steps, one commit, its checks (2 hours at most), pi goes on, and the merge, with which of them is now and whose the merge is; after a decline that nothing was applied and that pi goes on without it. It does not say that pi writes the reason on the pull request, since nothing makes sure of that. Whatever asks next stands under it. Tests: `admin/test/console-protected-change.test.mjs`.
 - **After it**: pi goes on once that commit's checks are over, twice seen the same, or after two hours, and is told how they ended. The commit counts as the jobs' own: a follow-up may start on it and it uses no round (`REQ-FOLLOW-UPS`).
 - **Beside a question of the same task** (AMENDED 2026-12-24, `REQ-QUESTION-PAUSE`): a run that asks for a change ends, holds no slot, lock, reserve or sandbox while it waits, and a new run goes on after it, with pause hours or without; only a question waits in a sandbox. Neither answers the other: on the forge a reply that an open question takes is
   that question's and decides no change, `/decline` is so only where a question asks for one, and an answer on the console is its question's alone. **The change holds its task until the run that goes on after it has ended**: while it waits, while it is put on the branch, while its checks run, while that run is in line and at work, and after it was taken back or went back to pi. In all that time an answer that needs a run of its own starts none, and it is refused before it is given: both answer planners
@@ -14728,12 +14741,21 @@ What a person answered on a task stays settled for its later runs and reviews (i
     future jobs use the new key instead of it, and the write leaves it in place for the other providers that read it.
     Tests: `worker/test/setup-host.test.mjs`, `admin/test/setup-actions.test.mjs`.
   - **Viewer invitation**: browser input cannot select another role. Real concurrent consumption admits the link
-    once within 60 seconds; expiry/replay/revocation fail. Codes bind the exact created token incarnation, viewer
+    once, within a day (AMENDED 2026-12-29, #1734: it was 60 seconds; a host's own link keeps them, whatever its file
+    claims); expiry/replay/revocation fail. Codes bind the exact created token incarnation, viewer
     role and file generation at redemption; rotation, role change, same-name recreation and generation changes
     invalidate them rather than signing in as a replacement. Mint-after-token-write failure reports the retained
     viewer and recovery. Other operator sessions, viewers, agents, role caches and reconnects receive no code.
-    Undo revalidates the exact created entry and refuses a same-name replacement. Tunnel reachability and session
-    limits are stated. Neither invitation nor bootstrap exposes a durable plaintext token.
+    Revoke and Take it back revalidate the exact entry the preview showed and refuse a same-name replacement. Tunnel
+    reachability and session limits are stated.
+    **AMENDED 2026-12-29 (#1734), a link that somebody else opens later**: opening it signs nobody in and spends nothing. Its page
+    asks this console who invites and whom, says what they will see, and its one button is what uses the link, so a chat app that
+    opens a link for a preview does not use it up. Access names who was invited, by whom and until when, never the link, which is on no
+    disk. **Take it back** ends a link that nobody used and takes out the entry made for it, also where an earlier invitation of that person ended unused (the console keeps that, without who invited them, until they come in by any way; it goes with the first link made or opened after 30 days); for somebody who came in meanwhile it does
+    nothing and says so. Inviting a viewer who is known makes a new link on the same entry, and the older one stops. **Revoke** ends a
+    viewer's access, their link included, by name and for the viewer role alone: an operator's or an agent's token is ended on the host.
+    A link that no longer works says so without a command of the host. Tests: `admin/test/setup-actions.test.mjs`,
+    `admin/test/console-login-codes.test.mjs`, `admin/test/console-server.test.mjs`, `admin/test/console-client-states.test.mjs`. Neither invitation nor bootstrap exposes a durable plaintext token.
     **Issue #849**: from an empty folder, `npx --yes --ignore-scripts @edgehero/pi-dispatch@<version> up --console` is one
     command and one question: every refusal that needs nothing installed runs before anything touches the folder (so a
     refusal leaves no `node_modules`), then it installs the exact worker, admin and pi versions and hands over to the
@@ -15610,6 +15632,55 @@ instead of drifting.
 - **Traces to**: `INT-HOST-REGISTRY-CONTRACT`, `DES-HOST-REGISTRY`, `INT-RUN-HISTORY-FILE-CONTRACT`,
   `DES-CONCURRENCY-3`, `INT-TRIGGERS-FILE-CONTRACT`, `OQ-008`, `OQ-012`
 
+
+## REQ-HOST-AWAY-IS-SAID
+
+**As** someone whose work runs on several machines, **I want** to be told when one of them stops while pi works on it, **so that** a task that stands still has a reason and I know what I may do.
+
+- **Statement (#1734, NEW 2026-12-29)**: 60 seconds after a machine's last beat (`INT-HOST-SEEN-KEYS`) its page shall lead with since when it does not answer and what was on it, each with what becomes
+  of it; System and Home shall count it as a problem, Home in its first sentence and never beside All clear; and the page of a task that waits for it shall say so. Within a minute after its next beat each shall say the opposite.
+- **Nothing is promised that a worker does not do.** A run goes on only on the machine that holds its checkpoint (`REQ-RUN-RECOVERY`), so no page says that it moves. What becomes of a job is read from where
+  it is now: in that machine's own line from a checkpoint, in that line from its start, taken by another machine, in line for any, cut short for good, or ended. What nothing says yet shall be said as not known.
+- **A run cut short with nothing kept** is ended by the queue and has no run record. Its task's page shall say so, for a day after the machine is back too, with a button that tries it again on any machine that can
+  run it, until a newer run of the task ended. Once it ended it waits for nothing, so the message below does not count it: its failure was told as any other.
+- **A run whose machine is gone may stand in the shared line first**, since only a machine with a free slot looks at it. Until one did, its page shall say what becomes of it (that it goes on once its machine is back, or
+  that it cannot go on), shall not call it in line for any machine, and shall offer no second start; the message counts it, for work does wait.
+- **What waits in that machine's own line** may be moved from its page (`host-jobs-move`), offered to a person alone and only where the move's own rule lets a job go: the button counts those, says so where others stay, and gives no
+  number where more waits than the page looked up. A job that only that machine may run says so in its row.
+- **Where a recovery is in no line any more**, a person started the run elsewhere or took it out: its page shall say that it is not on that machine any more, never that it ended there. A run that was taken before this
+  machine was missed names no machine that took it.
+- **Nothing here decides where a job runs.** A read that failed calls no machine away and none here. How long ago a beat was is read off the key's own expiry, so two machines whose clocks differ agree.
+- **Its slots shall not count** on System while it is away. One that nothing waits for is a problem for a day, and after that is said on its own page alone.
+- **Start again on another machine** (`start-elsewhere`) shall be offered only for a run whose recovery waits in the line of a machine that is away, and only while another machine answers or that is not known. It is paid, a person's alone, behind a preview that says the most it
+  may cost and that what was kept is not used. The recovery shall leave its line before the new run is queued, under one claim, so that the queue holds one of the two and two presses make one run.
+- **A machine that is only cut off may still be at work on the run**, which is paid too: the preview shall say so. Before the recovery leaves its line the lost attempt is marked as given away (`INT-RECOVERY-JOB`). Its machine shall stop that
+  container when it reads the mark, as one a person cancelled, and no worker shall queue a recovery of that attempt again. A Retry that a person asks for later is another attempt, and is left alone. Where nothing new was queued the mark goes.
+- **Once it is back** its page shall say for a day how long it was away, what goes on and about how much work is done again. An ended run that went on from a checkpoint shall say that it was cut short, and to an operator
+  what was paid before and after. Which part of that was work done again is in no record, so no share of it is named.
+- **A message** (`INT-ON-NEEDS-PERSON-HOOK-CONTRACT`, `machine`) shall go out once, after 10 minutes, from another machine with the operator's script, only while work waits for that machine; and once when it is back, where
+  the first was sent, and not where the first was held back by the switch. A person may switch it off (`notify-off` of `machine`). It names the machine and how many tasks wait, and no task.
+- **A viewer** reads the same page, a task by its number, with no command and no button.
+- **After Valkey itself was away** no machine was heard from, which says nothing of any one of them: one that lost no run shall say nothing, and one that did shall say that it may have been Valkey.
+- **A worker of an earlier release** writes no record of when it was seen, so nothing is said of its machine, also where a newer one ran there before: a machine whose registry row still stands is not away, and its old
+  record goes once another machine saw both for two minutes. With no other machine that record stays, and an absence may then be told as longer than it was.
+- **With every machine away** Fleet names each with since when, and neither it, Venues nor System says that there is none.
+- **Acceptance**: `worker/test/host-seen.integration.test.mjs`, `worker/test/needs-person.test.mjs`, `admin/test/host-away.test.mjs`, `admin/test/host-away.integration.test.mjs`,
+  `admin/test/console-run-actions.integration.test.mjs`, `admin/test/console-calm-runs.test.mjs`, `admin/test/console-actions.test.mjs`, the goldens and the ledgers of WorkHostCalm, WorkSystemCalm and WorkTaskCalm.
+
+## REQ-LOGIN-WAIT-IS-SAID
+
+**As** someone whose task waits because a plan is full or a login is signed out, **I want** to read until when and what it costs, **so that** I can leave it, or let it go on now.
+
+- **Statement (#1734, NEW 2026-12-29)**: the page of a task that waits for its login shall lead with what it waits for: for a plan (`subscription-quota`, `subscription-reserve`) when it goes on by itself where that is known, for a
+  sign-in (`login-signed-out`, or a login that a person must renew) that it goes on once somebody signed in and when it ends if nobody does. It shall say that waiting costs nothing, and how many other tasks wait for the same login.
+- **It goes on by itself.** Nothing a person has to press stands between a login that has room, or is signed in again, and the task. Where only a person can end the wait, the page says so.
+- **On Subscriptions** a login that is signed out stands before the others, the one most tasks wait for first, with how many wait for it on its machine and that the work goes on by itself once somebody signed in (`admin/test/logins-view.test.mjs`).
+- **Start it on another model** (`start-other-model`) is paid and a person's alone. It changes which model this one job names, in the job's own data, and nothing else: its limits, its list of models and its automation stay, and a
+  schedule's next run keeps the schedule's model. It is written in one step, only while the job waits with the data the preview read, and then the job is woken; a worker holds it to every limit and check as any job.
+- **Which models**: the page offers those that ran here to their end, that the automation allows and whose provider no login pays, since of others nothing says that a key is here. A machine without a key for it ends the job free of charge, and the preview says so.
+- **Refused** for a job held to its plan's credit, one that goes on with work bound to its first model, and one whose helper models run on a plan, which would wait again. Logins that cannot be read are never taken for none.
+- **A viewer** reads the same by the login's id, with no button.
+- **Acceptance**: `admin/test/other-model.test.mjs`, `admin/test/wait-levers.test.mjs`, `admin/test/console-actions.test.mjs`, and the ledger of WorkTaskCalm.
 
 ## REQ-MANAGED-RUN-FORK
 
@@ -18668,6 +18739,10 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-29 (#1743, a To do's step holds the thing itself) | **`REQ-QUESTION-LIFECYCLE` AMENDED**: each step of a To do is done from where it is read, and Ask pi for the steps. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a To do's steps from the WorkTodo card. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `over`, a reminder at a time, `steps-draft` and `steps-draft-stop`. |
 | 2026-12-29 (#1745, no to a To do, and the site that was closed to pi) | **`REQ-QUESTION-LIFECYCLE` AMENDED**: what was tried first, the four other ways, and the site as the first answer. **`REQ-EGRESS-ALLOWLIST` AMENDED**: a stranger's site never invites, and whose list it goes on. **`REQ-SETTLED-ANSWERS` AMENDED**: a no to a To do, and a rule for every run. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `todo-site`, `settled-rule-change`, and `todo-report`'s outcomes, `keep` and `rule`. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a To do from the WorkTodoCalm card. **`REQ-TERMINAL-CHAT` AMENDED**: `/open`, `/lookup`, `/self`, `/another` and `/leave`. **`REQ-FLEET-CHAT` AMENDED**: a card for each of the four ways, and none that opens a site or keeps a rule. |
 | 2026-12-29 (#1708, Projects and a project's pages, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the bullets "The list" and "The Overview" REWRITTEN from the WorkProjectsCalm and WorkProjectCalm cards, with `/projects/new`; "Knowledge", "a project's Progress" and "a project's Skills" AMENDED from theirs. `REQ-PROJECT-PROGRESS`, `REQ-PROJECT-KNOWLEDGE` and `REQ-CONSOLE-SECURITY` are UNCHANGED, checked: each reader gets what it got, and what a skill does is an operator's as the rest of its file. |
+| 2026-12-29 (#1734, someone who looks along) | **`REQ-CONSOLE-SECURITY` (l) AMENDED** by the owner's decision: a viewer reads the names of the operators, as those who can answer, and of who invited them; nothing else about them, and an agent token none. **`REQ-PROTECTED-CHANGE` AMENDED**: what its page says after an approval and after a decline. `REQ-LOGIN-WAIT-IS-SAID` AMENDED: a signed-out login stands first on Subscriptions with how many tasks wait for it. |
+| 2026-12-29 (#1734, a wait for a login) | **NEW `REQ-LOGIN-WAIT-IS-SAID`**: until when a task waits for its plan or a sign-in, that it costs nothing, and another model for that one task. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `start-other-model`. |
+| 2026-12-29 (#1734, a machine that does not answer) | **NEW `REQ-HOST-AWAY-IS-SAID`**: since when, what was on it with what becomes of each, one message, a run started again elsewhere, and what a machine that was only cut off does with it. `REQ-RUN-RECOVERY` is UNCHANGED, checked: a run still goes on only where its checkpoint is. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `start-elsewhere`, and the kind `machine` of `notify-off` and `notify-on`. |
+| 2026-12-29 (#1734, inviting someone to look along) | **`REQ-BROWSER-FIRST-RUN-SETUP` AMENDED**, Viewer invitation: a link for a day that only its button uses, Take it back, inviting again, and Revoke by name for viewers. |
 | 2026-12-29 (#1768, the width check in two halves) | **`REQ-UPSTREAM-CONTRACT-TESTS` AMENDED**, the bullet "When the long checks run": the width check has a job of its own, in two parts, and the required check passes only where the suite, the browsers and both parts did. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two phrases: that job, and what a part measures. Nothing is measured less. |
 | 2026-12-28 (#1721, Home > Timeline from its calm card) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: `/timeline` is the WorkRunTimelineCalm card, a bar a run with its task's title, a length of 7 days, the picked bar, why the next ones wait, and the browser of every run behind A time of your own. |
 | 2026-12-28 (#1721, a calmer Set up and first Home) | **`REQ-BROWSER-FIRST-RUN-SETUP` AMENDED**: the two pages are the WorkSetupSteps and WorkFirstHome cards; Setup leads with one next step, and the services, doctor, a first automation, the GitHub App and the terminal's commands are each behind one line. |

@@ -1,3 +1,4 @@
+import { anyAnswerer } from "./looks-along.mjs";
 import { loginMachine, partsHtml as waitPartsHtml, waitContextOf, waitNeedsPerson, waitWhy } from "../wait-words.mjs";
 /**
  * The overview screen's panels (issue #737: the OverviewScreen, OverviewAllClear, OverviewPhone,
@@ -62,6 +63,8 @@ import { FIRST_RUN_SUB } from "../first-run-words.mjs";
 import { faultsUnread, openFaultsOf } from "../../faults-view.mjs";
 import { workflowStoppedItem } from "./dispatchers.mjs";
 import { faultNeedItem } from "./fault.mjs";
+import { awayProblems } from "../away-rows.mjs";
+import { awayLead, awayWaitsText } from "./host-away.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
 import { blockedItemOf } from "../../blocked-item.mjs";
 import { cardItems, cardOf, cardOfQuestion, openTasksOf, raisedCardsOf, raisedKindOf } from "../task-board.mjs";
@@ -743,13 +746,23 @@ function firstBlocks(view, s, need) {
  * Issue #1573: a goal's decisions stand before all of it and are counted apart ("web's goal waits for 2 decisions. Also needs you: 1
  * question."): they hold up a goal, and are never in Needs you's number. While one is open, or whether one is could not be read, it is
  * not "All clear".
+ *
+ * Issue #1734: a machine that does not answer is said before all of it.
  */
 export function overviewHeadline(view) {
+  const away = view?.data?.snapshot && !setupOf(view).applies ? awayLead(view) : null;
+  return away === null ? headlineOf(view) : html`${away} ${headlineOf(view, true)}`;
+}
+/** The rest of it. `away` is whether a machine that does not answer was said before it: then not all is clear. */
+function headlineOf(view, away = false) {
   const s = view?.data?.snapshot;
   // In the words of the cause (issue #1073): the line said Valkey could not be read of every failed read.
   if (!s) return html`${unreadCauseOf(view?.data).kind === "silent" ? OVERVIEW_UNREAD_HEADLINE : unreadText(view, { retry: NEXT_REFRESH_TEXT })}`;
   const setup = setupOf(view);
   if (setup.applies) return html`${FIRST_RUN_SUB}`;
+  // Issue #1734: nothing needs one who looks along, nor an agent, so theirs says for whom it waits.
+  const looks = view.role !== "operator";
+  const who = anyAnswerer(view);
   const need = needsOf(s, { now: view.now });
   const running = runningText(s);
   const goals = decisionsCount(s);
@@ -757,14 +770,14 @@ export function overviewHeadline(view) {
   const first = waits === null ? "" : `${waits}. `;
   const more = waits === null ? "" : " else";
   const goalsUnread = goals?.atLeast === true ? "Whether a goal waits for a decision could not all be read. " : "";
-  if (need.clear && first === "" && goalsUnread === "") return html`All clear. ${capFirst(running)}, nothing needs you${waitingTail(s, view)}.`;
+  if (need.clear && !away && first === "" && goalsUnread === "") return html`All clear. ${capFirst(running)}, nothing ${looks ? `waits for ${who}` : "needs you"}${waitingTail(s, view)}.`;
   // What was read, counted; a read that failed adds nothing here (its list is empty) and is said after.
   // A To do is no question a person answers (issue #1470), so it is counted by its own name.
   const todos = need.questions.filter((p) => isTodo(p.question)).length;
   const asked = need.questions.length - todos + need.questionsMore;
   const parts = [...(asked > 0 ? [plural(asked, "question")] : []), ...(todos > 0 ? [plural(todos, "To do")] : []), ...(need.roadmaps.length > 0 ? [`${plural(need.roadmaps.length, "roadmap")} to decide`] : []), ...(need.workflows.length > 0 ? [`${plural(need.workflows.length, "workflow")} to decide`] : []), ...(need.merges > 0 ? [`${plural(need.merges, "merge")} to decide`] : []), ...(need.fix > 0 ? [`${count(need.fix)} to fix`] : [])];
   // With no worker online the line leads with it: nothing in line runs until one starts, which needs the person first.
-  const own = `${need.noWorker ? `${NO_WORKER_TEXT} ` : ""}${parts.length > 0 ? `${waits === null ? "Needs" : "Also needs"} you: ${andList(parts)}. ` : ""}`;
+  const own = `${need.noWorker ? `${NO_WORKER_TEXT} ` : ""}${parts.length > 0 ? `${looks ? `${waits === null ? "Waits" : "Also waits"} for ${who}` : `${waits === null ? "Needs" : "Also needs"} you`}: ${andList(parts)}. ` : ""}`;
   const lead = `${need.noWorker ? own.replace(NO_WORKER_TEXT, `${NO_WORKER_TEXT} ${first}`.trimEnd()) : `${first}${own}`}${asked + todos > 0 ? firstBlocks(view, s, need) : ""}${goalsUnread}`;
   if (!need.read) {
     // A registry read in part (issue #1062) is said so, never among the reads that could not be read.
@@ -773,9 +786,9 @@ export function overviewHeadline(view) {
     const older = need.unread.includes("requests") ? `${OLDER_MACHINE_TEXT} ` : "";
     if (nouns.length === 0 && !part) return html`${lead}${older}${capFirst(running)}.`;
     const said = [...(nouns.length > 0 ? [`${capFirst(andList(nouns))} could not be read`] : []), ...(part ? [`${nouns.length > 0 ? "the" : "The"} machine registry was read in part`] : [])].join(" and ");
-    return html`${lead}${said}, so ${parts.length > 0 ? "more may need you" : "what needs you is not known"}. ${older}${capFirst(running)}.`;
+    return html`${lead}${said}, so ${looks ? (parts.length > 0 ? `more may wait for ${who}` : `what waits for ${who} is not known`) : parts.length > 0 ? "more may need you" : "what needs you is not known"}. ${older}${capFirst(running)}.`;
   }
-  return own !== "" ? html`${lead}${capFirst(running)}.` : html`${lead}Nothing${more} needs you. ${capFirst(running)}${need.clear ? waitingTail(s, view) : ""}.`;
+  return own !== "" ? html`${lead}${capFirst(running)}.` : html`${lead}Nothing${more} ${looks ? `waits for ${who}` : "needs you"}. ${capFirst(running)}${need.clear ? waitingTail(s, view) : ""}.`;
 }
 
 // ---- Needs you -------------------------------------------------------------------------------------------------------------
@@ -1153,9 +1166,14 @@ const HEALTH_READS = Object.freeze(["faults", "doctor", "registry", "residents",
  * differently and neither judges a host's health a second time.
  */
 export function healthOf(s, view, need = needsOf(s, { now: view.now }), listed = needsItemsOf(need, view, projectsByJob(s))) {
-  const worker = need.noWorker ? [{ kind: "worker", title: NO_WORKER_TEXT.replace(/\.$/, ""), short: "no worker is online", acts: ui.btn({ href: hrefTo(view, "fleet"), kind: ["sm"], icon: "chev-r", label: "Open Fleet" }) }] : [];
+  // Issue #1734: a machine that does not answer comes first, and says more than that no worker is online where it was the last one.
+  const away = awayProblems(s).map((row) => ({
+    kind: "away", title: html`${row.name} does not answer since ${clockHtml(row.at, view.now)}`, short: `${row.name} does not answer`, lead: awayWaitsText(row) ?? "Nothing waits for it.",
+    rowHref: hrefTo(view, "host", { name: row.name }), acts: ui.btn({ href: hrefTo(view, "host", { name: row.name }), kind: ["sm"], icon: "chev-r", label: `Open ${row.name}` }),
+  }));
+  const worker = need.noWorker && away.length === 0 ? [{ kind: "worker", title: NO_WORKER_TEXT.replace(/\.$/, ""), short: "no worker is online", acts: ui.btn({ href: hrefTo(view, "fleet"), kind: ["sm"], icon: "chev-r", label: "Open Fleet" }) }] : [];
   return {
-    problems: [...worker, ...listed.filter((it) => HEALTH_KINDS.includes(it.kind) && String(it.title ?? "") !== ""), ...signInProblems(view, waitsNeedingAPerson(s, view.now))],
+    problems: [...away, ...worker, ...listed.filter((it) => HEALTH_KINDS.includes(it.kind) && String(it.title ?? "") !== ""), ...signInProblems(view, waitsNeedingAPerson(s, view.now))],
     unread: NEEDS_READS.filter(([key]) => HEALTH_READS.includes(key) && need.unread.includes(key)).map(([key, label]) => ({ key, label })),
   };
 }

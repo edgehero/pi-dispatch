@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { changeHeldJob, clearModelCooldown, planCooldownClear, planHeldChange, planStartNow, startNowJob, startNowRefusal } from "../src/read-model.mjs";
+import { changeHeldJob, clearModelCooldown, planCooldownClear, planHeldChange, planOtherModel, planStartNow, startNowJob, startNowRefusal, startOnOtherModel } from "../src/read-model.mjs";
 import { HELD_CHECK_KEEP, HELD_CHECK_NONE, heldChangeOf, heldChangeRefusal, waitChecksOf } from "../src/held-change.mjs";
+import { OTHER_MODEL_REFUSALS } from "../src/other-model.mjs";
 import { makeQueue } from "@edgehero/pi-dispatch/queue";
 import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connection";
 import { deferHsetArgs, deferKey } from "@edgehero/pi-dispatch/defer-reasons";
@@ -375,6 +376,84 @@ test("changing a held job refuses one that changed since the preview, one that w
     const waiting = v.id("inline");
     await v.queue.add("github", forgeData(5), { jobId: waiting });
     assert.deepEqual(await planHeldChange({ ...ask, jobId: waiting, queue: v.name }), { refusal: heldChangeRefusal("notHeld", { jobId: waiting, state: "waiting" }), status: 409 });
+  } finally {
+    await v.done();
+  }
+});
+
+test("issue #1734: a job that waits for its plan goes on with another model, once, and nothing else of it changes", live, async () => {
+  const v = await setup();
+  try {
+    const jobId = v.id("other"), now = Date.now(), ref = "openrouter/qwen/qwen3-coder", onPlans = ["anthropic"];
+    const data = forgeData(3, { provider: "anthropic", model: "claude-sonnet-5-5", maxCostUsd: "2.00" });
+    await v.queue.add("github", data, { jobId, delay: 120_000 });
+    const waits = (row) => writeRecord(v.redis, jobId, { at: now, until: now + 120_000, ...row });
+    const ask = { url: URL_, jobId, ref, onPlans };
+    await waits({ why: "wait-hold" });
+    assert.equal((await planOtherModel({ ...ask, queue: v.name })).refusal, `${jobId}: ${OTHER_MODEL_REFUSALS.reason}`);
+    await waits({ why: "subscription-quota", connection: "claude-team" });
+    assert.equal((await planOtherModel({ ...ask, ref: "anthropic/claude-haiku-5-5" })).refusal, `${jobId}: ${OTHER_MODEL_REFUSALS.plan}`);
+    const { plan } = await planOtherModel(ask);
+    assert.deepEqual([plan.queue, plan.was, plan.data.provider, plan.data.model, plan.data.maxCostUsd], [v.name, "claude-sonnet-5-5", "openrouter", "qwen/qwen3-coder", "2.00"]);
+    const expect = { queue: plan.queue, digest: plan.digest };
+    // Somebody changed the job after the preview: nothing of it is written over.
+    await v.redis.hset(`bull:${v.name}:${jobId}`, "data", JSON.stringify({ ...data, title: "OTHER" }));
+    assert.equal((await startOnOtherModel({ ...ask, expect })).invalid, `${jobId}: ${OTHER_MODEL_REFUSALS.changed}`);
+    assert.equal((await v.queue.getJob(jobId)).data.model, "claude-sonnet-5-5");
+    const again = (await planOtherModel(ask)).plan;
+    // Two people press at once: one starts it.
+    const both = await Promise.all([1, 2].map(() => startOnOtherModel({ ...ask, expect: { queue: again.queue, digest: again.digest } })));
+    assert.deepEqual(both.map((one) => one.ok === true).sort(), [false, true], JSON.stringify(both));
+    const job = await v.queue.getJob(jobId);
+    assert.deepEqual([job.data, await job.getState()], [{ ...data, title: "OTHER", provider: "openrouter", model: "qwen/qwen3-coder" }, "waiting"]);
+  } finally {
+    await v.done();
+  }
+});
+
+test("issue #1734: a job held to the credit of its plan keeps its model, and nothing is written once the answer was that nothing was reached", live, async () => {
+  const v = await setup();
+  try {
+    const jobId = v.id("credit"), now = Date.now();
+    const data = forgeData(4, { provider: "anthropic", model: "claude-sonnet-5-5" });
+    await v.queue.add("github", data, { jobId, delay: 120_000 });
+    const row = { why: "subscription-quota", connection: "claude-team", at: now, until: now + 120_000 };
+    const ask = { url: URL_, jobId, ref: "openrouter/qwen/qwen3-coder", onPlans: ["anthropic"], queue: v.name };
+    await writeRecord(v.redis, jobId, { ...row, payer: "credit" });
+    assert.equal((await planOtherModel(ask)).refusal, `${jobId}: ${OTHER_MODEL_REFUSALS.credit}`);
+    await v.redis.del(deferKey(jobId));
+    await writeRecord(v.redis, jobId, row);
+    const { plan } = await planOtherModel(ask);
+    // Its last read comes later than the answer: by then the person was told that nothing was changed.
+    let wrote = 0, late;
+    const read = new Promise((resolve) => { late = resolve; });
+    const redisFn = (...args) => {
+      const redis = makeRedisClient(...args), { hgetall, eval: run } = redis;
+      redis.hgetall = async (...a) => { const got = await hgetall.apply(redis, a); if (a[0] === `wait:job:${jobId}`) { await sleep(1_800); setTimeout(late, 200); } return got; };
+      redis.eval = (...a) => { wrote += 1; return run.apply(redis, a); };
+      return redis;
+    };
+    const got = await startOnOtherModel({ ...ask, expect: { queue: plan.queue, digest: plan.digest }, redisFn, timeoutMs: 1_000 });
+    assert.deepEqual(got, { unreachable: "timed out reaching the queue" });
+    await read;
+    assert.deepEqual([wrote, (await v.queue.getJob(jobId)).data], [0, data]);
+  } finally {
+    await v.done();
+  }
+});
+
+test("issue #1734: a schedule's next run keeps the schedule's own model", live, async () => {
+  const v = await setup();
+  try {
+    const template = { kind: "local", folder: "/x", task: "t", provider: "anthropic", model: "claude-sonnet-5-5" };
+    await v.queue.upsertJobScheduler("nightly", { every: 60_000 }, { name: "local", data: template });
+    const [job] = await v.queue.getJobs(["delayed", "waiting"]);
+    await v.redis.hset(`bull:${v.name}:${job.id}`, "data", JSON.stringify({ ...template, provider: "openrouter", model: "q" }));
+    // What a worker does as it takes a schedule's job.
+    const taken = await v.queue.getJob(job.id);
+    await (await v.queue.jobScheduler).upsertJobScheduler("nightly", { every: 60_000 }, taken.name, taken.data, taken.opts, { override: false, producerId: taken.id });
+    const next = (await v.queue.getJobs(["delayed", "waiting"])).find((one) => one.id !== job.id);
+    assert.deepEqual(next?.data, template);
   } finally {
     await v.done();
   }

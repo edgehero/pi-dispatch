@@ -256,7 +256,7 @@ function bounded(promise, ms = REGISTRY_OP_TIMEOUT_MS, armed = null) {
 	});
 }
 
-export function makeHostRegistry({ redis, name, now = () => Date.now(), ttlMs = HOST_TTL_MS, log = () => {}, timeoutMs = REGISTRY_OP_TIMEOUT_MS }) {
+export function makeHostRegistry({ redis, name, now = () => Date.now(), ttlMs = HOST_TTL_MS, log = () => {}, timeoutMs = REGISTRY_OP_TIMEOUT_MS, seen = null }) {
 	let timer = null;
 	let facts = {};
 	// Set the moment `close` is entered, so a beat already in flight cannot re-HSET the row AFTER the DEL
@@ -322,6 +322,9 @@ export function makeHostRegistry({ redis, name, now = () => Date.now(), ttlMs = 
 		// the index write `close` undoes; the PEXPIRE is the row's own fuse and is always worth attempting.
 		if (closed) return;
 		await bounded(redis.sadd(HOST_SET, name), timeoutMs);
+		// Issue #1734: and when it was last seen, which outlives the row (host-seen.mjs). `seen(name, jobs)` is what a person is
+		// told, so one that fails costs that line and never the beat.
+		if (seen !== null) await (async () => seen(name, flat[flat.indexOf("jobs") + 1] ?? ""))().catch(() => {});
 	};
 
 	// The beat currently in flight, so `close` can DRAIN before it deletes. A `closed` flag checked at the

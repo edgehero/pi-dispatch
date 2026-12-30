@@ -17,6 +17,7 @@
  * NOT KNOWN IS NOT NONE: a Valkey that did not answer leaves what it would have given "not known", said once, never a resident
  * "not started yet"; a status older than its worker's cadence is what its worker last said, never now.
  */
+import { allAnswerers, anyAnswerer } from "./looks-along.mjs";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { RESIDENT_EGRESS_UNREAD_TEXT, RESIDENT_LOG_CAP_BYTES, RESIDENT_LOG_TAIL_BYTES, RESIDENT_PAGE_BLOCKS, RESIDENT_PAGE_CAPS, RESIDENT_PAGE_MAX_BYTES, RESIDENT_PAGE_QUESTION_BYTES, RESIDENT_PAGE_QUESTIONS_MAX, RESIDENT_PAGE_REFUSALS, RESIDENT_PAGE_TONES, RESIDENT_READS_HOUR_MAX, RESIDENT_SEGMENTS_MAX, residentEgressLostText } from "@edgehero/pi-dispatch/resident-view";
 import { RESIDENT_MESSAGE_TEXT_MAX_BYTES } from "@edgehero/pi-dispatch/resident-messages";
@@ -207,14 +208,15 @@ export function residentNeedsYou(view) {
     const here = { ...onItsTask(it), refHref: null, title: todo !== null ? `${name} has something for you` : `${name} asks`, answerHref: null, ...(ways !== null ? { acts: null, after: null } : {}) };
     // Where a question stands on its forge is said where it is about something there; the automation itself is this page.
     const held = (it.checked ?? []).find(([what]) => what === "Held back")?.[1] ?? null;
-    return needCalmHtml(here, { now: view.now, viewer: !operator, who: name, out: it.linkedRef ? null : html``, parts: ways === null ? {} : { ways }, under: held === null ? null : html`<p class="ny__s">Held back: ${held}.</p>`, id: /^[a-f0-9]{64}$/.test(q.id ?? "") ? `lp-q-${q.id.slice(0, 12)}` : null });
+    return needCalmHtml(here, { now: view.now, viewer: !operator, who: name, readers: allAnswerers(view), out: it.linkedRef ? null : html``, parts: ways === null ? {} : { ways }, under: held === null ? null : html`<p class="ny__s">Held back: ${held}.</p>`, id: /^[a-f0-9]{64}$/.test(q.id ?? "") ? `lp-q-${q.id.slice(0, 12)}` : null });
   });
+  const heading = view.role === "viewer" ? `Waits for ${anyAnswerer(view)}` : "Needs you";
   if (drawn.length === 0) {
     // A question its page holds while the questions' read did not answer is not "nothing waits".
-    if (r && s?.parkedUnreachable === true && localOf(view)?.entryPages?.questions === true) return cardHtml({ title: "Needs you", body: say("Whether it asks you something is not known: the questions that wait could not be read. The next refresh tries again.", "attention") });
+    if (r && s?.parkedUnreachable === true && localOf(view)?.entryPages?.questions === true) return cardHtml({ title: heading, body: say("Whether it asks you something is not known: the questions that wait could not be read. The next refresh tries again.", "attention") });
     return html``;
   }
-  return html`<div class="nq nq--own"><p class="tln__h tone-parked">Needs you<b>${count(drawn.length)}</b></p>${drawn}</div>`;
+  return html`<div class="nq nq--own"><p class="tln__h tone-parked">${heading}<b>${count(drawn.length)}</b></p>${drawn}</div>`;
 }
 
 /** Issue #1292: after who answered, where they confirmed it on the Assistant's card. */

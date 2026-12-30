@@ -2,6 +2,7 @@
  * What a machine's two pages share (issue #1361, the WorkHostCalm and WorkHostSettingsCalm cards since #1715): which machine, why there is no row of it,
  * a request to its worker as a button, the one line that says why no request can be sent, and a card's one fold of commands.
  */
+import { awayOf } from "../away-rows.mjs";
 import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
@@ -111,5 +112,5 @@ export function noRow(view) {
   const own = (queue) => queue === `pi-jobs@${name}`;
   const read = waitingOf(s) !== null && waitingFloor(s.waiting, own)?.unread !== true;
   if (!known && !hostHistoryUnread(view.data?.hostHistory)) return { kind: "unknown", title: read ? "No machine of that name" : "Not known here", body: `No worker published it, and no run names it.${read ? "" : " Whether jobs are in line for it alone was not read, so it may be a machine that is gone."}${view.role === "agent" ? ` Whether one retired or was renamed is ${LEFT_OUT_TEXT}.` : ""}` };
-  return { kind: "gone", title: "It is gone", body: html`No row, so it stopped beating.${line === null ? null : ` ${plural(line.inLine, "job")} in line ${line.inLine === 1 ? "is" : "are"} for it alone; Retire moves ${line.inLine === 1 ? "it" : "them"}.`}${hostHistoryUnread(view.data?.hostHistory) ? " Its runs could not be read." : null}${seen}${r !== null && r.off === undefined ? " It was leaving the fleet and did not finish." : null}${readOf(view).retired?.unread === true ? " Whether it retired could not be read." : null}` };
+  return { kind: "gone", title: awayOf(s, name) === null ? "It is gone" : "It does not answer", body: html`No row, so it stopped beating.${line === null ? null : ` ${plural(line.inLine, "job")} in line ${line.inLine === 1 ? "is" : "are"} for it alone; Retire moves ${line.inLine === 1 ? "it" : "them"}.`}${hostHistoryUnread(view.data?.hostHistory) ? " Its runs could not be read." : null}${seen}${r !== null && r.off === undefined ? " It was leaving the fleet and did not finish." : null}${readOf(view).retired?.unread === true ? " Whether it retired could not be read." : null}` };
 }

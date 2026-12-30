@@ -1,6 +1,6 @@
 System > Fleet > a machine, calm: can it work, and what is on it?
 
-**Built (#1715, part of #1675).** It took the place of WorkHost, on the same address. Who takes its jobs (`p-whc-takers`) is a part of its own, and `p-whc-head` is the two buttons at the title. Its disk opens as a page of its own (WorkDiskCalm). The previews open where they were asked for.
+**Built (#1715, part of #1675).** It took the place of WorkHost, on the same address. Who takes its jobs (`p-whc-takers`) is a part of its own, and `p-whc-head` is the two buttons at the title. Its disk opens as a page of its own (WorkDiskCalm). While it does not answer, that panel stands in the place of Needs a look and of its jobs (#1734). The previews open where they were asked for.
 
 **How a person uses it.**
 - **Needs a look** leads: each thing that keeps it from work or will soon, with what it stops and one button. Its worker carries the button out (#1293). A line opens what doctor saw and the command for the machine itself.

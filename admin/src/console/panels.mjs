@@ -63,6 +63,7 @@ export { upgradeBack, upgradeBacks, upgradeBars, upgradeBegan, upgradeHeadEnd, u
 export { jobsActive, jobsQueues, jobsHeld, jobsFailed, jobsPause, jobsSchedules, jobsHead, jobsState, jobsRunning, jobsHeldFirst, jobsBad, jobsLines, jobsNext, fleetHead } from "./panels/jobs.mjs";
 export { auditLog } from "./panels/audit.mjs";
 
+export { hostAway, hostBack } from "./panels/host-away.mjs";
 export { hostDisk, hostDiskAlone, hostDiskShort, hostDoctor, hostHead, hostJobs, hostJobsList, hostKept, hostLabels, hostLook, hostRest, hostRoom, hostRoomShort, hostTakers, hostVenues, hostWeek, hostWeekShort } from "./panels/host.mjs";
 export { hostDiskWhen } from "./panels/host-settings.mjs";
 export { settingsAsked, settingsConsole, settingsHolds, settingsIdentity, settingsImage, settingsImages, settingsIs, settingsKeeps, settingsProxy, settingsRequests, settingsRoom, settingsRuns, settingsServices, settingsStays, settingsTakes, settingsTerminal, settingsValkey, settingsVenues } from "./panels/host-settings.mjs";
