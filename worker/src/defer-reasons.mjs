@@ -189,6 +189,8 @@ export const DEFER_CREDIT_WHYS = Object.freeze({
 	"not-for-this-work": "This kind of work never spends a plan's included credit",
 	"held-to-plan": "This run started on the plan, and a run never changes what pays for it",
 	none: "No included credit is set up for this login",
+	"turned-off": "This automation is set not to use the plan's included credit",
+	"automation-unread": "What this automation says of the included credit is not known, since it was changed or deleted or its file was broken, and it may have turned it off",
 	"not-marked": "The included credit is for automations that are marked for it, and this is none",
 	"no-limit": "The run has no dollar limit of its own, which the included credit needs",
 	"no-price": "A model of this job has no price on the login's machine, so what it spends of the included credit could not be counted",

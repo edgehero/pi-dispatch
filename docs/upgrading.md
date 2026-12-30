@@ -2520,6 +2520,27 @@ Release numbers come from the git tags.
 | Job data, triggers file, `projects.json`, settings | Nothing. |
 | Rolling back | Nothing to do. |
 
+#### A full Fable limit, and the credit first (#1751)
+
+What pays changes where a login has a credit, a list of next logins or paid extra usage. Look at **When one is full** on Subscriptions after the upgrade.
+
+| What | What changes and how to move it |
+|---|---|
+| A full Fable week | Stops the Fable models alone. Opus, Sonnet and Haiku on that login go on, where before only `claude-opus-5-5` did. A job with one model or a role, whose allowed models also name a Fable model, still waits for it unless you allowed paid extra usage: it may call each of them. A pool and a fallback list go on with their next model. |
+| The order at a start | The credit of the job's own login is now used before the plan of a next login, and each next login's credit before the one after it. Paid extra usage goes last: a job of a login with both a credit and paid extra usage spends the credit first. |
+| A credit that is there | Keeps who may use it. One with no `usedBy` in the connections file is for marked automations, as before. |
+| A new credit | Is for every automation with a dollar limit of its own, unless you choose Automations I mark. A command or a script that adds one and wants the old way passes `--used-by marked`. |
+| `triggers.json`, `run.planCredit: false` | NEW meaning: it turns the credit off for that automation, also one that is for every automation. Before it said the same as nothing. Look for it in a file you wrote by hand. The console never wrote it. |
+| A run that goes on | One that began on the plan waits for the plan, also where paid extra usage is on. Before, it could go on on your bill. |
+| Pools, fallback lists and roles | A model that could only start on paid extra usage is taken last, after every other model and after the next login. |
+| Changing or deleting an automation | Its jobs that are still in line use no credit then, since it may have turned the credit off. They go on with the next login, or wait. |
+| Valkey `dispatch:job-logins:<hash>`, `moved.<provider>.part` | NEW: a job that moved to a next login because some of its models were full. An earlier release does not read it, and may put the job back on its own login. |
+| Valkey `dispatch:job-logins:<hash>`, `extra` | NEW: which runs started on paid extra usage. A run from before the upgrade has none, so it waits for its plan. |
+| Commands | `pi-dispatch auth credit`, `credit-stop`, `credit-count`, `extra`, `extra-stop`, `link` and `unlink` now work. The command line refused them. |
+| Published login status, run records, job data, settings | Nothing. |
+| Workers and consoles of two releases | Each worker goes by its own order. Update the console with the workers, or its pages say another order than the one that is used. |
+| Rolling back | Nothing to do, and an older release ignores `extra`. An automation that turned the credit off uses it again where the credit is for every automation. |
+
 #### New task and a goal's tasks (#1707)
 
 | Stored state | What changes and how to move it |

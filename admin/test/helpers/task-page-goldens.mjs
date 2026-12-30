@@ -5,6 +5,7 @@ import { answererPublicRow } from "../../src/answerer-data.mjs";
 import { RUN_GONE_ANSWER, ANSWER_WITHDRAW_REFUSALS, APPROVAL_POLICY_MOVED } from "../../src/job-actions.mjs";
 import { loginsFixture } from "./logins-fixture.mjs";
 import { goalsDeps } from "./goal-reads.mjs";
+import { fableFull } from "./logins-goldens.mjs";
 import { FOLLOWED, TASKS_NOW, TASK_GOALS, tasksFleet, tasksSnapshot, waitRow } from "./task-goldens.mjs";
 
 // A task's own page (issue #1357, the WorkTaskCalm card) in every state it draws, over the board's own canned deployment: the
@@ -194,9 +195,9 @@ export const machineCut = async (opts = {}, work = {}) => {
   return drawTask(item, { snapshot, ...opts });
 };
 /** Issue #1734: a task that waits for the login its model runs on, with two others behind the same one; `over` changes the wait, `ran` the models that ran here. */
-export const waitsForLogin = async (over = {}, { ran = ["qwen/qwen3-coder"], over: more = null, ...opts } = {}) => {
+export const waitsForLogin = async (over = {}, { ran = ["qwen/qwen3-coder"], over: more = null, logins = null, ...opts } = {}) => {
   const item = gh("api", 163), out = over.why === "login-signed-out";
-  const { status, text } = loginsFixture(TASKS_NOW, (_, { row }) => { if (out) row("claude-team").state = "reauth-required"; });
+  const { status, text } = loginsFixture(TASKS_NOW, (s, { row, now }) => { if (out) row("claude-team").state = "reauth-required"; logins?.(s, { row, now }); });
   const wait = { bucket: "check", known: true, connection: "claude-team", host: "mini1", why: "subscription-quota", resetAt: TASKS_NOW + 80 * MIN, dueAt: TASKS_NOW + 5 * MIN, credit: "not-marked", ...over };
   const waiting = [163, 171, 172].map((n) => waitRow({ jobId: `gh-lw${n}`, item: gh("api", n), project: "api", queuedAt: ago(20 * MIN), ...wait }));
   const runs = ran.map((model, i) => ({ jobId: `gh-ok${i}`, provider: "openrouter", model, exitCode: 0, endedAt: new Date(ago((i + 1) * HOUR)).toISOString(), project: "web" }));
@@ -210,6 +211,8 @@ export const TASK_DRAW = Object.freeze({
   "task-looks.viewer": () => drawTask(gh("api", 131), { ...only(ASK), role: "viewer", beside: { goals: goalsDeps({ ...TASK_GOALS, holds: TASK_GOALS.holds.map((h) => (h.item === gh("api", 131) ? { ...h, id: Q131 } : h)) }), answerers: () => ({ answer: ["ops", "sam"], by: {} }) } }),
   "task-waits-plan.viewer": () => waitsForLogin({}, { role: "viewer" }),
   "task-waits-plan-models.operator": () => waitsForLogin({}, { ran: ["qwen/qwen3-coder", "deepseek/deepseek-v3.2"] }),
+  // Issue #1751: only the limit for Fable is full, and why the plan's credit does not help, with the button that does.
+  "task-waits-plan-credit.operator": () => waitsForLogin({ trigger: 0, connection: "claude-own", host: "mini2" }, { ran: [], logins: fableFull }),
   "task-waits-sign-in.operator": () => waitsForLogin(SIGNED_OUT),
   "task-waits-sign-in.viewer": () => waitsForLogin(SIGNED_OUT, { role: "viewer" }),
   "task-planned.operator": () => plannedTask(),

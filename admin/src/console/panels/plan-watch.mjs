@@ -11,7 +11,7 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import { clockHtml, dayText, plural } from "./common.mjs";
 import { loginsDrawn, loginsOf } from "./logins.mjs";
-import { fullestText, planCompany, planTone, planUseOf } from "./plan-use.mjs";
+import { familyEnd, familyFull, fullEnds, fullestText, othersSay, planCompany, planTone, planUseOf } from "./plan-use.mjs";
 import { planTitle } from "./plans-part.mjs";
 
 const providerOf = (ref) => String(ref).split("/")[0];
@@ -41,9 +41,9 @@ export function planWatch(view) {
   for (const login of drawn) {
     const tone = planTone(login, now), name = planTitle(m, login), { quota } = login, use = planUseOf(login, now);
     if (tone === "full") {
-      const refused = quota?.state === "exhausted", at = use.limits.find((row) => row.level === "full");
-      rows.push({ kind: "plan-full", title: refused && Number.isSafeInteger(quota.until) ? html`${name} is full until ${clockHtml(quota.until, now)}` : refused || at === undefined ? html`${name} is full${Number.isSafeInteger(use.full?.from) ? html` since ${clockHtml(use.full.from, now)}` : null}` : html`${name}: ${at.name} is full${at.resetAt === null ? null : html` until ${clockHtml(at.resetAt, now)}`}`,
-        small: refused && quota.until === null ? html`${planCompany(login.provider)} did not say until when.${Number.isSafeInteger(quota.retestAt) ? html` The next try is ${clockHtml(quota.retestAt, now)}.` : null}` : subscriptionRoute(login.provider).quota.shown !== null && !refused ? `By its number alone: no job waits for it until ${planCompany(login.provider)} refuses one.` : "Its jobs wait, or go on with another model of their pool.", href });
+      const refused = quota?.state === "exhausted", family = refused ? familyFull(login, now) : null, what = family === null ? name : `${family} on ${name}`, at = use.limits.find((row) => row.level === "full");
+      rows.push({ kind: "plan-full", title: refused && Number.isSafeInteger(quota.until) ? html`${what} is full until ${clockHtml(fullEnds(login, now).until, now)}${familyEnd(fullEnds(login, now), now)}` : refused || at === undefined ? html`${what} is full${Number.isSafeInteger(use.full?.from) ? html` since ${clockHtml(use.full.from, now)}` : null}` : html`${name}: ${at.name} is full${at.resetAt === null ? null : html` until ${clockHtml(at.resetAt, now)}`}`,
+        small: refused && quota.until === null ? html`${planCompany(login.provider)} did not say until when.${Number.isSafeInteger(quota.retestAt) ? html` The next try is ${clockHtml(quota.retestAt, now)}.` : null}` : subscriptionRoute(login.provider).quota.shown !== null && !refused ? `By its number alone: no job waits for it until ${planCompany(login.provider)} refuses one.` : family !== null ? `Its jobs on ${family} go on with the plan's credit or another model of their pool, or wait. The other models ${othersSay(login, now)}.` : "Its jobs wait, or go on with another model of their pool.", href });
     } else if (tone === "high") rows.push({ kind: "plan-high", title: `${name} is at ${fullestText(login, now)}`, small: html`Read ${clockHtml(use.at, now)}.`, href });
   }
   for (const pilot of pilotsEnding(now, { providers: [...new Set(drawn.map((login) => login.provider))] })) {

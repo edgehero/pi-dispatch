@@ -35,7 +35,7 @@ function world({ snapshot = claude, plan = "exhausted", fail = null, answer = re
 		quota: {
 			invalidate: async () => { if (fail === "record") throw new Error("ECONNRESET"); return { ok: true }; },
 			read: async () => ({ version: 1 }),
-			record: async () => ({ ok: true, status: { state: plan, bindingValid: true } }),
+			record: async () => ({ ok: true, status: { state: plan, windows: [], bindingValid: true } }),
 		},
 	});
 	const processor = makeProcessor({

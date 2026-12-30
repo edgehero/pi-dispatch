@@ -6853,7 +6853,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `host-auth-credit-stop` (`host`, `connection`) and `host-auth-credit-count` (`host`, `connection`, `spent`). The key itself is set as a
   provider's key is, sealed, and is refused where another variable of that machine holds the same one. The audit has the machine and the
   login's id. A fourth, `plan-credit-use` (`index`, `pageDigest`, `on`), writes `run.planCredit` of one automation in triggers.json, a person's alone and a
-  danger confirm too, and is refused without dollars a run of the automation's own. Taking it off leaves the field out.
+  danger confirm too, and is refused without dollars a run of the automation's own. AMENDED 2026-12-29 (#1751): off is written as `false`, which counts for a credit
+  that is for every automation, and `on: "unset"` takes the field away again, as an Undo does.
 - **AMENDED 2026-12-27 (#1640, #1642): paid extra usage, and a login of another machine.** Four more actions of the logins, a person's alone as those are.
   `host-auth-extra` (`host`, `connection`, `usd`, `confirmed`) and `host-auth-extra-stop` (`host`, `connection`, `was`) are danger confirms: the first
   names the automations it stops and says that every call then counts, and both say what becomes of a run at work. A first amount has an Undo; a later
@@ -15747,6 +15748,7 @@ instead of drifting.
 
 - **Statement (#1734, NEW 2026-12-29)**: the page of a task that waits for its login shall lead with what it waits for: for a plan (`subscription-quota`, `subscription-reserve`) when it goes on by itself where that is known, for a
   sign-in (`login-signed-out`, or a login that a person must renew) that it goes on once somebody signed in and when it ends if nobody does. It shall say that waiting costs nothing, and how many other tasks wait for the same login.
+  Where only the limit of one family of models is full it names that limit, and where the plan's credit does not help the task it says why, with the button that puts it right for an operator (#1751).
 - **It goes on by itself.** Nothing a person has to press stands between a login that has room, or is signed in again, and the task. Where only a person can end the wait, the page says so.
 - **On Subscriptions** a login that is signed out stands before the others, the one most tasks wait for first, with how many wait for it on its machine and that the work goes on by itself once somebody signed in (`admin/test/logins-view.test.mjs`).
 - **Start it on another model** (`start-other-model`) is paid and a person's alone. It changes which model this one job names, in the job's own data, and nothing else: its limits, its list of models and its automation stay, and a
@@ -16432,7 +16434,9 @@ says so in its own words.
   terms of those plans and that they allow it. Off without a list, and a list without that word is refused. When a job is picked
   up, is new work, has no login written down and its own login is on the list and at its plan's limit for every model the job could
   start on, it takes the first login of the list with room, and that is written down at once. Each login's reserve is judged for
-  itself, and it spends no paid extra usage there: a plan that is used up is full, whatever its owner pays for. Not for a login that is
+  itself, and it spends no paid extra usage there: a plan that is used up is full, whatever its owner pays for. The included credits are part of the
+  same walk, each before the plan of the next login (AMENDED 2026-12-29, #1751, `REQ-PLAN-CREDIT`), and paid extra usage of its own login comes after the
+  whole list. Not for a login that is
   kept back by its reserve, is signed out, or whose usage could not be read. Never inside an attempt,
   and never for a later attempt, a recovery, a run that goes on after an answer or an approval, or any job that resumes a conversation: one that
   turns out to is put back on its own login before it starts. Until a container starts the list is asked again: off, without its terms, or
@@ -16523,7 +16527,7 @@ says so in its own words.
   billing cycle, spent with an API key and apart from the plan. A person may write that credit on a login: its amount, how it renews, a
   billing day, the variable that holds its key, whether it is for marked automations or for every one, and that no paid credit is behind
   the key. There is no default amount, renewal or day. Without that word the file is refused. Only a person sets any of it, and only a
-  person marks an automation (`run.planCredit`): no tool, chat, agent, starter, import or file of a repository.
+  person marks an automation or turns the credit off for it (`run.planCredit`): no tool, chat, agent, starter, import or file of a repository.
 - **Never past its amount.** The provider offers no read of what is left, so pi-dispatch counts. A job's whole dollar limit is set aside
   before its container and settled once from its verified exit line. What cannot be known counts as spent whole. A lost count is never
   zero: it closes the credit until a person says what was spent, and so does a restored backup, whose count is of another day. The credit is never topped up from anything. A cycle starts on the day a
@@ -16531,15 +16535,25 @@ says so in its own words.
   provider's own, at any hour of any zone, and in its first 48 hours what the cycle before spent counts too, for a look, the reserve and what is published alike,
   so that no credit of the provider is asked for more than its amount. A run at work when a cycle ends counts in both, once.
 - **When it pays.** Only where the login's plan is at its limit, by a reading that is valid. Not for a login that is signed out, that
-  another machine keeps, that is held back by the quota reserve, whose usage could not be read or that has a retest due, and not for a
-  plan that goes on with its paid extra usage. Then, in this order, the first that fails being the reason the wait names:
+  another machine keeps, that is held back by the quota reserve, whose usage could not be read or that has a retest due. Paid extra usage does not come
+  before it (AMENDED 2026-12-29, #1751; it did). Then, in this order, the first that fails being the reason the wait names:
   the job may call no model of another provider (`other-provider`); it is no canary, pool check, resident, chat, draft of a task or decision of a dispatcher (`not-for-this-work`); it
-  did not start on the plan (`held-to-plan`); the login has a credit (`none`); the credit is for this job (`not-marked`); the job has a
+  did not start on the plan (`held-to-plan`); the login has a credit (`none`); its automation did not turn it off (`turned-off`), nor may have, unread
+  (`automation-unread`); the credit is for this job (`not-marked`); the job has a
   positive dollar limit of its own (`no-limit`); every model it may call has a price on the login's machine (`no-price`); the count is
   known (`count-unknown`); the key is there (`key-missing`), is in no other variable (`key-shared`) and was not refused (`key-refused`); the
   provider did not say it is used up (`provider-closed`) and did not refuse it a short while ago (`refused-for-now`); it fits but for what the
   old cycle spent, in a cycle's first 48 hours (`renewal-pending`, which waits for that moment); something is left (`used-up`); and the
-  job's whole limit fits in it (`too-little-left`). Every one of them waits for the plan and costs nothing.
+  job's whole limit fits in it (`too-little-left`). With each of them the credit is passed over at no cost, and what pays next is asked.
+- **One order of what pays (2026-12-29, #1751)**, for the start of a job and on every page: the plan of its own login; the credit that came with it; the next login
+  of the list, each by its plan and then by its credit; paid extra usage of its own login; wait. It stands in one place of the code (`PAY_ORDER`), which the worker's
+  check, the list of next logins and the console's pages all walk. A job never starts on paid extra usage while a credit or a next login can carry it, also where its plan filled up
+  after the pickup looked. Paid extra usage is the job's own login's alone, and on ChatGPT it starts nothing on a full plan. A pool, a list of fallbacks and a role hold to it too: a model
+  that would start on paid extra usage is taken only when none of the others can start and no next login can carry one. A run that began on the plan waits for the plan when it goes on. It is the order for a start:
+  the rest of a run whose plan fills up is billed by the provider itself where extra usage is on, up to the run's own limit, and the page says so.
+- **For every automation from the start (2026-12-29, #1751).** A credit that a person adds is for each automation with a dollar limit of its own, unless they choose marked ones. One that is there
+  keeps what the person chose, and a file that does not say it is for marked ones. An automation turns it off for itself with `run.planCredit: false`, which counts for both kinds.
+  A job whose automation cannot be read uses no credit. An Undo of the switch gives back what the automation said before, also when that was nothing.
 - **Asked twice more.** When the limit is set aside, and right before the container: a person who switched it off by then has the job put
   back at no attempt, and every reserve given back.
 - **A run never changes what pays for it.** What it started on is written down before its first container (`INT-JOB-LOGINS-KEY`,
@@ -16550,8 +16564,8 @@ says so in its own words.
 - **A copy is not the automation's.** A chained child and a fork choose their logins and what pays anew, whatever their parent or source run was
   paid with. The mark of the trigger they still name is not theirs, so only a credit for every automation pays for them. The same for a forge
   job without its row's digest, which an older receiver queued: its automation may be gone and a neighbour marked.
-- **After the next logins.** With a list of next logins every plan with room goes first. Then the credit of the job's own login, then
-  those of the list in its order. The credit is the paying login's.
+- **Before the next logins (AMENDED 2026-12-29, #1751; it was after them).** With a list of next logins the credit of the job's own login goes before the plan of the
+  first, and each login's credit before the plan of the one after it. The credit is the paying login's.
 - **The key.** It is in the closed `.env` of the login's machine, read when an attempt starts, and is in that one container's environment
   under its provider's own name, never beside a sign-in. No job can be forwarded it or name it as a secret. The slot's name is an operator's to see;
   the value is in no page, plan, log, record, status, Valkey key or process list.
@@ -16567,7 +16581,8 @@ says so in its own words.
 - **Its money is its own.** In no dollar window, neither paid nor a plan's use on any page or tool (`REQ-COST-ANALYTICS`). Spend draws it
   as a third number, by login, with what is spent, set aside and left, and which of the plan, the credit and the wait is next (2026-12-25).
   A run on it says what the credit paid, never "$0.00 of its cap". Why it did not help a job is one sentence for each reason
-  (`DEFER_CREDIT_WHYS`), the same on every page and in every tool. An unknown count is said, never a zero. The job-count
+  (`DEFER_CREDIT_WHYS`), the same on every page and in every tool, and on a page with the button that helps, where one does (2026-12-29, #1751): the automation's
+  dollar limit, its switch, or the credit. An unknown count is said, never a zero. The job-count
   windows count such a job as any other.
 - **Acceptance**: `worker/test/plan-credit.test.mjs` (the setting, the cycle, the key, the mark, each reason in its order),
   `worker/test/plan-credit-counter.integration.test.mjs` (the count on a real Valkey: two processes at the last of it, each copy lost or older, a
@@ -18848,3 +18863,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-29 (#1762, setting up is a subscription and a talk) | **`REQ-BROWSER-FIRST-RUN-SETUP` AMENDED**: one question for a page, the machine that gets ready after one yes, five questions that need no model, one look with one button that writes and an Undo byte for byte, and the list of steps behind Do it by hand. Work starts in the repositories that were picked alone where pi asks GitHub for news, and the look says it where that cannot be held; a setup that was cut short says so and is put back at one press; the last question offers only what can start. The first task starts by Start it (#1724), `REQ-NEW-TASK` UNCHANGED. **`REQ-OPERATOR-CONSOLE-SCREENS` and `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the two pages, and the talk's five actions. `REQ-WORK-LOGINS`, `REQ-STARTERS` and `REQ-FLEET-CHAT` UNCHANGED, checked: the first login of a provider is a default because a person signs it in for pi, and the starters are planned and undone by their own code. |
 | 2026-12-28 (#1719, the requests that had a look of their own) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: several questions, a change to a protected file and one fault are drawn as every other request is, and main of a project has a page of its own. **`REQ-MAIN-AFTER-MERGE`, `REQ-PROTECTED-CHANGE`, `REQ-ONE-FAULT-ONE-REQUEST` and `REQ-TASK-ROUNDS` UNCHANGED, checked**: what is asked, of whom, and what an answer does. |
 | 2026-12-29 (#1720, the timeline, the lists, one item, one update and a project's view, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: the five pages lead with one answer, name a task by its title, and keep every other part behind a line. **`REQ-ROADMAPS` AMENDED** where it names the timeline's panels. **`REQ-CONSOLE-SECURITY` UNCHANGED, checked**: a title, a goal's name, a reason and what a request asks reach an operator's load alone. |
+| 2026-12-29 (#1751, a full Fable limit, and the credit first) | **`REQ-PLAN-CREDIT` AMENDED**, NEW bullets "One order of what pays" and "For every automation from the start": the credit goes before a next login and paid extra usage goes last, also in a pool, a list and a role, a run that began on the plan waits for it, a new credit is for every automation, `run.planCredit: false` turns it off, and two reasons are new. **`REQ-WORK-LOGINS` AMENDED**: each login's credit before the plan of the next. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `plan-credit-use` writes `false` and takes the field away. **`REQ-LOGIN-WAIT-IS-SAID` AMENDED**: the panel of a waiting task names a limit of some models, and has the button that helps with the credit. |

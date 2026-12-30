@@ -198,4 +198,7 @@ test("the holds mark a used-up subscription limited, and keep it held (the 5 Dec
 	assert.deepEqual(await holds("openai/gpt-5.5"), { held: true, cls: "subscription" });
 	const waiting = makeRoleHolds({ job: { kind: "github" }, subscriptionCheck: async () => ({ ok: false, managed: true, wait: "subscription-quota", status: { state: "near" } }) });
 	assert.deepEqual(await waiting("anthropic/claude-opus-5-5"), { held: true, cls: "subscription" }, "a quota wait that is not confirmed exhaustion marks nothing");
+	// Issue #1751: its plan is full too, so another subscription candidate of the role goes before the money.
+	const extra = makeRoleHolds({ job: { kind: "github" }, subscriptionCheck: async () => ({ ok: true, managed: [{ provider: "anthropic", onExtraUsage: true, planUntil: 1_800_000_000_000 }] }) });
+	assert.deepEqual(await extra("anthropic/claude-fable-5-2"), { held: true, cls: "subscription", limited: { why: "subscription-quota", freeAt: 1_800_000_000_000 } });
 });

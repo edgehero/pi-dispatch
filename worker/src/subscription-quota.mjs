@@ -293,19 +293,32 @@ function statusOf(state, identity, at) {
 	const blocked = windows.filter(value => value.state === "exhausted");
 	return { connectionId: identity.connectionId, accountDigest: identity.accountDigest, bucket: identity.bucket, generation: state.identity.generation, version: state.version, observedAt: state.observedAt, source: state.source, fresh: !state.probeRequired && state.observedAt !== null && at - state.observedAt <= SUBSCRIPTION_QUOTA_LIMITS.freshMs, bindingValid: bindingValid(state, identity), state: blocked.length ? "exhausted" : windows.length && windows.every(value => value.state === "available") ? "available" : "unknown", until: blocked.length && blocked.every(value => value.resetAt !== null) ? Math.max(...blocked.map(value => value.resetAt)) : null, blockedUnknownReset: blocked.some(value => value.resetAt === null), exhaustedSince: exhaustedSinceOf(blocked), trialAvailable: state.trial !== null && state.trial.usedBy === null, trialClaimedAt: state.trial?.claimedAt ?? null, retestAt: retestAtOf(state, blocked), probeRequired: state.probeRequired, invalidatedAt: state.invalidatedAt, windows, extraUsage: state.probeRequired ? emptyExtra() : state.extraUsage };
 }
-// Reviewed provider evidence: Fable has a separate weekly allowance; other models remain usable.
-// https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan
-// Only the measured, closed Fable scope and exact Opus 5.5 route are mapped. Preserve the existing
-// opaque IDs (including JSON key order), so previously stored exhaustion needs no rewrite. Unknown
-// labels, model IDs, surfaces, routes and extra scope fields still block conservatively.
-const FABLE_WEEKLY_IDS = new Set([
-	{ id: null, display_name: "Fable" }, { display_name: "Fable", id: null },
-].flatMap(model => [{ model, surface: null }, { surface: null, model }])
-	.map(scope => `seven-day:${hash(JSON.stringify(["weekly_scoped", "weekly", scope]))}`));
+/**
+ * The limits of a plan that are for a family of models, each with the name its provider gives it and the models it covers (issue #1751).
+ * A row of one of them counts for a model it covers and for no other; the 5 hours, the week and every limit that is NOT here count for all.
+ *
+ * Anthropic, "Claude Fable models on your plan": up to half of the week, and after that the other models go on.
+ * https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan
+ *
+ * `scope` is the limit as the usage reading names it, whole. A row keeps a hash of it (`normalizeClaudeQuota`), in the order its fields came,
+ * so a state that is stored already needs no rewrite, and a name, a surface or a field nobody has reviewed makes another limit, which stops the login.
+ */
+const FAMILY_LIMITS = Object.freeze([
+	{ name: "Fable", provider: "anthropic", window: "seven-day", kind: ["weekly_scoped", "weekly"], model: { id: null, display_name: "Fable" }, covers: (id) => id.startsWith("claude-fable-") },
+].map(({ kind, model, ...limit }) => Object.freeze({ ...limit, ids: new Set(orders(model).flatMap((m) => orders({ model: m, surface: null })).map((scope) => `${limit.window}:${hash(JSON.stringify([...kind, scope]))}`)) })));
+/** An object of two fields, in either order. */
+function orders(value) { const [a, b] = Object.entries(value); return [Object.fromEntries([a, b]), Object.fromEntries([b, a])]; }
+const familyOf = (row, bucket) => (row?.scope === "scoped" ? FAMILY_LIMITS.find((limit) => limit.window === row.window && bucket === `${limit.provider}:subscription` && limit.ids.has(row.id)) : undefined) ?? null;
+/** The family a limit of `provider` is for, by its provider's name for it ("Fable"), or null: then it counts for every model. */
+export const limitFamily = (row, provider) => familyOf(row, `${provider}:subscription`)?.name ?? null;
+/** The names of those families for `provider`, for a reader of a view that keeps the name and not the id. */
+export const limitFamilies = (provider) => FAMILY_LIMITS.filter((limit) => limit.provider === provider).map((limit) => limit.name);
 /** A connection's status as it counts for one model: what admission judges, and (issue #1592) the reading after a refusal. */
 export function statusForModel(status, modelRef) {
-	if (modelRef !== "anthropic/claude-opus-5-5" || status.bucket !== "anthropic:subscription") return status;
-	const windows = status.windows.filter(row => !(row.window === "seven-day" && row.scope === "scoped" && FABLE_WEEKLY_IDS.has(row.id)));
+	const at = typeof modelRef === "string" ? modelRef.indexOf("/") : -1;
+	if (at < 1) return status;
+	const windows = status.windows.filter((row) => { const family = familyOf(row, status.bucket); return family === null || modelRef.slice(0, at) !== family.provider || family.covers(modelRef.slice(at + 1)); });
+	if (windows.length === status.windows.length) return status;
 	const blocked = windows.filter(row => row.state === "exhausted");
 	return { ...status, windows, state: blocked.length ? "exhausted" : windows.length && windows.every(row => row.state === "available") ? "available" : "unknown", until: blocked.length && blocked.every(row => row.resetAt !== null) ? Math.max(...blocked.map(row => row.resetAt)) : null, blockedUnknownReset: blocked.some(row => row.resetAt === null) };
 }

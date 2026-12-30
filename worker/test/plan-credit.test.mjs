@@ -137,32 +137,49 @@ test("an automation's mark needs its own dollar limit, is refused beside its spe
 	assert.equal(loginsRowDigest(flow({ maxCostUsd: 2 })), loginsRowDigest(flow({ maxCostUsd: 2, planCredit: true })));
 });
 
-test("the mark is the live file's, on the job's own row, and every doubt is no", () => {
+test("an automation's word is the live file's, on the job's own row: no doubt marks it, and a no holds its copies too", () => {
 	const path = join(tempDir("credit-mark-"), "triggers.json");
 	let tick = 1;
 	const put = (...triggers) => { fs.writeFileSync(path, JSON.stringify({ triggers })); fs.utimesSync(path, tick, tick); tick += 1; };
-	const marked = makeFindPlanCredit({ triggersPath: path });
+	const says = makeFindPlanCredit({ triggersPath: path });
 	const row = flow({ maxCostUsd: 2 });
 	const [written] = parseTriggers(JSON.stringify({ triggers: [row] }), "t.json");
 	const job = { kind: "github", repo: "o/r", flow: "fix-issue", loginsRow: loginsRowDigest(written), trigger: { type: "label", matched: { index: 0, type: "label" } } };
-	assert.equal(marked(job), false, "no file");
-	const on = flow({ maxCostUsd: 2, planCredit: true });
+	const [other, copies] = [["purpose", "council", "taskDraft", "answerDraft", "mergeReview", "questionGrouping"], ["fork", "parentJobId", "chainDepth"]];
+	assert.equal(says(job), null, "a machine with no file has no word of it");
+	const on = flow({ maxCostUsd: 2, planCredit: true }), off = flow({ maxCostUsd: 2, planCredit: false });
 	put(on);
-	assert.equal(marked(job), true);
-	assert.equal(marked({ ...job, loginsRow: undefined }), false, "an older receiver wrote no digest: its row may be gone, and this one a neighbour");
-	for (const field of ["purpose", "council", "taskDraft", "answerDraft", "mergeReview", "questionGrouping", "fork", "parentJobId", "chainDepth"]) assert.equal(marked({ ...job, [field]: "x" }), false, field);
-	assert.equal(marked({ ...job, trigger: undefined }), false, "a run no automation started");
+	assert.equal(says(job), true);
+	assert.equal(says({ ...job, loginsRow: undefined }), "unread", "an older receiver wrote no digest: its row may be gone, and this one a neighbour");
+	for (const field of [...other, ...copies]) assert.equal(says({ ...job, [field]: "x" }), null, field);
+	assert.equal(says({ ...job, trigger: undefined }), null, "a run no automation started");
+	put(off);
+	assert.equal(says(job), false, "issue #1751: turned off, it holds a job in line");
+	for (const field of other) assert.equal(says({ ...job, [field]: "x" }), null, field);
+	for (const field of copies) assert.equal(says({ ...job, [field]: "x" }), false, `${field}: what its run started is held to the no`);
 	put(row);
-	assert.equal(marked(job), false, "taken away, it holds a job in line");
+	assert.equal(says(job), null, "the mark taken away");
 	put(flow({ maxCostUsd: 9, planCredit: true }), row);
-	assert.equal(marked(job), false, "another row that moved into its place gives it nothing");
+	assert.equal(says(job), null, "another row that moved into its place gives it nothing");
+	put(flow({ maxCostUsd: 9, planCredit: true }));
+	assert.equal(says(job), "unread", "issue #1751: its own row was changed or deleted, and may have said no");
 	put(row, on);
-	assert.equal(marked(job), false, "two rows alike, one of them marked: nobody can say which is its own");
+	assert.equal(says(job), null, "two rows alike, one of them marked: nobody can say which is its own");
+	put(row, on, off);
+	assert.equal(says(job), false, "and one of them turned it off");
 	put(on, on);
-	assert.equal(marked(job), true);
+	assert.equal(says(job), true);
 	fs.writeFileSync(path, "{");
 	fs.utimesSync(path, 99, 99);
-	assert.equal(marked(job), false, "a broken file gives nothing, though the last one did");
+	assert.equal(says(job), "unread", "a broken file gives nothing, though the last one did, and may hold a no");
+	assert.equal(says({ ...job, trigger: undefined }), null);
+	// A schedule's job too: its row went, so nobody knows that it did not say no.
+	const cron = flow({ repository: "o/r", task: "tidy", maxCostUsd: 2, planCredit: false }, { type: "cron", id: "nightly", pattern: "0 6 * * *" }), [scheduled] = parseTriggers(JSON.stringify({ version: 17, triggers: [cron] }), "t.json");
+	const nightly = { kind: "github", repo: "o/r", flow: "fix-issue", loginsRow: loginsRowDigest(scheduled), trigger: { type: "cron", matched: { index: 0, type: "cron" } } };
+	fs.writeFileSync(path, JSON.stringify({ version: 17, triggers: [cron] })); fs.utimesSync(path, 98, 98);
+	assert.equal(says(nightly), false);
+	put(row);
+	assert.equal(says(nightly), "unread", "a schedule that was deleted");
 });
 
 test("what a refusal closes: what the provider names for certain until the next cycle, its key until another one, and the rest for a while", () => {
@@ -185,11 +202,13 @@ test("a job's own limit is the automation's, positive, and never the deployment'
 
 test("each reason a credit stays closed, in the order they are asked, and only what ends by itself has an end", () => {
 	const END = 5_000;
-	const ok = { job: { maxCostUsd: 2, maxCostMicros: 2_000_000 }, provider: "openai", routes: [{ provider: "openai" }], credit: creditOf(credit({ usedBy: "every" })), marked: false, key: "ok", view: { amount: 20_000_000, left: 2_000_000, closed: null, end: END } };
+	const ok = { job: { maxCostUsd: 2, maxCostMicros: 2_000_000 }, provider: "openai", routes: [{ provider: "openai" }], credit: creditOf(credit({ usedBy: "every" })), marked: null, key: "ok", view: { amount: 20_000_000, left: 2_000_000, closed: null, end: END } };
 	const steps = [
 		["other-provider", { routes: [{ provider: "openai" }, { provider: "anthropic" }] }],
 		["not-for-this-work", { job: { ...ok.job, kind: "resident" } }],
 		["none", { credit: null }],
+		["turned-off", { marked: false }],
+		["automation-unread", { marked: "unread" }],
 		["not-marked", { credit: creditOf(credit()) }],
 		["no-limit", { job: { maxCostMicros: 2_000_000 } }],
 		["no-price", { priced: false }],
@@ -211,7 +230,7 @@ test("each reason a credit stays closed, in the order they are asked, and only w
 	}
 	// The first of two reasons is the one said.
 	for (let i = 0; i + 1 < steps.length; i++) for (const [why, later] of steps.slice(i + 1)) {
-		if (["view", "job", "credit", "key"].some((part) => part in steps[i][1] && part in later)) continue;
+		if (["view", "job", "credit", "marked", "key"].some((part) => part in steps[i][1] && part in later)) continue;
 		assert.equal(creditVerdict({ ...ok, ...later, ...steps[i][1] }).why, steps[i][0], `${steps[i][0]} before ${why}`);
 	}
 	const edge = (left, before) => creditVerdict({ ...ok, view: { ...ok.view, left, before, sure: 4_000 } });

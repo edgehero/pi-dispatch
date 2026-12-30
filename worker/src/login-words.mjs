@@ -12,7 +12,7 @@ const JOBS_STAY = "Jobs that already started keep the login they are on";
 const usd = (micros) => `$${formatMicros(micros)}`;
 const amountOf = (credit) => usd(parseUsdMicros(credit.usd, "usd"));
 const dayOf = (at) => new Date(at).toISOString().slice(0, 10);
-const USED_BY = { marked: "Only the automations you allow go on with it, each by the switch on its own Edit tab", every: "Every automation and every other run with a dollar limit of its own goes on with it" };
+const USED_BY = { marked: "Only the automations you allow go on with it, each by the switch on its own Edit tab", every: "Every automation with a dollar limit of its own goes on with it, but for those that turned it off, and so does every other run with one" };
 /** The coming billing day, and which part of a day that has passed still counts. */
 const renewsLines = ({ nextBilling, renews }, end) => [
 	`It starts again on the billing day, next on ${dayOf(end)}: the day the provider's page shows, and a day earlier only where your own clock is ahead of UTC`,
@@ -20,11 +20,11 @@ const renewsLines = ({ nextBilling, renews }, end) => [
 ];
 /** Which credits a list of next logins reaches: `credits` the ones this machine's file has, `away` the logins only another machine can say it of. */
 const listPays = ({ credits, away }) => {
-	const order = "Every plan in the list goes first";
-	const there = away.length === 0 ? [] : [`Whether ${listed(away)} ${away.length === 1 ? "has" : "have"} an included credit is ${away.length === 1 ? "its" : "their"} own machine's to say. A job may go on with it too, after every plan`];
-	if (credits === undefined) return [`${order}, then the included credits of the logins that have one, for a job that may use them`];
+	const order = "Each login's included credit goes before the plan of the next";
+	const there = away.length === 0 ? [] : [`Whether ${listed(away)} ${away.length === 1 ? "has" : "have"} an included credit is ${away.length === 1 ? "its" : "their"} own machine's to say. A job may go on with it too, right after that login's plan`];
+	if (credits === undefined) return [`${order}, for a job that may use it`];
 	if (credits.length === 0) return away.length === 0 ? ["None of them has an included credit now, so only their plans pay"] : [order, ...there];
-	return [`${order}. Then a job that may use ${credits.length === 1 ? `it goes on with the included credit of ${credits[0]}` : `them goes on with their included credits: its own login's first, then in this order: ${listed(credits)}`}`, ...there];
+	return [`${order}, for a job that may use it. ${listed(credits)} ${credits.length === 1 ? "has" : "have"} one`, ...there];
 };
 const KEY_SAYS = { ok: "Its key is in", missing: "It is not used until its key is in", shared: "It is not used while another variable of that file has the same value as" };
 /** A run at work was started on the login as it was, and this is one of the fields that say which login it is (auth-policy.mjs). */
@@ -90,7 +90,7 @@ export function loginPlanLines(op, plan, { host }) {
 				"From now on every call on this login counts for a job's dollar limit and for this deployment's, also the calls inside the plan",
 				`A job that has no dollar limit, or one above ${amount}, does not start on it`,
 				...stopsLines(plan),
-				...(claude && plan.credit ? ["While extra usage is on there, a full plan goes on with it and not with this login's included credit"] : []),
+				...(claude ? ["It goes last: a job starts on it only where the plan is full and neither an included credit nor a next login can carry it. A plan that fills up during a run is billed for the rest of that run"] : []),
 				RUNS_AT_WORK, ...more,
 			];
 		}

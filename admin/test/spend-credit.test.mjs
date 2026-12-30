@@ -5,8 +5,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { modelsAsked, nextPublished, publishedCheck } from "@edgehero/pi-dispatch/login-next";
+import { normalizeClaudeQuota } from "@edgehero/pi-dispatch/subscription-quota";
 import { creditsNow, spendApi, spendNumbers } from "../src/spend-view.mjs";
-import { orderOf } from "../src/console/panels/spend-credit.mjs";
+import { orderOf } from "../src/console/panels/pays-next.mjs";
 import { loginsOf } from "../src/console/panels/logins.mjs";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { creditFixture, loginsFixture } from "./helpers/logins-fixture.mjs";
@@ -15,6 +16,8 @@ import { fleetPayload } from "./helpers/spend-fleet.mjs";
 import { loginRecords, loginSpend } from "./helpers/spend-logins.mjs";
 
 const HOUR = 3_600_000;
+/** The limit of Fable alone, by the id a reading of the plan gives it. */
+const FABLE = normalizeClaudeQuota({ limits: [{ kind: "weekly_scoped", group: "weekly", scope: { model: { id: null, display_name: "Fable" }, surface: null }, percent: 100, resets_at: new Date(NOW + 72 * HOUR).toISOString() }] }, { observedAt: NOW }).windows.find((w) => w.scope === "scoped").id;
 const wordsOf = (page) => String(page).replace(/<script[^]*?<\/script>/g, " ").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
 const panel = (page, id) => { const at = page.indexOf(`id="${id}"`); assert.ok(at > 0, `the page has ${id}`); return page.slice(page.indexOf(">", at) + 1, page.indexOf("</section>", at)); };
 
@@ -47,33 +50,36 @@ test("the JSON has each login's credit by its id: an amount nobody could read is
 const order = (id, change = () => {}) => {
   const { status, text } = loginsFixture(NOW, change), m = loginsOf({ role: "operator", now: NOW, data: { subscriptionAuth: status, loginText: text } });
   const login = m.logins.find((l) => l.id === id), said = orderOf(m, login, NOW);
-  assert.equal(said.steps.filter(([state]) => state === "now" || state === "wait").length, 1, "exactly one is now");
-  return { ...said, words: wordsOf(`${said.title} ${said.text} ${said.steps.map(([, text]) => text).join(" / ")}`), now: said.steps.findIndex(([state]) => state === "now" || state === "wait"), login, status };
+  assert.equal(said.steps.filter(({ state }) => state === "now").length, 1, "exactly one is now");
+  return { ...said, words: wordsOf(`${said.title} ${said.text} ${said.steps.map(({ text }) => text).join(" / ")}`), now: said.steps.find(({ state }) => state === "now").step, step: Object.fromEntries(said.steps.map(({ step, text }) => [step, String(text)])), login, status };
 };
 const full = (s, { row, now }) => { Object.assign(row("claude-own").quota, { state: "exhausted", until: now + HOUR }); };
 
 test("the plan, then its credit, then wait: exactly one is now, whatever the plan and its credit say", () => {
-  const PLAN = 0, CREDIT = 1, WAIT = 2;
+  const PLAN = "plan", CREDIT = "credit", NEXT = "next", WAIT = "wait";
   const cases = [
     ["claude-own", undefined, PLAN, /has room\. Its credit is kept\. 22% of its 5 hours/],
     ["claude-own", (s, { row }) => { row("claude-own").quota.fresh = false; }, PLAN, /22% of its 5 hours when last read/],
     ["chatgpt-main", undefined, PLAN, /not known to be full.*how much is used is not known/],
-    ["claude-team", undefined, CREDIT, /The next job marked for it takes the credit.*\$61\.90 left, on the same model \/ not needed/],
+    ["claude-team", undefined, CREDIT, /The next job marked for it takes the credit.*Any other waits\. until .* \/ \$61\.90 left \/ off \/ not needed/],
     ["claude-own", full, CREDIT, /The next job takes the credit/],
     ["claude-team", (s, { row, now }) => { const q = row("claude-team").quota; q.until = now - 1; q.windows[0].resetAt = now - 1; }, PLAN, /has reset\. The next job is on the plan again/],
-    ["claude-team", (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { spent: 100e6, reserved: 0, left: 0 }); }, WAIT, /nothing is billed.*used up until/],
-    ["claude-team", (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { closed: "key-refused" }); row("claude-team").quota.until = null; }, WAIT, /full, its reset is not known.*until the plan resets/],
+    ["claude-team", (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { spent: 100e6, reserved: 0, left: 0 }); }, WAIT, /its credit can't pay\. Its jobs wait, and nothing is billed\..*used up until/],
+    ["claude-team", (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { closed: "key-refused" }); row("claude-team").quota.until = null; }, WAIT, /its reset is not known .*until the plan resets/],
     ["claude-own", (s, { row }) => { row("claude-own").reservePercent = 20; }, PLAN, /Only work that may use the reserve starts.*at its reserve of 20%/],
     ["claude-own", (s, { row }) => { row("claude-own").state = "disconnected"; }, WAIT, /does not take the place of a sign-in.*signed out/],
     ["claude-own", (s, { row }) => { row("claude-own").state = "reauth-required"; }, WAIT, /until a person signs in again/],
-    // A list: every plan in it goes first, then the credits.
-    ["claude-team", (s) => { s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; s.hosts.mini1.next = { anthropic: ["claude-team", "claude-own"] }; }, PLAN, /its list goes on with Claude, own.*so Claude, own is next/],
-    ["claude-team", (s, c) => { full(s, c); s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; s.hosts.mini1.next = { anthropic: ["claude-team", "claude-own"] }; }, CREDIT, /takes the credit/],
+    // A list: its own credit goes before the plan of the next, which takes what that credit can't carry.
+    ["claude-team", (s) => { s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; s.hosts.mini1.next = { anthropic: ["claude-team", "claude-own"] }; }, CREDIT, /takes the credit the plan came with.*Any other goes on with Claude, own\./],
+    ["claude-team", (s, c) => { full(s, c); s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; s.hosts.mini1.next = { anthropic: ["claude-team", "claude-own"] }; }, CREDIT, /takes the credit.*Any other goes on with the credit of Claude, own/],
+    ["claude-team", (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { spent: 100e6, reserved: 0, left: 0 }); s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; s.hosts.mini1.next = { anthropic: ["claude-team", "claude-own"] }; }, NEXT, /its list goes on with Claude, own\. Its own credit: used up until/],
+    // Only the limit of one family of models is full: every other model of the login goes on with the plan (issue #1751).
+    ["claude-own", (s, { row, now }) => { const q = row("claude-own").quota; Object.assign(q, { state: "exhausted", until: now + 72 * HOUR }); q.windows.push({ id: FABLE, window: "seven-day", scope: "scoped", usedPercent: 100, resetAt: now + 72 * HOUR, state: "exhausted" }); }, CREDIT, /^Fable is full until .*, and the other Claude models go on\. The next job takes the credit/],
   ];
   for (const [id, change, now, words] of cases) { const got = order(id, change); assert.equal(got.now, now, got.words); assert.match(got.words, words); }
   // A credit that is tried again sooner than the plan resets ends the wait.
   const soon = order("claude-team", (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { closed: "refused-for-now", opens: now + 20 * 60_000 }); });
-  assert.match(String(soon.steps[2][1]), new RegExp(new Date(NOW + 20 * 60_000).toISOString().slice(0, 16)));
+  assert.match(soon.step.wait, new RegExp(new Date(NOW + 20 * 60_000).toISOString().slice(0, 16)));
 });
 
 /** What a login's plan and its credit may say, each a change of the published row. */
@@ -118,10 +124,9 @@ test("the page's order is the engine's own answer: over a list or none, every pl
       if (list) { s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; s.hosts.mini1.next = { anthropic: ["claude-team", "claude-own"] }; }
       for (const [id, plan, credit] of [["claude-team", own, ownCredit], ["claude-own", next, nextCredit]]) { PLANS[plan](row(id)); row(id).credit = CREDITS[credit] === null ? null : creditFixture(NOW, CREDITS[credit]); }
     });
-    for (const marked of [true, false]) {
-      // Work without the mark takes the first credit that is open to every automation, or waits.
-      const open = said.credits.find((l) => marked || l.credit.usedBy === "every");
-      const page = said.by?.pays === "credit" ? (open === undefined ? null : { id: open.id, pays: "credit" }) : said.by;
+    for (const marked of [true, null]) {
+      // Work with no word of its own takes only a credit that is open to every automation.
+      const page = marked ? said.by : said.other;
       const does = await engine(said.status, marked), key = does === null ? "wait" : `${does.id === "claude-team" ? "own" : "next"} ${does.pays}`;
       seen.set(key, (seen.get(key) ?? 0) + 1);
       if (JSON.stringify(page) !== JSON.stringify(does)) wrong.push(`${list ? `${own}, ${ownCredit}; then ${next}, ${nextCredit}` : `${own}, ${ownCredit}`}; ${marked ? "marked" : "not marked"}: page ${JSON.stringify(page)}, engine ${JSON.stringify(does)}`);
@@ -131,19 +136,48 @@ test("the page's order is the engine's own answer: over a list or none, every pl
   assert.deepEqual(wrong.slice(0, 12), [], `${wrong.length} are told wrong`);
 });
 
-test("a page names who pays and up to what: extra usage before any word of the credit, the next login's credit, and the moment a new cycle is certain", () => {
+test("a family that opens later than its login says both ends, and one that is full alone says what the reserve holds the others by (#1751)", async () => {
+  const fable = (row, now) => { row.quota.windows.push({ id: FABLE, window: "seven-day", scope: "scoped", usedPercent: 100, resetAt: now + 72 * HOUR, state: "exhausted" }); };
+  const both = (s, { row, now }) => { const own = row("claude-own"); fable(own, now); Object.assign(own.quota.windows.find((w) => w.id === "five-hour"), { usedPercent: 100, resetAt: now + HOUR, state: "exhausted" }); Object.assign(own.quota, { state: "exhausted", until: now + 72 * HOUR }); own.credit = null; };
+  const late = order("claude-own", both);
+  assert.equal(late.family, null, "every model waits now");
+  assert.match(late.words, /Its jobs wait, and nothing is billed\. Its Fable models are full until \d+ \w{3} \d/);
+  assert.ok(!/ \w{3} \d/.test(wordsOf(late.step.plan)) && !/ \w{3} \d/.test(wordsOf(late.step.wait)), `the other models open first: ${late.words}`);
+  const held = order("claude-own", (s, { row, now }) => { const own = row("claude-own"); fable(own, now); own.reservePercent = 20; Object.assign(own.quota.windows.find((w) => w.id === "five-hour"), { usedPercent: 22 }); Object.assign(own.quota, { state: "exhausted", until: now + 72 * HOUR }); });
+  assert.equal(held.family, "Fable");
+  assert.match(held.words, /and the other Claude models are at the reserve of 20%\..*On those only work you marked for the reserve starts\./);
+  const free = order("claude-own", (s, { row, now }) => { const own = row("claude-own"); fable(own, now); own.reservePercent = 80; Object.assign(own.quota, { state: "exhausted", until: now + 72 * HOUR }); });
+  assert.match(free.words, /and the other Claude models go on\./); assert.doesNotMatch(free.words, /reserve/);
+  const sooner = order("claude-own", (s, at) => { both(s, at); const own = at.row("claude-own"); Object.assign(own.quota.windows.find((w) => w.id === "five-hour"), { resetAt: at.now + 80 * HOUR }); own.quota.until = at.now + 80 * HOUR; });
+  assert.doesNotMatch(sooner.words, /Its Fable models/, "a family that opens before the rest has no end of its own to say");
+  // The same two on Subscriptions: the login's own line, and what stands behind Each in full.
+  const { drawLogins } = await import("./helpers/logins-goldens.mjs"), page = wordsOf(await drawLogins({ logins: both }));
+  assert.match(page, /Full until [^,]+, its Fable models until 21 Jul/); assert.match(page, /Claude, own full until \d\d:\d\d UTC/);
+});
+
+test("where only marked work may use the credit, Subscriptions says what any other job does (#1751)", async () => {
+  const { drawLogins } = await import("./helpers/logins-goldens.mjs");
+  assert.match(wordsOf(await drawLogins()), /Claude, work is full, and marked work goes on\. Any other waits\./);
+  assert.doesNotMatch(wordsOf(await drawLogins({ logins: (s, { row }) => { row("claude-team").credit.usedBy = "every"; } })), /Any other waits/);
+});
+
+test("a page names who pays and up to what: extra usage after the credit, the next login's credit, and the moment a new cycle is certain", () => {
   const listed = (s) => { s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; s.hosts.mini1.next = { anthropic: ["claude-team", "claude-own"] }; };
-  const extra = order("claude-team", (s, { row }) => PLANS["extra usage allowed"](row("claude-team"))).words;
-  assert.match(extra, /^Claude, work is full, and paid extra usage pays\. The next job goes on past the plan, on your bill, up to \$5\.00 a job\. A job that may spend more is refused\./);
-  assert.ok(!/takes the credit|nothing is billed/.test(extra), extra);
+  const paid = (credit) => order("claude-team", (s, { row }) => { PLANS["extra usage allowed"](row("claude-team")); Object.assign(row("claude-team").credit, credit); });
+  const last = paid({ spent: 100e6, reserved: 0, left: 0 });
+  assert.match(last.words, /^Claude, work is full, and paid extra usage pays\. Nothing else can carry the next job, so it goes on past the plan, on your bill, up to \$5\.00 a job\. A job that may spend more is refused\./);
+  assert.deepEqual([last.steps.map(({ step }) => step), last.now], [["plan", "credit", "next", "extra", "wait"], "extra"], "the last step before the wait, and only where a person turned it on");
+  const first = paid({ usedBy: "marked" });
+  assert.deepEqual([first.now, first.by, first.other], ["credit", { id: "claude-team", pays: "credit" }, { id: "claude-team", pays: "extra-usage" }], "never while the credit can carry it");
+  assert.match(first.words, /Any other goes on past the plan, on your bill, up to \$5\.00 a job/);
   const next = order("claude-team", (s, { row }) => { listed(s); PLANS.full(row("claude-own")); row("claude-team").credit = creditFixture(NOW, CREDITS["used up"]); }).words;
-  assert.match(next, /goes on with the credit of Claude, own\. Its own credit: used up until .*\. The next job takes the credit of the next login in its list/);
+  assert.match(next, /goes on with the credit of Claude, own\. Its own credit: used up until .*\. The next job takes it, where its own dollar limit fits in what is left/);
   // With nothing left anywhere, the wait ends when the first plan of the list is free, whosever it is.
-  const first = order("claude-team", (s, { row }) => { listed(s); PLANS.full(row("claude-own")); row("claude-own").quota.until = row("claude-own").quota.windows[0].resetAt = NOW + HOUR / 2; for (const id of ["claude-team", "claude-own"]) row(id).credit = creditFixture(NOW, CREDITS["used up"]); });
-  assert.match(String(first.steps[2][1]), new RegExp(new Date(NOW + HOUR / 2).toISOString().slice(0, 16))); assert.match(first.words, /no credit of its list can be used/);
+  const free = order("claude-team", (s, { row }) => { listed(s); PLANS.full(row("claude-own")); row("claude-own").quota.until = row("claude-own").quota.windows[0].resetAt = NOW + HOUR / 2; for (const id of ["claude-team", "claude-own"]) row(id).credit = creditFixture(NOW, CREDITS["used up"]); });
+  assert.match(free.step.wait, new RegExp(new Date(NOW + HOUR / 2).toISOString().slice(0, 16))); assert.match(free.words, /nothing in its list can pay/);
   const fresh = order("claude-team", (s, { row }) => { row("claude-team").quota.until = NOW + 5 * 24 * HOUR; row("claude-team").quota.windows[0].resetAt = NOW + 5 * 24 * HOUR; row("claude-team").credit = creditFixture(NOW, CREDITS["a new cycle"]); });
   const sure = new RegExp(new Date(NOW + 30 * HOUR).toISOString().slice(0, 16));
-  assert.match(String(fresh.steps[1][1]), sure, "not used up until the end of the new cycle"); assert.match(String(fresh.steps[2][1]), sure, "and the wait ends there, before the plan's own");
+  assert.match(fresh.step.credit, sure, "not used up until the end of the new cycle"); assert.match(fresh.step.wait, sure, "and the wait ends there, before the plan's own");
 });
 
 test("no credit and one login: no panel, no number and no column of it", async () => {

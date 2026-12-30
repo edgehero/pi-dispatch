@@ -12,7 +12,7 @@ import { SIGN_IN_LASTS } from "@edgehero/pi-dispatch/sign-in-ends";
 import { GOOGLE_TERMS, PROVIDER_AUTH_GUIDES } from "../../provider-help.mjs";
 import { signInStands, signInText } from "../../sign-in-view.mjs";
 import { changesOffered, clockHtml, deploymentUnread, exactTimeHtml, hostRowOf, timeHtml, usdText } from "./common.mjs";
-import { PLAN_USE_WORDS } from "./plan-use.mjs";
+import { PLAN_USE_WORDS, atReserve, familyEnd, familyFull, familyOnly, fullEnds, othersHeld } from "./plan-use.mjs";
 import { plansPart } from "./plans-part.mjs";
 
 export const STATES = Object.freeze({
@@ -172,7 +172,7 @@ function extraSaid(row, now) {
   const upTo = extraUsageOf(row), { stop } = planPaysOf(row, { now });
   if (stop?.code === "plan-extra-usage") return said("Off", row.quota.extraUsage.enabled === true ? "but it is on at the provider, so no job starts on this plan" : "whether it is on at the provider is not known, so no job starts on this plan");
   if (upTo === null) return said("Off", "nothing goes on the provider's bill");
-  if (pastPlan(row) !== null) return said(`Up to ${usdText(upTo)} a job`, "on the provider's bill, once the plan is full");
+  if (pastPlan(row) !== null) return said(`Up to ${usdText(upTo)} a job`, "on the provider's bill, once no plan and no credit can pay");
   const off = row.quota?.extraUsage?.enabled === false;
   return said(`Allowed up to ${usdText(upTo)} a job`, off ? "but it is off at the provider, so a full plan does not go on its bill" : "but not known to be on at the provider, and until it is a full plan does not go on its bill");
 }
@@ -231,9 +231,10 @@ function monitoringFocus(row) {
 
 function quotaState(row, now) {
   const quota = row.quota;
+  if (familyFull(row, now) !== null) return ["attention", `Its limit for ${familyFull(row, now)} is used up${othersHeld(row, now) ? ", and the rest is at the quota reserve" : ""}`];
   if (quota.state === "exhausted") return ["attention", quota.fresh ? "Quota exhausted" : "Exhaustion retained"];
   // Issue #1008: "available" would read as room while the reserve holds unmarked jobs.
-  if (heldByReserve(row, now)) return ["attention", scopedOnly(row, now) ? "A scoped window is at or above the quota reserve" : "At or above the quota reserve"];
+  if (heldByReserve(row, now)) return ["attention", familyHeld(row, now) === null ? "At or above the quota reserve" : `Its limit for ${familyHeld(row, now)} is at or above the quota reserve`];
   return quota.fresh && quota.state === "available" ? ["ok", "Quota observed available"] : ["idle", "Quota unknown"];
 }
 
@@ -246,23 +247,11 @@ function reserveFacts(row) {
   return [["Quota reserve", html`${row.reservePercent}%. At or above it, only jobs of triggers with ${code("run.quotaReserve")} start; the others wait until the window drops below it or resets.`]];
 }
 
-/**
- * A window the reserve holds, by the worker's rule (`quotaReserveBlock`) as far as this page can see it: a measured
- * percentage at or above the reserve, with its reset still ahead, or with no reset on a fresh reading. A passed reset
- * opened a new window, which the worker no longer counts. The host publishes no freshness per window, so a window with
- * no reset is judged on its connection's reading. The worker decides at pickup; this is what the page can show of it.
- */
-const atReserve = (row, window, now) => row.reservePercent !== null && window.usedPercent !== null && window.usedPercent >= row.reservePercent && (window.resetAt !== null ? window.resetAt > now : row.quota.fresh);
-
 /** Whether the reserve holds this connection's unmarked jobs (exhaustion says its own words first). */
 export const heldByReserve = (row, now) => row.quota.state !== "exhausted" && row.quota.windows.some(window => atReserve(row, window, now));
 
-/**
- * Whether only scoped windows hold: the worker counts a scoped window for every route it applies to, and the reviewed
- * Fable weekly scope does not apply to `anthropic/claude-opus-5-5` (`statusForModel`), so such a hold may leave some
- * models' jobs free. The page cannot tell which scope a window is, so it says so rather than claim every job waits.
- */
-const scopedOnly = (row, now) => row.quota.windows.filter(window => atReserve(row, window, now)).every(window => window.scope === "scoped");
+/** The one family of models ("Fable") whose limit alone stands at the reserve, so that it holds no other model (`familyFull`, plan-use.mjs), or null. */
+export const familyHeld = (login, now) => (heldByReserve(login, now) ? familyOnly(login.quota.windows.filter((w) => atReserve(login, w, now))) : null);
 
 /** The limits that stand at the reserve, by name: the mark on a bar says it to nobody who does not see it. One the machine's file leaves out says why it is shown. */
 function reserveLimits(row, now) {
@@ -280,8 +269,10 @@ function pickupWords(row, now) {
     if (q.trialClaimedAt !== null && now < q.retestAt) return html`Exhausted; reset unknown. One job is retesting the connection since ${clockHtml(q.trialClaimedAt, now)}; a retest the provider answers clears it.`;
     return html`Exhausted; reset unknown. One job retests the connection from ${exact(q.retestAt)}; a retest the provider answers clears it; an explicit host trial can come sooner.`;
   }
-  if (q.state === "exhausted") return q.until === null ? "Exhausted; reset not published" : html`Waiting until ${exact(q.until)}`;
-  if (heldByReserve(row, now)) return scopedOnly(row, now) ? html`A scoped window is at or above the quota reserve: on the models it applies to, only jobs of triggers with ${code("run.quotaReserve")} start (the reviewed Fable weekly scope does not apply to ${code("anthropic/claude-opus-5-5")})` : html`Only jobs of triggers with ${code("run.quotaReserve")} start while a window is at or above the quota reserve; the others wait`;
+  const full = familyFull(row, now), family = familyHeld(row, now);
+  if (q.state === "exhausted" && full !== null) return html`${full} is full${q.until === null ? null : html` until ${exact(q.until)}`}: jobs on it wait or use the plan's included credit, and ${othersHeld(row, now) ? html`on every other model only jobs of triggers with ${code("run.quotaReserve")} start` : "every other model goes on"}`;
+  if (q.state === "exhausted") return q.until === null ? "Exhausted; reset not published" : html`Waiting until ${exact(fullEnds(row, now).until)}${familyEnd(fullEnds(row, now), now)}`;
+  if (heldByReserve(row, now)) return family !== null ? html`Its limit for ${family} is at or above the quota reserve: on the ${family} models only jobs of triggers with ${code("run.quotaReserve")} start, and every other model goes on` : html`Only jobs of triggers with ${code("run.quotaReserve")} start while a window is at or above the quota reserve; the others wait`;
   return q.fresh && q.state === "available" ? "Quota observation permits checking other pickup gates" : "Quota availability is not known";
 }
 /**

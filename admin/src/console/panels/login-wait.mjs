@@ -13,16 +13,27 @@ import { html } from "../html.mjs";
 import { creditNeedsPerson } from "@edgehero/pi-dispatch/plan-credit";
 import * as ui from "../kit.mjs";
 import { OTHER_MODEL_ACTION, OTHER_MODEL_WHYS, otherModelsFor } from "../../other-model.mjs";
-import { partsHtml } from "../wait-words.mjs";
+import { loginMachine, partsHtml } from "../wait-words.mjs";
 import { canAct, clockHtml, count } from "./common.mjs";
 import { list, operatorOf } from "./fleet-parts.mjs";
+import { loginsOf } from "./logins.mjs";
 import { creditSaidHtml } from "./plan-credit-parts.mjs";
+import { familyFull } from "./plan-use.mjs";
 
 const PLAN_WHYS = Object.freeze(["subscription-quota", "subscription-reserve"]);
 /** What every wait costs, the first words behind its "?". */
 export const WAIT_COSTS = "It costs nothing, and keeps its place in line.";
 
 const SIGN_IN_DOCS = "docs/subscription-auth.md#signing-in-from-the-browser";
+
+/** Issue #1751: the buttons that help where the plan's credit can't carry this job, from what the wait says a person can do (`creditHelp`, wait-words.mjs). */
+const CREDIT_PARTS = Object.freeze(["p-waec-spend", "p-wlgc-credit"]);
+const creditHelps = (view, ex) => (operatorOf(view) ? list(ex.levers).filter((l) => l?.kind === "page" && CREDIT_PARTS.includes(l.anchor)) : []);
+/** The family of models whose limit alone is full on the row's login, or null: then the login itself is not full. */
+function familyOf(view, row) {
+  const at = loginMachine(row), login = loginsOf(view).logins.find((l) => l.id === row.connection && (at === null || l.host === null || l.host === at));
+  return login === undefined ? null : familyFull(login, view.now);
+}
 
 /** How many other jobs wait for the same login, by its id on its machine: `whys` for which of its reasons. */
 const othersWait = (view, row, whys = OTHER_MODEL_WHYS) => list(view.data?.snapshot?.waiting?.rows).filter((other) => other?.jobId !== row.jobId && other?.connection === row.connection && other.host === row.host && whys.includes(other.why)).length;
@@ -80,12 +91,14 @@ export function loginWaitSaid(view, wait, drop = null) {
   // One that is held to its plan's credit waits for that, whatever room the plan has. Where a person put that credit right since the worker
   // looked, its last word on it is an old one, so that and the day it would end are not said beside it.
   const onCredit = row.payer === "credit", putRight = onCredit && !stuck && creditNeedsPerson(row), then = frees === null || stuck ? "now" : "until then";
-  const full = onCredit ? html`It waits for the included credit of ${login ?? "its plan"}.` : html`${login ?? "Its plan"} ${row.why === "subscription-reserve" ? "keeps what is left for other work" : "is full"} ${then}.`;
+  const family = row.why === "subscription-quota" ? familyOf(view, row) : null, helps = putRight ? [] : creditHelps(view, ex);
+  // An agent is told that it waits for a login, and not for which part of it: nobody told it who pays, so "its plan is full" could be wrong.
+  const agent = view.role === "agent", full = agent ? "It waits for its login." : onCredit ? html`It waits for the included credit of ${login ?? "its plan"}.` : family !== null ? html`On ${login ?? "its plan"} the limit for ${family} is full ${then}.` : html`${login ?? "Its plan"} ${row.why === "subscription-reserve" ? "keeps what is left for other work" : "is full"} ${then}.`;
   return {
-    step: stuck ? "for a person" : frees === null ? (onCredit ? "for its credit" : "for its plan") : html`until ${clockHtml(frees, now)}`, sub: onCredit ? "it waits for its credit" : "it waits for a plan",
+    step: stuck ? "for a person" : frees === null ? (agent ? "for its login" : onCredit ? "for its credit" : "for its plan") : html`until ${clockHtml(frees, now)}`, sub: agent ? "it waits for its login" : onCredit ? "it waits for its credit" : "it waits for a plan",
     say: stuck ? "It needs a person to go on" : frees === null ? "Goes on by itself once there is room" : html`Goes on by itself at ${clockHtml(frees, now)}`,
     text: stuck ? html`${full} ${creditSaidHtml(ex.credit ?? null, now) ?? "Its page says what is wrong."}` : full,
-    acts: [otherModel(view, row, ["sm"]), plans("Open Subscriptions", ["sm", "ghost"]), drop],
+    acts: [...helps.map((l) => ui.btn({ label: l.label, href: `${hrefOf(l.page, l.query ?? undefined)}#${l.anchor}`, kind: ["sm"] })), otherModel(view, row, ["sm"]), helps.some((l) => l.page === "connections-subscriptions") ? null : plans("Open Subscriptions", ["sm", "ghost"]), drop],
     docs: "docs/subscription-auth.md#quota-admission", help: html`${WAIT_COSTS}${others === 0 ? null : ` ${count(others)} other ${others === 1 ? "task waits" : "tasks wait"} for the same.`}${stuck || putRight || ex.credit === undefined ? null : html` ${creditSaidHtml(ex.credit, now)}`}${putRight ? null : ends}`,
   };
 }

@@ -7726,8 +7726,7 @@ export async function doctorSubscriptionCredentials(env, { cwd = process.cwd(), 
  * is `workerIntSettingChecks`' failure, and nothing is said here). A Claude connection's windows, read from the quota
  * store by the worker's own reader (`readQuota(row)`, null when it could not be read), are compared with the reserve by
  * the rule admission applies (`quotaReserveBlock`), across the whole connection: admission narrows each route to the
- * windows that count for it (the reviewed Fable scope does not hold Opus 5.5), so a window named here may hold some
- * models' jobs and not others. A ChatGPT connection publishes no percentages, so the reserve does not apply to it. Which
+ * windows that count for it (`limitFamily`, issue #1751), so a family's limit named here holds that family's jobs alone. A ChatGPT connection publishes no percentages, so the reserve does not apply to it. Which
  * connections the reserve holds, and the name each is given, are its route's (`quota.reserve`, `name`,
  * subscription-routes.mjs, issue #1397).
  *
@@ -7746,9 +7745,9 @@ export async function quotaReserveChecks(env, { connections, readQuota, triggers
 	const percent = Number.parseInt(raw, 10);
 	const rows = await connections?.();
 	if (!Array.isArray(rows)) return [{ ok: false, warn: true, label: `Quota reserve ${percent}%: the subscription connections could not be read, so nothing is said of their usage`, fix: "run `pi-dispatch auth status` on this host and correct its connection policy or private store" }];
-	const { quotaReserveBlock } = await import("./subscription-runtime.mjs");
+	const [{ quotaReserveBlock }, { limitFamily }] = await Promise.all([import("./subscription-runtime.mjs"), import("./subscription-quota.mjs")]);
 	const checks = [];
-	const windowName = (row) => `${row.window === "five-hour" || row.window === "seven-day" ? row.window : "other"}${row.scope === "scoped" ? " scoped" : ""} window`;
+	const windowName = (row) => `${row.window === "five-hour" || row.window === "seven-day" ? row.window : "other"}${row.family ? ` ${row.family}` : row.scope === "scoped" ? " scoped" : ""} window`;
 	const at = now();
 	const atPercent = (row) => `${windowName(row)} at ${Math.round(row.usedPercent * 10) / 10}%${!Number.isSafeInteger(row.resetAt) ? "" : row.resetAt > at ? ` (resets ${new Date(row.resetAt).toISOString()})` : " (its reset has passed)"}`;
 	const routeOf = (row) => (SUBSCRIPTION_ROUTE_PROVIDERS.includes(row?.provider) ? subscriptionRoute(row.provider) : null);
@@ -7780,11 +7779,11 @@ export async function quotaReserveChecks(env, { connections, readQuota, triggers
 			checks.push({ ok: false, warn: true, label: `${subject}: its quota could not be read, so nothing is said of its usage`, fix: "check Valkey and re-run doctor; the worker reads the quota again at every pickup" });
 			continue;
 		}
-		const held = quotaReserveBlock(status, percent, at);
+		const held = quotaReserveBlock({ ...status, windows: status.windows.map((one) => ({ ...one, family: limitFamily(one, row.provider) })) }, percent, at);
 		if (held !== null) {
-			// A scoped window counts only for the routes it covers (`statusForModel`), so it holds only those models' jobs.
+			// A family's limit counts for its models alone (`statusForModel`), so it holds only those models' jobs; one nobody knows holds them all.
 			const one = held.windows.length === 1;
-			const scoped = held.windows.filter((w) => w.scope === "scoped").length;
+			const scoped = held.windows.filter((w) => w.family !== null).length;
 			const whose = scoped === held.windows.length ? `jobs of triggers without run.quotaReserve on the models ${one ? "it covers" : "they cover"}` : "jobs of triggers without run.quotaReserve";
 			checks.push({ ok: true, label: `${subject}: the ${held.windows.map(atPercent).join(", ")} ${one ? "is" : "are"} at or above it, so ${whose} wait until ${one ? "it drops" : "they drop"} below it or ${one ? "resets" : "reset"}${scoped > 0 && scoped < held.windows.length ? " (a scoped window holds only the jobs of the models it covers)" : ""}` });
 			continue;

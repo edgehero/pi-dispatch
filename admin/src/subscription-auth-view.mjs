@@ -4,6 +4,7 @@ import { AGENT_OVERAGES, AGENT_USE_STATES } from "@edgehero/pi-dispatch/plan-use
 import { limitName } from "@edgehero/pi-dispatch/subscription-quota";
 import { signInEndSaid } from "@edgehero/pi-dispatch/sign-in-ends";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
+import { limitFamilies, limitFamily } from "@edgehero/pi-dispatch/subscription-quota";
 export const SUBSCRIPTION_ADAPTERS = Object.freeze({
   "openai-chatgpt": Object.freeze({ provider: "openai", package: null, version: null, community: false, usage: false }),
   "pi-anthropic-oauth@0.3.6": Object.freeze({ provider: "anthropic", package: "pi-anthropic-oauth", version: "0.3.6", community: true, usage: true }),
@@ -80,8 +81,11 @@ function quotaOf(value, now, provider = null) {
     scope: row?.scope === "account" ? "account" : row?.scope === "scoped" ? "scoped" : "unknown",
     usedPercent: percent(row?.usedPercent), resetAt: instant(row?.resetAt),
     state: ["available", "exhausted"].includes(row?.state) ? row.state : "unknown",
+    // Issue #1751: the family of models it is for, by its provider's name for it ("Fable"); null counts for every model of the login.
+    // A page closes a view that was closed before, where the limit's long id is gone and the name stands.
+    family: provider === null ? null : limitFamily(row, provider) ?? (row?.scope === "scoped" && row.id == null && limitFamilies(provider).includes(row.family) ? row.family : null),
   }));
-  if (usageWindowsOf(provider) && !windows.some(row => row.scope === "account" && row.usedPercent !== null)) for (const window of ["five-hour", "seven-day"]) if (!windows.some(row => row.window === window && row.scope === "account")) windows.push({ id: null, window, scope: "account", usedPercent: null, resetAt: null, state: "unknown" });
+  if (usageWindowsOf(provider) && !windows.some(row => row.scope === "account" && row.usedPercent !== null)) for (const window of ["five-hour", "seven-day"]) if (!windows.some(row => row.window === window && row.scope === "account")) windows.push({ id: null, window, scope: "account", usedPercent: null, resetAt: null, state: "unknown", family: null });
   return {
     observedAt, fresh, state: ["available", "exhausted"].includes(value?.state) ? value.state : "unknown",
     until: instant(value?.until), blockedUnknownReset: value?.blockedUnknownReset === true,

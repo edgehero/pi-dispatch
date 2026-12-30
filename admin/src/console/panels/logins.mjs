@@ -18,10 +18,10 @@ import { wfCard } from "./automation-page.mjs";
 import { canAct, clockHtml, deploymentUnread, hostRowOf, plural, upgradeButton, upgradeOfferOf } from "./common.mjs";
 import { editLoginForm, elsewhereForm, extraForm, nextLogins, unlinkForms } from "./login-forms.mjs";
 import { creditLine } from "./plan-credit-parts.mjs";
-import { fullestText, planElsewhere, planLines, planRead, planSaid, planUseOf } from "./plan-use.mjs";
+import { familyEnd, familyFull, fullEnds, fullestText, othersHeld, planElsewhere, planLines, planRead, planSaid, planUseOf, strangeFull } from "./plan-use.mjs";
 import { signInStands } from "../../sign-in-view.mjs";
 import { signInButton } from "./sign-in-lines.mjs";
-import { AUTH_ACTION_OF, STATES, authRowState, commands, connectionFacts, connectionNote, googleTerms, heldByReserve, loginFacts, readsUsage, subscriptionEmpty, subscriptionGuides, subscriptionPartial, trialOffered, trialSaid } from "./subscription-auth.mjs";
+import { AUTH_ACTION_OF, STATES, authRowState, commands, connectionFacts, connectionNote, familyHeld, googleTerms, heldByReserve, loginFacts, readsUsage, subscriptionEmpty, subscriptionGuides, subscriptionPartial, trialOffered, trialSaid } from "./subscription-auth.mjs";
 
 export const LOGIN_WORDS = Object.freeze({
   title: "Each login, with everything on it",
@@ -81,8 +81,10 @@ export function stateOf(m, login) {
   if (goneOf(m, login)) return ["attention", "Not named by its machine", null];
   if (login.state === "disconnected") return ["attention", "Signed out", null];
   if (login.state !== "connected") return [...STATES[login.state], null];
-  if (quota.state === "exhausted" && quota.until !== null && quota.until > m.now) return ["attention", html`<span>Full until ${clockHtml(quota.until, m.now)}</span>`, "hourglass"];
-  if (quota.state === "exhausted" && quota.until === null) return ["attention", "Full, reset not known", "hourglass"];
+  // Issue #1751: a limit of one family of models leaves the login its others.
+  const family = quota.state === "exhausted" ? familyFull(login, m.now) : null, full = family === null ? "Full" : `${family} full`;
+  if (quota.state === "exhausted" && quota.until !== null && quota.until > m.now) { const ends = fullEnds(login, m.now); return ["attention", html`<span>${full} until ${clockHtml(ends.until, m.now)}${familyEnd(ends, m.now)}</span>`, "hourglass"]; }
+  if (quota.state === "exhausted" && quota.until === null) return ["attention", `${full}, reset not known`, "hourglass"];
   return ["ok", "Signed in", null];
 }
 
@@ -91,8 +93,15 @@ export const fullestOf = fullestText;
 /** A login's own limits as bars, the ones its plan has, with when they were read; a provider that gives apps no number has words in their place (plan-use.mjs). */
 export function loginMeters(m, login) {
   const use = planUseOf(login, m.now), read = use.gives === true && use.at === null && awayOf(m, login) ? "not known" : planRead(use, m.now), page = m.agent ? null : planElsewhere(login, use);
-  const held = heldByReserve(login, m.now) ? html`<p class="lgn__n">At its reserve of ${login.reservePercent}%: only work you marked for it starts.</p>` : null;
-  return html`${use.gives === true && read !== null && !m.agent ? html`<p class="lgn__n">How full it is, ${read}</p>` : null}${use.limits.length === 0 ? null : html`<div class="lgn__m">${planLines(use, m.now, { who: login.title, hold: login.reservePercent })}</div>`}${planSaid(login, use, m.now, { cls: "lgn__n" })}${use.gives === false && read !== null ? html`<p class="lgn__n">${read}</p>` : null}${page === null ? null : html`<p class="lgn__n">${page}</p>`}${held}`;
+  const family = familyHeld(login, m.now), held = heldByReserve(login, m.now) ? html`<p class="lgn__n">${family === null ? "At its reserve" : `Its limit for ${family} is at the reserve`} of ${login.reservePercent}%: only work you marked for it starts${family === null ? "" : " on those models. Every other model goes on"}.</p>` : null;
+  return html`${use.gives === true && read !== null && !m.agent ? html`<p class="lgn__n">How full it is, ${read}</p>` : null}${use.limits.length === 0 ? null : html`<div class="lgn__m">${planLines(use, m.now, { who: login.title, hold: login.reservePercent })}</div>`}${limitNote(login, m.now)}${planSaid(login, use, m.now, { cls: "lgn__n" })}${use.gives === false && read !== null ? html`<p class="lgn__n">${read}</p>` : null}${page === null ? null : html`<p class="lgn__n">${page}</p>`}${held}`;
+}
+
+/** What a limit of some models stops, where one is full: the models it is for, and every one where nobody here knows which those are. */
+function limitNote(login, now) {
+  const family = familyFull(login, now);
+  if (family !== null) return html`<p class="lgn__n">Only the ${family} models wait or go by the plan's credit. ${othersHeld(login, now) ? `Every other model is at the reserve of ${login.reservePercent}%: only work you marked for it starts` : "Every other model goes on"}.</p>`;
+  return strangeFull(login, now) ? html`<p class="lgn__n">Everything on this login waits: pi-dispatch does not know which models that limit is for.</p>` : null;
 }
 
 /** One choice by its name. */

@@ -393,10 +393,10 @@ test("a person sets a login's included credit, changes it, sets its count and st
 	const keys = {};
 	const w = world({ version: 1, connections: [gpt("gpt-a"), gpt("gpt-b")], bindings: { openai: "gpt-a" } }, { deps: { counter: c.counter, now: c.now, keyState: (slot) => keys[slot] ?? "missing" } });
 	const first = await w.plan("auth-credit", { connection: "gpt-a", ...CREDIT, spent: "1.5" });
-	assert.deepEqual(first.plan, { connection: "gpt-a", provider: "openai", before: null, after: { usd: 20, renews: "monthly", nextBilling: "2027-01-10", key: "PI_PLAN_CREDIT_KEY_GPT_A", usedBy: "marked" }, counted: false, spent: 1_500_000, keyState: "missing", end: Date.parse("2027-02-10T00:00:00Z"), rewrites: true });
+	assert.deepEqual(first.plan, { connection: "gpt-a", provider: "openai", before: null, after: { usd: 20, renews: "monthly", nextBilling: "2027-01-10", key: "PI_PLAN_CREDIT_KEY_GPT_A", usedBy: "every" }, counted: false, spent: 1_500_000, keyState: "missing", end: Date.parse("2027-02-10T00:00:00Z"), rewrites: true });
 	assert.deepEqual(c.calls, [], "a plan counts nothing");
 	assert.equal((await w.apply("auth-credit", { connection: "gpt-a", ...CREDIT, spent: "1.5" }, first.digest)).state, "applied");
-	assert.deepEqual([w.file().version, w.file().connections[0].credit], [2, { usd: 20, renews: "monthly", nextBilling: "2027-01-10", key: "PI_PLAN_CREDIT_KEY_GPT_A", usedBy: "marked", confirmsNoPaidCredits: true }]);
+	assert.deepEqual([w.file().version, w.file().connections[0].credit], [2, { usd: 20, renews: "monthly", nextBilling: "2027-01-10", key: "PI_PLAN_CREDIT_KEY_GPT_A", usedBy: "every", confirmsNoPaidCredits: true }]);
 	assert.deepEqual(c.calls, [["setUp", "gpt-a", 1_500_000]]);
 	assert.equal((await w.ask("auth-credit", { connection: "gpt-a", ...CREDIT })).state, "unchanged");
 	// A change keeps the count, the slot and who uses it where it says nothing of them.
@@ -454,14 +454,14 @@ test("a list of next logins says which credits it reaches, and when: after every
 	const says = async (logins) => { const got = await w.plan("auth-next", { provider: "openai", logins, terms: true }); return { credits: got.plan.credits, lines: loginPlanLines("auth-next", got.plan, { host: "h" }).join("\n") }; };
 	const both = await says(["gpt-c", "gpt-b", "gpt-a"]);
 	assert.deepEqual(both.credits, ["gpt-c", "gpt-a"], "in the list's own order");
-	assert.match(both.lines, /Every plan in the list goes first\. Then a job that may use them goes on with their included credits: its own login's first, then in this order: gpt-c and gpt-a/);
+	assert.match(both.lines, /Each login's included credit goes before the plan of the next, for a job that may use it\. gpt-c and gpt-a have one/);
 	const far = await says(["gpt-b", "far"]);
 	assert.deepEqual(far.credits, []);
-	assert.match(far.lines, /Every plan in the list goes first\nWhether far has an included credit is its own machine's to say/);
+	assert.match(far.lines, /Each login's included credit goes before the plan of the next\nWhether far has an included credit is its own machine's to say/);
 	assert.doesNotMatch(far.lines, /None of them/, "another machine's is not known to be none");
 	const none = loginPlanLines("auth-next", { provider: "openai", before: null, after: ["a", "b"], away: [], credits: [] }, { host: "h" }).join("\n");
 	assert.match(none, /None of them has an included credit now, so only their plans pay/);
-	assert.match(loginPlanLines("auth-next", { provider: "openai", before: null, after: ["a", "b"], away: [] }, { host: "h" }).join("\n"), /then the included credits of the logins that have one/, "a machine that does not say");
+	assert.match(loginPlanLines("auth-next", { provider: "openai", before: null, after: ["a", "b"], away: [] }, { host: "h" }).join("\n"), /Each login's included credit goes before the plan of the next, for a job that may use it/, "a machine that does not say");
 	assert.match(loginPlanLines("auth-next", { provider: "openai", before: ["a", "b"], after: null, away: [], credits: [] }, { host: "h" }).join("\n"), /goes on with no other login\. It waits, or uses that login's own included credit where it may/);
 	assert.match(loginReasonWords("credit-key-taken", { host: "h", connection: "gpt-b" }), /on h with pi-dispatch auth credit gpt-b, and give it a slot of its own after --key-slot/);
 });
@@ -513,8 +513,8 @@ test("what paid extra usage says before it is set: who bills, which jobs stop, a
 	const lines = (op, plan) => loginPlanLines(op, { connection: "x", before: null, after: 2_500_000, credit: false, stops: [], stopsMore: 0, unread: [], rewrites: false, ...plan }, { host: "h" }).join("\n");
 	const claudeSays = lines("auth-extra", { provider: "anthropic" }), gptSays = lines("auth-extra", { provider: "openai", before: 5_000_000, credit: true });
 	assert.match(claudeSays, /cost up to \$2\.50 that you pay for beside the plan\nAnthropic bills it[\s\S]*counts for a job's dollar limit[\s\S]*no dollar limit, or one above \$2\.50, does not start[\s\S]*sign-in is not renewed after this/);
-	assert.doesNotMatch(claudeSays, /included credit|OpenAI/);
-	assert.match(lines("auth-extra", { provider: "anthropic", credit: true }), /not with this login's included credit/);
+	assert.doesNotMatch(claudeSays, /OpenAI/);
+	assert.match(claudeSays, /It goes last: a job starts on it only where the plan is full and neither an included credit nor a next login can carry it/);
 	assert.match(gptSays, /not \$5\.00\n[\s\S]*lets no job past a full plan: new jobs still wait/);
 	assert.doesNotMatch(gptSays, /Anthropic|included credit/, "a full ChatGPT plan goes on with its credit all the same");
 	assert.match(lines("auth-extra-stop", { provider: "anthropic", before: 1_000_000 }), /Take away the \$1\.00[\s\S]*Turn extra usage off at Anthropic too[\s\S]*not renewed after this/);

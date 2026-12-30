@@ -5,7 +5,7 @@ Google gives one since December. OpenAI gives an app none, and asks it to open i
 pi-dispatch knows by itself, and what stands there when a number is old, missing or not given."""
 from gen_work44 import *
 
-PLN46 = "**Built by #1746**, part of #1675, on Subscriptions, Connections, Models, Models in full, Change models, Spend and in the terminal. Google's number is not confirmed on a live account yet (`OQ-064`), and stops no job. #1751 builds the row of what pays for the next job, and what goes on when only the limit of one family is full."
+PLN46 = "**Built by #1746 and #1751**, part of #1675, on Subscriptions, Connections, Models, Models in full, Change models, Spend and in the terminal. Google's number is not confirmed on a live account yet (`OQ-064`), and stops no job. What pays for the next job stands on Subscriptions, When one is full, and on Spend, in Included credit."
 
 
 def share_(was, now):
@@ -22,7 +22,7 @@ def plan_page():
     goog = wcard("Google AI Ultra, opened", limit_("Month", "resets 1 Jan", GOOGLE_MONTH) + '<h3 class="wf-h3">By model</h3>' + limit_("gemini-4-neon", "", 31) + limit_("gemini-3.5-flash-lite", "", 13) +
                  plain([("info", "What you use in Gemini yourself", "It does not count here. Google keeps this apart, for apps such as pi"), ("plug", "Sign in again on Mon 14 Dec", "Google asks for it every week"), ("flag", "Until 9 January", "Google calls this a pilot, and has not said that it goes on")]) + acts(btn("See what uses it", ""), btn("Sign in again", "ghost", "plug")), id_="p-wplu-google")
     agent = wcard("Antigravity", '<p class="pg-say">Antigravity on mini1</p>' + limit_("5 hours, Gemini models only", "resets 17:20", 82) + limit_("Week, Gemini models only", "resets Thu", 35) + '<p class="ask1__t">No job runs with it yet. When a limit is full it stops: Google AI credits are off.</p>' +
-                  note("They are apart from the month that pi draws from. pi runs every job."), id_="p-wplu-agent", sub="Google&#39;s own agent, on limits of its own")
+                  note("The month pi draws from is apart."), id_="p-wplu-agent", sub="Google&#39;s own agent, on limits of its own")
     cell = lambda a, b: f'{a}<small class="wt-n">{b}</small>'
     rows = [[cell("claude-sonnet-5-5", "Claude Max"), share_("43%", "left out"), cell("Sign in again", "Claude Max is signed out"), cell("48", "")],
             [cell("gpt-6.2-sol", "ChatGPT Pro"), share_("29%", "50%"), cell("Worked 4 minutes ago", "OpenAI gives no number"), cell("18 or more", "2 today")],
@@ -65,7 +65,7 @@ def plan_page():
 
 
 CSS45 = """
-.pays-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); } @media (max-width: 760px) { .pays-5 { grid-template-columns: minmax(0, 1fr); } }
+.pays-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); } @container pays (max-width: 480px) { .pays-5 { grid-template-columns: minmax(0, 1fr); } }
 .plu-s { display: block; } .plu > li .btn { margin-top: 8px; }
 @media (max-width: 760px) { #p-wplu-model th, #p-wplu-model td { padding-left: 0; padding-right: 8px; font-size: 13px; vertical-align: top; } #p-wplu-model th { font-size: 10px; letter-spacing: 0; white-space: normal; vertical-align: bottom; } }
 """

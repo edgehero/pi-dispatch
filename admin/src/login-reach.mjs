@@ -24,6 +24,7 @@ import { projectOf } from "@edgehero/pi-dispatch/projects";
 import { publishedAdmission } from "@edgehero/pi-dispatch/subscription-quota";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
 import { quotaReserveBlock } from "@edgehero/pi-dispatch/subscription-runtime";
+import { whatPaysNow } from "@edgehero/pi-dispatch/what-pays";
 import { isNoLimit } from "./no-limit-words.mjs";
 import { listed } from "./words.mjs";
 
@@ -47,34 +48,52 @@ const STATE_STOPS = Object.freeze({
 /** What a job may cost at most on a login's paid extra usage, micro-dollars, or null where a person allowed none. */
 export const extraUsageOf = (conn) => (Number.isSafeInteger(conn?.extraUsageCreditMicros) && conn.extraUsageCreditMicros > 0 ? conn.extraUsageCreditMicros : null);
 /**
- * What a job on a login's plan meets now, over the login as `subscriptionAuthView` gives it: `{ stop, pays, upTo }`. `stop` is null where it
- * starts there, else `{ code, text, until? }`. `pays` is then "plan", "extra-usage" for a used-up plan whose owner lets a job go on past it on
- * the provider's bill, up to `upTo` a job, or "trial" for the one job that tries a plan whose reset nobody knows.
+ * What a job on a login's plan meets now, over the login as `subscriptionAuthView` gives it: `{ stop, pays, past }`. `stop` is null where it
+ * starts there, else `{ code, text, until? }`. `pays` is then "plan", or "trial" for the one job that tries a plan whose reset nobody knows.
+ * `past` is of a full plan whose owner lets a job go on past it on the provider's bill: `{ upTo, held }`, up to what a job, and `held` the
+ * reserve's own stop where only marked work may. That is the last of what pays (`paysOf`), so a full plan is a full one first.
  *
  * THE ANSWER IS THE PICKUP'S OWN (`quotaAdmission`, then `quotaReserveBlock`), and no rule of a quota is written again here. `next` asks for a login that would
- * stand in for a job's own: it goes no further than its plan. `marked` is whether the automation may use the last percent, `modelRef` the model
+ * stand in for a job's own: it goes past no plan's end. `marked` is whether the automation may use the last percent, `modelRef` the model
  * where it is known. Only `plan-window-full` is a plan a credit takes the place of.
  */
 export function planPaysOf(conn, { now, marked = false, next = false, modelRef = null }) {
-  const stopped = (code, text, more = {}) => ({ stop: { code, text, ...more }, pays: null, upTo: null });
-  if (!conn) return { stop: null, pays: "plan", upTo: null };
+  const stopped = (code, text, more = {}) => ({ stop: { code, text, ...more }, pays: null, past: null });
+  if (!conn) return { stop: null, pays: "plan", past: null };
   if (conn.expired === true) return stopped(...STATE_STOPS["reauth-required"]);
   if (Object.hasOwn(STATE_STOPS, conn.state)) return stopped(...STATE_STOPS[conn.state]);
-  if (!SUBSCRIPTION_ROUTE_PROVIDERS.includes(conn.provider)) return { stop: null, pays: "plan", upTo: null };
+  if (!SUBSCRIPTION_ROUTE_PROVIDERS.includes(conn.provider)) return { stop: null, pays: "plan", past: null };
   const { quota } = subscriptionRoute(conn.provider), upTo = extraUsageOf(conn);
-  const got = publishedAdmission(conn.quota, { provider: conn.provider, at: now, modelRef, allowExtraUsage: upTo !== null, extraUsagePastLimit: !next, maxCreditMicros: upTo, requireExtraUsageKnownDisabled: quota.extraUsage });
+  const ask = (extraUsagePastLimit) => publishedAdmission(conn.quota, { provider: conn.provider, at: now, modelRef, allowExtraUsage: upTo !== null, extraUsagePastLimit, maxCreditMicros: upTo, requireExtraUsageKnownDisabled: quota.extraUsage });
+  const got = ask(false);
   const full = got.status.windows.some((row) => row.state === "exhausted"), on = got.status.extraUsage.enabled;
   // Refused, and neither its plan nor its credit pays. Where a job reads the plan before it starts, that answers it, so nothing is known to stop it.
   const refused = got.reason === "subscription-extra-usage";
   if (refused && (on === true || full || got.status.fresh === true)) return stopped("plan-extra-usage", on === true ? "Extra usage is on and not allowed here" : "Whether extra usage is on is not known");
-  if (got.ok !== true && !refused) return stopped("plan-window-full", "Plan window full", { until: got.until ?? got.status.until ?? null });
-  const held = quota.reserve && !marked ? quotaReserveBlock(got.status, conn.reservePercent, now) : null;
-  if (held !== null) return { ...stopped("plan-reserve", "Plan quota reserve reached", { until: held.resetAt }), ...(full && upTo !== null ? { upTo } : {}) };
-  if (got.reason === "subscription-trial") return { stop: null, pays: "trial", upTo: null };
-  return full ? { stop: null, pays: "extra-usage", upTo } : { stop: null, pays: "plan", upTo: null };
+  const reserve = quota.reserve && !marked ? quotaReserveBlock(got.status, conn.reservePercent, now) : null;
+  const held = reserve === null ? null : stopped("plan-reserve", "Plan quota reserve reached", { until: reserve.resetAt });
+  if (got.ok !== true && !refused) return { ...stopped("plan-window-full", "Plan window full", { until: got.until ?? got.status.until ?? null }), past: !next && upTo !== null && ask(true).ok === true ? { upTo, held: held?.stop ?? null } : null };
+  if (held !== null) return held;
+  return { stop: null, pays: got.reason === "subscription-trial" ? "trial" : "plan", past: null };
 }
 /** Up to what a job of this published login goes on past its full plan on paid extra usage, micro-dollars, or null where it does not. */
 export const pastPlan = (row) => (row?.quota?.extraUsage?.enabled === true ? extraUsageOf(row) : null);
+/**
+ * What pays for the next job over the logins it can run on, by the worker's one order (what-pays.mjs): `{ by, at, pays, upTo }`, or null where it
+ * waits. `by` is the step, `at` the login and `pays` "plan", "trial", "credit" or "extra-usage". `logins` are `{ next, plan, credit }`: its own first
+ * and then those of its list, each with `planPaysOf`'s answer and whether its credit could pay. The list is opened by a full plan alone, and a plan that one job may only try takes no other login's work.
+ */
+export function paysOf(logins) {
+  const own = logins.filter((one) => !one.next), more = logins.filter((one) => one.next), full = (one) => one.plan.stop?.code === "plan-window-full";
+  const first = (rows, pays) => { for (const one of rows) { const got = pays(one); if (got !== null) return got; } return null; };
+  const plan = (one) => (one.plan.stop === null ? { at: one, pays: one.plan.pays, upTo: null } : null), credit = (one) => (full(one) && one.credit === true ? { at: one, pays: "credit", upTo: null } : null);
+  const got = whatPaysNow({
+    plan: () => first(own, plan), credit: () => first(own, credit),
+    next: () => (own.length > 0 && !own.some(full) ? null : first(more, (one) => whatPaysNow({ plan: () => (one.plan.pays === "trial" ? null : plan(one)), credit: () => credit(one) })?.got ?? null)),
+    extra: () => first(own, (one) => (full(one) && one.plan.past !== null && one.plan.past.held === null ? { at: one, pays: "extra-usage", upTo: one.plan.past.upTo } : null)),
+  });
+  return got === null ? null : { by: got.by, ...got.got };
+}
 /** What stops a job there, or null (`planPaysOf`). */
 export const planStopOf = (conn, options) => planPaysOf(conn, options).stop;
 
@@ -129,8 +148,8 @@ const listMoves = (on, run) => mayTakeNext({ data: { ...(run?.resume === true ? 
  * may spend no more than that allows, also where the job would stay in its plan.
  */
 function listFrom(row, { status, worker = null, moves = true, held = false, cap = null }) {
-  // Past its plan on paid extra usage a job is on its own login, which is then never full to it, so no list moves it.
-  if (!moves || pastPlan(row) !== null) return [];
+  // A job that may spend more than its own login allows beside the plan is refused there, so no list ever moves it.
+  if (!moves || (cap !== null && cap > (extraUsageOf(row) ?? Infinity))) return [];
   const keeper = own(status.hosts, row.ownerHost);
   if (row.state === "other-host" || keeper === undefined || keeper === null) return null;
   const ids = own(keeper.next, row.provider);
@@ -190,14 +209,14 @@ export function creditOfDraw({ status, run, deployment = null, at, provider, ref
   const { credit, unsaid } = creditOfRow(rowsOf(status?.connections).find((row) => row?.provider === provider && row.id === at.id && row.ownerHost === at.host), status?.hosts);
   if (unsaid !== null) return { ok: false, why: null, until: null, unsaid };
   if (credit !== null && !modelsOf(run, deployment).pays(provider)) return { ok: false, why: "other-provider", until: null };
-  return saidVerdict(credit, { job: { maxCostUsd: run?.maxCostUsd, maxCostMicros: capMicros }, provider, routes: [{ provider, ref }], marked: run?.planCredit === true, priced });
+  return saidVerdict(credit, { job: { maxCostUsd: run?.maxCostUsd, maxCostMicros: capMicros }, provider, routes: [{ provider, ref }], marked: typeof run?.planCredit === "boolean" ? run.planCredit : null, priced });
 }
 
 /**
  * `{ credits, extra, apart, uses, lists, listUnread, projectsUnread, modelsUnread, lost }` for the automation `{ on, run }`, or null where the logins were not read. `credits`
  * is each login of a plan that can bring one, its own first and then those of the lists in their order: `{ provider, id, host, next,
- * credit, unsaid, open }`, `open` where it is spent with no mark. `extra` are the logins its jobs start on whose paid extra usage goes on past a full plan, each with `credit` and `upTo`
- * a job: while that is on, no credit of theirs is spent, but where a list goes on with one, that is of its plan and its credit alone. `apart` are those no job of it can spend, since what it may call is not
+ * credit, unsaid, open }`, `open` where it is spent with no word of the automation. `extra` are the logins its jobs start on whose paid extra usage goes on past a full plan, each with `upTo`
+ * a job: that is after every credit and every login of a list (`paysOf`). `apart` are those no job of it can spend, since what it may call is not
  * all of that provider, and `uses` names the providers it may call. `lists` is each list it can go on with, `{ provider, host, from, to }`.
  * `deployment` is `deploymentModelsOf`'s, null where it was not read. `projects` is null where that file could not be read; `lost` the chosen logins no machine has said it keeps while not every one was read.
  */
@@ -211,9 +230,9 @@ export function loginReach({ status, on, run, projects, deployment = null }) {
   const add = (at, row, next) => {
     const key = `${at.ownerHost}:${at.id}`;
     const upTo = next ? null : pastPlan(row);
-    if (upTo !== null) { reach.extra.push({ provider: at.provider, id: at.id, host: at.ownerHost, upTo, credit: creditOfRow(row, status.hosts).credit }); return; }
     if (seen.has(key)) return;
     seen.add(key);
+    if (upTo !== null) reach.extra.push({ provider: at.provider, id: at.id, host: at.ownerHost, upTo });
     const { credit, unsaid } = row === undefined ? { credit: null, unsaid: "silent" } : creditOfRow(row, status.hosts);
     (pays(at.provider) ? reach.credits : reach.apart).push({ provider: at.provider, id: at.id, host: at.ownerHost, next, credit, unsaid, open: credit !== null && creditOpenTo(credit) });
   };
@@ -234,15 +253,17 @@ export function loginReach({ status, on, run, projects, deployment = null }) {
   return reach;
 }
 
-/** What the paid extra usage of a login does for a job on it, after its name: before every word of a credit, which is not used while that is on. */
-export const pastPlanWords = ({ upTo }) => `paid extra usage pays when the plan is full, on your bill, up to $${formatMicros(upTo)} a job. A job that may spend more is refused, and its included credit is not used while extra usage is on`;
+/** The credits of `reach` that its jobs spend now, by what the automation says of them (`run.planCredit`): all it is marked for, those open to every automation, or none. */
+export const creditsUsed = (reach, planCredit, { limited = true } = {}) => (!limited || planCredit === false ? [] : reach.credits.filter((one) => one.credit !== null && (planCredit === true || one.open)));
+
+/** What the paid extra usage of a login does for a job on it, after its name: after every word of a credit, since it is the last that pays. */
+export const pastPlanWords = ({ upTo }, { list = false } = {}) => `paid extra usage goes last, only for a job that ${list ? "neither its plan, nor a credit, nor a next login can carry" : "neither its plan nor a credit can carry"}. It is on your bill, up to $${formatMicros(upTo)} a job. A job that may spend more is refused`;
 
 // ---- in words, by the logins' ids ----------------------------------------------------------------------------------------------
 
 /** A login by its id, with its machine where two of `all` have that id. */
 const nameIn = (all) => (at) => (all.some((one) => one.id === at.id && one.host !== at.host) ? `${at.id} on ${at.host}` : at.id);
 const many = (items, one, more) => (items.length === 1 ? one : more);
-const CHANGE = "Who may use a credit is changed on Connections";
 
 /**
  * Why its jobs spend no credit of the logins in `apart`, or null where none of those has one: a credit pays for a whole job or not at all, and the
@@ -259,54 +280,47 @@ export function apartWords({ credits, apart, uses, lists }) {
 /** An automation that names no model runs on the deployment's, and that one was not read, so its logins above are all it may be. */
 export const MODELS_UNREAD = "Which models it uses is not known: it takes this deployment's, and the .env or the settings they stand in could not be read";
 
+const ORDER = "each login's credit goes before the plan of the next";
 /** In which order the plans and the credits of `credits` go, or where that is not known, that a list may be on. */
 function orderLines({ lists, listUnread, credits, projectsUnread, lost }, name, used) {
   const lines = lists.flatMap((list) => {
-    const paid = [{ id: list.from, host: list.host }, ...list.to].filter((at) => used.some((one) => one.provider === list.provider && one.id === at.id && one.host === at.host));
-    return paid.length === 0 ? [] : [`A list of next logins is on for ${subscriptionRoute(list.provider).name} on ${list.host}: every plan in it goes first, then the ${many(paid, "credit", "credits")} of ${listed(paid.map(name))}${paid.length > 1 ? ", in this order" : ""}`];
+    const chain = [{ id: list.from, host: list.host }, ...list.to], paid = chain.filter((at) => used.some((one) => one.provider === list.provider && one.id === at.id && one.host === at.host));
+    return paid.length === 0 ? [] : [`A list of next logins is on for ${subscriptionRoute(list.provider).name} on ${list.host}: ${listed(chain.map(name))}, in this order, and ${ORDER}`];
   });
-  if (listUnread) return [...lines, "Where a list of next logins is on, every plan in it goes first, then their included credits"];
+  if (listUnread) return [...lines, `Where a list of next logins is on, ${ORDER}`];
   return lists.length === 0 && credits.length > 0 && used.length > 0 && !projectsUnread && lost.length === 0 ? ["It spends no other login's credit"] : lines;
 }
 
 /** The logins its jobs start on that go past a full plan on paid extra usage, a line each. */
-const pastPlanLines = ({ credits, extra }) => { const name = nameIn([...credits, ...extra]); return extra.map((one) => `On ${name(one)}, ${pastPlanWords(one)}`); };
+const pastPlanLines = ({ credits, extra, lists }) => { const name = nameIn([...credits, ...extra]); return extra.map((one) => `On ${name(one)}, ${pastPlanWords(one, { list: lists.some((list) => list.provider === one.provider && list.from === one.id && list.host === one.host) })}`); };
 
 /**
- * What a switch of the mark does to the credits of `reach`, in the previews' words. `limited` is whether a run has dollars of its own to
- * set aside: without them nothing is spent of any credit, whoever it is open to.
+ * What the switch does to the credits of `reach`, in the previews' words: on is `run.planCredit: true`, `null` no word of its own, and off `false`, which keeps every credit
+ * from its jobs, whoever that is for. `was` is what the automation says now, and `limited` whether a run has dollars of its own to set aside: without them
+ * nothing is spent of any credit, whoever it is open to.
  */
-export function creditMarkLines(reach, on, { limited = true } = {}) {
-  if (reach === null) return [on ? "Which logins have an included credit could not be read just now" : "Which credits are open to every automation could not be read just now. Its jobs still go on with those"];
+export function creditMarkLines(reach, on, { limited = true, was = null } = {}) {
+  if (reach === null) return [on ? "Which logins have an included credit could not be read just now" : "Which credits its jobs use now could not be read just now. They use none after this"];
   const extra = pastPlanLines(reach);
-  if (!limited) return [...extra, ...(extra.length > 0 ? ["A run of it has no dollar limit of its own, so it spends no credit"] : ["When its login's plan is full, its jobs wait. A run of it has no dollar limit, so it spends no credit"])];
-  const name = nameIn([...reach.credits, ...reach.extra]), set = reach.credits.filter((one) => one.credit !== null), open = set.filter((one) => one.open), marked = set.filter((one) => !one.open), unsaid = reach.credits.filter((one) => one.unsaid !== null);
+  if (!limited) return ["A run of it has no dollar limit of its own, so it spends no credit", ...extra];
+  const name = nameIn([...reach.credits, ...reach.extra]), set = creditsUsed(reach, true), now = creditsUsed(reach, was), unsaid = reach.credits.filter((one) => one.unsaid !== null);
   const names = (items) => listed(items.map(name));
   const doubt = [
-    ...unsaid.map((one) => `Whether ${name(one)} has a credit${on ? "" : " that is open to every automation"} is not known: ${unsaidWords(one)}`),
+    ...unsaid.map((one) => `Whether ${name(one)} has a credit is not known: ${unsaidWords(one)}`),
     ...reach.lost.map(({ id }) => `No machine that could be read has ${id}, so whether it has a credit is not known`),
     ...(reach.projectsUnread ? ["Its project may have chosen another login: the projects file could not be read"] : []),
     ...(reach.modelsUnread ? [MODELS_UNREAD] : []),
   ];
   const apart = apartWords(reach), unsure = doubt.length > 0;
-  if (apart !== null && set.length === 0) return [...extra, apart, ...doubt];
+  if (apart !== null && set.length === 0) return [apart, ...doubt, ...extra];
   if (apart !== null) doubt.unshift(apart);
+  if (on === null) { const then = creditsUsed(reach, null); return [then.length > 0 ? `It may go on with the ${many(then, "credit", "credits")} of ${names(then)}, for every automation` : "No credit that is known is for every automation, so its jobs use none", ...orderLines(reach, name, then), ...doubt, ...extra]; }
   if (on) {
-    if (set.length === 0) return extra.length + doubt.length > 0 ? [...extra, ...doubt] : ["No login it can run on has an included credit, so nothing changes until one is set up on Connections"];
-    return [
-      ...extra,
-      ...(marked.length > 0 ? [`It may then go on with the ${many(marked, "credit", "credits")} of ${names(marked)}`] : []),
-      ...(open.length > 0 ? [`The ${many(open, "credit", "credits")} of ${names(open)} ${many(open, "is", "are")} open to every automation, so its jobs use ${many(open, "it", "them")} already${marked.length === 0 && !unsure ? ", and nothing changes now" : ""}. ${CHANGE}`] : []),
-      ...orderLines(reach, name, set), ...doubt,
-    ];
+    if (set.length === 0) return doubt.length > 0 ? [...doubt, ...extra] : ["No login it can run on has an included credit, so nothing changes until one is set up on Connections", ...extra];
+    return [`It may then go on with the ${many(set, "credit", "credits")} of ${names(set)}`, ...orderLines(reach, name, set), ...doubt, ...extra];
   }
-  return [
-    ...extra,
-    ...(marked.length > 0 ? [`Its jobs go on no more with the ${many(marked, "credit", "credits")} of ${names(marked)}`] : []),
-    ...(open.length > 0 ? [`Its jobs still go on with the ${many(open, "credit", "credits")} of ${names(open)} when the plan is full: ${many(open, "it is", "they are")} open to every automation, whatever this says. ${CHANGE}`, ...orderLines(reach, name, open)]
-      : !unsure && !(extra.length > 0 && reach.credits.length === 0) ? [reach.lists.length > 0 ? "When no login in its list has room in its plan, its jobs wait for one that has" : "When its login's plan is full, its jobs wait for the plan"] : []),
-    ...doubt,
-  ];
+  const rest = extra.length > 0 ? [] : [reach.lists.length > 0 ? "When its login's plan is full, its jobs go on with the plan of the next login in its list that has room, or wait" : "When its login's plan is full, its jobs wait for the plan"];
+  return [...(now.length > 0 ? [`Its jobs go on no more with the ${many(now, "credit", "credits")} of ${names(now)}`, "Off here keeps the credit for the others"] : unsure ? [] : ["Its jobs use no included credit now, and none after this"]), ...(unsure && now.length === 0 ? [] : rest), ...doubt, ...extra];
 }
 
 /**
@@ -317,7 +331,7 @@ export function takesItsPlaceLines(status, { provider, login, on = null, run = n
   const models = run === null ? null : modelsOf(run, deployment), held = models?.held ?? false;
   if (models !== null && !models.calls(provider)) return [`It uses no model of ${nameOf(provider)} now, so its jobs use this login only once it does`];
   const resumes = run !== null && !listMoves(on, run), moves = !resumes && (models === null || models.only === null || models.only.includes(provider));
-  const UNKNOWN = "No other login takes its place, unless a list of next logins is on for it. Then every plan in the list goes first, then their included credits";
+  const UNKNOWN = "No other login takes its place, unless a list of next logins is on for it. Then " + ORDER;
   const KEEPS = "No other login takes its place, and no list does: a job on a pull request goes on with its conversation, so it stays on its login";
   if (!Array.isArray(status?.connections) || !status.hosts) return resumes ? [KEEPS] : moves ? [UNKNOWN] : ["No other login takes its place"];
   const worker = typeof run?.worker === "string" ? run.worker : null;
@@ -339,12 +353,12 @@ export function takesItsPlaceLines(status, { provider, login, on = null, run = n
     ].join("");
     return [
       ...(resumes ? [] : to.length === 0 ? [`No other login takes its place${where}${less}`] : [`A list of next logins is on for it on ${row.ownerHost}: when its plan is full, new jobs go on with ${listed(to.map(({ id, ownerHost }) => name({ id, host: ownerHost })))}${to.length > 1 ? ", in this order" : ""}${less}`]),
-      ...(paid.length === 0 ? [] : [`Work that may use an included credit goes on with ${listed(paid.map(name))}'s once ${to.length === 0 ? "the plan is" : "every plan in the list is"} full${paid.length > 1 ? ", in this order" : ""}`]),
+      ...(paid.length === 0 ? [] : [`Work that may use an included credit goes on with ${to.length === 0 ? `${listed(paid.map(name))}'s once the plan is full` : `that of ${listed(paid.map(name))} too: ${ORDER}`}`]),
       ...unsaid.map((one) => `Whether ${name(one)} has an included credit is not known: ${unsaidWords(one)}`),
     ];
   });
   const extra = pastPlanLines({ ...reach, extra: reach.extra.filter((one) => one.provider === provider) });
   const apart = reach.apart.some((one) => one.provider === provider) ? apartWords(reach) : null;
   const some = run === null && lists.some(({ to }) => to.length > 0) ? ["A job that resumes a pull request's conversation stays on its login all the same, and one with models of more than one provider goes on with that machine's logins alone"] : [];
-  return [...(resumes ? [KEEPS] : []), ...extra, ...lines, ...some, ...(apart === null ? [] : [apart])];
+  return [...(resumes ? [KEEPS] : []), ...lines, ...some, ...(apart === null ? [] : [apart]), ...extra];
 }

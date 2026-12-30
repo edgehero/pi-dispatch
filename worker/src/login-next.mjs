@@ -14,17 +14,22 @@
  * else the first of the list that stands; else it is back on its own, waits and names it. Another machine, which has the next login
  * and not the own, moves nothing on: where it cannot start the job on it for a reason it publishes (`waits`), it puts the job back and leaves
  * it to the first. So one look makes one move at most, only one machine ever moves a job on, and what the other found it can read. A
- * draw a pool made on the login a job leaves is given up with it. A job that turns out to resume a conversation goes back too.
+ * draw a pool made on the login a job leaves is given up with it, since nothing started on it. A job that turns out to resume a conversation goes back too.
  *
- * THE CREDIT that comes with a plan (issue #1606, `REQ-PLAN-CREDIT`) comes after every plan of the list: where none has room, the job's
- * own login's credit, then the others' in the list's order, each of the login that then pays. The job is moved only for a login whose
- * credit would let it start now, and that is written with the move (`credit`), so the machine that has it knows it was no plan it came for.
+ * THE CREDIT that comes with a plan (issue #1606, `REQ-PLAN-CREDIT`) goes before the plan of the next login (issue #1751, what-pays.mjs): the
+ * job's own login's credit first, and then each login of the list by its plan and by its credit. A job is moved to a credit only where that
+ * would let it start now, and that is written with the move (`credit`), so the machine that has it knows it was no plan it came for.
  *
  * FULL is one thing: the plan's own limit, read and standing (`exhausted`), for every model the job could start on. Not the part of
  * a plan its owner keeps back, not a login that is signed out, and not a reading nobody could make: then the job waits, or ends,
  * by that name. ROOM is asked of each login of the list for itself, its own reserve with it. A login that would only be tried again
- * after an unknown reset has none: one job tries that, on the login it belongs to. Nor has one whose plan is used up and whose owner
- * lets its own work spend past it (`extraUsageCreditMicros`): the list is of plans, and says nothing of that money (`planOnly`).
+ * after an unknown reset has none: one job tries that, on the login it belongs to. PAID EXTRA USAGE is room of no login here, the job's own
+ * included (`extraUsageCreditMicros`, `planOnly`): it is money on the bill, so a job starts on it only where nothing of this list moved it,
+ * and then on its own login alone (subscription-runtime.mjs `check`).
+ *
+ * FULL IN PART (issue #1751). A login can be full for one model of a job and have room for another, which something else holds: a cooldown, a
+ * price nobody knows. Then the job is not on the list, and its model step ends at paid extra usage. Before that is spent the list is
+ * asked once more, for the models that are full alone (`beforePaid`), and a job it moves carries `part` with its move, so the next look asks the same.
  *
  * Reads and free usage reads alone; it calls no model.
  */
@@ -35,8 +40,10 @@ import { roleEntriesFor, roleRefsOf } from "./model-roles.mjs";
 import { makeSubscriptionRuntime, planIsFull } from "./subscription-runtime.mjs";
 import { publishedCredits } from "./plan-credit-runtime.mjs";
 import { publishedSubscriptions } from "./subscription-status.mjs";
+import { whatPays } from "./what-pays.mjs";
 
-const byProvider = (refs) => {
+/** Refs by their provider. */
+export const byProvider = (refs) => {
 	const map = new Map();
 	for (const ref of new Set(refs)) { const at = splitModelEntry(ref); if (at) map.set(at.provider, [...(map.get(at.provider) ?? []), ref]); }
 	return map;
@@ -70,30 +77,29 @@ export function creditCouldPay(job, provider, { aux }) {
 /** Whether a job asks models of more than one provider (`modelsAsked`): it goes on with a next login of its own login's machine alone. */
 export const heldToItsMachine = ({ mains, aux }) => new Set([...mains.keys(), ...aux.keys()]).size > 1;
 
-/** The job as one model of it alone, on the login `id`, a next one inside its plan only: what the subscription check judges. */
-function onLogin(job, ref, id, next, credit) {
+/** The job as one model of it alone, on the login `id` and past no plan's end but by its credit: what the subscription check judges. */
+function onLogin(job, ref, id, credit) {
 	const { provider, model } = splitModelEntry(ref);
 	const { auxiliaryModels: _aux, modelSelection: _pool, fallbackModels: _list, ...rest } = job;
-	return withLogins({ ...rest, provider, model, models: [ref] }, { [provider]: id }, { planOnly: next ? [provider] : [], ...(credit ? { payers: {} } : {}) });
+	return withLogins({ ...rest, provider, model, models: [ref] }, { [provider]: id }, { planOnly: [provider], ...(credit ? { payers: {} } : {}) });
 }
 
 /**
  * How a login stands for a job: `{ state: "full", until }`, `{ state: "room" }`, `{ state: "unread" }` where its usage is older than
  * a start allows and only its own machine can read it, or `{ state: "unknown" }` for anything else that keeps the job off it. `waits` with
  * it where the login itself says no, by a wait or with only its retest left, and not a reading that failed or a refusal. `check` answers for
- * one model and one login; `readUsage(id)`, where this machine keeps the login, reads the plan once and says whether it could.
- * `next` for a login that would stand in for the job's own. A full one says `credit: true` where the job could start on its credit.
+ * one model and one login; `readUsage(id)`, where this machine keeps the login, reads the plan once and says whether it could. A full one says `credit: true` where the job could start on its credit.
  */
-export async function loginStands(job, provider, id, { mains, aux, check, readUsage = null, next = false }) {
+export async function loginStands(job, provider, id, { mains, aux, check, readUsage = null }) {
 	let read = false;
 	const credit = creditCouldPay(job, provider, { aux });
 	const ask = async (ref) => {
-		let answer = await check(onLogin(job, ref, id, next, credit));
+		let answer = await check(onLogin(job, ref, id, credit));
 		if (answer.ok && answer.managed?.some?.((row) => row.needsUsage)) {
 			if (readUsage === null) return { state: "unread" };
 			if (read || (await readUsage(id)) !== true) return { state: "unknown" };
 			read = true;
-			answer = await check(onLogin(job, ref, id, next, credit));
+			answer = await check(onLogin(job, ref, id, credit));
 			if (answer.ok && answer.managed.some((row) => row.needsUsage)) return { state: "unknown" };
 		}
 		if (planIsFull(answer)) return { state: "full", waits: true, until: Number.isSafeInteger(answer.status.until) ? answer.status.until : null };
@@ -122,9 +128,9 @@ export async function loginStands(job, provider, id, { mains, aux, check, readUs
 /**
  * The logins of `job` after the lists had their say: `{ moved, frees }`. `moved` is `{ provider: { from, to } }`, the first login of the
  * list with room for each provider whose own login is full; `frees`, for a provider none of whose logins has room, the one that
- * comes free first, `{ id, until }`. Where none has room and one's credit would do, that one has `credit: true` in `moved`, unless it is
+ * comes free first, `{ id, until }`. A login whose credit would do is the job's before the plan of the one after it: `credit: true` in `moved`, unless it is
  * the job's own, which it then stays on, and no wait is said of either. A login that is not on its provider's list keeps its work: the list says which logins stand in for each
- * other. `stands(provider, id, { next })` is `loginStands` for the machine that keeps it. `again` the providers whose list was opened
+ * other. `stands(provider, id)` is `loginStands` for the machine that keeps it. `again` the providers whose list was opened
  * for this job before: for those only room on the own login ends the search, and not that it waits for something else now.
  */
 export async function nextLogins({ logins, lists, providers, stands, again = [] }) {
@@ -135,19 +141,35 @@ export async function nextLogins({ logins, lists, providers, stands, again = [] 
 		if (typeof own !== "string" || !list.includes(own)) continue;
 		const now = await stands(provider, own);
 		if (now.state !== "full" && (now.state === "room" || !again.includes(provider))) continue;
-		const waits = now.state === "full" ? [{ id: own, until: now.until, credit: now.credit === true }] : [];
-		for (const id of list) {
-			if (id === own) continue;
-			const next = await stands(provider, id, { next: true });
-			if (next.state === "room" || next.state === "unread") { moved[provider] = { from: own, to: id }; break; }
-			if (next.state === "full") waits.push({ id, until: next.until, credit: next.credit === true });
-		}
-		const paid = moved[provider] === undefined ? waits.find((row) => row.credit) : undefined;
-		if (paid !== undefined && paid.id !== own) moved[provider] = { from: own, to: paid.id, credit: true };
-		if (paid !== undefined) frees[provider] = null;
-		else if (moved[provider] === undefined) frees[provider] = waits.filter((row) => row.until !== null).sort((a, b) => a.until - b.until).map(({ id, until }) => ({ id, until }))[0] ?? null;
+		const waits = now.state === "full" ? [{ id: own, until: now.until }] : [];
+		const paid = await whatPays({
+			credit: () => (now.state === "full" && now.credit === true ? { id: own } : null),
+			next: async () => {
+				for (const id of list) {
+					if (id === own) continue;
+					const next = await stands(provider, id);
+					const pays = await whatPays({ plan: () => (next.state === "room" || next.state === "unread" ? { id } : null), credit: () => (next.state === "full" && next.credit === true ? { id, credit: true } : null) });
+					if (pays !== null) return pays.got;
+					if (next.state === "full") waits.push({ id, until: next.until });
+				}
+				return null;
+			},
+		});
+		if (paid?.by === "next") moved[provider] = { from: own, to: paid.got.id, ...(paid.got.credit ? { credit: true } : {}) };
+		if (paid !== null) { if (paid.by === "credit" || paid.got.credit) frees[provider] = null; } else frees[provider] = waits.filter((row) => row.until !== null).sort((a, b) => a.until - b.until).map(({ id, until }) => ({ id, until }))[0] ?? null;
 	}
 	return { moved, frees };
+}
+
+/** `asked` with only the models that the job's own login stops: `full(provider, refs)` says so of refs of one provider. */
+async function fullOf(asked, full) {
+	const mains = new Map();
+	for (const [provider, refs] of asked.mains) {
+		const stopped = [];
+		for (const ref of refs) if (await full(provider, new Map([[provider, [ref]]]))) stopped.push(ref);
+		if (stopped.length > 0) mains.set(provider, stopped);
+	}
+	return { ...asked, mains };
 }
 
 /** Whether a job may be moved at all: new work whose first attempt has not begun, and whose conversation, if it goes on with one, is known now. */
@@ -167,42 +189,47 @@ const GOES_ON = Object.freeze(["recoveryOf", "approvalRequestId", "questionAnswe
 
 /**
  * The pickup's half. `lists()` this host's `next`, `keeps` and `ownerOf` as login-place.mjs has them, `check` the runtime's, `readUsage(id)`
- * true where the plan could be read. `drawn(job)` whether a random pool already took its model, on a login its choice is held to.
+ * true where the plan could be read.
  * `elsewhere(job, host)` the check of another machine, from what it published, or null where that cannot be read, it is not
  * there, or it lacks something this job needs. `write(job, source)` writes the decision down. `giveUp(job, providers)` ends the
  * draw a pool made on one of these providers, before the job is on another login of it: nothing started on it.
  *
  * Answers `{ source, frees }`, `source` the one it was given where nothing moves. A read that fails throws, for the pickup's own retry.
  */
-export function makeNextLogins({ lists, keeps, ownerOf, check, readUsage, elsewhere = async () => null, drawn = async () => false, giveUp = async () => {}, write, log = () => {} }) {
+export function makeNextLogins({ lists, keeps, ownerOf, check, readUsage, elsewhere = async () => null, giveUp = async () => {}, write, log = () => {} }) {
 	/** Whether a job held at its start by the limit of the login `id`, read just then, may be moved at its next pickup, so that one is now. */
 	const standsIn = async (job, source, id) => {
 		if (!Object.values(source.logins ?? {}).includes(id)) return false;
 		if (isMoved(source)) return Object.keys(source.moved).some((provider) => source.logins[provider] === id);
-		return mayTakeNext(job, source) && Object.values(await lists().catch(() => ({}))).some((list) => list.logins.includes(id)) && !(await drawn(job));
+		return mayTakeNext(job, source) && Object.values(await lists().catch(() => ({}))).some((list) => list.logins.includes(id));
 	};
-	/** `source` as decided now, `to` a login for each provider that has one of its list, `credits` the ones it is on for their credit, written down where it differs. */
-	const settle = async (job, source, to, credits = []) => {
+	/** `source` as decided now, `to` a login for each provider that has one of its list, `credits` the ones it is on for their credit, `part` where only some of its models were full, written down where it differs. */
+	const settle = async (job, source, to, credits = [], part = false) => {
 		const next = { ...source, logins: { ...source.logins }, why: { ...source.why }, pinned: true, own: true, moved: { ...source.moved } };
 		for (const [provider, id] of Object.entries(to)) {
 			// The word of who chose the own login is kept: a job that is put back has it again.
-			const { from, why } = next.moved[provider] ?? { from: source.logins[provider], why: source.why?.[provider] ?? "default" };
-			next.moved[provider] = { from, why, ...(credits.includes(provider) && id !== from ? { credit: true } : {}) };
+			const { from, why, part: was = false } = next.moved[provider] ?? { from: source.logins[provider], why: source.why?.[provider] ?? "default" };
+			next.moved[provider] = { from, why, ...(credits.includes(provider) && id !== from ? { credit: true } : {}), ...((part || was) && id !== from ? { part: true } : {}) };
 			next.logins[provider] = id;
 			next.why[provider] = id === next.moved[provider].from ? next.moved[provider].why : "next";
 		}
 		const changed = Object.keys(to).filter((provider) => source.logins[provider] !== next.logins[provider]);
 		if (changed.length === 0 && Object.keys(to).every((provider) => (source.moved?.[provider]?.credit ?? false) === (next.moved[provider].credit ?? false))) return source;
 		// The draw first: without it and with the old login written down, the next look only draws again.
-		if (isMoved(source) && changed.length > 0) await giveUp(job, changed);
+		if (changed.length > 0) await giveUp(job, changed);
 		await write(job, next);
 		for (const provider of changed) log("login_next", { jobId: job.id, provider, from: source.logins[provider], to: next.logins[provider] });
 		return next;
 	};
-	/** `source` with every provider on its own login again. */
-	const putBack = (job, source) => settle(job, source, Object.fromEntries(Object.entries(source.moved).map(([provider, { from }]) => [provider, from])));
-	const takeNext = async (job, source, { asked, base, ownQueue = false }) => {
-		const same = { source, frees: {} };
+	/** The own login of each provider that was moved, and `source` with all of them on it again. */
+	const ownOf = (source) => Object.fromEntries(Object.entries(source.moved).map(([provider, { from }]) => [provider, from]));
+	const putBack = (job, source) => settle(job, source, ownOf(source));
+	/**
+	 * What the lists make of `job` now, with nothing written: `to` the login of each provider that has one of its list, `credits` those it is on for their
+	 * credit. `part` judges only the models its own login is full for, as a job that was moved that way is judged at each look.
+	 */
+	const decide = async (job, source, { asked, base, ownQueue = false }, part = false) => {
+		const same = { to: null, frees: {} };
 		const again = isMoved(source);
 		if (!again && !mayTakeNext(job, source)) return same;
 		if (again) {
@@ -211,32 +238,51 @@ export function makeNextLogins({ lists, keeps, ownerOf, check, readUsage, elsewh
 				const id = source.logins[provider];
 				if (id === from || !(await keeps(provider, id))) return same;
 				// Its plan turned out full, and only its credit is left: whether another plan has room is the first machine's to say.
-				const stands = await loginStands(base, provider, id, { ...asked, check, readUsage, next: true });
+				const stands = await loginStands(base, provider, id, { ...asked, check, readUsage });
 				if (stands.waits !== true || (stands.credit === true && credit)) return same;
-				return { source: await putBack(job, source), frees: {} };
+				return { to: ownOf(source), frees: {} };
 			}
 		}
-		const own = again ? Object.fromEntries(Object.entries(source.moved).map(([provider, { from }]) => [provider, from])) : {};
+		const own = again ? ownOf(source) : {};
 		const logins = { ...source.logins, ...own };
 		const all = await lists();
-		const every = new Set([...asked.mains.keys(), ...asked.aux.keys()]);
+		const inPart = part || (again && Object.values(source.moved).some((one) => one.part === true));
+		// A job that was moved goes back for room alone, as one that was moved for its whole login does (`again` below): an own login that is signed
+		// out, or whose paid extra usage was turned off since, has none.
+		const stops = (state) => (again ? state !== "room" : state === "full");
+		const of = !inPart ? asked : await fullOf(asked, async (provider, mains) => typeof logins[provider] === "string" && (await keeps(provider, logins[provider]))
+			&& stops((await loginStands(base, provider, logins[provider], { mains, aux: new Map(), check, readUsage })).state));
+		if (inPart && of.mains.size === 0) return again ? { to: own, frees: {} } : same;
+		const every = new Set([...of.mains.keys(), ...of.aux.keys()]);
 		const providers = [...every].filter((provider) => Object.hasOwn(all ?? {}, provider));
-		if (!again && (providers.length === 0 || (await drawn(job)))) return same;
+		if (!again && providers.length === 0) return same;
 		const checks = new Map();
-		const stands = async (provider, id, { next = false } = {}) => {
-			if (await keeps(provider, id)) return loginStands(base, provider, id, { ...asked, check, readUsage, next });
+		const stands = async (provider, id) => {
+			if (await keeps(provider, id)) return loginStands(base, provider, id, { ...of, check, readUsage });
 			// Only the machine that keeps the job's own login decides, and a job on this machine's own queue is met by no other. A job of
 			// more than one provider stays here too: what it has for the other one, a login or a key, is this machine's.
 			if (id === logins[provider] || ownQueue || heldToItsMachine(asked)) return { state: "unknown" };
 			const host = await ownerOf(provider, id);
 			if (host === null) return { state: "unknown" };
 			if (!checks.has(host)) checks.set(host, await elsewhere(job, host));
-			return checks.get(host) === null ? { state: "unknown" } : loginStands(base, provider, id, { ...asked, check: checks.get(host), next });
+			return checks.get(host) === null ? { state: "unknown" } : loginStands(base, provider, id, { ...of, check: checks.get(host) });
 		};
 		const { moved, frees } = await nextLogins({ logins, lists: all, providers, stands, again: Object.keys(own) });
-		return { source: await settle(job, source, { ...own, ...Object.fromEntries(Object.entries(moved).map(([provider, { to }]) => [provider, to])) }, Object.keys(moved).filter((provider) => moved[provider].credit)), frees };
+		return { to: { ...own, ...Object.fromEntries(Object.entries(moved).map(([provider, { to }]) => [provider, to])) }, credits: Object.keys(moved).filter((provider) => moved[provider].credit), frees };
 	};
-	return Object.assign(takeNext, { stands: standsIn, putBack });
+	const takeNext = async (job, source, asked) => {
+		const { to, credits, frees } = await decide(job, source, asked);
+		return { source: to === null ? source : await settle(job, source, to, credits), frees };
+	};
+	/**
+	 * Asked once the job's model is known and would start on paid extra usage: `source` as it is where no next login has room for a model that is
+	 * full here, else what it is on now, written down. The job is then taken up again, so its model is chosen for that login.
+	 */
+	const beforePaid = async (job, source, asked) => {
+		const { to, credits } = await decide(job, source, asked, true);
+		return to === null ? source : settle(job, source, to, credits, true);
+	};
+	return Object.assign(takeNext, { stands: standsIn, putBack, beforePaid });
 }
 
 /** The subscription check of `host` as it would answer itself, from what it published. A fact it did not publish is a login nobody can judge from here. */
@@ -253,20 +299,24 @@ export function publishedCheck(status, host, { now, lookup, reserveGranted, cred
 
 /**
  * The same decision for a page that says what a new job would do now (pickup-read.mjs): each login judged by what its own machine
- * published, on the list of the machine that keeps the job's login. `logins` where nothing moves or the status does not say.
+ * published, on the list of the machine that keeps the job's login. `logins` where nothing moves or the status does not say. `part` as `beforePaid` asks it.
  */
-export async function nextPublished({ logins, status, host, base, asked, ...more }) {
+export async function nextPublished({ logins, status, host, base, asked: all, part = false, ...more }) {
 	const known = status?.hosts?.[host]?.logins ?? {};
+	const asked = !part ? all : await fullOf(all, async (provider, mains) => {
+		const keeper = known[logins?.[provider]]?.ownerHost;
+		return status?.hosts?.[keeper] !== undefined && (await loginStands(base, provider, logins[provider], { mains, aux: new Map(), check: publishedCheck(status, keeper, more) })).state === "full";
+	});
 	const every = [...new Set([...asked.mains.keys(), ...asked.aux.keys()])];
 	const moves = {};
 	for (const provider of every) {
 		const owner = known[logins?.[provider]]?.ownerHost;
 		const list = status?.hosts?.[owner]?.next?.[provider];
 		if (list === undefined) continue;
-		const stands = async (_provider, id, { next = false } = {}) => {
+		const stands = async (_provider, id) => {
 			const keeper = status.hosts[owner].logins?.[id]?.ownerHost;
-			if (!status.hosts[keeper] || (keeper !== owner && heldToItsMachine(asked))) return { state: "unknown" };
-			return loginStands(base, provider, id, { ...asked, check: publishedCheck(status, keeper, more), next });
+			if (!status.hosts[keeper] || (keeper !== owner && heldToItsMachine(all))) return { state: "unknown" };
+			return loginStands(base, provider, id, { ...asked, check: publishedCheck(status, keeper, more) });
 		};
 		Object.assign(moves, (await nextLogins({ logins, lists: { [provider]: { logins: list } }, providers: [provider], stands })).moved);
 	}

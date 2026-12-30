@@ -15,7 +15,7 @@ import { makeCreditSpend } from "../src/plan-credit-start.mjs";
 import { planCreditKey } from "../src/plan-credit-counter.mjs";
 import { M, SLOT, credited as creditedOn, ranFor } from "./helpers/credited-host.mjs";
 import { boom, delivery, entry } from "./helpers/login-host.mjs";
-import { CHATGPT, HOUR, MODEL, NOW, refOf } from "./helpers/login-world.mjs";
+import { CHATGPT, CLAUDE, HOUR, MODEL, NOW, refOf } from "./helpers/login-world.mjs";
 import { deploymentSecretValues, makeRedactor } from "../src/redact-secrets.mjs";
 import { makeModelRelayGate, relayPlan } from "../src/model-relay-job.mjs";
 import { makeRunContainer } from "../src/run-container.mjs";
@@ -112,7 +112,7 @@ it("each reason a full plan's job waits for the plan and does not take the credi
 	}
 });
 
-it("a plan with room pays, and so does a full plan whose paid extra usage is on: the credit is not touched", async () => {
+it("a plan with room pays: the credit is not touched", async () => {
 	const w = await credited({ full: false });
 	const out = await w.start({ container: ranFor(1) });
 	assert.deepEqual([out.end?.outcome, out.logins, out.handed[0].planCredit], ["completed", [[w.id]], undefined], JSON.stringify(out.end));
@@ -131,7 +131,7 @@ it("another run took what was left between the look and the start: this one give
 
 it("a person takes the credit away, changes its key or lowers it after the money was set aside: no container starts, and it goes back", async () => {
 	for (const [change, why] of [
-		[(w) => { delete w.policy.connections[0].credit; }, undefined], [(w) => w.unmark(), "not-marked"], [(w) => { w.policy.connections[0].credit.usd = 2; }, "too-little-left"],
+		[(w) => { delete w.policy.connections[0].credit; }, undefined], [(w) => w.unmark(), "not-marked"], [(w) => w.unmark(false), "turned-off"], [(w) => { w.policy.connections[0].credit.usd = 2; }, "too-little-left"],
 		[(w) => fs.writeFileSync(join(w.dir, ".env"), `${SLOT}=another-key\n`, { mode: 0o600 }), "key-missing"], [(w) => fs.writeFileSync(join(w.dir, ".env"), "", { mode: 0o600 }), "key-missing"],
 	]) {
 		let w;
@@ -456,21 +456,29 @@ it("a price list that cannot be read prices nothing: the job waits, and nothing 
 	assert.deepEqual(await w.view(), { spent: 0, reserved: 0, left: 20, closed: null });
 });
 
-it("a full plan that may go on with its paid extra usage does so, and the credit pays once that is off", async () => {
-	const w = await credited({ provider: "anthropic" });
+it("a plan found full only at the start: its credit pays, and its paid extra usage once that is used up (issue #1751)", async () => {
+	const w = await credited({ provider: "anthropic", spent: 17 });
 	w.policy.connections[0].extraUsageCreditMicros = 5_000_000;
-	let on = true;
 	const usage = w.auth.usage;
-	w.auth.usage = async (...args) => { const read = await usage(...args); return { ...read, payload: { ...read.payload, extra_usage: on ? { is_enabled: true, monthly_limit: 5_000, used_credits: 0, utilization: 0 } : { is_enabled: false } } }; };
+	w.auth.usage = async (...args) => { const read = await usage(...args); return { ...read, payload: { ...read.payload, extra_usage: { is_enabled: true, monthly_limit: 5_000, used_credits: 0, utilization: 0 } } }; };
+	const first = await w.start({ container: ranFor(1) });
+	assert.deepEqual([first.end?.name, first.handed.length, Number(first.deferred.until) - NOW], ["DelayedError", 0, 1_000], "nobody knew: it is asked for once more, at once");
+	w.clock.at += 1_000;
 	const paying = await w.start({ container: ranFor(1) });
-	assert.deepEqual([paying.end?.outcome, paying.handed.map((one) => [one.planCredit, one.subscriptionAuth?.length])], ["completed", [[undefined, 1]]], JSON.stringify([paying.end?.message, paying.deferred, paying.logs]));
-	assert.deepEqual(await w.view(), { spent: 0, reserved: 0, left: 20, closed: null });
-	on = false;
+	assert.deepEqual([paying.handed.map((one) => one.planCredit), await w.view()], [[w.id], { spent: 18, reserved: 0, left: 2, closed: null }], JSON.stringify([paying.end?.message, paying.deferred, paying.logs]));
 	w.clock.at += HOUR;
-	await w.runtime.usage(w.id);
-	let out = await w.start({ id: "gh-2", container: ranFor(1) });
-	if (out.handed.length === 0) { w.clock.at += 1_000; out = await w.start({ id: "gh-2", container: ranFor(1) }); }
-	assert.deepEqual([out.handed.map((one) => one.planCredit), (await w.view()).spent], [[w.id], 1], JSON.stringify([out.end?.message, out.deferred, out.logs]));
+	const out = await w.start({ id: "gh-2", container: ranFor(1) });
+	assert.deepEqual([out.end?.outcome, out.handed.map((one) => [one.planCredit, one.subscriptionAuth?.length])], ["completed", [[undefined, 1]]], JSON.stringify([out.end?.message, out.deferred, out.logs]));
+	assert.deepEqual([await w.view(), (await w.pinned("gh-2")).extra], [{ spent: 18, reserved: 0, left: 2, closed: null }, ["anthropic"]]);
+	// With no credit to go on it is asked for as soon.
+	const none = await credited({ provider: "anthropic", spent: 20 });
+	none.policy.connections[0].extraUsageCreditMicros = 5_000_000;
+	const read = none.auth.usage;
+	none.auth.usage = async (...args) => { const got = await read(...args); return { ...got, payload: { ...got.payload, extra_usage: { is_enabled: true, monthly_limit: 5_000, used_credits: 0, utilization: 0 } } }; };
+	const round = await none.start({ container: ranFor(1) });
+	assert.deepEqual([round.handed.length, Number(round.deferred.until) - NOW], [0, 1_000]);
+	none.clock.at += 1_000;
+	assert.equal((await none.start({ container: ranFor(1) })).handed.length, 1);
 });
 
 it("a key the provider refuses closes the credit until the key is another one", async () => {
@@ -695,13 +703,17 @@ it("a later attempt of a run that began on the credit stays on it, though the pl
 	assert.equal((await plan.view()).spent, 0);
 });
 
-it("a list of logins: every plan with room goes before any credit, and then the credit is that of the login that pays", async () => {
+it("a list of logins: the credit of the job's own login goes before the plan of the next, and a next login brings its own (issue #1751)", async () => {
 	const other = `chatgpt-${randomUUID().slice(0, 8)}`;
 	used.push(other);
 	const made = async (more = {}) => { const w = await credited({ more: [{ id: other, ...CHATGPT, ...more }] }); w.policy.version = 2; w.policy.next = { openai: { logins: [w.id, other], acceptsNextLoginTerms: true } }; return w; };
 	const w = await made();
-	const moved = await w.start({ container: ranFor(1) });
-	assert.deepEqual([moved.logins, moved.handed[0]?.planCredit, (await w.view()).spent], [[[other]], undefined, 0], JSON.stringify([moved.end?.message, moved.logs]));
+	const first = await w.start({ container: ranFor(1) });
+	assert.deepEqual([first.handed[0]?.planCredit, (await w.view()).spent], [w.id, 1], JSON.stringify([first.end?.message, first.logs]));
+	const off = await made();
+	off.unmark(false);
+	const moved = await off.start({ container: ranFor(1) });
+	assert.deepEqual([moved.logins, moved.handed[0]?.planCredit, (await off.view()).spent], [[[other]], undefined, 0], "an automation that turned it off goes on with the next login's plan");
 	const both = await made();
 	await fill(both, other);
 	const own = await both.start({ container: ranFor(1) });
@@ -716,6 +728,236 @@ it("a list of logins: every plan with room goes before any credit, and then the 
 	assert.deepEqual(theirs.handed[0]?.secrets, { OPENAI_API_KEY: "the-other-login-key" }, JSON.stringify([theirs.end?.message, theirs.deferred, theirs.logs]));
 	assert.deepEqual([theirs.handed[0]?.planCredit, buildRecord(theirs.records.at(-1)).planCredit?.login], [other, other], JSON.stringify([theirs.end?.message, theirs.deferred, theirs.logs]));
 	assert.equal((await next.counter().read(other, creditOf(next.policy.connections[1].credit))).spent, M);
+});
+
+/** Two Claude logins on one list, the first the job's own: each may have a credit, and its owner lets a job of the first go on past its plan on paid extra usage. */
+async function twoClaudes({ extra = true, spent = 0, theirs = 0, ...more } = {}) {
+	const b = `claude-${randomUUID().slice(0, 8)}`;
+	used.push(b);
+	const credit = { usd: 20, renews: "monthly", nextBilling: "2027-02-10", key: `${SLOT}B`, usedBy: "every", confirmsNoPaidCredits: true };
+	const w = await credited({ provider: "anthropic", usedBy: "every", run: { maxCostUsd: 3 }, spent, more: [{ id: b, ...CLAUDE, root: "/opt/claude-b", digest: "b".repeat(64), credit, extraUsageCreditMicros: 5 * M }], ...more });
+	Object.assign(w.policy, { version: 2, next: { anthropic: { logins: [w.id, b], acceptsNextLoginTerms: true } } });
+	w.policy.connections[0].extraUsageCreditMicros = 5 * M;
+	fs.writeFileSync(join(w.dir, ".env"), `${SLOT}=${w.key}\n${SLOT}B=the-other-login-key\n`, { mode: 0o600 });
+	await w.counter().setUp(b, creditOf(credit), { spent: theirs * M });
+	const on = { is_enabled: extra, ...(extra ? { monthly_limit: 5_000, used_credits: 0, utilization: 0 } : {}) };
+	const usage = w.auth.usage;
+	w.auth.usage = async (id, options) => { const read = await usage(id, options); return { ...read, payload: { ...read.payload, extra_usage: on } }; };
+	const fill = async (...ids) => { for (const id of [w.id, b]) { w.used[id] = ids.includes(id) ? 100 : 20; await w.runtime.usage(id); } };
+	/** What paid for a start: `[login, "plan" | "credit"]`, or the wait it ended in. */
+	const paidBy = async (options = {}) => {
+		const out = await w.start({ container: ranFor(1), ...options });
+		return out.handed.length === 0 ? [out.end?.name, out.deferred.why, out.deferred.credit, out.deferred.connection, Number(out.deferred.until) - w.clock.at] : out.handed[0].planCredit === undefined ? [out.handed[0].subscriptionAuth.map((one) => one.connectionId).join(), "plan"] : [out.handed[0].planCredit, "credit"];
+	};
+	return { w, b, fill, paidBy };
+}
+
+it("the order, step by step with a list of two logins: plan, its credit, the next login and its credit, paid extra usage of its own, wait (issue #1751)", async () => {
+	const steps = [
+		["its own plan", {}, () => [], (w) => [w.id, "plan"]],
+		["the credit that came with it", {}, (w) => [w.id], (w) => [w.id, "credit"]],
+		["the plan of the next login", { spent: 20 }, (w) => [w.id], (_w, b) => [b, "plan"]],
+		["the credit of the next login", { spent: 20 }, (w, b) => [w.id, b], (_w, b) => [b, "credit"]],
+		["paid extra usage, of its own login alone", { spent: 20, theirs: 20 }, (w, b) => [w.id, b], (w) => [w.id, "plan"]],
+	];
+	for (const [what, made, full, pays] of steps) {
+		const { w, b, fill, paidBy } = await twoClaudes(made);
+		await fill(...full(w, b));
+		assert.deepEqual(await paidBy(), pays(w, b), what);
+	}
+	const { w, b, fill, paidBy } = await twoClaudes({ extra: false, spent: 20, theirs: 20 });
+	await fill(w.id, b);
+	const [name, why, credit] = await paidBy();
+	assert.deepEqual([name, why, credit], ["DelayedError", "subscription-quota", "used-up"], "and then it waits");
+});
+
+it("a start never takes paid extra usage while the credit or a next login can carry the job, also where the plan filled up after the pickup looked (issue #1751)", async () => {
+	for (const [what, made, then] of [["the credit", {}, (w) => [w.id, "credit"]], ["the next login", { spent: 20 }, (_w, b) => [b, "plan"]]]) {
+		const { w, fill, paidBy } = await twoClaudes(made);
+		await fill();
+		// The pickup reads a plan with room; the reading the start takes finds it full.
+		w.clock.at += HOUR;
+		w.used[w.id] = 100;
+		const read = [];
+		for (let tries = 0; tries < 3 && read.at(-1)?.length !== 2; tries += 1) read.push(await paidBy());
+		assert.deepEqual(read.at(-1), then(w, Object.keys(w.used).find((id) => id !== w.id)), `${what}: ${JSON.stringify(read)}`);
+		assert.equal(read.some(([id, how]) => id === w.id && how === "plan"), false, `${what}: ${JSON.stringify(read)}`);
+	}
+	// Nothing else has room: it does not go round, and starts on the money its owner allowed.
+	const { w, b, fill, paidBy } = await twoClaudes({ spent: 20, theirs: 20 });
+	// What a run that goes on is held to is asked with what this start was let in on.
+	const settled = [];
+	await fill(w.id, b);
+	assert.deepEqual(await paidBy({ deps: { settleLogins: async (_job, source) => { settled.push(source.extra); return false; } } }), [w.id, "plan"]);
+	assert.deepEqual(settled, [["anthropic"]]);
+	w.redis.store.delete(loginPinKey("gh-1"));
+	w.clock.at += 6 * HOUR;
+	await fill(b);
+	w.clock.at += HOUR;
+	w.used[w.id] = 100;
+	assert.deepEqual(await paidBy(), [w.id, "plan"]);
+});
+
+it("a run that goes on keeps what paid for it: one that began on its plan waits for that, and one that began on paid extra usage goes on with it (issue #1751)", async () => {
+	for (const [what, full, then] of [["on its plan", [], (w) => ["DelayedError", "subscription-quota", "held-to-plan", w.id]], ["on paid extra usage", [0, 1], (w) => [w.id, "plan"]]]) {
+		const { w, b, fill, paidBy } = await twoClaudes({ spent: 20, theirs: 20 });
+		await fill(...full.map((i) => [w.id, b][i]));
+		assert.deepEqual(await paidBy({ container: overloaded }), [w.id, "plan"], what);
+		assert.deepEqual((await w.pinned()).extra, full.length === 0 ? undefined : ["anthropic"], what);
+		await fill(w.id);
+		w.clock.at += HOUR;
+		assert.deepEqual((await paidBy({ attempts: 1 })).slice(0, 4), then(w), what);
+	}
+});
+
+const TWO = ["anthropic/claude-fable-5-2", "anthropic/claude-opus-5-6"];
+const LISTED = { provider: "anthropic", model: "claude-fable-5-2", models: TWO, fallbackModels: [TWO[1]] };
+const POOL = { provider: undefined, model: undefined, models: TWO, modelSelection: { strategy: "random", candidates: TWO }, modelSelectionGeneration: "12345678-1234-4234-8234-123456789abc" };
+/** `twoClaudes` with every credit used up and the Fable limit of the first login full, of both with `both`. */
+async function fableFull({ both = false, ...more } = {}) {
+	const made = await twoClaudes({ full: false, spent: 20, theirs: 20, ...more });
+	const { w, fill } = made, usage = w.auth.usage;
+	const week = new Date(NOW + 72 * HOUR).toISOString();
+	w.auth.usage = async (id, options) => { const read = await usage(id, options); return { ...read, payload: { ...read.payload, limits: [{ kind: "weekly_scoped", group: "weekly", scope: { model: { id: null, display_name: "Fable" }, surface: null }, percent: both || id === w.id ? 100 : 10, resets_at: week }] } }; };
+	await fill();
+	/** The model and the login of a start whose draw is the first of the pool, or the wait. */
+	const ran = async (data, options = {}) => { const out = await w.start({ data, container: ranFor(1), ...options, deps: { randomInt: (n) => n - 1, checkFailoverCandidate: async () => null, ...options.deps } }); return out.handed.length === 0 ? [out.end?.name, out.deferred.why, Number(out.deferred.until) - w.clock.at] : [out.handed[0].job.model, out.handed[0].planCredit ?? out.handed[0].subscriptionAuth[0].connectionId]; };
+	return { ...made, ran };
+}
+
+it("a pool and a fallback list take paid extra usage last: another model of theirs with room goes before it (issue #1751)", async () => {
+	for (const [what, data] of [["a fallback list", LISTED], ["a pool that draws the full model", POOL]]) {
+		const { w, ran } = await fableFull();
+		assert.deepEqual(await ran(data), ["claude-opus-5-6", w.id], what);
+		const alone = await fableFull({ both: true });
+		assert.deepEqual(await alone.ran(data, { deps: { checkFailoverCandidate: async ({ model }) => (model === "claude-opus-5-6" ? "model-unpriced" : null) } }), ["claude-fable-5-2", alone.w.id], `${what}: nothing else is left, on either login`);
+	}
+});
+
+const ROLE = { provider: undefined, model: "role:strong", models: TWO };
+const ROLES = { default: { strong: { candidates: TWO } } };
+it("what is full here goes to a next login before paid extra usage, also where the job's own login has room for a model that something else holds (issue #1751)", async () => {
+	const holds = {
+		"a cooldown of six hours": async (w) => { await markModelCooldown(w.redis, TWO[1], { kind: "quota-exhausted", resetAt: w.clock.at + 6 * HOUR }, { now: () => w.clock.at, login: w.id }); return {}; },
+		"no price": async () => ({ deps: { checkFailoverCandidate: async ({ model }) => (model === "claude-opus-5-6" ? "model-unpriced" : null) } }),
+	};
+	for (const [what, data] of [["a list", LISTED], ["a pool", POOL], ["a role", ROLE]]) for (const [why, hold] of Object.entries(holds)) {
+		if (what === "a role" && why === "no price") continue;
+		for (const [where, theirs, both] of [["its plan", 20, false], ["its credit", 0, true]]) {
+			const { w, b, ran } = await fableFull({ theirs, both });
+			const options = await hold(w);
+			if (what === "a role") Object.assign(options, { options: { readModelRoles: () => ROLES }, deps: { ...options.deps, stageModelRoleInputs: async () => {} } });
+			const at = `${what}, ${why}, ${where}`;
+			const [name, wait, until] = await ran(data, options);
+			assert.deepEqual([name, wait, until], ["DelayedError", "login-choice", 1_000], at);
+			assert.deepEqual((await w.pinned()).moved, { anthropic: { from: w.id, why: "default", ...(both ? { credit: true } : {}), part: true } }, at);
+			assert.deepEqual(await ran(data, options), ["claude-fable-5-2", b], `${at}: it does not go round`);
+		}
+		// Neither login has room for it, so the money its owner allowed is what is left, at the first look.
+		const alone = await fableFull({ both: true });
+		const options = await hold(alone.w);
+		if (what === "a role") Object.assign(options, { options: { readModelRoles: () => ROLES }, deps: { ...options.deps, stageModelRoleInputs: async () => {} } });
+		assert.deepEqual(await alone.ran(data, options), ["claude-fable-5-2", alone.w.id], `${what}, ${why}`);
+	}
+	// It was moved for a part of its models, and before it started its own login had room for all of them again.
+	const { w, b, fill, ran } = await twoClaudesThatDraw();
+	await fill(w.id);
+	await ran(LISTED, { deps: { imagePreflight: boom } });
+	const row = JSON.parse(w.redis.store.get(loginPinKey("gh-1")));
+	assert.equal(row.logins.anthropic, b);
+	w.redis.store.set(loginPinKey("gh-1"), JSON.stringify({ ...row, moved: { anthropic: { ...row.moved.anthropic, part: true } } }));
+	w.clock.at += 80 * HOUR;
+	await fill();
+	assert.deepEqual(await ran(LISTED), ["claude-fable-5-2", w.id]);
+});
+
+it("a role that names models of two providers holds to the order: no credit can pay for it, so its next model on the plan goes before paid extra usage (issue #1751)", async () => {
+	const three = [...TWO, "openai/gpt-6.1-sol"], roles = { readModelRoles: () => ({ default: { strong: { candidates: three } } }) };
+	for (const [what, models, allowed] of [["the automation's own list", three, null], ["the machine's list", undefined, three]]) {
+		// Its credit is whole, which is what made each model look paid for.
+		const { w, ran } = await fableFull({ both: true, spent: 0, theirs: 0 });
+		w.policy.connections.push({ id: "chatgpt-of-it", ...CHATGPT });
+		w.policy.bindings.openai = "chatgpt-of-it";
+		await w.auth.login("chatgpt-of-it");
+		assert.deepEqual(await ran({ provider: undefined, model: "role:strong", models }, { options: roles, deps: { allowedModels: allowed, stageModelRoleInputs: async () => {} } }), ["claude-opus-5-6", w.id], what);
+	}
+	// Another role of the scope brings its model along, whatever the job's own list says.
+	const scope = { readModelRoles: () => ({ default: { strong: { candidates: TWO }, cheap: { candidates: ["openai/gpt-6.1-sol"] } } }) };
+	for (const [what, models] of [["no list", undefined], ["a list that names Claude alone", TWO]]) {
+		const { w, ran } = await fableFull({ both: true, spent: 0, theirs: 0 });
+		w.policy.connections.push({ id: "chatgpt-of-it", ...CHATGPT });
+		w.policy.bindings.openai = "chatgpt-of-it";
+		await w.auth.login("chatgpt-of-it");
+		assert.deepEqual(await ran({ provider: undefined, model: "role:strong", models }, { options: scope, deps: { stageModelRoleInputs: async () => {} } }), ["claude-opus-5-6", w.id], `a second role, ${what}`);
+	}
+	const { w, ran } = await fableFull({ both: true, spent: 0, theirs: 0 });
+	assert.deepEqual(await ran(ROLE, { options: { readModelRoles: () => ROLES }, deps: { stageModelRoleInputs: async () => {} } }), ["claude-fable-5-2", w.id], "one provider: the credit pays, for the model it wants most");
+	assert.equal((await w.pinned()).payers?.anthropic, "credit");
+});
+
+it("a job that was moved for a part of its models stays where it has room, whatever its own login says since, but for room of its own (issue #1751)", async () => {
+	const since = {
+		"its paid extra usage turned off": (w) => { delete w.policy.connections[0].extraUsageCreditMicros; },
+		"the limit of that under the job's": (w) => { w.policy.connections[0].extraUsageCreditMicros = M; },
+		"signed out": (w) => w.auth.logout(w.id),
+	};
+	for (const [what, data] of [["a list", LISTED], ["a pool", POOL], ["a role", ROLE]]) for (const [why, change] of Object.entries(since)) {
+		const { w, b, ran } = await fableFull();
+		await markModelCooldown(w.redis, TWO[1], { kind: "quota-exhausted", resetAt: w.clock.at + 6 * HOUR }, { now: () => w.clock.at, login: w.id });
+		const options = what === "a role" ? { options: { readModelRoles: () => ROLES }, deps: { stageModelRoleInputs: async () => {} } } : {};
+		assert.equal((await ran(data, options))[1], "login-choice");
+		await change(w);
+		assert.deepEqual(await ran(data, options), ["claude-fable-5-2", b], `${what}, ${why}`);
+	}
+});
+
+it("a later attempt of a job that began on paid extra usage is not moved to a next login that has room since (issue #1751)", async () => {
+	const { w, ran } = await fableFull({ both: true });
+	const only = { provider: "anthropic", model: "claude-fable-5-2", models: [TWO[0]] };
+	assert.deepEqual(await ran(only, { container: overloaded }), ["claude-fable-5-2", w.id]);
+	const usage = w.auth.usage;
+	w.auth.usage = async (id, options) => { const read = await usage(id, options); return id === w.id ? read : { ...read, payload: { ...read.payload, limits: read.payload.limits.map((one) => ({ ...one, percent: 10 })) } }; };
+	w.clock.at += HOUR;
+	for (const id of Object.keys(w.used)) await w.runtime.usage(id);
+	assert.deepEqual(await ran(only, { attempts: 1 }), ["claude-fable-5-2", w.id]);
+	assert.equal((await w.pinned()).moved ?? null, null);
+});
+
+it("a pool that drew a model before its login filled up is moved to the next login, not to paid extra usage (issue #1751)", async () => {
+	const { w, b, fill, ran } = await twoClaudesThatDraw();
+	assert.equal((await ran(POOL, { deps: { imagePreflight: boom } }))[0], "InfraRetry");
+	await fill(w.id);
+	assert.deepEqual(await ran(POOL), ["claude-fable-5-2", b]);
+});
+const twoClaudesThatDraw = async () => { const made = await fableFull(); const usage = made.w.auth.usage; made.w.auth.usage = async (id, options) => { const read = await usage(id, options); return { ...read, payload: { ...read.payload, limits: [] } }; }; await made.fill(); return made; };
+
+it("an automation that turned the credit off keeps it off for the jobs it queued before it was changed or deleted (issue #1751)", async () => {
+	const run = { planCredit: false, maxCostUsd: 3 };
+	const own = entry({ provider: "openai", ...run });
+	for (const [what, list, data] of [
+		["as it was", [own]], ["its turns changed", [{ ...own, run: { ...own.run, maxTurns: 9 } }]], ["its label changed", [{ ...own, on: { ...own.on, any: ["pi2"] } }]],
+		["deleted", []], ["a job that says no row", [own], { loginsRow: undefined }], ["a broken file", "{ no"],
+	]) {
+		const w = await credited({ usedBy: "every", run });
+		w.write(list);
+		const out = await w.start({ data, container: ranFor(1) });
+		assert.deepEqual([out.handed.length, out.end?.name, (await w.view()).spent], [0, "DelayedError", 0], what);
+	}
+});
+
+it("a full Fable limit: another Claude model stays on the plan, and a Fable job takes the credit and then waits, with the plan's day and the credit's (issue #1751)", async () => {
+	const week = NOW + 3 * 24 * HOUR;
+	const fable = (w) => { const usage = w.auth.usage; w.auth.usage = async (id, options) => { const read = await usage(id, options); return { ...read, payload: { ...read.payload, limits: [{ kind: "weekly_scoped", group: "weekly", scope: { model: { id: null, display_name: "Fable" }, surface: null }, percent: 100, resets_at: new Date(week).toISOString() }] } }; }; return w; };
+	const run = (model) => ({ data: { model, models: [`anthropic/${model}`] }, container: ranFor(1) });
+	const made = async (more = {}) => { const w = fable(await credited({ provider: "anthropic", usedBy: "every", run: { maxCostUsd: 3 }, full: false, ...more })); await w.runtime.usage(w.id); return w; };
+	for (const model of ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"]) { const w = await made(); const out = await w.start(run(model)); assert.deepEqual([out.handed.length, out.handed[0]?.planCredit], [1, undefined], `${model}: ${JSON.stringify([out.end?.message, out.deferred])}`); }
+	const w = await made();
+	const paid = await w.start(run("claude-fable-5-2"));
+	assert.equal(paid.handed[0]?.planCredit, w.id, JSON.stringify([paid.end?.message, paid.deferred, paid.logs]));
+	const none = await made({ spent: 20 });
+	const out = await none.start(run("claude-fable-5-2"));
+	assert.deepEqual([out.handed.length, out.deferred.why, out.deferred.credit, Number(out.deferred.resetAt)], [0, "subscription-quota", "used-up", week]);
+	assert.equal((await none.planCredits.view(none.id)).end, Date.parse("2027-02-10"), "and the credit's own day is in what the machine says of it");
 });
 
 it("a random pool draws a full plan's model while its credit could pay, and its stored class is one no build before this reads as a key or a plan", async () => {

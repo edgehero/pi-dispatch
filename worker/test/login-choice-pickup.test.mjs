@@ -236,6 +236,14 @@ test("the conversation a run turns out to resume settles its logins before anyth
 	assert.deepEqual([moved.answer, moved.next.logins.openai], [true, "chatgpt-b"]);
 	const same = await settle({ data: { parkedReply: true }, pins: { first: { openai: "chatgpt-a", anthropic: "claude-a" } } }, session("first"));
 	assert.deepEqual([same.answer, same.next], [false, null], "on that login already");
+	// Issue #1751: a job admitted on paid extra usage that turns out to go on with a run of the plan waits for the plan.
+	const { w: there, deps: asked } = await goesOn({ data: { parkedReply: true } }, { pin: null });
+	const job = { id: "next", timestamp: NOW, data: delivery({ kind: "github", repo: "org/repo", parkedReply: true }) };
+	for (const [extra, settles] of [[undefined, true], [["anthropic"], false]]) {
+		await there.pin("first", { openai: "chatgpt-a", anthropic: "claude-a" }, { payers: { anthropic: "plan" }, extra });
+		const admitted = { ...(await asked.loginSource(job, { project: "shop" })), extra: ["anthropic"] };
+		assert.equal(await asked.settleLogins(job, admitted, session("first"), { project: "shop" }), settles, `began on extra usage: ${extra}`);
+	}
 	// The conversation it was held to is not resumed after all: new work, on what is chosen now.
 	const fresh = await settle({ data: { parkedReply: true }, setup: { parked: { runId: "first", at: NOW - 60_000 } }, pins: { first: { openai: "chatgpt-b" } } }, { resume: false });
 	assert.deepEqual([fresh.answer, fresh.next.logins.openai, fresh.next.why.openai], [true, "chatgpt-a", "automation"]);
@@ -590,6 +598,9 @@ test("the note's life: whole for anything that can go on, a month for what ended
 	await dropLoginPin(w.redis, "gh-1");
 	assert.equal(await w.pinned(), null);
 	assert.equal(await readLoginPin({ get: async () => JSON.stringify({ v: 1, runId: "other", queuedAt: 1, logins: {}, why: {}, chosen: {}, host: null }) }, "gh-1").then((pin) => pin.invalid), true);
+	const pinned = (more) => parseLoginPin(JSON.stringify({ v: 1, runId: "a", queuedAt: 1, logins: {}, why: {}, chosen: {}, host: null, ...more }));
+	assert.deepEqual([pinned({ extra: ["anthropic"] }).extra, pinned({ moved: { openai: { from: "a", why: "default", part: true } } }).moved.openai.part], [["anthropic"], true]);
+	for (const more of [{ extra: "anthropic" }, { extra: [7] }, { extra: ["not a provider"] }, { extra: Array(17).fill("openai") }, { moved: { openai: { from: "a", why: "default", part: 1 } } }]) assert.equal(pinned(more).invalid, true, JSON.stringify(more).slice(0, 80));
 	for (const raw of ["", "7", "[]", JSON.stringify({ v: 1, runId: "a", queuedAt: 1, logins: { openai: 7 }, why: {}, chosen: {}, host: null }), JSON.stringify({ v: 1, runId: "a", queuedAt: 1, logins: {}, why: { openai: "luck" }, chosen: {}, host: null }), JSON.stringify({ v: 1, runId: "a", queuedAt: 1, logins: {}, why: {}, chosen: { openai: null }, host: null })]) assert.deepEqual(parseLoginPin(raw), { invalid: true }, raw);
 	await assert.rejects(writeLoginPin(w.redis, { runId: "a", queuedAt: 1, logins: { openai: "" } }));
 });

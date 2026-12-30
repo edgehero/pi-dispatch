@@ -8792,10 +8792,12 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   (`trigger-run-set`, AMENDED 2026-12-10, #1293 PR 7), whose preview says the endpoints it adds on a line of its own.
 - **`run.planCredit` (every trigger kind but a watch rule, optional boolean, AMENDED 2026-12-25, #1606, `REQ-PLAN-CREDIT`)**: `true` lets this
   trigger's jobs go on with the credit that comes with their login's plan when the plan is full, where that credit is for marked
-  automations. A chained child and a fork, which still name its trigger, are no work of the automation: they take only a credit for every one.
-  Strictly boolean, and refused without the trigger's own positive `run.maxCostUsd` in the same `run`, as is a spelling folded the
+  automations. `false` turns the credit off for them, also one that is for every automation, and absent leaves it to the credit's `usedBy` (AMENDED 2026-12-29,
+  #1751; `false` was the same as absent). A chained child and a fork, which still name its trigger, are no work of the automation: they take only a credit for every one.
+  Strictly boolean, and `true` is refused without the trigger's own positive `run.maxCostUsd` in the same `run`, as is a spelling folded the
   same way. **Read by the worker, never carried**, as `run.quotaReserve` is, from its own triggers file and only when it decides. A forge job's row is
-  the one whose digest it carries (`loginsRow`), never the index alone; every doubt is no. The row's digest leaves the
+  the one whose digest it carries (`loginsRow`), never the index alone. A row that cannot be told is no credit for its job, since it may say `false`
+  (`automation-unread`). The row's digest leaves the
   field out, so marking an automation orphans no queued job. **No version**: an older loader drops it, and its job waits for the plan. **Not
   model-callable**: a person writes it in the file, or with `plan-credit-use` on the automation's Edit tab.
 - **`run.retainSandbox` (a local command trigger only, optional boolean, NEW 2026-11-23, #1023,
@@ -23650,7 +23652,7 @@ project's council was asked about.
   `automation`, `project`, `default`, or `next` for the list of next logins, whose pin is written at the pickup that decides it, before
   the job is placed or its model is drawn. `chosen` is what a person had chosen, which a job it
   chains starts from. `moved`, only from that pickup until the first container is asked for, says for each such provider the login it was
-  taken from and who had chosen that one, `{ "openai": { "from": "chatgpt-main", "why": "default" } }` (with `credit: true` where it moved for that login's credit, #1606): while it stands the job is
+  taken from and who had chosen that one, `{ "openai": { "from": "chatgpt-main", "why": "default" } }` (with `credit: true` where it moved for that login's credit, #1606, and `part: true` where only some of its models were full on its own, #1751, which an older release ignores): while it stands the job is
   decided again at each look. Where `logins` has the same id as `from`, it was put back on its own. `host` is the machine that wrote it. Ids and closed words, never a name, a plan or an account.
 - `queuedAt` is BullMQ's `timestamp`, which a move between queues keeps. A pin of the same id with another one is of an earlier job.
 - **Written** by the worker alone, before each container it starts, for 400 days (`LOGIN_PIN_TTL_MS`). A write that fails starts
@@ -23674,6 +23676,8 @@ project's council was asked about.
 - **`payers`** (AMENDED 2026-12-25, #1606, unreleased): `{ "openai": "credit" }`, what paid at each login a container was asked for on: `credit`, the credit
   that comes with its plan (`REQ-PLAN-CREDIT`), or `plan`. A pin without the field is a run on the plan; a provider that is not in it is not decided. Written with the logins before the
   container, taken out again where that container is proven never to have started, and copied by a run that goes on with this one.
+- **`extra`** (NEW 2026-12-29, #1751): `["anthropic"]`, the providers whose login the run started on past its full plan, on paid extra usage. Written, taken out and copied with `payers`. A pin
+  without it began on the plan, so what goes on with that run waits for the plan. An older release ignores the field.
 - **`ran`** (AMENDED 2026-12-25, #1606, unreleased): `true`, written with the pin where a container of this very job is asked for on a credit, and
   taken away when it proves never to have started or its signed line says that no tool ran. A pickup of the job that finds it starts nothing
   on the credit: the run goes on from its checkpoint or ends (`plan-credit-after-tools`), and that end takes the word away, so a person's Retry
@@ -24833,7 +24837,8 @@ exactly `true` refuses the file as `auth-policy-next-terms`; any other fault in 
 **AMENDED 2026-12-25 (#1606), the credit that comes with a plan.** A Claude or a ChatGPT row of version 2 may hold `credit`,
 `{ "usd", "renews": "monthly" | "yearly", "nextBilling": "YYYY-MM-DD", "key": "PI_PLAN_CREDIT_KEY_<NAME>", "usedBy"?: "marked" | "every",
 "confirmsNoPaidCredits": true }` (`plan-credit.mjs` `creditOf`): the amount of one cycle, above 0 with at most six decimals; a billing day; the
-variable of the host's `.env` that holds its key, which no other row names; whose jobs may use it, absent `marked`; and the field in which a person says
+variable of the host's `.env` that holds its key, which no other row names; whose jobs may use it, absent `marked` (what the console and the command write
+for a new one is `every`, AMENDED 2026-12-29, #1751); and the field in which a person says
 that no paid credit is behind that key. No other field, and no default for the amount, the renewal or the day. Any fault, and a `credit` on
 another provider's row, refuses the file as `auth-policy-credit`; in version 1 it is `auth-policy-invalid`. No binding signature holds it. What
 it does is `REQ-PLAN-CREDIT`. The published status of the login's own host says `credit` on its row: `usedBy`, `renews`, `amount`, `key` as
@@ -26596,4 +26601,5 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-29 (#1734, inviting someone to look along) | **`INT-CONSOLE-SETUP-HOST` AMENDED**: the three viewer actions by name, `POST /login/look`, `invitedBy`. **`INT-CONSOLE-TOKENS-FILE-CONTRACT` AMENDED**: an invitation's code lives a day and holds `by` and `made`. |
 | 2026-12-29 (#1778, one set of tools for each agent) | **NEW `INT-DISPATCH-TOOLS`**: one server with one client, and no call does anything until the agent's own output names it. UNCHANGED, checked: `INT-CONTAINER-JOB-INPUTS` (no new input; nothing starts the server yet) and the outbox's request file. |
 | 2026-12-30 (#1320, try an agent) | **NEW `INT-AGENT-TRIAL-KEYS`**. **`INT-HOST-REQUESTS` AMENDED**: `agent-try`. The image's capabilities label gains `agentTrial`. UNCHANGED, checked: `INT-TRIGGERS-FILE-CONTRACT` (`run.agent` is `"pi"` alone), the job data version and the run record. |
+| 2026-12-29 (#1751, a full Fable limit, and the credit first) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.planCredit: false` turns the credit off. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: what is written for a new credit's `usedBy` is `every`; absent still means `marked`. **The stored record of a job's logins** gains the optional `extra` and `moved.<provider>.part`. No version changes. |
 | 2026-12-30 (#1778, how full Antigravity is) | **NEW `INT-AGENT-USE-KEY`**: `dispatch:agent-use` and what is run for it. **`INT-CONSOLE-STATE-API` AMENDED**: a row in `GET /api/plans`. |

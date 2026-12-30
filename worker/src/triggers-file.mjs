@@ -1761,28 +1761,36 @@ export function makeFindLogins({ triggersPath, fs = nodeFs, log = () => {} } = {
 }
 
 /**
- * Issue #1606: `(job) => boolean`, whether the job's automation says `run.planCredit: true` in this host's triggers file as it is now:
- * its runs may go on with the credit that comes with their login's plan. Every doubt answers false, which spends nothing: no file, one
- * that is not read or not one, a job that is no automation's own work (`NO_AUTOMATION_FIELDS`) or a copy of its run (`LOCK_EXEMPT_FIELDS`:
- * a chained child or a fork, which still names its trigger), a row that cannot be told from another.
- * A forge job's row is found by its digest alone (`loginsRowDigest`), so a mark is never read from a row that moved into its place, and a job
- * whose receiver writes no digest has none: a neighbour with the same label and flow is not its own. Unlike `makeFindLogins` no older copy answers for a file that is broken: a mark a person took away may be what broke it.
+ * Issue #1606: `(job) => true | false | null | "unread"`, what the job's automation says of the credit that comes with its login's plan
+ * (`run.planCredit`) in this host's triggers file as it is now. `true` lets its runs go on with a credit that is for marked work, `false` keeps
+ * every credit from them (issue #1751), and null says nothing: then the credit's own setting decides.
+ *
+ * No doubt ever answers `true`. A job that is no automation's own work (`NO_AUTOMATION_FIELDS`) says nothing. One that names an automation whose
+ * row is not found, since it was changed or deleted while the job waited, answers "unread": the "no" may have been in it. A copy of a run (`LOCK_EXEMPT_FIELDS`: a chained child or a fork, which still names its trigger) has no mark of it,
+ * and is held to its "no". A file that is not read or not one answers "unread", since the "no" may be in it; a machine with
+ * no such file (one that only takes jobs from the queue) has no word of any automation.
+ * A forge job's row is found by its digest alone (`loginsRowDigest`), so a word is never read from a row that moved into its place, and a job
+ * whose receiver writes no digest finds none: a neighbour with the same label and flow is not its own. Unlike `makeFindLogins` no older copy answers for a file that is broken: a mark a person took away may be what broke it.
  */
 export function makeFindPlanCredit({ triggersPath, fs = nodeFs } = {}) {
 	const docOf = makeLiveDocument({ triggersPath, fs });
+	const noFile = () => { try { fs.statSync(triggersPath); return false; } catch (error) { return typeof triggersPath !== "string" || triggersPath === "" || error?.code === "ENOENT"; } };
 	return function findPlanCredit(job) {
+		let named = false;
 		try {
 			const identity = triggerIdentityOf(job);
-			if (identity === null || [...NO_AUTOMATION_FIELDS, ...LOCK_EXEMPT_FIELDS].some((key) => job?.[key] !== undefined)) return false;
+			if (identity === null || NO_AUTOMATION_FIELDS.some((key) => job?.[key] !== undefined)) return null;
+			named = true;
 			const doc = docOf();
-			if (doc === null) return false;
+			if (doc === null) return noFile() ? null : "unread";
 			const { entries } = doc;
-			if (identity !== "forge") return rawEntryOfJob(entries, job)?.run?.planCredit === true;
-			const mark = loginsRowOf(job);
-			const own = mark === null ? [] : entries.filter((_, i) => loginsRowDigest(doc.written[i]) === mark);
-			// Rows alike but for who pays: only where every one of them has the mark is it the job's.
-			return own.length > 0 && own.every((one) => one.run?.planCredit === true);
-		} catch { return false; }
+			const mark = identity === "forge" ? loginsRowOf(job) : null;
+			// Rows alike but for who pays are one another's: a "no" of any is the job's, and a mark only where every one of them has it.
+			const own = identity !== "forge" ? [rawEntryOfJob(entries, job)] : mark === null ? [] : entries.filter((_, i) => loginsRowDigest(doc.written[i]) === mark);
+			if (own.length === 0 || own.includes(null)) return "unread";
+			if (own.some((one) => one?.run?.planCredit === false)) return false;
+			return own.every((one) => one?.run?.planCredit === true) && !LOCK_EXEMPT_FIELDS.some((key) => job?.[key] !== undefined) ? true : null;
+		} catch { return named ? "unread" : null; }
 	};
 }
 

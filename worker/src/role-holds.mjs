@@ -27,6 +27,7 @@
  */
 import { creditPayer, heldLogin } from "./job-logins.mjs";
 import { readModelCooldown } from "./model-cooldowns.mjs";
+import { byProvider, creditCouldPay } from "./login-next.mjs";
 import { checkFailoverCandidate, modelWindowHasRoom } from "./model-failover.mjs";
 import { zeroRatedVerdict } from "./model-endpoints.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
@@ -60,6 +61,9 @@ export function makeRoleHolds({ job, models = null, endpoints = [], credential =
 		// A candidate is judged alone: the job's auxiliary grant names models the singleton list does not, which the
 		// subscription check answers as an unbounded managed route, so every candidate read as a held subscription.
 		delete candidate.auxiliaryModels;
+		// Issue #1751: whether its plan's credit may pay is a question about the whole job: one that may call another provider's model has no
+		// credit, and judged alone each candidate would seem to have it, be no limit, and start on paid extra usage before the role's next model.
+		if (!creditCouldPay(job, split.provider, { aux: byProvider(job.auxiliaryModels ?? []) })) delete candidate.payers;
 		if (typeof subscriptionCheck === "function") {
 			const checked = await subscriptionCheck(candidate);
 			if (checked?.unavailable) throw new Error("subscription state unavailable");
@@ -71,6 +75,9 @@ export function makeRoleHolds({ job, models = null, endpoints = [], credential =
 			// role may move to another SUBSCRIPTION candidate of its own; never to a paid one (`resolveRoleCandidates`).
 			// Issue #1606: and one whose used-up plan has a credit that pays for this job is not limited at all: the same model goes before the next.
 			if (paidByCredit(checked)) return { held: true, cls: "subscription", credit: true };
+			// Issue #1751: one that would start on paid extra usage has a full plan, so another subscription candidate of the role goes before it.
+			const extra = Array.isArray(checked?.managed) ? checked.managed.find((row) => row.onExtraUsage === true) : undefined;
+			if (extra) return { held: true, cls: "subscription", limited: { why: "subscription-quota", freeAt: Number.isSafeInteger(extra.planUntil) ? extra.planUntil : null } };
 			if (managedOf(checked)) return { held: true, cls: "subscription", ...(checked.ok !== true && checked.wait === "subscription-quota" && checked.status?.state === "exhausted" && checked.status?.bindingValid !== false ? { limited: { why: "subscription-quota", freeAt: Number.isSafeInteger(checked.status?.until) ? checked.status.until : null } } : {}) };
 		}
 		const read = overlayNow();
@@ -79,10 +86,13 @@ export function makeRoleHolds({ job, models = null, endpoints = [], credential =
 		const zero = zeroRatedVerdict({ models: read, endpoints, refs: [{ provider: split.provider, id: split.model }], ...(lookup ? { builtinModel: lookup } : {}) });
 		return { held: true, cls: zero.zeroRated ? "free" : "api" };
 	};
-	return async (ref) => {
+	const holds = async (ref) => {
 		if (!kept.has(ref)) kept.set(ref, judge(ref));
 		return kept.get(ref);
 	};
+	/** The same questions for a job that may call `all` these models. */
+	holds.over = (all) => makeRoleHolds({ job: { ...job, models: all }, models, endpoints, credential, subscriptionCheck, lookup });
+	return holds;
 }
 
 /**

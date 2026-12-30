@@ -20,6 +20,7 @@ import { wfCard } from "./automation-page.mjs";
 import { canAct, clockHtml, deploymentUnread, hostRowOf, upgradeButton, upgradeOfferOf } from "./common.mjs";
 import { fullestOf } from "./logins.mjs";
 import { authRowState } from "./subscription-auth.mjs";
+import { familyFull, fullEnds } from "./plan-use.mjs";
 
 /** A button that opens its own form under it, one control (bundle.css `.wl-open`). */
 export const opens = (label, body, { icon = null } = {}) => html`<details class="wl-open"><summary class="btn btn--sm">${icon === null ? null : ui.icon(icon, { size: "sm" })}${label}</summary>${body}</details>`;
@@ -128,7 +129,7 @@ export const NEXT_WORDS = Object.freeze({
 function shortState(m, login) {
   if (login === undefined) return "its state is not known";
   if (login.state !== "connected") return login.state === "disconnected" ? "signed out" : login.state === "other-host" ? `kept on ${login.host}` : "needs a look on its card";
-  if (login.quota.state === "exhausted") return login.quota.until === null ? "full, reset not known" : login.quota.until > m.now ? html`full until ${clockHtml(login.quota.until, m.now)}` : "signed in, and its limit has passed";
+  if (login.quota.state === "exhausted") { const full = familyFull(login, m.now) === null ? "full" : `${familyFull(login, m.now)} full`; return login.quota.until === null ? `${full}, reset not known` : login.quota.until > m.now ? html`${full} until ${clockHtml(fullEnds(login, m.now).until, m.now)}` : "signed in, and its limit has passed"; }
   return fullestOf(login, m.now) ?? "its use is not known";
 }
 

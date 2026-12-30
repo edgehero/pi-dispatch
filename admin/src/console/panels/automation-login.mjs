@@ -9,7 +9,7 @@
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { creditMarkRefusal } from "../../login-plans.mjs";
-import { apartWords, automationOfRow, loginReach, MODELS_UNREAD, pastPlanWords, runsNoModel, unsaidWords } from "../../login-reach.mjs";
+import { apartWords, automationOfRow, creditsUsed, loginReach, MODELS_UNREAD, pastPlanWords, runsNoModel, unsaidWords } from "../../login-reach.mjs";
 import { loginsNamed, planProviderName, titleNamed } from "../../logins-view.mjs";
 import { capText } from "../../no-limit-words.mjs";
 import { listed } from "../../words.mjs";
@@ -22,7 +22,7 @@ import { creditLine } from "./plan-credit-parts.mjs";
 
 export const AUTOMATION_LOGIN_WORDS = Object.freeze({
   title: "Its login and included credit",
-  credit: "Use the included credit when the plan is full",
+  credit: "Go on with the plan's credit when the plan is full",
   unread: "The logins could not be read just now, so none can be chosen here. Reload the page.",
   wins: "A login chosen here wins over its project's and over the default. A run at work keeps the login it has.",
   always: "A login chosen here wins over its project's and over the default, and must be on its own machine. An always-on automation never uses an included credit.",
@@ -60,55 +60,62 @@ function creditsOf(view, m, t) {
 }
 const nameHtml = ({ login, host, twice }) => html`${loginName(login)}${twice ? ` on ${host}` : null}`;
 const nameText = ({ login, host, twice }) => `${login.title}${twice ? ` on ${host}` : ""}`;
-/** Whether there is anything to say of a credit: one it can spend, its mark, or a login whose machine is away. */
-const saysCredit = (c, t) => c !== null && (c.set.length > 0 || c.extra.some((one) => one.credit !== null) || c.never !== null || t.planCredit === true || c.unsaid.some((one) => one.unsaid === "away"));
+/** Whether there is anything to say of a credit: one it can spend, its own word, or a login whose machine is away. */
+const saysCredit = (c, t) => c !== null && (c.set.length > 0 || c.extra.length > 0 || c.never !== null || typeof t.planCredit === "boolean" || c.unsaid.some((one) => one.unsaid === "away"));
+const wordOf = (t) => (typeof t.planCredit === "boolean" ? t.planCredit : null);
+/** The credits of `c` its jobs spend now (`creditsUsed`), by the worker's rule: none without dollars a run, and none where it turned them off. */
+const usedNow = (c, t) => creditsUsed({ credits: c.named }, wordOf(t), { limited: creditMarkRefusal({ type: t.type }, t) === null });
 
-/** The credit's state in one line, or null where there is nothing to say of one; what goes past the plan before it is said first. */
+/** What pays after its plan in one line, or null where there is nothing to say: its credit, and paid extra usage after everything else. */
 export function automationCreditLine(view, t) {
   if (view?.role !== "operator") return null;
   const c = creditsOf(view, loginsOf(view), t);
   if (!saysCredit(c, t)) return null;
-  if (c.extra.length > 0) {
-    const past = `goes past a full plan on paid extra usage of ${listed(c.extra.map(nameText))}, up to $${formatMicros(Math.max(...c.extra.map((one) => one.upTo)))} a job`;
-    return c.set.length + c.unsaid.length === 0 ? past : `${past}, and else ${creditWords(c, t) ?? "waits for the plan"}`;
-  }
-  return creditWords(c, t);
+  const past = c.extra.length === 0 ? null : `paid extra usage of ${listed(c.extra.map(nameText))} last of all, up to $${formatMicros(Math.max(...c.extra.map((one) => one.upTo)))} a job`;
+  const words = c.set.length + c.unsaid.length + c.lost.length === 0 && c.never === null && typeof t.planCredit !== "boolean" ? null : creditWords(c, t);
+  return [words, past].filter((one) => one !== null).join(", and ") || null;
 }
 function creditWords(c, t) {
   if (creditMarkRefusal({ type: t.type }, t) !== null) return "can't use the included credit without dollars a run";
   if (c.never !== null && c.set.length === 0) return "can't use the included credit with models of more than one provider";
-  if (c.open.length > 0 && c.open.length === c.set.length && !c.doubt && c.never === null) return "goes on with the included credit when the plan is full, as every automation may";
-  if (t.planCredit === true) return c.set.length > 0 ? `goes on with the included credit${c.doubt || c.never !== null ? ` of ${listed(c.set.map(nameText))}` : ""} when the plan is full` : c.doubt ? "may use an included credit, which is not known now" : "may use an included credit, and its logins have none";
-  return c.open.length > 0 ? `goes on with the included credit of ${listed(c.open.map(nameText))} when the plan is full` : null;
+  if (t.planCredit === false) return "off here, so its jobs keep the credit for the others";
+  const used = usedNow(c, t);
+  if (used.length > 0) return `first, when the plan is full${used.length < c.set.length || c.doubt || c.never !== null ? `: that of ${listed(used.map(nameText))}` : ""}`;
+  if (t.planCredit === true) return c.doubt ? "may use an included credit, which is not known now" : "may use an included credit, and its logins have none";
+  return c.set.length > 0 ? "for marked automations only, and this is none" : null;
 }
 
-/** In which order it goes on where a list of next logins is on for it, over the credits it uses now. */
-const orderNotes = (c, used) => c.lists.map((list) => {
-  const paid = [{ id: list.from, host: list.host }, ...list.to].flatMap((at) => used.filter((one) => one.provider === list.provider && one.id === at.id && one.host === at.host));
-  return paid.length === 0 ? null : note(html`A list of next logins is on for ${planProviderName(list.provider)} on ${list.host}: every plan in it goes first, then the ${paid.length === 1 ? "credit" : "credits"} of ${listed(paid.map(nameText))}${paid.length > 1 ? ", in this order" : null}.`);
-});
+/** In which order it goes on where a list of next logins is on for it. */
+const orderNotes = (c, used) => (used.length === 0 ? [] : c.lists.map((list) => {
+  const all = [...c.named, ...c.extra], chain = [{ id: list.from, host: list.host }, ...list.to].map((at) => all.find((one) => one.provider === list.provider && one.id === at.id && one.host === at.host)).filter(Boolean);
+  return note(html`A list of next logins is on for ${planProviderName(list.provider)} on ${list.host}: ${listed(chain.map(nameText))}, in this order. Each login's credit goes before the plan of the next.`);
+}));
 
 function creditRow(view, m, t, form) {
   const c = creditsOf(view, m, t);
   if (!saysCredit(c, t)) return null;
-  const why = creditMarkRefusal({ type: t.type }, t), on = t.planCredit === true;
-  const past = c.extra.map((one) => note(html`<b>${nameHtml(one)}</b>: ${pastPlanWords(one)}.`));
-  const row = (says, control) => html`${past}<ul class="setl"><li class="setr"><span><b>${W.credit}</b><small>${says}</small></span>${control}</li></ul>`;
+  const why = creditMarkRefusal({ type: t.type }, t), used = usedNow(c, t), on = used.length > 0 || t.planCredit === true;
+  const past = c.extra.map((one) => note(html`<b>${nameHtml(one)}</b>: ${pastPlanWords(one, { list: c.lists.length > 0 })}.`));
+  const row = (says, control) => html`<ul class="setl"><li class="setr"><span><b>${W.credit}</b><small>${says}</small></span>${control}</li></ul>`;
   const still = (is) => ui.switchHtml({ on: is, label: W.credit });
   // Without dollars a run nothing is set aside, so no credit is spent, whoever it is open to.
-  if (why !== null) return row(why, still(false));
+  if (why !== null) return html`${row(why, still(false))}${past}`;
+  const send = (to, control) => form("plan-credit-use", html`<input type="hidden" name="on" value="${to}" data-sends-empty>${control}`);
+  const mark = send(on ? "false" : "true", html`<button class="wf-sw${on ? " wf-sw--on" : ""}" type="submit" role="switch" aria-checked="${on ? "true" : "false"}" aria-label="${W.credit}"></button>`);
+  const nothing = c.set.length === 0 && !c.doubt;
+  if (nothing && c.never === null && typeof t.planCredit !== "boolean") return html`${past}`;
   // Nothing it may call is one provider's alone, so no credit pays: a mark that is there can be taken off.
-  const mark = form("plan-credit-use", html`<input type="hidden" name="on" value="${on ? "false" : "true"}" data-sends-empty><button class="wf-sw${on ? " wf-sw--on" : ""}" type="submit" role="switch" aria-checked="${on ? "true" : "false"}" aria-label="${W.credit}"></button>`);
-  if (c.never !== null && c.set.length === 0) return row(`${c.never}.`, on ? mark : still(false));
-  const most = `At most ${capText(t.maxCostUsd)} a run, its own limit`;
-  const line = (one, more = null) => html`<p class="wf-sys__l">${nameHtml(one)}: ${creditLine(one.credit, m.now)}${more}</p>`;
-  if (c.open.length > 0 && c.open.length === c.set.length && !c.doubt && c.never === null) return html`${row(html`${most}. ${c.set.length === 1 ? "This credit is" : "These credits are"} open to every automation, so it is no choice here. ${connections("Change who may use it")}`, still(true))}${c.set.map((one) => line(one))}${orderNotes(c, c.set)}`;
-  // What each credit does whatever the switch says stands with it, so an off switch never reads as "nothing is spent".
-  const each = c.set.map((one) => line(one, c.open.length === 0 ? null : one.open ? ". Used with this off too: it is open to every automation" : ". Used only with this on"));
+  if (c.never !== null && c.set.length === 0) return html`${row(`${c.never}.`, on ? mark : still(false))}${past}`;
+  const most = `A run then takes at most ${capText(t.maxCostUsd)} of it, its own limit`;
+  // Two kinds at once: what each credit does stands with it, so a switch that is on never reads as "all of them are spent".
+  const each = c.set.map((one) => html`<p class="wf-sys__l">${nameHtml(one)}: ${creditLine(one.credit, m.now)}${used.length === 0 || used.includes(one) ? null : ". Only for automations that are marked for it, and this is none"}</p>`);
+  const rest = used.length > 0 && used.length < c.set.length ? send("true", html`<button class="btn btn--sm" type="submit">Preview using every one of them</button>`) : null;
+  // Not known whether one is open to it: it can still be kept off.
+  const keep = used.length === 0 && c.doubt && typeof t.planCredit !== "boolean" ? send("false", html`<button class="btn btn--sm" type="submit">Preview keeping it off</button>`) : null;
   const unknown = [...c.unsaid.map((one) => note(html`${nameHtml(one)}: not known, ${unsaidWords(one)}`)), ...c.lost.map(({ id }) => note(html`<span class="code">${id}</span>: not known, since not every machine could be read`)), ...(c.modelsUnread ? [note(`${MODELS_UNREAD}.`)] : []), ...(c.projectsUnread ? [note("Its project may have chosen another login: the projects could not be read.")] : [])];
-  const change = c.open.length === 0 ? null : note(connections("Change who may use a credit"));
+  const from = c.set.length === 0 ? null : note(c.open.length === 0 ? html`Off from the start: ${c.set.length === 1 ? "this credit is" : "these credits are"} for automations that are marked. ${connections("Change who may use it")}` : html`On from the start, for each automation with a limit in dollars. Off here keeps the credit for the others. ${connections("Change who may use it")}`);
   const none = c.set.length > 0 || c.doubt || c.extra.length > 0 ? null : note(html`No login it can run on has an included credit, so there is none to use. ${connections("Included credit")}`);
-  return html`${row(most, mark)}${each}${c.never === null ? null : note(`${c.never}.`)}${unknown}${orderNotes(c, on ? c.set : c.open)}${change}${none}`;
+  return html`${row(nothing ? "There is none to use now." : most, mark)}${each}${rest}${keep}${from}${c.never === null ? null : note(`${c.never}.`)}${unknown}${orderNotes(c, used)}${past}${none}`;
 }
 
 /**
@@ -145,7 +152,7 @@ export function automationLoginPart(view, t, { index, pageDigest, slot }) {
   if (view?.role !== "operator" || runsNoModel(automationOfRow(t))) return null;
   const m = loginsOf(view);
   const chosen = Object.entries(t.logins ?? {});
-  if (m.unread) return { login: { names: chosen.map(([, id]) => id), body: note(W.unread) }, credit: t.planCredit === true ? { says: null, body: note(W.unread) } : null };
+  if (m.unread) return { login: { names: chosen.map(([, id]) => id), body: note(W.unread) }, credit: typeof t.planCredit === "boolean" ? { says: null, body: note(W.unread) } : null };
   const providers = providersOf(m, t);
   const form = (action, fields, extra = null) => html`<form class="act" data-action="${action}" data-slot-to="${slot}" autocomplete="off"><input type="hidden" name="index" value="${String(index)}" data-type="int"><input type="hidden" name="pageDigest" value="${pageDigest}">${extra}${fields}</form>`;
   const credit = creditRow(view, m, t, form);

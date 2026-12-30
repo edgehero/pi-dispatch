@@ -188,10 +188,11 @@ the terms. **Take the list away** ends it.
   back on its own login. It also goes back when its own login has room again; else it takes the first of the list that has room.
 - **When.** The job's own login is on the list, and its plan's limit is reached for every model the job could start on. A login that is
   signed out, kept back by [the quota reserve](#quota-reserve) or whose usage cannot be read keeps its jobs waiting as before.
-- **Which login.** The first of the list with room. Each login's own reserve counts. Where none has room, the job waits for the one that
-  comes free first, and says which.
-- **No paid extra usage.** The job runs inside the next login's plan. A used-up plan counts as full there, also where
-  `extraUsageCreditMicros` lets that login's own work spend past it. A plan that fills up during the run can still bill extra, up to
+- **Which login.** The first of the list that can carry it: with room in its plan, or else with [an included credit](#the-credit-that-comes-with-a-plan) the
+  job may use. Each login's own reserve counts. Where none can, the job waits for the one that comes free first, and says which.
+- **No paid extra usage.** The job runs inside the next login's plan or on its credit. A used-up plan counts as full, also where
+  `extraUsageCreditMicros` lets that login's own work spend past it. The job's own login can go on with paid extra usage only where no login of the list
+  can carry the job ([what goes first](#the-credit-that-comes-with-a-plan)). A plan that fills up during the run can still bill extra, up to
   the job's own cost cap.
 - **On another machine.** This machine's file has to name the login too. On Subscriptions, **Add** beside it does that, or `pi-dispatch auth link` here. Then
   tick it on the list. The job goes to that machine. Where the login is full or signed out by then, the job is put back on its own.
@@ -210,9 +211,9 @@ with it when the plan is full. pi-dispatch spends it up to the amount you write 
 
 On Subscriptions, **Add a credit** asks for the login, the dollars, when they renew, the next billing day and who may use it. Then store the key
 under the login there: it is sealed to the login's machine, and no page shows it again. Each credit has its line, with what is left by our own count,
-**Set the count**, **Change** and **Stop using it**. An automation is marked on its Edit tab, under **A plan's extra credit**. That line names
-each credit its jobs can spend: of the login it chose, else its project's, else the default, and of the logins on a list of next logins. A credit for
-every automation is used with the switch off too, and it says so. Where the models a job may call are of two providers, no credit pays for it,
+**Set the count**, **Change** and **Stop using it**. An automation has a switch of its own on its Edit tab, under **A plan's extra credit**. That line names
+each credit its jobs can spend: of the login it chose, else its project's, else the default, and of the logins on a list of next logins. For a credit that is
+for every automation the switch is on from the start, and off there keeps the credit for the others. Where the models a job may call are of two providers, no credit pays for it,
 and the tab says that its jobs wait for the plan. For a machine that is away it says that the credit is not known.
 
 Or on the machine that keeps the login:
@@ -226,7 +227,7 @@ This shows what it will write and asks. Then put the key in this machine's `.env
 `"version": 2`:
 
 ```json
-"credit": { "usd": 25, "renews": "monthly", "nextBilling": "2027-01-15", "key": "PI_PLAN_CREDIT_KEY_CLAUDE_MAIN", "usedBy": "marked", "confirmsNoPaidCredits": true }
+"credit": { "usd": 25, "renews": "monthly", "nextBilling": "2027-01-15", "key": "PI_PLAN_CREDIT_KEY_CLAUDE_MAIN", "usedBy": "every", "confirmsNoPaidCredits": true }
 ```
 
 - **`usd`** is what your plan gives for one cycle. There is no default: read it on the provider's page. The amount above is an example.
@@ -243,34 +244,48 @@ This shows what it will write and asks. Then put the key in this machine's `.env
     last of that month. For a plan that renews on the 28th or the 30th, a date from another month is shorter.
 - **`key`** is a variable of this login alone. The command names one after the login's id. Where another login has that one already, as two long
   ids that begin alike do, choose your own with `--key-slot PI_PLAN_CREDIT_KEY_<NAME>`.
-- **`usedBy`** is `marked` (the default: only automations with `"planCredit": true` in their `run`) or `every`.
+- **`usedBy`** is `every` (what the console and the command write, unless you choose otherwise): each automation with a dollar limit of its own, but for those
+  with `"planCredit": false` in their `run`. Or it is `marked`: only automations with `"planCredit": true`. Left out of the file it is `marked`, as it was.
 
 **Which jobs.** A job goes on with the credit when all of this is true:
 
 1. Its login's plan is at its limit. A login that is signed out, kept back by [the quota reserve](#quota-reserve) or whose usage cannot be
    read does not open its credit.
-2. The credit is for it: its automation is marked, or the credit is for `every`.
+2. The credit is for it: it is for `every` automation and this one did not turn it off, or it is for `marked` ones and this is one. Where what the automation says
+   cannot be read, it does not use the credit: it may have turned it off.
 3. It has a dollar limit of its own, `run.maxCostUsd`. The machine's `PI_MAX_COST_USD` alone is not enough.
 4. That whole limit still fits in what is left.
 5. Every model it may call is of that one provider, and has a price on this machine.
 
-Otherwise it waits for the plan, as before, and the reason of its wait says which of these failed, on Tasks, Jobs and the run's page. Always-on automations, the chat,
+Otherwise the next thing in the order below is asked, and where nothing can carry the job it waits. The reason of its wait says which of these failed, on Tasks, Jobs
+and the run's page, with a button where one helps: to the automation's dollar limit, to its switch or to the credit. Always-on automations, the chat,
 canaries, pool checks, drafts of a task and the decisions of a dispatcher never use the credit. A council, an answer draft, a merge review and a grouping use it only under `every`, and
 with a limit of their own.
 
 **What goes first.**
 
-1. The plan.
-2. Paid extra usage, where the login has `extraUsageCreditMicros`. That is money on your bill, spent with the plan's own sign-in. A full
-   plan that may go on that way does so, and does not touch the credit.
-3. [The next login](#going-on-with-the-next-login) that has room in its plan.
-4. The credit: that of the job's own login, then that of the others in the order of the list.
+1. The plan of the job's own login.
+2. The credit that came with that plan. You paid for it already, and what is left is gone at the end of its cycle.
+3. [The next login](#going-on-with-the-next-login) of the list: its plan, then its credit, then the one after it in the same way.
+4. Paid extra usage of the job's own login, where it has `extraUsageCreditMicros` and Claude says that it is on. That is money on your bill, so a job
+   starts on it only where nothing above can carry it. With [a quota reserve](#quota-reserve) only a job that may use the reserve does. For ChatGPT this step is
+   not there: bought credits don't let a job start on a full plan.
+5. Wait, until the first of these has room.
 
-Spend, Models and an automation's Edit tab say it in this order, with the login's own paid extra usage and up to what a job may spend of it. A login
+Subscriptions, Spend, Models and an automation's Edit tab say it in this order, with up to what a job may spend of the login's own paid extra usage. A login
 that takes a job as the next one never uses its extra usage, and takes no job whose own limit is above what it allows.
 
+**This is the order for a start.** When a plan fills up during a run and paid extra usage is on, the provider bills the rest of that run by itself, up to the
+run's own limit. The credit does not come in between.
+
+**In a pool, a list and a role.** A model stays in the draw of a random pool while the credit can carry the job on it. When the credit cannot, only that model is left
+out, until its own limit opens. In a fallback list and in a role the same model on the credit goes before the next model.
+A model that could only start on paid extra usage is taken last: after every other model of the pool, list or role, and after the next login. That holds too where another model of the job has room
+on its own login and cannot start for something else, a cooldown for example: the job goes to the next login then.
+
 **A run keeps what pays for it.** A run that started on the credit goes on with it alone, also in a later attempt or after an approval, and
-one that started on the plan never moves to the credit. A run on the credit that fails after it may have used its tools is not started again, whatever it failed of
+one that started on the plan never moves to the credit: when it goes on and the plan is full, it waits for the plan, also where paid extra usage is on. One that
+started on paid extra usage goes on with that. A run on the credit that fails after it may have used its tools is not started again, whatever it failed of
 ([`plan-credit-after-tools`](reasons.md#plan-credit-after-tools)): with `run.recover` it goes on from its last checkpoint, else it ends.
 
 **How it is counted.** The job's whole limit is set aside before its container starts. After the run, what it did not use comes back. Where
@@ -737,13 +752,23 @@ also refuses. Loading a supported package does not authorize every independent e
 
 Claude quota/profile observations use the selected community route's bounded usage interface. Missing,
 incomplete or unavailable fields stay unknown. The worker does not scrape `/usage` command output or infer a
-physical model from a provider display name. An exhausted scoped window without a reviewed model mapping
-conservatively blocks the connection's application bucket. The reviewed exception is the exact
-modern Fable weekly scope (`weekly_scoped`, group `weekly`, model `{ id: null, display_name: "Fable" }`,
-`surface: null`): its exhaustion does not block `anthropic/claude-opus-5-5`. Anthropic documents that
-[the separate Fable limit allows switching to another Claude model](https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan).
-Every model in the job's finite allowlist is checked separately. Unknown scopes, extra scope fields and other
-model routes keep the conservative behavior; the connection view still shows Fable exhaustion. Reset times
+physical model from a provider display name.
+
+**A limit stops only the models it is for.** pi-dispatch has one list of the limits that are for a family of models. It has one line:
+
+| Limit | As the reading names it | The models it is for |
+|---|---|---|
+| Fable, the week | `weekly_scoped`, group `weekly`, model `{ id: null, display_name: "Fable" }`, `surface: null` | every `anthropic/claude-fable-*` |
+
+Anthropic documents that a Fable week is up to half of the plan's week, and that
+[you go on with another Claude model](https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan) after it. So a full Fable week stops the
+Fable models, and every other Claude model is judged by the 5 hours and the week alone: at a start, for the reserve and in a pool. The limits of the whole plan
+stop every model.
+
+**A limit that is not in the list stops the whole login.** So does one with a field that nobody here has reviewed: it may be for any model. It stands under the name its provider gives it, and
+Subscriptions says why everything waits. If the provider refuses a model that the list lets go on, the login is read again before the next start.
+
+Every model in the job's finite allowlist is checked separately. Reset times
 with up to nine fractional-second digits are retained and rounded up to milliseconds, never released early.
 
 A measured Claude HTTP 429 requires a fresh bounded usage observation before another paid admission. The
@@ -1054,10 +1079,10 @@ its outbox, a watch investigation and an answer draft always wait above it.
   not apply to it.
 - A window at 100% is exhausted, and its own wait applies first ([quota admission](#quota-admission)), marked trigger or
   not. The one exception is a connection authorized for [paid extra usage](#paid-extra-usage) whose extra usage is
-  enabled: admission lets its jobs past an exhausted window to spend paid credit, and the reserve then holds every
-  unmarked job, so only jobs of marked triggers start and spend that credit.
-- The windows are the ones admission counts for the job's model: the reviewed Fable weekly scope does not hold an
-  `anthropic/claude-opus-5-5` job.
+  enabled: where neither a credit nor a next login can carry the job, admission lets it past an exhausted window to spend that money, and the reserve then
+  holds every unmarked job, so only jobs of marked triggers start on it.
+- The windows are the ones admission counts for the job's model: a Fable week that reached the reserve holds the Fable models, and
+  [no other](#claude-community-compatibility).
 - In a random model pool, the first draw passes over a Claude candidate the reserve holds, as it passes over an
   exhausted one, and may draw another candidate. A job that has already drawn its model waits.
 - An auxiliary Claude model the reserve holds holds the whole job, as an exhausted one does.
@@ -1074,6 +1099,8 @@ Claude `extra_usage` that is enabled or unknown refuses by default. To authorize
 positive safe-integer `extraUsageCreditMicros` on that connection and set a per-job dollar cap no larger than
 it. For example, `250000` is a conservative model-cost ceiling of 0.25 USD per job, not 250000 provider credits.
 Deployment and scoped dollar windows still apply. Authorization never silently changes the bound account.
+A job starts on it last: only when its plan is full, no included credit can carry it and no next login has room
+([what goes first](#the-credit-that-comes-with-a-plan)).
 
 On Subscriptions, **Set paid extra usage** on the login's card takes the dollars a job may cost and your word that this can be on your bill. On its
 machine that is `pi-dispatch auth extra CONNECTION --usd <amount> --on-my-bill`, and `auth extra-stop` turns it off. A Google login has none. The preview says:

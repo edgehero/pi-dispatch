@@ -148,9 +148,9 @@ function rowAsk(row, pageDigest) {
 
 const ON = new Map([[true, true], ["true", true], ["on", true], [false, false], ["false", false], ["", false]]);
 function creditAsk({ index, pageDigest, on }) {
-  if (!ON.has(on)) return bad("on must be true or false.");
+  if (on !== "unset" && !ON.has(on)) return bad("on must be true, false or unset.");
   const at = rowAsk(index, pageDigest);
-  return at.refusal ? at : { ...at, on: ON.get(on) };
+  return at.refusal ? at : { ...at, on: on === "unset" ? null : ON.get(on) };
 }
 
 const NAMED_MAX = 4;
@@ -245,7 +245,7 @@ async function creditLines({ index, pageDigest, on }, ctx) {
   const read = readProjects({ projectsPath: ctx.a.paths.projectsFile, fs: ctx.fs });
   const projects = read?.invalid || read?.unreadable ? null : read?.projects ?? [];
   const reach = loginReach({ status: await statusOf(ctx), on: entry.on, run: runWithPool(entry.run, poolsHere(ctx), projects === null ? undefined : projectOfRun(entry.run, projects)), projects, deployment: modelsHere(ctx) });
-  return { lines: creditMarkLines(reach, on, { limited: creditMarkRefusal(entry.on, entry.run) === null }), never: reach !== null && reach.credits.length === 0 && apartWords(reach) !== null };
+  return { lines: creditMarkLines(reach, on, { limited: creditMarkRefusal(entry.on, entry.run) === null, was: typeof entry.run?.planCredit === "boolean" ? entry.run.planCredit : null }), never: reach !== null && reach.credits.length === 0 && apartWords(reach) !== null };
 }
 
 /**
@@ -306,5 +306,5 @@ export const LOGIN_WRITE_RULES = Object.freeze({
   // A Google row holds a person's word on its terms, which no Undo gives.
   "host-auth-unlink": { fields: FIELDS["host-auth-unlink"], danger: false, undo: () => "Name it there again", inverse: (out) => (out.payload.plan.provider === "google-ai-ultra" ? null : { action: "host-auth-link", body: { host: at(out), connection: id(out), provider: out.payload.plan.provider, owner: out.payload.plan.owner } }), confirmLabel: () => "Take it out", done: (out) => `${at(out)} names ${id(out)} no more. ${out.payload.plan.owner} still keeps it` },
   [LOGIN_CHOOSE_ACTION]: { fields: Object.freeze(["level", "project", "index", "pageDigest", "provider", "login", "was"]), danger: true, undo: ({ plan: p }) => (p.before === null ? "Take the choice away again" : `Choose ${p.before} again`), inverse: chooseBack, confirmLabel: ({ plan: p }) => (p.login === null ? "Take it away" : "Use this login"), done: ({ plan: p }) => (p.login === null ? `${whose(p)} chooses no ${planName(p.provider)} login any more` : `${whose(p)} runs on ${p.login}`) },
-  [PLAN_CREDIT_USE_ACTION]: { fields: Object.freeze(["index", "pageDigest", "on"]), danger: true, undo: ({ plan: p }) => (p.on ? "Stop using the credit" : "Let it use the credit again"), inverse: ({ plan: p }) => ({ action: PLAN_CREDIT_USE_ACTION, body: { index: p.index, pageDigest: p.after, on: !p.on } }), confirmLabel: ({ plan: p }) => (p.on ? "Use the credit" : "Stop using it"), done: ({ plan: p }) => (p.on ? `${p.row} may use the included credit when its plan is full` : `${p.row} uses no credit that is for marked automations any more`) },
+  [PLAN_CREDIT_USE_ACTION]: { fields: Object.freeze(["index", "pageDigest", "on"]), danger: true, undo: ({ plan: p }) => (p.was === null ? "Take what it says of the credit away again" : p.was ? "Let it use the credit again" : "Turn it off here again"), inverse: ({ plan: p }) => ({ action: PLAN_CREDIT_USE_ACTION, body: { index: p.index, pageDigest: p.after, on: p.was === null ? "unset" : p.was } }), confirmLabel: ({ plan: p }) => (p.on === null ? "Let it follow" : p.on ? "Use the credit" : "Stop using it"), done: ({ plan: p }) => (p.on === null ? `${p.row} says nothing of the included credit itself any more` : p.on ? `${p.row} may use the included credit when its plan is full` : `${p.row} uses no included credit any more`) },
 });
