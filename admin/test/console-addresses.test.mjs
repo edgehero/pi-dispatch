@@ -698,7 +698,7 @@ test("Network's page opens every list, grouping and card it is asked for, from e
     assert.equal(returnPathOf(address), address, `${address}: a sign-in's next returns there`);
   }
   for (const bad of ["list=nobody", "list=project-", "list=automation-x", "list=automation--1", "by=machine", "rows=9", "host=evil.example"]) assert.ok(parsePageQuery("network", new URLSearchParams(bad)).refusal, bad);
-  assert.deepEqual([...STORED.lists].sort(), ["network automation", "network everyone", "network project", "project-secrets project", "trigger-edit automation"], "Network leads to each kind, a project's settings to its own, an automation's Edit to its own");
+  assert.deepEqual([...STORED.lists].sort(), ["network automation", "network everyone", "network project", "project-secrets project", "task automation", "task everyone", "trigger-edit automation"], "Network leads to each kind, a project's settings to its own, an automation's Edit to its own, a To do to the list a site was opened on since, and one of a task without a list of its own to everyone's (#1745)");
 });
 
 test("every fragment a stored page links to is on the page it opens (#1361)", () => {

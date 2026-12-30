@@ -29,7 +29,7 @@ import { auditDetail, auditDid } from "../resident-audit-words.mjs";
 import { needCalmHtml } from "../needs-calm.mjs";
 import { onItsTask, wholeWithin } from "../needs-you.mjs";
 import { todoWays } from "../todo-part.mjs";
-import { isTodo } from "@edgehero/pi-dispatch/question-todo";
+import { isTodo, todoSaidText, todoWay } from "@edgehero/pi-dispatch/question-todo";
 import { needsItemsOf, needsOf, projectsByJob } from "./overview.mjs";
 import { pinControl } from "./pins.mjs";
 import { ELSEWHERE_WORDS, askLines, elsewhereAskOf } from "./elsewhere-parts.mjs";
@@ -225,6 +225,8 @@ function answerWords(q) {
   const a = q.answer;
   if (!a) return null;
   // Issue #1462: a To do's report, what came of it and what was sent back.
+  // Issue #1745: which other way, and a site only as the one it may read now: this is an operator's.
+  if (a.report && todoWay(a.report.outcome)) return `${todoSaidText(a.report.outcome, "it")}${a.report.hosts ? `, on ${a.report.hosts.join(", ")}` : ""}${a.text ? `: ${a.text}` : ""}`;
   if (a.report) return a.report.outcome === "done" ? `reported done${a.report.reference ? `, ${a.report.reference}` : ""}${a.text ? `: ${a.text}` : ""}` : `reported that it cannot be done${a.text ? `: ${a.text}` : ""}`;
   if (typeof a.choice === "string" && a.choice !== "") return list(q.choices).find((c) => c.key === a.choice)?.label ?? a.choice;
   if (a.decision === "approve") return "approve";

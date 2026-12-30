@@ -3,7 +3,9 @@
  * steps, the form that reports it, and what stands in the form's place while it waits for a day, the same wherever it is drawn
  * (Home, Needs you, the board, its task, the run that asked). `needs-you.mjs` `needItemHtml` places them in the item's three sizes.
  *
- * ONE FORM, THREE ACTIONS. Ordered, not in yet holds it until a day (`todo-hold`), Done and Can't do this report it (`todo-report`).
+ * ONE FORM, FOUR ACTIONS. Ordered, not in yet holds it until a day (`todo-hold`), Done and each way under I don't agree report it (`todo-report`), and a
+ * site that was closed to pi is opened in place of the work (`todo-site`, issue #1745). I DON'T AGREE is a link and no choice of the form: its five
+ * ways take the form's place (`?do=no`), since each leads somewhere else, and a row that asks a second question under the first is one nobody reads.
  * Nothing is picked as its task opens, since pi suggests nothing for what only a person knows. A button on a row or a card leads to
  * this form with its choice picked (`?do=`, `TODO_DO`), so no row grows a form of its own, and the way there needs no script.
  * REJECTED: a form that opens inside a row. A live update of Home would hold a whole panel still under a half typed note, and
@@ -20,12 +22,16 @@
  * off the question's public shape. The steps, whom it is for, the cost, who ordered it and every note come from an operator's
  * read (`questionTodoOf`), and the controls stand on a console that takes changes alone.
  */
-import { TODO_HOLD_MAX_MS, TODO_HOLD_NOTE_MAX, TODO_NOTE_MAX, TODO_REFERENCE_MAX, isTodo, todoCameBack, todoDayMs, todoDayOf, todoHeld } from "@edgehero/pi-dispatch/question-todo";
+import { TODO_HOLD_MAX_MS, TODO_HOLD_NOTE_MAX, TODO_NOTE_MAX, TODO_REFERENCE_MAX, isTodo, todoCameBack, todoDayMs, todoDayOf, todoHeld, todoSaidText, todoWay } from "@edgehero/pi-dispatch/question-todo";
+import { firstSitesOf } from "../egress-answer.mjs";
 import { reasonWords } from "../words.mjs";
 import { html, linesOf } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { FOLDER_ASK_WORDS, inFolder, startFold } from "./folder-question-part.mjs";
 import { canAct, moneyHtml } from "./panels/common.mjs";
+import { hrefOf } from "./addresses.mjs";
+import { RULE_MAX } from "./project-keep.mjs";
+import { siteFrom, TODO_RULES, TODO_WAY_WORDS, todoWays as waysOf } from "./todo-ways.mjs";
 import { STEP_WORDS, todoAllDone, todoNeedsComputer, todoStepsInner } from "./todo-steps.mjs";
 import { clockHtml, exactTimeHtml, onClock, timeHtml } from "./when.mjs";
 
@@ -49,7 +55,7 @@ export const todoClock = (at) => (Number.isSafeInteger(at) && at % DAY_MS !== 0 
 /** The same on a page: a time is an element that the browser writes on the reader's own clock, as the button that set it says it. */
 export const todoUntilHtml = (at) => (at % DAY_MS === 0 ? todoDayText(at) : exactTimeHtml(at));
 /** What an address may say of the form it opens (`?do=`): a choice picked, a reminder asked for, or another day for one that waits. */
-export const TODO_DO = Object.freeze(["ordered", "done", "cannot", "remind", "day"]);
+export const TODO_DO = Object.freeze(["ordered", "done", "no", "cannot", "remind", "day"]);
 /** The id of a To do's form, which the buttons on its rows and cards lead to. */
 export const todoAnchor = (id) => `todo-${String(id).slice(0, 12)}`;
 
@@ -67,6 +73,16 @@ export const TODO_WORDS = Object.freeze({
   notYet: "Not yet, another day",
   done: "Done",
   cannot: "Can't do this",
+  // Issue #1745: no to the work itself, with the ways on, and the site that was closed to pi.
+  no: "I don't agree",
+  noDoes: "pi can do it itself, there is another way, or it is not needed. Also when you can't.",
+  noAsks: "What should pi do?",
+  noWork: "no work for you",
+  see: "See what happens",
+  tried: "What pi tried first",
+  other: "Another site",
+  own: "Your words to pi",
+  rule: "The rule, in your words",
   more: "Done…",
   remind: "Remind me…",
   early: "It came early",
@@ -134,7 +150,6 @@ export function todoHoldText(question, now, by = null) {
 export function todoStory(question, words = null) {
   const out = [];
   const who = (by) => by ?? "A person";
-  const done = (outcome) => (outcome === "cannot" ? "as something that cannot be done" : "done");
   const hold = words?.hold ?? question?.todo?.hold ?? null;
   if (hold !== null) {
     const day = todoUntilText(hold.until);
@@ -143,10 +158,12 @@ export function todoStory(question, words = null) {
     if (hold.moved) out.push([hold.moved.at, here(`${who(hold.moved.by)} moved it to ${day}`), "hourglass"]);
   }
   const back = words?.returned ?? null;
-  if (back !== null && Number.isSafeInteger(back.reportedAt)) out.push([back.reportedAt, `${who(back.by)} reported it ${done(back.outcome)}`, "comment"]);
+  if (back !== null && Number.isSafeInteger(back.reportedAt)) out.push([back.reportedAt, `${who(back.by)} ${todoSaidText(back.outcome)}`, "comment"]);
   if (question?.returned) out.push([question.returned.at, TODO_WORDS.fails, "refused"]);
   const said = question?.answer ?? null;
-  if (said !== null && typeof said.outcome === "string") out.push([said.at, `${who(words?.reported?.by)} reported it ${done(said.outcome)}`, "comment"]);
+  if (said !== null && typeof said.outcome === "string") out.push([said.at, `${who(words?.reported?.by)} ${todoSaidText(words?.reported?.outcome ?? said.outcome)}`, "comment"]);
+  // Issue #1745: what the worker counted, an operator's alone: a viewer and an agent read of no site.
+  for (const site of (words?.closedSites ?? []).slice(0, 2)) if (Number.isSafeInteger(site.at)) out.push([site.at, html`${site.host} was closed to it <small>pi-dispatch counted that, not pi</small>`, "refused"]);
   return out;
 }
 
@@ -207,6 +224,7 @@ export function todoReportFacts(report, asks = {}, question = null) {
     ...(report.reference !== undefined ? [[of("reference", "Reference"), report.reference]] : []),
     ...(report.date !== undefined ? [[of("date", "Date"), dayOf(report.date)]] : []),
     ...(report.photo !== undefined ? [[of("photo", "Photo"), question === null ? "with a photo" : html`<a class="link" href="${photoHref(question, report.photo)}" target="_blank" rel="noopener">${TODO_WORDS.photoSee}</a>`]] : []),
+    ...(report.hosts !== undefined ? [["May read", report.hosts.join(", ")]] : []),
     ...(report.note !== undefined ? [[report.outcome === "cannot" ? TODO_WORDS.stops : "Note", html`<span class="ny__body">${linesOf(report.note)}</span>`]] : []),
   ];
 }
@@ -215,7 +233,7 @@ export function todoReportFacts(report, asks = {}, question = null) {
 export function todoReportedHtml(todo, now, question = null) {
   const r = todo.reported ?? null;
   const steps = Array.isArray(todo.steps) && todo.steps.length > 0 ? html`<ul class="plain">${todo.steps.map((step, i) => html`<li>${step.text}${!step.done ? null : step.skip === undefined ? html`, <b>ticked</b> by ${step.by}` : step.skip === i + 1 ? html`, <b>over already</b>, said ${step.by}` : ", not needed"}</li>`)}</ul>` : null;
-  const said = r === null ? null : html`<p class="card__sub">${r.outcome === "done" ? "Reported done" : "Reported as something that cannot be done"} by ${r.by}, ${timeHtml(r.at, now)}${r.reference ? html`, reference ${r.reference}` : null}${r.date ? html`, date ${dayOf(r.date)}` : null}${!r.photo ? null : question === null ? ", with a photo" : html`, <a class="link" href="${photoHref(question, r.photo)}" target="_blank" rel="noopener">with a photo</a>`} (an operator's view only).</p>${r.note ? html`<blockquote class="qcard__body"><p>${r.note}</p></blockquote>` : null}`;
+  const said = r === null ? null : html`<p class="card__sub">${r.outcome === "done" ? html`Reported done by ${r.by}` : r.outcome === "cannot" ? html`Reported as something that cannot be done by ${r.by}` : html`${r.by} ${todoSaidText(r.outcome)}`}, ${timeHtml(r.at, now)}${r.hosts ? html`, on ${r.hosts.join(", ")}` : null}${r.reference ? html`, reference ${r.reference}` : null}${r.date ? html`, date ${dayOf(r.date)}` : null}${!r.photo ? null : question === null ? ", with a photo" : html`, <a class="link" href="${photoHref(question, r.photo)}" target="_blank" rel="noopener">with a photo</a>`} (an operator's view only).</p>${r.note ? html`<blockquote class="qcard__body"><p>${r.note}</p></blockquote>` : null}`;
   return html`${steps}${said}`;
 }
 
@@ -261,6 +279,35 @@ function laterHtml(question, todo, { now, href }) {
   return html`<div class="do-rm" data-slot-here><div class="tk__acts"><form class="act" data-action="todo-hold" data-do-evening autocomplete="off">${idsOf(question).map(([k, v, t]) => html`<input type="hidden" name="${k}" value="${String(v)}"${t === undefined ? null : html` data-type="${t}"`}>`)}<input type="hidden" name="hold" value="remind"><input type="hidden" name="until" value="${String(at)}" data-type="int"><button class="btn btn--sm" type="submit" data-answerer-control disabled>${ui.icon("clock", { size: "sm" })}<span data-do-at>${STEP_WORDS.evening} ${clockHtml(at, now)}</span></button></form>${more === null ? null : ui.btn({ href: more, kind: ["sm", "ghost"], label: STEP_WORDS.another })}</div><p class="ny__s">${todo.steps.some((step) => step.done !== true && step.open !== undefined) ? (todoNeedsComputer(todo) > 1 ? STEP_WORDS.phoneSaysMany : STEP_WORDS.phoneSays) : todoNeedsComputer(todo) > 1 ? STEP_WORDS.phoneOnlyMany : STEP_WORDS.phoneOnly}</p></div>`;
 }
 
+const times = (n) => (n === 1 ? "once" : `${n} times`);
+/** Where a site is closed, with the way to the list that shuts it, or, once somebody opened it, to the list that lets it in. */
+function closedBy(site, project) {
+  if (site.open !== undefined) return html`It is open now, on <a class="link" href="${hrefOf("network", { list: site.open.level === "automation" ? `automation-${site.open.index}` : site.open.level === "project" ? `project-${site.open.project}` : "everyone" })}">${{ automation: "the list of its automation", project: `the list of ${site.open.project}`, everyone: "everyone's list" }[site.open.level]}</a>`;
+  if (site.reason === "unlisted") return "It is on no list";
+  const own = site.reason === "blocked-project";
+  const list = own ? project === null ? null : `project-${project}` : "everyone";
+  const words = own ? "Its project's block list has it" : "Everyone's block list has it";
+  return list === null ? words : html`<a class="link" href="${hrefOf("network", { list })}">${words}</a>`;
+}
+/**
+ * What pi tried before it asked for a person's work (issue #1745), at most 3 lines, or null for none: the sites that were closed to it, which the worker
+ * counted whether the agent says so or not, and then what the agent says it did, escaped as every word of its is. An operator's alone.
+ */
+export function todoTriedHtml(todo, { project = null } = {}) {
+  const sites = (todo?.closedSites ?? []).filter((site) => site.count > 0);
+  const lines = [
+    ...sites.slice(0, 2).map((site) => [site.open !== undefined ? "globe" : "refused", `It could not open ${site.host}`, html`${closedBy(site, project)}. ${times(site.count).replace(/^./, (c) => c.toUpperCase())}${site.runs > 1 ? `, in ${site.runs} runs` : ""}`]),
+    ...(todo?.tried ?? []).map((one) => ["search", one.did, one.ended]),
+  ].slice(0, 3);
+  return lines.length === 0 ? null : html`<ul class="do-tr">${lines.map(([icon, what, small]) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${what}</b><small>${small}</small></span></li>`)}</ul>`;
+}
+/** Every site that was closed to its task, for the rest of the page: `{ count, times, html }`, or null. */
+export function todoClosedSites(todo, { project = null, act = false } = {}) {
+  const sites = (todo?.closedSites ?? []).filter((site) => site.count > 0);
+  if (sites.length === 0) return null;
+  return { count: sites.length, times: sites.reduce((sum, site) => sum + site.count, 0), html: html`<ul class="do-tr">${sites.map((site) => html`<li>${ui.icon(site.open === undefined ? "refused" : "globe", { size: "sm" })}<span><b>${site.host}</b><small>${closedBy(site, project)}. ${times(site.count).replace(/^./, (c) => c.toUpperCase())}${site.runs > 1 ? `, in ${site.runs} runs` : ""}, in the last 7 days</small>${act && site.open?.names !== undefined ? ui.actForm({ action: "egress-remove", hidden: Object.entries({ ...site.open, list: "allow" }).map(([k, v]) => (k === "index" ? [k, v, "int"] : [k, v])), label: TODO_WAY_WORDS.shut, kind: ["sm", "ghost"], icon: "cancel" }) : null}</span></li>`)}</ul>` };
+}
+
 /**
  * What a To do says in place of pi suggests, `[[term, value]]`: its steps, the day it is needed by, what it costs outside pi-dispatch
  * and, in full, whom it is for and when it becomes High. What pi left out has no line. `said` marks a part the agent wrote.
@@ -270,7 +317,9 @@ export function todoFacts(question, todo, { now = null, act = false, full = fals
   if (todo === null || todo === undefined) return [...(question.todo?.steps > 0 ? [["Steps", `${question.todo.ticked ?? 0} of ${question.todo.steps} done`]] : []), ...(question.todo?.neededBy ? [["Needed by", `${dayOf(question.todo.neededBy)}${duePassed(question.todo.neededBy, now) ? ". That day has passed" : ""}`]] : [])];
   const steps = todoStepsHtml(question, todo, { now, act, full, author, env, href });
   const at = todo.neededBy ? todoDayMs(todo.neededBy.date) : null;
+  const tried = full ? todoTriedHtml(todo, { project }) : null;
   return [
+    ...(tried === null ? [] : [[TODO_WORDS.tried, tried]]),
     ...(steps === null ? [] : [["Steps", steps]]),
     ...(at === null ? [] : [["Needed by", html`${said(`${todoDayText(at)}: ${todo.neededBy.why}`)}${duePassed(todo.neededBy.date, now) ? ". That day has passed" : full ? `. High from ${todoDayText(at - DAY_MS)}, one day before` : null}`]]),
     ...(todo.outsideCost ? [["Costs outside", html`${said(costText(todo.outsideCost))}. ${TODO_WORDS.never}`]] : []),
@@ -386,14 +435,18 @@ function reportForm(p, view, todo, { id, at, lands, limits, picked, days: open, 
   const days = hold?.kind === "ordered" ? null : open;
   const kept = todo?.returned ?? null;
   const cameBack = todoCameBack(q, view.now)?.kind === "ordered";
+  // A folder's task has no list a site could open on, so its form offers none (issue #1745).
+  const sites = folder ? [] : firstSitesOf(todo);
+  const whom = resident ?? "pi";
   const asks = todo?.report ?? {};
   // Issue #1462: an always-on automation's own words are credited to it, by its name.
   const pis = (words) => html`${words} <span class="ny__who">· ${resident ?? TODO_WORDS.agent}</span>. `;
   const effects = todo?.effects ?? {};
   const options = [
+    ...(sites.length === 0 ? [] : [{ value: "_site", action: "todo-site", send: null, label: `Let ${whom} read ${sites.join(", ")}`, badge: TODO_WORDS.noWork, hidden: [["sites", JSON.stringify(sites), "json"], ["level", ""]], effect: resident !== null ? "It looks there itself, and you do nothing." : runText(limits, "It looks there itself, and you do nothing. One more run") }]),
     ...(days === null ? [] : [{ value: "_wait", action: "todo-hold", send: "hold", posts: "ordered", picked: picked === "ordered", label: cameBack ? TODO_WORDS.notYet : TODO_WORDS.ordered, effect: resident !== null ? `It ${hold !== null ? "goes on waiting" : `leaves Needs you${cameBack ? " again" : ""}`} until the day you give, ${boundText(days)}, and asks nobody; that day it asks you: Did it arrive?` : `It ${hold !== null ? "goes on waiting in In line" : `leaves Needs you${cameBack ? " again" : " and waits in In line"}`} until the day you give, ${boundText(days)}, and holds no slot; that day it asks you: Did it arrive?` }]),
     { value: "_done", action: "todo-report", send: "outcome", posts: "done", picked: picked === "done", label: TODO_WORDS.done, effect: resident !== null ? html`${effects.done ? pis(effects.done) : `${resident} goes on with your report. `}${TODO_WORDS.inbox}` : html`${effects.done ? pis(effects.done) : "pi goes on with your report. "}${runText(limits, "One more run")}` },
-    { value: "_words", action: "todo-report", send: "outcome", posts: "cannot", picked: picked === "cannot", label: TODO_WORDS.cannot, effect: resident !== null ? html`${effects.cannot ? pis(effects.cannot) : `Your words go to ${resident}, which plans again. `}${TODO_WORDS.inbox}` : html`${effects.cannot ? pis(effects.cannot) : null}${runText(limits, effects.cannot ? "Your words go to pi: one more run" : "Your words go to pi, which plans again: one more run")}` },
+    { href: at("no"), label: TODO_WORDS.no, effect: TODO_WORDS.noDoes.replace(/^pi/, whom) },
   ];
   const note = (label, value) => ({ name: "note", label, control: (cell) => ui.textarea({ id: cell, name: "note", rows: 2, maxlength: TODO_NOTE_MAX, placeholder: `Anything ${resident ?? "pi"} should know`, value }) });
   const ofDone = kept?.outcome === "done" ? kept : {};
@@ -407,9 +460,8 @@ function reportForm(p, view, todo, { id, at, lands, limits, picked, days: open, 
     ...(asks.photo ? [{ with: "_done", name: "photo", html: (cell) => photoCell(cell, q, named(asks.photo, TODO_WORDS.photo), ofDone.photo ?? null) }] : []),
     // A note is always taken, named or not: a person may have done it another way than pi thought.
     { with: "_done", cells: [note(asks.note ? "Note" : "Note, if any", ofDone.note ?? "")] },
-    { with: "_words", cells: [{ name: "note", label: TODO_WORDS.stops, control: (cell) => ui.textarea({ id: cell, name: "note", rows: 2, maxlength: TODO_NOTE_MAX, placeholder: `${resident ?? "pi"} plans again with your words`, needed: true, value: kept?.outcome === "cannot" ? kept.note ?? "" : "" }) }] },
-    // Issue #1474: where the run of a folder's task starts, for both ways it is reported.
-    ...(folder ? ["_done", "_words"].map((of) => ({ with: of, html: startFold(view, false) })) : []),
+    // Issue #1474: where the run of a folder's task starts.
+    ...(folder ? [{ with: "_done", html: startFold(view, false) }] : []),
   ];
   const never = open === null ? html`<p class="ny__s">It cannot wait for a later day: pi goes on in the conversation it saved, which can be resumed until ${todoDayText(todo?.sessionUntil)}.</p>` : null;
   const remind = days === null || cameBack || hold !== null ? null : ui.btn({ href: at("remind"), kind: ["sm", "ghost"], icon: "clock", label: TODO_WORDS.remind });
@@ -418,6 +470,38 @@ function reportForm(p, view, todo, { id, at, lands, limits, picked, days: open, 
   // On a request in full the form says the one thing a person could get wrong: that only a report here reaches pi.
   const only = resident !== null ? null : folder ? FOLDER_ASK_WORDS.settles : `A comment on ${itemText(p)} does not settle it.`;
   return ui.requestForm({ action: "todo-report", id, anchor: todoAnchor(q.id), hidden: idsOf(q), options, fields, above: never, icon: picked === "ordered" && days !== null ? "clock" : "comment", submit: html`<span data-way-said data-tell="${tell}" data-wait="${TODO_WORDS.wait}">${picked === "ordered" && days !== null ? `${TODO_WORDS.wait} that day` : tell}</span>`, solid, also: remind, lands, unscripted: resident !== null ? TODO_WORDS.noScriptHere : TODO_WORDS.noScript, after: bare ? only : after });
+}
+
+/** The names a tick may stand for: each site that was closed to it and that a list may still let in, the ones that may stand first ticked. */
+const openable = (todo) => { const closed = todo?.closedSites ?? []; return [...closed.filter((site) => site.reason === "unlisted"), ...(todo?.egressHosts ?? []).filter((host) => !closed.some((site) => site.host === host)).map((host) => ({ host, count: 0 }))]; };
+
+/**
+ * I don't agree (issue #1745): what pi should do in place of asking for this. Each way ends the To do and goes on in at most one run; the first opens a site
+ * and the others none. A person's own words go with any of them, and the same may stand as a rule of the project, whose words they write themselves.
+ */
+function noForm(p, view, todo, { id, at, lands, picked, solid }) {
+  const q = p.question;
+  const resident = typeof p.resident === "string" ? p.resident : null;
+  const folder = inFolder(p);
+  const kept = todo?.returned ?? null;
+  const first = firstSitesOf(todo);
+  const names = folder ? [] : openable(todo);
+  const chosen = picked === "cannot" ? "cannot" : todoWay(kept?.outcome) || kept?.outcome === "cannot" ? kept.outcome : first.length > 0 && !folder ? "lookup" : null;
+  const project = resident === null && typeof p.project === "string" && typeof p.target === "string" ? p.project : null;
+  const effects = todo?.effects ?? {};
+  const ways = waysOf(resident ?? "pi").filter(([way]) => !(way === "lookup" && folder));
+  const options = ways.map(([way, label, does]) => ({
+    value: `_${way}`, picked: chosen === way, label, ...(way === "lookup" ? { action: "todo-site", send: null, hidden: [["level", ""]] } : { action: "todo-report", send: "outcome", posts: way }),
+    effect: way === "cannot" && effects.cannot ? html`${effects.cannot} <span class="ny__who">· ${resident ?? TODO_WORDS.agent}</span>` : does,
+  }));
+  const fields = [
+    ...(folder ? [] : [{ with: "_lookup", name: "site", html: (cell) => html`<div class="td-h">${names.map((site) => html`<label class="field__check"><input type="checkbox" name="${cell}-tick" value="${site.host}" data-in-list="sites"${(kept?.hosts ?? first).includes(site.host) ? html` checked` : null}><span class="td-n">${site.host}${site.count > 0 ? html`<small>${site.open !== undefined ? "open now" : `closed to it ${times(site.count)}`}</small>` : null}${siteFrom(site).small === null ? null : html`<small>${siteFrom(site).small}</small>`}</span></label>`)}${ui.input({ id: cell, name: "site", placeholder: TODO_WORDS.other, label: TODO_WORDS.other, autocomplete: "off", spellcheck: false, value: (kept?.hosts ?? []).filter((host) => !names.some((site) => site.host === host)).join(" ") || null })}</div>` }]),
+    { cells: [{ name: "note", label: TODO_WORDS.own, control: (cell) => ui.textarea({ id: cell, name: "note", rows: 2, maxlength: TODO_NOTE_MAX, placeholder: "Add your own words", value: kept !== null && kept.outcome !== "done" ? kept.note ?? "" : "" }) }] },
+    ...(folder ? [{ html: startFold(view, false) }] : []),
+    ...(project === null ? [] : [{ html: html`<label class="field__check ak-keep"><input type="checkbox" name="keep" data-sends="${project}">Do this every time in ${project}</label>` },
+      ...ways.map(([way]) => ({ with: `_${way}`, name: "rule", html: (cell) => html`<div class="td-rule"><label for="${cell}">${TODO_WORDS.rule}</label>${ui.textarea({ id: cell, name: "rule", rows: 2, maxlength: RULE_MAX, placeholder: "What pi has to do every time", value: TODO_RULES[way] })}</div>` }))]),
+  ];
+  return ui.requestForm({ action: "todo-report", id, anchor: todoAnchor(q.id), hidden: idsOf(q), options, fields, above: html`<p class="pg-say">${TODO_WORDS.noAsks.replace("pi", resident ?? "pi")}</p>`, icon: "eye", submit: TODO_WORDS.see, solid, also: ui.btn({ href: at(null), kind: ["sm", "ghost"], label: "Back" }), lands, unscripted: resident !== null ? TODO_WORDS.noScriptHere : TODO_WORDS.noScript, after: resident !== null ? TODO_WORDS.inbox : null });
 }
 
 /** A day to be asked again on: a reminder, or another day for one that is ordered. */
@@ -458,14 +542,15 @@ function heldTile(p, todo, hold, { now, at, lands, act }) {
 export const todoReleaseForm = (question, lands, label = TODO_WORDS.show) => ui.actForm({ action: "todo-release", hidden: idsOf(question), label, kind: ["sm", "ghost"], lands });
 
 /** A report whose run did not start, as its writer left it, and the same report once more. */
-function returnedTile(p, todo, { now, lands, act }) {
+function returnedTile(p, todo, { now, lands, act, at }) {
   const r = todo?.returned ?? null;
   const asks = todo?.report ?? {};
   const parts = r === null ? [] : [r.reference ? `${typeof asks.reference === "string" ? asks.reference : "reference"} ${r.reference}` : null, r.date ? `${typeof asks.date === "string" ? asks.date : "date"} ${dayOf(r.date)}` : null, r.photo ? "with a photo" : null].filter((x) => x !== null);
-  const says = r === null ? "It was reported." : html`Reported ${r.outcome === "done" ? `done by ${r.by}` : `by ${r.by} as something that cannot be done`}, ${timeHtml(r.reportedAt ?? r.at, now)}${parts.length === 0 ? "" : `: ${parts.join(", ")}`}.${r.note ? html` Note: “<span class="ny__body">${linesOf(r.note)}</span>”` : ""}`;
+  const says = r === null ? "It was reported." : html`${r.outcome === "done" ? `Reported done by ${r.by}` : r.outcome === "cannot" ? `Reported by ${r.by} as something that cannot be done` : `${r.by} ${todoSaidText(r.outcome)}`}${r.hosts ? `, on ${r.hosts.join(", ")}` : ""}, ${timeHtml(r.reportedAt ?? r.at, now)}${parts.length === 0 ? "" : `: ${parts.join(", ")}`}.${r.note ? html` Note: “<span class="ny__body">${linesOf(r.note)}</span>”` : ""}`;
   // A note keeps its lines, which a hidden field would lose: it is sent as the JSON text the script reads back.
   const body = r === null ? [] : [["outcome", r.outcome], ...["reference", "date", "photo"].filter((key) => r[key] !== undefined).map((key) => [key, r[key]]), ...(r.note !== undefined ? [["note", JSON.stringify(r.note), "json"]] : []), ...(r.start === undefined ? [] : [["fromFolder", r.start.folder], ["fromEarlier", r.start.earlier], ["uncommitted", r.start.uncommitted]].filter(([, on]) => on).map(([key]) => [key, "true", "json"]))];
-  const again = act && r !== null ? ui.actForm({ action: "todo-report", hidden: [...idsOf(p.question), ...body], label: TODO_WORDS.again, kind: ["sm"], icon: "rerun", lands }) : null;
+  // An answer that opened a site too goes again by the act that opens one, from the form that names it (issue #1745).
+  const again = act && r?.hosts !== undefined ? ui.btn({ href: at("no"), kind: ["sm"], icon: "rerun", label: TODO_WORDS.sendAgain }) : act && r !== null ? ui.actForm({ action: "todo-report", hidden: [...idsOf(p.question), ...body], label: TODO_WORDS.again, kind: ["sm"], icon: "rerun", lands }) : null;
   return html`<div id="${todoAnchor(p.question.id)}-back" data-slot-here>${tile(ui.mark("fix"), TODO_WORDS.fails, [says, whyText(p.question.returned.reason), "The report is kept: send it again once that is settled."], again)}</div>`;
 }
 
@@ -487,7 +572,7 @@ export function todoWays(p, view, todo, { id, address, stays = false, limits = n
   const at = (what) => todoPlace(address, q.id, what);
   // Once it is held or reported, the page is read again without the choice in its address: that one is over.
   const lands = stays ? null : address({});
-  const returned = q.returned ? returnedTile(p, todo, { now: view.now, lands, act }) : null;
+  const returned = q.returned ? returnedTile(p, todo, { now: view.now, lands, act, at }) : null;
   const hold = todoHeld(q, view.now);
   const wanted = act && TODO_DO.includes(view.query?.do) ? view.query.do : null;
   const held = hold === null ? null : html`<div data-slot-here>${heldTile(p, todo, hold, { now: view.now, at, lands, act })}</div>`;
@@ -496,6 +581,7 @@ export function todoWays(p, view, todo, { id, address, stays = false, limits = n
   const days = todoDaysOf(view.now, todo?.sessionUntil ?? null);
   const kind = wanted === "remind" ? "remind" : wanted === "day" || (wanted === "ordered" && hold?.kind === "ordered") ? (hold ?? todoCameBack(q, view.now))?.kind ?? "remind" : null;
   if (kind !== null && days !== null) return html`${returned}${held}${dayForm(p, view, todo, { id, at, lands, kind, days, hold })}`;
+  if (wanted === "no" || wanted === "cannot") return html`${returned}${held}${noForm(p, view, todo, { id, at, lands, picked: wanted, solid })}`;
   // One that waits for its day draws its form only where a person pressed for it: It came early opens Done.
   if (hold !== null && wanted === null) return html`${returned}${held}`;
   return html`${returned}${held}${reportForm(p, view, todo, { id, at, lands, limits, picked: wanted ?? (hold === null && !q.returned && todoAllDone(todo) ? "done" : null), days, solid, hold, bare })}`;
