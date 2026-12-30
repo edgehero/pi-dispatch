@@ -69,6 +69,7 @@ import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connecti
 import { makeQueue, enqueueForgeJob, enqueueLateForgeJob, forgeDeliveryJobId, manualTriggerJobId } from "@edgehero/pi-dispatch/queue";
 import { CHAT_REFUSALS } from "@edgehero/pi-dispatch/chat-mode";
 import { sanitizeJobId } from "@edgehero/pi-dispatch/run-history";
+import { makeLifecycleFeed, readLifecycleFeed } from "@edgehero/pi-dispatch/lifecycle-feed";
 import { filter } from "../../receiver/src/filter.mjs";
 import { filterGitLab } from "../../receiver/src/filter-gitlab.mjs";
 import { filterForgejo } from "../../receiver/src/filter-forgejo.mjs";
@@ -497,6 +498,73 @@ test("planRerun of a forge run: the where from retained data, the run fields fro
   }
 });
 
+// Issue #1780: with every slot taken, a job started again waits, and its last line said that it had ended.
+test("issue #1780: with every slot taken, the newest line of a retried job says it waits and that of a re-run says it is there; a worker that has it already is not talked over", live, async () => {
+  const v = await freshValkey();
+  const { Worker } = await import("bullmq");
+  const dir = tempDir("pd-1780-feed-"), logsDir = join(dir, "logs"), triggersPath = join(dir, "triggers.json");
+  const lifecycleFeed = makeLifecycleFeed({ logsDir, writer: "console", host: "mini1" });
+  const ofWorker = makeLifecycleFeed({ logsDir, writer: "worker", host: "mini1" });
+  const linesOf = (jobId) => readLifecycleFeed({ logsDir }).lines.filter((line) => line.jobId === jobId);
+  const target = { repo: "github:org/repo", type: "issue", number: 7 };
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  let busy = null;
+  try {
+    forgeTriggers(triggersPath, [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", provider: "anthropic", model: "claude-sonnet-5-5" } }]);
+    await beat(v.redis, "mini1", "");
+    const data = (number) => ({ kind: "github", repo: "org/repo", target: { type: "issue", number }, trigger: { matched: { index: 0, type: "label" } } });
+    const q = await makeFailed(v, "pi-jobs", [{ id: "gh-f1", data: data(7) }, { id: "gh-f2", data: data(8) }, { id: "gh-f3", data: data(9) }, { id: "gh-f4", data: { ...data(9), deferredStartWake: { jobId: "gh-d1" } } }]);
+    for (const id of ["gh-f1", "gh-f2", "gh-f3"]) ofWorker.write("ended", { jobId: id, outcome: "failed", reason: "exit-1" });
+    const expectOf = async (id) => { const job = await q.getJob(id); return { attemptsMade: job.attemptsMade, finishedOn: job.finishedOn }; };
+    await q.add("holds-the-slot", {}, { jobId: "busy" });
+    busy = new Worker("pi-jobs", async (job) => { if (job.id === "busy") await held; }, { connection: parseConnection(URL12), concurrency: 1 });
+    await until(async () => (await q.getJobCounts("active")).active === 1);
+    // The retry of one, and of several at once.
+    assert.equal((await retryFailedJob({ url: URL12, jobId: "gh-f1", expect: await expectOf("gh-f1"), lifecycleFeed })).ok, true);
+    assert.equal((await retryFailedJobs({ url: URL12, jobs: [{ jobId: "gh-f2", ...(await expectOf("gh-f2")) }], lifecycleFeed })).results[0].ok, true);
+    assert.equal(await (await q.getJob("gh-f1")).getState(), "waiting");
+    const { ts, ...waits } = linesOf("gh-f1").at(-1);
+    assert.deepEqual(waits, { v: 1, event: "deferred", writer: "console", host: "mini1", jobId: "gh-f1", recoveryOf: null, until: null, why: "retry", lock: null, holder: null, trigger: 0, target });
+    assert.deepEqual(linesOf("gh-f2").map((line) => line.event), ["ended", "deferred"]);
+    // One that is refused says nothing.
+    assert.match((await retryFailedJob({ url: URL12, jobId: "gh-f3", expect: { attemptsMade: 9, finishedOn: 1 }, lifecycleFeed })).invalid, /changed since the preview/);
+    assert.deepEqual(linesOf("gh-f3").map((line) => line.event), ["ended"]);
+    // The re-run is another job, on the same item.
+    const { jobId } = await enqueueForgeJob(q, "github", { ...data(7), target: { type: "issue", number: 7, title: "T", body: "B" }, flow: "fix", trigger: { event: "issues", action: "labeled", deliveryId: "orig", sender: { id: 9 }, matched: { index: 0, type: "label" } } });
+    writeRecord(logsDir, { jobId, kind: "github", target: "org/repo#7", outcome: "failed", reason: "exit-1" });
+    const planned = await planEnded(v, { url: URL12, logsDir, jobId, triggersPath });
+    assert.ok(planned.plan, JSON.stringify(planned));
+    const rerun = await enqueueRerun(planned.plan, { url: URL12, lifecycleFeed });
+    assert.equal(rerun.ok, true, JSON.stringify(rerun));
+    assert.deepEqual(linesOf(rerun.jobId).map(({ ts: at, ...line }) => line), [{ v: 1, event: "admitted", writer: "console", host: "mini1", jobId: rerun.jobId, kind: "github", trigger: 0, target }]);
+    assert.equal((await enqueueRerun(planned.plan, { url: URL12, interventionOrigin: "agent", lifecycleFeed: { mark: () => () => assert.fail("nothing was queued") } })).ok === true, false, "the same press again");
+    // `duringRetry(job)` stands at the moment Valkey is asked, as a worker's pickup does.
+    const during = (retry) => (...args) => {
+      const queue = makeQueue(...args);
+      const getJob = queue.getJob.bind(queue);
+      queue.getJob = async (id) => { const job = await getJob(id); if (job) { const real = job.retry.bind(job); job.retry = (...given) => retry(() => real(...given)); } return job; };
+      return queue;
+    };
+    // One that Valkey refuses has no line.
+    const expect = await expectOf("gh-f3");
+    const refused = await retryFailedJob({ url: URL12, jobId: "gh-f3", expect, lifecycleFeed, queueFn: during(async () => { throw new Error("ERR no"); }) });
+    assert.notEqual(refused.ok, true, JSON.stringify(refused));
+    assert.deepEqual(linesOf("gh-f3").map((line) => line.event), ["ended"]);
+    // A worker that has the job, and is done with it, before Valkey's answer is read: its `ended` stays the last word.
+    const quick = during(async (real) => { const got = await real(); for (const event of ["started", "ended"]) ofWorker.write(event, { jobId: "gh-f3", outcome: "completed" }); return got; });
+    assert.equal((await retryFailedJob({ url: URL12, jobId: "gh-f3", expect, lifecycleFeed, queueFn: quick })).ok, true);
+    assert.deepEqual(linesOf("gh-f3").map((line) => line.event), ["ended", "started", "ended"]);
+    // The notice that wakes a dated request is in no line of the feed, so its retry is in none.
+    assert.equal((await retryFailedJob({ url: URL12, jobId: "gh-f4", expect: await expectOf("gh-f4"), lifecycleFeed })).ok, true);
+    assert.deepEqual(linesOf("gh-f4"), []);
+  } finally {
+    release();
+    await busy?.close();
+    await v.done();
+  }
+});
+
 test("issue #1724: a window is freed for the run that holds it alone, and only once that run ended", async () => {
   const freed = async (state, { owner = "gh-1", asked = "gh-1", fails = false } = {}) => {
     const taken = [];
@@ -754,8 +822,16 @@ test("planRerun of a chained child's folder run keeps the thinking level it carr
     const env = { PI_WORKER_NAME: "mini1" };
     const planned = await planEnded(v, { url: URL12, logsDir, jobId: "local-think", env });
     assert.deepEqual(planned.plan.job, { folder, flow: "fix", task: "do it", thinkingLevel: "xhigh" });
-    const ok = await enqueueRerun(planned.plan, { url: URL12, now: () => Date.UTC(2026, 9, 30, 12) });
+    const told = [], order = [], lifecycleFeed = { mark: () => (order.push("mark"), (event, fields) => (order.push("line"), told.push([event, fields]))) };
+    const queueFn = (...args) => {
+      const queue = makeQueue(...args), add = queue.add.bind(queue);
+      queue.add = async (...given) => { order.push("add"); return add(...given); };
+      return queue;
+    };
+    const ok = await enqueueRerun(planned.plan, { url: URL12, lifecycleFeed, queueFn, now: () => Date.UTC(2026, 9, 30, 12) });
     assert.equal(ok.ok, true);
+    assert.deepEqual(order, ["mark", "add", "line"], "what a worker writes from the add on is seen");
+    assert.deepEqual(told, [["admitted", { jobId: ok.jobId, kind: "local", trigger: null, target: { folder }, recoveryOf: null }]], "a folder's run is in the feed too (#1780)");
     const queued = await (await v.q("pi-jobs@mini1")).getJob(ok.jobId);
     assert.deepEqual([queued.data.thinkingLevel, queued.data.dataVersion], ["xhigh", 20]);
   } finally {
@@ -777,8 +853,10 @@ test("planRerun of a cron run fires its trigger as the file says now (`pi-dispat
     assert.equal(planned.plan.kind, "cron");
     assert.equal(planned.plan.queue, "pi-jobs");
     assert.equal(planned.plan.job.flow, "audit");
-    const ok = await enqueueRerun(planned.plan, { url: URL12, now });
+    const told = [], lifecycleFeed = { mark: () => (event, fields) => told.push([event, fields]) };
+    const ok = await enqueueRerun(planned.plan, { url: URL12, now, lifecycleFeed });
     assert.deepEqual(ok, { ok: true, jobId: manualTriggerJobId({ triggerId: "nightly", now: new Date(now()) }), queue: "pi-jobs" });
+    assert.deepEqual(told, [["admitted", { jobId: ok.jobId, kind: "local", trigger: "nightly", target: { folder }, recoveryOf: null }]], "and an automation's (#1780)");
     writeFileSync(triggersPath, JSON.stringify({ triggers: [] }));
     assert.match((await planEnded(v, { url: URL12, logsDir, jobId: "repeat:nightly:1760500000000", triggersPath, env: {}, now })).refusal, /no cron trigger with id "nightly" .* any more/);
     assert.match((await planEnded(v, { url: URL12, logsDir, jobId: "repeat:nightly:1760500000000", env: {}, now })).refusal, /triggers file is not known here/);

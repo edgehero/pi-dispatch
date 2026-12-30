@@ -447,6 +447,11 @@ nothing.
 
 ## 5.10.0
 
+### The lifecycle feed says at once that a job was started again (#1780)
+
+- **A program that reads the [lifecycle feed](lifecycle-feed.md#a-job-that-is-started-again)** now finds a `deferred` line after a job's `ended` where a person retried it, and two
+  `admitted` lines with one id for a re-run. Take `ended` as final unless a `deferred` or `started` line of the job follows, and count jobs by `jobId`. No new event, field or reason.
+
 ### Two requests for one issue no longer run twice, and a resident's answers keep their numbers (#1737, #1761)
 
 - **A second request for an issue whose job waits on one machine's own queue** now ends beside it. Before, it took that job's place and both ran. While a machine still runs an earlier

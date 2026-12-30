@@ -49,6 +49,7 @@ import { settledEntries } from "@edgehero/pi-dispatch/settled";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { readCheckpointPointer, removeCheckpointPointer } from "@edgehero/pi-dispatch/run-checkpoint";
 import { DEFAULT_AGENT } from "@edgehero/pi-dispatch/agents";
+import { lifecycleAdmittedFields, lifecycleFollows, lifecycleJobFields } from "@edgehero/pi-dispatch/lifecycle-feed";
 import { drawnFrom, otherAgentOf, piDrawsFrom, piGoesOnRefusal } from "./run-agent.mjs";
 import { QUEUE, makeQueue, closeWithin, consoleQueueConnection, enqueueForgeJob, enqueueLateForgeJob, enqueueLocalJobReporting, enqueueTriggerRunReporting, forgeDeliveryJobId, hostQueueName, swallowedRunSentence } from "@edgehero/pi-dispatch/queue";
 import { jobNeeds, loginWishes, routeForgeJob } from "@edgehero/pi-dispatch/capabilities";
@@ -290,9 +291,13 @@ function expectProblem(expect) {
  * preview's newest-100 window is still found and acted on.
  *
  * The job's model attempt key (issue #812) keeps no expiry after the retry: `retryKeepingAttempt`.
+ *
+ * `lifecycleFeed` (issue #1780) is the surface's job lifecycle feed, which gets a `deferred` line (`why` `retry`) once Valkey
+ * took the retry: until a worker picks the job up, its `ended` line would be the newest one. None after an answer that was
+ * lost, since whether the job goes on is then not known.
  */
-export async function retryFailedJob({ url, jobId, expect, queue = null, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, timeoutMs = 2500, readTimeoutMs = CONFIRM_READ_TIMEOUT_MS, touchStore = null, touchOutbox = null, now = Date.now } = {}) {
-  return (await failedBulk({ url, jobs: [{ jobId, ...(expect ?? {}), queue, expectGiven: expect }], redisFn, queueFn, parseConnectionFn, timeoutMs, readTimeoutMs, touchStore, touchOutbox, now, touchCause: "rerun", what: "retry", act: (job, redis) => retryKeepingAttempt(job, redis, timeoutMs) })).single;
+export async function retryFailedJob({ url, jobId, expect, queue = null, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, timeoutMs = 2500, readTimeoutMs = CONFIRM_READ_TIMEOUT_MS, touchStore = null, touchOutbox = null, now = Date.now, lifecycleFeed = null } = {}) {
+  return (await failedBulk({ url, jobs: [{ jobId, ...(expect ?? {}), queue, expectGiven: expect }], redisFn, queueFn, parseConnectionFn, timeoutMs, readTimeoutMs, touchStore, touchOutbox, now, touchCause: "rerun", what: "retry", act: (job, redis) => retryKeepingAttempt(job, redis, timeoutMs, lifecycleFeed) })).single;
 }
 
 /**
@@ -309,8 +314,12 @@ export async function retryFailedJob({ url, jobId, expect, queue = null, redisFn
  */
 export const LOCAL_EVENT_RETRY_REFUSAL = "A finished local event generation cannot be retried. Wait for a fresh matching forge event or use a reviewed cron fallback.";
 
-async function retryKeepingAttempt(job, redis, timeoutMs) {
+async function retryKeepingAttempt(job, redis, timeoutMs, lifecycleFeed = null) {
+  // The notice that wakes a dated request is no request, and the feed follows none of its course.
+  const say = lifecycleFollows(job.data) ? lifecycleFeed?.mark?.() : null;
   await job.retry("failed");
+  // Issue #1780: first of all, so a worker that has the job already has written as little as can be.
+  say?.("deferred", { jobId: job.id, why: "retry", until: null, ...lifecycleJobFields(job.data) });
   // Issue #1605: the logins it ran on are kept with it, so the retry goes on with them.
   await keepLoginPin(redis, job.id, timeoutMs);
   if (typeof job?.queueName !== "string" || job.queueName === "") return;
@@ -366,8 +375,8 @@ async function removeFailedSettled(job, redis, timeoutMs, localEventStoreFn) {
  * still go: `{ results: [{ jobId, ok: true, queue } | { jobId, invalid }] }`, in the list's order, or `{ invalid }` for a
  * list that is not one, or `{ unreachable }` when the fleet could not be read at all.
  */
-export async function retryFailedJobs({ url, jobs, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, timeoutMs = 2500, readTimeoutMs = CONFIRM_READ_TIMEOUT_MS, touchStore = null, touchOutbox = null, now = Date.now } = {}) {
-  return bulkOf(await failedBulk({ url, jobs: listOf(jobs), redisFn, queueFn, parseConnectionFn, timeoutMs, readTimeoutMs, touchStore, touchOutbox, now, touchCause: "rerun", what: "retry", act: (job, redis) => retryKeepingAttempt(job, redis, timeoutMs) }));
+export async function retryFailedJobs({ url, jobs, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, timeoutMs = 2500, readTimeoutMs = CONFIRM_READ_TIMEOUT_MS, touchStore = null, touchOutbox = null, now = Date.now, lifecycleFeed = null } = {}) {
+  return bulkOf(await failedBulk({ url, jobs: listOf(jobs), redisFn, queueFn, parseConnectionFn, timeoutMs, readTimeoutMs, touchStore, touchOutbox, now, touchCause: "rerun", what: "retry", act: (job, redis) => retryKeepingAttempt(job, redis, timeoutMs, lifecycleFeed) }));
 }
 
 /** Remove every job a bulk preview listed (issue #642), `retryFailedJobs`' shapes and per-job re-check. */
@@ -2660,8 +2669,11 @@ export async function freedWindow(queue, jobId, owner) {
  * the queue the job is on: the plan's, or the queue of an approval's owner host when the helper routed the job there.
  * `counted` (issue #987): the caller counted this start against the hour's `dispatch_run` allowance (an agent's
  * re-run), so an add that was not confirmed says the start was used (`enqueueUnconfirmed`).
+ * `lifecycleFeed` (issue #1780): the surface's job lifecycle feed, which gets the new job's `admitted` line once the queue took
+ * it, so a reader of the target's lines does not take the run before it for the last word. The worker writes that line again at
+ * the pickup: a mark on the job that this one did would be job data an older worker does not know.
  */
-export async function enqueueRerun(plan, { url, queueFn = makeQueue, parseConnectionFn = parseConnection, localRepoProblemFn = localRepoProblem, gitDirtyFn = gitDirty, now = () => Date.now(), touchStore = null, touchOutbox = null, interventionOrigin = "human", connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS, counted = false } = {}) {
+export async function enqueueRerun(plan, { url, queueFn = makeQueue, parseConnectionFn = parseConnection, localRepoProblemFn = localRepoProblem, gitDirtyFn = gitDirty, now = () => Date.now(), touchStore = null, touchOutbox = null, interventionOrigin = "human", connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS, counted = false, lifecycleFeed = null } = {}) {
   const kind = plan?.kind;
   if (kind !== "local" && kind !== "cron" && kind !== "forge") return { refusal: "not a re-run plan" };
   // Issue #1126: a dated plan whose moment passed while it waited for its confirm is not queued to run now instead.
@@ -2688,7 +2700,9 @@ export async function enqueueRerun(plan, { url, queueFn = makeQueue, parseConnec
   let forging = false;
   // How many adds were started (issue #1072): only the first one refused before it left says nothing was queued.
   let adds = 0;
+  let say = null;
   const done = async (result) => {
+    say?.("admitted", lifecycleAdmittedFields({ id: result.jobId, data: kind === "forge" ? { ...plan.job, kind: plan.forge } : kind === "local" ? { kind, folder: plan.job.folder } : plan.schedule.data }));
     if (!intent) return result;
     const pending = intent;
     intent = null;
@@ -2708,6 +2722,7 @@ export async function enqueueRerun(plan, { url, queueFn = makeQueue, parseConnec
     }
     // Phase two, NOT timed (issue #961): the queue's client bounds each command, and a timer that fired first could
     // only say less than its error does.
+    say = lifecycleFeed?.mark?.() ?? null;
     if (kind === "local" || kind === "cron") {
       sent = true;
       adds = 1;

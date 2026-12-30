@@ -12368,7 +12368,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   write through it, and so do `pi-dispatch cancel`, the console and the `/dispatch` panel for a job they remove before
   it runs. **CORRECTED 2026-11-29 (#1136)**: it said "the console's enqueue paths write through it". The console queues
   jobs and writes no `admitted` line for them: the worker admits each at its first pickup (below). It writes only the
-  lines of a job it removes before the job ran.
+  lines of a job it removes before the job ran, and, **AMENDED 2026-12-30 (#1780)**, of a job it starts again (below).
 - **The file**: `<logs>/lifecycle/YYYY-MM-DD.jsonl`, one per UTC day (the day of the line's `ts`), the folder created
   0700 and each file 0600, one `appendFileSync(path, line, { flag: "a", mode: 0o600 })` per line, as the allocation
   audit file is written (`worker/src/allocation.mjs`). A line is at most 2048 bytes with its newline
@@ -12391,7 +12391,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   `lifecycle_retention_invalid` (the setting's name, never its value), never a refused boot.
 - **A line**: `{"v":1,"ts","event","writer","host",...}`: `ts` an ISO UTC time, `writer` one of `worker`, `receiver`,
   `poller`, `cli`, `console` and `panel` (**AMENDED 2026-11-29 (#1136)**: the last three write only a job they remove
-  before it ran), `host` the writing process's host name as a worker on that host takes it (`workerName`,
+  before it ran; **AMENDED 2026-12-30 (#1780)**: `console` and `panel` also one they start again), `host` the writing process's host name as a worker on that host takes it (`workerName`,
   `WORKER_NAME_RE`, else null), plus its event's fields (`LIFECYCLE_FIELDS`), every value an id, a time, a count or a
   closed code. No title, body, comment, label text, message or path a payload chose. Every line is built through
   `lifecycleLineOf`, which holds each field to its closed rule (`RUN_KINDS`, `DEFER_WHYS`, `RECORD_REASON_RE`,
@@ -12401,10 +12401,10 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
 
   | `event` | Written when | Fields |
   |---|---|---|
-  | `admitted` | the receiver or the poller queued it, right after that add (they are the only producers that queue from another host's deliveries); else the worker, at the job's first pickup (`workerAdmits`, below); else, for a job removed before any pickup, the process that removed it (`lifecycleRemovalLines`) | `jobId`, `kind` (a `RUN_KINDS` member, null for a watch job, an answer draft or any other kind outside it), `trigger`, `target` |
+  | `admitted` | the receiver or the poller queued it, right after that add (they are the only producers that queue from another host's deliveries); else the worker, at the job's first pickup (`workerAdmits`, below); else, for a job removed before any pickup, the process that removed it (`lifecycleRemovalLines`); and, for a re-run or a fork, the console or the panel right after the queue took it (#1780) | `jobId`, `kind` (a `RUN_KINDS` member, null for a watch job, an answer draft or any other kind outside it), `trigger`, `target` |
   | `deduplicated` | a delivery the receiver or the poller folded into a job already queued on its item and flow (the semantic window), right after that add | `survivingJobId`, `windowEndsAt` (when that window ends, an ISO time, null when the enqueue did not read it), `trigger`, `target` |
   | `dropped` | a delivery whose signature verified and that the receiver or the poller did not enqueue (each `dropped` log line) | `reason`, a member of the new frozen `RECEIVER_DROP_REASONS`, else `other`; `forge`; `target`, the verified delivery's item read from its subset (`dropTargetOf`), null when the subset names no repository or number |
-  | `deferred` | `deferTo` succeeded or BullMQ confirmed a retry in its failed callback (`why: "retry"`, `until` estimated from the known backoff or null for an unknown or immediate delay) | `jobId`, `recoveryOf`, `until` (an ISO time), `why` (a `DEFER_WHYS` code, `INT-DEFER-REASON-KEY`), `lock` and `holder` (AMENDED 2026-12-10, #1394: on a `lock-busy` wait the named lock, `DEFER_LOCK_RE`, and the id of the job holding it, `DEFER_ID_RE`, each null where not known and on every other wait), `trigger`, `target` |
+  | `deferred` | `deferTo` succeeded or BullMQ confirmed a retry in its failed callback (`why: "retry"`, `until` estimated from the known backoff or null for an unknown or immediate delay), or the console or the panel retried a failed job (#1780: `why: "retry"`, `until` null) | `jobId`, `recoveryOf`, `until` (an ISO time), `why` (a `DEFER_WHYS` code, `INT-DEFER-REASON-KEY`), `lock` and `holder` (AMENDED 2026-12-10, #1394: on a `lock-busy` wait the named lock, `DEFER_LOCK_RE`, and the id of the job holding it, `DEFER_ID_RE`, each null where not known and on every other wait), `trigger`, `target` |
   | `started` | an attempt took its slot on this host, at the instant the record's `startedAt` names | `jobId`, `recoveryOf`, `venue` (the job's, else this worker's default), `attempt` (the record's, `attemptsMade + 1`), `trigger`, `target`; the host is the envelope's |
   | `parked` | a run parked awaiting an answer (the processor's park sequence, `awaiting-input` or `awaiting-approval`) | `jobId`, `recoveryOf`, `trigger`, `target` |
   | `receipt` | Optional worker copy of an eligible `INT-FORGE-TERMINAL-RECEIPT` or `INT-FORGE-ENDED-RECEIPT` on the original queue callback, independent of delivery or retry of the forge comment | `jobId` (the original label job), `finishedAt` (ISO UTC from queue `finishedOn`), `end` (`completed`, `refused`, `stopped` or `failed`), `reason` (the receipt's bounded reason or null), `target` (GitHub item) |
@@ -12467,11 +12467,25 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   sent again within the job retention after its job ended collides on its job id (`REQ-DEDUP-BY-DELIVERY-GUID`), so
   the receiver writes `admitted` again after that job's `ended` and no other line follows (a reader treats `ended` as
   final and keys on `jobId`); a delivery sent again while its job is still queued writes the same `admitted` line again;
-  a console retry of a failed job (`job.retry`) goes on after its `ended` with a new `started` and `ended` and no second
-  `admitted`; a watch job's `admitted` line names its rule with a null target, and its later lines, after the watch
+  a console retry of a failed job (`job.retry`) goes on after its `ended` with `deferred` (#1780), a new `started` and
+  `ended`, and no second `admitted`; a watch job's `admitted` line names its rule with a null target, and its later lines, after the watch
   resolves it, the folder it runs in; an attempt whose infrastructure failure the queue would have retried, recorded
   as retrying, whose retry was then lost to a stall, has its own `failed` record and so no `ended` line; and a host
   whose worker predates the feed writes none of its lines.
+- **A job that is started again (AMENDED 2026-12-30, #1780).** With every slot taken a retried job waited behind its own
+  `ended` line and a re-run had no line at all, so a reader held both for over. The console and the panel (and its tools)
+  write one line in their own host's feed, right after Valkey took the job and before anything else they do for it: a retry
+  (`retryKeepingAttempt`, one job or several) `deferred` with `why: "retry"` and `until: null`; a re-run (`enqueueRerun`, a
+  fork and a start on another machine among them) `admitted`, under the new job's id. The worker admits that job again at its
+  pickup, since a mark that says the console did would be job data an older worker refuses: two lines, one id, and a
+  reader counts ids. No line where the answer was lost (`enqueueUnconfirmed`, a retry that threw), where nothing was
+  queued, and none after that pickup's own line: the feed's `mark()` is taken before the job is queued, and its write says
+  nothing where a line of that job was added to this host's files since, or where that could not be read. **Measured** on
+  macOS with an idle worker on the console's host: without the mark the worker's `started` stood before the console's
+  line in 9 of 300 retries and its `ended` in 2, and in all 300 with the console held up for 25 ms; a `deferred` after that
+  `ended` would leave a reader waiting for ever. What is left is another process's line between that look and the append.
+  The look is the last thing before it. With a line made and a folder looked for between the two, it happened to 2 of 3,000 retries of a job that takes no time, on a machine twice as busy as
+  it has cores. A worker on another host is not seen, and its lines are in its own feed. The notice that wakes a dated request has no line here either (`lifecycleFollows`).
 - **The bound, checked with the largest fields**: the envelope (`v`, a 24-character ISO time, the longest event and
   writer words, a 64-character host by `WORKER_NAME_RE`) and every closed field (a 64-character reason token by
   `RECORD_REASON_RE`, three amounts of at most 16 digits, the venue, an attempt count) take about 400 bytes (405 at
@@ -12536,7 +12550,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   `deps.lifecycleFeed`, `deps.defaultVenue`, `deps.lifecycleEnded`), `recordRun` (`ended`, `markEnded`), the completed
   and failed listeners (`endUnrecorded`), the stall branch (`!recovered && !ownFailure`), the local event reconciler's
   `onRemoved`, the reaper at boot and in the retention sweep; worker/src/cancel-state.mjs -> removeQueuedJob,
-  removeHeldJob (`feed`); worker/src/cancel-cli.mjs -> cancelLifecycleFeed, runCancel; worker/src/local-event-store.mjs
+  removeHeldJob (`feed`); admin/src/job-actions.mjs -> retryKeepingAttempt, enqueueRerun (`lifecycleFeed`, #1780); worker/src/cancel-cli.mjs -> cancelLifecycleFeed, runCancel; worker/src/local-event-store.mjs
   -> reconcile, startLocalEventReconciler (`onRemoved`); worker/src/config.mjs -> lifecycleFeedEnabled;
   worker/src/queue.mjs -> enqueueForgeJob (`windowEndsAt`); receiver/src/receiver.mjs -> fanout (`admitted` and
   `deduplicated` per add), wakeOnlyOr, the four arms' drop sites, dropTargetOf; receiver/src/poller.mjs -> gate,
@@ -20834,7 +20848,8 @@ field of a line (`event`, `ts`, `survivingJobId`, `windowEndsAt` and `until` joi
 the feed's own id rule, `LIFECYCLE_TRIGGER_ID_RE`, the drop reasons join its reason tokens, and the route keeps a
 recovery's `recoveryOf`) but a drop's `forge`, which it withholds from agents always, as it withholds a trigger's forge
 everywhere (a drop with a null target names its forge nowhere for an agent), and names a local job's folder by its last
-part, as it does everywhere. The console writes the feed only for a job its cancels remove before it ran
+part, as it does everywhere. The console writes the feed only for a job its cancels remove before it ran, and
+(#1780) for one it starts again
 (`operatorLifecycleFeed`, writer `console`), into the logs folder the route reads. Pause and resume are the actions
 of `INT-CONSOLE-AUDIT-LOG`'s resident amendment. The feed's route, the `residents` field, the resident pages and the
 actions have landed.
@@ -26737,3 +26752,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-30 (#1778, the login with the most room) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `prefer` and `hours` of a group in `loginGroups`. **`INT-JOB-LOGINS-KEY` AMENDED**: `prefer`, `how` and `moved.room`, at the same `v`. **`INT-DEFER-REASON-KEY` AMENDED**: `passed`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `how` in a row of `logins`. No version moves. |
 | 2026-12-30 (#1778, which agent runs a model) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `modelAgents` and a pool's `agents`, version 29, and what `run.agent: "pi"` now does. **`INT-MODEL-SELECTION-STATE` AMENDED**: `agent` and `agents`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `agent-not-allowed`. Job data version 36, for a job whose own pool has `agents`. UNCHANGED, checked: `INT-DOCKER-RUN-CONTRACT`, since no job starts with another agent. |
 | 2026-12-30 (#1778, the agent on a task) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `agent`, `refusedTools` and the reason `agent-tool-refused`, additive, `v` stays 1. **`INT-CONSOLE-STATE-API` AMENDED**: `rerun` takes `agent: "pi"`, from a person. UNCHANGED, checked: the job data version, since `agent` is a field of it already. |
+| 2026-12-30 (#1780, a job that is started again) | **`INT-JOB-LIFECYCLE-FEED` AMENDED**: the console and the panel write `deferred` for a retry and `admitted` for a re-run once the queue took it, never after that pickup's own line. No version moves: both lines have the shape a reader knows. Job data UNCHANGED, checked. |

@@ -13,7 +13,9 @@
  * `parked`, `ended` and optionally `receipt`. A job removed before it runs ends where it is removed: `pi-dispatch cancel`, the console and
  * the `/dispatch` panel write its `ended` line (`lifecycleRemovalLines`), as the worker does for a cancelled local event
  * its sweep removes, and its `admitted` line first when it never reached a worker that would have written one. So every job that is admitted ends, and every job that ends was
- * admitted. The console queues jobs and writes no `admitted` line: the worker that picks them up does.
+ * admitted. The console and the panel also say when they start a job AGAIN (issue #1780), since its last line, `ended`, would
+ * stand until a worker takes it: a retry's `deferred` line, and a re-run's `admitted` one, which the worker that picks the new
+ * job up writes once more. Every other job they queue is admitted by that worker alone.
  *
  * A COUNCIL THAT DECIDES (issue #1241) says two things of its own: `settled`, a request it settled with nobody asked and the job that goes on by it, and
  * `switched`, which way a project's switch went and why. They are about no job's course, so neither admits nor ends one.
@@ -46,7 +48,7 @@ export const LIFECYCLE_EVENTS = Object.freeze(["admitted", "deduplicated", "drop
 /**
  * Who wrote a line: the worker, the receiver serving webhooks, the receiver's poller, and, for a job they remove before
  * it runs, `pi-dispatch cancel` (`cli`), the operator console (`console`) and the `/dispatch` panel and its tools
- * (`panel`).
+ * (`panel`). The last two also for a job they start again (issue #1780).
  */
 export const LIFECYCLE_WRITERS = Object.freeze(["worker", "receiver", "poller", "cli", "console", "panel"]);
 
@@ -349,6 +351,13 @@ export function lifecycleRemovalLines(feed, job) {
  * `write(event, fields)` builds the line through the rules (`lifecycleLineOf`), appends it to the file of its `ts`'s
  * UTC day, and answers true when it was written; false when the feed is off, the event is unknown, the line was
  * refused, or the write failed. It never throws, whatever `fs`, `now` or `log` do.
+ *
+ * `mark()` is for a line about a job a worker may take at the same moment (issue #1780: a retry, a re-run). Call it before the
+ * job is queued: it answers a `write` that says nothing where a line of that job was added since. Measured with an idle worker
+ * on one host: its `started` stood before the console's line in 9 of 300 retries, and its `ended` in 2, in all 300 where the
+ * console was busy for 25 ms. A `deferred` after that `ended` would leave a reader waiting for a job that is over. The look and
+ * the write are one step of this process, so what is left is another process's line between two system calls. Where the look
+ * fails nothing is written either: no line is what a reader had before, a late one is wrong.
  */
 export function makeLifecycleFeed({ logsDir, writer, host = null, enabled = true, fs = nodeFs, now = () => Date.now(), log = () => {}, lineMax = LIFECYCLE_LINE_MAX } = {}) {
 	if (!LIFECYCLE_WRITERS.includes(writer)) throw new TypeError(`makeLifecycleFeed needs a writer of ${LIFECYCLE_WRITERS.join(", ")}`);
@@ -367,7 +376,9 @@ export function makeLifecycleFeed({ logsDir, writer, host = null, enabled = true
 			// The line is lost; the job goes on.
 		}
 	};
-	const write = (event, fields = {}) => {
+	const write = (event, fields = {}) => put(event, fields, () => false);
+	// `spoken` is asked last of all, with the line made and its folder there, so nothing but the append comes after its look.
+	const put = (event, fields, spoken) => {
 		if (enabled !== true || dir === null) return false;
 		try {
 			if (!LIFECYCLE_EVENTS.includes(event)) return false;
@@ -382,6 +393,7 @@ export function makeLifecycleFeed({ logsDir, writer, host = null, enabled = true
 				return false;
 			}
 			fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+			if (spoken()) return false;
 			fs.appendFileSync(join(dir, `${ts.slice(0, 10)}.jsonl`), `${line}\n`, { flag: "a", mode: 0o600 });
 			return true;
 		} catch (error) {
@@ -389,7 +401,49 @@ export function makeLifecycleFeed({ logsDir, writer, host = null, enabled = true
 			return false;
 		}
 	};
-	return { write, dir };
+	const dayOf = () => new Date(now()).toISOString().slice(0, 10);
+	const sizeOf = (day) => {
+		try {
+			return fs.statSync(join(dir, `${day}.jsonl`)).size;
+		} catch (error) {
+			return error?.code === "ENOENT" ? 0 : null;
+		}
+	};
+	/** Whether a line of `jobId` was added to `day`'s file past `from`; null where that could not be read, or is more than one look takes. */
+	const saidSince = (jobId, day, from) => {
+		const size = from === null ? null : sizeOf(day);
+		if (size === null || size - from > LIFECYCLE_READ_BYTES_MAX) return null;
+		if (size <= from) return false;
+		const buf = Buffer.alloc(size - from);
+		const fd = fs.openSync(join(dir, `${day}.jsonl`), (fs.constants?.O_RDONLY ?? 0) | (fs.constants?.O_NOFOLLOW ?? 0));
+		try {
+			if (fs.readSync(fd, buf, 0, buf.length, from) !== buf.length) return null;
+		} finally {
+			fs.closeSync(fd);
+		}
+		return buf.includes(`"jobId":${JSON.stringify(jobId)},`);
+	};
+	const mark = () => {
+		if (enabled !== true || dir === null) return () => false;
+		let day = null;
+		let from = null;
+		try {
+			day = dayOf();
+			from = sizeOf(day);
+		} catch {
+			// A clock that throws marks nothing, so nothing is written.
+		}
+		const spoken = (jobId) => {
+			try {
+				const today = dayOf();
+				return day === null || saidSince(jobId, day, from) !== false || (today !== day && saidSince(jobId, today, 0) !== false);
+			} catch {
+				return true;
+			}
+		};
+		return (event, fields = {}) => put(event, fields, () => spoken(fields.jobId));
+	};
+	return { write, mark, dir };
 }
 
 /**
