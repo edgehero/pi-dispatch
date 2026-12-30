@@ -125,7 +125,7 @@ const partial = data => data.connections.length && data.partial ? ui.banner({ st
  * was read and holds no connection.
  */
 export const SUBSCRIPTION_UNREAD_TITLE = "Subscription status not known";
-export const SUBSCRIPTION_UNREAD_TEXT = "The hosts' published subscription status could not be read, so no credential or quota inference is made here. Reload to try again.";
+export const SUBSCRIPTION_UNREAD_TEXT = "How each login stands could not be read, so nothing is said of it here. Reload to try again.";
 
 function empty(view) {
   if (view.state === "ready" && !view.partial) return html`<p>${view.silent ? "No machine reports a subscription connection." : "No subscription connection is configured."}</p>`;

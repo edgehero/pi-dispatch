@@ -20,6 +20,7 @@
  *   round      the round it is in or about to start, `{ cause, found, n, of, ahead }`: `found` how many things it goes back for, `ahead` where
  *              no run was started for it yet; or null. `rounds` those it had, oldest first (`workRounds`)
  *   queued     whether a job of it is in line, and `held` whose To do a person holds until a day, `pi` or `review`, or null
+ *   waits      what it waits for where nothing of it goes on until then, in a step's few words ("until 17:10"), or null (issue #1792)
  *   runs       how many runs it had, or null for not known
  *   pr, checks, verdict, forgeReview, mergeable, measured, itemState, closedAt, end   the record's or the lane facts' own
  *   gate       the merge gate's word, `{ mode, outcome, reason }`, or null; `grant` whether its automation merges by itself
@@ -29,7 +30,7 @@
  */
 export const CHAIN_STEPS = Object.freeze(["build", "test", "review", "you", "merge"]);
 export const CHAIN_NAMES = Object.freeze({ build: "Build", test: "Test", review: "Review", you: "You", merge: "Merge", main: "On main" });
-export const CHAIN_STATES = Object.freeze(["done", "now", "you", "back", "later", "skip"]);
+export const CHAIN_STATES = Object.freeze(["done", "now", "you", "back", "later", "skip", "wait"]);
 
 const count = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 const isCount = (n) => Number.isSafeInteger(n) && n > 0;
@@ -127,8 +128,9 @@ const SETTLED = Object.freeze({
 
 /** The five steps in order, `[{ step, state, text, since?, when? }]`: at most one of them `now` or `you`, the one it stands at. */
 export function taskChain(input) {
-  const t = { ask: null, held: null, need: null, working: null, reviewing: null, round: null, rounds: [], runs: null, pr: null, checks: null, verdict: null, forgeReview: null, mergeable: null, gate: null, grant: false, reviews: null, end: null, since: null, main: null, forge: "its forge", viewer: false, ...input };
-  const stands = here(t);
+  const t = { ask: null, held: null, waits: null, need: null, working: null, reviewing: null, round: null, rounds: [], runs: null, pr: null, checks: null, verdict: null, forgeReview: null, mergeable: null, gate: null, grant: false, reviews: null, end: null, since: null, main: null, forge: "its forge", viewer: false, ...input };
+  const at = here(t);
+  const stands = at !== null && t.waits !== null && at.state === "now" ? { at: at.at, ...step("wait", t.waits) } : at;
   const facts = { ...t, at: stands?.at ?? null, building: stands?.at === "build" };
   const steps = CHAIN_STEPS.map((name) => {
     if (stands?.at !== name) return { step: name, ...SETTLED[name](facts) };

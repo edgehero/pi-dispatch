@@ -99,7 +99,7 @@ import {
 	CALM_HELD,
 	CALM_MORE,
 	CALM_SHEETS,
-	CALM_WIDTH,
+	CALM_WIDTH, SAY, SAY_MORE, sayProblems,
 	bannerProblems,
 	measureSource,
 	BANNER_HIGH,
@@ -904,6 +904,26 @@ test("a calm page is held to its words, cards and length at a phone's width and 
 	assert.deepEqual(sheets.filter((id) => !CALM_SHEETS.includes(id)), [], "every sheet is named");
 	assert.deepEqual(CALM_SHEETS.filter((id) => !sheets.includes(id)), [], "and only sheets are");
 	for (const id of Object.keys(CALM_MORE)) assert.ok(existsSync(new URL(`../../admin/test/fixtures/console/${id.replace(".", "/")}.html`, import.meta.url)), `${id} is a page that is there`);
+});
+
+test("a part of a calm page says at most 25 words in sentences, and the parts that say more can only get shorter (issue #1792)", () => {
+	assert.equal(SAY, 25);
+	assert.deepEqual(sayProblems(undefined), []);
+	assert.deepEqual(sayProblems([{ id: "p-new", words: SAY }]), []);
+	assert.match(sayProblems([{ id: "p-new", words: SAY + 1 }])[0], /^p-new says 26 words in sentences, of at most 25/);
+	assert.deepEqual(sayProblems([{ id: "p-new", words: 90 }], { mobile: true }), [], "counted once, at a desktop's width");
+	assert.equal(sayProblems([{ id: "toString", words: 90 }]).length, 1, "a part has only a number of its own");
+	const [[id, most]] = Object.entries(SAY_MORE);
+	assert.deepEqual(sayProblems([{ id, words: most }]), []);
+	assert.equal(sayProblems([{ id, words: most + 1 }]).length, 1);
+	const panels = new URL("../../admin/test/fixtures/console/panels/", import.meta.url);
+	const top = new URL("../../admin/test/fixtures/console/", import.meta.url);
+	const pages = [top, panels].flatMap((dir) => readdirSync(dir).filter((name) => name.endsWith(".html")).map((name) => readFileSync(new URL(name, dir), "utf8")));
+	const ids = new Set(pages.flatMap((html) => [...html.matchAll(/\sid="(p-[a-z0-9-]+)"/g)].map((m) => m[1])));
+	assert.deepEqual(Object.keys(SAY_MORE).filter((part) => !ids.has(part)), [], "a part that is gone leaves the list");
+	assert.deepEqual(Object.entries(SAY_MORE).filter(([, words]) => words <= SAY), [], "and so does one that is short enough");
+	assert.ok(Object.keys(SAY_MORE).length <= 106, "no part is added to it");
+	assert.ok(Object.values(SAY_MORE).reduce((sum, words) => sum + words, 0) <= 5101, "and no number in it goes up");
 });
 
 test("configuration details and every canned exceptional state get full-content widths in both themes, independent of the shell sweep", () => {

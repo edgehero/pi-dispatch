@@ -562,7 +562,7 @@ function requestHtml(m, request, n) {
     return nextRow(flagged ? "attention" : "shield", saved ? "These are your goals now" : title, html`${small}${saved && number !== null ? " Keep as is clears this request." : ""}`, html`${text}${acts}`);
   }
   const choices = html`<small><b>Apply</b>: ${m.short(request.ref)} moves to ${laneLabel(request.to)}. <b>Keep as is</b>: it stays ${request.from === null || request.from === undefined ? "off the roadmap" : `in ${laneLabel(request.from)}`}.</small>`;
-  const acts = m.act ? html`<span class="tk__acts">${ui.actForm({ action: "roadmap-apply", hidden: [["project", m.id], ["request", number]], label: "Apply", kind: ["sm"] })}${ui.actForm({ action: "roadmap-dismiss", hidden: [["project", m.id], ["request", number]], label: "Keep as is", kind: weight })}</span>` : null;
+  const acts = m.act ? html`<span class="tk__acts">${ui.actForm({ action: "roadmap-apply", hidden: [["project", m.id], ["request", number]], label: "Apply", kind: silent ? weight : ["sm", "answer"] })}${ui.actForm({ action: "roadmap-dismiss", hidden: [["project", m.id], ["request", number]], label: "Keep as is", kind: weight })}</span>` : null;
   return nextRow(flagged ? "attention" : "shield", title, small, html`${choices}${acts}`);
 }
 
@@ -606,7 +606,7 @@ export function roadmapWaitingTab(view) {
   if (p?.roadmap) {
     const changes = (Array.isArray(p.changes) ? p.changes : []).filter((c) => c.outcome === "proposed" || c.outcome === "applied");
     const list = changes.length === 0 ? null : html`<small>${changes.slice(0, 12).map((c, i) => html`${i > 0 ? "; " : ""}${c.ref === null ? `${laneLabel(c.from)} reordered` : html`${m.short(c.ref)} ${laneLabel(c.from)} to ${laneLabel(c.to)}`}`)}${changes.length > 12 ? `; and ${changes.length - 12} more` : ""}</small>`;
-    const acts = m.act ? html`<span class="tk__acts">${ui.actForm({ action: "roadmap-apply", hidden: [["project", m.id]], label: "Apply the proposal", kind: ["sm"] })}${ui.actForm({ action: "roadmap-dismiss", hidden: [["project", m.id]], label: "Keep as is", kind: ["sm", "ghost"] })}</span>` : null;
+    const acts = m.act ? html`<span class="tk__acts">${ui.actForm({ action: "roadmap-apply", hidden: [["project", m.id]], label: "Apply the proposal", kind: ["sm", "answer"] })}${ui.actForm({ action: "roadmap-dismiss", hidden: [["project", m.id]], label: "Keep as is", kind: ["sm", "ghost"] })}</span>` : null;
     rows.push(nextRow("shield", `Apply a proposal of ${changes.length} change${changes.length === 1 ? "" : "s"}`, html`the roadmap is in advise mode: each update waits for ${m.you} to apply it whole${typeof p.at === "string" ? html`; from the update of ${clockHtml(Date.parse(p.at))}` : null}`, html`${list}${acts}`));
     if (typeof p.goalsProposal === "string") rows.push(requestHtml(m, { kind: "goals", text: p.goalsProposal }, null));
   }

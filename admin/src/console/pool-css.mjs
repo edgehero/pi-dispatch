@@ -119,7 +119,7 @@ dd > span > .mx1 small { white-space: normal; }
 .cl--pool a > .mx1 { flex: 0 0 100%; padding-left: 28px; grid-template-columns: 120px minmax(0, 1fr); font-size: 13px; }
 /* 1150 px of page is a window of about 1400 px beside the sidebar, 1040 px one of about 1300 (shell-geometry.mjs). */
 @media (max-width: 1150px) {
-  .pl a { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; } .pl__m { grid-column: 1 / -1; grid-row: 2; } .pl__u { text-align: right; }
+  .pl a { grid-template-columns: minmax(0, 1fr) fit-content(50%); gap: 8px 14px; } .pl__m { grid-column: 1 / -1; grid-row: 2; } .pl__u { text-align: right; }
 }
 @media (max-width: 1040px) {
   .mx .mx__n, .mx .mx__v { display: none; } .mx__c.mx__c { display: block; } .mx-l { display: inline; color: var(--ink-muted); font-weight: 600; margin-right: 6px; }

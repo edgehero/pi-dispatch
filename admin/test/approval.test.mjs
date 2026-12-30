@@ -53,7 +53,7 @@ test("issue #1238: an approval's named choices draw one row each for an operator
   assert.deepEqual(parkedApprovalIds({ parked: [row, { ...row, approval: { requestId: "bad" } }, { reason: "awaiting-input", approval: { requestId: "b".repeat(64) } }] }), ["a".repeat(64)]);
   const run = String(runChat({ role: "operator", readOnly: false, now: AT, env: {}, query: { id: approval.jobId }, data: { chat: { mode: "reply", state: "awaiting-approval" }, chatAnswer: { ok: true }, approvalChoices: { choices }, run: { record: approval } } }));
   assert.match(run, /value="ship-what-works" data-key="choice"/);
-  assert.match(run, /Opens the pull request &amp; files checkout\. <span class="ny__who">· the agent<\/span> · Nothing is approved\./, "what it does, and that it grants nothing");
+  assert.match(run, /Opens the pull request &amp; files checkout\. <span class="ny__who">· pi<\/span> · Nothing is approved\./, "what it does, and that it grants nothing");
 });
 
 test("issue #1238: a choice on an approval reaches the planner alone, and its preview says it approves nothing", async () => {

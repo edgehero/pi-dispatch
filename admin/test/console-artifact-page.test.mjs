@@ -91,7 +91,7 @@ test("drawn: the console's header, Back to whose it is, the strip and a frame sa
     // Its address in data-src: the console's script loads it once its message listener is attached.
     assert.match(html, /<iframe class="kp__if" data-src="\/api\/artifact\/frame\?id=gh-9575&amp;name=decisions\.html" sandbox="allow-scripts" referrerpolicy="no-referrer" title="decisions\.html" data-artifact-frame data-asked-by="id=gh-9575&amp;name=decisions\.html"><\/iframe>/);
     assert.doesNotMatch(html, /allow-same-origin/);
-    assert.match(html, role === "operator" ? /It is sealed\. Its buttons only ask, and you confirm each one here\./ : /It is sealed\. Its buttons only ask, and nothing is sent from here\./);
+    assert.match(html, role === "operator" ? /Sealed: its buttons only ask, and you confirm\./ : /It is sealed\. Its buttons only ask, and nothing is sent from here\./);
     assert.match(html, /no cookie|a frame of no origin|no origin of its own/, "what sealed means is behind Who sees what");
     assert.match(html, /<a class="btn btn--sm btn--ghost" href="\/api\/artifact\?id=gh-9575&amp;name=decisions\.html" download="decisions\.html">Download<\/a>/);
     assert.match(html, /<a class="btn btn--sm btn--ghost" href="\/runs\/kept\?id=gh-9575&amp;name=decisions\.html">[\s\S]*?Reload<\/a>/, "Reload keeps the query");
@@ -119,7 +119,7 @@ test("drawn: the console's header, Back to whose it is, the strip and a frame sa
 });
 
 test("the strip says what this console's two settings allow, in their own words (issue #1192)", () => {
-  assert.match(String(artifactStrip({ renderHtml: true, scripts: true })), /It is sealed\. Its buttons only ask, and you confirm each one here\./);
+  assert.match(String(artifactStrip({ renderHtml: true, scripts: true })), /Sealed: its buttons only ask, and you confirm\./);
   assert.match(String(artifactStrip({ renderHtml: true, scripts: false })), /It is sealed, and drawn without its scripts\./);
   assert.match(String(artifactStrip({ renderHtml: false, scripts: false })), /It is shown as its text\. Settings can have pages drawn as pages\./);
   assert.match(String(artifactStrip(undefined)), /It is shown as its text\./, "settings that were not read are the default");

@@ -46,11 +46,11 @@ import { HOME_LANES, ptagHtml } from "./frame.mjs";
 import { allAnswerers, anyAnswerer } from "./looks-along.mjs";
 import { needHref, nextAskOf, rowTitle } from "./needs.mjs";
 import { hrefTo, needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
-import { chainInput, chainParts } from "./task-chain.mjs";
+import { chainInput, chainParts, waitHelp, waitHtml } from "./task-chain.mjs";
 import { taskChain } from "../../task-chain.mjs";
 import { awayTaskOf, cutTaskOf } from "../away-rows.mjs";
-import { taskAway, taskCut } from "./host-away.mjs";
-import { taskLoginWait, waitsForLogin } from "./login-wait.mjs";
+import { awayWaitSaid, taskCut } from "./host-away.mjs";
+import { loginWaitSaid } from "./login-wait.mjs";
 import { SET_WORDS, setParts, setSay, setSpent } from "../set-part.mjs";
 import { setOfItem } from "../../work-set-view.mjs";
 import { answeringJobOf, answersOf, approvalEndsHtml, draftStateOf, requestParts, withdrawQuestionHtml } from "./request.mjs";
@@ -81,12 +81,12 @@ export const TASK_PAGE_WORDS = Object.freeze({
   settledUnread: "What is settled on this task could not be read. Its runs read it for themselves.",
   settledViewer: "Its runs and reviews work by them. An operator reads what was asked and answered.",
   done: "Done means",
-  doneHelp: Object.freeze({ what: "Done means", body: "The lines that are true once this task is done. A review judges the change by them alone. Anything else it finds becomes an issue of its own, unless it breaks something that works, or affects security or safety.", docs: "docs/work.md#when-a-task-is-done" }),
-  donePi: "pi wrote them from the issue, before it changed anything. Only a person changes them.",
+  doneHelp: Object.freeze({ what: "Done means", body: "The lines that are true once this task is done. A review judges the change by them alone. Anything else it finds becomes an issue of its own, unless it breaks something that works, or affects security or safety. No run changes them: only a person does.", docs: "docs/work.md#when-a-task-is-done" }),
+  donePi: "pi wrote them from the issue.",
   doneIssue: "The issue's own list. Change it there, or here.",
-  doneNone: "Nobody wrote down yet when this task is done. The next run that completes does, unless you do here.",
+  doneNone: "Nobody wrote yet when it is done. The next run that completes does, unless you do.",
   doneUnread: "When this task is done could not be read. Its runs and reviews read it for themselves.",
-  doneViewer: "Its runs work to them and its reviews judge by them. An operator reads them.",
+  doneViewer: "An operator reads them.",
   doneFound: "Found later, now an issue of its own",
   doneFoundMany: "Found later, now issues of their own",
   doneFoundLeft: "Found later, beside these lines",
@@ -282,7 +282,7 @@ function followUpTiles(view, card, record, needsFollow) {
   if (f === null || f.word === null || f.word === undefined) return [];
   const open = (card?.pr ?? record?.pr ?? null)?.state === "open";
   const chosen = f.end ? endChoiceText(f.end.choice) : null;
-  if (isAsked(f)) return [tile({ title: chosen === null ? "One more follow-up asked for" : "Its last round is asked for", text: chosen === null ? "A person asked for one more. The next look at its pull request sends it, unless something else is pushed first or an hour passes." : `A person ended this task: ${chosen}. The next look at its pull request sends it. If something else is pushed first, or an hour passes, it asks again how it ends.`, acts: open ? stopAct(view) : null })];
+  if (isAsked(f)) return [tile({ title: chosen === null ? "One more follow-up asked for" : "Its last round is asked for", text: chosen === null ? "A person asked for one more. The next look at its pull request sends it, unless something else is pushed first or an hour passes." : `A person ended this task: ${chosen}. The next look at its pull request sends it, or it asks again how it ends.`, acts: open ? stopAct(view) : null })];
   const why = followUpWhyText(f);
   // Issue #1321: the steps say that it goes back to pi; here, what it waits for.
   if (followUpMachineText(f) !== null) return [tile({ title: "Waits for its machine", text: `It was placed on ${f.machine}, which is not running, and goes ${followUpMachineText(f)}.` })];
@@ -336,11 +336,20 @@ function whoAsked(view, p) {
 function lineActs(view, card, requests) {
   if (card?.lane !== "line" || requests.length > 0) return null;
   const at = boardView(view);
-  // Issue #1734: the panel of a wait for a plan or a sign-in has the button beside its others.
-  if (localShort(itemOf(view)) === null && waitsForLogin(waitLine(card, at))) return null;
-  // Quiet too where another panel leads with the machine it waits for.
-  const acts = actsOf(card, at, { cancel: TASK_PAGE_WORDS.unline, quiet: awayTaskOf(view.data?.snapshot, itemOf(view)) !== null });
+  const acts = actsOf(card, at, { cancel: TASK_PAGE_WORDS.unline });
   return acts.length === 0 ? waitActs(waitLine(card, at), at) : html`<div class="tk__acts" data-slot-here>${acts}</div>`;
+}
+
+/**
+ * What a task waits for that one sentence and its buttons say whole (issues #1734 and #1792): the machine it is on, a plan with room, or a sign-in.
+ * `{ step, sub, say, text, acts, help }`, or null. Its steps draw it; a folder's task, which has none, in a part of its own.
+ */
+function waitSaid(view, { s, item, card, requests }) {
+  if (card === null || card.lane === "you" || requests.length > 0) return null;
+  const at = boardView(view);
+  const drop = card.lane !== "line" ? null : actsOf(card, at, { quiet: true }).find((act) => String(act).includes('data-action="cancel-queued"')) ?? null;
+  const away = awayTaskOf(s, item);
+  return away !== null ? awayWaitSaid(view, away, drop) : card.lane === "line" ? loginWaitSaid(view, waitLine(card, at), drop) : null;
 }
 
 /** `p-wkc-set`: the change across repositories this task is a part of (issue #1319): how the whole stands and each part, this one among them. Nothing for any other. */
@@ -449,6 +458,12 @@ export function taskThen(view) {
   return html`<div class="wf-card"><div class="wf-card__h"><h2>${CHANGE_WORDS.then}</h2></div>${changeThen(change.pr, merge)}</div>`;
 }
 
+/** The run of this task that its machine's end cut short, while nothing of it goes on since; else null. */
+function cutHere({ s, item, card, record }) {
+  const cut = isOver(record) || ["you", "work", "done"].includes(card?.lane) ? null : cutTaskOf(s, item, record?.runs);
+  return cut !== null && (card?.lane !== "line" || cut.work.over === false) ? cut : null;
+}
+
 function askCard(view) {
   const { s, item, card, record, work, requests } = taskOf(view);
   const operator = operatorOf(view);
@@ -481,8 +496,8 @@ function askCard(view) {
   if (card === null && localShort(item) !== null && s.work?.read === "whole") return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${TASK_PAGE_WORDS.noOwn}</p>`);
   // Issue #1734: a run that its machine's end cut short has no record, so without this the task said that nothing ran yet.
   // One that no machine has ended yet stands in line, and would not start there.
-  const cut = isOver(record) || ["you", "work", "done"].includes(card?.lane) ? null : cutTaskOf(s, item, record?.runs);
-  if (cut !== null && (card?.lane !== "line" || cut.work.over === false)) return taskCut(view, cut);
+  const cut = cutHere(taskOf(view));
+  if (cut !== null) return taskCut(view, cut);
   if (card === null) {
     const planned = beforeItStarts(view);
     if (planned !== null) return planned;
@@ -508,11 +523,9 @@ function askCard(view) {
     if (asked.length > 1) return needsGround(needsWords(view), asked.map(drawn), { tone: "parked", n: asked.length });
     return needsGround(needsWords(view), [drawn(need.item)], { tone: "parked", n: 1 });
   }
-  // Issue #1734: what it waits for is said before what its last step was, which may be hours old.
-  const waits = awayTaskOf(s, item);
-  if (waits !== null) return taskAway(view, waits);
-  const login = card.lane === "line" ? taskLoginWait(view, waitLine(card, at), actsOf(card, at, { quiet: true }).find((act) => String(act).includes('data-action="cancel-queued"')) ?? null) : null;
-  if (login !== null) return login;
+  // Issue #1734: what it waits for is said before what its last step was, which may be hours old. Its steps say it, where it has them.
+  const waits = waitSaid(view, taskOf(view));
+  if (waits !== null) return chainInput(taskOf(view), view) !== null ? html`` : wfCard(`I${waits.sub.slice(1)}`, null, waitHtml(waits), waitHelp(waits));
   if (localShort(item) !== null) return folderLine(card, lane, at);
   if (card.lane === "work") {
     const p = progressOf(view, card.jobs[0]);
@@ -648,7 +661,9 @@ export function taskWhen(view) {
   const { s, card, record, requests, roadmap } = task;
   if (s === null) return html``;
   const asksEnd = card?.lane === "you" && requests.length === 0 && raisedKindOf(card) === "task-end" && !cardQuestions(card).length;
-  const steps = chainParts(task, view, { asksEnd });
+  const cut = cutHere(task);
+  const waits = cut === null ? waitSaid(view, task) : null;
+  const steps = chainParts(task, view, { asksEnd, waits });
   const done = doneParts(view);
   if (steps === null && done === null) return html``;
   const facts = [
@@ -658,7 +673,7 @@ export function taskWhen(view) {
   const box = facts.length === 0 ? null : html`<div class="st-f${done === null ? " st-f--row" : ""}">${facts.map(([k, v]) => html`<p>${k}<b>${v}</b></p>`)}</div>`;
   const means = done === null ? null : html`<div class="wf-stack"><h3 class="dm-h">${TASK_PAGE_WORDS.done}${done.sub === null ? null : html` <small>${done.sub}</small>`}${ui.tip(TASK_PAGE_WORDS.doneHelp)}</h3>${done.body}</div>`;
   const under = means !== null && box !== null ? html`<div class="st-2">${means}${box}</div>` : html`${means}${box}`;
-  const acts = lineActs(view, card, requests);
+  const acts = waits !== null ? null : lineActs(view, card, requests);
   return html`<div class="wf-card"><div class="wf-card__h"><h2>${TASK_PAGE_WORDS.when}</h2>${steps === null ? null : ui.tip(steps.help)}${steps?.sub ? html`<span class="wf-card__sub">${steps.sub}</span>` : null}</div>${steps?.body ?? null}${acts}${tellActs(view, task)}${nextAsk(view, task)}${under}${itsGoal(view)}</div>`;
 }
 

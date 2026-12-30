@@ -1134,7 +1134,7 @@ export function needsItemsOf(need, view, projects) {
     const flagged = Number.isSafeInteger(r.flagged) && r.flagged > 0;
     const why = !flagged && ask !== null && typeof first.why === "string" ? first.why.replace(/\.$/, "") : null;
     const flaggedWhy = `a member of ${r.project}'s council flagged ${more === 0 ? "it" : r.flagged === 1 ? "one of these changes" : `${count(r.flagged)} of these changes`}: ${r.flagged === 1 ? "its" : "their"} text tries to steer whoever reads it`;
-    const acts = ui.btn({ href: page, kind: ["sm"], icon: act ? "flag" : "chev-r", label: act ? "Decide" : "Open its roadmap" });
+    const acts = ui.btn({ href: page, kind: act ? ["sm", "answer"] : ["sm"], icon: act ? "flag" : "chev-r", label: act ? "Decide" : "Open its roadmap" });
     items.push({
       kind: "roadmap", flagged, project: r.project, at, ref: `${r.project}'s roadmap`, refHref: page, rowHref: page,
       title: `${more > 0 ? `${count(more + 1)} changes to ${r.project}'s roadmap wait` : `One ${first?.ref ? "move" : "change"} on ${r.project}'s roadmap waits`} for ${operator ? "you" : "a person"}`,

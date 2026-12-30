@@ -1,7 +1,7 @@
 {
   "card": "WorkSystemCalm",
   "pr": 1714,
-  "words": "2819882b501b91e1f8ae240bbd5920d2e435003427b7fe75c0cb0d4c65a806f3",
+  "words": "46e5563903244cf65c33ea445762ee88c5d26c673eb38fe0a62ac307f89b4eef",
   "elements": [
     {"el":"p-wsc-look","kind":"panel","status":"new","source":"admin/src/console/panels/system.mjs#systemLook","golden":["system.operator","system.viewer"],"shows":"<h2>Needs a look</h2>"},
     {"el":"p-wsc-line","kind":"panel","status":"new","source":"admin/src/console/panels/system.mjs#systemLine","golden":["system.operator","system.viewer"],"shows":"<h2>In line</h2>"},

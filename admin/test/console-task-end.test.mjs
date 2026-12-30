@@ -90,7 +90,7 @@ test("a viewer reads the rounds and that a person decides, and a console that ta
 
 test("after it nobody is asked: a round to come, one that left something, ready as it is, closing and refused each say so", async () => {
   const asked = await END_DRAW["task-end-asked.operator"]();
-  assert.match(text(panel(asked, "p-wkc-states")), /Its last round is asked for A person ended this task: Make it smaller\. The next look at its pull request sends it\. If something else is pushed first, or an hour passes, it asks again how it ends\. Stop following/);
+  assert.match(text(panel(asked, "p-wkc-states")), /Its last round is asked for A person ended this task: Make it smaller\. The next look at its pull request sends it, or it asks again how it ends\. Stop following/);
   assert.match(text(panel(asked, "p-wkc-done")), /Build now: in line .*Goes back to pi for its last round in a few minutes/);
   const left = await askOf("task-end-left.operator");
   assert.match(text(left), /Yours to finish.*Its last round is over: 3 findings are left on PR #823\..*Merge it on its forge, or Close this task/);

@@ -78,7 +78,7 @@ ROUTES = {
     "A machine stops while pi works": [
         ("The message says what waits for it", "WorkHostCalm", PART, r"build3 does not answer.*1 task stopped, 1 waits for it", None),
         ("Its page: what was on it, what becomes of each, and what to try", "WorkHostCalm", PART, r"no sign of build3 since 14:20.*goes on from 14:19.*start its worker again", "Start again on mini1"),
-        ("System leads with it", "WorkSystemCalm", PART, r"build3 does not answer since 14:20", "Open build3"),
+        ("System leads with it", "WorkSystemCalm", PART, r"build3 has not answered since 14:20", "Open build3"),
         ("The task says what it waits for, and what is kept", "WorkTaskCalm", PART, r"it waits for its machine.*once it is back, pi goes on from 14:19", "Start again on another machine"),
         ("It is back, and its tasks go on", "WorkHostCalm", PART, r"build3 is back since 15:02.*its 2 tasks go on", "Open Usage metering"),
         ("The run goes on where it was, on the same machine", "WorkRunLiveCalm", PART, r"its host was lost.*on mini2 again, once it was back", None),

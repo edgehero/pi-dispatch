@@ -44,7 +44,7 @@ test("each finding beside the lines says where its issue is, and one whose worke
 test("a viewer reads how many and no word of them, a read-only console has no box, and one that could not be read says so", async () => {
   const words = [...FINISH.lines, "expired key", "api#179"];
   const viewer = text(await doneOf("task-finish.viewer"));
-  assert.match(viewer, /^Done means 2 of 3 true \? .* 2 of 3 were true at its last review, .*\. Its runs work to them and its reviews judge by them\. An operator reads them\. Rounds/);
+  assert.match(viewer, /^Done means 2 of 3 true \? .* 2 of 3 were true at its last review, .*\. An operator reads them\. Rounds/);
   assert.ok(words.every((w) => !viewer.includes(w)));
   const readOnly = await doneOf("task-finish-read-only.operator");
   assert.ok(FINISH.lines.every((w) => text(readOnly).includes(w)));
@@ -62,7 +62,7 @@ test("a viewer reads how many and no word of them, a read-only console has no bo
 test("where nobody wrote them, a task in work says who will to a person who can; a viewer, a read-only console, a task no lane holds and an older fleet draw nothing", async () => {
   const web = gh("web", 520);
   const none = reading(finishGot(null), web);
-  assert.match(text(part(await drawTask(web, { fleet: none }))), /^Done means \? .* Nobody wrote down yet when this task is done\. The next run that completes does, unless you do here\. Write them yourself/);
+  assert.match(text(part(await drawTask(web, { fleet: none }))), /^Done means \? .* Nobody wrote yet when it is done\. The next run that completes does, unless you do\. Write them yourself/);
   for (const opts of [{ fleet: none, role: "viewer" }, { fleet: none, readOnly: true }, {}]) assert.equal((await drawTask(web, opts)).includes(TASK_PAGE_WORDS.doneNone), false, JSON.stringify(Object.keys(opts)));
   const gone = gh("web", 999_001);
   assert.equal((await drawTask(gone, { fleet: reading(finishGot(null), gone) })).includes(TASK_PAGE_WORDS.doneNone), false);

@@ -44,7 +44,7 @@ test("a change stands on the page until ten runs are in, and is then a line in L
   const change = { by: "sam", was: { maxCostUsd: "8.00" }, now: { maxCostUsd: "5.00" } };
   const page = async (role, days) => drawAutomation({ role, beside: keptOf(1, { changed: { ...change, at: NOW - days * 24 * HOUR } }) });
   const now = await page("operator", 0.1);
-  assert.match(text(now), /After a change History .*In full/, "in the place of Last 30 days, with its two ways on");
+  assert.match(text(now), /After a change .*History .*In full/, "in the place of Last 30 days, with its two ways on");
   assert.match(now, /<section id="p-wa1c-did" data-panel><\/section>/, "its slot is empty");
   assert.equal(now.match(/id="wa1c-delivered"/g).length, 1);
   // One that is new says so first, and its change under that.

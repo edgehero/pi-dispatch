@@ -53,8 +53,9 @@ export function automationChangedPanel(view, changed, { end = null, full = null 
   const holes = [
     since.open > 0 ? `${plural(since.open, "pull request")} since ${since.open === 1 ? "is" : "are"} still open.` : null,
     unfollowed > 0 ? `No machine followed what ${plural(unfollowed, "run")} delivered.` : null,
-    unpriced > 0 ? `What ${plural(unpriced, "run")} cost is not known, so ${unpriced === 1 ? "it is" : "they are"} in no price.` : null,
+    unpriced > 0 ? `The cost of ${plural(unpriced, "run")} is not known.` : null,
     unsure > 0 ? `Whether ${count(unsure)} of the merged ${unsure === 1 ? "was" : "were"} right the first time is not known.` : null,
   ].filter((line) => line !== null);
-  return wfCard({ title: "After a change", end, body: html`<p class="pg-say">${head}</p>${table}${back}<p class="wf-sys__l">${says}</p><p class="wf-sys__l">This stays until ${count(SINCE_ENOUGH)} runs are in, and is a mark in Last 30 days after that. Under ${count(SINCE_ENOUGH)} runs it draws no conclusion.</p>${holes.map((line) => html`<p class="wf-sys__l">${line}</p>`)}${full}` });
+  const help = { what: "After a change", body: `It stays here until ${count(SINCE_ENOUGH)} runs are in, and is a mark in Last 30 days after that. With fewer it draws no conclusion. A run whose cost is not known is in no price.`, docs: "docs/console.md#an-automations-page" };
+  return wfCard({ title: "After a change", help, end, body: html`<p class="pg-say">${head}</p>${table}${back}<p class="wf-sys__l">${says}</p>${holes.map((line) => html`<p class="wf-sys__l">${line}</p>`)}${full}` });
 }

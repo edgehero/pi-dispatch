@@ -6,7 +6,8 @@
 import { allowedModelsFrom } from "@edgehero/pi-dispatch/config";
 import { workItemOfRun } from "../work-view.mjs";
 import { shortRef } from "../words.mjs";
-import { OTHER_MODEL_ACTION, providersOnPlans } from "../other-model.mjs";
+import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
+import { MODELS_MAX, OTHER_MODEL_ACTION, providersOnPlans } from "../other-model.mjs";
 
 export { OTHER_MODEL_ACTION };
 
@@ -23,15 +24,37 @@ async function bounds(ctx) {
   return { onPlans, allowed };
 }
 
+const UNREAD_TASK = Object.freeze({ refusal: "the waiting task could not be read (is Valkey reachable?). Nothing was changed", status: 503 });
+/** How many of the models a page offers one preview looks at: as many as a page may offer, so many at a time. */
+const LOOKED_AT = MODELS_MAX, AT_ONCE = 8;
+/** The models a page offered, in its order, with `ref`, the one it asks for. */
+const offered = (others, ref) => { const all = [...new Set([...(others ?? "").split(",").map((one) => one.trim()), ref])].filter((one) => one === ref || typeof splitModelEntry(one)?.provider === "string"); return all.filter((one, i) => i < LOOKED_AT || one === ref); };
+/** The models to pick from in the preview, where more than one of those its page offered may run this job: `ref` is the one looked at now. */
+function choicesOf(refs, ref) {
+  return refs.length < 2 ? null : { name: "model", title: "Which model", picked: ref, rows: refs.map((one) => ({ value: one, label: one.slice(one.indexOf("/") + 1), small: `paid with the key of ${one.slice(0, one.indexOf("/"))}` })) };
+}
+
 /** `kit` is what actions.mjs already has: `{ jobIdOf, text, funnelResult, reserveInputsLive }`. */
 export const makeOtherModelActions = ({ jobIdOf, text, funnelResult, reserveInputsLive }) => Object.freeze([{
   name: OTHER_MODEL_ACTION, kind: OTHER_MODEL_ACTION, paid: true, bulk: false, movesTask: true, needs: Object.freeze(["rm", "paths"]),
   async preview(body, ctx) {
-    const jobId = jobIdOf(body), ref = text(body, "model", { required: true, max: 200 });
+    const jobId = jobIdOf(body), asked = text(body, "model", { required: true, max: 200 }), others = text(body, "others", { max: 4200 });
     const got = await bounds(ctx);
     if (got.refused) return got.refused;
-    const res = await ctx.a.rm.planOtherModel({ url: ctx.a.paths.valkeyUrl, jobId, ref, ...got, now: ctx.now });
-    if (res?.unreachable !== undefined) return { refusal: "the waiting task could not be read (is Valkey reachable?). Nothing was changed", status: 503 };
+    const plan = (one) => ctx.a.rm.planOtherModel({ url: ctx.a.paths.valkeyUrl, jobId, ref: one, ...got, now: ctx.now });
+    // The page offers by its automation, and the job may allow less: each is judged here, so one that may not run is in no list, and where the first may not the next stands
+    // in its place, named in what the preview says.
+    const refs = offered(others, asked);
+    const plans = [];
+    for (let i = 0; i < refs.length; i += AT_ONCE) {
+      const some = await Promise.all(refs.slice(i, i + AT_ONCE).map(plan));
+      // Not read is not refused: no other model stands in for one that nobody knows of, and none is left out of a list unsaid.
+      if (some.some((one) => one?.unreachable !== undefined)) return UNREAD_TASK;
+      plans.push(...some);
+    }
+    const runs = refs.filter((one, i) => typeof plans[i]?.plan?.queue === "string" && !got.onPlans.includes(splitModelEntry(one)?.provider));
+    const ref = runs.includes(asked) || runs.length === 0 ? asked : runs[0];
+    const res = plans[Math.max(0, refs.indexOf(ref))];
     if (typeof res?.refusal === "string") return { refusal: res.refusal, ...(Number.isSafeInteger(res.status) ? { status: res.status } : {}) };
     const p = res?.plan;
     if (typeof p?.queue !== "string") return { refusal: "the change could not be planned" };
@@ -42,6 +65,7 @@ export const makeOtherModelActions = ({ jobIdOf, text, funnelResult, reserveInpu
     const on = item === null ? jobId : shortRef(item);
     return {
       target: jobId, on: item, payload: { jobId, model: ref }, expect: { queue: p.queue, digest: p.digest }, reserve, holds: [{ data: p.data, reserve }],
+      choices: choicesOf(runs, ref),
       plan: { model: ref, item, ...(p.was ? { was: p.was } : {}) },
       summary: [
         `Start ${on} on ${ref}, this one time`,
@@ -61,7 +85,7 @@ export const makeOtherModelActions = ({ jobIdOf, text, funnelResult, reserveInpu
 
 export const otherModelWriteRules = (paidLabel) => Object.freeze({
   [OTHER_MODEL_ACTION]: {
-    fields: ["jobId", "model"], danger: false,
+    fields: ["jobId", "model", "others"], danger: false,
     undo: () => "Cancel it on its task once it runs.",
     inverse: () => null,
     confirmLabel: (out) => paidLabel("Start it", out.reserve),

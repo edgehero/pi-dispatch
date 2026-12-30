@@ -194,7 +194,7 @@ test("a To do, from the run that asks to the run that goes on: ticked, ordered f
   // Ticked: at once, kept with who and when, and taken back by the same press.
   const ticked = await w.act("todo-tick", { ...at, steps: 1, done: true });
   assert.deepEqual([ticked.preview.atOnce, ticked.preview.paid, ticked.confirm.changed], [true, false, [1]]);
-  assert.match(ticked.confirm.stepsHtml.full, /1 of 3 done · the agent/);
+  assert.match(ticked.confirm.stepsHtml.full, /1 of 3 done · pi/);
   await w.act("todo-tick", { ...at, steps: 2, done: true }, "sam");
   await w.act("todo-tick", { ...at, steps: 2, done: false }, "sam");
   assert.deepEqual((await w.store.read(at.questionId)).record.ticks.map((t) => [t.step, t.by]), [[1, "ops"]]);

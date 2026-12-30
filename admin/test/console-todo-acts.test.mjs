@@ -44,7 +44,7 @@ test("in full a To do says its steps, its day and when it becomes High, its cost
   assert.match(textOf(ask(page)), /Find out why the UPS beeps The UPS battery is worn out/);
   assert.equal(factOf(page, "Why it matters"), "Only a person can do it; pi-dispatch cannot check it, so it takes your word.");
   for (const step of record.todo.steps) assert.ok(factOf(page, "What to do").includes(step), step);
-  assert.match(factOf(page, "What to do"), /0 of 3 done · the agent$/);
+  assert.match(factOf(page, "What to do"), /0 of 3 done · pi$/);
   assert.match(factOf(page, "Needed by"), /^Tue 13 Oct: .*\. High from Mon 12 Oct, one day before$/);
   const cost = factOf(page, "Costs outside");
   assert.match(cost, /^about €\d+(?:\.\d\d)?\b.*, paid by you, not by pi-dispatch: pi's estimate\. pi never buys or books$/);
@@ -54,7 +54,7 @@ test("in full a To do says its steps, its day and when it becomes High, its cost
   const form = formOf(ask(page));
   // Can't do this stands under I don't agree since #1745, with what pi says of it.
   const no = formOf(ask(await drawTodo(todoRecord(), { query: "do=no" })));
-  for (const [where, words] of [[form, record.todo.effects.done], [no, record.todo.effects.cannot]]) assert.ok(textOf(where).includes(`${words} · the agent`), words);
+  for (const [where, words] of [[form, record.todo.effects.done], [no, record.todo.effects.cannot]]) assert.ok(textOf(where).includes(`${words} · pi`), words);
   assert.match(textOf(form), /with a limit of \$1\.00/);
   const link = ask(page).querySelectorAll('a[target="_blank"]').map((a) => [`${textOf(a.parentElement)} ${/on GitHub$/.test(textOf(a)) ? "github.com" : ""}`.includes(new URL(a.getAttribute("href")).host), a.getAttribute("rel")]);
   assert.ok(link.length > 0 && link.every(([host, rel]) => host && /noopener/.test(rel)), `each names its host beside it and opens in a tab of its own: ${JSON.stringify(link)}`);
@@ -305,7 +305,7 @@ test("a To do whose words could not be read says how far it is and offers no way
   const pr = await drawTodo(todoRecord({ target: { type: "pull_request", number: 93 } }));
   assert.equal(formOf(ask(pr)).querySelectorAll("input[type=radio]").length, 2);
   const limit = await drawTodo(todoRecord(), { check: { unreachable: true } });
-  assert.match(textOf(formOf(ask(limit))), /opens a pull request · the agent\. One more run\./, "no limit is said where none was read");
+  assert.match(textOf(formOf(ask(limit))), /opens a pull request · pi\. One more run\./, "no limit is said where none was read");
 });
 
 test("on Home a To do is a line that opens it whole, where it is ticked and reported", async () => {
@@ -349,13 +349,13 @@ test("a tick applies at once where it stands: previewed and confirmed by the pag
   await confirmed.answer(200, { ok: true, stepsHtml: stepsHtml([{ step: 2, at: TASKS_NOW, by: "ops" }]) });
   const part = w.document.querySelector("[data-todo-steps]");
   assert.match(textOf(part), /ticked by ops/);
-  assert.match(textOf(part), /1 of 3 done · the agent$/, "in full where the page draws it in full");
+  assert.match(textOf(part), /1 of 3 done · pi$/, "in full where the page draws it in full");
   assert.ok(w.document.activeElement === boxes(w)[1], "the focus is on the box that was pressed");
   assert.ok(boxes(w).every((b) => !b.disabled), "the new boxes can be pressed");
   assert.equal(formOf(w.document).querySelector('[data-with="_done"] [name="note"]').value, "half typed");
   assert.deepEqual([w.location.reloads, w.location.assigned, w.document.scrolls], [0, [], []]);
   w.tick(100);
-  assert.equal(textOf(w.document.querySelector("[data-todo-live]")), "Ticked. 1 of 3 done · the agent.", "and is said to a screen reader");
+  assert.equal(textOf(w.document.querySelector("[data-todo-live]")), "Ticked. 1 of 3 done · pi.", "and is said to a screen reader");
   // The same box takes it back, and a press on a page that draws it twice draws both.
   press(w, boxes(w)[1]);
   assert.equal(w.fetch.open(`${TICK}/preview`).body.done, false);
@@ -424,7 +424,7 @@ test("a step somebody else ticked meanwhile shows as it stands, by whom, with no
   assert.match(textOf(w.document.querySelector("[data-todo-steps]")), /ticked by sam/);
   assert.deepEqual([boxes(w)[1].checked, whyOf(w)], [true, ""]);
   w.tick(100);
-  assert.equal(textOf(w.document.querySelector("[data-todo-live]")), "It was ticked already. 1 of 3 done · the agent.");
+  assert.equal(textOf(w.document.querySelector("[data-todo-live]")), "It was ticked already. 1 of 3 done · pi.");
 });
 
 test("a panel with the focus on a step takes its next update, so the steps stay where they are and nothing says that updates wait", async () => {

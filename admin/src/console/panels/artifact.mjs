@@ -52,7 +52,7 @@ export function artifactStrip(settings, { acts = true, page = true } = {}) {
   const mode = artifactMode(settings);
   // What a file holds decides how it is drawn, and its name says only what to expect.
   if (!page) return strip("info", `It is shown as its text.${mode === "text" ? "" : ` If it holds a page, it is sealed${mode === "scripts" ? " and its buttons only ask" : ", and drawn without its scripts"}.`}`);
-  if (mode === "scripts") return strip("shield", acts ? "It is sealed. Its buttons only ask, and you confirm each one here." : "It is sealed. Its buttons only ask, and nothing is sent from here.");
+  if (mode === "scripts") return strip("shield", acts ? "Sealed: its buttons only ask, and you confirm." : "It is sealed. Its buttons only ask, and nothing is sent from here.");
   if (mode === "drawn") return strip("shield", "It is sealed, and drawn without its scripts.");
   return strip("info", "It is shown as its text. Settings can have pages drawn as pages.");
 }

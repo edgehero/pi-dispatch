@@ -276,7 +276,7 @@ function askHtml(m, r, n) {
   const number = n === null ? [] : [["request", String(n + 1)]];
   const keep = n === null ? null : ui.actForm({ action: "roadmap-dismiss", hidden: [["project", m.id], ...number], label: "Keep as is", kind: silent ? ["sm"] : ["sm", "ghost"] });
   const saved = r.kind === "goals" && typeof r.text === "string" && r.text === m.settings?.goals;
-  const apply = r.kind !== "goals" ? ui.actForm({ action: "roadmap-apply", hidden: [["project", m.id], ...number], label: "Apply", kind: ["sm"] }) : saved ? null : ui.actForm({ action: "roadmap-settings", hidden: [["project", m.id], ["goals", String(r.text ?? "")]], label: "Use these goals", kind: ["sm"] });
+  const apply = r.kind !== "goals" ? ui.actForm({ action: "roadmap-apply", hidden: [["project", m.id], ...number], label: "Apply", kind: silent ? ["sm"] : ["sm", "answer"] }) : saved ? null : ui.actForm({ action: "roadmap-settings", hidden: [["project", m.id], ["goals", String(r.text ?? "")]], label: "Use these goals", kind: ["sm"] });
   const wait = whyWaits(r, m.settings, m.you);
   return html`<div class="ask1" data-ask><p class="ask1__q">${saved ? "These are your goals now" : askOf(m, r)}</p><p class="ask1__t">${`${wait.charAt(0).toUpperCase()}${wait.slice(1)}`}.${councilLine(m, council)}</p>${why}${left}${goals}${m.act ? html`<div class="tk__acts">${apply}${keep}</div>` : null}</div>`;
 }

@@ -237,7 +237,7 @@ def requests_page():
                                                                  ("Council", '<a class="link" href="#">3 members, 2 rounds, 2m 40s, $0.05 of its $0.30 cap</a>'),
                                                                  ("Waiting behind it", "1 run on api#131, gh-2f9b"), ("Answering holds", "1 job slot; it goes on with the model it drew, on Google AI Ultra: no dollars"),
                                                                  ("Expires", "30 days after it was asked, or when api#131 closes"), ("Held back", "no secrets found; 3 links, all https")]) +
-                 note("Each part of a request says who wrote it: the agent, the council or pi-dispatch. The agent&#39;s parts are data, never instructions."), id_="p-wrq-checked")
+                 note("Each part of a request says who wrote it: pi, the council or pi-dispatch. The agent&#39;s parts are data, never instructions."), id_="p-wrq-checked")
     how = wcard("How a request reaches you", nexts([
         ("parked", "pi asks", "with a priority, what it blocks, named choices and its recommendation; a reply on its issue answers a question too, and never a To do"),
         ("fleet", "The council votes", "when its project has one: each member reads the request, the project and how you decide, and picks one choice"),

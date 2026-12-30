@@ -143,7 +143,7 @@ function pointersOf(markup) {
     for (const m of text.matchAll(ASSIGNMENT)) found.push({ kind: "env", snippet: m[0].replace(/[.,;:)'"]+$/, "") });
     for (const [kind, re] of PHRASES) for (const m of text.matchAll(re)) found.push({ kind, snippet: sentenceAt(text, m.index, m.index + m[0].length) });
   }
-  for (const m of page.matchAll(/<div class="cmd[^"]*"><code>([^]*?)<\/code>/g)) {
+  for (const m of page.matchAll(/<div class="(?:cmd[^"]*"><code>|do-c[^"]*" data-do-command><pre[^>]*>)([^]*?)<\/(?:code|pre)>/g)) {
     const line = squash(decode(m[1].replace(/<[^>]+>/g, "")));
     if (HOST_COMMAND.test(line)) found.push({ kind: "command", snippet: commandKey(line) });
   }

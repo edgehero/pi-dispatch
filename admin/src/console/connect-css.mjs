@@ -168,7 +168,7 @@ ${Array.from({ length: 22 }, (_, i) => `.bc .bc-w${i + 3} { flex: ${i + 3}; }`).
 .sia small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .sia .btn { justify-self: end; }
 .sia-soft { opacity: .35; }
-.mrow-more > summary { list-style: none; cursor: pointer; width: max-content; padding: 10px 0; } .mrow-more > summary::-webkit-details-marker { display: none; }
+.mrow-more > summary { list-style: none; cursor: pointer; width: max-content; padding: 10px 0; text-decoration: underline; } .mrow-more > summary::-webkit-details-marker { display: none; }
 .sia-k { display: flex; align-items: center; gap: 9px; margin: 12px 0 0; color: var(--ink-muted); font-size: 13px; }
 .sia-k i { width: 22px; height: 10px; border-radius: 5px; background: var(--ok); opacity: .35; }
 .sia-b { display: grid; gap: 14px; margin: 0 0 16px; padding: 12px 14px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); text-align: center; }
