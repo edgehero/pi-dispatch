@@ -204,15 +204,19 @@ export function spendProjects(v) {
   const n = numbersOf(v);
   const a = payload(v).allocation ?? {};
   const allocations = a.state?.allocations ?? {};
+  // A split nobody could read, one a newer release wrote and an envelope that does not load give no share that is known (issue #1759).
+  const drawn = split.allocationOf(v), shareUnread = drawn === null || drawn.kind === "unreachable" || drawn.kind === "problem" || Boolean(a.stateProblem);
   const end = html`<a class="link" href="${link(v, hrefOf("insights-budget-split"))}">Budget split</a>`;
   const ids = [...new Set([...(payload(v).projects ?? []).map((p) => p.id), ...(n.byProject ?? []).map((r) => r.project)])].filter((id) => n.project === null || id === n.project);
+  if (ids.length === 0 && !Array.isArray(payload(v).projects)) return card("By project", say("The projects were not read, so what each paid is not known."), { end });
+  if (ids.length === 0 && payload(v).projectsUnreadable === true) return card("By project", say("The projects file does not load, so what each project paid is not known."), { end });
   if (ids.length === 0) return card("By project", html`${say("No project is set up, so nothing is split by one.")}${v.role === "operator" ? acts(ui.btn({ label: "Projects", href: hrefOf("projects"), kind: "sm" })) : null}`, { end });
   const read = n.byProject !== null;
   const rowOf = (id) => n.byProject?.find((r) => r.project === id);
   const rows = ids.sort((x, y) => (rowOf(y)?.paidMicros ?? -1) - (rowOf(x)?.paidMicros ?? -1)).map((id) => {
-    const got = evidenceCells(n.snapshot?.projects?.[id]);
+    const got = evidenceCells(n.snapshot?.projects?.[id], { agent: v.role === "agent" });
     const mine = rowOf(id);
-    return [ptag(v, id), !read ? NOT_KNOWN : mine === undefined ? marked(0, { atLeast: n.gaps }) : paidText(mine), id === null ? "" : Number.isSafeInteger(allocations[id]) ? usd(allocations[id]) : a.kind === "unreachable" || a.unreachable ? NOT_KNOWN : "no share", ...(id === null ? ["", "", "", ""] : [got.merged, got.each, got.lanes, got.cost])];
+    return [ptag(v, id), !read ? NOT_KNOWN : mine === undefined ? marked(0, { atLeast: n.gaps }) : paidText(mine), id === null ? "" : Number.isSafeInteger(allocations[id]) ? usd(allocations[id]) : shareUnread ? NOT_KNOWN : "no share", ...(id === null ? ["", "", "", ""] : [got.merged, got.each, got.lanes, got.cost])];
   });
   const window = { day: "a day", week: "a week", month: "a month" }[a.window] ?? null;
   const from = n.snapshot === null ? "What was merged, the roadmap and an item's cost come from the portfolio job's last snapshot, and there is none this console can read." : html`What was merged, the roadmap and an item's cost are what the last snapshot gave the portfolio job, ${when(n.snapshot.at)}.`;
@@ -252,7 +256,8 @@ export function spendSizes(v) {
   const end = v.role === "operator" ? html`<a class="link" href="${hrefOf("settings-defaults")}#p-wdfc-xall">Change the job cap</a>` : null;
   const cap = whole(s?.jobCapMicros);
   const bins = Array.isArray(s?.histogram) ? s.histogram : [];
-  if (!(cap > 0) || bins.length === 0) return card("Job sizes", say(s?.daily === null || !s ? "The run records could not be read." : "No job has a cap, so there is no scale to draw its size on."), { sub: "paid runs", end });
+  if (!s || !(s.meteredRangeRuns > 0) && (s.daily === null || numbersOf(v).paid === null)) return card("Job sizes", say("The run records could not be read."), { sub: "paid runs", end });
+  if (!(cap > 0) || bins.length === 0) return card("Job sizes", say("No job has a cap, so there is no scale to draw its size on."), { sub: "paid runs", end });
   if (!(s.meteredRangeRuns > 0)) return card("Job sizes", say(noRun(numbersOf(v), "paid", rangeSaid(v))), { sub: "paid runs", end });
   const top = Math.max(1, ...bins.map((b) => b.runs));
   const w = 97 / bins.length;

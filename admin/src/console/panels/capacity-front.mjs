@@ -2,11 +2,10 @@
  * Spend, Capacity (issues #1361 and #1716, the WorkSpendCapacityCalm card): is there room, each machine in time, what jobs keep beside what
  * they use, and who used it. The same report as the parts behind it (capacity-pulse.mjs). Time nobody recorded is no data, never idle.
  */
-import { normCapacity } from "../../capacity-chart.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { capacityHostsText, capacityWait } from "./capacity-pulse.mjs";
+import { capacityHostsText, capacityOf, capacityWait } from "./capacity-pulse.mjs";
 import { HOSTS_UNREAD_TEXT, changesOffered, plural } from "./common.mjs";
 import { moreLink } from "./fleet-parts.mjs";
 import { NOT_KNOWN, acts, card, note, payload, ptag, rangeOf, rangeShort, say, wholeTime } from "./spend-parts.mjs";
@@ -15,7 +14,7 @@ const HOUR = 3_600_000;
 const report = (v) => payload(v)?.capacity;
 /** The report as the page may draw it, or null where it was not read or has no time yet. */
 function drawnOf(v) {
-  const raw = report(v), c = normCapacity(raw);
+  const raw = report(v), c = capacityOf(v);
   return !c || c.unreachable || c.noTime ? null : { raw, c };
 }
 const known = (n) => Number.isFinite(n) && n >= 0;
@@ -36,7 +35,7 @@ function roomTitle(busy, p50) {
 
 /** `p-wcpc-top`: whether there is room, the moment most ran at once, and how long a job waits for a slot. */
 export function capacityRoom(v) {
-  const raw = report(v), c = normCapacity(raw);
+  const raw = report(v), c = capacityOf(v);
   const title = "Is there room?";
   if (!c || c.unreachable) return card(title, say("The capacity report could not be read, so nothing is drawn and nothing reads as idle. The other views still work."));
   if (c.noTime) return card(title, say(html`No time in this range yet. It starts ${wholeTime(c.fromMs)}.`));

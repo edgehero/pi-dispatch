@@ -642,7 +642,7 @@ export function agentReadProjection(value, key = "", depth = 0) {
     // could not be read arrived as an empty object, which a page read as a file with nothing wrong and nothing in it.
     // `costsUnreachable` (the Insights payload's costs) and `readInPart` (a registry read in part, in the reader's
     // words) joined the list with issue #1036: each was dropped whole, the fact with the words.
-    if (["invalid", "unreachable", "unreadable", "refusal", "refused", "countersUnreachable", "recordsUnreachable", "costsUnreachable", "readInPart"].includes(field) && typeof v === "string") { out[field] = true; continue; }
+    if (["invalid", "unreachable", "unreadable", "refusal", "refused", "countersUnreachable", "recordsUnreachable", "costsUnreachable", "readInPart", "scopedInvalid"].includes(field) && typeof v === "string") { out[field] = true; continue; }
     const projected = agentReadProjection(v, field, depth + 1);
     // Issue #1716: why the budget split was not read, a yes or a closed word of it. Without them a copy of a split nobody could read is one
     // that holds none, and a page said that nothing is given out.

@@ -93,8 +93,11 @@ function normCapFacts(f) {
  * name rule; anything else dropped and counted), each with its buckets, its words, its caveats and its state (history
  * not shared, no history, or numbers), and the coverage sentence. Null for a payload without the slice (no section),
  * `{ unreachable }` for a read that failed or a window that is not one.
+ *
+ * `factsOf` (issue #1759) is for a copy that has a machine's hours and not its words, an agent's: given a machine and the window it answers the
+ * words that follow from the hours, or null where there are none. Such a machine has no history here, unless its copy says that it has none.
  */
-export function normCapacity(v) {
+export function normCapacity(v, { factsOf = null } = {}) {
   if (v === null || v === undefined || typeof v !== "object") return null;
   if (typeof v.unreachable === "string") return { unreachable: capText(v.unreachable, 240) ?? "unknown" };
   if (v.noTime === true) return { noTime: true, fromMs: Number.isSafeInteger(v.fromMs) && Math.abs(v.fromMs) <= 8.64e15 ? v.fromMs : null };
@@ -123,6 +126,10 @@ export function normCapacity(v) {
     const notShared = capText(h.notShared);
     if (notShared !== null) return { ...base, state: "not-shared", notShared };
     const facts = normCapFacts(h.facts);
+    if (h.empty !== true && facts === null && factsOf !== null) {
+      const own = factsOf(base, win);
+      return own === null ? { ...base, state: "not-shared", notShared: null } : { ...base, state: "numbers", facts: own, caveats: [], notes: null, fromHours: true };
+    }
     if (h.empty === true || facts === null) return { ...base, state: "empty" };
     const caveats = (Array.isArray(h.caveats) ? h.caveats : []).slice(0, 12).map((c) => capText(c)).filter((c) => c !== null);
     return { ...base, state: "numbers", facts, caveats, notes: capText(h.notes, 600) };

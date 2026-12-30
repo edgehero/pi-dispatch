@@ -7131,7 +7131,7 @@ The host policy's `quotaWindows` preference chooses which five-hour and seven-da
 
 The model tool `dispatch_models` shares the reader but receives only bounded machine facts, not doctor prose,
 commands, paths, diffs or repository-agent definitions. Its `waiting` is null when the waiting jobs could not be read
-(`waitingUnread: true`), never an empty list, and `cooldownsUnread` is true when the cooldowns could not be read, so that
+(`waitingUnread: true`), never an empty list, `proposalsUnread` is true when what doctor said of the models could not be read, and `cooldownsUnread` is true when the cooldowns could not be read, so that
 which models can run now is not known; when the list is a floor, `waitingIncomplete` is true and `waitingMarks`
 says why. See [Model roles](model-roles.md),
 [Model failover](model-failover.md), [Proposals](model-proposals.md) and [Canaries](canary.md).
