@@ -87,7 +87,8 @@ export function outcomeCostOf(record) {
 
 /** Whether a run record is one the follower keeps an outcome for: a forge run whose container started and whose end is final. */
 const isFollowed = (record) => OUTCOME_KINDS.includes(record?.kind) && isOver(record);
-const isOver = (record) => Number.isInteger(record.exitCode) && !OUTCOME_UNFOLLOWED_PURPOSES.includes(record.purpose) && record.reason !== "recovery-enqueued" && record.reason !== "recovery-superseded";
+/** Whether its container started and its end is final: a refusal before that is no run. */
+export const isOver = (record) => Number.isInteger(record.exitCode) && !OUTCOME_UNFOLLOWED_PURPOSES.includes(record.purpose) && record.reason !== "recovery-enqueued" && record.reason !== "recovery-superseded";
 
 /** What a run works on, as the follower finds its branch: its item's number, or its schedule. Null where its record says neither. */
 const placeOf = (record) => {

@@ -4856,6 +4856,7 @@ test("issue #1326: with PI_ON_NEEDS_PERSON set the worker runs that script once 
 	const { join } = await import("node:path");
 	const { createHash, randomBytes } = await import("node:crypto");
 	const { NEEDS_TOLD_PREFIX } = await import("../src/needs-person.mjs");
+	const { requestKeyOf } = await import("../src/request-address.mjs");
 	const dir = tempDir("on-needs-person-");
 	const script = join(dir, "notify.sh");
 	const out = join(dir, "args.txt");
@@ -4881,7 +4882,7 @@ test("issue #1326: with PI_ON_NEEDS_PERSON set the worker runs that script once 
 			}
 		},
 	});
-	assert.deepEqual(read().sort(), ["4 gh-1327 question decision needs-1326", "5 gh-1326 question decision needs-1326 high"]);
+	assert.deepEqual(read().sort(), [`10 gh-1326 question decision needs-1326 high    0 /parked?pick=${requestKeyOf(asked.id)}#need`, `10 gh-1327 question decision needs-1326     0 /parked?pick=${requestKeyOf(other.id)}#need`], "ten arguments, the empty ones in their place");
 });
 
 // ── issue #278: which daemon the job credentials travel to ─────────────────────────────────────────────────
