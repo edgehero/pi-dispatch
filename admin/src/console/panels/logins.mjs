@@ -13,6 +13,7 @@ import { listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { LOGIN_WAITS, loginMachine } from "../wait-words.mjs";
 import { wfCard } from "./automation-page.mjs";
 import { canAct, clockHtml, deploymentUnread, hostRowOf, plural, upgradeButton, upgradeOfferOf } from "./common.mjs";
 import { editLoginForm, elsewhereForm, extraForm, nextLogins, unlinkForms } from "./login-forms.mjs";
@@ -31,7 +32,7 @@ export const LOGIN_WORDS = Object.freeze({
   whoNote: "The last one that is set wins, so two automations of one project can each have their own.",
   noDefault: "No default: the provider's API key pays for work that chose no login.",
   defaultUnread: "Which login is its default is not known: not every machine's logins could be read.",
-  signedOut: "Its jobs wait for the sign-in, 7 days at most. Then they end and say so.",
+  signedOut: "Work that needs it goes on by itself once somebody signed in. It waits 7 days at most, then ends and says so.",
 });
 const W = LOGIN_WORDS;
 const USES_SHOWN = 4;
@@ -177,13 +178,21 @@ function actsOf(view, m, login, index) {
 /** Whether a login's machine can be asked nothing from here, so its fold, which says why and holds the commands, stands open. */
 const byHand = (view, m, login) => canAct(view) && login.host !== null && !deploymentUnread(view) && !awayOf(m, login) && !["ok", "unknown"].includes(authRowState(view, login.host));
 
+const signedOutOf = (login) => ["disconnected", "reauth-required"].includes(login.state);
+/** How many jobs in line wait for a login, by its id on the machine that keeps it. */
+export const waitingFor = (view, login) => (Array.isArray(view.data?.snapshot?.waiting?.rows) ? view.data.snapshot.waiting.rows : []).filter((row) => LOGIN_WAITS.includes(row?.why) && row.connection === login.id && loginMachine(row) === login.host).length;
+/** Issue #1734: a login that somebody has to sign in to stands first, the one with the most work behind it before the others. `of` names an entry's login. */
+export const signedOutFirst = (view, list, of = (login) => login) => [...list].sort((a, b) => signedOutOf(of(b)) - signedOutOf(of(a)) || (signedOutOf(of(a)) ? waitingFor(view, of(b)) - waitingFor(view, of(a)) : 0));
+/** "3 tasks wait for it, and cost nothing. ", or nothing where none does or the line was not read whole. */
+export const waitsText = (view, login) => ((n) => (n === 0 ? null : `${plural(n, "task waits", "tasks wait")} for it, and ${n === 1 ? "costs" : "cost"} nothing. `))(waitingFor(view, login));
+
 /** One login. The fold holds the rest of the sign-in's facts, its note and the commands. */
 function loginCard(view, m, login, index) {
   const [status, words, icon] = stateOf(m, login);
   const { drawn, acts } = actsOf(view, m, login, index);
   const where = login.host === null ? "its machine is not published" : html`${goneOf(m, login) ? "said to be" : "kept"} on ${hostLink(login.host)}`;
   const line = [login.plan ?? login.label, ...(login.name === null ? [] : [html`<span class="code">${login.id}</span>`]), where];
-  const waits = awayOf(m, login) && m.agent ? null : awayOf(m, login) ? html`<p class="lgn__n">${login.host} keeps it and does not answer, so its jobs wait for ${login.host}.</p>` : goneOf(m, login) ? html`<p class="lgn__n">${login.host} runs and does not say that it has this login. If it was taken out there, only another machine's file still names it, and no job can run on it.</p>` : ["disconnected", "reauth-required"].includes(login.state) && !m.agent ? html`<p class="lgn__n">${W.signedOut}</p>` : null;
+  const waits = awayOf(m, login) && m.agent ? null : awayOf(m, login) ? html`<p class="lgn__n">${login.host} keeps it and does not answer, so its jobs wait for ${login.host}.</p>` : goneOf(m, login) ? html`<p class="lgn__n">${login.host} runs and does not say that it has this login. If it was taken out there, only another machine's file still names it, and no job can run on it.</p>` : signedOutOf(login) && !m.agent ? html`<p class="lgn__n">${waitsText(view, login)}${W.signedOut}</p>` : null;
   return html`<article class="lgn" data-slot-here><div class="lgn__h"><b>${loginName(login)}</b>${login.active === true ? ui.chip("Default") : null}${ui.badge(status, words, { icon })}</div><p class="lgn__p">${line.map((part, i) => html`${i === 0 ? null : " · "}${part}`)}</p>${waits}${goneOf(m, login) ? null : loginMeters(m, login)}${trialSaid(login, m.now)}${login.credit === null ? null : html`<p class="lgn__u"><b>Included credit</b> ${creditLine(login.credit, m.now)}</p>`}${usedBy(m, login)}${sameLine(m, login)}${goneOf(m, login) ? null : html`${loginFacts(view, login, m.now)}${googleTerms(login)}`}${acts}<details class="wf-fold"${byHand(view, m, login) ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>Sign-in and its details</b></summary><div class="wf-fold__b">${connectionFacts(login, m.now, { agent: m.agent })}${connectionNote(login)}${goneOf(m, login) ? null : commands(view, login, false, drawn)}</div></details></article>`;
 }
 
@@ -192,8 +201,9 @@ const countLine = (m) => (m.logins.length === 0 ? null : m.logins.length === 1 ?
 
 export function connectionsSubscriptionAuth(view) {
   const m = loginsOf(view);
+  const all = m.logins.map((login, i) => [login, i]), drawn = m.agent ? all : signedOutFirst(view, all, ([login]) => login);
   const guides = html`<details class="wf-fold" id="wlgc-how"${m.logins.length === 0 ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>How each provider signs in</b></summary><div class="wf-fold__b"><p>${W.intro}</p>${subscriptionGuides(view)}</div></details>`;
-  const body = html`${subscriptionPartial(m.auth)}${m.namesUnread ? html`<p class="wf-sys__l">${W.namesUnread}</p>` : null}${m.logins.length === 0 ? subscriptionEmpty(m.auth) : html`<div class="lgns">${m.logins.map((login, i) => loginCard(view, m, login, i))}</div>`}${guides}`;
+  const body = html`${subscriptionPartial(m.auth)}${m.namesUnread ? html`<p class="wf-sys__l">${W.namesUnread}</p>` : null}${m.logins.length === 0 ? subscriptionEmpty(m.auth) : html`<div class="lgns">${drawn.map(([login, i]) => loginCard(view, m, login, i))}</div>`}${guides}`;
   return wfCard({ title: W.title, help: W.help, sub: countLine(m), body });
 }
 

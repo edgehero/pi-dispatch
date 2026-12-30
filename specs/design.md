@@ -4576,8 +4576,8 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   `pi-dispatch-console open` (issue #849). A failure names the created/reused operator and exact host `link` recovery,
   so losing a link is actionable; `./pi-dispatch console` is the way back in on success. Existing tokens
   are preserved on retry, and multiple operator choices are explicit. Only `token add` and `token rotate` print
-  durable tokens. The granted browser can create **viewer** entries only and return a one-use 60-second fragment
-  link in the initiating operator's confirmation response. It never appears in server HTML, shared flash,
+  durable tokens. The granted browser can create **viewer** entries only and return a one-use fragment
+  link, good for a day (#1734: a person sends it to somebody who opens it later; it waits for a button, so a preview of it in a chat app uses nothing up), in the initiating operator's confirmation response. It never appears in server HTML, shared flash,
   role caches, live panels, state APIs or audit. The script may show/copy that private result under the existing
   CSP; it uses a relative same-origin destination and builds any absolute copy from validated console-origin
   facts. The code binds the created token incarnation, viewer role and file generation at redemption, so rotation,
@@ -22577,7 +22577,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     Scheduled line, the Schedules table, the TUI, the status tool), so a planted 3,000-character id widened the overview
     to 23,512 px. REJECTED: a bound per surface, one rule per printer that the next printer would forget.
   - **A row says where its job is.** A job in a host's own queue (`pi-jobs@<name>`) that no registry row names, in a
-    registry that was read, adds "It is in `pi-jobs@zeta`, whose machine is not in the registry" to its sentence: only
+    registry that was read, adds "It is in `pi-jobs@zeta`, whose machine does not answer" to its sentence: only
     that machine's worker takes a job from it. **AMENDED 2026-12-25 (#1361)**: the read marks such a row and its queue
     (`goneHost`, `withGoneHosts`), so every page says it alike (Home, the board, a task, a run, System, Fleet, Jobs and
     the machine's own page): "For one machine alone, which is gone" is a reason of its own, before any other the row
@@ -30419,6 +30419,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-29 (#1768, the width check in two halves) | **`DES-OPERATOR-CONSOLE` AMENDED**, two phrases: the job the width check runs in, and that CI makes its runs in two parts on two runners, since one run took 42 of its 44 minutes. **UNCHANGED, checked**: every page, width, theme and sign-in it measures, both controls in every lane, its deadline and its four lanes. |
 | 2026-12-29 (#1724, run it again at once) | The bullet on re-runs AMENDED: a person's re-run of the run that holds the semantic window, once it ended, frees that window and is queued. Found in a live lab: System offered Run it again on work a fault had refused, and the window took every press as a duplicate for ten minutes. |
 | 2026-12-29 (#1724, Start it) | **`DES-NEW-TASK` AMENDED**, NEW bullet: Start it is a new task's ask with an issue that is there, why the worker reads it, why the label is last, and why a lost add is said to be not known. |
+| 2026-12-29 (#1734, inviting someone to look along) | **`DES-BROWSER-FIRST-RUN-SETUP` AMENDED**, Tokens and invitations: a day, and a button before it is used. |
 | 2026-12-28 (#1721, Home > Timeline is hours a server draws) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet of that name: `../hours.mjs` and `panels/timeline-hours.mjs`, every choice in the address, the interactive library behind one line and loaded when that is opened, and one list of what was not read; `DES-BROWSER-FIRST-RUN-SETUP`: the two pages' new panel ids. |
 | 2026-12-29 (#1717, Settings, Connections and Ask pi, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Settings, Connections and Ask pi, calm": why the two switches are the deployment's, what the search reads, and one tree for a talk on its page and in the dock. |
 | 2026-12-29 (#1756, signing in again before it ends) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW bullet "Signing in again before it ends": one table of how long a sign-in lasts, the browser step outside the lock, what is noted beside the tokens, a mark in place of an account's id, and when a start needs no confirm. |

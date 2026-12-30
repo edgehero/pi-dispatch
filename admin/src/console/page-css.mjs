@@ -455,6 +455,9 @@ main:focus{outline:none}
 .live-note{display:grid;gap:var(--space-3);min-width:0}
 .live-note:not(:has(>:not([hidden]))){position:absolute}
 .live-note__at:has(>time:empty){display:none}
+:root{--project-4:var(--parked)}
+.wf--looks{--parked:var(--ink-muted);--parked-ink:var(--ink-muted);--parked-tint:var(--surface-2);--on-parked:var(--surface)}
+.wf--looks :is(.wf-pdot--4,.wf-ptag--4::before){background:var(--project-4)}
 main.stale section[data-panel] .card:not(.card--tint){--ink-faint:var(--ink-muted);--stale-ring:inset 0 0 0 1px var(--line-strong);background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
 ${SECONDARY_BTN}{box-shadow:var(--stale-ring,none)}
 .cmd{align-items:flex-start}
@@ -771,6 +774,7 @@ main>.cards-4>section>.card{height:100%}
 const TASK_CSS = `
 .tc--6{grid-template-columns:repeat(6,minmax(0,1fr))}
 @media ${PHONE}{.tc--6{grid-template-columns:minmax(0,1fr)}}
+#p-wkc-ask .wf-card .pg-say{margin:0;overflow-wrap:anywhere;font-size:18px;line-height:26px;font-weight:700}
 `;
 
 /** Issue #1668: a long name breaks, and a reader who may not read the parts has one card in the last row, which then takes the row instead of half of it. */

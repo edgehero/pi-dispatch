@@ -24,14 +24,15 @@ import { stepLine, stepStates } from "../../skill-steps-words.mjs";
 import { workItemOfRun, workMergeText } from "../../work-view.mjs";
 import { isNoLimit } from "../../no-limit-words.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { backOf } from "../away-rows.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { findingsFor, reviewOfAutomation, verdictOf } from "../review-part.mjs";
-import { ageText, canAct, capMicrosOf, count, msOf, plural, usdText } from "./common.mjs";
+import { ageText, canAct, capMicrosOf, count, msOf, plural, runCost, usdText } from "./common.mjs";
 import { operatorOf } from "./fleet-parts.mjs";
 import { wfCard } from "./frame.mjs";
 import { runRefusedHosts } from "./network-parts.mjs";
-import { hrefTo } from "./overview.mjs";
+import { ageWords, hrefTo } from "./overview.mjs";
 import { artifactHref, capChargeMicros, continuedAs, costParts, deliveryClause, endedWord, goesOn, loadedText, outcomeRows, relatedText, runCould, runEndedOutcome, runEndedProps, runKeptFiles, runNoLimit, runTerminal, tookText } from "./run-ended.mjs";
 import { rerunRefusal, forkOffer, runActionsPanel, runInbox, runQuestion, waitsOnRecord } from "./run-actions.mjs";
 import { requestOfRun } from "./request.mjs";
@@ -220,6 +221,21 @@ function limitRows(r, view) {
   return html`${Number.isSafeInteger(r.maxTurns) && r.maxTurns > 0 && Number.isSafeInteger(r.turns) ? limitRow({ label: "Turns", value: r.turns, max: r.maxTurns, said: count(r.turns), of: count(r.maxTurns), hold: 70 }) : Number.isSafeInteger(r.turns) ? ui.lineList([{ title: "Turns", small: `${count(r.turns)}${isNoLimit(r.maxTurns) ? ", no limit" : ""}` }]) : null}${cap > 0 && spent !== null ? limitRow({ label: "Dollars", value: spent, max: cap, said: usdText(spent), of: usdText(cap), hold: 70 }) : null}${operator && Number.isSafeInteger(minutes) && minutes > 0 && ended >= started ? limitRow({ label: "Time", value: ended - started, max: minutes * 60_000, said: ageText(ended - started), of: ageText(minutes * 60_000) }) : null}`;
 }
 
+/**
+ * A run that was cut short and went on (issue #1734), in one line: how often, how long its machine was away while that is still known (a day), and for an operator what was paid
+ * before and after. Which part of that was work done again is in no record, so the two amounts stand there and no share of them.
+ */
+function cutHtml(view, r) {
+  const mine = Array.isArray(view.data?.recoveryRuns) ? view.data.recoveryRuns : [];
+  const at = mine.findIndex((run) => run.jobId === r.jobId), before = at < 1 ? [] : mine.slice(0, at);
+  if (typeof r.recoveryOf !== "string" || before.length === 0 || r.recovered == null) return null;
+  const host = before.at(-1).host, row = backOf(view.data?.snapshot, host), away = (row?.work ?? []).some((w) => w.runId === r.recoveryOf) ? row.back.at - row.back.from : null;
+  const subscriptions = Array.isArray(view.data?.subscriptions) ? view.data.subscriptions : [];
+  const costs = before.map((run) => runCost(run, subscriptions)), own = runCost(r, subscriptions);
+  const paid = !operatorOf(view) ? null : costs.includes(null) ? "What it cost until then was not metered." : own === null ? null : `${dollars(costs.reduce((sum, c) => sum + c.usd, 0), costs.some((c) => c.floor))} was paid until then, and ${dollars(own.usd, own.floor)} after.`;
+  return html`<p class="ask1__t">${ui.mark("ready")} <b>It was cut short ${before.length === 1 ? "once" : `${count(before.length)} times`}</b>, and went on from what was kept. ${away === null ? null : `${host} was away for ${ageWords(away)}. `}${paid}</p>`;
+}
+
 /** What it took (the card's `p-wrnc-cost`): what it paid apart from list price, and its limits. No money for a viewer. A record a newer release wrote has its core here. */
 export function runTook(view) {
   const r = recordOf(view);
@@ -227,7 +243,7 @@ export function runTook(view) {
   if (fromNewerRelease(r)) return runEndedProps(view);
   const operator = operatorOf(view);
   if (endedBeforeContainer(r)) return html``;
-  return wfCard({ title: "What it took", end: operator ? overLink("#p-wrnc-money", "In full") : null, body: html`${operator ? paidHtml(r, view) : ui.lineList([{ title: "Time", small: tookText(r) ?? "not known" }])}${limitRows(r, view)}` });
+  return wfCard({ title: "What it took", end: operator ? overLink("#p-wrnc-money", "In full") : null, body: html`${operator ? paidHtml(r, view) : ui.lineList([{ title: "Time", small: tookText(r) ?? "not known" }])}${cutHtml(view, r)}${limitRows(r, view)}` });
 }
 
 // ---- a run that has not ended ---------------------------------------------------------------------------------------------

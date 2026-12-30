@@ -308,6 +308,7 @@
     "./canary-lock": "./src/canary-lock.mjs",
     "./canary-instructions": "./src/canary-instructions.mjs",
     "./host-lost": "./src/host-lost.mjs",
+    "./host-seen": "./src/host-seen.mjs",
     "./host-registry": "./src/host-registry.mjs",
     "./plain-settings": "./src/plain-settings.mjs",
     "./image-preflight": "./src/image-preflight.mjs",

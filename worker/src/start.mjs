@@ -95,7 +95,8 @@ import { DISK_HOLD_REASON } from "./disk-guard.mjs";
 import { checkpointFloor } from "./disk-marks.mjs";
 import { makeDiskKeeping } from "./disk-keeping.mjs";
 import { makeDiskOperations } from "./host-disk.mjs";
-import { jobStateNow, lostJobsOf } from "./host-lost.mjs";
+import { hostRetryKey, jobStateNow, lostJobsOf } from "./host-lost.mjs";
+import { jobsOn } from "./machine-names.mjs";
 import { CONTAINER_INFRA_EXIT } from "./record-reason.mjs";
 import { transientError } from "./transient.mjs";
 import { makeGitHubHost } from "./github-host.mjs";
@@ -119,6 +120,7 @@ import { decisionModelIn } from "./model-status.mjs";
 import { capabilityTokens, serializeCaps } from "./capabilities.mjs";
 import { heldLabels, makeHostArch } from "./host-labels.mjs";
 import { cronFingerprint } from "./fingerprint.mjs";
+import { lostInLine, makeAwayLook, markSeen } from "./host-seen.mjs";
 import { heldProviders, hostNamesField, liveHostNamesOf, makeHostRegistry, putBackField, readLiveHosts } from "./host-registry.mjs";
 import { plainSettingsField } from "./plain-settings.mjs";
 import { endpointStatusFields, ENDPOINT_STATUS_VERSION } from "./endpoint-status.mjs";
@@ -271,7 +273,7 @@ import { makeOnFailure } from "./on-failure.mjs";
 import { makeNeedsAbout } from "./needs-about.mjs";
 import { makeNeedsDone } from "./needs-done.mjs";
 import { makeNeedsPerson, makeOnNeedsPerson } from "./needs-person.mjs";
-import { NOTIFY_SWITCH_VERSION, heldToSwitch } from "./notify-switch.mjs";
+import { NOTIFY_SWITCH_VERSION, heldToSwitch, makeNotifySwitch } from "./notify-switch.mjs";
 import { askedEventOf, openedNeedOf } from "./needs-person-events.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
@@ -1327,6 +1329,7 @@ export async function startWorker(
 		makeScopeClaimSweeper: makeScopeClaimSweeperFn = makeScopeClaimSweeper,
 		makeClaimSweeper: makeClaimSweeperFn = makeClaimSweeper,
 		makeHostRegistry: makeHostRegistryFn = makeHostRegistry,
+		makeAwayLook: makeAwayLookFn = makeAwayLook,
 		// Issue #1355: the fetch behind a project's Skills page, so a test can see what it is asked for with no forge.
 		readRepositorySkills: readRepositorySkillsFn = readRepositorySkills,
 		readRepositoryViews: readRepositoryViewsFn = readRepositoryViews,
@@ -3879,7 +3882,7 @@ export async function startWorker(
 	const hostTz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
 	const endpointSlots = makeInFlight();
 	const endpointStatusNow = () => endpointStatusFields(modelEndpoints.current, endpointSlots, config.workerNameDeclared);
-	const registry = makeHostRegistryFn({ redis, name: config.workerName, log });
+	const registry = makeHostRegistryFn({ redis, name: config.workerName, log, seen: typeof redis?.eval === "function" ? (name, jobs) => markSeen(redis, name, jobs) : null });
 	const retainedNow = makeSandboxTelemetry({ list: () => listSandboxesFn({ sandboxDir: config.sandboxDir, throwOnReadFailure: true }), deadline: sandboxDeadline, retentionHours: config.sandboxRetentionHours, canOpen: (manifest) => !sandboxSyncRefusal({ jobId: manifest.jobId, manifest, blessed: config.backends }), now, log });
 	// Issue #596, phase 2: one integer of the host budget's snapshot for the beat, or "" before the worker exists.
 	const snapshotField = (key) => {
@@ -4875,6 +4878,13 @@ export async function startWorker(
 		} });
 		needsDone.start();
 		extraClosers.push(needsDone);
+		// Issue #1734: and another machine that does not answer while work waits for it. This one is never told of by itself.
+		const awayLook = makeAwayLookFn({ redis, self: config.workerName, log, tell: needsPerson.say, off: async () => (await makeNotifySwitch({ redis }).read()).machine !== null, waitsFor: async (name, jobs) => {
+			const { waiting, active } = await jobsOn(queueNamed(hostQueueName(name)), { gone: true });
+			return waiting.length + active.length + Number(await redis.hlen(hostRetryKey(name))) + await lostInLine({ redis, queue: queueNamed(QUEUE), name, jobs });
+		} });
+		awayLook.start();
+		extraClosers.push(awayLook);
 	}
 	// Issue #1674: how the goals stand, kept each look. It asks no forge and calls no model, and writes no audit row: a person's change does.
 	extraClosers.push(makeGoalLook({

@@ -4,6 +4,7 @@
  * is the console's: a card draws a button as a link, and here one that changes something is a form.
  */
 export const SETTINGS_CALM_CSS = `
+#p-dev-invite form .btn { justify-self: start; }  /* the button under one box, not as wide as the box */
 .rn { margin: 0; padding: 0; list-style: none; }
 .rn li + li { border-top: 1px solid var(--line); }
 .rn a { display: grid; grid-template-columns: 26px minmax(0, 1fr) 150px 84px; gap: 14px; align-items: center; padding: 11px 0; color: var(--ink); font-size: 14.5px; line-height: 20px; text-decoration: none; }

@@ -121,7 +121,7 @@ test("the panel goldens are the states the cards name, by name: the ledgers and 
   // Issue #1356: and Needs you with an operator's request texts, and as a viewer reads it.
   // Issue #1356: and Home's Last 7 days on Today.
   // Issue #1360: and System with its problems, for both roles and on a read-only console, paused, and with reads that failed.
-  const overview = ["needs-you-texts.operator", "needs-you-texts.viewer", "needs-you-images.operator", "needs-you-images.viewer", "overview-all-clear.operator", "overview-all-clear.viewer", "overview-week-merged.operator", "overview-full.operator", "overview-full.viewer", "overview-week-merged-part.viewer", "overview-week-merged-early.operator", "overview-week-not-started.operator", "overview-week-not-followed.viewer", "overview-week-unread.operator", "overview-week-today.operator", "system-problems.operator", "system-problems.viewer", "system-repaired.operator", "system-repaired-alone.operator", "system-repaired-alone.viewer", "system-readonly.operator", "system-paused.operator", "system-pauses-on.operator", "system-none-scheduled.viewer", "system-disk-held.operator", "system-unread.operator", "system-unread.viewer", "system-all-clear.operator", "system-all-clear.viewer", "overview-question.operator", "overview-question.viewer", "overview-question-resident.operator", "overview-question-resident-request.operator", "overview-question-resident.viewer", "setup-nothing-ready.operator", "setup-partial.operator", "setup-partial.viewer", "setup-connected.operator", "setup-unplaced.operator", "setup-chosen.operator", "setup-chosen-failed.operator", "setup-connected.viewer", ...DEFER_BUCKETS.map((b) => `waitlist-${b}.operator`), "system-host-skew.operator", "system-host-no-expiry.operator", "overview-host-long-names.operator", "system-host-long-names.operator", "overview-running-unread.operator", "overview-no-snapshot.operator", "system-no-snapshot.operator", "overview-snapshot-error.operator"];
+  const overview = ["needs-you-texts.operator", "needs-you-texts.viewer", "needs-you-images.operator", "needs-you-images.viewer", "overview-all-clear.operator", "overview-all-clear.viewer", "overview-week-merged.operator", "overview-full.operator", "overview-full.viewer", "overview-looks.viewer", "overview-week-merged-part.viewer", "overview-week-merged-early.operator", "overview-week-not-started.operator", "overview-week-not-followed.viewer", "overview-week-unread.operator", "overview-week-today.operator", "system-problems.operator", "system-problems.viewer", "system-repaired.operator", "system-repaired-alone.operator", "system-repaired-alone.viewer", "system-machine-away.operator", "system-machine-away.viewer", "overview-machine-away.operator", "system-readonly.operator", "system-paused.operator", "system-pauses-on.operator", "system-none-scheduled.viewer", "system-disk-held.operator", "system-unread.operator", "system-unread.viewer", "system-all-clear.operator", "system-all-clear.viewer", "overview-question.operator", "overview-question.viewer", "overview-question-resident.operator", "overview-question-resident-request.operator", "overview-question-resident.viewer", "setup-nothing-ready.operator", "setup-partial.operator", "setup-partial.viewer", "setup-connected.operator", "setup-unplaced.operator", "setup-chosen.operator", "setup-chosen-failed.operator", "setup-connected.viewer", ...DEFER_BUCKETS.map((b) => `waitlist-${b}.operator`), "system-host-skew.operator", "system-host-no-expiry.operator", "overview-host-long-names.operator", "system-host-long-names.operator", "overview-running-unread.operator", "overview-no-snapshot.operator", "system-no-snapshot.operator", "overview-snapshot-error.operator"];
   // The runs page's footer states, the run-not-found page for both roles and for a
   // short link (issue #882: none found, and a queue that could not be read), and three
   // more bars: a preview the fleet did not answer in time, a resume over a scan that did not finish, and one over more
@@ -314,9 +314,11 @@ test("the overview's states: all clear, the first run for each role, each kind o
   for (const role of ["operator", "viewer"]) {
     const page = pages[`overview-all-clear.${role}`];
     // Issue #1298: All clear says what still waits.
-    assert.equal(headlineOf(page), "All clear. 4 jobs running, nothing needs you; 1 waits in retry backoff, the longest 21m.", role);
+    assert.equal(headlineOf(page), `All clear. 4 jobs running, nothing ${role === "viewer" ? "waits for a person" : "needs you"}; 1 waits in retry backoff, the longest 21m.`, role);
     // Issue #1706: Home's Needs you says it in a line.
-    assert.ok(panelOf(page, "p-whc-you").includes(`<span>${role === "operator" ? NEEDS_WORDS_OF_PAGE.emptyTitle : NEEDS_WORDS_OF_PAGE.emptyViewer}</span>`), `${role}: Needs you's empty state`);
+    // Issue #1734: for who looks along, for whom nothing ever waits, it draws nothing.
+    if (role === "viewer") assert.equal(panelOf(page, "p-whc-you"), "", "a viewer's has no empty state");
+    else assert.ok(panelOf(page, "p-whc-you").includes(`<span>${NEEDS_WORDS_OF_PAGE.emptyTitle}</span>`), "Needs you's empty state");
     // The same panels as the problem state, so nothing jumps; the first run's five are empty.
     for (const id of ["p-wfrc-way", "p-wfrc-pick", "p-wfrc-moves", "p-wfrc-task", "p-wfrc-talk"]) assert.equal(panelOf(page, id), "", `${role}: ${id} is empty`);
     // Issue #1360: In line, and its calm line, are the System page's.
@@ -376,7 +378,7 @@ test("the overview's states: all clear, the first run for each role, each kind o
   assert.ok(hosts.includes(`<b>${host}</b>`) && hosts.includes(`<span class="code">@${host}</span>: paused, `) && hosts.includes(`Resume ${host}</button>`), "the host, its paused queue and its resume");
   const waitlists = panelOf(long, "p-wsc-queues");
   assert.ok(waitlists.includes(`<span>${host} has no free job slot. <span class="code">gh-4a7e</span> still holds one of its slots. What you can do: `), "a job waiting for the long host's slot");
-  assert.ok(waitlists.includes(`. It is in <span class="code">pi-jobs@${gone}</span>, whose machine is not in the registry`), "a job in a gone host's queue");
+  assert.ok(waitlists.includes(`. It is in <span class="code">pi-jobs@${gone}</span>, whose machine does not answer`), "a job in a gone host's queue");
   assert.ok(waitlists.includes(`<dt><span class="code">@${host}</span></dt><dd>paused, 1 delayed</dd>`) && waitlists.includes(`<dt><span class="code">@${gone}</span></dt><dd>1 in line, its machine not in the registry</dd>`), "both queues in What each queue holds");
   assert.ok(panelOf(long, "p-wsc-next").includes(cron), "the cron trigger in Next");
 });
@@ -397,7 +399,7 @@ test("the sign-in states: exactly one notice each, the reason's or the refusal's
   // hidden for it to switch to.
   const states = (page) => [...page.matchAll(/<div class="signin__state" data-link-state="([a-z-]+)"( hidden data-reveal| hidden)>/g)].map((m) => [m[1], m[2] === " hidden data-reveal"]);
   for (const state of ["used", "expired", "signed-in", "nocode"]) {
-    assert.deepEqual(states(pages[`login-code-${state}.anonymous`]), ["wait", "used", "expired", "signed-in", "nocode"].map((s) => [s, s === state]), state);
+    assert.deepEqual(states(pages[`login-code-${state}.anonymous`]), ["wait", "used", "expired", "signed-in", "nocode", "invited", "invite-late"].map((s) => [s, s === state]), state);
   }
   // The link page's notices: a refusal is the used state with the notice that says why, except too many attempts, which
   // leaves the link untried (the limiter answers before the code is read), so the page keeps waiting; out of reach, it

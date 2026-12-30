@@ -88,6 +88,7 @@ test("the sidebar is the nine sections, Work then System, and every page is in o
 /** Issue #1358: New task, which an operator's sidebar has over its items, with the key that opens it. */
 const NEW_TASK = '<a class="btn btn--primary wf-new" href="/tasks/new" data-new-task-key><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"></use></svg>New task<kbd>N</kbd></a>';
 
+const TABS_LOOKS = Object.freeze([["/", "Home"], ["/goals", "Goals"], ["/tasks", "Tasks"], ["/projects", "Projects"]]);
 test("every page, both roles: the sidebar's eight items in order, aria-current on its section, no More menu, and the phone's tab bar", async () => {
   const paths = [...SIDEBAR.work.map(([id]) => PAGES[sectionOf(id).page].path), PAGES.system.path, ...SIDEBAR.system.map(([id]) => PAGES[sectionOf(id).page].path)];
   for (const name of Object.keys(PAGES)) {
@@ -114,11 +115,13 @@ test("every page, both roles: the sidebar's eight items in order, aria-current o
       const [, tabs, onMenu, menu] = bar;
       const linksOf = (part) => [...part.matchAll(/<a (?:class="wf-menu__i" )?href="([^"]*)"[^>]*>[^]*?<span>([^<]*)<\/span><\/a>/g)].map((m) => [m[1], m[2]]);
       const currentOf = (part) => [...part.matchAll(/<a [^>]*aria-current="page">[^]*?<span>([^<]*)<\/span>/g)].map((m) => m[1]);
-      assert.deepEqual(linksOf(tabs), [["/", "Home"], ["/goals", "Goals"], ["/tasks", "Tasks"]]);
-      assert.deepEqual(linksOf(menu), [["/projects", "Projects"], ["/automation", "Automations"], ["/system", "System"], ["/runs", "Runs"], ["/fleet", "Fleet"], ["/spend", "Spend"], ["/settings", "Settings"]]);
+      // Issue #1734: who looks along never has the chat, so Projects is a tab of theirs.
+      const viewer = role === "viewer";
+      assert.deepEqual(linksOf(tabs), viewer ? TABS_LOOKS : [["/", "Home"], ["/goals", "Goals"], ["/tasks", "Tasks"]]);
+      assert.deepEqual(linksOf(menu), [...(viewer ? [] : [["/projects", "Projects"]]), ["/automation", "Automations"], ["/system", "System"], ["/runs", "Runs"], ["/fleet", "Fleet"], ["/spend", "Spend"], ["/settings", "Settings"]]);
       const section = PAGES[name].auth === "operator" && role !== "operator" ? null : PAGES[name].section;
       const label = [...SIDEBAR.work, ...SIDEBAR.system, ["system", "System"]].find(([id]) => id === section)?.[1] ?? null;
-      const tabbed = ["Home", "Goals", "Tasks"].includes(label);
+      const tabbed = ["Home", "Goals", "Tasks", ...(viewer ? ["Projects"] : [])].includes(label);
       assert.deepEqual(currentOf(tabs), tabbed ? [label] : [], `${name}.${role}: the current tab`);
       assert.deepEqual(currentOf(menu), !tabbed && label !== null ? [label] : [], `${name}.${role}: the current line of the menu`);
       assert.equal(onMenu !== undefined, !tabbed && label !== null, `${name}.${role}: Menu is current on its sections' pages`);
@@ -519,13 +522,13 @@ test("the sign-in card: one notice region holding every notice, hidden but the s
 });
 
 test("the one-time link's card: each state drawn, only the chosen one for the script to reveal, its own notices, the commands for a new link", () => {
-  assert.deepEqual(LINK_STATES, ["wait", "used", "expired", "signed-in", "nocode"]);
+  assert.deepEqual(LINK_STATES, ["wait", "used", "expired", "signed-in", "nocode", "invited", "invite-late"]);
   // `*` the state the page opens in: drawn `hidden data-reveal`, so a page without a script shows no state.
   const states = (text) => [...text.matchAll(/<div class="signin__state" data-link-state="([a-z-]+)"( hidden data-reveal| hidden)>/g)].map((m) => `${m[1]}${m[2] === " hidden" ? "" : "*"}`);
   for (const state of LINK_STATES) assert.deepEqual(states(String(linkContent({ state }))), LINK_STATES.map((s) => (s === state ? `${s}*` : s)), state);
-  for (const odd of [HOSTILE, "USED", null, "__proto__"]) assert.deepEqual(states(String(linkContent({ state: odd }))), ["wait*", "used", "expired", "signed-in", "nocode"], String(odd));
+  for (const odd of [HOSTILE, "USED", null, "__proto__"]) assert.deepEqual(states(String(linkContent({ state: odd }))), ["wait*", "used", "expired", "signed-in", "nocode", "invited", "invite-late"], String(odd));
   const text = String(linkContent());
-  assert.equal(count(text, '<a class="link signin__alt" href="/login">Sign in with a token instead</a>'), 5, "every state offers the token form");
+  assert.equal(count(text, '<a class="link signin__alt" href="/login">Sign in with a token instead</a>'), 6, "every state offers the token form, but the invitation, whose reader has no token");
   assert.ok(text.includes("<h2>Signing in with a one-time link</h2><p class=\"muted\">This takes a moment. The link is taken out of your browser history first, so it cannot be used again from there.</p>"));
   // The used state's two ways to a new link, each led in by where it runs.
   assert.ok(text.includes('<p class="muted">A link works once, for 60 seconds.</p><p class="muted">Run this in your deployment folder to sign in:</p><div class="cmd"><code><span>./pi-dispatch</span> <span>console</span></code>'), "a used link names the one command, with nothing to fill in");
@@ -540,7 +543,7 @@ test("the one-time link's card: each state drawn, only the chosen one for the sc
   assert.deepEqual(shownNotices(String(loginCodePage({ notice: "rate" }))), ["rate"]);
   assert.ok(!/pdc_/.test(text));
   assertClean("login-code", String(loginCodePage()));
-  assert.deepEqual(states(String(loginCodePage({ state: "used" }))), ["wait", "used*", "expired", "signed-in", "nocode"]);
+  assert.deepEqual(states(String(loginCodePage({ state: "used" }))), ["wait", "used*", "expired", "signed-in", "nocode", "invited", "invite-late"]);
 });
 
 test("frameHtml: a page that is not a screen, with the sign-in frame, or the one shell with no current item, no badge and no live pill", () => {

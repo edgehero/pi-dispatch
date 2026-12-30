@@ -65,7 +65,7 @@ import { JOB_DATA_VERSION, jobDataNewer } from "./job-data-version.mjs";
 import { PACKAGE_VERSION } from "./egress-conf-copy.mjs";
 import { hostQueueName, releaseSemanticWindow } from "./queue.mjs";
 import { shouldReleaseSemanticWindow } from "./semantic-window-policy.mjs";
-import { isRecoveryArmed, runIdOf } from "./recovery-queue.mjs";
+import { isRecoveryArmed, runIdOf, wasGivenAway } from "./recovery-queue.mjs";
 import { isFinalOutcome, settleInbox } from "./inbox-settle.mjs";
 import { keepInbox } from "./steer-inbox.mjs";
 import { holdsReplies, makeAwaitKeeper } from "./held-settle.mjs";
@@ -2664,7 +2664,15 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 							const humanReq = await redis.get(cancelReqKey(job.id));
 							const agentReq = humanReq == null ? await redis.get(agentCancelReqKey(job.id)) : null;
 							const req = humanReq ?? agentReq;
-							if (req === null || req === undefined) return;
+							// Issue #1734: a person started this run anew elsewhere while this machine did not answer, so it is stopped as one
+							// they cancelled. Nobody waits for the answer, and the mark stays for whatever else asks.
+							if (req === null || req === undefined) {
+								if (!isRecoveryArmed(job.data) || !(await wasGivenAway(redis, job)) || pollStopped) return;
+								cancelAsked = true;
+								deps?.log?.("job_given_away", { jobId: job.id });
+								if ((await Promise.resolve(cancelJob(job.id, "operator-cancel", job)).catch(() => false)) !== false) clearInterval(cancelPoll);
+								return;
+							}
 							// Stopped while this read was in flight: the outcome is being decided, so this request is left
 							// unanswered (its requester's timeout re-reads the job), never acknowledged after the fact.
 							if (pollStopped) return;

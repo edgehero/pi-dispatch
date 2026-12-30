@@ -107,7 +107,9 @@ test("the headline counts what needs the person, or says All clear, or on a firs
 test("the headline says All clear never over the day's failures, refusals, a floor or an unread day; the card says of the requests alone that none waits", () => {
   const calm = snapshot(CALM);
   assert.ok(String(overviewHeadline(viewOf(calm))).startsWith("All clear."));
-  assert.ok(draw(homeYou, calm).includes(W.emptyTitle) && draw(homeYou, calm, { role: "viewer" }).includes(W.emptyViewer));
+  assert.ok(draw(homeYou, calm).includes(W.emptyTitle) && draw(homeYou, calm, { role: "agent" }).includes(W.emptyViewer));
+  // Issue #1734: who looks along has nothing to do either way, so where nothing waits it draws nothing for them.
+  assert.equal(draw(homeYou, calm, { role: "viewer" }), "");
   for (const day of [{ failures24h: 1 }, { refusals24h: { count: 1, top: [] } }, { failures24hFloor: true }, { failures24h: null, refusals24h: null }]) {
     assert.ok(!String(overviewHeadline(viewOf({ ...calm, ...day }))).includes("All clear"), JSON.stringify(day));
   }

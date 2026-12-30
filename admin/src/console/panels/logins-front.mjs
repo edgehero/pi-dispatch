@@ -16,7 +16,7 @@ import { wfCard } from "./automation-page.mjs";
 import { canAct, clockHtml, dayText, deploymentUnread, hostRowOf, waitingFloor, waitingOf } from "./common.mjs";
 import { jobTitle, moreLink, note, tableOf } from "./fleet-parts.mjs";
 import { addLoginForm, nextLogins } from "./login-forms.mjs";
-import { LOGIN_WORDS, askable, connectionsSubscriptionAuth, frontLogins, goOnWithNext, loginName, loginsOf, stateOf, usedLine, usedParts, whichWorkLogins } from "./logins.mjs";
+import { LOGIN_WORDS, askable, connectionsSubscriptionAuth, frontLogins, goOnWithNext, loginName, loginsOf, signedOutFirst, stateOf, usedLine, usedParts, waitsText, whichWorkLogins } from "./logins.mjs";
 import { says } from "./machine-parts.mjs";
 import { planElsewhere, planHasRoom, planLine, planLines, planRead, planSaid, planUseOf } from "./plan-use.mjs";
 import { creditCantSee, creditForEach } from "./plan-credit.mjs";
@@ -49,11 +49,11 @@ function credit(login, now) {
 }
 
 /** What a login's bars do not say, a line each. */
-function told(m, login) {
+function told(view, m, login) {
   const lines = [], use = planUseOf(login, m.now);
   // An agent's read names no provider's way of reporting, so nothing is said of it.
   if (m.agent) return null;
-  if (["disconnected", "reauth-required"].includes(login.state)) lines.push("Its jobs wait for the sign-in, 7 days at most.");
+  if (["disconnected", "reauth-required"].includes(login.state)) lines.push(html`${waitsText(view, login)}Its jobs wait for the sign-in, 7 days at most.`);
   else if (login.state === "connected") {
     const full = use.limits.filter((row) => row.scope === "scoped" && row.level === "full");
     if (use.gives === true && use.at === null) lines.push(use.failedAt === null ? "How much is used was not read yet." : html`How much is used could not be read at ${clockHtml(use.failedAt, m.now)}.${login.provider === "anthropic" ? " New runs on it wait, and it is tried again by itself." : null}`);
@@ -74,12 +74,12 @@ function loginTile(view, m, login) {
     reread ? ui.actForm({ action: AUTH_ACTION_OF.usage, hidden: [["host", login.host], ["connection", login.id]], label: html`Read again<span class="sr">: ${login.title}</span>`, kind: ["sm", "ghost"], icon: "rerun" }) : null,
     m.agent || view.role !== "operator" ? null : planElsewhere(login, use, { btn: ["ghost", "sm"], icon: "globe" }),
   ].filter((button) => button !== null);
-  return html`<li data-slot-here><div class="lgc-h"><h3><a href="#p-wlgc-all">${loginName(login)}</a>${login.active === true || login.defaultOn.length > 0 ? html`<small>default</small>` : null}</h3><span class="lgc-s lgc-s--${tone}">${glyph === null ? null : ui.icon(glyph, { size: "sm" })}${words}</span></div><p class="lgc-p">${login.plan ?? login.label}${m.agent ? null : login.host === null ? ", its machine is not published" : `, kept on ${login.host}`}${read === null ? null : html`, <span class="plu-t">${read}</span>`}</p>${m.agent ? null : planLines(use, m.now, { who: login.title, hold: login.reservePercent })}${credit(login, m.now)}${told(m, login)}${m.agent || login.state === "unknown" ? null : planMore(login, use, m.now, login.title)}${uses === null ? null : html`<p class="lgc-u">${Array.isArray(uses) ? html`<small>Used by</small>${usedLine(uses, USES)}` : uses}</p>`}${buttons.length === 0 ? null : html`<div class="tk__acts">${buttons}</div>`}${signInFoot(view, login)}</li>`;
+  return html`<li data-slot-here><div class="lgc-h"><h3><a href="#p-wlgc-all">${loginName(login)}</a>${login.active === true || login.defaultOn.length > 0 ? html`<small>default</small>` : null}</h3><span class="lgc-s lgc-s--${tone}">${glyph === null ? null : ui.icon(glyph, { size: "sm" })}${words}</span></div><p class="lgc-p">${login.plan ?? login.label}${m.agent ? null : login.host === null ? ", its machine is not published" : `, kept on ${login.host}`}${read === null ? null : html`, <span class="plu-t">${read}</span>`}</p>${m.agent ? null : planLines(use, m.now, { who: login.title, hold: login.reservePercent })}${credit(login, m.now)}${told(view, m, login)}${m.agent || login.state === "unknown" ? null : planMore(login, use, m.now, login.title)}${uses === null ? null : html`<p class="lgc-u">${Array.isArray(uses) ? html`<small>Used by</small>${usedLine(uses, USES)}` : uses}</p>`}${buttons.length === 0 ? null : html`<div class="tk__acts">${buttons}</div>`}${signInFoot(view, login)}</li>`;
 }
 
 /** `p-wlgc-each`: each login, whether it has room and who uses it. */
 export function loginsEach(view) {
-  const m = loginsOf(view), shown = frontLogins(m);
+  const m = loginsOf(view), front = frontLogins(m), shown = m.agent ? front : signedOutFirst(view, front);
   const said = html`${subscriptionPartial(m.auth)}${m.namesUnread ? note(LOGIN_WORDS.namesUnread) : null}`;
   if (shown.length === 0) return wfCard({ title: "Each login", end: html`<a class="link" href="#wlgc-how">How each provider signs in</a>`, body: html`${said}${subscriptionEmpty(m.auth)}` });
   const reserve = shown.some((login) => login.state === "connected" && login.reservePercent !== null && planUseOf(login, m.now).limits.length > 0);

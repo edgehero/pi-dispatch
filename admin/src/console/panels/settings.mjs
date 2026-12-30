@@ -646,7 +646,7 @@ export function scriptOn(view, name, key) {
 
 /** Issue #1717: a kind that is switched off for every machine sends nothing whatever a script's row here says, so the page says it first. */
 function switchedOff(view) {
-  const titles = { ...Object.fromEntries(Object.entries(SCRIPTS).map(([kind, { title }]) => [kind, title])), done: "When a task you asked about is done" };
+  const titles = { ...Object.fromEntries(Object.entries(SCRIPTS).map(([kind, { title }]) => [kind, title])), machine: "When a machine with work goes away", done: "When a task you asked about is done" };
   const off = Object.keys(titles).filter((kind) => view.data?.notifySwitch?.[kind]);
   return off.length === 0 ? null : says("attention", ui.mark("fix"), html`<b>${off.map((kind) => titles[kind]).join(" and ")} ${off.length === 1 ? "is" : "are"} switched off</b> for every machine. <a class="link" href="${hrefOf("config")}#p-wsec-tell">Turn ${off.length === 1 ? "it" : "them"} on in Settings</a>`);
 }

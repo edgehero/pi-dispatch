@@ -447,7 +447,7 @@ export function answeredWords({ item, said = null, amount = null }) {
   if (decision === "question") return `Asked a question back on ${name}${tail(said.words)}`;
   if (decision === null) return `Answered ${name}${tail(said?.words)}`;
   const verb = decision === "approved" ? "Approved" : "Declined";
-  const what = said.action === "budget-raise" ? `${name}'s raise${amount === null || decision !== "approved" ? "" : ` to ${amount}`}` : said.action ? `${said.action} on ${name}` : name;
+  const what = said.action === "budget-raise" ? `${name}'s raise${amount === null || decision !== "approved" ? "" : ` to ${amount}`}` : said.action === "protected-change" ? `the change to a protected file on ${name}` : said.action ? `${said.action} on ${name}` : name;
   return `${verb} ${what}${tail(decision === "declined" ? said.words : null)}`;
 }
 

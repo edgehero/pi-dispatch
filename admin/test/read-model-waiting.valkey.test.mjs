@@ -263,6 +263,28 @@ test("a queue whose wait list holds a string: the queue is named as answered wit
   }
 });
 
+test("a recovery in line has the task of the run it goes on from, which stands in the shared line or on its machine's own; one whose run is gone has none (#1734)", { skip, timeout: 30_000 }, async () => {
+  const s = await setup();
+  const own = [];
+  try {
+    const shared = await s.q();
+    const mine = makeQueue(parseConnection(URL_, { failFast: true }), { name: `${shared.name}@mini2` });
+    own.push(mine);
+    const add = (queue, id, n) => queue.add("github", { title: SECRET }, { jobId: id, ...(n === null ? {} : { deduplication: { id: `acme/web#${n}:fix` } }) });
+    const [a, b, gone] = [s.id("shared"), s.id("own"), s.id("gone")];
+    await add(shared, a, 26);
+    await add(mine, b, 27);
+    for (const id of [a, b, gone]) await add(mine, `${id}.r1`, null);
+    const { rows } = await readWaiting(s.redis, { queues: [shared, mine], now: () => Date.now(), projects: [], triggers: [] });
+    const by = Object.fromEntries(rows.map((row) => [row.jobId, [row.item, row.recovery]]));
+    assert.deepEqual([by[`${a}.r1`], by[`${b}.r1`], by[`${gone}.r1`]], [["github:acme/web#26", true], ["github:acme/web#27", true], [null, true]]);
+    assert.ok(!JSON.stringify(rows).includes(SECRET));
+  } finally {
+    for (const queue of own) { await queue.obliterate({ force: true }); await queue.close(); }
+    await s.done();
+  }
+});
+
 test("over the real client every read is a pipelined read-only command, and none asks a job hash for its data", { skip, timeout: 30_000 }, async () => {
   const { exists: isCommand, hasFlag } = await import("@ioredis/commands");
   const v = await setup();

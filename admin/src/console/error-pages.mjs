@@ -30,6 +30,7 @@
  * Each page is ONE panel (`p-error`, or `p-error-421` for the host refusal, whose card is laid out apart), drawn
  * whole by the server; the script only reveals the theme button and wires the copy box, as on every page.
  */
+import { allAnswerers } from "./panels/looks-along.mjs";
 import { isIP, isIPv4 } from "node:net";
 import { RUNS_PAGE_EXAMINE_MAX } from "../read-model.mjs";
 import { parseRunFilter } from "../run-filter.mjs";
@@ -209,8 +210,11 @@ function hostCard({ status, host, port, address }) {
  * The operators-only card, alone: what a viewer is shown for the audit log, both by the server's role refusal (inside
  * `errorPage`) and by `pages.mjs` `renderPage`'s 403 belt (inside the signed-in shell), so the two say the same.
  */
-export function forbiddenContent() {
-  return errorCard({ status: KIND_STATUS["operators-only"], said: ERROR_SENTENCES["operators-only"], actions: goTo("overview", true) });
+export function forbiddenContent({ who = null, title = null } = {}) {
+  const said = ERROR_SENTENCES["operators-only"];
+  // Issue #1734: by name, for who looks along. That they are still signed in is said, since a refusal reads as if they were not.
+  const named = typeof who !== "string" ? said : { ...said, heading: `This page is for ${who}`, sentence: `${title === null ? "It" : title} is theirs to read. You were not signed out, so the rest of the console is still open to you.` };
+  return errorCard({ status: KIND_STATUS["operators-only"], said: named, actions: goTo("overview", true) });
 }
 
 /** What an agent token is told on a page that is people's (issue #849, Remembered browsers): the same 403 card, in words true for that refusal. */
@@ -247,7 +251,7 @@ function noRunSaid(status, target) {
 }
 
 /** The card for `kind` (every kind but host), with its way back. */
-function cardOf(kind, { status, sentence, page, runId, target }) {
+function cardOf(kind, { status, sentence, page, runId, target, who }) {
   const said = kind === "no-run" ? noRunSaid(status, target) : ERROR_SENTENCES[kind];
   switch (kind) {
     case "no-page":
@@ -267,7 +271,7 @@ function cardOf(kind, { status, sentence, page, runId, target }) {
       return errorCard({ status, said, sentence: told, actions });
     }
     case "operators-only":
-      return forbiddenContent();
+      return forbiddenContent({ who, title: typeof page === "string" && Object.hasOwn(PAGES, page) ? PAGES[page].title : null });
     case "method":
       return errorCard({ status, said, actions: goTo("overview", true) });
     case "unavailable":
@@ -290,12 +294,12 @@ function cardOf(kind, { status, sentence, page, runId, target }) {
  * does: it stands where the run's page would. `data` holds what the sidebar's numbers stand on, where the caller has it (issue
  * #1449): the page that was asked for, or the numbers the fleet reader last kept. Without it the sidebar has its links alone.
  */
-export function errorPage({ status, kind, theme = null, session = null, readOnly = false, restart = null, sentence = null, host = null, port = null, address = null, page = null, runId = null, target = null, data = null }) {
+export function errorPage({ status, kind, theme = null, session = null, readOnly = false, restart = null, sentence = null, host = null, port = null, address = null, page = null, runId = null, target = null, data = null, answerers = null }) {
   if (typeof kind !== "string" || !ERROR_KINDS.includes(kind)) throw new RangeError(`error-pages: unknown kind ${JSON.stringify(kind)} (one of ${ERROR_KINDS.join(", ")})`);
   const code = Number.isInteger(status) && status >= 400 && status <= 599 ? status : KIND_STATUS[kind];
   const said = kind === "no-run" ? noRunSaid(code, target) : ERROR_SENTENCES[kind];
   const nav = NAV_KINDS.has(kind) && session !== null && typeof session === "object";
-  const inner = kind === "host" ? hostCard({ status: code, host, port, address }) : cardOf(kind, { status: code, sentence, page, runId, target });
+  const inner = kind === "host" ? hostCard({ status: code, host, port, address }) : cardOf(kind, { status: code, sentence, page, runId, target, who: allAnswerers({ role: session?.role ?? null, data: { answerers } }) });
   return {
     status: code,
     html: frameHtml({ name: "error", title: said.title, sub: said.sub, theme, session: nav ? session : null, readOnly: nav ? Boolean(readOnly) : false, restart: nav ? restart : null, data: nav ? data : null, nav, here: kind === "no-run" ? "runs" : kind === "no-project" ? "projects" : kind === "no-resident" ? "automation" : null }, inner),

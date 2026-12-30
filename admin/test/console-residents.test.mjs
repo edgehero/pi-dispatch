@@ -598,7 +598,7 @@ test("issue #1157: a resident whose egress grant is lost or unconfirmed while it
     const snapshot = { queue: {}, residents: quiet, parked: [] };
     for (const role of ["operator", "viewer"]) {
       const page = String((await renderPage("overview", { query: {}, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { page: "overview", now: NOW, snapshot } })).html);
-      assert.match(page, /<span id="p-headline" data-panel>[^<]*Needs you: 1 to fix\./, `${role}: the line under the title`);
+      assert.match(page, role === "operator" ? /<span id="p-headline" data-panel>[^<]*Needs you: 1 to fix\./ : /<span id="p-headline" data-panel>[^<]*Waits for a person: 1 to fix\./, `${role}: the line under the title`);
       // Issue #1356: Home's Needs you draws the twin's item, and says what was not read beside it (never a count as whole).
       assert.match(page, /<section id="p-whc-you" data-panel>[^]*?labeler[^]*?could not be read/, `${role}: Needs you's item, and that the failed jobs and the doctor were not read`);
       assert.doesNotMatch(page, /resident with its egress grant lost|resident whose egress grant no check can confirm/, `${role}: no egress row`);
