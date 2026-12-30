@@ -57,7 +57,7 @@ export function requestedFiles({ result, prepared }) {
 
 /**
  * `request` (scrubbed, `scrubRequest`) with each detail's images settled against `kept`, what this attempt kept
- * (`prepared.keptFiles`, artifacts.mjs), or null where this worker keeps no files. An image that is shown gains its `size`;
+ * (`prepared.keptFiles`, artifacts.mjs; with `why`, a Map of a name to its own word, for an always-on automation's), or null where this worker keeps no files. An image that is shown gains its `size`;
  * one that is not gains `held`, why, and is counted by that word in the request's `held.images`. Where any is shown the
  * request gains `imagesHost`, this worker's name, so a console on another host knows whom to ask for the file: the record
  * of a question that starts a new run names no host. A request that names no image comes back as it is.
@@ -70,7 +70,7 @@ export function settleRequestImages(request, { kept = null, host = null } = {}) 
 	let shown = 0;
 	const settle = (image) => {
 		const file = kept === null ? null : kept.files.find((f) => f.name === image.file && f.requested === true) ?? null;
-		const held = kept === null ? "off" : file === null ? "not-kept" : file.svg ? "svg" : ARTIFACT_IMAGE_TYPES.includes(file.type) ? null : "not-image";
+		const held = kept === null ? "off" : file === null ? kept.why?.get(image.file) ?? "not-kept" : file.svg ? "svg" : ARTIFACT_IMAGE_TYPES.includes(file.type) ? null : "not-image";
 		if (held !== null) {
 			heldImages[held] = (heldImages[held] ?? 0) + 1;
 			return { file: image.file, caption: image.caption, held };

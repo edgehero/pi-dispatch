@@ -46,6 +46,7 @@ import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
 import { todoPlaceOf } from "./needs-person-events.mjs";
 import { residentQuestionId } from "./question-record.mjs";
 import { residentRequestForge } from "./resident-page.mjs";
+import { askPictureBytes } from "./resident-pictures.mjs";
 import { scrubRequest } from "./request-fields.mjs";
 import { REDACTED } from "./redact-secrets.mjs";
 import { requestStepDo, requestStepPoints } from "./request-contract.mjs";
@@ -240,7 +241,7 @@ function fenceOf(lease) {
  * arms its question sweep), with the ones that opened, `{ name, id, generation, cue, options, priority }`, for the operator's script (issue #1326).
  * Every method answers counts, `{ fenced: true }` where the lease was no longer held, or `{ failed: code }`.
  */
-export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = {}, closedSites = null, onAsked = () => {}, now = () => Date.now(), fs = nodeFs, log = () => {} } = {}) {
+export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = {}, closedSites = null, pictures = null, onAsked = () => {}, now = () => Date.now(), fs = nodeFs, log = () => {} } = {}) {
 	if (!store || typeof seqs?.take !== "function" || typeof residentsDir !== "string" || residentsDir === "") throw new TypeError("makeResidentQuestions needs the question store, the inbox numbers and the residents directory");
 	/** The answer files in a folder, id -> `{ seq, name }`, and the temporary names a crash left; none for a folder not made. */
 	const listInbox = (dir) => {
@@ -299,9 +300,11 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 	return {
 		/**
 		 * The page's questions (`residentPageQuestions` of a judged page) to their records, `worker` the entry's. `{ opened,
-		 * asked, withdrawn, closed, failed }`, or `{ fenced: true }` / `{ failed }`.
+		 * asked, withdrawn, closed, failed }`, or `{ fenced: true }` / `{ failed }`. `pages` is the entry's own limits and `secretValues` what its
+		 * container was handed, for the pictures a question shows (issue #1704, resident-pictures.mjs): `waiting` counts the questions whose picture is
+		 * still being written, which the next read asks.
 		 */
-		async sync({ name, lease, worker, questions = [] } = {}) {
+		async sync({ name, lease, worker, questions = [], pages = null, secretValues = [] } = {}) {
 			const fence = fenceOf(lease);
 			if (fence === null) return { fenced: true };
 			const listed = await store.onResident(name);
@@ -318,17 +321,30 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 				const open = record.state === "open";
 				const out = open ? await store.withdraw({ id: record.id, cause: "page", fence }) : await store.close({ id: record.id, cause: "page", fence });
 				if (out.refused === "question-fenced") return { ...counts, fenced: true };
-				if (out.ok) counts[open ? "withdrawn" : "closed"]++;
-				else counts.failed++;
+				if (out.ok) {
+					counts[open ? "withdrawn" : "closed"]++;
+					pictures?.drop(record.id);
+				} else counts.failed++;
 			}
 			let asked = false;
+			/** The bytes of the pictures each question on the page keeps (issue #1704). */
+			const room = new Map(listed.records.filter((record) => wanted.has(record.id)).map((record) => [record.id, askPictureBytes(record.request)]));
 			const opened = [];
 			for (const q of questions) {
 				// Issue #1495: its request as a job's is stored (`storedPageRequest`): every text through the answer scrub and held to
 				// its bound, each block with the kind its ref names on the item's forge, and a link or a block a secret stood in held back.
-				const request = q.request !== undefined ? storedPageRequest(q.request, residentRequestForge(q.item, forgeHosts)) : null;
+				const asks = q.request !== undefined ? storedPageRequest(q.request, residentRequestForge(q.item, forgeHosts)) : null;
 				// Issue #1745: the sites that were closed to the runs of the item it is about, looked up once for each block.
-				const had = listed.records.find((record) => record.id === residentQuestionId(name, q.key) && record.askedRunId === q.digest);
+				const id = residentQuestionId(name, q.key);
+				const had = listed.records.find((record) => record.id === id && record.askedRunId === q.digest);
+				// Issue #1704: its pictures before the question itself, so nobody reads one whose picture is still to come.
+				const shown = asks === null || pictures === null ? { request: asks } : pictures.settle({ name, pages, id, digest: q.digest, request: asks, secretValues, standing: had !== undefined, taken: [...room].reduce((sum, [of, bytes]) => (of === id ? sum : sum + bytes), 0) });
+				if (shown.changing) {
+					counts.waiting = (counts.waiting ?? 0) + 1;
+					continue;
+				}
+				const { request } = shown;
+				room.set(id, askPictureBytes(request));
 				const sites = q.options !== "todo" || typeof q.item !== "string" || closedSites === null ? undefined : had !== undefined ? had.closedSites : await closedSites({ item: q.item.toLowerCase(), named: request?.egressHosts ?? [] }).catch(() => undefined);
 				const out = await store.publish({ resident: name, key: q.key, cue: q.cue, options: q.options, ...(Array.isArray(q.choices) ? { choices: q.choices } : {}), text: q.question, ...(typeof q.item === "string" ? { item: q.item } : {}), ...(request !== null && Object.keys(request).length > 0 ? { request } : {}), ...(sites !== undefined ? { closedSites: sites } : {}), mode: "page", runId: q.digest, at: now(), worker }, { fence });
 				if (out.refused === "question-fenced") return { ...counts, fenced: true };
@@ -339,6 +355,7 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 					counts.limited = (counts.limited ?? 0) + 1;
 					continue;
 				}
+				if (out.ok && out.role !== "unchanged") pictures?.drop(id, q.digest);
 				if (!out.ok) {
 					counts.failed++;
 					log("resident_question_unpublished", { name, code: out.error ?? out.refused ?? "unknown" });
@@ -461,8 +478,10 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 				if (out.refused === "question-fenced") return { ...counts, fenced: true };
 				// Issue #1462: a To do a person holds was ordered all the same: it goes once its day came, as a job's does.
 				if (out.refused === "question-held") counts.held = (counts.held ?? 0) + 1;
-				else if (out.ok) counts.withdrawn++;
-				else counts.failed++;
+				else if (out.ok) {
+					counts.withdrawn++;
+					pictures?.drop(record.id);
+				} else counts.failed++;
 			}
 			return counts;
 		},

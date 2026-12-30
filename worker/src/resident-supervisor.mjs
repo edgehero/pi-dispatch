@@ -436,9 +436,10 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			// that took (kept apart from the page's own write, so a sync that failed is tried again on the next read), and
 			// at least hourly on an unchanged page, so a block whose record's life ended asks again.
 			if (asks && questions !== null && (slot.questionsSynced !== sha || now() - slot.questionsSyncedAt >= RESIDENT_QUESTIONS_RESYNC_MS) && held(slot)) {
-				const synced = await questions.sync({ name: slot.name, lease: slot.lease, worker: workerName, questions: residentPageQuestions(judged.page) });
-				// A sync the hourly open bound stopped (`limited`) is not done: the next read asks the rest once the window lets it.
-				if (synced?.fenced !== true && synced?.failed === 0 && !synced.limited) {
+				const synced = await questions.sync({ name: slot.name, lease: slot.lease, worker: workerName, questions: residentPageQuestions(judged.page), pages: slot.entry.pages, secretValues });
+				// A sync the hourly open bound stopped (`limited`) is not done: the next read asks the rest once the window lets it. Nor is one
+				// with a question whose picture is still being written (`waiting`, issue #1704).
+				if (synced?.fenced !== true && synced?.failed === 0 && !synced.limited && !synced.waiting) {
 					slot.questionsSynced = sha;
 					slot.questionsSyncedAt = now();
 				} else if (synced?.failed) log("resident_questions_unsynced", { name: slot.name, code: typeof synced.failed === "string" ? synced.failed : "partial" });

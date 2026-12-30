@@ -119,9 +119,10 @@ export function artifactFilesOf(manifest) {
  * Why an image a request names is not shown (issue #1405), one closed word each, in the order they are judged: this worker
  * keeps no files (`off`), the attempt kept none of that name (`not-kept`), the file is an SVG (`svg`), which is a document
  * and no picture to a browser, its bytes are no image this console draws (`not-image`), or its name held one of the job's
- * secrets (`secret`: the one held back without its name).
+ * secrets (`secret`: the one held back without its name). Of an always-on automation's alone (issue #1704): the file is larger than one may be
+ * (`size`), its questions keep as much as they may in all (`full`), or its bytes hold one of the automation's secrets (`leaks`).
  */
-export const REQUEST_IMAGE_HELD = Object.freeze(["off", "not-kept", "svg", "not-image", "secret"]);
+export const REQUEST_IMAGE_HELD = Object.freeze(["off", "not-kept", "svg", "not-image", "secret", "size", "full", "leaks"]);
 
 const MAX_FILES = 10_000;
 const MAX_BYTES = 2 ** 40;
@@ -172,6 +173,17 @@ export const FOLDER_CHANGES_STORE = ".folder-changes";
 export const WEEK_PICTURES_STORE = ".weeks";
 export const WEEK_PICTURE_RE = /^[a-z0-9][a-z0-9-]{0,31}\.20\d{2}-\d{2}-\d{2}$/;
 export const weekPictureDirOf = (id) => (typeof id === "string" && WEEK_PICTURE_RE.test(id) ? `${WEEK_PICTURES_STORE}/${id}` : null);
+
+/**
+ * And the pictures an always-on automation showed with a question or a To do (issue #1704, resident-pictures.mjs), kept as long as the question
+ * itself: one folder an ask, `<question id>.<start of the digest of what it asked>`, in the shape of a run's, every file marked as an operator's
+ * alone. Out of the reaper's way as well.
+ */
+export const ASK_PICTURES_STORE = ".asks";
+export const ASK_PICTURES_RE = /^[a-f0-9]{64}\.[a-f0-9]{16}$/;
+/** The name an ask's pictures are kept and asked for by, from its record's `id` and `askedRunId`, or null for anything else. */
+export const askPicturesIdOf = (id, digest) => (/^[a-f0-9]{64}$/.test(id ?? "") && /^[a-f0-9]{64}$/.test(digest ?? "") ? `${id}.${digest.slice(0, 16)}` : null);
+export const askPicturesDirOf = (ask) => (typeof ask === "string" && ASK_PICTURES_RE.test(ask) ? `${ASK_PICTURES_STORE}/${ask}` : null);
 
 /** The resident's folder under the store, relative (`.residents/<name>`), or null for a name that is no resident's. */
 export function residentPagesDirOf(name) {

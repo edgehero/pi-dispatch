@@ -16,7 +16,7 @@ import { createSandboxPinHandler } from "../src/sandbox-prepare.mjs";
 import { SANDBOX_MANIFEST, SANDBOX_MANIFEST_FIELD_VERSIONS, SANDBOX_MANIFEST_VERSION, makeSandboxReaper, pinSandbox, retainJobDir, sandboxManifestNewer, sandboxManifestVersionFor, withManifestVersion } from "../src/sandbox-store.mjs";
 import { BUNDLE_FORMATS } from "../src/secret-profiles.mjs";
 import { QUESTION_CHOICE_KEY_RE, QUESTION_CHOICE_LABEL_MAX, QUESTION_CHOICES_MAX, QUESTION_CHOICES_MIN, QUESTION_CUES, QUESTION_FILE_VERSION, QUESTION_OPTIONS } from "../src/question-contract.mjs";
-import { QUESTION_CUE_VERSIONS, QUESTION_FOLDER_TASK_VERSION, QUESTION_OPTION_VERSIONS, QUESTION_PHOTO_VERSION, QUESTION_STEPS_VERSION, QUESTION_RECORD_VERSION, QUESTION_RESIDENT_TODO_VERSION, QUESTION_SUBJECT_VERSIONS, QUESTION_WAYS_VERSION, questionRecordVersionFor } from "../src/question-record.mjs";
+import { QUESTION_CUE_VERSIONS, QUESTION_FOLDER_TASK_VERSION, QUESTION_OPTION_VERSIONS, QUESTION_PHOTO_VERSION, QUESTION_STEPS_VERSION, QUESTION_RESIDENT_IMAGES_VERSION, QUESTION_RECORD_VERSION, QUESTION_RESIDENT_TODO_VERSION, QUESTION_SUBJECT_VERSIONS, QUESTION_WAYS_VERSION, questionRecordVersionFor } from "../src/question-record.mjs";
 import { TODO_HOLD_KINDS, TODO_OUTCOMES } from "../src/question-todo.mjs";
 import { REQUEST_TODO_STEPS_MAX } from "../src/request-contract.mjs";
 import { valueNeededVersion, valueTableProblems, versionTableProblems } from "../src/store-version.mjs";
@@ -401,7 +401,7 @@ test("closed domains: a question option added after issue #917 needs a record ve
 	assert.deepEqual(questionOptionProblems([...QUESTION_OPTIONS, "ranked"]), ['the question option "ranked" is newer than issue #917\'s list: an older build refuses a question record holding it, and a console\'s whole read of the store with it, so QUESTION_OPTION_VERSIONS needs a version of 2 or more for it']);
 	assert.deepEqual(questionOptionProblems([...QUESTION_OPTIONS, "ranked"], { versionFor: ({ options }) => (options === "ranked" ? 3 : questionRecordVersionFor({ options })) }), []);
 	// The highest version a rule answers is the one this build reads, and a record of the baseline's content stays at 1.
-	assert.equal(QUESTION_RECORD_VERSION, Math.max(1, QUESTION_RESIDENT_TODO_VERSION, QUESTION_FOLDER_TASK_VERSION, QUESTION_PHOTO_VERSION, QUESTION_STEPS_VERSION, QUESTION_WAYS_VERSION, ...[QUESTION_OPTION_VERSIONS, QUESTION_CUE_VERSIONS, QUESTION_SUBJECT_VERSIONS].flatMap((table) => Object.values(table))));
+	assert.equal(QUESTION_RECORD_VERSION, Math.max(1, QUESTION_RESIDENT_TODO_VERSION, QUESTION_FOLDER_TASK_VERSION, QUESTION_PHOTO_VERSION, QUESTION_STEPS_VERSION, QUESTION_WAYS_VERSION, QUESTION_RESIDENT_IMAGES_VERSION, ...[QUESTION_OPTION_VERSIONS, QUESTION_CUE_VERSIONS, QUESTION_SUBJECT_VERSIONS].flatMap((table) => Object.values(table))));
 	// Issue #1462: a resident's To do is its subject and its option together, newer than either alone for a reader of #1470.
 	assert.equal(questionRecordVersionFor({ options: "todo", cue: "action", resident: "triage" }), QUESTION_RESIDENT_TODO_VERSION);
 	assert.equal(questionRecordVersionFor({ options: "choice", cue: "decision", resident: "triage" }), 2);
@@ -416,6 +416,10 @@ test("closed domains: a question option added after issue #917 needs a record ve
 	const site = { host: "a.example", count: 1, runs: 1, at: 1, reason: "unlisted", from: null };
 	for (const more of [{ request: { todo: { tried: [{ did: "x", ended: "y" }] } } }, { request: { todo: {}, egressHosts: ["a.example"] } }, { request: { todo: {}, changed: "x" } }, { closedSites: [site] }]) assert.equal(questionRecordVersionFor({ options: "todo", cue: "action", ...more }), QUESTION_WAYS_VERSION, JSON.stringify(more));
 	assert.equal(questionRecordVersionFor({ options: "free-text", cue: "input", request: { egressHosts: ["a.example"], changed: "x" } }), 1, "a question has had both since #1416 and #1568");
+	// Issue #1704: a picture with a resident's question, which a reader of 7 would look for among a run's files. A run's own stays where it was, and so
+	// does a table, which that reader shows by its plain lines.
+	const shows = { details: [{ title: "t", body: "b", images: [{ file: "a.png", caption: "c", size: 9 }] }] };
+	assert.deepEqual([{ resident: "triage", request: shows }, { resident: "triage", request: { details: [{ title: "t", body: "a | b", table: { columns: ["a", "b"], rows: [["", ""]] } }] } }, { request: shows }].map((more) => questionRecordVersionFor({ options: "free-text", cue: "input", ...more })), [QUESTION_RESIDENT_IMAGES_VERSION, 2, 1]);
 	for (const options of QUESTION_OPTIONS_BASELINE) assert.equal(questionRecordVersionFor({ options }), 1, options);
 	// The choice bounds as issue #1165 shipped them: a record with more choices, a longer label or a longer key is one a
 	// version 2 reader refuses, so widening any of them needs its own rule (a version 3), never an edit here alone.

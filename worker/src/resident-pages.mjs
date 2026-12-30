@@ -21,7 +21,8 @@
  * literally is dropped (`secret`). The limits are the smaller of the entry's `pages` and this host's artifacts settings
  * (`residentPagesLimits`), the total being `PI_ARTIFACTS_MAX_RUN_MB`; `PI_ARTIFACTS_MAX_FILES=0` keeps no file at all.
  * `page.json` is reserved (`RESIDENT_PAGE_FILE`): never kept as a file, since it is the resident's living page (#1164);
- * so are `pins.json` (#1192), `roadmap.json` (#1254) and `outbox.json` (#1266), each a resident's ask of its worker.
+ * so are `pins.json` (#1192), `roadmap.json` (#1254) and `outbox.json` (#1266), each a resident's ask of its worker. Nor is a file of an
+ * automation that asks questions whose name starts with `ask-` (`RESIDENT_ASK_PREFIX`, #1704): it goes with a question, for an operator alone.
  *
  * THE STORE keeps the latest copy of every name the folder holds, and a name the resident no longer keeps for
  * `PI_ARTIFACTS_RETENTION_DAYS` after it left (0 keeps it), within the count and total: what the folder holds first, then
@@ -49,6 +50,8 @@ import { residentPaths } from "./residents.mjs";
 
 export { RESIDENT_PAGE_FILE, RESIDENT_PAGES_STORE };
 
+/** How the name of a file starts that goes with a question and is no page (issue #1704). */
+export const RESIDENT_ASK_PREFIX = "ask-";
 /** How often a running resident's pages are read: once a minute, and once more at each segment end. */
 export const RESIDENT_PAGES_READ_MS = 60_000;
 /** How long a half-written or half-removed folder (`.tmp-`, `.reap-`) under the store may sit before the reaper takes it. */
@@ -115,7 +118,11 @@ export function readResidentPagesManifest(artifactsDir, name, { fs = nodeFs } = 
  * changed while it was read (the next pass reads it again), or `{ unreadable: code }`.
  */
 export function readResidentPageFile(dir, { fs = nodeFs, maxBytes = RESIDENT_PAGE_MAX_BYTES } = {}) {
-	const path = join(dir, RESIDENT_PAGE_FILE);
+	return readResidentFile(join(dir, RESIDENT_PAGE_FILE), { fs, maxBytes });
+}
+
+/** Any one file of a resident's `/pages` by the rules above, at `path`: its page, or a picture its question names (issue #1704). */
+export function readResidentFile(path, { fs = nodeFs, maxBytes }) {
 	let st;
 	try {
 		st = fs.lstatSync(path);
@@ -159,7 +166,7 @@ const sameSource = (a, b) => a !== undefined && b !== undefined && a.ino === b.i
  * count per reason, `changed` the files that changed while being read, `wrote` whether the files were written anew), or
  * null when the pass failed (logged). Never throws.
  */
-export function keepResidentPages({ dir, artifactsDir, name, limits, secretValues = [], retentionDays = 0, seen = new Map(), views = false, now = Date.now, fs = nodeFs, log = () => {} }) {
+export function keepResidentPages({ dir, artifactsDir, name, limits, secretValues = [], retentionDays = 0, seen = new Map(), views = false, asks = false, now = Date.now, fs = nodeFs, log = () => {} }) {
 	try {
 		const storeDir = residentPagesStoreOf(artifactsDir, name);
 		if (typeof dir !== "string" || storeDir === null) return null;
@@ -196,6 +203,8 @@ export function keepResidentPages({ dir, artifactsDir, name, limits, secretValue
 			// A temporary name (written, then renamed into place), the living page, its pins (issue #1192), its roadmap ask
 			// (issue #1254), its outbox (issue #1266) and its notes (issue #1317) and, of a project alone, the views it proposes (issue #1328) are never this pass's files.
 			if (file.startsWith(".") || file === RESIDENT_PAGE_FILE || file === RESIDENT_PINS_FILE || file === RESIDENT_ROADMAP_FILE || file === RESIDENT_OUTBOX_FILE || file === RESIDENT_NOTES_FILE || (views && file === RESIDENT_VIEWS_FILE)) continue;
+			// Issue #1704: what it calls `ask-` and more goes with a question, which an operator alone reads, so it is no page a viewer may open.
+			if (asks && file.startsWith(RESIDENT_ASK_PREFIX)) continue;
 			if (!ARTIFACT_NAME_RE.test(file)) { drop("name"); continue; }
 			held.add(file);
 			if (secrets.some((s) => file.includes(s.toString()))) { drop("secret"); continue; }
@@ -348,7 +357,7 @@ export function makeResidentPagesRuntime({ residentsDir, storeDir, limits = {}, 
 				return null;
 			}
 			if (!seenOf.has(entry.name)) seenOf.set(entry.name, new Map());
-			const kept = keepResidentPages({ dir, artifactsDir: storeDir, name: entry.name, limits: residentPagesLimits(entry.pages, limits), secretValues, retentionDays, seen: seenOf.get(entry.name), views: Boolean(entry.project), now, fs, log });
+			const kept = keepResidentPages({ dir, artifactsDir: storeDir, name: entry.name, limits: residentPagesLimits(entry.pages, limits), secretValues, retentionDays, seen: seenOf.get(entry.name), views: Boolean(entry.project), asks: entry.pages.questions === true, now, fs, log });
 			// Issue #1164: the living page beside them, read whatever the store kept, `PI_ARTIFACTS_MAX_FILES=0` included.
 			// Issue #1192: its pins file, and the pages its store holds in its folder now, which a pin may name.
 			const manifest = readResidentPagesManifest(storeDir, entry.name, { fs }).manifest;

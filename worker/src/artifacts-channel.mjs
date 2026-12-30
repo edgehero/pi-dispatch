@@ -32,6 +32,9 @@
  * marked, so all below about a marked file holds for it. An earlier host answers `invalid-request` (`host-earlier`), and the list
  * leaves it out: a project's Progress page draws it.
  *
+ * THE PICTURES OF AN AUTOMATION'S QUESTION (issue #1704): a request names `ask`, `<question id>.<start of its digest>`, and is answered from that
+ * ask's folder of the same store (`.asks/`, `askPicturesDirOf`), as a week's picture is and with the same rules: every file of it is marked.
+ *
  * A FILE A REQUEST NAMED (issue #1405) is an operator's. This host has no roles, so the console that asks keeps the rule,
  * and two things here hold it to that. The manifest goes out marked, as version 2, which a console of an earlier release
  * refuses whole, so it learns neither the name nor the digest a chunk is asked by. And a chunk of a marked file is sent
@@ -52,7 +55,7 @@
 import { constants, promises as fsPromises } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
-import { ARTIFACT_NAME_RE, ARTIFACT_RUN_DIR_RE, ARTIFACT_TYPES, ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, RESIDENT_PAGES_STORE, WEEK_PICTURES_STORE, artifactRunDirOf, artifactsManifestOf, residentPagesDirOf, residentPagesManifestOf, weekPictureDirOf } from "./artifacts-record.mjs";
+import { ARTIFACT_NAME_RE, ARTIFACT_RUN_DIR_RE, ARTIFACT_TYPES, ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, ASK_PICTURES_STORE, RESIDENT_PAGES_STORE, WEEK_PICTURES_STORE, artifactRunDirOf, artifactsManifestOf, askPicturesDirOf, residentPagesDirOf, residentPagesManifestOf, weekPictureDirOf } from "./artifacts-record.mjs";
 
 /** The channel a host listens on (`<prefix><host>`) and the one a reader waits on (`<prefix><nonce>`). */
 export const ARTIFACTS_REQUEST_PREFIX = "artifacts:request:";
@@ -157,15 +160,16 @@ function listRequestOf(m) {
 
 /**
  * The request `m` as a host takes it, or null when it breaks a rule. Its `id` is the caller's to check. It names a run
- * (`run`), since issue #1162 a resident (`resident`), or since issue #1668 a week's picture (`week`), exactly one of them, its key in
- * the subject's place.
+ * (`run`), since issue #1162 a resident (`resident`), since issue #1668 a week's picture (`week`), or since issue #1704 the pictures of a
+ * question (`ask`), exactly one of them, its key in the subject's place.
  */
 function requestOf(m) {
 	if (m.op === "list") return listRequestOf(m);
-	const subject = ["resident", "week"].find((key) => typeof m[key] === "string" && !Object.hasOwn(m, "run")) ?? "run";
+	const subject = ["resident", "week", "ask"].find((key) => typeof m[key] === "string" && !Object.hasOwn(m, "run")) ?? "run";
 	if (subject === "run" && (typeof m.run !== "string" || !RUN.test(m.run) || artifactRunDirOf(m.run) === null)) return null;
 	if (subject === "resident" && residentPagesDirOf(m.resident) === null) return null;
 	if (subject === "week" && weekPictureDirOf(m.week) === null) return null;
+	if (subject === "ask" && askPicturesDirOf(m.ask) === null) return null;
 	const of = { [subject]: m[subject] };
 	if (m.op === "manifest") return keysAre(m, ["id", subject, "op"]) ? { op: "manifest", ...of } : null;
 	const operator = Object.hasOwn(m, "operator");
@@ -199,18 +203,18 @@ async function readAt(file, length, position) {
 
 /**
  * The subject's manifest and folder, `{ missing }` when either is not there, or `{ error }`: a run's (`req.run`), or a
- * resident's pages (`req.resident`, issue #1162) or a week's picture (`req.week`, issue #1668), whose store folder must be a plain folder too. A list (issue #1271) names a
+ * resident's pages (`req.resident`, issue #1162) a week's picture (`req.week`, issue #1668) or a question's (`req.ask`, issue #1704), whose store folder must be a plain folder too. A list (issue #1271) names a
  * run by the folder it found (`req.folder`), which the manifest's own id must name, and spends from `budget`, the bytes it
  * may still read: `{ spent: true }` for a manifest past it.
  */
 async function manifestOf(fs, storeDir, req, budget = null) {
-	const inside = typeof req.resident === "string" ? RESIDENT_PAGES_STORE : typeof req.week === "string" ? WEEK_PICTURES_STORE : null;
+	const inside = typeof req.resident === "string" ? RESIDENT_PAGES_STORE : typeof req.week === "string" ? WEEK_PICTURES_STORE : typeof req.ask === "string" ? ASK_PICTURES_STORE : null;
 	if (inside !== null) {
 		const store = await plainFolder(fs, join(storeDir, inside));
 		if (store === null) return { missing: true };
 		if (!store) return { error: "artifacts-unreadable" };
 	}
-	const runDir = join(storeDir, typeof req.resident === "string" ? residentPagesDirOf(req.resident) : typeof req.week === "string" ? weekPictureDirOf(req.week) : req.folder ?? artifactRunDirOf(req.run));
+	const runDir = join(storeDir, typeof req.resident === "string" ? residentPagesDirOf(req.resident) : typeof req.week === "string" ? weekPictureDirOf(req.week) : typeof req.ask === "string" ? askPicturesDirOf(req.ask) : req.folder ?? artifactRunDirOf(req.run));
 	const folder = await plainFolder(fs, runDir);
 	if (folder === null) return { missing: true };
 	if (!folder) return { error: "artifacts-unreadable" };
@@ -229,7 +233,7 @@ async function manifestOf(fs, storeDir, req, budget = null) {
 		}
 		const manifest = artifactsManifestOf(bytes.toString("utf8"));
 		// Two job ids can share a folder (`a:b` and `a_b`), so the manifest must name this one.
-		const named = typeof req.folder === "string" ? artifactRunDirOf(manifest?.jobId) === req.folder : manifest?.jobId === (req.week ?? req.run);
+		const named = typeof req.folder === "string" ? artifactRunDirOf(manifest?.jobId) === req.folder : manifest?.jobId === (req.week ?? req.ask ?? req.run);
 		return manifest !== null && named ? { manifest, runDir } : { error: "artifacts-unreadable" };
 	} catch (e) {
 		return isMissing(e) ? { missing: true } : { error: "artifacts-unreadable" };
@@ -506,12 +510,12 @@ function commonOf(r) {
 	return null;
 }
 
-/** The request's subject: `{ resident }` for a resident's pages (issue #1162), `{ week }` for a week's picture (issue #1668), else `{ run }`. */
-const subjectOf = ({ jobId, resident, week }) => (typeof resident === "string" ? { resident } : typeof week === "string" ? { week } : { run: jobId });
+/** The request's subject: `{ resident }` for a resident's pages (issue #1162), `{ week }` for a week's picture (issue #1668), `{ ask }` for the pictures of an automation's question (issue #1704), else `{ run }`. */
+const subjectOf = ({ jobId, resident, week, ask }) => (typeof resident === "string" ? { resident } : typeof week === "string" ? { week } : typeof ask === "string" ? { ask } : { run: jobId });
 
 /**
  * A host's `invalid-request` to a request this reader built and its own rule took: with a resident's request, the host
- * runs a release from before issue #1162, which knows no `resident` (`host-earlier`), and so with a week's, from before issue #1668; with a
+ * runs a release from before issue #1162, which knows no `resident` (`host-earlier`), and so with a week's, from before issue #1668, and a question's, from before issue #1704; with a
  * run's, the word as it came.
  */
 const hostAnswerOf = (common, subject) => (common?.error === "invalid-request" && !Object.hasOwn(subject, "run") ? { error: "host-earlier" } : common);
@@ -523,11 +527,11 @@ const hostAnswerOf = (common, subject) => (common?.error === "invalid-request" &
  * answer comes within `timeoutMs` or the subscription fails, `host-earlier` for a resident's request a host of an earlier
  * release refused. A reply in no shape the contract names is ignored. Never throws, and closes its own subscription.
  */
-export async function readHostArtifactsManifest({ redis, host, jobId, resident, week, timeoutMs = ARTIFACTS_READ_MS, random = token } = {}) {
+export async function readHostArtifactsManifest({ redis, host, jobId, resident, week, ask, timeoutMs = ARTIFACTS_READ_MS, random = token } = {}) {
 	if (!redis || typeof host !== "string" || !HOST.test(host)) return { error: "host-unavailable" };
 	let sub;
 	let timer;
-	const subject = subjectOf({ jobId, resident, week });
+	const subject = subjectOf({ jobId, resident, week, ask });
 	try {
 		const id = random();
 		const request = { id, ...subject, op: "manifest" };
@@ -546,7 +550,7 @@ export async function readHostArtifactsManifest({ redis, host, jobId, resident, 
 				if (!keysAre(r, ["manifest"])) return;
 				const text = JSON.stringify(r.manifest) ?? "";
 				const manifest = typeof subject.resident === "string" ? residentPagesManifestOf(text) : artifactsManifestOf(text);
-				const named = manifest !== null && (typeof subject.resident === "string" ? manifest.resident === subject.resident : manifest.jobId === (subject.week ?? jobId));
+				const named = manifest !== null && (typeof subject.resident === "string" ? manifest.resident === subject.resident : manifest.jobId === (subject.week ?? subject.ask ?? jobId));
 				resolve(named ? { manifest } : { error: "artifacts-unreadable" });
 			});
 			Promise.resolve()
@@ -637,12 +641,12 @@ export async function readHostArtifactsList({ redis, host, limit = ARTIFACTS_LIS
  * another offset or in no shape the contract names is ignored, and the wait then ends as `host-unavailable`. It never
  * throws. The caller holds each chunk's length and the whole file's digest to the manifest IT validated: this reader
  * does not know the size. With `resident` (issue #1162) in place of `jobId`, the file is one of that resident's pages, with `week` (issue
- * #1668) a week's picture,
+ * #1668) a week's picture, with `ask` (issue #1704) a picture of an automation's question,
  * and a host of an earlier release answers `host-earlier`.
  */
-export async function openHostArtifactTransfer({ redis, host, jobId, resident, week, random = token, timeoutMs = ARTIFACTS_READ_MS } = {}) {
+export async function openHostArtifactTransfer({ redis, host, jobId, resident, week, ask, random = token, timeoutMs = ARTIFACTS_READ_MS } = {}) {
 	if (!redis || typeof host !== "string" || !HOST.test(host)) return { error: "host-unavailable" };
-	const subject = subjectOf({ jobId, resident, week });
+	const subject = subjectOf({ jobId, resident, week, ask });
 	let sub;
 	let id;
 	let waiting = null;
