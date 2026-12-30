@@ -12,7 +12,7 @@ import { actionNamed } from "../src/console/actions.mjs";
 import { stateOf } from "../src/console/live.mjs";
 import { capacityTop } from "../src/console/panels/capacity-pulse.mjs";
 import { RESIDENT_REFUSAL_FIX, residentNeeds } from "../src/console/panels/residents.mjs";
-import { residentsLook, residentsStats, residentsTable } from "../src/console/panels/resident-edit.mjs";
+import { residentsLook, residentsRoom, residentsTable } from "../src/console/panels/always-on.mjs";
 import { SEGMENTS_HELP_TEXT, modelsLine, residentGetsCard, residentHeadEnd, residentItsPage, residentKeptPages, residentAnswered, residentAuditCard, residentEntry, residentFeed, residentLogs, residentNeedsYou, residentSegmentsCard } from "../src/console/panels/resident-page.mjs";
 import { residentAsk, residentHeadline, residentRole } from "../src/console/panels/resident-calm.mjs";
 import { assembleInsightsView } from "../src/insights-assembly.mjs";
@@ -120,10 +120,10 @@ test("a resident whose grant a check found not holding: every role reads since w
   const off = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ ...read, residents: [read.residents[0], { ...read.residents[1], status: { ...read.residents[1].status, egress: { lost: { at: lost.at, why: "connect" } } } }] }) });
   assert.deepEqual(residentsForRole(off, "viewer").rows[1].egressLost, { at: lost.at, stayed: false });
   // Issue #1167: said once on the list, in Needs a look, and (#1359) on its page's status line.
-  for (const said of [String(residentsLook({ role: "viewer", now: NOW, data: { snapshot: { residents: off } } })), String(residentAsk(viewOf(off, { role: "viewer", name: "labeler" })))]) {
-    assert.match(said, /its proxy is off its network, so it reaches no host until a check writes its grant again; its container keeps running/);
-    assert.doesNotMatch(said, /connect/, "a viewer is told no cause");
-  }
+  const onList = String(residentsLook({ role: "viewer", now: NOW, data: { snapshot: { residents: off } } })), onPage = String(residentAsk(viewOf(off, { role: "viewer", name: "labeler" })));
+  assert.match(textOf(onList), /labeler reaches no site since .*its own list is not in force until the next check\. It keeps running/);
+  assert.match(onPage, /its proxy is off its network, so it reaches no host until a check writes its grant again; its container keeps running/);
+  for (const said of [onList, onPage]) assert.doesNotMatch(said, /connect/, "a viewer is told no cause");
 });
 
 test("a resident whose egress check could not read the proxy: every role reads since when, a time and nothing else; its card and its page say it in the same words for every role, never from a status that is only what its worker last said; a row without it reads none (#1158)", async () => {
@@ -136,8 +136,8 @@ test("a resident whose egress check could not read the proxy: every role reads s
   for (const role of ["operator", "viewer"]) {
     // Issue #1167: on the tab once, in Needs a look (past its minute); on its page beside what it reaches.
     const needs = String(residentsLook({ role, now: NOW, data: { snapshot: { residents: view } } }));
-    assert.match(needs, /runs with its egress grant unconfirmed since <time datetime="2026-10-08T15:37:38.000Z" data-time="clock">/, role);
-    assert.doesNotMatch(String(residentsTable({ role, now: NOW, data: { snapshot: { residents: view } } })), /unconfirmed/i, `${role}: its row does not say it again`);
+    assert.match(needs, /labeler: its list of sites is not confirmed since <time datetime="2026-10-08T15:37:38.000Z" data-time="clock">/, role);
+    assert.doesNotMatch(String(residentsTable({ role, now: NOW, data: { snapshot: { residents: view } } })), /not confirmed/i, `${role}: its row does not say it again`);
     // Issue #1359: on its page's status line, where how it stands is said.
     const page = String(residentAsk(viewOf(view, { role, name: "labeler" })));
     assert.match(page, /<b>Its grant is unconfirmed since <time datetime="2026-10-08T15:37:38.000Z" data-time="clock">/, role);
@@ -146,7 +146,7 @@ test("a resident whose egress check could not read the proxy: every role reads s
   }
   // A status past its worker's cadence is what it last said, not now: no such fact is drawn from it, on the tab or its page.
   const quiet = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ ...read, residents: [read.residents[0], { ...read.residents[1], status: { ...read.residents[1].status, at: new Date(NOW - 120_000).toISOString() } }] }) });
-  assert.doesNotMatch(String(residentsLook({ role: "operator", now: NOW, data: { snapshot: { residents: quiet } } })), /unconfirmed/);
+  assert.doesNotMatch(String(residentsLook({ role: "operator", now: NOW, data: { snapshot: { residents: quiet } } })), /not confirmed/);
   for (const role of ["operator", "viewer"]) assert.doesNotMatch(String(residentAsk(viewOf(quiet, { role, name: "labeler" }))), /unconfirmed since/, role);
 });
 
@@ -161,10 +161,10 @@ test("where another worker holds the lease, the holder's fresh status is the res
   }
   for (const got of [agentResidents(view), agentResidents(residentsForRole(view, "operator"))]) assert.deepEqual(got.rows.map((r) => [r.state, r.elsewhere]), [["crash-loop", { host: "build3", why: "twin" }], ["running", { host: "mini1", why: "lease" }]]);
   assert.deepEqual(residentsNeedingAPerson(view).map((n) => [n.name, n.state, n.need]), [["triage", "crash-loop", "crash-loop"], ["triage", "crash-loop", "twin"]], "its crash loop still needs a person, and so does the name two workers carry (#1157)");
-  assert.match(textOf(residentsStats({ role: "operator", now: NOW, data: { snapshot: { residents: view } } })), /Running11 in a crash loop/, "labeler runs, on mini1");
-  assert.match(textOf(residentsTable({ role: "viewer", now: NOW, data: { snapshot: { residents: view } } })), /labelera pair with triageRunningmini1/, "its row names the machine that runs it");
+  assert.match(textOf(residentsTable({ role: "operator", now: NOW, data: { snapshot: { residents: view } } })), /All 2 ?Running 1 ?Not running 1/, "labeler runs, on mini1");
+  assert.match(textOf(residentsTable({ role: "viewer", now: NOW, data: { snapshot: { residents: view } } })), /labelerworks with triagemini1/, "its row names the machine that runs it");
   assert.match(textOf(residentAsk(viewOf(view, { role: "viewer", name: "labeler" }))), /Held by mini1, not build3, the worker its entry names: mini1 keeps it while its own triggers file names it there\./);
-  assert.match(textOf(residentsLook({ role: "viewer", now: NOW, data: { snapshot: { residents: view } } })), /triage: a worker name two machines carrygive each machine its own PI_WORKER_NAME/);
+  assert.match(textOf(residentsLook({ role: "viewer", now: NOW, data: { snapshot: { residents: view } } })), /Two machines are called build3only one runs triage\. Give each its own PI_WORKER_NAME/);
   // Issue #1167: on its page, outside More: under its status line (#1359) and beside its lease.
   assert.match(String(residentAsk(viewOf(view, { role: "viewer", name: "labeler" }))), /rsc-st.*Held by mini1, not build3/);
   assert.match(String(residentGetsCard(viewOf(view, { role: "viewer", name: "triage" }))), /Two workers carry the name build3/);
@@ -182,7 +182,7 @@ test("a resident's page: a name that is not a resident's is refused before any r
   for (const bad of ["pi-x", "A", "x", "a--b", "x".repeat(25)]) assert.match(parsePageQuery("resident", `name=${encodeURIComponent(bad)}`).refusal, /name must be a resident's name/, bad);
   assert.match(parsePageQuery("resident", "").refusal, /needs \?name=/);
   assert.deepEqual(parsePageQuery("resident", "name=triage").query, { name: "triage" });
-  assert.match(parsePageQuery("residents", "name=triage").refusal, /takes no query parameters/);
+  assert.match(parsePageQuery("residents", "name=triage").refusal, /takes only show/);
   const w = deployment();
   const data = await loadPageData("resident", { name: "nobody" }, { now: () => NOW, fleet: { snapshot: async () => ({}), parkedCount: async () => 0 }, residentLocal: (name) => readResidentLocal({ name, triggersPath: w.triggersPath, logsDir: w.logsDir, residentsDir: join(w.dir, "residents"), selfHost: "build3", operator: true }) }, { role: "operator" });
   const page = await renderPage("resident", { query: { name: "nobody" }, session: { name: "ops", role: "operator" }, data });
@@ -253,17 +253,17 @@ test("today's spend: whether the hold is spent is the worker's word (the ledger'
   assert.match(keyedGets, /Its day\$2\.04 of its \$4\.00 day; its running start holds \$1\.96 until it ends/);
   assert.doesNotMatch(keyedGets, /spent/);
   assert.match(textOf(residentsTable(viewOf(keyed))), /\$2\.04 of \$4\.00/, "its row says the day's settled money, never with what is held");
-  assert.doesNotMatch(textOf(residentsTable(viewOf(keyed))) + textOf(residentsLook(viewOf(keyed))), /its day is spent|model key/, "a running keyed segment is never drawn spent");
-  assert.match(textOf(residentsStats(viewOf(keyed))), /Settled today\$2\.04of \$4\.00 in day holds/);
+  assert.doesNotMatch(textOf(residentsTable(viewOf(keyed))) + textOf(residentsLook(viewOf(keyed))), /day is spent|spent its day|without a model/, "a running keyed segment is never drawn spent");
+  assert.match(textOf(residentsTable(viewOf(keyed))), /\$2\.04 today, of \$4\.00/, "and so does the sum of them");
   // The day marked spent with money left over: spent, and no "left" said.
   const spent = await read({ spend: { day: "2026-10-08", settledMicros: 3_890_000, heldMicros: 0, spent: true } });
   const spentPage = textOf(residentAsk(viewOf(spent)));
   assert.match(spentPage, /Its day is spent\. It runs without its model key until 00:00 UTC\./);
   assert.match(textOf(residentGetsCard(viewOf(spent))), /Its day\$3\.89 of its \$4\.00 day/);
   assert.doesNotMatch(spentPage, /left today/);
-  // Issue #1167: said once on the list's page, in Needs a look; its row and the numbers say it no more.
-  assert.equal((textOf(residentsLook(viewOf(spent))).match(/it runs without its model key/g) ?? []).length, 1);
-  assert.doesNotMatch(textOf(residentsTable(viewOf(spent))) + textOf(residentsStats(viewOf(spent))), /spent|without its model key/);
+  // Issue #1167: what it means is said once on the list's page, in Needs a look; its row has the word alone.
+  assert.equal((textOf(residentsLook(viewOf(spent))).match(/it runs on without a model until 00:00 UTC/g) ?? []).length, 1);
+  assert.doesNotMatch(textOf(residentsTable(viewOf(spent))), /without a model/);
   // The ledger unread, its status saying hold-spent on the same day: spent, said, its amounts not known.
   const said = await read({ spend: { day: "2026-10-08", unreadable: "ETIMEDOUT" } });
   assert.equal(residentsForRole(said, "viewer").rows[0].spend.spent, true, "a viewer reads the worker's word too, never its reason");
@@ -282,7 +282,7 @@ test("a status past its worker's write cadence, or a running one whose lease is 
   // The same row read a minute and a second later, by an injected clock: what its worker last said.
   assert.equal(residentLastSaid(row(fresh), { now: NOW + 61_000 }), true);
   const later = viewOf(fresh, { now: NOW + 61_000 });
-  assert.match(textOf(residentsTable(later)), /Last said: Running/);
+  assert.match(textOf(residentsTable(later)), /last said: running at /);
   const status = textOf(residentAsk(later));
   assert.match(status, /^Its worker last said Running at 2026-10-08 15:39 UTC\. No beat or uptime is read from a status this old\./);
   assert.doesNotMatch(status + residentHeadline(later) + textOf(residentGetsCard(later)), /Runs on|beat \d|\ds ago/, "no uptime that keeps growing from a frozen row, and no live beat");
@@ -302,24 +302,26 @@ test("not known is never none: an unread lease, pause, segment, spend or reserva
   assert.match(textOf(residentGetsCard(view)), /Its leasenot known/);
   assert.match(textOf(residentSegmentsCard(view)), /Not known: Valkey did not answer every read, so a closed segment may be missing\./);
   const unreadTable = textOf(residentsTable(viewOf(part)));
-  assert.match(unreadTable, /labeler[^]*Not known/, "the row Valkey did not answer");
-  assert.match(unreadTable, /Valkey did not answer every read/);
+  assert.match(unreadTable, /labeler[^]*not known/, "the row Valkey did not answer");
+  assert.match(unreadTable, /Some of these could not be read, so they say Not known/);
+  assert.match(unreadTable, /All 2.*Not known 1/, "counted as neither running nor stopped");
   assert.match(textOf(residentAsk(viewOf(part, { name: "labeler" }))), /^Not known: Valkey did not answer the read of its status\./);
   assert.match(textOf(residentGetsCard(viewOf(part, { name: "labeler" }))), /Restartsnot known in 10 minutes/, "restarts not known; the window is its entry's");
-  // The snapshot itself not read: the numbers say so, never $0.00 or 0 GiB.
-  const none = textOf(residentsStats({ role: "operator", now: NOW, data: {} }));
+  // The snapshot itself not read: the list says so, never $0.00 or 0 GiB, and no part says there is nothing.
+  const none = textOf(residentsTable({ role: "operator", now: NOW, data: {} }));
+  for (const part of [residentsLook, residentsRoom]) assert.equal(String(part({ role: "operator", now: NOW, data: {} })), "");
   assert.match(none, /could not be read/);
   assert.doesNotMatch(none, /\$0\.00|0 GiB/);
   // A registry whose rows publish no reservation, or one not read whole: not known, never nothing; one that says none reserves: nothing.
   const says0 = { name: "build3", residentMemMiB: "0", residentCpuCenti: "0", residentCount: "0" };
-  const keeps = (snapshot) => textOf(residentsStats(viewOf(part, { snapshot })));
-  assert.match(keeps({ hostBudgets: [{ name: "build3", budgetMemMiB: "8192" }] }), /Reservednot knownno machine's worker says it/);
-  assert.match(keeps({ hostBudgets: [says0], queue: { fleetDegraded: true } }), /Reservednot knownthe machines' registry could not be read whole/);
-  assert.match(keeps({ hostBudgets: [says0] }), /Reservednothingno machine reserves for one now/);
+  const keeps = (snapshot) => textOf(residentsRoom(viewOf(part, { snapshot })));
+  assert.match(keeps({ hostBudgets: [{ name: "build3", budgetMemMiB: "8192" }] }), /No machine has said yet what it keeps for them/);
+  assert.match(keeps({ hostBudgets: [says0], queue: { fleetDegraded: true } }), /What each machine keeps for them could not be read/);
+  assert.equal(keeps({ hostBudgets: [says0] }), "", "nothing is kept, so there is no part of it");
   // Valkey answered, no status, closed segments: no word from its worker, never not started.
   const quiet = await readResidentsView({ triggersPath, redis: {}, now: NOW, read: async (_r, names) => ({ residents: names.map((name) => ({ name, paused: null, status: null, lease: null, segments: name === "triage" ? RESIDENTS_READ.residents[0].segments : [] })), unreadable: null }) });
   assert.deepEqual(residentsForRole(quiet, "viewer").rows.map((r) => r.state), ["no-word", "not-started"]);
-  assert.match(textOf(residentsTable(viewOf(quiet))), /triage.*?No word in a day/);
+  assert.match(textOf(residentsTable(viewOf(quiet))), /triage.*?no word in a day/);
   assert.match(textOf(residentAsk(viewOf(quiet))), /No word from its worker in the last day/);
   assert.equal(agentResidents(residentsForRole(quiet, "viewer")).rows[0].state, "no-word");
 });
@@ -332,7 +334,7 @@ test("restarts: none counted while a stored pause holds it (its state is shown),
   const crash = /Stopped at 2026-10-08 15:39 UTC after 6 failures in 10 minutes\. Resume starts it from its entry\./;
   assert.match(textOf(residentGetsCard(viewOf(loop))), /Restarts5 allowed in 10 minutes/);
   assert.match(textOf(residentAsk(viewOf(loop))), crash);
-  assert.match(textOf(residentsTable(viewOf(loop))), /triagestopped at [^]*in a crash loop/);
+  assert.match(textOf(residentsTable(viewOf(loop))), /triage[^]*stopped at /);
   assert.doesNotMatch(textOf(residentAsk(viewOf(loop))), /none are counted while it is stopped/);
   const running = await read({ restarts: 2 });
   assert.match(textOf(residentGetsCard(viewOf(running))), /Restarts2 in 10 minutes, stops past 5/);
@@ -371,7 +373,7 @@ test("an agent's page keeps the counts it needs: its heartbeat and restart windo
   const page = { role: "agent", now: NOW, query: { name: "triage" }, data: { snapshot: agent } };
   assert.match(textOf(residentGetsCard(page)), /Its beat18s ago, missed after 2m/, "never 'only its exit is watched' of a resident with a heartbeat");
   assert.doesNotMatch(textOf(residentGetsCard(page)), /only its container's exit is watched/);
-  assert.match(textOf(residentsStats(page)), /Reserved on build31\.5 GiB0\.75 cores, outside the job slots/);
+  assert.match(textOf(residentsRoom(page)), /What they holdbeside the jobsbuild3triage and labeler1\.5 GiB/);
   assert.equal(filesOf(page), "", "an agent token reads no file of an automation's, and is told of none");
   assert.match(textOf(residentRole(page)), /An agent token/, "what it may do here is said behind a line");
 });
@@ -421,8 +423,8 @@ test("issue #1176: a resident's purpose is an operator's alone: a viewer's and a
     return out;
   };
   const [tab, page] = await drawn("operator");
-  // Issue #1359: its line in the Always on list, under its name (the WorkResidentEditCalm card), as a pair's.
-  assert.match(tab, new RegExp(`<span class="wt__s">a pair with labeler: ${purpose}</span>`), "an operator's row");
+  // Issue #1792: its line in the Always on list, under its name (the WorkAlwaysOnCalm card).
+  assert.match(tab, new RegExp(`<b>triage</b><small>${purpose}</small>`), "an operator's row");
   assert.match(page, new RegExp(`<p class="wf-sub"><span id="p-headline" data-panel>${purpose}`), "under an operator's page title");
   assert.equal(stateOf({ residents }, "operator", { now: NOW }).residents.rows[0].purpose, purpose);
   for (const role of ["viewer", "agent"]) {
@@ -453,7 +455,7 @@ test("a resident's purpose holding markup and quotes is escaped on its card, und
     assert.ok(!out.includes("<script>alert"), `${page}: no live markup from a purpose`);
     assert.ok(!out.includes(`"quoted"`), `${page}: no bare quote from a purpose`);
     assert.match(out, /&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt; it&#39;s &quot;quoted&quot;/, page);
-    if (page === "residents") assert.match(out, /<span class="wt__s">a pair with labeler: &lt;script&gt;alert/, "its row");
+    if (page === "residents") assert.match(out, /<b>triage<\/b><small>&lt;script&gt;alert/, "its row");
     if (page !== "residents") assert.match(out, /<p class="wf-sub"><span id="p-headline" data-panel>&lt;script&gt;alert/, "the line under the page's title");
     // Issue #1359: its entry is History's, under More.
     if (page === "resident-history") assert.match(out, /<pre class="sk-yaml"[^>]*><code>[^]*&quot;purpose&quot;: &quot;\\u003cscript|<pre class="sk-yaml"[^>]*><code>[^]*&quot;purpose&quot;: &quot;&lt;script&gt;/, "the entry");
@@ -502,7 +504,7 @@ test("the kill switch over a resident is read from the queues' paused flags: pi-
   // A row's one action follows the flags: Fleet while the switch holds it, even over a pause of its own.
   const residents = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ residents: [{ ...RESIDENTS_READ.residents[0], paused: { by: "ops", at: new Date(NOW).toISOString(), kind: "person" }, status: { ...RESIDENTS_READ.residents[0].status, state: "paused", reason: "kill-switch", segment: null } }, RESIDENTS_READ.residents[1]], unreadable: null }) });
   const held = String(residentsTable(viewOf(residents, { snapshot: { queueCounts: [{ queue: "pi-jobs", paused: true }] } })));
-  assert.match(held, /Open Fleet/);
+  assert.match(textOf(held), /held by Fleet's pause/);
   assert.doesNotMatch(held, /data-action="resident-resume"/);
   assert.match(String(residentsTable(viewOf(residents, { snapshot: { queueCounts: [{ queue: "pi-jobs", paused: false }] } }))), /data-action="resident-resume"/, "the switch released: Resume over its own pause");
 });
@@ -547,7 +549,7 @@ test("issue #1157: a resident whose egress grant is lost or unconfirmed while it
   // Needs a look draws the same order, kind by kind: labeler's crash loop before triage's egress lines, though triage
   // comes first in the block.
   const loopLook = textOf(residentsLook({ role: "operator", now: NOW, data: { snapshot: { residents: looping, parked: [] } } }));
-  const at = ["labeler: crash loop", "triage: its grant does not hold", "triage: its grant is unconfirmed", "labeler: a worker name two machines carry"].map((line) => loopLook.indexOf(line));
+  const at = ["labeler stopped", "triage reaches no site", "triage: its list of sites is not confirmed", "Two machines are called build3"].map((line) => loopLook.indexOf(line));
   assert.ok(at.every((i, k) => i >= 0 && (k === 0 || i > at[k - 1])), JSON.stringify(at));
   // An exit 2 whose pause is not stored (its read failed, its store waits, or a Resume cleared it a tick ago) is named
   // by both lists for every role: a role's row says it as `exit2`, never by a reason code a viewer's row does not hold.
@@ -557,7 +559,7 @@ test("issue #1157: a resident whose egress grant is lost or unconfirmed while it
     assert.deepEqual(residentsNeedingAPerson(got, { now: NOW }).map((n) => [n.name, n.need, n.resume]), [["triage", "exit-2", false]], "Needs you");
     assert.deepEqual(residentNeeds(got.rows, undefined, { now: NOW }).filter((n) => n.kind).map((n) => [n.r.name, n.kind]), [["triage", "exit-2"]], "Needs a look");
   }
-  for (const role of ["operator", "viewer", "agent"]) assert.match(textOf(residentsLook({ role, now: NOW, data: { snapshot: { residents: exited, parked: [] } } })), /triage: stopped by an exit 2a refusal a restart would not change/, role);
+  for (const role of ["operator", "viewer", "agent"]) assert.match(textOf(residentsLook({ role, now: NOW, data: { snapshot: { residents: exited, parked: [] } } })), /triage stopped itselfa restart would not change why/, role);
   // An unconfirmed grant needs a person only once it lasts: once no check has read the proxy for longer than two of its
   // worker's checks, judged at the view's clock, and never without one; its page says it from the first such check
   // (issue #1167: beside what it reaches, the tab's card saying no problem of its own).
@@ -568,7 +570,7 @@ test("issue #1157: a resident whose egress grant is lost or unconfirmed while it
     assert.deepEqual(residentsNeedingAPerson(unread).map((n) => n.need), [], "no clock, not named");
     for (const role of ["operator", "viewer"]) {
       const snapshot = { queue: {}, residents: unread, parked: [] };
-      assert.equal(/egress grant unconfirmed since/.test(String(residentsLook({ role, now: NOW, data: { snapshot } }))), named, `${ago} ms, ${role}: Needs a look`);
+      assert.equal(/list of sites is not confirmed since/.test(String(residentsLook({ role, now: NOW, data: { snapshot } }))), named, `${ago} ms, ${role}: Needs a look`);
       const page = String((await renderPage("overview", { query: {}, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { page: "overview", now: NOW, snapshot } })).html);
       assert.equal(/triage resident whose egress grant no check can confirm/.test(panelInner(page, "p-whc-you")), named, `${ago} ms, ${role}: Needs you`);
       assert.match(String(residentAsk({ role, now: NOW, query: { name: "triage" }, data: { snapshot } })), /<b>Its grant is unconfirmed since/, `${ago} ms, ${role}: its page at once`);
@@ -582,12 +584,13 @@ test("issue #1157: a resident whose egress grant is lost or unconfirmed while it
   for (const over of [{ state: "crash-loop" }, { state: "refused" }, { state: "paused", exit2: true }, { state: "paused", elsewhere: { host: "build3", why: "twin" } }, { state: "paused" }, { state: "stopped" }]) assert.equal(holdLines(spentRow(over)), 0, JSON.stringify(over));
   for (const state of ["starting", "running", "restarting"]) assert.equal(holdLines(spentRow({ state, elsewhere: { host: "build3", why: "twin" } })), 1, state);
   assert.equal(holdLines(spentRow({ at: new Date(NOW - 10_000).toISOString(), egressLost: { at: lost.at, stayed: false } })), 1, "beside an egress need");
-  // A person's pause on a spent day: Needs a look names the pause (#1359), and says no spent day of one that does not run.
+  // A person's pause on a spent day: a pause a person chose needs nobody (#1792), its row says whose it is, and no spent day is said of one that does not run.
   const held = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ residents: [{ ...triage, status: { ...triage.status, state: "paused", reason: "paused", segment: null }, paused: { by: "ops", at: new Date(NOW - MIN).toISOString(), kind: "person" } }, RESIDENTS_READ.residents[1]], unreadable: null }) });
   assert.equal(residentsForRole(held, "operator").rows[0].spend.spent, true);
   const heldLook = textOf(residentsLook({ role: "operator", now: NOW, data: { snapshot: { residents: held, parked: [] } } }));
-  assert.match(heldLook, /triage: paused/);
-  assert.doesNotMatch(heldLook, /day is spent|day hold/);
+  assert.doesNotMatch(heldLook, /triage/);
+  assert.match(textOf(residentsTable({ role: "operator", now: NOW, data: { snapshot: { residents: held, parked: [] } } })), /paused by ops at /);
+  assert.doesNotMatch(textOf(residentsTable({ role: "operator", now: NOW, data: { snapshot: { residents: held, parked: [] } } })), /day is spent/);
   // What its worker last said is not now: a status past its cadence, or a running one whose lease is gone, names no
   // egress fact; a twin is judged from the lease, so it stays.
   for (const over of [{ status: { ...read.residents[0].status, at: new Date(NOW - 120_000).toISOString() } }, { lease: null }]) {
@@ -603,29 +606,25 @@ test("issue #1157: a resident whose egress grant is lost or unconfirmed while it
       assert.match(page, /<section id="p-whc-you" data-panel>[^]*?labeler[^]*?could not be read/, `${role}: Needs you's item, and that the failed jobs and the doctor were not read`);
       assert.doesNotMatch(page, /resident with its egress grant lost|resident whose egress grant no check can confirm/, `${role}: no egress row`);
       const look = textOf(residentsLook({ role, now: NOW, data: { snapshot } }));
-      assert.doesNotMatch(look, /its grant|egress grant (lost|unconfirmed)/, `${role}: Needs a look`);
-      assert.match(look, /labeler: a worker name two machines carry/, role);
+      assert.doesNotMatch(look, /reaches no site|more than its own|not confirmed/, `${role}: Needs a look`);
+      assert.match(look, /Two machines are called build3only one runs labeler/, role);
     }
   }
 
-  // Needs a look: an operator reads what failed and its code; a viewer and an agent the fixed words of what it reaches.
+  // Needs a look: every role reads what it reaches meanwhile, in the same words; what failed is on its own page, an operator's.
   // Triage runs, so its spent hold is still said, last, and its status's reason is that line's code alone.
   const look = (role) => textOf(residentsLook({ role, now: NOW, data: { snapshot: { residents: view, parked: [] } } }));
   const op = look("operator");
-  assert.match(op, /triage: its grant does not holdruns with its egress grant lost since 2026-10-08 15:36 UTC: the proxy could not be connected to its network again, so it reaches no host until a check writes its grant again; its container keeps running/);
-  assert.match(op, /triage: its grant is unconfirmedruns with its egress grant unconfirmed since 2026-10-08 15:37 UTC: its egress check could not inspect the proxy \(removed, or its runtime not answering\), so no check can confirm or restore its grant until one inspects the proxy again; its container keeps running/);
-  assert.match(op, /labeler: a worker name two machines carrygive each machine its own PI_WORKER_NAME/);
-  const order = ["does not hold", "is unconfirmed", "two machines carry", "its day is spent"].map((words) => op.indexOf(words));
-  assert.ok(order.every((at, k) => at >= 0 && (k === 0 || at > order[k - 1])), JSON.stringify(order));
+  const order = ["triage reaches no site since", "triage: its list of sites is not confirmed since", "Two machines are called build3", "triage spent its day, $4.00"].map((words) => op.indexOf(words));
+  assert.ok(order.every((at, k) => at >= 0 && (k === 0 || at > order[k - 1])), JSON.stringify([order, op]));
   for (const role of ["viewer", "agent"]) {
     const words = look(role);
-    assert.match(words, /runs with its egress grant lost since .*: its proxy is off its network, so it reaches no host until a check writes its grant again; its container keeps running/, role);
-    assert.doesNotMatch(words, /connect|could not be connected/, `${role}: no cause`);
-    assert.match(words, /egress grant unconfirmed since/, role);
-    assert.match(words, /give each machine its own PI_WORKER_NAME/, role);
+    assert.match(words, /triage reaches no site since .*its own list is not in force until the next check\. It keeps running/, role);
+    assert.doesNotMatch(words, /connect/, `${role}: no cause`);
+    assert.match(words, /list of sites is not confirmed since/, role);
+    assert.match(words, /Give each its own PI_WORKER_NAME/, role);
   }
-  const stayedLook = String(residentsLook({ role: "viewer", now: NOW, data: { snapshot: { residents: stayed, parked: [] } } }));
-  assert.match(stayedLook, /its proxy stayed on its network without its grant, so it may reach more than its own hosts/);
+  assert.match(textOf(residentsLook({ role: "viewer", now: NOW, data: { snapshot: { residents: stayed, parked: [] } } })), /triage may reach more than its own sites since/);
 
   // Needs you: each need one to fix, Open to its page, the same fixed words for both roles.
   for (const role of ["operator", "viewer"]) {
@@ -874,12 +873,10 @@ test("issue #1166: Needs a look names a resident that asks questions on its page
   assert.deepEqual(residentNeeds(rows), residentNeeds(rows, { read: false, counts: new Map() }), "no asks given, none counted");
   // Issue #1366: what was not read is said, and the count is a floor; nothing is said to be asked only where every read was made.
   const calm = (parked, over = {}) => textOf(residentsLook({ role: "viewer", now: NOW, data: { snapshot: { residents: { state: "read", rows: [], unreadable: null, ...over }, parked } } }));
-  assert.match(calm([]), /Needs a look.*0Nothing: none is in a crash loop, refused, stopped, without its grant, asking you something or past its day\./);
-  assert.match(calm(undefined), /not known.*Not known: whether one asks you something\./);
-  assert.match(calm([], { unreadable: "ETIMEDOUT" }), /Not known: what each one's worker last said\./);
-  for (const words of [calm(undefined), calm([], { unreadable: "ETIMEDOUT" })]) assert.doesNotMatch(words, /Nothing:/);
+  assert.equal(calm([]), "", "nothing needs a person, so there is no such part");
+  assert.match(calm(undefined), /Whether one asks you something could not be read/);
   const loop = { name: "triage", entry: { worker: "build3", side: "none" }, status: { state: "crash-loop", reason: "crash-loop", at: new Date(NOW).toISOString(), host: "build3", restarts: 0 }, paused: null, lease: null, segments: [] };
-  assert.match(calm(undefined, { rows: [loop] }), /at least 1.*triage: crash loop.*Not known: whether one asks you something\./);
+  assert.match(calm(undefined, { rows: [loop, { ...loop, name: "labeler" }] }), /Needs a lookat least 2triage stopped.*Whether one asks you something could not be read/);
 });
 
 const PAGE_Q = (blocks) => judgeResidentPage(Buffer.from(JSON.stringify({ version: 1, updatedAt: "2026-10-08T15:38:40Z", tone: "attention", summary: "Two wait on you.", blocks })), { questions: true }).page;
@@ -953,9 +950,9 @@ test("the list keeps two that name each other together, in the block's order; on
   const r = (name, partner) => ({ name, entry: { worker: "build3", side: "none", exchange: partner ? { with: partner } : null }, status: { state: "running", at: new Date(NOW).toISOString(), host: "build3", restarts: 0 }, paused: null, lease: { host: "build3", generation: 1 }, segments: [] });
   const drawn = (rows) => String(residentsTable({ role: "operator", now: NOW, data: { snapshot: { residents: { state: "read", rows, unreadable: null }, parked: [] } } }));
   const listed = drawn([r("a1", "b1"), r("c1", null), r("b1", "a1"), r("d1", "e1"), r("e1", "x1")]);
-  assert.deepEqual([...listed.matchAll(/<a class="link" href="[^"]*">([^<]+)<\/a>/g)].map((m) => m[1]), ["a1", "b1", "c1", "d1", "e1"]);
-  assert.deepEqual([...listed.matchAll(/a pair with (\w+)/g)].map((m) => m[1]), ["b1", "a1"]);
-  assert.doesNotMatch(drawn([r("a1", "a1")]), /a pair with/, "never a pair of one");
+  assert.deepEqual([...listed.matchAll(/<li data-resident="([^"]+)">/g)].map((m) => m[1]), ["a1", "b1", "c1", "d1", "e1"]);
+  assert.deepEqual([...listed.matchAll(/works with (\w+)/g)].map((m) => m[1]), ["b1", "a1"]);
+  assert.doesNotMatch(drawn([r("a1", "a1")]), /works with/, "never a pair of one");
 });
 
 test("issue #1167: a viewer's list never holds the words of a resident's own page; the list's page says a spent hold once, and keeps Resume's preview under the list", async () => {
@@ -967,10 +964,9 @@ test("issue #1167: a viewer's list never holds the words of a resident's own pag
   // The spent hold, said once on the whole tab.
   const page = await renderPage("residents", { query: {}, session: { name: "ops", role: "operator" }, data: { page: "residents", now: NOW, snapshot: { residents: view, parked: [] } } });
   const html = String(page.html);
-  assert.equal(html.match(/without its model key/g).length, 1, "a spent hold is said once, in Needs a look");
-  // Issue #1359: the Always on list (the WorkResidentEditCalm card): its numbers, then each one beside Needs a look, one row of columns
-  // the preview opens after.
-  assert.match(html, /<section id="p-wrec-sum" data-panel>[^]*<div class="wf-cols" data-slot-after><div class="wf-stack"><section id="p-wrec-list" data-panel>[^]*<section id="p-wrec-look" data-panel>/, "the list and Needs a look, the preview after both");
+  assert.equal(html.match(/it runs on without a model/g).length, 1, "a spent hold is said once, in Needs a look");
+  // Issue #1792: the Always on list (the WorkAlwaysOnCalm card): what needs a look leads, then each one.
+  assert.match(html, /<section id="p-waoc-look" data-panel>[^]*<section id="p-waoc-all" data-panel>[^]*<section id="p-waoc-room" data-panel>/);
   assert.doesNotMatch(html, /id="p-rs-/, "the old tab's panels are drawn no more");
 });
 
@@ -1185,7 +1181,7 @@ test("issue #1167: Resume only over a stored pause: a crash loop says Resume sta
   const read = (paused, unreadable = null) => readResidentsView({ triggersPath, redis: {}, now: NOW, read: async () => ({ residents: [{ ...RESIDENTS_READ.residents[0], status: { ...RESIDENTS_READ.residents[0].status, state: "crash-loop", reason: "crash-loop", segment: null, restarts: 0 }, paused }, RESIDENTS_READ.residents[1]], unreadable }) });
   const drawn = (residents) => {
     const view = viewOf(residents);
-    const row = String(residentsTable(view)).match(/<tr><td><a class="link" href="[^"]*">triage<\/a>[^]*?<\/tr>/)[0];
+    const row = String(residentsTable(view)).match(/<li data-resident="triage">[^]*?<\/li>/)[0];
     return { row, status: textOf(residentAsk(view)), head: String(residentHeadEnd(view)), needs: String(residentsLook(view)) };
   };
   const stored = drawn(await read({ by: "build3", at: new Date(NOW).toISOString(), kind: "crash-loop" }));

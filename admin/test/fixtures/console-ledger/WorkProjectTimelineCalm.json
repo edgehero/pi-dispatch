@@ -1,0 +1,20 @@
+{
+  "card": "WorkProjectTimelineCalm",
+  "pr": 1792,
+  "words": "276b0dd8e5015d31eb682e591ea4fbb75f66e1f8a3c8e6efd303343f8922d846",
+  "elements": [
+    {"el":"p-wptc-chart","kind":"panel","status":"new","source":"admin/src/console/panels/project-timeline.mjs#projectTimelineChart","golden":["panels/project-timeline.operator","panels/project-timeline.viewer"],"shows":"What is done when"},
+    {"el":"p-wptc-you","kind":"panel","status":"new","source":"admin/src/console/panels/project-timeline.mjs#projectTimelineYou","golden":["panels/project-timeline.operator","panels/project-timeline.viewer"]},
+    {"el":"p-wptc-rest","kind":"panel","status":"new","source":"admin/src/console/panels/project-timeline.mjs#projectTimelineRest","golden":["panels/project-timeline.operator","panels/project-timeline.viewer"],"shows":"The rest of it"},
+    {"el":"p-wrm-timeline","kind":"panel","status":"new","source":"admin/src/console/panels/roadmap-goals.mjs#roadmapTimelinePart","golden":["panels/project-timeline.operator","panels/project-timeline.viewer"],"shows":"What waits on what"},
+    {"el":"p-wptc-move","kind":"panel","status":"new","as":"p-wrm-changed","source":"admin/src/console/panels/roadmap-tab.mjs#roadmapChangedTab","golden":["panels/roadmap-by-goal-move.operator"],"reason":"What a move did stands in the part the Roadmap tab has for it."},
+    {"el":"p-wptc-table","kind":"panel","status":"new","source":"admin/src/console/panels/project-timeline.mjs#projectTimelineTable","golden":["panels/project-timeline.operator","panels/project-timeline.viewer"],"shows":"The same, as a table"},
+    {"el":"p-wptc-states","kind":"panel","status":"illustrative","reason":"The card's own drawing of the page in its other states: each is drawn in place, where it holds; the elements below name them."},
+    {"el":"Late against the last date the roadmap has","kind":"state","status":"new","panel":"p-wptc-chart","source":"admin/src/console/panels/project-timeline.mjs#projectTimelineChart","golden":["panels/project-timeline-late.operator"],"shows":"5 days late"},
+    {"el":"No roadmap is kept","kind":"state","status":"new","panel":"p-wptc-chart","source":"admin/src/console/panels/project-timeline.mjs#projectTimelineChart","golden":["panels/project-timeline-none.operator"],"shows":"No roadmap kept yet"},
+    {"el":"A repository was not read whole","kind":"state","status":"new","panel":"p-wptc-chart","source":"admin/src/console/panels/project-timeline.mjs#projectTimelineChart","golden":["panels/project-timeline-part.operator"],"shows":"was not read whole, so what blocks a task may be missing."},
+    {"el":"The roadmap could not be read","kind":"state","status":"new","panel":"p-wptc-chart","source":"admin/src/console/panels/project-timeline.mjs#projectTimelineChart","golden":["panels/project-timeline-unread.operator"],"shows":"The roadmap could not be read, so what is done when is not known."},
+    {"el":"Your answer moves what waits","kind":"state","status":"new","panel":"p-wptc-you","source":"admin/src/console/panels/project-timeline.mjs#projectTimelineYou","golden":["panels/project-timeline.operator"],"shows":"Your answer moves this"},
+    {"el":"A viewer reads the same without the button","kind":"state","status":"new","panel":"p-wptc-you","source":"admin/src/console/panels/project-timeline.mjs#projectTimelineYou","golden":["panels/project-timeline.viewer"],"shows":"A person's answer moves this"}
+  ]
+}

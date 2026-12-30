@@ -48,8 +48,8 @@ export async function updatesFacts({ redis = {}, records = [], recordsPartial = 
 	return await readUpdates({ redis: valkey(redis), staged, records, recordsPartial, audit, pinned: PINNED, triggersDocument, triggersTrouble, now });
 }
 
-async function draw({ role = "operator", readOnly = false, facts = {}, unavailable = false, fleet = null, backupDir = null, page = "updates" } = {}) {
-	const parsed = parsePageQuery(page, "");
+async function draw({ role = "operator", readOnly = false, facts = {}, unavailable = false, fleet = null, backupDir = null, page = "updates", search = "" } = {}) {
+	const parsed = parsePageQuery(page, search);
 	const read = unavailable ? null : await updatesFacts(facts);
 	// This console's own host's folder for backups, as `readDeploymentUpdates` adds it to the read.
 	const made = read && backupDir ? { ...read, backupDir } : read;
@@ -119,10 +119,18 @@ const BACKUPS = {
 };
 const RUNNING = { ...BACKUPS, mini1: { ...BACKUPS.mini1, last: { op: "restore", backup: "2026-10-07T020000Z", state: "running", reason: null, at: NOW - 60_000, endedAt: null, stoppedSec: null, entries: null } } };
 const backupFleet = { snapshot: async () => ({ parked: [], doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1 }, { name: "mini2", hostRequests: 1 }, { name: "build3", hostRequests: 1 }] }), parkedCount: async () => 0 };
+const onBackup = (backups, over = {}) => backupPage({ fleet: backupFleet, backupDir: { value: "/srv/pi-dispatch/backups" }, facts: { redis: { backups } }, ...over });
+const EMPTY = { dir: true, backups: [], last: null };
 const BACKUP_DRAW = Object.freeze({
-	"updates-backup.operator": () => backupPage({ fleet: backupFleet, backupDir: { value: "/srv/pi-dispatch/backups" }, facts: { redis: { backups: BACKUPS } } }),
-	"updates-backup.viewer": () => backupPage({ role: "viewer", fleet: backupFleet, backupDir: { value: "/srv/pi-dispatch/backups" }, facts: { redis: { backups: BACKUPS } } }),
-	"updates-backup-running.operator": () => backupPage({ fleet: backupFleet, backupDir: { value: "/srv/pi-dispatch/backups" }, facts: { redis: { backups: RUNNING } } }),
+	"updates-backup.operator": () => onBackup(BACKUPS),
+	"updates-backup.viewer": () => onBackup(BACKUPS, { role: "viewer" }),
+	"updates-backup-running.operator": () => onBackup(RUNNING),
+	// Issue #1792: what each line opens, by the machine or the copy its address names, and the page where something is not as it should be.
+	"updates-backup-now.operator": () => onBackup(BACKUPS, { search: "?now=mini1" }),
+	"updates-backup-restore.operator": () => onBackup(BACKUPS, { search: "?back=mini1&copy=2026-10-07T020000Z" }),
+	"updates-backup-folder.operator": () => onBackup(BACKUPS, { search: "?folder=mini2" }),
+	"updates-backup-trouble.operator": () => onBackup({ mini1: { ...EMPTY, dirUnsafe: true }, mini2: EMPTY }),
+	"updates-backup-unread.operator": () => onBackup({}, { facts: { redis: { down: true } } }),
 });
 Object.assign(UPDATES_DRAW, BACKUP_DRAW);
 

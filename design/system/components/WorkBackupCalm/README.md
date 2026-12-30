@@ -1,6 +1,6 @@
 Settings > Backup, calm: if something breaks, what can I go back to?
 
-**Planned (#1792).** Not built. The page of today stays until it is.
+**Built (#1792).** Every address of the page from before still opens what took its place.
 
 **How a person uses it.**
 - **What you can go back to** is drawn: 14 days, a mark for each copy, and a cross for one that was refused. Each machine has its one button.
@@ -9,7 +9,7 @@ Settings > Backup, calm: if something breaks, what can I go back to?
 - **Back up now** says what stops and for how long, asks what to do with the jobs that run, and says when this page goes away for a moment.
 - **Restore** says first what comes back: tasks that start again, questions, and spend that counts less. It has no Undo, and offers a copy of now before.
 - **The folder** of another machine is set on that machine, since the copy holds its secrets.
-- **The two commands** are behind In a terminal.
+- **The two commands** are folded away in The rest of it.
 - **Its other states** stand under the page on this card, never on it.
 
 **Panels.** `p-wbkc-can`, `p-wbkc-list`, `p-wbkc-what`, `p-wbkc-rest`, `p-wbkc-now`, `p-wbkc-put`, `p-wbkc-folder`, `p-wbkc-states`.

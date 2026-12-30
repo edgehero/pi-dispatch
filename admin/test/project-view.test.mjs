@@ -7,7 +7,7 @@ import { readProjectView, projectHolds, projectWindowStart, projectSizeAction, p
 import { paidTables } from "../src/spend-data.mjs";
 import { planProjectEdit, planProjectDelete, planLimitEdit } from "../src/write-plans.mjs";
 import { readTriggers, writeProjects, envelopeRefusal } from "../src/read-model.mjs";
-import { projectRunsHere } from "../src/console/panels/project-settings.mjs";
+import { projectRunsWho } from "../src/console/panels/project-runs.mjs";
 import { projectRepositories, projectSecrets } from "../src/console/panels/project-sections.mjs";
 import { LOADED_SAMPLES } from "./helpers/loaded-samples.mjs";
 
@@ -40,12 +40,12 @@ test("the list of triggers that ran here says it could not be told from a file i
   fs.writeFileSync(fine, JSON.stringify({ triggers: [] }));
   const said = async (triggersPath) => {
     const projectView = await readProjectView(input({ reads: { triggers: () => readTriggers({ triggersPath }) } }));
-    return String(projectRunsHere({ role: "operator", data: { projectView } }));
+    return String(projectRunsWho({ role: "operator", data: { projectView } }));
   };
   // One word per case (issue #988): one umbrella, "could not be loaded", said all three.
-  const UNKNOWN = (word) => `The triggers file ${word}, so which triggers ran here is unknown.`;
-  const ABSENT = "The triggers file does not exist, so no run here is attributed to a trigger.";
-  const NONE = "No retained run here was attributed to a trigger in the last 24 hours.";
+  const UNKNOWN = (word) => `The triggers file ${word}, so what started them is not known.`;
+  const ABSENT = "The triggers file does not exist, so no automation has started one.";
+  const NONE = "No automation started one.";
   for (const [what, path, words] of [["a failed read", failed, UNKNOWN("could not be read")], ["a file that does not parse", broken, UNKNOWN("does not load")], ["no file", join(dir, "absent.json"), ABSENT]]) {
     const page = await said(path);
     assert.ok(page.includes(words), what);
@@ -53,8 +53,8 @@ test("the list of triggers that ran here says it could not be told from a file i
     assert.equal([UNKNOWN("could not be read"), UNKNOWN("does not load"), ABSENT].filter((other) => page.includes(other)).length, 1, `${what}: its own word, and no other`);
   }
   const page = await said(fine);
-  assert.ok(page.includes(NONE) && !page.includes("is unknown") && !page.includes(ABSENT), "a file it read, holding no such trigger");
-  assert.ok(String(projectRunsHere({ role: "operator", data: { projectView: { state: "ready", id: "billing", runs24h: { total: 0, counts: {}, inLine: 0, worst: null }, triggers: [] } } })).includes(UNKNOWN("could not be read")), "a view that does not say it read the file claims no run of none");
+  assert.ok(page.includes(NONE) && !page.includes("is not known") && !page.includes(ABSENT), "a file it read, holding no such trigger");
+  assert.ok(String(projectRunsWho({ role: "operator", data: { projectView: { state: "ready", id: "billing", runs24h: { total: 0, counts: {}, inLine: 0, worst: null }, triggers: [] } } })).includes(UNKNOWN("could not be read")), "a view that does not say it read the file claims no run of none");
 });
 
 test("project holds use exact UTC enforcement windows, not today's holds for a weekly or monthly envelope", () => {

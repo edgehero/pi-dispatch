@@ -266,7 +266,7 @@ export async function checkRoadmapDragBrowser({ chrome, sandbox = process.env.GI
 			await tab.send("Page.navigate", { url: server.origin + address });
 			await done;
 		};
-		await open(`${PAGE}?view=timeline`, "the timeline's tab");
+		await open(`${PAGE}?view=timeline#p-wrm-timeline`, "the timeline's tab");
 		await until("document.querySelector('svg[data-roadmap-rows].gt--rows') !== null", "the timeline's row drag mounted");
 		await evaluate("window.__notReloaded = 1");
 		const rows = (lane) => evaluate(`[...document.querySelectorAll('svg[data-roadmap-rows] g.gt-row[data-lane="${lane}"]')].map((g) => g.getAttribute('data-ref'))`);

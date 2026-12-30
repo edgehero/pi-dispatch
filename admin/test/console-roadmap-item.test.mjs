@@ -298,7 +298,7 @@ test("each item on the Roadmap tab links to its own page: on its lane and in the
   const parsed = parsePageQuery("project-roadmap", new URLSearchParams("id=web&view=timeline"));
   const html = String((await renderPage("project-roadmap", { query: parsed.query, session: { name: "ops", role: "operator" }, data: d, readOnly: false, theme: null, maxStreams: 4 })).html);
   assert.match(html, /<a class="rg-i" draggable="false" href="\/projects\/web\/roadmap\/github%3Aacme%2Fweb%233" title="github:acme\/web#3">/);
-  assert.match(html, /<a class="link code" href="\/projects\/web\/roadmap\/github%3Aacme%2Fweb%233">github:acme\/web#3<\/a>/);
+  assert.match(html, /<a class="link" href="\/projects\/web\/roadmap\/github%3Aacme%2Fweb%233" title="github:acme\/web#3">[^<]+<\/a>/);
 });
 
 test("its load: the roadmap with its log whole, the item's work record and its project's measured cost, and an operator's titles of what it draws", async () => {

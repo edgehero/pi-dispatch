@@ -44,8 +44,8 @@ test("the timeline: references, lanes and dates alone, every item a bar (its for
   assert.match(svg, /<rect class="gt-b gt-b--plan"/, "a forecast, dashed in the running tint");
   // Nothing the flow or the person wrote: references, lanes and dates. The flow's reason is the lane's, an operator's.
   for (const secret of ["secret drop reason", "secret goals", "secret flow reason"]) assert.ok(!svg.includes(secret), `${secret} never reaches the timeline`);
-  assert.match(html, /\d{4}-\d\d-\d\d \(estimated\)/, "an item with no forecast is drawn as an estimate, and the table says so");
-  assert.ok(/<\/nav>\s*<section id="p-wrm-timeline" data-panel><div class="wf-card">/.test(html), "a tab of its own (#1674)");
+  assert.match(html, /<td data-l="Until">\d+ \w{3} \(estimated\)<\/td>/, "an item with no forecast is drawn as an estimate, and the table says so");
+  assert.ok(/<\/nav>\s*<section id="p-wptc-chart" data-panel><div class="wf-card">/.test(html), "a tab of its own (#1674), its bars first (#1792)");
   for (const bad of ["view=gantt", "view=Timeline"]) assert.match(parsePageQuery("project-roadmap", new URLSearchParams(`id=web&${bad}`)).refusal, /view must be lanes or timeline/);
   for (const bad of ["range=1w", "range=All"]) assert.match(parsePageQuery("project-roadmap", new URLSearchParams(`id=web&${bad}`)).refusal, /range must be 2w or all/);
 });
@@ -125,8 +125,8 @@ test("a long roadmap's timeline: at most 16 weeks from at most four back, a week
   assert.ok(rows.length > 20 && rows.length < 60, `a part drawn: ${rows.length}`);
   assert.deepEqual(rows, refs.slice(0, rows.length), "the first in the roadmap's order");
   const outside = 101 - rows.length;
-  assert.ok(html.includes(`The timeline draws 16 weeks, to `) && html.includes(`: ${outside} items after that are in the table below.`), "the rest said, with where the timeline ends");
-  assert.match(html, /<b>The same, as a table<\/b><span>101 rows<\/span>/, "the table holds every one");
+  assert.ok(html.includes(`The timeline draws 16 weeks, to `) && html.includes(`: ${outside} items after that are in the table.`), "the rest said, with where the timeline ends");
+  assert.match(html, /<b>The same, as a table<\/b><small>101 tasks<\/small>/, "the table holds every one");
   // Sixteen weeks: a day every other week, each at least its own width and a gap from the next.
   const weeks = [...svg.matchAll(/<text class="gt-wk" x="([\d.]+)" y="22">([^<]+)<\/text>/g)].map((m) => [Number(m[1]), m[2]]);
   assert.ok(weeks.length >= 6 && weeks.length <= 9, `${weeks.length} days written`);
@@ -135,7 +135,7 @@ test("a long roadmap's timeline: at most 16 weeks from at most four back, a week
   for (const m of svg.matchAll(/<rect class="gt-b [^"]+" x="[\d.]+" y="[\d.]+" width="([\d.]+)"/g)) assert.ok(Number(m[1]) >= 15, `a bar ${m[1]} wide`);
   // Two weeks: what lies outside is said too.
   const two = String((await renderPage("project-roadmap", { query: parsePageQuery("project-roadmap", new URLSearchParams("id=web&view=timeline&range=2w")).query, session: { name: "ops", role: "operator" }, data: d, readOnly: false, theme: null, maxStreams: 4 })).html);
-  assert.match(two, /\d+ items outside these weeks are in the table below\./);
+  assert.match(two, /\d+ items outside these weeks are in the table\./);
 });
 
 test("what an item is doing and what depends on what: its parked, held and running runs from the snapshot, by reference, and the scheduler's order", async () => {
@@ -169,7 +169,7 @@ test("the Roadmap tab opens with the project's default first, the lanes or the t
     const d = data();
     return String((await renderPage("project-roadmap", { query: parsed.query, session: { name: "ops", role }, data: { ...d, roadmap: { ...d.roadmap, view } }, readOnly: false, theme: null, maxStreams: 4 })).html);
   };
-  const first = (html) => (/<\/nav>\s*<section id="p-wrm-timeline"/.test(html) ? "timeline" : "lanes");
+  const first = (html) => (/<\/nav>\s*<section id="p-wptc-chart"/.test(html) ? "timeline" : "lanes");
   assert.equal(first(await render("id=web", "timeline")), "timeline", "the default is the timeline: it opens on it");
   assert.equal(first(await render("id=web&view=lanes", "timeline")), "lanes", "an address that names the lanes wins");
   assert.equal(first(await render("id=web&view=timeline", "lanes")), "timeline");
@@ -179,10 +179,10 @@ test("the Roadmap tab opens with the project's default first, the lanes or the t
   assert.deepEqual(tabs(await render("id=web", "lanes")), [["Roadmap", "/projects/web/roadmap", true], ["Timeline", "/projects/web/roadmap?view=timeline", false]]);
   assert.deepEqual(tabs(await render("id=web", "timeline")), [["Roadmap", "/projects/web/roadmap?view=lanes", false], ["Timeline", "/projects/web/roadmap?view=timeline", true]]);
   assert.deepEqual(tabs(await render("id=web&view=lanes", "timeline")).map((t) => t[2]), [true, false]);
-  // Under the timeline: which it opens on, and the press that makes it the other (an operator's on a console that takes changes).
+  // A line of The rest of it: which it opens on, and the press that makes it the other (an operator's on a console that takes changes).
   const lanes = await render("id=web&view=timeline", "lanes");
-  assert.match(lanes, /<p class="wf-sys__l">This tab opens on the lanes first\.<\/p><form class="act" data-action="roadmap-view" autocomplete="off"><input type="hidden" name="project" value="web"><input type="hidden" name="view" value="timeline"><button class="btn btn--sm btn--ghost" type="submit">Open it on the timeline first<\/button><\/form>/);
-  assert.match(await render("id=web", "timeline"), /This tab opens on the timeline first\.<\/p><form class="act" data-action="roadmap-view"[^]*?name="view" value="lanes"/);
+  assert.match(lanes, /<b>What opens first<\/b><small>now it opens on the lanes<\/small><\/span><\/summary><div class="ways__b"><form class="act" data-action="roadmap-view" autocomplete="off"><input type="hidden" name="project" value="web"><input type="hidden" name="view" value="timeline"><button class="btn btn--sm btn--ghost" type="submit">Open it on the timeline first<\/button><\/form>/);
+  assert.match(await render("id=web", "timeline"), /now it opens on the timeline<\/small><\/span><\/summary><div class="ways__b"><form class="act" data-action="roadmap-view"[^]*?name="view" value="lanes"/);
   assert.doesNotMatch(await render("id=web&view=timeline", "lanes", "viewer"), /data-action="roadmap-view"/, "a viewer reads it and changes nothing");
 });
 

@@ -31,7 +31,7 @@ import { notionalBasisText } from "../../notional-basis.mjs";
 import { notOfferedRefs } from "../../held-models.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { ageText, canAct, clockHtml } from "./common.mjs";
+import { ageText, canAct, changesOffered, clockHtml } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { fleetSectionTabs } from "./section-tabs.mjs";
 import { chatMoneyText } from "../chat-parts.mjs";
@@ -214,6 +214,23 @@ export function residentAction(r, view, { small = true, head = false } = {}) {
   return ui.actForm({ action: "resident-pause", hidden: [["name", r.name]], label: "Pause", kind: head ? kind : [...kind, "ghost"], icon: "pause", atOnce: true });
 }
 
+/** Whether it is on, as a word: what looks like a switch is one a person may press. */
+export const stateWord = (on) => html`<span class="au-k"><small>${on ? "On" : "Off"}</small></span>`;
+/**
+ * What stands first on an always-on automation's line (issue #1792: on Always on as on Automations): its switch, which pauses it at once and resumes
+ * it through a preview (a crash loop whose pause is not stored yet is still on, and can be paused); how it stands where its page offers neither (a viewer, the kill switch); and a mark where no worker has it.
+ */
+export function residentSwitch(r, view) {
+  if (!["running", "starting", "restarting", "paused", "crash-loop"].includes(r.state)) {
+    const [tone, glyph, word] = RESIDENT_STATE_WORDS[r.state] ?? RESIDENT_STATE_WORDS.unknown;
+    return html`<span class="au-k tone-${tone}" role="img" aria-label="${word}" title="${word}">${ui.icon(glyph)}</span>`;
+  }
+  const held = (killSwitchOver(view?.data?.snapshot, r.host).held?.length ?? 0) > 0;
+  const on = !r.paused && r.state !== "paused";
+  const may = changesOffered(view) && !held && residentAction(r, view) !== null && !(r.state === "paused" && !r.paused);
+  return may ? ui.switchHtml({ action: on ? "resident-pause" : "resident-resume", hidden: [["name", r.name]], on, label: r.name }) : stateWord(on);
+}
+
 /** The states a person's restart acts on (issue #1191): one its worker runs, is starting, or waits to start after a crash. */
 const RESTARTABLE_STATES = new Set(["running", "starting", "restarting"]);
 
@@ -302,9 +319,6 @@ export function stateSentence(r, view, unsure, { running = true } = {}) {
     default: return { tone: "attention", icon: "attention", text: "Not known: Valkey did not answer the read of its status." };
   }
 }
-
-/** Issue #1292: a block whose only entry is the fleet chat, which no resident list draws. */
-export const RESIDENTS_ONLY_CHAT_TEXT = "No residents but the Assistant, the console's own helper: its state is in the chat's header and under Settings. A person adds a resident from a starter, or confirms one the Assistant proposes, and changes its entry on its own page.";
 
 /** What the hosts' workers say their residents reserve (the registry row's `residentMemMiB`, `residentCpuCenti`, `residentCount`). */
 export function residentReservations(snapshot) {

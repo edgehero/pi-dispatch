@@ -33,12 +33,14 @@ ${Array.from({ length: HOVER_GOALS }, (_, i) => `.gof:not(.rm-lanes--dragging):h
 @media (max-width: 760px) { .gof .gtip { display: none; } }
 @media (hover: none) { .gof .gtip { display: none; } }
 @media (prefers-reduced-motion: reduce) { .gof-u { transition: none; } .gtip { transition-duration: 0s; } }`;
-/** Projects > Timeline: a goal that is completed or proven is a check, and a task's goal stands behind its bar, in the place of its words, while a person points at it. */
-export const TIMELINE_GOALS_CSS = `.tl9-ok { fill: var(--ok-tint); stroke: var(--ok); stroke-width: 1.6; } .tl9-goal .tl9-okp { fill: none; stroke: var(--ok-ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/** The bars of both timelines: a goal that ends late is red, one that is completed or proven is a check, and a task's goal stands behind its bar, in the place of its words, while a person points at it. */
+const TASK_BARS_CSS = `.tl9-ok { fill: var(--ok-tint); stroke: var(--ok); stroke-width: 1.6; } .tl9-goal .tl9-okp { fill: none; stroke: var(--ok-ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .tl9-f { display: none; }
 @media (hover: hover) and (min-width: 761px) {
 .tl9 li > a:is(:hover, :focus-visible) .tl9-f { display: inline; fill: var(--ink); font-weight: 650; } .tl9 li > a:is(:hover, :focus-visible) svg:has(.tl9-f) .tl9-w { display: none; } .tl9 li > a:is(:hover, :focus-visible) svg:has(.tl9-f--over) .tl9-b { opacity: .26; }
 }
+.tl9-goal.tl9-goal--late path { fill: var(--failed); }`;
+export const TIMELINE_GOALS_CSS = `${TASK_BARS_CSS}
 ${HOVER_CSS}`;
 export const GOALS_CSS = `
 ${STEPS_CSS}
@@ -142,6 +144,7 @@ ${STEPS_CSS}
 .rg-n { display: grid; gap: 2px; align-content: center; } .rg-n > a, .rg .rg-g > a { display: flex; align-items: flex-start; gap: 9px; color: var(--ink); text-decoration: none; } .rg-n b { font-size: 16px; line-height: 21px; font-weight: 750; } .rg-n .gl-m, .rg-g .gl-m { width: 21px; height: 21px; border-radius: 7px; } .rg-n small, .rg .rg-g small { padding-left: 30px; color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
 .rg .rg-g { padding: 10px 0; } .rg-h1 ~ .rg-r .rg-g { padding-left: 16px; } .rg-g b { font-weight: 600; font-size: 14.5px; } .rg-c--all { grid-column: span 3; background: none; } .rg .rg-c--all a { display: inline; color: var(--ink-muted); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 .rg .rg-r--all { grid-template-columns: repeat(3, minmax(0, 1fr)); } .rg .rg-g > b { padding-left: 30px; } .rg-g .wf-ptag { margin-left: 30px; } .rg-n .rg-h a, .rg-g .rg-h a { display: inline; } .rg .rg-g b, .rg-n b { min-width: 0; overflow-wrap: anywhere; } .rg-n { min-width: 0; }
+${TASK_BARS_CSS}
 ${HOVER_CSS}
 @media (max-width: 760px) { #p-wrc-road .cl--act li { flex-wrap: wrap; gap: 0; padding-bottom: 12px; } #p-wrc-road .cl--act a:first-child { flex: 1 0 100%; flex-wrap: wrap; gap: 2px 12px; padding-bottom: 8px; } #p-wrc-road .cl--act a:first-child > span:nth-child(2) { flex: 1 1 0; } #p-wrc-road .cl--act a:first-child > small { order: 1; flex: 1 0 100%; box-sizing: border-box; max-width: 100%; padding-left: 30px; } #p-wrc-road .cl--act li > :not(a:first-child) { margin-left: 30px; } }
 .rm-lanes--dragging .rg-c { outline: 1px dashed var(--line-strong); }

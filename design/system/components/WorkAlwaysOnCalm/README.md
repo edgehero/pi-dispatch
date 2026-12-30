@@ -1,6 +1,6 @@
 Always on, calm: which ones run, what do they spend today, and does one need me?
 
-**Planned (#1792).** Not built. The page of today stays until it is.
+**Built (#1792).** Every address of the page from before still opens what took its place.
 
 **How a person uses it.**
 - **Needs a look** leads, with the one button that helps: Answer, Resume or Open.

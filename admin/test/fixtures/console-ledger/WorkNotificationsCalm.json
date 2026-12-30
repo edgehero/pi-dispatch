@@ -1,0 +1,24 @@
+{
+  "card": "WorkNotificationsCalm",
+  "pr": 1792,
+  "words": "cb176434c8a7b7e7f7ccd0828189c91eee9c56c34bcf27ebd65a0dc483b7a7aa",
+  "elements": [
+    {"el":"p-wntf-work","kind":"panel","status":"new","source":"admin/src/console/panels/notifications.mjs#notifyWork","golden":["panels/settings-notifications.operator","panels/settings-notifications.viewer"],"shows":"Does it work?"},
+    {"el":"p-wntf-how","kind":"panel","status":"new","source":"admin/src/console/panels/notifications.mjs#notifyHow","golden":["panels/settings-notifications.operator","panels/settings-notifications.viewer"],"shows":"How it reaches you"},
+    {"el":"p-wntf-start","kind":"panel","status":"new","source":"admin/src/console/panels/notifications.mjs#notifyStart","golden":["panels/settings-notifications.operator"],"shows":"A script to start from"},
+    {"el":"p-wntf-forge","kind":"panel","status":"new","source":"admin/src/console/panels/notifications.mjs#notifyForge","golden":["panels/settings-notifications.operator","panels/settings-notifications.viewer"],"shows":"On a forge it needs no script"},
+    {"el":"p-wntf-last","kind":"panel","status":"new","source":"admin/src/console/panels/notifications.mjs#notifyLast","golden":["panels/settings-notifications.operator","panels/settings-notifications.viewer"],"shows":"The last ones"},
+    {"el":"p-wntf-rest","kind":"panel","status":"new","source":"admin/src/console/panels/notifications.mjs#notifyRest","golden":["panels/settings-notifications.operator","panels/settings-notifications.viewer"],"shows":"The rest of it"},
+    {"el":"p-wntf-pick","kind":"panel","status":"new","source":"admin/src/console/panels/notifications.mjs#notifyPick","golden":["panels/settings-notifications-needs-change.operator"],"shows":"Choose a script for build3"},
+    {"el":"p-wntf-said","kind":"panel","status":"new","source":"admin/src/console/panels/notifications.mjs#notifySaid","golden":["panels/settings-notifications-said.operator"],"shows":"How it ended on build3"},
+    {"el":"p-wntf-states","kind":"panel","status":"illustrative","reason":"The card's own drawing of the page in its other states: each is drawn in place, where it holds; the elements below name them."},
+    {"el":"p-wntf-all","kind":"panel","status":"new","source":"admin/src/console/panels/notifications.mjs#notifyAll","golden":["panels/settings-notifications-many.operator"],"shows":"Every one of 7 days","reason":"A line of the page opens it; the card names the line."},
+    {"el":"p-wntf-kept","kind":"panel","status":"new","source":"admin/src/console/panels/notifications.mjs#notifyKept","golden":["panels/settings-notifications.operator","panels/settings-notifications.viewer"],"shows":"One comment that is kept up to date","reason":"A line of the page opens it; the card names the line."},
+    {"el":"No machine has a script","kind":"state","status":"new","panel":"p-wntf-work","source":"admin/src/console/panels/notifications.mjs#notifyWork","golden":["panels/settings-notifications-none.operator"],"shows":"Nobody is told"},
+    {"el":"Switched off for every machine","kind":"state","status":"new","panel":"p-wntf-work","source":"admin/src/console/panels/notifications.mjs#notifyWork","golden":["panels/settings-notifications-off.operator"],"shows":"Switched off for every machine"},
+    {"el":"What ran could not be read","kind":"state","status":"new","panel":"p-wntf-last","source":"admin/src/console/panels/notifications.mjs#notifyLast","golden":["panels/settings-notifications-off.operator"],"shows":"What ran could not be read."},
+    {"el":"What told you, how it ended and when","kind":"state","status":"new","panel":"p-wntf-last","source":"admin/src/console/panels/notifications.mjs#notifyLast","golden":["panels/settings-notifications-needs.operator"],"shows":"the script ended with error 7"},
+    {"el":"No script ran","kind":"state","status":"new","panel":"p-wntf-last","source":"admin/src/console/panels/notifications.mjs#notifyLast","golden":["panels/settings-notifications-none.operator"],"shows":"No script ran in 7 days."},
+    {"el":"A script that took too long","kind":"state","status":"new","panel":"p-wntf-last","source":"admin/src/console/panels/notifications.mjs#notifyLast","golden":["panels/settings-notifications-timeout.operator"],"shows":"the script took too long and was stopped"}
+  ]
+}

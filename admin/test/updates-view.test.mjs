@@ -9,6 +9,7 @@ import { scanFleetRunRecords } from "../src/read-model.mjs";
 import { HOST_ADOPT_STATES, PI_ROW_STATES, UPDATE_ROW_STATES, canaryResultOf, hostStandings, packageRow, piRow, readAgentTrials, readDeploymentUpdates, readStaged, readTriggersDocument, readUpdates } from "../src/updates-view.mjs";
 import { loadPageData } from "../src/console/pages.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { NOW as DRAWN } from "../../launch/fixture-deployment.mjs";
 import { UPDATES_CANARY_RECORD, UPDATES_CONFIRM_STATES, UPDATES_DRAW, updatesFacts, backupPage, updatesPage } from "./helpers/updates-goldens.mjs";
 import { USED_API } from "../src/index.ts";
 
@@ -410,33 +411,49 @@ test("the Backup card: each host's record read in the same wave, another host's 
 	const down = await readUpdates({ redis: valkey(() => { throw new Error("no answer"); }), staged: { packages: [] }, now: NOW });
 	assert.equal(down.backups, null, "not answered is not known, never none");
 	assert.equal(down.state, "looking");
-	// The page: a read-only console and a viewer get the facts and no button; an operator gets Back up now and Restore.
-	const facts = { redis: { backups: { mini1: { dir: true, backups: [{ id: "2026-12-01T080000Z", at: NOW - 86_400_000, scope: "full", release: "5.6.1", from: "mini1", entries: 4, bytes: 2048, withSessions: false, newer: false }], last: null } } } };
-	const fleet = { snapshot: async () => ({ parked: [], doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1 }] }), parkedCount: async () => 0 };
-	const card = (html) => html.slice(html.indexOf('id="p-wse-backup"'), html.indexOf("</section>", html.indexOf('id="p-wse-backup"')));
-	const operator = card(await backupPage({ fleet, facts }));
-	assert.match(operator, /<form class="act" data-action="host-backup"/);
-	assert.match(operator, /<form class="act" data-action="host-restore"/);
-	assert.match(operator, /name="backup" value="2026-12-01T080000Z"/, "a backup by its id alone");
-	// Whose backups a run of rows is shows above it, and each Restore's name says which backup on which host.
-	assert.match(operator, /<tr class="tbl-group"><th scope="rowgroup" colspan="4">mini1&#39;s backups<\/th><\/tr>/);
-	assert.match(operator, />Restore<span class="sr"> 2026-12-01T080000Z on mini1<\/span><\/button>/);
-	assert.match(operator, /<option value="drain" selected>Wait for them<\/option><option value="interrupt">Interrupt them<\/option>/, "words short enough for the select at every width");
-	assert.match(operator, /<time class="when" datetime="2027-01-14T08:00:00\.000Z"/, "its instant, in the words every page has for one (#1325)");
-	const more = card(await backupPage({ fleet, facts: { redis: { backups: { mini1: { ...facts.redis.backups.mini1, more: 21 } } } } }));
-	assert.match(more, /<th scope="rowgroup" colspan="4">mini1&#39;s backups, the newest 1 of 22<\/th>/, "the heading says the worker listed only some");
-	const viewer = card(await backupPage({ role: "viewer", fleet, facts }));
-	assert.doesNotMatch(viewer, /data-action="host-/, "a viewer sees the facts alone");
-	assert.match(viewer, /2026-12-01T080000Z/);
-	const readOnly = card(await backupPage({ readOnly: true, fleet, facts }));
-	assert.doesNotMatch(readOnly, /data-action="host-/);
-	assert.match(readOnly, /This console is read-only, so it asks no machine for this\./);
-	assert.match(readOnly, /<details class="fallback">/, "the command stays folded for a person on the host");
-	// The security review of PR 11: a host whose backup folder is not its account's own gets no button and says why.
-	const unsafe = card(await backupPage({ fleet, facts: { redis: { backups: { mini1: { dir: true, dirUnsafe: true, backups: [], last: null } } } } }));
-	assert.match(unsafe, /Its backup folder is not this account&#39;s own|Its backup folder is not this account's own/);
+	// Issue #1792: the page. A viewer and a read-only console read when each machine was copied, and get no way to a form.
+	// `DRAWN` is the moment the page is drawn at.
+	const facts = { redis: { backups: { mini1: { dir: true, backups: [{ id: "2026-12-01T080000Z", at: DRAWN - 86_400_000, scope: "full", release: "5.6.1", from: "mini1", entries: 4, bytes: 2048, withSessions: false, newer: false }], last: null } } } };
+	const fleet = { snapshot: async () => ({ parked: [], doctorSelf: "mini1", active: [{ jobId: "a", host: "mini1" }, { jobId: "b", host: "build3" }], hostBudgets: [{ name: "mini1", hostRequests: 1 }] }), parkedCount: async () => 0 };
+	const part = (html, id) => { const at = html.indexOf(`id="${id}"`); return at === -1 ? "" : html.slice(at, html.indexOf("</section>", at)); };
+	const page = await backupPage({ fleet, facts });
+	assert.match(part(page, "p-wbkc-can"), /aria-label="mini1: a copy on /);
+	assert.match(part(page, "p-wbkc-can"), /href="\/settings\/backup\?now=mini1#p-wbkc-now"/);
+	assert.match(part(page, "p-wbkc-list"), /href="\/settings\/backup\?back=mini1&amp;copy=2026-12-01T080000Z#p-wbkc-put">Restore<span class="sr"> 2026-12-01T080000Z on mini1<\/span>/);
+	assert.doesNotMatch(page, /data-action="host-(?:backup|restore)"/, "nothing is sent from the page itself");
+	const now = part(await backupPage({ fleet, facts, search: "?now=mini1" }), "p-wbkc-now");
+	assert.match(now, /<form class="act" data-action="host-backup"[^>]*><input type="hidden" name="host" value="mini1">/);
+	assert.match(now, /The 1 job there/, "of that machine alone");
+	assert.match(now, /name="jobs" value="drain" checked/);
+	assert.match(now, /<input type="checkbox" name="sessions">/);
+	const put = part(await backupPage({ fleet, facts, search: "?back=mini1&copy=2026-12-01T080000Z" }), "p-wbkc-put");
+	assert.match(put, /<form class="act" data-action="host-restore"/);
+	assert.match(put, /name="backup" value="2026-12-01T080000Z"/, "a copy by its id alone");
+	assert.match(put, /There is no Undo\./);
+	assert.match(part(await backupPage({ fleet, facts, search: "?back=mini1&copy=2026-12-02T080000Z" }), "p-wbkc-put"), /That copy is not on mini1 any more\./);
+	assert.match(part(await backupPage({ fleet, facts: { redis: { backups: { mini1: { ...facts.redis.backups.mini1, more: 21 } } } } }), "p-wbkc-xall"), /mini1, the newest 1 of 22</, "the table says the worker listed only some");
+	for (const over of [{ role: "viewer" }, { readOnly: true }]) {
+		for (const search of ["", "?now=mini1", "?back=mini1&copy=2026-12-01T080000Z"]) {
+			const read = await backupPage({ ...over, fleet, facts, search });
+			assert.doesNotMatch(read, /data-action="host-/, JSON.stringify({ over, search }));
+			assert.match(part(read, "p-wbkc-list"), /mini1 with the queue/);
+		}
+	}
+	assert.match(part(await backupPage({ readOnly: true, fleet, facts, search: "?now=mini1" }), "p-wbkc-now"), /This console is read-only, so it asks no machine for this\.[^]*<details class="fallback">/, "the command stays folded for a person on the host");
+	// The security review of PR 11: a machine whose folder is not its account's own is copied nowhere, and says why.
+	const unsafe = await backupPage({ fleet, facts: { redis: { backups: { mini1: { dir: true, dirUnsafe: true, backups: [], last: null } } } }, search: "?now=mini1" });
+	assert.match(part(unsafe, "p-wbkc-can"), /another account can change its folder/);
 	assert.doesNotMatch(unsafe, /data-action="host-backup"/);
-	assert.match(unsafe, /<details class="fallback">/);
+	// What is not known is never "no copy".
+	const unread = await backupPage({ fleet, facts: { redis: { down: true } } });
+	assert.match(part(unread, "p-wbkc-can"), /could not be read/);
+	assert.doesNotMatch(unread, /No copy yet|keeps none|no copy in these days/);
+	assert.match(part(await backupPage({ fleet, facts: { redis: { backups: {} } } }), "p-wbkc-can"), /its worker says nothing of its copies/);
+	// One that did not end well is said until a whole one was made since.
+	const last = { op: "backup", backup: "2026-12-01T080000Z", state: "refused", reason: "jobs-running", at: DRAWN - 3_600_000, endedAt: DRAWN - 3_600_000, stoppedSec: null, entries: null };
+	const failed = (at) => backupPage({ fleet, facts: { redis: { backups: { mini1: { ...facts.redis.backups.mini1, backups: [{ ...facts.redis.backups.mini1.backups[0], at }], last } } } } });
+	assert.match(part(await failed(DRAWN - 86_400_000), "p-wbkc-can"), /refused [^]*its jobs still ran[^]*Try again/);
+	assert.doesNotMatch(part(await failed(DRAWN - 60_000), "p-wbkc-can"), /refused/);
 });
 
 test("a run's ending in words: a changed manifest, a target folder that was there, and a run past its deadline (#1322, the security review)", async () => {

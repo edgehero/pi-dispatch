@@ -483,9 +483,9 @@ Settings > Updates has **Try another agent**: Google's Antigravity on a stand-in
 
 pi could not read the first lines of `state-of-things` (`founder-weekly`), `voice-check` (`marketing`) and `compliance-check` (`sales`), so runs worked without them: the Monday page of `founder-weekly` had only its one-line task to go by.
 
-- **If you use one of these starters**, open its page after the upgrade: it says A newer copy. [Upgrade it](starters.md#upgrading-one) and its next run has the skill.
+- **If you use one of these starters**, open its page after the upgrade: it says that a newer version is out. [Upgrade it](starters.md#upgrading-one) and its next run has the skill.
 - **Its runs may do a little more than before**: `marketing` and `sales` now check each draft before they keep it. Their cost caps stay as they are.
-- **`support` says A newer copy too.** Only the quotes around one description changed there, and nothing it does.
+- **`support` says the same.** Only the quotes around one description changed there, and nothing it does.
 
 ### Settings has a page for what every job gets, and four pages that lead with what matters (#1722)
 
@@ -500,6 +500,17 @@ pi could not read the first lines of `state-of-things` (`founder-weekly`), `voic
 - **It comes with the next look** of an upgraded worker at a task that is still followed. Until then the page says nothing of it. A task on Azure DevOps has none.
 - **A look reads the comments of an issue or a pull request once for each change of it**, with the read permission pi-dispatch already has, and starts no run and no model. That is two to four more requests to the forge for an issue, about nine for a pull request on GitHub, and up to one for each of its newest twenty reviews on Forgejo. An item nobody changes is read again after six hours on Forgejo and GitLab, and not at all on GitHub.
 - **The words are kept in Valkey** for 35 days after the last look, in a key of their own, `work:sd:`. An older worker or console never reads it.
+
+### Ten more pages say one line a thing (#1792)
+
+Starters and the page of one, Backup, Integrations, Notifications, Always on and a new always-on automation, Answer rules, and a project's Runs and Timeline are drawn anew.
+Every address and link still works, and one to a part of the old pages opens what took its place.
+
+- **A change that lets an answer rule do less applies at the press**, with an Undo: only sorting, or one kind of question fewer. Any other still opens a preview.
+- **Adding an integration now lets pi read, and nothing else**, until you tick **pi may write too**. What you added before stays as it is. Add one again without the tick, and its `-write` name goes:
+  an automation that names it is refused before it starts.
+- **An always-on automation has a switch.** Off pauses it at once, as Pause did. On again still opens Resume's preview, since it may spend.
+- **Nothing is stored in another way**, and no address, setting or permission changed. An older console beside a new one shows the same facts.
 
 ### A message says where it leads, and a finished task can send one (#1724)
 

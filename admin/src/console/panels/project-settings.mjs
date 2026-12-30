@@ -1,8 +1,7 @@
 /**
- * What a project's Settings pages share, and the two reports that are no setting (issue #1709): why a project could not be read
+ * What a project's Settings pages share, and a report that is no setting (issue #1709): why a project could not be read
  * (`p-wps-state`, on every page of its settings, nothing else drawn), the line under the title of the opening page, and on the project's
- * tab Runs what its runs load, by host (`p-wps-loads`), and its last 24 hours with what ran here (`p-wps-runs`). The settings themselves
- * are project-settings-home.mjs, project-sections.mjs, council-settings.mjs, project-health.mjs and project-login.mjs.
+ * tab Runs what its runs load, by host (`p-wps-loads`). The settings themselves are project-settings-home.mjs, project-sections.mjs, council-settings.mjs, project-health.mjs and project-login.mjs.
  *
  * EACH PANEL SAYS ITS OWN UNREAD. One read that failed costs the panel that needed it, with the reason where one is known; nothing it
  * could not read is drawn as 0, none or the same on every host. A host whose row did not answer is named as not read.
@@ -10,30 +9,15 @@
  * WHO SEES WHAT. An operator reads the skills a run used and has the way to a host; a viewer reads neither. An agent's copy of a project
  * holds no loads (agent-read.mjs), and that panel then draws nothing.
  */
-import { automationName } from "@edgehero/pi-dispatch/automation-name";
-import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { LOADED_WORDS } from "../../loaded-words.mjs";
-import { newerSkippedSentence } from "../../newer-release.mjs";
-import { listed, OUTCOME_KEY_WORDS } from "../../words.mjs";
-import { hrefOf } from "../addresses.mjs";
+import { listed } from "../../words.mjs";
 import { html } from "../html.mjs";
-import * as ui from "../kit.mjs";
-import { canAct, changesOffered, noChangeText, plural, runLink } from "./common.mjs";
+import { canAct, changesOffered, noChangeText, plural } from "./common.mjs";
 import { wordsHtml } from "./loaded-parts.mjs";
-import { card, cell, code, h4, note, projectOf, say, shortTable, wt, wtRows } from "./project-parts.mjs";
+import { card, cell, code, h4, note, projectOf, say, wt, wtRows } from "./project-parts.mjs";
 import { memberName } from "./project-sections.mjs";
 import { projectSlot } from "./overview.mjs";
-import { inLineFloor, worstRunOf } from "./project.mjs";
 
-/** The words of its reports, in one place, which a test holds the page to. */
-export const PROJECT_SETTINGS_WORDS = Object.freeze({
-  runsTitle: "Runs and triggers here",
-  runsNote: "A forge's events come from any member that sends them. A schedule runs here when its folder is a member.",
-});
-
-const unknown = (v) => (v === null || v === undefined ? "unknown" : v);
-const at = (value) => (typeof value === "number" ? value : Date.parse(value ?? ""));
-const kindText = (t) => `${String(t.type ?? "unknown").replaceAll("_", " ")}${isForgeKind(t.forge) ? ` on ${t.forge}` : ""}`;
 const link = (href, words) => html`<a class="link" href="${href}">${words}</a>`;
 
 /** Under the title: the project's tag and its first members. Null where it was not read. */
@@ -97,27 +81,4 @@ export function projectSkillsUsedRow(u, runs) {
   });
   const more = u.skills.length > 8 ? `and ${u.skills.length - 8} more; ` : "";
   return row(parts, `${more}of the ${plural(u.reported, "run")} that say which skills they used${among}`);
-}
-
-/** `p-wps-runs`: the last 24 hours in counts, the worst of them by name, and the triggers that ran here. */
-export function projectRunsHere(v) {
-  const p = projectOf(v);
-  // The runs above are of the run history, which was read: what the project's own files say beside them was not.
-  if (p === null) return v?.data?.projectView?.state === "unreadable" ? card({ title: PROJECT_SETTINGS_WORDS.runsTitle, body: say(v.data.projectView.problem ?? "The project could not be read, so its last 24 hours are not known.", "attention", "fix") }) : null;
-  const r = p.runs24h;
-  const atLeast = p.historyIncomplete ? "at least " : "";
-  const counts = Object.entries(r.counts).filter(([, count]) => count > 0).map(([key, count]) => `${count} ${OUTCOME_KEY_WORDS[key]?.word ?? key}`);
-  const stat = (label, value, small) => html`<div class="wf-stat"><span>${label}</span><b>${value}</b>${small === null ? null : html`<small>${small}</small>`}</div>`;
-  const { worst, word, short } = worstRunOf(r);
-  const tone = ui.STATUS[word?.status ?? "attention"].tone;
-  const worstLine = worst && worst.outcome !== "completed" ? say(html`<b>Worst:</b> ${runLink(worst.jobId, { pulse: true })} ${word?.word ?? "ended"}${worst.host ? html` on ${worst.host}` : null}: ${short}${short.endsWith("…") ? "" : "."}`, tone, "fix") : null;
-  const floor = inLineFloor(r);
-  // One word per case (issue #988, `triggersFile`): the file "does not exist", "does not load" or "could not be read". A file that is not
-  // there names no trigger, which is said as that and never as "no run was attributed".
-  const none = p.triggersKnown ? (p.historyIncomplete ? "No run that could be read was attributed to a trigger in the last 24 hours; the run history could not be read completely." : "No retained run here was attributed to a trigger in the last 24 hours.") : p.triggersFile === "does not exist" ? "The triggers file does not exist, so no run here is attributed to a trigger." : `The triggers file ${p.triggersFile ?? "could not be read"}, so which triggers ran here is unknown.`;
-  const triggers = p.triggers.length === 0 ? note(none) : shortTable("Triggers that ran here", [["Trigger that ran here"], ["Runs", true]], p.triggers.map((t) => [cell(link(hrefOf("trigger", { index: t.index }), automationName(t, t.index, () => `Trigger ${t.index + 1}`)), `${kindText(t)}${t.id ? ` ${t.id}` : ""}${t.flow ? `, ${t.flow}` : ""}`), `${atLeast}${t.count}`]), "triggers");
-  return card({
-    title: PROJECT_SETTINGS_WORDS.runsTitle, help: { what: "Runs and triggers", body: PROJECT_SETTINGS_WORDS.runsNote, docs: "docs/console.md#one-project" }, sub: "last 24 hours", end: link(`/runs?project=${encodeURIComponent(p.id)}`, "All its runs"),
-    body: html`<div class="wf-stats">${stat("Runs", `${atLeast}${r.total}`, counts.length > 0 ? counts.join(", ") : p.historyIncomplete ? "no run in what could be read" : "no retained runs")}${stat("In line", `${r.inLineIncomplete && r.inLine !== null && r.inLine !== undefined ? "at least " : ""}${unknown(r.inLine)}`, null)}</div>${floor === null ? null : note(floor.text)}${worstLine}${p.historyIncomplete ? note("Run counts are a bounded view; the retained history or a fleet mirror could not be read completely.") : null}${newerSkippedSentence(p.newerSkipped) ? note(`${newerSkippedSentence(p.newerSkipped)}: counts and spend leave them out.`) : null}${triggers}`,
-  });
 }

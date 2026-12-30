@@ -69,8 +69,6 @@ export function keyFacts(rule) {
   ];
 }
 
-/** Issue #1293 (PR 7): who changes an answer rule, and where. It said to edit answerRules in triggers.json by hand. */
-export const ANSWER_RULE_PERSON_TEXT = "Only a person changes this rule, here: each change is previewed, confirmed and audited, and no tool can set this rule.";
 export const RULE_PLACEHOLDER = '{"id": "docs", "projects": ["web"], "categories": ["how-to"], "confidence": 0.8, "mode": "draft", "flow": "answer", "model": "anthropic/claude-haiku-4-5", "decisionModel": "anthropic/claude-haiku-4-5", "maxCostUsd": "0.50"}';
 // ---- one question's draft (issue #1357) --------------------------------------------------------------------------------------
 

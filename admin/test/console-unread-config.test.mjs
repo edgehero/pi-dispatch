@@ -407,13 +407,13 @@ test("/settings/notifications says which automations keep a status comment is no
     const data = await loadPageData("settings-notifications", parsed.query, { now: () => NOW, env: {}, fleet: { snapshot: async () => ({ parked: [] }), parkedCount: async () => 0 }, connections: async () => connections }, { role: "operator" });
     return wordsOf((await pagePanels("settings-notifications", { query: parsed.query, session: OP, data, readOnly: false })).map((p) => p.html).join(" "));
   };
-  const note = `Which automations also keep a status comment up to date is ${GRANTS_UNREAD}.`;
+  const note = `for which automations is ${GRANTS_UNREAD}`;
   assert.ok((await page({ unreadable: "EACCES" })).includes(note));
   // One word per case (issue #988): the same of a file that was read and is refused.
   const refused = await page({ invalid: "triggers file is not valid JSON" });
-  assert.ok(refused.includes(`Which automations also keep a status comment up to date is ${GRANTS_REFUSED}.`) && !refused.includes(note));
+  assert.ok(refused.includes(`for which automations is ${GRANTS_REFUSED}`) && !refused.includes(note));
   for (const triggers of [{ missing: true }, { triggers: [] }]) {
     const read = await page(triggers);
-    assert.ok(read.includes("On a forge, pi writes a comment on the task when a paid run fails or needs you.") && !read.includes(note), JSON.stringify(triggers));
+    assert.ok(read.includes("no automation keeps one") && !read.includes(note), JSON.stringify(triggers));
   }
 });

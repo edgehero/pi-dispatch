@@ -630,7 +630,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"], "host-backup": ["host", "jobs", "sessions"], "host-restore": ["host", "backup", "jobs"],
     "trigger-fire-elsewhere": ["host", "index", "pageDigest"], "triggers-copy": ["host"], "triggers-put-back": ["host", "before", "copy"], "resident-log-read": ["host", "name", "segment"],
     "host-disk-clean": ["host"], "host-image-list": ["host"], "host-image-adopt": ["host", "ids", "was"],
-    "integration-add": ["name", "url", "host"], "mcp-server-add": ["name", "server", "description", "header", "readValue", "writeValue", "signInHost", "readTools", "writeTools", "allTools", "host"], "integration-remove": ["name", "host", "close"],
+    "integration-add": ["name", "url", "host", "write"], "mcp-server-add": ["name", "server", "description", "header", "readValue", "writeValue", "signInHost", "readTools", "writeTools", "allTools", "host"], "integration-remove": ["name", "host", "close"],
     "host-settings-read": ["host"], "host-bundle-try": ["host", "bundle"], "host-updates-look": ["host"], "host-global-read": ["host"], "host-global-write": ["host", "file", "name", "was", "text", "remove"], "host-endpoint-set": ["host", "list", "id", "address", "slots", "keyless", "remove"], "host-forge-connect": ["host", "forge", "url", "botId", "value"],
     "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-jobs-move": ["host"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-agent-try": ["host", "agent"], "host-metrics-timer": ["host", "on", "everyMin"], "dollar-counter-restore": ["window"], "plan-save": [...PLAN_FORM_FIELDS], "plan-remove": ["id"], "model-checks-save": ["seen", "anthropic", "openai", "proxyUrl", "noticeDays", "replacements", "routes"], "portfolio-manager-setup": [...MANAGER_FIELDS], "split-remove": [], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
     "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"], "egress-answer": ["questionId", "generation"], "todo-site": ["questionId", "generation", "sites", "site", "level", "note", "keep", "rule"],
@@ -1419,7 +1419,7 @@ function goldenForms() {
         for (const [, value, key, action] of rows) forms.push({ structured: null, file: `${f} (${value})`, action, names: [...(key === null ? [] : [key]), ...boxes.filter(([, of]) => of === null || of === value).map(([name]) => name)] });
         continue;
       }
-      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|starters|starter-upgrade|review|probe|limit|window)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
+      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|starters|starter-upgrade|review|probe|limit|window|answer-rule)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
       // or nothing for the row whose words are the answer.
       names: [...m[2].matchAll(/<(?:input|select|textarea|button)\b[^>]*\sname="([^"]+)"[^>]*>/g)].flatMap((n) => (/ type="radio"/.test(n[0]) ? (/ data-key="([^"]+)"/.exec(n[0])?.[1] ?? []) : [n[1]])) });
     }
@@ -1481,6 +1481,13 @@ test("every form a golden draws names a known action and sends only fields that 
         assert.ok(["limit-add", "limit-edit"].includes(action), `${file}: ${action}`);
         for (const name of names) assert.ok(["index", "scope"].includes(name) || LIMIT_ROWS.some(([k]) => k === name), `${file}: structured ${name} is packed by bodyOf`);
         for (const n of [...names.filter((n) => n === "index"), "limit"]) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
+        continue;
+      }
+      // Issue #1792: an answer rule's boxes, put into the whole rule its page drew.
+      if (structured === "answer-rule") {
+        assert.equal(action, "answer-rule-set");
+        for (const name of names) assert.ok(["id", "expectedDigest", "rule", "sure", "maxCostUsd", "model", "decisionModel", "flow", "projects"].includes(name), `${file}: structured ${name} is packed by bodyOf`);
+        for (const n of ["id", "rule", ...names.filter((n) => n === "expectedDigest")]) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
         continue;
       }
       if (structured === "window") {
@@ -11422,7 +11429,11 @@ test("an integration goes on every machine and its host on their allow lists, tu
     return { asked: hostRequests.asked, c: await start({ paths, a: { fleet: egressFleet(fleet), hostRequests } }) };
   };
   const w = await world();
-  const done = await w.c.both("integration-add", { name: "sentry" });
+  // Issue #1792: it reads, and writes only where a person says so.
+  const reads = (await (await world({ "mcp-servers:plan": () => planned({ added: ["sentry"], changed: [], removed: [], before: {}, stays: [] }) })).c.act("integration-add", { name: "sentry" })).json().summary.join("\n");
+  assert.match(reads, /^Add Sentry on mini1 and build3\nsentry offers 20 reading tools/);
+  assert.doesNotMatch(reads, /sentry-write|WRITE_TOKEN|for writing/);
+  const done = await w.c.both("integration-add", { name: "sentry", write: true });
   assert.equal(done.confirm.status, 200, done.confirm.text);
   assert.equal(done.preview.danger, true, "it opens a host to every job");
   const says = done.preview.summary.join("\n");
@@ -11435,6 +11446,24 @@ test("an integration goes on every machine and its host on their allow lists, tu
   assert.deepEqual(done.confirm.json().change.inverse, { action: "integration-remove", body: { name: "sentry", close: "mcp.sentry.dev" } });
   assert.doesNotMatch(JSON.stringify(w.c.audit.rows), /TOKEN|mcp\.sentry/, "neither a variable nor a host is on the trail");
 
+  // Issue #1792: one that was there and may write from now on, or no longer. Its Undo is the other answer, never the tool taken out.
+  const turn = (plan) => world({ "mcp-servers:plan": () => planned({ added: [], changed: [], removed: [], before: {}, stays: [], ...plan }), "egress-lists:plan": { state: "unchanged", reason: "ready" } });
+  const on = await (await turn({ added: ["sentry-write"] })).c.both("integration-add", { name: "sentry", write: true });
+  assert.match(on.preview.summary[0], /^Let pi write in Sentry on mini1 and build3$/);
+  assert.deepEqual(on.confirm.json().change.inverse, { action: "integration-add", body: { name: "sentry" } });
+  const back = await (await turn({ removed: ["sentry-write"] })).c.both("integration-add", { name: "sentry" });
+  assert.match(back.preview.summary.join("\n"), /^Keep Sentry to reading on mini1 and build3\n[^]*sentry-write goes: it only reads from then on/);
+  assert.deepEqual(back.confirm.json().change.inverse, { action: "integration-add", body: { name: "sentry", write: "1" } });
+
+  // One of the two machines changes alone: one press can't put that back, so none is promised.
+  const part = await (await world({ "mcp-servers:plan": (r) => planned({ added: r.host === "mini1" ? ["sentry-write"] : [], changed: r.host === "mini1" ? [] : ["sentry"], removed: [], before: {}, stays: [] }), "egress-lists:plan": { state: "unchanged", reason: "ready" } })).c.both("integration-add", { name: "sentry", write: true });
+  assert.equal(part.confirm.json().change.inverse ?? null, null);
+  // One that opens an address again as well has no single step back, and its words promise none.
+  const opens = await (await world({ "mcp-servers:plan": () => planned({ added: ["sentry-write"], changed: [], removed: [], before: {}, stays: [] }) }, { mini1: HELD })).c.both("integration-add", { name: "sentry", write: true, host: "mini1" });
+  assert.equal(opens.confirm.json().change.inverse ?? null, null);
+  const { INTEGRATION_WRITE_RULES } = await import("../src/console/integration-actions.mjs");
+  assert.match(INTEGRATION_WRITE_RULES["integration-add"].undo({ payload: { turned: "on", label: "Sentry", undo: null } }), /^No single step back: it opens an address too\./);
+
   // Taken out again: both names, the host it opened, and which automations stop.
   writeFileSync(paths.triggersPath, JSON.stringify({ version: 24, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "triage", mcp: ["sentry-write"] } }] }));
   const entries = (await import("@edgehero/pi-dispatch/integrations")).integrationEntries((await import("../src/console/integration-actions.mjs")).integrationCatalogue().find((d) => d.name === "sentry")).entries;
@@ -11443,7 +11472,7 @@ test("an integration goes on every machine and its host on their allow lists, tu
   assert.equal(off.confirm.status, 200, off.confirm.text);
   assert.match(off.preview.summary.join("\n"), /Named by trigger row 1: their jobs are refused before they start[^]*mcp\.sentry\.dev goes off everyone's allow list on mini1 and build3/);
   assert.deepEqual(gone.asked.find((r) => r.op === "mcp-servers").input, { set: {}, remove: ["sentry", "sentry-write"] });
-  assert.deepEqual(off.confirm.json().change.inverse, { action: "integration-add", body: { name: "sentry" } });
+  assert.deepEqual(off.confirm.json().change.inverse, { action: "integration-add", body: { name: "sentry", write: "1" } });
   const kept = await (await world({ "mcp-servers:plan": () => planned({ added: [], changed: [], removed: ["sentry"], before: { sentry: { ...entries.sentry, description: "By hand" } }, stays: [] }) })).c.both("integration-remove", { name: "sentry" });
   assert.equal(kept.confirm.json().change.inverse, null, "not this release's entry, so the same Add would not make it again");
   assert.match(kept.preview.summary.join("\n"), /The hosts it used stay on the allow list/);
@@ -14114,7 +14143,7 @@ async function fileFormRound(name, body, { bad, check = () => {} }) {
   assert.equal(refused.json().ticket, undefined, `${name}: before any ticket`);
   // The planner's own preview of the same change: the bytes the Confirm must write.
   const expected = fileForms.preview(name, body, OPERATOR_WHO).afterText;
-  assert.equal(typeof expected, "string", `${name} previews`);
+  assert.equal(typeof expected, "string", `${name} previews: ${fileForms.preview(name, body, OPERATOR_WHO).refusal ?? ""}`);
   // A file changed between the preview and the Confirm: refused, and nothing written over it.
   const stale = await c.act(name, body);
   assert.equal(stale.status, 200, stale.text);
@@ -14404,6 +14433,22 @@ test("issue #1293: an answer rule set by a person on the rules' page, never a to
       assert.ok(preview.summary.some((line) => /^This widens what its jobs may do\. Starts: .*up to \$0\.10 each/.test(line)));
     },
   });
+  // Issue #1792: a new rule asks its own question, and one that only asks for less is taken at its press; more is always asked.
+  await fileFormRound("answer-rule-set", { id: "more", rule: { ...FF_ANSWER, id: "more", projects: ["billing"] } }, { bad: { id: "more", rule: { ...FF_ANSWER, id: "other" } }, check: (doc, preview) => { assert.equal(doc.answerRules.length, 2); assert.equal(preview.ask.title, "Let pi draft answers?"); assert.equal(preview.atOnce, undefined); } });
+  const two = { ...FF_ANSWER, categories: ["how-to", "convention"] };
+  const said = (from, to) => { const { paths } = fileFormDeployment(); const doc = JSON.parse(read(paths.triggersPath)); writeFileSync(paths.triggersPath, triggersFileText(doc.triggers, { ...doc, answerRules: [from] })); return createFileFormActions({ paths, now: () => T0 }).preview("answer-rule-set", { id: "docs", rule: to, expectedDigest: fileFormValueDigest(from) }, OPERATOR_WHO); };
+  assert.deepEqual([said(two, FF_ANSWER), said(FF_ANSWER, { ...FF_ANSWER, mode: "classify" }), said(two, { ...FF_ANSWER, mode: "classify" })].map((got) => got.plan.atOnce), [true, true, true], "fewer kinds, or only sorting");
+  for (const [from, to, words] of [[FF_ANSWER, two, /how it words|kinds?|convention/i], [{ ...FF_ANSWER, mode: "classify" }, FF_ANSWER, /from now on drafts an answer/], [FF_ANSWER, { ...FF_ANSWER, confidence: 0.6 }, /0\.6|60/], [two, { ...FF_ANSWER, maxCostUsd: "0.06" }, /\$0\.06/]]) {
+    const got = said(from, to);
+    assert.equal(got.plan.atOnce, undefined, JSON.stringify(to));
+    assert.match(JSON.stringify(got.summary), words);
+  }
+  // Issue #1792: each way it may do more has its own line, in the words of what it does, and a bar with a part of a percent is said whole.
+  const widens = (from, to) => said(from, to).summary.filter((l) => l.startsWith("This widens"));
+  const sorts = { ...FF_ANSWER, mode: "classify" };
+  assert.match(widens(sorts, { ...sorts, categories: two.categories }).join(" "), /It sorts more: /);
+  assert.match(widens(FF_ANSWER, { ...two, maxCostUsd: "0.10" }).join(" "), /Starts: [^]*It drafts more: /);
+  assert.match(widens({ ...FF_ANSWER, confidence: 0.925 }, { ...FF_ANSWER, confidence: 0.915 }).join(" "), /from 91\.5% sure on, and not 92\.5%/);
   await fileFormRound("answer-rule-set", { id: "docs", rule: null, expectedDigest: fileFormValueDigest(FF_ANSWER) }, { bad: { id: "Docs", rule: null }, check: (doc) => assert.equal(doc.answerRules, undefined) });
   assert.equal(actionNamed("answer-rule-set").agent.mode, "person");
   assert.deepEqual([...actionNamed("answer-rule-set").agent.tools], [], "no tool can set this rule");

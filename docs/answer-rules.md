@@ -14,7 +14,7 @@ as `choice-question` before anything is read or reserved, under a `classify` rul
 row in [Needs you](console.md#needs-you) says so. In a project with a [council](council.md) no draft starts for a question
 that council looks at.
 
-A person writes rules at `/parked/rules`, where each is added, changed or deleted after a preview, a Confirm and an audit row, with an Undo (`answer-rule-set`), or in the deployment’s `triggers.json`. Each narrowing the page proposes is a form there too.
+A person writes rules at `/parked/rules`, with an audit row and an Undo for each change (`answer-rule-set`), or in the deployment’s `triggers.json`. A change that only lets the rule do less applies at the press: only sorting, or one kind of question fewer. Any other opens a preview with its Confirm.
 No model tool accepts either `answerRules` or `standingAnswers`, including nested or alternate spellings.
 This template uses placeholder model identities; replace both with explicit installed models, including a
 classifier-capable decision model with declared cost, such as `openrouter/typesafe/jev-1.13` or, since pi 1.6.1,
@@ -80,14 +80,22 @@ Needs you. [The question's task](console.md#a-tasks-page) offers the question, d
 source run page the same. Preview binds the draft ID/digest; Confirm rechecks the rule, project
 and source/configuration before queueing. A stale/dropped draft refuses with a named reason. “Answer myself”
 opens the ordinary answer path; “Don’t draft these” opens the rule at `/parked/rules`, where each kind it drafts has a
-button that previews the rule without it. An answer sent from a draft can be withdrawn until its run starts; its draft then
+switch: off applies at once, with an Undo. An answer sent from a draft can be withdrawn until its run starts; its draft then
 counts as dropped, and the next answer is the person's own.
 
-`/parked/rules` shows each rule whole: what starts a draft and what it may cost, 30 days of answers sent as drafted,
-edited, dropped and passed to a person, how much it may do, what it may draft and never drafts, and today's answers sent
-from a draft. Only a person changes a rule there, adds one or adopts a standing answer, each through a preview. Sending
-without a person is locked.
+`/parked/rules` leads with how much a rule may do: only sort, or draft for you to send. Then what became of its questions in
+30 days (sent as drafted, edited, dropped, left to you), the kinds it may draft and never drafts, and your standing answers.
+A line each opens today's answers sent from a draft, how sure it has to be and what it may cost, its models, and the rule as
+its file has it. Only a person changes a rule there, adds one or adopts a standing answer. Sending without a person is locked.
 The viewer and agent projections contain no source, classification, rule, standing text or draft.
+
+## When a rule changes
+
+A draft belongs to the rule as it was. Once its rule changes in any way, also when it may do less, a draft that waits for you is not offered and can't be sent.
+The question stays, and you answer it yourself. No new draft is started for it. If you put the rule back with Undo, the draft is offered again.
+One that is still being written ends as `config-changed`.
+
+## After you send one
 
 After sending, the optional adoption checkbox prepares a separate standing-answer preview with the exact text
 sent. Confirm that separately. If adoption fails, the queued answer remains queued and the proposal remains

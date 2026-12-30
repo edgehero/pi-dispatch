@@ -30,6 +30,8 @@ const NO_COPY = ["No Undo", "to have it back, add it again: Every detail has its
 const SECRET_STAYS = ["shield", "The value is never shown", "it is sealed to that machine alone"];
 const val = (v) => (v === undefined || v === null || v === "" ? "not set" : String(v));
 const fileSet = (a) => (/^(Delete|Remove)/.test(a.t) ? [["done", "It is gone from the next job on", "what it found or ran is kept"], a.has(/rows after it move up/) ? ["layers", "The rows after it move up by one", ""] : null] : [NEW_JOBS, FILE_COPIES]);
+/** Whether an answer rule's change lets it draft where it did not: a new rule that drafts, or one that only sorted. */
+const letsDraft = ({ body, has }) => body?.rule?.mode === "draft" && (body.expectedDigest === undefined || has(/: from now on drafts /));
 const setGo = (a) => a.label.replace(/^Confirm: /, "").replace(/ \([^()]*\)/g, "").replace(/^\w/, (c) => c.toUpperCase());
 /** That an answer counts for more than its task, as its planner says it, for the small words of a line. */
 const keptFor = (has) => (!has(/^Kept for the whole project/m) ? "" : has(/^This replaces /m) ? "it replaces the project's earlier answer" : "it is kept for the whole project");
@@ -302,7 +304,8 @@ export const PREVIEW_ASKS = Object.freeze({
   "workflow-pause": ask(({ p }) => `Pause this workflow of ${p.id}`, "Pause this workflow", [["pause", "Nothing wakes it until you resume it", ""], ["done", "What it did and spent is kept", ""]]),
   "workflow-resume": ask(({ p }) => `Resume this workflow of ${p.id}`, "Resume this workflow", [["play", "It goes on with its next step", ""]]),
   "workflow-cancel": ask(({ p }) => `Cancel this workflow of ${p.id}`, "Cancel this workflow", [["cancel", "No further step starts", ""], ["runs", "The records of its steps stay", ""]], ["No Undo", "a new event starts a new one"]),
-  "health-set": setAsk, "watch-set": setAsk, "watch-source-set": setAsk, "watch-rule-set": setAsk, "answer-rule-set": setAsk,
+  "health-set": setAsk, "watch-set": setAsk, "watch-source-set": setAsk, "watch-rule-set": setAsk,
+  "answer-rule-set": ask((a) => (letsDraft(a) ? "Let pi draft answers" : a.t), (a) => (letsDraft(a) ? "Let it draft" : setGo(a)), (a) => (letsDraft(a) ? [["comment", "pi asks", "and the task waits"], ["edit", "It writes a draft", `$${a.pick(/up to \$([\d.]+) each/) ?? "?"} at most`], ["done", "You send it", "or write your own"]] : fileSet(a))),
   "main-set": ask(null, ({ t }) => t, (a) => (/^Delete/.test(a.t) ? [["eye", "The main branch is tested no more", ""]] : [["eye", "The main branch is tested after a merge", "one that touches the files it looks at"], ["attention", "pi merges nothing there while it fails", ""]])),
   "main-test": ask(({ plan, label }) => (/^Read/.test(label) ? `Read the checks of main in ${shortRepo(plan.repo)} again` : `Test main of ${shortRepo(plan.repo)} now`), ({ label }) => (/^Read/.test(label) ? null : "Test now"), [["eye", "Its state here is new once that is done", ""], ["pr", "No merge waits for this", ""]], ({ label }) => (/^Read/.test(label) ? READS : ["No Undo", "what it spent is spent"])),
   "main-let-go": ask(({ plan, t }) => (plan.on === false ? t : `Let merges go on in ${shortRepo(plan.repo)} though main is red`), ({ plan }) => (plan.on === false ? null : "Let merges go on"), ({ plan }) => (plan.on === false ? [["hourglass", "Merges wait until main is green", ""]] : [["pr", "Changes that wait are merged in their order", ""], ["attention", "main stays red until it is fixed", "merges wait again at its next failure"]]), null, { wide: true }),

@@ -57,9 +57,9 @@ test("the drawn pages: the Residents tab and its summary, Automation's All leave
   const text = (s) => s.replace(/<[^>]*>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ");
   const tab = await RESIDENTS_DRAW["residents-fleet-chat.operator"]();
   assert.doesNotMatch(tab, /id="rs-fleet-chat"|href="\/automation\/residents\/fleet-chat"/, "no card, no link");
-  // Issue #1359: the Always on list's numbers (the WorkResidentEditCalm card), the Assistant's share of what build3 reserves said.
-  assert.match(text(tab), /Always on 2 on build3 Running 2 none held Settled today \$3\.89 of \$4\.00 in day holds Reserved on build3 2\.5 GiB 1\.25 cores, outside the job slots, the Assistant's share included/);
-  assert.match(text(await RESIDENTS_DRAW["residents-only-chat.operator"]()), /No residents but the Assistant, the console's own helper: its state is in the chat's header and under Settings\./);
+  // Issue #1792: the Always on list (the WorkAlwaysOnCalm card) leaves its money out of the day's, and names it in what build3 holds.
+  assert.match(text(tab), /All of them \$3\.89 today, of \$4\.00 .*What they hold beside the jobs build3 triage, labeler and the Assistant 2\.5 of 26\.5 GiB/);
+  assert.match(text(await RESIDENTS_DRAW["residents-only-chat.operator"]()), /None yet One runs all day beside the jobs, with a day's money of its own\. The Assistant is one of these\. It stands in Settings\./);
   const overview = await RESIDENTS_DRAW["overview-residents-fleet-chat.operator"]();
   assert.match(text(overview), /fleet-chat Assistant refused Refused at its start/, "its need is in Needs you, named as the Assistant's");
   const auto = await RESIDENTS_DRAW["automation-fleet-chat.operator"]();

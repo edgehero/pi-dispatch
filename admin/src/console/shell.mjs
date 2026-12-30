@@ -476,6 +476,8 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
   else if (name === "project") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<span aria-current="page">Settings</span>`);
   // Issue #1709: a section of them is a page under Settings, by its own name (the WorkProjectCouncilCalm card's crumbs).
   else if (PROJECT_SETTINGS_PAGES.includes(name)) parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<a href="${ui.pageHref(PAGES, "project", { id: query?.id }) ?? PAGES.projects.path}">Settings</a>`, html`<span aria-current="page">${heading}</span>`);
+  // Issue #1792: one starter is a page under Starters (the WorkStarterCalm card's crumbs).
+  else if (name === "starter") parts.push(html`<a href="${PAGES.starters.path}">${PAGES.starters.title}</a>`, html`<span aria-current="page">${heading}</span>`);
   // Issue #1719: its main is a page of it, which its title names whole.
   else if (name === "project-main") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<span aria-current="page">main</span>`);
   // Issue #1328: one of its views is a page of it too, by the view's own name (the WorkViewsCalm card's crumbs); issue #1708: and what it knows, its skills

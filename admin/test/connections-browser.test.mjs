@@ -22,7 +22,7 @@ const evidence = () => ({
   forges: "", notify: "", endpoints: "One server, one id", problems: "check the webhook secret on both sides",
   unauthorized: "2", receiverPort: "3000", receiverTimes: 2,
   links: ["/fleet/host?name=mini1", "/run?id=gh-timeout-775"],
-  hookCounts: { exit: 1, timeout: 1 }, hookAttention: ["The last script on build3 did not end well", "failed job, took too long and was stopped"], hookTimes: 1, hookWordsOk: true, hookScrollOk: true,
+  hookCounts: { exit: 1, timeout: 1 }, hookAttention: ["build3 its last script took too long and was stopped at 12:00, so nobody may know what failed there"], hookTimes: 1, hookWordsOk: true, hookScrollOk: true,
   hostSlots: { "local-model:mini1": "1 of 2", "shared-model:mini2": "2 of 3", "shared-model:build3": "1 of 4" }, fleetSlots: { "shared-model": "Fleet leases: 3 in use" }, localScope: true, endpointWordsOk: true, endpointPortsOk: true,
 });
 const options = { slice: "all", width: 390, theme: "dark", receiverPort: 3000 };
@@ -39,9 +39,9 @@ test("the browser oracle judges observed values, navigation and exception classi
 test("the page of failure scripts is judged by itself, and says none once its results are gone (issue #1362)", () => {
   const hooks = { ...options, slice: "hooks" };
   assert.deepEqual(connectionsEvidenceProblems({ ...evidence(), unauthorized: null, receiverPort: null, receiverTimes: 0, forges: "" }, hooks), [], "it asks nothing of the other page");
-  for (const [field, wrong, message] of [["hookCounts", { exit: 2, timeout: 0 }, "Retained hook detail counts"], ["hookWordsOk", false, "host identities or header words"], ["hookScrollOk", false, "does not fit its card"], ["hookAttention", [], "timeout lost"], ["hookTimes", 0, "hook time"], ["links", [], "run link is wrong"]])
+  for (const [field, wrong, message] of [["hookCounts", { exit: 2, timeout: 0 }, "Retained hook detail counts"], ["hookWordsOk", false, "host identities are squeezed"], ["hookScrollOk", false, "does not fit its card"], ["hookAttention", [], "timeout lost"], ["hookTimes", 0, "hook time"], ["links", [], "run link is wrong"]])
     assert.ok(connectionsEvidenceProblems({ ...evidence(), [field]: wrong }, hooks).some(problem => problem.includes(message)), field);
-  assert.deepEqual(connectionsEvidenceProblems({ ...evidence(), notify: "build3 none in 7 days" }, { ...hooks, absent: true }), []);
+  assert.deepEqual(connectionsEvidenceProblems({ ...evidence(), notify: "The last ones 7 days No script ran in 7 days." }, { ...hooks, absent: true }), []);
   assert.ok(connectionsEvidenceProblems({ ...evidence(), notify: "build3 failed job, took too long and was stopped" }, { ...hooks, absent: true }).length > 0);
 });
 

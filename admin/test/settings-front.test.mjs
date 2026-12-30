@@ -97,7 +97,7 @@ test("the switches are the deployment's: each sends its kind, on or off, and the
   assert.match(none, /mini1 has no script, so it tells nobody/); assert.doesNotMatch(none, /mini1 runs an older/);
   // Notifications says it too, above the scripts it is about.
   const page = await drawSettings("settings-notifications", "", { fleet: { notifySwitch: { read: async () => ({ failure: { by: "ops", at: NOW }, needs: null }) } } });
-  assert.match(said(page, "p-wse-notify"), /On a failure is switched off for every machine/);
+  assert.match(said(page, "p-wntf-work"), /^Does it work\? Switched off for every machine ?a job that fails/);
 });
 
 test("a switch of this machine sends the value that turns it the other way, and one that was not read is not drawn as either", async () => {
@@ -236,7 +236,7 @@ test("each machine whose worker does not hear the switches is named, on Settings
   const hosts = ["mini1", "build3", "build4", "build5", "build6"], snapshot = { ...settingsSnapshot(), hostBudgets: hosts.map((name) => ({ name, hostRequests: 1, startedAt: NOW - HOUR })) };
   const answers = Object.fromEntries(hosts.slice(1).map((name) => [name, { env: { PI_ON_FAILURE: "/opt/hooks/page.sh" }, set: [], unread: [], pending: [], overlay: {} }]));
   assert.match(said(await settingsWhole({ snapshot, answers }, { older: hosts }), "p-wsec-tell"), /mini1, build3, build4, build5 and build6 run an older release and do not listen to these switches/);
-  const rowsOf = async (older) => panel(await drawSettings("settings-notifications", "", { answers, snapshot: { ...snapshot, hostBudgets: snapshot.hostBudgets.map((h) => ({ ...h, notifySwitch: !older.includes(h.name) })) } }), "p-wse-notify").querySelectorAll("tr").map(words).filter((r) => /does not listen to the switches/.test(r)).map((r) => r.split(" ")[0]);
+  const rowsOf = async (older) => panel(await drawSettings("settings-notifications", "", { answers, snapshot: { ...snapshot, hostBudgets: snapshot.hostBudgets.map((h) => ({ ...h, notifySwitch: !older.includes(h.name) })) } }), "p-wntf-work").querySelectorAll("li").map(words).filter((r) => /does not listen to the switches/.test(r)).map((r) => r.split(" ")[0]);
   assert.deepEqual(await rowsOf(["build4"]), ["build4"]); assert.deepEqual(await rowsOf([]), []);
 });
 

@@ -1,0 +1,25 @@
+{
+  "card": "WorkBackupCalm",
+  "pr": 1792,
+  "words": "23f8fb7ca4917fcb848f8b79d44ae3c2782c7bb34fcc5940bb0b212d8e5a0cb6",
+  "elements": [
+    {"el":"p-wbkc-can","kind":"panel","status":"new","source":"admin/src/console/panels/backup-front.mjs#backupDays","golden":["panels/updates-backup.operator","panels/updates-backup.viewer"],"shows":"What you can go back to"},
+    {"el":"p-wbkc-list","kind":"panel","status":"new","source":"admin/src/console/panels/backup-front.mjs#backupCopies","golden":["panels/updates-backup.operator","panels/updates-backup.viewer"],"shows":"Go back to one"},
+    {"el":"p-wbkc-what","kind":"panel","status":"new","source":"admin/src/console/panels/backup-front.mjs#backupHolds","golden":["panels/updates-backup.operator","panels/updates-backup.viewer"],"shows":"What a copy holds"},
+    {"el":"p-wbkc-rest","kind":"panel","status":"new","source":"admin/src/console/panels/backup-front.mjs#backupRest","golden":["panels/updates-backup.operator","panels/updates-backup.viewer"],"shows":"The rest of it"},
+    {"el":"p-wbkc-now","kind":"panel","status":"new","source":"admin/src/console/panels/backup-front.mjs#backupNowPart","golden":["panels/updates-backup-now.operator"],"shows":"Back up now"},
+    {"el":"p-wbkc-put","kind":"panel","status":"new","source":"admin/src/console/panels/backup-front.mjs#backupPut","golden":["panels/updates-backup-restore.operator"],"shows":"Restore"},
+    {"el":"p-wbkc-folder","kind":"panel","status":"new","source":"admin/src/console/panels/backup-front.mjs#backupFolder","golden":["panels/updates-backup.operator"],"shows":"Its folder"},
+    {"el":"p-wbkc-states","kind":"panel","status":"illustrative","reason":"The card's own drawing of the page in its other states: each is drawn in place, where it holds; the elements below name them."},
+    {"el":"p-wbkc-last","kind":"panel","status":"new","source":"admin/src/console/panels/backup-front.mjs#backupLast","golden":["panels/updates-backup.operator","panels/updates-backup.viewer"],"shows":"How the last one went","reason":"A line of the page opens it; the card names the line."},
+    {"el":"p-wbkc-xall","kind":"panel","status":"new","source":"admin/src/console/panels/backup-front.mjs#backupTable","golden":["panels/updates-backup.operator","panels/updates-backup.viewer"],"shows":"All copies","reason":"A line of the page opens it; the card names the line."},
+    {"el":"A machine that is going back now, and one whose backup was refused","kind":"state","status":"new","panel":"p-wbkc-can","source":"admin/src/console/panels/backup-front.mjs#backupDays","golden":["panels/updates-backup-running.operator"],"shows":"its jobs still ran"},
+    {"el":"A copy of a newer pi-dispatch than the machine has","kind":"state","status":"new","panel":"p-wbkc-list","source":"admin/src/console/panels/backup-front.mjs#backupCopies","golden":["panels/updates-backup-running.operator"],"shows":"made by a newer pi-dispatch than"},
+    {"el":"A folder another account can change","kind":"state","status":"new","panel":"p-wbkc-can","source":"admin/src/console/panels/backup-front.mjs#backupDays","golden":["panels/updates-backup-trouble.operator"],"shows":"another account can change its folder, so its copies are left out"},
+    {"el":"No copy yet","kind":"state","status":"new","panel":"p-wbkc-list","source":"admin/src/console/panels/backup-front.mjs#backupCopies","golden":["panels/updates-backup-trouble.operator"],"shows":"No copy that this page knows of."},
+    {"el":"The copies could not be read","kind":"state","status":"new","panel":"p-wbkc-can","source":"admin/src/console/panels/backup-front.mjs#backupDays","golden":["panels/updates-backup-unread.operator"],"shows":"Which copies there are could not be read."},
+    {"el":"How the last one went on each machine","kind":"state","status":"new","panel":"p-wbkc-last","source":"admin/src/console/panels/backup-front.mjs#backupLast","golden":["panels/updates-backup-running.operator"],"shows":"Nothing changed."},
+    {"el":"A restore has no Undo","kind":"state","status":"new","panel":"p-wbkc-put","source":"admin/src/console/panels/backup-front.mjs#backupPut","golden":["panels/updates-backup-restore.operator"],"shows":"There is no Undo."},
+    {"el":"A backup of one machine now","kind":"state","status":"new","panel":"p-wbkc-now","source":"admin/src/console/panels/backup-front.mjs#backupNowPart","golden":["panels/updates-backup-now.operator"],"shows":"Back up mini1 now?"}
+  ]
+}

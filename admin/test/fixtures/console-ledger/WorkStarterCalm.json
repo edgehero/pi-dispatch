@@ -1,0 +1,32 @@
+{
+  "card": "WorkStarterCalm",
+  "pr": 1792,
+  "words": "1f4be0ced094355f025d9e4df25e7e8da4d589530567b75a1a4852a7d4721123",
+  "elements": [
+    {"el":"p-wsrc-parts","kind":"panel","status":"new","source":"admin/src/console/panels/starter.mjs#starterParts","golden":["starter.operator","starter.viewer"],"shows":"What it sets up"},
+    {"el":"p-wsrc-where","kind":"panel","status":"new","source":"admin/src/console/panels/starter.mjs#starterWhere","golden":["starter.operator","starter.viewer"]},
+    {"el":"p-wsrc-needs","kind":"panel","status":"new","source":"admin/src/console/panels/starter.mjs#starterNeeds","golden":["starter.operator","starter.viewer"],"shows":"What it needs"},
+    {"el":"p-wsrc-rest","kind":"panel","status":"new","source":"admin/src/console/panels/starter.mjs#starterRest","golden":["starter.operator","starter.viewer"],"shows":"The rest of it"},
+    {"el":"p-wsrc-sure","kind":"panel","status":"illustrative","reason":"The preview each change here has, drawn on this card for its words; the console draws it as WorkConfirmCalm's, in the slot under the page."},
+    {"el":"p-wsrc-mine","kind":"panel","status":"new","source":"admin/src/console/panels/starter.mjs#starterMine","golden":["panels/starter-back-preview.operator"],"shows":"In 7 days"},
+    {"el":"p-wsrc-new","kind":"panel","status":"new","source":"admin/src/console/panels/starter.mjs#starterNew","golden":["panels/starter-back-preview.operator"],"shows":"Up to date"},
+    {"el":"p-wsrc-back","kind":"panel","status":"new","source":"admin/src/console/panels/starter.mjs#starterBack","golden":["panels/starter-back-preview.operator"],"shows":"One step back"},
+    {"el":"p-wsrc-out","kind":"panel","status":"new","source":"admin/src/console/panels/starter.mjs#starterOutside","golden":["panels/starter-outside.operator"],"shows":"From outside pi-dispatch"},
+    {"el":"p-wsrc-up","kind":"panel","status":"new","source":"admin/src/console/panels/starter.mjs#starterUp","golden":["panels/starter-desk.operator","panels/starter-desk.viewer"],"shows":"The upgrade to 5.8.0"},
+    {"el":"p-wsrc-files","kind":"panel","status":"new","source":"admin/src/console/panels/starter.mjs#starterFiles","golden":["starter.operator","starter.viewer"],"shows":"Its skills and files"},
+    {"el":"p-wsrc-states","kind":"panel","status":"illustrative","reason":"The card's own drawing of the page in its other states: each is drawn in place, where it holds; the elements below name them."},
+    {"el":"p-wsrc-other","kind":"panel","status":"new","source":"admin/src/console/panels/starter.mjs#starterOther","golden":["panels/starter-back-preview.operator"],"shows":"Another copy on build3","reason":"A line of the page opens it; the card names the line."},
+    {"el":"p-wsrc-lines","kind":"panel","status":"new","source":"admin/src/console/panels/starter.mjs#starterLines","golden":["panels/starter-desk.operator","panels/starter-desk.viewer"],"shows":"Every change","reason":"A line of the page opens it; the card names the line."},
+    {"el":"p-wsrc-readme","kind":"panel","status":"new","source":"admin/src/console/panels/starter.mjs#starterReadme","golden":["starter.operator","starter.viewer"],"shows":"Its README","reason":"A line of the page opens it; the card names the line."},
+    {"el":"A label or a comment another automation starts on already","kind":"state","status":"new","panel":"p-wsrc-parts","source":"admin/src/console/panels/starter.mjs#starterParts","golden":["panels/starter-taken.operator"],"shows":"starts another automation on GitHub already"},
+    {"el":"What it may cost in a day, and its repository or folder","kind":"state","status":"new","panel":"p-wsrc-where","source":"admin/src/console/panels/starter.mjs#starterWhere","golden":["panels/starter-apply.operator"],"shows":"leave it empty for a folder alone"},
+    {"el":"A machine with another copy of its folder","kind":"state","status":"new","panel":"p-wsrc-other","source":"admin/src/console/panels/starter.mjs#starterOther","golden":["panels/starter-upgrade.operator"],"shows":"Then check it again."},
+    {"el":"A newer version is out","kind":"state","status":"new","panel":"p-wsrc-new","source":"admin/src/console/panels/starter.mjs#starterNew","golden":["panels/starter-upgrade.operator"],"shows":"stay as they are."},
+    {"el":"The upgrade, part by part","kind":"state","status":"new","panel":"p-wsrc-up","source":"admin/src/console/panels/starter.mjs#starterUp","golden":["panels/starter-upgrade.operator"],"shows":"5 files of it"},
+    {"el":"A file you changed keeps your words","kind":"state","status":"new","panel":"p-wsrc-lines","source":"admin/src/console/panels/starter.mjs#starterLines","golden":["panels/starter-upgrade.operator"],"shows":"kept: you edited it"},
+    {"el":"Its files are not written down yet","kind":"state","status":"new","panel":"p-wsrc-new","source":"admin/src/console/panels/starter.mjs#starterNew","golden":["panels/starter-record.operator"],"shows":"Its files are not written down"},
+    {"el":"One step back, until the next upgrade","kind":"state","status":"new","panel":"p-wsrc-back","source":"admin/src/console/panels/starter.mjs#starterBack","golden":["panels/starter-back.operator"],"shows":"Until the next upgrade."},
+    {"el":"One from a GitHub repository","kind":"state","status":"new","panel":"p-wsrc-out","source":"admin/src/console/panels/starter.mjs#starterOutside","golden":["panels/starter-outside.operator"],"shows":"Its digest"},
+    {"el":"One from a folder whose files were never kept","kind":"state","status":"new","panel":"p-wsrc-out","source":"admin/src/console/panels/starter.mjs#starterOutside","golden":["panels/starter-unknown.operator"],"shows":"What it wrote was not kept."}
+  ]
+}

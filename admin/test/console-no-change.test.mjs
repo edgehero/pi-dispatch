@@ -180,7 +180,7 @@ test("a run mirror that did not answer makes a trigger's and a project's counts 
   const project = await drawn("project-runs", "id=web", on(MIRROR_ONLY()), "operator");
   assert.equal(project.data.projectView.historyIncomplete, true);
   // Issue #1363: the WorkProjectSettingsCalm card's table, its count under Runs, and its members each with where they are.
-  assert.match(project.words, /Trigger 1 label on github, fix at least 1 /);
+  assert.match(project.words, /What started them .*Automation 1 label on github, fix ≥1 /);
   assert.match((await drawn("project-repositories", "id=web", on(MIRROR_ONLY()), "operator")).words, /acme\/web on GitHub, last run .{1,20} at least 1 run this week/, "a member's count is a floor too");
   // A mirror that answered, and one that is off: the counts are themselves.
   for (const [name, state] of [["the mirror answered", { redis: mirroring([FAR]) }], ["the mirror is off", { redis: healthy(HOST) }]]) {
@@ -189,8 +189,8 @@ test("a run mirror that did not answer makes a trigger's and a project's counts 
     assert.match(whole.words, /The last 24 hours What it cost was not metered 1 completed (?!Not every run)/, name);
     assert.ok(!whole.words.includes(W.historyUnread) && !/The last 24 hours at least/.test(whole.words), name);
     const page = await drawn("project-runs", "id=web", on(state), "operator");
-    assert.match(page.words, /Trigger 1 label on github, fix 1 /, name);
-    assert.ok(!/Trigger 1 .{0,80}at least/.test(page.words), name);
+    assert.match(page.words, /Automation 1 label on github, fix 1 /, name);
+    assert.ok(!/Automation 1 .{0,80}≥/.test(page.words), name);
     const empty = await drawn("trigger-history", "index=1", on(state), "operator");
     assert.ok(empty.words.includes("It never ran: no run of it is in the available history.") && /The last 24 hours No run of it started in the last 24 hours\./.test(empty.words) && !/The last 24 hours at least/.test(empty.words), name);
   }
@@ -238,7 +238,9 @@ const ADD_NAME = '<form method="get" action="/fleet/add">';
 const RUNS_SEARCH = '<form class="filterbar wr-find" method="get" action="/runs" role="search" aria-label="Filter runs">';
 const FIND_SETTING = '<form method="get" action="/settings/defaults" role="search" aria-label="Find a setting">';
 const SETTINGS_SEARCHES = ['<form class="wf-search" action="/settings" method="get" role="search">', '<form class="wf-search st-find" action="/settings" method="get" role="search">'];
+const WHICH_STARTER = '<form class="sayit" method="get" action="/automation/starters#p-wstc-place">';
 const DRAWN_UNREAD = new Map([
+  [WHICH_STARTER, "Not sure which? on Starters (issue #1792): a GET that puts the sentence in the address, where the Assistant is asked; it changes nothing"],
   [RUNS_SEARCH, "the search on Runs (issue #1713): a GET that filters the list, which this host's own history may still fill"],
   [FIND_SETTING, "the search on Defaults for every job (issue #1722): a GET that finds a setting by its name and changes nothing"],
   ...SETTINGS_SEARCHES.map((form) => [form, "the search of Settings, in the top line and on a phone in the page (issue #1717): a GET that finds a setting, says what was not read and changes nothing"]),
@@ -273,7 +275,7 @@ test("no page of the console draws a form that changes something over a deployme
   assert.deepEqual([...found].filter(([form]) => !DRAWN_UNREAD.has(form)), [], "a form drawn over a deployment that was not read, and not on the list");
   // The walk sees the forms it must not find: where the deployment was read the same pages draw them.
   for (const form of ["automation-delete", "trigger-environment-edit", "automation-add", "project-edit", "project-delete", "model-role-edit", "task-create", FIND_SETTING, "data-trigger-check", "data-triggers-file-check"]) assert.ok(offered.has(form), `${form} is drawn where the deployment was read`);
-  assert.deepEqual([...DRAWN_UNREAD.keys()], [RUNS_SEARCH, FIND_SETTING, ...SETTINGS_SEARCHES, TASKS_SEARCH, BEHIND_SEARCH, ADD_NAME, "data-trigger-check", "data-triggers-file-check", "data-new-task-from", "fleet-pause", "fleet-resume", "queue-pause", "queue-resume"]);
+  assert.deepEqual([...DRAWN_UNREAD.keys()], [WHICH_STARTER, RUNS_SEARCH, FIND_SETTING, ...SETTINGS_SEARCHES, TASKS_SEARCH, BEHIND_SEARCH, ADD_NAME, "data-trigger-check", "data-triggers-file-check", "data-new-task-from", "fleet-pause", "fleet-resume", "queue-pause", "queue-resume"]);
   for (const [form, why] of DRAWN_UNREAD) assert.ok(typeof why === "string" && why.length > 30, form);
 });
 
@@ -282,15 +284,15 @@ test("the two pages the rule had missed: the answer rules' standing answer form,
   // that card in no other state: its form, which writes the triggers file, stood there only while nothing was read.
   const parked = await drawn("answer-rules", "", on(DOWN()), "operator");
   assert.equal(deploymentUnread({ data: parked.data }), true);
-  assert.ok(parked.words.includes("Standing answers") && !formsOf(parked.whole).includes("standing-answer-add"), "the card, and no form");
+  assert.ok(parked.words.includes("Your standing answers") && !formsOf(parked.whole).includes("standing-answer-add"), "the card, and no form");
   assert.equal(parked.words.split(noChangeText({ data: parked.data })).length - 1, 1, "said where the form would be");
   // Needs you (issue #1357) writes no file, so it says nothing of one, and draws no form but its search over what it could not read.
   const needs = await drawn("parked", "", on(DOWN()), "operator");
   assert.ok(!needs.words.includes("offers no change") && formsOf(withoutShellSearch(needs.whole)).every((form) => form === TASKS_SEARCH));
   // Where the deployment was read and an answer rule draws the card, its form is there.
-  const ruled = { triggers: [TRIGGERS.triggers[0]], answerRules: [{ id: "web", projects: ["web"], flow: "answer" }] };
+  const ruled = { triggers: [TRIGGERS.triggers[0]], answerRules: [{ id: "web", projects: ["web"], categories: ["convention"], confidence: 0.9, mode: "classify", flow: "answer", model: "acme/large", decisionModel: "acme/small", maxCostUsd: "0.10" }] };
   const withRules = await drawn("answer-rules", "", consoleOn({ redis: healthy(HOST), records: [STARTED], triggers: ruled }), "operator");
-  if (withRules.words.includes("Standing answers")) assert.ok(formsOf(withRules.whole).includes("standing-answer-add") && !withRules.words.includes("offers no change"));
+  assert.ok(withRules.words.includes("Your standing answers") && formsOf(withRules.whole).includes("standing-answer-add") && !withRules.words.includes("offers no change"));
   // The budget split reads no snapshot: its own read says whether the queue answered.
   const SPLIT_FORMS = ["allocation-revert", "envelope-set", "priorities-set"];
   const read = await drawSpend("insights-budget-split");

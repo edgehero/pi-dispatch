@@ -9,20 +9,14 @@ AUTOS = r"triage new api issues|fix (api|billing|frontend) issues(, merging)?|an
 CHOICES = ["Show 2 more", "Bill it", "Charge from day one", "Free until March", "In the app", "Ops does each one", "Start clean", "The partner's desk", "Type your own", "Us, by mail", "No date yet", "Charge for exports at launch, or later?", "Do we bill for work done before the launch?", "How do refunds go at first?", "Who answers customers in the first week?"]
 
 REACH = {
-    "WorkIntegrations": {"to": ["WorkIntegrationsCalm"], "shown": {"Add one": ["Integrations"]}, "state": {"Add opens this": ["Add Linear", "Close", "How Linear makes a token"]}},
-    "WorkModels": {"to": ["WorkModelsCalm"],
-        "named": {"Change a role": "Change", "Open its weights": "Open the weights", "When pi advises": "When pi suggests something"}, "behind": {"Compare in full": ["30 days", "90 days", "More numbers"], "Change its weights": ["The weights, to copy", "Open the automation"]},
-        "state": {"It cools down": ["Clear cooldown"], "Its limit is used up": ["Jobs"], "It could not be read": ["Reload"]}},
-    # drawn on 28 Dec, after the owner asked whether all pages were checked
-    # what came as a part of a page, and has no page of its own
-    "WorkPlanCredit": {"to": ["WorkSpendCalm", "WorkLoginsCalm", "WorkAutomationEditCalm"], "named": {"Go on with the plan's credit when the plan is full": "A plan's extra credit"}, "behind": {"The credit a plan includes": ["Add a credit", "Change"]}, "panel": {"The credit a plan includes": ["p-wpc-set"]}, "state": {"The included credit, in every state": ["Add it", "Change the amount", "Set the count", "Store another key", "Upgrade mini4"]}},
-    "WorkChain": {"to": ["WorkTaskCalm", "WorkAutomationEditCalm"], "named": {"Open on GitHub": "acme/api#131, on GitHub"}, "state": {"The same part, as it goes on": ["Why it came back"], "Its automation was deleted": ["Pick another automation"], "Repairs, when it holds a secret": ["Off", "On", "Shadow"]}},
-    "WorkAssistant": {"to": ["WorkAssistantCalm", "WorkTasksCalm"], "named": {"All": "All projects", "Search tasks": "Search tasks, by number or title"}, "panel": {"Needs you": ["p-wa-board"]}, "data": ["the flaky test list", "battery, .*", "acme/api#"]},
 }
 
 # Cards of #1352 that have no calm page, and why. Any other card is drawn calm, or a row above names the page that takes its place. The
 # owner asked on 28 Dec whether all pages were checked. They were not: 24 had been counted by their words and then left out.
 NO_CALM_PAGE = {
+    "WorkModels": "Models in full, behind a line of Models (WorkPools): every pool, model and wait in numbers",
+    "WorkPlanCredit": "the credit a plan includes, a part of Spend, Subscriptions, Capacity, a run and an automation: each calm page draws it where it stands",
+    "WorkChain": "the steps of a task, a part of its page (WorkTaskCalm), in every state", "WorkAssistant": "the Assistant beside a page, which is no page: its own is WorkAssistantCalm",
     "WorkMap": "a map of the design, not a page of the console", "WorkIssues": "a list for whoever builds it, not a page of the console",
     "WorkShell": "the frame around every page: each calm page draws it", "WorkLive": "the pill in the top line, and what every page says when a read fails",
     "WorkNeedsYou": "the parts of a request (needs_full.py), which each page with one draws", "WorkAssistantChanges": "the cards inside the Assistant's conversation",

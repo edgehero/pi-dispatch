@@ -1,14 +1,11 @@
 /**
- * An always-on automation's forms and the list of all of them (issue #1359, calm since #1712, the WorkResidentEditCalm card; `REQ-RESIDENT-SERVICES`,
- * `INT-RESIDENTS-BLOCK`): its Edit tab, New always-on automation and the Always on list, each at its own address.
+ * An always-on automation's Edit tab (issue #1359, calm since #1712, the WorkResidentEditCalm card; `REQ-RESIDENT-SERVICES`, `INT-RESIDENTS-BLOCK`),
+ * and the boxes New always-on automation shares with it (`always-on-new.mjs`, #1792). The list of all of them is `always-on.mjs`.
  *
  *   Edit   `/automation/residents/<name>/edit`  its entry, a line for each setting with its value, which opens its fields; and one bar
  *                                               that says what changed, before the preview and its one Confirm
- *   New    `/automation/residents/new`          adding one from nothing: six things a person says, and what is filled in for them
- *   List   `/automation/residents`              the numbers, each one with what it does now, its machine, its day and its one
- *                                               action, the two of a pair together, and Needs a look
  *
- * ONE PLANNER. Every form here posts the actions `resident-plans.mjs` plans (`resident-add`, `resident-edit`), whose refusals are
+ * ONE PLANNER. Both forms post the actions `resident-plans.mjs` plans (`resident-add`, `resident-edit`), whose refusals are
  * said under the field they name (the script's `fieldErrors`) and whose preview says the change in words. Nothing here judges an
  * entry: what the loader takes is the worker's, and the page draws what the file holds.
  *
@@ -20,30 +17,21 @@
  * WHO MAY. A person, on a console that takes changes. A viewer has no Edit tab and reads the list without buttons; an agent token
  * changes no entry, and of the list's acts may only pause (`dispatch_resident_pause`): Resume and Restart are a person's.
  */
-import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { parseMemory } from "@edgehero/pi-dispatch/job-size";
 import { VENUE_LABEL } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { hrefOf } from "../addresses.mjs";
-import { residentAsks, residentLastSaid, residentPauseWords } from "../../residents-view.mjs";
-import { canAct, changesOffered, clockHtml, NEXT_REFRESH_TEXT, unreadText } from "./common.mjs";
-import { RESIDENTS_ONLY_CHAT_TEXT, listedResidentsOf, residentAction, residentNeeds, residentReservations, stateBadge } from "./residents.mjs";
+import { canAct, changesOffered } from "./common.mjs";
 import { RESIDENT_ENTRY_NOT_FOR_CHAT_TEXT } from "./resident-page.mjs";
 import { planProviderName } from "../../logins-view.mjs";
 import { residentLoginRows } from "./automation-login.mjs";
 import { wfCard } from "./frame.mjs";
 import { SETTING_FORM, settingBar, settingEdits, settingField, settingSaid } from "./setting-edit.mjs";
 
-const usd = (micros) => `$${formatMicros(micros)}`;
 const list = (x) => (Array.isArray(x) ? x : []);
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const andList = (names) => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
-const tip = (what, body, docs = "docs/residents.md") => ui.tip({ what, body, docs });
-const cardHtml = ({ title, help = null, sub = null, body }) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${help}${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}</div>${body}</div>`;
 const say = (words, tone = null) => html`<p class="${tone === null ? "wf-say" : `wf-say tone-${tone}`}"><span>${words}</span></p>`;
 const note = (words) => html`<p class="wf-sys__l">${words}</p>`;
-const props = (rows) => html`<dl class="wf-props">${rows.filter(Boolean).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
 const localOf = (view) => view.data?.residentLocal ?? null;
 
 // ---- the words the forms say ------------------------------------------------------------------------------------------------
@@ -73,21 +61,8 @@ export const RESIDENT_EDIT_GROUPS = Object.freeze([
 // ---- the controls -----------------------------------------------------------------------------------------------------------
 
 /** The slot a planner's refusal that names `field` is said in, under its control (`fieldErrors` in the script). */
-const errSlot = (field) => html`<p class="field__err" data-field-error="${field}" hidden></p>`;
-const wordOf = (word) => html` data-entry-word="${word}"`;
+export const errSlot = (field) => html`<p class="field__err" data-field-error="${field}" hidden></p>`;
 
-/** A text box of the entry: `field` (or `field.part`), `type` how it is read, its value as the file holds it. */
-function box({ field, type = "text", value = "", label, word, wide = false, short = false, placeholder = null, rows = null }) {
-  const cls = `wf-box wf-box--sm${wide ? " ae-w" : short ? " ae-n" : ""}`;
-  const shown = value === null || value === undefined ? "" : String(value);
-  const attrs = html` aria-label="${label}" data-entry="${field}" data-entry-type="${type}"${wordOf(word)}${placeholder === null ? null : html` placeholder="${placeholder}"`}`;
-  return rows === null ? html`<input class="${cls}" type="text"${attrs} value="${shown}">` : html`<textarea class="${cls}" rows="${String(rows)}"${attrs}>${shown}</textarea>`;
-}
-
-/** A switch of the entry, sent as a whole with the form (`label.wf-sw`). */
-const sw = ({ field, on, label, word, type = "bool" }) => html`<label class="wf-sw"><input type="checkbox" aria-label="${label}" data-entry="${field}" data-entry-type="${type}"${wordOf(word)}${on ? html` checked` : null}></label>`;
-
-const why = (words) => html`<small class="ae-why">${words}</small>`;
 const words = (value) => list(value).join(", ");
 
 /** The value a field has where the file leaves it out (`INT-RESIDENTS-BLOCK`'s defaults), as a box's placeholder. */
@@ -109,10 +84,11 @@ const brief = (text) => (text.length <= 80 ? text : `${text.split(/\s+/).length}
 const spanOf = (seconds) => (seconds % 60 === 0 ? plural(seconds / 60, "minute") : plural(seconds, "second"));
 const repoName = (ref) => ref.slice(ref.lastIndexOf("/") + 1);
 
-/** A box of the entry, `field` or `field.part`, its value as the file holds it, `said` how the line and the bar say it. */
-function input({ field, type = "text", value = "", label = null, placeholder = null, rows = null, said = {} }) {
+/** A box of the entry, `field` or `field.part`, its value as the file holds it, `said` how the line and the bar say it. `list` names a
+ * list it offers from, and `form` the form it is of where it stands outside it (New always-on automation, #1792). */
+export function input({ field, type = "text", value = "", label = null, placeholder = null, rows = null, list: names = null, form = null, said = {} }) {
   const shown = value === null || value === undefined ? "" : String(value);
-  const attrs = html` data-entry="${field}" data-entry-type="${type}"${label === null ? null : html` aria-label="${label}"`}${placeholder === null ? null : html` placeholder="${placeholder}"`}${settingSaid(said)}`;
+  const attrs = html`${form === null ? null : html` form="${form}" data-enable disabled`}${names === null ? null : html` list="${names}"`} data-entry="${field}" data-entry-type="${type}"${label === null ? null : html` aria-label="${label}"`}${placeholder === null ? null : html` placeholder="${placeholder}"`}${settingSaid(said)}`;
   return rows === null ? html`<input class="input" type="text"${attrs} value="${shown}">` : html`<textarea class="textarea" rows="${String(rows)}"${attrs}>${shown}</textarea>`;
 }
 /** A switch of the entry. */
@@ -214,195 +190,4 @@ export function residentEditForm(view) {
 export function residentChange(view) {
   if (!changesOffered(view) || localOf(view)?.forChat === true || localOf(view)?.entryForm == null) return null;
   return html`<div id="${RESIDENT_CHANGE_AT}"></div>`;
-}
-
-// ---- New always-on automation ---------------------------------------------------------------------------------------------
-
-/** What is filled in for a person who adds one from nothing, each of which `?fill=1` lets them change. */
-export const RESIDENT_ADD_FILLED = Object.freeze([
-  ["Image", "this release's job image on its machine, by its digest"],
-  ["Machine", "the console's own"],
-  [VENUE_LABEL, "local"],
-  ["Folder", "a new one beside the deployment, only its owner reads"],
-  ["Hosts", "where its models are"],
-  ["Size", "1 GiB, 0.5 cores"],
-]);
-
-/**
- * Add an always-on automation (`p-wrec-add`): from nothing, six things a person says and six filled in for them, each of which can be
- * changed (`?fill=1`); or a desk from a starter (`?from=starter`), which Starters applies. Preview it posts `resident-add`.
- */
-export function residentAdd(view) {
-  const help = tip("Always on", "A service that runs all the time beside the jobs, with an image, a folder and a day's money of its own. Most people add a desk from a starter.", "docs/residents.md#adding-one-in-the-console");
-  const fromStarter = view.query?.from === "starter";
-  const fill = view.query?.fill === "1";
-  const kinds = html`<nav class="seg ae-kinds" aria-label="From"><a href="${hrefOf("resident-new", {})}"${fromStarter ? null : html` aria-current="page"`}>From nothing</a><a href="${hrefOf("resident-new", { from: "starter" })}"${fromStarter ? html` aria-current="page"` : null}>A desk, from a starter</a></nav>`;
-  if (fromStarter) return cardHtml({ title: "Add an always-on automation", help, body: html`${kinds}${say("A desk comes with a starter: its skill, its command and its day's money. Apply one in Starters, where its preview shows every file and the entry it adds.")}<div class="tk__acts">${ui.btn({ href: hrefOf("starters", {}), kind: ["sm", "primary"], icon: "chev-r", label: "Open Starters" })}</div>` });
-  if (!changesOffered(view)) return cardHtml({ title: "Add an always-on automation", help, body: html`${kinds}${say(canAct(view) ? "This console takes no change now: the deployment's files could not be read." : "Only an operator adds one, on a console that takes changes.", "attention")}` });
-  const self = typeof view.data?.selfHost === "string" ? view.data.selfHost : null;
-  const you = html`<section class="ae-form"><h3>${ui.icon("edit", { size: "sm" })}You say</h3><div class="field"><span class="field__l">What it does</span>${box({ field: "purpose", label: "What it does", word: "what it does", wide: true })}${errSlot("purpose")}</div><div class="field"><span class="field__l">Model, its provider first</span>${box({ field: "models", type: "list", label: "Model, its provider first", word: "its models", wide: true, placeholder: "openrouter/deepseek/deepseek-v3.2" })}${errSlot("models")}</div>${props([
-    ["Name", html`${box({ field: "name", label: "Name", word: "its name" })}${why("2 to 24 of a to z, 0 to 9 and -, but not new: this page has that address")}${errSlot("name")}`],
-    ["Command", html`${box({ field: "command", label: "Command", word: "its command", placeholder: "/its-command" })}${why("one its image holds")}${errSlot("command")}`],
-    ["A day at most, in dollars", html`${box({ field: "dayHoldUsd", label: "Day hold", word: "a day at most", short: true, placeholder: "2.00" })}${errSlot("dayHoldUsd")}`],
-    ["Its page", html`${sw({ field: "pages", type: "asks", on: true, label: "Keeps a page", word: "its page" })}<span>and may ask you</span>`],
-  ])}</section>`;
-  const given = fill
-    ? props([
-      ["Image", html`${box({ field: "image", label: "Image", word: "its image", wide: true, placeholder: "this release's job image, by its digest" })}${errSlot("image")}`],
-      ["Machine", html`${box({ field: "worker", label: "Worker", word: "its machine", placeholder: self ?? "the console's own" })}${errSlot("worker")}`],
-      [VENUE_LABEL, html`<div class="seg" role="radiogroup" aria-label="${VENUE_LABEL}">${["local", "podman"].map((venue) => html`<label><input type="radio" name="wre-venue-new" value="${venue}" data-entry="venue" data-entry-type="text"${wordOf("its venue")}${venue === "local" ? html` checked` : null}>${venue}</label>`)}</div>`],
-      ["Folder", html`${box({ field: "folder", label: "Folder", word: "its folder", placeholder: "a new one beside the deployment" })}${errSlot("folder")}`],
-      ["Hosts", html`${box({ field: "egress", type: "list", label: "Hosts", word: "a host it may reach", placeholder: "where its models are" })}${errSlot("egress")}`],
-      ["Memory", html`${box({ field: "memory", label: "Memory", word: "its memory", placeholder: DEFAULTS.memory })}${errSlot("memory")}`],
-      ["CPUs", html`${box({ field: "cpus", label: "CPUs", word: "its CPUs", placeholder: DEFAULTS.cpus })}${errSlot("cpus")}`],
-    ])
-    : props(RESIDENT_ADD_FILLED.map(([k, v]) => [k, k === "Machine" && self !== null ? `${self}, the console's own` : v]));
-  const filled = html`<section class="ae-form"><h3>${ui.icon("box", { size: "sm" })}Filled in for you</h3>${given}</section>`;
-  const acts = html`<div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm", "primary"], icon: "eye", label: "Preview it" })}${fill ? null : ui.btn({ href: hrefOf("resident-new", { fill: "1" }), kind: ["sm", "ghost"], icon: "edit", label: "Change what is filled in" })}</div>`;
-  const form = html`<form class="act" data-action="resident-add" data-structured="resident-entry" data-entry-all autocomplete="off"><fieldset data-config-controls disabled><div class="ae-forms">${you}${filled}</div>${acts}</fieldset><noscript>${note(RESIDENT_EDIT_WORDS.noScript)}</noscript></form>`;
-  return cardHtml({ title: "Add an always-on automation", help, body: html`${kinds}${form}` });
-}
-
-// ---- All always-on automations ----------------------------------------------------------------------------------------------
-
-/** Why there is no list to draw, in one sentence, or null where there is one. */
-function noListText(rs, view) {
-  if (rs === null) return unreadText(view, { lead: "The deployment's Valkey could not be read", then: "so what each always-on automation's worker last said is not known", retry: NEXT_REFRESH_TEXT });
-  if (rs.state === "file-unreadable") return "The triggers file could not be read, so which always-on automations it declares is not known.";
-  if (rs.state === "file-invalid") return "The triggers file does not load, so which always-on automations it declares is not known here.";
-  return null;
-}
-
-/** No entry, or none but the Assistant's. */
-export const RESIDENTS_EMPTY_TEXT = "No always-on automations: the triggers file declares none. A person adds one here, or a desk from a starter.";
-
-/**
- * The numbers (`p-wrec-sum`): how many and on which machines, how many run (and how many are in a crash loop or paused), what
- * they settled today of their day holds, and what they reserve outside the job slots, from the machines' own words.
- */
-export function residentsStats(view) {
-  const rs = listedResidentsOf(view);
-  const why = noListText(rs, view);
-  if (why !== null) return say(why, "attention");
-  if (rs.state === "none") return html`<div class="wf-stats"><div class="wf-stat"><span>Always on</span><b>0</b><small>${rs.fleetChat ? "but the Assistant, in Settings" : "the triggers file declares none"}</small></div></div>`;
-  const hosts = [...new Set(rs.rows.map((r) => r.host).filter(Boolean))].sort();
-  const live = rs.rows.filter((r) => !residentLastSaid(r, { now: view.now, unknown: rs.unknown }));
-  const running = live.filter((r) => r.state === "running").length;
-  const unknown = rs.rows.length - live.length + rs.rows.filter((r) => r.state === "unknown").length;
-  const loops = rs.rows.filter((r) => r.state === "crash-loop").length;
-  const paused = rs.rows.filter((r) => r.state !== "crash-loop" && r.paused?.kind !== "crash-loop" && (r.paused || r.state === "paused")).length;
-  const held = [loops > 0 ? `${loops} in a crash loop` : null, paused > 0 ? `${paused} paused` : null, unknown > 0 ? `${unknown} not known` : null].filter(Boolean);
-  const models = rs.rows.filter((r) => r.side === "model");
-  const holds = models.reduce((n, r) => n + (Number.isSafeInteger(r.spend?.holdMicros) ? r.spend.holdMicros : 0), 0);
-  const known = models.filter((r) => r.spend && !r.spend.unknown && Number.isSafeInteger(r.spend.settledMicros));
-  const settled = known.reduce((n, r) => n + r.spend.settledMicros, 0);
-  const money = models.length === 0 ? ["Settled today", "none", "none calls a model"] : known.length === 0 ? ["Settled today", "not known", `of ${usd(holds)} in day holds`] : ["Settled today", `${known.length < models.length ? "at least " : ""}${usd(settled)}`, `of ${usd(holds)} in day holds`];
-  const published = residentReservations(view.data?.snapshot);
-  const reserved = published.filter((h) => h.count > 0);
-  const mem = reserved.reduce((n, h) => n + h.memMiB, 0);
-  const cpu = reserved.reduce((n, h) => n + h.cpuCenti, 0);
-  const gib = `${Math.round((mem / 1024) * 100) / 100} GiB`;
-  // A machine's words count every one it runs, the Assistant's among them (issue #1292): said where it keeps a container on one.
-  const chat = rs.fleetChat;
-  const withChat = chat !== null && ["starting", "running", "restarting"].includes(chat.state) && reserved.some((h) => h.host === (chat.elsewhere?.host ?? chat.host));
-  const keep = !Array.isArray(view.data?.snapshot?.hostBudgets) || view.data.snapshot.queue?.fleetDegraded ? ["Reserved", "not known", "the machines' registry could not be read whole"] : published.length === 0 ? ["Reserved", "not known", "no machine's worker says it"] : reserved.length === 0 ? ["Reserved", "nothing", "no machine reserves for one now"] : [reserved.length === 1 ? `Reserved on ${reserved[0].host}` : "Reserved", gib, `${cpu / 100} ${cpu === 100 ? "core" : "cores"}, outside the job slots${reserved.length > 1 ? `, on ${andList(reserved.map((h) => h.host))}` : ""}${withChat ? ", the Assistant's share included" : ""}`];
-  const stat = ([label, value, small]) => html`<div class="wf-stat"><span>${label}</span><b>${value}</b><small>${small}</small></div>`;
-  return html`<div class="wf-stats">${[["Always on", String(rs.rows.length), hosts.length === 0 ? "on no machine yet" : `on ${andList(hosts)}`], ["Running", unknown > 0 ? `at least ${running}` : String(running), held.length === 0 ? "none held" : held.join(", ")], money, keep].map(stat)}</div>`;
-}
-
-/** What one does now, in a few words under its name: what holds it, its pair, else what it does. */
-function nowLine(r, view, pairs) {
-  if (r.state === "crash-loop") return html`stopped ${typeof r.at === "string" ? html`at ${clockHtml(Date.parse(r.at))} ` : null}in a crash loop`;
-  if (r.paused) return html`${residentPauseWords(r.paused, { names: view.role === "operator" })}${Number.isFinite(Date.parse(r.paused.at ?? "")) ? html`, at ${clockHtml(Date.parse(r.paused.at))}` : null}`;
-  const partner = pairs.get(r.name);
-  const what = view.role === "operator" && typeof r.purpose === "string" ? r.purpose : null;
-  return partner ? `a pair with ${partner}${what ? `: ${what}` : ""}` : what;
-}
-
-/** Its day in the list's words: "$0.84 of $3.00", or that it calls no model. */
-function dayOf(r) {
-  if (r.side !== "model") return "no model";
-  const s = r.spend;
-  if (!s || s.unknown || !Number.isSafeInteger(s.settledMicros)) return Number.isSafeInteger(s?.holdMicros) ? `not known, of ${usd(s.holdMicros)}` : "not known";
-  return Number.isSafeInteger(s.holdMicros) ? `${usd(s.settledMicros)} of ${usd(s.holdMicros)}` : usd(s.settledMicros);
-}
-
-/**
- * All of them (`p-wrec-list`): what needs a look first, then the rest in the file's order, the two of a pair side by side; each with
- * what it does now, its machine, its day and its one action (a viewer's without one).
- */
-export function residentsTable(view) {
-  const rs = listedResidentsOf(view);
-  const help = tip("All of them", "Two that share an exchange stand together. The Assistant is one of these to its worker, and in no list: it has its own line in Settings.");
-  if (noListText(rs, view) !== null) return null;
-  if (rs.state === "none") return cardHtml({ title: "All of them", help, body: ui.empty({ status: "idle", icon: "box", title: "No always-on automations", body: rs.fleetChat ? RESIDENTS_ONLY_CHAT_TEXT : RESIDENTS_EMPTY_TEXT }) });
-  const byName = new Map(rs.rows.map((r) => [r.name, r]));
-  const pairs = new Map();
-  for (const r of rs.rows) {
-    const p = r.exchange?.with ? byName.get(r.exchange.with) : null;
-    if (p && p !== r && p.exchange?.with === r.name) pairs.set(r.name, p.name);
-  }
-  const needs = residentNeeds(rs.rows, residentAsks(view.data?.snapshot, { now: view.now }), { now: view.now, unknown: rs.unknown, operator: view.role === "operator" });
-  const first = [...new Set(needs.map((n) => n.r.name))];
-  const order = [...first, ...rs.rows.map((r) => r.name).filter((n) => !first.includes(n))];
-  const placed = [];
-  for (const n of order) {
-    if (placed.includes(n)) continue;
-    placed.push(n);
-    const partner = pairs.get(n);
-    if (partner && !placed.includes(partner)) placed.push(partner);
-  }
-  const rows = placed.map((n) => byName.get(n)).map((r) => {
-    const said = residentLastSaid(r, { now: view.now, unknown: rs.unknown });
-    const line = nowLine(r, view, pairs);
-    return html`<tr><td><a class="link" href="${hrefOf("resident", { name: r.name })}">${r.name}</a>${line === null ? null : html`<span class="wt__s">${line}</span>`}</td><td>${stateBadge(r.state, { lastSaid: said })}</td><td>${r.elsewhere?.host ?? r.host ?? "not known"}</td><td class="num">${dayOf(r)}</td><td>${residentAction(r, view) ?? ""}</td></tr>`;
-  });
-  const table = html`<div class="wt-wrap" role="region" aria-label="All always-on automations" tabindex="0"><table class="wt"><thead><tr><th scope="col">Name</th><th scope="col">Now</th><th scope="col">Machine</th><th scope="col" class="num">Today</th><th scope="col" aria-label="Its one action"></th></tr></thead><tbody>${rows}</tbody></table></div>`;
-  return cardHtml({ title: "All of them", help, sub: `${rs.rows.length}, what needs you first`, body: html`${rs.unknown ? say("Valkey did not answer every read, so each one marked Not known is one whose state is not known. The next refresh tries again.", "attention") : null}${table}` });
-}
-
-/** Each need's line in the list's Needs a look, `[glyph, title, small]`, from `residentNeeds`' kind and the reader's role. */
-function lookLine(n, view) {
-  const name = n.r.name;
-  const operator = view.role === "operator";
-  const at = typeof n.r.at === "string" && Number.isFinite(Date.parse(n.r.at)) ? html`, at ${clockHtml(Date.parse(n.r.at))}` : null;
-  if (n.question) return ["parked", html`${name} ${n.said.replace(/ on its page, which a person answers there$/, "")}`, "on its page, and on Home"];
-  if (n.kind === "crash-loop") return ["failed", html`${name}: crash loop${at}`, `on ${n.r.host ?? "its machine"}: it failed more often than its restart window allows`];
-  if (n.kind === "refused") return ["refused", html`${name}: refused${operator && n.r.reason ? html` <span class="code">${n.r.reason}</span>` : null}`, "its entry or its machine cannot serve it now"];
-  if (n.kind === "exit-2") return ["pause", html`${name}: stopped by an exit 2`, "a refusal a restart would not change: it waits for a person"];
-  if (n.kind === "egress-lost" || n.kind === "egress-unread") return ["globe", html`${name}: ${n.kind === "egress-lost" ? "its grant does not hold" : "its grant is unconfirmed"}`, n.said];
-  if (n.kind === "twin") return ["fleet", html`${name}: a worker name two machines carry`, "give each machine its own PI_WORKER_NAME"];
-  if (n.paused) return ["pause", html`${name}: paused`, n.said];
-  return ["spend", html`${name}: its day is spent`, n.said];
-}
-
-/** Needs a look with every read made and nothing in it: what was looked for. */
-export const RESIDENTS_LOOK_NONE_TEXT = "Nothing: none is in a crash loop, refused, stopped, without its grant, asking you something or past its day.";
-
-/**
- * Needs a look (`p-wrec-look`): crash loops first, then refusals, an exit 2, a grant that does not hold, a shared worker name,
- * questions and a spent day (`residentNeeds`' order), and then the ones a person paused; with Resume for the first that a
- * person resumes, and Open for the first that is answered on its page.
- */
-export function residentsLook(view) {
-  const rs = listedResidentsOf(view);
-  if (rs === null || rs.state !== "read") return null;
-  const help = tip("Needs a look", "Crash loops first, then refusals, an exit 2, an egress grant that does not hold, a shared worker name, questions, and a day that is spent.");
-  const asks = residentAsks(view.data?.snapshot, { now: view.now });
-  const needs = residentNeeds(rs.rows, asks, { now: view.now, unknown: rs.unknown, operator: view.role === "operator" });
-  // What was not read is said, never counted as nothing: a state Valkey did not answer for, and the questions.
-  const unread = [rs.unknown ? "what each one's worker last said" : null, asks.read ? null : "whether one asks you something"].filter(Boolean);
-  const gap = unread.length === 0 ? null : say(`Not known: ${unread.join(", and ")}. Valkey did not answer that read; the next refresh tries again.`, "attention");
-  const named = new Set(needs.map((n) => n.r.name));
-  const paused = rs.rows.filter((r) => r.paused && !named.has(r.name)).map((r) => ({ r, paused: true, act: "resume", said: html`${residentPauseWords(r.paused, { names: view.role === "operator" })}${Number.isFinite(Date.parse(r.paused.at ?? "")) ? html`, at ${clockHtml(Date.parse(r.paused.at))}` : null}` }));
-  const all = [...needs, ...paused];
-  if (all.length === 0) return cardHtml({ title: "Needs a look", help, sub: gap === null ? "0" : "not known", body: gap ?? say(RESIDENTS_LOOK_NONE_TEXT) });
-  const items = html`<ul class="wf-next">${all.map((n) => { const [glyph, title, small] = lookLine(n, view); return html`<li>${ui.icon(glyph, { size: "sm" })}<span><b>${title}</b>${small === null ? null : html`<small>${small}</small>`}</span></li>`; })}</ul>`;
-  const resume = canAct(view) ? all.find((n) => n.act === "resume" && n.r.paused) ?? null : null;
-  const open = all.find((n) => n.r !== resume?.r && n.act !== "resume") ?? null;
-  const acts = [
-    resume === null ? null : ui.actForm({ action: "resident-resume", hidden: [["name", resume.r.name]], label: `Resume ${resume.r.name}`, kind: ["sm", "primary"], icon: "play" }),
-    open === null ? null : ui.btn({ href: hrefOf("resident", { name: open.r.name }), kind: resume === null ? ["sm", "primary"] : ["sm", "ghost"], icon: "chev-r", label: `Open ${open.r.name}` }),
-  ].filter(Boolean);
-  return cardHtml({ title: "Needs a look", help, sub: gap === null ? String(all.length) : `at least ${all.length}`, body: html`${items}${gap}${acts.length === 0 ? null : html`<div class="tk__acts">${acts}</div>`}` });
 }

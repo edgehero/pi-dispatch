@@ -197,7 +197,7 @@ test("a drafted answer: offered with its sources and why, opened into the answer
   assert.match(section(await draws(""), "p-wkc-rest"), /How its draft was decided/);
   assert.deepEqual(formsOf(offered).map((f) => f.action), ["answer-draft-drop"], "the form comes once it is opened or left aside");
   assert.match(offered, /href="\/tasks\/github%3Aacme%2Fapi%23152\?draft=open"/);
-  assert.match(offered, /href="\/parked\/rules#narrow-docs-convention"/);
+  assert.match(offered, /href="\/parked\/rules\?rule=docs#narrow-docs-convention"/);
   const opened = answerFormOf(await draws("draft=open"), "parked-answer");
   assert.deepEqual(posted(opened), { jobId: "gh-6f0d", draftRunId: "gh-a41c", draftDigest: DRAFT.digest, text: DRAFT.draft });
   assert.deepEqual(posted(answerFormOf(await draws("draft=own"), "parked-answer"), { text: "npm test" }), { jobId: "gh-6f0d", text: "npm test" }, "an answer of one's own names no draft");

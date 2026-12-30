@@ -515,10 +515,19 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   // Its Edit, and New always-on automation and the Always on list, whose panels the same card holds.
   "p-wre-form": "p-wrec-form",
   "p-wre-change": "p-wrec-change",
-  "p-wre-add": "p-wrec-add",
-  "p-wre-summary": "p-wrec-sum",
-  "p-wre-list": "p-wrec-list",
-  "p-wre-look": "p-wrec-look",
+  "p-wre-add": "p-waon-own",
+  "p-wre-summary": "p-waoc-all",
+  "p-wre-list": "p-waoc-all",
+  "p-wre-look": ["p-waoc-look", "p-waoc-all"],
+  "p-wrec-look": ["p-waoc-look", "p-waoc-all"],
+  "p-wau-applied": ["p-wstc-yours", "p-wstc-all"],
+  // Issue #1792: one starter, drawn calm.
+  "p-wau-readme": "p-wsrc-readme",
+  "p-wau-parts": "p-wsrc-parts",
+  "p-wau-apply": "p-wsrc-where",
+  "p-wau-files": "p-wsrc-files",
+  "p-wau-upgrade": ["p-wsrc-up", "p-wsrc-out", "p-wsrc-mine"],
+  "p-wau-back": ["p-wsrc-back", "p-wsrc-mine"],
   // Issue #1713: Runs, Kept pages and a kept page, drawn calm.
   "p-wkl-list": "p-wklc-xtable",
   "p-wkl-hosts": "p-wklc-xhosts",
@@ -662,7 +671,12 @@ const DEFAULTS_AT = (part) => `${PAGE_PATHS["settings-defaults"]}#p-wdfc-${part}
  * `#<panel>`; another page's is its whole address. `/fleet/venue` answers with `/fleet/venues`, and a browser keeps the fragment.
  */
 export const OLD_PAGE_ANCHORS = Object.freeze({
-  // Issue #1710: Automations, drawn from its calm card. The starters' own page keeps its panels of these names.
+  // Issue #1792: Starters, Always on and a new one, drawn from their calm cards.
+  [PAGE_PATHS.residents]: Object.freeze({ "p-wrec-sum": "#p-waoc-all", "p-wrec-list": "#p-waoc-all" }),
+  [PAGE_PATHS["resident-new"]]: Object.freeze({ "p-wrec-add": "#p-waon-own" }),
+  [PAGE_PATHS["answer-rules"]]: Object.freeze({ "p-wt-rule": "#p-warc-may", "p-wt-standing": "#p-warc-own" }),
+  [PAGE_PATHS.starters]: Object.freeze({ "p-wau-gallery": "#p-wstc-all", "p-wau-outside": "#p-wstc-out", "p-wau-proposal": "#p-wstc-ask" }),
+  // Issue #1710: Automations, drawn from its calm card.
   [PAGE_PATHS.automation]: Object.freeze({ "p-wau-kinds": "#p-wac-list", "p-wau-count": "#p-wac-list", "p-wau-list": "#p-wac-list", "p-wau-viewer": "#p-wac-list", "p-wau-ask": "#p-wac-new", "p-wau-templates": "#p-wac-new", "p-wau-never": "#p-wac-look", "p-wau-week": "#p-wac-week" }),
   // Issue #1711: what a viewer may not read is said at its place, so its panel of before leads to what each page begins with.
   [PAGE_PATHS.watch]: Object.freeze({ "p-wwl-viewer": "#p-wwc-today" }),
@@ -797,16 +811,20 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
     ...Object.fromEntries(Object.entries({ "p-connection-problems": "look", "p-wse-connections": "own", "p-forges": "forges", "p-wce-forge": "gitlab", "p-wce-folders": "folders", "p-provider-keys": "keyall", "p-endpoints": "ends", "p-private-endpoints": "private", "p-wce-endpoint": "endform", "p-egress": "egress", "p-packages": "import", "p-wce-global": "global", "p-wce-file": "file" }).map(([was, now]) => [was, `#p-wcc-${now}`])),
     "p-mcp": `${PAGE_PATHS["connections-mcp"]}?#p-wmcc-each`,
     "p-wce-mcp": `${PAGE_PATHS["connections-mcp"]}?#p-wmcc-add`,
-    "p-notify": `${PAGE_PATHS["settings-notifications"]}#p-wse-notify`,
+    "p-notify": `${PAGE_PATHS["settings-notifications"]}#p-wntf-work`,
   }),
   [PAGE_PATHS.updates]: Object.freeze({
-    "p-up-backup": `${PAGE_PATHS["settings-backup"]}#p-wse-backup`,
+    "p-up-backup": `${PAGE_PATHS["settings-backup"]}#p-wbkc-can`,
     // Issue #1722: the tables stand behind the lines of the WorkUpdatesCalm card.
     "p-up-jobs": "#p-wupc-xall",
     "p-up-hosts": "#p-wupc-xhosts",
     "p-up-how": "#p-wupc-xhow",
     "p-up-recent": "#p-wupc-xrecent",
   }),
+  // Issue #1792: the pages of Settings that got their calm card last.
+  [PAGE_PATHS["settings-notifications"]]: Object.freeze({ "p-wse-notify": "#p-wntf-work", "p-wse-script": "#p-wntf-pick" }),
+  [PAGE_PATHS["settings-integrations"]]: Object.freeze({ "p-wse-integrations": "#p-witc-on", "p-wi2-dialog": "#p-witc-one" }),
+  [PAGE_PATHS["settings-backup"]]: Object.freeze({ "p-wse-backup": "#p-wbkc-can" }),
   [PAGE_PATHS.secrets]: Object.freeze({ "p-secret-profiles": "#p-wscc-xall" }),
   [PAGE_PATHS.devices]: Object.freeze({ "p-wse-access": "#p-wacs-who", "p-wse-agents": "#p-wacs-xag", "p-dev-list": "#p-wacs-xbr" }),
   [PAGE_PATHS.audit]: Object.freeze({ "p-audit-chain": "#p-walc-whole", "p-audit-filter": "#p-walc-xfilter", "p-audit-message": "#p-walc-xmessage", "p-audit": "#p-walc-xtable", "p-audit-about": "#p-walc-xstates" }),
@@ -835,7 +853,7 @@ export const OLD_PROJECT_ANCHORS = Object.freeze({
   "p-wps-network": ["project-secrets", "p-wpsc-secret"], "p-wps-bundle": ["project-secrets", "p-wpsc-secret"], "p-proj-bundle": ["project-secrets", "p-wpsc-secret"],
   "p-wps-members": ["project-repositories", "p-wpsc-repos"], "p-proj-members": ["project-repositories", "p-wpsc-repos"], "p-wps-delete": ["project-repositories", "p-wpsc-repos"], "p-proj-delete": ["project-repositories", "p-wpsc-repos"],
   "p-wps-loads": ["project-runs", "p-wps-loads"], "p-proj-loads": ["project-runs", "p-wps-loads"],
-  "p-wps-runs": ["project-runs", "p-wps-runs"], "p-proj-runs": ["project-runs", "p-wps-runs"], "p-proj-recent": ["project-runs", "p-wps-runs"], "p-proj-triggers": ["project-runs", "p-wps-runs"],
+  "p-wps-runs": ["project-runs", "p-wprn-day"], "p-proj-runs": ["project-runs", "p-wprn-day"], "p-proj-recent": ["project-runs", "p-wprn-list"], "p-proj-triggers": ["project-runs", "p-wprn-who"],
 });
 
 /** What an old Flows map address keeps on its way to the map (issue #1359): the map page's own parameters. */

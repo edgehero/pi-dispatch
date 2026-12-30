@@ -209,15 +209,15 @@ test("a project's Settings, and its spend on its Overview: no \"No retained run\
   const empty = (p) => { p.recent = []; p.totalRuns = 0; p.triggers = []; p.triggersKnown = true; p.runs24h = { ...p.runs24h, total: 0, counts: Object.fromEntries(Object.keys(p.runs24h.counts).map((k) => [k, 0])), worst: null }; p.spend = { ...p.spend, envelope: false, settledMicros: 0, usedMicros: 0, heldMicros: 0 }; p.loads = projectLoadsOf([], { historyIncomplete: p.historyIncomplete === true }); };
   const unread = await draw((p) => { p.historyIncomplete = true; p.spend.floor = true; empty(p); p.spend.floor = true; });
   for (const said of ["no retained runs", "No retained run here was attributed", "Nothing to read", "Either none ran"]) assert.ok(!unread.includes(said), said);
-  assert.match(unread, /Runs at least 0 no run in what could be read/);
+  assert.ok(unread.includes("None that was read was started by an automation. Not every run was read."));
   assert.match(unread, /Paid this week not known \/ \$25\.00/);
   assert.ok(unread.includes(LOADED_WORDS.projectNoneUnread));
   const read = await draw((p) => { p.historyIncomplete = false; empty(p); });
-  for (const said of ["Runs 0 no retained runs", "No retained run here was attributed to a trigger in the last 24 hours.", LOADED_WORDS.projectNone]) assert.ok(read.includes(said), said);
+  for (const said of ["No automation started one.", "Nothing yet", LOADED_WORDS.projectNone]) assert.ok(read.includes(said), said);
   assert.ok(!read.includes("at least") && !read.includes("Not known"), "a whole read marks nothing a floor");
   // With runs found, an incomplete history still marks the counts.
   const some = await draw((p) => { p.historyIncomplete = true; });
-  assert.match(some, /Runs at least 10 /);
+  assert.ok(some.includes("Not every run was read, so each is at least this.") && /≥\d/.test(some), some);
   // Holds nobody could read whole are not known, and never $0.00: the hosts unread, read in part (issue #1062) or cut short.
   for (const over of [{ heldUnread: true }, { heldUnread: true, heldReadInPart: true }, { heldUnread: false }]) {
     const held = await draw((p) => { p.spend = { ...p.spend, envelope: false, settledMicros: 0, usedMicros: null, heldMicros: null, heldKnownMicros: 0, heldIncomplete: true, ...over }; });
@@ -227,7 +227,7 @@ test("a project's Settings, and its spend on its Overview: no \"No retained run\
   assert.ok(sized.includes(PROJECT_SIZING_PART) && !sized.includes("could not be read completely"), sized);
   assert.ok(!(await draw(() => {})).includes(PROJECT_SIZING_PART), "a whole read says nothing of it");
   const golden = wordsOf(await CONFIGURATION_DRAW["project-history-unread.operator"]());
-  assert.ok(golden.includes("No run that could be read was attributed to a trigger") && !golden.includes("No retained run here was attributed"));
+  assert.ok(golden.includes("None that was read was started by an automation.") && !golden.includes("No automation started one."));
   assert.equal(projectLoadsOf([], { historyIncomplete: true }).sub, "at least 0 runs in the last 7 days");
   assert.equal(projectLoadsOf([]).top, LOADED_WORDS.projectNone);
 });

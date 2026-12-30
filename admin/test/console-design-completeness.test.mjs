@@ -19,16 +19,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   SandboxGatewaySignIn: "#754 fresh operator reauthentication surface, checked by gateway/test/design.test.mjs and its element ledger; generic callback outside normal console panels.",
   SandboxGatewayStates: "#754 standalone gateway states, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
   WorkIssues: "Planned by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
-  WorkStartersCalm: "Planned by #1792, in the one layout of #1352: Starters, calm; its ledger arrives when it is built.",
-  WorkStarterCalm: "Planned by #1792, in the one layout of #1352: One starter, calm; its ledger arrives when it is built.",
-  WorkBackupCalm: "Planned by #1792, in the one layout of #1352: Backup, calm; its ledger arrives when it is built.",
-  WorkIntegrationsCalm: "Planned by #1792, in the one layout of #1352: Integrations, calm; its ledger arrives when it is built.",
-  WorkNotificationsCalm: "Planned by #1792, in the one layout of #1352: Notifications, calm; its ledger arrives when it is built.",
-  WorkAlwaysOnCalm: "Planned by #1792, in the one layout of #1352: Always on, calm; its ledger arrives when it is built.",
-  WorkAlwaysOnNewCalm: "Planned by #1792, in the one layout of #1352: New always-on automation, calm; its ledger arrives when it is built.",
-  WorkAnswerRulesCalm: "Planned by #1792, in the one layout of #1352: Answer rules, calm; its ledger arrives when it is built.",
-  WorkProjectRunsCalm: "Planned by #1792, in the one layout of #1352: A project's Runs, calm; its ledger arrives when it is built.",
-  WorkProjectTimelineCalm: "Planned by #1792, in the one layout of #1352: A project's Timeline, calm; its ledger arrives when it is built.",
   WorkAgentTask: "Planned by #1778 and #1320: an agent other than pi on a task; its ledger arrives when it is built.",
   WorkModelAgent: "Planned by #1778 and #1320: which agent runs a model; its ledger arrives when it is built.",
   WorkQuietHours: "Planned by #1693, in the one layout of #1352: quiet hours for one automation or a project, and a pause until a time.",
@@ -85,20 +75,11 @@ test("the design holds one layout: no card draws the old bar, and no old card is
 // Design rule 15 (no page is left out), asked from the console's side (#1792). The design's own check walks the cards, so a page that a calm page
 // only opens by a line, such as Starters, was built as it was for weeks and nothing said that nobody had drawn it.
 const NOT_CALM = Object.freeze({
-  "answer-rules": "Not built yet: #1792 builds it by WorkAnswerRulesCalm.",
   "error-400": "One sentence and a way back (WorkSignIn).",
   "error-404": "One sentence and a way back (WorkSignIn).",
   fault: "One request in full, which has no limit (WorkFaultCalm).",
   "models-all": "Every pool, model and wait in numbers, behind a line of Models (WorkModels).",
-  "project-runs": "Not built yet: #1792 builds it by WorkProjectRunsCalm.",
-  "resident-new": "Not built yet: #1792 builds it by WorkAlwaysOnNewCalm.",
-  residents: "Not built yet: #1792 builds it by WorkAlwaysOnCalm.",
-  "settings-backup": "Not built yet: #1792 builds it by WorkBackupCalm.",
-  "settings-integrations": "Not built yet: #1792 builds it by WorkIntegrationsCalm.",
-  "settings-notifications": "Not built yet: #1792 builds it by WorkNotificationsCalm.",
   "setup-talk": "One question at a time and no menu, drawn by its own card (WorkFirstRunCalm).",
-  starter: "Not built yet: #1792 builds it by WorkStarterCalm.",
-  starters: "Not built yet: #1792 builds it by WorkStartersCalm.",
   "trigger-tasks": "The list of an automation's tasks, behind its tab (WorkAutomationCalm).",
 });
 

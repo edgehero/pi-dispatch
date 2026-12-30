@@ -58,17 +58,24 @@ export async function renderAnswererState(state = "populated", role = "operator"
   if (state === "stale") { model.privateDraft = null; model.privateDraftProblem = "config-changed"; }
   if (state === "dropped") { model.privateDraft = null; model.rows[0].draftExists = false; model.rows[0].status = "dropped"; }
   if (state === "long-names") parked[1].jobId = answererLongNames(model);
-  const data = { now, env: {}, answerer: state === "no-snapshot" && role !== "operator" ? { state: model.state, partial: model.partial, rows: model.rows } : model, snapshot: state === "no-snapshot" ? null : { parked, queue: { counts: {} }, hostBudgets: [] }, parkedChecks: Object.fromEntries(parked.map(p => [p.jobId, { ok: true }])) };
+  // Issue #1792: two rules, the second of which only sorts, each with what it did; three standing answers, one with a character nobody sees.
+  if (["two", "sorts", "readonly"].includes(state)) {
+    const did = { sent: 14, edited: 3, dropped: 1, passed: 6, jobs: 24, costUsd: 0.09, costPartial: false };
+    model.rules = [{ ...model.rules[0], stats: did }, { ...model.rules[0], id: "billing-only", projects: ["billing"], mode: "classify", categories: ["decided"], stats: { ...did, sent: 0, edited: 0, dropped: 0, passed: 4, jobs: 5, costUsd: 0.004, costPartial: true } }];
+    model.standing = [...model.standing, { id: "branches", title: "Names of branches", text: "type/short-slug, and never a person's name.", projects: ["web"], repo: "github:acme/web", used: 3 }, { id: "dates", title: "Dates in the API", text: "ISO 8601, always in UTC.\u200b", projects: ["api"], repo: "github:acme/api", used: 0 }];
+  }
+  const data = { now, env: {}, answerer: state === "no-snapshot" && role !== "operator" ? { state: model.state, partial: model.partial, rows: model.rows } : model, snapshot: state === "no-snapshot" ? null : { projects: { projects: [["web", ["github:acme/web"]], ["api", ["github:acme/api"]], ["billing", ["/srv/billing"]]].map(([id, members]) => ({ id, name: id, members })) }, parked, queue: { counts: {} }, hostBudgets: [] }, parkedChecks: Object.fromEntries(parked.map(p => [p.jobId, { ok: true }])) };
   // Issue #1293 (PR 7): the file's own read of the rules, which a person's form on the rules page changes.
-  if (role === "operator" && !readOnly && (state === "rules" || state === "empty")) data.fileForms = { watchRules: [], watchSources: [], answerRules: model.rules.map((rule) => ({ id: rule.id, rule, digest: fileFormValueDigest(rule) })) };
-  const query = page === "run" ? { id: model.rows[0].runId } : {};
+  if (role === "operator" && !readOnly && ["rules", "empty", "two", "sorts"].includes(state)) data.fileForms = { watchRules: [], watchSources: [], answerRules: model.rules.map(({ stats, ...rule }) => ({ id: rule.id, rule, digest: fileFormValueDigest(rule) })) };
+  if (page === "answer-rules") data.modelChoices = [{ id: "anthropic/claude-haiku-4-5" }, { id: "openrouter/typesafe/jev-1.13" }];
+  const query = page === "run" ? { id: model.rows[0].runId } : state === "sorts" ? { rule: "billing-only" } : {};
   if (page === "run") Object.assign(data, { run: { record: { jobId: model.rows[0].runId, project: "web", host: "mini2", backend: "local", kind: "github", target: "acme/web#512", reason: "awaiting-input", outcome: "completed", startedAt: new Date(now - 600000).toISOString(), endedAt: new Date(now - 240000).toISOString() } }, chat: { state: "parked", mode: "reply", jobState: "completed" }, chatAnswer: { ok: true }, transcript: { exists: true, ended: true } });
   return String((await renderPage(page, { session: { name: role === "operator" ? "ops" : "watcher", role }, data, query, readOnly })).html);
 }
 
-const states = ["rules", "run", "stale", "dropped", "empty", "unavailable", "partial", "shadow", "long-names"];
+const states = ["rules", "two", "sorts", "run", "stale", "dropped", "empty", "unavailable", "partial", "shadow", "long-names"];
 const { NOW } = await import("../../../launch/fixture-deployment.mjs");
-export const ANSWERER_DRAW = Object.fromEntries([...states.map(state => [`answerer-${state}.operator`, () => renderAnswererState(state, "operator", { now: NOW })]), ["answerer-no-snapshot.operator", () => renderAnswererState("no-snapshot", "operator", { now: NOW })], ["answerer-readonly.operator", () => renderAnswererState("rules", "operator", { now: NOW, readOnly: true })]]);
+export const ANSWERER_DRAW = Object.fromEntries([...states.map(state => [`answerer-${state}.operator`, () => renderAnswererState(state, "operator", { now: NOW })]), ["answerer-no-snapshot.operator", () => renderAnswererState("no-snapshot", "operator", { now: NOW })], ["answerer-readonly.operator", () => renderAnswererState("readonly", "operator", { now: NOW, readOnly: true })]]);
 export const ANSWERER_PANEL_STATES = Object.freeze(Object.keys(ANSWERER_DRAW));
 
 /** Issue #1706: what agents wrote today is a fact of the audit page, Home's until its calm card. */

@@ -3299,7 +3299,7 @@ ${FIT_JS}
     return v;
   }
   function entryControls(form) {
-    var all = typeof form.querySelectorAll === "function" ? form.querySelectorAll("[data-entry]") : [];
+    var all = inForm(form, "[data-entry]");
     var out = [];
     for (var i = 0; i < all.length; i++) if (!all[i].disabled && !(all[i].type === "radio" && !all[i].checked && !all[i].defaultChecked)) out.push(all[i]);
     return out;
@@ -3347,6 +3347,8 @@ ${FIT_JS}
   }
   function entryMovedEvent(ev) {
     var form = ev.target && typeof ev.target.closest === "function" ? ev.target.closest(ENTRY_FORM) : null;
+    // What is filled in on New stands in a part of its own, its controls joined to the form by their form attribute (issue #1792).
+    if (!form && ev.target && ev.target.form && typeof ev.target.form.matches === "function" && ev.target.form.matches(ENTRY_FORM)) form = ev.target.form;
     if (!form) return;
     // A preview is of the form as it stood: one moved since would write what the page no longer shows.
     if (slot && !slot.hidden && !slotConfirming && slotForm === form) closeSlot();
@@ -3817,6 +3819,8 @@ ${FIT_JS}
       if (out.capUsd !== undefined) one.capUsd = out.capUsd;
       var body = { starters: [one] };
       for (var f of ["source", "forge", "repo", "folder"]) if (out[f] !== undefined) body[f] = out[f];
+      // Issue #1792: the forge is of the repository, so without one it says nothing.
+      if (!body.repo) { delete body.repo; delete body.forge; }
       return body;
     }
     if (structured === "starters") {
@@ -3852,6 +3856,15 @@ ${FIT_JS}
     }
     // Issue #1566: a set of questions, the answers a person counted (setAnswers, below) as the one list its action takes.
     if (structured === "question-set") { out.answers = setAnswers(form); return out; }
+    // Issue #1792: an answer rule's fields put into the whole rule its page drew, so what the form does not ask stays as it is.
+    if (structured === "answer-rule") {
+      var kept = Object.assign({}, out.rule);
+      for (var part in out) if (["id", "rule", "expectedDigest", "sure"].indexOf(part) === -1) kept[part] = typeof out[part] === "string" ? out[part].trim() : out[part];
+      kept.maxCostUsd = kept.maxCostUsd.replace(/^\\$/, "");
+      // Rounded where no rule has a digit: 53.3 / 100 is 0.5329999999999999, and the rule holds 0.533.
+      kept.confidence = Number((Number(String(out.sure).replace("%", "").trim()) / 100).toFixed(6));
+      return out.expectedDigest === undefined ? { id: out.id, rule: kept } : { id: out.id, expectedDigest: out.expectedDigest, rule: kept };
+    }
     if (structured === "resolver") { delete out.kind; if (form.getAttribute("data-action") === "secret-profile-add") delete out.format; return out; }
     if (structured === "trigger") { if (out.once === false) delete out.once; return { trigger: out }; }
     // Issue #1359: an always-on automation's entry as its form (WorkResidentEditCalm), each moved field whole, an emptied one unset.

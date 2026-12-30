@@ -9,11 +9,11 @@ A project's Settings, calm: what needs a look, what pi may do here, what it may 
 - **What pi does not ask again**: the answers kept for the whole project (#1568), each with its question.
 - **The other settings**: Council, Health targets, Kinds of work, Secrets and network, Repositories. Each line says what it is for and how it stands, and opens its section.
 - **A section** has an address of its own under `/projects/<id>/settings/` and the list of sections beside it. This card draws each one opened, under the line; the council has a card of its own (WorkProjectCouncilCalm).
-- **What its runs load**, and its runs and triggers of a day, stand on the project's tab Runs. They are drawn last on this card, with the states of the first.
+- **What its runs load** stands on the project's tab Runs, whose page is WorkProjectRunsCalm. It is drawn last on this card, with its states.
 - **On a phone** the page is the list, and a section has one link back.
 - **Its other states** stand under the page on this card, never on it.
 
-**Panels.** `p-wpsc-look`, `p-wpsc-may`, `p-wpsc-spend`, `p-wpsc-kept`, `p-wpsc-rest`, `p-wpsc-kept-open`, `p-wpsc-health`, `p-wpsc-kinds`, `p-wpsc-money`, `p-wpsc-secret`, `p-wpsc-repos`, `p-wpsc-states`, `p-wps-loads`, `p-wps-runs`, `p-wps-loads-incomplete`, `p-wps-loads-same`, `p-wps-loads-none`.
+**Panels.** `p-wpsc-look`, `p-wpsc-may`, `p-wpsc-spend`, `p-wpsc-kept`, `p-wpsc-rest`, `p-wpsc-kept-open`, `p-wpsc-health`, `p-wpsc-kinds`, `p-wpsc-money`, `p-wpsc-secret`, `p-wpsc-repos`, `p-wpsc-states`, `p-wps-loads`, `p-wps-loads-incomplete`, `p-wps-loads-same`, `p-wps-loads-none`.
 
 **The server provides.** projects.json, the scoped limits, the allocation plan, the secret bundle, the answers kept for the project, the health targets and their measurements, the requests refused by the egress log, each run's peak memory, and what each run's record says it loaded.
 

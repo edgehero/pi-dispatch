@@ -83,9 +83,6 @@ const ADDS = Object.freeze({
   option: ["info", "Option"],
 });
 
-/** The icon of each built-in starter, as the card draws it; any other starter takes a skill's. */
-export const STARTER_ICONS = Object.freeze({ "dev-light": "tag", "dev-team": "fleet", docs: "skill", "founder-weekly": "flag", maintenance: "rerun", marketing: "comment", research: "search", sales: "steer", support: "parked" });
-
 const pad = (n) => String(n).padStart(2, "0");
 const usd = (micros) => `$${formatMicros(micros)}`;
 const operatorOf = (view) => view?.role === "operator";

@@ -29,7 +29,7 @@ import { cameTo } from "./history-calm.mjs";
 import { quietHolds, quietMaybe, quietUntilHtml } from "./hours.mjs";
 import { pageMarks, projectSlot } from "./overview.mjs";
 import { partsOf, poolHref, poolLine, poolsOf } from "./pools.mjs";
-import { residentAction } from "./residents.mjs";
+import { residentSwitch, stateWord } from "./residents.mjs";
 
 /** The card's own words, for the docs, the ledger and the tests. */
 export const AUTOMATIONS_PAGE_WORDS = Object.freeze({
@@ -134,8 +134,6 @@ function filtersHtml(view, m) {
 
 // ---- one line ---------------------------------------------------------------------------------------------------------------------
 
-/** Whether it is on, as a word: what looks like a switch is one a person may press. */
-const stateWord = (on) => html`<span class="au-k"><small>${on ? "On" : "Off"}</small></span>`;
 const stateMark = (glyph, word, tone = "idle") => html`<span class="au-k tone-${tone}" role="img" aria-label="${word}" title="${word}">${icon(glyph)}</span>`;
 /** What stands first on a line: its switch where a person may press it, how it stands where not, and a mark for one that has none. */
 function switchOf(view, row) {
@@ -144,12 +142,7 @@ function switchOf(view, row) {
     const hidden = changesOffered(view) ? switchHidden(view, row.index) : null;
     return hidden === null ? stateWord(row.state.on) : ui.switchHtml({ action: row.state.on ? "trigger-off" : "trigger-on", hidden, on: row.state.on, label: row.name });
   }
-  // One that is always on is paused and resumed; where its page offers neither (no worker has it, the kill switch), it says its state.
-  if (row.kind === "resident" && ["running", "starting", "restarting", "paused"].includes(row.r.state)) {
-    const on = !row.r.paused && row.r.state !== "paused";
-    const may = changesOffered(view) && residentAction(row.r, view) !== null && !(row.r.state === "paused" && !row.r.paused);
-    return may ? ui.switchHtml({ action: on ? "resident-pause" : "resident-resume", hidden: [["name", row.name]], on, label: row.name }) : stateWord(on);
-  }
+  if (row.kind === "resident") return residentSwitch(row.r, view);
   return stateMark(row.state.icon, row.state.word, row.state.tone);
 }
 

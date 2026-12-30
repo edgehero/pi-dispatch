@@ -1,0 +1,19 @@
+{
+  "card": "WorkIntegrationsCalm",
+  "pr": 1792,
+  "words": "e69fa2b1cd780191fec1eaef4d8e389e15c593662b15f3c0d20e9050413104b2",
+  "elements": [
+    {"el":"p-witc-on","kind":"panel","status":"new","source":"admin/src/console/panels/integrations.mjs#integrationsOn","golden":["panels/settings-integrations.operator","panels/settings-integrations.viewer"],"shows":"On"},
+    {"el":"p-witc-add","kind":"panel","status":"new","source":"admin/src/console/panels/integrations.mjs#integrationsAdd","golden":["panels/settings-integrations.operator","panels/settings-integrations.viewer"]},
+    {"el":"p-witc-rest","kind":"panel","status":"new","source":"admin/src/console/panels/integrations.mjs#integrationsRest","golden":["panels/settings-integrations.operator","panels/settings-integrations.viewer"],"shows":"The rest of it"},
+    {"el":"p-witc-one","kind":"panel","status":"new","source":"admin/src/console/panels/integrations.mjs#integrationOne","golden":["panels/settings-integrations-own.operator"],"shows":"Add Grafana"},
+    {"el":"p-witc-sure","kind":"panel","status":"illustrative","reason":"The preview each change here has, drawn on this card for its words; the console draws it as WorkConfirmCalm's, in the slot under the page."},
+    {"el":"p-witc-man","kind":"panel","status":"new","as":"p-witc-one","source":"admin/src/console/panels/integrations.mjs#integrationOne","golden":["panels/settings-integrations-own.operator"],"shows":"Add Grafana","reason":"Manage opens it in the place of adding one, by the tool its address names."},
+    {"el":"p-witc-states","kind":"panel","status":"illustrative","reason":"The card's own drawing of the page in its other states: each is drawn in place, where it holds; the elements below name them."},
+    {"el":"Adding one: its key, and what it may do","kind":"state","status":"new","panel":"p-witc-one","source":"admin/src/console/panels/integrations.mjs#integrationOne","golden":["panels/settings-integrations-own.operator"],"shows":"Make a key at Grafana"},
+    {"el":"One that is on: what it reads","kind":"state","status":"new","panel":"p-witc-one","source":"admin/src/console/panels/integrations.mjs#integrationOne","golden":["panels/settings-integrations-manage.operator"],"shows":"Linear reads: issues, projects, cycles and comments."},
+    {"el":"A viewer reads what there is to add","kind":"state","status":"new","panel":"p-witc-add","source":"admin/src/console/panels/integrations.mjs#integrationsAdd","golden":["panels/settings-integrations.viewer"],"shows":"What there is to add"},
+    {"el":"The catalogue of known tools, and the file the console alone writes","kind":"provides","status":"new","source":"worker/src/integrations.mjs#BUILTIN_INTEGRATIONS_DIR"},
+    {"el":"A second name that may also write, beside one that ships only reading","kind":"readme","status":"illustrative","reason":"Only a tool whose vendor documents which of its tools write has the second name; for the others only what reads is offered."}
+  ]
+}

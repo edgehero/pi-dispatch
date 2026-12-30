@@ -1,7 +1,7 @@
 {
   "card": "WorkProjectSettingsCalm",
   "pr": 1709,
-  "words": "2457dfeeeeac12e753786259bb1211eb4feeedf750191d41578f3358c806d0a0",
+  "words": "a11681657a95f0d9600be25c02a7de4515d165ea284807a7beb0e006e35e7dc1",
   "elements": [
     {
       "el": "p-wpsc-look",
@@ -179,20 +179,6 @@
       "shows": [
         "What its runs load",
         "24 runs in the last 7 days"
-      ]
-    },
-    {
-      "el": "p-wps-runs",
-      "kind": "panel",
-      "status": "new",
-      "source": "admin/src/console/panels/project-settings.mjs#projectRunsHere",
-      "golden": [
-        "panels/project-runs-reports.operator",
-        "panels/project-runs-reports.viewer"
-      ],
-      "shows": [
-        "Runs and triggers here",
-        "8 completed, 1 refused, 1 cancelled"
       ]
     },
     {
@@ -727,40 +713,6 @@
         "of the 21 runs that say which skills they used"
       ],
       "reason": "an operator's"
-    },
-    {
-      "el": "Runs and triggers here: the last 24 hours, the worst run by name, and the triggers that ran here",
-      "kind": "readme",
-      "status": "new",
-      "panel": "p-wps-runs",
-      "source": "admin/src/console/panels/project-settings.mjs#projectRunsHere",
-      "golden": [
-        "panels/project-loads-incomplete.operator",
-        "panels/project-loads-long-names.operator",
-        "panels/project-loads.viewer"
-      ],
-      "shows": [
-        "All its runs",
-        "In line",
-        "Worst:",
-        "gh-e9a0",
-        "Trigger that ran here",
-        "/automation/triggers/3"
-      ]
-    },
-    {
-      "el": "The history could not be read whole: each count is a floor",
-      "kind": "state",
-      "status": "new",
-      "panel": "p-wps-runs",
-      "source": "admin/src/console/panels/project-settings.mjs#projectRunsHere",
-      "golden": [
-        "panels/project-history-unread.operator"
-      ],
-      "shows": [
-        "at least 0",
-        "no run in what could be read"
-      ]
     },
     {
       "el": "Network (#1416): what the project allows and blocks beyond everyone's list, and what was refused in the last 7 days; Change opens its list on Fleet > Network",
