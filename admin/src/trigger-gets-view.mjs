@@ -357,7 +357,7 @@ function modelRow({ trigger, defaults, modelChoices }) {
   const deploymentCap = deploymentCapOf(defaults?.maxCostUsd);
   // Issue #996: a weighted pool's shares of the whole pool, in whole percent, the doctor's rule; null for a pool without weights,
   // which reads as it always did.
-  const shares = trigger.modelSelection?.weights !== undefined && modelSelectionProblem(trigger.modelSelection) === null ? modelSelectionShares(trigger.modelSelection) : null;
+  const shares = (trigger.modelSelection?.weights !== undefined || trigger.modelSelection?.agents !== undefined) && modelSelectionProblem(trigger.modelSelection) === null ? modelSelectionShares(trigger.modelSelection) : null;
   // Issue #1683: of a shared pool this row says the name and its models; the pool itself is changed on its own page, never in this form.
   const pool = trigger.modelPool === undefined ? null : `${trigger.modelPool.name}${typeof trigger.modelPool.scope === "string" && trigger.modelPool.scope !== "default" ? ` of ${trigger.modelPool.scope}` : ""}`;
   const sharesText = shares === null ? null : shares.map(({ ref, share }) => `${ref} ${modelShareText(share)}`).join(", ");
@@ -367,7 +367,7 @@ function modelRow({ trigger, defaults, modelChoices }) {
     ...(pool === null ? {} : { poolTitle: poolTitleOf(pool), pool: trigger.modelPool.name }),
     // Only for a weighted pool, so an unweighted one's row keeps its keys: each candidate's weight, which the form keeps on a save
     // for the candidates that stay, and the shares in words for the hint.
-    ...(shares === null || pool !== null ? {} : { weights: { ...trigger.modelSelection.weights }, sharesText }),
+    ...(shares === null || pool !== null ? {} : { weights: { ...trigger.modelSelection.weights }, ...(trigger.modelSelection.agents === undefined ? {} : { agents: trigger.modelSelection.agents }), sharesText }),
     provider: trigger.provider ?? "",
     model: trigger.model ?? "",
     cap: cap ?? "",

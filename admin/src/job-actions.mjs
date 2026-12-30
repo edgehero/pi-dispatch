@@ -709,7 +709,8 @@ function runFieldsOf(entry, flow, repo) {
 // under its parent's cap, ran again under the deployment's, which may be no limit at all.
 // Issue #1321: and the labels its machine must hold, so work that needs a gpu is refused on a machine without one again too.
 export function randomRerunFields(data) {
-  const allowance = { ...(data.maxTurns !== undefined && data.maxTurns !== null ? { maxTurns: data.maxTurns } : {}), ...(data.maxCostUsd !== undefined && data.maxCostUsd !== null ? { maxCostUsd: data.maxCostUsd } : {}), ...(data.maxSubscriptionUsd !== undefined ? { maxSubscriptionUsd: data.maxSubscriptionUsd } : {}), ...(typeof data.thinkingLevel === "string" && data.fork === undefined ? { thinkingLevel: data.thinkingLevel } : {}), ...(Array.isArray(data.requires) ? { requires: data.requires } : {}) };
+  // Issue #1778: `agent` with them, or a chained child kept with pi would be judged by the choice.
+  const allowance = { ...(data.agent !== undefined && data.agent !== null ? { agent: data.agent } : {}), ...(data.maxTurns !== undefined && data.maxTurns !== null ? { maxTurns: data.maxTurns } : {}), ...(data.maxCostUsd !== undefined && data.maxCostUsd !== null ? { maxCostUsd: data.maxCostUsd } : {}), ...(data.maxSubscriptionUsd !== undefined ? { maxSubscriptionUsd: data.maxSubscriptionUsd } : {}), ...(typeof data.thinkingLevel === "string" && data.fork === undefined ? { thinkingLevel: data.thinkingLevel } : {}), ...(Array.isArray(data.requires) ? { requires: data.requires } : {}) };
   if (data.modelSelection === undefined && data.auxiliaryModels === undefined) return allowance;
   return { ...(data.modelSelection !== undefined ? { modelSelection: data.modelSelection } : {}), ...(data.auxiliaryModels !== undefined ? { auxiliaryModels: data.auxiliaryModels } : {}), ...(data.models !== undefined ? { models: data.models } : {}), ...allowance };
 }

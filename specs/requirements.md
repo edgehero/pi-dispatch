@@ -9209,9 +9209,30 @@ writes retain their existing interactive confirmation. This adds no unattended p
   file. No tool a model calls sets it.
 - **Nothing else changes**: a pi job starts, runs and is recorded exactly as before, and while pi runs everything the console's pages say
   no more than they did. The table is on Fleet's Venues behind a line, and an automation's Edit tab says behind one what its agent has to do.
-- **Not in this**: a job on a second agent, and choosing one for a login's models (#1778). Its trial is `REQ-AGENT-TRIAL`.
+- **Not in this**: a job on a second agent. Its trial is `REQ-AGENT-TRIAL`, and choosing one for a provider's models is `REQ-AGENT-OF-A-MODEL`.
 - **Acceptance**: `worker/test/agents.test.mjs`: a made-up agent without `steer` refuses a `run.steer` job by name with nothing reserved;
   every `run` field is in the list; every trigger kind takes `"pi"` alone; `docs/agents.md` equals the table.
+
+## REQ-AGENT-OF-A-MODEL
+
+- **ADDED 2026-12-30 (#1778).** Why: Google gives its own agent 5 hours and a week, and apps such as pi a month of their own. The owner wants both on one account, and to choose by model rather than by automation.
+- **Statement**: pi runs every model until a person chooses another agent for all models of one provider (`modelAgents`, `INT-TRIGGERS-FILE-CONTRACT`). Automations and pools go on naming models. A pool may hold one
+  model with each of its agents, each with a share (`agents`). `run.agent: "pi"` keeps one automation with pi, whatever was chosen.
+- **What it can't do is said before it is chosen**: the page and the preview name each automation that needs what the trial did not see the agent do (`REQ-AGENT-GUARANTEES`, `REQ-AGENT-TRIAL`), and ask what happens to it, and to one that would have no model left: it stays with pi, or
+  goes on without those models. Pi is offered only where it helps: an automation whose pool has no share for pi is told to take that split out. A choice needs a trial at the version this release takes. Undo puts the choice and each automation back.
+- **Nothing changes agent by itself.** A job whose only model is another agent's is refused when that agent takes no jobs, `agent-not-allowed`, before a login is waited for or anything is spent, and never retried. pi does not take it over: it
+  would draw from another limit. A pool leaves out the lines of such an agent and the others keep their relative shares; a list of other models goes on with its next one of the same billing, so a list that begins on a plan never moves to a key for this. The previews and the pages say so by who pays here, and where that can't be read they say that it hangs on it. A pool or a list with nothing left is refused the same way, and no login of the model that is out is waited for.
+- **A job follows the choice that stands when it starts**, one that drew a model and never started too: it draws again. An answer, an approval or a recovery keeps the agent it began with. A list follows the choice as long as that leaves a model it can go on with, and else keeps pi for its first. A retry keeps it for the model the job really worked on, and for no other: not where the try never started, left no record, or its plan ran out before anything was done, and not for the next model of its list. A run whose plan ran out as it began is drawn again in its billing class alone, and is refused where the choice leaves nothing of it. A job of a list that was tried, of which nothing says what it did, is refused and not given another model. The choice and the automation's own `run.agent` are always of one valid file. One whose file can't be read, with no valid copy read before, is looked at again and not run with pi.
+- **No real job runs with another agent than pi (the owner, 2026-12-29).** `JOB_AGENTS` holds pi alone. No setting, file or page adds one: that takes a reviewed change, after a trial and a check with a real account proved what `trialSafety`
+  asks, and the owner's yes.
+- **Always pi's**: a command, a resident, a council, a canary, a watch rule, a step of a dispatcher's workflow, a run that is forked, a run's helpers, and every small question of pi-dispatch's own.
+- **Nothing of a pool's split is lost unsaid**: each form that sends a pool sends its split, one agent alone too, until a person changes its boxes; the forms and previews say whose part is not drawn, who starts nothing by it, and which split goes.
+- **Only a person chooses.** `model-agent-edit` is a person's action, and no `dispatch_*` tool, agent token or resident writes `modelAgents` or a split. A viewer reads the choice.
+- **Said nowhere until it matters**: while no agent but pi was tried and none is chosen, no page has a word more than before.
+- **Acceptance**: `worker/test/model-agents.test.mjs`, `admin/test/model-agent-plans.test.mjs`, `admin/test/console-model-agents.test.mjs`, `admin/test/applies-view.test.mjs`: a job on `google-ai-ultra` with
+  `modelAgents` set is refused with nothing reserved and no login asked; a pool of two draws the other model alone; `run.agent: "pi"` runs it; a retry goes on with pi only for the model it worked on, in a list, a pool and alone; the four automations of the sample are each named with what they need; Undo
+  gives back the file as it was; an agent token is refused.
+- **Traces**: `DES-AGENT-OF-A-MODEL`, `INT-TRIGGERS-FILE-CONTRACT`, `INT-MODEL-SELECTION-STATE`, `REQ-MODEL-POLICY`, `CONST-BUDGET-BEFORE-TOKENS`.
 
 ## REQ-AGENT-TRIAL
 
@@ -17973,6 +17994,8 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-30 (#1778, the numbers of Antigravity) | **`REQ-AGENT-USE-SHOWN` AMENDED**: each limit is said with its group of models. |
+| 2026-12-30 (#1778, which agent runs a model) | **NEW `REQ-AGENT-OF-A-MODEL`**: chosen once for a provider's models, a split in a pool, and no job with another agent than pi. **`REQ-AGENT-GUARANTEES` AMENDED**: what is not in it. UNCHANGED, checked: `REQ-MODEL-POLICY`, whose pools and lists draw by their own rules once the closed lines are left out, and `REQ-AGENT-TRIAL`: a trial still opens nothing. |
 | 2026-12-30 (#1778, how full Antigravity is) | **NEW `REQ-AGENT-USE-SHOWN`**: an agent with limits of its own says how full they are, by its machine and apart from every login. UNCHANGED, checked: `REQ-PLAN-USE-SHOWN`, whose words and ages it takes over, and `REQ-SUBSCRIPTION-AUTHENTICATION`: this sign-in is none of pi-dispatch's. |
 | 2026-12-30 (#1778, the numbers of Antigravity) | **`REQ-AGENT-USE-SHOWN` AMENDED**: each limit is said with its group of models. |
 | 2026-12-29 (#1746, how full each plan is) | **NEW `REQ-PLAN-USE-SHOWN`**: only the number a provider gave, with its time, the same on every page and in the terminal, and none of it acted on. **`REQ-TERMINAL-CHAT` AMENDED**: `/plans`. **`REQ-SUBSCRIPTION-AUTHENTICATION`, `REQ-MODEL-POLICY` and `REQ-PLAN-CREDIT` UNCHANGED, checked**: what admission judges is as it was. **The rule that a view writes nothing (#1036) AMENDED**: a page with a plan on it says that somebody looks, in one key that lives a minute. |

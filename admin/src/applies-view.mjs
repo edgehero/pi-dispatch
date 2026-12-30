@@ -30,6 +30,7 @@
  * is the page's own snapshot.
  */
 import { listMoves } from "./login-reach.mjs";
+import { agentLabel, agentOfJob, agentShut, linesOf } from "@edgehero/pi-dispatch/model-agents";
 import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
@@ -155,6 +156,8 @@ export function appliesFacts({ triggersPath, snapshot = null, env = null, endpoi
     modelRoles: document?.modelRoles ?? {},
     modelPools: document?.modelPools ?? {},
     loginGroups: document?.loginGroups ?? {},
+    // Issue #1778: which agent runs a provider's models, which a pickup asks before it draws one.
+    modelAgents: document?.modelAgents ?? {},
     watchSources: document?.watchSources ?? {},
     reserves, credits,
     sizes,
@@ -528,7 +531,7 @@ export async function appliesTo(facts, { index, event = null, place = null, read
 
   // ── Models ──
   const asked = await readModelWorlds(dataOf(subject), {
-    now, settings: facts.settings, allowedModels: facts.allowedModels, modelRoles: facts.modelRoles, modelPools: facts.modelPools, limits: facts.limits, quotaReserve: subject.quotaReserve, planCredit: subject.planCredit ?? null,
+    now, settings: facts.settings, allowedModels: facts.allowedModels, modelRoles: facts.modelRoles, modelPools: facts.modelPools, modelAgents: facts.modelAgents, limits: facts.limits, quotaReserve: subject.quotaReserve, planCredit: subject.planCredit ?? null,
     endpoints: facts.modelEndpoints?.endpoints ?? [], overlay: facts.modelEndpointsUnread ? () => { throw Object.assign(new Error("model endpoints not read"), { code: "EAGAIN" }); } : facts.overlay,
     jobLogins: (_data, { project }) => loginsFor(facts, subject, project),
     jobLimits: (_data, { project }) => loginLimitsFor(facts, subject, project), movable: listMoves(subject.on, subject.run),
@@ -860,6 +863,7 @@ function leftWords(reason, plan, facts) {
     "auth-model-not-offered": `${named} does not offer it`, "auth-venue-unsupported": "its plan does not run on this venue", "auth-adapter-unavailable": "its plan's package is not on its machine", "auth-adapter-disabled": "this rule leaves its plan's package out", "subscription-extra-usage": "its plan may bill extra",
     cooldown: "cooling down after its provider refused it", "model-cooldown": "cooling down after its provider refused it", "model-window": "its dollar window is full", "model-cost-cap-missing": "it has a dollar window, and a run has no limit to hold in it",
     "model-not-allowed": "it is not on the allowed list", "model-unknown": "no catalog knows it", "model-unpriced": "it has no known price", "provider-unconfigured": "no key for its provider", "endpoint-busy": "its model server is full",
+    "agent-not-allowed": "no job runs with the agent chosen for it yet",
     "model-pool-unknown": "no shared pool has the name it draws from", "model-role-unknown": "its role is not declared", "model-role-unheld": "no machine can run a model of its role", "model-role-provider-conflict": "its provider clashes with its role's", "model-roles-invalid": "its role does not load",
   })[reason] ?? `refused as ${reason}`;
 }
@@ -1034,7 +1038,13 @@ function whereRows({ facts, subject, hosts, add, skip, here, branch }) {
     const them = run.requires.length === 1 ? "it" : "them all";
     add("labels", ["labels"], "Labels", yes.length === 0 ? `${listed(run.requires)}: no live host can run this, since none${judged.length < hosts.length ? " that runs its venue" : ""} holds ${them}. Refused before it spends anything` : `${listed(run.requires)}, which ${listed(yes)} ${yes.length === 1 ? "holds" : "hold"}${no.length > 0 ? `; ${listed(no)} would refuse it` : ""}`, yes.length === 0 ? "refuses" : no.length > 0 ? "depends" : "clear", here, yes.length > 0 && no.length > 0 ? byMachine : {});
   }
-  skip("agent", "it runs with pi, which can do all it asks for");
+  {
+    const models = shownRun(facts, subject), pool = models.modelSelection, choice = facts.modelAgents;
+    const drawn = pool?.candidates !== undefined ? pool.candidates.flatMap((ref) => linesOf(pool, ref, { job: models, choice })).map((line) => line.agent)
+      : [models.provider ?? facts.settings?.provider, ...(models.fallbackModels ?? []).map((ref) => splitModelEntry(ref)?.provider)].map((provider) => agentOfJob(models, provider, { choice }));
+    const others = [...new Set(drawn.filter(agentShut))].map(agentLabel);
+    skip("agent", others.length === 0 ? "it runs with pi, which can do all it asks for" : `${listed(others)} is chosen for a model of it, and no job runs with ${others.length === 1 ? "it" : "them"} yet, which is asked with its models`);
+  }
   const able = (hosts ?? []).filter((h) => h.blessed !== false && h.lacksLabels === undefined).map((h) => h.name);
   const budgets = (s?.hostBudgets ?? []).filter((h) => able.includes(h.name));
   {

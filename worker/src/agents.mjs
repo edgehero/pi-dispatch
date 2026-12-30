@@ -67,6 +67,14 @@ const AGENTS_TABLE = {
 export const AGENTS = Object.freeze(Object.fromEntries(Object.entries(AGENTS_TABLE).map(([name, entry]) => [name, Object.freeze({ ...entry, declares: Object.freeze({ ...entry.declares }) })])));
 export const AGENT_NAMES = Object.freeze(Object.keys(AGENTS));
 
+/**
+ * THE SWITCH (issue #1778, `DES-AGENT-OF-A-MODEL`): the agents that real jobs may run with, which is pi alone. No setting, file or page adds one. Another comes here only in a
+ * reviewed change, once two things hold: its trial and a check with a real account proved what `trialSafety` asks, and the owner said yes. Until then a job of another agent is
+ * refused before anything is spent (`agent-not-allowed`), and a pool leaves that agent's lines out.
+ */
+export const JOB_AGENTS = Object.freeze([DEFAULT_AGENT]);
+export const agentOpen = (name = DEFAULT_AGENT) => JOB_AGENTS.includes(name);
+
 /** What an agent's name may look like: a word of a file, so one that is shown or logged can be nothing else. */
 export const AGENT_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
 

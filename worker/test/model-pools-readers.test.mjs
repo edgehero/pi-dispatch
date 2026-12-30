@@ -29,7 +29,7 @@ const plans = (...on) => (provider) => (on.includes(provider) ? { managed: true,
  */
 const READERS = {
 	"worker/src": {
-		resolved: ["doctor", "env-allowlist", "index", "login-next", "login-over", "login-place", "login-runs", "model-observation", "model-pool-checks", "model-pools", "model-selection", "never-takes-effect", "pickup-read", "reserve-estimate", "subscription-catalog-doctor", "subscription-runtime"],
+		resolved: ["doctor", "env-allowlist", "index", "login-next", "login-over", "login-place", "login-runs", "model-agents", "model-observation", "model-pool-checks", "model-pool-notes", "model-pools", "model-selection", "never-takes-effect", "pickup-read", "reserve-estimate", "subscription-catalog-doctor", "subscription-runtime"],
 		carries: ["agents", "capabilities", "cron", "effective-job", "image-preflight", "job-data-version", "job-id", "local-event", "local-job", "merge-review", "model-roles", "model-selection-generation", "model-selection-policy", "model-selection-state", "new-task", "outbox", "pickup-file-gates", "processor", "question-runtime", "queue", "recovery-queue", "review-stage", "roadmap-drive-start", "run-history", "schedules", "start", "triggers", "triggers-file", "workspace-checkpoint"],
 		strict: ["fork-policy", "model-ref"],
 	},

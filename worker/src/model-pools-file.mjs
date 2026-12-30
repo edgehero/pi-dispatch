@@ -27,6 +27,23 @@ export function makeLastValidTriggers({ triggersPath, fs = nodeFs }) {
 }
 
 /**
+ * Which agent runs a provider's models (issue #1778), as the file says it now, from the same last valid copy the pools have. With none read yet it throws: a job is looked at again
+ * rather than run with pi on a choice nobody could read.
+ */
+export function makeReadModelAgents({ triggersPath, fs = nodeFs, lastValid = makeLastValidTriggers({ triggersPath, fs }) }) {
+	return () => {
+		if (!triggersPath) return {};
+		try { return lastValid.keep(fs.readFileSync(triggersPath, "utf8")).modelAgents; }
+		catch (error) {
+			const last = lastValid.last();
+			if (last !== null) return last.document.modelAgents;
+			if (error?.code === "ENOENT") return {};
+			throw new Error("modelAgents could not be read and no validated snapshot exists", { cause: error });
+		}
+	};
+}
+
+/**
  * The live `modelPools`, last good: a broken save keeps the last map that was valid, as `makeReadModelRoles` keeps the roles
  * (issue #1683). With none read yet a job that names a pool is refused as one whose pool is unknown, since that is what it is here.
  */

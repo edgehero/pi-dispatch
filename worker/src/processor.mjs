@@ -4489,7 +4489,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// is handed the stored queue job, whose data has no level then. Not a fork's chosen level (outbox.mjs says why).
 				// Issue #1605: and the logins a person chose for the parent, which its data need not say.
 				// Issue #1358: nor does a folder's task, whose outbox holds its words for a person and starts nothing.
-				const chain = job.answerDraft || job.council || job.purpose === "merge-review" || job.taskDraft || job.fixDraft || folderTaskOfJob(job) !== null ? { enqueued: 0, refused: 0 } : await collectChain({ job, prepared, ...(typeof job.thinkingLevel === "string" && job.fork === undefined ? { parentThinkingLevel: job.thinkingLevel } : {}), ...(deps.chosenLogins ? { parentLogins: deps.chosenLogins, parentOnlyLogins: deps.heldProviders } : {}) });
+				const chain = job.answerDraft || job.council || job.purpose === "merge-review" || job.taskDraft || job.fixDraft || folderTaskOfJob(job) !== null ? { enqueued: 0, refused: 0 } : await collectChain({ job, prepared, ...(typeof job.thinkingLevel === "string" && job.fork === undefined ? { parentThinkingLevel: job.thinkingLevel } : {}), ...(job.agent !== undefined ? { parentAgent: job.agent } : {}), ...(deps.chosenLogins ? { parentLogins: deps.chosenLogins, parentOnlyLogins: deps.heldProviders } : {}) });
 				// Issue #505: the plan, after the chain and on this branch only, for the reason the chain is here: a policy or
 				// infra exit collects nothing, and a retried job must not apply what its failed attempt wrote. `portfolio` is
 				// the pickup's decision; the collector asks the live file again, and both must agree. Never throws.

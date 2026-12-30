@@ -133,7 +133,9 @@ function adviceDigest(advice, days) {
  */
 function steppedWeights(selection, from, to) {
   const now = Object.fromEntries(selection.candidates.map((ref) => [ref, modelSelectionWeight(selection, ref)]));
-  if (now[from] > 1) return { ...now, [from]: Math.floor(now[from] / 2) };
+  // A model two agents run (issue #1778) keeps a share with each of them.
+  const least = Object.keys(selection.agents?.[from] ?? { one: 1 }).length;
+  if (now[from] > least) return { ...now, [from]: Math.max(least, Math.floor(now[from] / 2)) };
   return now[to] * 2 <= COMPARISON_LIMITS.weightMax ? { ...now, [to]: now[to] * 2 } : null;
 }
 
@@ -242,7 +244,7 @@ export function compareModels({ report = null, records = null, unread = false, w
       if (weights === null) continue;
       const moved = g.selection.candidates.find((ref) => weights[ref] !== modelSelectionWeight(g.selection, ref));
       const shareOf = (selection) => modelSelectionShares(selection).find((x) => x.ref === moved).share;
-      advise({ kind: "pool", group: g.group, index: g.index, flow: g.flow, randomized: true, by: beaten.won.by, to: beaten.won.row, from: beaten.from, weights, moved, weight: weights[moved], shareWas: shareOf(g.selection), shareNew: shareOf({ ...g.selection, weights }) });
+      advise({ kind: "pool", group: g.group, index: g.index, flow: g.flow, randomized: true, by: beaten.won.by, to: beaten.won.row, from: beaten.from, weights, moved, weight: weights[moved], shareWas: shareOf(g.selection), shareNew: shareOf({ strategy: "random", candidates: g.selection.candidates, weights }) });
     }
     for (const item of sharedAdvice(poolGroups.filter((one) => one.shared !== undefined))) advise(item);
     for (const g of roleGroups) {

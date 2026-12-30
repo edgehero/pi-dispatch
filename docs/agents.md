@@ -103,9 +103,62 @@ agent takes the job over by itself, since that one would draw from another limit
 Tools a job is only offered are no need: an agent that can't use pi-dispatch's own tools goes on without the ones that move a
 roadmap's items.
 
-## Choosing one
+## Which agent runs a model
 
-`run.agent` in a trigger names its agent. This release takes only `"pi"`, which is also what leaving it out means, so there is
-nothing to set yet. Any other name refuses the file, one that was tried too.
+The agent belongs to the model. You choose it once, for all models of a provider, and automations and pools go on naming models. Today only the models of
+**Google AI Ultra** have a second agent, Antigravity. Google gives it 5 hours and a week of its own, beside the month that apps such as pi get.
+
+- **In the console**: Spend > Models > **What runs each model** > **Change**, or from the last card of Change models. It is there once Antigravity was [tried](#try-another-agent) at the version this release takes. Only a person can change it.
+- **In the file**: `"modelAgents": { "google-ai-ultra": "antigravity" }` beside `triggers`, with `"version": 29`. Leave the provider out for pi.
+
+Where nobody can read whether a plan pays for the next model, you can keep the automation with pi as well.
+
+Before you confirm, the page names each automation that needs what Antigravity can't do, and what that is, and each that would have no model left. For those you say what happens:
+
+| You choose | Then |
+|---|---|
+| **They stay with pi** | Each gets `run.agent: "pi"`, and draws from pi's limit as before |
+| **Leave these models out of them** | Nothing is written on them. A pool goes on with its other models, and an automation with no other model starts nothing |
+
+A pool that gives a model to Antigravity alone (`agents`) has no part for pi, so keeping its automation with pi helps nothing. The page says so: take that split out of the pool.
+
+**Undo** puts all of it back. Jobs at work go on as they are.
+
+**No job runs with Antigravity yet, and no setting changes that** ([why](#try-another-agent)). So after you choose it:
+
+- a pool draws from its other models, which keep their shares between them
+- an automation with [other models in order](triggers.md) goes on with the next one that a plan pays for too. An API key never takes over what began on a plan, so the page counts a model only a key pays for as none. Where it can't read which plans there are, it says that too
+- an automation with no such model, or a pool with none left, is refused as [`agent-not-allowed`](reasons.md#agent-not-allowed), before anything is spent. pi does not take it over.
+
+A job that waits in line follows the choice as it is when it starts. A run that began goes on with the agent it had when it is answered, approved or goes on after a crash. In a list it goes on with a next model that a plan pays for, as a new job does, and where there is none its first model stays with pi. One that is tried again keeps pi for the model it worked on, and for no other: a next model in its list follows the choice.
+A try that never started, or left no record of its work, counts as no work. A job whose plan ran out as it began stays on a plan: with no other plan in its pool it is refused, and never moved to a key.
+
+`pi-dispatch triggers check` names each automation in the file that would be refused for this.
+
+**Always pi's, whatever you choose**: an automation that runs a command, a resident, a council, a canary, a watch rule, a step of a dispatcher's workflow, a run you fork, and what pi-dispatch asks a model itself, such as a draft for a goal. They are made of pi. The helpers of a run (`auxiliaryModels`) are pi's as well: one on a Google model draws from the month Google gives apps such as pi.
+
+## A model with each of its agents in a pool
+
+Each agent draws from a limit of its own, so a [pool](model-pools.md) can hold the same model twice, with a share for each:
+
+```json
+"candidates": ["google-ai-ultra/gemini-4-neon", "anthropic/claude-opus-5-5"],
+"weights": { "anthropic/claude-opus-5-5": 55 },
+"agents": { "google-ai-ultra/gemini-4-neon": { "antigravity": 35, "pi": 10 } }
+```
+
+- A model in `agents` has no entry in `weights`: its weight is the sum of its agents'.
+- A split says more than the choice above. A model without one runs with the agent chosen for its provider.
+- While no job runs with Antigravity, its part is not drawn, and pi's part is. A pool that gives a model to Antigravity alone does not draw that model, also where pi was chosen above: take the split out for that.
+- A job of an automation's own pool keeps the split it was queued with, as it keeps the weights.
+
+It needs `"version": 29`. The console draws the two shares as two boxes, on the pool's own page and wherever an automation has a pool of its own, once Antigravity was tried or the file has a split.
+
+## Keeping one automation with pi
+
+`"agent": "pi"` in a trigger's `run` keeps that automation with pi, also where another agent was chosen for its model. It is the only name that is taken there, and leaving it out means pi as long as nobody chose otherwise. Any other
+name refuses the file, one that was tried too. To let the choice reach it again, take the line out, or use Undo.
+
+A worker that runs without a triggers file has no choice to read, and runs every model with pi.
 
 The console shows the table on Fleet, under Venues, and what one automation needs on its Edit tab.

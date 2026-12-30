@@ -278,7 +278,7 @@ test("what an agent reads of an automation, a job in line and a run keeps the po
  * `named` tells the name from the models itself, `carries` copies the field or asks only whether it is there.
  */
 const READERS = {
-  resolved: ["applies-view", "console/panels/automation", "console/panels/automation-calm", "console/panels/automation-edit-calm", "console/panels/automation-page", "console/panels/automation-pool", "console/panels/automations-calm", "console/panels/plan-watch", "console/panels/pool", "console/panels/pools", "console/panels/settings-search", "dashboard", "insights-assembly", "login-reach", "model-comparison", "model-role-plans", "models-view", "render", "run-fork", "trigger-environment-plans", "trigger-gets-view", "trigger-list", "trigger-machines-view"],
+  resolved: ["applies-view", "console/panels/automation", "console/panels/automation-calm", "console/panels/automation-edit-calm", "console/panels/automation-page", "console/panels/automation-pool", "console/panels/automations-calm", "console/panels/plan-watch", "console/panels/pool", "console/panels/pools", "console/panels/settings-search", "dashboard", "insights-assembly", "login-reach", "model-agent-plans", "model-agent-reach", "model-comparison", "model-role-plans", "models-view", "render", "run-fork", "trigger-environment-plans", "trigger-gets-view", "trigger-list", "trigger-machines-view"],
   named: ["agent-read", "console/actions", "console/new-task-actions", "console/pool-named", "console/task-start-actions", "file-forms", "model-pool-plans", "pool-names", "provider-inventory", "read-model"],
   carries: ["automation-changed", "console/script", "job-actions", "new-task-view", "other-model", "trigger-edit-core", "trigger-fire", "write-plans"],
 };

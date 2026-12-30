@@ -199,6 +199,7 @@ merge-grant-shadow: stopped pi from merging by itself
 model-checks-save: changed what the doctor asks about models
 model-pool-check: checked a pool of models
 model-pool-edit: changed a pool of models
+model-agent-edit: chose what runs a model
 model-role-edit: changed the models of a role
 notify-off: switched off what is told %|switched off a message
 notify-on: switched on what is told %|switched on a message

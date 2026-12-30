@@ -16,6 +16,7 @@ import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, allowedModelsFrom } from "@edgehero/pi-dispatch/config";
 import { checkModelsKnown as catalogCheck } from "@edgehero/pi-dispatch/model-catalog";
 import { readOverlayModels } from "@edgehero/pi-dispatch/model-endpoints";
+import { AGENT_NOT_ALLOWED, agentJobGoesOn, agentLabel, agentShut, linesOf, openPool } from "@edgehero/pi-dispatch/model-agents";
 import { isModelPoolName, modelPoolVersions, poolsNamedBy, resolveModelPool, samePoolDraw } from "@edgehero/pi-dispatch/model-pools";
 import { modelSelectionProblem, modelSelectionWeight, namedPoolOf, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { makeCheckModelSelectionPolicy } from "@edgehero/pi-dispatch/model-selection-policy";
@@ -26,22 +27,23 @@ import { readOverlay } from "@edgehero/pi-dispatch/runtime-settings";
 import { reviewCapOf, reviewOfEntry } from "@edgehero/pi-dispatch/review-stage";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "@edgehero/pi-dispatch/subscription-routes";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
-import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
+import { heldAgentOf, triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
+import { agentsJoinedText } from "./model-agent-reach.mjs";
 import { capturePolicy, checkModelPolicy, envDigest } from "./model-role-plans.mjs";
 import { collectModelPolicies, hasOwnLimit } from "./models-view.mjs";
 import { modelPoolDigest, triggerEntryDigest } from "./trigger-edit-core.mjs";
 import { modelRefusalWhy } from "./words.mjs";
 
-export const MODEL_POOL_EDIT_FIELDS = Object.freeze(["op", "scope", "name", "candidates", "weights", "limits", "to", "ownCopies", "index", "part", "expected", "pageDigest", "before", "after"]);
+export const MODEL_POOL_EDIT_FIELDS = Object.freeze(["op", "scope", "name", "candidates", "weights", "agents", "limits", "to", "ownCopies", "index", "part", "expected", "pageDigest", "before", "after"]);
 export const MODEL_POOL_OPS = Object.freeze(["new", "change", "delete", "share", "use", "own", "restore"]);
 /** What each act takes beside itself: a field of another act is refused, never ignored. */
 const TAKES = Object.freeze({
-  new: ["scope", "name", "candidates", "weights", "limits"],
-  change: ["scope", "name", "candidates", "weights", "limits", "expected"],
+  new: ["scope", "name", "candidates", "weights", "agents", "limits"],
+  change: ["scope", "name", "candidates", "weights", "agents", "limits", "expected"],
   delete: ["scope", "name", "to", "ownCopies", "expected", "limits"],
   share: ["scope", "name", "index", "limits", "pageDigest"],
   use: ["name", "index", "part", "limits", "pageDigest"],
-  own: ["index", "candidates", "weights", "limits", "pageDigest"],
+  own: ["index", "candidates", "weights", "agents", "limits", "pageDigest"],
   restore: ["before", "after"],
 });
 const PARTS = Object.freeze(["work", "review"]);
@@ -61,7 +63,7 @@ const list = (items) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} an
 const few = (items) => (items.length > NAMED_MAX ? `${items.slice(0, NAMED_MAX).join(", ")} and ${items.length - NAMED_MAX} more` : list(items));
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const poolTitle = (scope, name) => (scope === "default" ? name : `${name} of ${scope}`);
-const poolBody = ({ candidates, weights }) => ({ candidates: [...candidates], ...(plain(weights) && Object.keys(weights).length > 0 ? { weights: { ...weights } } : {}) });
+const poolBody = ({ candidates, weights, agents }) => ({ candidates: [...candidates], ...(plain(weights) && Object.keys(weights).length > 0 ? { weights: { ...weights } } : {}), ...(plain(agents) && Object.keys(agents).length > 0 ? { agents: structuredClone(agents) } : {}) });
 
 const ROW_RE = /^(?:0|[1-9]\d{0,3})$/;
 /**
@@ -80,7 +82,7 @@ function inputProblem(body) {
   if (TAKES[body.op].includes("scope") && !isProjectId(body.scope)) return "Choose every project, or one project.";
   if (body.op !== "own" && !(body.op === "use" && body.name === null) && !isModelPoolName(body.name)) return "A pool's name is a lowercase letter, then letters, digits, dash and underscore, at most 32 characters.";
   if (["new", "change"].includes(body.op) || (body.op === "own" && body.candidates !== undefined)) {
-    const problem = modelSelectionProblem({ strategy: "random", candidates: body.candidates, ...(body.weights === undefined ? {} : { weights: body.weights }) });
+    const problem = modelSelectionProblem({ strategy: "random", candidates: body.candidates, ...(body.weights === undefined ? {} : { weights: body.weights }), ...(body.agents === undefined ? {} : { agents: body.agents }) });
     if (problem !== null) return `This pool ${problem}.`;
   }
   if (["share", "use", "own"].includes(body.op) && (!Number.isSafeInteger(body.index) || body.index < 0)) return "Choose an automation.";
@@ -288,6 +290,9 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
       if (now_.refused) return { refused: now_.refused };
       const [oldPool, newPool] = [old.data.modelSelection, now_.data.modelSelection];
       if (samePoolDraw(oldPool, newPool)) return {};
+      // Issue #1778: a pool that leaves a job no model an agent may run starts nothing. One that began goes on with pi, and one that drew keeps what it drew below.
+      const noneLeft = (document, pool) => { const held = heldAgentOf(document.triggers, data); return openPool(pool, { job: held === undefined ? data : { ...data, agent: held }, choice: document.modelAgents }).open.size === 0; };
+      const stops = !agentJobGoesOn(data) && noneLeft(after, newPool) && !noneLeft(before, oldPool);
       // A job keeps the limit it was queued with: one without is not saved by the limit this change gives its automation.
       if (!poolMixes(oldPool, plans) && poolMixes(newPool, plans) && !capped(data.maxCostUsd)) return { refused: "auth-route-unbounded" };
       const client = redis(), id = job === undefined ? null : identityForModelSelection(job, { queueName: job.queueName });
@@ -298,6 +303,7 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
         if (state?.invalid || state?.newer) return { unknown: true };
       }
       if (state !== null && !unstartedChoice(state)) return newPool.candidates.includes(state.ref) ? {} : { refused: "model-selection-policy-changed", why: "it ran on a model that leaves the pool" };
+      if (stops) return { refused: AGENT_NOT_ALLOWED };
       uses += 1;
       return {};
     };
@@ -371,10 +377,10 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
     if (typeof checked === "string") return refuse(checked, 409);
 
     // Which automations draw from other models than before, in any project they run in.
-    const drawn = (use) => JSON.stringify((use?.versions ?? []).map((version) => [version.scope, version.pool.candidates, version.pool.weights ?? null]));
+    const drawn = (use) => JSON.stringify((use?.versions ?? []).map((version) => [version.scope, version.pool.candidates, version.pool.weights ?? null, ...(version.pool.agents === undefined ? [] : [version.pool.agents])]));
     const rows = raw.triggers.flatMap((entry, index) => (same(entry, next.triggers[index]) ? [] : [index]));
     // An automation that has a pool of its own after this is no use of a shared one, and it may draw from other models all the same.
-    const bodies = (versions) => JSON.stringify([...new Set(versions.map(({ pool }) => JSON.stringify([...pool.candidates].sort().map((ref) => [ref, modelSelectionWeight(pool, ref)]))))].sort());
+    const bodies = (versions) => JSON.stringify([...new Set(versions.map(({ pool }) => JSON.stringify([...pool.candidates].sort().map((ref) => [ref, modelSelectionWeight(pool, ref), ...(pool.agents?.[ref] === undefined ? [] : [Object.entries(pool.agents[ref]).sort()])]))))].sort());
     const ownOf = (document, index) => { const run = document.triggers[index]?.run; return modelSelectionProblem(run?.modelSelection) === null ? { index, part: "work", name: null, off: document.triggers[index].off === true, cap: run.maxCostUsd ?? null, versions: [{ scope: null, pool: run.modelSelection }], said: rowName(index) } : null; };
     const ownAfter = rows.map((index) => ownOf(next, index)).filter(Boolean);
     const moved = [...usesAfter.filter((use) => drawn(use) !== drawn(was.get(key(use)))), ...ownAfter.filter((use) => bodies(use.versions) !== bodies(was.get(key(use))?.versions ?? ownOf(raw, use.index)?.versions ?? []))];
@@ -410,8 +416,18 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
     // A review that leaves its pool runs on what the work runs on.
     const follows = rows.filter((index) => reviewOf(raw.triggers[index])?.pool !== undefined && plain(reviewOf(next.triggers[index])) && reviewOf(next.triggers[index]).pool === undefined);
     const workOf = (run) => (namedPoolOf(run.modelSelection) !== null ? `a model from ${namedPoolOf(run.modelSelection)}` : run.modelSelection !== undefined ? "a model from the pool of its work" : modelOf(run));
+    // Issue #1778: what an agent that takes no jobs has of the pools this change writes, and who has nothing left by it.
+    const asJob = (use) => (use.index === undefined ? {} : next.triggers[use.index].run), choice = nextLoaded.modelAgents, given = nextLoaded.modelPools?.[body.scope]?.[body.name];
+    const pools = [...moved, ...(given === undefined || moved.some((use) => use.versions.some((version) => version.scope === body.scope)) ? [] : [{ versions: [{ scope: body.scope, pool: given }] }])];
+    const shutLines = pools.flatMap((use) => use.versions.flatMap(({ pool }) => pool.candidates.flatMap((ref) => linesOf(pool, ref, { job: asJob(use), choice }).filter((line) => agentShut(line.agent)).map((line) => ({ ref, label: agentLabel(line.agent) })))));
+    const idle = running.filter((use) => use.versions.some(({ pool }) => openPool(pool, { job: asJob(use), choice }).open.size === 0));
+    const before = raw.modelPools?.[body.scope]?.[body.name]?.agents ?? (body.op === "own" ? usesBefore.find((use) => use.index === body.index && use.part === "work")?.versions[0]?.pool.agents ?? raw.triggers[body.index]?.run?.modelSelection?.agents : undefined) ?? {};
+    const joined = ["change", "own"].includes(body.op) ? Object.keys(before).filter((ref) => (body.candidates ?? []).includes(ref) && body.agents?.[ref] === undefined) : [];
     const summary = [
       headline(body),
+      ...(joined.length > 0 ? [agentsJoinedText(joined)] : []),
+      ...(shutLines.length > 0 ? [`No job runs with ${list([...new Set(shutLines.map((one) => one.label))])} yet, and no setting changes that: its part of ${list([...new Set(shutLines.map((one) => one.ref))])} is not drawn.`] : []),
+      ...(idle.length > 0 ? [`${list(idle.map((use) => use.said))} ${idle.length === 1 ? "starts" : "start"} nothing: no model of the pool is left to draw.`] : []),
       ...single.map((index) => `${rowName(index)} runs on ${modelOf(next.triggers[index].run)} from its next run, and draws from no pool.`),
       ...follows.map((index) => `The review of ${rowName(index)} runs on ${workOf(next.triggers[index].run)} from its next run.`),
       running.length === 0 && single.length + follows.length > 0 ? null : running.length === 0 ? (body.op === "new" ? "Nothing uses it until an automation picks it." : "No automation draws from other models than before.") : `${running.length === 1 ? "1 automation or review draws" : `${running.length} automations and reviews draw`} by it from ${running.length === 1 ? "its" : "their"} next run: ${list(running.map((use) => use.said))}.`,
@@ -427,7 +443,8 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
       ...(queued.incomplete ? ["Not every job in line could be read, so more of them may use the new pool or stop."] : []),
       "What runs now keeps its model.",
       "A machine with its own copy of this file keeps what it has until that copy changes.",
-      ...((next.version ?? 1) < 27 && JSON.parse(nextText).version >= 27 ? ["The file gets version 27: a worker or receiver from before 5.10.0 starts none of its jobs until it is upgraded."] : []),
+      ...((next.version ?? 1) < 27 && JSON.parse(nextText).version >= 27 && JSON.parse(nextText).version < 29 ? ["The file gets version 27: a worker or receiver from before 5.10.0 starts none of its jobs until it is upgraded."] : []),
+      ...((next.version ?? 1) < 29 && JSON.parse(nextText).version >= 29 ? ["The file gets version 29: a worker or receiver of an older release starts none of its jobs until it is upgraded."] : []),
     ].filter((words) => words !== null);
     const effect = sha({ uses: usesAfter.map((use) => [key(use), use.name, use.cap, drawn(use)]), before: usesBefore.map((use) => [key(use), use.name, use.cap, drawn(use)]) });
     const inverseBody = { op: "restore", before: sliceOf(raw, rows), after: sliceOf(next, rows) };

@@ -13,6 +13,7 @@ import { partsOf } from "@edgehero/pi-dispatch/project-parts";
 import { workLabelOf } from "@edgehero/pi-dispatch/work-record";
 import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
 import { foldersOf } from "./folder-task-view.mjs";
+import { poolTotals } from "./pool-names.mjs";
 import { automationWith, makeNewTasks, taskAutomationsOf, taskMergeOf, taskOptionsOf, taskWordsOf, wordless } from "@edgehero/pi-dispatch/new-task";
 import { namedPoolOf, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
@@ -105,7 +106,7 @@ const shownAutomation = ({ index, name, digest, flow, labels, not, entry }, pool
 /** The models a run is drawn from, for its drawing: `{ name, candidates, weights }`, `name` a shared pool's, or null where they are not known. */
 function mixOf(run, poolOfRun) {
   const pool = namedPoolOf(run.modelSelection) === null ? { name: null, ...run.modelSelection } : poolOfRun(run);
-  return Array.isArray(pool?.candidates) ? { name: pool.name ?? null, candidates: pool.candidates, weights: pool.weights ?? null } : pool?.name ? { name: pool.name, candidates: null, weights: null } : null;
+  return Array.isArray(pool?.candidates) ? { name: pool.name ?? null, candidates: pool.candidates, weights: poolTotals(pool) } : pool?.name ? { name: pool.name, candidates: null, weights: null } : null;
 }
 
 /**

@@ -480,6 +480,19 @@ Settings > Updates has **Try another agent**: Google's Antigravity on a stand-in
 - **New in stored state**: a Valkey hash `agents:trial:antigravity` with a line for each machine, and an image `pi-dispatch-agent-trial` on that machine. An older release reads neither. To take both away:
   `docker image rm` that image, and delete that key.
 
+### A provider's models can have another agent (#1778)
+
+Spend > Models has **What runs each model**, and a pool can hold a model once with each of its agents. [How it works](agents.md#which-agent-runs-a-model). Nothing changes until a person chooses it, and **no job runs with Antigravity yet**: what is
+set to it is left out of a pool, or refused as `agent-not-allowed` with nothing spent.
+
+| What | What changed |
+|---|---|
+| Triggers file | NEW block `modelAgents` and NEW `agents` in a pool, both version 29. An earlier release refuses such a file whole, so a receiver keeps the file it had and a worker holds its jobs. |
+| Job data | A job of an automation's own pool with `agents` is version 36, so an earlier worker holds it. Every other job is what it was. |
+| A pool's stored draw | NEW `agent` and `agents`, only where the pool has them. |
+
+**To go back**: let pi run the models again on Change models, and take the split out of each pool that has one. Then the file needs no newer version for it.
+
 ### Three starter skills that pi left out are used now (#1778)
 
 pi could not read the first lines of `state-of-things` (`founder-weekly`), `voice-check` (`marketing`) and `compliance-check` (`sales`), so runs worked without them: the Monday page of `founder-weekly` had only its one-line task to go by.

@@ -15348,6 +15348,25 @@ a tunnel.
 - **The console names a guarantee as the thing a person knows** (`GUARANTEES[key].can`), one phrase for the refusal, the run's page, Fleet and
   Edit; its key is never shown. The table is drawn from the build, as Venues draws the promises, so it stands while Valkey is down.
 
+## DES-AGENT-OF-A-MODEL
+
+- **Decision** (issue #1778, `REQ-AGENT-OF-A-MODEL`): which agent runs a model is one line for a provider, `modelAgents`, beside `modelPools` in the triggers file. **Rejected**: `run.agent` on each automation, since a person thinks of an account and its limits, and
+  would have to say it again for each automation and each review; and a setting of a machine, since a job in line may go to any machine.
+- **A table says which agent a provider can have** (`MODEL_AGENT_NAMES`, a leaf of its own that the pools' rule can read). Only the provider's own agent, and only one that brings a limit of its own.
+- **The split stands beside the candidates.** `agents` in a pool gives a model's share with each agent, and its weight is their sum. **Rejected**: two candidates for one model. A candidate is a model in its price, its limits, its login and its cooldown, and each of
+  those would count twice.
+- **The draw is not changed, only what goes into it** (`openPool`): lines whose agent takes no jobs leave first, so the rest keep their relative shares. A pool without another agent goes in as it is, and draws as it always did, bit for bit. The model is drawn, then its agent, by one more
+  draw only where it has two open lines.
+- **The agent is judged at pickup, before a login is waited for.** Where a person made a list of other models it goes on with the next, as for any model that can't run. The choice is read from the last valid file, as the pools are.
+- **The drawn agent is stored with the drawn model** (`INT-MODEL-SELECTION-STATE`), so a retry has it. A state without one is pi's. A job that goes on, or is tried again on the model it worked on, is held to that agent for that model and asks no line of the pool
+  (`agentJobGoesOn`, `closedModels`, `openPool`'s `kept`). A list that goes on after an answer or an approval doesn't say which of its models it worked on, so it follows the choice while a next one of its billing is open, and else its first stays with pi (`closedOnGoing`); a draw nothing ran on is made again where its line closed since. **Rejected**: every job with a try behind it counts as begun with pi, which gave pi the next model of a list although a person had given that model to another agent.
+- **What a try worked on comes from what it left** (`modelOfTry`, the stored attempt of a list, a pool's stored state), read only where a choice exists. No proof is no work.
+- **A list drops the models that are out before it looks for a login** (`selectFailoverJob`, `closed`), and they keep their billing. **Rejected**: judging each as its turn came, which waited for the login of a model that could not run and let an API key take over a plan's work.
+- **The choice and `run.agent` come from one reading** (`makeLastValidTriggers`): of two readings, one save apart, the choice of the one could meet the exception of the other.
+- **`agent-not-allowed` is its own reason** beside `agent-guarantee-missing`: that one is about what the job asks for, this one is the same for every job. It is no fault: a person's choice made it, and the page said so.
+- **The switch is a constant and no setting** (`JOB_AGENTS`, `worker/src/agents.mjs`). What runs beside a sign-in it can read is not made safe by a person who ticks a box.
+- **The previews and `triggers check` count by the pickup's own functions** (`agentReach`, `openPool`, `openOfList`, `openIfPlanned`, `heldAgentOf`, `agentJobGoesOn`): the same needs, the same lines of a pool, the same rule for what is always pi's.
+
 ## DES-DISPATCH-TOOLS-MCP
 
 - **Decision** (issue #1778): pi-dispatch's own tools reach an agent that is not pi through ONE MCP server inside the job
@@ -30529,3 +30548,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-30 (#1792, a task's story begins with the people) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": the comments are read on the look that is made anyway and one sentence of each is kept, with what was rejected. |
 | 2026-12-30 (#1778, only this login) | **NEW `DES-LOGIN-LIMITS`**: one function, that it narrows the list of next logins and is no list of its own, and why `true` needs the login beside it. UNCHANGED, checked: `DES-WORK-LOGINS`, whose rules of a next login all stand. |
 | 2026-12-30 (#1778, the login with the most room) | **`DES-LOGIN-LIMITS` AMENDED**: room is an order of the list of next logins, all or none of the readings, the hours of a pause window, and why a login was taken is kept where it was. |
+| 2026-12-30 (#1778, which agent runs a model) | **NEW `DES-AGENT-OF-A-MODEL`**: one line for a provider, a split beside the candidates, and a switch that is no setting. UNCHANGED, checked: `DES-MODEL-FAILOVER`, whose draw gets a pool without the closed lines, and `DES-AGENT-TABLE`: pi is its only row. |

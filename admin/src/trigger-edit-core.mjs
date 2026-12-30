@@ -54,7 +54,7 @@ export function triggerEntryDigest(entry) {
 
 /** A shared model pool as its page knows it (issue #1683), for the Confirm of a page drawn from an older file. */
 export function modelPoolDigest(pool) {
-  return triggerEntryDigest({ candidates: pool?.candidates ?? null, weights: pool?.weights ?? null });
+  return triggerEntryDigest({ candidates: pool?.candidates ?? null, weights: pool?.weights ?? null, ...(pool?.agents === undefined ? {} : { agents: pool.agents }) });
 }
 
 /** A trimmed non-empty string, or undefined (so a blank optional field drops out of the written JSON). */

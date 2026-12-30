@@ -38,6 +38,7 @@ import { makeMcpCheck, mcpRouteCuts, reservedJobNames } from "@edgehero/pi-dispa
 import { readOverlayModels } from "@edgehero/pi-dispatch/model-endpoints";
 import { checkFailoverCandidate, selectFailoverJob } from "@edgehero/pi-dispatch/model-failover";
 import { RADIUS_COST_CAP_FIX, RADIUS_COST_CAP_LABEL } from "@edgehero/pi-dispatch/model-observation";
+import { agentLabel, agentOfJob, agentShut, linesOf, openIfPlanned, openOfList, openPool } from "@edgehero/pi-dispatch/model-agents";
 import { failoverListUsable, modelOnList, modelSelectionProblem, modelSelectionShares, modelShareText, namedPoolOf, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { effectiveCostCapMicros, formatMicros, optionalUsdMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
@@ -49,7 +50,8 @@ import { readOverlay } from "@edgehero/pi-dispatch/runtime-settings";
 import { DEFAULT_ON_TOOL_NAMES, EXCLUDABLE_TOOL_NAMES, asWritten, entriesAsWritten, isFreshAskRun, parseTriggers, parseTriggersDocument, triggersFileVersionProblem } from "@edgehero/pi-dispatch/triggers";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { isSubscriptionAdapter } from "@edgehero/pi-dispatch/updates-subscription-adapters";
-import { notionalBoundProviders } from "./subscription-auth-view.mjs";
+import { agentsJoinedText } from "./model-agent-reach.mjs";
+import { notionalBoundProviders, planProvidersOf } from "./subscription-auth-view.mjs";
 import { dryRunFs } from "./console/actions.mjs";
 import { toolNamesOfRuns } from "./loaded-words.mjs";
 import { poolMixes } from "./model-pool-plans.mjs";
@@ -120,6 +122,9 @@ export const BUNDLE_WIDENS = "This widens what its jobs hold: the lines name sec
 const offByDefault = (name) => EXCLUDABLE_TOOL_NAMES.has(name) && !DEFAULT_ON_TOOL_NAMES.has(name);
 
 /** Why this body is not one the form could send, or null: nothing is read until it is. */
+/** How a pool splits a model between agents (issue #1778), in words, or nothing. */
+const agentSplitText = (agents) => Object.entries(agents ?? {}).map(([ref, split]) => ` ${ref} runs ${Object.entries(split).map(([agent, weight]) => `${weight} with ${agentLabel(agent)}`).join(" and ")} of its weight.`).join("");
+
 function shapeProblem(body) {
   if (!plain(body)) return "The change must be an object of the trigger's fields.";
   const unknown = Object.keys(body).find((key) => body[key] !== undefined && !TRIGGER_ENVIRONMENT_EDIT_FIELDS.includes(key));
@@ -262,8 +267,10 @@ function changeWords(key, before, after, facts, effective = null) {
       // Issue #1683: a shared pool is changed on its own page, so here only its name can come.
       if (namedPoolOf(after) !== null) return { line: `Shared pool: each new run draws one model from ${poolTitleOf(after.pool)}, as that pool is when it starts. No primary or fallback order applies.` };
       // Issue #996: a weighted pool says each candidate's share of the pool, the page's own rule; one without weights reads as before.
-      const shares = after.weights !== undefined && modelSelectionProblem(after) === null ? modelSelectionShares(after).map(({ ref, share }) => `${ref} ${modelShareText(share)}`).join(", ") : null;
-      return { line: `Random selection: one eligible model from ${after.candidates.join(", ")}${shares === null ? "" : `, weighted to these shares of the pool: ${shares}`}, chosen once per new run. No primary or fallback order applies.` };
+      // Issue #1778: a split that goes while its model stays is said, as a shared pool's preview says it.
+      const joined = Object.keys(before?.agents ?? {}).filter((ref) => after.candidates.includes(ref) && after.agents?.[ref] === undefined);
+      const shares = (after.weights !== undefined || after.agents !== undefined) && modelSelectionProblem(after) === null ? modelSelectionShares(after).map(({ ref, share }) => `${ref} ${modelShareText(share)}`).join(", ") : null;
+      return { line: `Random selection: one eligible model from ${after.candidates.join(", ")}${shares === null ? "" : `, weighted to these shares of the pool: ${shares}`}, chosen once per new run.${agentSplitText(after.agents)}${joined.length === 0 ? "" : ` ${agentsJoinedText(joined)}`} No primary or fallback order applies.` };
     }
     case "fallbackModels":
       return { line: listChange("Fallback models", before, after) };
@@ -602,9 +609,9 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
   /** What a job of this entry resolves to under the file's role map and the projects, as the worker resolves it. */
   function policyOf({ entry, text, facts }) {
     try {
-      const { modelRoles: roles, modelPools } = parseTriggersDocument(text, paths.triggersPath, triggersTables);
+      const { modelRoles: roles, modelPools, modelAgents } = parseTriggersDocument(text, paths.triggersPath, triggersTables);
       const projects = paths.projectsFile ? parseProjects(fs.readFileSync(paths.projectsFile, "utf8"), paths.projectsFile) : [];
-      return { resolved: collectModelPolicies({ entries: [entry], modelRoles: roles, modelPools, projects, deployment: facts.deployment, envList: facts.envList, resolveFolder: (path) => fs.realpathSync(path) }) };
+      return { modelAgents, resolved: collectModelPolicies({ entries: [entry], modelRoles: roles, modelPools, projects, deployment: facts.deployment, envList: facts.envList, resolveFolder: (path) => fs.realpathSync(path) }) };
     } catch {
       return refuse("The trigger's project or role policy could not be read; correct those files before changing its model or cap.", 409);
     }
@@ -793,15 +800,18 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
    * `notionalBoundProviders`), whose calls the job cap does not bound. Read at most once per judgement and within the jobs
    * read's bound; a status that cannot be read, or one late, names none, so every model is judged against the cap as before.
    */
-  async function notionalProviders() {
+  const notionalProviders = async () => (await payersHere()).notional;
+  /** Both readings of that status: `planned` (issue #1778) is every provider a login pays for here, null where that is not known. */
+  async function payersHere() {
     let timer;
     try {
       const late = new Promise((resolve) => {
         timer = setTimeout(resolve, jobsReadMs, null);
       });
-      return notionalBoundProviders(await Promise.race([Promise.resolve().then(() => readSubscriptionStatus()), late]), { now: now() });
+      const status = await Promise.race([Promise.resolve().then(() => readSubscriptionStatus()), late]);
+      return { notional: notionalBoundProviders(status, { now: now() }), planned: planProvidersOf(status, { now: now() }) };
     } catch {
-      return new Set();
+      return { notional: new Set(), planned: null };
     } finally {
       clearTimeout(timer);
     }
@@ -875,6 +885,19 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       const candidates = refsOf(job.modelSelection?.candidates);
       // Issue #1683: a pool that mixes who pays needs a limit of its automation's own, or a pickup refuses each of its jobs.
       if (random && candidates.length > 0 && !hasOwnLimit(job.maxCostUsd) && poolMixes(job.modelSelection, facts.notional ??= await notionalProviders())) warnings.add(`${job.part === "review" ? "The pool of its review" : "Its pool"} holds models a subscription pays for beside models an API key pays for, and without a limit of its own these jobs are refused (auth-route-unbounded). Give it a number${job.part === "review" ? "" : ", or No limit"}.`);
+      // Issue #1778: what an agent that takes no jobs has of its models, which its jobs go on without or are refused for.
+      const asked = { ...job, agent: job.agent ?? entry?.run?.agent }, refs = random ? job.modelSelection.candidates ?? [] : [`${job.provider}/${job.model}`, ...(job.fallbackModels ?? [])], agents = [...new Set(refs.flatMap((ref) => (random ? linesOf(job.modelSelection, ref, { job: asked, choice: policy.modelAgents }).map((line) => line.agent) : [agentOfJob(asked, splitModelEntry(ref)?.provider, { choice: policy.modelAgents })])).filter(agentShut))].map(agentLabel);
+      const pool = random ? openPool(job.modelSelection, { job: asked, choice: policy.modelAgents }) : null;
+      if (agents.length > 0 || pool?.open.size === 0 && pool.shut.length > 0) {
+        const shut = random ? pool.shut : refs.filter((ref) => agentShut(agentOfJob(asked, splitModelEntry(ref)?.provider, { choice: policy.modelAgents })));
+        if (!random && openIfPlanned(refs, shut)) facts.planned = facts.planned === undefined ? (await payersHere()).planned : facts.planned;
+        const planned = facts.planned ?? null, none = random ? pool.open.size === 0 : openOfList(refs, shut, { planned }).length === 0, keys = !random && none && shut.length < refs.length;
+        const noPi = random && openPool(job.modelSelection, { job: { ...asked, agent: "pi" }, choice: policy.modelAgents }).open.size === 0;
+        const what = none ? (keys ? "a key pays for its other models, and those don't take its first one's place, so its jobs are refused (agent-not-allowed)" : "none of these models can start, so its jobs are refused (agent-not-allowed)") : random ? "its part of the pool is not drawn" : openIfPlanned(refs, shut, { planned }) ? "its jobs go on with the other models only where a plan pays for them, and are refused (agent-not-allowed) where a key does" : "its jobs go on with the other models";
+        const way = !none ? "" : noPi ? " Take the split between agents out of that pool, or give it another model." : " Keep the automation with pi, or give it another model.";
+        if (agents.length > 0) warnings.add(`No job runs with ${agents.join(" or ")} yet, and no setting changes that: ${what}.${way}`);
+        else warnings.add(`It is kept with pi, and its pool has no share with pi, so its jobs are refused (agent-not-allowed).${way}`);
+      }
       const main = { provider: job.provider, id: job.model };
       const mainName = `${main.provider}/${main.id}`;
       const list = job.models ?? facts.envList ?? null;

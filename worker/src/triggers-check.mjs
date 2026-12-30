@@ -58,7 +58,7 @@ import { formatMicros, optionalUsdMicros, parseUsdMicros, triggerCapAboveDeploym
 import { AFTER_MERGE_TYPE, declaredRunLocks, DISARMED_TYPE, OFF_TYPE, entriesAsWritten, isOff, parseTriggersDocument, sourceForgeOf } from "./triggers.mjs";
 import { isHealthSource, watchSecretsMissing } from "./watch-contract.mjs";
 import { loginGroupNoteText, loginGroupNotes } from "./login-limits.mjs";
-import { modelPoolNoteText, modelPoolNotes } from "./model-pool-notes.mjs";
+import { modelAgentNoteText, modelAgentNotes, modelPoolNoteText, modelPoolNotes } from "./model-pool-notes.mjs";
 import { sizedTriggers } from "./trigger-projects.mjs";
 
 /** The readers, in the order every sentence names them. */
@@ -184,6 +184,7 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 	// Issue #1683: an automation whose shared pool is not there, or may mix plans and keys with no dollar limit. The file loads, and its jobs are refused.
 	for (const note of modelPoolNotes(document.triggers, document.modelPools)) notes.push(modelPoolNoteText(note, (index) => automationLabel(written[index], index)));
 	for (const note of loginGroupNotes(document.triggers, document.loginGroups, isOff)) notes.push(loginGroupNoteText(note, (index) => automationLabel(written[index], index)));
+	for (const note of modelAgentNotes(document.triggers, document)) notes.push(modelAgentNoteText(note, (index) => automationLabel(written[index], index)));
 	const readers = TRIGGERS_READERS.filter((r) => (r === "worker" ? workerReads : r === "watch collector" ? collects : true));
 	const refusals = [];
 	let foldersUnjudged = false;

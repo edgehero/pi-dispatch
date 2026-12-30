@@ -13,6 +13,7 @@ import * as ui from "../kit.mjs";
 import { canAct, deploymentUnread, changesOffered, noChangeText, plural, runLink, settingHosts, triggerNameAt } from "./common.mjs";
 import { tableOf } from "./fleet-parts.mjs";
 import { loginsOf } from "./logins.mjs";
+import { agentBoxes, agentLines, agentsDrawNone, getsAgent } from "./model-agents.mjs";
 import { canRun, code, comparisonDays, editHref, editOffered, list, modelsOf, MODELS_WORDS, onOf, roleModels, roleTitle, poolShares, roleUsers, weightsUnread } from "./models.mjs";
 import { NOT_KNOWN, acts, box, card, facts, field, fold, note, pick, say, send, stateTiles, tick, usd, when, wholeTime } from "./spend-parts.mjs";
 import { modelsSubscriptionQuota } from "./subscription-auth.mjs";
@@ -136,16 +137,21 @@ export function modelsEditPools(view) {
   const advised = opened?.item?.kind === "pool" && opened.item.index === pool.index ? opened.item.weights : null;
   const was = (ref) => (pool.weights && Object.hasOwn(pool.weights, ref) ? String(pool.weights[ref]) : "");
   // Only the weight that moves is filled in: an unnamed model weighs 1 as it stands.
-  const next = (ref) => (advised === null || advised[ref] === undefined || advised[ref] === modelSelectionWeight({ weights: pool.weights ?? undefined }, ref) ? was(ref) : String(advised[ref]));
-  const weight = (ref) => (offered
+  const next = (ref) => (advised === null || advised[ref] === undefined || advised[ref] === modelSelectionWeight({ weights: pool.weights ?? undefined, agents: pool.agents }, ref) ? was(ref) : String(advised[ref]));
+  const held = (ref) => modelSelectionWeight({ weights: pool.weights ?? undefined, agents: pool.agents }, ref);
+  const agentsOf = (ref) => (weightsUnread(pool) ? null : agentLines(view, pool, ref, advised?.[ref] ?? held(ref)));
+  const weight = (ref) => (offered && agentsOf(ref) !== null
+    ? agentBoxes(agentsOf(ref), ref, (one) => getsAgent(ref, one, pool.agents?.[ref] === undefined ? (one.chosen ? held(ref) : undefined) : pool.agents[ref][one.agent]))
+    : offered
     ? html`<input class="wf-box wf-box--sm ae-n" type="text" inputmode="numeric" aria-label="Weight of ${ref}" data-gets-weight-for="${ref}" data-gets-word="weight of ${ref}" data-gets-was="${was(ref)}" value="${next(ref)}" placeholder="1">`
-    : weightsUnread(pool) ? NOT_KNOWN : String(modelSelectionWeight({ weights: pool.weights ?? undefined }, ref)));
+    : weightsUnread(pool) ? NOT_KNOWN : String(modelSelectionWeight({ weights: pool.weights ?? undefined, agents: pool.agents }, ref)));
   const table = tableOf(`Weights of ${triggerNameAt(view, pool.index, `Row ${pool.index + 1}`)}`, ["Model", "Weight", { words: "Share", num: true }, "Can it run"], items.map((c) => [small(c.ref, onOf(loginsOf(view), c)), weight(c.ref), shares.get(c.ref) ?? NOT_KNOWN, canRun(c, m)]), { cls: "wt--refs" });
   const where = html`Which models are in the pool is on <a class="link" href="${`${hrefOf("trigger-edit", { index: pool.index })}#wae-draws`}">the automation's Edit tab</a>.`;
   if (!offered) return card("Pools", html`${nav}${table}${note(where)}`);
   // The pool is sent whole, as the automation's own Edit tab sends it: its models as they stand, and the weights as typed.
+  const shut = agentsDrawNone(items.map((c) => agentsOf(c.ref)));
   const chips = items.map((c) => html`<input type="checkbox" hidden checked data-gets-list="randomCandidates" data-gets-value="${c.ref}">`);
-  const form = html`<form class="wf-stack" data-action="trigger-environment-edit" data-structured="trigger-gets" autocomplete="off">${hidden("index", String(pool.index), "int")}${hidden("pageDigest", pool.pageDigest)}<select hidden aria-hidden="true" data-gets-mode data-gets-was="random"><option value="random" selected>random</option></select>${chips}${table}${send("Preview the weights")}</form>`;
+  const form = html`<form class="wf-stack" data-action="trigger-environment-edit" data-structured="trigger-gets" autocomplete="off">${hidden("index", String(pool.index), "int")}${hidden("pageDigest", pool.pageDigest)}<select hidden aria-hidden="true" data-gets-mode data-gets-was="random"><option value="random" selected>random</option></select>${chips}${table}${shut === null ? null : note(shut)}${send("Preview the weights")}</form>`;
   const check = html`<form class="wf-stack" data-action="model-pool-check" autocomplete="off">${hidden("index", String(pool.index), "int")}<div class="sp-form">${field("At most, dollars a call", box("capUsd", "", { inputmode: "decimal" }), { hint: "Empty takes the least that lets every model answer" })}${acts(ui.btn({ type: "submit", kind: "sm", icon: "spend", label: "Preview the check", scripted: true }))}</div></form>${note(MODELS_EDIT_WORDS.check)}`;
   return card("Pools", html`${nav}${form}${note(html`${MODELS_EDIT_WORDS.weights} ${where}`)}${fold("Check the pool with one paid call each", check)}`);
 }

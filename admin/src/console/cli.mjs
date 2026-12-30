@@ -105,7 +105,7 @@ class Refusal extends Error {}
 
 /** Load the real collaborators. Dynamic so `--help` and the tests never need them; static strings so esbuild inlines them. */
 export async function loadModules() {
-  const [agentStarts, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, modelPoolPlans, subscriptionAuthView, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, mergeFloorPlans, mergePersonPlans, weekView, fileFormPlans, setupActions, setupHostClient, consoleActions] = await Promise.all([
+  const [agentStarts, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, modelPoolPlans, modelAgentPlans, subscriptionAuthView, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, mergeFloorPlans, mergePersonPlans, weekView, fileFormPlans, setupActions, setupHostClient, consoleActions] = await Promise.all([
     import("../agent-starts.mjs"),
     import("../updates-view.mjs"),
     import("@edgehero/pi-dispatch/updates"),
@@ -142,6 +142,7 @@ export async function loadModules() {
     import("../models-view.mjs"),
     import("../model-role-plans.mjs"),
     import("../model-pool-plans.mjs"),
+    import("../model-agent-plans.mjs"),
     import("../subscription-auth-view.mjs"),
     import("../resident-plans.mjs"),
     import("../starter-apply.mjs"),
@@ -187,7 +188,7 @@ export async function loadModules() {
   const portfolioManager = await import("../portfolio-manager.mjs");
   const modelChecksFile = await import("../model-checks-file.mjs");
   const machineManage = await import("@edgehero/pi-dispatch/machine-manage");
-  return { machineManage, agentStarts, machineRead, fleetChangesRead, counterRestore, modelChecksFile, portfolioManager, fleetUpgrade, goneMachines, projectViewPages, viewPageFile, chatProposedView, projectOverviewReads, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, modelPoolPlans, subscriptionAuthView, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, mergeFloorPlans, mergePersonPlans, weekView, fileFormPlans, setupActions, setupHostClient, consoleActions };
+  return { machineManage, agentStarts, machineRead, fleetChangesRead, counterRestore, modelChecksFile, portfolioManager, fleetUpgrade, goneMachines, projectViewPages, viewPageFile, chatProposedView, projectOverviewReads, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, modelPoolPlans, modelAgentPlans, subscriptionAuthView, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, mergeFloorPlans, mergePersonPlans, weekView, fileFormPlans, setupActions, setupHostClient, consoleActions };
 }
 
 /**
@@ -1049,6 +1050,15 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         return status?.state === "ready" ? m.subscriptionAuthView.notionalBoundProviders(status, { now: now() }) : null;
       },
     });
+    // Issue #1778: which agent runs a provider's models. What an agent can't do comes from its kept trials.
+    const modelAgents = m.modelAgentPlans?.createModelAgentActions({
+      paths: side.paths, env: side.env, fs, now,
+      trials: async () => { const read = await m.updatesView.readAgentTrials(redis); if (read === null) throw new Error("the trials could not be read"); return read; },
+      settingUnder: (key) => m.readModel.settingUnder(key, side.env, { deploymentDir: config.dir, fs }),
+      packagesStaged: () => m.readModel.readStagedPackages({ globalPiDir: side.paths.globalPiDir, fs }).packages.length > 0,
+      planProviders: async () => m.subscriptionAuthView.planProvidersOf(await m.readModel.readSubscriptionStatusOf({ url: side.paths.valkeyUrl, now }), { now: now() }),
+      readLine: async (judge) => fleet.modelRoleSkew(await fleet.waiting(), judge),
+    });
     let actionDeps;
     const setupPlatform = ["linux", "darwin"].includes(io.platform ?? process.platform);
     const setupEntry = config.hostSetup && setupPlatform ? m.setupHostClient?.setupWorkerEntry(config.dir) : null;
@@ -1516,6 +1526,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       loginCodes: { clear: () => m.loginCodes.clearLoginCodes({ dir: codesDir, fs }) },
     modelRoles,
     modelPools,
+    modelAgents,
     // Issue #1193: a resident's entry and the fleet chat's switch, a person's Confirm, the chat's card at most.
     residentEntries: m.residentPlans?.createResidentEntryActions({ paths: side.paths, fs, now, readHosts: () => m.readModel.readHosts({ url: side.paths.valkeyUrl, now, prune: false }), workerName: side.env?.PI_WORKER_NAME ?? null }) ?? null,
     // Issue #1193: starters, applied and undone by a person's Confirm; the fleet chat's card at most.

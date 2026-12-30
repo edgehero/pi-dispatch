@@ -67,6 +67,7 @@ import { isModelRolesField, validateModelRoles } from "./model-roles.mjs";
 import { isPackageName } from "./package-names.mjs";
 import { validateModelRef } from "./model-ref.mjs";
 import { isModelPoolsNearMiss, validateModelPools } from "./model-pools.mjs";
+import { isModelAgentsNearMiss, validateModelAgents } from "./model-agents.mjs";
 import { parseUsdMicros } from "./money.mjs";
 import { isNoLimit, noLimitRefusal } from "./no-limit.mjs";
 import { validateApprovalConfig } from "./approval-policy.mjs";
@@ -446,7 +447,7 @@ function isNonEmptyString(value) {
  */
 // Version 23 leaves room for deployments already using a different version 22.
 // An earlier reader must never silently discard the selector and enqueue an unlocked job.
-export const TRIGGERS_FILE_VERSION = 28;
+export const TRIGGERS_FILE_VERSION = 29;
 
 /**
  * Each `run` key whose ABSENCE an older build would misread, with the version that introduced it. The raw `run` keys
@@ -530,8 +531,10 @@ export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ onlyLogins: 28, onlyWh
  *
  * `mergeFloor` (issue #1315), at 25: an older loader ignores the list, so its merge gate would merge a file the deployment keeps for a
  * person. Stamped, an older worker holds every job and merges nothing.
+ *
+ * `modelAgents` (issue #1778), at 29: an older loader ignores it and runs those models with pi, which draws from another limit than the one a person chose.
  */
-export const TRIGGERS_BLOCK_VERSIONS = Object.freeze({ residents: 14, mergeFloor: 25 });
+export const TRIGGERS_BLOCK_VERSIONS = Object.freeze({ residents: 14, mergeFloor: 25, modelAgents: 29 });
 
 /**
  * Each EXISTING field of a trigger entry whose range a later release widens, as `field -> (value) => version` (the
@@ -557,6 +560,8 @@ export const TRIGGER_VALUE_VERSIONS = Object.freeze({
 	run: (run) => run !== null && typeof run === "object" && Object.hasOwn(run, "followUp") && run.resume !== true ? 25 : run !== null && typeof run === "object" && CRON_FORGE_KINDS.includes(run.kind) && Object.hasOwn(run, "repository") && Object.hasOwn(run, "task") ? 17 : isFreshAskRun(run) ? 13 : 1,
 });
 
+/** Whether a pool splits a model between its agents (issue #1778), which an older loader refuses as an unknown field, and the whole file with it. */
+const splitsAgents = (pool) => pool !== null && typeof pool === "object" && Object.hasOwn(pool, "agents");
 /** Whether a random selection or a review names a shared pool (issue #1683). */
 const namesPool = (value) => value !== null && typeof value === "object" && Object.hasOwn(value, "pool");
 
@@ -585,7 +590,7 @@ const namesPool = (value) => value !== null && typeof value === "object" && Obje
  * version: an older loader ignores the block, and no automation draws from it yet.
  */
 export const TRIGGER_RUN_VALUE_VERSIONS = Object.freeze({
-	modelSelection: (selection) => namesPool(selection) ? 27 : selection !== null && typeof selection === "object" && Object.hasOwn(selection, "weights") ? 12 : 1,
+	modelSelection: (selection) => splitsAgents(selection) ? 29 : namesPool(selection) ? 27 : selection !== null && typeof selection === "object" && Object.hasOwn(selection, "weights") ? 12 : 1,
 	review: (review) => namesPool(review) ? 27 : 1,
 	maxTurns: (turns) => isNoLimit(turns) ? 21 : 1,
 	maxCostUsd: (usd) => isNoLimit(usd) ? 21 : 1,
@@ -606,6 +611,8 @@ const declaresKey = (holder) => holder !== null && typeof holder === "object" &&
  * is handed the whole block. Empty until a value needs one.
  */
 export const TRIGGERS_BLOCK_VALUE_VERSIONS = Object.freeze({
+	// Issue #1778: a shared pool that splits a model between its agents.
+	modelPools: (pools) => pools !== null && typeof pools === "object" && Object.values(pools).some((row) => row !== null && typeof row === "object" && Object.values(row).some(splitsAgents)) ? 29 : 1,
 	// An older loader refuses this nested field as broken; the version makes it wait for an upgrade instead.
 	secretBundles: (bundles) => bundles && typeof bundles === "object" && Object.values(bundles).some((bundle) => bundle && typeof bundle === "object" && Object.hasOwn(bundle, "files")) ? 8 : 1,
 	// Issue #1013: a declared provider key on an answer rule or on the zeroTouch block. An older loader refuses either
@@ -786,6 +793,10 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 	const modelRoles = validateModelRoles(parsed.modelRoles);
 	let modelPools;
 	try { modelPools = validateModelPools(parsed.modelPools); } catch (error) { throw configError(`triggers file: ${error.message}: ${path}`); }
+	// Issue #1778: which agent runs a provider's models.
+	let modelAgents;
+	try { modelAgents = validateModelAgents(parsed.modelAgents); } catch (error) { throw configError(`triggers file: ${error.message}: ${path}`); }
+	for (const key of Object.keys(parsed)) if (isModelAgentsNearMiss(key)) throw configError(`triggers file: top-level ${JSON.stringify(key)} is not a key -- did you mean "modelAgents"? A block the loader ignores leaves every model with pi while the file reads as though it chose: ${path}`);
 	for (const key of Object.keys(parsed)) if (isModelPoolsNearMiss(key)) throw configError(`triggers file: top-level ${JSON.stringify(key)} is not a key -- did you mean "modelPools"? A block the loader ignores leaves every automation that names one of its pools without a model, so a near miss is refused rather than dropped: ${path}`);
 	// Issue #1778: a group alone needs no version. An older build drops the block, and only a `run.onlyLogins` that names one needs it.
 	let loginGroups;
@@ -842,7 +853,7 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 		const shortRun = valueUnderDeclared(entry.run, runValueTable, parsed.version);
 		if (shortRun) throw configError(`${triggerAt(index)}: run.${shortRun.field} holds a value that needs triggers file version ${shortRun.needs}, and the file declares ${declared}: ${path}`);
 	});
-	return { triggers, secretBundles, modelRoles, modelPools, loginGroups, ...(mergeFloor !== undefined ? { mergeFloor } : {}), ...(parsed.answerRules !== undefined ? { answerRules } : {}), ...(parsed.standingAnswers !== undefined ? { standingAnswers } : {}), ...(parsed.zeroTouch !== undefined ? { zeroTouch } : {}), ...(parsed.watchSources !== undefined ? { watchSources } : {}), ...(residents !== undefined ? { residents } : {}), ...(dispatchers !== undefined ? { dispatchers } : {}) };
+	return { triggers, secretBundles, modelRoles, modelPools, modelAgents, loginGroups, ...(mergeFloor !== undefined ? { mergeFloor } : {}), ...(parsed.answerRules !== undefined ? { answerRules } : {}), ...(parsed.standingAnswers !== undefined ? { standingAnswers } : {}), ...(parsed.zeroTouch !== undefined ? { zeroTouch } : {}), ...(parsed.watchSources !== undefined ? { watchSources } : {}), ...(residents !== undefined ? { residents } : {}), ...(dispatchers !== undefined ? { dispatchers } : {}) };
 }
 
 /**

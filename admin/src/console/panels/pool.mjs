@@ -11,11 +11,13 @@ import { subscriptionRoute, SUBSCRIPTION_ROUTE_PROVIDERS } from "@edgehero/pi-di
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { agentLabel } from "@edgehero/pi-dispatch/model-agents";
 import { letterOf, mixChange, mixFull, mixLine, poolTitleOf } from "../pool-mix.mjs";
 import { canAct, changesOffered, noChangeText, plural } from "./common.mjs";
+import { agentBoxes, agentLines, agentsDrawNone } from "./model-agents.mjs";
 import { ptagHtml } from "./frame.mjs";
 import { clockHtml } from "../when.mjs";
-import { MODELS_WORDS, comparisonDays, editOffered, list, modelsOf, poolName, stopOf } from "./models.mjs";
+import { MODELS_WORDS, comparisonDays, differsWhy, editOffered, list, modelsOf, noneRuns, poolName, stopOf } from "./models.mjs";
 import { noChangeHere, partsOf, poolHref, poolTips, poolsOf, tipLines, usersOf } from "./pools.mjs";
 import { acts, box, card, field, fold, note, pick, say, usd, wholeTime } from "./spend-parts.mjs";
 
@@ -42,6 +44,11 @@ const goneCard = (view) => card("Not here", html`${say(`There is no pool ${view.
 
 // ---- what it is, and what it did ----------------------------------------------------------------------------------------------------
 
+/** What another agent has of a pool while no job may run with it (issue #1778): its part is drawn by nobody, so who draws now differs from what was set. */
+function agentsShut(pool, parts) {
+  const shut = list(pool.candidates).flatMap((c, i) => list(c.agents).filter((one) => !one.open).map((one) => ({ name: parts[i].name, label: agentLabel(one.agent) })));
+  return shut.length === 0 ? null : note(`No job runs with ${said([...new Set(shut.map((one) => one.label))])} yet, so its part of ${said([...new Set(shut.map((one) => one.name))])} is left out now.`);
+}
 export function poolMix(view) {
   if (isNew(view)) return html``;
   const m = modelsOf(view), pool = poolOf(view);
@@ -50,7 +57,7 @@ export function poolMix(view) {
   const parts = partsOf(m, pool), title = poolTitleOf(pool.name), none = parts.every((p) => p.now === 0);
   const back = list(pool.candidates).map((c) => c.stoppedUntil).filter(Number.isSafeInteger);
   const help = { what: "Pool", body: "A few models under one name. Each run draws one by chance when it starts, by the shares you set, among those that can run then.", docs: "docs/model-pools.md#a-pool-in-the-file" };
-  return card("Its mix", html`${mixFull(parts, title)}${none ? note(html`None of its models can run now${back.length > 0 ? html`; the first is back ${wholeTime(Math.min(...back))}` : null}, so its runs wait.`) : null}${m.cooldownsUnread === true ? note("Who draws now is not known, since the cooldowns could not be read.") : null}${pool.differs ? note("Who draws now differs by automation, since their logins do. This is what work on the default logins meets.") : null}${canAct(view) && !editOffered(view) ? note(noChangeText(view)) : null}`,
+  return card("Its mix", html`${mixFull(parts, title)}${none ? note(html`None of its models can run now${back.length > 0 ? html`; the first is back ${wholeTime(Math.min(...back))}` : null}, ${noneRuns(pool.candidates, pool.differs)}.`) : null}${agentsShut(pool, parts)}${m.cooldownsUnread === true ? note("Who draws now is not known, since the cooldowns could not be read.") : null}${pool.differs ? note(`Who draws now differs by automation, ${differsWhy(pool)}. This is what work ${pool.differs === "agents" ? "that does not stay with pi" : "on the default logins"} meets.`) : null}${canAct(view) && !editOffered(view) ? note(noChangeText(view)) : null}`,
     { help, end: editOffered(view) && !view.query?.change ? ui.btn({ label: "Change it", href: `${poolHref(pool, { change: "weights" })}#p-wpl-change`, kind: "sm", icon: "edit" }) : null });
 }
 
@@ -83,6 +90,9 @@ export function poolUsed(view) {
   return card("What it merges for each automation", html`<div class="pu${shown.length === 4 ? "" : ` pu--${shown.length}`}"><p class="pu__h" aria-hidden="true"><span>What a run may cost</span>${shown.map((p) => html`<span>${p.name}</span>`)}</p><ul>${rows}</ul></div>${parts.length > COLUMNS ? note(`The other ${parts.length - COLUMNS} models stand in Compare in full.`) : null}${unread ? note("The runs could not be read, so what they merged is not known.") : null}`, { sub, end });
 }
 
+/** Which agents run a model of a pool, where that is not pi alone: how many of its draws go to each. */
+const agentShares = (c) => { const lines = list(c?.agents), sum = lines.reduce((n, one) => n + one.weight, 0); return lines.length === 0 ? null : lines.length === 1 ? `, with ${agentLabel(lines[0].agent)}` : `: ${said(lines.map((one) => `${modelShareText(Math.round((p100(one.weight, sum) * (c.share ?? 100)) / 100))} with ${agentLabel(one.agent)}`))}`; };
+const p100 = (n, of) => (100 * n) / of;
 export function poolModels(view) {
   const m = modelsOf(view), pool = poolOf(view);
   if (isNew(view) || !readyOf(view) || pool === null) return html``;
@@ -93,7 +103,7 @@ export function poolModels(view) {
   const lines = partsOf(m, pool).map((p, i) => {
     const c = pool.candidates[i], stop = stopOf(c), n = runs(p.ref);
     const short = stop === null ? null : /sign/i.test(stop) ? "sign in again" : `${stop.charAt(0).toLowerCase()}${stop.slice(1)}`;
-    return html`<li><a href="${full}">${stop === null ? ui.icon(p.now === null ? "info" : "done", { size: "sm" }) : ui.mark("fix")}<span class="mr__n"><b><span class="mx-l" aria-hidden="true">${p.letter}</span>${p.name}</b><small>${p.on}, ${modelShareText(p.set)}${c.onExtraUsage ? ", on paid extra usage" : c.onCredit ? ", on its included credit" : null}</small></span><span class="mr__d">${short === null ? null : html`<b>${short}</b>`}${Number.isSafeInteger(c.stoppedUntil) ? html`<small>until ${clockHtml(c.stoppedUntil, m.now ?? null)}</small>` : null}${n === null ? null : html`<small>${plural(n, "run")}</small>`}</span></a></li>`;
+    return html`<li><a href="${full}">${stop === null ? ui.icon(p.now === null ? "info" : "done", { size: "sm" }) : ui.mark("fix")}<span class="mr__n"><b><span class="mx-l" aria-hidden="true">${p.letter}</span>${p.name}</b><small>${p.on}, ${modelShareText(p.set)}${agentShares(c)}${c.onExtraUsage ? ", on paid extra usage" : c.onCredit ? ", on its included credit" : null}</small></span><span class="mr__d">${short === null ? null : html`<b>${short}</b>`}${Number.isSafeInteger(c.stoppedUntil) ? html`<small>until ${clockHtml(c.stoppedUntil, m.now ?? null)}</small>` : null}${n === null ? null : html`<small>${plural(n, "run")}</small>`}</span></a></li>`;
   });
   return card("Its models", html`<div class="mr mr--3 mr--one"><ul>${lines}</ul></div>`, { end: html`<a class="link" href="${hrefOf("models-all", { days: String(comparisonDays(view)) })}#p-wm2-compare">Compare in full</a>` });
 }
@@ -132,7 +142,7 @@ const modelList = (view) => html`<datalist id="wpl-models">${knownModels(view).m
  */
 function modelRows(rows, { open = false, blanks = 0 } = {}) {
   const weightBox = (label, value) => html`<input class="wf-box wf-box--sm ae-n" type="text" inputmode="numeric" data-pool-weight aria-label="${label}" value="${value}" placeholder="1">`;
-  return html`<ul class="setl">${rows.map((r, i) => html`<li class="setr" data-pool-row="${r.ref}"><span>${open ? html`<label class="field__check"><input type="checkbox" data-pool-keep${r.keep === false ? null : html` checked`}><b><span class="mx-l" aria-hidden="true">${letterOf(i)}</span>${r.name}</b></label>` : html`<b><span class="mx-l" aria-hidden="true">${letterOf(i)}</span>${r.name}</b>`}<small>${r.small}${r.was === undefined ? null : html`<span data-pool-share>${r.was}</span>`}</small></span>${weightBox(`Weight of ${r.name}`, r.weight)}</li>`)}${Array.from({ length: blanks }, (_, i) => html`<li class="setr" data-pool-row=""><span><input class="wf-box wf-box--sm" type="text" list="wpl-models" data-pool-ref aria-label="Another model, ${i + 1}" placeholder="provider/model" spellcheck="false"></span>${weightBox(`Its weight, ${i + 1}`, "")}</li>`)}</ul>`;
+  return html`<ul class="setl">${rows.map((r, i) => html`<li class="setr" data-pool-row="${r.ref}"><span>${open ? html`<label class="field__check"><input type="checkbox" data-pool-keep${r.keep === false ? null : html` checked`}><b><span class="mx-l" aria-hidden="true">${letterOf(i)}</span>${r.name}</b></label>` : html`<b><span class="mx-l" aria-hidden="true">${letterOf(i)}</span>${r.name}</b>`}<small>${r.small}${r.was === undefined ? null : html`<span data-pool-share>${r.was}</span>`}</small></span>${r.agents ? agentBoxes(r.agents, r.name, (one) => html` data-pool-agent="${one.agent}"${one.chosen ? html` data-pool-chosen` : null}${one.split ? html` data-pool-split` : null}`) : weightBox(`Weight of ${r.name}`, r.weight)}</li>`)}${Array.from({ length: blanks }, (_, i) => html`<li class="setr" data-pool-row=""><span><input class="wf-box wf-box--sm" type="text" list="wpl-models" data-pool-ref aria-label="Another model, ${i + 1}" placeholder="provider/model" spellcheck="false"></span>${weightBox(`Its weight, ${i + 1}`, "")}</li>`)}</ul>`;
 }
 /** The limits a change may need: each use of the pool without one, by its automation's name. Sent only where it is filled in. */
 export function limitRows(view, uses, { lead = true } = {}) {
@@ -144,10 +154,11 @@ export function limitRows(view, uses, { lead = true } = {}) {
 /** The model rows of a pool as it stands, with what pi's advice or `without` changes already in them. */
 function rowsOf(view, pool, { weights = null, without = null, shares = true } = {}) {
   const parts = partsOf(modelsOf(view), pool), total = (w) => parts.reduce((n, p) => n + w(p.ref), 0) || 1;
-  const now = (ref) => modelSelectionWeight({ weights: pool.weights ?? undefined }, ref), next = (ref) => (ref === without ? 0 : weights?.[ref] ?? now(ref));
+  const now = (ref) => modelSelectionWeight({ weights: pool.weights ?? undefined, agents: pool.agents }, ref), next = (ref) => (ref === without ? 0 : weights?.[ref] ?? now(ref));
   const pct = (w, ref) => (w(ref) === 0 ? 0 : Math.round((100 * w(ref)) / total(w)) || 0.4);
-  return { parts, mix: parts.map((p) => ({ ...p, today: pct(now, p.ref), after: pct(next, p.ref) })), rows: parts.map((p) => ({ ref: p.ref, name: p.name, small: shares ? null : `on ${p.on}`, ...(shares ? { was: `${modelShareText(pct(now, p.ref))} now, ${pct(next, p.ref) === 0 ? "taken out" : `${modelShareText(pct(next, p.ref))} after`}` } : {}), weight: String(ref0(next(p.ref), now(p.ref))), keep: p.ref !== without })) };
+  return { parts, mix: parts.map((p) => ({ ...p, today: pct(now, p.ref), after: pct(next, p.ref) })), rows: parts.map((p) => ({ ref: p.ref, name: p.name, small: shares ? null : `on ${p.on}`, ...(shares ? { was: `${modelShareText(pct(now, p.ref))} now, ${pct(next, p.ref) === 0 ? "taken out" : `${modelShareText(pct(next, p.ref))} after`}` } : {}), weight: String(ref0(next(p.ref), now(p.ref))), agents: agentLines(view, pool, p.ref, ref0(next(p.ref), now(p.ref))), keep: p.ref !== without })) };
 }
+const shutNote = (rows) => { const words = agentsDrawNone(rows.map((r) => r.agents)); return words === null ? null : note(words); };
 const ref0 = (next, now) => (next === 0 ? now : next);
 const adviceOf = (view, kind, pool) => list(modelsOf(view).comparison?.advice).find((a) => a.digest === view.query?.advice && a.kind === kind && a.shared?.name === pool.name && a.shared.scope === pool.scope) ?? null;
 const spare = (n) => Array.from({ length: n }, () => ({ letter: "", ref: "", name: "", on: "", kind: "paid", today: 0, after: 0 }));
@@ -160,8 +171,8 @@ export function poolChange(view) {
   const open = view.query?.change === "models", blanks = open ? BLANKS.change : 0;
   const { mix, rows, parts } = rowsOf(view, pool, { weights: advised?.weights ?? null });
   const mixed = mixes(view, parts);
-  const body = html`${moved ? note("The numbers moved since this was opened, so nothing is filled in. Look at them again.") : advised === null ? null : note(`Filled in from the last ${comparisonDays(view)} days. Nothing is written until you confirm.`)}${mixChange([...mix, ...spare(blanks)], poolTitleOf(pool.name), { plans: planProviders(view) })}${hiddenField("op", "change")}${hiddenField("scope", pool.scope)}${hiddenField("name", pool.name)}${hiddenField("expected", pool.digest)}${modelRows(rows, { open, blanks })}${blanks > 0 ? modelList(view) : null}${open || mixed ? limitRows(view, pool.uses) : null}`;
-  const text = JSON.stringify({ candidates: parts.map((p) => p.ref), ...(pool.weights ? { weights: pool.weights } : {}) });
+  const body = html`${moved ? note("The numbers moved since this was opened, so nothing is filled in. Look at them again.") : advised === null ? null : note(`Filled in from the last ${comparisonDays(view)} days. Nothing is written until you confirm.`)}${mixChange([...mix, ...spare(blanks)], poolTitleOf(pool.name), { plans: planProviders(view) })}${hiddenField("op", "change")}${hiddenField("scope", pool.scope)}${hiddenField("name", pool.name)}${hiddenField("expected", pool.digest)}${modelRows(rows, { open, blanks })}${shutNote(rows)}${blanks > 0 ? modelList(view) : null}${open || mixed ? limitRows(view, pool.uses) : null}`;
+  const text = JSON.stringify({ candidates: parts.map((p) => p.ref), ...(pool.weights ? { weights: pool.weights } : {}), ...(pool.agents ? { agents: pool.agents } : {}) });
   return card("Change it", html`${poolForm(body, { label: "Preview the change", more: html`${open ? null : ui.btn({ label: "Add or take out a model", href: `${poolHref(pool, { change: "models" })}#p-wpl-change`, kind: "sm", icon: "plus" })}${cancel(pool)}` })}${fold("Copy as text", html`<div class="cmd"><code>${text}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy the pool</button></div>`)}${note("Every automation that draws from it follows from its next run. Only a person changes a pool.")}`);
 }
 
@@ -176,7 +187,7 @@ export function poolWeights(view, pool, { index, pageDigest, back }) {
   // A pool with plans and keys in it asks a limit of each that has none: the pool's own page asks them all, so the change for all is made there.
   const asks = mixes(view, parts) && pool.uses.some((use) => use.limited === false && use.index !== index);
   const forAll = all < 2 ? null : asks || typeof pool.digest !== "string" ? ui.btn({ label: `Change it for all ${all}`, href: `${poolHref(pool, { change: "weights" })}#p-wpl-change`, kind: "sm" }) : end("change", `Change it for all ${all}`, "", "eye");
-  return html`<form class="act" data-action="model-pool-edit" data-structured="pool" autocomplete="off">${mixChange(mix, poolTitleOf(pool.name), { plans: planProviders(view) })}${only("own", [["index", String(index), "int"], ["pageDigest", pageDigest]])}${typeof pool.digest === "string" ? only("change", [["scope", pool.scope], ["name", pool.name], ["expected", pool.digest]]) : null}${modelRows(rows)}${mixes(view, parts) ? limitRows(view, pool.uses.filter((use) => use.index === index && use.part === "work")) : null}<div class="tk__acts">${end("own", "Change it only here", " btn--primary", "eye")}${forAll}${ui.btn({ label: "Add or take out a model", href: whole, kind: "sm", icon: "plus" })}${ui.btn({ label: "Leave it", href: back, kind: ["sm", "ghost"] })}</div></form>${note("Only here makes a copy that belongs to this automation. Runs that started keep their model. pi can suggest it, and only a person changes it.")}`;
+  return html`<form class="act" data-action="model-pool-edit" data-structured="pool" autocomplete="off">${mixChange(mix, poolTitleOf(pool.name), { plans: planProviders(view) })}${only("own", [["index", String(index), "int"], ["pageDigest", pageDigest]])}${typeof pool.digest === "string" ? only("change", [["scope", pool.scope], ["name", pool.name], ["expected", pool.digest]]) : null}${modelRows(rows)}${shutNote(rows)}${mixes(view, parts) ? limitRows(view, pool.uses.filter((use) => use.index === index && use.part === "work")) : null}<div class="tk__acts">${end("own", "Change it only here", " btn--primary", "eye")}${forAll}${ui.btn({ label: "Add or take out a model", href: whole, kind: "sm", icon: "plus" })}${ui.btn({ label: "Leave it", href: back, kind: ["sm", "ghost"] })}</div></form>${note("Only here makes a copy that belongs to this automation. Runs that started keep their model. pi can suggest it, and only a person changes it.")}`;
 }
 
 /** One automation leaves the shared pool with a copy of its own: `?copy=<its row>`, where pi's advice opens it without the model that does worse there. */
@@ -187,7 +198,7 @@ export function poolCopy(view) {
   if (typeof row?.pageDigest !== "string") return card("Only for one automation", say("That automation's work does not draw from this pool."));
   const advised = view.query?.advice ? adviceOf(view, "shared-own", pool) : null, without = advised?.index === index ? advised.without : null;
   const { rows, mix } = rowsOf(view, pool, { without }), name = poolName(view, index);
-  return card(`A ${poolTitleOf(pool.name)} of its own for ${name}`, html`${poolForm(html`${mixChange([...mix, ...spare(BLANKS.change)], `${name}'s own pool`, { plans: planProviders(view) })}${hiddenField("op", "own")}${hiddenField("index", String(index), "int")}${hiddenField("pageDigest", row.pageDigest)}${modelRows(rows, { open: true, blanks: BLANKS.change })}${modelList(view)}${limitRows(view, [use])}`, { label: "Preview the copy", more: cancel(pool) })}${note(`Later changes of ${poolTitleOf(pool.name)} do not reach it, and the others keep this one.`)}`);
+  return card(`A ${poolTitleOf(pool.name)} of its own for ${name}`, html`${poolForm(html`${mixChange([...mix, ...spare(BLANKS.change)], `${name}'s own pool`, { plans: planProviders(view) })}${hiddenField("op", "own")}${hiddenField("index", String(index), "int")}${hiddenField("pageDigest", row.pageDigest)}${modelRows(rows, { open: true, blanks: BLANKS.change })}${shutNote(rows)}${modelList(view)}${limitRows(view, [use])}`, { label: "Preview the copy", more: cancel(pool) })}${note(`Later changes of ${poolTitleOf(pool.name)} do not reach it, and the others keep this one.`)}`);
 }
 
 export function poolUse(view) {
@@ -210,7 +221,7 @@ export function poolVersions(view) {
   const m = modelsOf(view), all = versionsOf(view, pool.name), title = poolTitleOf(pool.name), offered = editOffered(view);
   const free = list(m.scopes).filter((scope) => !all.some((p) => p.scope === scope));
   const lines = ui.lineList(all.map((p) => ({ mark: "folder", title: p.scope === "default" ? "Every project" : p.scope, small: p.uses.length === 0 ? "not used" : plural(p.uses.length, "automation"), href: poolHref(p), end: mixLine(partsOf(m, p)) })), { say: true });
-  const make = offered && free.length > 0 ? html`<form class="act" data-action="model-pool-edit" data-structured="pool" autocomplete="off">${hiddenField("op", "new")}${hiddenField("name", pool.name)}${pool.candidates.map((c) => html`<input type="hidden" data-pool-row="${c.ref}" value="${modelSelectionWeight({ weights: pool.weights ?? undefined }, c.ref)}">`)}${field("A version for", pick("scope", free.map((scope) => [scope, scope === "default" ? "Every project" : scope]), free[0]))}${mixes(view, partsOf(m, pool)) ? limitRows(view, pool.uses) : null}${acts(ui.btn({ type: "submit", kind: "sm", label: "Preview the version", icon: "eye", scripted: true }))}</form>` : null;
+  const make = offered && free.length > 0 ? html`<form class="act" data-action="model-pool-edit" data-structured="pool" autocomplete="off">${hiddenField("op", "new")}${hiddenField("name", pool.name)}${pool.candidates.map((c) => html`<input type="hidden" data-pool-row="${c.ref}"${pool.agents?.[c.ref] === undefined ? null : html` data-pool-agents="${JSON.stringify(pool.agents[c.ref])}"`} value="${modelSelectionWeight({ weights: pool.weights ?? undefined, agents: pool.agents }, c.ref)}">`)}${field("A version for", pick("scope", free.map((scope) => [scope, scope === "default" ? "Every project" : scope]), free[0]))}${mixes(view, partsOf(m, pool)) ? limitRows(view, pool.uses) : null}${acts(ui.btn({ type: "submit", kind: "sm", label: "Preview the version", icon: "eye", scripted: true }))}</form>` : null;
   const common = all.find((p) => p.scope === "default");
   const back = offered && pool.scope !== "default" && common !== undefined ? takeAway(view, pool, common, ui.btn({ type: "submit", kind: ["sm", "ghost"], label: `Let ${pool.scope} use the common one`, scripted: true })) : null;
   return card("A version for one project", html`${lines}${make}${back}${note(`A project's automations keep saying ${title}, and draw from their own version. It starts as a copy of this one.`)}`, { sub: title });
@@ -249,7 +260,7 @@ export function poolNew(view) {
   }
   const base = from === null ? { rows: [], mix: [] } : rowsOf(view, from, { shares: false });
   const blanks = from === null ? BLANKS.new : BLANKS.change;
-  return card("New pool", html`${starts}${which}${poolForm(html`${about}${hiddenField("op", "new")}${mixChange([...base.mix.map((p) => ({ ...p, today: 0 })), ...spare(blanks)], "The new pool", { today: false, plans: planProviders(view) })}${modelRows(base.rows, { open: from !== null, blanks })}${modelList(view)}`, { label: "Preview the pool" })}${note("Nothing uses it until an automation picks it.")}`);
+  return card("New pool", html`${starts}${which}${poolForm(html`${about}${hiddenField("op", "new")}${mixChange([...base.mix.map((p) => ({ ...p, today: 0 })), ...spare(blanks)], "The new pool", { today: false, plans: planProviders(view) })}${modelRows(base.rows, { open: from !== null, blanks })}${shutNote(base.rows)}${modelList(view)}`, { label: "Preview the pool" })}${note("Nothing uses it until an automation picks it.")}`);
 }
 
 export const POOL_PANELS = Object.freeze([["p-wpl-mix", poolMix], ["p-wpl-change", poolChange], ["p-wpl-copy", poolCopy], ["p-wpl-use", poolUse], ["p-wpl-project", poolVersions], ["p-wpl-delete", poolDelete], ["p-wpl-used", poolUsed], ["p-wpl-models", poolModels], ["p-wpl-tips", poolTipsPanel], ["p-wpl-rest", poolRest], ["p-wpl-new", poolNew]]);

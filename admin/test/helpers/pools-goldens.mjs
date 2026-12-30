@@ -10,6 +10,7 @@ import { renderPage } from "../../src/console/pages.mjs";
 import { compareModels } from "../../src/model-comparison.mjs";
 import { collectModelPolicies, comparedPools, modelsForAgent, modelsViewOf } from "../../src/models-view.mjs";
 import { readTriggers } from "../../src/read-model.mjs";
+import { agentTrial } from "./agent-trial.mjs";
 import { followed } from "./comparison-fixture.mjs";
 import { readerOf } from "./draw-as.mjs";
 import { outcomesOver } from "./outcome-goldens.mjs";
@@ -49,13 +50,14 @@ const DRAWN = Object.freeze([
 ]);
 
 /** The view over a file: `entries` and `pools` are the file's, `signedOut` takes the Claude login away, `comparison: false` a run store nobody read. */
-export function poolsView({ entries = POOLS_ENTRIES, pools = POOLS_FILE, signedOut = true, cooldowns = [], roles = { default: { planner: { model: OPUS, fallbackModels: [SONNET] } } }, drawn = DRAWN, comparison = true, days = 30, waiting = [], change = () => {}, connections = null } = {}) {
+export function poolsView({ entries = POOLS_ENTRIES, pools = POOLS_FILE, signedOut = true, cooldowns = [], roles = { default: { planner: { model: OPUS, fallbackModels: [SONNET] } } }, drawn = DRAWN, comparison = true, days = 30, waiting = [], change = () => {}, connections = null, antigravity = null, modelAgents = {}, trials = [] } = {}) {
   const plans = [SONNET, SOL, GEMINI, HAIKU, OPUS];
   const runs = drawn.map(([index, project, flow, rows], i) => followed(work(rows), { now: NOW, from: 1 + i * 1000, prices: PRICES, plan: plans, over: { triggerIndex: index, flow, project, target: `acme/${project}#1`, modelWhy: "random", modelSelection: { strategy: "random", ...pools.default.strong, pool: "strong" } } }));
   const records = runs.flatMap((r) => r.records), outcomes = runs.flatMap((r) => r.outcomes);
   let published;
   const subscriptionAuth = consoleSubscriptionFixture(NOW, (value) => {
     published = value;
+    if (antigravity !== null) Object.assign(value, { hosts: { mini1: { bound: { anthropic: { id: "claude-work", ownerHost: "mini1" }, openai: { id: "chatgpt", ownerHost: "mini1" }, "google-ai-ultra": { id: "gemini", ownerHost: "mini1" } } } }, agentUse: { mini1: { antigravity } } });
     const [claude] = value.connections;
     const open = (percent) => [{ id: "five-hour", window: "five-hour", scope: "account", usedPercent: 38, resetAt: NOW + 5 * 3_600_000, state: "available" }, { id: "seven-day", window: "seven-day", scope: "account", usedPercent: percent, resetAt: NOW + 3 * DAY, state: "available" }];
     const quota = (windows) => ({ ...claude.quota, state: "available", until: null, windows });
@@ -67,7 +69,7 @@ export function poolsView({ entries = POOLS_ENTRIES, pools = POOLS_FILE, signedO
   });
   const projects = parseProjects(JSON.stringify({ version: 1, projects: PROJECTS.map(({ id, members }) => ({ id, members })) }), "/projects.json");
   const input = { entries, modelRoles: roles, modelPools: pools, projects, deployment: { provider: "anthropic", model: "claude-sonnet-5-5" }, envList: null };
-  const view = modelsViewOf({ ...input, cooldowns, subscriptionAuth, records, now: NOW, snapshot: { subscriptionAuth: published, waiting: { rows: waiting }, doctor: { hosts: [] } }, status: () => ({ known: true, priced: true, reason: null, api: "openai" }) });
+  const view = modelsViewOf({ ...input, modelAgents, trials, cooldowns, subscriptionAuth, records, now: NOW, snapshot: { subscriptionAuth: published, waiting: { rows: waiting }, doctor: { hosts: [] } }, status: () => ({ known: true, priced: true, reason: null, api: "openai" }) });
   view.comparison = comparison ? compareModels({ records, report: { ...computeOutcomes({ outcomes, records, nowMs: NOW, windowDays: 90, coverage: { fromMs: NOW - 90 * DAY, touchFromMs: NOW - 90 * DAY } }), state: "ready" }, pools: comparedPools(entries, collectModelPolicies(input).runs), roles: [], join: Object.fromEntries(records.map((r) => [r.jobId, { index: r.triggerIndex }])), now: NOW, days }) : { unreadRuns: true, groups: [], advice: [], state: "ready", days };
   view.subscriptionAuth = subscriptionAuth;
   view.keyReads = [{ provider: "openrouter", key: "OPENROUTER_API_KEY", state: "read", scope: "workspace", limitMicros: 50_000_000, spendMicros: 18_400_000, remainingMicros: 31_600_000, resetsAt: NOW + 9 * DAY, host: "mini1", at: NOW - 600_000 }];
@@ -90,7 +92,7 @@ export async function drawPools(name, { role = "operator", readOnly = false, que
 /** An automation of the story on its own pages, with the pools of this file and a published ChatGPT and Google login: `run` is what its entry adds. `sawFile` is handed the file it was drawn from. */
 export const drawPoolAutomation = (over = {}) => (page) => drawAutomation({
   page, logins: (status) => { status.connections = poolsView().subscriptionAuth.connections; }, ...over, file: { pools: POOLS_FILE, roles: { default: { planner: OPUS } }, ...over.file },
-  models: (doc) => { over.sawFile?.(doc); return poolsView({ entries: doc.triggers, pools: doc.modelPools, roles: doc.modelRoles, drawn: [], comparison: false }); },
+  models: (doc) => { over.sawFile?.(doc); return poolsView({ entries: doc.triggers, pools: doc.modelPools, roles: doc.modelRoles, drawn: [], comparison: false, ...(over.modelAgents ? { modelAgents: over.modelAgents } : {}), ...(over.tried ? { trials: [agentTrial({ at: NOW - DAY })] } : {}) }); },
   state: { ...over.state },
 });
 
@@ -111,6 +113,14 @@ const without = (change) => poolsView({ change });
 const unread = (m) => { Object.assign(m, { state: "unreadable", partial: true, configProblem: { file: "triggers file", word: "does not load" }, sharedPools: [], randomPools: [] }); };
 const SHARED = Object.freeze({ modelSelection: { strategy: "random", pool: "strong" }, provider: undefined, model: undefined, models: undefined, maxCostUsd: "2.00", maxSubscriptionUsd: "20.00" });
 const REVIEWED = Object.freeze({ ...SHARED, mergeGrant: { ...GRANT, review: { ...GRANT.review, pool: "reviewers" } } });
+/** Antigravity, tried on mini1 and signed in there (issue #1778, the WorkModelAgent card). Fix docs issues runs a Google model alone and has no turn limit, so it can go either way; the pools' automations have limits in dollars, which only pi keeps to. */
+const WINDOW = (id, usedPercent, resetAt) => ({ id: `${id}-gemini`, window: id, scope: "scoped", name: "Gemini models", usedPercent, resetAt, state: "available" });
+const USED = Object.freeze({ state: "signed-in", overage: "off", askedAt: NOW - 240_000, failedAt: null, reading: { observedAt: NOW - 240_000, models: [], windows: [WINDOW("five-hour", 12, NOW + 4 * 3_600_000), WINDOW("seven-day", 8, NOW + 6 * DAY)] } });
+export const AGENT_ENTRIES = Object.freeze([...POOLS_ENTRIES, { on: { type: "label", any: ["docs-text"] }, name: "Fix docs issues", run: { kind: "github", flow: "docs-text", provider: "google-ai-ultra", model: "gemini-4-neon", maxTurns: "none" } }]);
+export const SPLIT = Object.freeze({ ...POOLS_FILE, default: { ...POOLS_FILE.default, strong: { candidates: [SONNET, SOL, GEMINI, QWEN], weights: { [SONNET]: 3, [SOL]: 2 }, agents: { [GEMINI]: { antigravity: 3, pi: 1 } } } } });
+export const CHOSEN = Object.freeze({ "google-ai-ultra": "antigravity" });
+export const tried = (over = {}) => ({ entries: AGENT_ENTRIES, view: poolsView({ signedOut: false, entries: AGENT_ENTRIES, antigravity: USED, trials: [agentTrial({ at: NOW - DAY })], ...over }) });
+const agentEdit = (view, more = {}) => drawPools("models-edit", { ...view, query: { agent: "google-ai-ultra" }, ...more, data: { modelChecks: null } });
 const longAutomation = drawPoolAutomation({ query: "", file: { pools: { default: { ...POOLS_FILE.default, [LONG]: LONG_POOL } }, run: { ...SHARED, modelSelection: { strategy: "random", pool: LONG }, mergeGrant: { ...GRANT, review: { ...GRANT.review, pool: LONG } } } } });
 const edit = (query, run, over = {}, page = "trigger-edit") => drawPoolAutomation({ query, ...over, file: { ...over.file, run } })(page);
 
@@ -136,6 +146,17 @@ export const POOLS_DRAW = Object.freeze({
   // Issue #1756: a sign-in that ends in one to four days, and nothing stopped yet.
   "pools-sign-in-soon.operator": () => models({ view: endsSoon() }),
   "pools-sign-in-soon.viewer": () => models({ role: "viewer", view: endsSoon() }),
+  // Issue #1778: another agent tried, chosen while no job may run with it, one never tried, and a pool that holds a model with both.
+  "pools-agents.operator": () => models(tried()),
+  "pools-agents.viewer": () => models({ role: "viewer", ...tried() }),
+  "pools-agents-chosen.operator": () => models(tried({ modelAgents: CHOSEN })),
+  "pools-agents-chosen-agent.viewer": () => models({ role: "agent", ...tried({ modelAgents: CHOSEN }) }),
+  "models-edit-agent.operator": () => agentEdit(tried()),
+  "models-edit-agent-chosen.operator": () => agentEdit(tried({ modelAgents: CHOSEN })),
+  "models-edit-agent-unknown.operator": () => agentEdit(tried({ antigravity: null, modelAgents: CHOSEN, trials: null })),
+  "pool-agents.operator": () => pool({}, tried({ pools: SPLIT })),
+  "pool-agents-change.operator": () => pool({ change: "weights" }, tried({ pools: SPLIT })),
+  "pool-agents-tried-change.operator": () => pool({ change: "models" }, tried()),
   "pools-many.operator": () => models({ view: poolsView({ pools: MANY }), query: { show: "every" } }),
   "pools-long.operator": () => models({ view: longView(), entries: LONG_ENTRIES }),
   "pools-long-many.operator": () => models({ view: longView(MANY.default), entries: LONG_ENTRIES }),
@@ -163,6 +184,8 @@ export const POOLS_DRAW = Object.freeze({
   "automation-pool-shared.operator": () => edit("pick=shared", REVIEWED),
   // The tab itself: its pool stands on top of Its models, and leads to the page where it is changed.
   "automation-edit-draws.operator": () => edit("", REVIEWED),
+  // Issue #1778: what another agent that was tried can't do for it.
+  "automation-edit-other-agent.operator": () => edit("", { provider: "google-ai-ultra", model: "gemini-4-neon", models: undefined, maxCostUsd: "2.00", maxSubscriptionUsd: "20.00" }, { tried: true }),
   "automation-pool-pick.operator": () => edit("pick=shared&pool=light", {}),
   "automation-pool-role.operator": () => edit("pick=role", {}),
   "automation-pool-own.operator": () => edit("pick=own", { ...SHARED, modelSelection: { strategy: "random", candidates: [SOL, QWEN] }, models: [SOL, QWEN] }),

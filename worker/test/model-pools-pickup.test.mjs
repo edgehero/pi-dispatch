@@ -162,7 +162,7 @@ test("a file that breaks keeps the last valid pools, also when no job of a pool 
 	assert.match(start, /const lastValidTriggers = makeLastValidTriggers\(\{ triggersPath: onceTriggersFile \}\);\n\tlastValidTriggers\.look\(\);/, "as the worker starts");
 	assert.match(start, /const lookAtTriggers = \(\) => \{ switchedOff\.look\(\); lastValidTriggers\.look\(\); \};/, "and at every change");
 	assert.equal(start.split("lookAtTriggers").length, 4, "on a worker that follows the file for its schedules, and on one that does not");
-	assert.equal(start.split("lastValid: lastValidTriggers").length, 3, "the pools and the check of the automation share it");
+	assert.equal(start.split("lastValid: lastValidTriggers").length, 5, "the pools, the agents of the models, the agent an automation is held to and the check of the automation share it");
 });
 
 /** A runtime where `openai` is on a plan, full once `full()` says so, and everything else on a key. */

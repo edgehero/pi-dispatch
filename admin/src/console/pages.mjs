@@ -164,6 +164,7 @@ import { FORGES } from "@edgehero/pi-dispatch/forges";
 import { isModelPoolName } from "@edgehero/pi-dispatch/model-pools";
 import { PROJECT_ID_RE } from "@edgehero/pi-dispatch/projects";
 import { MODEL_POOL_NAME_RE, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
+import { MODEL_AGENT_NAMES } from "@edgehero/pi-dispatch/model-agents";
 /** A roadmap page's repository filter: a forge member as projects.json spells one. */
 const ROADMAP_MEMBER_RE = /^(github|gitlab|forgejo|azure):[^#!\p{Cc}\p{Cf}]{1,250}$/u;
 import { RUN_FILTER_FIELDS, parseRunFilter, localEventFilterValue } from "../run-filter.mjs";
@@ -949,7 +950,7 @@ const PAGE_PARAMS = Object.freeze({
   // a new one starts from.
   models: ["days", "show"],
   "model-pool": ["name", "scope", "days", "advice", "change", "copy", "use", "versions", "remove", "new", "from", "fromScope", "share"],
-  "models-edit": ["role", "scope", "add", "pool", "days", "advice", "canary", "try", "replace"],
+  "models-edit": ["role", "scope", "add", "pool", "days", "advice", "canary", "try", "replace", "agent"],
   // Issue #1357: the view, the two filters, the lane drawn whole and the task open beside the board. Issue #1449: the words searched for.
   // Issue #1706: the goal, and the request open in Needs you.
   tasks: ["view", "project", "goal", "who", "q", "all", "open", "pick", "do"],
@@ -1675,7 +1676,8 @@ export function parsePageQuery(name, searchParams) {
       const wrong = takes("days", new RegExp(`^(?:${COMPARISON_DAYS.join("|")})$`), `days must be ${COMPARISON_DAYS.join(" or ")}`)
         ?? takes("role", /^[a-z][a-z0-9_-]{0,31}$/, "role must be a model role's name") ?? takes("scope", PROJECT_ID_RE, "scope must be default or a project id")
         ?? takes("add", /^1$/, "add must be 1") ?? takes("pool", /^(?:0|[1-9]\d{0,5})$/, "pool must be a triggers-file index")
-        ?? takes("advice", /^[a-f0-9]{64}$/, "advice must be a comparison's digest") ?? takes("canary", /^[a-f0-9]{64}$/, "canary must be a canary's digest") ?? takes("try", /^[a-f0-9]{64}$/, "try must be a canary's digest") ?? takes("replace", { test: (value) => splitModelEntry(value) !== null }, "replace must be a model, provider/name");
+        ?? takes("advice", /^[a-f0-9]{64}$/, "advice must be a comparison's digest") ?? takes("canary", /^[a-f0-9]{64}$/, "canary must be a canary's digest") ?? takes("try", /^[a-f0-9]{64}$/, "try must be a canary's digest") ?? takes("replace", { test: (value) => splitModelEntry(value) !== null }, "replace must be a model, provider/name")
+        ?? takes("agent", { test: (value) => Object.hasOwn(MODEL_AGENT_NAMES, value) }, "agent must be a provider another agent can run");
       if (wrong !== null) return { refusal: wrong };
       if (name === "models" || name === "model-pool") {
         const pool = "a model pool's name", index = /^(?:0|[1-9]\d{0,5})$/;

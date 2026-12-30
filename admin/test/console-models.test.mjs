@@ -30,7 +30,7 @@ test("both pages are a viewer's static read, and each takes only its own paramet
   assert.deepEqual(PAGES["models-edit"], { path: "/spend/models/edit", auth: "viewer", live: false, title: "Change models", nav: null, icon: "spend", section: "spend" });
   for (const query of ["scope=web", "role=planner", "model=openai%2Fgpt-5", "canary=secret", "limit=1000000", "days=7"]) assert.ok(parsePageQuery("models", query).refusal, query);
   assert.deepEqual(parsePageQuery("models", new URLSearchParams("days=90")).query.days, "90");
-  for (const query of ["model=openai%2Fgpt-5", "advice=not-a-digest", "canary=<script>", "try=1", "role=%3Cb%3E", "pool=-1", "pool=x", "days=31", "add=2", "replace=1", "replace=%3Cb%3E%2Fx"]) assert.ok(parsePageQuery("models-edit", new URLSearchParams(query)).refusal, query);
+  for (const query of ["model=openai%2Fgpt-5", "advice=not-a-digest", "canary=<script>", "try=1", "role=%3Cb%3E", "pool=-1", "pool=x", "days=31", "add=2", "agent=openai", "replace=1", "replace=%3Cb%3E%2Fx"]) assert.ok(parsePageQuery("models-edit", new URLSearchParams(query)).refusal, query);
   const doc = await MODELS_DRAW["models-populated.operator"]();
   assert.match(String(doc), /href="\/spend\/models\/all">.*?Reload/s); assert.doesNotMatch(String(doc), /data-live="models/);
   for (const page of [doc, await MODELS_EDIT_DRAW["models-edit-populated.operator"]()]) {
@@ -39,7 +39,7 @@ test("both pages are a viewer's static read, and each takes only its own paramet
   }
   const own = (name) => panelIds(name).filter((p) => p !== "p-nav-parked" && p !== "p-headline");
   assert.deepEqual(own("models-all"), ["p-wm2-states", "p-wm2-pools", "p-wlg-pool", "p-wm2-compare", "p-wm2-advice", "p-wm2-roles", "p-wm2-cool", "p-wm2-plans", "p-wm2-use"]);
-  assert.deepEqual(own("models-edit"), ["p-wmec-states", "p-wmec-look", "p-wmec-canary", "p-wmec-pools", "p-wmec-roles", "p-wmec-retire", "p-wmec-rest", "p-wmec-role", "p-wmec-weights", "p-wmec-try", "p-wmec-watch", "p-wmec-quota"]);
+  assert.deepEqual(own("models-edit"), ["p-wmec-states", "p-wmec-look", "p-wmec-canary", "p-wmec-pools", "p-wmec-roles", "p-wmec-retire", "p-wmec-rest", "p-wmec-role", "p-wmec-weights", "p-wmec-try", "p-wmec-watch", "p-wmec-quota", "p-wmec-agent"]);
 });
 
 test("only these pages pay the models' reader; the comparison is asked for where it is drawn, and an agent keeps the safe view", async () => {

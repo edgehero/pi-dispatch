@@ -13,7 +13,7 @@
  * WHY A BARE NAME STAYS A REFUSAL ELSEWHERE. `modelSelectionProblem` (model-ref.mjs) knows no `pool`, so a step that was handed a
  * job nobody resolved refuses it rather than draw from nothing.
  */
-import { MODEL_POOL_NAME_RE, copyModelSelection, modelSelectionProblem, namedPoolOf } from "./model-ref.mjs";
+import { MODEL_POOL_NAME_RE, copyModelSelection, modelSelectionProblem, modelSelectionWeight, namedPoolOf } from "./model-ref.mjs";
 import { isProjectId } from "./project-id.mjs";
 
 /** A row's most pools and the most rows, as `modelRoles` has them. */
@@ -36,7 +36,7 @@ export function isModelPoolsNearMiss(key) {
 }
 
 /**
- * The validated `modelPools`, `{}` when the file has none: scope, then name, to `{ candidates, weights? }`, each a pool as an
+ * The validated `modelPools`, `{}` when the file has none: scope, then name, to `{ candidates, weights?, agents? }`, each a pool as an
  * automation's own is judged (`modelSelectionProblem`): 1 to 16 exact models, no role and no other pool. Throws a config error that
  * names the pool and never a model.
  */
@@ -53,7 +53,7 @@ export function validateModelPools(value) {
 			if (!isModelPoolName(name)) bad(`modelPools.${project} holds a pool with no valid name: a lowercase letter, then letters, digits, dash and underscore, at most 32 characters`);
 			const at = `modelPools.${project}.${name}`;
 			if (!object(pool)) bad(`${at} must be an object with candidates`);
-			if (Object.keys(pool).some((key) => key !== "candidates" && key !== "weights")) bad(`${at} has an unknown field (only candidates and weights are supported)`);
+			if (Object.keys(pool).some((key) => key !== "candidates" && key !== "weights" && key !== "agents")) bad(`${at} has an unknown field (only candidates, weights and agents are supported)`);
 			const problem = modelSelectionProblem({ strategy: "random", ...pool });
 			if (problem !== null) bad(`${at} ${problem}`);
 			const { strategy: _strategy, ...copy } = copyModelSelection({ strategy: "random", ...pool });
@@ -108,8 +108,8 @@ export function poolsNamedBy(run) {
 	return [...(work === null ? [] : [{ part: "work", name: work }]), ...(typeof review === "string" ? [{ part: "review", name: review }] : [])];
 }
 
-/** Whether two pools draw alike: the same models, each with the same weight, in whatever order they are written. */
+/** Whether two pools draw alike: the same models, each with the same weight and the same split between its agents (issue #1778), in whatever order they are written. */
 export function samePoolDraw(a, b) {
-	const weight = (pool, ref) => (object(pool.weights) && Object.hasOwn(pool.weights, ref) ? pool.weights[ref] : 1);
-	return a.candidates.length === b.candidates.length && a.candidates.every((ref) => b.candidates.includes(ref) && weight(a, ref) === weight(b, ref));
+	const split = (pool, ref) => (object(pool.agents) && Object.hasOwn(pool.agents, ref) ? JSON.stringify(Object.entries(pool.agents[ref]).sort(([x], [y]) => (x < y ? -1 : 1))) : null);
+	return a.candidates.length === b.candidates.length && a.candidates.every((ref) => b.candidates.includes(ref) && modelSelectionWeight(a, ref) === modelSelectionWeight(b, ref) && split(a, ref) === split(b, ref));
 }

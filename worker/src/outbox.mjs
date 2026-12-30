@@ -41,7 +41,7 @@ const REQUEST_RE = /^request-(\d+)\.json$/;
 const MAX_REQUEST_BYTES = 4096;
 
 export function makeCollectChain({ queue, enqueue = enqueueLocalJob, readFlowGate = realReadFlowGate, config, fs = nodeFs, log = () => {} }) {
-	return async function collectChain({ job, prepared, parentThinkingLevel, parentLogins, parentOnlyLogins }) {
+	return async function collectChain({ job, prepared, parentThinkingLevel, parentAgent, parentLogins, parentOnlyLogins }) {
 		let enqueued = 0;
 		let refused = 0;
 		const refuse = (reason, index) => {
@@ -217,6 +217,8 @@ export function makeCollectChain({ queue, enqueue = enqueueLocalJob, readFlowGat
 					// The level the parent ran with: its data's, else the one its pickup read from its live trigger
 					// (`parentThinkingLevel`, the processor's), so a parent queued before its trigger set a level chains a child at it.
 					...(job.data?.fork === undefined && (job.data?.thinkingLevel ?? parentThinkingLevel) !== undefined && { thinkingLevel: job.data?.thinkingLevel ?? parentThinkingLevel }),
+					// Issue #1778: a parent that is held to pi has children that are, off its data or what its pickup read. Never off `req`.
+					...((job.data?.agent ?? parentAgent) !== undefined && { agent: job.data?.agent ?? parentAgent }),
 					// #227, and INHERITED for the reason `image` directly above is: a chained child continues its
 					// parent's work, so it belongs in the venue the parent's trigger chose, not silently back on
 					// the deployment default. Written down rather than left to inference because this file's

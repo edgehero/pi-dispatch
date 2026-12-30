@@ -194,6 +194,16 @@ export function notionalBoundProviders(value, { now = Date.now(), any = false } 
   return new Set(rows.filter((row) => row.active === true && !paid.has(row.provider)).map((row) => row.provider));
 }
 
+/**
+ * The providers a login pays for on this deployment's machines (issue #1778), whatever that login's state: a model of one never falls back to a key. Null where not every
+ * live machine's logins were read, since then nobody can say that none does.
+ */
+export function planProvidersOf(value, { now = Date.now() } = {}) {
+  let view;
+  try { view = subscriptionAuthView(value, { now }); } catch { return null; }
+  return view.state !== "ready" || view.partial ? null : new Set(view.connections.map((row) => row.provider).filter((provider) => provider !== null));
+}
+
 /** Optional reader seam: the console observes published safe status and never opens a host credential file. */
 export async function readSubscriptionAuthView({ snapshot = null, read = null, now = Date.now() } = {}) {
   // No snapshot is a status nobody read (issue #1073): null, so the view says so, never "not published".
