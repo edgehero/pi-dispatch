@@ -1,6 +1,6 @@
 One goal: what waits for you, what it still needs, what happened until now, and which goals it helps.
 
-**Built (#1674, #1723)**, at `/goals/<id>`, but for this. **Planned (#1724)**: Plan its tasks and Give it a task as lines in sight, and how a new goal opens.
+**Built (#1674, #1723, #1724)**, at `/goals/<id>`. As built, a goal without a task has Plan its tasks and Give it a task where what it still needs stands, and Undo on the day it was made.
 
 **How a person uses it.**
 - **The strip on top** is the goal from its start to its proof: started, completed, proven, each with the day it was or is to be. Completed is the day the goal has, and what its slack counts to. Proven comes at least 7 days later.

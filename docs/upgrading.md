@@ -461,6 +461,14 @@ deployment.** It begins only where there is a goal, so also where `projects.json
 - **Secrets, Access, Updates and the audit log** say in lines what they said in tables. The tables are one click away, on the same page.
 - **Nothing is stored in another way**, and no setting, action or permission changed. An older console beside a new one shows the same facts.
 
+### A message says where it leads, and a finished task can send one (#1724)
+
+- **Your `PI_ON_NEEDS_PERSON` script now always gets ten arguments** ([which](notifications.md#pi_on_needs_person-when-something-waits-for-you)). The first five are as they were, and `priority` is empty where
+  it was left out. A script that reads `$1` to `$5` keeps working. One that counts its arguments, or uses `$#`, has to change.
+- **To have a message open the request itself**, use `${10}`, with the braces, in place of `/parked`, as [the example](notifications.md#pushover) does.
+- **A finished task sends one only where you pressed Tell me when it is done** on its page, as the event `done`. A script that names each event it knows needs that one too.
+- **Upgrade the workers together.** An older one gives the old arguments and never looks at the tasks you asked to hear of.
+
 ### A goal is completed, and then proven (#1723)
 
 - **"Reached" is two steps now**: [completed](goals.md#completed-and-then-proven), its work is done, and proven, it held for 7 days and a test passed. Only a build of `main` from before this change had goals that were reached. One that was so by its parts is proven, on the same day; one you called reached is completed, on the same day.
@@ -540,7 +548,7 @@ deployment.** It begins only where there is a goal, so also where `projects.json
 Settings, Connections and Ask pi are drawn anew, and subscriptions and MCP servers have pages of their own (`/settings/connections/subscriptions`,
 `/settings/connections/mcp`). Every address and link still works, and one to a part of the old pages opens what took its place.
 
-- **Two switches turn a kind of message off for every machine** ([the switches](notifications.md#the-two-switches)): Valkey key `notify:off`, new. Both are on after the upgrade, so nothing changes until you press one.
+- **Two switches turn a kind of message off for every machine** ([the switches](notifications.md#the-switches)): Valkey key `notify:off`, new. Both are on after the upgrade, so nothing changes until you press one.
 - **Upgrade every worker before you count on a switch.** A worker of 5.9.0 runs its scripts whatever it says. Each upgraded worker says in its heartbeat that it listens (`notifySwitch`), and Settings names one that does not.
 - **Going back to 5.9.0**: its scripts run again whatever the switch said. The key stays, unread, until you upgrade again.
 
