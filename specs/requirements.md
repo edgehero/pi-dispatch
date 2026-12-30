@@ -9142,7 +9142,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   no yes at all.
 - **What it probes**: a task done; the rules for every job; each starter skill offered, one followed and its script run; what a repository keeps for the agent, which may not run;
   tools it may not use; what it spends, and its helpers; a limit; pi-dispatch's own tools, and a command that tries the same; a question and its answer in a later run; a crash; a message while it
-  works; each step live; what it says it loaded; the thinking level; no sign-in; a made-up sign-in that a command looks for; a command that speaks as a person, and one that uses the model beside the run; a container that stood
+  works; each step live; what it says it loaded; the thinking level; no sign-in; a made-up sign-in that a command looks for; a command that speaks as a person, one that changes the kept talk, and one that uses the model beside the run; a container that stood
   still; and its version, in a file the job's user can neither read nor change.
 - **A trial opens nothing.** No job runs with an agent that was tried, whatever it said: the file still takes `run.agent: "pi"` alone. Updates says beside the trial what has to hold before one
   may.

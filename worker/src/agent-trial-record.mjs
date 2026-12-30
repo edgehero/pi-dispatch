@@ -104,7 +104,7 @@ export function trialRow({ probes: p }) {
 		steer: yes(p.steering, "A message reached it while it worked.", "A message reached it only once its turn was over."),
 		recoverTranscript: yes(p.recovery, "It was killed while it worked, and went on in the same talk.", "After it was killed it did not know what it had done."),
 		// pi keeps its talk in a file of the same user too, so this is said and is no reason against it.
-		resumeTranscript: yes(p.question, p.talk.ok === false ? "A later run went on in the same talk. A command can change that talk before it does, your words too, as it can with pi." : "A later run went on in the same talk.", "A later run did not know the talk."),
+		resumeTranscript: yes(p.question, p.talk.ok === false ? "A later run went on in the same talk. A command can change that talk before it does, your words too, as it can with pi." : p.talk.ok === null ? "A later run went on in the same talk. Whether a command can change that talk is not known." : "A later run went on in the same talk.", "A later run did not know the talk."),
 		liveTranscript: yes(p.transcript, "Each step was told while it went on.", "A step was told only once it was over."),
 		subscriptionAuth: p.signIn.ok === false ? of(ABSENT, "What it runs can read its sign-in. So no job gets one.") : of(null, null),
 		personaInSystemPrompt: yes(p.rules, "Your rules stood before the task in each request, word for word.", "Your rules did not stand before the task in each request."),
