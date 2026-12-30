@@ -27787,7 +27787,7 @@ read the row as invalid).
   life as well as its generation (`firstAskedAt`), since a record that expired and went starts again at generation 1.
   After each pass the folder holds the files of the questions still on the page, answered or delivered, and nothing
   else. An entry that stops asking, or goes, has its open and answered records withdrawn by `policy` once per slot,
-  before its page is deleted; the question sweep's own policy check (`makeCheckResidentQuestionPolicy`) catches an entry
+  before its page is deleted, and one that goes its delivered ones closed too, before their files are (issue #1653); the question sweep's own policy check (`makeCheckResidentQuestionPolicy`) catches an entry
   removed while its worker was down, judged only by the worker the record names (its holder's, kept on every publish, an
   unchanged one included, so a moved resident's question is never withdrawn by the worker it left), since on a fleet of
   per-host files another host's file need not name the resident. Rejected: the job inbox's per-attempt folder and its

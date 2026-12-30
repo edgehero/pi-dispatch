@@ -709,9 +709,9 @@ The person adds it in the console, and it is judged, stripped and counted as a j
 
 - **The file is there before the report is**, a `.jpg`, `.png` or `.webp` the resident can read and not write.
 - **`photo` is `null`** where the person added one and it is no longer kept. It is not there at all where they added none, which they always may.
-- **It goes with its report**: once the block leaves the page, or you remove the automation, the worker removes both. Copy what you want to keep to `/state`. An automation you put back asks its questions again, also one that was reported. The console keeps its own copy as long as it keeps a job's.
+- **It goes with its report**: once the block leaves the page, or you remove the automation, the worker removes both. Copy what you want to keep to `/state`. An automation you put back asks its questions again, also one that was reported (not in the three cases below, whose files are still there). The console keeps its own copy as long as it keeps a job's.
 - **Where the automation asks no questions any more**, both go with their question, at most 33 days after they were delivered.
-- **Three cases leave both there**: you move the automation to another machine, or remove it while its worker is stopped or cannot reach Valkey. Delete `<PI_RESIDENTS_DIR>/<name>` on that machine yourself.
+- **Three cases leave both there**: you move the automation to another machine, or remove it while its worker is stopped or cannot reach Valkey. Delete `<PI_RESIDENTS_DIR>/<name>` on that machine yourself. If you put it back there within 33 days after that, let it ask under another `key`: its old question counts as reported.
 - **Operators alone see it.** A viewer reads that there was one, and an agent reads nothing of it.
 - **Where Valkey does not say what the photo is**, the report waits for the next look, so it never arrives without it.
 

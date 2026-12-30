@@ -35,7 +35,8 @@
  * normalized digest is the record's `askedRunId`, so the same block in any state changes nothing, a changed block asks
  * again with a new generation (an answer drawn on the older one is refused), and only a block that came back after it
  * left the page, or after its entry stopped asking, opens it again. Its writers: the holder (`publish`; `withdraw` and
- * `close` with cause `page` when the block leaves, an open record withdrawn and an answered or delivered one closed; and
+ * `close` with cause `page` when the block leaves, an open record withdrawn and an answered or delivered one closed, or a
+ * delivered one when its entry is removed; and
  * `deliver`, answered to claimed once the answer's file is in its `/inbox`), a person's console answer (`answer`, an
  * operator only, queuing nothing), and the policy (`withdraw` by `policy` when the entry goes or stops asking, by the
  * holder or the sweep). An operator's withdraw is refused: a resident's question goes when it leaves its page. The

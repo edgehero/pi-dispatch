@@ -880,7 +880,8 @@ its page), where it is answered, under the board's Needs you lane, and in the Al
 
 A resident's question in the lifecycle below: `answered` waits for its resident's worker to deliver it (a stopped
 resident's waits for its next start); `claimed` is delivered to its `/inbox`; `withdrawn` by the page, or because its
-entry stopped asking; `closed` because its block left the page after it was answered. An earlier console does not show a
+entry stopped asking; `closed` because its block left the page after it was answered, or its entry was removed after
+it was delivered. An earlier console does not show a
 resident's question at all.
 
 ## A trigger that changes
