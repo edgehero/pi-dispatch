@@ -1,9 +1,9 @@
 {
   "card": "WorkGoalPage",
   "pr": 1674,
-  "words": "ad042b36011ff68d3b430d58551741a7deb830e4fc39b746821028625f35228c",
+  "words": "d1f3e49f9116465c192edff92abddbf938556015f0a33594bac3679a982b930f",
   "elements": [
-    {"el":"p-wgp-ask","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalAsk","golden":["panels/goal.operator","panels/goal.viewer"],"shows":"2 requests"},
+    {"el":"p-wgp-ask","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalAsk","golden":["panels/goal.operator","panels/goal.viewer"],"shows":"2 requests","reason":"Which question waits, and Answer it. The card also has what it is about, why pi suggests an answer, and the answers: #1792 builds those."},
     {"el":"p-wgp-helps","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalHelps","golden":["panels/goal.operator","panels/goal.viewer"],"shows":["It helps","2 goals"]},
     {"el":"p-wgp-needs","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalNeeds","golden":["panels/goal.operator","panels/goal.viewer"],"shows":["What it still needs","4 tasks"]},
     {"el":"p-wgp-story","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalStory","golden":["panels/goal.operator","panels/goal.viewer"],"shows":["What happened","Days of slack"]},
