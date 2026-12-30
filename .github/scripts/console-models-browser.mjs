@@ -78,7 +78,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     };
     // Issue #1361: Models reads and Change models holds every form, so each is painted for who may do what on it. Issue #1683: Models is the calm
     // page, which holds no form, and what it was is Models in full.
-    const PAINTED = { calm: { path: "/spend/models", titles: ["Pools", "Who does what"] }, models: { path: "/spend/models/all", titles: ["Pools", "Who does what", "Cooling down", "Plans and the key", "Models in use"] }, "models-edit": { path: "/spend/models/edit", titles: ["Pools", "Roles", "Ask which models retire", "The rest of it", "Change a role", "In numbers", "Plans", "Model lifecycle checks"] } };
+    const PAINTED = { calm: { path: "/spend/models", titles: ["Pools", "Who does what"] }, models: { path: "/spend/models/all", titles: ["Pools", "Who does what", "Cooling down", "Plans and the key", "Models in use"] }, "models-edit": { path: "/spend/models/edit", titles: ["Pools", "Roles", "Ask which models retire", "The rest of it", "Change a role", "In numbers", "How full each plan is", "Model lifecycle checks"] } };
     const paintPage = async (page, { role, width, theme, readOnly = false, name = "models" }) => {
       const at = `${name} ${page} ${role} ${theme} ${width}`;
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 760 });

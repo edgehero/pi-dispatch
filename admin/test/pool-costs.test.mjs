@@ -231,9 +231,9 @@ test("issue #1457: Models shows each pool candidate's plan or key, share now whe
       },
     },
     records: [
-      { jobId: "r-today-1", endedAt: new Date(NOW - 3_600_000).toISOString(), provider: "google-ai-ultra", model: "gemini-3.5-flash-lite", modelWhy: "random", triggerIndex: 0, outcome: "completed" },
-      { jobId: "r-today-2", endedAt: new Date(NOW - 1_800_000).toISOString(), provider: "google-ai-ultra", model: "gemini-3.5-flash-lite", modelWhy: "random", triggerIndex: 0, outcome: "completed" },
-      { jobId: "r-yesterday", endedAt: new Date(NOW - 30 * 3_600_000).toISOString(), provider: "google-ai-ultra", model: "gemini-3.5-flash-lite", modelWhy: "random", triggerIndex: 0, outcome: "completed" },
+      { jobId: "r-today-1", endedAt: new Date(NOW - 3_600_000).toISOString(), provider: "google-ai-ultra", model: "gemini-3.5-flash-lite", modelWhy: "random", triggerIndex: 0, outcome: "completed", logins: [{ provider: "google-ai-ultra", id: "google-1" }] },
+      { jobId: "r-today-2", endedAt: new Date(NOW - 1_800_000).toISOString(), provider: "google-ai-ultra", model: "gemini-3.5-flash-lite", modelWhy: "random", triggerIndex: 0, outcome: "completed", logins: [{ provider: "google-ai-ultra", id: "google-1" }] },
+      { jobId: "r-yesterday", endedAt: new Date(NOW - 30 * 3_600_000).toISOString(), provider: "google-ai-ultra", model: "gemini-3.5-flash-lite", modelWhy: "random", triggerIndex: 0, outcome: "completed", logins: [{ provider: "google-ai-ultra", id: "google-1" }] },
       { jobId: "r-today-or", endedAt: new Date(NOW - 900_000).toISOString(), provider: "openrouter", model: "openai/gpt-5", modelWhy: "random", triggerIndex: 0, outcome: "completed" },
     ],
   });
