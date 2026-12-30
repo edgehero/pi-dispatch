@@ -149,6 +149,8 @@ export const RESIDENT_EGRESS_CHECK_MS = 30_000;
  * lapses while its resident runs.
  */
 export const RESIDENT_PAGE_RENEW_MS = 86_400_000;
+/** How often the inbox of an automation that asks no questions any more is looked at: what is there goes with its question (issue #1653). */
+export const QUESTIONS_LOOK_MS = 86_400_000;
 /** The backoff of a refused start, so a refusal that costs a runtime call is not asked every tick: from 5 s to 60 s. */
 export const RESIDENT_REFUSAL_BACKOFF_MAX_MS = 60_000;
 /** The grace of the stop at the worker's own stop, shorter so several residents' stops fit the unit's stop timeout. */
@@ -529,15 +531,28 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	};
 	/**
 	 * Issue #1166: the entry stopped asking questions, or went: its open and answered records withdrawn behind the fence
-	 * (`questions.withdrawAll`, cause `policy`), once per slot until it asks again. Never a throw.
+	 * (`questions.withdrawAll`, cause `policy`), once per slot until it asks again, and once a day after that, since what is in
+	 * its inbox goes with its question (issue #1653). Never a throw.
 	 */
 	const withdrawQuestions = async (slot) => {
 		if (questions === null || !held(slot)) return;
 		try {
 			const out = await questions.withdrawAll({ name: slot.name, lease: slot.lease });
-			if (out?.fenced !== true && out?.failed === 0) slot.questionsWithdrawn = true;
+			if (out?.fenced !== true && out?.failed === 0) {
+				slot.questionsWithdrawn = true;
+				slot.questionsLookedAt = now();
+			}
 		} catch (err) {
 			log("resident_questions_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
+		}
+	};
+	/** Issue #1653: the answers and the photos in the inbox of an automation that was removed, and of none whose block cannot be read. Never a throw. */
+	const clearAnswers = (name) => {
+		try {
+			const block = entriesNow();
+			if (block !== null && typeof block === "object" && block[name] === undefined) questions?.clearAnswers?.({ name });
+		} catch (err) {
+			log("resident_questions_failed", { name, code: codeOf(err), error: classOf(err) });
 		}
 	};
 	/** Whether the block still holds `name` for another worker (moved, not removed); false where it cannot be read. */
@@ -1442,6 +1457,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			// up, the slot forgotten.
 			if (slot.run !== null) await stopRun(slot, "entry-removed");
 			if (!slot.questionsWithdrawn && !movedAway(slot.name)) await withdrawQuestions(slot);
+			clearAnswers(slot.name);
 			await clearPage(slot);
 			// Issue #1266: removed, its outbox's settlements go too; moved, they stay for the worker that runs it now.
 			if (!movedAway(slot.name)) await clearOutbox(slot);
@@ -1471,7 +1487,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		if (!(await takeLease(slot))) return;
 		// Issue #1166: an entry that asks no questions has none open; one left by an earlier entry or holder is withdrawn,
 		// once, and asked again from its page once the entry asks again.
-		if (entry.pages?.questions !== true && !slot.questionsWithdrawn) await withdrawQuestions(slot);
+		if (entry.pages?.questions !== true && (!slot.questionsWithdrawn || now() - slot.questionsLookedAt >= QUESTIONS_LOOK_MS)) await withdrawQuestions(slot);
 		else if (entry.pages?.questions === true && slot.questionsWithdrawn) {
 			slot.questionsWithdrawn = false;
 			slot.questionsSynced = null;

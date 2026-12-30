@@ -591,6 +591,15 @@ test("issue #1364: a card about a row is refused once that row holds another ent
   assert.doesNotMatch(moved.text, /project:api/, "the other entry is not offered in its place");
 });
 
+test("a report by card of a To do that asks for a photo says that the photo goes from its page, by who asked: pi, or the automation by its name (issue #1653)", { skip }, async () => {
+  for (const [names, who] of [[{ jobId: "gh-ups" }, "pi"], [{ jobId: "gh-ups", resident: "meter-desk" }, "meter-desk"]]) {
+    const read = todoData({}, { report: { photo: "The meter" } });
+    const c = await start({ data: (person) => { const d = read(person); const row = d.snapshot.parked.at(-1); if (names.resident) { row.resident = names.resident; delete row.jobId; row.question = { ...row.question, mode: "page" }; } return d; } });
+    const { value, error } = await c.chat.tool({ turn: c.turn, call: "call_p", tool: "dispatch_answer", input: { questionId: QT, todo: "done", why: "you said it is done" } });
+    assert.match(value?.note ?? "", new RegExp(`^${who} asked for a photo too, and a card takes none\\. Tell the person: to send one, report it on its page \\(/`), JSON.stringify([value, error]));
+  }
+});
+
 test("outside text in the conversation: an answer still waits on its card, which shows the exact answer; a resident's question is answered on its record through the card (#1292)", { skip }, async () => {
   const c = await start();
   await c.r.hset(`chat:meta:${c.person}:${c.conv}`, "outsideSince", String(NOW));

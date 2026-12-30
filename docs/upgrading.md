@@ -459,13 +459,14 @@ nothing.
   (`PI_RESIDENT_PAGE_VERSION=4`). Only operators see the pictures.
 - **Does your automation keep a picture whose name begins with `ask-` as a page?** That name now means a picture for a question. Such a picture is no longer one of its pages, and its kept copy goes: give it another name.
 - **Upgrade the consoles before the workers** that run such an automation. An earlier console says that a newer release wrote its question, and nobody can answer it there.
+- **Going back to 5.9.0 while such a question is open?** Take it off the automation's page first, on this release, and ask under another `key` after that: 5.9.0 leaves that one alone for up to 32 days.
 
 ### A photo for an always-on automation (#1653)
 
 - **[Its To do](residents.md#a-to-do)** can ask for a photo, as a task's could. It is a file in the automation's `/inbox`, beside the answer that names it, and it is removed when the To do leaves the automation's page.
 - **Your automation has to write a page of version 5** for it, where its worker says that it reads one (`PI_RESIDENT_PAGE_VERSION=5`). An automation that asks for no photo changes nothing.
 - **Upgrade the consoles before the workers** here too: an earlier console shows such a To do as written by a newer release.
-- **Going back to 5.9.0**: answer or withdraw the automations' questions with pictures first, on this release.
+- **Going back to 5.9.0 while such a To do is open?** Do as with a question that shows a picture, above.
 
 ### Two requests for one issue no longer run twice, and a resident's answers keep their numbers (#1737, #1761)
 

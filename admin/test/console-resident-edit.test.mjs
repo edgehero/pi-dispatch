@@ -409,6 +409,8 @@ test("issue #1653: a photo is kept for a resident's To do as for a task's, its r
   const kept = await keepTodoPhoto({ url: valkeyUrl, id: ids[0], generation: 1, bytes: PNG, by: "rob" });
   assert.equal(kept.photo?.type, "image/png", JSON.stringify(kept));
   assert.match((await keepTodoPhoto({ url: valkeyUrl, id: ids[1], generation: 1, bytes: PNG, by: "rob" })).refusal, /asks for no photo/);
+  // It is the automation that asked again, not pi.
+  assert.equal((await keepTodoPhoto({ url: valkeyUrl, id: ids[0], generation: 7, bytes: PNG, by: "rob" })).refusal, "It was asked again since this page was drawn, so the photo was not kept. Reload the page.");
   const { digest } = kept.photo;
   const ctx = { session: { name: "rob", role: "operator" }, now: () => Date.now(), a: { env: {}, paths: { valkeyUrl }, rm: { planTodoReport } } };
   const report = ACTIONS.find((a) => a.name === "todo-report");

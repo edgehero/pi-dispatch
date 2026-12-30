@@ -72,7 +72,8 @@ async function world({ over = () => ({}), blocks = [block()] } = {}) {
 	assert.equal((await lease.acquire()).held, true);
 	const residentsDir = tempDir("resident-photo-");
 	const logs = [];
-	const questions = makeResidentQuestions({ store, seqs: makeResidentInboxSeq({ redis }), residentsDir, log: (event, more) => logs.push([event, more.code]) });
+	const again = (more = {}) => ({ questions: makeResidentQuestions({ store, seqs: makeResidentInboxSeq({ redis }), residentsDir, log: (event, said) => logs.push([event, said.code]), ...more }) });
+	const { questions } = again();
 	const sync = (...asked) => questions.sync({ name, lease, worker: "mini2", questions: residentPageQuestions(judgeResidentPage(pageOf(5, ...asked), { questions: true }).page) });
 	assert.equal((await sync(...blocks)).opened, blocks.length);
 	const inbox = join(residentsDir, name, "inbox");
@@ -83,7 +84,7 @@ async function world({ over = () => ({}), blocks = [block()] } = {}) {
 		assert.equal(out.ok, true, JSON.stringify(out));
 	};
 	const files = () => { try { return fs.readdirSync(inbox).sort(); } catch { return []; } };
-	return { name, id, store: real, questions, sync, report, inbox, files, logs, deliver: (more = {}) => questions.deliver({ name, lease, force: true, ...more }), read: (file) => JSON.parse(fs.readFileSync(join(inbox, file), "utf8")), record: async () => (await real.read(id)).record };
+	return { name, id, lease, again, store: real, questions, sync, report, inbox, files, logs, deliver: (more = {}) => questions.deliver({ name, lease, force: true, ...more }), read: (file) => JSON.parse(fs.readFileSync(join(inbox, file), "utf8")), record: async () => (await real.read(id)).record };
 }
 
 test("a person's photo reaches the automation as a file it can only read, beside the answer that names it, and both go together (issue #1653)", { skip }, async () => {
@@ -165,4 +166,72 @@ test("a report without the photo it was asked for goes as it is, and an earlier 
 	assert.deepEqual(w.read(w.files()[0]).content.answer.report, { outcome: "done", note: "It reads 4711." });
 	const raw = await redis.get(`${PREFIX}q:${w.id}`);
 	assert.equal(exposedQuestion(raw, 8).newer ?? exposedQuestion(raw, 8).record?.newer, true, JSON.stringify(exposedQuestion(raw, 8)).slice(0, 200));
+});
+
+test("the photo is written before the answer that names it, so a stop between the two never leaves an answer without its file (issue #1653)", { skip }, async () => {
+	const w = await world();
+	await w.report(photoOf());
+	const failing = (end) => w.again({ fs: { ...fs, renameSync: (from, to) => { if (to.endsWith(end)) throw Object.assign(new Error("full"), { code: "ENOSPC" }); return fs.renameSync(from, to); } } }).questions.deliver({ name: w.name, lease: w.lease, force: true });
+	// The disk is full at the photo: no answer that names it either. At the answer: the photo alone is there.
+	assert.deepEqual(await failing(".jpg"), { delivered: 0, removed: 0, failed: 1 });
+	assert.deepEqual(w.files(), []);
+	assert.deepEqual(await failing(".json"), { delivered: 0, removed: 0, failed: 1 });
+	assert.deepEqual(w.files().filter((file) => file.endsWith(".json")), []);
+	assert.equal((await w.record()).state, "answered", "it is not handed over yet");
+	assert.equal((await w.deliver()).delivered, 1, "and the next look hands over both");
+	const [photo, answer] = w.files();
+	assert.deepEqual([w.files().length, w.read(answer).content.answer.report.photo], [2, `/inbox/${photo}`]);
+});
+
+test("the photo goes with an automation that is removed, and with its question where it stops asking (issue #1653)", { skip }, async () => {
+	const w = await world();
+	await w.report(photoOf());
+	assert.equal((await w.deliver()).delivered, 1);
+	fs.mkdirSync(join(w.inbox, "messages"));
+	fs.writeFileSync(join(w.inbox, "messages", "1.json"), "{}");
+	fs.writeFileSync(join(w.inbox, "pins.json"), "{}");
+	fs.writeFileSync(join(w.inbox, ".half.tmp"), "half a photo");
+	// It stops asking: one it was given stays as long as its question, since it may ask again.
+	assert.equal((await w.questions.withdrawAll({ name: w.name, lease: w.lease })).failed, 0);
+	assert.equal(w.files().filter((file) => /^\d{6}-/.test(file)).length, 2);
+	assert.equal(w.files().includes(".half.tmp"), false);
+	await w.store.close({ id: w.id, fence: { key: w.lease.key, value: w.lease.value() } });
+	await redis.del(`${PREFIX}q:${w.id}`);
+	assert.equal((await w.questions.withdrawAll({ name: w.name, lease: w.lease })).failed, 0);
+	assert.deepEqual(w.files(), ["messages", "pins.json"], "its question is over");
+	// Removed: all at once, and nothing that is not an answer's.
+	const gone = await world();
+	await gone.report(photoOf());
+	assert.equal((await gone.deliver()).delivered, 1);
+	fs.writeFileSync(join(gone.inbox, "own-notes.jpg"), "not of an answer");
+	gone.questions.clearAnswers({ name: gone.name });
+	assert.deepEqual(gone.files(), ["own-notes.jpg"]);
+	gone.questions.clearAnswers({ name: `g${randomBytes(5).toString("hex")}` });
+	assert.deepEqual(gone.logs.filter(([event]) => event !== "resident_answers_delivered"), [], "an automation that never had an inbox is no fault");
+});
+
+test("a report nobody handed over yet goes with an automation that stops asking, and its half written photo too (issue #1653)", { skip }, async () => {
+	const w = await world();
+	await w.report(photoOf());
+	const { residentAnswerId } = await import("../src/resident-questions.mjs");
+	const record = await w.record();
+	const id = residentAnswerId(record.id, record.firstAskedAt, record.generation);
+	fs.mkdirSync(w.inbox, { recursive: true });
+	fs.writeFileSync(join(w.inbox, `000001-${id}.jpg`), "half");
+	assert.equal((await w.questions.withdrawAll({ name: w.name, lease: w.lease })).withdrawn, 1);
+	assert.deepEqual(w.files(), []);
+});
+
+test("what all photos take together stays known for as long as the last of them is kept (issue #1653)", { skip }, async () => {
+	const w = await world();
+	await w.report(photoOf());
+	const left = async (key) => redis.pttl(`${PREFIX}${key}`);
+	// As two quiet months leave it: nobody added a photo since, and this one is handed over only now.
+	await redis.pexpire(`${PREFIX}photos`, 60_000);
+	assert.equal((await w.deliver()).delivered, 1);
+	assert.ok((await left("photos")) >= (await left(`photo:${w.id}`)) - 1000 && (await left("photos")) > 60_000, "handed over");
+	await redis.pexpire(`${PREFIX}photos`, 60_000);
+	await w.sync();
+	assert.ok((await left("photos")) >= (await left(`photo:${w.id}`)) - 1000 && (await left("photos")) > 60_000, "and over");
+	assert.ok((await left(`photo:${w.id}`)) > 0);
 });

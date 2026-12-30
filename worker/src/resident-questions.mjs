@@ -312,6 +312,19 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 		}
 	};
 
+	/** The answers in the `/inbox` of `name` and their photos, but those whose id is in `keep`, and what a stop left half written. Never a throw. */
+	const clearInbox = (name, keep) => {
+		try {
+			const { inbox } = residentPaths(residentsDir, name);
+			const { files, photos, leftovers } = listInbox(inbox);
+			const over = (stem) => !keep.has(stem.slice(stem.indexOf("-") + 1));
+			// The answer first, so that none is left that names a photo which is gone.
+			for (const file of [...[...files.values()].map((f) => f.name).filter((file) => over(file.slice(0, -".json".length))), ...photos.filter((photo) => over(RESIDENT_ANSWER_PHOTO_RE.exec(photo)[1])), ...leftovers]) removeQuietly(join(inbox, file));
+		} catch (error) {
+			log("resident_inbox_unwritable", { name, code: codeOf(error) });
+		}
+	};
+
 	/** Issue #1704, per resident: the asks whose pictures were copied and of which the store did not say that they stand. In memory: a restart leaves them to the sweep. */
 	const unsure = new Map();
 
@@ -519,13 +532,17 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 			return counts;
 		},
 
-		/** `name`'s open and answered records, withdrawn with cause `policy`: its entry stopped asking, or went. */
+		/**
+		 * `name`'s open and answered records, withdrawn with cause `policy`: its entry stopped asking, or went. No pass of `deliver` follows for it, so
+		 * the files in its `/inbox` whose question is over go here (issue #1653), photos too. One already delivered stays with its question: the entry may ask again.
+		 */
 		async withdrawAll({ name, lease } = {}) {
 			const fence = fenceOf(lease);
 			if (fence === null) return { fenced: true };
 			const listed = await store.onResident(name);
 			if (!listed.ok) return { failed: listed.error ?? listed.refused ?? "question-store-error" };
 			const counts = { withdrawn: 0, failed: 0 };
+			const keep = new Set(listed.records.filter((r) => r.state === "answered" || r.state === "claimed").map((r) => residentAnswerId(r.id, r.firstAskedAt, r.generation)));
 			for (const record of listed.records) {
 				if (record.state !== "open" && record.state !== "answered") continue;
 				const out = await store.withdraw({ id: record.id, cause: "policy", fence });
@@ -534,10 +551,18 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 				if (out.refused === "question-held") counts.held = (counts.held ?? 0) + 1;
 				else if (out.ok) {
 					counts.withdrawn++;
+					keep.delete(residentAnswerId(record.id, record.firstAskedAt, record.generation));
 					pictures?.drop(record.id);
 				} else counts.failed++;
 			}
+			if (listed.unreadable === 0 && listed.complete !== false) clearInbox(name, keep);
 			return counts;
+		},
+
+		/** Issue #1653: every answer in the `/inbox` of `name` and every photo, once the automation itself is removed. Its messages and its own folder are not touched. */
+		clearAnswers({ name } = {}) {
+			passed.delete(name);
+			clearInbox(name, new Set());
 		},
 	};
 }

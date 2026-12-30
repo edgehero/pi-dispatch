@@ -3521,7 +3521,7 @@ const PHOTO_KEEP_REFUSALS = Object.freeze({
   "question-photo-unasked": "This To do asks for no photo, so none was kept.",
   "question-photos-full": "The photos of all To dos together take the most that is kept. Report this one without a photo, or try again after others are gone.",
   "question-already-answered": "This To do is reported already, so the photo was not kept. Reload the page.",
-  "question-stale": "pi asked again since this page was drawn, so the photo was not kept. Reload the page.",
+  "question-stale": "It was asked again since this page was drawn, so the photo was not kept. Reload the page.",
 });
 
 /**

@@ -588,6 +588,12 @@ local function photoOf(rec)
  local a = rec.answer
  return type(a) == 'table' and type(a.report) == 'table' and a.report.photo or nil
 end
+-- It stays for \`ms\` from now, and so does the index that says how much all photos take: one the index forgot would count for nothing.
+local function keepPhoto(id, ms)
+ local index = string.sub(photos, 1, -2) .. 's'
+ redis.call('PEXPIRE', photos .. id, ms)
+ if redis.call('PTTL', index) < ms then redis.call('PEXPIRE', index, ms) end
+end
 local function terminal(rec, state, cause, by)
  if rec.options == 'todo' and not photoOf(rec) then redis.call('DEL', photos .. rec.id) end
  rec.state = state; rec.closed = {cause = cause, at = at}
@@ -596,7 +602,7 @@ local function terminal(rec, state, cause, by)
 end
 local function save(key, rec, final)
  redis.call('SET', key, cjson.encode(rec))
- if final then redis.call('PEXPIRE', key, ttl); if photoOf(rec) then redis.call('PEXPIRE', photos .. rec.id, ttl) end end
+ if final then redis.call('PEXPIRE', key, ttl); if photoOf(rec) then keepPhoto(rec.id, ttl) end end
 end
 local function claimBy(rec)
  local a = rec.answer or {}
@@ -838,7 +844,7 @@ if op == 'answer' then
   local wants = type(r.todo) == 'table' and type(r.todo.report) == 'table' and r.todo.report.photo
   if p.report.photo and not wants then return {'refused', 'answer-invalid'} end
   if p.report.photo and redis.call('HGET', photos .. r.id, 'digest') ~= p.report.photo then return {'refused', 'question-photo-missing'} end
-  if p.report.photo then redis.call('PEXPIRE', photos .. r.id, expiry + ttl) else redis.call('DEL', photos .. r.id) end
+  if p.report.photo then keepPhoto(r.id, expiry + ttl) else redis.call('DEL', photos .. r.id) end
  end
  r.state = 'answered'; r.answer = {decisionId = p.decisionId, actor = p.actor, text = p.text, at = at, continuation = p.continuation, claimBy = at + expiry}
  if p.decision and p.decision ~= '' then r.answer.decision = p.decision end
@@ -885,7 +891,7 @@ elseif op == 'wake' then
   r.state = 'answered'; r.answer.continuation = p.continuation; r.answer.claimedAt = nil; r.answer.startedAt = nil
   redis.call('ZADD', KEYS[4], claimBy(r), r.id); redis.call('ZADD', KEYS[5], at + interval, r.id)
   save(KEYS[1], r, false); redis.call('PEXPIRE', KEYS[1], expiry + ttl)
-  if photoOf(r) then redis.call('PEXPIRE', photos .. r.id, expiry + ttl) end
+  if photoOf(r) then keepPhoto(r.id, expiry + ttl) end
   return {'ok', cjson.encode(r)}
  end
  if r.state ~= 'answered' then return {'refused', r.state == 'open' and 'question-not-answered' or 'question-closed'} end
@@ -963,7 +969,8 @@ elseif op == 'return' then
  if r.version < returnedVersion then r.version = returnedVersion end
  r.expiresAt = at + expiry
  if type(r.hold) == 'table' then r.expiresAt = math.max(r.expiresAt, tonumber(r.hold['until']) + expiry) end
- redis.call('PERSIST', KEYS[1]); redis.call('PERSIST', photos .. r.id)
+ -- Its photo has no end while it is open again; the index is kept for as long as that can take.
+ redis.call('PERSIST', KEYS[1]); keepPhoto(r.id, r.expiresAt - at + ttl); redis.call('PERSIST', photos .. r.id)
  redis.call('SADD', KEYS[2], r.id); redis.call('ZADD', KEYS[3], r.askedAt, r.id); redis.call('ZADD', KEYS[4], r.expiresAt, r.id); redis.call('ZADD', KEYS[5], at + interval, r.id)
  save(KEYS[1], r, false)
 elseif op == 'resumed' then
@@ -1054,7 +1061,8 @@ elseif op == 'photo' then
  -- One nobody reports goes by itself. A To do whose report came back names one already, so it stays as long as the question.
  local back = type(r.returned) == 'table' and type(r.returned.report) == 'table' and r.returned.report.photo
  if not back then redis.call('PEXPIRE', key, p.unreported) end
- redis.call('HSET', p.index, r.id, #ARGV[19]); redis.call('PEXPIRE', p.index, expiry + ttl)
+ redis.call('HSET', p.index, r.id, #ARGV[19])
+ if redis.call('PTTL', p.index) < expiry + ttl then redis.call('PEXPIRE', p.index, expiry + ttl) end
  return {'ok', cjson.encode(r)}
 elseif op == 'tick' then
  local why = todoRefused(r)
