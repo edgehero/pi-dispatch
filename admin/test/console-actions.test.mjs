@@ -85,6 +85,9 @@ import { makeTouchOutbox } from "@edgehero/pi-dispatch/touch-outbox";
 import { zeroTouchView } from "../src/zero-touch-view.mjs";
 import { makeZeroTouchFixStore } from "@edgehero/pi-dispatch/zero-touch-fixes";
 import { createModelPoolActions, MODEL_POOL_EDIT_FIELDS } from "../src/model-pool-plans.mjs";
+import { createModelAgentActions, MODEL_AGENT_EDIT_FIELDS } from "../src/model-agent-plans.mjs";
+import { modelAgentsDigest } from "../src/model-agent-reach.mjs";
+import { agentTrial } from "./helpers/agent-trial.mjs";
 import { createModelRoleActions, MODEL_ROLE_EDIT_FIELDS } from "../src/model-role-plans.mjs";
 import { RESIDENT_ENTRY_FIELDS, createResidentEntryActions, defaultEgressOf, residentEntryDigestOf, residentProposalRefusal, residentWidenings } from "../src/resident-plans.mjs";
 import { STARTER_APPLY_FIELDS, STARTER_ROLLBACK_FIELDS, STARTER_UNDO_FIELDS, STARTER_UPGRADE_FIELDS, createStarterActions } from "../src/starter-apply.mjs";
@@ -485,7 +488,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "standing-answer-add": "standing-answer-add", "answer-draft-drop": "answer-draft-drop",
     // Issue #1317: what a person does with a project's knowledge.
     "knowledge-adopt": "knowledge-adopt", "knowledge-dismiss": "knowledge-dismiss", "knowledge-reconfirm": "knowledge-reconfirm",
-    "model-role-edit": "model-role-edit", "model-pool-edit": "model-pool-edit",
+    "model-role-edit": "model-role-edit", "model-pool-edit": "model-pool-edit", "model-agent-edit": "model-agent-edit",
     "resident-add": "resident-add", "resident-edit": "resident-edit", "resident-delete": "resident-delete", "fleet-chat-declare": "fleet-chat-declare",
     "starter-apply": "starter-apply", "starter-undo": "starter-undo", "starter-upgrade": "starter-upgrade", "starter-rollback": "starter-rollback",
     "trigger-environment-edit": "trigger-edit",
@@ -620,7 +623,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   const pause = ["scope", "from", "to", "tz", "days", "dateFrom", "dateTo"];
   const FIELDS = {
     "run-enqueue": ["folder", "flow", "task"], "standing-answer-add": ["title", "text", "projects", "repo", "folder", "sources", "reviewAfterDays", "runId", "kept", "about"], "knowledge-adopt": ["project", "id", "title", "text", "sources", "reviewAfterDays"], "knowledge-dismiss": ["project", "id"], "knowledge-reconfirm": ["id", "seen", "title", "text", "sources", "reviewAfterDays"], "answer-draft-drop": ["runId", "draftRunId", "digest"],
-    "model-role-edit": [...MODEL_ROLE_EDIT_FIELDS], "model-pool-edit": [...MODEL_POOL_EDIT_FIELDS],
+    "model-role-edit": [...MODEL_ROLE_EDIT_FIELDS], "model-pool-edit": [...MODEL_POOL_EDIT_FIELDS], "model-agent-edit": [...MODEL_AGENT_EDIT_FIELDS],
     "resident-add": [...RESIDENT_ENTRY_FIELDS], "resident-edit": [...RESIDENT_ENTRY_FIELDS], "resident-delete": [...RESIDENT_ENTRY_FIELDS], "fleet-chat-declare": [...RESIDENT_ENTRY_FIELDS],
     "setup-talk-say": ["question", "text", "picks", "forge", "repos", "path", "ask", "key", "repo", "usd", "step"], "setup-talk-github": ["org"], "setup-talk-apply": ["digest"], "setup-talk-undo": [], "setup-ready-again": [],
     "host-join-line": [], "host-join-drop": ["user"], "host-own-password": ["host"], "host-key-send": ["host", "id"],
@@ -738,7 +741,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Try again of a machine that gets ready by itself.
   // And the line of Add a machine and its three.
   // Issue #1778: a group of logins.
-  assert.equal(ACTIONS.length, 341 + SETUP_ACTION_NAMES.length);
+  // Issue #1778: a group of logins, and which agent runs a provider's models.
+  assert.equal(ACTIONS.length, 342 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -839,6 +843,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["starter-rollback", { plan: { name: "dev-light", label: "Light dev help", to: "5.7.9" } }, twice("Upgrade it again"), { action: "starter-upgrade", body: { name: "dev-light" } }, "Roll back Light dev help", "Rolled back Light dev help to 5.7.9; nothing older is kept"],
     ["fleet-chat-declare", { plan: { name: "fleet-chat", inverseBody: { name: "fleet-chat" } } }, twice("Switch the Assistant off again (delete its entry)"), { action: "resident-delete", body: { name: "fleet-chat" } }, "Switch on the Assistant", "Switched on the Assistant; its worker starts it on its next tick"],
     ["model-pool-edit", { plan: { op: "change", title: "Strong", inverseBody: { op: "restore", before: "b", after: "a" } } }, twice("Put the pools and what draws from them back as they were; refused if one of them changed since"), { action: "model-pool-edit", body: { op: "restore", before: "b", after: "a" } }, "Change Strong", "Changed the pool Strong; no run was started"],
+    ["model-agent-edit", { plan: { op: "choose", label: "Antigravity", company: "Google AI Ultra", inverseBody: { op: "restore", before: "b", after: "a" } } }, twice("Put back what ran these models before; refused if that, or one of the automations it kept with pi, changed since"), { action: "model-agent-edit", body: { op: "restore", before: "b", after: "a" } }, "Use Antigravity", "Antigravity is chosen for the models of Google AI Ultra; no run was started"],
     ["model-role-edit", { plan: { scope: "default", role: "editor", inverseBody: { scope: "default", role: "editor", entry: "openai/old", expectedEntry: "openai/new" } }, payload: { body: { scope: "default", role: "editor" } } }, twice("Restore the previous mapping for default/editor; another role edit is refused if this mapping has changed"), { action: "model-role-edit", body: { scope: "default", role: "editor", entry: "openai/old", expectedEntry: "openai/new" } }, "Save role mapping", "Changed model role default/editor; no run was started"],
     ["trigger-environment-edit", { plan: { row: "trigger row 3", undo: "Put trigger row 3 back as it was", inverse: { action: "trigger-environment-edit", body: { index: 2, pageDigest: "a".repeat(64), mcp: null } } } }, twice("Put trigger row 3 back as it was"), { action: "trigger-environment-edit", body: { index: 2, pageDigest: "a".repeat(64), mcp: null } }, "Confirm: change trigger row 3", "Changed trigger row 3 in this machine's triggers file; no run was started"],
     ["trigger-environment-edit", { plan: { row: "trigger row 3", undo: "Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write", inverse: null } }, twice("Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write"), null, "Confirm: change trigger row 3", "Changed trigger row 3 in this machine's triggers file; no run was started"],
@@ -8375,6 +8380,51 @@ test("a role edit says a model this host's ChatGPT sign-in does not offer, and a
   const said = listed.json().summary.join("\n");
   assert.match(said, /openai\/gpt-5\.4-mini is not offered .*: there, a role passes it over for its next candidate/);
   assert.doesNotMatch(said, /gpt-6-luna is not offered|refused \(auth-model-not-offered\)/);
+});
+
+test("which agent runs a provider's models goes through the ticket, the audit row, a file changed meanwhile and the exact Undo, for a person alone (#1778)", async () => {
+  const { paths } = deployment();
+  const original = { version: 28, triggers: [
+    { on: { type: "label", any: ["docs"] }, run: { kind: "github", flow: "docs", provider: "google-ai-ultra", model: "gemini-4-neon", maxTurns: "none" } },
+    { on: { type: "label", any: ["steered"] }, run: { kind: "github", flow: "fix", provider: "google-ai-ultra", model: "gemini-4-neon", steer: true, maxTurns: "none" } },
+  ] };
+  writeFileSync(paths.triggersPath, `${JSON.stringify(original, null, 2)}\n`);
+  let previews = 0;
+  const real = createModelAgentActions({ paths, env: {}, now: () => T0, readLine: async () => ({ rows: [], incomplete: false }), trials: async () => [agentTrial({ at: T0 })], settingUnder: () => undefined });
+  const modelAgents = { preview: (...args) => { previews++; return real.preview(...args); }, apply: (...args) => real.apply(...args) };
+  const c = await start({ paths, a: { modelAgents } });
+  const params = { op: "choose", provider: "google-ai-ultra", agent: "antigravity", rest: "pi", expected: modelAgentsDigest(undefined) };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) {
+    assert.equal((await c.act("model-agent-edit", params, await c.cookieFor(token))).status, 403);
+    assert.equal(previews, 0, "authority is refused before a private planner read");
+  }
+  const p = await c.act("model-agent-edit", params);
+  assert.equal(p.status, 200, p.text);
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)), original, "a preview writes nothing");
+  assert.match(p.json().html, /Person only/);
+  assert.match(p.json().html, /No job runs with Antigravity yet/);
+  c.audit.failNext = 1;
+  assert.equal((await c.confirm("model-agent-edit", p.json().ticket)).status, 500, "a write the audit log could not take is not made");
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)), original);
+  const changed = await c.both("model-agent-edit", params);
+  assert.equal(changed.confirm.status, 200, changed.confirm.text);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome], ["model-agent-edit", "ok"]);
+  assert.equal((await c.confirm("model-agent-edit", changed.preview.ticket)).status, 409, "a ticket is spent once");
+  const after = JSON.parse(read(paths.triggersPath));
+  assert.deepEqual([after.version, after.modelAgents, after.triggers.map((one) => one.run.agent ?? null)], [29, { "google-ai-ultra": "antigravity" }, ["pi", "pi"]], "the deployment's own limit in dollars is one only pi keeps to");
+  const { inverse } = changed.confirm.json().change;
+  const restored = await c.both(inverse.action, inverse.body);
+  assert.equal(restored.confirm.status, 200, restored.confirm.text);
+  assert.deepEqual({ ...JSON.parse(read(paths.triggersPath)), version: 28 }, original);
+  const now = JSON.parse(read(paths.triggersPath)), stale = await c.act("model-agent-edit", params);
+  assert.equal(stale.status, 200, stale.text);
+  const moved = { ...now, version: 29, modelAgents: { "google-ai-ultra": "antigravity" } };
+  writeFileSync(paths.triggersPath, JSON.stringify(moved));
+  assert.equal((await c.confirm("model-agent-edit", stale.json().ticket)).status, 409, "someone else chose meanwhile");
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)), moved);
+  const readOnly = await start({ paths, readOnly: true, a: { modelAgents } }), before = previews;
+  assert.equal((await readOnly.act("model-agent-edit", params)).status, 403);
+  assert.equal(previews, before);
 });
 
 test("a shared pool's edit goes through the ticket, the audit row, a file changed meanwhile and the exact Undo, for a person alone (#1683)", async () => {

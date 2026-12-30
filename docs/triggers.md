@@ -782,6 +782,7 @@ a lock written as an object ([while a question waits](locks.md#while-a-question-
 [merge grant](merge-grant.md) need version 25.
 `run.onlyWhenOff` ([only while a health target is off](#only-while-a-health-target-is-off)) needs version 26. A
 [shared model pool](model-pools.md) named by `run.modelSelection` or by a review needs version 27; the `modelPools` block alone needs none. `run.onlyLogins` ([only this login](subscription-auth.md#only-this-login)) needs version 28, and the `loginGroups` block alone needs none.
+`modelAgents` ([which agent runs a model](agents.md#which-agent-runs-a-model)) and `agents` in a pool, an automation's own or a shared one, need version 29.
 A file without a field or value
 needing a newer version still needs only version 1. A
 file that uses such a field or value with a lower `version`, or with none, is refused like any malformed file.
@@ -1474,8 +1475,10 @@ line.
 
 ## Which agent runs it
 
-`run.agent` names what runs the model inside the job, and `"pi"` is the only one this release has. Leaving it out means the same, so
-there is no reason to set it yet. Any other name refuses the file. [Agents](agents.md) says what a job can need of its agent and what
+The agent belongs to the model, and is [chosen for all models of a provider](agents.md#which-agent-runs-a-model) with `modelAgents` at the top of the file. pi runs every model
+until somebody chooses otherwise.
+
+`"agent": "pi"` in `run` keeps one automation with pi whatever was chosen. It is the only name that is taken there: any other refuses the file. [Agents](agents.md) says what a job can need of its agent and what
 happens when something is missing.
 
 ## Which machine runs it

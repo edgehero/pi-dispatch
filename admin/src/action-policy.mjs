@@ -100,6 +100,8 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "model-role-edit": rule("person", "A person reviews role mappings and fallback changes; tools cannot adopt a model."),
   // Issue #1683: one change reaches every automation that draws from the pool.
   "model-pool-edit": rule("person", "Only a person changes a model pool, since every automation that uses it follows."),
+  // Issue #1778: it reaches every automation with a model of that provider, and which limit each draws from.
+  "model-agent-edit": rule("person", "Only a person chooses what runs a model, since every automation with it follows."),
   // Issue #1193 (the owner's 5 Dec decision): a resident's entry is written by a person's Confirm. The fleet chat may
   // propose an add, an edit or a delete as a card (never its own entry, never a person-only field); switching the fleet
   // chat on is setup's, a person's alone.

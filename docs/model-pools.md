@@ -44,6 +44,7 @@ An automation picks its model in one of four ways: one model, a [role](model-rol
 - **Its models** are 1 to 16 exact `provider/model` references, each once. A pool holds no role and no other pool.
 - **Its shares** are `weights`, whole numbers from 1 to 100, as for [a pool of its own](triggers.md#weighting-the-pool). A model that
   `weights` leaves out weighs 1. Without `weights` the shares are equal.
+- **Its agents** are `agents`, for a model that [two agents can run](agents.md#a-model-with-each-of-its-agents-in-a-pool): a share for each, in place of its weight.
 - **It has no limit on it.** What a run may cost stands on each automation.
 
 A block with a name close to `modelPools`, such as `modelPool`, refuses the file, since a loader that passed over it would leave every
@@ -106,5 +107,5 @@ explains itself after the pool changed. A pool of the automation's own is record
 
 A file that names a pool needs `"version": 27`, and its jobs are job data version 30. An older receiver keeps the file it had, an
 older worker does not start on such a file, and one that runs holds such a job (`newer-release`) and spends nothing. A `modelPools`
-block that no automation names needs no version. Update every worker, receiver and console before an automation names a pool
+block that no automation names needs no version, unless a pool in it has `agents`: that needs `"version": 29`, and a job of a pool of an automation's own with `agents` is job data version 36. Update every worker, receiver and console before an automation names a pool
 ([upgrading](upgrading.md#5100)).

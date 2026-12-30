@@ -67,6 +67,17 @@ test("issue #1683: a shared pool is asked as it stands in the job's project, and
 	assert.deepEqual([gone.state, gone.reason], ["refuses", "model-pool-unknown"]);
 });
 
+test("issue #1778: a model of another agent refuses in a read as it does at pickup, and a pool leaves its lines out", async () => {
+	const NEON = "google-ai-ultra/gemini-4-neon", modelAgents = { "google-ai-ultra": "antigravity" };
+	const [one] = await readModelWorlds(job(on(NEON)), facts({ modelAgents }), { hosts: [HOST] });
+	assert.deepEqual([one.state, one.reason], ["refuses", "agent-not-allowed"]);
+	const [pis] = await readModelWorlds(job({ ...on(NEON), agent: "pi" }), facts({ modelAgents }), { hosts: [HOST] });
+	assert.notEqual(pis.reason, "agent-not-allowed");
+	const split = pool([NEON, KEY], { modelSelection: { strategy: "random", candidates: [NEON, KEY], agents: { [NEON]: { antigravity: 3 } } } });
+	const worlds = await readModelWorlds(split, facts(), { hosts: [HOST] });
+	assert.deepEqual(worlds.map((w) => [w.ref, w.left.map((l) => [l.ref, l.reason])]), [[KEY, [[NEON, "agent-not-allowed"]]], [KEY, [[NEON, "agent-not-allowed"]]]]);
+});
+
 test("a model server that may be full is asked both ways, and a wait for its slot is the run's to ask", async () => {
 	const endpoints = [{ id: "gpu", host: "10.0.0.2", port: 8000, slots: 1 }];
 	const overlay = () => ({ providers: { gpu: { baseUrl: "http://10.0.0.2:8000/v1", api: "openai-completions", apiKey: "$PI_KEYLESS", models: [{ id: "local-coder", cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 32_000, maxTokens: 4096 }] } } });

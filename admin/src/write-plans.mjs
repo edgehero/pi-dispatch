@@ -30,6 +30,7 @@ import { ISSUE_ACTIONS, excludeExtensionToolsNearMiss, excludeExtensionsNearMiss
 import { DOLLAR_SETTING_KEYS, formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
+import { isModelAgentsNearMiss } from "@edgehero/pi-dispatch/model-agents";
 import { isModelPoolsNearMiss } from "@edgehero/pi-dispatch/model-pools";
 import { modelIdProblem, providerIdProblem } from "@edgehero/pi-dispatch/model-ref";
 import { SIZE_LIMIT_FIELDS, USD_LIMIT_FIELDS } from "@edgehero/pi-dispatch/scoped-limits";
@@ -480,6 +481,14 @@ export function wideningFieldRefusal(params, tool) {
     return Object.entries(value).some(([key, entry]) => key === "modelPools" || isModelPoolsNearMiss(key) || hasPools(entry));
   };
   if (hasPools(params)) return `${tool} cannot set modelPools: a shared model pool is changed by a person on the Models page or in the reviewed triggers file, never by a tool`;
+  // Issue #1778: nor which agent runs a provider's models, which moves every automation with one of them to another limit.
+  const agentsSeen = new Set();
+  const hasAgents = (value) => {
+    if (!value || typeof value !== "object" || agentsSeen.has(value)) return false;
+    agentsSeen.add(value);
+    return Object.entries(value).some(([key, entry]) => key === "modelAgents" || (key !== "agents" && isModelAgentsNearMiss(key)) || hasAgents(entry));
+  };
+  if (hasAgents(params)) return `${tool} cannot set modelAgents: what runs a model is chosen by a person on the Models page or in the reviewed triggers file, never by a tool`;
   // Auxiliary grants are hand-authored, like file secret grants below; the environment card has no field for them.
   const policySeen = new Set();
   const selectionPath = (value, path = "") => {

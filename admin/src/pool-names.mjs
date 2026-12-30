@@ -3,7 +3,7 @@
  * pool's name alone; the worker looks it up at pickup (`resolveModelPool`), and every page, preview and estimate asks here for the same.
  */
 import { readFileSync } from "node:fs";
-import { namedPoolOf } from "@edgehero/pi-dispatch/model-ref";
+import { modelSelectionWeight, namedPoolOf } from "@edgehero/pi-dispatch/model-ref";
 import { isModelPoolName, modelPoolFor, modelPoolVersions, poolsNamedBy, validateModelPools } from "@edgehero/pi-dispatch/model-pools";
 import { isProjectId, parseProjects, projectOf } from "@edgehero/pi-dispatch/projects";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
@@ -28,7 +28,7 @@ export function poolShown(run, pools, project) {
   const own = Object.keys(pools).filter((scope) => scope !== "default" && Object.hasOwn(pools[scope], name));
   const found = project === undefined ? modelPoolVersions(pools, name, [null, ...own])[0] ?? null : modelPoolFor(pools, name, project);
   if (found === null) return { modelPool: { name, missing: true } };
-  return { modelPool: { name, scope: found.scope, ...(project === undefined && own.length > 0 ? { also: own.filter((scope) => scope !== found.scope) } : {}) }, selection: { strategy: "random", candidates: [...found.pool.candidates], ...(found.pool.weights === undefined ? {} : { weights: { ...found.pool.weights } }) } };
+  return { modelPool: { name, scope: found.scope, ...(project === undefined && own.length > 0 ? { also: own.filter((scope) => scope !== found.scope) } : {}) }, selection: { strategy: "random", candidates: [...found.pool.candidates], ...(found.pool.weights === undefined ? {} : { weights: { ...found.pool.weights } }), ...(found.pool.agents === undefined ? {} : { agents: structuredClone(found.pool.agents) }) } };
 }
 
 /** A row's `modelPool` again, each part judged, for a list that takes nothing a caller added; null for one that holds no name. */
@@ -85,4 +85,9 @@ export function projectOfRun(run, projects) {
 export function withPool(display, run, pools, projects) {
   const shown = display ? poolShown(run, pools, projects === null ? undefined : projectOfRun(run, projects)) : null;
   return shown === null ? display : { ...display, modelPool: shown.modelPool, ...(shown.selection === undefined ? {} : { modelSelection: shown.selection }) };
+}
+/** What each model of a pool weighs in all, where the file gives a weight or a split between agents (issue #1778), or null where every one weighs the same. */
+export function poolTotals(pool) {
+  if (pool?.agents === undefined || pool.agents === null) return pool?.weights ?? null;
+  return Object.fromEntries((pool.candidates ?? []).map((one) => one?.ref ?? one).map((ref) => [ref, modelSelectionWeight({ weights: pool.weights ?? undefined, agents: pool.agents }, ref)]));
 }

@@ -7,11 +7,12 @@
  * stands with the count behind it.
  */
 import { modelSelectionShares, modelShareText } from "@edgehero/pi-dispatch/model-ref";
+import { scaledSplit } from "../../model-agent-reach.mjs";
 import { ADVICE_BAR, COMPARE_AT_LEAST, COMPARISON_DAYS } from "../../model-comparison.mjs";
 import { modelChoiceSentence, providerFailureWords, subscriptionResetSentence } from "../../model-words.mjs";
 import { unsaidWords } from "../../login-reach.mjs";
 import { NO_PLAN_REPORTED, PLAN_MAY_BE_MISSING, isPlanName, joinNames, providerPlanOrKey } from "../../pool-cost-words.mjs";
-import { poolTitleOf } from "../../pool-names.mjs";
+import { poolTitleOf, poolTotals } from "../../pool-names.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import { loginsDrawn, loginsOf, planOf } from "./logins.mjs";
@@ -76,13 +77,17 @@ export function sharesOf(candidates, weights = null) {
 export const weightsUnread = (pool) => pool?.weights === undefined && pool?.weighted === true;
 export const poolShares = (pool) => (weightsUnread(pool)
   ? new Map(list(pool.candidates).filter((c) => Number.isSafeInteger(c.share)).map((c) => [c.ref, modelShareText(c.share)]))
-  : sharesOf(list(pool?.candidates).map((c) => c.ref), pool?.weights ?? null));
+  : sharesOf(list(pool?.candidates).map((c) => c.ref), poolTotals(pool)));
 const STATE_STOPS = Object.freeze({ "cooling-down": "Cooling down", "window-full": "Dollar window full", "policy-refused": "Trigger policy refused", "unknown-model": "Unknown model" });
 /** A check's state in short, for a copy that holds no line of it (an agent's). */
 const CHECK_SAYS = Object.freeze({ "can-run": "Can run, by its key's budget", "little-room": "Its key's budget has little room left", answered: "Answered one call", "run-secrets": "Not checked: its key comes from run.secrets", "old-result": "Its last check is old", worked: "Its last run worked", "run-failed": "Its provider failed its last run" });
 const CHECK_STOPS = Object.freeze({ "budget-spent": "Its key's budget is spent", "key-refused": "Its key is refused by its provider", "call-failed": "Its last check's call failed" });
 /** What stops a candidate now, or null: the read's own words, and for an agent's copy, which holds none, what its state and its share say. */
 export const stopOf = (c) => c.stoppedBy ?? STATE_STOPS[c.state] ?? CHECK_STOPS[c.check?.text ? null : c.check?.state] ?? (c.stoppedBy === undefined && c.shareNow === 0 && (c.leftOut ?? c.share !== 0) ? "It cannot run now; an operator reads why" : null);
+/** What becomes of a run whose pool can run none of its models: refused where all of them are an agent's that takes no jobs (issue #1778), and waiting for the rest. */
+export const noneRuns = (candidates, differs = null) => (list(candidates).length > 0 && list(candidates).every((c) => c.agentShut === true) ? `so its runs are refused${differs === "agents" ? ", but not those of an automation that stays with pi" : ""}` : "so its runs wait");
+/** Why who draws from a shared pool now is not the same for each of its automations. */
+export const differsWhy = (pool) => (pool.differs === "agents" ? "since some stay with pi" : "since their logins do");
 /**
  * What a candidate runs on: its key's or its plan's name, and where its provider has more than one login the ones this automation's jobs
  * start on, then those a list goes on with. `all` is `loginsOf`'s.
@@ -176,7 +181,7 @@ export function modelsPoolLogins(view) {
   if (!readyOf(view)) return html``;
   const all = loginsOf(view), groups = new Map();
   for (const pool of list(m.randomPools)) {
-    const at = JSON.stringify([list(pool.candidates).map((c) => c.ref), pool.weights ?? null]);
+    const at = JSON.stringify([list(pool.candidates).map((c) => c.ref), pool.weights ?? null, ...(pool.agents === undefined ? [] : [pool.agents])]);
     groups.set(at, [...(groups.get(at) ?? []), pool]);
   }
   const own = (pool) => JSON.stringify(list(pool.candidates).map((c) => list(c.logins).map((l) => [l.host, l.id])));
@@ -270,8 +275,10 @@ function adviceItem(view, c, a) {
   }
   const refs = g.rows.map((r) => r.ref);
   const pool = list(modelsOf(view).randomPools).find((p) => p.index === a.index);
-  const [was, next] = [sharesOf(refs, pool?.weights ?? null), sharesOf(refs, a.weights)];
-  const text = `"weights": ${JSON.stringify(a.weights)}`;
+  const [was, next] = [sharesOf(refs, poolTotals(pool)), sharesOf(refs, a.weights)];
+  // Issue #1778: a model two agents share has no weight of its own in the file, so what it gets is split as it is now.
+  const shared = pool?.agents ?? {}, plain = Object.entries(a.weights).filter(([ref]) => shared[ref] === undefined);
+  const text = [plain.length > 0 || Object.keys(shared).length === 0 ? `"weights": ${JSON.stringify(Object.fromEntries(plain))}` : null, Object.keys(shared).length > 0 ? `"agents": ${JSON.stringify(Object.fromEntries(Object.entries(shared).map(([ref, split]) => [ref, scaledSplit(split, a.weights[ref] ?? null)])))}` : null].filter(Boolean).join(", ");
   return html`<div class="wf-rec">${piMark()}<div><b>Draw ${a.moved === from.ref ? `${name(from.ref)} less` : `${name(to.ref)} more`} in ${poolName(view, a.index)}.</b> ${name(to.ref)} ${paidEach(to)} paid each${andCredit(to)}; ${name(from.ref)} ${paidEach(from)}${andCredit(from)}. Randomized.${weightsUnread(pool) || !a.moved ? null : ` Weight ${a.weights[a.moved]} for ${name(a.moved)} takes it from ${was.get(a.moved)} to ${next.get(a.moved)} of the draws.`}${offered ? acts(ui.btn({ label: "Open its weights", href: `${editHref({ pool: String(a.index), days: String(c.days), advice: a.digest })}#p-wmec-weights`, kind: "sm", icon: "edit" })) : null}${fold("The weights, to copy", html`<div class="cmd"><code>${text}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy the weights</button></div>`)}</div></div>`;
 }
 export function modelsAdvice(view) {

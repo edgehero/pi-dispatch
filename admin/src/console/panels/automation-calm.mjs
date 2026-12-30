@@ -44,7 +44,8 @@ import { canAct, changesOffered, costText, count, noChangeText, plural, runCost,
 import { editLineIds } from "./automation-edit-calm.mjs";
 import { cameTo, cameToShort, mergingSmall } from "./history-calm.mjs";
 import { noHours, quietOver, quietUntil, quietUntilHtml, weekStartOf, windowText } from "./hours.mjs";
-import { modelsOf, stopOf } from "./models.mjs";
+import { modelsOf, noneRuns, stopOf } from "./models.mjs";
+import { agentStops } from "./model-agents.mjs";
 import { pageMarks } from "./overview.mjs";
 import { poolWeights } from "./pool.mjs";
 import { partsOf, poolHref, usersOf } from "./pools.mjs";
@@ -251,13 +252,14 @@ function modelRows(view, parts, candidates) {
   return html`<div class="mr mr--5"><p class="mr__h" aria-hidden="true"><span></span><span></span><span>7 days</span><span>Merged</span><span>Paid, list price</span></p><ul>${rows}</ul></div>`;
 }
 
-/** What is wrong with who draws now, in one line, and what it costs until it is right. */
-function mixWrong(view, parts, candidates) {
-  const at = parts.findIndex((p, i) => p.now === 0 && candidates[i] !== undefined && stopOf(candidates[i]) !== null);
+/** What is wrong with who draws now, in one line, and what it costs until it is right. What an agent that takes no jobs has of it is `agentStops`' to say. */
+function mixWrong(view, parts, candidates, stops = null) {
+  if (stops !== null && candidates.every((c) => c.agentShut === true)) return null;
+  const out = (p, i) => p.now === 0 && candidates[i] !== undefined && candidates[i].agentShut !== true, at = parts.findIndex((p, i) => out(p, i) && stopOf(candidates[i]) !== null);
   const back = candidates.map((c) => c.stoppedUntil).filter(Number.isSafeInteger), n = list(view.data?.triggerDetail?.queued).length;
-  if (parts.length > 0 && parts.every((p) => p.now === 0)) return html`<p class="wf-say tone-attention">${ui.mark("fix")} <span><b>None of its models can run now</b>${back.length > 0 ? html`; the first is back ${clockHtml(Math.min(...back), view.now)}` : null}${n > 0 ? html`, and ${plural(n, "job")} ${n === 1 ? "waits" : "wait"}. <a class="link" href="${hrefOf("jobs")}">See the jobs</a>` : ", so its runs wait."}</span></p>`;
+  if (parts.length > 0 && parts.every((p) => p.now === 0)) return html`<p class="wf-say tone-attention">${ui.mark("fix")} <span><b>None of its models can run now</b>${back.length > 0 ? html`; the first is back ${clockHtml(Math.min(...back), view.now)}` : null}${n > 0 ? html`, and ${plural(n, "job")} ${n === 1 ? "waits" : "wait"}. <a class="link" href="${hrefOf("jobs")}">See the jobs</a>` : `, ${noneRuns(candidates)}.`}</span></p>`;
   if (at < 0) return null;
-  const stop = stopOf(candidates[at]), signs = /sign/i.test(stop), who = signs ? parts[at].on : parts[at].name, others = parts.filter((p) => p.now === 0).length - 1;
+  const stop = stopOf(candidates[at]), signs = /sign/i.test(stop), who = signs ? parts[at].on : parts[at].name, others = parts.filter(out).length - 1;
   const [set, now] = [splitOf(parts, "set"), splitOf(parts, "now")];
   const until = now.paid > set.paid ? ` Until then ${now.paid}% of its runs cost dollars, where ${you(view) ? "you" : "a person"} set ${set.paid}%.` : "";
   return html`<p class="wf-say tone-attention">${ui.mark("fix")} <span><b>${signs ? `${who} needs signing in again` : html`${who}: ${shortStop(stop)}`}${others > 0 ? `, and ${count(others)} more ${others === 1 ? "is" : "are"} left out` : ""}.</b>${until}</span></p>`;
@@ -276,6 +278,7 @@ export function automationModels(view) {
   if (t.modelSelection === undefined) return oneModel(view, t, another);
   const m = modelsOf(view), row = drawRow(view, t), known = row !== undefined && m.state !== "unreadable";
   const parts = known ? partsOf(m, row) : namedParts(view, t.modelSelection), candidates = known ? list(row.candidates) : [];
+  const stops = known ? agentStops(view, t.index, { runs: parts.some((p) => p.now !== 0) }) : null;
   const shared = typeof t.modelPool?.name === "string" ? list(m.sharedPools).find((p) => p.name === t.modelPool.name && p.scope === (t.modelPool.scope ?? "default")) ?? null : null;
   const title = rowPoolTitle(t) ?? "Its own pool", others = shared === null ? 0 : shared.uses.filter((u) => u.index !== t.index || u.part === "review").length;
   const sub = typeof t.modelPool?.name === "string"
@@ -284,7 +287,7 @@ export function automationModels(view) {
   const weights = !may || !known ? null : ui.btn({ label: W.weights, href: shared === null ? `${hrefOf("models-edit", { pool: String(t.index) })}#p-wmec-weights` : openHref(view, "weights", "p-wa1c-weights"), kind: ["sm"], icon: "edit" });
   const share = may && known && shared === null ? ui.btn({ label: "Share it", href: automationPickHref(t.index, "own"), kind: ["sm"] }) : null;
   const unread = parts.some((p) => p.now === null) ? sys("Who draws now could not be read, so its bar is as it was set.") : null;
-  return wfCard({ title: W.models, help, sub, end: html`${weights}${another}${share}`, body: html`${mixFull(parts, `${title}, for this automation`, { most: known ? mostText(row) : null })}${unread}${modelRows(view, parts, candidates)}${mixWrong(view, parts, candidates)}` });
+  return wfCard({ title: W.models, help, sub, end: html`${weights}${another}${share}`, body: html`${mixFull(parts, `${title}, for this automation`, { most: known ? mostText(row) : null })}${unread}${modelRows(view, parts, candidates)}${stops}${mixWrong(view, parts, candidates, stops)}` });
 }
 
 /** One model and no pool: one line, with what it runs on, what it merged here and what one cost. */
@@ -304,7 +307,7 @@ function oneModel(view, t, another) {
     n !== null && n.merged > 0 && n.costPerMergedMicros !== null ? `${usd(n.costPerMergedMicros)} paid each` : null,
   ].filter(Boolean).join(", ");
   const small = worked === null ? facts : html`${facts}${facts === "" ? "" : ", "}last worked ${clockHtml(worked, view.now)}`;
-  return wfCard({ title: W.models, end: another, body: html`${says([{ mark: icon("spend"), title, small, href: you(view) ? editHref(view, "wae-draws") : hrefOf("models") }])}` });
+  return wfCard({ title: W.models, end: another, body: html`${says([{ mark: icon("spend"), title, small, href: you(view) ? editHref(view, "wae-draws") : hrefOf("models") }])}${agentStops(view, t.index)}` });
 }
 
 /** `p-wa1c-weights`: today above and after under it, redrawn with each number typed; for this one alone, or for all that draw from the pool. */

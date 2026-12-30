@@ -1,6 +1,7 @@
 /** Worker-owned random choice. The queue payload carries intent, never execution or replay authority. */
 import { createHash } from "node:crypto";
 import { billingValid, classOf } from "./billing-class.mjs";
+import { agentsOfProvider } from "./model-agent-names.mjs";
 import { MODEL_POOL_NAME_RE, modelSelectionProblem, splitModelEntry } from "./model-ref.mjs";
 import { modelSelectionGenerationOf, modelSelectionGenerationValid } from "./model-selection-generation.mjs";
 import { MODEL_ATTEMPT_FINISHED_TTL_MS } from "./retention.mjs";
@@ -16,7 +17,8 @@ const phases = ["selected", "execution-possible", "quota-reselectable", "finishe
 // `pool` and `weights` (issue #1683) are a shared pool's name and weights as they were at the draw. No version moves with them: the job that
 // names a pool is stamped, so only a build that knows both reads its state.
 // `ran` (true) says that a container of this job ran before its choice was drawn anew: what paid for it stays, whatever the pool says.
-const fields = new Set(["version", "identityDigest", "policyDigest", "candidates", "pool", "weights", "ran", "ref", "modelWhy", "previous", "revision", "attempt", "phase", "phaseBeforeFinish", "selectedAt", "billing", "binding"]);
+// `agent` and `agents` (issue #1778): the agent drawn, where it is not pi, and a shared pool's split as it stood. Only a job stamped for a build that knows them has either.
+const fields = new Set(["version", "agent", "agents", "identityDigest", "policyDigest", "candidates", "pool", "weights", "ran", "ref", "modelWhy", "previous", "revision", "attempt", "phase", "phaseBeforeFinish", "selectedAt", "billing", "binding"]);
 const positive = (value) => Number.isSafeInteger(value) && value > 0;
 
 /** Timestamp distinguishes scheduler occurrences; generation distinguishes a new enqueue reusing an id at that instant. */
@@ -39,7 +41,8 @@ export function storedSelectionIdentityOf(job, { queueName = null } = {}) {
 function validState(row, id) {
 	return row && typeof row === "object" && !Array.isArray(row) && Object.keys(row).every((key) => fields.has(key))
 		&& row.version === MODEL_SELECTION_STATE_VERSION && row.identityDigest === digest(id)
-		&& modelSelectionProblem({ strategy: "random", candidates: row.candidates, ...(row.pool !== undefined && row.weights !== undefined ? { weights: row.weights } : {}) }) === null
+		&& modelSelectionProblem({ strategy: "random", candidates: row.candidates, ...(row.pool !== undefined && row.weights !== undefined ? { weights: row.weights } : {}), ...(row.agents !== undefined ? { agents: row.agents } : {}) }) === null
+		&& (row.agents === undefined || row.pool !== undefined) && (row.agent === undefined || agentsOfProvider(splitModelEntry(row.ref)?.provider).slice(1).includes(row.agent))
 		&& (row.ran === undefined || row.ran === true && row.pool !== undefined)
 		&& (row.pool === undefined ? row.weights === undefined : typeof row.pool === "string" && MODEL_POOL_NAME_RE.test(row.pool))
 		&& row.policyDigest === modelSelectionPolicyDigest(row.candidates) && row.candidates.includes(row.ref)
@@ -80,9 +83,9 @@ export const unstartedChoice = (state) => state?.ran !== true && ["selected", "q
  * `fresh` (issue #1683): `expected` is a choice no run could have started on, drawn from a shared pool that changed since. It is drawn again
  * from the pool as it stands, of whatever class, as if nothing had been drawn.
  */
-export async function commitModelSelection(redis, id, { expected = null, fresh = false, ref, candidates, pool = null, weights = undefined, modelWhy = "random", previous = null, attempt = 1, billing = null, binding = null, now = Date.now } = {}) {
+export async function commitModelSelection(redis, id, { expected = null, fresh = false, ref, candidates, pool = null, weights = undefined, agents = undefined, agent = "pi", modelWhy = "random", previous = null, attempt = 1, billing = null, binding = null, now = Date.now } = {}) {
 	if (typeof id !== "string" || !id || expected && (fresh ? !unstartedChoice(expected) : expected.phase !== "quota-reselectable")) return { ok: false };
-	return replace(redis, id, expected, { version: MODEL_SELECTION_STATE_VERSION, identityDigest: digest(id), policyDigest: modelSelectionPolicyDigest(candidates), candidates: [...candidates], ...(pool === null ? {} : { pool, ...(weights === undefined ? {} : { weights: { ...weights } }), ...(expected?.ran === true ? { ran: true } : {}) }), ref, modelWhy, ...(previous ? { previous } : {}), revision: (expected?.revision ?? 0) + 1, attempt, phase: "selected", selectedAt: now(), billing, binding });
+	return replace(redis, id, expected, { version: MODEL_SELECTION_STATE_VERSION, identityDigest: digest(id), policyDigest: modelSelectionPolicyDigest(candidates), candidates: [...candidates], ...(pool === null ? {} : { pool, ...(weights === undefined ? {} : { weights: { ...weights } }), ...(agents === undefined ? {} : { agents: structuredClone(agents) }), ...(expected?.ran === true ? { ran: true } : {}) }), ref, ...(agent === "pi" ? {} : { agent }), modelWhy, ...(previous ? { previous } : {}), revision: (expected?.revision ?? 0) + 1, attempt, phase: "selected", selectedAt: now(), billing, binding });
 }
 
 /**
@@ -93,9 +96,10 @@ export async function commitModelSelection(redis, id, { expected = null, fresh =
  * (`modelWhy` "random", the drawn model as `previous`), so an older worker reads it as an ordinary choice. Never after
  * arming, never across class, never to the same model or one outside the pool.
  */
-export async function redrawModelSelection(redis, id, state, { ref, billing = state?.billing ?? null, binding = null, now = Date.now } = {}) {
+export async function redrawModelSelection(redis, id, state, { ref, agent = "pi", billing = state?.billing ?? null, binding = null, now = Date.now } = {}) {
 	if (!state?.[rawState] || state.phase !== "selected" || typeof ref !== "string" || ref === state.ref || !state.candidates.includes(ref) || billing !== state.billing) return { ok: false };
-	return replace(redis, id, state, { ...state, ref, modelWhy: "random", previous: state.ref, revision: state.revision + 1, selectedAt: now(), billing, binding });
+	const { agent: _was, ...rest } = state;
+	return replace(redis, id, state, { ...rest, ref, ...(agent === "pi" ? {} : { agent }), modelWhy: "random", previous: state.ref, revision: state.revision + 1, selectedAt: now(), billing, binding });
 }
 
 /**

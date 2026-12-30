@@ -16,7 +16,7 @@ const poolHref = ({ name, scope }) => hrefOf("model-pool", { name, scope });
 
 /** The mix of a pool a row or a job only names, from what the page holds already: a provider a login pays for is a plan, and no more is asked. `plans` are those providers where the page knows them otherwise. */
 export function namedParts(view, selection, plans = notionalBoundProviders(view.data?.snapshot?.subscriptionAuth, { now: view.now })) {
-  return mixParts({ candidates: list(selection?.candidates).map((ref) => { const provider = ref.split("/")[0]; return { ref, planOrKey: providerPlanOrKey(provider, { notional: plans }) }; }), weights: selection?.weights ?? null }, { known: false });
+  return mixParts({ candidates: list(selection?.candidates).map((ref) => { const provider = ref.split("/")[0]; return { ref, planOrKey: providerPlanOrKey(provider, { notional: plans }) }; }), weights: selection?.weights ?? null, agents: selection?.agents }, { known: false });
 }
 /** A row's pool as a page names it: Strong, or Light of ops where its project has a version of its own; null for a row that names none. */
 export const rowPoolTitle = (t) => (typeof t?.modelPool?.name !== "string" ? null : `${poolTitleOf(t.modelPool.name)}${typeof t.modelPool.scope === "string" && t.modelPool.scope !== "default" ? ` of ${t.modelPool.scope}` : ""}`);

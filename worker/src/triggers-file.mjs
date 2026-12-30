@@ -62,6 +62,7 @@ import { FORK_THINKING_LEVELS } from "./fork-job.mjs";
 import { expectRefusal } from "./file-expect.mjs";
 import { createHash } from "node:crypto";
 import { automationNameProblem } from "./automation-name.mjs";
+import { AGENT_NAMES } from "./agents.mjs";
 import { ELSEWHERE_LIMITS } from "./setup-contract.mjs";
 import { loginsAskedOf } from "./login-choice.mjs";
 import { onlyLoginsAskedOf } from "./login-limits.mjs";
@@ -1631,6 +1632,32 @@ export function makeFindThinkingLevel({ triggersPath, fs = nodeFs, log = () => {
 		const level = rawEntryOfJob(doc.entries, job)?.run?.thinkingLevel;
 		return typeof level === "string" && FORK_THINKING_LEVELS.includes(level) ? { level } : {};
 	};
+}
+
+/**
+ * Issue #1778: `(job) => "pi" | undefined`, the agent a job is held to (`run.agent`). What it carries, else what its own LIVE entry says: a person who chooses another agent for a
+ * model and keeps this automation with pi means its jobs in line too. A copy of a run (`LOCK_EXEMPT_FIELDS`) has only what it carries, which its parent gave it.
+ *
+ * `lastValid` is the last valid file `makeReadModelAgents` reads the choice from, so the choice and the exception to it are always of one file: a save that breaks it, or a file that
+ * is gone, keeps both. Never throws.
+ */
+export function makeFindAgent({ triggersPath, fs = nodeFs, lastValid }) {
+	let text = null, entries = [];
+	return function findAgent(job) {
+		if (job?.agent !== undefined || !triggersPath || !asksItsEntry(job)) return job?.agent;
+		try { lastValid.keep(fs.readFileSync(triggersPath, "utf8")); } catch { /* the last valid one stays */ }
+		const last = lastValid.last();
+		if (last === null) return undefined;
+		if (last.text !== text) { entries = JSON.parse(last.text).triggers ?? []; text = last.text; }
+		return heldAgentOf(entries, job);
+	};
+}
+const asksItsEntry = (job) => !LOCK_EXEMPT_FIELDS.some((key) => job?.[key] !== undefined) && triggerIdentityOf(job) !== null;
+/** The agent a job is held to under these entries of a file: the one it carries, else its automation's. */
+export function heldAgentOf(entries, job) {
+	if (job?.agent !== undefined || !asksItsEntry(job)) return job?.agent;
+	const agent = rawEntryOfJob(entries, job)?.run?.agent;
+	return AGENT_NAMES.includes(agent) ? agent : undefined;
 }
 
 /**

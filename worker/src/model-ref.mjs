@@ -1,3 +1,4 @@
+import { agentsOfProvider } from "./model-agent-names.mjs";
 import { isNoLimit, isTurnLimit } from "./no-limit.mjs";
 
 /**
@@ -268,7 +269,7 @@ export const MAX_MODEL_WEIGHT = 100;
  */
 export function modelSelectionProblem(value) {
 	if (value === null || typeof value !== "object" || Array.isArray(value)) return "must be an object with strategy and candidates";
-	if (Object.keys(value).some((key) => key !== "strategy" && key !== "candidates" && key !== "weights")) return "has an unknown field (only strategy, candidates and weights are supported)";
+	if (Object.keys(value).some((key) => key !== "strategy" && key !== "candidates" && key !== "weights" && key !== "agents")) return "has an unknown field (only strategy, candidates, weights and agents are supported)";
 	if (value.strategy !== "random") return 'strategy must be "random"';
 	const problem = modelListProblem(value.candidates);
 	if (problem !== null) return `candidates ${problem}`;
@@ -285,6 +286,24 @@ export function modelSelectionProblem(value) {
 			}
 			if (!Number.isSafeInteger(weights[keys[i]]) || weights[keys[i]] < 1 || weights[keys[i]] > MAX_MODEL_WEIGHT) return `weights entry ${i + 1} must be a whole number from 1 to ${MAX_MODEL_WEIGHT}`;
 		}
+	}
+	return value.agents === undefined ? null : poolAgentsProblem(value);
+}
+
+/**
+ * Issue #1778: `agents`, how a model's share is split between the agents that run it (model-agents.mjs). The model's own weight is the sum of these, so it has none beside them.
+ * An entry is named by its place and never echoed, as above.
+ */
+function poolAgentsProblem({ candidates, weights, agents }) {
+	const keyed = (v) => v !== null && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length > 0;
+	if (!keyed(agents)) return "agents must be an object from a candidate to its share with each agent (leave it out where one agent runs each model)";
+	for (const [i, ref] of Object.keys(agents).entries()) {
+		const at = `agents entry ${i + 1}`, can = agentsOfProvider(splitModelEntry(ref)?.provider);
+		if (!candidates.includes(ref)) return `${at} names no candidate: each key must be one of candidates, spelled exactly the same`;
+		if (weights !== undefined && Object.hasOwn(weights, ref)) return `${at} has a weight too: a model's weight is the sum of its agents', so leave it out of weights`;
+		if (!keyed(agents[ref])) return `${at} must be an object from an agent to a whole number from 1 to ${MAX_MODEL_WEIGHT}`;
+		if (Object.keys(agents[ref]).some((name) => !can.includes(name))) return `${at} names an agent that can't run this model (it can run with ${can.join(" or ")})`;
+		if (Object.values(agents[ref]).some((weight) => !Number.isSafeInteger(weight) || weight < 1 || weight > MAX_MODEL_WEIGHT)) return `${at} must give each agent a whole number from 1 to ${MAX_MODEL_WEIGHT}`;
 	}
 	return null;
 }
@@ -304,7 +323,7 @@ export function namedPoolOf(selection) {
  */
 export function authoredSelectionProblem(value) {
 	if (value === null || typeof value !== "object" || Array.isArray(value) || !Object.hasOwn(value, "pool")) return modelSelectionProblem(value);
-	if (Object.hasOwn(value, "candidates") || Object.hasOwn(value, "weights")) return "names a pool beside candidates or weights: a shared pool brings its own, so leave them out, or leave pool out";
+	if (Object.hasOwn(value, "candidates") || Object.hasOwn(value, "weights") || Object.hasOwn(value, "agents")) return "names a pool beside candidates, weights or agents: a shared pool brings its own, so leave them out, or leave pool out";
 	if (Object.keys(value).some((key) => key !== "strategy" && key !== "pool")) return "has an unknown field (beside pool only strategy is supported)";
 	if (value.strategy !== "random") return 'strategy must be "random"';
 	if (typeof value.pool !== "string" || !MODEL_POOL_NAME_RE.test(value.pool)) return "pool must be the name of a shared pool in modelPools: a lowercase letter, then letters, digits, dash and underscore, at most 32 characters";
@@ -318,11 +337,12 @@ export function authoredSelectionProblem(value) {
  */
 export function copyModelSelection(value) {
 	if (namedPoolOf(value) !== null) return { strategy: "random", pool: value.pool };
-	return { strategy: "random", candidates: [...value.candidates], ...(value.weights !== undefined ? { weights: { ...value.weights } } : {}) };
+	return { strategy: "random", candidates: [...value.candidates], ...(value.weights !== undefined ? { weights: { ...value.weights } } : {}), ...(value.agents !== undefined ? { agents: Object.fromEntries(Object.entries(value.agents).map(([ref, lines]) => [ref, { ...lines }])) } : {}) };
 }
 
 /** A candidate's weight in a valid pool (issue #996): its `weights` entry, else 1, so every candidate of an unweighted pool weighs 1. */
 export function modelSelectionWeight(value, ref) {
+	if (value?.agents !== undefined && Object.hasOwn(value.agents, ref)) return Object.values(value.agents[ref]).reduce((sum, weight) => sum + weight, 0);
 	return value?.weights !== undefined && Object.hasOwn(value.weights, ref) ? value.weights[ref] : 1;
 }
 

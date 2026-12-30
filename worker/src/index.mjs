@@ -1,5 +1,6 @@
 import { modelPickedLater, pickupModelPrecheck, pickupModelRoles } from "./model-roles.mjs";
 import { resolveModelPool } from "./model-pools.mjs";
+import { AGENT_NOT_ALLOWED, agentJobGoesOn, agentJobRetried, agentOfJob, closedModels, closedOnGoing, modelOfTry } from "./model-agents.mjs";
 import { namedPoolOf } from "./model-ref.mjs";
 import { folderTaskOfJob } from "./local-item.mjs";
 import { makeRoleHolds, makeRoleLimited } from "./role-holds.mjs";
@@ -18,7 +19,7 @@ import { selectRandomModelJob } from "./model-selection.mjs";
 import { identityForModelSelection, readModelSelection, armModelSelection, allowModelSelectionQuotaReselection, markModelSelectionNeverStarted } from "./model-selection-state.mjs";
 import { candidateWindowReservation } from "./reserve-estimate.mjs";
 import { isTransientOverlayRead } from "./model-catalog.mjs";
-import { checkFailoverCandidate, markModelCooldown, readModelAttempt, selectFailoverJob, writeModelAttempt } from "./model-failover.mjs";
+import { checkFailoverCandidate, markModelCooldown, planPaysHere, readModelAttempt, selectFailoverJob, writeModelAttempt } from "./model-failover.mjs";
 import { isModelPoolCheck } from "./model-pool-check-runtime.mjs";
 import { isDispatcherDecision } from "./dispatcher-runtime.mjs";
 import { isWorkflowStep } from "./dispatcher-workflow-runtime.mjs";
@@ -485,7 +486,10 @@ function confirmedAtOf(job) {
 	return Number.isSafeInteger(job.timestamp) ? job.timestamp : null;
 }
 
-export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), readModelPools = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, findLocks = () => ({ locks: [] }), findTriggerSize = () => ({}), lockStore = null, lockKeeper = null, lockWaitMaxMs = () => LOCK_WAIT_MAX_DEFAULT_MS, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), leaveSlot = null, leftSlotWaits = () => {}, wakesHeld = () => false, waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
+/** Whether a try's record, one this build can read, says that no container of it started and nothing was held for it. */
+const triedInVain = (record) => recordReadable(record) && record.reason === "container-never-started" && record.budgetReserved === false && record.exitCode === null;
+
+export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), readModelPools = () => ({}), readModelAgents = () => ({}), findAgent = (data) => data?.agent, hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, findLocks = () => ({ locks: [] }), findTriggerSize = () => ({}), lockStore = null, lockKeeper = null, lockWaitMaxMs = () => LOCK_WAIT_MAX_DEFAULT_MS, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), leaveSlot = null, leftSlotWaits = () => {}, wakesHeld = () => false, waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
 	// The lost-lock gate's rejection lines, said ONCE per job id, stall count and attempt. The gate runs before every
 	// deferral (pause window, wait, scope or endpoint busy), and BullMQ never resets a job's stall count, so a stalled
 	// scheduled job whose record is refused meets the gate again on every deferred pickup: a 30-minute scope-busy hold
@@ -2044,10 +2048,27 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				if (roleStep.refused) { const error = new Error("the model role step refused the job"); error.modelSelectionReason = roleStep.refused; throw error; }
 				if (roleStep.moved?.length) deps?.log?.("model_roles_moved", { jobId: job.id, moved: roleStep.moved });
 				let effective = withLogins(roleStep.job, logins, { planOnly, payers });
+				// Issue #1778: the agent that runs this job, which comes with its model: a pool's is drawn with the model below. One whose jobs do not run refuses here, before
+				// a login is waited for or a list of other models is walked: pi does not take its work over. A list a person made for when a model can't run is another matter: it goes on with its next one, as a
+				// pool does. A model this job worked on with pi stays pi's, by its last try's record; what is not known of a try is not taken for one.
+				const agentChoice = readModelAgents(), held = findAgent(job.data);
+				if (held !== undefined) effective = { ...effective, agent: held };
+				const goesOn = agentJobGoesOn({ ...effective, questionContinuation: job.data?.questionContinuation });
+				// The models of a list whose agent takes no jobs, and the job as the first of the others would run it: what a login is asked for.
+				let closed = [], placeable = effective;
+				if (effective.modelSelection === undefined) {
+					const list = [`${effective.provider}/${effective.model}`, ...(effective.fallbackModels ?? [])];
+					const ran = agentJobRetried(job) && Object.keys(agentChoice).length > 0 && recordReadable(priorAttemptRecord) ? modelOfTry(priorAttemptRecord) : null;
+					// A recovery goes on with the model of its checkpoint alone, which pi ran.
+					closed = effective.recover === true && effective.recoveryOf ? [] : goesOn ? await closedOnGoing(effective, list, { choice: agentChoice, ran, onPlan: deps?.subscriptionRuntime ? planPaysHere(effective, (candidate) => deps.subscriptionRuntime.check(candidate)) : null }) : closedModels(effective, list, { choice: agentChoice, ran });
+					const open = list.filter((ref) => !closed.includes(ref));
+					if (closed.includes(list[0]) && open.length > 0) placeable = { ...effective, ...splitModelEntry(open[0]), fallbackModels: open.slice(1) };
+					if (open.length === 0) { deps?.log?.("refused_agent_not_allowed", { jobId: job.id, agent: agentOfJob(effective, effective.provider, { choice: agentChoice }) }); const error = new Error("no job runs with the agent of its model"); error.modelSelectionReason = AGENT_NOT_ALLOWED; throw error; }
+				}
 				// Issue #1605: a login lives on one machine. Asked once the job's model is known and before any is drawn or any key is
 				// judged: elsewhere the job is handed back at no cost, and only the machine that keeps the login starts it.
 				if (loginSource !== null && deps?.loginPlace) {
-					const placed = await deps.loginPlace(effective, loginSource, { missingSince: job.data?.loginMissingSinceMs, missingLast: job.data?.loginMissingLastMs, multiHost });
+					const placed = await deps.loginPlace(placeable, loginSource, { missingSince: job.data?.loginMissingSinceMs, missingLast: job.data?.loginMissingLastMs, multiHost });
 					// Moved to a login no machine has any more: back on its own, which is waited for.
 					if (placed.refused && loginSource.moved && deps.nextLogins && (await deps.nextLogins.putBack(job, loginSource)) !== loginSource) throw Object.assign(new Error("the job is back on its own login"), { loginWait: { wait: "login-choice" } });
 					if (placed.refused) { const error = new Error("no machine keeps the job's login"); error.modelSelectionReason = placed.refused; throw error; }
@@ -2130,6 +2151,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						lockedModel: recoveryModel ?? continuation?.ref ?? null,
 						randomInt: deps?.randomInt,
 						...(random && loginSource?.turnsAt !== undefined ? { loginTurns: true } : {}),
+						...(random ? { agentChoice, goesOn } : { closed }),
 						subscriptionPolicyCheck: deps?.subscriptionRuntime?.inspectPolicy ? (candidate) => deps.subscriptionRuntime.inspectPolicy(candidate) : null,
 						releaseEndpoints: async () => { await releaseAllHolds({ candidateEndpoints: endpointHolds.splice(0) }); failoverSnapshot.set = []; },
 						// Read from a record this build can read only (issue #761): a newer one's `reason`, `budgetReserved` and
@@ -2138,7 +2160,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						// over from the primary on a record this build cannot vouch for. Nor on another job's (issue #811): the
 						// record is this job's previous attempt's or none, so an older job's `container-never-started` under a
 						// reused id cannot start this retry over from the primary after an attempt that may have spent.
-						recoveryModel, retryNeverStarted: (random && Boolean(loginSource?.moved)) || recordReadable(priorAttemptRecord) && priorAttemptRecord.reason === "container-never-started" && priorAttemptRecord.budgetReserved === false && priorAttemptRecord.exitCode === null, models, limits, now, log: deps?.log,
+						recoveryModel, retryNeverStarted: (random && Boolean(loginSource?.moved)) || triedInVain(priorAttemptRecord), ...(random ? {} : { retryIdle: recordReadable(priorAttemptRecord) && priorAttemptRecord.budgetReserved === false && priorAttemptRecord.exitCode === null }), models, limits, now, log: deps?.log,
 						// What a candidate's model windows are judged against: 0 for a zero-rated candidate and (issue #1008) for one
 						// on a notional subscription, whose model rows leave the ledgers at the reserve step; its cap otherwise.
 						reservationFor: (candidate, checked = null) => candidateWindowReservation(candidate, checked, { modelEndpoints: failoverSnapshot, builtinModel: deps?.builtinModel }),
@@ -4280,7 +4302,7 @@ export function makeLiveProcessors() {
 	};
 }
 
-export function createWorker({ connection, name, stopContainer, containerName, hostQueue = null, checkLease = null, scopeLease = null, findLocks, findTriggerSize, lockStore = null, lockWaitMaxMs, lockKeeperTickMs = LOCK_KEEPER_TICK_MS, checkTimeoutMs, concurrency, getSettings, readModelRoles, readModelPools, redis, deps, recordRun, settledRecord = null, previousRecord = null, limiter, pauseUntil, pauseHold = null, pauseWindowsNewer, triggersNewer, scopedLimits, projects, jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), waitState, afterMaxMs, deferredStartMaxMs, jobLimits, checkSlots = makeInFlight(), checkSlotCount, concurrencyNow, intervalMs, maxWaitMs, maxChecks, maxFaults, hostSlots = makeInFlight(), endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels, extraClosers = [], hostBudget: hostBudgetOptions = null, runningJobs = makeRunningJobs(), waitEpisodes = makeWaitEpisodes(), liveProcessors = makeLiveProcessors() }) {
+export function createWorker({ connection, name, stopContainer, containerName, hostQueue = null, checkLease = null, scopeLease = null, findLocks, findTriggerSize, lockStore = null, lockWaitMaxMs, lockKeeperTickMs = LOCK_KEEPER_TICK_MS, checkTimeoutMs, concurrency, getSettings, readModelRoles, readModelAgents, findAgent, readModelPools, redis, deps, recordRun, settledRecord = null, previousRecord = null, limiter, pauseUntil, pauseHold = null, pauseWindowsNewer, triggersNewer, scopedLimits, projects, jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), waitState, afterMaxMs, deferredStartMaxMs, jobLimits, checkSlots = makeInFlight(), checkSlotCount, concurrencyNow, intervalMs, maxWaitMs, maxChecks, maxFaults, hostSlots = makeInFlight(), endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels, extraClosers = [], hostBudget: hostBudgetOptions = null, runningJobs = makeRunningJobs(), waitEpisodes = makeWaitEpisodes(), liveProcessors = makeLiveProcessors() }) {
 	// One Worker per queue name (issue #57). A host-affine job -- one whose folder, secret resolver or wait
 	// check lives on THIS machine -- is enqueued to `pi-jobs@<name>` rather than filtered for at pickup,
 	// because BullMQ has no selective pop and the put-it-back alternative does not work: promotion out of
@@ -4369,6 +4391,8 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 			getSettings,
 			readModelRoles,
 			readModelPools,
+			...(readModelAgents ? { readModelAgents } : {}),
+			...(findAgent ? { findAgent } : {}),
 			// Issue #596, phase 2: the ONE host budget. `multiHost` is whether this worker declared a fleet (a host queue):
 			// without one it declares no fleet and no other host is there to wait for, so a size that never fits here is refused rather than
 			// deferred for a host that does not exist (gate round 2 of phase 2).

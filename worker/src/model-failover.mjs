@@ -1,6 +1,7 @@
 import { resolveBackendName } from "./backend-registry.mjs";
 import { MODEL_WHY, providerFailureOf } from "./model-failover-protocol.mjs";
 import { failoverListUsable, modelListProblem, modelOnList, splitModelEntry } from "./model-ref.mjs";
+import { AGENT_NOT_ALLOWED } from "./model-agents.mjs";
 import { modelDollarRows } from "./scoped-limits.mjs";
 import { dayKey, weekKey, monthKey } from "./budget.mjs";
 import { dollarWindowFits } from "./dollar-budget.mjs";
@@ -97,13 +98,24 @@ export async function modelWindowHasRoom(redis, ref, job, limits, at) {
 /** The payer whose cooldown holds a candidate: its login's credit where `checked` let it start on that (issue #1606), else its login or key. */
 export const payerCooled = (candidate, checked) => heldLogin(paidByCredit(checked) ? pinLogins(candidate, checked.managed) : candidate, candidate.provider);
 
+/** Whether a plan pays for a model of a job here, as `check` (the subscription runtime's) has it. */
+export const planPaysHere = (job, check) => async (ref) => {
+	const { provider, model } = splitModelEntry(ref), got = await check({ ...job, provider, model, models: [...new Set([ref, ...(job.auxiliaryModels ?? [])])] });
+	const pays = got.rootManaged ?? (got.managed === true || Array.isArray(got.managed) && got.managed.length > 0);
+	// A login that can't be read just now still says that a plan pays. One that says nothing is no proof of a key.
+	if (got.unavailable && !pays) throw new Error("subscription state unavailable");
+	return pays;
+};
+
 /** Only opt-in jobs enter here. Every candidate keeps its root and declared auxiliaries beneath the reviewed ceiling. */
-export async function selectFailoverJob(job, { redis, id, retry = false, recoveryModel = null, retryNeverStarted = false, models = null, limits = [], now = () => Date.now(), checkCandidate, subscriptionCheck = null, reservationFor = (candidate) => candidate.maxCostMicros, acquireEndpoints = async () => true, modelView = (ref) => failoverModelView(ref, { models }), log = () => {} } = {}) {
+export async function selectFailoverJob(job, { redis, id, closed = [], retry = false, recoveryModel = null, retryNeverStarted = false, retryIdle = retryNeverStarted, models = null, limits = [], now = () => Date.now(), checkCandidate, subscriptionCheck = null, reservationFor = (candidate) => candidate.maxCostMicros, acquireEndpoints = async () => true, modelView = (ref) => failoverModelView(ref, { models }), log = () => {} } = {}) {
 	if (!failoverListUsable(job)) return { refused: "model-failover-no-candidate" };
 	const primary = `${job.provider}/${job.model}`;
 	const previous = retry ? await readModelAttempt(redis, id) : null;
 	if (retry && !previous && !retryNeverStarted && !recoveryModel) return { refused: "model-failover-no-candidate" };
-	const locked = recoveryModel ?? (retry && previous?.safe !== true ? previous?.ref ?? primary : null);
+	// Issue #1778: a retry whose try started no container (`retryIdle`) is not held to a model that is in `closed` now, and takes the list's next. One of which nobody knows what it did stays on its model,
+	// and is refused where that is closed: another model would do its work a second time.
+	const at = previous?.ref ?? primary, locked = recoveryModel ?? (retry && previous?.safe !== true && !(retryIdle && closed.includes(at)) ? at : null);
 	const needsLarger = !locked && previous?.failure?.kind === "context-overflow";
 	const largerThan = needsLarger ? modelView(previous.ref)?.contextWindow : null;
 	let why = previous?.failure?.kind === "context-overflow" ? "fallback-context" : "fallback-unavailable";
@@ -116,6 +128,8 @@ export async function selectFailoverJob(job, { redis, id, retry = false, recover
 	const resets = [];
 	// Issue #1298: what held each candidate the walk looked at, `{ ref, blocker, freeAt }`, for the wait's record.
 	const states = [];
+	// Issue #1778: whether a model that is open was left out for anything but its billing.
+	let otherWhy = false;
 	const held = (ref, blocker, freeAt = null) => { if (splitModelEntry(ref)) states.push({ ref, blocker, freeAt: Number.isSafeInteger(freeAt) ? freeAt : null }); };
 	const primaryAuth = subscriptionCheck ? await subscriptionCheck({ ...job, models: [...new Set([primary, ...(job.auxiliaryModels ?? [])])] }) : null;
 	// Changing models cannot make a local mount stop exposing the host's refresh store.
@@ -123,6 +137,9 @@ export async function selectFailoverJob(job, { redis, id, retry = false, recover
 	let subscriptionPrimary = primaryAuth?.rootManaged ?? (primaryAuth?.managed === true || Array.isArray(primaryAuth?.managed) && primaryAuth.managed.length > 0);
 	for (const ref of [...new Set(locked ? [locked] : [primary, ...job.fallbackModels])]) {
 		const split = splitModelEntry(ref);
+		// Issue #1778: `closed` are the models whose agent takes no jobs. Nothing of theirs is waited for, their login included. They keep their billing: a list that begins on a
+		// plan does not go on to a key because its first model was given to another agent (`primaryAuth`).
+		if (closed.includes(ref)) { held(ref, "unavailable"); log("model_candidate_skipped", { model: split ? ref : null, reason: AGENT_NOT_ALLOWED }); continue; }
 		if (!split || !modelOnList(job.models, split.provider, split.model)) { held(ref, "unavailable"); log("model_candidate_skipped", { model: split ? ref : null, reason: "model-not-allowed" }); continue; }
 		const candidate = { ...job, provider: split.provider, model: split.model, models: [...new Set([ref, ...(job.auxiliaryModels ?? [])])] };
 		// The candidate's own subscription check, handed to `reservationFor` (issue #1008): null without one.
@@ -137,6 +154,7 @@ export async function selectFailoverJob(job, { redis, id, retry = false, recover
 				log("model_candidate_skipped", { model: ref, reason: "auth-mixed-billing" });
 				continue;
 			}
+			otherWhy = true;
 			if (!subscription.ok) {
 				const known = subscription.wait ? subscription.status?.until ?? subscription.resetAt : null;
 				if (Number.isSafeInteger(known) && known > now()) resets.push(known);
@@ -162,5 +180,5 @@ export async function selectFailoverJob(job, { redis, id, retry = false, recover
 		if (!(await acquireEndpoints(candidate))) { wait ??= "endpoint"; held(ref, "endpoint"); log("model_candidate_skipped", { model: ref, reason: "endpoint-busy" }); continue; }
 		return { job: { ...candidate, modelWhy: ref === primary ? "primary" : locked ? previous?.modelWhy ?? "fallback-unavailable" : why }, ref };
 	}
-	return wait ? { wait, until: now() + MODEL_RECHECK_MS, ...(resets.length ? { resetAt: Math.min(...resets) } : {}), strategy: "failover", models: states, ...(typeof connection === "string" ? { connection } : {}), ...(credit === undefined ? {} : { credit }) } : { refused: "model-failover-no-candidate" };
+	return wait ? { wait, until: now() + MODEL_RECHECK_MS, ...(resets.length ? { resetAt: Math.min(...resets) } : {}), strategy: "failover", models: states, ...(typeof connection === "string" ? { connection } : {}), ...(credit === undefined ? {} : { credit }) } : { refused: (locked && closed.includes(locked)) || closed.includes(primary) && subscriptionPrimary && !otherWhy ? AGENT_NOT_ALLOWED : "model-failover-no-candidate" };
 }

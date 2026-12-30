@@ -11,6 +11,7 @@ import { mixLine, poolTitleOf, shortOf } from "../pool-mix.mjs";
 import { changesOffered, deploymentUnread, plural, triggerNameAt } from "./common.mjs";
 import { moreLink } from "./fleet-parts.mjs";
 import { loginsDrawn, loginsOf } from "./logins.mjs";
+import { agentWays, modelsAgentChange } from "./model-agents.mjs";
 import { CHECKS_STATES, canaryCount, modelsEditCanary, modelsEditChecks, modelsEditPools, modelsEditQuota, modelsEditRole, modelsEditStates } from "./models-edit.mjs";
 import { editHref, editOffered, list, modelsOf, roleTitle, stopOf } from "./models.mjs";
 import { partsOf, poolHref, roleMoved, roleThere } from "./pools.mjs";
@@ -163,9 +164,10 @@ export function changeRest(view) {
   return card(ui.REST_TITLE, ui.ways([
     { icon: "play", title: offered ? "Try a model first" : "Canaries and what doctor said", small: offered ? "it replays runs you kept" : plural(list(m.canaries).length, "canary", "canaries"), href: offered ? "#wme-try" : "#p-wmec-try" },
     offered && own ? { icon: "spend", title: "Check a pool with one paid call each", small: "at most 16 tokens", href: "#p-wmec-weights" } : null,
+    ...agentWays(view),
     { icon: "chain", title: "How full each plan is", small: plansShort(view), href: "#p-wmec-quota" },
   ]));
 }
 
-export const MODELS_EDIT_PANELS = Object.freeze([["p-wmec-states", modelsEditStates], ["p-wmec-look", changeLook], ["p-wmec-canary", changeCanary], ["p-wmec-pools", changePools], ["p-wmec-roles", changeRoles], ["p-wmec-retire", changeRetire], ["p-wmec-rest", changeRest], ["p-wmec-role", modelsEditRole], ["p-wmec-weights", modelsEditPools], ["p-wmec-try", modelsEditCanary], ["p-wmec-watch", modelsEditChecks], ["p-wmec-quota", modelsEditQuota]]);
-export const MODELS_EDIT_LAYOUT = Object.freeze([{ cls: "calm", items: ["p-wmec-states", "p-wmec-look", "p-wmec-canary", "p-wmec-pools", { cls: "nt nt--even", slotAfter: true, items: [{ cls: "nt-l", items: ["p-wmec-roles"] }, { cls: "nt-l", items: ["p-wmec-retire"] }] }, "p-wmec-rest", { cls: "rg-part", items: ["p-wmec-role", "p-wmec-weights", "p-wmec-try", "p-wmec-watch", "p-wmec-quota"] }] }]);
+export const MODELS_EDIT_PANELS = Object.freeze([["p-wmec-states", modelsEditStates], ["p-wmec-look", changeLook], ["p-wmec-canary", changeCanary], ["p-wmec-pools", changePools], ["p-wmec-roles", changeRoles], ["p-wmec-retire", changeRetire], ["p-wmec-rest", changeRest], ["p-wmec-role", modelsEditRole], ["p-wmec-weights", modelsEditPools], ["p-wmec-try", modelsEditCanary], ["p-wmec-watch", modelsEditChecks], ["p-wmec-quota", modelsEditQuota], ["p-wmec-agent", modelsAgentChange]]);
+export const MODELS_EDIT_LAYOUT = Object.freeze([{ cls: "calm", items: ["p-wmec-states", "p-wmec-look", "p-wmec-canary", "p-wmec-pools", { cls: "nt nt--even", slotAfter: true, items: [{ cls: "nt-l", items: ["p-wmec-roles"] }, { cls: "nt-l", items: ["p-wmec-retire"] }] }, "p-wmec-rest", { cls: "rg-part", items: ["p-wmec-agent", "p-wmec-role", "p-wmec-weights", "p-wmec-try", "p-wmec-watch", "p-wmec-quota"] }] }]);

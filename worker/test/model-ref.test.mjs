@@ -436,7 +436,7 @@ test("random weights: an exact candidate to a whole number from 1 to 100 loads a
 		assert.throws(() => validateModelRef({ modelSelection: { ...RANDOM, weights } }, "test", PATH), (e) => e.message === `test: run.modelSelection ${problem}: ${PATH}`);
 	}
 	// A misspelled field inside the pool is an unknown one, and the sentence names all three it may hold.
-	assert.equal(modelSelectionProblem({ ...RANDOM, weight: { [a]: 2 } }), "has an unknown field (only strategy, candidates and weights are supported)");
+	assert.equal(modelSelectionProblem({ ...RANDOM, weight: { [a]: 2 } }), "has an unknown field (only strategy, candidates, weights and agents are supported)");
 });
 
 test("random weights need triggers file 12 and job data 13; a pool without them keeps both stamps, and the shares are of the whole pool", () => {

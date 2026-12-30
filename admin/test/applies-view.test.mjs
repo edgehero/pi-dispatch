@@ -46,7 +46,7 @@ function snapshotOf(more = {}) {
 }
 const LABEL = { on: { type: "label", any: ["pi:frontend"] }, run: { kind: "github", flow: "fix", maxCostUsd: "2.00", maxTurns: 60 } };
 const NIGHTLY = { on: { type: "cron", id: "tidy", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv/site", flow: "tidy", task: "Tidy" } };
-const factsOf = (trigger, { snapshot = {}, env = ENV, ...more } = {}) => appliesFacts({ triggersPath: "/d/triggers.json", fs: { readFileSync: () => JSON.stringify({ version: more.version ?? 20, triggers: [trigger].flat(), ...(more.modelRoles ? { modelRoles: more.modelRoles } : {}), ...(more.loginGroups ? { loginGroups: more.loginGroups } : {}) }) }, env, snapshot: snapshot === null ? null : snapshotOf(snapshot), now: NOW, ...(more.endpoints ? { endpoints: more.endpoints } : {}) });
+const factsOf = (trigger, { snapshot = {}, env = ENV, ...more } = {}) => appliesFacts({ triggersPath: "/d/triggers.json", fs: { readFileSync: () => JSON.stringify({ version: more.version ?? 20, triggers: [trigger].flat(), ...(more.modelRoles ? { modelRoles: more.modelRoles } : {}), ...(more.loginGroups ? { loginGroups: more.loginGroups } : {}), ...(more.modelAgents ? { modelAgents: more.modelAgents } : {}) }) }, env, snapshot: snapshot === null ? null : snapshotOf(snapshot), now: NOW, ...(more.endpoints ? { endpoints: more.endpoints } : {}) });
 const EVENT = { kind: "github", repo: "acme/web", type: "issue", number: 41, matched: { index: 0, type: "label" }, flow: "fix" };
 const READS = { canary: false, cooldowns: new Map(), loginCooldowns: new Map(), locks: new Map(), windows: [{ jobId: null, leftMs: -2 }] };
 /** The answer for one trigger; a model's cooldown the case does not name was read and is none. */
@@ -824,4 +824,19 @@ test("a mapped label depends on the repository and considers only its own lock",
   assert.equal(rowOf(await judge(entry, opts), "locks").state, "holds");
   assert.equal(rowOf(await judge(entry, { ...opts, event: { ...EVENT, repo: "acme/api" } }), "locks").state, "clear");
   assert.deepEqual(appliesNeeds(factsOf(entry, opts), { index: 0, event: EVENT }).locks, ["web"]);
+});
+
+test("issue #1778: a model whose agent takes no jobs yet stops a job where it is the only one, and a pool draws from the rest", async () => {
+  const NEON = "google-ai-ultra/gemini-4-neon", QWEN = "openrouter/qwen/qwen3-coder", chosen = { version: 29, modelAgents: { "google-ai-ultra": "antigravity" } };
+  const single = { ...LABEL, run: { ...LABEL.run, provider: "google-ai-ultra", model: "gemini-4-neon" } };
+  const alone = await judge(single, chosen);
+  assert.equal(rowOf(alone, "drawn").state, "refuses");
+  assert.match(rowOf(alone, "drawn").says, /no job runs with the agent chosen for it yet/);
+  assert.match(JSON.stringify(alone), /Antigravity is chosen for a model of it, and no job runs with it yet, which is asked with its models/);
+  const kept = await judge({ ...single, run: { ...single.run, agent: "pi" } }, chosen);
+  assert.doesNotMatch(JSON.stringify(kept), /Antigravity|agent chosen/, "one that stays with pi hears nothing of it");
+  const pool = await judge(poolOf([NEON, QWEN]), chosen);
+  assert.notEqual(rowOf(pool, "drawn").state, "refuses");
+  const both = await judge(poolOf([QWEN, NEON], { modelSelection: { strategy: "random", candidates: [QWEN, NEON], agents: { [NEON]: { antigravity: 2, pi: 1 } } } }), { version: 29 });
+  assert.match(JSON.stringify(both), /Antigravity is chosen for a model of it/);
 });

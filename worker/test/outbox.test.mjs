@@ -611,6 +611,11 @@ test("a chained child inherits the PARENT'S thinking level with its model, never
 	// Issue #1321: and the labels its machine must hold, as its venue does.
 	assert.deepEqual((await collectWith({ requires: ["gpu"] })).requires, ["gpu"], "the parent's labels follow the child");
 	assert.equal(Object.hasOwn(await collectWith({}), "requires"), false);
+	// Issue #1778: and what keeps the parent with pi, off its data or what its pickup read, never the request file's.
+	assert.deepEqual([(await collectWith({ agent: "pi" })).agent, Object.hasOwn(await collectWith({}), "agent")], ["pi", false]);
+	const kept = makeCapture();
+	await makeCollectChain({ queue: kept.queue, enqueue: kept.enqueue, readFlowGate: makeGate().gate, config: { chainMaxPerJob: 2, chainDepthMax: 1 }, fs })({ job: localJob(), prepared: PREPARED, parentAgent: "pi" });
+	assert.equal(kept.enqueued[0].args.agent, "pi");
 	// A fork's level was a person's choice for one frozen model: a child is another job, and takes none.
 	assert.equal(Object.hasOwn(await collectWith({ thinkingLevel: "high", fork: { id: "b".repeat(32) } }), "thinkingLevel"), false);
 	// A parent queued before its trigger set a level ran at the level its pickup read; its stored data has none, so the

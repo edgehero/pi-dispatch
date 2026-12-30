@@ -46,6 +46,7 @@ import * as ui from "../kit.mjs";
 import { mixDrawn, mixLine, poolTitleOf } from "../pool-mix.mjs";
 import { automationPickHref, namedParts, reviewOfRow } from "../pool-named.mjs";
 import { labelsHeld } from "../trigger-sandbox.mjs";
+import { agentBoxes, agentLines, agentsDrawNone, getsAgent, otherAgentOn } from "./model-agents.mjs";
 import { agentNeedsHtml } from "./agents.mjs";
 import { choiceSaid, choiceWord } from "../../login-words.mjs";
 import { automationLoginPart } from "./automation-login.mjs";
@@ -224,18 +225,19 @@ function venueSelect(t, view) {
 }
 
 /** What it draws from: one model, in order, or a pool of its own with its weights, and which models are allowed at all. */
-function drawsBody(gets) {
+function drawsBody(gets, view) {
   const m = gets.model;
   const mode = (value, label) => html`<option value="${value}"${m.mode === value ? html` selected` : null}>${label}</option>`;
   const listChip = (key, ref, what, weight = null) => chip(html` data-gets-list="${key}" data-gets-value="${ref}" data-gets-on="${ref} back on ${what}" data-gets-off="${ref} off ${what}"${weight === null ? null : html` data-gets-weight="${weight}"`}`, ref, true);
   const add = (key, label) => html`<label class="field"><span class="field__label">${label}</span><input class="input" type="text" aria-label="${label}" placeholder="provider/model" list="wae-model-refs" maxlength="2048" autocomplete="off" spellcheck="false" data-gets-add="${key}" data-gets-into="${{ models: "the allowed list", fallbackModels: "the fallbacks", randomCandidates: "the pool" }[key]}" data-gets-word="${label}"${MAIN}></label>`;
   const weightOf = (ref) => (m.weights && Object.hasOwn(m.weights, ref) ? m.weights[ref] : null);
+  const agentsOf = (ref) => agentLines(view, m, ref, m.agents?.[ref] === undefined ? weightOf(ref) : null), shut = agentsDrawNone(m.candidates.map(agentsOf));
   const share = (ref) => (m.sharesText ? (new RegExp(`${ref.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} (\\d+%)`).exec(m.sharesText)?.[1] ?? "") : "");
-  const pool = m.candidates.length === 0 ? null : html`<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Model</th><th scope="col">Weight</th><th scope="col" class="num">Share</th></tr></thead><tbody>${m.candidates.map((ref, i) => html`<tr><td>${listChip("randomCandidates", ref, "the pool", weightOf(ref))}</td><td><input class="input ae-n" type="text" inputmode="numeric" aria-label="${`Weight of ${ref}`}" value="${weightOf(ref) ?? ""}" placeholder="1" data-gets-weight-for="${ref}" data-gets-word="${`Weight of ${ref}`}" id="${`wae-weight-${i}`}"${MAIN}></td><td class="num">${share(ref)}</td></tr>`)}</tbody></table></div>`;
+  const pool = m.candidates.length === 0 ? null : html`<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Model</th><th scope="col">Weight</th><th scope="col" class="num">Share</th></tr></thead><tbody>${m.candidates.map((ref, i) => html`<tr><td>${listChip("randomCandidates", ref, "the pool", weightOf(ref))}</td><td>${agentsOf(ref) !== null ? agentBoxes(agentsOf(ref), ref, (one) => html`${getsAgent(ref, one, m.agents?.[ref] === undefined ? (one.chosen ? weightOf(ref) ?? 1 : undefined) : m.agents[ref][one.agent])}${MAIN}`) : html`<input class="input ae-n" type="text" inputmode="numeric" aria-label="${`Weight of ${ref}`}" value="${weightOf(ref) ?? ""}" placeholder="1" data-gets-weight-for="${ref}" data-gets-word="${`Weight of ${ref}`}" id="${`wae-weight-${i}`}"${MAIN}>`}</td><td class="num">${share(ref)}</td></tr>`)}</tbody></table></div>`;
   return html`<label class="field"><span class="field__label">Its model</span><select class="select" aria-label="Its model" data-gets-mode data-gets-was="${m.mode}" data-gets-order-needs="${W.orderNeeds}"${MAIN}>${mode("fixed", W.one)}${mode("fallback", W.order)}${mode("random", W.own)}${m.mode === "shared" ? mode("shared", `From ${m.poolTitle}, a shared pool`) : null}</select></label>
 <div data-gets-fixed${m.mode === "random" || m.mode === "shared" ? html` hidden` : null}><div class="ew-f">${settingField({ label: "Provider", control: box({ name: "provider", label: "Provider", value: m.provider, placeholder: m.deployment.provider ?? "the deployment's", from: "wae-providers" }), error: "provider" })}${settingField({ label: "Model", control: box({ name: "model", label: "Model", value: m.model, placeholder: m.deployment.model ?? "the deployment's", from: "wae-models" }), error: "model" })}</div></div>
 <div data-gets-fallback${m.mode !== "fallback" ? html` hidden` : null}><h3 class="wf-h4">If it is rate limited</h3><div class="ae-tools">${m.fallbacks.map((ref) => listChip("fallbackModels", ref, "the fallbacks"))}</div>${add("fallbackModels", "Add a fallback")}</div>
-<div data-gets-random${m.mode !== "random" ? html` hidden` : null}>${pool}${add("randomCandidates", "Add a model to its pool")}${note("A weight is from 1 to 100, and none weighs 1. The allowed list still applies.")}</div>
+<div data-gets-random${m.mode !== "random" ? html` hidden` : null}>${pool}${add("randomCandidates", "Add a model to its pool")}${note("A weight is from 1 to 100, and none weighs 1. The allowed list still applies.")}${shut === null ? null : note(shut)}</div>
 <h3 class="wf-h4">Allowed models</h3>${m.allowed.length > 0 ? html`<div class="ae-tools">${m.allowed.map((ref) => listChip("models", ref, "the allowed list"))}</div>` : note(m.allowedNone)}${add("models", m.allowed.length > 0 ? "Allow one more" : "Limit it to a list")}
 <datalist id="wae-providers">${m.providers.map((p) => html`<option value="${p}"></option>`)}</datalist><datalist id="wae-models">${m.models.map((p) => html`<option value="${p}"></option>`)}</datalist><datalist id="wae-model-refs">${m.refs.map((p) => html`<option value="${p}"></option>`)}</datalist>`;
 }
@@ -445,7 +447,7 @@ function modelLines(view, t, d) {
   const m = d.got?.model ?? null, login = d.opens ? automationLoginPart(view, t, { index: view.query.index, pageDigest: view.data.triggerGets.pageDigest, slot: null })?.login ?? null : null;
   const names = login?.names ?? [...new Set([...Object.keys(t.logins ?? {}), ...Object.keys(t.onlyLogins ?? {})])].map((provider) => choiceSaid(choiceWord(t, provider))), from = t.modelPool !== undefined ? W.shared : t.modelSelection !== undefined ? W.own : list(t.fallbackModels).length > 0 ? W.order : typeof t.model === "string" && t.model.startsWith("role:") ? W.role : W.one;
   return [
-    d.line("draws", "Draws from", ["model", "provider", "modelSelection", "fallbackModels", "models"], { value: `${from.charAt(0).toLowerCase()}${from.slice(1)}${list(t.models).length > 0 ? `, of ${count(t.models.length)} allowed` : ""}`, fields: () => (m === null ? null : drawsBody(d.got)), read: () => drawsRead(t) }),
+    d.line("draws", "Draws from", ["model", "provider", "modelSelection", "fallbackModels", "models"], { value: `${from.charAt(0).toLowerCase()}${from.slice(1)}${list(t.models).length > 0 ? `, of ${count(t.models.length)} allowed` : ""}`, fields: () => (m === null ? null : drawsBody(d.got, view)), read: () => drawsRead(t) }),
     d.line("thinking", "Thinking", ["thinkingLevel"], { value: t.thinkingLevel ?? "medium", one: true, fields: () => own(view, "thinkingLevel", html`<select class="select" name="value" data-type="json" aria-label="Thinking"${OWN}><option value=""${t.thinkingLevel === undefined ? html` selected` : null}>medium, as pi has it</option>${FORK_THINKING_LEVELS.map((level) => html`<option value="${JSON.stringify(level)}"${level === t.thinkingLevel ? html` selected` : null}>${level}</option>`)}</select>`, { hint: "Each model takes the nearest level it has." }) }),
     d.line("login", "Signed in as", ["logins", "onlyLogins"], { value: names.length === 0 ? "each plan's own" : listed(names), own: names.length > 0, one: true, fields: () => (login?.body ? html`<div data-slot-here>${login.body}</div>` : note("It can run on no plan, so there is no login to choose.")) }),
     d.line("side", "Side work", ["auxiliaryModels"], { value: list(t.auxiliaryModels).length === 0 ? "the same model" : listed(t.auxiliaryModels), one: true, fields: () => own(view, "auxiliaryModels", ownText("Models for side work", list(t.auxiliaryModels).join(", "), { type: "list", placeholder: "none" }), { hint: "Other models its extensions may call, each on its allowed list. They are paid on top." }) }),
@@ -462,7 +464,7 @@ function agentPart(view, t, d) {
   const { capKnown, cap } = deploymentLimits(view), staged = list(d.got?.extensions?.items).length > 0;
   // Whose plan pays, a token limit and the model roles are the machine's to say at the start, and what it has staged only to who may change it.
   const unsure = { tokenBudget: "where your deployment sets a token limit", roleHelpers: "where model roles are set", subscriptionAuth: "where a plan pays", ...(staged || t.packages === false ? {} : { piExtensions: "where its machine has some" }) };
-  return html`${agentNeedsHtml({ ...t, ...switched }, { capped: cap !== null, subscription: Object.keys(t.logins ?? {}).length > 0, packages: staged }, unsure)}${capKnown ? null : note(LIMITS_UNREAD)}`;
+  return html`${agentNeedsHtml({ ...t, ...switched }, { capped: cap !== null, subscription: Object.keys(t.logins ?? {}).length > 0, packages: staged }, unsure)}${capKnown ? null : note(LIMITS_UNREAD)}${otherAgentOn(view, t.index)}`;
 }
 
 /** `p-waec-where`: where it runs. */

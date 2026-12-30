@@ -20,7 +20,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   SandboxGatewayStates: "#754 standalone gateway states, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
   WorkIssues: "Planned by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
   WorkAgentTask: "Planned by #1778 and #1320: an agent other than pi on a task; its ledger arrives when it is built.",
-  WorkModelAgent: "Planned by #1778 and #1320: which agent runs a model; its ledger arrives when it is built.",
   WorkQuietHours: "Planned by #1693, in the one layout of #1352: quiet hours for one automation or a project, and a pause until a time.",
   WorkModelsCalm: "Proposed by #1675, in the one layout of #1352: a panel for each pool, from before a pool had a name. WorkPools (#1683) is what Models became.",
 });
@@ -140,8 +139,8 @@ test("the cards that are one page each map to real routes and every README/previ
     assert.deepEqual(cardPreviewPanels(card), readmePanels, `${card}: source preview and README describe the same complete screen`);
     const mapped = ledger.elements.filter((element) => element.kind === "panel" && element.status !== "illustrative").map((element) => element.as ?? element.el);
     // The logins' and the plan credit's panels are the WorkLoginsCalm and WorkPlanCredit cards', on Models, a project's Settings and Connections, whatever its
-    // own card names (issues #1605 and #1606).
-    assert.deepEqual([...new Set(mapped)].sort(), [...panelIds(spec.page)].filter((id) => !["p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", ...(card === "ConnectionsScreen" ? ["p-wlg-who", "p-wlg-next", "p-wpc-each", "p-wpc-cant"] : []), ...(card === "WorkModels" ? ["p-wlg-pool"] : [])].includes(id)).sort(),
+    // own card names (issues #1605 and #1606). What runs a login's models is WorkModelAgent's (issue #1778).
+    assert.deepEqual([...new Set(mapped)].sort(), [...panelIds(spec.page)].filter((id) => !["p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", ...(card === "ConnectionsScreen" ? ["p-wlg-who", "p-wlg-next", "p-wpc-each", "p-wpc-cant"] : []), ...(card === "WorkModels" ? ["p-wlg-pool"] : []), ...(card === "WorkModelsEditCalm" ? ["p-wmec-agent"] : [])].includes(id)).sort(),
       `${card}: every card panel reaches the implementation and every implementation panel is accounted for`);
   }
 });

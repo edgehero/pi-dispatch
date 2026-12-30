@@ -156,7 +156,7 @@ export const REASON_FAMILIES = Object.freeze([
   family("cost", "A limit in dollars, tokens or runs", /^(cost-cap|over-budget$|soft-hold$|daily-token-cap$|dollar-cap$|allocation-cap$|envelope-mismatch$|scope-cap$|project-cap$)/, to("Open the limits", "settings-defaults", "p-wdfc-xlim")),
   family("size", "The size it asks for", /^job-size-/, to("Open the limits", "settings-defaults", "p-wdfc-xlim")),
   family("time", "A limit in time", /^(idle|stalled|max-minutes)$/, to("Open the settings", "settings-defaults")),
-  family("model", "The model", /^(model-|thinking-level)/, to("Open Models", "models")),
+  family("model", "The model", /^(model-|thinking-level|agent-not-allowed$)/, to("Open Models", "models")),
   family("tools", "What its automation asks of its agent", /^(agent-guarantee-|await-input-|report-progress-shadowed$|note-propose-shadowed$|exclude-tool-not-loaded$|steer-)/, to("Open the automation", "trigger-edit")),
   family("main", "The test of the default branch", /^main-/, to("Open the project", "project")),
   family("date", "The date it was held for", /^deferred-start-/),

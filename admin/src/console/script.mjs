@@ -2969,6 +2969,18 @@ ${FIT_JS}
   })();
   // Issue #1683: the rows of a pool's form that count, in their order: \`{ at, ref, weight }\`, a weight null where it is no whole number
   // from 1 to ${MAX_MODEL_WEIGHT}. A row whose tick is out, and an empty one, is no row. \`at\` is its place among all of them, as its segment has.
+  // What each agent's box says of one model (issue #1778): an empty box and a 0 are no share, and a sum of NaN is a box that is no weight.
+  function agentWeights(boxes, attr) {
+    var agents = {}, sum = 0, count = 0;
+    for (var i = 0; i < boxes.length; i++) {
+      var text = boxes[i].value.trim(), n = text === "" ? 0 : Number(text);
+      if (n === 0) continue;
+      if (!isFinite(n) || Math.floor(n) !== n || n < 1 || n > ${MAX_MODEL_WEIGHT}) return { agents: null, sum: NaN, count: 1 };
+      agents[boxes[i].getAttribute(attr)] = n;
+      sum += n; count++;
+    }
+    return { agents: agents, sum: sum, count: count };
+  }
   function poolRowsOf(form) {
     var rows = form.querySelectorAll("[data-pool-row]"), out = [];
     for (var i = 0; i < rows.length; i++) {
@@ -2977,7 +2989,18 @@ ${FIT_JS}
       if (ref === "" || (keep && !keep.checked)) continue;
       var weigh = rows[i].tagName === "INPUT" ? rows[i] : rows[i].querySelector("[data-pool-weight]"), text = weigh ? weigh.value.trim() : "";
       var n = text === "" ? 1 : Number(text);
-      out.push({ at: i, ref: ref, weight: isFinite(n) && Math.floor(n) === n && n >= 1 && n <= ${MAX_MODEL_WEIGHT} ? n : null });
+      // Issue #1778: a model two agents can run has a box for each, and weighs what they have together. With a share for the chosen one alone it is an ordinary weight.
+      var none = false, split = rows[i].getAttribute("data-pool-agents"), agents = split === null ? null : JSON.parse(split), each = rows[i].querySelectorAll ? rows[i].querySelectorAll("[data-pool-agent]") : [];
+      if (each.length > 0) {
+        var has = agentWeights(each, "data-pool-agent");
+        n = has.sum; agents = has.agents;
+        // A split the file has stays one, a split with one agent too, until a person changes one of its boxes.
+        var kept = rows[i].querySelector("[data-pool-split]") !== null;
+        for (var ea = 0; ea < each.length; ea++) if (each[ea].value.trim() !== each[ea].defaultValue.trim()) kept = false;
+        if (has.count === 0) { n = NaN; agents = null; none = true; }
+        else if (!kept && (has.count === 1 && agents !== null && rows[i].querySelector("[data-pool-chosen]") && Object.prototype.hasOwnProperty.call(agents, rows[i].querySelector("[data-pool-chosen]").getAttribute("data-pool-agent")))) agents = null;
+      }
+      out.push({ at: i, ref: ref, weight: isFinite(n) && Math.floor(n) === n && n >= 1 && (split !== null || each.length > 0 || n <= ${MAX_MODEL_WEIGHT}) ? n : null, agents: agents, none: none });
     }
     return out;
   }
@@ -3035,7 +3058,7 @@ ${FIT_JS}
   });
   function getsLists(form) {
     var lists = Object.create(null);
-    function listOf(key) { return lists[key] || (lists[key] = { was: [], now: [], weights: {} }); }
+    function listOf(key) { return lists[key] || (lists[key] = { was: [], now: [], weights: {}, agents: {} }); }
     var chips = inForm(form, "[data-gets-list]");
     for (var i = 0; i < chips.length; i++) {
       var inverse = chips[i].hasAttribute("data-gets-inverse");
@@ -3058,6 +3081,22 @@ ${FIT_JS}
       if (typedWeight === "") delete pooled.weights[ref];
       else pooled.weights[ref] = Number(typedWeight);
       if (getsTextMoved(weightBoxes[w])) pooled.weightsMoved = true;
+    }
+    // Issue #1778: a model two agents run has a box for each. The split goes with it while the model stays, and a model left with neither weighs 1 as any other.
+    var agentBoxes = inForm(form, "[data-gets-agent-for]"), byModel = {};
+    for (var a = 0; a < agentBoxes.length; a++) {
+      var whose = agentBoxes[a].getAttribute("data-gets-agent-for");
+      if (!Object.prototype.hasOwnProperty.call(byModel, whose)) byModel[whose] = [];
+      byModel[whose].push(agentBoxes[a]);
+      if (getsTextMoved(agentBoxes[a])) listOf("randomCandidates").weightsMoved = true;
+    }
+    for (var model in byModel) {
+      var given = agentWeights(byModel[model], "data-gets-agent");
+      var usual = byModel[model].filter(function (box) { return box.hasAttribute("data-gets-agent-chosen"); })[0];
+      var stays = byModel[model].some(function (box) { return box.hasAttribute("data-gets-agent-split"); }) && !byModel[model].some(function (box) { return box.value.trim() !== box.defaultValue.trim(); });
+      if (given.count === 0) listOf("randomCandidates").agents[model] = "none";
+      else if (!stays && given.count === 1 && usual && given.agents !== null && Object.prototype.hasOwnProperty.call(given.agents, usual.getAttribute("data-gets-agent"))) { if (given.sum !== 1) listOf("randomCandidates").weights[model] = given.sum; }
+      else listOf("randomCandidates").agents[model] = given.agents;
     }
     var adds = inForm(form, "[data-gets-add]");
     for (var j = 0; j < adds.length; j++) {
@@ -3105,7 +3144,7 @@ ${FIT_JS}
     var mode = inForm(form, "[data-gets-mode]")[0];
     if (mode) {
       var wasMode = mode.getAttribute("data-gets-was");
-      var pool = lists.randomCandidates || { was: [], now: [], weights: {} };
+      var pool = lists.randomCandidates || { was: [], now: [], weights: {}, agents: {} };
       delete out.randomCandidates;
       // Issue #1683: a shared pool is chosen under Its model, so while it stands this form says nothing of its models.
       if (mode.value === "shared") { delete out.provider; delete out.model; delete out.fallbackModels; }
@@ -3118,6 +3157,12 @@ ${FIT_JS}
           var weighted = false;
           for (var p = 0; p < pool.now.length; p++) if (Object.prototype.hasOwnProperty.call(pool.weights, pool.now[p])) { kept[pool.now[p]] = pool.weights[pool.now[p]]; weighted = true; }
           if (weighted) out.modelSelection.weights = kept;
+          for (var q = 0; q < pool.now.length; q++) if (Object.prototype.hasOwnProperty.call(pool.agents, pool.now[q])) {
+            if (pool.agents[pool.now[q]] === "none") throw new Error("Give " + pool.now[q] + " a share, or take it out of the pool");
+            if (pool.agents[pool.now[q]] === null) throw new Error("Weights must be whole numbers from 1 to ${MAX_MODEL_WEIGHT}");
+            if (!out.modelSelection.agents) out.modelSelection.agents = {};
+            out.modelSelection.agents[pool.now[q]] = pool.agents[pool.now[q]];
+          }
           out.provider = null; out.model = null; out.fallbackModels = null;
         }
       } else {
@@ -3155,7 +3200,7 @@ ${FIT_JS}
     // Issue #1359: each part of an automation's Edit tab says Changed while a control in it differs from how the page drew it.
     var parts = inForm(form, "[data-gets-part]");
     for (var pa = 0; pa < parts.length; pa++) {
-      var mark = parts[pa].querySelector("[data-gets-changed]"), inner = parts[pa].querySelectorAll("[data-gets-word], [data-gets-mode], [data-gets-list], [data-gets-flag], [data-gets-bool], [data-gets-nolimit], [data-gets-weight-for]"), any = false;
+      var mark = parts[pa].querySelector("[data-gets-changed]"), inner = parts[pa].querySelectorAll("[data-gets-word], [data-gets-mode], [data-gets-list], [data-gets-flag], [data-gets-bool], [data-gets-nolimit], [data-gets-weight-for], [data-gets-agent-for]"), any = false;
       for (var pi = 0; pi < inner.length; pi++) if (getsControlMoved(inner[pi])) any = true;
       if (mark) mark.hidden = !any;
     }
@@ -3750,10 +3795,12 @@ ${FIT_JS}
       if (drawn.length > 0) {
         out.candidates = [];
         for (var pr = 0; pr < drawn.length; pr++) {
+          if (drawn[pr].none) throw new Error("Give " + drawn[pr].ref + " a share, or take it out of the pool");
           if (drawn[pr].weight === null) throw new Error("Weights must be whole numbers from 1 to ${MAX_MODEL_WEIGHT}");
           if (out.candidates.indexOf(drawn[pr].ref) !== -1) throw new Error("A model stands in a pool once: " + drawn[pr].ref);
           out.candidates.push(drawn[pr].ref);
-          if (drawn[pr].weight !== 1) { if (!out.weights) out.weights = {}; out.weights[drawn[pr].ref] = drawn[pr].weight; }
+          if (drawn[pr].agents !== null) { if (!out.agents) out.agents = {}; out.agents[drawn[pr].ref] = drawn[pr].agents; }
+          else if (drawn[pr].weight !== 1) { if (!out.weights) out.weights = {}; out.weights[drawn[pr].ref] = drawn[pr].weight; }
         }
       }
       // A limit is sent where it is not what the page drew: a number, "none" for No limit, null for a box that was emptied.

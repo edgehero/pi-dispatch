@@ -98,7 +98,7 @@ STATUS = {
     "WorkAnswerRulesCalm": (BUILT, "Built by #1792. Answer rules: what pi may write for you, and how often it was right."),
     "WorkProjectRunsCalm": (BUILT, "Built by #1792. A project's Runs: what became of them, what started them, and what they load."),
     "WorkProjectTimelineCalm": (BUILT, "Built by #1792. A project's Timeline: which task is done when, and what holds it up."),
-    "WorkModelAgent": (PLANNED, "#1778, #1320. Which agent runs a model: chosen once where its login is, with the limit it draws from and what it can't do."),
+    "WorkModelAgent": (PLANNED, "#1778: the agent on a run, and a task that waits for its limit. The rest is built (#1778, #1320): which agent runs a model, chosen once with the limit it draws from and what it can't do. No job runs with it yet."),
     "WorkTodo": (BUILT, "Built by #1743, part of #1675. The steps of a To do: each says where, and holds its command with Copy, its page or its message."),
     "WorkViewerCalm": (BUILT, "Built by #1734, part of #1675. Home, Tasks and a task for someone who may look and not change anything, and the link they come in by."),
     "WorkAccessCalm": (BUILT, "Built by #1722, part of #1675. Settings, Access: who can get in, and what each may do. The link that works for a day, and ending a viewer's access from here, came with #1734."),

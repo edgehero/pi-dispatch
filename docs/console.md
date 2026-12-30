@@ -5673,7 +5673,7 @@ A trigger's thinking level (`run.thinkingLevel`) shows there only where the file
 spend, and a re-run's preview names it ([thinking level](triggers.md#thinking-level)).
 A spent one-shot has **Arm again** on its History tab (`trigger-arm`). A random pool's weights are typed beside each
 candidate on its Edit tab and on Change models. Elsewhere, a person changes the role map (`model-role-edit`), a shared pool on its own page and on an automation's Edit tab
-(`model-pool-edit`), and the model checks (`model-checks-save`) on Change models, a resident's entry
+(`model-pool-edit`), which agent runs a provider's models (`model-agent-edit`), and the model checks (`model-checks-save`) on Change models, a resident's entry
 one field at a time on its page and its pages with one button (`resident-edit`), a watch source and the rule on it on New
 automation's watch form and a watch rule's own Edit tab (`watch-set`), a learning automation on New automation's learning form
 (`dispatcher-set`), a rule's or a source's Delete on Watch (`watch-rule-set`, `watch-source-set`), the answer rules on their own page (`answer-rule-set`, never a tool), a project's limits on
@@ -5980,6 +5980,8 @@ overlay; what the worker's own service environment sets cannot be seen from here
 | `declares fallback models the allowed list does not name`, `is not on the models they may call here` | On this host a job with no fallbacks would be refused as `model-not-allowed`. | Add it to the list, or remove the list or choose another model. |
 | `is outside this host's allowed models` | This random candidate cannot run on the observing host. | Choose an allowed candidate, or review `PI_ALLOWED_MODELS` on the worker. |
 | `beside models an API key pays for` | The automation draws from a pool, its own or a shared one, that mixes who pays, and it has no limit of its own, so its jobs are refused as `auth-route-unbounded`. | Give it a number, or No limit. A review takes a number. See [what a shared pool may cost](model-pools.md#what-it-may-cost). |
+| `yet, and no setting changes that` | An agent that takes no jobs was chosen for a model of it, or has a share of its pool ([agents](agents.md#which-agent-runs-a-model)). The line says whether its jobs go on with other models or are refused as `agent-not-allowed`. | Keep the automation with pi, or give it another model. |
+| `its pool has no share with pi` | The automation is kept with pi, and its pool gives its models to another agent alone ([agents](agents.md#which-agent-runs-a-model)). Its jobs are refused as `agent-not-allowed`. | Take the split between agents out of that pool, or give it another model. |
 | `every fallback must be on the allowed list` | On this host every job would be refused as `model-failover-no-candidate`. | Add it to `run.models`, or to `PI_ALLOWED_MODELS` when the trigger has no list. |
 | `On this host a job cannot use`, `and has no model left` | On a trigger with fallbacks, what the file and this host's settings hold against a model the job would otherwise try, with why. A job does not use that model, whatever else it has. With every one of its models held against, it is refused as `model-failover-no-candidate`. Which model a job then starts on is not said: a key, an egress entry, a cooldown or a busy endpoint can decide that, and no preview reads those. | Correct the model it names, or leave it if another host can use it. |
 | `this trigger's model could not be resolved` | Its model or role resolves to nothing for the jobs of one project, and those would be refused before they spend. | Correct its model or its role. |
@@ -6980,6 +6982,7 @@ Open **Spend → Models**. The page is not live and says when it was drawn; Relo
 | pi suggests | The change the numbers speak for, with a button that opens it filled in. Nothing changes unless you confirm it. |
 | Pools | Every [shared pool](model-pools.md), one line each: who draws now, how much of that is on plans and on API keys, which model is left out, and the automations that draw from it. Above 8 pools each is one short row. |
 | Who does what | Every role with its model, and the automations that run on one model without a pool. |
+| What runs each model | Only once an agent other than pi was tried: each provider that has a choice, with the agent that runs its models and the limit it draws from, and the others in one line ([agents](agents.md#which-agent-runs-a-model)). |
 | Used of each plan and key | What each plan's windows and the OpenRouter key have used, and when each starts again. |
 | The rest of it | The ways to the pools of one automation, every model, the comparison in full, a canary, the paid check, what cools down and the models that retire. |
 
@@ -7085,6 +7088,8 @@ A model has the same numbers in the tool `dispatch_models`, and no way to adopt 
   "more" only where every run on both sides says what it cost.
 - **Pools**, each with its mix and how many of its models can run now, and **Roles**, each with what it goes on with and who uses it.
   **Change its weights** and **Change** open their form.
+- **What runs the models of a provider** opens from the last card, or from Models, once an agent other than pi was [tried](agents.md#try-another-agent): the choice for each provider that has one, the limit each agent draws from, what the other can't do and which
+  automations need that. An operator changes it (`model-agent-edit`), with a preview and an Undo.
 - **Ask which models retire**: a switch for Anthropic and one for OpenAI. A switch turns its own provider and keeps the rest of the file as
   it is. Without a proxy there is none, and the page links the form that has the field for one.
 

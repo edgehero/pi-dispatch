@@ -26,8 +26,8 @@ test("a pool has a name in the common row or a project's, and is judged as an au
 	refused({ default: { strong: { candidates: ["role:editor"] } } }, /modelPools\.default\.strong /);
 	refused({ default: { strong: { candidates: ["openai/a", "openai/a"] } } }, /strong /);
 	refused({ default: { strong: { candidates: ["openai/a"], weights: { "openai/b": 2 } } } }, /strong /);
-	refused({ default: { strong: { candidates: ["openai/a"], maxCostUsd: "1" } } }, /only candidates and weights/);
-	refused({ default: { strong: { pool: "light", candidates: ["openai/a"] } } }, /only candidates and weights/);
+	refused({ default: { strong: { candidates: ["openai/a"], maxCostUsd: "1" } } }, /only candidates, weights and agents/);
+	refused({ default: { strong: { pool: "light", candidates: ["openai/a"] } } }, /only candidates, weights and agents/);
 	const many = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`p${i}`, { candidates: ["openai/a"] }]));
 	assert.equal(Object.keys(validateModelPools({ default: many(16) }).default).length, 16);
 	refused({ default: many(17) }, /more than 16 pools/);
@@ -50,8 +50,8 @@ test("the file loads its pools, refuses a misspelt block by name, and takes an a
 
 test("an automation names a pool or holds one, never both, and a list or a cap beside the name stays allowed", () => {
 	const run = (modelSelection, more = {}) => () => load({ triggers: [trigger({ modelSelection, ...more })] });
-	assert.throws(run({ ...named("strong"), candidates: ["openai/a"] }), /pool beside candidates or weights/);
-	assert.throws(run({ ...named("strong"), weights: { "openai/a": 2 } }), /pool beside candidates or weights/);
+	assert.throws(run({ ...named("strong"), candidates: ["openai/a"] }), /pool beside candidates, weights or agents/);
+	assert.throws(run({ ...named("strong"), weights: { "openai/a": 2 } }), /pool beside candidates, weights or agents/);
 	assert.throws(run({ ...named("strong"), project: "ops" }), /unknown field/);
 	assert.throws(run({ pool: "strong" }), /strategy must be "random"/);
 	assert.throws(run(named("No Such Name")), /must be the name of a shared pool/);

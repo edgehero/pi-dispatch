@@ -26,11 +26,13 @@ import { choiceBy } from "./login-limits.mjs";
 import { modelsAsked, nextPublished } from "./login-next.mjs";
 import { pickPaidLast } from "./what-pays.mjs";
 import { resolveModelPool } from "./model-pools.mjs";
+import { AGENT_NOT_ALLOWED, agentJobGoesOn, closedModels, closedOnGoing } from "./model-agents.mjs";
 import { loginOf, loginsAtPickup, withLogins } from "./job-logins.mjs";
 import { mainModelEndpoints } from "./model-endpoints.mjs";
-import { checkFailoverCandidate, selectFailoverJob } from "./model-failover.mjs";
+import { checkFailoverCandidate, planPaysHere, selectFailoverJob } from "./model-failover.mjs";
 import { modelPickedLater, pickupModelPrecheck, pickupModelRoles, roleEntriesFor, roleRefsOf, scopeHasCandidates } from "./model-roles.mjs";
 import { selectRandomModelJob } from "./model-selection.mjs";
+import { splitModelEntry } from "./model-ref.mjs";
 import { modelSelectionKey } from "./model-selection-state.mjs";
 import { hostCredentialProviders } from "./provider-key.mjs";
 import { providerKeyNames } from "./provider-key-names.mjs";
@@ -181,6 +183,9 @@ export async function readModelStep(queued, facts, at) {
 		});
 		if (roles.refused) return answer({ state: "refuses", reason: roles.refused });
 		let job = withLogins(roles.job, logins, { payers: {} });
+		// Issue #1778: the agent comes with the model, and one whose jobs do not run refuses first (index.mjs).
+		const listed = job.modelSelection === undefined ? [`${job.provider}/${job.model}`, ...(job.fallbackModels ?? [])] : [], goesOn = agentJobGoesOn(data), closed = goesOn && listed.length > 0 ? await closedOnGoing(job, listed, { choice: facts.modelAgents ?? {}, onPlan: subscriptionCheck ? planPaysHere(job, subscriptionCheck) : null }) : closedModels(job, listed, { choice: facts.modelAgents ?? {} });
+		if (listed.length > 0 && closed.length === listed.length) return answer({ state: "refuses", reason: AGENT_NOT_ALLOWED });
 		if (modelPickedLater(job)) {
 			needLimits();
 			const models = overlay();
@@ -190,10 +195,10 @@ export async function readModelStep(queued, facts, at) {
 			const asked = random ? { ...job, modelSelection: { ...job.modelSelection, candidates: [at.first, ...job.modelSelection.candidates.filter((ref) => ref !== at.first)] } } : job;
 			const picked = await pickPaidLast((subscriptionCheck) => (random ? selectRandomModelJob : selectFailoverJob)(asked, {
 				redis, id: READ_ID, models, limits, now: clock, log, subscriptionCheck,
-				randomInt: job.modelSelection?.weights === undefined ? (n) => n - 1 : () => 0,
+				...(random ? { agentChoice: facts.modelAgents ?? {}, goesOn } : { closed }), randomInt: job.modelSelection?.weights === undefined && job.modelSelection?.agents === undefined ? (n) => n - 1 : () => 0,
 				subscriptionPolicyCheck: (candidate) => runtime.inspectPolicy(candidate),
 				reservationFor: (candidate, checked = null) => candidateWindowReservation(candidate, checked, { modelEndpoints: { endpoints, models, set: [] }, builtinModel: lookup }),
-				checkCandidate: (candidate) => checkFailoverCandidate(candidate, { models, endpoints, credential, lookup }),
+				checkCandidate: async (candidate) => checkFailoverCandidate(candidate, { models, endpoints, credential, lookup }),
 				acquireEndpoints: async (candidate) => {
 					const set = mainModelEndpoints({ models, job: candidate, endpoints });
 					for (const endpoint of set) servers.add(endpoint.id);

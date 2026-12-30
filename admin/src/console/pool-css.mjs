@@ -101,6 +101,8 @@ ${MIX_BAR_CSS}.mx__b text { font-size: 13px; font-weight: 700; }
 .pk-lim .field__check { padding-bottom: 9px; }
 .pk-mx { margin: 14px 0 4px; }
 .pk-o.pk-o { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 90px; gap: 10px 14px; align-items: center; }
+.setr[data-pool-row] > .pk-ag { flex: none; } .setr[data-pool-row]:has(.pk-ag) { flex-wrap: wrap; } .pk-ag { display: flex; gap: 10px; margin-left: auto; } .pk-ag label { display: grid; gap: 3px; } .pk-ag small { white-space: nowrap; }
+.ag-o.ag-o { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 14px; align-items: start; } .ag-o > span { display: grid; gap: 4px; font-size: 14px; } .ag-o small { overflow-wrap: anywhere; } .ag-w > * + *, #p-wmec-agent .act > * + * { margin-top: 12px; }
 .pk-o .mx1.mx1 { grid-template-columns: minmax(0, 1fr); gap: 5px; width: 160px; }
 .pk-o > span:nth-child(2) { display: grid; gap: 2px; font-size: 14px; }
 .pk-n { min-width: 58px; text-align: right; white-space: nowrap; }

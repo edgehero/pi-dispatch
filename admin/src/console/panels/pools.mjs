@@ -5,6 +5,7 @@
  *
  * A POOL IS A LINE, never a panel: a pool more is a line more. Past eight a line is one row, with the projects above the list.
  */
+import { samePoolDraw } from "@edgehero/pi-dispatch/model-pools";
 import { selfOf } from "../../doctor-view.mjs";
 import { signInStands } from "../../sign-in-view.mjs";
 import { hrefOf } from "../addresses.mjs";
@@ -14,7 +15,8 @@ import { clockHtml } from "../when.mjs";
 import { NO_PLAN_REPORTED, PLAN_MAY_BE_MISSING } from "../../pool-cost-words.mjs";
 import { mixLine, mixNow, mixParts, payerOf, poolTitleOf, shortOf, splitOf } from "../pool-mix.mjs";
 import { canAct, changesOffered, noChangeText, plural, waitingFloor } from "./common.mjs";
-import { CONFLICT_WORDS, MODELS_WORDS, comparisonDays, editHref, editOffered, list, modelsOf, modelsPlans, poolName, stopOf } from "./models.mjs";
+import { modelsAgents } from "./model-agents.mjs";
+import { CONFLICT_WORDS, MODELS_WORDS, comparisonDays, differsWhy, editHref, editOffered, list, modelsOf, modelsPlans, noneRuns, poolName, stopOf } from "./models.mjs";
 import { loginsOf } from "./logins.mjs";
 import { planWatch } from "./plan-watch.mjs";
 import { plansPart } from "./plans-part.mjs";
@@ -53,7 +55,7 @@ function outWords(m, pool, parts) {
   if (gone.length === 0) return null;
   if (gone.length < parts.length) return gone.length === 1 ? `${gone[0].name} is left out.` : `${gone.length} models are left out.`;
   const back = list(pool.candidates).map((c) => c.stoppedUntil).filter(Number.isSafeInteger);
-  return html`None of its models can run now${back.length > 0 ? html`; the first is back ${clockHtml(Math.min(...back), m.now ?? null)}` : null}, so its runs wait.`;
+  return html`None of its models can run now${back.length > 0 ? html`; the first is back ${clockHtml(Math.min(...back), m.now ?? null)}` : null}, ${noneRuns(pool.candidates, pool.differs)}.`;
 }
 /** Who draws from a pool: the count, and the first of their names. A review is said as one. */
 export function usersOf(view, pool) {
@@ -70,7 +72,7 @@ const lineHref = (pool) => (pool.shared === false ? `${hrefOf("trigger-edit", { 
 
 export function poolLine(view, m, pool) {
   const parts = partsOf(m, pool), title = poolTitle(view, pool), split = splitWords(parts), { n, who } = usersOf(view, pool);
-  return html`<li><a href="${lineHref(pool)}"><span class="pl__n"><b>${title}</b><small>${pool.shared === false ? "one automation" : scopeTag(pool.scope)}</small></span><span class="pl__m">${mixNow(parts, title)}<small>${split}${split === null ? null : ". "}${outWords(m, pool, parts)}${pool.differs ? " It differs by automation, since their logins do." : null}</small></span><span class="pl__u"><b>${n}</b><small>${who}</small></span></a></li>`;
+  return html`<li><a href="${lineHref(pool)}"><span class="pl__n"><b>${title}</b><small>${pool.shared === false ? "one automation" : scopeTag(pool.scope)}</small></span><span class="pl__m">${mixNow(parts, title)}<small>${split}${split === null ? null : ". "}${outWords(m, pool, parts)}${pool.differs ? ` It differs by automation, ${differsWhy(pool)}.` : null}</small></span><span class="pl__u"><b>${n}</b><small>${who}</small></span></a></li>`;
 }
 function poolRow(view, m, pool) {
   const parts = partsOf(m, pool);
@@ -172,10 +174,9 @@ export function roleThere(view, p) { return !isOwn(view, p) && p.host && roleDif
 const at = (p) => `merged ${p.pulls.merged} of ${p.pulls.decided}`;
 /** The pools of two automations that are the same, model for model and weight for weight: one shared pool would do. */
 export function twinPools(view) {
-  const key = (p) => JSON.stringify([...list(p.candidates).map((c) => c.ref)].sort().map((ref) => [ref, p.weights?.[ref] ?? 1]));
-  const by = new Map();
-  for (const pool of poolsOf(view).filter((p) => !p.shared && p.weights !== undefined)) by.set(key(pool), [...(by.get(key(pool)) ?? []), pool]);
-  return [...by.values()].filter((pools) => pools.length > 1);
+  const drawn = (p) => ({ candidates: list(p.candidates).map((c) => c.ref), weights: p.weights ?? undefined, agents: p.agents }), alike = [];
+  for (const pool of poolsOf(view).filter((p) => !p.shared && p.weights !== undefined)) { const group = alike.find(([first]) => samePoolDraw(drawn(first), drawn(pool))); if (group === undefined) alike.push([pool]); else group.push(pool); }
+  return alike.filter((pools) => pools.length > 1);
 }
 /** Everything pi suggests about pools, as lines: from the comparison, and from what the file holds twice. `only` keeps one pool's. */
 export function poolTips(view, only = null) {
@@ -236,5 +237,5 @@ export function poolsRest(view) {
   return card(ui.REST_TITLE, ui.ways(ways.map(([icon, title, small, href]) => ({ icon, title, small, href }))));
 }
 
-export const POOLS_PANELS = Object.freeze([["p-wpls-look", poolsLook], ["p-wpls-tips", poolsTips], ["p-wpls-pools", poolsList], ["p-wpls-roles", poolsRoles], ["p-wpls-plans", poolsPlans], ["p-wpls-rest", poolsRest]]);
-export const POOLS_LAYOUT = Object.freeze([{ cls: "calm", items: [{ cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wpls-look"] }, { cls: "wf-stack", items: ["p-wpls-tips"] }] }, "p-wpls-pools", "p-wpls-plans", "p-wpls-roles", "p-wpls-rest"] }]);
+export const POOLS_PANELS = Object.freeze([["p-wpls-look", poolsLook], ["p-wpls-tips", poolsTips], ["p-wpls-pools", poolsList], ["p-wpls-roles", poolsRoles], ["p-wpls-plans", poolsPlans], ["p-wpls-agents", modelsAgents], ["p-wpls-rest", poolsRest]]);
+export const POOLS_LAYOUT = Object.freeze([{ cls: "calm", items: [{ cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wpls-look"] }, { cls: "wf-stack", items: ["p-wpls-tips"] }] }, "p-wpls-pools", "p-wpls-plans", "p-wpls-agents", "p-wpls-roles", "p-wpls-rest"] }]);

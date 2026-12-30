@@ -664,7 +664,7 @@ export function swallowedRunSentence(jobId, existing) {
 	return `an identical run was queued${hhmm} as ${jobId} (${existing?.state ?? "already queued or done"}); nothing new was queued.`;
 }
 
-async function addLocalJob(queue, { folder, flow, task, command, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, thinkingLevel, requires, loginsAsked, onlyLoginsAsked, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, skillsDir, secrets, secretFiles, secretsProfile, recover, steer, chainDepth, parentJobId, agentStart, jobId, enqueueNonce, dataVersion, now = new Date() }, { dataVersions } = {}) {
+async function addLocalJob(queue, { folder, flow, task, command, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, agent, thinkingLevel, requires, loginsAsked, onlyLoginsAsked, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, skillsDir, secrets, secretFiles, secretsProfile, recover, steer, chainDepth, parentJobId, agentStart, jobId, enqueueNonce, dataVersion, now = new Date() }, { dataVersions } = {}) {
 	const minute = now.toISOString().slice(0, 16); // YYYY-MM-DDTHH:MM -- the dedup window
 	// A caller-supplied jobId (the outbox collector's retry-idempotent chainedJobId) wins; otherwise the
 	// minute-windowed localJobId is the dedup key. A command job (issue #189) fills the flow slot with
@@ -700,6 +700,8 @@ async function addLocalJob(queue, { folder, flow, task, command, provider, model
 		// Issue #1409: the thinking level, passed through for the outbox child that inherits its parent's (outbox.mjs). It asks
 		// for version 20 (JOB_DATA_FIELD_VERSIONS), so an older worker defers the job rather than run it at pi's default.
 		...(thinkingLevel !== undefined && { thinkingLevel }),
+		// Issue #1778: the agent its automation is held to, for a review and a chained child, which have no entry of their own to read it from.
+		...(agent !== undefined && { agent }),
 		// Issue #1321: the labels its machine must hold, for the outbox child that inherits its parent's.
 		...(requires !== undefined && { requires }),
 		...(loginsAsked !== undefined && { loginsAsked }),
@@ -1085,7 +1087,7 @@ export async function enqueueLateForgeJob(queue, kind, fields, { dataVersions, o
  * semantic dedup id. Throws on a bad delivery id or console name, and on input a newer release stored with a
  * `dataVersion` above this build's (issue #761; every caller that rebuilds stored input answers with a reply then).
  */
-function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, queuedBy, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, locks, requires, loginsAsked, onlyLoginsAsked, loginsRow, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, byCouncil, todoReport, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, proposeViews, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, commentAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, dispatcherStart, newTask, followUp, dataVersion }, { dataVersions } = {}) {
+function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, queuedBy, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, agent, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, locks, requires, loginsAsked, onlyLoginsAsked, loginsRow, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, byCouncil, todoReport, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, proposeViews, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, commentAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, dispatcherStart, newTask, followUp, dataVersion }, { dataVersions } = {}) {
 	const jobId = forgeDeliveryJobId(kind, trigger?.deliveryId, replica);
 	// Issue #1254: a job drive's real starts queued, and the roadmap it started from. Both or neither, closed shapes,
 	// never beside a fan-out (the triggers file refuses replicas beside `run.roadmapDrive`). It may carry the drive
@@ -1294,6 +1296,8 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 		// producer carries by the run key's own name. Which it is, is the fork's presence: a fork's is checked strictly
 		// against its one model, a trigger's is clamped per model. It asks for version 20, so an older worker defers it.
 		...(thinkingLevel !== undefined && { thinkingLevel }),
+		// Issue #1778: the agent its automation is held to, for a review and a chained child, which have no entry of their own to read it from.
+		...(agent !== undefined && { agent }),
 		// Issue #1321: the labels a machine must hold to run it (`run.requires`). It asks for version 28, so an older worker
 		// defers the job rather than run it on a machine without them.
 		...(requires !== undefined && { requires }),

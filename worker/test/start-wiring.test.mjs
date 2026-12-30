@@ -6867,6 +6867,16 @@ test("job sizes: the pickup reads a trigger's own size from this host's live PI_
 	assert.ok(src.slice(src.indexOf("export function createWorker(")).includes("...(findTriggerSize ? { findTriggerSize } : {}),"));
 });
 
+test("which agent runs a model, and which automation stays with pi, are read from this host's live PI_TRIGGERS_FILE and reach the pickup (#1778)", { skip }, async () => {
+	const triggersPath = join(tempDir("model-agents-start-"), "triggers.json");
+	writeFileSync(triggersPath, JSON.stringify({ version: 29, modelAgents: { "google-ai-ultra": "antigravity" }, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", agent: "pi" } }] }));
+	const { captured } = await runStart({ env: { PI_TRIGGERS_FILE: triggersPath, PI_SWEEP_INTERVAL_HOURS: "0" }, makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }), makeHost: () => fakeHost() });
+	assert.deepEqual([captured.readModelAgents(), captured.findAgent({ kind: "github", flow: "fix", trigger: { matched: { index: 0, type: "label", label: "pi" } } })], [{ "google-ai-ultra": "antigravity" }, "pi"]);
+	// `createWorker` names what it takes, so one it passes on and does not take is a worker that never starts.
+	const src = readFileSync(new URL("../src/index.mjs", import.meta.url), "utf8"), create = src.slice(src.indexOf("export function createWorker(")), takes = create.slice(0, create.indexOf("\n"));
+	for (const name of ["readModelAgents", "findAgent"]) assert.ok(new RegExp(`\\b${name}\\b`).test(takes) && create.includes(`...(${name} ? { ${name} } : {}),`), name);
+});
+
 test("issue #596 (gate round 1): a size flag the daemon drops rides beside the user, a stale --cpus refusal re-reads the daemon, and the registry says which limits version this build reads", { skip }, async () => {
 	const endpoint = { local: true, context: "default", endpoint: "unix:///run/pd-test/docker.sock", reason: null, transient: false };
 	const job = { kind: "github", repo: "o/r", target: { type: "issue", number: 1 } };

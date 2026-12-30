@@ -497,6 +497,8 @@ export const MODEL_ROLE_REFUSAL_WHY = Object.freeze({
   "model-roles-invalid": "fallbacks on both its role and its trigger, or more than 16 models",
   // Issue #1683: a shared pool, looked up beside the role step.
   "model-pool-unknown": "a shared pool that is not there",
+  // Issue #1778: the agent a person chose for its models, whose jobs do not run in this release.
+  "agent-not-allowed": "an agent that takes no jobs yet",
   "auth-route-unbounded": "a plan and an API key in one pool, and no limit on what it may cost",
 });
 

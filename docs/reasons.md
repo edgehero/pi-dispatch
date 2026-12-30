@@ -1266,6 +1266,17 @@ pi is the only agent of this release and can do all of it, so you only meet this
 
 What to do: take what is missing out of the automation, or run it with pi. See [agents](agents.md).
 
+### agent-not-allowed
+
+An agent other than pi was chosen for this job's model, on Models or as `modelAgents` in the triggers file, or its pool gives the model to that agent alone (`agents`), and pi-dispatch lets no job run with that agent yet. No setting
+changes that. Nothing was spent, the job is not tried again, and pi did not take it over, since it would draw from another limit.
+
+A pool does not meet this while it has another model: it leaves this one out and draws from the rest. A list of other models goes on with its next one, except from a plan to a model an
+API key pays for.
+
+What to do: let pi run those models again, on Spend > Models > What runs each model, or by taking the provider out of `modelAgents`. Where the pool names the agent, take that split out of the pool. To keep one automation with pi, set
+`run.agent` to `"pi"` there. See [agents](agents.md#which-agent-runs-a-model).
+
 ### backend-floor-unobserved
 
 `PI_BACKEND_FLOOR` asks for guarantees, and this host is not observed to give one of them right now. Examples: the

@@ -5,6 +5,8 @@
  */
 import { effectiveCostCapMicros } from "./money.mjs";
 import { isNoLimit } from "./no-limit.mjs";
+import { AGENT_NOT_ALLOWED, agentLabel, agentOfJob, agentShut, linesOf, openIfPlanned, openOfList, openPool } from "./model-agents.mjs";
+import { DEFAULT_AGENT } from "./agents.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
 import { MODEL_POOL_UNKNOWN, modelPoolVersions, poolsNamedBy } from "./model-pools.mjs";
 import { reviewCapOf, reviewOfEntry } from "./review-stage.mjs";
@@ -46,4 +48,35 @@ export function modelPoolNoteText({ index, part, name, reason, scopes }, ruleOf)
 			: `${what}: only project ${scopes.join(", ")} has a shared pool named ${name}, so its jobs anywhere else are refused as ${MODEL_POOL_UNKNOWN} before anything is spent`;
 	}
 	return `${what}: the shared pool ${name} holds models of more than one provider, and it sets no dollar limit. Where a subscription pays for some of them and an API key for the others, its jobs are refused as auth-route-unbounded before anything is spent: set run.maxCostUsd to an amount, or to "none"`;
+}
+
+/**
+ * Issue #1778: `[{ index, agents }]`, the automations that are on and whose every model belongs to an agent that takes no jobs, so each of their jobs is refused. One that names no
+ * provider runs on the deployment's, which is in no triggers file: the console says it for that one.
+ */
+export function modelAgentNotes(triggers, { modelPools = {}, modelAgents: choice = {} } = {}) {
+	return triggers.flatMap((entry, index) => {
+		const run = entry?.run;
+		if (isOff(entry) || run === undefined || run.command !== undefined) return [];
+		const named = poolsNamedBy(run).find((one) => one.part === "work"), pools = named === undefined ? (run.modelSelection === undefined ? [] : [run.modelSelection]) : modelPoolVersions(modelPools, named.name, [null, ...Object.keys(modelPools)]).map(({ pool }) => pool);
+		if (pools.length > 0) {
+			const none = pools.filter((pool) => openPool(pool, { job: run, choice }).open.size === 0);
+			// Pi helps only a pool that has a share for it: one that gives these models to another agent alone needs that split taken out.
+			const split = none.some((pool) => openPool(pool, { job: { ...run, agent: DEFAULT_AGENT }, choice }).open.size === 0);
+			return none.length === 0 ? [] : [{ index, ...(split ? { split } : {}), agents: labels(none.flatMap((pool) => pool.candidates.flatMap((ref) => linesOf(pool, ref, { job: run, choice }).map((line) => line.agent)))) }];
+		}
+		if (named !== undefined || typeof run.provider !== "string" || typeof run.model !== "string") return [];
+		const agentOf = (ref) => agentOfJob(run, splitModelEntry(ref)?.provider, { choice }), refs = [`${run.provider}/${run.model}`, ...(run.fallbackModels ?? [])], shut = refs.filter((ref) => agentShut(agentOf(ref)));
+		// Who pays for a model is each machine's to know, not this file's.
+		const ifPlanned = openIfPlanned(refs, shut);
+		return shut.length === 0 || (openOfList(refs, shut).length > 0 && !ifPlanned) ? [] : [{ index, ...(ifPlanned ? { ifPlanned } : {}), agents: labels(shut.map(agentOf)) }];
+	});
+}
+const labels = (agents) => [...new Set(agents.filter(agentShut))].map(agentLabel);
+/** One such note as a line. */
+export function modelAgentNoteText({ index, agents, split = false, ifPlanned = false }, ruleOf) {
+	const names = agents.join(" and "), those = agents.length === 1 ? "that" : "those";
+	if (ifPlanned) return `${ruleOf(index)}: its first model runs with ${names}, and no job runs with ${those} yet, so its jobs go on with the others only on a machine where a plan pays for one of them, and are refused as ${AGENT_NOT_ALLOWED} anywhere else: set run.agent to "pi", or give pi these models in modelAgents`;
+	const why = agents.length === 0 ? "it is kept with pi, and its pool has no share with pi" : `its models run with ${names}, and no job runs with ${those} yet`;
+	return `${ruleOf(index)}: ${why}, so its jobs are refused as ${AGENT_NOT_ALLOWED} before anything is spent: ${split ? "take that split out of the pool's agents, or give it a share with pi" : 'set run.agent to "pi", or give pi these models in modelAgents'}`;
 }

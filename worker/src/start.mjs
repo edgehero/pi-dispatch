@@ -15,7 +15,7 @@ import { makePlanUse } from "./plan-use.mjs";
 import { makeSignInWatch } from "./sign-in-watch.mjs";
 import { readBusy as canaryBusy } from "./canary-lock.mjs";
 import { makeReadModelRoles } from "./model-roles-file.mjs";
-import { makeLastValidTriggers, makeReadModelPools } from "./model-pools-file.mjs";
+import { makeLastValidTriggers, makeReadModelAgents, makeReadModelPools } from "./model-pools-file.mjs";
 import { makeWatchStore } from "./watch-store.mjs";
 import { makeTouchStore } from "./touch-state.mjs";
 import { makeTouchOutbox } from "./touch-outbox.mjs";
@@ -245,7 +245,7 @@ import { makeReviewTodo } from "./review-todo.mjs";
 import { makeTaskEnds } from "./task-end.mjs";
 import { makeSettled } from "./settled.mjs";
 import { scrubCredentials } from "./redact.mjs";
-import { makeFindQuestionPause, makeCheckAutomationGone, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckOnlyWhenOff, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeFindPlanCredit, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindRequires, makeFindTriggerSize, makeFindKnowledge, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
+import { makeFindAgent, makeFindQuestionPause, makeCheckAutomationGone, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckOnlyWhenOff, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeFindPlanCredit, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindRequires, makeFindTriggerSize, makeFindKnowledge, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
 import { makePauseBoard } from "./question-pause.mjs";
 import { makeQuestionPauseStore } from "./question-pause-store.mjs";
 import { makeDefaultBranchLook, makeEndLostPause } from "./question-pause-ends.mjs";
@@ -4753,6 +4753,7 @@ export async function startWorker(
 	const lastValidTriggers = makeLastValidTriggers({ triggersPath: onceTriggersFile });
 	lastValidTriggers.look();
 	const readModelPools = makeReadModelPools({ triggersPath: onceTriggersFile, log, lastValid: lastValidTriggers });
+	const readModelAgents = makeReadModelAgents({ triggersPath: onceTriggersFile, lastValid: lastValidTriggers });
 	const folderLoginHere = makeFolderLoginHere({ ...loginDeps, getSettings, allowedModels: config.allowedModels, readModelRoles, readModelPools, projects: () => projects.current });
 	// Issue #1166: a resident's question is judged by the residents block this worker reads, through the supervisor's own
 	// reader once it exists below (null before, which the check answers as unavailable).
@@ -5606,6 +5607,8 @@ export async function startWorker(
 		getSettings,
 		readModelRoles,
 		readModelPools,
+		readModelAgents,
+		findAgent: makeFindAgent({ triggersPath: onceTriggersFile, lastValid: lastValidTriggers }),
 		redis,
 		recordRun,
 		settledRecord,

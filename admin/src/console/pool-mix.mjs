@@ -7,7 +7,7 @@
  */
 import { modelSelectionShares, modelShareText } from "@edgehero/pi-dispatch/model-ref";
 import { isPlanName, joinNames, providerPlanOrKey } from "../pool-cost-words.mjs";
-import { poolTitleOf } from "../pool-names.mjs";
+import { poolTitleOf, poolTotals } from "../pool-names.mjs";
 import { html } from "./html.mjs";
 
 export { poolTitleOf };
@@ -28,8 +28,8 @@ const least = (share) => (share === 0 ? 0.4 : share);
 /** Whether a model can't be drawn now: what the view says stops it, and never that its share is small. */
 const leftOut = (c) => c.shareNow === 0 && (typeof c.leftOut === "boolean" ? c.leftOut : (c.stoppedBy === undefined && c.stoppedCode === undefined) || (c.stoppedBy ?? null) !== null || (c.stoppedCode ?? null) !== null);
 /** The models of a pool as the drawing takes them. `rows` are the Models view's candidates; `known` false where who draws now was not read. */
-export function mixParts({ candidates, weights = null }, { known = true } = {}) {
-  const rows = list(candidates), refs = rows.map((c) => c.ref), name = shortOf(refs);
+export function mixParts(pool, { known = true } = {}) {
+  const weights = poolTotals(pool), rows = list(pool.candidates), refs = rows.map((c) => c.ref), name = shortOf(refs);
   const shares = refs.length === 0 ? new Map() : new Map(modelSelectionShares({ strategy: "random", candidates: refs, ...(weights === null || weights === undefined ? {} : { weights }) }).map((row) => [row.ref, row.share]));
   // An agent's copy says only whether a model runs on a plan (`onPlan`): the plan's own name follows from it.
   const on = (c) => c.planOrKey ?? providerPlanOrKey(c.ref.split("/")[0], { subscription: c.onPlan === true });

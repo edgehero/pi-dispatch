@@ -228,6 +228,7 @@
     "./backend-local": "./src/backend-local.mjs",
     "./container-names": "./src/container-names.mjs",
     "./agents": "./src/agents.mjs",
+    "./model-agents": "./src/model-agents.mjs",
     "./agent-trial-record": "./src/agent-trial-record.mjs",
     "./backends": "./src/backends.mjs",
     "./backend-registry": "./src/backend-registry.mjs",

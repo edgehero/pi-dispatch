@@ -7270,7 +7270,7 @@ export function modelSubjects({ runs = [], deployment, envList = null, modelRole
 			// Authorization was checked separately by resolveDoctorModelRuns. Each possible execution is a
 			// singleton: unrelated allowed providers need no forwarded credential and cannot widen its cost bound.
 			// Issue #996: a weighted pool's candidate carries its `weight`, for the shares line (`weightedPoolChecks`).
-			const weighted = run.modelSelection.weights !== undefined;
+			const weighted = run.modelSelection.weights !== undefined || run.modelSelection.agents !== undefined;
 			for (const ref of listOf(run.modelSelection.candidates)) subjects.push({ label: `${run.label} (random candidate ${ref.provider}/${ref.id})`, main: ref, list: [ref], cap: capOf(run.maxCostUsd), secretNames: run.secretNames ?? [], secretFileNames: run.secretFileNames ?? [], auxiliaryModels: run.auxiliaryModels ?? [], decisionJob: run.decisionJob === true, decisionModel: run.decisionModel ?? null, named: true, random: true, trigger: run.label, triggerCap: triggerCapOf(run.maxCostUsd), ...(isNoLimit(run.maxCostUsd) ? { uncapped: true } : {}), allowance: allowanceOf(run.maxSubscriptionUsd), ...(weighted ? { weight: modelSelectionWeight(run.modelSelection, `${ref.provider}/${ref.id}`) } : {}) });
 			continue;
 		}

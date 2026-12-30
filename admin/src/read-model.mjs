@@ -4278,7 +4278,7 @@ export function readTriggers({ triggersPath, projects = null, fs = nodeFs }) {
   // so every other read is key-identical to before. Never a bundle's `ref` (`normalizeSecretBundlesForDisplay`).
   const bundles = normalizeSecretBundlesForDisplay(parsed?.secretBundles);
   // Issue #1683: the shared pools by name, for a review's line on a page that asks nothing else of them.
-  const sharedPools = Object.entries(pools).flatMap(([scope, named]) => Object.entries(named).map(([name, pool]) => ({ name, scope, candidates: [...pool.candidates], ...(pool.weights === undefined ? {} : { weights: { ...pool.weights } }) })));
+  const sharedPools = Object.entries(pools).flatMap(([scope, named]) => Object.entries(named).map(([name, pool]) => ({ name, scope, candidates: [...pool.candidates], ...(pool.weights === undefined ? {} : { weights: { ...pool.weights } }), ...(pool.agents === undefined ? {} : { agents: structuredClone(pool.agents) }) })));
   // Issue #1778: the groups of logins by name; one that is wrong leaves none to go by, and that is not the same as a file without groups.
   let loginGroups = {}, loginGroupsUnread = false;
   try { loginGroups = validateLoginGroups(parsed?.loginGroups); } catch { loginGroupsUnread = true; }
