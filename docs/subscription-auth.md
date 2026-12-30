@@ -450,6 +450,7 @@ installed on a machine that runs a worker, and signed in there, Subscriptions, M
 - **The worker asks the program, and not Google.** It runs `agy login --status` and `agy usage --json`, at most once in five minutes, and only while somebody has a page with a plan open. Reading
   them used nothing when it was measured: the answer counts its own turns and tokens, and both were 0. The program gets no key of pi-dispatch, and nothing it says of the account is kept.
 - **Each limit is of a group of models**: five hours and a week for the Gemini models, and the same two for the models of others. One that nobody has used yet shows no reset, since its time only starts with the first use.
+- **A number can lag behind.** Right after one question Antigravity said 0.025%, and five minutes later 1%. So a little more may be used than a page shows.
 - **"Not known" is said of an answer that can't be read.** Google does not document what the answer holds. pi-dispatch reads the one that version 1.6.6 gave on Google AI Ultra, and a later version may answer in another way.
 - **What happens when a limit is full** stands beside it: Antigravity stops, or it goes on with Google AI credits, which cost money. pi-dispatch reads that from Antigravity's own settings. Where they do not say, it is
   "not known", since the desktop app can have turned the credits on.

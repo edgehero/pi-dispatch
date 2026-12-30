@@ -54,10 +54,12 @@ const answered = (change = () => {}) => {
 	return said;
 };
 
+const SEEN = Date.parse("2026-12-30T16:18:44Z"), limits = (raw) => normalizeAntigravityUse(raw, { observedAt: SEEN });
+
 test("the answer that was seen is read, and a limit nobody used has no reset", () => {
 	const row = (name, window) => ({ window, scope: "scoped", name, usedPercent: 0, resetAt: null, state: "available" });
-	assert.deepEqual(normalizeAntigravityUse(answered()), ["Gemini Models", "Claude and GPT models"].flatMap((name) => [row(name, "seven-day"), row(name, "five-hour")]));
-	const used = (left) => normalizeAntigravityUse(answered(([gemini]) => { gemini.buckets[1].remaining_fraction = left; }))[1];
+	assert.deepEqual(limits(answered()), ["Gemini Models", "Claude and GPT models"].flatMap((name) => [row(name, "seven-day"), row(name, "five-hour")]));
+	const used = (left) => limits(answered(([gemini]) => { gemini.buckets[1].remaining_fraction = left; }))[1];
 	assert.deepEqual(used(0.58), { window: "five-hour", scope: "scoped", name: "Gemini Models", usedPercent: 42, resetAt: Date.parse("2026-12-30T21:18:44Z"), state: "available" });
 	assert.deepEqual([used(0).usedPercent, used(0).state], [100, "exhausted"]);
 	assert.deepEqual([used(0.000001).usedPercent, used(0.000001).state], [99.99, "available"], "a little left is not full");
@@ -68,13 +70,27 @@ test("the answer that was seen is read, and a limit nobody used has no reset", (
 
 test("an answer without a share is never room, and one of another shape is no number", () => {
 	for (const left of [undefined, null, "100%", 7, -1, Number.NaN]) {
-		const row = normalizeAntigravityUse(answered(([gemini]) => { if (left === undefined) delete gemini.buckets[1].remaining_fraction; else gemini.buckets[1].remaining_fraction = left; }))[1];
+		const row = limits(answered(([gemini]) => { if (left === undefined) delete gemini.buckets[1].remaining_fraction; else gemini.buckets[1].remaining_fraction = left; }))[1];
 		assert.deepEqual([row.usedPercent, row.state, row.resetAt], [null, "unknown", Date.parse("2026-12-30T21:18:44Z")], String(left));
 	}
-	assert.equal(normalizeAntigravityUse(answered(([gemini]) => { gemini.buckets[0].window = "daily"; }))[0].window, "other");
-	assert.equal(normalizeAntigravityUse(answered(([gemini]) => { gemini.name = "<b>"; }))[0].name, null);
-	for (const bad of [null, [], {}, "x", answered((_, said) => { said.status = "ERROR"; }), answered((_, said) => { said.command.name = "model"; }), answered((groups) => { groups.length = 0; }), answered((groups) => { for (const group of groups) group.buckets = null; }), answered((_, said) => { delete said.command; })]) assert.equal(normalizeAntigravityUse(bad), null);
-	assert.equal(normalizeAntigravityUse(answered(([gemini]) => { gemini.buckets = Array.from({ length: 99 }, () => gemini.buckets[0]); })).length, 16);
+	assert.equal(limits(answered(([gemini]) => { gemini.buckets[0].window = "daily"; }))[0].window, "other");
+	assert.equal(limits(answered(([gemini]) => { gemini.name = "<b>"; }))[0].name, null);
+	for (const bad of [null, [], {}, "x", answered((_, said) => { said.status = "ERROR"; }), answered((_, said) => { said.command.name = "model"; }), answered((groups) => { groups.length = 0; }), answered((groups) => { for (const group of groups) group.buckets = null; }), answered((_, said) => { delete said.command; })]) assert.equal(limits(bad), null);
+});
+
+test("an answer that can be read in part is not known: what is missing may be the full one", () => {
+	const with_ = (change) => limits(answered(([gemini]) => change(gemini)));
+	for (const change of [(g) => { g.buckets = null; }, (g) => { g.buckets = []; }, (g) => { delete g.buckets; }, (g) => { g.buckets[0] = "exhausted"; }, (g) => { g.buckets = Array.from({ length: 15 }, () => g.buckets[0]); }]) assert.equal(with_(change), null);
+	assert.equal(with_((g) => { g.buckets = Array.from({ length: 14 }, () => g.buckets[0]); }).length, 16);
+	assert.equal(limits(answered((groups) => { groups.push(null); })), null);
+});
+
+test("a reset without a zone, too far ahead or no time at all is none, and a full limit stays full", () => {
+	for (const at of ["2026-12-30T21:18:44", "5", "9999-12-31T00:00:00Z", 1798665524, null, {}]) {
+		const row = limits(answered(([gemini]) => { Object.assign(gemini.buckets[1], { remaining_fraction: 0, reset_time: at }); }))[1];
+		assert.deepEqual([row.usedPercent, row.state, row.resetAt], [100, "exhausted", null], String(at));
+	}
+	for (const window of [{ toString: 1 }, ["5h"], null, 5]) assert.equal(limits(answered(([gemini]) => { gemini.buckets[1].window = window; }))[1].window, "other");
 });
 
 test("the program gets no key, no input and no updater, and one that hangs is stopped", async () => {

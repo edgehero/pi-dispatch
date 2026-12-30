@@ -865,7 +865,7 @@ Evidence convention as in `constitution.md`.
   whose body cannot be read keeps no reset and no code (the text rule's `quota-exhausted`). A 401 or 403 keeps its
   measured status, so it is no failover evidence and stays a credential refusal by pi's message (the credential row
   below); a 402 is a spending limit by its measured status (`providerSpendLimit`), that model's `quota-exhausted`. The
-  quota ids and `Retry-After` values are the ones pi's code expects, unmeasured on a live account (`OQ-064`).
+  quota ids and `Retry-After` values are the ones pi's code expects. On a live account the monthly refusal had no quota id and a `Retry-After` of 30 (#1778); the rest is unmeasured (`OQ-064`).
 
 **Extension (#649):** typed approval gates follow `REQ-APPROVAL-GATES` and `INT-APPROVAL-STATE-CONTRACT`; the existing untyped path remains unchanged.
 
@@ -23713,7 +23713,7 @@ project's council was asked about.
 - **Google's answer** (`GET https://generativelanguage.googleapis.com/v1alpha:getUsagePerUserQuota`, the plan's bearer, at most 15 seconds, no
   redirect): `{ remainingPercentage?, resetTime?, modelUsages?: [{ modelId, usedPercentage? }] }`. With a reset still to come, a missing
   `remainingPercentage` is nothing left, where the answer has no field but these three. A share outside 0 to 100, of another type, or above 0 and up to 1 (which may be a
-  fraction of 1) gives no number. Not confirmed on a live account (`OQ-064`).
+  fraction of 1) gives no number. A live account confirmed the fields for a month that was used up, and not yet for one in use (`OQ-064`).
 - **Mixed versions**: both keys are new, and an older release reads neither. A newer console draws an older worker's plan from its published
   quota status.
 
@@ -23735,7 +23735,7 @@ project's council was asked about.
 - **What is run**: `<PI_ANTIGRAVITY_BIN> login --status` (0 signed in, 1 not) and, signed in, `<PI_ANTIGRAVITY_BIN> usage --json`, in `/`, with no input, at most 20 seconds and 256 KiB each, its updater off, and of the worker's environment only what
   finds its home, its session and its proxy. It leads a process group, which is ended whole however it ended and when the worker stops. A path that is no program is `failed`. Its error output is dropped. 
 - **What is read of the answer** (seen on 1.6.6, documented nowhere): with `status` `SUCCESS` and `command.name` `usage`, each of `command.data.groups[].buckets[]` is a limit: `window` `5h` is `five-hour`, `weekly` is `seven-day` and any other `other`; `usedPercent` is
-  what `remaining_fraction` (0 to 1) leaves, null where it is no such number; `resetAt` is `reset_time`, null where all of it is left; `name` is the group's. Its ids, its text and its descriptions are dropped. Another shape is no reading, and `failedAt` says when.
+  what `remaining_fraction` (0 to 1) leaves, null where it is no such number; `resetAt` is `reset_time` with its zone and at most 32 days ahead, null where all of it is left; `name` is the group's. Its ids, its text and its descriptions are dropped. Another shape is no reading, and `failedAt` says when: so is a group without limits, a limit that is no object, and more than 16.
 - It is asked while `dispatch:plan-use-looked` is there and the last question is over five minutes ago. A worker without the setting deletes its field, and so does a rename or a retirement of the machine.
 - Bounds: 64 KiB a field, 64 machines, 16 limits. Every value is rebuilt field by field; one of another `version` or written over 90 days ago is left out. The key lives 90 days after its last change.
 - **Mixed versions**: the key is new. An older release neither writes nor reads it.
@@ -26604,5 +26604,5 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-29 (#1778, one set of tools for each agent) | **NEW `INT-DISPATCH-TOOLS`**: one server with one client, and no call does anything until the agent's own output names it. UNCHANGED, checked: `INT-CONTAINER-JOB-INPUTS` (no new input; nothing starts the server yet) and the outbox's request file. |
 | 2026-12-30 (#1320, try an agent) | **NEW `INT-AGENT-TRIAL-KEYS`**. **`INT-HOST-REQUESTS` AMENDED**: `agent-try`. The image's capabilities label gains `agentTrial`. UNCHANGED, checked: `INT-TRIGGERS-FILE-CONTRACT` (`run.agent` is `"pi"` alone), the job data version and the run record. |
 | 2026-12-29 (#1751, a full Fable limit, and the credit first) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.planCredit: false` turns the credit off. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: what is written for a new credit's `usedBy` is `every`; absent still means `marked`. **The stored record of a job's logins** gains the optional `extra` and `moved.<provider>.part`. No version changes. |
-| 2026-12-30 (#1778, the numbers of Antigravity) | **`INT-AGENT-USE-KEY` AMENDED**: what is read of the answer. The key and its version stay. |
 | 2026-12-30 (#1778, how full Antigravity is) | **NEW `INT-AGENT-USE-KEY`**: `dispatch:agent-use` and what is run for it. **`INT-CONSOLE-STATE-API` AMENDED**: a row in `GET /api/plans`. |
+| 2026-12-30 (#1778, the numbers of Antigravity) | **`INT-AGENT-USE-KEY` AMENDED**: what is read of the answer. The key and its version stay. |

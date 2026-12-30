@@ -7,7 +7,7 @@
  *
  * IT IS APART FROM THE QUOTA EVIDENCE, ON PURPOSE. `subscription-quota.mjs` holds what admission judges. Nothing that lets a job
  * start or wait reads this file's key, so a number that is wrong, old or could not be read holds no job (Google AI Ultra's, whose
- * answer nobody here could confirm on a live account, `OQ-064`). Putting Google's number in the quota store was the other way, and
+ * answer a live account confirmed for a used-up month alone, `OQ-064`). Putting Google's number in the quota store was the other way, and
  * there a full month of a misread answer would have stopped every job on the plan.
  *
  * ONE HASH, A FIELD FOR EACH MACHINE (`PLAN_USE_KEY`), written by that machine alone: for each login it keeps, the last number, when a read

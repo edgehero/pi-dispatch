@@ -3411,12 +3411,12 @@ adversarial passes did.
     carries the allowance, and what a per-minute limit looks like beside the monthly one (a per-minute answer with a
     `Retry-After` of 300 seconds or more is read as a rate limit on the model, never as the allowance).
     **Measured on a live account whose month was used up (2026-12-30, #1778)**: status 429 with `{"error":{"message","code":"too_many_requests"}}`, the sentence above first in `message`, no `details`, no `status`, no quota id, and
-    `Retry-After: 30`, two days before the reset. So the sentence alone tells it from a rate limit, and the reset is only in the answer about the month's use. It is a test now (`image/runner/test/provider-failure-plan.test.mjs`).
+    `Retry-After: 30`, 39 hours before the reset. So the sentence alone tells it from a rate limit, and the reset is only in the answer about the month's use. It is a test now (`image/runner/test/provider-failure-plan.test.mjs`).
     **Still not measured**: a model outside the plan, a per-minute limit, and an error event in a 200 stream.
   - **The access token's format.** The route's token shape (`google-bearer`) refuses only what a bearer cannot be
     (whitespace, non-ASCII, under 20 or over 4096 characters, a Gemini API key's `AIza` start). Not measured: whether
     the plan's tokens are today's `ya29.` tokens, and their lifetime (pi assumes 3599 seconds when Google names none).
-    **Measured (2026-12-30, #1778)**: one token of pi's own sign-in starts with `ya29.`, has 253 characters and passes this shape.
+    **Measured (2026-12-30, #1778)**: one token of pi's own sign-in starts with `ya29.` and passes this shape.
   - **Whether Google accepts pi's client for pi-dispatch.** pi says Google approved its Desktop client for pi only and
     that other apps register their own. pi-dispatch runs pi, and a row may name `"client": "pi"`, but whether Google
     treats that as pi, refuses it, or later revokes it is not known; the docs recommend an operator's own client.
@@ -3705,6 +3705,6 @@ adversarial passes did.
 | 2026-12-26 (#1311, the model relay) | **`OQ-011` AMENDED**: the accepted risk is narrower for a job whose key goes through the relay. No status changes. |
 | 2026-12-29 (#1756, signing in again before it ends) | NEW **`OQ-065`**, what only a live sign-in at Claude and ChatGPT shows. **`OQ-064` AMENDED**, words only: a mark of the account is kept, not its subject. |
 | 2026-12-30 (#1320, try an agent) | **NEW `OQ-066`**, OPEN: whether an agent's sign-in can be kept from what it runs. **`OQ-063` AMENDED**: what a writer of Valkey gets from `agent-try`. |
+| 2026-12-30 (#1778, how full Antigravity is) | **`OQ-066` AMENDED**, still OPEN: what `agy usage --json` answers on a signed-in account is not recorded, so no number is shown. |
 | 2026-12-30 (#1778, pi's month on a live account) | **`OQ-064` AMENDED**, still OPEN: the answer of a month that is used up, how Google refuses a call then, and the form of one token are recorded. |
 | 2026-12-30 (#1778, the numbers of Antigravity) | **`OQ-066` AMENDED**, still OPEN for the sign-in: the answer of a signed-in account is recorded. |
-| 2026-12-30 (#1778, how full Antigravity is) | **`OQ-066` AMENDED**, still OPEN: what `agy usage --json` answers on a signed-in account is not recorded, so no number is shown. |

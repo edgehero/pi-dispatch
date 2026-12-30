@@ -21,7 +21,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { AGENT_OVERAGES, AGENT_USE_STATES } from "./plan-use-view.mjs";
 import { PLAN_USE_FRESH_MS, PLAN_USE_KEEP_MS, PLAN_USE_LOOKED_KEY } from "./plan-use.mjs";
-import { limitName } from "./subscription-quota.mjs";
+import { limitName, quotaReset } from "./subscription-quota.mjs";
 
 export const AGENT_USE_KEY = "dispatch:agent-use";
 export const AGENT_USE_BYTES = 64 * 1024;
@@ -104,10 +104,10 @@ export async function readAntigravityUse({ bin, now = Date.now, run = runAgent, 
 	if (got.code !== 0) return { state: "failed", overage, windows: null };
 	let raw = null;
 	try { raw = JSON.parse(got.stdout); } catch { return { state: "signed-in", overage, windows: null }; }
-	return { state: "signed-in", overage, windows: normalizeAntigravityUse(raw) };
+	return { state: "signed-in", overage, windows: normalizeAntigravityUse(raw, { observedAt: now() }) };
 }
 
-/** The program's own words for the limits it has. One it adds later is shown as a limit of another length. */
+/** The program's own words for the limits it has. One it adds later is shown by its group's name alone, since nobody here knows how long it is. */
 const ANTIGRAVITY_WINDOWS = Object.freeze({ "5h": "five-hour", weekly: "seven-day" });
 /** How much of a limit is used, or null where the answer has no share: a full one may leave its zero out, so no share is never room. Any part that is left is under 100. */
 function usedOf(left) {
@@ -121,14 +121,15 @@ function usedOf(left) {
  * `command.data.groups`, each with a `name` and its `buckets` of `{ window: "weekly" | "5h", remaining_fraction, reset_time }`. Every limit is of a group of models and none of the whole account.
  * One that nobody used has no reset: its `reset_time` is a week or five hours from the question, later each time, or is not there. The first use sets it, however small: one short question left 0.99974686 of the five hours.
  */
-export function normalizeAntigravityUse(raw) {
+export function normalizeAntigravityUse(raw, { observedAt }) {
 	const groups = object(raw) && raw.status === "SUCCESS" && raw.command?.name === "usage" ? raw.command.data?.groups : null;
-	if (!Array.isArray(groups)) return null;
-	const rows = groups.flatMap((group) => (Array.isArray(group?.buckets) ? group.buckets.filter(object).map((bucket) => {
-		const usedPercent = usedOf(bucket.remaining_fraction), at = typeof bucket.reset_time === "string" ? Date.parse(bucket.reset_time) : null;
-		return { window: Object.hasOwn(ANTIGRAVITY_WINDOWS, bucket.window) ? ANTIGRAVITY_WINDOWS[bucket.window] : "other", scope: "scoped", name: limitName(group.name), usedPercent, resetAt: bucket.remaining_fraction === 1 ? null : orNull(at), state: stateOf(usedPercent) };
-	}) : []));
-	return rows.length === 0 ? null : rows.slice(0, LIMITS.windows);
+	// The whole answer or nothing: a group or a limit that can't be read may be the full one, and what stands beside it would read as all there is.
+	if (!Array.isArray(groups) || groups.length === 0 || !groups.every((group) => object(group) && Array.isArray(group.buckets) && group.buckets.length > 0 && group.buckets.every(object))) return null;
+	if (groups.reduce((sum, group) => sum + group.buckets.length, 0) > LIMITS.windows) return null;
+	return groups.flatMap((group) => group.buckets.map((bucket) => {
+		const usedPercent = usedOf(bucket.remaining_fraction), window = typeof bucket.window === "string" && Object.hasOwn(ANTIGRAVITY_WINDOWS, bucket.window) ? ANTIGRAVITY_WINDOWS[bucket.window] : "other";
+		return { window, scope: "scoped", name: limitName(group.name), usedPercent, resetAt: bucket.remaining_fraction === 1 ? null : quotaReset(bucket.reset_time, observedAt), state: stateOf(usedPercent) };
+	}));
 }
 
 const stateOf = (usedPercent, said) => (usedPercent === null ? (said === "exhausted" ? "exhausted" : "unknown") : usedPercent >= 100 ? "exhausted" : "available");

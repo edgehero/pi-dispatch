@@ -2,7 +2,7 @@
 // plan's monthly allowance (one pool every plan model shares) and a model outside the plan apart from Google's answer,
 // and keeps only Google's message on the terminal message. The observer accepts one exact lead sentence in the measured
 // error beside the structured details. But for one (#1778), every Google body here is a stub in the three shapes pi parses (google-interactions-errors.js
-// `parseErrorBody`); the quota ids and Retry-After values a live account sends are not measured (OQ-064).
+// `parseErrorBody`); of what a live account sends only that one is measured (OQ-064).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadPiAuthStorage } from "../src/model-runtime.mjs";
@@ -245,7 +245,7 @@ test("issue #1397: googleInteractionsEvidence bounds quota details and rejects u
 });
 
 test("issue #1778: the refusal of a live account whose month was used up is the allowance, and its retry of 30 seconds is no reset", async () => {
-	// As it came on 2026-12-30: no detail, no quota id and no status, a code pi-dispatch does not know, and a Retry-After two days short of the month's end.
+	// As it came on 2026-12-30: no detail, no quota id and no status, a code pi-dispatch does not know, and a Retry-After that ends 39 hours before the month does.
 	const answer = new Response(JSON.stringify({ error: { message: `${MONTHLY_MESSAGE} Switch to a Gemini API key (https://aistudio.google.com/apikey) or wait for it to reset.`, code: "too_many_requests" } }), { status: 429, headers: { "content-type": "application/json; charset=UTF-8", "retry-after": "30" } });
 	assert.deepEqual(await googleInteractionsFailureFromResponse(answer, { now }), { googleQuota: "allowance" });
 });
