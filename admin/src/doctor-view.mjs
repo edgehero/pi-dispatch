@@ -382,9 +382,13 @@ export function firstRunState(snapshot, { session = null, deployment = null, fre
   // 5. The egress proxy, on every venue that runs one: the worst any host's doctor published.
   const egress = doctorRead ? worstCheck(doctorRows, (id) => EGRESS_ID_RE.test(id)) : null;
   const newest = newestDoctor(doctorRows);
+  // A check with its name and not how it ended is an agent's copy of one (issue #1741): what doctor said is not in its read, and no check is missing.
+  const heldBack = (test) => doctorRead && doctorRows.some((r) => (Array.isArray(r.checks) ? r.checks : []).some((c) => typeof c?.id === "string" && test(c.id) && !Object.hasOwn(LEVEL_RANK, c.level)));
+  const heldStep = (id, about) => steps.push({ ...unread(id, [`How doctor's check of ${about} ended is not in an agent's read.`]), held: true });
   if (egress !== null) {
     steps.push(step("egress", stateOfLevel(egress.level), doctorSaid(egress, { ok: "found the egress proxy running, which decides what jobs reach on the internet", notOk: ["It decides what jobs reach on the internet, and no job starts until it runs."] }), { commands: egress.level === "ok" ? [] : [FIRST_RUN_COMMANDS.up] , host: egress.host }));
-  } else if (doctorRead && fresh.length > 0 && !s.queue?.fleetDegraded && fresh.every((h) => h.plainSettings?.PI_EGRESS === false) && !hosts.some((h) => h.plainSettings?.PI_EGRESS === true)) {
+  } else if (heldBack((id) => EGRESS_ID_RE.test(id))) heldStep("egress", "the egress proxy");
+  else if (doctorRead && fresh.length > 0 && !s.queue?.fleetDegraded && fresh.every((h) => h.plainSettings?.PI_EGRESS === false) && !hosts.some((h) => h.plainSettings?.PI_EGRESS === true)) {
     // Switched off on every machine whose worker beats, by those workers' own word, and on for none that is known, back soon or not: nothing is to be started, and a person should know what it means.
     steps.push(step("egress", "optional", ["The network policy is off on ", { b: fresh[0].name }, fresh.length === 1 ? "" : ` and ${fresh.length - 1} more`, ", so jobs reach the whole internet and need no proxy. ", { code: "PI_EGRESS=0" }, " in the worker's .env is what switched it off."], { host: fresh[0].name }));
   } else if (newest !== null) {
@@ -395,7 +399,8 @@ export function firstRunState(snapshot, { session = null, deployment = null, fre
   const provider = doctorRead ? worstCheck(doctorRows, (id) => PROVIDER_ID_RE.test(id)) : null;
   if (provider !== null) {
     steps.push(step("provider", stateOfLevel(provider.level), doctorSaid(provider, { ok: "found the provider key", notOk: ["A job needs a model. Add a provider's API key, or sign in with ChatGPT or Claude, then run doctor again."] }), { commands: provider.level === "ok" ? [] : [FIRST_RUN_COMMANDS.doctor] , host: provider.host }));
-  } else if (newest !== null) {
+  } else if (heldBack((id) => PROVIDER_ID_RE.test(id))) heldStep("provider", "the provider key");
+  else if (newest !== null) {
     const predates = doctorRows.some((r) => (Array.isArray(r.checks) ? r.checks : []).some((c) => typeof c?.id === "string" && PROVIDER_DERIVED_RE.test(c.id)));
     steps.push(step("provider", "check", predates ? ["Doctor on ", { b: newest.host }, " checked the provider but not the key by name: its doctor predates the check."] : ["Doctor on ", { b: newest.host }, " did not judge the provider key."], { commands: [FIRST_RUN_COMMANDS.doctor] , host: newest.host }));
   } else if (doctorUnread) steps.push(unread("provider", DOCTOR_UNREAD("whether the provider key is found"), { commands: [FIRST_RUN_COMMANDS.doctor] }));
@@ -413,6 +418,7 @@ export function firstRunState(snapshot, { session = null, deployment = null, fre
   if (!triggersRead) steps.push(unread("forge", ["The triggers file was not read, so nothing here says whether a trigger needs forge credentials."], { commands: [FIRST_RUN_COMMANDS.github] }));
   else if (!forgeTrigger) steps.push(step("forge", "optional", ["Only automations that answer a label, a comment, an issue or a pull request need them. Work in a local folder does not."], { commands: [FIRST_RUN_COMMANDS.github] }));
   else if (forge !== null) steps.push(step("forge", stateOfLevel(forge.level), doctorSaid(forge, { ok: "found the forge credentials", notOk: ["A forge trigger's jobs need them to read and answer on the forge."] }), { commands: forge.level === "ok" ? [] : [FIRST_RUN_COMMANDS.github] }));
+  else if (heldBack(askedForge(asked))) heldStep("forge", "the forge credentials");
   else if (doctorUnread) steps.push(unread("forge", DOCTOR_UNREAD("whether the forge credentials work"), { commands: [FIRST_RUN_COMMANDS.github] }));
   else steps.push(step("forge", "to-do", newest === null ? NO_DOCTOR_YET("whether the forge credentials work") : ["Doctor on ", { b: newest.host }, " did not check the forge credentials."], { commands: [FIRST_RUN_COMMANDS.github] }));
 

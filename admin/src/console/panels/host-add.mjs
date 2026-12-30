@@ -14,11 +14,11 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { VALKEY_FINISHED_WORDS } from "../valkey-words.mjs";
 import { wfCard } from "./automation-page.mjs";
-import { HOSTS_UNREAD_TEXT, beatAgeOf, changesOffered, deploymentUnread, hostsAsLastRead, hostsUnread, registryReadInPart, rowLastSeen, timeHtml, unreadHostsMore, unreadHostsOf } from "./common.mjs";
+import { HOSTS_UNREAD_TEXT, beatAgeOf, changesOffered, deploymentUnread, hostsAsLastRead, hostsUnread, registryReadInPart, rowLastSeen, timeHtml } from "./common.mjs";
 import { copyActs, copyTargetsOf } from "./elsewhere-parts.mjs";
 import { acts, doctorOf, hostHref, list, note, operatorOf, tableOf } from "./fleet-parts.mjs";
-import { HOST_JOIN_PANELS, addsByHand, othersInPart } from "./host-join.mjs";
-import { said, says, settingsHref } from "./machine-parts.mjs";
+import { HOST_JOIN_PANELS, addsByHand } from "./host-join.mjs";
+import { othersInPart, said, says, settingsHref } from "./machine-parts.mjs";
 
 const valkeyOf = (view) => view.data?.valkeyAt ?? { unread: true };
 /** The name the person gave the new machine, or null while they gave none. */

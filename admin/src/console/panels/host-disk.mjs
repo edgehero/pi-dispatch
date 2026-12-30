@@ -52,7 +52,7 @@ function diskFree(d, called, lead = false) {
 }
 
 const DISK_STATE = Object.freeze({
-  cleaning: "It cleans up now.", "nothing-left": "Its last clean-up found nothing more that it may remove.", off: "It does not clean up by itself: every mark is set to 0.",
+  cleaning: "It cleans up now.", "nothing-left": "Its last clean-up found nothing more that it may remove.", off: "It does not clean up to make room: every mark is set to 0.",
 });
 /** What its last clean-up took, or null for none. */
 function lastClean(view, last) {

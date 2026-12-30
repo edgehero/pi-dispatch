@@ -13,7 +13,7 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { props, wfCard } from "./automation-page.mjs";
-import { canAct, deploymentUnread, hostAskBlocked, plural, settingHosts, timeHtml } from "./common.mjs";
+import { canAct, deploymentUnread, hostAskBlocked, noMachineText, plural, settingHosts, timeHtml } from "./common.mjs";
 import { acts, list, note, operatorOf, tableOf } from "./fleet-parts.mjs";
 import { fold, says } from "./machine-parts.mjs";
 
@@ -36,7 +36,8 @@ export const CONNECT_WORDS = Object.freeze({
 });
 
 const may = (view) => canAct(view) && !deploymentUnread(view);
-const ownHost = (view) => view?.data?.snapshot?.doctorSelf ?? view?.data?.selfHost ?? settingHosts(view)[0] ?? null;
+// An agent's copy does not say which machine this console runs on, so the first one there is not called this one (issue #1741).
+const ownHost = (view) => view?.data?.snapshot?.doctorSelf ?? view?.data?.selfHost ?? (view?.role === "agent" ? null : settingHosts(view)[0]) ?? null;
 /** The machine a change here goes to. */
 export const connectionsHost = (view) => (typeof view?.query?.host === "string" ? view.query.host : ownHost(view));
 const isOwn = (view) => connectionsHost(view) === ownHost(view);
@@ -160,7 +161,7 @@ export function connectionsFolders(view) {
   });
   return wfCard({
     title: "Folders",
-    body: html`<p class="wf-say">${CONNECT_WORDS.folders}</p>${rows.length === 0 ? note("No machine is known here yet.") : tableOf("Folders by machine", ["Machine", "Folders", ...(may(view) ? [{ name: "Change" }] : [])], rows, { stack: true })}${note("The machine checks a folder before it takes it: it must be there, and hold none of pi-dispatch's own files.")}`,
+    body: html`<p class="wf-say">${CONNECT_WORDS.folders}</p>${rows.length === 0 ? note(noMachineText(view)) : tableOf("Folders by machine", ["Machine", "Folders", ...(may(view) ? [{ name: "Change" }] : [])], rows, { stack: true })}${note("The machine checks a folder before it takes it: it must be there, and hold none of pi-dispatch's own files.")}`,
   });
 }
 

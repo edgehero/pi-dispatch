@@ -8,7 +8,8 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import {
-  HOSTS_UNREAD_TEXT, REGISTRY_PART_TEXT, canAct, deploymentUnread, hostAskBlocked, hostHistoryUnread, hostPartCase, hostsUnread, plural, timeHtml, unreadHostText, upgradeOfferOf, waitingFloor, waitingOf,
+  HOSTS_UNREAD_TEXT, REGISTRY_PART_TEXT, canAct, deploymentUnread, hostAskBlocked, hostHistoryUnread, hostPartCase, hostsAsLastRead, hostsUnread, plural, registryReadInPart, timeHtml, unreadHostText, unreadHostsMore,
+  unreadHostsOf, upgradeOfferOf, waitingFloor, waitingOf,
 } from "./common.mjs";
 import { act, doctorOf, fleetUnreadText, list, note, operatorOf } from "./fleet-parts.mjs";
 
@@ -111,6 +112,25 @@ export function noRow(view) {
   // Only a line that was read says that none is there: a machine that is gone may be known by nothing else.
   const own = (queue) => queue === `pi-jobs@${name}`;
   const read = waitingOf(s) !== null && waitingFloor(s.waiting, own)?.unread !== true;
-  if (!known && !hostHistoryUnread(view.data?.hostHistory)) return { kind: "unknown", title: read ? "No machine of that name" : "Not known here", body: `No worker published it, and no run names it.${read ? "" : " Whether jobs are in line for it alone was not read, so it may be a machine that is gone."}${view.role === "agent" ? ` Whether one retired or was renamed is ${LEFT_OUT_TEXT}.` : ""}` };
+  // And a machine that is gone may have left nothing but its disk's record, its retirement or doctor's result.
+  const left = [readOf(view).disk?.unread === true ? "its disk" : null, readOf(view).retired?.unread === true ? "whether it retired" : null, s.doctor?.unreachable ? "what doctor saw" : null].filter((x) => x !== null);
+  if (!known && !hostHistoryUnread(view.data?.hostHistory)) return { kind: "unknown", title: read && left.length === 0 ? "No machine of that name" : "Not known here", body: `No worker published it, and no run names it.${read ? "" : " Whether jobs are in line for it alone was not read, so it may be a machine that is gone."}${left.length === 0 ? "" : ` Not read either: ${left.join(", ")}.`}${view.role === "agent" ? ` Whether one retired or was renamed is ${LEFT_OUT_TEXT}.` : ""}` };
   return { kind: "gone", title: awayOf(s, name) === null ? "It is gone" : "It does not answer", body: html`No row, so it stopped beating.${line === null ? null : ` ${plural(line.inLine, "job")} in line ${line.inLine === 1 ? "is" : "are"} for it alone; Retire moves ${line.inLine === 1 ? "it" : "them"}.`}${hostHistoryUnread(view.data?.hostHistory) ? " Its runs could not be read." : null}${seen}${r !== null && r.off === undefined ? " It was leaving the fleet and did not finish." : null}${readOf(view).retired?.unread === true ? " Whether it retired could not be read." : null}` };
+}
+
+/** Whether another machine's row than `h` may be missing or old: then only the rows that were read were compared. A read in part that names `h` alone read every other. */
+export function othersInPart(view, h) {
+  const s = view.data?.snapshot;
+  if (!s || hostsUnread(s) || hostsAsLastRead(s)) return true;
+  if (!registryReadInPart(s)) return false;
+  const unread = unreadHostsOf(s);
+  return unread.length === 0 || unreadHostsMore(s) > 0 || unread.some((u) => u.name !== h.name);
+}
+
+/** Why doctor's result of a machine says less than all it saw, or null (issue #1753): it was not read, or its list was cut short. Without one, what it does not name it did not find. */
+export function doctorGap(view, name) {
+  const s = view.data?.snapshot ?? null, d = s === null ? null : doctorOf(s, name);
+  if (s === null || (d === null && (Boolean(s.doctor?.unreachable) || hostsUnread(s)))) return "doctor's result was not read";
+  if (d?.unreadable) return "doctor ran, and its result cannot be read";
+  return d !== null && Number(d.more ?? 0) > 0 ? "doctor's list was cut short" : null;
 }

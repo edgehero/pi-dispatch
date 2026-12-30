@@ -16,10 +16,10 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { FORGE_NAMES } from "../setup-talk-words.mjs";
 import { wfCard } from "./automation-page.mjs";
-import { canAct, clockHtml, deploymentUnread, hostsAsLastRead, hostsUnread, plural, registryReadInPart, rowLastSeen, unreadHostsMore, unreadHostsOf } from "./common.mjs";
+import { canAct, clockHtml, deploymentUnread, hostsAsLastRead, hostsUnread, plural, rowLastSeen, unreadHostsMore, unreadHostsOf } from "./common.mjs";
 import { acts, hostHref, list, note } from "./fleet-parts.mjs";
 import { loginsOf } from "./logins.mjs";
-import { says } from "./machine-parts.mjs";
+import { othersInPart, says } from "./machine-parts.mjs";
 
 /** After this long without a machine the page says what may be wrong. `join-lines.mjs` holds the other times. */
 export const JOIN_SLOW_MS = 5 * 60_000;
@@ -109,14 +109,6 @@ const rowsOf = (view) => list(view.data?.snapshot?.hostBudgets).filter((h) => ty
 const cores = (h) => { const has = Number(h.budgetFrom?.cpuTotalCenti ?? h.budgetCpuCenti); return has > 0 ? `${Number((has / 100).toFixed(1))} cores` : null; };
 const memory = (h) => { const has = Number(h.budgetFrom?.memTotalMiB ?? h.budgetMemMiB); return has > 0 ? `${Math.round(has / 1024)} GB` : null; };
 const slots = (h) => (Number(h.concurrency) > 0 ? `room for ${plural(Number(h.concurrency), "job")} at once` : null);
-/** Whether another machine's row than `h` may be missing or old: then only the rows that were read were compared. A read in part that names `h` alone read every other. */
-export function othersInPart(view, h) {
-  const s = view.data?.snapshot;
-  if (!s || hostsUnread(s) || hostsAsLastRead(s)) return true;
-  if (!registryReadInPart(s)) return false;
-  const unread = unreadHostsOf(s);
-  return unread.length === 0 || unreadHostsMore(s) > 0 || unread.some((u) => u.name !== h.name);
-}
 /** The words of a list: "its clock, projects and limits". */
 const listed = (words) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
 /** What a machine is held to the others by, in the words of this page. The first two hold up every change to a schedule while they differ. */

@@ -30,6 +30,8 @@ import { hrefOf } from "../addresses.mjs";
 export const CHAT_PAGE_STATES = Object.freeze(["running", "none", "unknown", "paused", "starting", "stopped", "fleet-paused", "spent", "refused", "no-valkey", "no-login", "login-expired", "waiting"]);
 export const CHAT_NO_VALKEY_WORDS = "This console has no Valkey client, so the Assistant cannot be reached.";
 export const CHAT_EMPTY_WORDS = "None yet. Ask why a task waits, what today cost, or say what you want done.";
+/** The list where it could not be read (issue #1741): a failed read is not a person without conversations. */
+export const CHATS_UNREAD_WORDS = "Your conversations could not be read. Reload to try again.";
 export const CHAT_CLEAN_WORDS = "No words from outside are in this conversation, so what an agent may do alone it does at once, and says so.";
 export const CHAT_WAITS_WORDS = "Words from outside are in this conversation, so nothing is made at once.";
 export const CHAT_UNREAD_WORDS = "This conversation could not be read just now. Reload to try again; a message sent before then could start a new one, so the box waits.";
@@ -86,7 +88,7 @@ export function chatList(view) {
   const chat = chatOf(view);
   const convs = Array.isArray(chat?.conversations) ? chat.conversations : [];
   const here = convOf(chat)?.id ?? null;
-  return html`<nav class="as-l" aria-label="Conversations">${ui.btn({ label: "New conversation", href: hrefOf("chat"), icon: "plus" })}${convs.length === 0 ? html`<p class="muted" data-chat-convs-empty>${CHAT_EMPTY_WORDS}</p>` : null}<div data-chat-convs>${treeHtml(convsTree(convs, { here, now: view?.data?.now }))}</div></nav>`;
+  return html`<nav class="as-l" aria-label="Conversations">${ui.btn({ label: "New conversation", href: hrefOf("chat"), icon: "plus" })}${convs.length === 0 ? html`<p class="muted" data-chat-convs-empty>${chat?.conversationsUnread === true ? CHATS_UNREAD_WORDS : CHAT_EMPTY_WORDS}</p>` : null}<div data-chat-convs>${treeHtml(convsTree(convs, { here, now: view?.data?.now }))}</div></nav>`;
 }
 
 /** `p-wapc-chat`: the talk, and what it wants to change. */

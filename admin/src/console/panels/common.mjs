@@ -1329,6 +1329,15 @@ export function settingHosts(view) {
   return [...new Set([...(ok(self) ? [self] : []), ...rows.map((r) => r?.name).filter(ok)])];
 }
 
+/**
+ * What stands where no machine is listed (issue #1741): that none is known here, or that they were not read. An agent's copy leaves out when the
+ * registry last answered (`hostsReadAt`), so for it a failed read with no row is one too.
+ */
+export function noMachineText(view, none = "No machine is known here yet.") {
+  const s = view?.data?.snapshot ?? null;
+  return hostsUnread(s) || Boolean(s.queue?.fleetDegraded) ? HOSTS_UNREAD_TEXT : none;
+}
+
 /** The restart a `.env` change asks for, as a choice: once its jobs finish (the default), now, or later. */
 const RESTART_CHOICES = Object.freeze([{ value: "drained", label: "Restart once its jobs finish" }, { value: "now", label: "Restart now" }, { value: "later", label: "Restart later, from the machine's page" }]);
 const CONSOLE_RESTART_CHOICES = Object.freeze([{ value: "now", label: "Restart the console now" }, { value: "later", label: "Restart the console later" }]);

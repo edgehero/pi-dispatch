@@ -13,7 +13,7 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { props, wfCard } from "./automation-page.mjs";
-import { BEAT_FRESH_MS, ageText, beatAgeOf, plural, rowLastSeen, utcText } from "./common.mjs";
+import { BEAT_FRESH_MS, ageText, beatAgeOf, plural, rowLastSeen, utcText, waitingFloor, waitingOf } from "./common.mjs";
 import { budgetRow } from "./fleet.mjs";
 import { list, moreLink, note, operatorOf, runLink, tableOf } from "./fleet-parts.mjs";
 import { ptagHtml } from "./frame.mjs";
@@ -68,8 +68,13 @@ function shareText(view, h) {
   if (!Array.isArray(s.scopedLimits?.limits)) return "not known here";
   const ids = [...new Set([...list(h.jobs).map((j) => j.p), ...list(s.waiting?.rows).filter((j) => j.host === h.name).map((j) => j.project)].filter((p) => typeof p === "string" && p !== ""))];
   const rules = ids.map((id) => ({ id, ...projectBudgetRow(s.scopedLimits.limits, id) })).filter((r) => r.hostShare !== null || Number(r.minJobs) > 0);
-  if (rules.length === 0) return view.role === "agent" && list(h.jobs).length > 0 ? LEFT_OUT_TEXT : "no project with a job here has a limit of its own";
-  return rules.map((r) => [r.hostShare === null ? null : `${r.id} at most ${r.hostShare}% of it`, Number(r.minJobs) > 0 ? `${r.hostShare === null ? `${r.id} ` : ""}keeps room for ${plural(Number(r.minJobs), "job")}` : null].filter((x) => x !== null).join(", ")).join("; ");
+  // An agent's copy says whose a waiting job is and not whose a running one is.
+  const unnamed = view.role === "agent" && (list(h.jobs).some((j) => typeof j?.p !== "string") || rules.length === 0 && list(s.waiting?.rows).some((j) => j.host === h.name));
+  // Which projects have a job here is only as whole as the two lists it comes from.
+  const unread = rowLastSeen(s, h) || h.jobsUnreadable || !Array.isArray(h.jobs) || Number(h.jobsMore ?? 0) !== 0 ? "not every job on it was read" : waitingOf(s) === null || waitingFloor(s.waiting) !== null ? "not every waiting job was read" : null;
+  if (unnamed && rules.length === 0) return LEFT_OUT_TEXT;
+  if (rules.length === 0) return unread === null ? "no project with a job here has a limit of its own" : `not known: ${unread}`;
+  return rules.map((r) => [r.hostShare === null ? null : `${r.id} at most ${r.hostShare}% of it`, Number(r.minJobs) > 0 ? `${r.hostShare === null ? `${r.id} ` : ""}keeps room for ${plural(Number(r.minJobs), "job")}` : null].filter((x) => x !== null).join(", ")).join("; ") + (unread !== null ? `; there may be more: ${unread}` : unnamed ? `; whose jobs run on it is ${LEFT_OUT_TEXT}` : "");
 }
 
 /** `p-whc-room`: what is promised to jobs of its memory and of its CPU, a bar each. */
