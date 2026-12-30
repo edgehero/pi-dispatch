@@ -15771,6 +15771,22 @@ instead of drifting.
   of those that this job may use. Where it may not use the first, the next one stands in the preview in its place, by its name. A job held to its plan's credit waits for that credit and says so, and one that only a person can help still names its login.
 - **Acceptance**: `admin/test/other-model.test.mjs`, `admin/test/wait-levers.test.mjs`, `admin/test/console-actions.test.mjs`, and the ledger of WorkTaskCalm.
 
+## REQ-TASK-STORY
+
+**As** someone who opens a task, **I want** What happened to begin where the task did, **so that** I know who asked for it and what they wanted without opening the forge.
+
+- **Statement (#1792, NEW 2026-12-30)**: for an operator the story on a task's own page shall begin with who opened it and when, and who replied, each with their first sentence (`INT-WORK-SAID`), oldest first. For every reader it shall
+  say what picked the task up, as its first run began: the automation by its name, and for an operator the machine and the model.
+- **Other people's words are an operator's alone**: not a viewer's, not an agent's, not the fleet chat's. They are drawn as text, scrubbed and cut, and are never instructions to anything.
+- **Not read is said.** Replies that a forge kept back, and a read that failed, each have a line that says so. Where nothing is kept, as for every task on Azure DevOps, the page says nothing of replies and never that there are none. Comments older
+  than the kept replies are counted, pi-dispatch's own among them, or said to be there where the forge gave no number.
+- **It costs no wait and little budget.** A page never asks a forge. A look reads the comments only where the item changed, and at most once in six hours where it did not: an edited comment leaves no trace on some forges, and a refusal may be over.
+- **A long story** keeps its first line and each line that says what was not read, for every reader, and says how many events are left out.
+- **Only what is known of that run.** The machine is said of the run it was, never of a later one, and an automation is named only while the one at its place in the file has the flow the run had.
+- **A task on a folder** begins with who asked for it.
+- **Not in it**: a plan of pi's, since no run reports one, and what pi read, which stands beside the story with no time of its own.
+- **Acceptance**: `worker/test/item-said.test.mjs`, `admin/test/console-task-page.test.mjs`, and the ledger of WorkTaskCalm.
+
 ## REQ-MANAGED-RUN-FORK
 
 - **Requirement**: An authenticated operator may fork a retained completed forge issue run before or at an eligible session
@@ -17881,6 +17897,8 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 - **What was not read (AMENDED 2026-12-28, #1688)**: the slack is not known where open items of a project the goal names, has a part in or a task in, or that a subgoal of it has, were left out of the last read, and the page names the project. A task somebody, a plan or an earlier look said is its own counts for this while no read holds it and nothing says it is over. The story says then that what is known changed, and names no task. A day gone by, a task in Later and what is completed are said all the same. An item that was left out completes no goal.
 - **What a move does**: a move into Now starts the item today, or once what blocks it ends; one into Next after the last forecast in Now; what waits for it starts no sooner than it ends. The forecasts are written with the move, so the slack on every page is what the preview said, and an Undo puts them back. Nothing moves forward by itself and an item without a forecast gets none.
 - **What comes first of what waits for a person**: what holds up the most goals, then the least slack among them, then the order before goals, on every page that lists it.
+- **Its first request is answered on its own page (ADDED 2026-12-30, #1792)**: what it is about, what pi suggests and why, and its answers, as Home has it and with the same checks. The others stand under it, each with the way to its task. A
+  request that Needs you holds no more is named with the way to its task, and has no answers. One whose answer is in line asks nobody anything: the next stands there, and with none left the page says that pi goes on.
 - **What happened**: each change of a goal is one line with when, who or what did it, the slack before and after and what it did to each goal it helps. A person's change writes it with the change; one worker for the whole fleet looks every 10 minutes for the rest. No model writes one, and the look asks no forge. One slack a day is kept.
 - **Goals that were there**: a `goal` of `projects.json` and a confirmed plan are goals from the start, under an id worked out from what they are. The file is never written. From its first change, or the first task or link given to it, the stored record is the goal, also after an Undo, with nobody named as who made it, and the page says where the file has another day. A plan's goal and its tasks stay when the plan is gone.
 - **An ended goal** keeps its story, holds nothing up and is in no other goal's path. Its subgoals stay with the other goals they help; its own tasks are for none, and none is closed.
@@ -18875,3 +18893,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-28 (#1719, the requests that had a look of their own) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: several questions, a change to a protected file and one fault are drawn as every other request is, and main of a project has a page of its own. **`REQ-MAIN-AFTER-MERGE`, `REQ-PROTECTED-CHANGE`, `REQ-ONE-FAULT-ONE-REQUEST` and `REQ-TASK-ROUNDS` UNCHANGED, checked**: what is asked, of whom, and what an answer does. |
 | 2026-12-29 (#1720, the timeline, the lists, one item, one update and a project's view, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: the five pages lead with one answer, name a task by its title, and keep every other part behind a line. **`REQ-ROADMAPS` AMENDED** where it names the timeline's panels. **`REQ-CONSOLE-SECURITY` UNCHANGED, checked**: a title, a goal's name, a reason and what a request asks reach an operator's load alone. |
 | 2026-12-29 (#1751, a full Fable limit, and the credit first) | **`REQ-PLAN-CREDIT` AMENDED**, NEW bullets "One order of what pays" and "For every automation from the start": the credit goes before a next login and paid extra usage goes last, also in a pool, a list and a role, a run that began on the plan waits for it, a new credit is for every automation, `run.planCredit: false` turns it off, and two reasons are new. **`REQ-WORK-LOGINS` AMENDED**: each login's credit before the plan of the next. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `plan-credit-use` writes `false` and takes the field away. **`REQ-LOGIN-WAIT-IS-SAID` AMENDED**: the panel of a waiting task names a limit of some models, and has the button that helps with the credit. |
+| 2026-12-30 (#1792, a task's whole story, and a goal's request) | **NEW `REQ-TASK-STORY`**: who opened a task and who replied, each with a first sentence, and what picked it up. **`REQ-GOALS` AMENDED**: a goal's first request is answered on the goal's own page. |

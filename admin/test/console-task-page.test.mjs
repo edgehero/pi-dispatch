@@ -20,7 +20,7 @@ import { APPROVAL_LOST_SAYS, APPROVAL_LOST_TITLE, APPROVAL_MOVED_SAYS, APPROVAL_
 import { APPROVAL_JOB_GONE } from "../src/job-actions.mjs";
 import { requestsOf } from "../src/console/task-board.mjs";
 import { TASKS_NOW, drawTasks, tasksSnapshot, waitRow } from "./helpers/task-goldens.mjs";
-import { ANSWER_JOB, APPROVED, ASK, ASK_TEXT, DRAFT, DRAFTED, FRESH, GATE, GIVEN_IN_CHAT, MOVED_CHECK, PLAN, STUCK, TEXTS, answerer, draftRow, drawTask, gh, inLine, only, recordOf, run, taskData, taskFleet } from "./helpers/task-page-goldens.mjs";
+import { ANSWER_JOB, APPROVED, ASK, ASK_TEXT, DRAFT, DRAFTED, FRESH, GATE, GIVEN_IN_CHAT, MOVED_CHECK, PLAN, RECORDS, SAID, STUCK, TASK_DRAW, TEXTS, answerer, draftRow, drawTask, gh, inLine, only, recordOf, run, saidOn, taskData, taskFleet } from "./helpers/task-page-goldens.mjs";
 import { docsTable } from "./helpers/docs-tables.mjs";
 import { panelOf } from "./helpers/panel-of.mjs";
 
@@ -736,4 +736,65 @@ test("what pi read and found is an operator's page's alone: no viewer sees it fr
   const chat = await pageForChat({ path: hrefOf("task", { item: API131 }) }, { pages, pageDeps: { fleet: opts.fleet(s), now: () => TASKS_NOW } }, { role: "operator", person: "ops" });
   assert.equal(chat.page, "task");
   assert.doesNotMatch(JSON.stringify(chat), /READ-/);
+});
+
+test("issue #1792: what happened begins where the task did, with other people's words for an operator alone", async () => {
+  const lines = (page) => section(page, "p-wkc-way").split("<li>").slice(1).map((li) => li.slice(0, li.indexOf("</li>")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+  const own = lines(await drawTask(API131));
+  assert.match(own[0], /^7 Oct ?lee opened the issue ?Should the limit be per key or per account\?$/);
+  assert.match(own[1], /sam replied ?Per account, please: our team shares keys\.$/);
+  assert.match(own[2], /An automation picked it up ?Label pi:frontend\. pi started on mini1, with claude-sonnet-5-5\.$/);
+  // Nobody else reads a word of theirs, nor that anybody replied; a live page several people share holds them and draws a viewer none.
+  for (const opts of [{ role: "viewer" }, { role: "agent" }, { chat: true }, { live: true, role: "viewer" }, { live: true, role: "agent" }]) {
+    const page = await drawTask(API131, opts);
+    assert.ok(!/opened the issue|sam replied|our team shares keys/.test(section(page, "p-wkc-way")), JSON.stringify(opts));
+  }
+  const drawn = async (said, more = {}) => lines(await drawTask(API131, { fleet: saidOn(said), ...more }));
+  assert.ok(!(await drawn(null)).some((l) => /opened|repl/.test(l)), "a forge that nothing is read of says nothing, and never that nobody replied");
+  assert.ok((await drawn({ unread: true }))[0].endsWith("Who opened it and who replied could not be read"));
+  const back = await drawn({ ...SAID, replies: null, more: null });
+  assert.ok(back[1].endsWith("pi could not see the replies on it"), back[1]);
+  assert.ok(!(await drawn({ ...SAID, replies: [], more: 0 })).some((l) => /repl/.test(l)));
+  const many = await drawn({ ...SAID, more: 7, replies: [{ by: null, at: SAID.replies[0].at, say: null }] });
+  assert.deepEqual(many.slice(1, 3).map((l) => l.replace(/^7 Oct ?/, "")), ["7 earlier comments", "Somebody replied"]);
+  assert.ok((await drawn({ ...SAID, more: null }))[1].endsWith("Earlier comments"));
+  // The newest it reads were all pi-dispatch's own: what is older is said, and never passed over.
+  assert.ok((await drawn({ ...SAID, replies: [], more: 7 }))[1].endsWith("7 earlier comments"));
+  const evil = await drawTask(API131, { fleet: saidOn({ ...SAID, say: '<img src=x onerror="alert(1)">' }) });
+  assert.ok(!evil.includes("<img src=x"));
+  // A long one keeps its first line, and says how many are not here.
+  const long = lines(String(await TASK_DRAW["task-said-long.operator"]()));
+  assert.equal(long.length, 8);
+  assert.match(long[0], /lee opened the issue/);
+  const [, between] = /^(\d+) more in between$/.exec(long[1]);
+  const all = /Everything that happened(?:<[^>]+>|\s)*(\d+) events/.exec(String(await TASK_DRAW["task-said-long.operator"]()));
+  assert.equal(Number(between), Number(all[1]) - 7, "all but the first and the six newest");
+  // Nobody opened it that a viewer reads of, and their long story says as much that it is cut.
+  const base = RECORDS[API131];
+  const long12 = { ...RECORDS, [API131]: { ...base, runs: Array.from({ length: 12 }, (_, i) => ({ ...base.runs[0], runId: `gh-more${i}`, cause: i === 11 ? "start" : "comment", endedAt: base.runs[0].endedAt - i * 60_000 })) } };
+  const theirs = lines(await drawTask(API131, { role: "viewer", records: long12 }));
+  assert.equal(theirs.length, 8);
+  assert.match(theirs[1], /^\d+ more in between$/);
+  // What could not be read stays in sight however long the story is.
+  const dark = lines(await drawTask(API131, { records: long12, fleet: saidOn({ ...SAID, replies: null, more: null }) }));
+  assert.equal(dark.length, 8);
+  assert.match(dark[0], /lee opened the issue/);
+  assert.match(dark[1], /pi could not see the replies/);
+  assert.match(dark[2], /^\d+ more in between$/);
+  const told = lines(await drawTask(API131, { records: long12, fleet: saidOn({ ...SAID, more: 7 }) }));
+  assert.deepEqual([told.length, told.filter((l) => /7 earlier comments$/.test(l)).length], [8, 1]);
+});
+
+test("issue #1792: what picked a task up names the first run's own machine and its own automation", async () => {
+  const lines = (page) => section(page, "p-wkc-way").split("<li>").slice(1).map((li) => li.slice(0, li.indexOf("</li>")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+  const base = RECORDS[API131];
+  const second = { ...base.runs[0], runId: "gh-second", cause: "comment", startedAt: base.runs[0].startedAt + 1, endedAt: base.runs[0].endedAt + 1 };
+  const two = lines(await drawTask(API131, { records: { ...RECORDS, [API131]: { ...base, runs: [second, { ...base.runs[0], runId: "gh-first" }] } } }));
+  const picked = two.find((l) => /picked it up/.test(l));
+  assert.ok(picked !== undefined && !/started on/.test(picked), picked);
+  const flowed = async (flow) => tasksSnapshot({ over: { triggers: { triggers: [{ type: "label", any: ["pi:frontend"], forge: "github", index: 1, name: "Sort new issues", flow }] } } });
+  assert.ok(lines(await drawTask(API131, { snapshot: await flowed("triage") })).some((l) => /Sort new issues picked it up/.test(l)));
+  const moved = lines(await drawTask(API131, { snapshot: await flowed("deps") }));
+  assert.ok(moved.find((l) => /picked it up/.test(l)).includes("An automation picked it up"));
+  assert.ok(!moved.some((l) => /Sort new issues|Label pi:frontend/.test(l)), "the file has another automation at that place now");
 });

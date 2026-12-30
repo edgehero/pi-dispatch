@@ -46,7 +46,7 @@ STATUS = {
     "WorkChain": (BUILT, "Built by #1568, part of #1352: where a task is, first on its page. So is a task whose automation was deleted while it waited (#1542). A follow-up beside a secret waits for #1569."),
     "WorkPlanCredit": (BUILT, "Built by #1606 and #1751: the API credit a plan includes, a third number on Spend. It goes before the next login, and is for every automation from the start."),
     "WorkGoals": (BUILT, "Built by #1674, and by #1723: when a goal is completed, and when it is proven."),
-    "WorkGoalPage": (BUILT, "Built by #1674, #1723 and #1724: one goal, its day, what it still needs, and the ways to its first task."),
+    "WorkGoalPage": (BUILT, "Built by #1674, #1723, #1724, #1792: one goal, its day, what it still needs, and its request."),
     "WorkGoalDone": (BUILT, "Built by #1723. A goal whose work is done: when it was completed, whether it holds, and when it is proven, with its subgoals."),
     "WorkRoadmapCalm": (BUILT, "Built by #1674, and by #1723: goals above their subgoals, both days of each, and which goal a task is for."),
     "WorkHomeCalm": (BUILT, "Built by #1706, #1723 and #1724: what needs you, your goals, what pi works on, and Today, which opens on the time since you were last here."),

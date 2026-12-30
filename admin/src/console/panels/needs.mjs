@@ -29,6 +29,7 @@ import { NEEDS_YOU_HELP, NEED_FLAGGED, holdIdOf, itemMark, itemWordOf, markHtml,
 import { ASK_FIRST_WORDS } from "../ask-first-words.mjs";
 import { askedIn, needCalmHtml } from "../needs-calm.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { holdsInOrder } from "../goals-draw.mjs";
 import { workIsPeoples } from "../../work-view.mjs";
 import { shortRef } from "../../words.mjs";
 import { taskMatcher } from "../search.mjs";
@@ -41,7 +42,7 @@ import { fileTrouble } from "./config.mjs";
 import { decisionsInFull, decisionsRoadmap, decisionsWait, DECISION_WORDS, goalWaitsText, goalsWaiting } from "./goal-decisions.mjs";
 import { ptagHtml } from "./frame.mjs";
 import { askHref, askItemOf, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectsByJob, waitingTail } from "./overview.mjs";
-import { answersOf, approvalEndsHtml, draftReady, draftStateOf, requestParts } from "./request.mjs";
+import { answeringJobOf, answersOf, approvalEndsHtml, draftReady, draftStateOf, requestParts } from "./request.mjs";
 import { askerOf, blocksNamed, forgeOut, goalsHeldHtml, pauseOf, storyHtml } from "./task.mjs";
 import { ptagOf, storyOf, titleOf } from "./tasks.mjs";
 
@@ -119,7 +120,7 @@ export function needTaskOf(view, it) {
 
 /** Which rows the page's filters leave. Its words look at a task's number and title, as the board's do, and at the name of what is no task. */
 /** The pages that say something of the first few alone: Home, and a project's Overview of that project's. */
-const SHORT_PAGES = Object.freeze(["overview", "project-home"]);
+const SHORT_PAGES = Object.freeze(["overview", "project-home", "goal"]);
 const projectAsked = (view) => (view.page === "project-home" ? view.query?.id : view.query?.project) ?? null;
 function keepsOf(view) {
   const { goal = null, q = null, who = null } = view.query ?? {};
@@ -162,6 +163,13 @@ export function queueOf(view) {
   const waiting = goalsWaiting(view);
   const decisions = goal !== null || q !== null || who !== null ? [] : (waiting?.rows ?? []).filter((r) => project === null || r.project === project).map((row) => ({ kind: "goal-decisions", ref: row.project, project: row.project, row }));
   const press = items.filter(isPress);
+  // Issue #1792: a goal's own page answers the first request the goal waits for, where it stands; null where the list has it no more.
+  if (view.page === "goal") {
+    const g = (view.data?.goals?.goals ?? []).find((x) => x.id === view.query?.id) ?? null;
+    const id = g === null ? null : holdsToAnswer(view, g)[0]?.id ?? null;
+    const first = id === null ? null : attention.find((it) => (it.request ? holdIdOf(it.request) : it.hold?.[0]) === id) ?? null;
+    return { need, items, attention, press, council, decisions: [], waiting, first, next: [], shown: first === null ? [] : [first], picked: first, counted: null, beside: true };
+  }
   // Home says something of the first few alone, the ones a person reads before the machinery's.
   if (SHORT_PAGES.includes(view.page)) {
     const [first = null, ...next] = [...attention, ...decisions, ...press];
@@ -298,8 +306,26 @@ export function rowSays(view, it) {
   const own = needTaskOf(view, it);
   return [said, own === null ? said : `${shortRef(own)}: ${said}`].some((words) => cutWords(words) === rowTitle(view, it)) ? null : said;
 }
+/** Whether `words` are, whole, what the row of `it` is called, so a page that shows the row need not say them again. A title that was cut says less than they do. */
+export const saysTitle = (view, it, words) => typeof words === "string" && cutWords(words, Infinity) === rowTitle(view, it);
 /** The automation that is always on whose question a row is, where its title has the question's words alone. Null for any other. */
 export const askerHtml = (view, it) => (typeof it.asker !== "string" || String(rowTitle(view, it)).includes(it.asker) ? null : html`<span>${it.asker}</span>`);
+/**
+ * What goal `g` still waits for a person for, the first to answer first (`holdsInOrder`): the goals' own list has a request until the run that takes
+ * its answer begins, and one whose answer is in line asks nobody anything (issue #1792).
+ */
+export function holdsToAnswer(view, g) {
+  const parked = Array.isArray(view.data?.snapshot?.parked) ? view.data.snapshot.parked : [];
+  const answered = new Set(parked.filter((p) => p && answeringJobOf(p, view) !== null).map(holdIdOf));
+  // An agent's copy has no ids: there a request is the one of its kind on its task, and it asks on while one of those has no answer in line.
+  // Its holds name the task as `ref`, and a To do is parked as a question.
+  const kindOn = (kind, item) => `${kind === "todo" ? "question" : kind} ${String(item).toLowerCase()}`;
+  const nameless = parked.filter((p) => p && holdIdOf(p) === null).map((p) => ({ key: kindOn(p.reason === "awaiting-approval" ? "approval" : "question", askItemOf(view, p)), open: answeringJobOf(p, view) === null }));
+  return holdsInOrder(g).filter((h) => {
+    const same = nameless.filter((p) => p.key === kindOn(h.kind, h.ref ?? h.item));
+    return !answered.has(h.id) && (same.length === 0 || same.some((p) => p.open));
+  });
+}
 /** The ids of the goals a row holds up, as every role may count them. */
 export const goalsHeldIds = (view, it) => view.data?.snapshot?.goalsHeld?.[it.request ? holdIdOf(it.request) : it.hold?.[0]]?.goals ?? [];
 
@@ -412,7 +438,10 @@ export function askFirst(view, it, { tag = true } = {}) {
   // Why nothing goes on by itself, where pi-dispatch raised it: a task's failed checks, and that a person stopped its follow-ups.
   const raised = it.raised === true && typeof it.detail === "string" ? it.detail : null;
   if (!operator) return html`<div class="ask1" data-ask>${about}${title}${raised === null ? null : html`<p class="ask1__t">${raised}</p>`}<div class="tk__acts">${open}</div></div>`;
-  const said = rowSays(view, it) ?? raised;
+  // A request with no words but its question says what it is about: its own summary, else the task it is for.
+  const task = it.request ? needTaskOf(view, it) : null;
+  const aboutIt = it.request ? [it.more?.summary, task === null ? null : titleOf(view, task)].find((w) => typeof w === "string" && w.trim() !== "" && cutWords(w) !== rowTitle(view, it)) ?? null : null;
+  const said = rowSays(view, it) ?? raised ?? aboutIt;
   const { asked = null } = it;
   // What its council advises is the council's, and pi's own suggestion with its reason is pi's.
   const pi = asked?.pi ?? null, advises = asked?.advised === true ? asked.labelOf?.(asked.suggested) ?? null : null;

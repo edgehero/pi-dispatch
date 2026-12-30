@@ -1,6 +1,7 @@
 import { makeChainTotals } from "./chain-view.mjs";
 import { readConsumerStatus, CONSUMER_READ_TIMEOUT_MS } from "@edgehero/pi-dispatch/consumer-status";
 import { readDiskHolds } from "@edgehero/pi-dispatch/disk-doctor";
+import { itemSaidReader } from "@edgehero/pi-dispatch/item-said-kept";
 import { consumerHealthOf, withDiskHold } from "@edgehero/pi-dispatch/consumer-health";
 import { parseProposalConfig } from "@edgehero/pi-dispatch/model-proposal-config";
 import { copyModelSelection, modelSelectionProblem, namedPoolOf } from "@edgehero/pi-dispatch/model-ref";
@@ -7667,6 +7668,13 @@ export function createFleetReader(
       ]);
       if (got?.titles === undefined || own?.titles === undefined) return { unreachable: true };
       return { titles: { ...got.titles, ...own.titles }, openedBy: { ...got.openedBy, ...own.openedBy } };
+    },
+    // Issue #1792: who opened `item` and when, and who replied on it, each with a first sentence; null where nothing is kept of it, `{ unread: true }`
+    // where that did not come. Other people's words, so for an operator's own page of that task and in no other answer, as a title is.
+    async itemSaid(item) {
+      const got = await withTimeout(itemSaidReader({ redis })(item), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" }));
+      if (got === null) return null;
+      return got.error === undefined ? { openedAt: got.openedAt, say: got.say, replies: got.replies, more: got.more } : { unread: true };
     },
     // Issue #1254: a project's roadmap, its proposal and its pins, and a person's changes to them (roadmap-view.mjs).
     roadmap: roadmapService,

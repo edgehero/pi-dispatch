@@ -1,9 +1,9 @@
 {
   "card": "WorkGoalPage",
   "pr": 1674,
-  "words": "d1f3e49f9116465c192edff92abddbf938556015f0a33594bac3679a982b930f",
+  "words": "02a3e64e681d57d2cda4ed1a6f894ce45b50599b747f7e0a0e7f39737660299e",
   "elements": [
-    {"el":"p-wgp-ask","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalAsk","golden":["panels/goal.operator","panels/goal.viewer"],"shows":"2 requests","reason":"Which question waits, and Answer it. The card also has what it is about, why pi suggests an answer, and the answers: #1792 builds those."},
+    {"el":"p-wgp-ask","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalAsk","golden":["panels/goal.operator","panels/goal.viewer"],"shows":"2 requests","reason":"The first request with its answers, as Home has it. One that Needs you holds no more is named with the way to its task."},
     {"el":"p-wgp-helps","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalHelps","golden":["panels/goal.operator","panels/goal.viewer"],"shows":["It helps","2 goals"]},
     {"el":"p-wgp-needs","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalNeeds","golden":["panels/goal.operator","panels/goal.viewer"],"shows":["What it still needs","4 tasks"]},
     {"el":"p-wgp-story","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalStory","golden":["panels/goal.operator","panels/goal.viewer"],"shows":["What happened","Days of slack"]},
@@ -16,7 +16,7 @@
     {"el":"p-wgp-lead","kind":"panel","status":"new","as":"p-goal-track","source":"admin/src/console/panels/goal-page.mjs#goalLead","golden":["panels/goal.operator"],"shows":"Every export finishes or says why","reason":"the sentence under the card's heading, in one panel with the strip so a live page redraws it; an operator's alone"},
     {"el":"p-wgp-missing","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalMissing","golden":["panels/goal-gone.operator"],"shows":"There is no such goal","reason":"an address that names no goal, which the card does not draw"},
     {"el":"Its project stands beside its day, under the name, and then what the goal is for","kind":"readme","status":"new","panel":"p-goal-track","source":"admin/src/console/panels/goal-page.mjs#goalLead","golden":["panels/goal.operator"],"shows":"Every export finishes or says why"},
-    {"el":"It waits for you leads, with what it is about","kind":"readme","status":"new","panel":"p-wgp-ask","source":"admin/src/console/panels/goal-page.mjs#goalAsk","golden":["panels/goal.operator"],"shows":["How many rows may one export hold?","Answer it"],"reason":"the answer is given on its task's page, where the question stands whole with its choices"},
+    {"el":"It waits for you leads, with what it is about","kind":"readme","status":"new","panel":"p-wgp-ask","source":"admin/src/console/panels/goal-page.mjs#goalAsk","golden":["panels/goal.operator"],"shows":["How many rows may one export hold?","pi suggests 50,000 rows.","Something else"]},
     {"el":"It helps: each goal it helps, with its projects and one mark for each of that goal's subgoals","kind":"readme","status":"new","panel":"p-wgp-helps","source":"admin/src/console/panels/goal-page.mjs#goalHelps","golden":["panels/goal.operator"],"shows":["Billing launch","Customers help themselves"]},
     {"el":"What it still needs: its open tasks as bars in time, by lane, with today, its day, and how many are done","kind":"readme","status":"new","panel":"p-wgp-needs","source":"admin/src/console/panels/goal-page.mjs#goalNeeds","golden":["panels/goal.operator"],"shows":["Now","Next","2 tasks are done."]},
     {"el":"What happened, the newest first, and beside it the days of slack until today","kind":"readme","status":"new","panel":"p-wgp-story","source":"admin/src/console/goals-draw.mjs#slackSvg","golden":["panels/goal.operator"],"shows":["sam moved its day","from 20 Oct to 24 Oct","1 to 8 days"]},

@@ -1,11 +1,11 @@
 {
   "card": "WorkTaskCalm",
   "pr": 1706,
-  "words": "5e0c7981c4506469ad1e04bc88eb204abd40d7b1520fc536f771fb817c56cead",
+  "words": "3e71a98f04da0e329f1454bdba987a22f1c872c6b51fcdcf81111beca3771d18",
   "elements": [
     {"el":"p-wkc-ask","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskAsk","golden":["panels/task-question.operator"],"shows":"Needs you","reason":"For someone who looks along it says for whom it waits (panels/task-looks.viewer)."},
     {"el":"p-wkc-done","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskWhen","golden":["panels/task-question.operator","panels/task-question.viewer"],"shows":"When is it done?"},
-    {"el":"p-wkc-way","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskWay","golden":["panels/task-question.operator","panels/task-question.viewer"],"shows":"What happened","reason":"Its runs and its questions are there. The card also has who opened the issue and who replied, what started it, what pi read and its plan: #1792 builds those."},
+    {"el":"p-wkc-way","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskWay","golden":["panels/task-question.operator","panels/task-question.viewer"],"shows":["What happened"],"reason":"Who opened it and who replied are an operator's alone. What pi read stands beside the story, since nothing says when it read a file."},
     {"el":"p-wkc-rest","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskRest","golden":["panels/task-question.operator","panels/task-question.viewer"],"shows":"The rest of it"},
     {"el":"p-wkc-goes","kind":"panel","status":"new","as":"p-wkc-done","source":"admin/src/console/panels/task.mjs#taskWhen","golden":["panels/task-finish-working.operator"],"shows":["now:","step 3 of 5"],"reason":"the same panel, while pi is at work"},
     {"el":"p-wkc-end","kind":"panel","status":"new","as":"p-wkc-ask","source":"admin/src/console/panels/task.mjs#taskAsk","golden":["panels/task-end.operator"],"shows":["How should this task end?"],"reason":"the same panel: how it ends stands in the place of the request"},

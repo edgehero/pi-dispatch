@@ -2201,7 +2201,7 @@ forge says which run takes it.
 
 **When is it done?** has [where the task is](#where-a-task-is) in five steps, [Done means](#when-a-task-is-done) under them, and beside them the rounds it used, its cost against its limit, and its place on the roadmap.
 
-**What happened** is the story, oldest first: a line for each thing that happened, with its time and what came of it, who answered, and for a To do who ordered it, gave it another day and reported it. While pi works, its own steps are the last
+**What happened** is the story, oldest first. It begins with who opened the task and who replied, each with a first sentence, which [only an operator reads](work.md#what-the-record-holds), and with what picked it up. A long one keeps its first line and says how many are left out. Then a line for each thing that happened, with its time and what came of it, who answered, and for a To do who ordered it, gave it another day and reported it. While pi works, its own steps are the last
 lines. **Transcript** opens the run. Beside it **So far** says how long pi worked and how long it waited for a person, from its runs and its answers, and for an operator **What pi read**: the files, each with what pi says it
 found there, for a question a run asked. pi tells of up to eight files with its question ([questions](questions.md)); the others are the paths its transcript has, while that is kept. A run of an earlier
 job image tells of none.

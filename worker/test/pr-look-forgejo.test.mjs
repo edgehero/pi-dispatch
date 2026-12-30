@@ -71,7 +71,7 @@ test("Forgejo measured: a pull request is found open first, then as it ended, an
 	const listed = call("open pull requests").answer;
 	const n = listed.find((p) => p.head.ref === "pi/issue-1");
 	const found = await forgejo.findWorkPullRequest({ request: async (m, path) => (path.includes("page=2") ? [] : open.request(m, path)), repo, branch: "pi/issue-1" });
-	assert.deepEqual(found, { number: n.number, state: "open", draft: false, head: n.head.sha, base: "main", authorId: 2, openedAt: null, mergedAt: null, mergeCommit: null, changedFiles: null }, "this lab kept neither its opening time nor its count of files");
+	assert.deepEqual(found, { number: n.number, state: "open", draft: false, head: n.head.sha, base: "main", authorId: 2, openedAt: null, mergedAt: null, mergeCommit: null, changedFiles: null, said: null }, "this lab kept neither its opening time nor its count of files");
 	for (const [label, branch, state] of [["find merged by base and head", "pi/issue-5", "merged"], ["find closed by base and head", "pi/issue-4", "closed"], ["find by base and head, none", "pi/issue-6", null]]) {
 		const ended = lab("repo default branch", label);
 		const got = await forgejo.findWorkPullRequest({ request: async (m, path) => (path.includes("/pulls?state=") ? [] : ended.request(m, path)), repo, branch });
@@ -291,7 +291,7 @@ test("issue #1357: a look on Forgejo reads the issue's own title, and the pull r
 	// The lab's answers had their titles taken out, so one is put in: Forgejo gives both in the answer a look reads anyway.
 	const answers = (titles) => ({ request: async (_method, path) => ({ ...structuredClone(call(path.includes("/pulls/") ? "pr1 settled, clean" : "issue 1").answer), ...titles }), repo, number: 1 });
 	assert.equal((await forgejo.lookPullRequestOf(answers({ title: "Sort exports by date" }))).title, "Sort exports by date");
-	assert.deepEqual(await forgejo.itemStateOf(answers({ state: "open", title: "Exports <b>sorted</b>" })), { etag: null, state: "open", closedAt: null, title: "Exports <b>sorted</b>", openedBy: "stranger", labels: null, closedAs: null }, "with who opened it, in the same answer");
+	assert.deepEqual(await forgejo.itemStateOf(answers({ state: "open", title: "Exports <b>sorted</b>" })), { etag: null, state: "open", closedAt: null, title: "Exports <b>sorted</b>", openedBy: "stranger", labels: null, closedAs: null, openedAt: null, said: null }, "with who opened it, in the same answer");
 	assert.equal((await forgejo.itemStateOf(answers({ state: "open", title: "x", user: { login: "a b" } }))).openedBy, null, "a name that is no login is nobody's");
 	// Issue #1572: what a task was for is read from its labels, and one that was closed is finished: Forgejo says no more than that it is.
 	const closed = await forgejo.itemStateOf(answers({ state: "closed", title: "x", labels: [{ name: "customer" }, { name: "" }, { id: 4 }, null, { name: "area/api" }] }));

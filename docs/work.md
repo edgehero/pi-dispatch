@@ -46,6 +46,13 @@ them. A name of any other shape, as Azure DevOps' mail addresses are, is not kep
 **An operator signed in to the console reads titles and openers, and nobody else**: not a viewer, not `/api/state`, not an agent
 token or `dispatch_work`, not the Assistant, and not a log line. An item without one is shown by its reference.
 
+**Who opened it and who replied** (issue #1792) stand in another key (`work:sd:<item>`). It holds when the item was opened, the first sentence of its text, and the newest five
+replies, each with who wrote it and its first sentence. A task's own page begins its story with them. An operator reads them and nobody else, by the
+rule of the title, and the worker's secrets are taken out before anything is cut.
+
+A look reads the comments once for each change of the item, on GitHub, Forgejo and GitLab. An edited comment leaves no trace on a Forgejo issue, so there they are read again after six hours. pi-dispatch's own comments are left out. Where the forge
+kept the list back, the page says that pi could not see the replies. On Azure DevOps nothing is read yet, so the page says nothing of replies.
+
 **What is settled on it** (issue #1568), the answers people gave to the questions its runs asked, is kept beside the record too, in a
 key of its own (`work:s:<item>`): each question's first line, the answer, when it was given, and whether it came from the console or the
 terminal, from the pi panel or from the forge. It names no person. The worker writes it as it prepares the run that takes an answer,

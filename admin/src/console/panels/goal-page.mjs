@@ -16,6 +16,7 @@ import { dayWords, missingWords } from "../goal-part.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { changesOffered, count, plural } from "./common.mjs";
+import { askFirst, holdsToAnswer, queueOf, saysTitle } from "./needs.mjs";
 import { decisionLines, decisionsOfGoal } from "./goal-decisions.mjs";
 import { GOALS_WORDS, byId, goalForm, goalQuery, goalsOf, holdHref, holdWords, storyCtx } from "./goals-page.mjs";
 import { mainRowsFor } from "../../main-check-view.mjs";
@@ -28,7 +29,7 @@ import { dayText } from "../when.mjs";
 export const GOAL_WORDS = Object.freeze({
   gone: "There is no such goal", goneSay: "It was taken out again, or its address is wrong.",
   just: "Just made", bare: "It has no tasks", bareSay: "It has no tasks yet, so nothing says when it is completed.", bareParts: "It has no tasks yet.", plan: "Plan its tasks", give: "Give it a task", road: "Open the roadmap",
-  ask: "It waits for you", askReader: "It waits for a person", helps: "It helps", needs: "What it still needs", needsNone: "Nothing is open for it.", subgoals: "Its subgoals",
+  ask: "It waits for you", askReader: "It waits for a person", answered: "Answered", answeredSay: "pi goes on with it next.", helps: "It helps", needs: "What it still needs", needsNone: "Nothing is open for it.", subgoals: "Its subgoals",
   story: "What happened", storyNone: "Nothing yet. A worker looks every 10 minutes and writes down what changed.", storyUnread: "What happened to it could not be read just now.",
   slack: "Days of slack", works: "Its parts", rest: ui.REST_TITLE, change: "Change it", close: "Close",
   held: "Does it hold?", took: "What it took", broke: "It has to be made to work again", said: "Said by a person", asks: "All of its tasks are done",
@@ -233,11 +234,17 @@ export function goalAsk(view) {
   const words = operatorOf(view) ? W.ask : W.askReader;
   if (g.holds.length === 0) return card({ title: words, sub: plural(decided, "decision"), body: decide });
   const ctx = storyCtx(view, true);
-  const [first, ...rest] = [...g.holds].sort((a, b) => b.next - a.next || a.at - b.at);
+  const holds = holdsToAnswer(view, g);
+  // Each has its answer, and the run that takes it is in line: nobody has to do anything, and pi goes on by itself.
+  if (holds.length === 0 && open.length === 0) return card({ title: W.answered, body: line(W.answeredSay) });
+  if (holds.length === 0) return card({ title: words, sub: plural(decided, "decision"), body: decide });
+  const [first, ...rest] = holds;
+  // The request itself, as Home has it (issue #1792): what it is about, what pi suggests and why, and its answers. One the list does not hold is named here, with the way to it.
+  const asked = queueOf(view)?.first ?? null;
   const behind = needs.filter((t) => t.after.includes(first.ref)).length;
   const about = holdWords(first, ctx);
   const button = ctx.operator && view.readOnly !== true ? "Answer it" : "Open its task";
-  return card({ title: words, sub: rest.length === 0 && open.length === 0 ? null : [plural(g.holds.length, "request"), decided === 0 ? null : plural(decided, "decision")].filter((w) => w !== null).join(", "), body: html`<div class="ask1" data-ask><p class="ask1__q">${about}</p><p class="ask1__w">${projectTag(first.ref === undefined ? null : needs.find((t) => t.ref === first.ref)?.project ?? g.projects[0], view.data.snapshot ?? null)} ${ctx.titles[first.ref] ?? ctx.short(first.ref)}, since ${dayText(first.at, view.data.now)}${behind === 0 ? "" : `, ${plural(behind, "task")} ${behind === 1 ? "waits" : "wait"} behind it`}</p><div class="tk__acts">${ui.btn({ href: holdHref(first), kind: ["answer", "sm"], label: button })}</div></div>${rest.length === 0 ? null : html`<ul class="cl">${rest.slice(0, 5).map((h) => html`<li><a href="${holdHref(h)}">${goalMark("waits", ctx.operator)}<span>${holdWords(h, ctx)}</span></a></li>`)}</ul>${rest.length > 5 ? html`<a class="cl-more" href="${hrefOf("parked")}">${count(rest.length - 5)} more in Needs you</a>` : null}`}${decide}` });
+  return card({ title: words, sub: rest.length === 0 && open.length === 0 ? null : [plural(holds.length, "request"), decided === 0 ? null : plural(decided, "decision")].filter((w) => w !== null).join(", "), body: html`${asked !== null ? askFirst(view, asked) : html`<div class="ask1" data-ask><p class="ask1__q">${about}</p><p class="ask1__w">${projectTag(first.ref === undefined ? null : needs.find((t) => t.ref === first.ref)?.project ?? g.projects[0], view.data.snapshot ?? null)} ${ctx.titles[first.ref] ?? ctx.short(first.ref)}, since ${dayText(first.at, view.data.now)}${behind === 0 ? "" : `, ${plural(behind, "task")} ${behind === 1 ? "waits" : "wait"} behind it`}</p><div class="tk__acts">${ui.btn({ href: holdHref(first), kind: ["answer", "sm"], label: button })}</div></div>`}${rest.length === 0 ? null : html`<ul class="cl">${rest.slice(0, 5).map((h) => html`<li><a href="${holdHref(h)}">${goalMark("waits", ctx.operator)}<span>${holdWords(h, ctx)}</span></a></li>`)}</ul>${rest.length > 5 ? html`<a class="cl-more" href="${hrefOf("parked")}">${count(rest.length - 5)} more in Needs you</a>` : null}`}${decide}` });
 }
 
 export function goalHelps(view) {
@@ -284,7 +291,11 @@ export function goalNeeds(view) {
   const subList = ui.lineList(subs.map((x) => ({ mark: goalMark(stateOf(x), operator), title: operator && x.name !== null ? x.name : "A goal", small: dayLine(x, today, { by: "by" }), href: hrefOf("goal", { id: x.id }) })));
   if (got === null || got.unreadable) return card({ title: W.needs, body: html`${subList}${line(GOALS_WORDS.unread)}` });
   const { titles, short } = storyCtx(view);
-  const rows = [...got.needs, ...g.later.filter((ref) => !got.needs.some((t) => t.ref === ref)).map((ref) => ({ ref, project: g.projects[0], lane: "later", start: null, end: null, after: [], mine: true, state: "line" }))];
+  // One whose request has its answer in line waits for nobody: the run that takes it is next.
+  const asked = new Set(holdsToAnswer(view, g).map((h) => h.ref));
+  const answered = new Set(g.holds.map((h) => h.ref).filter((ref) => ref !== undefined && !asked.has(ref)));
+  const needs = got.needs.map((t) => (t.state === "you" && answered.has(t.ref) ? { ...t, state: "line", answered: true } : t));
+  const rows = [...needs, ...g.later.filter((ref) => !got.needs.some((t) => t.ref === ref)).map((ref) => ({ ref, project: g.projects[0], lane: "later", start: null, end: null, after: [], mine: true, state: "line" }))];
   const goalDay = g.day === null ? null : Math.floor(Date.parse(`${g.day}T00:00:00Z`) / DAY_MS);
   const ends = rows.map((t) => t.end).filter((e) => e !== null);
   const from = today - 2, to = Math.max(today + 12, ...(goalDay === null ? [] : [goalDay + 3]), ...ends.map((e) => e + 1));
@@ -295,7 +306,7 @@ export function goalNeeds(view) {
   const why = (t) => {
     const waits = t.after.length === 0 ? null : `after ${titles[t.after[0]] ?? short(t.after[0])}${t.after.length > 1 ? ` and ${count(t.after.length - 1)} more` : ""}`;
     const when = t.lane === "later" ? "in Later, so it is not in time" : t.end === null ? "no forecast" : t.end <= today ? "its forecast went by" : `until ${dayText((t.end - 1) * DAY_MS, view.data.now)}`;
-    return [t.state === "you" ? (operator ? "waits for you" : "waits for a person") : t.state === "work" ? "being worked on" : null, waits, when, t.mine || subs.length > 0 ? null : "it is waited for"].filter((w) => w !== null).join(", ");
+    return [t.state === "you" ? (operator ? "waits for you" : "waits for a person") : t.answered === true ? "answered, pi goes on next" : t.state === "work" ? "being worked on" : null, waits, when, t.mine || subs.length > 0 ? null : "it is waited for"].filter((w) => w !== null).join(", ");
   };
   const mark = (state) => (state === "you" ? goalMark("waits", operator) : state === "work" ? goalMark("work", operator) : html`<i class="gl-m gl-m--line tone-idle" role="img" aria-label="In line" title="In line">${ui.icon("hourglass", { size: "sm" })}</i>`);
   const bar = (t) => { if (t.end === null) return null; const start = Math.max(from, Math.min(t.start ?? today, t.end - 1)), end = Math.max(t.end, start + 1); return html`<rect class="way-b way-b--${t.state}" x="${x(start)}%" y="16" width="${ui.svgNum(Math.max((Math.min(end, to) - start) / (to - from) * 100, 1.5), 0, 100, 2)}%" height="12" rx="6"/>`; };
@@ -312,7 +323,10 @@ export function goalStory(view) {
   const got = view.data.goalStory ?? null;
   if (got === null || got.unreadable) return card({ title: W.story, body: line(W.storyUnread) });
   const all = view.query?.all === true;
-  const shown = all ? got.events : got.events.slice(0, STORY_SHOWN);
+  // The question that stands above with its answers is not said again: its line names the task (issue #1792).
+  const asked = operatorOf(view) && stateOf(g) !== "ended" ? queueOf(view)?.first ?? null : null;
+  const again = asked === null ? undefined : got.events.find((e) => e.k === "waits" && e.ref !== undefined && e.ref === holdsToAnswer(view, g)[0]?.ref && saysTitle(view, asked, e.line));
+  const shown = (all ? got.events : got.events.slice(0, STORY_SHOWN)).map((e) => (e === again ? { ...e, line: undefined } : e));
   const slack = slackSvg(got.slack, { today: view.data.goals.today, day: g.day });
   const list = got.events.length === 0 ? line(W.storyNone) : storyList(shown, storyCtx(view, true));
   const end = got.events.length <= STORY_SHOWN ? null : link(here(view, { all: all ? null : "1" }, placeOf(g, "story")), all ? "Less" : "Everything");

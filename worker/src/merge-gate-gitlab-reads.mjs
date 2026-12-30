@@ -24,7 +24,7 @@
  */
 import { matchesBranch } from "./gitlab-host.mjs";
 import { MERGE_GATE_READ_MS, readChangeSet as readGitChangeSet, reviewWordOf, tallyChecks } from "./merge-gate-reads.mjs";
-import { workLabelsOf, workLoginOf } from "./work-record.mjs";
+import { saidStampOf, workLabelsOf, workLoginOf } from "./work-record.mjs";
 
 const SHA = /^[0-9a-f]{40}$/;
 const unreadable = (error) => error?.status === 403 || error?.status === 404;
@@ -314,7 +314,7 @@ const stateOf = (mr) => (mr.state === "opened" || mr.state === "locked" ? "open"
 /** The commit a merged merge request left on its target: a merge commit, else the squashed one, else (measured: a fast-forward names neither) its own head. */
 const mergeCommitOf = (mr) => (mr?.state === "merged" ? [mr.merge_commit_sha, mr.squash_commit_sha, mr.sha].find((sha) => SHA.test(sha ?? "")) ?? null : null);
 /** When it was opened and merged and the commit that merged it, in GitHub's read's shape. `changes_count` is a string, and `1000+` past what GitLab counts. */
-const lifeOf = (mr) => ({ openedAt: timeOf(mr.created_at), mergedAt: mr.state === "merged" ? timeOf(mr.merged_at) : null, mergeCommit: mergeCommitOf(mr), changedFiles: /^[0-9]{1,6}$/.test(mr.changes_count ?? "") ? Number(mr.changes_count) : null });
+const lifeOf = (mr) => ({ openedAt: timeOf(mr.created_at), mergedAt: mr.state === "merged" ? timeOf(mr.merged_at) : null, mergeCommit: mergeCommitOf(mr), changedFiles: /^[0-9]{1,6}$/.test(mr.changes_count ?? "") ? Number(mr.changes_count) : null, said: saidStampOf(mr.user_notes_count, timeOf(mr.updated_at)) });
 
 /**
  * The newest merge request whose source is `branch` in the project itself, open first, else one that ended, in GitHub's read's
@@ -509,7 +509,7 @@ export async function itemStateOf({ request, repo, number }) {
 		throw error;
 	}
 	const state = issue?.state === "closed" ? "closed" : issue?.state === "opened" ? "open" : null;
-	return state === null ? null : { etag: null, state, closedAt: state === "closed" ? timeOf(issue.closed_at) : null, closedAs: state === "closed" ? "closed" : null, labels: workLabelsOf(issue.labels), title: typeof issue.title === "string" ? issue.title : null, openedBy: workLoginOf(issue.author?.username) };
+	return state === null ? null : { etag: null, state, closedAt: state === "closed" ? timeOf(issue.closed_at) : null, closedAs: state === "closed" ? "closed" : null, labels: workLabelsOf(issue.labels), title: typeof issue.title === "string" ? issue.title : null, openedBy: workLoginOf(issue.author?.username), openedAt: timeOf(issue.created_at), said: saidStampOf(issue.user_notes_count, timeOf(issue.updated_at)) };
 }
 
 /** The id of the account that opened an issue, or null where GitLab did not say. */

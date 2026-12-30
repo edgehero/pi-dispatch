@@ -34,6 +34,8 @@ export const nameOf = (g) => (g === null || g === undefined ? "a goal that is go
 const first = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 /** Whether a goal needs nothing more of anybody, or was ended. */
+/** What goal `g` waits for a person for, the first to answer first: one its next task waits for, then the oldest. */
+export const holdsInOrder = (g) => [...g.holds].sort((a, b) => b.next - a.next || a.at - b.at);
 export const isDone = (g) => g.ended !== undefined || isOver(g.state);
 /** How a goal that was completed on `at` stood to its day: "3 days early". Null where it had none. */
 export function earlyWords(g) {

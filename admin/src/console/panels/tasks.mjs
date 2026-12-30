@@ -15,6 +15,7 @@
  *
  * MERGING IS A LINK TO THE FORGE, never a call of pi-dispatch's (`CONST-MERGE-NEVER-AUTOMATIC`).
  */
+import { WORK_RUNS_KEPT } from "@edgehero/pi-dispatch/work-record";
 import { awayTaskOf } from "../away-rows.mjs";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { isTodo, todoSaidText, todoWay } from "@edgehero/pi-dispatch/question-todo";
@@ -46,6 +47,7 @@ import { providerPlanOrKey } from "../../pool-cost-words.mjs";
 import { TASK_OPEN_ANCHOR, hrefTo, needsCountOf, needsItemsOf, needsOf, needsUnreadText, projectSlot, projectsByJob, slotsOf } from "./overview.mjs";
 import { SET_GATE_REASONS, setOfItem, setsOnBoard } from "../../work-set-view.mjs";
 import { SET_WORDS, setName, setParts, setRepos, setSay, setSpent } from "../set-part.mjs";
+import { triggerWords as startWords } from "./skills.mjs";
 import { councilCameText, councilHref, councilViewerText, saidNoText, standsText } from "../council-part.mjs";
 
 /** The page's own words, the WorkTasksCalm card's, exported for the ledger and the tests. */
@@ -873,13 +875,57 @@ const councilRequests = (view, item) => (typeof item === "string" ? requestsOf(v
 export const settledHere = (view) => (Array.isArray(view.data?.taskCouncils) ? view.data.taskCouncils : []);
 
 /**
+ * Who opened the task and who replied on it, each with their first sentence (issue #1792, `INT-WORK-SAID`): an operator's, since they are other
+ * people's words. A forge whose looks read no comments has none kept, and then nothing is said of replies; one that kept its list back is said so.
+ * `loose` is a line whose time nobody knows, which stands where it belongs; `unread` one that says what could not be read, and `aside` one that
+ * counts others, neither of which is a thing that happened.
+ */
+function saidLines(card, record, view) {
+  const said = view.data?.taskSaid ?? null;
+  const item = card?.item ?? record?.item;
+  if (!operatorOf(view) || typeof item !== "string") return [];
+  const by = openedByOf(view, item);
+  // A task on a folder is on no forge: who made it here is all there is, and nobody replies on it.
+  if (item.startsWith("local:")) return by === null ? [] : [{ at: 0, loose: true, text: `${by} asked for it`, icon: "issue" }];
+  if (said === null) return [];
+  if (said.unread) return [{ at: 0, loose: true, unread: true, text: "Who opened it and who replied could not be read", icon: "info" }];
+  const thing = (card ?? record).type === "pull_request" ? (item.startsWith("gitlab:") ? "merge request" : "pull request") : "issue";
+  const first = said.openedAt ?? 0;
+  const lines = first === 0 && by === null ? [] : [{ at: first, loose: first === 0, text: by === null ? `The ${thing} was opened` : `${by} opened the ${thing}`, small: said.say, icon: "issue" }];
+  if (said.replies === null) return [...lines, { at: first, loose: true, unread: true, text: "pi could not see the replies on it", icon: "comment" }];
+  // pi-dispatch's own are among those, and where the kept ones were all its own there is no reply to name: comments, then, and never none.
+  if (said.more !== 0) lines.push({ at: said.replies[0]?.at ?? first, loose: true, aside: true, text: said.more === null ? "Earlier comments" : `${count(said.more)} earlier ${said.more === 1 ? "comment" : "comments"}`, icon: "comment" });
+  return [...lines, ...said.replies.map((r) => ({ at: r.at, text: `${r.by ?? "Somebody"} replied`, small: r.say, icon: "comment" }))];
+}
+
+/**
+ * What picked the task up, as its first run began (issue #1792): none where that run is not known any more, or when it began is not. An automation
+ * is a place in the file, so one of another flow than the run had is another since the file changed, and is not named.
+ */
+function pickedUp(card, record, view) {
+  const runs = Array.isArray(record?.runs) ? record.runs : [];
+  const active = runs.length === 0 && card?.jobs?.length === 1 ? { runId: card.jobs[0], startedAt: activeRow(view, card.jobs[0])?.startedAt } : null;
+  const run = active ?? (runs.length >= WORK_RUNS_KEPT ? null : [...runs].reverse().find((r) => r.cause === "start")) ?? null;
+  if (run === null || !Number.isSafeInteger(run.startedAt) || run.startedAt <= 0) return [];
+  // The facts of the run the page is about, where that is this one and no later one: its machine is in no record of the task.
+  const facts = view.data?.task?.runId === run.runId ? view.data.task.run ?? null : null;
+  const index = run.triggerIndex ?? facts?.triggerIndex ?? null;
+  const t = index === null ? null : (Array.isArray(view.data.snapshot?.triggers?.triggers) ? view.data.snapshot.triggers.triggers : []).find((x) => x?.index === index && (typeof x.flow !== "string" || typeof (run.flow ?? facts?.flow) !== "string" || x.flow === (run.flow ?? facts.flow))) ?? null;
+  const by = t === null || typeof t.name === "string" ? null : cap(startWords(view, index));
+  const on = [facts?.host ? `on ${facts.host}` : null, run.model ?? facts?.model ? `with ${run.model ?? facts.model}` : null].filter((w) => w !== null).join(", ");
+  const small = !operatorOf(view) ? null : [by === null ? null : `${by}.`, on === "" ? null : `pi started ${on}.`].filter((w) => w !== null).join(" ") || null;
+  return [{ at: run.startedAt, run: run.runId, text: index === null ? "pi started its first run" : `${typeof t?.name === "string" ? t.name : "An automation"} picked it up`, small: index === null && on !== "" && operatorOf(view) ? `${cap(on)}.` : small, icon: index === null ? "running" : "bolt" }];
+}
+
+/**
  * A task's story, oldest first, the newest `TASK_STORY_MAX` lines: each run on it, what its pull request and its merge gate
  * did, what was asked, and what runs or waits now. pi-dispatch's own words, and for an operator last what pi says it does. Each
  * line has its glyph, which a task's own page draws; `max` there is every line there is, and `answers` who answered what it
- * asked (`request.mjs` `answersOf`): one in line is that line, any other its own.
+ * asked (`request.mjs` `answersOf`): one in line is that line, any other its own. `whole` is that page too: it begins where the task
+ * did (issue #1792), with who opened it and who replied (`saidLines`) and what picked it up (`pickedUp`).
  */
-export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = [] } = {}) {
-  const lines = [];
+export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = [], whole = false } = {}) {
+  const lines = whole ? [...saidLines(card, record, view), ...pickedUp(card, record, view)] : [];
   const add = (ms, text, icon = "info") => { if (Number.isSafeInteger(ms) && ms > 0) lines.push({ at: ms, text, icon }); };
   for (const run of Array.isArray(record?.runs) ? record.runs : []) {
     const spent = (Number.isSafeInteger(run.settledMicros) && run.settledMicros > 0) || run.creditMicros > 0 ? html`, ${withCreditHtml(run.settledMicros, run.creditMicros)}` : null;
@@ -936,7 +982,7 @@ export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = []
   const answeredBy = new Set([...answers.filter((a) => a.at !== null).map((a) => a.jobId), ...(reported === null ? [] : [reported.answering])]);
   for (const id of inLine) if (!answeredBy.has(id)) add(waitingRow(view, id)?.queuedAt, "Put in line", "hourglass");
   for (const id of card?.jobs ?? []) {
-    add(activeRow(view, id)?.startedAt, "pi started", "running");
+    if (!lines.some((l) => l.run === id)) add(activeRow(view, id)?.startedAt, "pi started", "running");
     const p = progressOf(view, id);
     if (operatorOf(view) && typeof p?.note === "string" && p.note !== "") add(p.updatedAt, p.note, "comment");
   }

@@ -494,6 +494,13 @@ pi could not read the first lines of `state-of-things` (`founder-weekly`), `voic
 - **Secrets, Access, Updates and the audit log** say in lines what they said in tables. The tables are one click away, on the same page.
 - **Nothing is stored in another way**, and no setting, action or permission changed. An older console beside a new one shows the same facts.
 
+### A task says who opened it and who replied (#1792)
+
+- **What happened on a task's page begins where the task did**: who opened it, who replied, each with a first sentence, and what picked it up. [Only operators read those words](work.md#what-the-record-holds).
+- **It comes with the next look** of an upgraded worker at a task that is still followed. Until then the page says nothing of it. A task on Azure DevOps has none.
+- **A look reads the comments of an issue or a pull request once for each change of it**, with the read permission pi-dispatch already has, and starts no run and no model. That is two to four more requests to the forge for an issue, about nine for a pull request on GitHub, and up to one for each of its newest twenty reviews on Forgejo. An item nobody changes is read again after six hours on Forgejo and GitLab, and not at all on GitHub.
+- **The words are kept in Valkey** for 35 days after the last look, in a key of their own, `work:sd:`. An older worker or console never reads it.
+
 ### A message says where it leads, and a finished task can send one (#1724)
 
 - **Your `PI_ON_NEEDS_PERSON` script now always gets eleven arguments** ([which](notifications.md#pi_on_needs_person-when-something-waits-for-you)). The first five are as they were, and `priority` is empty where

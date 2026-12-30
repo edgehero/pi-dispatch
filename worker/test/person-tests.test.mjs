@@ -243,6 +243,7 @@ test("start hands one list of them to the review, the merge gate, a task's end, 
 	assert.match(within("mergeReview = makeMergeReview({", "\n\t});"), /\n\t\tpersonTests,\n/);
 	assert.match(within("mergeGate = makeMergeGate({", "\n\t});"), /testOpen: \(subject, pullRequest, head\) => personTests\.open\(subject, pullRequest, head\)/);
 	assert.match(within("taskEnds = makeTaskEnds({", "\n\t});"), /openTests: \(item, pr\) => personTests\.openOn\(item, pr\)/);
+	assert.match(start.slice(start.indexOf("const workLook = makeWorkLook({")).split("\n\t", 12).join("\n\t"), /said: makeItemSaid\(\{ redis, redact: publishRedactor\(secretValuesIn\(env\)\), read: /, "issue #1792: and the look keeps what people say, its keys taken out");
 	assert.match(within("const workLook = makeWorkLook({", "\n\t}, now"), /record\?\.pr\?\.state === "merged"\) await personTests\.merged\(looked\.item, record\.pr\.number\)/);
 	assert.match(within("questionRuntime.before = async", "\n\t};"), /const told = out\?\.answered\?\.record \?\? out\?\.continuation\?\.record;\n\t\tif \(told !== undefined\) await personTests\.reported\(told\);/);
 	assert.match(start, /const personTests = makePersonTests\(\{ store: workStore, itemOf: reviewedItemOf, askedBy: questionAskerOf, log \}\);/);

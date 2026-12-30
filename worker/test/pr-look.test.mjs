@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { checksSignature } from "../src/follow-up.mjs";
+import { makeItemSaid } from "../src/item-said.mjs";
 import * as github from "../src/merge-gate-reads.mjs";
 import { WORK_CHECK_NAMES_KEPT, WORK_LOOK_BUSY_MS, WORK_LOOK_IDLE_MS, WORK_LOOK_STOP_MS, WORK_LOOK_UNREADABLE_MS, applyLookFacts, limitedWorkReads, lookAt, makeWorkLook, nextLookOf, parseWorkItem } from "../src/pr-look.mjs";
-import { WORK_DUE_MAX, WORK_DUE_PROJECT_MAX, emptyWorkRecord, workFactsOf, makeWorkGateNote, makeWorkStore, parseWorkDueMember, workDueKey, workDueMember, workLabelsKey, workRecordKey, workTitleKey } from "../src/work-record.mjs";
+import { WORK_DUE_MAX, WORK_DUE_PROJECT_MAX, emptyWorkRecord, workFactsOf, makeWorkGateNote, makeWorkStore, parseWorkDueMember, workDueKey, workDueMember, workLabelsKey, workRecordKey, workSaidKey, workTitleKey } from "../src/work-record.mjs";
 
 const LAB = JSON.parse(readFileSync(new URL("./fixtures/work-lab/github.json", import.meta.url), "utf8"));
 const call = (label) => {
@@ -67,7 +68,7 @@ test("issue #1309, GitHub measured: the gate's open-only find misses a merged pu
 	const merged = labRequest({ [PULLS]: "find merged, open only (the gate's)" });
 	assert.equal(await github.findJobPullRequest({ request: merged.request, repo, branch: "pi/issue-4" }), null, "why the look has a find of its own");
 	const all = labRequest({ [PULLS]: "find merged by head, state all" });
-	assert.deepEqual(await github.findWorkPullRequest({ request: all.request, repo, branch: "pi/issue-4" }), { number: 4, state: "merged", draft: false, head: call("find merged by head, state all").answer[0].head.sha, base: "main", authorId: 6673123, openedAt: null, mergedAt: Date.parse("2026-12-12T09:29:52Z"), mergeCommit: null, changedFiles: null }, "this lab kept no opening time and no merge commit, which are then not known");
+	assert.deepEqual(await github.findWorkPullRequest({ request: all.request, repo, branch: "pi/issue-4" }), { number: 4, state: "merged", draft: false, head: call("find merged by head, state all").answer[0].head.sha, base: "main", authorId: 6673123, openedAt: null, mergedAt: Date.parse("2026-12-12T09:29:52Z"), mergeCommit: null, changedFiles: null, said: null }, "this lab kept no opening time and no merge commit, which are then not known");
 	assert.equal(all.asked[0].params.state, "all");
 	const closed = labRequest({ [PULLS]: "find closed by head, state all" });
 	assert.equal((await github.findWorkPullRequest({ request: closed.request, repo, branch: "pi/issue-3" })).state, "closed");
@@ -475,6 +476,56 @@ test("issue #1357: a look writes the item's title to its own key, keeps it over 
 	assert.ok(!/exports|lee/.test(JSON.stringify(lines)), "no log line holds a title or a login");
 });
 
+test("issue #1792: a look keeps what was said on an item, costs nothing while nobody writes, and makes good what one before it did not keep", { skip }, async () => {
+	const { store, clock, prefix } = await setup();
+	const item = "github:edgehero/work-look-lab#1";
+	const at = clock.now();
+	await redis.set(workRecordKey(item, prefix), JSON.stringify({ ...emptyWorkRecord(item, at), gen: 1, type: "issue", runs: [{ runId: "r-1", endedAt: at - 10, settledMicros: 5, attempts: ["1"], final: true }], spentMicros: 5 }));
+	await store.schedule(item, "github", at, null);
+	const { forge: lab } = forgeOf({ [PULLS]: "find by head, state all", [PULL]: "pr1 in conflict, settled", [RUNS]: "pr5 check runs", [STATUS]: "pr5 statuses", [REVIEWS]: "pr5 comment review", [ISSUE]: "issue read of a pull request, with closed_at" });
+	// The recorded answers have their counts taken out, as they have their titles.
+	const forge = { ...lab, reads: async (repo) => { const { request } = await lab.reads(repo); return { request: async (route, params) => { const res = await request(route, params); return route === ISSUE ? { ...res, data: { ...res.data, title: "Limit it", comments: 1, updated_at: "2026-12-12T09:00:00Z" } } : res; } }; } };
+	const lines = [];
+	const key = workSaidKey(item, prefix);
+	let reads = 0;
+	let words = "Per key, please.";
+	let down = false;
+	const valkey = { get: (k) => redis.get(k), pexpire: (...a) => redis.pexpire(...a), set: async (...a) => { if (down) throw Object.assign(new Error("gone"), { code: "ECONNRESET" }); return redis.set(...a); } };
+	const said = makeItemSaid({ redis: valkey, prefix, now: clock.now, read: async () => ((reads += 1), { body: "Limit it.", older: 0, comments: [{ author: "sam", by: 7, at: new Date(at).toISOString(), body: words }] }) });
+	const look = makeWorkLook({ store, said, forges: { github: forge }, now: clock.now, log: (event, fields) => lines.push([event, fields]) });
+	const again = async () => {
+		clock.set(Number(await redis.zscore(workDueKey("github", prefix), workDueMember(item, null))) + 1);
+		await look.tick();
+	};
+	const kept = async () => JSON.parse(await redis.get(key));
+	await look.tick();
+	assert.deepEqual([(await kept()).replies.map((r) => r.say), reads], [["Per key, please."], 1]);
+	const { record } = await store.read(item);
+	assert.equal((await kept()).etag, record.etags.item, "it says which version of the item it is of");
+	assert.ok(!JSON.stringify(record).includes("Per key"), "and the record holds none of it");
+	await again();
+	assert.equal(reads, 1, "nobody wrote, so no comment is read");
+	// The look before this one read the item and stopped before it kept the replies, or an older worker made it.
+	await redis.set(key, JSON.stringify({ ...(await kept()), etag: "W/\"before\"", stamp: "0@1" }));
+	words = "Per account after all.";
+	await again();
+	assert.equal(reads, 1, "that look met a 304, and asks for the whole item");
+	await again();
+	assert.deepEqual([(await kept()).replies[0].say, reads], ["Per account after all.", 2]);
+	// A write that fails is said by its code, and made good by the next look.
+	await redis.set(key, JSON.stringify({ ...(await kept()), etag: null, stamp: "0@1" }));
+	await again();
+	down = true;
+	words = "And per team.";
+	await again();
+	assert.deepEqual(lines.filter(([event]) => event === "work_said_skipped"), [["work_said_skipped", { forge: "github", reason: "valkey-ECONNRESET" }]]);
+	down = false;
+	await again();
+	await again();
+	assert.equal((await kept()).replies[0].say, "And per team.");
+	assert.ok(!JSON.stringify(lines).includes("per team"), "no log line holds a word of it");
+});
+
 test("issue #1357: a look at work that began on a pull request reads that pull request's title; a forge not measured reads none", async () => {
 	const { forge: lab } = forgeOf({ [PULL]: "pr1 first read after open", [RUNS]: "pr5 check runs", [STATUS]: "pr5 statuses", [REVIEWS]: "reviews, none" });
 	const { forge } = titled(lab, { [PULL]: "Sort exports by date" });
@@ -495,8 +546,10 @@ test("issue #1309: a pull request joined to its issue folds its own record's run
 	await redis.set(workRecordKey(pr, prefix), JSON.stringify({ ...emptyWorkRecord(pr, at), gen: 1, type: "pull_request", runs: [run("a", 10), run("b", 20)], spentMicros: 30 }));
 	await store.schedule(pr, "github", at, null);
 	assert.equal(await store.noteTitle(pr, "pi: the change"), "ok");
+	await redis.set(workSaidKey(pr, prefix), "{}");
 	assert.equal(await store.joinPullRequest(pr, issue), "ok");
 	assert.equal(await store.foldPullRequest(pr, issue, "github"), "ok");
+	assert.equal(await redis.exists(workSaidKey(pr, prefix)), 0, "nor is what was said on it (issue #1792)");
 	assert.equal(await redis.exists(workTitleKey(pr, prefix)), 0, "nor is its title: the task is named by its issue (issue #1357)");
 	const { record } = await store.read(issue);
 	assert.deepEqual(record.runs.map((r) => r.runId).sort(), ["a", "b"], "a run on both is listed once");

@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
+import { panelOf } from "./helpers/panel-of.mjs";
 import { test } from "node:test";
 import { goalEventOf } from "@edgehero/pi-dispatch/goal-story";
 import { agentReadProjection } from "../src/agent-read.mjs";
+import { holdsToAnswer } from "../src/console/panels/needs.mjs";
 import { GOAL_SET_ACTION_NAMES } from "../src/console/goals-actions.mjs";
 import { eventWords } from "../src/console/goals-draw.mjs";
 import { loadPageData, pageQueryString, parsePageQuery } from "../src/console/pages.mjs";
 import { GOAL_FILTERS, goalRows, goalsHolds, holdsOf } from "../src/console/panels/goals-page.mjs";
 import { GOAL_FORMS } from "../src/console/panels/goal-page.mjs";
 import { goalsData, goalsDeps } from "./helpers/goal-reads.mjs";
-import { DECIDE, ago, dayOn, drawGoals, EVENTS, gh, goalDepsOf, GOALS, GOALS_DRAW, ID, LOOK, lookOf, road, SAMPLE, TITLES } from "./helpers/goals-goldens.mjs";
+import { DECIDE, ago, dayOn, drawGoals, EVENTS, gh, goalDepsOf, GOALS, GOALS_DRAW, GOAL_PARKED, ID, LOOK, lookOf, road, SAMPLE, TITLES } from "./helpers/goals-goldens.mjs";
 import { livePanels, PAGES_NOW } from "./helpers/project-page-goldens.mjs";
 import { wentTo } from "./helpers/press.mjs";
 
@@ -365,7 +367,7 @@ test("a goal's page has the decisions it waits for, to answer there: those that 
   const asked = (html) => [...html.matchAll(/name="decision" value="(D\d)"/g)].map((m) => m[1]);
   const launch = await on(ID.launch);
   assert.deepEqual(asked(launch), ["D1", "D3"], "D2 holds up a task that no goal needs");
-  assert.deepEqual([...launch.matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]), ["decision-answer", "decision-answer"]);
+  assert.deepEqual([...launch.matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]), ["parked-answer", "parked-answer", "decision-answer", "decision-answer"], "after the answers of its first request");
   assert.match(launch, /Suggested: Free until March/);
   assert.deepEqual(asked(await on(ID.invoices)), ["D1"], "a goal that helps another has the ones that hold up its own tasks");
   assert.deepEqual(asked(await on(ID.answers)), [], "a goal of another project has none");
@@ -376,4 +378,55 @@ test("a goal's page has the decisions it waits for, to answer there: those that 
   for (const d of DECIDE) assert.ok(!viewer.includes(d.question.slice(0, 20)), d.id);
   const readOnly = await on(ID.launch, { readOnly: true });
   assert.ok(readOnly.includes("Charge for exports at launch") && !readOnly.includes("data-action="));
+});
+
+test("issue #1792: a goal's first request is answered on the goal's own page, as Home has it", async () => {
+  const ask = (page) => { const at = page.indexOf('id="p-wgp-ask"'); return page.slice(at, page.indexOf("</section>", at)); };
+  const words = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const page = async (name) => ask(String(await GOALS_DRAW[name]()));
+  const own = await page("goal.operator");
+  assert.match(words(own), /It waits for you .*2 requests .*Holds up 3 goals .*How many rows may one export hold\? .*pi suggests 50,000 rows\. 98 of 100 exports are smaller than that\. .*50,000 rows .*A million rows .*Something else .*Details .*Pull request #171 changes the export format\./);
+  assert.match(own, new RegExp(`data-action="parked-answer"[^]*?name="jobId" value="${GOAL_PARKED[0].jobId}"`));
+  // Who looks along reads what kind it is and where; one who may change nothing has no button that answers; words that were not read are said so, and the task's title stands for them.
+  const viewer = await page("goal.viewer");
+  assert.ok(!/data-action|How many rows|50,000|98 of 100/.test(viewer), viewer);
+  assert.ok(!(await page("goal-ask-read-only.operator")).includes("data-action"));
+  assert.match(words(await page("goal-ask-unread.operator")), /Export limit .*Its words could not be read just now\./);
+  // Its story does not say again what stands above in words: there it names the task. Where the words above were not read, or it is not asked there, the story has them.
+  const told = async (name) => words(panelOf(String(await GOALS_DRAW[name]()), "p-wgp-story"));
+  for (const name of ["goal.operator", "goal-ask-read-only.operator"]) assert.match(await told(name), /10:39 UTC It waits for you Export limit 5 Oct/, name);
+  for (const name of ["goal-ask-unread.operator", "goal-ask-gone.operator", "goal-ask-answered.operator"]) assert.match(await told(name), /10:39 UTC It waits for you How many rows may one export hold\?/, name);
+  // A question whose title is cut above keeps its whole words in the story, whichever length it has.
+  for (const n of [60, 109, 110, 111, 126, 140, 200]) {
+    const long = `${"How many rows may one export hold for each of the accounts that ask for it at once and ".repeat(3).slice(0, n - 5).trim().padEnd(n - 5, "x")} end?`;
+    const html = String((await drawGoals("goal", { query: `id=${ID.exports}`, told: { words: { text: long }, events: EVENTS.map((e) => (e.k === "waits" && e.goal === ID.exports ? { ...e, line: long } : e)) } })).html);
+    assert.ok(words(`${ask(html)} ${panelOf(html, "p-wgp-story")}`).includes(" end?"), `${n} characters`);
+  }
+  // Needs you has it no more: the goal still says what it waits for, with the way to it.
+  const gone = await page("goal-ask-gone.operator");
+  assert.match(words(gone), /How many rows may one export hold\? .*Answer it/);
+  assert.ok(!gone.includes("data-action"));
+  assert.ok(!(await page("goal-ask-gone.viewer")).includes("How many rows"));
+  // Its first request has an answer in line, so the next is asked; with each answered it asks nothing at all.
+  const next = words(await page("goal-ask-answered.operator"));
+  assert.match(next, /It waits for you .*Pull request #171 changes the export format\. .*Approve/);
+  assert.ok(!/How many rows|2 requests/.test(next), next);
+  const none = words(await page("goal-ask-answered-all.operator"));
+  assert.match(none, /Answered .*pi goes on with it next\./);
+  assert.ok(!/waits for|Answer it/.test(none), none);
+  const open = words(panelOf(String(await GOALS_DRAW["goal-ask-answered-all.operator"]()), "p-wgp-needs"));
+  assert.match(open, /answered, pi goes on next/);
+  assert.ok(!/waits for you/.test(open), open);
+  // An agent's copy has no ids: a request is the one of its kind on its task there, and one of two on a task still asks.
+  const seen = async (parked) => { const page = String((await drawGoals("goal", { query: `id=${ID.exports}`, role: "agent", told: { parked } })).html); return ["p-wgp-ask", "p-wgp-needs"].map((id) => words(panelOf(page, id))).join(" "); };
+  const line = "gh-console-0123456789abcdef", [asked, approval] = GOAL_PARKED;
+  const both = await seen([{ ...asked, answering: line }, { ...approval, answering: line }]);
+  assert.match(both, /Answered .*pi goes on with it next\./);
+  assert.ok(!/waits for a person/.test(both), both);
+  assert.match(await seen(GOAL_PARKED), /It waits for a person .*2 requests/);
+  assert.ok(!/2 requests/.test(await seen([{ ...asked, answering: line }, approval])));
+  assert.match(await seen([{ ...asked, answering: line }, { ...asked, jobId: "gh-9a32", target: "Acme/API#131" }, { ...approval, answering: line }]), /It waits for a person/);
+  const todo = { holds: [{ id: "a", kind: "todo", ref: "github:acme/api#131", at: 1, next: 0 }] };
+  const left = (answering) => holdsToAnswer({ role: "agent", query: {}, data: { snapshot: { parked: [{ ...asked, question: { options: "todo" }, answering }] } } }, todo).length;
+  assert.deepEqual([left(false), left(line)], [1, 0], "a To do too");
 });

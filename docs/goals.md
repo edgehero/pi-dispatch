@@ -97,6 +97,11 @@ forecasts the flow wrote count, never the three days a timeline draws for an ite
 
 A move on the Roadmap [says what it does to each goal](roadmaps.md#what-a-move-does-to-the-goals) before you confirm it.
 
+## When it waits for you
+
+**It waits for you** leads a goal's page with the request that comes first: what it is about, what pi suggests and why, and the answers. Answer it there, or open **Details** for all of it. Once you answered it asks nothing more; the list of goals says that it waits until pi goes on with it. Any other
+requests stand under it, a line each. Someone who looks along reads which kind it is and which task it is on.
+
 ## What happened
 
 **What happened** on a goal's page is its story, newest first: made, changed, completed, a passed test, proven, not completed any more, a part that is proven or broke, its day moved,
