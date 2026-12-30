@@ -166,7 +166,7 @@ export function spendPlans(v) {
   if (v.role === "agent") return card(title, say(`What the plans have left is ${LEFT_OUT_TEXT}. Models shows each plan.`), { end });
   const plans = plansOf(v);
   if (plans === null) return card(title, say("What the plans and the credit they include have left could not be read."), { end });
-  return card(title, html`${plans.list ?? say(plans.none ?? NO_PLAN_SIGNED_IN)}${plans.partial ? note(PLAN_MAY_BE_MISSING) : null}${plans.list === null ? null : note("Each plan in its own unit, never added to what was paid.")}`, { end });
+  return card(title, html`${plans.bare ? say(plans.none ?? NO_PLAN_SIGNED_IN) : null}${plans.list}${plans.partial ? note(PLAN_MAY_BE_MISSING) : null}${plans.list === null ? null : note("Each plan in its own unit, never added to what was paid.")}`, { end });
 }
 
 /**

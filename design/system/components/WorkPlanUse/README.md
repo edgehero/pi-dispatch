@@ -10,13 +10,14 @@ How full each plan is: can work go on on this plan, and how do I know?
 - **What pays for the next job** is one row on every page, always in the same order: its plan, its credit, the next login, wait. The credit goes first of what is not the plan, since it costs nothing more and is gone at the end of its month.
 - **Paid extra usage goes last**, after the next login, since it is money on the bill. It is a step of the row only where a person turned it on. A plan that fills up during a run is the exception: the provider bills the rest of that run by itself, up to its own limit.
 - **Google AI Ultra** has its month, with the day it starts again as Google says it, and the part of each model. It is the allowance for apps such as pi, apart from what a person uses in Gemini.
+- **Antigravity**, Google's own agent, has limits of its own (#1778): 5 hours and a week on Google AI Pro and Ultra, a week alone on the free plan and Plus. It stands by its machine and never in the row of a login, since it does not say which account it is signed in to. Whether it goes on with paid credits is always said.
 - **ChatGPT** has no bar. OpenAI gives apps no number, and asks them to open Usage in ChatGPT. So the line says that, with what ran on it from here, when it last worked and when it was last full. It never says has room. In ChatGPT a person can set what part of the week pi-dispatch may take, from 10% to 100%.
 - **A full ChatGPT** can be the plan, or the part of it that you gave pi-dispatch in ChatGPT. OpenAI does not say which, and neither does the page.
 - **An OpenRouter key** is in dollars, and stands apart from what was paid and from the plans. They are never one sum.
 - **Each model of a pool** says what it draws now, with the share you gave it under that. Can it run? is answered by its last run that worked, which costs nothing. The paid check is only for a model that never ran.
 - **A provider that stops on a day**, as Google's pilot does on 9 January, is in Needs a look two weeks before, with what uses it.
 
-**Panels.** `p-wplu-each`, `p-wplu-chat`, `p-wplu-google`, `p-wplu-where`, `p-wplu-family`, `p-wplu-extra`, `p-wplu-model`, `p-wplu-states`.
+**Panels.** `p-wplu-each`, `p-wplu-chat`, `p-wplu-google`, `p-wplu-agent`, `p-wplu-where`, `p-wplu-family`, `p-wplu-extra`, `p-wplu-model`, `p-wplu-states`.
 
 **The server provides.** Claude's read (`auth usage`, issue #1340) with its limits for one family of models, Google's read, the last run that worked for each model, and when a plan was last full (`docs/subscription-auth.md`, How full each plan is).
 

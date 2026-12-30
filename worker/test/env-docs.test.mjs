@@ -630,7 +630,8 @@ test("no assignment in .env.example carries an inline comment, live or commented
 	// GITLAB_MERGE_TOKEN adds GitLab's merge identity (#1250).
 	// PI_GOALS_LOOK_COST_USD adds what one look of pi at the goals may spend (#1674).
 	// POLL_WITH_RECEIVER adds the receiver's own service polling GitHub too (#1762).
-	assert.equal(scanned, 191, "the scan must actually reach every assignment in the file");
+	// PI_ANTIGRAVITY_BIN adds where Google's own agent is, to read its limits (#1778).
+	assert.equal(scanned, 192, "the scan must actually reach every assignment in the file");
 	assert.match("  PI_X=1 # c", /^\s*(# )?([A-Z_][A-Z0-9_]*)=(.*)$/, "and the shape it scans for is the shape the file uses, indented or not");
 
 	// systemd drops an `export` line entirely (measured: "Ignoring invalid environment assignment"), and a BOM

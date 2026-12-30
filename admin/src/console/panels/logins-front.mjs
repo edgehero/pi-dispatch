@@ -18,7 +18,7 @@ import { jobTitle, moreLink, note, tableOf } from "./fleet-parts.mjs";
 import { addLoginForm, nextLogins } from "./login-forms.mjs";
 import { LOGIN_WORDS, askable, connectionsSubscriptionAuth, frontLogins, goOnWithNext, loginName, loginsOf, signedOutFirst, stateOf, usedLine, usedParts, waitsText, whichWorkLogins } from "./logins.mjs";
 import { says } from "./machine-parts.mjs";
-import { planElsewhere, planHasRoom, planLine, planLines, planRead, planSaid, planUseOf } from "./plan-use.mjs";
+import { agentItem, planElsewhere, planHasRoom, planLine, planLines, planRead, planSaid, planUseOf } from "./plan-use.mjs";
 import { creditCantSee, creditForEach } from "./plan-credit.mjs";
 import { creditLine, creditShut, creditStatus, spentText } from "./plan-credit-parts.mjs";
 import { planMore } from "./plan-more.mjs";
@@ -84,6 +84,13 @@ export function loginsEach(view) {
   if (shown.length === 0) return wfCard({ title: "Each login", end: html`<a class="link" href="#wlgc-how">How each provider signs in</a>`, body: html`${said}${subscriptionEmpty(m.auth)}` });
   const reserve = shown.some((login) => login.state === "connected" && login.reservePercent !== null && planUseOf(login, m.now).limits.length > 0);
   return wfCard({ title: "Each login", end: fullPart("Each in full"), body: html`${said}<ul class="lgc">${shown.map((login) => loginTile(view, m, login))}</ul>${moreLink(m.logins.length - shown.length, "#p-wlgc-all")}${reserve ? html`<p class="lgc-k"><i></i>from here only work you marked for the reserve starts</p>` : null}` });
+}
+
+/** `p-wlgc-agent` (issue #1778): Google's own agent on each machine that has it, with its own limits. A person's: it says who is signed in where. */
+export function loginsAgent(view) {
+  const m = loginsOf(view), agents = m.agent ? [] : m.auth.agents ?? [];
+  if (agents.length === 0) return html``;
+  return wfCard({ title: "Antigravity", sub: "Google's own agent, on limits of its own", body: html`<ul class="plu">${agents.map((at) => agentItem(at, m.now))}</ul>${note("They are apart from the month that pi draws from. pi runs every job.")}` });
 }
 
 const ROWS = 4;

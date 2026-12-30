@@ -25,7 +25,7 @@ import { MODEL_RELAY_SETTINGS } from "./model-relay-contract.mjs";
 import {
 	allowedModelsFrom, backendFloorOf, backendSet, boundedInt, consolePublicUrlOf, delimitedList, egressEnabled, forwardEnvList,
 	githubIngestFrom, globalExtensionsEnabled, hostBudgetFrom, jobImageFrom, jobSizeFrom, lifecycleFeedEnabled, outcomesEnabled,
-	liveTranscriptsEnabled, maxTurnsFrom, mergeGateSwitch, modelFrom, nonNegativeInt, optionalBoundedInt, parseOnFailure, parseOnNeedsPerson, positiveInt,
+	liveTranscriptsEnabled, maxTurnsFrom, mergeGateSwitch, modelFrom, nonNegativeInt, optionalBoundedInt, parseAntigravityBin, parseOnFailure, parseOnNeedsPerson, positiveInt,
 	providerFrom, receiptMirrorEnabled, residentMaxFrom, runProgressEnabled, usdSetting,
 } from "./config.mjs";
 import { parseRenewableProfiles, parseSecretBundleProfiles, parseSecretProfiles } from "./secret-profiles.mjs";
@@ -158,6 +158,7 @@ const ENTRIES = {
 	PI_AUTH_FROM_PI: key(W, "Whether a job may use the key in this host's pi login when the .env holds none; 0 turns that off.", { parse: switch01 }),
 	PI_AUTH_CONNECTIONS_FILE: key(W, "The file of subscription bindings that own their providers, with no API key fallback.", { parse: path, ...local(PATH_READ) }),
 	PI_AUTH_STORE_DIR: key(W, "Where this host keeps its subscription credentials, never under a job's folders.", { parse: path, ...local(PATH_READ) }),
+	PI_ANTIGRAVITY_BIN: key(W, "Where Google's own agent is on this host, so its worker can say how full its limits are.", { parse: (value) => parseAntigravityBin(value), exact: true, ...local("names a program this host runs; from another host it could make it run anything") }),
 	PI_QUOTA_RESERVE_PERCENT: key(W, "The share of a Claude subscription window above which only jobs of triggers with a quota reserve start.", { parse: on((env) => optionalBoundedInt(env, Object.keys(env)[0], 1, 99)), exact: true }),
 	PI_MERGE_GATE: key(W, "The merge gate's switch: on unless set to off.", { parse: (value) => mergeGateSwitch(value), exact: true, widens: turnedOn("a merge grant in merge mode may approve and merge again", (value) => { try { return mergeGateSwitch(value ?? undefined); } catch { return undefined; } }) }),
 	PI_PROVIDER: key(W, "The provider a job runs on when its trigger names none.", { parse: on(providerFrom), exact: true }),

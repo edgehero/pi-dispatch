@@ -90,6 +90,26 @@ export function planUseView(login, now, { away = false } = {}) {
 	};
 }
 
+/**
+ * The same of an agent that has limits of its own (issue #1778, agent-use.mjs): Antigravity, by `row`, `{ state, reading, failedAt }`. It is no login of
+ * pi-dispatch, so nothing ran on it and nobody was refused.
+ */
+export const agentUseView = (row, now, { away = false } = {}) => planUseView({ provider: "google-ai-ultra", state: row.state === "signed-out" ? "disconnected" : "connected", use: { reading: row.reading, failedAt: row.failedAt } }, now, { away });
+/** Whether it goes on with Google AI credits once its limits are full: it does, it does not, or it does not say. */
+export const AGENT_OVERAGES = Object.freeze(["on", "off", "unknown"]);
+/** What came of asking: signed in with an answer, signed out, or no answer (not there, too slow, or an error). */
+export const AGENT_USE_STATES = Object.freeze(["signed-in", "signed-out", "failed"]);
+/** Said wherever it is drawn: a limit among the plans' reads as one that jobs draw from. */
+export const AGENT_NO_JOBS = "No job runs with it yet.";
+/** What came of asking a program that says nobody is signed in: its own word, and of then, since a machine without a network may say the same. */
+export const AGENT_SIGNED_OUT = "It said that nobody is signed in to it there.";
+/** What it does once a limit is full, by its own setting: said always, since it can cost money. */
+export const AGENT_OVERAGE_WORDS = Object.freeze({
+	on: "When a limit is full it goes on with Google AI credits.",
+	off: "When a limit is full it stops: Google AI credits are off.",
+	unknown: "Whether it goes on with Google AI credits when a limit is full is not known.",
+});
+
 /** Since when a plan is full, until when and when it was last: `{ from, until, to }`, `to` null while it is. */
 function fullNow(login, use, now) {
 	const last = use?.full ?? null;

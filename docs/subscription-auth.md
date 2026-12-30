@@ -423,6 +423,27 @@ reading. A number is one that the provider gave, with the time it was read. pi-d
 - **A limit that your file leaves out** (`quotaWindows`) is not shown, except where it holds jobs: when it is full or at the login's reserve.
 - A machine keeps these numbers in Valkey for 90 days, so a page can still say the last one of a machine that is off.
 
+### Antigravity on a machine
+
+Antigravity is Google's own agent. On a Google AI plan it has limits of its own, apart from the month that pi draws from on Google AI Ultra: five hours and a week on Pro and Ultra, and
+a week alone on the free plan and Plus ([Google's plans](https://antigravity.google/docs/plans/)). If it is
+installed on a machine that runs a worker, and signed in there, Subscriptions, Models, Spend and `/plans` show how full those limits are. No job runs with it: [pi runs every job](agents.md).
+
+1. Install Antigravity's command-line program on the machine and sign in with it, as the account that runs the worker.
+2. Set where it is in that machine's `.env`, as a whole path: `PI_ANTIGRAVITY_BIN=/home/me/.local/bin/agy`. Start the worker again.
+
+- **The worker asks the program, and not Google.** It runs `agy login --status` and `agy usage --json`, at most once in five minutes, and only while somebody has a page with a plan open. Google says that both cost
+  nothing. The program gets no key of pi-dispatch, and nothing it says of the account is kept.
+- **"Not known" is what it says for now.** Google does not document what the answer holds, and no answer of a signed-in account was recorded yet, so no number is taken from it.
+- **What happens when a limit is full** stands beside it: Antigravity stops, or it goes on with Google AI credits, which cost money. pi-dispatch reads that from Antigravity's own settings. Where they do not say, it is
+  "not known", since the desktop app can have turned the credits on.
+- **A machine that is signed out** is asked nothing more, so no browser opens on it. The page says what the program said, and when. Which account is signed in is not said.
+- **It is ended when it has answered**, with what it started beside it, also when the worker stops. Only a program that it puts in a session of its own can stay.
+- When a machine gets another name, the answer under its old name is taken away, and it gives one under the new name.
+- Take the line out of `.env` to stop it. The worker then takes its last answer away.
+
+### What a number does
+
 Showing a number is apart from acting on it. What makes a job wait is in [quota admission](#quota-admission), which reads none of this for Google
 and ChatGPT.
 

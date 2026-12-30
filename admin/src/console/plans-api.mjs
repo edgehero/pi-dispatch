@@ -2,16 +2,22 @@
  * `GET /api/plans` (issue #1746): how full each plan is, as text, for `pi-dispatch chat`'s `/plans`. The numbers and times are the pages' own
  * (`planUseOf`), so a terminal and a page never disagree. A person's alone: which login a run is on, and when, is no agent's.
  */
-import { planUseText } from "@edgehero/pi-dispatch/plan-use-view";
+import { AGENT_NO_JOBS, AGENT_OVERAGE_WORDS, AGENT_SIGNED_OUT, planUseText } from "@edgehero/pi-dispatch/plan-use-view";
 import { planProviderName } from "../logins-view.mjs";
 import { loginsDrawn, loginsOf } from "./panels/logins.mjs";
-import { planCompany, planUseOf } from "./panels/plan-use.mjs";
+import { agentTitle, agentUseOf, planCompany, planUseOf } from "./panels/plan-use.mjs";
 import { planTitle } from "./panels/plans-part.mjs";
+
+/** An agent with limits of its own (issue #1778), a line for what it does past them. */
+function agentText(at, now) {
+  const { read, lines } = planUseText(agentUseOf(at, now), now, { company: "Google" });
+  return { name: agentTitle(at), provider: "google", agent: true, read, lines: [...(at.state === "signed-out" ? [AGENT_SIGNED_OUT] : lines), ...(at.away && read === null ? ["its machine is off"] : []), `${AGENT_NO_JOBS} ${AGENT_OVERAGE_WORDS[at.overage]}`] };
+}
 
 /** `{ version, plans: [{ name, provider, read, lines }], partial }`, or null where no login could be read. */
 export function plansApi(view) {
   const m = loginsOf(view), { auth, now } = m;
   if (m.agent || auth.unread === true || auth.state !== "ready") return null;
   const text = (login, name) => ({ name, provider: login.provider, ...planUseText(planUseOf(login, now), now, { company: planCompany(login.provider) }) });
-  return { version: 1, plans: [...loginsDrawn(m).map((login) => text(login, planTitle(m, login))), ...(auth.away ?? []).map((login) => text(login, `${planProviderName(login.provider)}, ${login.id} on ${login.ownerHost}`))], partial: auth.partial === true };
+  return { version: 1, plans: [...loginsDrawn(m).map((login) => text(login, planTitle(m, login))), ...(auth.away ?? []).map((login) => text(login, `${planProviderName(login.provider)}, ${login.id} on ${login.ownerHost}`)), ...(auth.agents ?? []).map((at) => agentText(at, now))], partial: auth.partial === true };
 }

@@ -3475,6 +3475,8 @@ adversarial passes did.
   It can also start the program once more by itself, with the sign-in or key it was given and without that address or token, and nothing here sees that one at all.
   An answer to this question that leaves that server open to a command, or lets a command start the program with a sign-in, answers half of it.
 - **And the talk it keeps**: a file of the same user, so a command can change what the next run reads. pi's is no different, so this alone is no reason against it, and the same two users would close it.
+- **How full it is** (2026-12-30): signed out and offline, `agy login --status` and `agy usage --json` both end with 1 and open nothing. What `usage --json` answers on a signed-in account is not recorded: Google's page says that a row has a group of models, a limit, what is
+  left and the reset, and names no field. So a page says "not known" (`DES-AGENT-USE-SHOWN`). It closes with one recorded answer, which holds no account.
 - **Until it is answered**: no job runs with Antigravity, and no setting changes that. pi's sign-ins are not touched by this: they never reach the job's user as a file
   (`DES-HOST-OWNED-SUBSCRIPTION-AUTH`).
 - **What would close it**: a relay on the machine that holds the sign-in and lends the job none, or the agent and its commands as two users where the commands get no address and no token of it and can't start it with a sign-in, each measured by the trial's own probe with a yes that has a control.
@@ -3694,3 +3696,4 @@ adversarial passes did.
 | 2026-12-26 (#1311, the model relay) | **`OQ-011` AMENDED**: the accepted risk is narrower for a job whose key goes through the relay. No status changes. |
 | 2026-12-29 (#1756, signing in again before it ends) | NEW **`OQ-065`**, what only a live sign-in at Claude and ChatGPT shows. **`OQ-064` AMENDED**, words only: a mark of the account is kept, not its subject. |
 | 2026-12-30 (#1320, try an agent) | **NEW `OQ-066`**, OPEN: whether an agent's sign-in can be kept from what it runs. **`OQ-063` AMENDED**: what a writer of Valkey gets from `agent-try`. |
+| 2026-12-30 (#1778, how full Antigravity is) | **`OQ-066` AMENDED**, still OPEN: what `agy usage --json` answers on a signed-in account is not recorded, so no number is shown. |
