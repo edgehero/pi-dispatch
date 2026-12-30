@@ -62,7 +62,7 @@ export function ownPackageVersions({ path = fileURLToPath(new URL("../package.js
  * holds the two equal), written out here because the worker cannot import from the admin package it is about to install.
  */
 export function selfInstallArgs({ version, piVersion }) {
-	return ["install", `@edgehero/pi-dispatch-admin@${version}`, `@earendil-works/pi-coding-agent@${piVersion}`, "--save-exact", `@edgehero/pi-dispatch@${version}`, "--omit=dev", "--omit=optional", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"];
+	return ["install", `@edgehero/pi-dispatch-admin@${version}`, `@earendil-works/pi-coding-agent@${piVersion}`, "--save-exact", `@edgehero/pi-dispatch@${version}`, `@edgehero/pi-dispatch-receiver@${version}`, "--omit=dev", "--omit=optional", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"];
 }
 
 /** Is this PATH entry something npx put there? Narrower than `setupCachePath`, so a person's own `~/.cache/foo/bin` stays. */

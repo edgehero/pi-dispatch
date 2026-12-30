@@ -42,6 +42,12 @@ export const LOGIN_NOTICES = Object.freeze({
 		label: "Google's Unpaid Services terms",
 		url: "https://ai.google.dev/gemini-api/terms#unpaid-services",
 	}),
+	// Issue #1762: the first Claude login of a machine, before npm is asked for the package that signs it in (`setup-login.mjs`).
+	"package-for-claude": Object.freeze({
+		text: "This fetches pi-anthropic-oauth 0.3.11, made by others and reviewed for this release. The first time takes a minute. Check Anthropic's terms for your plan.",
+		label: "What it is, and those terms",
+		url: "https://github.com/edgehero/pi-dispatch/blob/main/docs/subscription-auth.md#claude-community-compatibility",
+	}),
 	// Issue #1264: an MCP server whose vendor registers no client by itself (`mcp-auth.mjs`), before the two questions.
 	"mcp-own-client": Object.freeze({
 		text: "This server's vendor takes only an OAuth app you create there. Give it the return address http://127.0.0.1:47264/callback, then enter its client id and secret here.",
@@ -49,6 +55,8 @@ export const LOGIN_NOTICES = Object.freeze({
 		url: "https://github.com/edgehero/pi-dispatch/blob/main/docs/mcp.md#sign-in-to-a-server",
 	}),
 });
+/** The three lines of Set up (issue #1762), each with the id its first login gets: `pi-dispatch setup login <provider> --frames`. */
+export const SETUP_LOGIN_PROVIDERS = Object.freeze({ anthropic: "claude", openai: "chatgpt", "google-ai-ultra": "google" });
 export const LOGIN_ASKS_MAX = 4;
 export const LOGIN_ANSWER_MAX = 4096;
 const CODE_RE = /^[A-Z0-9-]{4,16}$/;

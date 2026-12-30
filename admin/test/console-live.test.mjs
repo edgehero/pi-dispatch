@@ -335,7 +335,7 @@ test("a runs view is loaded at most every pageMinMs (5 s), not every tick; other
   // The run detail is held to 2 s since issue #644 made it live (its load reads a record and searches for children),
   // and a resident's page as it is since issue #1167 (its living page, its questions' records, its files and its run
   // checks).
-  assert.deepEqual(LIVE_DEFAULTS.pageMinMs, { setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, tasks: 2000, task: 2000, "task-new": 2000, parked: 5000, fault: 5000, resident: 2000, "resident-messages": 2000, "resident-history": 2000, "project-skills": 3000, council: 2000, projects: 5000, "project-home": 5000, "project-main": 5000, "project-views": 5000, "host-add": 2000, "host-retire": 5000, upgrade: 2000 });
+  assert.deepEqual(LIVE_DEFAULTS.pageMinMs, { setup: 2000, "setup-talk": 2000, sandboxes: 5000, runs: 5000, run: 2000, tasks: 2000, task: 2000, "task-new": 2000, parked: 5000, fault: 5000, resident: 2000, "resident-messages": 2000, "resident-history": 2000, "project-skills": 3000, council: 2000, projects: 5000, "project-home": 5000, "project-main": 5000, "project-views": 5000, "host-add": 2000, "host-retire": 5000, upgrade: 2000 });
   const now = clock();
   const h = hubOn({ now, pageMinMs: undefined });
   h.hub.subscribe({ res: fakeRes(), sessionId: "s1", session: OP, page: "runs", query: { q: "zz1" } });
@@ -2449,7 +2449,9 @@ test("integration: every real page renders through the server, and a real live s
       // The Zero touch page draws its numbers alone while its report is not ready, as it is on this console, which
       // wires no such read (issue #988).
       if (name === "zero-touch" && id.startsWith("p-wzc-") && id !== "p-wzc-nums") continue;
-      assert.match(res.text, new RegExp(`<${SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wamc-head", "p-wlc-head", "p-wsc-head", "p-wfc-head", "p-wjc-head", "p-whc-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section"} id="${id}" data-panel>`), `${path}: panel ${id} is a live region`);
+      // The set-up talk (issue #1762) has no menu, so none of the menu's numbers.
+      if (name === "setup-talk" && SHELL_PANEL_IDS.includes(id)) continue;
+      assert.match(res.text, new RegExp(`<${SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wfrc-way", "p-wt-head", "p-wco-head", "p-wamc-head", "p-wlc-head", "p-wsc-head", "p-wfc-head", "p-wjc-head", "p-whc-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section"} id="${id}" data-panel>`), `${path}: panel ${id} is a live region`);
     }
   }
   // This fleet reads no queue, transcript or progress, so an id no record holds cannot be told absent: the run page, 503.
@@ -2517,17 +2519,17 @@ test("setup progress is re-read at the two-second boundary through the existing 
 });
 
 
-test("a fresh setup document cannot be overwritten by a warm Not yet view after a confirmed start", async () => {
+for (const page of ["setup", "setup-talk"]) test(`a fresh document of ${page} cannot be overwritten by a warm view from before a confirmed write`, async () => {
   let value = "Not yet", reads = 0;
-  const h = hubOn({ pageMinMs: { setup: 2000 }, load: async () => { reads++; return { value }; }, pagePanels: async (_page, { data }) => [{ id: "p-setup", html: data.value }] });
+  const h = hubOn({ pageMinMs: { [page]: 2000 }, load: async () => { reads++; return { value }; }, pagePanels: async (_page, { data }) => [{ id: "p-setup", html: data.value }] });
   try {
     const old = fakeRes();
-    h.hub.subscribe({ res: old, sessionId: "s1", session: OP, page: "setup", query: {} });
+    h.hub.subscribe({ res: old, sessionId: "s1", session: OP, page, query: {} });
     await h.hub.tick();
     assert.equal(panelsIn(old.text())[0].html, "Not yet");
     value = "Starting: waiting for heartbeat";
     const fresh = fakeRes();
-    h.hub.subscribe({ res: fresh, sessionId: "s2", session: OP, page: "setup", query: {} });
+    h.hub.subscribe({ res: fresh, sessionId: "s2", session: OP, page, query: {} });
     assert.deepEqual(panelsIn(fresh.text()), [], "do not replay the warm pre-start view at subscribe");
     await h.hub.tick();
     assert.equal(reads, 2, "a new HTTP document forces a fresh read inside the normal two-second cadence");

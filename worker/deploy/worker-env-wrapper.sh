@@ -129,6 +129,24 @@ if [ -n "$env_setup" ]; then
 	set +a
 fi
 
+# WHERE DOCKER IS, ON A MAC (issue #1762). launchd starts this with /usr/bin:/bin and the folder of node, and neither
+# Docker Desktop, OrbStack nor Podman puts its command there: with a node from nvm or Homebrew the worker ran no job and
+# Set up could not make the machine ready. So the one that is not found is looked for where their installers put it, and
+# its folder goes LAST, so nothing in it stands before a command of the system. Here and not in the plist, so a service
+# that is installed already has it too. A PATH of ./.env or of the setup script that finds them is left as it is.
+if [ "$(uname -s 2>/dev/null)" = "Darwin" ]; then
+	for wrapper_engine in docker podman; do
+		command -v "$wrapper_engine" >/dev/null 2>&1 && continue
+		for wrapper_engine_dir in /usr/local/bin /opt/homebrew/bin "${HOME:-/nonexistent}/.docker/bin" /Applications/Docker.app/Contents/Resources/bin /opt/podman/bin; do
+			[ -x "$wrapper_engine_dir/$wrapper_engine" ] || continue
+			PATH="$PATH:$wrapper_engine_dir"
+			export PATH
+			break
+		done
+	done
+	unset wrapper_engine wrapper_engine_dir
+fi
+
 # THE FORWARDING HANDLER, installed after the sourcing, and the placement is not belt-and-braces. A
 # sourced script runs in THIS shell, so a `trap ... TERM` inside one REPLACES whatever handler is up and
 # the drain would silently disappear -- a manager's cleanup helper does exactly that. Installing it here

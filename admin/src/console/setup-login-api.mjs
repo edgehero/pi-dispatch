@@ -3,8 +3,8 @@
  * (never the fleet chat's role, never an agent's), refused on a read-only console like every write, and audited as a
  * `write` of kind `subscription-login` naming the connection, never a link, a code or an answer.
  *
- *   POST /api/setup/login          { connection }   -> { id, connection }
- *   GET  /api/setup/login?id=                        -> { state, frames, ask }
+ *   POST /api/setup/login          { connection }, or { provider, another?, terms? } from Set up (issue #1762)   -> { id, connection }
+ *   GET  /api/setup/login?id=                        -> { state, frames, ask }, or ?provider= for the person's own that still runs (issue #1762)
  *   POST /api/setup/login/answer   { id, text }     -> { ok }
  *   POST /api/setup/login/cancel   { id }           -> { ok }
  */
@@ -18,17 +18,18 @@ export async function postSetupLogin(ctx) {
   const l = logins(ctx);
   if (l === null) return ctx.json(409, { error: NOT_HERE });
   const connection = typeof ctx.body?.connection === "string" ? ctx.body.connection : null;
-  const target = typeof connection === "string" ? connection.slice(0, 64) : "unknown";
+  const provider = typeof ctx.body?.provider === "string" ? ctx.body.provider : null;
+  const target = (connection ?? provider ?? "unknown").slice(0, 64);
   // #1226's read: audit first, then start: the sign-in writes the auth store (signing in again logs the connection out
   // until it finishes), so a sign-in that cannot be audited does not start, as every console write (`auditedWrite`).
-  const out = auditedWrite({ audit: ctx.deps.audit, actor: ctx.actor(), kind: "subscription-login", target, failure: (r) => r?.refusal ?? null, refusal: (s) => ({ refusal: s, status: 503 }) }, () => l.start({ person: ctx.session.name, connection }));
+  const out = auditedWrite({ audit: ctx.deps.audit, actor: ctx.actor(), kind: "subscription-login", target, failure: (r) => r?.refusal ?? null, refusal: (s) => ({ refusal: s, status: 503 }) }, () => l.start({ person: ctx.session.name, ...(provider === null ? { connection } : { provider, another: ctx.body.another === true, terms: ctx.body.terms === true }) }));
   return answer(ctx, out);
 }
 
 export async function getSetupLogin(ctx) {
   const l = logins(ctx);
   if (l === null) return ctx.json(409, { error: NOT_HERE });
-  return answer(ctx, l.read({ person: ctx.session.name, id: ctx.searchParams.get("id") }));
+  return answer(ctx, l.read({ person: ctx.session.name, id: ctx.searchParams.get("id") ?? l.mine({ person: ctx.session.name, provider: ctx.searchParams.get("provider") }) }));
 }
 
 export async function postSetupLoginAnswer(ctx) {

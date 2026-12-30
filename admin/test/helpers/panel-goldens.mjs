@@ -1,6 +1,7 @@
 import { HOME_HEALTH } from "./home-health-goldens.mjs";
 import { repairedRows } from "../../src/faults-view.mjs";
 import { SETUP_DRAW } from "./setup-goldens.mjs";
+import { SETUP_TALK_DRAW } from "./setup-talk-goldens.mjs";
 import { NETWORK_DRAW, networkReads } from "./network-goldens.mjs";
 import { OUTCOMES_DRAW, cannedOutcomes, missedWorld, outcomeWorld, outcomesOver } from "./outcome-goldens.mjs";
 import { fleetPayload, missedDelivered } from "./spend-fleet.mjs";
@@ -1023,7 +1024,7 @@ export const awaySnapshot = () => {
 };
 
 /**
- * A deployment before its first job (WorkSetupSteps and WorkFirstHome): read, with no run on record and no trigger. `doctor` is the
+ * A deployment before its first job (WorkSetupCalm and WorkFirstRunCalm): read, with no run on record and no trigger. `doctor` is the
  * hosts' published doctor runs (none: nothing has run doctor yet).
  */
 /** The overview's snapshot and its calm day, for a test that draws the overview's panels over a changed read. */
@@ -1055,8 +1056,6 @@ export const firstRunConnected = () => ({
   queue: { pausedState: false, pausedPartial: false, counts: {}, workers: 1, queues: 1, fleetDegraded: null },
   hostBudgets: [{ name: "mini1", concurrency: "2", jobs: [], staleMs: 2000, ttlAgeMs: 2000, githubLogin: "app" }],
 });
-/** The same machine, with nothing yet that says where the work lives: no forge, and no automation on a folder. */
-export const firstRunUnplaced = () => ({ ...firstRunConnected(), hostBudgets: [{ name: "mini1", concurrency: "2", jobs: [], staleMs: 2000, ttlAgeMs: 2000 }] });
 /** The automations are chosen and nothing ran yet: the first task is what is left. */
 export const firstRunChosen = () => ({
   ...firstRunConnected(),
@@ -1999,6 +1998,7 @@ export const RUN_PANEL_STATES = Object.freeze(Object.keys(RUN_CARD_STATES));
 
 const DRAW = {
   ...SETUP_DRAW,
+  ...SETUP_TALK_DRAW,
   ...ANSWERER_DRAW,
   ...AGENT_WRITES_DRAW,
   ...SANDBOX_DRAW,
@@ -2600,12 +2600,6 @@ const DRAW = {
   "setup-nothing-ready.operator": async () => overviewLive(firstRun()),
   "setup-partial.operator": async () => overviewLive(firstRun(SETUP_PARTIAL_DOCTOR)),
   "setup-partial.viewer": async () => overviewLive(firstRun(SETUP_PARTIAL_DOCTOR), { session: VIEWER }),
-  // Issue #1365, the WorkFirstHome card's own moment: a worker, a model and the proxy are there, and no automation yet.
-  "setup-connected.operator": async () => overviewLive(firstRunConnected(), { fleetChat: { state: async () => ({ state: "running" }) } }),
-  "setup-unplaced.operator": async () => overviewLive(firstRunUnplaced()),
-  "setup-chosen.operator": async () => overviewLive(firstRunChosen()),
-  "setup-chosen-failed.operator": async () => overviewLive({ ...firstRunChosen(), failed: { rows: [{ jobId: "gh-5d10", attemptsMade: 3, failedReason: "clone failed: remote rejected the token (403)", queue: "pi-jobs", endedAt: NOW - 20 * MIN, reason: null }], more: 0 } }),
-  "setup-connected.viewer": async () => overviewLive(firstRunConnected(), { session: VIEWER }),
   ...Object.fromEntries(DEFER_BUCKETS.map((b) => [`waitlist-${b}.operator`, () => waitlist(b)])),
   "system-host-skew.operator": async () => systemLive(overviewSnapshot({ hostBudgets: hostsWith("build3", { staleMs: 120_000, ttlAgeMs: 12_000, skewMs: 108_000 }) })),
   "system-host-no-expiry.operator": async () => systemLive(overviewSnapshot({ hostBudgets: hostsWith("mini2", { noExpiry: true, ttlAgeMs: null }) })),

@@ -28,7 +28,7 @@ test("setup GET reads only safe facts once, remains a direct destination and ren
   assert.equal(returnPathOf("/setup"), "/setup");
   assert.ok(parsePageQuery("setup", "command=whoami").refusal);
   const { ctx, page } = await draw({ snapshot: { ...setupSnapshot(), runs: [{ jobId: "gh-existing" }] } });
-  assert.match(page, /Do this next/);
+  assert.match(page, /<h2>Do it by hand<\/h2>/);
   for (const panel of await pagePanels("setup", ctx)) assert.ok(page.includes(panel.html), `initial/live ${panel.id} use identical markup`);
   assert.ok(data.setup.actions.includes("setup-worker-start"));
 });

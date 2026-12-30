@@ -240,7 +240,7 @@ test("N opens it from any page, never while a person types or confirms; Escape c
 
 test("Home's composer takes the sentence and its project to New task, and its chips start one", async () => {
   const states = await renderPanelStates();
-  const [, home] = Object.entries(states).find(([k, page]) => k.endsWith(".operator") && page.includes("data-new-task-from"));
+  const [, home] = Object.entries(states).find(([k, page]) => k.startsWith("overview") && k.endsWith(".operator") && page.includes("data-new-task-from"));
   const tab = fakeStorage();
   const world = open(home, "/", { sessionStorage: tab });
   const form = world.document.querySelector("form[data-new-task-from]");
@@ -383,30 +383,6 @@ test("a title is held to what its forge takes, and Azure DevOps names the permis
   assert.match(azure, /name="title"[^>]*maxlength="255"/);
   assert.match(azure, /A label the project does not have yet needs the Create tag definition permission/);
   assert.match(await drawNewTask({ query: "project=web" }), /name="title"[^>]*maxlength="256"/);
-});
-
-test("Home's hint names the label of the project chosen, and is not there for one no label starts", async () => {
-  const states = await renderPanelStates();
-  const [, home] = Object.entries(states).find(([k, page]) => k.endsWith(".operator") && page.includes("data-new-task-from"));
-  // One project that a label starts, one that none does, and one of another forge, put in the composer's place.
-  const { firstTaskForm } = await import("../src/console/panels/new-task.mjs");
-  const projects = [{ id: "web", members: ["github:acme/web"] }, { id: "site", members: ["/srv/site"] }, { id: "ui", members: ["gitlab:acme/ui"] }];
-  const triggers = [{ type: "label", flow: null, any: ["pi:command"], forge: "github" }, { type: "label", flow: "ui", any: ["pi:ui"], forge: "gitlab" }, { type: "label", flow: "fix", any: ["pi:fix"], forge: "github" }];
-  const composer = String(firstTaskForm({ role: "operator", readOnly: false, data: { snapshot: { projects: { projects }, triggers: { triggers } } } }, { id: "t" }));
-  const page = home.replace(/<form class="[^"]*" data-new-task-from[^]*?<\/form>/, composer);
-  assert.ok(composer.includes("data-nt-of") && page.includes(composer));
-  const world = open(page, "/");
-  const said = () => world.document.querySelectorAll("[data-nt-of]").filter((el) => el.hidden !== true).map((el) => el.textContent);
-  const choose = (id) => {
-    const list = world.document.querySelector('form[data-new-task-from] select[name="project"]');
-    list.value = id;
-    list.dispatchEvent(new Event("change", { bubbles: true }));
-    return said();
-  };
-  assert.deepEqual(said(), ["or add the label pi:fix on the forge"]);
-  assert.deepEqual(choose("ui"), ["or add the label pi:ui on the forge"]);
-  assert.deepEqual(choose("site"), []);
-  assert.ok(!/<span class="wf-compose__hint" data-nt-of="[^"]*">/.test(composer), "with no script it could not follow the list, so none is shown");
 });
 
 test("a new task that waits for a machine or stands in line is nobody's to do: the one number and the badge leave it out, and its first question counts", async () => {

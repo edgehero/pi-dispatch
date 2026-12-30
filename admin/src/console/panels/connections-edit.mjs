@@ -74,6 +74,13 @@ export function deliveries(v) {
 
 // ---- a forge --------------------------------------------------------------------------------------------------------------------
 
+/** The form that connects `forge` on `host`: its address and a token, sealed to that machine. Set up's talk (issue #1762) has the same one. */
+export function forgeForm(view, forge, host) {
+  const words = FORGE_FORMS[forge];
+  const box = (name, label, hint, more = {}) => ui.field({ label, id: `wce-f-${name.toLowerCase()}`, hint, control: ui.input({ id: `wce-f-${name.toLowerCase()}`, name, code: true, autocomplete: "off", ...more }) });
+  const token = ui.field({ label: "Token", id: "wce-f-value", hint: `${words.token} It is sealed to ${host}'s own key.`, control: html`<input class="input input--code" id="wce-f-value" name="value" type="password" maxlength="2048" autocomplete="new-password" spellcheck="false" required>` });
+  return html`<form class="act" data-action="host-forge-connect" data-secret-form autocomplete="off"><input type="hidden" name="host" value="${host}"><input type="hidden" name="forge" value="${forge}">${box("url", "Address", null, { type: "url", placeholder: words.address })}${token}${forge === "forgejo" ? box("botId", "The account's number", "From its profile page. A token for its repositories alone cannot read it, so give it here.") : null}<button class="btn btn--sm btn--primary" type="submit">Check and save</button></form>`;
+}
 export function connectionsForgeForm(view) {
   if (!operatorOf(view)) return html``;
   const forge = Object.hasOwn(FORGE_FORMS, view.query?.forge ?? "") ? view.query.forge : "gitlab";
@@ -82,9 +89,7 @@ export function connectionsForgeForm(view) {
   const host = connectionsHost(view);
   const why = blocked(view, host);
   const which = html`<nav class="seg" aria-label="Forge">${Object.entries(FORGE_FORMS).map(([name, f]) => html`<a href="${here(view, { forge: name }, "p-wcc-gitlab")}"${name === forge ? html` aria-current="page"` : null}>${f.name}</a>`)}</nav>`;
-  const box = (name, label, hint, more = {}) => ui.field({ label, id: `wce-f-${name.toLowerCase()}`, hint, control: ui.input({ id: `wce-f-${name.toLowerCase()}`, name, code: true, autocomplete: "off", ...more }) });
-  const token = ui.field({ label: "Token", id: "wce-f-value", hint: `${words.token} It is sealed to ${host}'s own key.`, control: html`<input class="input input--code" id="wce-f-value" name="value" type="password" maxlength="2048" autocomplete="new-password" spellcheck="false" required>` });
-  const form = why !== null ? note(why) : html`<form class="act" data-action="host-forge-connect" data-secret-form autocomplete="off"><input type="hidden" name="host" value="${host}"><input type="hidden" name="forge" value="${forge}">${box("url", "Address", null, { type: "url", placeholder: words.address })}${token}${forge === "forgejo" ? box("botId", "The account's number", "From its profile page. A token for its repositories alone cannot read it, so give it here.") : null}<button class="btn btn--sm btn--primary" type="submit">Check and save</button></form>`;
+  const form = why !== null ? note(why) : forgeForm(view, forge, host);
   return wfCard({
     title: `Connect ${words.name}`,
     end: ui.outLink({ href: docsHref(words.doc), label: `${words.name}, step by step` }),

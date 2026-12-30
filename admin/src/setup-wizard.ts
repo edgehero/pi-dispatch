@@ -267,14 +267,14 @@ export function npmInstallArgs(): string[] {
 /** Browser bootstrap installs durable artifacts together and pins the admin's otherwise floating pi peer. */
 export function browserInstallArgs(): string[] {
   const args = npmInstallArgs();
-  args.splice(2, 0, `@edgehero/pi-dispatch-admin@${RUNTIME_VERSION}`, `@earendil-works/pi-coding-agent@${SUPPORTED_PI_VERSION}`, "--save-exact");
+  args.splice(2, 0, `@edgehero/pi-dispatch-receiver@${RUNTIME_VERSION}`, `@edgehero/pi-dispatch-admin@${RUNTIME_VERSION}`, `@earendil-works/pi-coding-agent@${SUPPORTED_PI_VERSION}`, "--save-exact");
   return args;
 }
 
 export function browserInstallProblem(fs: any, dir: string): string | null {
   // Validate the actual published pi bin, whose bundled entry differs from its internal CLI module.
   // All three metadata files and entries share the service broker's ownership, ancestor and cache checks.
-  const packages = [["@edgehero/pi-dispatch", RUNTIME_VERSION, "src/cli.mjs"], ["@edgehero/pi-dispatch-admin", RUNTIME_VERSION, "dist/console.mjs"], ["@earendil-works/pi-coding-agent", SUPPORTED_PI_VERSION, "dist/bundle/cli.js"]];
+  const packages = [["@edgehero/pi-dispatch", RUNTIME_VERSION, "src/cli.mjs"], ["@edgehero/pi-dispatch-admin", RUNTIME_VERSION, "dist/console.mjs"], ["@edgehero/pi-dispatch-receiver", RUNTIME_VERSION, "src/start.mjs"], ["@earendil-works/pi-coding-agent", SUPPORTED_PI_VERSION, "dist/bundle/cli.js"]];
   const trusted = (path: string) => trustedSetupFile(path, { realpath: fs.realpathSync, stat: fs.statSync });
   for (const [name, version, entry] of packages) {
     const base = join(dir, "node_modules", ...name.split("/"));

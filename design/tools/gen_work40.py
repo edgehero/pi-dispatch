@@ -1,4 +1,4 @@
-"""The other twelve that were counted and never drawn, calm (#1675), 28 Dec: Set up, the first Home, the time line of Home, a machine's
+"""The other twelve that were counted and never drawn, calm (#1675), 28 Dec: Set up and the first Home (gen_work47.py draws those now), the time line of Home, a machine's
 disk, the kept pages and one of them, four sections of Settings, the defaults for every job, and the preview that stands before every
 change.
 
@@ -13,33 +13,6 @@ FACT = lambda *p: '<p class="sp-n">' + "".join(f"<span><b>{a}</b> {b}</span>" fo
 def rows_(items):
     """A line with its button, or with a word where it has none."""
     return '<ul class="cl cl--say cl--act">' + "".join(f'<li><a href="#">{i}<span>{t}</span></a>{b}</li>' for i, t, b in items) + "</ul>"
-
-
-# ---------------------------------------------------------------- Home > Set up
-def setup_steps():
-    seg8 = '<p class="su-p" role="img" aria-label="4 of 8 steps are ready, 1 is starting">' + "".join(f'<i class="su-{k}"></i>' for k in ["ok"] * 4 + ["now"] + ["to"] * 3) + "</p>"
-    next_ = wcard("Do this next", seg8 + '<div class="su-n"><div><h3>Start the network proxy</h3><p>Every job goes out through it. Until it runs, a job is stopped before it spends anything.</p></div>' + btn("Start the proxy", "primary", "play", sm=False) + "</div>", id_="p-wsuc-next", sub="4 of 8 ready")
-    todo = wcard("Then these", rows_([(DOT, "The worker on mini1 is starting<small>8 seconds so far</small>", btn("Stop", "ghost", "pause")), (sm("git"), "GitHub<small>only for work on a forge</small>", btn("Connect GitHub", "")), (sm("bolt"), "A first automation<small>fix issues, tidy a folder, or answer @pi</small>", btn("Choose one", ""))]), id_="p-wsuc-todo")
-    done_ = wcard("Ready", rows_([(OKM, "pi-dispatch is found on mini1", ""), (OKM, "Its queue answers", ""), (OKM, "You are signed in, and may change things", ""), (OKM, "A model: your Anthropic key<small>checked at 14:02</small>", btn("Change", ""))]), id_="p-wsuc-done")
-    model = wcard("Add another model", acts(btn("Sign in with ChatGPT", "", "plug"), btn("Claude subscription", "", "plug"), btn("An API key", "", "key")) + note("A key is checked with one call, for less than a cent. It stays on mini1 and is never shown again."), id_="p-wsuc-model")
-    look = wcard("Let someone look along", '<div class="su-v"><input class="input" type="text" value="lee" aria-label="Name">' + btn("Make a link", "", "eye") + "</div>" + note("It works once, for a day. lee sees where work is, and no titles or text."), id_="p-wsuc-look")
-    rest = ways("p-wsuc-rest", [("fleet", "Services on mini1", "4, 2 not running"), ("beat", "Run doctor", "it checks all of this again"), ("terminal", "Or in a terminal", "")])
-    return calm("Home", "Set up pi-dispatch", "", next_ + f'<div class="nt nt--even"><div class="nt-l">{todo}{model}</div><div class="nt-l">{done_}{look}</div></div>' + rest, crumbs=("Home",), here="Set up", shell="fresh",
-                below=below("WorkSetup", "p-wsu-", [("services", "services", "Services on mini1, opened"), ("model", "key", "An API key opens this"), ("first", "first", "Choose one opens this"), ("viewer", "viewer", "Make a link opens this"), ("list", "all", "The eight steps, as they are read")], "p-wsuc-x"))
-
-
-# ---------------------------------------------------------------- Home, before the first task
-def first_home():
-    opt = lambda i, t, w, on=False: f'<li><label class="op opk{" opk--on" if on else ""}"><span class="opk-i">{ic(i)}</span><span><b>{t}</b><small>{w}</small></span><input type="checkbox"{" checked" if on else ""} aria-label="{t}"></label></li>'
-    way_ = wcard("Three steps to your first finished task", steps_([("done", "Connect your work", "acme/web, on GitHub"), ("now", "Choose what pi may do", "you are here"), ("to", "Give it a first task", "in a sentence")]), id_="p-wfrc-way")
-    pick = wcard("What may pi do on its own?", '<ul class="ops opks">' + opt("issue", "Fix issues with a label", "You label an issue pi:fix. pi fixes it in a pull request.", True) + opt("comment", "Answer questions with a label", "You label an issue pi:answer. pi answers from the code and the docs, or hands it back.") + opt("eye", "Review pull requests", "pi reads each change and says what it found.") + "</ul>" +
-                 acts(btn("Turn it on", "primary", "done", sm=False)) + note("At most $5.00 a day until you change it. You see everything before it is saved."), id_="p-wfrc-pick")
-    moves = wcard("What happens to a task", steps_([("clock", "In line", ""), ("running", "pi works on it", ""), ("eye", "In review", ""), ("pr", "You merge", ""), ("done", "Done", "")]) + f'<p class="fr-y">{mark("ask")}<span>When pi needs you, it stops and asks. Your answer lets it go on.</span></p>', id_="p-wfrc-moves")
-    talk = wcard("Or tell pi what you work on", '<div class="sayit"><input type="text" value="we fix bugs in a react app, mostly small ones" aria-label="What you work on">' + btn("Ask", "", "comment") + "</div>", id_="p-wfrc-talk", sub="it suggests what to turn on")
-    task = wcard("Your first task", '<div class="sayit"><input type="text" placeholder="Describe a task in a sentence" aria-label="What should pi do next?">' + btn("Write the task", "", "edit") + "</div>" + chips_(["Fix a bug", "Add tests", "Update dependencies", "Review a pull request", "Write docs"], on=-1), id_="p-wfrc-task", sub="pi drafts the issue, and you confirm it")
-    sure = wcard("Turn it on opens its preview", '<p class="pg-say">Let pi fix issues in acme/web?</p>' + steps_([("issue", "You label an issue", code("pi:fix")), ("running", "pi fixes it", "at most $5.00 a day"), ("pr", "You merge", "pi never does")]) + acts(btn("Turn it on", "primary", "done"), btn("Cancel", "ghost")) + '<a class="cl-more" href="#">The lines it writes</a>', id_="p-wfrc-sure")
-    return calm("Home", "Welcome, ops", "pi fixes your issues, tests the change, and asks you when it is unsure.", way_ + pick + moves + f'<div class="nt nt--even"><div class="nt-l">{task}</div><div class="nt-l">{talk}</div></div>', shell="fresh",
-                below=sure + below("WorkFirstRun", "p-wfr-", [("lanes", "lanes", "The lanes, in words"), ("steps", "steps", "The three steps, as they are today")], "p-wfrc-x"))
 
 
 # ---------------------------------------------------------------- Home > Timeline
@@ -224,9 +197,7 @@ INV_CSS = PLN_CSS + """
 .inv-l { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 6px 0 8px; } .inv-l code { padding: 9px 13px; border-radius: 12px; background: var(--surface-2); font: 13.5px/20px var(--font-mono); overflow-wrap: anywhere; }
 """
 CSS_ALL40 = CSS_ALL39 + CSS40
-CARDS40 = [("WorkSetupSteps", 4600, 1440, "Set up, calm: the next step, what is left, and what is ready", "Set up, calm", setup_steps),
-           ("WorkFirstHome", 3400, 1440, "Home before the first task, calm: three steps, and what happens to a task", "The first Home, calm", first_home),
-           ("WorkRunTimelineCalm", 4600, 1440, "Home > Timeline, calm: what ran, what runs and what is next, by title", "Home's timeline, calm", hours_calm),
+CARDS40 = [("WorkRunTimelineCalm", 4600, 1440, "Home > Timeline, calm: what ran, what runs and what is next, by title", "Home's timeline, calm", hours_calm),
            ("WorkDiskCalm", 3400, 1440, "A machine's disk, calm: what can go, and what it does by itself", "Disk, calm", disk_calm),
            ("WorkKeptPagesCalm", 3200, 1440, "Runs > Kept pages, calm: what pi made and kept, with a picture of each", "Kept pages, calm", kept_calm),
            ("WorkKeptPageCalm", 3600, 1440, "One kept page, calm: the page itself, whose it is, and what is kept with it", "A kept page, calm", keptpage_calm),
@@ -237,13 +208,6 @@ CARDS40 = [("WorkSetupSteps", 4600, 1440, "Set up, calm: the next step, what is 
            ("WorkDefaultsCalm", 4200, 1440, "Settings > Defaults for every job, calm: what a job gets, and when nothing starts", "Defaults for every job, calm", defaults_calm),
            ("WorkConfirmCalm", 9000, 1440, "The preview before every change, calm: what happens, what it may cost, and whether there is an Undo", "Before anything changes, calm", confirm_calm)]
 BUILT40 = {
-    "WorkSetupSteps": ("**Built (#1721), by the rules of #1675**, at `/setup`. It took the place of the card of #1365, whose anchors still open what took their part. "
-                      "Where the console differs: the Assistant, the first automation and the GitHub App stand under The rest of it too, beside the services and the doctor; "
-                      "a setup of the GitHub App that is under way stands on top of the page. "
-                      "It goes once #1762 is built (WorkSetupCalm)."),
-    "WorkFirstHome": ("**Built (#1721), by the rules of #1675**, on Home until the first task ran. It took the place of the card of #1365, whose anchors still open what took their part. "
-                         "Where the console differs: the form asks the forge and the repository, since a starter needs both; each choice says what a run may cost at most; every way to start is one line below. "
-                         "It goes once #1762 is built (WorkFirstRunCalm)."),
     "WorkRunTimelineCalm": ("**Built (#1721), by the rules of #1675**, at `/timeline`. It took the place of the card of #1356, whose anchor still opens the chart. "
                             "Where the console differs: at most 8 lines of projects or machines, each with at most four rows of bars, then a line that says how many more and leads to them; a title is an operator's, and everyone else reads the task's number; "
                             "a time of your own opens the old browser of all runs in the same place."),
@@ -254,10 +218,8 @@ BUILT40 = {
     "WorkDefaultsCalm": f"**Built (#1722, part of {CALM_NO}).** It took the place of WorkSettingsEdit, on an address of its own, `/settings/defaults`. A window has no name of its own yet, so its line says what it holds: Quiet hours and Release freeze are not there. The form of a change opens right under the choice of a machine, and its Undo stands where the change was made.",
     "WorkConfirmCalm": "**Built (#1706), by the rules of #1675**, before every write of the console. It took the place of WorkConfirm. As built it opens right under what was pressed and not on a page of its own, and who may press the button stands in Every detail.",
 }
-G40 = lambda n, q, how, today, why, old, built=None: rd(q, how + ("" if n in ("WorkFirstHome",) else END9), panels_of(n), today, why + "\n\n" + (BUILT_BOUND if built or n in BUILT40 else BOUND), built or BUILT40.get(n) or (BCD(old, 1713) if old in ("WorkKeptPages", "WorkKeptPage") else PCD(old)))
+G40 = lambda n, q, how, today, why, old, built=None: rd(q, how + END9, panels_of(n), today, why + "\n\n" + (BUILT_BOUND if built or n in BUILT40 else BOUND), built or BUILT40.get(n) or (BCD(old, 1713) if old in ("WorkKeptPages", "WorkKeptPage") else PCD(old)))
 GUIDES40 = lambda: {n: G40(n, *r) for n, r in {
-    'WorkSetupSteps': ("Set up, calm: what do I have to do next?", "- **Do this next** leads: one step, why it matters, and its button. The line above it shows how far you are.\n- **Then these**: what is left. **Ready**: what is done, small.\n- **Add another model**, and **Let someone look along**: both can wait.\n- **The next step** takes the place of the one that is done.\n- **The rest of it**: the services, the doctor, and the same in a terminal.", "Each host's heartbeat and doctor, its services (`setup-actions.mjs`), the provider keys, the starters and the viewer links (#1365).", "It had eight steps of one weight beside four other panels, and the one that stopped every job was the fifth line.", "WorkSetup"),
-    'WorkFirstHome': ("Home before the first task, calm: what do I do first, and what will pi do then?", "- **Three steps** as a line: done, now, and later.\n- **What may pi do on its own?** Three choices side by side. More than one may be ticked, and nothing is saved before you saw it.\n- **What happens to a task** is drawn, with the one place where it stops for you.\n- **Your first task**, and **Or tell pi what you work on**.\n- **Turn it on** opens its preview: you label, pi fixes, you merge.\n- It goes once the first task ran.", "What stands in the deployment (`doctor-view.mjs`), the starters this release has with their limits, and whether an Assistant runs (#1365).", "It explained six lanes in a list, and its first step was the longest text on the page though it was done.", "WorkFirstRun"),
     'WorkRunTimelineCalm': ("Home > Timeline, calm: what has been worked on, and what comes next?", "- **The chart** has a line for each run, by project or by machine, each with its title and never with its id alone. Left of now it ran, right of now it is in line.\n- **The bar you picked** opens under it, with its steps.\n- **Why the next ones wait**: one line each.\n- Earlier, Later and Now move it. A person who wants a list has Runs as a list.", "The day's runs, what runs, waits and asks from the snapshot, and older runs from each machine's history for a day or 7 (`timeline-window.mjs`).", "It had 20 controls above the chart, and its bars named runs by their id.", "WorkRunTimeline"),
     'WorkDiskCalm': ("A machine's disk, calm: will it get full, and what can go?", "- **What can go** leads, as the name of the first panel, with Free space now.\n- **One bar** for the whole disk, and one for each thing: dark stays, grey can go. Under each name stands why the rest stays. Purple is not used here.\n- **What it does by itself** is a scale with the free space on it: green, yellow, red.", "As before: each machine's free space where pi-dispatch writes and where Docker does, the split by kind with what may go, and whether it holds new jobs back (#1422).", "It was a table of four columns, and its bar was purple while nothing needed a person.", "WorkDisk",
                      BCD("WorkDisk", 1715, "It is a page of its own now, at `/fleet/host/disk`, behind What fills it on the machine's page.").replace("WorkDisk, on the same address.", "WorkDisk.")),

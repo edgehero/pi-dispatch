@@ -641,6 +641,9 @@ export function longRunId(accepts, length = RUN_ID_LENGTH) {
 	return id;
 }
 
+/** The set-up talk (issue #1762): one question with no menu and no top line. It is held to the width at every size, and to having no shell. */
+export const QUIET_PAGE = "setup-talk";
+
 /**
  * The shell sweep's docs: every page of `pageNames` for every context, drawn by `draw(name, ctx)` (`renderPage`'s
  * `{ html }`) with the page data empty but for the Parked count, and the run page's query naming `runId`.
@@ -650,7 +653,7 @@ export async function shellDocs({ pageNames, contexts, runId, draw }) {
 	for (const c of contexts) {
 		for (const name of pageNames) {
 			const ctx = { session: { ...c.session }, readOnly: c.readOnly, data: { parkedCount: PARKED_SHOWN }, query: name === "run" ? { id: runId } : {}, theme: null };
-			docs.push({ id: `shell.${c.id}.${name}`, file: null, path: `/shell/${c.id}/${name}`, page: name, role: c.id, longest: c.longest === true, readOnly: c.readOnly === true, html: String((await draw(name, ctx)).html) });
+			docs.push({ id: `shell.${c.id}.${name}`, file: null, path: `/shell/${c.id}/${name}`, page: name, role: c.id, longest: c.longest === true, readOnly: c.readOnly === true, ...(name === QUIET_PAGE ? { quiet: true } : {}), html: String((await draw(name, ctx)).html) });
 		}
 	}
 	return docs;
@@ -1227,7 +1230,7 @@ export function readsNote(reads, all) {
  * word (`longest` for the longest name); and the More menu. Returns `{ failures, notes, overlaps }`, `overlaps` the
  * pairs as `{ a, b, x, y }` (names and px).
  */
-export function shellVerdict({ width, mobile = width <= VIEWPORT.width, csp, errors = [], measured, metrics, emulation, longest = false, readOnly = false, liveStates = [], settled = true }) {
+export function shellVerdict({ width, mobile = width <= VIEWPORT.width, csp, errors = [], measured, metrics, emulation, longest = false, readOnly = false, quiet = false, liveStates = [], settled = true }) {
 	const failures = [...cspFailures(csp), ...emulationProblems(emulation, mobile)];
 	const notes = [];
 	if (!settled) notes.push(UNSETTLED_NOTE);
@@ -1236,7 +1239,10 @@ export function shellVerdict({ width, mobile = width <= VIEWPORT.width, csp, err
 	const w = widthVerdict(measured, width);
 	if (!w.ok) failures.push(...widthLines(w));
 	const bars = metrics?.bars;
-	if (!Array.isArray(bars) || bars.length === 0) failures.push("the page has no one shell (nav.wf-side and .wf-top)");
+	const shell = Array.isArray(bars) && bars.length > 0;
+	if (quiet) {
+		if (shell) failures.push("the page has a shell, and it is one question with no menu");
+	} else if (!shell) failures.push("the page has no one shell (nav.wf-side and .wf-top)");
 	// The width rule above said it already where the page was wide as the script left it.
 	else if (!w.wide) failures.push(...readWidthProblems(bars, width));
 	const problems = new Set();
@@ -1291,7 +1297,7 @@ export function shellVerdict({ width, mobile = width <= VIEWPORT.width, csp, err
  */
 export function shellRunVerdict(run, got, liveStates = []) {
 	const { csp, errors, measured, bar = null, more = null, emulation, settled } = got;
-	return shellVerdict({ width: run.width, mobile: run.mobile, csp, errors, measured, metrics: shellMetrics({ bar, more }), emulation, longest: run.doc.longest === true, readOnly: run.doc.readOnly === true, liveStates, settled });
+	return shellVerdict({ width: run.width, mobile: run.mobile, csp, errors, measured, metrics: shellMetrics({ bar, more }), emulation, longest: run.doc.longest === true, readOnly: run.doc.readOnly === true, quiet: run.doc.quiet === true, liveStates, settled });
 }
 
 /**
@@ -2234,7 +2240,7 @@ export async function checkPageLane({ chrome, docs, shellDocs: sweep = [], contr
 			res.writeHead(200, artifactFrameHeaders({ type: "text/plain", name: "page.txt", length: ARTIFACT_FRAME_TEXT.length })).end(ARTIFACT_FRAME_TEXT);
 		} else if (path === "/api/whoami") {
 			res.writeHead(200, { "content-type": "application/json; charset=utf-8" }).end("{}");
-		} else if (path === "/api/host/login") {
+		} else if (path === "/api/host/login" || path === "/api/setup/login") {
 			// A sign-in box asks, after a reload, for this person's own running session of its connection: none here.
 			res.writeHead(200, { "content-type": "application/json; charset=utf-8" }).end("{}");
 		} else {

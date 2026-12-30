@@ -333,7 +333,7 @@ export async function startReceiver(
 				// same rule for the worker.
 				for (const c of closers) {
 					try {
-						c?.close?.();
+						await c?.close?.();
 					} catch {
 						// A closer that failed has already stopped mattering.
 					}
@@ -441,10 +441,34 @@ function watchTriggers(env, cfg, log, triggersAtBoot) {
 
 // Entry point when run directly (main: src/start.mjs, no bin). Kept out of startReceiver so tests call
 // it directly. The error line carries only `err.message` -- never a secret or PII.
+/**
+ * What the receiver's service runs (issue #1762): the receiver, and with `POLL_WITH_RECEIVER=1` the GitHub poller in the same process, so a
+ * machine that GitHub cannot reach has one service for both. Off unless set: a deployment that runs `poll` as a service of its own would
+ * otherwise read GitHub twice. A stop waits for the poller too, which then keeps where it was; a poller that ends by itself ends the service,
+ * so the supervisor starts both again.
+ */
+export async function startReceiverService(env = process.env, { startReceiverFn = startReceiver, startPollerFn = null, exit = (code) => process.exit(code), log = (obj) => process.stderr.write(`${JSON.stringify(obj)}\n`) } = {}) {
+	if ((env.POLL_WITH_RECEIVER ?? "").trim() !== "1") return startReceiverFn(env);
+	const closers = [];
+	const server = await startReceiverFn(env, { closers });
+	const start = startPollerFn ?? (await import("./poller.mjs")).startPoller;
+	const poller = await start(env, { signals: false });
+	let stopping = false;
+	closers.push({ close: () => { stopping = true; poller.stop(); return poller.done.catch(() => {}); } });
+	poller.done.then(() => null, (err) => err).then((err) => {
+		if (stopping) return;
+		log({ event: "poller_ended", reason: err?.message ?? null });
+		exit(err ? entryExitCode(err) : 1);
+	});
+	return server;
+}
+
 if (isEntryModule(import.meta.url)) {
 	// An unhandled rejection is printed as its message alone (PR #475's review), never Node's print of the whole reason.
 	installRejectionPrinter();
-	startReceiver(process.env).catch((err) => {
+	startReceiverService(process.env).catch((err) => {
+		// A receiver that listens already keeps the process alive, so a poller that refused has to end it.
+		if ((process.env.POLL_WITH_RECEIVER ?? "").trim() === "1") setImmediate(() => process.exit());
 		process.stderr.write(`${JSON.stringify({ event: "receiver_start_failed", reason: err?.message, ...githubFailureFields(err) })}\n`);
 		// entryExitCode, NOT a bare 1. This file is what `receiver.service` execs -- cli.mjs is not on that
 		// path -- so the mapping cli.mjs documents ("a supervisor restarting on exit 2 would loop on a config

@@ -557,7 +557,7 @@ function tabbarHtml({ here, role, chat }) {
 }
 /** The sections with a tab of their own; the menu has the others. */
 /** The pages drawn as the calm cards draw them (#1675): their cards have more room inside, and a head of a title and one line. */
-export const CALM_PAGES = new Set(["overview", "task", "tasks", "parked", "task-new", "projects", "project-new", "project-home", "project-skills", "project-knowledge", "project-progress", "secrets", "devices", "updates", "audit", "settings-defaults", "goals", "goal", "project-roadmap", "setup", "timeline", "project-main", "projects-lists", "projects-timeline", "project-roadmap-item", "project-roadmap-update", "project-views"]);
+export const CALM_PAGES = new Set(["overview", "task", "tasks", "parked", "task-new", "projects", "project-new", "project-home", "project-skills", "project-knowledge", "project-progress", "secrets", "devices", "updates", "audit", "settings-defaults", "goals", "goal", "project-roadmap", "setup", "setup-talk", "timeline", "project-main", "projects-lists", "projects-timeline", "project-roadmap-item", "project-roadmap-update", "project-views"]);
 
 const TAB_SECTIONS = Object.freeze(["home", "goals", "tasks"]);
 
@@ -670,6 +670,32 @@ ${typeof inner === "function" ? inner(html`${ro}${restart}${flash}${offer}${note
 ${aside === null ? null : html`<aside class="wf-panel" aria-label="${aside.label}">${aside.section}</aside>
 `}${dock}${tabbarHtml({ here, role, chat: chatOn })}</div>`;
 }
+
+/**
+ * A page of setting up (issue #1762, the WorkSetupCalm and WorkFirstRunCalm cards): one question and nothing beside it. No menu, no search and
+ * no crumbs; at the left who it is, in the middle how far (`way`), at the right the way out (`out`). What a page needs besides stays: the skip
+ * link, the live state for a screen reader, the notes and the one slot a preview opens in. The question is the page's heading, in `inner`.
+ */
+export function quietHtml(name, ctx, inner, { way = null, out = null } = {}) {
+  const role = roleOf(ctx?.session), meta = PAGES[name], readOnly = Boolean(ctx?.readOnly), reload = selfHref(name, ctx?.query), start = LIVE_STATES.start;
+  const glyphs = Object.entries(LIVE_GLYPHS).map(([state, glyph]) => liveGlyph(state, glyph));
+  const live = html`<span class="sr"><span id="live-status" class="${start.cls}" role="status" aria-live="polite" title="${start.title}"${dataUnread(ctx?.data, name, role) ? html` data-unread` : null}><span class="dot"></span>${glyphs}<span data-live-word>${start.word}</span></span></span>`;
+  // Each answer draws the next question, which says that it was heard. Only what has an Undo, or a sentence of its own, is said on top.
+  const flash = ctx?.flash !== null && typeof ctx?.flash === "object" ? (ctx.flash.notice === true ? noticeFlashHtml(ctx.flash) : QUIET_FLASH.includes(ctx.flash.kind) ? null : doneBannerHtml(withoutHere(ctx.flash, reload))) : null;
+  const notes = liveNoteHtml({ maxStreams: ctx?.maxStreams, reload });
+  // Connecting a forge changes this console's settings, and Set it up has it start again by itself (`setup-talk-host.mjs`), so nobody is asked to.
+  // Whose page it is, as the person menu says on every other page: the script sends it with each write and each stream.
+  const who = typeof ctx?.session?.name === "string" && role !== null ? html`<template data-whose data-name="${ctx.session.name}" data-role="${role}"></template>` : null;
+  const renewsItself = name === "setup-talk" && ctx?.restart?.managed === true && ctx.restart.title === RESTART_TITLE;
+  const writes = role === "operator" && !readOnly && ctx?.slot !== false ? confirmSlotHtml() : null;
+  return html`<a class="skip" href="#main">Skip to content</a>
+${SPRITE}
+<div class="wlc">
+<header class="wlc-top"><a class="wf-brand" href="/"><span class="brandpill__m">pi</span>pi-dispatch</a>${way}${readOnly ? ui.chip("Read-only console", { status: "attention", icon: "shield" }) : null}${out}${live}${who}</header>
+<main id="main" class="wlc-c" tabindex="-1">${restartBannerHtml(renewsItself ? null : ctx?.restart ?? null, { operator: role === "operator", readOnly })}${flash}${notes}${inner}${writes}${meta.live ? html`<template id="held-note">${heldNoteHtml()}</template>` : null}</main>
+</div>`;
+}
+const QUIET_FLASH = Object.freeze(["setup-talk-say", "setup-talk-apply", "setup-talk-github"]);
 
 /**
  * A whole page in the console's frame for a page that is not a screen (the sign-in pages, the error pages): the skip

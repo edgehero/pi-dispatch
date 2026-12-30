@@ -2109,7 +2109,7 @@ export function decodeEnvFile(content, { loader = "systemd" } = {}) {
  * unset it after, so a `.env` line naming it can neither start nor stop the load.
  */
 export const WRAPPER_INTERNAL_KEYS = Object.freeze({
-	shell: Object.freeze(["PI_ENV_SETUP", "PI_WRAPPER_NO_DOTENV", "env_setup", "signaled", "child", "rc"]),
+	shell: Object.freeze(["PI_ENV_SETUP", "PI_WRAPPER_NO_DOTENV", "env_setup", "signaled", "child", "rc", "wrapper_engine", "wrapper_engine_dir"]),
 	cmd: Object.freeze(["PI_ENV_SETUP", "PI_WRAPPER_NO_DOTENV", "ENV_SETUP", "RC", "ERRORLEVEL"]),
 });
 

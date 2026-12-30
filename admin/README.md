@@ -344,9 +344,8 @@ pi install npm:@edgehero/pi-dispatch-admin   # then, in pi:  /dispatch
 **Finish setup in browser**, checks Docker or rootless Podman (and OpenShell when configured), installs
 exact worker, admin and pi packages in a durable deployment folder, then runs the consented
 `up --console` pass. It offers a deployment pointer and opens `/setup` with a private one-use link.
-The checklist uses actual heartbeat and doctor evidence, keeps Starting distinct from Ready, and offers
-individually previewed and confirmed service actions, a create-only provider key field and editable
-first-trigger recipes. [First run](https://github.com/edgehero/pi-dispatch/blob/main/docs/console.md#first-run) explains the explicit local host grant,
+That page asks which subscription pi may use, and five questions after it set up the projects, the automations and a first task.
+The machine gets ready by itself meanwhile. **Do it by hand** has every step with its button, each previewed and confirmed by itself. [First run](https://github.com/edgehero/pi-dispatch/blob/main/docs/console.md#first-run) explains the explicit local host grant,
 read-only/viewer/agent views, key and invitation privacy, and terminal recovery.
 
 **Guided setup** retains the terminal workflow: runtime check and pinned install, `up`, deployment pointer,

@@ -148,16 +148,16 @@ test("the configuration shows names and basenames, never a parser message or a r
 
 test("panels state degraded reads instead of drawing nothing: no snapshot, a floor, a partly paused fleet", async () => {
   // The shell's Parked count (`p-nav-parked`) is a panel too; with no snapshot it is drawn empty, never "could not be read".
-  // Issue #737: the overview's panels say so; the first run's five draw nothing (no snapshot is never a first run).
+  // Issue #737: the overview's panels say so; the first run's line and the first task's end draw nothing (no snapshot is never a first run).
   // Issue #1356: Home's nine beside them, and issue #1476's run summary, ten. Issue #1573: and what a goal waits for, which draws nothing then: the headline says what was not read. Issue #1668: and What works now.
   const none = (await pagePanels("overview", ctxOf("viewer", { snapshot: null }))).filter((p) => !SHELL_PANEL_IDS.includes(p.id)).map((p) => p.html);
-  assert.equal(none.length, 14); // Issue #1734: and what who looks along may see, which says what the console is and no state.
+  assert.equal(none.length, 11); // Issue #1734: and what who looks along may see, which says what the console is and no state.
   // Issue #1714: and the System page's own that a snapshot draws, and the Timeline page's chart, each says so too (the three cards beside the chart draw nothing then, issue #1721). The rest of it
   // reads nothing, and what is wrong and what a viewer may not press draw nothing: the headline says the page was not read.
   const sysNone = [...(await pagePanels("system", ctxOf("viewer", { snapshot: null }))), ...(await pagePanels("timeline", ctxOf("viewer", { snapshot: null })))].filter((p) => !SHELL_PANEL_IDS.includes(p.id) && !["p-wsc-rest", "p-wsc-look", "p-wsc-now", "p-wsc-head", "p-wrtc-one", "p-wrtc-wait", "p-wrtc-rest"].includes(p.id)).map((p) => p.html);
   assert.equal(sysNone.length, 8);
   for (const h of sysNone) assert.match(h, /could not be read/);
-  assert.equal(none.filter((h) => h === "").length, 9, "the first run's five panels (#1721), the goals, the line to type in and pi suggests (an operator's), and the pins (issue #1192: none read here)");
+  assert.equal(none.filter((h) => h === "").length, 6, "the first run's line and the first task's end (#1762), the goals, the line to type in and pi suggests (an operator's), and the pins (issue #1192: none read here)");
   for (const h of none.filter((x) => x !== "" && !x.includes("You look along"))) assert.match(h, /could not be read/);
   const some = [...(await pagePanels("overview", ctxOf("viewer", { snapshot: snapshot() }))), ...(await pagePanels("system", ctxOf("viewer", { snapshot: snapshot() })))].map((p) => p.html).join("");
   assert.match(some, /Part paused: /);
@@ -1423,10 +1423,10 @@ test("the spend screen makes zero external requests: every reference is this con
   }
   assert.ok(!/url\(|@import/.test(CONSOLE_CSS), "the stylesheet loads nothing");
   // The script's absolute URLs are the SVG namespace the label fitter creates a title in, which is never fetched, and
-  // (issues #1397 and #1264) a sign-in notice's fixed link, Google's terms or this project's own page on making a client,
+  // (issues #1397, #1264 and #1762) a sign-in notice's fixed link, Google's terms or this project's own pages on Claude and on making a client,
   // which a person opens in a new tab and the page never asks for.
   const notices = Object.values(LOGIN_NOTICES).map((notice) => notice.url);
-  assert.deepEqual(notices.map((url) => new URL(url).origin), ["https://ai.google.dev", "https://github.com"]);
+  assert.deepEqual(notices.map((url) => new URL(url).origin), ["https://ai.google.dev", "https://github.com", "https://github.com"]);
   // The return address a person gives their own client: words in a notice, linked nowhere.
   const said = Object.values(LOGIN_NOTICES).flatMap((notice) => notice.text.match(/https?:\/\/[^"'\s)]+/g) ?? []);
   assert.deepEqual(said, ["http://127.0.0.1:47264/callback,"]);
@@ -1539,9 +1539,9 @@ test("the chain's children carry their reason through loadPageData, so a waiting
 // timeline the overview drew until then.
 const overviewOf = async (snap, role = "viewer") => [...(await pagePanels("overview", ctxOf(role, { snapshot: snap }))), ...(await pagePanels("system", ctxOf(role, { snapshot: snap }))), ...(await pagePanels("timeline", ctxOf(role, { snapshot: snap })))].map((p) => [p.id, p.html]);
 
-test("Home: the first run's five, then the WorkHomeCalm card's panels in its order; the timeline and the machinery on their own pages (#710, #737, #1168, #1356, #1476)", async () => {
+test("Home: the first run's line and the first task's end (#1762), then the WorkHomeCalm card's panels in its order; the timeline and the machinery on their own pages (#710, #737, #1168, #1356, #1476)", async () => {
   const ids = (await pagePanels("overview", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.id);
-  assert.deepEqual(ids.filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-wfrc-way", "p-wfrc-pick", "p-wfrc-moves", "p-wfrc-task", "p-wfrc-talk", "p-whc-next", "p-whc-you", "p-whc-goals", "p-whc-work", "p-whc-today", "p-whc-pins", "p-whc-tips", "p-whc-week", "p-wvwc-may"]);
+  assert.deepEqual(ids.filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-wfrc-half", "p-wfrc-won", "p-whc-next", "p-whc-you", "p-whc-goals", "p-whc-work", "p-whc-today", "p-whc-pins", "p-whc-tips", "p-whc-week", "p-wvwc-may"]);
   // Issue #1356: the timeline, on a page of its own.
   assert.deepEqual((await pagePanels("timeline", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.id).filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-wrtc-chart", "p-wrtc-one", "p-wrtc-wait", "p-wrtc-rest"]);
   assert.deepEqual(ids.filter((id) => SHELL_PANEL_IDS.includes(id)).sort(), [...SHELL_PANEL_IDS].sort(), "and the shell's Parked count and headline");

@@ -4479,9 +4479,22 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   Viewers see states; agents receive the existing safe machine projection. A read-only operator sees commands
   without mutations. Shared panels name the deployment's last folder and the session's role, never Valkey's
   address or one person's name. A private action preview may name the local account whose service it changes.
-- **Two pages, one judgement (AMENDED 2026-12-26, #1365)**: `panels/setup.mjs` draws Setup (`p-wsuc-*` since 2026-12-28, #1721) and `panels/first-run.mjs` Home before the
-  first task (`p-wfrc-*`), both from `firstRunState` and `setupState`, so a step cannot read done on one and open on the other. Home keeps every
-  panel of both states in the page and leaves those of the other state empty, so the live stream turns a first run into Home without a reload.
+- **A subscription, and then a talk (AMENDED 2026-12-29, #1762)**. `panels/setup-talk.mjs` draws the one question of `/setup` and the talk; `panels/setup.mjs` draws the list behind Do it by hand.
+  - **The yes is a file.** `up --console` writes `setup-ready.json` once, for a deployment that was not there before, and the console starts `pi-dispatch setup ready` as a child
+    while it is unfinished. A worker that starts takes what waits in line, so on a deployment in use it stays a person's own press. The child runs the ordinary `up --yes` and the setup
+    host's own install, so a second run does what is left. Rejected: waiting in the terminal (a download of a gigabyte before the first question), and the console
+    installing from its own process (it would hold the Docker socket's work in the listener).
+  - **The console draws the questions and matches words itself** (`picksOf`). A model is asked nothing, so the talk begins at once and costs nothing. Rejected: the
+    Assistant from the first question, which needs a model, an image and a worker, the three things that are not there yet.
+  - **The page is the preview.** The one look is `plan()` of the kept answers, and Set it up carries its digest. It writes with the writers every other change goes through, over an overlay
+    in which each step sees the one before, and puts the bytes back when one refuses. Rejected: a second Confirm that says the look again.
+  - **One press makes the App.** Create on GitHub covers making it, keeping its key here and reading what it may open, since each of those was a Confirm about the same thing. The
+    setup stays the setup of the sign-in that pressed it.
+  - **After a forge is connected the machine listens** (`pi-dispatch setup listen`): the receiver becomes a service, with the poller in it where GitHub has no way in, on the same yes.
+  - **A start of an issue that is there** is Start it's own ask (`task-start`, #1724), so a first task has the same rules of its labels, the same Confirm and the same record. REJECTED: a second way for the talk, and letting it
+    put the label on, which would start the automation with no Confirm of what it may cost.
+- **One judgement (AMENDED 2026-12-26, #1365)**: the list and Home's line both read `firstRunState` and `setupState`, so a step cannot read done on one and open on the other. Home keeps every
+  panel in the page and leaves empty what does not apply, so the live stream changes it without a reload.
   Since 2026-12-27 (#1651) a first run ends for good with the first run that ends (`everRan`), not only while its record is kept.
   Several starters are one plan of the starters' planner, not one after another: a second preview would be judged against files the first one changed.
   A step carries the host whose doctor judged it, and a button of this console's own host is drawn only for that host.
@@ -30430,6 +30443,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-28 (#1721, Home > Timeline is hours a server draws) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet of that name: `../hours.mjs` and `panels/timeline-hours.mjs`, every choice in the address, the interactive library behind one line and loaded when that is opened, and one list of what was not read; `DES-BROWSER-FIRST-RUN-SETUP`: the two pages' new panel ids. |
 | 2026-12-29 (#1717, Settings, Connections and Ask pi, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Settings, Connections and Ask pi, calm": why the two switches are the deployment's, what the search reads, and one tree for a talk on its page and in the dock. |
 | 2026-12-29 (#1756, signing in again before it ends) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW bullet "Signing in again before it ends": one table of how long a sign-in lasts, the browser step outside the lock, what is noted beside the tokens, a mark in place of an account's id, and when a start needs no confirm. |
+| 2026-12-29 (#1762, setting up is a subscription and a talk) | **`DES-BROWSER-FIRST-RUN-SETUP` AMENDED**, NEW bullet "A subscription, and then a talk": the yes is a file, the console draws the questions, the page is the preview, one press makes the App, and the machine listens once a forge is connected. |
 | 2026-12-29 (#1745, a To do a person does not agree with) | **`DES-SETTLED-ANSWERS` AMENDED**, NEW bullet "A no to a To do, and a rule": why both stand in the lists that were there, why the box for every time is never ticked beforehand, why a rule refuses no To do by itself, and why an opened site is no settled answer. |
 | 2026-12-30 (#1675, no rule of the design is lost in a merge) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": `admin/test/design-rules.test.mjs` holds the design's numbered rules by title, order and number, and the heading of the routes to its table, on every pull request. |
 | 2026-12-30 (#1792, at most 25 words a part) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": the design's check counts the words in sentences of each part of a card, its other states included, and a test names every recorded page of the console that is not drawn calm. No page of the console changes. |

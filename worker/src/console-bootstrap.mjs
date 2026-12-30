@@ -11,6 +11,8 @@ import { logsDirPath } from "./config.mjs";
 import { probeConsole, consoleProbeTarget } from "./console-probe.mjs";
 import { looseSetupAdvice, looseSetupPath, resolveSetupWorkerEntry, setupCachePath, shellWord, trustedSetupFile } from "./setup-host-entry.mjs";
 import { fileURLToPath } from "node:url";
+import { ensureLoginFilesLocked } from "./setup-login.mjs";
+import { newSetupReady, queueAnswersHere, writeSetupReady } from "./setup-ready.mjs";
 
 /**
  * What the service manager's probe may print. `launchctl print gui/<uid>` describes the whole login session: 141 KiB on one real Mac,
@@ -154,18 +156,19 @@ export function ensureConsoleShortcut(dir, fs = nodeFs) {
 }
 
 /**
- * The one question a first run asks. Yes is exactly `--yes`: commands still print, and what `--yes` never covers still asks, so this
- * adds no authority a person could not already give by typing the flag. The list is by kind, not by command, because `up` picks its
+ * The one question a first run asks. Yes is exactly `--yes`: commands still print, and what `--yes` never covers still asks. Since issue
+ * #1762 it covers the worker of a deployment that was not there before too, whose queue is empty: nothing waits that it could take. The list is by kind, not by command, because `up` picks its
  * commands from what it finds as it goes. Anything but y or a is no, as every consent in `up` defaults to no.
  */
 export async function askFirstRun({ dir, installing, prompt, out }) {
 	out(`This sets up pi-dispatch in ${dir}:\n`);
 	if (installing) out("  - install the exact matching packages into this folder, with install scripts off\n");
-	out("  - run pi-dispatch up: write this folder's settings, get the job image, and start the queue and the egress proxy (one already running with no job attached is replaced)\n");
+	out("  - run pi-dispatch up: write this folder's settings, start the queue, and behind the page the egress proxy (one already running with no job attached is replaced) and the job image, about 1 GB to download\n");
+	out("  - start the worker as a service for your account; it has nothing to do until you give it work\n");
 	out("  - create an operator sign in, keeping only its hash\n");
 	out("  - start the console as a service for your account, with bounded local host setup (--host-setup)\n");
 	out("  - add a ./pi-dispatch shortcut in this folder, and open your browser signed in\n");
-	out("Each command is shown as it runs. The worker is started only by a separate confirmed action.\n");
+	out("Each command is shown as it runs, until your browser opens. The page shows the rest.\n");
 	const said = String(await prompt("Do all of this? y for yes to all, a to be asked before each step, n to stop [y/a/N] ")).trim();
 	return /^y(es)?$/i.test(said) ? "yes" : /^a(sk)?$/i.test(said) ? "each" : "no";
 }
@@ -282,15 +285,18 @@ export async function runConsoleUp(argv, deps = {}) {
 		if (nameProblem) return refuse(nameProblem);
 	}
 	let yes = argv.includes("--yes");
+	// Issue #1762: a deployment that is not there yet, and a yes to all of it: the worker is part of that yes, and what takes long goes on behind the page.
+	const isNew = operators.length === 0 && units.length === 0 && !fs.existsSync(join(dir, ".env"));
 	// Only with no `.env`: the question's list says "start the queue", and on a deployment already in use `--yes` can restart a live one.
-	if (!yes && !argv.includes("--ask-each") && operators.length === 0 && units.length === 0 && !fs.existsSync(join(dir, ".env"))) {
+	if (!yes && !argv.includes("--ask-each") && isNew) {
 		const answer = await askFirstRun({ dir, installing: false, prompt, out });
 		if (answer === "no") { out("Console bootstrap declined; nothing was changed.\n"); return 0; }
 		yes = answer === "yes";
 	}
-	out("Console bootstrap will grant this account's console bounded local host setup (--host-setup). It starts the console service; the worker is started only by a separate confirmed action.\n");
+	const all = isNew && yes;
+	out(`Console bootstrap will grant this account's console bounded local host setup (--host-setup). It starts the console service${all ? ", and the worker behind the page" : "; the worker is started only by a separate confirmed action"}.\n`);
 	if (!yes && !/^y(es)?$/i.test(String(await prompt("Proceed with console bootstrap? [y/N] ")).trim())) { out("Console bootstrap declined; nothing was changed.\n"); return 0; }
-	const upCode = await deps.runUpFn([...upArgvOf(argv).filter((arg) => arg !== "--yes"), ...(yes ? ["--yes"] : [])], { ...deps, cwd: dir, skipNextSteps: true });
+	const upCode = await deps.runUpFn([...upArgvOf(argv).filter((arg) => arg !== "--yes"), ...(yes ? ["--yes"] : [])], { ...deps, cwd: dir, skipNextSteps: true, ...(all ? { later: ["image", "proxy", "doctor"] } : {}) });
 	if (!fs.existsSync(join(dir, ".env"))) return refuse(`up did not finish, so no token or console unit was made. Fix what it printed above, then run ${commandsHere(dir, fs).worker} up --console`);
 	const logRead = deploymentServiceEnv({ env: {}, dir, keys: ["PI_LOGS_DIR"], fs, uid, platform });
 	const audit = deps.audit ?? makeConsoleAudit({ logsDir: resolve(dir, logsDirPath(logRead.env)), fs, now: deps.now ?? Date.now });
@@ -306,6 +312,15 @@ export async function runConsoleUp(argv, deps = {}) {
 		// Deliberately retain the hash only; recovering another link needs the account's CLI, not this plaintext.
 		out(`Created operator entry ${name}; its durable plaintext was discarded.\n`);
 	} else out(`Using existing operator entry ${name}.\n`);
+	// Before the console starts, which goes on with it as soon as it runs. Not where the queue did not come up: the page then says what is missing.
+	if (all && upCode === 0) {
+		// The two settings a login stands on, now: written once the console runs they would have its first page ask for a restart.
+		try { await (deps.ensureLoginFiles ?? ensureLoginFilesLocked)(dir, { fs, uid }); } catch { /* `setup ready` writes them before the worker starts, and says so where it can't. */ }
+		let queue = false;
+		try { queue = (await (deps.queueAnswers ?? queueAnswersHere)(dir, { env: deps.env ?? process.env, fs })) === "ok"; } catch { /* `setup ready` starts it, or says why not. */ }
+		try { writeSetupReady(dir, newSetupReady({ at: (deps.now ?? Date.now)(), by: name, queue }), { fs }); }
+		catch { out("What is left could not be written down for the page, so start the proxy and the worker from Set up.\n"); }
+	}
 	const service = deps.runServiceFn ?? runService;
 	const serviceRow = { actor: { name: "shell", role: "shell", session: null }, action: "write", kind: units.length ? "setup-console-start" : "setup-console-install", target: "console", outcome: "ok" };
 	try { audit.append(serviceRow); } catch { return refuse("the audit log could not be written, so the console service was not changed; the operator entry remains."); }

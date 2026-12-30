@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync as realReadFileSync, rmSync, statSync as realStatSync, unlinkSync as realUnlinkSync, utimesSync as realUtimesSync, writeFileSync as realWriteFileSync } from "node:fs";
 import { join } from "node:path";
-import { writeTriggers, disarmTrigger, makeCheckOnceSpent, makeDisarmOnce, readDisarmState } from "../src/triggers-file.mjs";
+import { restoreTriggersText, writeTriggers, disarmTrigger, makeCheckOnceSpent, makeDisarmOnce, readDisarmState } from "../src/triggers-file.mjs";
 import { parseTriggers } from "../src/triggers.mjs";
 import { findDuplicateKey } from "../src/json-duplicates.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -847,7 +847,7 @@ test("the injected clock is a SEAM, not a behaviour change: no production caller
 	// writer defaults it (and a copy from another machine's, issue #1359), and the default is the real clock.
 	const src = realReadFileSync(new URL("../src/triggers-file.mjs", import.meta.url), "utf8");
 	assert.match(src, /function takeLock\(triggersPath, fs, log, now = \(\) => Date\.now\(\)\)/);
-	assert.equal((src.match(/now = \(\) => Date\.now\(\)/g) ?? []).length, 4, "takeLock + the three exported writers, each defaulted");
+	assert.equal((src.match(/now = \(\) => Date\.now\(\)/g) ?? []).length, 5, "takeLock + the four exported writers, each defaulted");
 	assert.ok(!/LOCK_STALE_MS = (?!10_000)/.test(src), "the threshold itself is untouched at 10s");
 });
 
@@ -1000,4 +1000,23 @@ test("writeTriggers carries the dispatchers block by value, and refuses a write 
 	const gone = writeTriggers({ triggersPath: T_PATH, fs, mutate: (list) => list.filter((t) => t.on.type !== "watch") });
 	assert.match(gone.invalid, /names "checkout-errors", which is no watch rule in this file/);
 	assert.equal(fs.files[T_PATH], before, "the file is untouched");
+});
+
+test("an Undo's own bytes go back as they were, only over what that change left, and under the writers' lock (#1762)", () => {
+	const dir = tempDir("triggers-restore-");
+	const path = join(dir, "triggers.json");
+	const mine = '{ "triggers": [],\n   "version": 17 }';
+	realWriteFileSync(path, "after\n");
+	const lock = `${path}.lock`;
+	realWriteFileSync(lock, "");
+	// Held now by this test's own clock, which can stand ahead of the disk's.
+	realUtimesSync(lock, new Date(), new Date());
+	assert.match(restoreTriggersText({ triggersPath: path, text: mine, expect: "after\n" }).invalid, /locked/);
+	assert.equal(realReadFileSync(path, "utf8"), "after\n");
+	realUnlinkSync(lock);
+	assert.ok(restoreTriggersText({ triggersPath: path, text: mine, expect: "somebody else's\n" }).invalid);
+	assert.equal(realReadFileSync(path, "utf8"), "after\n");
+	assert.deepEqual(restoreTriggersText({ triggersPath: path, text: mine, expect: "after\n" }), { ok: true });
+	assert.equal(realReadFileSync(path, "utf8"), mine, "to the byte, in the person's own layout");
+	rmSync(dir, { recursive: true, force: true });
 });

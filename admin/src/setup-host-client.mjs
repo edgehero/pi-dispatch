@@ -134,8 +134,37 @@ export function makeSetupBroker({ hasJournal = existsSync, cliPath, deployment, 
       } catch { done("unavailable"); }
     });
   }
+  /**
+   * One of the setup talk's own commands (issue #1762): `setup ready`, `setup listen` or `setup look`, by the entry and in the deployment
+   * every other request takes, with nothing of a browser's in its arguments. `look` alone gets a request, on stdin, and answers one line.
+   * `{ code, body }`; `code` null where it did not run or was stopped. Its own words go nowhere: `setup ready` keeps them in its file.
+   */
+  function talk(word, request = null, { timeoutMs = SETUP_LIMITS.serviceMs } = {}) {
+    const gone = { code: null, body: null };
+    if (closed || !["ready", "listen", "look"].includes(word) || !initialDeployment || !initialEntry || JSON.stringify(checkEntry(cliPath)) !== JSON.stringify(initialEntry) || JSON.stringify(checkDeployment(deployment)) !== JSON.stringify(initialDeployment)) return Promise.resolve(gone);
+    return new Promise((done) => {
+      let timer = null;
+      try {
+        const child = spawn(execPath, [cliPath, "setup", word], { cwd: initialDeployment.path, env: { ...env }, shell: false, stdio: [request === null ? "ignore" : "pipe", request === null ? "ignore" : "pipe", "ignore"], detached: false });
+        children.add(child);
+        let text = "", over = false;
+        const end = (value) => { if (over) return; over = true; clearTimer(timer); children.delete(child); done(value); };
+        const kill = () => { try { child.kill("SIGKILL"); } catch { /* already gone */ } end(gone); };
+        if (timeoutMs !== null) { timer = setTimer(kill, timeoutMs); timer?.unref?.(); }
+        child.stdout?.on("data", (chunk) => { text += chunk; if (text.length > SETUP_LIMITS.outputBytes) kill(); });
+        child.once("error", () => end(gone));
+        child.once("close", (code) => {
+          let body = null;
+          if (request !== null) { try { body = JSON.parse(text); } catch { /* no answer is null */ } }
+          end({ code: Number.isInteger(code) ? code : null, body });
+        });
+        if (request !== null) { child.stdin.on("error", () => {}); child.stdin.end(JSON.stringify(request)); }
+      } catch { done(gone); }
+    });
+  }
   return {
     finish,
+    talk,
     preview: (action, input, opts) => request("plan", action, input, opts),
     async apply(action, { expected, input = {} }, opts = {}) {
       const got = await request("apply", action, input, { ...opts, expected });

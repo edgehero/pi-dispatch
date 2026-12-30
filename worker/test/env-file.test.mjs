@@ -2568,6 +2568,8 @@ test("#470: WRAPPER_INTERNAL_KEYS is every variable each wrapper assigns or read
 	// where there is no .env at all, so no line of one can reach them.
 	const shNames = wrapperVariables(sh, "sh");
 	shNames.delete("PWD");
+	// And two a line of `.env` is meant to reach: where Docker is looked for on a Mac adds to PATH after the load, and reads HOME.
+	for (const name of ["PATH", "HOME"]) shNames.delete(name);
 	assert.deepEqual([...shNames].sort(), [...WRAPPER_INTERNAL_KEYS.shell].sort(), "the sh wrapper's own variables");
 	const cmdNames = wrapperVariables(cmd, "cmd");
 	cmdNames.delete("CD");

@@ -22,6 +22,8 @@
 /** Each page's path, by its `PAGES` key. A `:key` segment is the page's own query parameter, written into the path. */
 export const PAGE_PATHS = Object.freeze({
   setup: "/setup",
+  // Issue #1762: the five questions after it.
+  "setup-talk": "/setup/talk",
   overview: "/",
   system: "/system",
   timeline: "/timeline",
@@ -668,8 +670,8 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
   // The rest of it is the one panel that a dispatcher in shadow and one in steps both draw.
   [PAGE_PATHS.dispatchers]: Object.freeze({ "p-wwl-viewer": "#p-wwl-rest", "p-wwl-suggests": "#p-wwl-rest" }),
   // Issue #1365: Setup and Home's first run, drawn from their own cards.
-  [PAGE_PATHS.setup]: Object.freeze({ "p-setup-way": "#su-ask", "p-setup": "#p-wsuc-next", "p-setup-ready": "#p-wsuc-next", "p-setup-github": ["#su-github", "#p-wsuc-app"], "p-setup-start": "#su-first" }),
-  [PAGE_PATHS.overview]: Object.freeze({ "p-setup": "#p-wfrc-way", "p-setup-pi": "#p-wfrc-talk", "p-setup-empty": "#p-wfrc-moves" }),
+  [PAGE_PATHS.setup]: Object.freeze({ "p-setup-way": "#su-ask", "p-setup": "#p-wsuc-hand", "p-setup-ready": "#p-wsuc-hand", "p-wsuc-next": "#p-wsuc-hand", "p-wsuc-todo": "#p-wsuc-hand", "p-wsuc-done": "#p-wsuc-hand", "p-wsuc-look": "#su-viewer", "p-setup-github": ["#su-github", "#p-wsuc-app"], "p-setup-start": "#su-first" }),
+  [PAGE_PATHS.overview]: Object.freeze(Object.fromEntries(["p-setup", "p-setup-pi", "p-setup-empty", "p-wfrc-way", "p-wfrc-pick", "p-wfrc-moves", "p-wfrc-task", "p-wfrc-talk"].map((id) => [id, "#p-wfrc-half"]))),
   [PAGE_PATHS.fleet]: Object.freeze({
     "p-fleetbar": `${PAGE_PATHS.jobs}#p-wjc-pause`,
     "p-queues": `${PAGE_PATHS.jobs}#p-wjc-qall`,

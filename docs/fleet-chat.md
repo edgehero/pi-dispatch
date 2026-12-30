@@ -315,6 +315,9 @@ role of candidates becomes that model alone), and the preview shows the change b
 judged against the card the console made, never the copy in the conversation. Then it proposes the
 [starters](starters.md) that fit as one card, which opens the console's own preview of `starter-apply` in your session.
 
+In a new deployment the talk of [Set up](console.md#first-run) comes first (#1762). It is drawn by the console and needs no model. A sentence said there that
+fits none of its choices is what Ask pi can go on with here.
+
 Its setup tools:
 
 | Tool | What it does |

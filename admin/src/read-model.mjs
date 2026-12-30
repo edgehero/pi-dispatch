@@ -1671,7 +1671,7 @@ export function writeScopedLimits({ scopedLimitsPath, projectsPath = null, mutat
   if (judged.refusal) return { invalid: judged.refusal };
   const broken = envelope ? envelopeRefusal({ envelopeFile: envelope.file, projectsPath, scopedLimitsPath, maxCostMicros: envelope.maxCostMicros, next: { limits: written }, fs }) : null;
   if (broken) return { invalid: broken };
-  if (dryRun) return judged.pending ? { ok: true, dryRun: true, pending: judged.pending } : { ok: true, dryRun: true };
+  if (dryRun) return { ok: true, dryRun: true, text, ...(judged.pending ? { pending: judged.pending } : {}) };
   const inputs = [{ path: scopedLimitsPath, text: existing }];
   if (projectsPath !== null && projectsPath !== undefined) inputs.push({ path: projectsPath, text: pairText });
   const replaced = replaceFile({ path: scopedLimitsPath, text, inputs, expect, envName: "PI_SCOPED_LIMITS_FILE", fs });
@@ -1807,6 +1807,18 @@ function replaceFile({ path, text, inputs, expect = null, envName, fs }) {
  */
 export function writeInputs({ paths, fs = nodeFs }) {
   return paths.filter((p) => p !== null && p !== undefined).map((p) => ({ path: p, text: fileSnapshot(fs, p) }));
+}
+
+/**
+ * Put back the exact bytes the projects or the limits file held before one change (issue #1762), only while it still holds `expect`, the
+ * bytes that change left; `text` null is a file that was not there, which goes. The writers above lay a file out anew, so they cannot.
+ */
+export function restoreFileText({ path, text, expect, fs = nodeFs }) {
+  if (text !== null) return replaceFile({ path, text, inputs: [], expect: [{ path, text: expect }], envName: "its setting", fs });
+  const changed = symlinkRefusal(fs, path, "its setting") ?? expectRefusal(fs, [{ path, text: expect }]);
+  if (changed) return { invalid: changed };
+  try { fs.unlinkSync(path); } catch (e) { if (e?.code !== "ENOENT") return { invalid: `${path} could not be removed (${typeof e?.code === "string" ? e.code : "error"})` }; }
+  return { ok: true };
 }
 
 /**

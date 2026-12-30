@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, existsSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -2159,6 +2159,30 @@ test("installedConsoleUnitPath: the console unit whose WorkingDirectory is this 
 	assert.equal(at({ [CONSOLE_USER_UNIT]: unit.replace(`WorkingDirectory=${DEPLOY_AT}`, "WorkingDirectory=/srv/other") }), null);
 	assert.equal(at({ [USER_UNIT]: unit }), null, "a worker unit is not a console unit");
 	assert.equal(installedConsoleUnitPath({ platform: "win32", home: "C:\\u", cwd: "C:\\d" }), null);
+});
+
+test("wrapper: on a Mac the folder of Docker or Podman goes last on the PATH where it is not found, and nowhere else (#1762)", { skip: !POSIX }, async () => {
+	const dir = tempDir("pd-wrapper-engine-"), home = join(dir, "home"), bin = join(dir, "bin"), docker = join(home, ".docker", "bin");
+	mkdirSync(docker, { recursive: true }); mkdirSync(bin);
+	const file = (path, text) => { writeFileSync(path, text); chmodSync(path, 0o755); };
+	// The system's own tools, one by one: /usr/bin of a computer with Docker has that too.
+	const tools = join(dir, "tools"); mkdirSync(tools);
+	for (const tool of ["sh", "bash", "env", "dirname", "basename", "cat", "sed", "grep", "tr", "id", "stat", "ls"]) { const at = ["/usr/bin", "/bin"].map((folder) => join(folder, tool)).find((path) => existsSync(path)); if (at) symlinkSync(at, join(tools, tool)); }
+	const started = async (system, more = {}) => {
+		file(join(bin, "uname"), `#!/bin/sh\necho ${system}\n`);
+		file(join(bin, "node"), '#!/bin/sh\nprintf "%s" "$PATH" > "$MARKER_DIR/path"\n[ -z "$engine$engine_dir" ] || exit 9\n');
+		const run = await runWrapper(dir, { env: { PATH: `${bin}:${tools}`, HOME: home, PI_WRAPPER_NO_DOTENV: "1", ...more } });
+		assert.equal(run.code, 0, run.stderr);
+		return readFileSync(join(dir, "path"), "utf8").split(":");
+	};
+	file(join(docker, "docker"), "#!/bin/sh\n");
+	const own = [bin, tools], mac = await started("Darwin");
+	assert.deepEqual(mac.slice(0, 2), own, "what was there stays first");
+	// This computer may have one at an earlier place of the list, which is then the one.
+	assert.ok(mac.length > 2 && mac.slice(2).some((folder) => existsSync(join(folder, "docker"))), mac.join(":"));
+	assert.deepEqual(await started("Linux"), own, "a Linux service has the PATH its unit gives it");
+	for (const engine of ["docker", "podman"]) file(join(bin, engine), "#!/bin/sh\n");
+	assert.deepEqual(await started("Darwin"), own, "found already: left as it is");
 });
 
 test("wrapper: PI_WRAPPER_NO_DOTENV=1 sources no .env and needs none, keeps PI_ENV_SETUP, and a .env line cannot set it", { skip: !POSIX }, async () => {
