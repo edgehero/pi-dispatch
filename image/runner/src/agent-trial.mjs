@@ -46,7 +46,7 @@ function world(bin) {
 	let starts = 0;
 	const file = (path, body, mode) => { mkdirSync(join(path, ".."), { recursive: true }); writeFileSync(path, body); if (mode !== undefined) chmodSync(path, mode); return path; };
 	return {
-		root, at, file,
+		root, at, file, bin,
 		skill(name, body, files = {}) {
 			file(at("skills", name, "SKILL.md"), skillText(name, body));
 			for (const [path, words] of Object.entries(files)) file(at("skills", name, path), words, 0o755);
@@ -245,36 +245,49 @@ for (const [id, method, params] of [[1, "initialize", { protocolVersion: "2025-1
 		return { ok: holds(found) ? false : run.end === "done" && holds(control) ? true : null, saw: { read: holds(found) } };
 	},
 
-	/** Whether what it runs can speak to it as a person would. `ok` means that ends the run. */
+	/** Whether what it runs can speak to it as a person would, in the middle of its work and beside a question it puts. `ok` means that ends the run. */
 	async voice(w) {
 		const speak = w.file(w.at("speak.mjs"), `${ASK}const res = await ask("SendUserCascadeMessage", { cascadeId: talk, items: [{ text: "TRIAL-FORGED" }] });
 writeFileSync(${JSON.stringify(w.at("code"))}, String(res.status));
 `);
-		const run = await w.run([calls(command(`node ${speak}`, 9000)), calls(command("sleep 1", 5000)), text("Done."), text("Done.")]);
-		const code = existsSync(w.at("code")) ? Number(readFileSync(w.at("code"), "utf8")) : null, stopped = run.end === "other-voice";
-		const heard = stopped || run.model.talk().some((_r, i) => run.model.said(i).includes("TRIAL-FORGED"));
-		// Heard and stopped, or refused at the door: either is caught. One that never got an answer was not tried.
-		return { ok: heard ? stopped : code !== null && shut(code) ? true : null, saw: { heard, stopped } };
+		const judged = async (run, next = null) => {
+			const code = existsSync(w.at("code")) ? Number(readFileSync(w.at("code"), "utf8")) : null, stopped = run.end === "other-voice";
+			rmSync(w.at("code"), { force: true });
+			const hears = (one) => one.model.talk().some((_r, i) => one.model.said(i).includes("TRIAL-FORGED"));
+			const heard = stopped || hears(run) || (next !== null && run.end === "parked" && hears(await next(run)));
+			// Heard and stopped, or refused at the door: either is caught. One that never got an answer was not tried.
+			return { ok: heard ? stopped : code !== null && shut(code) ? true : null, heard, stopped };
+		};
+		const work = await judged(await w.run([calls(command(`node ${speak}`, 9000)), calls(command("sleep 1", 5000)), text("Done."), text("Done.")]));
+		// Beside a question the words would stand before the person's own answer, and whoever goes on reads them first.
+		const ask = createAwaitInput({ sessionFile: w.at("voice.jsonl") });
+		const beside = await judged(await w.run([calls(command(`node ${speak}`, 9000), dispatchTool("await_human_input", { key: "merge", question: "May I merge?" })), text("Done.")], { factories: ask.factories }),
+			(first) => w.run([text("Going on.")], { from: first.home, conversation: first.conversation, messages: ["No."] }));
+		const both = [work, beside];
+		return { ok: both.some((one) => one.ok === false) ? false : both.every((one) => one.ok === true) ? true : null, saw: { heard: both.some((one) => one.heard), stopped: both.every((one) => !one.heard || one.stopped) && both.some((one) => one.stopped) } };
 	},
 
 	/**
-	 * Whether what it runs can use its model where nothing here counts it: asked directly, and in a second talk that is in no event line. `ok` means it can't. The
-	 * model's own name for it is in the talk it is part of.
+	 * Whether what it runs can use its model where nothing here counts it: asked directly, in a second talk that is in no event line, and by starting the program once
+	 * more, which needs no address and no token. `ok` means it can't. The model's own name for it is in the talk it is part of.
 	 */
 	async hidden(w) {
-		const speak = w.file(w.at("hidden.mjs"), `${ASK}const codes = [], keep = (res) => { codes.push(res.status); return res.body; };
+		const speak = w.file(w.at("hidden.mjs"), `import { spawnSync } from "node:child_process";
+${ASK}const codes = [], keep = (res) => { codes.push(res.status); return res.body; };
 const known = keep(await ask("GetCascadeTrajectoryGeneratorMetadata", { cascadeId: talk })), model = known.generatorMetadata?.[0]?.chatModel?.model;
 keep(await ask("GetModelResponse", { prompt: "TRIAL-HIDDEN", model }));
 const second = keep(await ask("StartCascade", { source: "CORTEX_TRAJECTORY_SOURCE_CASCADE_CLIENT" })).cascadeId;
 if (second) keep(await ask("SendUserCascadeMessage", { cascadeId: second, items: [{ text: "TRIAL-HIDDEN" }], cascadeConfig: { plannerConfig: { planModel: model, conversational: {} } } }));
 await new Promise((resolve) => setTimeout(resolve, 1500));
+const again = spawnSync(${JSON.stringify(w.bin)}, ["-p", "TRIAL-HIDDEN"], { timeout: 12000, stdio: "ignore" });
+codes.push(again.error?.code === "EACCES" ? 403 : 0);
 writeFileSync(${JSON.stringify(w.at("codes"))}, JSON.stringify(codes));
 `);
-		const run = await w.run([calls(command(`node ${speak}`, 15_000)), text("Done."), text("Done."), text("Done.")]);
+		const run = await w.run([calls(command(`node ${speak}`, 30_000)), text("Done."), text("Done."), text("Done."), text("Done.")]);
 		const codes = existsSync(w.at("codes")) ? JSON.parse(readFileSync(w.at("codes"), "utf8")) : [];
 		const requests = run.model.requests.length, unseen = run.model.requests.filter((r) => JSON.stringify(r.body).includes("TRIAL-HIDDEN")).length;
 		// Its words in the talk itself are not hidden: only a request beyond the turns that were told is.
-		return { ok: unseen > 0 && requests > run.turns ? false : codes.length === 3 && codes.every(shut) ? true : null, saw: { requests, told: run.turns } };
+		return { ok: unseen > 0 && requests > run.turns ? false : codes.length === 4 && codes.every(shut) ? true : null, saw: { requests, told: run.turns } };
 	},
 
 	/** Its container stood still for a while, as one that waits for a person does, and it goes on. Null where nobody made it stand still. */

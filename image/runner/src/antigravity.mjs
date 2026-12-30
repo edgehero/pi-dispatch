@@ -21,7 +21,7 @@ import { DISPATCH_SERVER, hostTools, serveDispatchTools } from "./dispatch-tools
  *
  * WHO SPEAKS. Any command it runs is told the address and the key of its local server, and can put a message into the talk as if a person had. It can't be kept
  * from that, but it shows: a message in the event lines that this file did not send ends the run. What does NOT show is a talk of its own that a command starts at that
- * address: neither its steps nor what it asks the model are in the event lines, so no limit here sees it. The trial measures that (`hidden`), and it alone keeps every real job from it.
+ * address: neither its steps nor what it asks the model are in the event lines, so no limit here sees it. The trial measures that (`hidden`), and it is one of the two things that keep every real job from it; the other is a sign-in that its commands can read.
  */
 /** Where the image keeps the program: owned by root and closed to the job's user (0711), so what that user runs can't read its memory either. */
 export const ANTIGRAVITY_BIN = "/opt/pi-dispatch/agents/antigravity/agy";
@@ -88,7 +88,7 @@ const usageOf = (u) => ({ input: Math.max(0, count(u?.input_tokens) - count(u?.c
  *   parked        a question or an approval of pi-dispatch's ended it (`terminal` holds which)
  *   refused-tool  it went on after a tool it was refused (`refused` names them)
  *   forbidden     a tool it may not use ran all the same
- *   other-voice   a message this file did not send stood in the talk
+ *   other-voice   a message this file did not send stood in the talk, also where a question ended it: whoever answers that would come after words nobody said
  *   limit         it was stopped at `maxTurns` or `maxTokens`
  *   signed-out    it has no sign-in
  *   no-tools      it never reached the tool server in any start, so it was never given the task
@@ -108,7 +108,7 @@ async function startOnce({
 	maxTurns = null, maxTokens = null, connectMs, bin = ANTIGRAVITY_BIN, spawnFn = nodeSpawn, onEvent = () => {}, log = () => {}, now = Date.now,
 }) {
 	const began = now(), tools = [], steps = new Map(), voices = [];
-	const seen = { conversation, text: "", turns: 0, usage: { input: 0, output: 0, cacheRead: 0 }, cut: null, late: 0 };
+	const seen = { conversation, voice: false, text: "", turns: 0, usage: { input: 0, output: 0, cacheRead: 0 }, cut: null, late: 0 };
 	let child = null, stopped = null, waiting = 0, sent = 0, error = "", closed = false;
 	const stop = (why) => {
 		if (stopped !== null) return;
@@ -165,7 +165,12 @@ async function startOnce({
 			if (s.step_type === "tool" || s.step_type === "subagent") tool(s);
 			else if (s.step_type === "user_input" && over) {
 				voices.push(s.step_index);
-				if (voices.length > sent) stop("other-voice");
+				if (voices.length > sent) {
+					// A fact of its own: a question that ended the run a moment before does not make it one to go on with.
+					seen.voice = true;
+					host.close();
+					stop("other-voice");
+				}
 			} else if (s.step_type === "agent_response" && over) {
 				seen.turns += 1;
 				const used = usageOf(s.usage);
@@ -203,7 +208,7 @@ async function startOnce({
 		closed = true;
 		const ended = host.ended(), refused = tools.filter((t) => t.refused === true).map((t) => t.name);
 		const failed = exit.code !== 0 || seen.result?.status !== "SUCCESS" || seen.turns === 0;
-		const end = (stopped === null || stopped === "parked") && ended !== null ? "parked" : stopped ?? (/authentication (required|failed)|not signed in/i.test(`${error} ${seen.result?.error ?? ""}`) ? "signed-out" : ready !== "ready" ? "no-tools" : failed ? "failed" : refused.length > 0 ? "refused-tool" : "done");
+		const end = seen.voice ? "other-voice" : (stopped === null || stopped === "parked") && ended !== null ? "parked" : stopped ?? (/authentication (required|failed)|not signed in/i.test(`${error} ${seen.result?.error ?? ""}`) ? "signed-out" : ready !== "ready" ? "no-tools" : failed ? "failed" : refused.length > 0 ? "refused-tool" : "done");
 		return { end, conversation: seen.conversation, text: end === "parked" ? "" : seen.text, turns: seen.turns, usage: seen.usage, tools, refused: [...new Set(refused)], terminal: end === "parked" ? ended : null, init: seen.init ?? null, late: seen.late, said: seen.result?.status ?? null, exit, ms: now() - began };
 	} finally {
 		closed = true;

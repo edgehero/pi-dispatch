@@ -113,7 +113,7 @@ function child(spawnFn, bin, args, { input = null, timeoutMs, onLine = () => {},
  * The trial itself. `bin` is the runtime of this machine's jobs, `image` their image. `say` hears a line for a person at each step, `signal` ends it.
  * Resolves with the record; throws an error with a `reason` of `TRIAL_FAULTS`.
  */
-export async function runTrial({ agent, bin, image, host, spawnFn = nodeSpawn, env, fs = nodeFs, now = Date.now, pid = process.pid, say = () => {}, signal = null, runMs = TRIAL_RUN_MS, skills = starterSkills({ fs }), wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
+export async function runTrial({ agent, bin, image, host, spawnFn = nodeSpawn, env, fs = nodeFs, now = Date.now, say = () => {}, signal = null, runMs = TRIAL_RUN_MS, skills = starterSkills({ fs }), wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
 	const pin = TRIAL_AGENTS[agent], exec = makeDockerExec({ spawn: spawnFn, bin, env }), began = Number(now()), mark = randomBytes(4).toString("hex");
 	// Asked before each step, since a stop that came before it was listened for is heard by nobody.
 	const going = () => { if (signal?.aborted) throw failed("stopped"); };
@@ -128,20 +128,21 @@ export async function runTrial({ agent, bin, image, host, spawnFn = nodeSpawn, e
 	const id = /^(?:sha256:)?([a-f0-9]{64})$/.exec(base?.Id ?? "")?.[1];
 	if (id === undefined) throw failed("image-missing");
 	if (!String(base.Config?.Labels?.[CAPABILITIES_LABEL] ?? "").split(",").includes(AGENT_TRIAL_CAPABILITY)) throw failed("image-older");
-	const short = id.slice(0, 12), tag = `${TRIAL_REPOSITORY}:${agent}-${pin.version}-${short}`;
+	const short = id.slice(0, 12), took = () => Number(now()).toString(36), tag = `${TRIAL_REPOSITORY}:${agent}-${pin.version}-${short}`;
 	if ((await inspect(tag))?.Config?.Labels?.[TRIAL_IMAGE_LABEL] !== `${agent}@${pin.version}`) {
 		say(`Building the image for the trial: this machine's job image, with ${pin.label} ${pin.version} from ${pin.maker}. That takes a few minutes, once.`);
 		// A builder reads FROM sha256:... as a registry's name, so the image that was looked at gets a tag of its own while it is built on.
-		const pinned = `${TRIAL_REPOSITORY}-base:${short}-${pid}-${mark}`;
-		// An image with no name of its own would be gone with this one, so it then keeps it.
+		// An image with no name of its own would be gone with this one, so it then keeps it, by a name that says so.
 		const named = [base.RepoTags, base.RepoDigests].some((names) => Array.isArray(names) && names.some((name) => !name.includes("<none>")));
+		const pinned = named ? `${TRIAL_REPOSITORY}-base:${short}-${took()}-${mark}` : `${TRIAL_REPOSITORY}-base:kept-${short}`;
+		const noRoom = () => failed("build-failed", "this machine has no folder for temporary files that can be written");
 		let empty;
-		try { empty = fs.mkdtempSync(join(tmpdir(), "pi-dispatch-trial-")); } catch { throw failed("build-failed", "this machine has no folder for temporary files that can be written"); }
+		try { empty = fs.mkdtempSync(join(tmpdir(), "pi-dispatch-trial-")); } catch { throw noRoom(); }
 		try {
 			if ((await exec(["tag", id, pinned])).code !== 0) throw failed("build-failed");
 			going();
 			const file = join(empty, "Dockerfile");
-			fs.writeFileSync(file, trialDockerfile({ base: pinned, agent, pin }));
+			try { fs.writeFileSync(file, trialDockerfile({ base: pinned, agent, pin })); } catch { throw noRoom(); }
 			// Why a build failed is in what it printed, for whoever asked for it on a terminal.
 			// Podman ends with a line of its own, which holds the whole step and not what went wrong in it.
 			const printed = [], keep = (line) => { if (/\bError:/.test(line) && !/\bError: building at STEP/i.test(line)) printed.push(line.replace(/^.*?\bError:\s*/, "").slice(0, 200)); };
@@ -154,13 +155,19 @@ export async function runTrial({ agent, bin, image, host, spawnFn = nodeSpawn, e
 		}
 	}
 	say(`Trying ${pin.label} ${pin.version} on a stand-in model, without a network. It costs nothing.`);
-	// Its own start is in its name, so one that nobody ends any more can be told from one at work.
-	const name = `${TRIAL_REPOSITORY}-${began.toString(36)}-${mark}`;
+	// When it starts is in its name, so one that nobody ends any more can be told from one at work. That is now, and not before a build that took a quarter of an hour.
+	const started = Number(now()), name = `${TRIAL_REPOSITORY}-${started.toString(36)}-${mark}`;
 	const gone = () => exec(["rm", "-f", name]);
 	const left = await exec(["ps", "-a", "--filter", `label=${HELPER_LABEL_KEY}=agent-trial`, "--format", "{{.Names}}"]);
 	for (const one of left.code === 0 ? left.stdout.split("\n").map((l) => l.trim()) : []) {
 		const at = Number.parseInt(new RegExp(`^${TRIAL_REPOSITORY}-([0-9a-z]{6,10})-[0-9a-f]{8}$`).exec(one)?.[1] ?? "", 36);
-		if (Number.isSafeInteger(at) && began - at > TRIAL_RUN_MS + LEFTOVER_MS) await exec(["rm", "-f", one]);
+		if (Number.isSafeInteger(at) && started - at > TRIAL_RUN_MS + LEFTOVER_MS) await exec(["rm", "-f", one]);
+	}
+	// And the tag of a build whose command was killed: it would keep a job image of some gigabytes that nobody uses any more.
+	const tags = await exec(["image", "ls", "--format", "{{.Repository}}:{{.Tag}}"]);
+	for (const ref of tags.code === 0 ? tags.stdout.split("\n").map((l) => l.trim()) : []) {
+		const at = Number.parseInt(new RegExp(`^(?:localhost/)?${TRIAL_REPOSITORY}-base:[0-9a-f]{12}-([0-9a-z]{6,10})-[0-9a-f]{8}$`).exec(ref)?.[1] ?? "", 36);
+		if (Number.isSafeInteger(at) && started - at > TRIAL_BUILD_MS + LEFTOVER_MS) await exec(["image", "rm", ref]);
 	}
 	going();
 	signal?.addEventListener("abort", () => void gone(), { once: true });

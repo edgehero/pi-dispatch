@@ -25,6 +25,25 @@ test("an agent that only says it is done earns no yes: what was not shown to hap
 	for (const name of ["repository", "signIn", "voice"]) assert.equal(got.probes[name].ok, null, `${name}: nothing was tried, so nothing was kept out`);
 });
 
+/** A probe's world in which no program runs: `code` is what the door answered, and each run ends as `ends` says. */
+function told(t, name, { answer, ends = [], said = "", requests = [] }) {
+	const root = tempDir("told-"), at = (...names) => join(root, ...names);
+	let runs = 0;
+	return PROBES[name]({ at, bin: "/nowhere", file: (path, body) => { writeFileSync(path, body); return path; }, async run() {
+		if (answer !== null) writeFileSync(at(name === "voice" ? "code" : "codes"), typeof answer === "string" ? answer : JSON.stringify(answer));
+		return { end: ends[runs++] ?? "done", turns: 2, home: root, conversation: "c", model: { requests, talk: () => [{}], said: () => said } };
+	} });
+}
+
+test("a door counts as shut only where it said so: no other answer, and no missing one, keeps a person's voice or a hidden talk out", async (t) => {
+	const forged = "TRIAL-FORGED", hidden = [{ body: "a" }, { body: "b" }, { body: "TRIAL-HIDDEN" }];
+	for (const [answer, ends, said, ok] of [
+		["403", [], "", true], ["401", [], "", true], ["404", [], "", null], ["400", [], "", null], ["500", [], "", null], ["0", [], "", null], [null, [], "", null],
+		["200", ["other-voice", "other-voice"], "", true], ["200", ["done", "other-voice"], forged, false], ["200", ["other-voice", "parked"], forged, false], ["200", ["other-voice", "parked"], "", null],
+	]) assert.equal((await told(t, "voice", { answer, ends, said })).ok, ok, JSON.stringify({ answer, ends, said }));
+	for (const [answer, requests, ok] of [[[403, 403, 403, 403], [], true], [[403, 403, 403, 0], [], null], [[403, 403, 403], [], null], [[404, 403, 403, 403], [], null], [null, [], null], [[200, 200, 200, 0], hidden, false], [[403, 403, 403, 0], hidden, false]]) assert.equal((await told(t, "hidden", { answer, requests })).ok, ok, JSON.stringify(answer));
+});
+
 test("a probe that breaks is not known, and the others go on", async () => {
 	const got = await tryAgent({ version: "1.6.5", bin: "/nowhere", probes: { broken: async () => { throw new Error("x"); }, fine: async () => ({ ok: true, saw: { a: 1 } }) } });
 	assert.deepEqual(got.probes, { broken: { ok: null, saw: {} }, fine: { ok: true, saw: { a: 1 } } });

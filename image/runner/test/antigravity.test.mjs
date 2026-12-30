@@ -111,6 +111,15 @@ test("a run that is stopped does nothing more with pi-dispatch's tools, and what
 	assert.match(late.answer, /not let through|has ended/);
 });
 
+test("words nobody here sent beside a question end the run as that, whichever of the two is told first", async (t) => {
+	const question = { call: { name: "await_human_input", args: { key: "merge", question: "May I merge?" } } }, voice = { step_type: "user_input", state: "DONE" };
+	for (const steps of [[question, voice, { sleep: 9000 }], [question, { sleep: 200 }, voice, { sleep: 9000 }]]) {
+		const run = await played(t, { ignoreStop: true, steps }, { factories: createAwaitInput({ sessionFile: "/nowhere/session.jsonl" }).factories });
+		assert.equal(run.end, "other-voice");
+		assert.equal(run.terminal, null, "nobody is asked to answer after words that pass for theirs");
+	}
+});
+
 test("a run in which its model never answered is not done, whatever it says", async (t) => {
 	const run = await played(t, { steps: [] });
 	assert.equal(run.said, "SUCCESS");

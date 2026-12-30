@@ -69,7 +69,7 @@ that image. After that a trial takes less than a minute.
 **No job runs with it**, for two reasons:
 
 - **Its sign-in**: what Antigravity runs, a repository's own script too, can read it.
-- **A second conversation**: a command it runs can use its model by itself, or start another conversation with it. Neither shows in what Antigravity reports, so no limit counts it and no page shows it.
+- **A second conversation**: a command it runs can use its model by itself, start another conversation with it, or start the program once more. None of that shows in what Antigravity reports, so no limit counts it and no page shows it.
 
 Until both are solved, a real job with it is refused, and no setting changes that.
 
