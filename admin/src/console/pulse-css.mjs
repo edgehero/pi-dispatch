@@ -1820,7 +1820,6 @@ input.cst-n { width: 76px; }
 .vn-w .ic { width: 13px; height: 13px; }
 .vn-w--enforced { background: var(--ok-tint); color: var(--ok-ink); }
 .vn-w--asserted { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-strong); }
-.vn-saw { display: block; margin-top: 4px; color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
 .vn-w--absent { color: var(--ink-muted); box-shadow: inset 0 0 0 1px var(--line); }
 .vn-key { display: flex; gap: 6px 16px; flex-wrap: wrap; align-items: center; }
 .vn-ps { display: grid; margin: 0; padding: 0; list-style: none; }

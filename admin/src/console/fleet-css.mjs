@@ -104,6 +104,7 @@ export const FLEET_CSS = `
 .vn i { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; }
 .vn-y { background: var(--ok); color: var(--surface); }
 .vn-n { background: var(--surface-3); color: var(--ink-muted); }
+.vn-saw { display: block; margin-top: 4px; color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
 .vn-half { background: var(--attention-tint); color: var(--attention-ink); }
 @media (max-width: 760px) {
   .jb li { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 10px; }
