@@ -21,6 +21,8 @@ export const NEEDS_PERSON_EVENTS = Object.freeze({
 	fault: Object.freeze(Object.keys(FAULT_CAUSES)),
 	// The main branch stays broken, and what comes next is a person's.
 	main: Object.freeze(["question", "take-out"]),
+	// A login's sign-in ends soon, or has ended (issue #1756). The login's name stands where a job's id does.
+	"sign-in": Object.freeze(["ends", "ended"]),
 });
 
 /** Where the steps of a To do are done, in one word: the place they share, or `several` (issue #1743). */

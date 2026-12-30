@@ -1,8 +1,7 @@
 /**
  * Settings > Connections > Subscriptions (issue #1717, the WorkLoginsCalm card): which login has room, and which work is on it? A card for
  * each login with its limits and who uses it, then the way from work to a login, and what waits. Everything a person can change on a login
- * is behind "Each in full" (`logins.mjs`). A login's sign-in is drawn once on the page, since the script follows it by its machine and id:
- * on its card here where it needs one (`signInHere`), and else in full.
+ * is behind "Each in full" (`logins.mjs`). Each card's foot says until when its login is signed in, with the button to the steps (#1756).
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { connectionRowFields } from "@edgehero/pi-dispatch/auth-policy";
@@ -14,16 +13,17 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { wfCard } from "./automation-page.mjs";
-import { canAct, clockHtml, dayText, deploymentUnread, hostRowOf, plural, waitingFloor, waitingOf } from "./common.mjs";
+import { canAct, clockHtml, dayText, deploymentUnread, hostRowOf, waitingFloor, waitingOf } from "./common.mjs";
 import { jobTitle, moreLink, note, tableOf } from "./fleet-parts.mjs";
 import { addLoginForm, nextLogins } from "./login-forms.mjs";
-import { LOGIN_WORDS, askable, connectionsSubscriptionAuth, frontLogins, goOnWithNext, loginName, loginsOf, signInHere, stateOf, usedLine, usedParts, whichWorkLogins } from "./logins.mjs";
+import { LOGIN_WORDS, askable, connectionsSubscriptionAuth, frontLogins, goOnWithNext, loginName, loginsOf, stateOf, usedLine, usedParts, whichWorkLogins } from "./logins.mjs";
 import { says } from "./machine-parts.mjs";
 import { planElsewhere, planHasRoom, planLine, planLines, planRead, planSaid, planUseOf } from "./plan-use.mjs";
 import { creditCantSee, creditForEach } from "./plan-credit.mjs";
 import { creditLine, creditShut, creditStatus, spentText } from "./plan-credit-parts.mjs";
 import { planMore } from "./plan-more.mjs";
-import { AUTH_ACTION_OF, heldByReserve, readsUsage, signIn, subscriptionEmpty, subscriptionPartial } from "./subscription-auth.mjs";
+import { signInFoot } from "./sign-in-lines.mjs";
+import { AUTH_ACTION_OF, heldByReserve, readsUsage, subscriptionEmpty, subscriptionPartial } from "./subscription-auth.mjs";
 
 const fullPart = (words) => html`<a class="link" href="#p-wlgc-all">${words}</a>`;
 const lower = (words) => (typeof words === "string" ? words.charAt(0).toLowerCase() + words.slice(1) : words);
@@ -59,7 +59,6 @@ function told(m, login) {
     if (use.gives === true && use.at === null) lines.push(use.failedAt === null ? "How much is used was not read yet." : html`How much is used could not be read at ${clockHtml(use.failedAt, m.now)}.${login.provider === "anthropic" ? " New runs on it wait, and it is tried again by itself." : null}`);
     // Which models a limit is of, only its provider knows. Of the one it calls Fable the worker lets one other model go on (`statusForModel`).
     for (const row of full) lines.push(`${row.name}, is full, so ${/^week, fable/i.test(row.name) ? "of its models only claude-opus-5-5 still starts" : "the whole login waits"}.`);
-    if (login.provider === "google-ai-ultra") { const end = login.estimatedGrantEndAt ?? null; lines.push(`You sign in again every week${end === null ? "" : end <= m.now ? ", and this one is over" : `, next on ${dayText(end, m.now)}`}.`); }
   }
   if (login.credit !== null && creditShut(login.credit) !== null) lines.push(html`Its credit: ${creditLine(login.credit, m.now, { whole: false })}.`);
   return html`${login.state === "connected" ? planSaid(login, use, m.now, { cls: "lgc-q" }) : null}${lines.map((line) => html`<p class="lgc-q">${line}</p>`)}`;
@@ -68,16 +67,14 @@ function told(m, login) {
 const USES = 2;
 function loginTile(view, m, login) {
   const [tone, glyph, words] = loginRoom(m, login), use = planUseOf(login, m.now), read = m.agent || use.gives !== true ? null : planRead(use, m.now), uses = usedParts(m, login), several = m.providers.find((p) => p.provider === login.provider)?.logins.length > 1;
-  const again = login.state === "connected" || login.state === "reauth-required";
   // Issue #1746: beside a number that is old, was never read or could not be: one read costs nothing. Opening the page asks for it too.
   const reread = login.state === "connected" && use.gives === true && (use.old || use.at === null || use.failedAt !== null || use.limits.some((row) => row.gone)) && readsUsage(login) && askable(view, m, login);
   const buttons = [
-    signInHere(view, m, login) ? signIn(view, login, login.host, { label: html`${again ? "Sign in again" : "Sign in"}<span class="sr"> to ${login.title}</span>`, kind: ["sm"] }) : null,
     several && login.active !== true && login.state === "connected" && askable(view, m, login) && machineChangesLogins(hostRowOf(view, login.host)) !== false ? ui.actForm({ action: "host-auth-default", hidden: [["host", login.host], ["connection", login.id]], label: html`Make it the default<span class="sr">: ${login.title}</span>`, kind: ["sm"] }) : null,
     reread ? ui.actForm({ action: AUTH_ACTION_OF.usage, hidden: [["host", login.host], ["connection", login.id]], label: html`Read again<span class="sr">: ${login.title}</span>`, kind: ["sm", "ghost"], icon: "rerun" }) : null,
     m.agent || view.role !== "operator" ? null : planElsewhere(login, use, { btn: ["ghost", "sm"], icon: "globe" }),
   ].filter((button) => button !== null);
-  return html`<li data-slot-here><div class="lgc-h"><h3><a href="#p-wlgc-all">${loginName(login)}</a>${login.active === true || login.defaultOn.length > 0 ? html`<small>default</small>` : null}</h3><span class="lgc-s lgc-s--${tone}">${glyph === null ? null : ui.icon(glyph, { size: "sm" })}${words}</span></div><p class="lgc-p">${login.plan ?? login.label}${m.agent ? null : login.host === null ? ", its machine is not published" : `, kept on ${login.host}`}${read === null ? null : html`, <span class="plu-t">${read}</span>`}</p>${m.agent ? null : planLines(use, m.now, { who: login.title, hold: login.reservePercent })}${credit(login, m.now)}${told(m, login)}${m.agent || login.state === "unknown" ? null : planMore(login, use, m.now, login.title)}${uses === null ? null : html`<p class="lgc-u">${Array.isArray(uses) ? html`<small>Used by</small>${usedLine(uses, USES)}` : uses}</p>`}${buttons.length === 0 ? null : html`<div class="tk__acts">${buttons}</div>`}</li>`;
+  return html`<li data-slot-here><div class="lgc-h"><h3><a href="#p-wlgc-all">${loginName(login)}</a>${login.active === true || login.defaultOn.length > 0 ? html`<small>default</small>` : null}</h3><span class="lgc-s lgc-s--${tone}">${glyph === null ? null : ui.icon(glyph, { size: "sm" })}${words}</span></div><p class="lgc-p">${login.plan ?? login.label}${m.agent ? null : login.host === null ? ", its machine is not published" : `, kept on ${login.host}`}${read === null ? null : html`, <span class="plu-t">${read}</span>`}</p>${m.agent ? null : planLines(use, m.now, { who: login.title, hold: login.reservePercent })}${credit(login, m.now)}${told(m, login)}${m.agent || login.state === "unknown" ? null : planMore(login, use, m.now, login.title)}${uses === null ? null : html`<p class="lgc-u">${Array.isArray(uses) ? html`<small>Used by</small>${usedLine(uses, USES)}` : uses}</p>`}${buttons.length === 0 ? null : html`<div class="tk__acts">${buttons}</div>`}${signInFoot(view, login)}</li>`;
 }
 
 /** `p-wlgc-each`: each login, whether it has room and who uses it. */

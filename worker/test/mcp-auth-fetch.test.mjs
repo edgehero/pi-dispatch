@@ -55,4 +55,6 @@ test("a proxy is used where the worker has one, unless NO_PROXY names the host",
 	assert.deepEqual(used, [["a.example", "ProxyAgent"], ["direct.example", "Agent"], ["b.inside.example", "Agent"], ["notdirect.example", "ProxyAgent"]]);
 	const quiet = new Error("fetch failed", { cause: Object.assign(new Error("x"), { code: "ECONNRESET" }) });
 	assert.equal(neverSent(quiet), false, "a reset may have come after the vendor acted");
+	for (const code of ["CERT_NOT_YET_VALID", "CERT_HAS_EXPIRED", "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "ERR_TLS_CERT_ALTNAME_INVALID", "HOSTNAME_MISMATCH", "SELF_SIGNED_CERT_IN_CHAIN", "DEPTH_ZERO_SELF_SIGNED_CERT"]) assert.equal(neverSent(Object.assign(new TypeError("fetch failed"), { cause: { code } })), true, `${code}: nothing is asked over a connection whose certificate is refused`);
+	assert.equal(neverSent({ cause: { code: "EPROTO" } }), false, "which can come after it");
 });

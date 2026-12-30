@@ -156,6 +156,8 @@ export const MODELS_DRAW = Object.freeze({
   "models-pool-states.viewer": () => draw({ role: "viewer", change: (m) => { m.randomPools = poolCheckStates(); } }),
   // Issues #1605 and #1606: one pool whose automations each run on a login of their own, one of them full.
   "models-logins.operator": () => draw(modelsLogins()),
+  // Issue #1756: a login whose sign-in ends in one to four days.
+  "models-sign-in-soon.operator": () => draw(modelsLogins({ change: (v, { row, now }) => { row("claude-own").loginEnds = { basis: "expected", from: now + 86_400_000, to: now + 4 * 86_400_000 }; } })),
   "models-logins.viewer": () => draw({ role: "viewer", ...modelsLogins({ text: false }) }),
   "models-logins-agent.viewer": () => draw({ role: "agent", ...modelsLogins({ runs: CREDIT_RUNS, text: false }) }),
   "models-logins-credit.operator": () => draw(modelsLogins({ runs: CREDIT_RUNS })),

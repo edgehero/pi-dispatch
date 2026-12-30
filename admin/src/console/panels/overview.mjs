@@ -55,6 +55,9 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { retryAsideText, triggerNameAt, utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, WAITING_CUT_TEXT, registryReadInPart, waitBucketOf, waitingFloor, RUN_ID_RE, ageText, dayText, beatFresh, canAct, count, durText, unaskedQueuesText, residentQuestionHref, residentWordsOf, workersOnline, exactTimeHtml, clockHtml, waitingOf, subscriptionsReadFor } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { signInProblems } from "./sign-in-lines.mjs";
+import { signInStands } from "../../sign-in-view.mjs";
+import { subscriptionAuthView } from "../../subscription-auth-view.mjs";
 import { FIRST_RUN_SUB } from "../first-run-words.mjs";
 import { faultsUnread, openFaultsOf } from "../../faults-view.mjs";
 import { workflowStoppedItem } from "./dispatchers.mjs";
@@ -446,10 +449,11 @@ export function waitsNeedingAPerson(s, now = null) {
 /**
  * What an agent's copy of snapshot `s` takes beside it (issue #1309), so that the one number is the same for it. Its copy names no
  * subscription on a waiting job, and by that name these waits are judged: so they are worked out here, over the snapshot as it was read,
- * and handed on without it. With them whether the subscriptions were read for every wait, and how many machines make the number a floor, without a name.
+ * and handed on without it. The sign-ins that want a person (#1756) go along the same way, each without its name and its machine. With them whether the subscriptions were read for every wait, and how many machines make the number a floor, without a name.
  */
 export const needsForAgent = (s, now = null) => ({
   personWaits: waitsNeedingAPerson(s, now).map(({ id, host, ...wait }) => wait), subscriptionsRead: subscriptionsReadFor(s, waitingOf(s)),
+  signInsSoon: subscriptionAuthView(s?.subscriptionAuth, { now }).connections.filter((login) => signInStands(login, now)?.soon === true).map(({ provider, state, ends = null, outSince = null, keepsSignIn }) => ({ provider, state, ends, outSince, keepsSignIn })),
   ...(Array.isArray(s?.olderWorkers) ? { olderWorkers: s.olderWorkers.map(() => null) } : {}),
 });
 
@@ -1084,8 +1088,10 @@ export function needsItemsOf(need, view, projects) {
       items.push({ ...row, kind: "included-credit", say: `Its included credit needs a person${by}`, rowHref: page === null ? null : `${page}#p-wlgc-credit`, ref: name, title: `${login === null ? "A subscription's" : `${login}'s`} included credit needs a person${day}; ${jobs}`, why: NEED_WHY["included-credit"], todo: "put its credit right under Subscriptions: its key, or what was spent", after: ends, acts: page === null ? null : ui.btn({ href: `${page}#p-wlgc-credit`, kind: ["sm"], icon: "chev-r", label: "Open Connections" }) });
       continue;
     }
+    // Issue #1756: its steps are on a page of their own, which an operator's button opens at this login.
+    const signs = act && typeof w.id === "string" && typeof w.host === "string" ? `${hrefTo(view, "connections-sign-in", { host: w.host, connection: w.id })}#p-wsia-steps` : null;
     const words = w.kind === "subscription-used" ? `used up six hours or more, no reset known; ${jobs}` : `needs signing in again${day}; ${jobs}`;
-    items.push({ ...row, kind: w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in", say: w.kind === "subscription-used" ? "No reset known, and its retest has passed" : `Needs signing in again${by}`, rowHref: page === null ? null : page, ref: name, title: `${name} ${words}`, why: NEED_WHY[w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in"], todo: w.kind === "subscription-used" ? "run its jobs on another connection, or wait for it to reset" : "sign in again under Subscriptions", after: w.kind === "subscription-used" ? null : ends === null ? "Signing in happens under Subscriptions." : html`Signing in happens under Subscriptions. ${ends}`, acts: page === null ? null : ui.btn({ href: page, kind: ["sm"], icon: "chev-r", label: "Open Connections" }) });
+    items.push({ ...row, kind: w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in", say: w.kind === "subscription-used" ? "No reset known, and its retest has passed" : `Needs signing in again${by}`, rowHref: page === null ? null : page, ref: name, title: `${name} ${words}`, why: NEED_WHY[w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in"], todo: w.kind === "subscription-used" ? "run its jobs on another connection, or wait for it to reset" : "sign in again under Subscriptions", after: w.kind === "subscription-used" ? null : ends, acts: page === null ? null : w.kind === "subscription-used" || signs === null ? ui.btn({ href: page, kind: ["sm"], icon: "chev-r", label: "Open Connections" }) : ui.btn({ href: signs, kind: ["sm"], icon: "plug", label: "Sign in" }) });
   }
   // Issue #1136: a resident that needs a person. Over a crash loop's or an exit 2's stored pause its fix is Resume, the
   // residents page's own action, whose preview says what it starts and refuses while the kill switch holds it (#1356:
@@ -1143,13 +1149,13 @@ const HEALTH_READS = Object.freeze(["faults", "doctor", "registry", "residents",
 
 /**
  * The machinery's problems, Needs you's own items of those kinds and that no worker is online, with the reads behind them that
- * were not made, `{ key, label }`. ONE LIST for Home's line of health and the System page (issue #1360), so the two never count
+ * were not made, `{ key, label }`. A login that ends soon, or is out while no job waits, is a problem and no need (#1756). ONE LIST for Home's line of health and the System page (issue #1360), so the two never count
  * differently and neither judges a host's health a second time.
  */
 export function healthOf(s, view, need = needsOf(s, { now: view.now }), listed = needsItemsOf(need, view, projectsByJob(s))) {
   const worker = need.noWorker ? [{ kind: "worker", title: NO_WORKER_TEXT.replace(/\.$/, ""), short: "no worker is online", acts: ui.btn({ href: hrefTo(view, "fleet"), kind: ["sm"], icon: "chev-r", label: "Open Fleet" }) }] : [];
   return {
-    problems: [...worker, ...listed.filter((it) => HEALTH_KINDS.includes(it.kind) && String(it.title ?? "") !== "")],
+    problems: [...worker, ...listed.filter((it) => HEALTH_KINDS.includes(it.kind) && String(it.title ?? "") !== ""), ...signInProblems(view, waitsNeedingAPerson(s, view.now))],
     unread: NEEDS_READS.filter(([key]) => HEALTH_READS.includes(key) && need.unread.includes(key)).map(([key, label]) => ({ key, label })),
   };
 }

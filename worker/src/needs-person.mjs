@@ -24,7 +24,7 @@ import { createHash } from "node:crypto";
 import { needsPersonOf } from "./needs-person-events.mjs";
 import { runHookScript } from "./on-failure.mjs";
 import { REQUEST_DEFAULT_PRIORITY } from "./request-contract.mjs";
-import { WORK_KEPT_MS } from "./retention.mjs";
+import { SIGN_IN_TOLD_KEPT_MS, WORK_KEPT_MS } from "./retention.mjs";
 
 export const NEEDS_TOLD_PREFIX = "needs:told:";
 export const NEEDS_HELD_KEY = "needs:held";
@@ -80,15 +80,26 @@ export function makeNeedsPerson({ redis, fire, council = async () => null, open 
 	const tokenOf = ({ event, id, generation }) => createHash("sha256").update(JSON.stringify([event, id, generation])).digest("hex");
 	const note = (what, error) => { try { log("needs_person_unavailable", { what, code: typeof error?.code === "string" ? error.code : "error" }); } catch { /* nothing */ } };
 
-	/** Say one request, once. `{ jobId, event, cue, priority?, id, generation? }`, `id` the request's own. */
-	async function tell(asked) {
+	/**
+	 * Say one request, once. `{ jobId, event, cue, priority?, id, generation? }`, `id` the request's own. `beside` are requests of one moment with it that
+	 * one run of the script says too (#1756): each is claimed as its own, and the first one nobody heard of yet is the one it names.
+	 */
+	async function tell(asked, beside = []) {
+		let first = null;
+		for (const one of [asked, ...beside]) if ((await claim(one)) && first === null) first = one;
+		if (first === null) return false;
+		fire({ jobId: first.jobId, ...needsPersonOf(first) });
+		return true;
+	}
+
+	/** Whether this call is the one that says it. Without an answer it is: a push too many is heard, a lost one is not. */
+	async function claim(asked) {
 		const said = needsPersonOf(asked);
 		if (said === null || !text(asked.jobId, 256) || !text(asked.id, 256)) return false;
 		const generation = Number.isSafeInteger(asked.generation) ? asked.generation : 0;
 		try {
-			if ((await bounded(redis.set(NEEDS_TOLD_PREFIX + tokenOf({ event: said.event, id: asked.id, generation }), "1", "PX", WORK_KEPT_MS, "NX"))) !== "OK") return false;
+			if ((await bounded(redis.set(NEEDS_TOLD_PREFIX + tokenOf({ event: said.event, id: asked.id, generation }), "1", "PX", said.event === "sign-in" ? SIGN_IN_TOLD_KEPT_MS : WORK_KEPT_MS, "NX"))) !== "OK") return false;
 		} catch (error) { note("claim", error); }
-		fire({ jobId: asked.jobId, ...said });
 		return true;
 	}
 
@@ -144,7 +155,7 @@ export function makeNeedsPerson({ redis, fire, council = async () => null, open 
 	let timer = null;
 	return {
 		/** Without being waited for, whatever comes of it. */
-		tell: (asked) => void tell(asked).catch((error) => note("tell", error)),
+		tell: (asked, beside) => void tell(asked, beside).catch((error) => note("tell", error)),
 		hold: (asked) => void hold(asked).catch((error) => note("hold", error)),
 		look,
 		start() { if (timer === null) { timer = setIntervalFn(() => void look(), NEEDS_LOOK_MS); timer?.unref?.(); } },

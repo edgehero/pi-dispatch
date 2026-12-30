@@ -10,7 +10,8 @@ import { createHash } from "node:crypto";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { fakeNpm } from "./helpers/fake-npm.mjs";
 import { createDefaultAuthAdapters, prepareCommunityAuthAdapter, verifyCommunityAuthAdapter } from "../src/community-auth-adapters.mjs";
-import { loadCommunityAuthHelper } from "../src/community-auth-helper.mjs";
+import { codePageInteraction, legacyAuthInteraction, loadCommunityAuthHelper, loadNativeAnthropicAuth } from "../src/community-auth-helper.mjs";
+import { loginAskOf } from "../src/auth-login-frames.mjs";
 import { getBuiltinModels } from "@earendil-works/pi-ai/providers/all";
 import { preparePackage } from "../src/package-stage.mjs";
 import { communityAdapterRevision } from "../src/community-auth-patches.mjs";
@@ -359,4 +360,55 @@ test("issue #1593: a usage read names what passes by itself, and a stream that b
 		["a whole answer that is no JSON", () => new Response(body(["<html>"], false)), ["auth-response-invalid", false]],
 	]) assert.deepEqual(await read(answer), expected, name);
 	assert.deepEqual(await read(() => new Response(body(["{}"], false))), {});
+});
+
+// Issue #1756: a person signs in from the console, often at another computer or a phone, where a page of the machine opens nowhere.
+const tokens = async () => new Response(JSON.stringify({ access_token: "sk-ant-oat01-new", refresh_token: "r", expires_in: 28_800 }), { headers: { "content-type": "application/json" } });
+const person = (answer, more = {}) => { const seen = { urls: [], asks: [] }; return { seen, signal: new AbortController().signal, notify: (e) => { if (e.type === "auth_url") seen.urls.push(e.url); }, prompt: async (q) => { seen.asks.push(q); return answer(seen, q); }, ...more }; };
+const goesTo = (url) => new URL(url).searchParams.get("redirect_uri");
+const pasted = (seen) => `code-1#${new URL(seen.urls.at(-1)).searchParams.get("state")}`;
+
+test("a sign-in from the console takes pi's own code page without asking which way, and a terminal is still asked", async () => {
+	const auth = loadNativeAnthropicAuth({ fetch: tokens });
+	const it = person(pasted, { codePage: true });
+	assert.equal((await auth.login(codePageInteraction(it))).access, "sk-ant-oat01-new");
+	assert.deepEqual(it.seen.urls.map(goesTo), ["https://platform.claude.com/oauth/code/callback"]);
+	assert.deepEqual(it.seen.asks.map((q) => q.type), ["manual_code"], "one question: the code");
+	const terminal = person((seen, q) => (q.type === "select" ? "copy_code" : pasted(seen)));
+	await auth.login(codePageInteraction(terminal));
+	assert.deepEqual(terminal.seen.asks.map((q) => q.type), ["select", "manual_code"]);
+	assert.equal(codePageInteraction(terminal), terminal);
+});
+
+test("the community package's own page is passed over from the console: one address, one question, and the code page's", async () => {
+	// The order pi-anthropic-oauth 0.3.6 and 0.3.11 have: its own page first, and the code page once that is answered with nothing.
+	const login = async (callbacks) => {
+		const at = (to) => `https://claude.ai/oauth/authorize?state=s1&redirect_uri=${encodeURIComponent(to)}`;
+		callbacks.onAuth({ url: at("http://localhost:53692/callback") });
+		const first = await callbacks.onManualCodeInput();
+		if (first) return first;
+		callbacks.onAuth({ url: at("https://platform.claude.com/oauth/code/callback") });
+		return callbacks.onPrompt({ message: "Paste the callback URL or code#state:" });
+	};
+	const it = person(pasted, { codePage: true });
+	assert.equal(await login(legacyAuthInteraction(it, null)), "code-1#s1");
+	assert.deepEqual(it.seen.urls.map(goesTo), ["https://platform.claude.com/oauth/code/callback"]);
+	assert.deepEqual(it.seen.asks.map(loginAskOf), [{ t: "ask", kind: "text", hint: "code" }]);
+	const terminal = person(pasted);
+	assert.equal(await login(legacyAuthInteraction(terminal, null)), "code-1#s1");
+	assert.deepEqual(terminal.seen.urls.map(goesTo), ["http://localhost:53692/callback"], "a terminal keeps the page of its own machine");
+});
+
+test("both Claude sign-ins of this host hand on whose it is and until when, at the sign-in and at a renewal (#1756)", async () => {
+	let n = 0;
+	const fetch = async () => new Response(JSON.stringify({ access_token: `sk-ant-oat01-${++n}`, refresh_token: "r", expires_in: 28_800, refresh_token_expires_in: 29 * 86_400, account: { uuid: "account-a" } }), { headers: { "content-type": "application/json" } });
+	const said = { endsAt: instant + 29 * 86_400_000, accountId: "account-a" };
+	for (const id of [secondary, primary]) {
+		const root = fixture(id), { digest } = prepareCommunityAuthAdapter({ adapter: id, root }), connection = { root, digest };
+		const adapter = createDefaultAuthAdapters({ now, fetch })[id];
+		const first = await adapter.login({ connection, interaction: person(pasted, { codePage: true }), signal: AbortSignal.timeout(10_000) });
+		assert.deepEqual([adapter.said(first.access), adapter.said(first.access)], [said, {}], `${id}, the sign-in`);
+		const next = await adapter.refresh({ connection, credential: first, signal: AbortSignal.timeout(10_000) });
+		assert.deepEqual(adapter.said(next.access), said, `${id}, a renewal`);
+	}
 });
