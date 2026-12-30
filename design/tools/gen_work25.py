@@ -384,7 +384,7 @@ button.chip { border: 0; cursor: pointer; font-family: inherit; }
 """
 BTSC = ("**Built (#1706), by the rules of #1675**, at `/tasks` and `/parked`. It took the place of WorkBoard and WorkRequests. "
         "As built, the picked request is in the address, so a link opens it. A goal that waits for decisions is a line of the list, and its decisions open in full there. The list says Show for what a protected change needs first.")
-BTKC = ("**Built (#1706), by the rules of #1675**, at `/tasks/<item>`, **with Start it, Tell me when it is done and the next request after Send (#1724)**, but for this. **Planned (#1699)**: the time it takes from here. **Planned (#1734)**: the page of a task that waits for something that is not you. It took the place of WorkTask. "
+BTKC = ("**Built (#1706), by the rules of #1675**, at `/tasks/<item>`, **with Start it, Tell me when it is done and the next request after Send (#1724)**, and with what a task says that waits for its plan, a sign-in or its machine (#1734), but for this. **Planned (#1699)**: the time it takes from here. It took the place of WorkTask. "
         "As built, How should this end? and a protected change stand in the place of the request, each with its own buttons, and the answer rule has its own page at `/parked/rules`.")
 PCD = lambda old: PCLM.format(old=old)
 # a calm card whose page is built: the issue that built it, and what the page does otherwise than the card draws

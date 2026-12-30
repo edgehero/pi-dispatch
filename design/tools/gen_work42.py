@@ -9,7 +9,7 @@ from gen_work41 import *
 import gen_work as gw
 import gen_work25 as g25
 
-VWN = "**Planned (#1734).** Not built. A viewer gets the pages of today, with the same rule about what they may read."
+VWN = "**Built (#1734).** Home has its own order for a viewer, and every page of the console the same rule. As built, Sign out stands with their name in the sidebar, the page after an access was ended does not say who ended it, since no record does, and Pinned stays on Home."
 KIND42 = {"ask": ("comment", "a question"), "decide": ("flag", "an approval"), "todo": ("done", "a To do")}
 
 

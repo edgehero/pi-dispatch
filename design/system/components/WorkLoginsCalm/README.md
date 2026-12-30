@@ -1,6 +1,6 @@
 Settings > Connections > Subscriptions, calm: which login has room, and which work is on it?
 
-**Built (#1717, part of #1675).** It took the place of WorkLogins, on the same address. Its address is new: before, it was a part of Connections. A viewer reads that logins exist and never their names. The first place and the steps of a login that is signed out (`p-wlgc-out`, `p-wlgc-signin`, `p-wlgc-signed`) come with #1734.
+**Built (#1717, part of #1675).** It took the place of WorkLogins, on the same address. Its address is new: before, it was a part of Connections. A viewer reads that logins exist and never their names. A login that is signed out stands first since #1734 (`p-wlgc-out`); its steps (`p-wlgc-signin`, `p-wlgc-signed`) come with #1756.
 
 **How a person uses it.**
 - **Each login** is a card: its name, whether it has room, a bar for each of its limits and for the credit that comes with it. Who uses it stands in Which work uses which. The line on a bar is the reserve: from there only work you marked for it starts.
