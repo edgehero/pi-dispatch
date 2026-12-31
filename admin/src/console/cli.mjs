@@ -58,6 +58,7 @@ import { lookAtPlans } from "@edgehero/pi-dispatch/plan-use";
 import { makeResidentsService, readResidentLocal } from "../residents-view.mjs";
 import { poolOfJob, poolReader } from "../pool-names.mjs";
 import { automationName, projectsRead, readTaskTriggers, taskPlaces, withFolderLook } from "../new-task-view.mjs";
+import { memberIssueOf } from "../same-task-view.mjs";
 import { plannedOf, startKey, startsOf } from "../task-start-view.mjs";
 import { workedOn } from "@edgehero/pi-dispatch/new-task";
 import { startModels } from "./task-start-actions.mjs";
@@ -1185,6 +1186,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     const draftTerms = () => { const terms = draftTermsOf(draftSettings()); return draftTermsSeen(terms, draftSees(terms)); };
     const goalsTerms = () => goalsTermsOf(draftSettings());
     const overviewReads = m.projectOverviewReads?.makeOverviewReads({ now }) ?? null; // Issue #1363.
+    const projectNamed = (id) => projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs }))?.find((p) => p?.id === id) ?? null;
     const pageDeps = {
       fleet,
       sandboxes,
@@ -1403,8 +1405,18 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       }), { projects: projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })), look: (path) => fleet.folderTasks.look(path) }) }),
       // Issue #1698: the tasks that look like the one a person is writing, as the part New task shows (same-task-view.mjs).
       sameTasks: async ({ project, repository, ...asked }, { signal = null } = {}) => {
-        const its = projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs }))?.find((p) => p?.id === project) ?? null;
+        const its = projectNamed(project);
         return its === null ? null : fleet.sameTasks.look({ project: its, repository, ...asked, signal, lanes: async () => (await fleet.snapshot({ work: true }))?.work?.byItem ?? null });
+      },
+      // One of them that was fixed and came back: what was tried, oldest first.
+      cameBack: async ({ project, back }) => {
+        const its = projectNamed(project);
+        return its === null ? null : fleet.sameTasks.cameBack(its, back);
+      },
+      // An issue that takes the place of a task of a goal: `{ member, ref }`, or null where it is none of that task's repository.
+      usedTask: async ({ project, repository, use }) => {
+        const at = memberIssueOf(use, projectNamed(project));
+        return at?.member === repository ? at : null;
       },
       // Issue #1724: a task that nothing started yet, and what may take it (task-start-view.mjs).
       taskStart: async (item, { offers = false } = {}) => {

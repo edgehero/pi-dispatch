@@ -1,7 +1,7 @@
 {
  "card": "WorkGoalTasksCalm",
  "pr": 1707,
- "words": "ed4be5ab05345ff18b3733b5b49723ed21fd4a1b617d330d336218b792d9269f",
+ "words": "68b6a911f51bd5801832fade57ffed85d96a1f01671d5b00d1e387cd8583b579",
  "elements": [
   {
    "el": "p-wgn-goal",
@@ -85,8 +85,36 @@
   {
    "el": "p-wgn-same",
    "kind": "panel",
-   "status": "illustrative",
-   "reason": "#1698: a task that looks like one you have"
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/same-tasks.mjs#goalSameHold",
+   "golden": [
+    "panels/plan-draft-same.operator"
+   ],
+   "shows": [
+    "Some of them look like tasks you have",
+    "Use api#142",
+    "It came back",
+    "Not the same"
+   ],
+   "reason": "stands on the form out of sight, and the browser script puts the console's own lines in it (admin/test/console-goal-same.test.mjs)"
+  },
+  {
+   "el": "p-wgn-used",
+   "kind": "panel",
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/same-tasks.mjs#goalUseAnswer",
+   "golden": [
+    "panels/plan-draft-same-chosen.operator"
+   ],
+   "shows": [
+    "What you chose",
+    "goes to api#142 as a comment",
+    "Make it new",
+    "Make it without"
+   ],
+   "reason": "the same place, once a person chose for a task"
   },
   {
    "el": "p-wgn-confirm",

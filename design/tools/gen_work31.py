@@ -10,7 +10,7 @@ from gen_work29 import PCD
 from gen_work_spend import wt as plain_wt
 from poolmix import _bar
 
-BNTC = ("**Built (#1707), by the rules of #1675**, at `/tasks/new`, but for this. **Built (#1697)**: pictures. **Planned (#1693)**: quiet hours, and Start it now. **Built (#1698)**: a task that looks like one you have, with Add this to it. **Planned (#1698)**: It came back, so one that was fixed says Open it until then. It took the place of WorkNewTask. "
+BNTC = ("**Built (#1707), by the rules of #1675**, at `/tasks/new`, but for this. **Built (#1697)**: pictures. **Planned (#1693)**: quiet hours, and Start it now. **Built (#1698)**: a task that looks like one you have, with Add this to it and It came back. It took the place of WorkNewTask. "
         "As built, the task's fields stand open from the start, so a person who writes it by hand presses nothing first, and what pi noticed about its draft stands in a line under the fields.")
 
 # 7 days, as WorkOutcomes has them: 52 runs, 44 of them on 31 pull requests
@@ -136,7 +136,8 @@ def new_calm():
     after = wcard("When a folder&#39;s task is done", '<p class="pg-say">12 files changed. Your folder is as you left it.</p>' + acts(btn("Apply to the folder", "primary", "done"), btn("See the change", "", "eye"), btn("Drop it", "ghost")) +
                   '<label class="field"><span class="field__label">Or tell pi what should be different</span><textarea class="textarea" rows="2" aria-label="What should be different"></textarea></label><label class="field__check"><input type="checkbox" checked>Go on from what the last run changed</label><label class="field__check"><input type="checkbox">Copy the folder&#39;s uncommitted work in too</label>' + acts(btn("Run it again", "", "rerun")) +
                   '<h3 class="wf-h3">For 7 days after you applied it</h3>' + lines_act([(sm("folder"), "4 files of yours were kept<small>With the work in them that was not committed.</small>", btn("Put them back", ""))]), id_="p-wntc-after", sub="on its task")
-    back = wcard("It came back opens this", '<div class="ew-k ew-k--2"><div><h3 class="wf-h3">What was tried</h3>' + story_([("3 Oct", "issue", "web#441: Two downloads", "Fixed in #447: the button waits 1 second."), ("16 Nov", "rerun", "web#498: Export makes two files", "Fixed in #503: the button is off while it asks the server."), ("Today", "you", "You see it again", "")]) + '</div><div><h3 class="wf-h3">What pi gets now</h3>' + says_([("flag", "Came back twice since 3 Oct", "so pi looks for the cause first"), ("git", "Both pull requests, and what they changed", "as links in the task"), ("done", "One more line under Done when", "a test fails without the fix")]) + acts(btn("Use this", "primary"), btn("Make it without", "ghost")) + "</div></div>", id_="p-wntc-back")
+    back = wcard("It came back opens this", '<div class="ew-k ew-k--2"><div><h3 class="wf-h3">What was tried</h3>' + story_([("3 Oct", "issue", "web#441: Two downloads", "Fixed in #447: the button waits 1 second."), ("16 Nov", "rerun", "web#498: Export makes two files", "Fixed in #503: the button is off while it asks the server."), ("Today", "you", "You see it again", "")]) + '</div><div><h3 class="wf-h3">What pi gets now</h3>' + says_([("flag", "Came back twice since 3 Oct", "so pi looks for the cause first"), ("git", "Both old tasks and their pull requests", "as links in the new one"), ("done", "One more line under Done when", "a test fails without the fix")]) + acts(btn("Use this", "primary"), btn("Make it without", "ghost")) + "</div></div>", id_="p-wntc-back")
+    used = wcard("It came back", same_([("ok", "Export makes two files", "Came back twice since 3 Oct. Both old tasks go along, and pi looks for the cause first.", btn("Make it without", ""))]) + note("Done when got one line more: a test fails without the fix."), id_="p-wntc-used", sub="after Use this, where the tasks stood")
     pictures = wcard("Pictures, once you added them", pics_([("two", "Two files from one double click"), ("busy", "This button. It should show that it is busy")]) + note("Only operators see them, and pi gets them as files. Look for a name or a key in one before you add it."), id_="p-wntc-pics",
                      help_=("Pictures with a task", "4 at most: JPEG, PNG or WebP. A larger one is made smaller first. They stand on the task&#39;s page. The issue on the forge says only how many there are.", "docs/work.md"))
     draw = btn("Draft again, up to $0.05", "", "edit")
@@ -147,6 +148,8 @@ def new_calm():
         state_tile(None, "Let pi start right away is off", "What happens ends at the issue. No cost is named.", ""),
         state_tile(None, "Nothing looks the same", "That part is not there. It never says that it looked.", ""),
         state_tile(None, "One was closed as not planned", "It says who decided that, when, and why. You can still make the task.", btn("Open it", "")),
+        state_tile(None, "It came back once", "pi reads what was changed then, before it changes anything.", ""),
+        state_tile("fix", "It came back a third time", "The preview asks: let pi look for the cause, or only open the issue. Nothing goes to Needs you.", btn("Let pi look for the cause", "") + btn("Only open the issue", "ghost")),
         state_tile(None, "You add it to an open one", "The preview shows the comment and the account first. A run starts only where an automation takes comments, and it says up to how much.", btn("Add it, up to $2.00", "")),
         state_tile("fix", "The forge could not be asked", "It looked through the last 35 days alone, and says so.", ""),
         state_tile(None, "The draft&#39;s model can&#39;t look at pictures", "Said before the draft is asked for: it goes without them. The run gets them all the same.", ""),
@@ -166,7 +169,7 @@ def new_calm():
         state_tile(None, "A goal, as several tasks", "The second tab: up to 8 tasks in order, each read before one Confirm (WorkGoalTasksCalm).", ""),
         state_tile(None, "As a viewer", "New task is not there. Only an operator adds one.", "")), id_="p-wntc-states")
     return calm("Tasks", "New task", "", f'<div class="nt"><div class="nt-l">{words}{same}{draft}</div>{nxt}</div>{foot}', crumbs=("Tasks",), tabs=views(["One task", "A goal, as several tasks"], "One task", "Kind of task"),
-                below=cols2_(opens, drafts) + back + pictures + cols2_(only, where) + cols2_(folder, after) + states)
+                below=cols2_(opens, drafts) + back + used + pictures + cols2_(only, where) + cols2_(folder, after) + states)
 
 
 def fold_(t, s, body):
@@ -207,7 +210,7 @@ README31 = {
     "WorkNewTaskCalm": rd("New task, calm: your words, pi's draft in fields, and what happens, on one screen.",
                           "- **What should pi do?** One field, in your own words, with the project beside it. **Draft it** lets pi write the task, **Write it yourself** opens the same fields empty. A draft costs up to $0.05, and the button says so.\n"
                           "- **Pictures** (#1697): paste, drop or pick up to 4, with a line under each on what it shows. pi gets them as files, and they stand on the task's page for operators. The forge's issue says only how many there are. A draft that looks at them costs up to $0.15.\n"
-                          "- **Looks like one you have** (#1698) stands under your words while you write, and only when there is one: at most 3, each with what became of it and which words both have. An open one offers Add this to it. A fixed one offers It came back, which gives pi what was tried and asks for a test that fails without the fix. It never stops you, and no model reads them.\n"
+                          "- **Looks like one you have** (#1698) stands under your words while you write, and only when there is one: at most 3, each with what became of it and which words both have. An open one offers Add this to it. A fixed one offers It came back, which gives pi what was tried and asks for a test that fails without the fix. From the second time on pi looks for the cause first, and the third time the preview asks you whether it does. It never stops you, and no model reads them.\n"
                           "- **pi's draft**: a title, what, and done when. They are fields: a person goes on from them. The words he wrote stay above.\n"
                           "- **What happens** says it in four steps: the issue, who starts on it and when, the pull request with its review, and who merges. Without a forge, or with Let pi start right away off, the steps change with it.\n"
                           "- **Under the steps** a line for each thing that holds for this task: who does it, the goal it is for (#1674, pi fills in the one that fits), what it costs at most and what is left today, the model, turns, skill, image. A line opens, for this task alone. Grey is the automation's own.\n"
@@ -220,7 +223,7 @@ README31 = {
                           "- **Looks like one you have is one line that opens** where the page says more already: on a folder, where pi's draft stands, and where there is something to know of it. While you look at Add this to it, only that task stays.\n"
                           "- **On a phone** the order is: words, draft, what happens, the bar. Create task is as wide as the page.\n"
                           "- **Its other states** stand under the page on this card, never on it.",
-                          ["p-wntc-words", "p-wntc-same", "p-wntc-draft", "p-wntc-next", "p-wntc-foot", "p-wntc-back", "p-wntc-pics", "p-wntc-opens", "p-wntc-drafts", "p-wntc-only", "p-wntc-where", "p-wntc-folder", "p-wntc-after", "p-wntc-states"],
+                          ["p-wntc-words", "p-wntc-same", "p-wntc-draft", "p-wntc-next", "p-wntc-foot", "p-wntc-back", "p-wntc-used", "p-wntc-pics", "p-wntc-opens", "p-wntc-drafts", "p-wntc-only", "p-wntc-where", "p-wntc-folder", "p-wntc-after", "p-wntc-states"],
                           "What New task had on 28 December 2026. New are the goal that fits (#1674), the quiet hours of the project and the automation (#1693), the pictures (#1697), and the tasks that look the same, from the titles pi-dispatch keeps and the forge's own search (#1698).",
                           "A person comes with one sentence and wants to be rid of it. The dialog showed 374 words before its button, most of them on how pi-dispatch works. It stood over the board, so on a phone it was a page in a page: it is a page now, at the address it has.\n\n" + BUILT_BOUND, BNTC),
 }

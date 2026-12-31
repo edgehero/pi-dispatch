@@ -341,6 +341,21 @@ Only the comment is added, and nothing starts, when:
 
 The next run on that issue reads the comment. Your pictures go with it, after those the task has, 4 in all.
 
+**It came back**, on one that was fixed or applied to its folder, shows what was tried and what pi gets with the new task. **Use this** takes that along, and **Make it without** takes it off again:
+
+- The new task's text gets a part **It came back**: a link to each old task and its pull request, with the day it closed. No title goes in it, since anybody may have written one.
+- **Done when** gets one line more: "A test fails without the fix and passes with it." You can change it.
+- pi reads first what was changed then. From the second time on it is told to look for the cause first, and to say why the earlier changes did not hold.
+- **The third time** the preview asks you: let pi look for the cause, or only open the issue. [A task on a folder](#a-task-with-no-forge) has no issue to open alone, so there the preview says that it is the third time, and Cancel makes nothing.
+
+pi-dispatch counts this for a year. The next time it comes back, all of what was tried is there: "Came back twice since 3 Oct".
+
+**On [a goal](console.md#a-goal-as-several-tasks)** each of its tasks is looked at by itself. An open issue of the same repository can take the place of a task: **Use** puts that task's words on it as a comment, and no issue opens for
+it. It gets the task's place on the roadmap, and other tasks can wait for it. Nothing starts from that comment. **It came back** works as above, but for the third time: a goal places its tasks and starts none
+itself. Where drive's real starts are on, the preview says that drive starts that one too.
+
+Where your text has a **Done when** of its own, the line goes at the end of that list. On a goal each line there gets a list mark, since pi reads only a list.
+
 ### Pictures with a task
 
 A new task takes up to 4 pictures (issue #1697), of a fault, a sketch or a page as it should be. Paste them, drop them on the form, or press **Add a

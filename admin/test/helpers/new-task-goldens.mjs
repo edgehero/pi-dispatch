@@ -6,7 +6,7 @@ import { readTaskTriggers, taskPlaces, withFolderLook } from "../../src/new-task
 import { goalPlaces } from "../../src/goal-view.mjs";
 import { taskAutomationsOf } from "@edgehero/pi-dispatch/new-task";
 import { TASK_DRAFT_WHY } from "@edgehero/pi-dispatch/task-draft";
-import { sameTasksAnswer } from "../../src/console/panels/same-tasks.mjs";
+import { GOAL_SAME_WORDS, backAnswer, goalBackAnswer, goalSameAnswer, goalUseAnswer, sameTasksAnswer } from "../../src/console/panels/same-tasks.mjs";
 import { TASKS_NOW, tasksFleet, tasksSnapshot } from "./task-goldens.mjs";
 
 // New task (issue #1358, the WorkNewTaskCalm card) in each of its states: the form on the card's own project; one with every
@@ -123,6 +123,8 @@ const after = (over, flash = null) => () => drawNewTask({ query: "ask=0123456789
 const DONE = Object.freeze({ kind: "task-create", target: "github:acme/web", at: TASKS_NOW - 40_000, by: "ops", auditSeq: 14, summary: "Asked a machine to open an issue on github:acme/web and start its run", undo: "The issue stays on its forge, where nothing is deleted from here; cancel its run on its task.", inverse: null });
 
 // ---- Looks like one you have (issue #1698): the card's two, one closed as not planned, and a long one that only its forge knows ----
+/** pi's draft as it is there, for a test that opens it. */
+export const DRAFTED = { draft: { query: `draft=${DRAFT_ID}`, drafted: { ...DRAFT, ...done, automation: suggested(1) } }, url: `/tasks/new?draft=${DRAFT_ID}` };
 const DAY_MS = 86_400_000;
 const sameRow = (ref, title, over) => ({ ref, item: ref.toLowerCase(), title, both: { files: [], words: ["export", "button", "files"], score: 5 }, known: true, ...over });
 export const SAME_FOUND = Object.freeze({
@@ -135,11 +137,39 @@ export const SAME_FOUND = Object.freeze({
 });
 /** The part as the page's script puts it there: into its empty place, from the console's own answer. Also what the width check's server answers a page that asks. */
 export const sameFound = (got = SAME_FOUND, { short = false } = {}) => sameTasksAnswer(got, { now: TASKS_NOW, short });
-const withSame = (page, got) => {
-  const [short] = /<div id="wn-same" data-nt-same(?: data-nt-short)? hidden><\/div>/.exec(page) ?? assert.fail("a place for it");
-  assert.equal(page.split(short).length, 2, "one place for it");
-  return page.replace(short, () => `${short.replace(" hidden></div>", ">")}${sameFound(got, { short: short.includes("data-nt-short") }).html}</div>`);
+/** `answer` in the part's place, or what it answers a page that says much already. */
+const placed = (page, answer) => {
+  const [hold] = /<div id="wn-same" data-nt-same(?: data-nt-short)? hidden><\/div>/.exec(page) ?? assert.fail("a place for it");
+  assert.equal(page.split(hold).length, 2, "one place for it");
+  const { html } = typeof answer === "function" ? answer({ short: hold.includes("data-nt-short") }) : answer;
+  return page.replace(hold, () => `${hold.replace(" hidden></div>", ">")}${html}</div>`);
 };
+const withSame = (page, got) => placed(page, (more) => sameFound(got, more));
+/** What was tried of a task that came back a second time, and one of a folder. */
+const TRIED = Object.freeze([
+  { ref: "github:acme/web#441", title: "The export button makes two files", at: TASKS_NOW - 88 * DAY_MS, pr: 447, change: "Hold the button until the file is there" },
+  { ref: "github:acme/web#498", title: "Export makes two files", at: TASKS_NOW - 18 * DAY_MS, pr: 503, change: "Ask the server once for each press, also where the press came twice" },
+]);
+const GOAL_API = "github:acme/api";
+export const GOAL_SAME_FOUND = Object.freeze({ unread: [], azure: false, rows: [
+  sameRow(`${GOAL_API}#142`, "Mail when a report is ready", { state: "open", both: { files: [], words: ["mail", "link"], score: 5 } }),
+  sameRow(`${GOAL_API}#97`, "Exports that run twice", { state: "fixed", at: TASKS_NOW - 61 * DAY_MS, pr: 101, both: { files: ["src/exports/due.mjs"], words: ["hour"], score: 4 } }),
+] });
+/** What the width check's server answers a goal's form for one task: what was found, or what was chosen. */
+export const goalSameFound = ({ use, back } = {}) => (use !== undefined ? goalUseAnswer(use) : back !== undefined ? goalBackAnswer([back], { now: TASKS_NOW }) : goalSameAnswer(GOAL_SAME_FOUND, { now: TASKS_NOW, member: GOAL_API }));
+/** A goal's form as the page's script fills its part: `lines` of what was found and of what was chosen, each with the number of its task, and a chosen one with its title. */
+export function withGoalSame(page, lines, { title, note = "", not = true }) {
+  const put = (text, from, to) => { assert.equal(text.split(from).length, 2, `one place for ${from}`); return text.replace(from, () => to); };
+  const html = lines.map(({ n, called = "", html: line }) => line.replace("<li>", `<li data-goal-of="${n}">`).replace("<span data-goal-no></span>", `<span data-goal-no>${n}</span>`).replace("<b data-goal-called></b>", `<b data-goal-called>${called}</b>`)).join("");
+  let out = put(page, ' aria-labelledby="wgn-same-h" hidden>', ' aria-labelledby="wgn-same-h">');
+  out = put(out, "data-goal-same-title></h2>", `data-goal-same-title>${title}</h2>`);
+  out = put(out, "data-goal-same-rows></ul>", `data-goal-same-rows>${html}</ul>`);
+  out = put(out, "data-goal-same-note></p>", note === "" ? "data-goal-same-note hidden></p>" : `data-goal-same-note>${note}</p>`);
+  return not ? out : put(out, "data-goal-not>", "data-goal-not hidden>");
+}
+export const goalFoundLines = () => goalSameFound().rows.map(({ html }, i) => ({ n: i + 2, html }));
+export const goalChosenLines = () => [{ n: 2, called: "Mail a link when an export is done", html: goalUseAnswer(`${GOAL_API}#142`).rows[0].html }, { n: 3, called: "Run the exports that are due, every hour", html: goalBackAnswer([{ ref: `${GOAL_API}#97`, title: "Exports that run twice", at: TASKS_NOW - 61 * DAY_MS, pr: 101 }], { now: TASKS_NOW }).rows[0].html }];
+export { GOAL_SAME_WORDS };
 /** What became of words that were added to an issue that is there. */
 const ADDED = { mode: "add", ref: "github:acme/web#528", automation: { index: 2, name: "On a comment", digest: "a".repeat(64), flow: "fix" }, options: undefined };
 
@@ -226,6 +256,11 @@ export const NEW_TASK_DRAW = Object.freeze({
   "task-draft-pictures.operator": drafting({ ...done, capMicros: 150_000, costMicros: 121_000, saw: 3, sawWhy: "cost", pictures: [1, 2, 3, 4].map((n) => ({ id: `task-${String(n).repeat(32)}`, digest: String(n).repeat(64), type: "image/png", width: 460, height: 180, bytes: 21_000, ...(n === 1 && { says: "Two files from one double click" }) })) }),
   // Issue #1698: with tasks that look the same, on a repository and on a folder, and with a forge that was not asked and nothing found.
   "task-draft-same.operator": async () => withSame(await drafting({ ...done, automation: suggested(1) })()),
+  // It came back: what was tried and what goes along, and the line that stays once it is used.
+  "task-draft-back.operator": async () => placed(await drafting({ ...done, automation: suggested(1) })(), backAnswer(TRIED, { now: TASKS_NOW })),
+  "task-draft-back-used.operator": async () => placed(await drafting({ ...done, automation: suggested(1) })(), backAnswer(TRIED, { used: true, now: TASKS_NOW })),
+  // Used on a folder whose draft is on its way, where the page is full: one line. Without `data-nt-same`, by which the script finds the part: it would ask again here.
+  "task-draft-folder-back-used.operator": async () => placed(await onFolder({ state: "running", ...begun })(), backAnswer([{ ref: "local:ops#4", title: "Shrink the images on the home page", at: TASKS_NOW - 3 * DAY_MS }], { used: true, short: true, now: TASKS_NOW })).replace(" data-nt-same data-nt-short", ""),
   "task-draft-same-none.operator": async () => withSame(await drafting({ ...done, automation: suggested(1) })(), { rows: [], unread: [{ member: "github:acme/web", why: "no-host" }], azure: false }),
   "task-draft-folder-same.operator": async () => withSame(await onFolder(doneThere)(), { rows: [sameRow("local:ops#4", "Shrink the images on the home page", { state: "open" }), sameRow("local:ops#2", "Smaller images", { state: "applied", at: TASKS_NOW - 3 * DAY_MS })], unread: [], azure: false }),
   "task-new-added-waiting.operator": after({ ...ADDED, state: "pending" }),

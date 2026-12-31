@@ -270,7 +270,7 @@ function formHtml(nt, view, steps) {
   const enter = a === null ? null : html`<button type="submit" data-enter hidden></button>`;
   const azure = r.kind === "azure" ? tile(NEW_TASK_WORDS.azureTitle, NEW_TASK_WORDS.azureText) : null;
   const next = wcard({ id: "p-wntc-next", title: NEW_TASK_WORDS.next, body: html`${steps}${noneTile(nt, view)}${azure}${setsHtml(nt, view)}` });
-  return html`<form class="wf-stack" data-action="task-create" data-new-task${draft === null ? null : html` data-nt-draft="${draft.id}"`} autocomplete="off">${enter}${hidden}<div class="nt"><div class="nt-l">${wordsCard(nt, view)}${sameHold({ short: draft === null ? typeof view.query?.draft === "string" : draftTells(nt) })}${taskCard(nt, titleMaxOf(r.member))}</div>${next}</div>${footBar(view, { lead: start, buttons: html`${only}${a === null ? null : ui.btn({ type: "submit", kind: "primary", icon: "plus", label: NEW_TASK_WORDS.create })}` })}</form>`;
+  return html`<form class="wf-stack" data-action="task-create" data-new-task${draft === null ? null : html` data-nt-draft="${draft.id}"`} autocomplete="off">${enter}${hidden}<div class="nt"><div class="nt-l">${wordsCard(nt, view)}${sameHold({ short: draft === null ? typeof view.query?.draft === "string" : draftTells(nt) })}<input type="hidden" name="third">${taskCard(nt, titleMaxOf(r.member))}</div>${next}</div>${footBar(view, { lead: start, buttons: html`${only}${a === null ? null : ui.btn({ type: "submit", kind: "primary", icon: "plus", label: NEW_TASK_WORDS.create })}` })}</form>`;
 }
 
 /** A list's first entry where nothing is chosen, so that picking any of them is a change. */

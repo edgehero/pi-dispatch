@@ -3,7 +3,8 @@
 import { workFactsKey, workTitleKey, workTitlesKey } from "@edgehero/pi-dispatch/work-record";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SAME_TASK_WORDS, agoText, sameTasksAnswer } from "../src/console/panels/same-tasks.mjs";
+import { cameBackKey } from "@edgehero/pi-dispatch/came-back";
+import { SAME_TASK_WORDS, agoText, backAnswer, sameTasksAnswer } from "../src/console/panels/same-tasks.mjs";
 import { makeSameTaskService, memberIssueOf, nearlySameLines, sameQuestionOf, standsOf } from "../src/same-task-view.mjs";
 
 const NOW = Date.UTC(2026, 11, 31, 12);
@@ -92,7 +93,9 @@ test("the part names what became of each, why it is there and one thing to do; a
   for (const part of ["web#498, fixed 18 days ago in pull request #503. Both say export, button and safari.", "web#528, open, and pi works on it. Both name src/export/ExportButton.tsx.", "web#77, closed as not planned by mona 3 months ago: “Nobody asked for it”. Both say"]) assert.ok(said.includes(part), `${part}\n${said}`);
   assert.ok(got.html.includes("Export &lt;b&gt;makes&lt;/b&gt; two files"));
   assert.equal(got.html.match(/form="wn-add" name="ref" value="github:acme\/web#528"/g)?.length, 1, "words are added to the open one alone");
-  assert.equal(said.split(SAME_TASK_WORDS.open).length - 1, 2);
+  assert.equal(said.split(SAME_TASK_WORDS.open).length - 1, 1, "a closed one with no change is opened");
+  assert.deepEqual(JSON.parse(/data-nt-back="([^"]*)"/.exec(got.html)[1].replaceAll("&quot;", '"').replaceAll("&lt;", "<").replaceAll("&gt;", ">")), { ref: "github:acme/web#498", title: "Export <b>makes</b> two files", at: NOW - 18 * DAY, pr: 503 }, "and one that was fixed can have come back");
+  assert.equal(got.html.split("data-nt-back=").length - 1, 1);
   assert.match(got.html, /href="\/tasks\/github%3Aacme%2Fweb%23498"/, "one that is known here opens here");
   assert.match(got.html, /<a[^>]*href="https:\/\/github\.com\/acme\/web\/issues\/77"/, "and one that is not on its forge");
   // One of a folder has no forge: it is opened, never commented on.
@@ -118,6 +121,51 @@ test("the part names what became of each, why it is there and one thing to do; a
   assert.ok(line.html.includes("data-nt-not") && short(rows.slice(0, 1)).html.includes("<span>1 task</span>"));
   assert.match(plain(short([], away).html), /^Not every task was looked through GitHub and GitLab could not be asked/);
   assert.equal(short([]).html, "");
+});
+
+test("It came back says what was tried, oldest first, and what pi gets now, by how often it came back", () => {
+  const plain = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replaceAll("&#39;", "'").replace(/ ([.,:])/g, "$1").trim();
+  const A = { ref: "github:acme/web#441", title: "Two <i>downloads</i>", at: Date.UTC(2026, 9, 3), pr: 447, change: "the button waits 1 second" };
+  const B = { ref: "github:acme/web#498", title: "Export makes two files", at: Date.UTC(2026, 10, 16), pr: 503 };
+  const one = backAnswer([A], { now: NOW }), two = backAnswer([A, B], { now: NOW });
+  assert.deepEqual([one.refs, one.open, one.back], [[], [], true]);
+  assert.ok(one.html.includes("Two &lt;i&gt;downloads&lt;/i&gt;"), "a title is text");
+  assert.equal(plain(two.html), "It came back What was tried 3 Oct web#441: Two &lt;i&gt;downloads&lt;/i&gt; Fixed in #447: the button waits 1 second. 16 Nov web#498: Export makes two files Fixed in #503. Today ? You see it again What pi gets now Came back twice since 3 Oct so pi looks for the cause first Both old tasks and their pull requests as links in the new one One more line under Done when a test fails without the fix Use this Make it without");
+  assert.match(plain(one.html), /Came back once since 3 Oct so pi reads first what was changed then The old task and its pull request as links/);
+  // Of GitLab by its own mark, one that no pull request is known of, one of a folder, and one whose day nobody knows.
+  const more = plain(backAnswer([{ ref: "local:web#4", title: "Shrink the images", at: null }, { ref: "gitlab:acme/api#9", title: "Slow", at: B.at, pr: 12, change: "Cache it." }, { ref: "github:acme/web#7", title: "Again", at: B.at }], { now: NOW }).html);
+  for (const part of ["web-4: Shrink the images Applied to the folder.", "Fixed in !12: Cache it.", "web#7: Again Closed by a change.", "Came back 3 times so pi looks", "All 3 old tasks and a pull request"]) assert.ok(more.includes(part), `${part}\n${more}`);
+  const used = backAnswer([A, B], { used: true, now: NOW });
+  assert.equal(plain(used.html), "It came back Export makes two files Came back twice since 3 Oct. Both old tasks go along, and pi looks for the cause first. Make it without Done when got one line more: a test fails without the fix.");
+  assert.match(plain(backAnswer([A], { used: true, now: NOW }).html), /The old task goes along, and pi reads what was changed first/);
+  // Where the page says much already, only the one that goes along is a line, and its way back is in it. What was tried stands whole: the person opened it.
+  assert.match(backAnswer([A, B], { used: true, short: true, now: NOW }).html, /<details class="wf-fold"><summary data-nt-head>[^]*<b>It came back<\/b><span>goes along<\/span><\/summary>[^]*data-nt-back-off/);
+  assert.equal(backAnswer([A, B], { short: true, now: NOW }).html, two.html);
+});
+
+test("what one came from itself is read here and never taken from the page, for a task of this project alone", async () => {
+  const kept = new Map([[cameBackKey("github:acme/web#498"), JSON.stringify({ v: 1, tried: [{ ref: "github:acme/Web#441", title: "Two downloads", at: 5, pr: 447 }] })]]);
+  const redis = { get: async (key) => kept.get(key) ?? null, set: async (key, value) => void kept.set(key, value) };
+  const service = makeSameTaskService({ redis, folderTasks: null, asks: quiet, envOf: () => ({ GITHUB_TOKEN: "hunter2hunter2" }) });
+  const one = { ref: "github:ACME/web#498", title: "Export makes hunter2hunter2", at: 9, pr: 503 };
+  const { tried } = await service.cameBack(PROJECT, one);
+  assert.deepEqual(tried.map((t) => [t.ref, t.pr]), [["github:acme/Web#441", 447], ["github:acme/Web#498", 503]], "in the project's own spelling");
+  assert.ok(!JSON.stringify(tried).includes("hunter2"));
+  assert.equal(await service.noteCameBack("local:web#5", tried), "ok");
+  assert.deepEqual((await service.cameBack(PROJECT, { ref: "local:web#5", title: "Export", at: 11 })).tried.map((t) => t.ref), ["github:acme/Web#441", "github:acme/Web#498", "local:web#5"], "a folder's task counts as any other");
+  for (const no of [{ ...one, ref: "github:other/x#1" }, { ...one, ref: "local:api#1" }, { ...one, title: "" }, null, "x"]) assert.equal(await service.cameBack(PROJECT, no), null, JSON.stringify(no));
+  const away = makeSameTaskService({ redis: { get: async () => { throw Object.assign(new Error("away"), { code: "ECONNREFUSED" }); } }, folderTasks: null, asks: quiet });
+  assert.deepEqual(await away.cameBack(PROJECT, one), { error: "ECONNREFUSED" });
+  // What a page asks of it is held to closed fields too.
+  assert.deepEqual(sameQuestionOf({ project: "web", back: { ...one, more: 1 }, used: true }), { project: "web", repository: undefined, title: "", body: "", not: [], forge: false, short: false, back: one, used: true });
+  for (const bad of [{ back: { ...one, pr: "5" } }, { back: "x" }, { back: one, used: "yes" }]) assert.match(sameQuestionOf({ project: "web", ...bad }).refusal, /^back names one task/);
+});
+
+test("the pull request of one that is known here is named by its title too, where that is kept", async () => {
+  const redis = store([EXPORT, BUSY, ...OTHERS]);
+  const service = makeSameTaskService({ redis, folderTasks: null, asks: quiet });
+  const [fixed, open] = (await service.look(ASKED)).rows;
+  assert.deepEqual([fixed.pr, fixed.change, open.change], [503, "Export button makes one file in Safari", undefined]);
 });
 
 test("a page's question is held to its closed fields, and a form's names to the project's own issues", async () => {

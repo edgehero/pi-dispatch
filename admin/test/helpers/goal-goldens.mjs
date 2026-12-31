@@ -1,7 +1,7 @@
 import { emptyRoadmap, roadmapId } from "@edgehero/pi-dispatch/roadmap-plan";
 import { TASKS_NOW } from "./task-goldens.mjs";
 import { PLAN_DRAFT_WHY } from "@edgehero/pi-dispatch/plan-draft";
-import { DRAFTER, NEW_TASK_GOALS, drawNewTask } from "./new-task-goldens.mjs";
+import { DRAFTER, GOAL_SAME_WORDS, NEW_TASK_GOALS, drawNewTask, goalChosenLines, goalFoundLines, withGoalSame } from "./new-task-goldens.mjs";
 
 // A goal as several tasks (issue #1707, the WorkGoalTasksCalm card) in each of its states: the form for api with room for two in Now, the
 // refusals that stand in its place, the states beside it, a plan's address while it is made and once it is open, done or closed,
@@ -85,6 +85,9 @@ export const GOAL_DRAW = Object.freeze({
   "plan-draft-done.operator": drafting(GOAL_DRAFTED),
   "plan-draft-late.operator": drafting({ ...GOAL_DRAFTED, day: iso(TASKS_NOW + 4 * 86_400_000).slice(0, 10) }),
   "plan-draft-marked.operator": drafting({ ...GOAL_DRAFTED, day: undefined, costMicros: undefined, tasks: GOAL_DRAFTED.tasks.map(({ days, ...t }, i) => (i === 1 ? { ...t, text: "Closes #512, as @mona asked." } : t)) }),
+  // Issue #1698: two of pi's tasks look like ones there are, and what a person chose for both.
+  "plan-draft-same.operator": async () => withGoalSame(String(await drafting(GOAL_DRAFTED)()), goalFoundLines(), { title: GOAL_SAME_WORDS.some, note: GOAL_SAME_WORDS.used }),
+  "plan-draft-same-chosen.operator": async () => withGoalSame(String(await drafting(GOAL_DRAFTED)()), goalChosenLines(), { title: GOAL_SAME_WORDS.chosen, not: false }),
   "plan-draft-elsewhere.operator": drafting(begun, {}, `goal=1&project=billing&draft=${GOAL_DRAFT_ID}`),
   ...Object.fromEntries(PLAN_DRAFT_WHY.map((why) => [`plan-draft-failed-${why}.operator`, drafting({ ...over, state: "failed", why, ...(why === "stopped" ? {} : { costMicros: ["budget", "changed", "image", "repository"].includes(why) ? 0 : 41_000 }) })])),
   "plan-draft-stopped.operator": drafting({ state: "stopped", endedAt: over.endedAt }),

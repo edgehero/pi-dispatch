@@ -2,7 +2,7 @@
  * The worker's side of "Looks like one you have" (issue #1698, `DES-SAME-TASK`, `INT-SAME-TASK-ASKS`): it takes a console's ask, asks that repository's forge
  * for its loose words (same-task-forges.mjs), judges what came by the console's own rule (`sameTasksOf`), and answers with the few that look the same.
  *
- * WHAT LEAVES THIS HOST is a title, what became of the task, and which of the person's own words are in it. The issues' texts stay here. One text goes beside
+ * WHAT LEAVES THIS HOST is a title, what became of the task, with the title of the pull request that fixed it, and which of the person's own words are in it. The issues' texts stay here. One text goes beside
  * them, why an issue was closed as not planned, a sentence of its closing comment, and like the title it goes past the redactor first.
  *
  * Beside the processor and never in it: no job, no slot, no money, no model. It only reads.
@@ -52,9 +52,9 @@ export function makeSameTaskTaker({ redis, asks = makeSameAsks({ redis }), membe
 		// How a closed one ended, where its list does not say: only of the few that are shown. One that does not answer stays closed.
 		const told = await Promise.all(same.map((t) => (t.state === "closed" ? searcher.tell(repo, t.number).catch(() => null) : null)));
 		return same.flatMap(({ number, body: _body, ref, both, ...row }, i) => {
-			const { state, at, by, pr, why, title } = { ...row, ...told[i] };
+			const { state, at, by, pr, change, why, title } = { ...row, ...told[i] };
 			const clean = workTitleOf(title, redact);
-			return clean === null ? [] : [{ ref, title: clean, state, at, ...(pr !== undefined && { pr }), ...(workLoginOf(by) !== null && { by: workLoginOf(by) }), ...(state === "not-planned" && whyOf(why, redact) !== null && { why: whyOf(why, redact) }), both }];
+			return clean === null ? [] : [{ ref, title: clean, state, at, ...(pr !== undefined && { pr, ...(workTitleOf(change, redact) !== null && { change: workTitleOf(change, redact) }) }), ...(workLoginOf(by) !== null && { by: workLoginOf(by) }), ...(state === "not-planned" && whyOf(why, redact) !== null && { why: whyOf(why, redact) }), both }];
 		});
 	}
 

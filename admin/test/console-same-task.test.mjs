@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
 import * as sessions from "../src/console/sessions.mjs";
-import { NEW_TASK_DRAW, drawNewTask } from "./helpers/new-task-goldens.mjs";
+import { DRAFTED, NEW_TASK_DRAW, drawNewTask } from "./helpers/new-task-goldens.mjs";
 import { Event, fakeStorage, fakeTimers, runConsoleScript } from "./helpers/script-dom.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -18,7 +18,7 @@ const NOW = Date.UTC(2026, 11, 31, 12);
 const both = { files: [], words: ["export", "button"], score: 3 };
 const ROW = { ref: "github:acme/web#528", item: "github:acme/web#528", title: "Show progress while an export runs", state: "open", lane: "work", both, known: true };
 
-async function served(t, { readOnly = false, sameTasks = async () => ({ rows: [ROW], unread: [], azure: false }) } = {}) {
+async function served(t, { readOnly = false, sameTasks = async () => ({ rows: [ROW], unread: [], azure: false }), cameBack = async () => null } = {}) {
   const now = () => NOW;
   const file = { version: 1, generation: 0, tokens: Object.entries(TOKENS).map(([role, token]) => ({ name: `${role}-1`, role, sha256: sha256(token), createdAt: "2026-10-01T00:00:00.000Z" })) };
   const asked = [], rows = [];
@@ -28,7 +28,7 @@ async function served(t, { readOnly = false, sameTasks = async () => ({ rows: [R
     sessions: sessions.makeSessionStore({ now }), cookies: sessions, tickets: { issue: () => ({ ticket: "t" }), redeem: () => ({ refusal: "no" }) },
     readTokens: () => ({ file }), findToken: (f, presented) => f.tokens.find((e) => e.sha256 === sha256(presented)) ?? null,
     consumeLoginCode: () => ({ refusal: "unknown" }), writePauseWindows: () => ({ ok: true }),
-    pageDeps: { env: {}, now, deployment: { folder: "pi-dispatch" }, sameTasks: async (q, more) => { asked.push(q); return sameTasks(q, more); } }, actionDeps: {},
+    pageDeps: { env: {}, now, deployment: { folder: "pi-dispatch" }, sameTasks: async (q, more) => { asked.push(q); return sameTasks(q, more); }, cameBack: async (q) => { asked.push(q); return cameBack(q); } }, actionDeps: {},
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(async () => { server.closeAllConnections?.(); await new Promise((resolve) => server.close(resolve)); });
@@ -62,6 +62,20 @@ test("an operator alone asks what looks the same, on a console that takes change
   assert.doesNotMatch(await failed.text(), /secret/);
 });
 
+test("It came back asks what was tried of one task, and says so where it is not known (issue #1698)", async (t) => {
+  const back = { ref: "github:acme/web#498", title: "Export makes two files", at: 5, pr: 503 };
+  const c = await served(t, { cameBack: async ({ back: one }) => (one.ref.endsWith("#498") ? { tried: [one] } : one.ref.endsWith("#9") ? { error: "ECONNREFUSED" } : null) });
+  for (const role of ["viewer", "agent"]) assert.equal((await c.post(role, { project: "web", back })).status, 403);
+  assert.equal((await c.post("operator", { project: "web", back: { ...back, title: 5 } })).status, 400);
+  assert.deepEqual(c.asked, []);
+  const got = await (await c.post("operator", { project: "web", back })).json();
+  assert.deepEqual([got.back, got.refs, got.open], [true, [], []]);
+  assert.match(got.html, /id="p-wntc-back"[^]*Fixed in #503\.[^]*data-nt-back-use/);
+  assert.match((await (await c.post("operator", { project: "web", back, used: true })).json()).html, /id="p-wntc-same"[^]*Came back once since[^]*data-nt-back-off/);
+  assert.deepEqual([(await c.post("operator", { project: "web", back: { ...back, ref: "github:other/x#1" } })).status, (await c.post("operator", { project: "web", back: { ...back, ref: "github:acme/web#9" } })).status], [400, 503]);
+  assert.deepEqual(c.rows, [], "a look is no write");
+});
+
 test("a page that went on ends the wait for the forge (issue #1698)", async (t) => {
   let ended;
   const over = new Promise((resolve) => (ended = resolve));
@@ -88,7 +102,7 @@ function open(markup, { answer = () => NONE, storage = fakeStorage(), url = "/ta
     if (path !== PATH) { previews.push([path, body]); return is(200, preview); }
     looks.push({ ...body, signal: init.signal, person: init.headers["x-console-person"] });
     const got = await answer(body, looks.length);
-    return got === null ? is(503, { error: "away" }) : is(200, got);
+    return got === null ? is(503, { error: "away" }) : got.refused ? is(got.refused, { error: "no" }) : is(200, got);
   };
   const world = runConsoleScript(CONSOLE_SCRIPT, markup, { url, sessionStorage: storage, timers, fetch: fetchFn });
   const field = (name) => world.document.querySelector(`form[data-new-task] [name="${name}"]`);
@@ -213,6 +227,99 @@ test("Not the same takes away those shown, for this task and in this tab, and wh
   const again = open(markup, { storage, answer });
   await again.after(0);
   assert.deepEqual([again.looks[0].not, again.looks[0].body], [["github:acme/web#1", "github:acme/web#2"], "The export button is dead"]);
+});
+
+// ---- It came back ------------------------------------------------------------------------------------------------------------------
+
+const ONE = { ref: "github:acme/web#498", title: "Export makes <two> files", at: 5, pr: 503 };
+const fixedPart = { html: `<section id="p-wntc-same"><button type="button" data-nt-not>Not the same</button><ul><li><button type="button" data-nt-back='${JSON.stringify(ONE)}'>It came back</button></li></ul></section>`, refs: [ONE.ref], open: [] };
+const backPart = (used) => ({ html: used ? '<section id="p-wntc-same"><h2 tabindex="-1">It came back</h2><button type="button" data-nt-back-off>Make it without</button></section>' : '<section id="p-wntc-back"><h2 tabindex="-1">It came back</h2><button type="button" data-nt-back-use>Use this</button><button type="button" data-nt-back-off>Make it without</button></section>', refs: [], open: [], back: true });
+const backs = (body) => (body.back === undefined ? fixedPart : backPart(body.used));
+const DONE = "A test fails without the fix and passes with it.";
+
+test("It came back shows what was tried, Use this takes it along with one line under Done when, and Make it without takes both away (issue #1698)", async () => {
+  const p = open(await drawNewTask({ query: { project: "web" } }), { answer: backs });
+  const { document } = p.world;
+  const send = async () => { const task = document.querySelector("form[data-new-task]"); p.world.submit(task, task.querySelector("[data-enter]")); await settle(); return p.previews.at(-1)[1]; };
+  const act = async (name) => { const el = p.hold().querySelector(`[data-nt-${name}]`); el.focus(); await p.press(el); await settle(); };
+  await p.type("body", "The export button makes two files");
+  await p.type("doneWhen", "one file is made\n");
+  await p.after(500);
+  await act("back");
+  assert.deepEqual({ ...p.looks.at(-1), signal: 0, person: 0 }, { project: "web", back: ONE, used: false, short: false, signal: 0, person: 0 }, "it names the task, and none of the person's words go along");
+  assert.equal(document.activeElement.tagName, "H2", "the focus stands at the head of what opened, on no button");
+  assert.equal((await send()).back, undefined, "looked at is not chosen");
+  // While it is open, typing asks for no other tasks.
+  const before = p.looks.length;
+  await p.type("body", "The export button makes two files in Safari");
+  await p.after(2_000);
+  assert.equal(p.looks.length, before);
+  await act("back-use");
+  assert.equal(p.looks.at(-1).used, true);
+  assert.equal(document.activeElement.tagName, "H2", "and here too: Make it without would take it all away again");
+  assert.equal(p.field("doneWhen").value, `one file is made\n${DONE}`);
+  const sent = await send();
+  assert.deepEqual([sent.back, sent.doneWhen, sent.same], [ONE, `one file is made\n${DONE}`, undefined]);
+  // Read again in this tab it stands as it was, its line once.
+  const again = open(await drawNewTask({ query: { project: "web" } }), { answer: backs, storage: p.storage });
+  await again.after(0);
+  assert.deepEqual([again.looks[0].used, again.field("doneWhen").value], [true, `one file is made\n${DONE}`]);
+  p.field("third").value = "open";
+  await act("back-off");
+  assert.deepEqual([p.field("doneWhen").value, p.field("third").value, p.looks.at(-2).back, p.hold().querySelector("[data-nt-back]") !== null], ["one file is made", "", undefined, true]);
+  assert.equal((await send()).back, undefined);
+});
+
+test("on a folder's page, which says much already, one that is used is a line the focus goes to: the page asks for it, the server draws it so (issue #1698)", async (t) => {
+  const there = { ref: "local:both#4", title: "Shrink the images", at: 5 };
+  const c = await served(t, { cameBack: async ({ back }) => ({ tried: [back] }) });
+  const [short, whole] = await Promise.all([true, false].map(async (asked) => (await c.post("operator", { project: "both", back: there, used: true, short: asked })).json()));
+  assert.deepEqual([short.html.includes("<summary data-nt-head>"), whole.html.includes("data-nt-head")], [true, false]);
+  const markup = await drawNewTask({ query: { project: "both", folder: 1 }, projects: [{ id: "both", members: ["github:acme/site", "/srv/site-assets"] }] });
+  const list = { ...fixedPart, html: fixedPart.html.replace(JSON.stringify(ONE), JSON.stringify(there)) };
+  const p = open(markup, { url: "/tasks/new?project=both&folder=1", answer: (body) => (body.back === undefined ? list : body.used ? (body.short ? short : whole) : backPart(false)) });
+  await p.type("body", "The images of the home page are too large");
+  await p.after(500);
+  for (const name of ["back", "back-use"]) { const el = p.hold().querySelector(`[data-nt-${name}]`); el.focus(); await p.press(el); await settle(); }
+  assert.equal(p.world.document.activeElement.hasAttribute("data-nt-head"), true, "on the line, and not on Make it without, which stands in it");
+});
+
+test("a line of Done when that the person changed stays changed, pi's draft gets the line once, and it opens by itself all the same (issue #1698)", async () => {
+  const markup = await drawNewTask({ query: { project: "web" } });
+  const p = open(markup, { answer: backs });
+  await p.type("body", "The export button makes two files");
+  await p.after(500);
+  for (const name of ["back", "back-use"]) await p.press(p.hold().querySelector(`[data-nt-${name}]`));
+  assert.equal(p.field("doneWhen").value, DONE);
+  await p.type("doneWhen", "a test in button.test.ts fails without the fix");
+  const again = open(markup, { answer: backs, storage: p.storage });
+  await again.after(0);
+  assert.equal(again.field("doneWhen").value, "a test in button.test.ts fails without the fix");
+  // pi wrote its own Done when: what is kept is of the person's words, so the draft gets the line too, and once.
+  const { draft, url } = DRAFTED;
+  const drafted = open(await drawNewTask(draft), { answer: backs, storage: p.storage, url });
+  await drafted.after(0);
+  const lines = drafted.field("doneWhen").value.split("\n");
+  assert.deepEqual([lines.filter((line) => line === DONE).length, lines.length > 1], [1, true]);
+  const twice = open(await drawNewTask(draft), { answer: backs, storage: p.storage, url });
+  await twice.after(0);
+  assert.equal(twice.field("doneWhen").value, drafted.field("doneWhen").value);
+});
+
+test("one that came back in another project goes with its line, and one that could not be read stays (issue #1698)", async () => {
+  const markup = await drawNewTask({ query: { project: "web" } });
+  const p = open(markup, { answer: backs });
+  await p.type("body", "The export button makes two files");
+  await p.after(500);
+  for (const name of ["back", "back-use"]) await p.press(p.hold().querySelector(`[data-nt-${name}]`));
+  const kept = p.storage;
+  const away = open(markup, { answer: (body) => (body.back ? null : NONE), storage: kept });
+  await away.after(0);
+  assert.equal(away.field("doneWhen").value, DONE, "Valkey did not answer: it still goes along");
+  const other = open(markup, { answer: (body) => (body.back ? { refused: 400 } : NONE), storage: kept });
+  await other.after(0);
+  await other.after(0);
+  assert.deepEqual([other.field("doneWhen").value, other.looks.length > 1, JSON.parse(kept.getItem("pd-new-task")).back], ["", true, undefined]);
 });
 
 test("Create task names the open ones it showed, and Add this to it sends the form's own words to the one it stands beside (issue #1698)", async () => {

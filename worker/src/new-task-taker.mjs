@@ -198,6 +198,16 @@ export const makeTaskStartCheck = ({ store, asks, labelJob, log = () => {} }) =>
 /** What `automationNow` says of an automation the ask may no longer start, as the ask's end says it. */
 const AUTOMATION_WHY = Object.freeze({ changed: "automation-changed", off: "automation-off" });
 
+/** An issue as its forge has it now, `({ member, ref }) => { scope, item }`, or `{ why }` nothing is written on it or started. Throws as `readItem` does. */
+export const makeOpenNow = ({ readItem, projectIdOf }) => async ({ member, ref }, base = null) => {
+	const scope = await driveScopeOf({ member, ref, trigger: base ?? { run: {} }, projectIdOf });
+	if (scope === null) return { why: "unread" };
+	const item = await readItem(scope, Number(/#([1-9][0-9]*)$/.exec(ref)[1]));
+	if (item === null || item === undefined) return { why: "unread" };
+	if (item.moved === true) return { why: "moved" };
+	return item.isPullRequest === true || !(item.state === "open" || (scope.kind === "azure" && item.state === null)) ? { why: "not-open" } : { scope, item };
+};
+
 /**
  * The taker. `tasks` is `makeNewTasks`'s; `projects()` this host's projects.json; `readTriggers()` its triggers file as
  * `{ text, path }` (a throw is a file that cannot be read: another host may take the ask); `serves(kind)` whether it holds
@@ -208,9 +218,10 @@ const AUTOMATION_WHY = Object.freeze({ changed: "automation-changed", off: "auto
  * is being worked, for Start it: without them this host takes no such ask. `pictures` `makeTaskPictures`'s and `consoleUrl` the console's address as its readers
  * reach it, or null (issue #1697): without the first this host takes no task that has any. `addComment(scope, number, text)` writes one comment, throwing as `makeItem`
  * does, and `asked({ kind, repo, number, pullRequest })` says whether something on the issue or its pull request waits for a person
- * (`makeItemAsked`), both for Add this to it. One look at a time, and `tick` never throws.
+ * (`makeItemAsked`), both for Add this to it. `cameBack` is `makeCameBack`'s, which keeps what a task that came back was before. One look at a time, and `tick`
+ * never throws.
  */
-export function makeNewTaskTaker({ tasks, host = "worker", projects, readTriggers, serves, makeItem, labelItem, projectIdOf, work, queueFor, enqueue, hasJob, asks, giveGoal = null, pictures = null, consoleUrl = null, readItem = null, busyRefs = null, addComment = null, asked = null, now = Date.now, log = () => {} }) {
+export function makeNewTaskTaker({ tasks, host = "worker", projects, readTriggers, serves, makeItem, labelItem, projectIdOf, work, queueFor, enqueue, hasJob, asks, giveGoal = null, pictures = null, consoleUrl = null, readItem = null, busyRefs = null, addComment = null, asked = null, cameBack = null, now = Date.now, log = () => {} }) {
 	let timer = null;
 	// When each issue that still waits for its job was last tried, so a forge or a queue that answers nothing is asked every
 	// ten seconds and not at every look.
@@ -282,6 +293,7 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 			if (late?.ask?.state === "unknown") {
 				await settle(late, row.ask.mode === "open" ? "opened" : "unstarted", { ...made, ...(row.ask.mode === "start" && { why: "not-finished" }) });
 				await notePictures({ ...row.ask, ...made }).catch((error) => log("new_task_pictures_unwritten", { ask: row.id, code: codeOf(error) }));
+				await noteCameBack({ ...row.ask, ...made });
 				await noteOpened({ ...row.ask, ...made }, null);
 			}
 		}
@@ -336,6 +348,14 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 		if (got.gone.length > 0) log("new_task_pictures_gone", { ask: ask.id, gone: got.gone.length });
 	}
 
+	/** Issue #1698: what it was before, which its text says too, so nothing waits for this: one that was not written is only not counted the next time. */
+	async function noteCameBack(ask) {
+		if (ask.back === undefined || cameBack === null) return;
+		const m = memberRepo(ask.member);
+		const got = await cameBack.note(workItemOf(m.kind, m.repo, { type: "issue", number: numberOf(ask) }), ask.back);
+		if (got !== "ok") log("new_task_came_back_unwritten", { ask: ask.id, code: got.error });
+	}
+
 	/** Issue #1674: the goal the person picked for it. What the goals say never holds up a task: one that could not be written is said in the log, and the task has none until somebody gives it one. */
 	async function noteGoal({ id, ask }) {
 		if (ask.goal === undefined || giveGoal === null) return;
@@ -355,6 +375,7 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 		let row = held;
 		const { ask } = row;
 		await notePictures(ask);
+		await noteCameBack(ask);
 		await noteGoal(row);
 		if (ask.mode === "open") {
 			await noteOpened(ask, null);
@@ -473,15 +494,7 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 		return settle(row, "started", { ...started, ...(await labelled(ask, serving)) });
 	}
 
-	/** The issue as its forge has it now, `{ scope, item }`, or why nothing is written on it or started. */
-	async function openNow(ask, base = null) {
-		const scope = await driveScopeOf({ member: ask.member, ref: ask.ref, trigger: base ?? { run: {} }, projectIdOf });
-		if (scope === null) return { why: "unread" };
-		const item = await readItem(scope, numberOf(ask));
-		if (item === null || item === undefined) return { why: "unread" };
-		if (item.moved === true) return { why: "moved" };
-		return item.isPullRequest === true || !(item.state === "open" || (scope.kind === "azure" && item.state === null)) ? { why: "not-open" } : { scope, item };
-	}
+	const openNow = makeOpenNow({ readItem, projectIdOf });
 
 	/**
 	 * Add this to it (issue #1698). THE COMMENT IS WRITTEN AT MOST ONCE, as an issue is made once: the ask is claimed first, the forge is asked once, and an answer

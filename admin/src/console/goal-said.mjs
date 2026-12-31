@@ -6,8 +6,8 @@ export const GOAL_UNTITLED = "No title yet";
  * from outside itself and only what every browser has.
  *
  * `s` is what does not change while a person writes: `{ room, now, limit, today, drive, labels, review, merge, most }`, `room` the places left in Now, `now` how many it holds, `labels` the
- * automation's, `most` the most one task may cost in micros where drive starts it: each left out where there is none. `tasks` is `[{ title, repo, needs, days }]`,
- * `needs` numbers from 1 and `days` only where pi's draft gave them. `by` is a day, YYYY-MM-DD, or "".
+ * automation's, `most` the most one task may cost in micros where drive starts it: each left out where there is none. `tasks` is `[{ title, repo, needs, days, use }]`,
+ * `needs` numbers from 1, `days` only where pi's draft gave them, and `use` the issue that takes its place, by its short name (issue #1698), else "". `by` is a day, YYYY-MM-DD, or "".
  *
  * `order` is null where there is nothing to draw: with fewer than two titles. `late` only where every task has its days, since a sum with a hole says nothing.
  */
@@ -19,7 +19,7 @@ export function goalSaid(s, tasks, by) {
   var rows = tasks.map(function (t, i) {
     var lane = i < s.room ? "now" : "next";
     into[lane].push(i + 1);
-    return { lane: lane === "now" ? "Now" : "Next", small: t.repo + (t.needs.length === 0 ? "" : ", after " + list(t.needs)) };
+    return { lane: lane === "now" ? "Now" : "Next", small: (t.use ? "goes to " + t.use : t.repo) + (t.needs.length === 0 ? "" : ", after " + list(t.needs)) };
   });
   // How many stand in line before each: a task that needs others stands one after the last of them.
   var depth = [];
@@ -36,8 +36,12 @@ export function goalSaid(s, tasks, by) {
     end = { day: new Date(by).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: by.slice(0, 4) === s.today.slice(0, 4) || left >= 0 && left < 300 ? undefined : "numeric", timeZone: "UTC" }), late: left < 0 || (known && over < 0), say: left < 0 ? days(-left) + " ago" : !known ? (left === 0 ? "today" : days(left) + " from now") : over < 0 ? days(-over) + " late" : over === 0 ? "just in time" : days(over) + " left over" };
   }
   var by_ = {}, where = [];
-  tasks.forEach(function (t) { if (!by_[t.repo]) { by_[t.repo] = 0; where.push(t.repo); } by_[t.repo] += 1; });
-  var steps = [{ kind: "issue", title: one ? "1 issue opens" : n + " issues open", small: where.length === 1 ? "in " + where[0] : where.map(function (r) { return by_[r] + " in " + r; }).join(", ") }];
+  var used = tasks.filter(function (t) { return t.use; }), made = n - used.length;
+  tasks.forEach(function (t) { if (t.use) return; if (!by_[t.repo]) { by_[t.repo] = 0; where.push(t.repo); } by_[t.repo] += 1; });
+  var goes = used.length === 0 ? "" : used.length === 1 ? (one ? "it" : "1") + " goes to " + used[0].use : used.length + " go to issues you have";
+  var steps = [made === 0
+    ? { kind: "issue", title: "No new issue opens", small: goes }
+    : { kind: "issue", title: made === 1 ? "1 issue opens" : made + " issues open", small: (where.length === 1 ? "in " + where[0] : where.map(function (r) { return by_[r] + " in " + r; }).join(", ")) + (goes === "" ? "" : ", " + goes) }];
   steps.push(into.now.length === 0
     ? { kind: "queue", title: one ? "It goes into Next" : "All go into Next", small: "Now is full: it holds " + s.now + " of its " + s.limit }
     : { kind: "queue", title: one ? "It goes into Now" : list(into.now) + (into.now.length === 1 ? " goes" : " go") + " into Now", small: into.next.length > 0 ? list(into.next) + (into.next.length === 1 ? " follows by itself" : " follow by themselves") : s.now === undefined ? "how full it is is not known" : "which then holds " + (s.now + n) + " of its " + s.limit });
@@ -49,6 +53,6 @@ export function goalSaid(s, tasks, by) {
     rows: rows, steps: steps,
     order: tasks.filter(function (t) { return t.title.trim() !== ""; }).length < 2 ? null : { columns: columns, end: end },
     count: n + " of 8 at most", texts: one ? "Read its text" : "Read all " + n + " texts",
-    create: "Create " + (one ? "1 issue" : n + " issues") + (s.drive ? " and start" : ""),
+    create: (made === 0 ? "Use " + (one ? "1 issue" : n + " issues") : "Create " + (made === 1 ? "1 issue" : made + " issues") + (used.length === 0 ? "" : ", use " + used.length)) + (s.drive ? " and start" : ""),
   };
 }

@@ -355,7 +355,8 @@ import { makeSkillAskTaker, readHostSkills } from "./skill-ask-taker.mjs";
 import { makeSameTaskTaker } from "./same-task-taker.mjs";
 import { makeNewTasks } from "./new-task.mjs";
 import { makeGiveGoal } from "./new-task-goal.mjs";
-import { makeItemComment, makeLabelJob, makeNewTaskTaker, makeTaskStartCheck } from "./new-task-taker.mjs";
+import { makeItemComment, makeLabelJob, makeNewTaskTaker, makeOpenNow, makeTaskStartCheck } from "./new-task-taker.mjs";
+import { makeCameBack } from "./came-back.mjs";
 import { makeOwnPlacement, makeOwnQueuePaused, taskQueueOf } from "./job-placement.mjs";
 import { folderTaskFacts, makeFolderTasks } from "./folder-tasks.mjs";
 import { parseLocalItem } from "./local-item.mjs";
@@ -3514,7 +3515,10 @@ export async function startWorker(
 		wake: async (jobId) => { try { await (await runtimeQueue.getJob(jobId))?.promote(); } catch { /* it looks already */ } },
 	});
 	const planNeedsNow = async (project) => planNeedsOf((await goalPlans.rows(project)).map((r) => r.plan));
-	const planTaker = makePlanTaker({ plans: goalPlans, store: roadmapStore, projects: () => projects.current, makeItem: makeItemNow, linkItem: linkItemNow, work: workStore, pictures: taskPictures, consoleUrl: config.consolePublicUrl, host: config.workerName ?? "worker", now, log });
+	const cameBack = makeCameBack({ redis, redact: publishRedactor(secretValuesIn(env)) });
+	const planTaker = makePlanTaker({ plans: goalPlans, store: roadmapStore, projects: () => projects.current, makeItem: makeItemNow, linkItem: linkItemNow, work: workStore, pictures: taskPictures, consoleUrl: config.consolePublicUrl, host: config.workerName ?? "worker", now, log,
+		// Issue #1698: an issue that takes the place of a task, which gets its words as a comment, and what a task that came back was before.
+		openNow: makeOpenNow({ readItem: (scope, number) => readItemNow({ ...scope, target: { type: "issue", number } }), projectIdOf: (path) => gitlabProjectIdOf(path) }), addComment: commentItemNow, cameBack });
 	const roadmapAskTaker = makeRoadmapAskTaker({ asks: makeRoadmapAsks({ redis, now }), store: roadmapStore, projects: () => projects.current, readItem: readRoadmapItemNow, makeItem: makeItemNow, host: config.workerName ?? "worker", now, log });
 	const goalStore = makeGoalStore({ redis, now });
 	// Issue #1674: every goal as the pages have them, for the look, and for a roadmap's flow, which says for which goal it moves something.
@@ -4487,7 +4491,7 @@ export async function startWorker(
 		// Issue #1724, Start it: the issue as its forge has it now, and what is worked anywhere in the fleet.
 		readItem: (scope, number) => readItemNow({ ...scope, target: { type: "issue", number } }), busyRefs,
 		// Issue #1698, Add this to it: the person's words as one comment, and whether somebody is asked something on that issue.
-		addComment: commentItemNow, asked: makeItemAsked(waitStores),
+		addComment: commentItemNow, asked: makeItemAsked(waitStores), cameBack,
 	}).start());
 	// Issue #1581: the look at the default branch after a merge, once a minute, one worker at a time for each automation.
 	const mainFixes = makeMainFixes({

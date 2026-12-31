@@ -1290,3 +1290,27 @@ test("what is added is the title in bold, the text and Done when, and nothing of
 	assert.match(makeFieldsOf({ title: "T", body: "/close", member: "gitlab:grp/ui" }).refusal, /^body holds a line that GitLab carries out/);
 	assert.equal(makeFieldsOf({ title: "T", body: "/close", member: "gitlab:grp/ui" }, { stored: true }).body, "/close");
 });
+
+const TRIED = [{ ref: "github:acme/web#441", title: "Two downloads", at: START - 86_400_000, pr: 447, change: "The button waits" }];
+
+test("issue #1698: what a task that came back was before is kept for its issue before its run is in line, and is in no job, log or end of the ask; where it is not kept, the task is made all the same", { skip }, async (t) => {
+	const w = await world(t);
+	const kept = [];
+	const cameBack = { note: async (item, tried) => (kept.push({ item, tried, jobs: (await w.jobs()).length }), "ok") };
+	const { ask } = await w.ask({ back: TRIED });
+	assert.equal(ask.v, 1, "an earlier release's host makes it too: its text says where it came from");
+	await w.host("mini1", { cameBack }).tick();
+	assert.deepEqual(kept, [{ item: "github:acme/web#530", tried: TRIED, jobs: 0 }]);
+	const done = await w.state(ask.id);
+	assert.deepEqual([done.state, done.back], ["started", undefined]);
+	assert.ok(!JSON.stringify([await w.jobs(), w.logs, w.issues]).includes("Two downloads"));
+	// Only opened, by a host whose Valkey write fails, and by one that keeps none.
+	for (const [title, over] of [["Later", { cameBack: { note: async () => ({ error: "ECONNRESET" }) } }], ["Later still", {}]]) {
+		const { ask: other } = await w.ask({ mode: "open", automation: undefined, title, back: TRIED });
+		await w.host("mini1", over).tick();
+		assert.equal((await w.state(other.id)).state, "opened", title);
+	}
+	assert.deepEqual(w.logs.filter((l) => l.event === "new_task_came_back_unwritten").map((l) => l.code), ["ECONNRESET"]);
+	for (const back of [[], [{}], "x"]) await assert.rejects(() => w.ask({ title: `Half ${JSON.stringify(back)}`, back }), /does not read back/);
+	await assert.rejects(() => w.ask({ mode: "add", ref: "github:acme/web#1", automation: undefined, title: undefined, body: "More", back: TRIED }), /does not read back/, "one that is added to a task came back from nothing");
+});

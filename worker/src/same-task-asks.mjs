@@ -83,7 +83,9 @@ function foundOf(v, member) {
 	if (title === null || words === null || files === null || typeof v.both?.score !== "number") return null;
 	const why = v.state === "not-planned" ? textOf(v.why, SAME_WHY_MAX) : null;
 	const by = v.state === "open" ? null : workLoginOf(v.by);
-	return { ref: v.ref, title, state: v.state, at: Number.isSafeInteger(v.at) ? v.at : null, ...(Number.isSafeInteger(v.pr) && v.state === "fixed" && { pr: v.pr }), ...(by !== null && { by }), ...(why !== null && { why }), both: { files, words, score: v.both.score } };
+	const pr = v.state === "fixed" && Number.isSafeInteger(v.pr) ? v.pr : null;
+	const change = pr === null ? null : textOf(v.change, 256);
+	return { ref: v.ref, title, state: v.state, at: Number.isSafeInteger(v.at) ? v.at : null, ...(pr !== null && { pr, ...(change !== null && { change }) }), ...(by !== null && { by }), ...(why !== null && { why }), both: { files, words, score: v.both.score } };
 }
 /** An answer rebuilt: `{ found }`, or `{ unread }` with why. Null for one this release does not read. */
 export function sameAnswerOf(text, member) {

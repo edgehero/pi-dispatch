@@ -93,7 +93,7 @@ import { renderTriggerCheckResult } from "./panels/triggers.mjs";
 import { postWeekPhoto, WEEK_PHOTO_BODY_BYTES, WEEK_PHOTO_PATH } from "./week-photo-api.mjs";
 import { TASK_OF_PICTURE_PATH, TASK_PICTURE_PATH, getTaskPicture, postTaskPicture, taskOfPicture } from "./task-picture-api.mjs";
 import { getTodoPhoto, postTodoPhoto, TODO_PHOTO_BODY_BYTES, TODO_PHOTO_PATH } from "./todo-photo-api.mjs";
-import { sameTasksAnswer } from "./panels/same-tasks.mjs";
+import { backAnswer, goalBackAnswer, goalSameAnswer, goalUseAnswer, sameTasksAnswer } from "./panels/same-tasks.mjs";
 import { sameQuestionOf } from "../same-task-view.mjs";
 import { FILE_CHECK_BODY_BYTES, eventCheckParts, fileAnswerHtml, parseFileCheckInput } from "./panels/event-check.mjs";
 import { errorPage as realErrorPage, RUN_PATH_SENTENCES } from "./error-pages.mjs";
@@ -1443,11 +1443,24 @@ async function postSameTasks(ctx) {
   const asked = sameQuestionOf(ctx.body);
   if (asked.refusal) return sendError(ctx.res, 400, asked.refusal);
   if (typeof ctx.deps.pageDeps?.sameTasks !== "function") return sendError(ctx.res, 503, "this console cannot look for tasks that are the same");
+  // It came back: what was tried of one that was fixed, which asks no forge.
+  if (asked.back !== undefined) {
+    const got = await Promise.resolve().then(() => ctx.deps.pageDeps.cameBack(asked)).catch((error) => ({ error }));
+    if (got === null) return sendError(ctx.res, 400, "this task is of no repository or folder of the project");
+    return got.error ? sendError(ctx.res, 503, "what was tried before could not be read") : sendJson(ctx.res, 200, asked.goal ? goalBackAnswer(got.tried, { now: ctx.deps.now() }) : backAnswer(got.tried, { used: asked.used, now: ctx.deps.now(), short: asked.short }));
+  }
+  // A task of a goal that an issue takes the place of: only one of that task's own repository can.
+  if (asked.use !== undefined) {
+    const at = await Promise.resolve().then(() => ctx.deps.pageDeps.usedTask(asked)).catch((error) => ({ error }));
+    if (at === null) return sendError(ctx.res, 400, "this task is of another repository, so it cannot take the place of that one");
+    return at.error ? sendError(ctx.res, 503, "the projects file could not be read") : sendJson(ctx.res, 200, goalUseAnswer(at.ref));
+  }
   const gone = new AbortController();
   ctx.res.on?.("close", () => gone.abort());
   try {
     const got = await ctx.deps.pageDeps.sameTasks(asked, { signal: gone.signal });
-    return sendJson(ctx.res, 200, sameTasksAnswer(got, { env: ctx.deps.pageDeps.env ?? {}, now: ctx.deps.now(), pages: realPages.PAGES, short: asked.short }));
+    const more = { env: ctx.deps.pageDeps.env ?? {}, now: ctx.deps.now(), pages: realPages.PAGES };
+    return sendJson(ctx.res, 200, asked.goal ? goalSameAnswer(got, { ...more, member: asked.repository }) : sameTasksAnswer(got, { ...more, short: asked.short }));
   } catch {
     return sendError(ctx.res, 503, "the tasks that are there could not be read");
   }

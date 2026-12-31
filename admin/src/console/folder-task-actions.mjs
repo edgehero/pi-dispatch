@@ -10,6 +10,7 @@
  * folder and writes in none. Apply carries the digest of what the preview showed, the change and the folder both, so a folder
  * someone saved in since is not written to, and the person looks again.
  */
+import { ASKED_FIRST, timesText } from "@edgehero/pi-dispatch/came-back";
 import { folderTaskAsks, FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, FOLDER_TASKS_OPEN_MAX, FOLDER_TASKS_PROJECT_MAX } from "@edgehero/pi-dispatch/folder-tasks";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { AS_COMMITTED, WORK_LEFT_WORDS, FolderRefused, folderLookRefusal, folderWorkRefusal, heldOpen, keptUntil, leftWhat, planAgain, planApply, planDrop, planFolderTask, planPutBack, sizeSaid, workLeft } from "../folder-task-view.mjs";
@@ -20,6 +21,7 @@ import { turnsText } from "../no-limit-words.mjs";
 import { textHtml } from "./confirm-view.mjs";
 import { html } from "./html.mjs";
 import { applyIt, taskChange, whoOf } from "./goals-actions.mjs";
+import { cameBackFor } from "../same-task-view.mjs";
 import { goalLines, goalNamed, modelKnown, modelOf } from "./new-task-actions.mjs";
 import { byOf } from "./roadmap-actions.mjs";
 
@@ -127,13 +129,15 @@ export const FOLDER_TASK_ACTIONS = [
     movesTask: true,
     needs: Object.freeze(["rm", "paths", "folderTasks"]),
     preview: planned(async (body, ctx) => {
-      const { pictures, same: shown } = body ?? {};
+      const { pictures, same: shown, back } = body ?? {};
       const read = ctx.a.rm.readProjects?.({ projectsPath: ctx.a.paths?.projectsFile ?? null, ...(ctx.fs ? { fs: ctx.fs } : {}) });
       const projects = projectsRead(read);
       const { fields: asked, folder, goal } = planFolderTask(body, { projects });
       const came = await picturesOfForm(pictures, ctx.a.taskPictures);
       if (came.refusal) return came;
-      const fields = { ...asked, ...(came.pictures !== null && { pictures: came.pictures }) };
+      const again = await cameBackFor(back, { title: asked.title, body: asked.body ?? null, member: null, project: projects?.find((p) => p?.id === asked.project) }, ctx);
+      if (again?.refusal) return again;
+      const fields = { ...asked, ...(again !== null && { body: again.body }), ...(came.pictures !== null && { pictures: came.pictures }) };
       const same = await ctx.a.folderTasks.sameAs(fields);
       if (same.unreadable) return UNREAD;
       if (same.item) return { refusal: `you made this same task a moment ago, as ${localShort(same.item)}: open it, or change its words`, refusalHtml: html`You made this same task a moment ago: <a class="link" href="${`/tasks/${encodeURIComponent(same.item)}`}">${localShort(same.item)}</a>. Open it, or change its words.` };
@@ -148,7 +152,10 @@ export const FOLDER_TASK_ACTIONS = [
       if (forGoal?.refusal) return forGoal;
       const lines = [
         line(`Title: ${fields.title}`, html`Title: <b>${fields.title}</b>`),
-        line(fields.body === undefined ? "No text" : `Text: as below, ${bytes(fields.body)} bytes, as you wrote it`),
+        line(fields.body === undefined ? "No text" : `Text: as below, ${bytes(fields.body)} bytes, as you wrote it${again === null ? "" : ", with what was tried before"}`),
+        ...(again === null ? [] : [line(again.said)]),
+        // The third time a forge's task may be opened alone. One of a folder is a run and nothing else, so what is left to choose is said here.
+        ...(again !== null && again.tried.length >= ASKED_FIRST ? [line(`It came back ${timesText(again.tried)}, and a folder has no issue to open alone: this lets pi look for the cause, and Cancel makes nothing`)] : []),
         ...(came.line === null ? [] : [line(came.line)]),
         line(`Kept in pi-dispatch, as the next number of ${fields.project}. No forge is asked anything`),
         line(`${look.error ? "No machine that has the folder answered just now: it waits for one" : `${look.host} takes it`} within ${FOLDER_TASK_ASK_MS / 60_000} minutes, or nothing starts`),
@@ -161,7 +168,7 @@ export const FOLDER_TASK_ACTIONS = [
         ...(await nearlySameLines(shown, projects?.find((p) => p?.id === fields.project), ctx)).map((text) => line(text)),
         line("What it changed waits in In review until a person applies it to the folder, or drops it"),
       ];
-      return { ...said({ summary: `Make a task of ${fields.project} on the folder ${folder.name}, and start pi on it`, lines }), target: fields.project, payload: { fields: { ...fields, ...(fields.uncommitted === true && { work: look.work.digest }) }, ...(goal !== undefined && { goal }) }, reserve: cost.reserve, holds: [{ data: { ...fields.options, kind: "local", folder: folder.folder, flow: fields.flow }, reserve: cost.reserve }], ...(fields.body !== undefined && { diff: textHtml(fields.body) }) };
+      return { ...said({ summary: `Make a task of ${fields.project} on the folder ${folder.name}, and start pi on it`, lines }), target: fields.project, payload: { fields: { ...fields, ...(fields.uncommitted === true && { work: look.work.digest }) }, ...(goal !== undefined && { goal }), ...(again !== null && { back: again.tried }) }, reserve: cost.reserve, holds: [{ data: { ...fields.options, kind: "local", folder: folder.folder, flow: fields.flow }, reserve: cost.reserve }], ...(fields.body !== undefined && { diff: textHtml(fields.body) }) };
     }),
     async apply(entry, ctx) {
       const out = await ctx.a.folderTasks.add({ ...entry.payload.fields, by: byOf(ctx) });
@@ -171,7 +178,10 @@ export const FOLDER_TASK_ACTIONS = [
       if (out.outcome === "project-full") return { invalid: `${FOLDER_TASKS_PROJECT_MAX} tasks of ${entry.payload.fields.project} are open already: apply or drop some first. Nothing was made` };
       // The task stands by itself: a goal that could not be kept is said, and never takes it back.
       const kept = entry.payload.goal === undefined ? true : await giveGoal(out.item, entry.payload.goal, ctx);
-      return { ok: true, folderTask: out.item, ...(kept ? {} : { note: "its goal could not be kept: give it one on its own page" }) };
+      // What it came from is kept a year, so the next time says that it came back before.
+      const noted = entry.payload.back === undefined ? "ok" : await Promise.resolve().then(() => ctx.a.sameTasks.noteCameBack(out.item, entry.payload.back)).catch(() => null);
+      const notes = [kept ? null : "its goal could not be kept: give it one on its own page", noted === "ok" ? null : "that it came back could not be kept, so the next time it is not counted"].filter((note) => note !== null);
+      return { ok: true, folderTask: out.item, ...(notes.length > 0 && { note: notes.join("; ") }) };
     },
   },
   {
@@ -310,7 +320,7 @@ export const FOLDER_TASK_ACTIONS = [
 /** Their write rules; `paidLabel` is the table's own, so a paid confirm names its cost as every other one does. */
 export const folderTaskWriteRules = (paidLabel) => ({
   "folder-task-create": {
-    fields: ["project", "folder", "title", "body", "doneWhen", "pictures", "same", "flow", "model", "maxTurns", "image", "uncommitted", "pauseHours", "goal"],
+    fields: ["project", "folder", "title", "body", "doneWhen", "pictures", "same", "back", "flow", "model", "maxTurns", "image", "uncommitted", "pauseHours", "goal"],
     danger: false,
     undo: () => "Cancel its run on its task, or drop the task. The folder is not changed by it.",
     inverse: () => null,

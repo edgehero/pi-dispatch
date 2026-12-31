@@ -10258,6 +10258,76 @@ test("issue #1698: a booted worker adds words to an issue of its own projects: t
 	}
 });
 
+test("issue #1698: a booted worker takes a goal whose task goes to an issue that is there, and one that came back: a comment by its own account, one issue, and what was tried kept for it", { skip }, async () => {
+	if (!process.env.VALKEY_TEST_URL) return;
+	const { createServer } = await import("node:http");
+	const { askedPlan, makePlans } = await import("../src/goal-plan.mjs");
+	const { cameBackKey } = await import("../src/came-back.mjs");
+	const { roadmapKeys } = await import("../src/roadmap-store.mjs");
+	const { workFactsKey, workRecordKey, workTitleKey, workTitlesKey } = await import("../src/work-record.mjs");
+	const dir = tempDir("pi-goal-use-");
+	const name = `goal-${process.pid}`;
+	const [triggers, projects] = [join(dir, "triggers.json"), join(dir, "projects.json")];
+	const folder = join(dir, "site");
+	mkdirSync(folder);
+	writeFileSync(triggers, JSON.stringify({ triggers: [{ on: { type: "cron", id: `${name}-map`, pattern: "0 6 1 1 *" }, run: { kind: "local", folder, flow: "roadmap", task: "t", roadmap: { project: name } } }] }));
+	writeFileSync(projects, JSON.stringify({ version: 2, projects: [{ id: name, members: [`forgejo:acme/${name}`], roadmap: { mode: "keep", nowLimit: 2 } }] }));
+	const calls = [];
+	const server = createServer((req, res) => {
+		let body = "";
+		req.on("data", (c) => { body += c; });
+		req.on("end", () => {
+			const path = req.url.replace("/api/v1", "");
+			if (req.method !== "GET") calls.push([req.method, path, JSON.parse(body), req.headers.authorization]);
+			const answer = path === "/user" ? { id: 2, login: "pibot" } : path === `/repos/acme/${name}/issues/5` ? { id: 55, number: 5, title: "Export", body: "Theirs", state: "open", user: { id: 3 }, labels: [] } : req.method === "POST" && path.endsWith("/issues") ? { id: 66, number: 6, user: { id: 2, login: "pibot" } } : req.method === "POST" ? { id: 9 } : [];
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end(JSON.stringify(answer));
+		});
+	});
+	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const [used, made] = [`forgejo:acme/${name}#5`, `forgejo:acme/${name}#6`];
+	const tried = [{ ref: `forgejo:acme/${name}#3`, title: "Export twice", at: Date.now() - 86_400_000, pr: 4 }];
+	const token = process.env.FORGEJO_TOKEN;
+	process.env.FORGEJO_TOKEN = "fj-tok";
+	// The look runs once a minute. The test presses it instead of waiting for it.
+	const { setInterval: real } = globalThis;
+	let look = null;
+	globalThis.setInterval = (fn, ms, ...rest) => {
+		if (String(fn).includes("roadmapCadence.tick")) look = fn;
+		return real(fn, ms, ...rest);
+	};
+	try {
+		await runStart({
+			env: { PI_TRIGGERS_FILE: triggers, PI_PROJECTS_FILE: projects, FORGEJO_URL: `http://127.0.0.1:${server.address().port}`, FORGEJO_TOKEN: "fj-tok", FORGEJO_WEBHOOK_SECRET: "y" },
+			whileRunning: async ({ captured }) => {
+				const { redis } = captured;
+				const plans = makePlans({ redis });
+				const task = (n, title, more) => ({ n, member: `forgejo:acme/${name}`, needs: [], title, text: "In words.", ...more });
+				const plan = askedPlan({ id: "ab".repeat(8), project: name, goal: "Exports work", by: null, tasks: [task(1, "Mail a link", { use: used }), task(2, "Send it once", { needs: [1], back: tried })], who: { by: "ops" }, at: Date.now() });
+				try {
+					assert.equal((await plans.add(name, plan)).outcome, "added");
+					assert.equal(typeof look, "function");
+					look();
+					let got = null;
+					for (let i = 0; i < 100 && got?.state !== "open"; i += 1) { await new Promise((r) => setTimeout(r, 100)); got = (await plans.one(name, plan.id))?.plan ?? null; }
+					assert.deepEqual(got.tasks.map((t) => [t.state, t.ref, t.lane, t.why, t.unsaid]), [["made", used, "now", undefined, undefined], ["made", made, "now", undefined, undefined]]);
+					const at = (path) => calls.filter(([, p]) => p === `/repos/acme/${name}${path}`);
+					assert.deepEqual(at("/issues/5/comments").map(([, , sent, auth]) => [sent.body, auth]), [["**Mail a link**\n\nIn words.", "token fj-tok"]]);
+					assert.deepEqual(at("/issues").map(([, , sent]) => sent.title), ["Send it once"]);
+					assert.equal(at("/issues/6/dependencies").length, 1, "and it waits for the one that is there");
+					assert.deepEqual(JSON.parse(await redis.get(cameBackKey(made))), { v: 1, tried });
+				} finally {
+					await redis.del(...Object.values(roadmapKeys(name)).filter((k) => typeof k === "string"), cameBackKey(made), workTitlesKey(`forgejo:acme/${name}`), ...[used, made].flatMap((i) => [workRecordKey(i), workFactsKey(i), workTitleKey(i)]));
+				}
+			},
+		});
+	} finally {
+		globalThis.setInterval = real;
+		if (token === undefined) delete process.env.FORGEJO_TOKEN; else process.env.FORGEJO_TOKEN = token;
+		server.close();
+	}
+});
+
 test("issue #1698: a booted worker looks for a task that looks the same in a repository of its own projects, and answers with the title alone", { skip }, async () => {
 	if (!process.env.VALKEY_TEST_URL) return;
 	const { createServer } = await import("node:http");

@@ -19,6 +19,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { TOKEN_NAME_RE } from "./console-tokens.mjs";
 import { isGoalId } from "./goal-id.mjs";
+import { doneWhenPlace } from "./finish-line.mjs";
 import { imageRefProblem } from "./image-ref.mjs";
 import { grantMerges } from "./merge-grant.mjs";
 import { modelIdProblem, providerIdProblem } from "./model-ref.mjs";
@@ -31,6 +32,7 @@ import { valueNeededVersion } from "./store-version.mjs";
 import { TRIGGER_RUN_VALUE_VERSIONS, asWritten, isOff, parseTriggersDocument } from "./triggers.mjs";
 import { automationNameProblem } from "./automation-name.mjs";
 import { automationDigest } from "./trigger-identity.mjs";
+import { triedListOf } from "./came-back.mjs";
 import { picturesDigestParts, taskPicturesOf } from "./task-pictures.mjs";
 
 export const NEW_TASKS_KEY = "tasks:new";
@@ -138,7 +140,12 @@ export function taskWordsOf({ title, body, doneWhen, member }) {
 	if (lines.length > NEW_TASK_DONE_WHEN_MAX) return { refusal: `Done when holds ${lines.length} lines; it may hold ${NEW_TASK_DONE_WHEN_MAX}` };
 	if (body !== undefined && body !== null && typeof body !== "string") return { refusal: "body must be text, at most 8 KiB" };
 	const text = (body ?? "").replace(/\r\n?/g, "\n").trim();
-	const whole = [...(text === "" ? [] : [text]), ...(lines.length === 0 ? [] : [`## Done when\n\n${lines.map((line) => `- ${line}`).join("\n")}`])].join("\n\n");
+	const listed = lines.map((line) => `- ${line}`);
+	// A text with such a list of its own has these at its end: an issue has one finish line, the first list, and a second would say nothing to pi (issue #1698).
+	const own = lines.length === 0 ? null : doneWhenPlace(text)?.end ?? null;
+	const whole = own === null
+		? [...(text === "" ? [] : [text]), ...(lines.length === 0 ? [] : [`## Done when\n\n${listed.join("\n")}`])].join("\n\n")
+		: text.split("\n").toSpliced(own + 1, 0, ...listed).join("\n");
 	// By the name the form gives each, since a person is told where to look for what they cannot see; Done when is under the text by then.
 	const unseen = unseenIn("Title", title) ?? unseenIn("Your text", text) ?? unseenIn("Done when", lines.join("\n"));
 	if (unseen !== null) return { refusal: unseen };
@@ -383,6 +390,9 @@ export function askOf(text) {
 	const settled = NEW_TASK_SETTLED.includes(a.state);
 	const pictures = a.pictures === undefined ? null : taskPicturesOf(a.pictures);
 	if (a.pictures !== undefined && (pictures === null || settled || onItem)) return null;
+	// Issue #1698, It came back: what this task was before, for its own record. An earlier release's host makes the task all the same, whose text says it too.
+	const back = a.back === undefined ? null : triedListOf(a.back);
+	if (a.back !== undefined && (back === null || settled || onItem || adds)) return null;
 	let words = {};
 	if (!settled && !onItem) {
 		const got = makeFieldsOf({ title: adds ? "-" : a.title, body: a.body, member: a.member }, { stored: true });
@@ -406,6 +416,7 @@ export function askOf(text) {
 		...((a.goal === null || isGoalId(a.goal)) && { goal: a.goal }),
 		...words,
 		...(pictures !== null && { pictures }),
+		...(back !== null && { back }),
 		...(typeof a.host === "string" && a.host.length <= 64 && { host: a.host }),
 		...Object.fromEntries(["takenAt", "madeAt", "settledAt"].filter((k) => timeOf(a[k]) !== null).map((k) => [k, a[k]])),
 		...(REF_RE.test(a.ref ?? "") && { ref: a.ref }),
@@ -422,8 +433,8 @@ export function askOf(text) {
 	};
 }
 
-/** An ask without the person's words and pictures: what every end is written as, which any release reads. */
-export const wordless = ({ title: _title, body: _body, pictures: _pictures, ...rest }) => ({ ...rest, v: 1 });
+/** An ask without the person's words, its pictures and what it came back from: what every end is written as, which any release reads. */
+export const wordless = ({ title: _title, body: _body, pictures: _pictures, back: _back, ...rest }) => ({ ...rest, v: 1 });
 
 /**
  * Where an ask stands at `at`, whatever its stored state says: a pending one past its time expired, a taken one past its is

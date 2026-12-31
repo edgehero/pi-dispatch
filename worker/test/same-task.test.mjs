@@ -102,7 +102,7 @@ test("GitHub as it answered: one question with every word, how each closed, and 
 	const rows = await searcher.find("edgehero/pi-dispatch", { files: [], words: ["photo", "resident", "picture"] });
 	assert.deepEqual(seen, [{ route: "POST /graphql", q: "repo:edgehero/pi-dispatch is:issue in:title,body (photo OR resident OR picture)", first: 10 }]);
 	const of = (n) => rows.find((r) => r.number === n);
-	assert.deepEqual([of(1653).state, of(1653).pr, of(1653).by], ["fixed", 1827, "edgehero"]);
+	assert.deepEqual([of(1653).state, of(1653).pr, of(1653).change, of(1653).by], ["fixed", 1827, "feat: a photo back to an always-on automation", "edgehero"]);
 	assert.equal(of(1697).state, "open");
 	assert.ok(rows.every((r) => Number.isSafeInteger(r.at)));
 	const more = await searcher.find("edgehero/pi-dispatch", { files: [], words: ["gitops", "configuration"] });
@@ -125,7 +125,7 @@ test("GitLab as it answered: a question for each word, each issue once, and the 
 	assert.equal(calls.length, 2);
 	assert.equal(new Set(rows.map((r) => r.number)).size, rows.length);
 	assert.deepEqual([rows.find((r) => r.number === 8874).state, rows.find((r) => r.number === 8874).by], ["closed", "person1"]);
-	assert.deepEqual(await searcher.tell("gitlab-org/cli", 8874), { state: "fixed", pr: 4776 });
+	assert.deepEqual(await searcher.tell("gitlab-org/cli", 8874), { state: "fixed", pr: 4776, change: "fix(help): show link URLs when hyperlinks are off" });
 	assert.equal(await searcher.tell("gitlab-org/cli", 8895), null, "closed by hand: it stays closed");
 });
 
@@ -133,7 +133,7 @@ test("Forgejo as it answered: a question for each word, who closed it, and the p
 	const searcher = SAME_SEARCHERS.forgejo({ request: recorded(lab("forgejo")) });
 	const rows = await searcher.find("drill/web", { files: [], words: ["export", "button"] });
 	assert.deepEqual(rows.map((r) => [r.number, r.state]), [[4, "open"], [2, "open"], [1, "closed"]]);
-	assert.deepEqual(await searcher.tell("drill/web", 1), { by: "drill", state: "fixed", pr: 5 });
+	assert.deepEqual(await searcher.tell("drill/web", 1), { by: "drill", state: "fixed", pr: 5, change: "Fix the button" });
 	assert.deepEqual(await searcher.tell("drill/web", 3), { by: "drill" });
 	const calls = [];
 	await SAME_SEARCHERS.forgejo({ request: async (m, p) => { calls.push(p); return []; } }).find("a b/c", { files: ["x.ts"], words: ["one", "two", "three", "four"] });

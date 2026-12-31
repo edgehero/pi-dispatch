@@ -768,3 +768,216 @@ test("issue #1697: each task of a goal has its own pictures: kept while the goal
 	// One a form could not have made is refused whole.
 	assert.match(goalOf({ goal: "G", tasks: [{ ...task("A"), pictures: [{ ...picture, digest: "x" }] }] }, { members: MEMBERS }).refusal, /pictures could not be read/);
 });
+
+const TRIED = { ref: "github:acme/api#90", title: "Exports twice", at: T0 - 86_400_000, pr: 95, change: "Waits 1 second" };
+
+test("issue #1698: an issue that is there takes the place of a task: it gets the task's words as one comment, what needs it is linked to it, and it keeps its place, its author and its title", async () => {
+	const ref = "github:acme/api#142";
+	const before = { ref, member: "github:acme/api", kind: "issue", draft: false, updatedAt: 5, blockedBy: [], blocks: [], parent: null, children: [], closes: [], entered: 7, labels: ["mail"] };
+	const w = world({ lanes: { now: ["github:acme/api#100", ref], next: [], later: [], notPlanned: [] }, nowLimit: 3, facts: { at: new Date(T0 - 60_000).toISOString(), cut: false, repos: [], items: [before] } });
+	const comments = [];
+	const cameBack = [];
+	const parts = { openNow: async (at) => ({ scope: { kind: "github", repo: "acme/api" }, item: { id: 777, state: "open", at } }), addComment: async (scope, number, text) => void comments.push([scope.repo, number, text]), cameBack: { note: async (item, tried) => (cameBack.push([item, tried]), "ok") } };
+	const host = (more = {}) => makePlanTaker({ plans: w.plans, store: w.store, work: w.work, projects: () => w.projects, host: "mini2", now: w.at, log: () => {}, ...parts, linkItem: async (member, number, blocker) => void w.calls.link.push({ member, number, blocker }), makeItem: async (member, fields) => { w.calls.make.push(fields); return { number: 175 + w.calls.make.length, actor: "41", id: 9001 }; }, ...more });
+	await w.add([{ ...task("Mail a link"), use: ref }, { ...task("Run the due exports", "github:acme/api", [1]), back: [TRIED] }]);
+	await w.taker.take("api");
+	assert.deepEqual([w.calls.make.length, comments.length, (await w.read()).state], [0, 0, "asked"], "a host that cannot comment leaves the plan to one that can");
+	await host().take("api");
+	assert.deepEqual(comments, [["acme/api", 142, "**Mail a link**\n\nMail a link, in words."]]);
+	assert.deepEqual(w.calls.make.map((c) => c.title), ["Run the due exports"]);
+	assert.deepEqual(w.calls.link, [{ member: "github:acme/api", number: 176, blocker: { repo: "acme/api", number: 142, id: 777 } }]);
+	const plan = await w.read();
+	assert.deepEqual(plan.tasks.map((t) => [t.state, t.ref, t.lane, t.use, t.back, t.title]), [["made", ref, "now", ref, undefined, undefined], ["made", "github:acme/api#176", "now", undefined, undefined, undefined]]);
+	assert.deepEqual(w.store.s.current.roadmap.lanes.now, ["github:acme/api#100", ref, "github:acme/api#176"], "it stood in Now already, and stays there");
+	assert.deepEqual(w.store.s.facts.items.find((i) => i.ref === ref), before, "what the board knew of it is not written over");
+	assert.deepEqual([...w.work.records.keys(), ...w.work.titles.keys()], ["github:acme/api#176", "github:acme/api#176"], "nobody else becomes the one who opened it");
+	assert.deepEqual(w.store.s.audit.map((r) => [r.outcome, r.task, r.ref]), [["comment", 1, ref], ["commented", 1, ref], ["make", 2, undefined], ["made", 2, "github:acme/api#176"]]);
+	assert.deepEqual(cameBack, [["github:acme/api#176", [TRIED]]], "and what the other one was before is kept for it");
+	await host().take("api");
+	assert.equal(comments.length, 1);
+});
+
+/** A host that can comment and holds pictures, over the world `w`: what it wrote and what it gave an issue. */
+function commenting(w, more = {}) {
+	const comments = [];
+	const given = [];
+	const taker = makePlanTaker({
+		plans: w.plans, store: w.store, work: w.work, projects: () => w.projects, host: "mini2", now: w.at, log: () => {},
+		openNow: async () => ({ scope: { kind: "github", repo: "acme/api" }, item: { id: 777, state: "open" } }), addComment: async (scope, number, text) => void comments.push([number, text]),
+		linkItem: async () => {}, makeItem: async () => ({ number: 176, actor: "41", id: 1 }),
+		pictures: { hold: async () => ({ gone: [] }), attach: async (item) => (given.push(["in place of its own", item]), {}), attachMore: async (item, list) => (given.push(["beside its own", item, list.length]), {}) }, ...more,
+	});
+	return { taker, comments, given };
+}
+
+test("issue #1698: what a used issue has stays: its own pictures beside the task's, and its place in Now where another task of the goal stands in Next", async () => {
+	const ref = "github:acme/api#142";
+	const picture = { id: `task-${"ab".repeat(16)}`, digest: "cd".repeat(32), type: "image/png", width: 40, height: 30, bytes: 600 };
+	const w = world({ lanes: { now: [ref, "github:acme/api#100"], next: [], later: [], notPlanned: [] } });
+	const h = commenting(w);
+	await w.add([task("First"), { ...task("Mail a link"), use: ref, pictures: [picture] }]);
+	await h.taker.take("api");
+	assert.deepEqual(h.given, [["beside its own", ref, 1]]);
+	assert.deepEqual((await w.read()).tasks.map((t) => t.lane), ["next", "now"], "Now is full for the first, and the used one stood there");
+	assert.deepEqual(w.store.s.current.roadmap.lanes.now, [ref, "github:acme/api#100"]);
+	assert.ok(!w.store.s.writes.some((x) => x.touched.includes(ref)), "nothing of it was moved");
+});
+
+test("issue #1698: a used issue that the roadmap's own update put in Now is a person's from here on, so drive may start it; one a person put there is not moved", async () => {
+	const ref = "github:acme/api#142";
+	const stands = async ({ placed, mode = "drive", needs = false }) => {
+		const w = world({ mode, nowLimit: 3, lanes: { now: [ref], next: [], later: [], notPlanned: [] } });
+		w.projects[0].roadmap.alone = ["into-now"];
+		w.store.s.current.placed = { [ref]: placed };
+		await w.add([{ ...task("Mail a link"), use: ref }]);
+		await commenting(w).taker.take("api");
+		return [w.store.s.writes.map((x) => [x.writer.kind, x.row.from ?? null, x.row.to]), w.store.s.current.roadmap.lanes.now, (await w.read()).tasks[0].lane];
+	};
+	assert.deepEqual(await stands({ placed: "roadmap-job" }), [[["person", "now", "next"], ["person", "next", "now"]], [ref], "now"]);
+	assert.deepEqual(await stands({ placed: "person" }), [[], [ref], "now"]);
+	assert.deepEqual(await stands({ placed: "roadmap-job", mode: "keep" }), [[], [ref], "now"], "with no drive nothing starts from Now, so nothing is moved");
+});
+
+/** A drive roadmap whose own update put `USED` in Now, beside what `now` says, and the goal's tasks taken once. */
+const USED = "github:acme/api#142", OTHER = "github:acme/api#100", MORE = "github:acme/api#101";
+async function usedInNow({ now = [USED, OTHER], tasks = [task("First"), { ...task("Mail a link", "github:acme/api", [1]), use: USED }], refuse = null } = {}) {
+	const w = world({ mode: "drive", nowLimit: 2, lanes: { now: [...now], next: [], later: [], notPlanned: [] } });
+	w.projects[0].roadmap.alone = ["into-now"];
+	w.store.s.current.placed = Object.fromEntries(now.map((ref) => [ref, "roadmap-job"]));
+	const write = w.store.write.bind(w.store);
+	w.store.write = async (p, args) => (await refuse?.(args)) ?? write(p, args);
+	await w.add(tasks);
+	let made = 175;
+	const { taker } = commenting(w, { makeItem: async () => ({ number: (made += 1), actor: "41", id: made }) });
+	await taker.take("api");
+	const lanes = () => w.store.s.current.roadmap.lanes;
+	const look = async (open) => {
+		w.tick(60_000);
+		w.store.s.facts = { at: new Date(w.at()).toISOString(), cut: false, repos: [{ member: "github:acme/api", state: "read" }], items: open.map((ref) => ({ ref, member: "github:acme/api", kind: "issue" })) };
+		// What closed is on no lane any more, as the roadmap's own read leaves it.
+		w.store.s.current.roadmap.lanes = Object.fromEntries(Object.entries(lanes()).map(([lane, refs]) => [lane, refs.filter((ref) => open.includes(ref))]));
+		w.store.s.current.id = roadmapId(w.store.s.current.roadmap);
+		await taker.take("api");
+	};
+	return { w, lanes, look, moves: () => w.store.s.writes.filter((x) => x.touched.includes(USED)).map((x) => [x.writer.kind, x.row.from ?? null, x.row.to]), tasks: async () => (await w.read()).tasks };
+}
+
+test("issue #1698: a used issue in Now holds up no task before it: it becomes a person's where it stood, and the first goes in once Now has room", async () => {
+	const g = await usedInNow();
+	assert.deepEqual((await g.tasks()).map((t) => t.lane), ["next", "now"], "Now is full for the first");
+	assert.deepEqual(g.moves(), [["person", "now", "next"], ["person", "next", "now"]], "so drive may start it, whatever its goal's other tasks do");
+	assert.deepEqual(g.lanes().now, [USED, OTHER], "where it stood");
+	const first = (await g.tasks())[0].ref;
+	await g.look([USED, OTHER, first]);
+	assert.deepEqual(g.lanes().now, [USED, OTHER], "Now is full still");
+	await g.look([USED, first]);
+	assert.deepEqual([g.lanes().now, (await g.w.read()).moved.map((m) => [m.ref, m.why])], [[USED, first], [[first, "room"]]]);
+	// With every task before it in Now, a used one there counts as the goal's, as any other.
+	const other = await usedInNow({ now: [OTHER, MORE], tasks: [{ ...task("Mail a link"), use: OTHER }, task("Then"), task("Last")] });
+	const [, then, last] = (await other.tasks()).map((t) => t.ref);
+	await other.look([OTHER, then, last]);
+	assert.deepEqual([other.lanes().now, other.lanes().next], [[OTHER], [then, last]]);
+});
+
+test("issue #1698: a task before a used issue that a person took out of Now lets nothing else in, and a move whose answer was lost counts once", async () => {
+	const g = await usedInNow({ now: [USED], tasks: [task("First"), { ...task("Mail a link"), use: USED }, task("Last")] });
+	const [first, , last] = (await g.tasks()).map((t) => t.ref);
+	assert.deepEqual([g.lanes().now, g.lanes().next], [[USED, first], [last]]);
+	const { lanes } = g.w.store.s.current.roadmap;
+	Object.assign(lanes, { now: [USED], later: [first] });
+	await g.look([USED, first, last]);
+	assert.deepEqual([g.lanes().now, g.lanes().next, g.lanes().later], [[USED], [last], [first]], "their word, and nothing closed");
+	// Of a roadmap write that throws, the item says whether it was made.
+	for (const made of [true, false]) {
+		let on = false;
+		const h = await usedInNow({ now: [OTHER], tasks: [task("One"), task("Two"), task("Three")], refuse: async () => { if (on && !made) throw new Error("away"); return null; } });
+		const refs = (await h.tasks()).map((t) => t.ref), write = h.w.store.write;
+		h.w.store.write = async (p, args) => { const out = await write(p, args); if (on) throw new Error("its answer was lost"); return out; };
+		assert.deepEqual(h.lanes().now, [OTHER, refs[0]]);
+		on = true;
+		await h.look([OTHER, refs[1], refs[2]]);
+		on = false;
+		assert.deepEqual([h.lanes().now, (await h.w.read()).moved.length], made ? [[OTHER, refs[1]], 1] : [[OTHER], 0]);
+		h.w.projects[0].roadmap.nowLimit = 5;
+		await h.look([OTHER, refs[1], refs[2]]);
+		assert.deepEqual([h.lanes().now, (await h.w.read()).moved.length], [[OTHER, refs[1]], 1], "one went in for the one that closed");
+	}
+});
+
+test("issue #1698: a used issue goes back into a Now that is over its limit, and one whose way back failed is one of Next, which goes in when there is room", async () => {
+	const over = await usedInNow({ now: [OTHER, USED, MORE], tasks: [{ ...task("Mail a link"), use: USED }] });
+	assert.deepEqual([over.lanes().now, over.lanes().next, over.moves().length], [[OTHER, USED, MORE], [], 2]);
+	for (const failing of [() => ({ outcome: "stale" }), () => ({ outcome: "busy" }), () => { throw new Error("away"); }]) {
+		const g = await usedInNow({ tasks: [{ ...task("Mail a link"), use: USED }], refuse: ({ row }) => (row.to === "now" && g0.on ? failing() : null) });
+		assert.deepEqual([g.lanes().now, g.lanes().next, (await g.tasks())[0].lane], [[OTHER], [USED], "next"]);
+		g0.on = false;
+		await g.look([USED, OTHER]);
+		assert.deepEqual(g.lanes().now, [OTHER, USED]);
+		g0.on = true;
+	}
+});
+const g0 = { on: true };
+
+test("issue #1698: a machine that stopped at a used issue leaves the task on it, with its place and its pictures, and says that nobody knows of the comment", async () => {
+	const ref = "github:acme/api#142";
+	const picture = { id: `task-${"ab".repeat(16)}`, digest: "cd".repeat(32), type: "image/png", width: 40, height: 30, bytes: 600 };
+	const w = world({ lanes: { now: [], next: [], later: [], notPlanned: [] }, nowLimit: 3 });
+	const id = await w.add([{ ...task("Mail a link"), use: ref, pictures: [picture] }, task("Run the exports", "gitlab:grp/ui", [1])]);
+	const row = await w.plans.one("api", id);
+	await w.plans.swap("api", id, row.raw, { ...row.plan, state: "making", host: "mini1", takenAt: new Date(T0).toISOString(), tasks: [{ ...row.plan.tasks[0], state: "taken" }, row.plan.tasks[1]] });
+	w.tick(15 * 60_000 + 1);
+	await commenting(w, { pictures: null }).taker.take("api");
+	assert.equal((await w.read()).state, "making", "a host that holds no pictures leaves it to one that does");
+	const made = [];
+	const h = commenting(w, { makeItem: async (member, fields) => (made.push(fields.body), { number: 176, actor: "41" }) });
+	await h.taker.take("api");
+	const plan = await w.read();
+	assert.deepEqual([h.comments, h.given], [[], [["beside its own", ref, 1]]], "the comment is never written a second time");
+	assert.deepEqual(plan.tasks.map((t) => [t.state, t.ref, t.lane, t.unsaid]), [["made", ref, "now", true], ["made", "gitlab:grp/ui#176", "now", undefined]]);
+	assert.match(made[0], /Needs acme\/api#142 on GitHub$/, "and what needs it names it");
+});
+
+test("issue #1698: a comment names an earlier task by its number alone, since a phrase in its title would start an automation from there", () => {
+	const tasks = [{ n: 1, member: "github:acme/api", title: "Ask @pi for help", needs: [], state: "unknown" }, { n: 2, member: "github:acme/api", title: "Mail a link", text: "By mail.", needs: [1] }];
+	assert.equal(issueTextOf(tasks[1], tasks).text, 'By mail.\n\nNeeds task 1 of this goal, "Ask @pi for help", whose issue is not known');
+	assert.equal(issueTextOf({ ...tasks[1], use: "github:acme/api#142" }, tasks).text, "By mail.\n\nNeeds task 1 of this goal, whose issue is not known");
+});
+
+test("issue #1698: an issue that is closed or not read gets nothing and can be tried again; a comment whose answer says nothing is written once and said", async () => {
+	const ref = "github:acme/api#142";
+	const cases = [
+		[{ openNow: async () => ({ why: "not-open" }) }, { state: "refused", why: "not-open" }, 0],
+		[{ openNow: async () => { throw Object.assign(new Error("away"), { code: "ECONNRESET" }); } }, { state: "refused", why: "unread" }, 0],
+		[{ addComment: async () => { throw Object.assign(new Error("no"), { notSent: true }); } }, { state: "refused", why: "no-credential" }, 1],
+		[{ addComment: async () => { throw Object.assign(new Error("no"), { status: 403 }); } }, { state: "refused", why: "forge-refused" }, 1],
+		[{ addComment: async () => { throw Object.assign(new Error("?"), { status: 502 }); } }, { state: "made", unsaid: true }, 1],
+	];
+	for (const [part, want, asked] of cases) {
+		const w = world({ lanes: { now: [], next: [], later: [], notPlanned: [] } });
+		let writes = 0;
+		const addComment = async (...at) => { writes += 1; await part.addComment?.(...at); };
+		const taker = makePlanTaker({ plans: w.plans, store: w.store, work: w.work, projects: () => w.projects, host: "mini2", now: w.at, log: () => {}, openNow: part.openNow ?? (async () => ({ scope: {}, item: {} })), addComment, makeItem: async () => assert.fail("no issue is opened"), linkItem: async () => {} });
+		await w.add([{ ...task("Mail a link"), use: ref }]);
+		await taker.take("api");
+		await taker.take("api");
+		const [t] = (await w.read()).tasks;
+		assert.deepEqual({ state: t.state, ...(t.why && { why: t.why }), ...(t.unsaid && { unsaid: true }) }, want, JSON.stringify(want));
+		assert.deepEqual([writes, t.title === undefined, t.use], [asked, want.state === "made", ref], "its words stay for Try this one again, and it is asked once");
+	}
+});
+
+test("issue #1698: an issue is used for one task of its own repository, never for one that came back, and an Azure DevOps one by its project", () => {
+	const judged = (tasks, members = MEMBERS) => goalOf({ goal: "G", tasks }, { members });
+	assert.deepEqual(judged([{ ...task("One"), use: "github:acme/api#142" }]).tasks[0].use, "github:acme/api#142");
+	assert.equal(judged([{ ...task("One", "azure:Shop/web"), use: "azure:Shop#142" }], ["azure:Shop/web"]).tasks[0].use, "azure:Shop#142");
+	for (const use of ["github:acme/api-docs#142", "github:acme/api!142", "github:acme/api#0", "142", 7]) assert.match(judged([{ ...task("One"), use }]).refusal, /must be one of its repository/, String(use));
+	assert.match(judged([{ ...task("One"), use: "github:acme/api#142", back: [TRIED] }]).refusal, /must be one of its repository/);
+	assert.match(judged([{ ...task("One"), use: "github:acme/api#142" }, { ...task("Two"), use: "github:acme/api#142" }]).refusal, /takes the place of Task 2 and of task 1/);
+	assert.match(judged([{ ...task("One"), back: [{}] }]).refusal, /what Task 1 was before could not be read/);
+	const plan = (one, more = {}) => ({ ...askedPlan({ id: "a".repeat(16), project: "api", goal: "G", by: null, tasks: judged([{ ...task("One"), ...one }]).tasks, who: { by: "ops" }, at: T0 }), ...more });
+	const used = plan({ use: "github:acme/api#142" });
+	for (const p of [used, plan({ back: [TRIED] })]) assert.deepEqual(planOf(JSON.stringify(p)), p);
+	const change = (p, t) => JSON.stringify({ ...p, tasks: [{ ...p.tasks[0], ...t }] });
+	for (const bad of [change(used, { use: "github:other/x#1" }), change(used, { unsaid: true }), change(used, { state: "made", ref: "github:acme/api#143" }), change(plan({}), { back: [] }), change(plan({}), { unsaid: true })]) assert.equal(planOf(bad), null, bad);
+	assert.notEqual(planDigest({ project: "api", goal: "G", tasks: used.tasks }), planDigest({ project: "api", goal: "G", tasks: plan({}).tasks }), "the same words for a new issue are another plan");
+});
