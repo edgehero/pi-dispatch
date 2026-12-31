@@ -725,6 +725,14 @@ One question exists per item, flow and key. A review that asks on every push upd
 generation, one more ask, and no new comment. Once a person answered it, it is [settled](#what-is-settled). The fixed comment that says how to answer is posted only when a question
 opens. An item holds at most three open questions per flow (a fourth key replaces the oldest) and eight in all.
 
+**Give each decision its own key.** A second decision under a key that is still open takes the place of the first, with its waiting time, and
+only a run that keeps its conversation (`resume`) tells anybody. One asked while the answer to the last one still waits for its run is not kept at all.
+
+**Ask only where a person has to decide.** Asking under a key that was answered is a new question: a new row on Needs you and a new
+message. So a flow that only waits for a check, a nightly run or another piece of evidence says that in its report and ends without a
+question. Nobody is reminded of it then, so the report says what is still to be seen. An always-on automation that sees an open question on
+its issue writes a line about it on its page, and asks nothing itself: the console cannot know that two questions are one decision, and shows both.
+
 Only these can change a question: an answer, which for a To do is a person's report; in resume mode the run that resumed
 the asking run's own conversation, for every question but a To do; `withdraw_question` from a later run of the same flow
 on the same item; an operator's withdraw on the console; a cancel of the waiting run that carries its answer; the run
