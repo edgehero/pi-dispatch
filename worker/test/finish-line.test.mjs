@@ -6,9 +6,10 @@ import { test } from "node:test";
 import { DONE_MEANS_FILE as RUNNER_FILE, DONE_MEANS_LINE_MAX, DONE_MEANS_MAX } from "../../image/runner/src/done-means.mjs";
 import {
 	ADDED_LATER, DONE_MEANS_FILE, FINISH_DRAFT_MAX, FINISH_LINE_CHARS, FINISH_LINES_MAX, FOUND_MAX, finishDigest, finishJudged, finishLinesOf, finishOf, finishText, finishTyped, finishWith,
-	issueLinesOf, makeFinishLines, proofOf, readDoneMeans, withFinishLine,
+	doneWhenPlace, issueLinesOf, makeFinishLines, proofOf, readDoneMeans, textRows, withCodeClosed, withFinishLine,
 } from "../src/finish-line.mjs";
-import { NEW_TASK_DONE_WHEN_MAX } from "../src/new-task.mjs";
+import { withCameBack } from "../src/came-back.mjs";
+import { NEW_TASK_DONE_WHEN_MAX, taskWordsOf } from "../src/new-task.mjs";
 import { WORK_KEPT_MS } from "../src/retention.mjs";
 import { makeWorkStore, workFinishKey } from "../src/work-record.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -36,6 +37,78 @@ test("the issue's own list: under one of four names, check boxes and marks left 
 	assert.deepEqual(issueLinesOf(`## Done when\n- a\n\n${ADDED_LATER}\n\n## Done when\n\n- b`), ["a"]);
 	for (const none of [null, undefined, "", "Done when the export works", "- a\n- b", "## Done when\n\nIt works.", "## Done when\n## Notes\n- a", "## Done whenever\n- a", `## Done when\n- ${"x".repeat(301)}`, `## Done when\n${Array.from({ length: 21 }, (_, i) => `- line ${i}`).join("\n")}`]) assert.equal(issueLinesOf(none), null, String(none).slice(0, 40));
 	assert.deepEqual(issueLinesOf("## Done when\n- The key hunter2 is gone", (text) => text.replace("hunter2", "[redacted]")), ["The key [redacted] is gone"]);
+});
+
+/** Issue #1837: texts that quote a list, each with the lines that are the issue's own and the row its list stands under, or null where it has neither. */
+const F = "```";
+const QUOTED = [
+	["a block of code", `The form says:\n\n${F}\nDone when\n- the old words\n${F}`, null, null],
+	["a language behind the fence", `${F}md\n## Done when\n- the old words\n${F}\n\n## Done when\n- the new words`, ["the new words"], 5],
+	["tildes", "~~~\nDone when\n- the old words\n~~~\n\nDone when\n- the new words", ["the new words"], 5],
+	["a fence that is never closed", `It says:\n${F}\nDone when\n- the old words`, null, null],
+	["tildes that are never closed, with a fence in them", `~~~ log\nDone when\n- the old words\n${F}\nDone when\n- and these`, null, null],
+	["a line with a language in a block, which closes nothing", `${F}\n${F}js\nDone when\n- the old words\n${F}\n\nDone when\n- the new words`, ["the new words"], 6],
+	["a longer fence around a shorter one", `${F}\`md\n${F}\nx\n${F}\nDone when\n- the old words\n${F}\`\nDone when\n- the new words`, ["the new words"], 7],
+	["a list in a block under the real heading", `Done when\n\n${F}\n- the old words\n${F}\n\n- the new words`, ["the new words"], 0],
+	["a block under a heading that has no list", `Done when\n\n${F}\n- the old words\n${F}`, null, 0],
+	["a block inside an entry of another list", `1. Do this:\n\n   ${F}\n   Done when\n   - the old words\n   ${F}\n\nDone when\n- the new words`, ["the new words"], 7],
+	["a block that its list's entry ends", `- Do this:\n  ${F}\n  Done when\n  - the old words\n\nDone when\n- the new words`, ["the new words"], 5],
+	["a block that begins on an entry's own row", `- ${F}\n  Done when\n  - the old words\n  ${F}\n\nDone when\n- the new words`, ["the new words"], 5],
+	["a comment that begins a block", `<!-- ${F} -->\nDone when\n- the new words`, ["the new words"], 1],
+	["a comment that begins inside a block", `${F}\n<!--\n${F}\nDone when\n- the new words\n-->`, ["the new words"], 3],
+	["marks in a sentence, which begin nothing", `${F} is \`code\` ${F}\nDone when\n- the new words`, ["the new words"], 1],
+	["Windows' line ends", `${F}\r\nDone when\r\n- the old words\r\n${F}\r\nDone when\r\n- the new words`, ["the new words"], 4],
+];
+
+test("a list in a block of code or a comment is no finish line, and who writes beside the list finds the same one (issue #1837)", () => {
+	for (const [what, text, lines, at] of QUOTED) {
+		assert.deepEqual(issueLinesOf(text), lines, what);
+		assert.equal(doneWhenPlace(text)?.at ?? null, at, what);
+		assert.equal((doneWhenPlace(text)?.end ?? null) !== null, lines !== null, what);
+	}
+	// A block inside an entry is that entry's, and one that stands apart ends the list.
+	assert.deepEqual(issueLinesOf(`Done when\n- It prints\n  ${F}\n  - ok\n  ${F}\n- It ends`), [`It prints ${F} ok ${F}`, "It ends"]);
+	assert.deepEqual([issueLinesOf(`Done when\n- One\n${F}\n- x\n${F}\n- Two`), doneWhenPlace(`Done when\n- One\n${F}\n- x\n${F}\n- Two`)], [["One"], { at: 0, end: 1 }]);
+	assert.equal(doneWhenPlace("Done when\n- One <!-- more\n- of it -->\n\nEnd.").end, 2, "what is written after the list stands after the comment too");
+});
+
+test("what New task and It came back add to such a text is read as its finish line, and the text is not changed", () => {
+	for (const [what, text, lines] of QUOTED) {
+		const own = text.replace(/\r\n/g, "\n"), { body } = taskWordsOf({ title: "A", body: text, doneWhen: "It works" });
+		assert.deepEqual(issueLinesOf(body), [...(lines ?? []), "It works"], `${what}\n${body}`);
+		const back = withCameBack(body, [{ ref: "github:acme/web#1", title: "It", at: AT, pr: null }], "github:acme/web");
+		assert.deepEqual([issueLinesOf(back), textRows(back).rows.find((row) => row.text === "## It came back")?.code], [issueLinesOf(body), false], `${what}\n${back}`);
+		for (const row of own.split("\n")) assert.ok(body.includes(row), what);
+	}
+	assert.equal(withCodeClosed(`a\n~~~~\nb\n`), "a\n~~~~\nb\n~~~~");
+	assert.equal(withCodeClosed(`- a\n  ${F}\n  b`), `- a\n  ${F}\n  b`, "the next heading ends the entry, and the block with it");
+	assert.equal(taskWordsOf({ title: "A", body: `${F}\nlog` }).body, `${F}\nlog`, "with no line of Done when nothing is added");
+});
+
+test("a task that already works to a list from a block of code keeps it, until somebody writes another (issue #1837)", async () => {
+	const quoted = `The form says:\n\n${F}\nDone when\n- the old words\n${F}\n\n## Done when\n- the new words`;
+	let kept = null;
+	const lines = makeFinishLines({ store: { changeFinish: async (item, by) => ({ finish: (kept = by(kept)) }) }, now: () => AT });
+	const run = async (body) => (await lines.forRun({ item: "github:acme/api#131", body })).lines;
+	assert.deepEqual(await run(quoted), ["the new words"], "a new task takes its own list");
+	const began = finishWith(null, { lines: ["the old words"], by: "issue", at: AT - 1 });
+	kept = began;
+	assert.deepEqual(await run(quoted), ["the old words"]);
+	assert.equal(kept, began, "nothing is written, so what a review proved stands");
+	assert.deepEqual(await run(`${quoted}\n- and more`), ["the old words"], "the list it works to is the same one");
+	assert.deepEqual(await run(quoted.replace("- the old words\n", "- the old words\n- one more\n")), ["the new words"], "that list was changed, so the issue is read again");
+	kept = began;
+	assert.deepEqual(await run(`${F}\nDone when\n- the old words\n${F}`), ["the old words"], "no list of its own takes none away");
+	kept = finishWith(null, { lines: ["the old words"], by: "pi", at: AT });
+	assert.deepEqual(await run(quoted), ["the new words"], "pi's own gives way to the issue's, as ever");
+});
+
+test("a text of any shape is read in time", () => {
+	for (const text of ["<!-- ".repeat(50_000), "<!---->".repeat(35_000), "- ".repeat(120_000), `${F}${" ".repeat(250_000)}x`, `<!--${"\n".repeat(250_000)}`, `${"<!--\n-->".repeat(30_000)}`, `Done when\n${"\n".repeat(200_000)}`]) {
+		const from = performance.now();
+		issueLinesOf(text);
+		assert.ok(performance.now() - from < 2000, text.slice(0, 20));
+	}
 });
 
 test("what a person types is a line for each line; an emptied box is no list, and past a bound nothing is cut", () => {

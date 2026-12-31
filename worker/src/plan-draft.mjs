@@ -11,6 +11,7 @@
 import { createHash } from "node:crypto";
 import { TOKEN_NAME_RE } from "./console-tokens.mjs";
 import { makeDraftStore } from "./draft-store.mjs";
+import { withCodeClosed } from "./finish-line.mjs";
 import { PLAN_TASKS_MAX, goalOf, goalWordsOf } from "./goal-plan.mjs";
 import { modelIdProblem, providerIdProblem } from "./model-ref.mjs";
 import { isProjectId } from "./project-id.mjs";
@@ -59,7 +60,7 @@ export const planDraftAsk = (project, { goal, by = null }) => ({ project: projec
 export const planDraftDigest = ({ project, members, goal, day = null }) => createHash("sha256").update(JSON.stringify([project, [...members].sort(), goal, day])).digest("hex");
 
 /** A task's text as the form has it: what is different, then each thing that is then true. */
-const textOf = (say, done) => [say, ...(done.length === 0 ? [] : [`\nDone when\n${done.map((line) => `- ${line}`).join("\n")}`])].join("\n");
+const textOf = (say, done) => [done.length === 0 ? say : withCodeClosed(say), ...(done.length === 0 ? [] : [`\nDone when\n${done.map((line) => `- ${line}`).join("\n")}`])].join("\n");
 
 /**
  * What a runner handed back, `{ version: 1, tasks: [{ title, repo, needs, days, text, done }] }`, as tasks the form can take, `[{ title, member, needs, text, days? }]`, or null for one that does not

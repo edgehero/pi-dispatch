@@ -473,6 +473,12 @@ begins to use your plan as well**, once a day and after a new task ([how to keep
 
 To go back, put the older worker and image back together. Nothing it stored is in the way.
 
+### A quoted "Done when" is not the task's own (#1837)
+
+A `Done when` in a code block of an issue, such as a template or a log, was taken as [what the task works to](work.md#when-a-task-is-done). It no longer is, so such an issue goes by its own list, or by
+the one pi writes where it has none. **A task that ran before the upgrade keeps the lines it works to** until somebody changes them, in the issue or on the task's page. Look at the task's page where you
+think one of them is quoted.
+
 ## 5.9.1: goals with subgoals, the tasks you have already, pictures with a task, and when it is done
 
 5.9.1 ships everything since 5.9.0. First what to do and in which order, then what changes by itself and how to go back. Each new thing has a part of

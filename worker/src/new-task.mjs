@@ -19,7 +19,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { TOKEN_NAME_RE } from "./console-tokens.mjs";
 import { isGoalId } from "./goal-id.mjs";
-import { doneWhenPlace } from "./finish-line.mjs";
+import { doneWhenPlace, withCodeClosed } from "./finish-line.mjs";
 import { imageRefProblem } from "./image-ref.mjs";
 import { grantMerges } from "./merge-grant.mjs";
 import { modelIdProblem, providerIdProblem } from "./model-ref.mjs";
@@ -144,7 +144,7 @@ export function taskWordsOf({ title, body, doneWhen, member }) {
 	// A text with such a list of its own has these at its end: an issue has one finish line, the first list, and a second would say nothing to pi (issue #1698).
 	const own = lines.length === 0 ? null : doneWhenPlace(text)?.end ?? null;
 	const whole = own === null
-		? [...(text === "" ? [] : [text]), ...(lines.length === 0 ? [] : [`## Done when\n\n${listed.join("\n")}`])].join("\n\n")
+		? [...(text === "" ? [] : [lines.length === 0 ? text : withCodeClosed(text)]), ...(lines.length === 0 ? [] : [`## Done when\n\n${listed.join("\n")}`])].join("\n\n")
 		: text.split("\n").toSpliced(own + 1, 0, ...listed).join("\n");
 	// By the name the form gives each, since a person is told where to look for what they cannot see; Done when is under the text by then.
 	const unseen = unseenIn("Title", title) ?? unseenIn("Your text", text) ?? unseenIn("Done when", lines.join("\n"));

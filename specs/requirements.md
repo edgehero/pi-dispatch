@@ -12930,6 +12930,10 @@ A task has one finish line, its runs work to it, and its reviews judge by it alo
   one of "Done when", "Done means", "Definition of done" and "Acceptance criteria", read again at each run on the issue; and pi, in the first run on the
   issue that finds none, with the tool `done_means` (`INT-CONTAINER-JOB-INPUTS`), once. pi's lines count once that run completes, a park on a question
   included. No run changes lines that stand, and an emptied person's list hands the task back to the other two.
+- **AMENDED 2026-12-31 (#1837), what is quoted is no list.** A heading and its list count outside a comment and a block of code alone, with the blocks as CommonMark has them: three or more backticks or tildes, closed by as many of the
+  same with nothing behind them, to the end of the text where nothing closes it, and a block inside a list's entry ends with that entry. A block under an entry belongs to that entry. One reader (`textRows`, `listIn`) answers who reads the list and who
+  writes beside it, New task's own script among them, and what is written under a text with a block left open closes that block first. A task that worked to a list from a block before this keeps it until the list in that block changes or a person
+  writes another, so no upgrade moves a finish line under a run (`worker/test/finish-line.test.mjs`, `admin/test/console-goal-same.test.mjs`).
 - **Bounds**: 1 to 20 lines, New task's own bound, of at most 300 characters; pi's own at most 8. A list past a bound is no list: nothing is cut, since
   what fell off could hold nothing back.
 - **pi is not asked** on a pull request, on a command, whose prompt is its command, in one of several runs side by side, where the lines could not be read,
@@ -18108,6 +18112,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-31 (#1837, a quoted Done when) | **`REQ-FINISH-LINE` AMENDED**: a list in a comment or a block of code is no finish line, by one reader for all who read or write it, and a task that already works to such a list keeps it. UNCHANGED, checked: `REQ-NEW-TASK` and `REQ-SAME-TASK`, whose lines go to the list that reader finds. |
 | 2026-12-31 (#1840, small jobs on a login) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, the Execution clause: a job with `packages: false` runs on a Claude login with that login's own package alone, a job with no pi session opens its login before its call, and the pages say beforehand where no login can. `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: an older image is refused before the reserve. |
 | 2026-12-31 (#1698, it came back) | **`REQ-SAME-TASK` AMENDED**: a task that was fixed and is back takes along what was tried, and the third time the preview asks whether pi starts; and each task of a goal is looked at too, where an open issue may take its place. **`REQ-NEW-TASK` AMENDED**: the lines of Done when go at the end of such a list in the text itself, where there is one outside a comment and a code block, since the first list is the finish line. UNCHANGED, checked: `REQ-FOLDER-TASK` and `REQ-ROADMAP`, whose limits on what starts hold as they are; `REQ-TASK-DRAFT`, whose model reads nothing of another task. |
 | 2026-12-31 (#1698, looks like one you have) | **NEW `REQ-SAME-TASK`**: the tasks that look like the one a person writes, by the words both have, with what became of each. **`REQ-NEW-TASK` AMENDED**, "Add this to it": a person's words as one comment on an open issue, and the run its automation of comments starts. UNCHANGED, checked: `REQ-TASK-DRAFT`, whose model reads nothing of another task. |

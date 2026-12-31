@@ -74,57 +74,122 @@ const ANY_HEADING = /^ {0,3}#{1,6}[ \t]/;
 /** Over what somebody added to an issue later (issue #1698), as its run gets it. A list under it is not the issue's own: it would take the place of the one the task works to. */
 export const ADDED_LATER = "## Added to it later";
 /**
- * The list an issue's own text gives, or null: the first one under a heading of the four names. A line that goes on under an entry,
- * a nested one too, is that entry's. A list over a bound is none: cut, what fell off would be outside the finish line and could hold nothing
- * back, so pi writes a shorter one from the whole issue instead.
+ * The rows of a text as a forge draws it, one for each of its lines, `{ rows: [{ text, code, last }], open }`. `code` is a row inside a block of code, its marks included, and `text` the row without what
+ * stands in a comment: neither is the text's own words. `last` is the row that a comment which began on this one ends on. `open` is the mark that ends a block still open at the end, or null.
+ *
+ * By CommonMark's rules. A block begins with three or more of one mark and ends with as many of the same, alone on a line: so a longer one can hold a shorter one, and one that is never closed goes on
+ * to the end. A block inside a list's entry ends with that entry. A comment that is never closed is words.
+ *
+ * New task's own script runs this very function (console/script.mjs), so it names nothing from outside itself.
  */
-export function issueLinesOf(body, redact = undefined) {
-	if (typeof body !== "string" || body.length > 256 * 1024) return null;
-	const text = body.replace(/\r\n?/g, "\n").replace(/<!--[\s\S]*?-->/g, "").split("\n");
-	for (let at = 0; at < text.length && text[at] !== ADDED_LATER; at++) {
-		if (!DONE_WHEN_HEADING.test(text[at])) continue;
-		const lines = [];
-		for (const line of text.slice(at + 1)) {
-			if (ANY_HEADING.test(line)) break;
-			const entry = /^ {0,1}(?=[-*+\d])/.test(line) && MARK.test(line.trimStart());
-			if (entry) lines.push(line.trimStart().replace(MARK, ""));
-			else if (line.trim() === "" || lines.length === 0) continue;
-			else if (/^(?: {2,}|\t)/.test(line)) lines[lines.length - 1] += ` ${line.trim().replace(MARK, "")}`;
-			else break;
+export function textRows(text) {
+	const rows = [];
+	const entries = [];
+	const lastClose = text.lastIndexOf("-->");
+	const room = (words) => /^[ \t]*/.exec(words)[0].replace(/\t/g, "    ").length;
+	let fence = null;
+	let begun = -1;
+	let offset = 0;
+	for (const line of text.split("\n")) {
+		const words = line.replace(/\r$/, "");
+		const n = rows.length;
+		if (fence !== null && words.trim() !== "" && room(words) < fence.within) fence = null;
+		const row = { text: "", code: fence !== null, last: n };
+		rows.push(row);
+		if (fence !== null) row.text = words;
+		let to = n;
+		for (let at = 0; fence === null && at < words.length;) {
+			if (begun >= 0) {
+				rows[begun].last = n;
+				const end = words.indexOf("-->", at);
+				if (end < 0) break;
+				// What follows a comment goes on in the row it began on.
+				to = begun;
+				begun = -1;
+				at = end + 3;
+				continue;
+			}
+			const start = words.indexOf("<!--", at);
+			const opens = start >= 0 && offset + start + 4 <= lastClose;
+			rows[to].text += words.slice(at, opens ? start : words.length);
+			if (!opens) break;
+			begun = to;
+			at = start + 4;
 		}
-		if (lines.length > 0) return finishLinesOf(lines, { redact });
+		offset += line.length + 1;
+		if (row.text.trim() === "") continue;
+		const indent = room(row.text);
+		if (fence !== null) {
+			const mark = /^[ \t]*(`{3,}|~{3,})[ \t]*$/.exec(row.text);
+			if (mark !== null && indent - fence.within <= 3 && mark[1][0] === fence.mark[0] && mark[1].length >= fence.mark.length) fence = null;
+			continue;
+		}
+		while (entries.length > 0 && indent < entries[entries.length - 1]) entries.pop();
+		let rest = row.text.trim();
+		let column = indent;
+		for (let mark; (mark = /^(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)/.exec(rest)) !== null; rest = rest.slice(mark[0].length)) entries.push((column += mark[0].length));
+		const within = entries.length > 0 ? entries[entries.length - 1] : 0;
+		const mark = column - within > 3 ? null : /^(?:(`{3,})[^`]*|(~{3,}).*)$/.exec(rest);
+		if (mark === null) continue;
+		fence = { mark: mark[1] ?? mark[2], within };
+		row.code = column === indent;
 	}
-	return null;
+	return { rows, open: fence !== null && fence.within === 0 ? fence.mark : null };
+}
+
+/** `text` with a block of code that it leaves open closed: what is written under it would stand in that block, where nobody reads it. */
+export function withCodeClosed(text) {
+	const { open } = textRows(text);
+	return open === null ? text : `${text.replace(/\n+$/, "")}\n${open}`;
 }
 
 /**
- * Where the text's own Done when stands, for who writes something beside it: `{ at, end }`, lines counted from 0, `at` its heading and `end` the last line of its
- * list, null for a heading with none. Of several headings the first with a list, as `issueLinesOf` reads them, else the first. Null where the text has none outside
- * a comment and a code block: what stands in those is no part of the text.
+ * The first list under a heading of the four names, else the first such heading, else null: `{ at, end, lines }`, rows counted from 0. `at` is the heading, `end` the last row of the list and `lines` its
+ * entries, null and empty for a heading with none. A line that goes on under an entry is that entry's, a nested one too, and so is a block of code inside it.
+ *
+ * The ONE place this is decided, for who reads the list and for who writes something beside it (issue #1837): two readers that differ leave what was written outside the finish line.
+ */
+function listIn(rows) {
+	let first = null;
+	for (let at = 0; at < rows.length && (rows[at].code || rows[at].text !== ADDED_LATER); at++) {
+		if (rows[at].code || !DONE_WHEN_HEADING.test(rows[at].text)) continue;
+		const found = { at, end: null, lines: [] };
+		for (let i = at + 1; i < rows.length; i++) {
+			const { text, code } = rows[i];
+			if (!code && ANY_HEADING.test(text)) break;
+			if (!code && /^ {0,1}(?=[-*+\d])/.test(text) && MARK.test(text.trimStart())) found.lines.push(text.trimStart().replace(MARK, ""));
+			else if (text.trim() === "" || found.lines.length === 0) continue;
+			else if (/^(?: {2,}|\t)/.test(text)) found.lines[found.lines.length - 1] += ` ${text.trim().replace(MARK, "")}`;
+			else break;
+			found.end = rows[i].last;
+		}
+		if (found.lines.length > 0) return found;
+		first ??= found;
+	}
+	return first;
+}
+
+/**
+ * The list an issue's own text gives, or null: the first one under a heading of the four names, outside a comment and a block of code. A list over a bound is none: cut, what fell off would be outside the
+ * finish line and could hold nothing back, so pi writes a shorter one from the whole issue instead.
+ */
+export function issueLinesOf(body, redact = undefined) {
+	return typeof body !== "string" || body.length > 256 * 1024 ? null : linesIn(textRows(body.replace(/\r\n?/g, "\n")).rows, redact);
+}
+function linesIn(rows, redact) {
+	const list = listIn(rows);
+	return list === null || list.lines.length === 0 ? null : finishLinesOf(list.lines, { redact });
+}
+/** The same as 5.9.1 and before read it, a block of code as if it were the issue's own words. Only for a task that works to such a list already (`forRun`). */
+const issueLinesBefore = (body, redact) => linesIn(body.replace(/\r\n?/g, "\n").replace(/<!--[\s\S]*?-->/g, "").split("\n").map((text, i) => ({ text, code: false, last: i })), redact);
+
+/**
+ * Where the text's own Done when stands, for who writes something beside it: `{ at, end }`, lines counted from 0, `at` its heading and `end` the last line of its list, null for a heading with none. It is
+ * the list `issueLinesOf` reads, and the first heading where none has one.
  */
 export function doneWhenPlace(text) {
-	const lines = text.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, " ")).split("\n");
-	let fence = null;
-	const heads = [];
-	for (let i = 0; i < lines.length; i += 1) {
-		const mark = /^ {0,3}(`{3,}|~{3,})/.exec(lines[i])?.[1] ?? null;
-		if (fence !== null) {
-			if (mark !== null && mark[0] === fence[0] && mark.length >= fence.length) fence = null;
-		} else if (mark !== null) fence = mark;
-		else if (DONE_WHEN_HEADING.test(lines[i])) heads.push({ at: i, end: listEndOf(lines, i) });
-	}
-	return heads.find((head) => head.end !== null) ?? heads[0] ?? null;
-}
-/** The last line of the list under the heading at `at`, or null. */
-function listEndOf(lines, at) {
-	let end = null;
-	for (let i = at + 1; i < lines.length && !ANY_HEADING.test(lines[i]); i += 1) {
-		if (/^ {0,1}(?=[-*+\d])/.test(lines[i]) && MARK.test(lines[i].trimStart())) end = i;
-		else if (lines[i].trim() === "" || end === null) continue;
-		else if (/^(?: {2,}|\t)/.test(lines[i])) end = i;
-		else break;
-	}
-	return end;
+	const list = listIn(textRows(text).rows);
+	return list === null ? null : { at: list.at, end: list.end };
 }
 
 function foundOf(e) {
@@ -262,7 +327,12 @@ export function makeFinishLines({ store, redact = (text) => text, now = () => Da
 	return {
 		async forRun({ item, body = null }) {
 			const own = issueLinesOf(body, redact);
-			const finish = await change(item, (current) => (own === null ? current : finishWith(current, { lines: own, by: "issue", at: now() })));
+			const finish = await change(item, (current) => {
+				if (own === null) return current;
+				// A task that began before issue #1837 may work to a list from a block of code. It keeps that one until somebody writes another: a finish line never moves under a run by itself.
+				if (current?.by === "issue" && JSON.stringify(current.lines) !== JSON.stringify(own) && JSON.stringify(current.lines) === JSON.stringify(issueLinesBefore(body, redact))) return current;
+				return finishWith(current, { lines: own, by: "issue", at: now() });
+			});
 			return finish === undefined ? { lines: own ?? [], unread: true } : { lines: finish?.lines ?? [] };
 		},
 		async drafted({ item, lines, runId = null }) {

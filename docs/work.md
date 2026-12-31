@@ -191,7 +191,7 @@ of its own.
 | Who | How |
 |---|---|
 | A person | On the task's page, [Change these lines](console.md#when-a-task-is-done). No run and no edit of the issue changes a person's lines. Emptying the box hands the task back to the two below |
-| The issue | A list under a line that reads `Done when`, `Done means`, `Definition of done` or `Acceptance criteria`, as a heading or by itself. New task writes its Done when there. The worker reads the list again at each run on the issue, so an edit of it counts |
+| The issue | A list under a line that reads `Done when`, `Done means`, `Definition of done` or `Acceptance criteria`, as a heading or by itself. New task writes its Done when there. The worker reads the list again at each run on the issue, so an edit of it counts. What stands in a comment or a code block is no list: an issue can quote a template or a log |
 | pi | At most 8 lines, on the first run on the issue that finds none, before it changes anything. They count once that run completes, and no run changes them after that |
 
 A list holds at most 20 lines of at most 300 characters. An issue's longer list is not taken, since a line that fell off could hold nothing
