@@ -819,9 +819,13 @@ conflicts. A stage change racing admission prevents container start and retries 
 ordinary reservation refund.
 
 **Every job on the login loads its package, and a job without packages loads that one alone.** That goes for an automation with
-`"packages": false` and for pi's own small jobs: a look at the goals, a draft, a council, a group of questions, a review before a merge. The digest
+`"packages": false` and for pi's own small jobs: a look at the goals, a draft, a council, a review before a merge. The digest
 is checked as for any other job. An automation that names the package in `run.excludeExtensions` is refused (`auth-adapter-disabled`). A small job on
 any login needs a job image with [`loginAlone`](job-image.md): `pi-dispatch doctor` and Goals say when a machine has an older one.
+
+**A job that also asks a decision model needs an API key for all it asks.** No login offers such a model, and one job never mixes a login with a key. So with a login as
+the main model the grouping of questions and a drafted answer are refused, as are a watch rule, a council and a dispatcher that have a decision model of their own
+([`auth-mixed-billing`](reasons.md#auth-mixed-billing), or `auth-capability-unsupported` where the decision model is of the login's own provider). A watch rule or a council without one runs on the login.
 
 Primary uses its own OAuth lifecycle and transport. Secondary delegates authentication to pi and shapes its
 builtin Anthropic transport. The adaptations preserve final-request model/cost checks, failed-response

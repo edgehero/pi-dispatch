@@ -85,6 +85,18 @@ test("what New task and It came back add to such a text is read as its finish li
 	assert.equal(taskWordsOf({ title: "A", body: `${F}\nlog` }).body, `${F}\nlog`, "with no line of Done when nothing is added");
 });
 
+test("a run that is not on the issue works to the list the issue gave, and a text nobody reads moves nothing (issue #1837)", async () => {
+	const began = finishWith(null, { lines: ["the tests pass"], by: "issue", at: AT - 1 }), said = [];
+	let kept = began;
+	const lines = makeFinishLines({ store: { changeFinish: async (item, by) => ({ finish: (kept = by(kept)) }) }, now: () => AT, log: (event) => said.push(event) });
+	// A run on its pull request has no text of the issue, and one past the bound is read by nobody.
+	for (const body of [null, undefined, "<!-- ".repeat(60_000)]) assert.deepEqual([await lines.forRun({ item: "github:acme/api#131", body }), kept === began], [{ lines: ["the tests pass"] }, true]);
+	const from = Date.now();
+	for (const body of ["<!-- ".repeat(50_000), "<!---->".repeat(35_000), `${"<!--\n-->".repeat(30_000)}`, `-->${"<!-- ".repeat(50_000)}`]) assert.deepEqual((await lines.forRun({ item: "github:acme/api#131", body })).lines, ["the tests pass"]);
+	assert.ok(Date.now() - from < 1500, "no text holds the worker up");
+	assert.deepEqual(said, []);
+});
+
 test("a task that already works to a list from a block of code keeps it, until somebody writes another (issue #1837)", async () => {
 	const quoted = `The form says:\n\n${F}\nDone when\n- the old words\n${F}\n\n## Done when\n- the new words`;
 	let kept = null;
@@ -94,11 +106,20 @@ test("a task that already works to a list from a block of code keeps it, until s
 	const began = finishWith(null, { lines: ["the old words"], by: "issue", at: AT - 1 });
 	kept = began;
 	assert.deepEqual(await run(quoted), ["the old words"]);
-	assert.equal(kept, began, "nothing is written, so what a review proved stands");
-	assert.deepEqual(await run(`${quoted}\n- and more`), ["the old words"], "the list it works to is the same one");
+	assert.deepEqual({ ...kept, beside: undefined }, { ...began, beside: undefined }, "what a review proved stands");
+	const noted = kept;
+	assert.deepEqual([await run(quoted), kept === noted, finishOf(finishText(kept)).beside], [["the old words"], true, noted.beside], "and it is noted once, and kept as it is stored");
+	assert.deepEqual(await run(`${quoted}\n- and more`), ["the new words", "and more"], "an edit of the issue's own list counts");
+	kept = noted;
+	assert.deepEqual(await run(quoted.replace("the new words", "other words")), ["other words"]);
+	kept = noted;
 	assert.deepEqual(await run(quoted.replace("- the old words\n", "- the old words\n- one more\n")), ["the new words"], "that list was changed, so the issue is read again");
 	kept = began;
 	assert.deepEqual(await run(`${F}\nDone when\n- the old words\n${F}`), ["the old words"], "no list of its own takes none away");
+	assert.deepEqual(await run(quoted), ["the new words"], "a first list of its own, written after that, counts too");
+	kept = began;
+	await run(quoted);
+	assert.deepEqual(await run(`${F}\nDone when\n- the old words\n${F}`), ["the old words"], "taking its own list away writes none");
 	kept = finishWith(null, { lines: ["the old words"], by: "pi", at: AT });
 	assert.deepEqual(await run(quoted), ["the new words"], "pi's own gives way to the issue's, as ever");
 });

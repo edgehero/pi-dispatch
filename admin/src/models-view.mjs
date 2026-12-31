@@ -20,7 +20,7 @@ import { readOverlayModels } from "@edgehero/pi-dispatch/model-endpoints";
 import { resolveConfiguredModelRuns, cooldownModelRefs, RADIUS_COST_CAP_LABEL, RADIUS_COST_CAP_FIX } from "@edgehero/pi-dispatch/model-observation";
 import { readModelCooldowns } from "@edgehero/pi-dispatch/model-cooldowns";
 import { LOGIN_ID_RE } from "@edgehero/pi-dispatch/login-choice";
-import { LOGIN_NOT_ALLOWED } from "@edgehero/pi-dispatch/login-limits";
+import { LOGIN_GROUP_UNKNOWN, LOGIN_NOT_ALLOWED } from "@edgehero/pi-dispatch/login-limits";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
 import { modelProposalOf } from "@edgehero/pi-dispatch/model-proposal-protocol";
 import { CANNOT_RUN_STATES, keyReadOf, lastRunOn, lastRunsOf, paidResultOf, poolCheckLine, poolRowDigest, POOL_CHECK_STATES } from "@edgehero/pi-dispatch/model-pool-checks";
@@ -32,7 +32,7 @@ import { effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/mone
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { attributeRunsToTriggers, readModelDelivery, readSettingsView, readStagedPackages, readTriggers } from "./read-model.mjs";
-import { creditOfDraw, loginsOfWork, mayCall, payersOfWork, paysOf, planPaysOf, workRefused } from "./login-reach.mjs";
+import { creditOfDraw, groupsRead, loginsOfWork, mayCall, payersOfWork, paysOf, planPaysOf, workRefused } from "./login-reach.mjs";
 import { COMPARISON_DAYS, compareModels, comparisonForAgent } from "./model-comparison.mjs";
 import { agentReach, modelAgentsDigest } from "./model-agent-reach.mjs";
 import { modelPoolDigest, triggerEntryDigest } from "./trigger-edit-core.mjs";
@@ -47,6 +47,10 @@ import { hrefOf } from "./console/addresses.mjs";
 
 /** The waits the Models page lists beside cooldowns, issue #1008's quota reserve among them. */
 const MODEL_WAIT_REASONS = Object.freeze(["model-cooldown", "model-window", "subscription-quota", "subscription-reserve"]);
+/** Why no login may pay (issue #1844), by the worker's own two reasons: a group that nobody has is mended in the group, and a login that is not allowed in what the work may use. `own` that the model is of that provider itself. */
+const shutStop = (provider, reason, own = true) => (reason === LOGIN_GROUP_UNKNOWN ? { code: LOGIN_GROUP_UNKNOWN, text: `Its jobs are refused: there is no such group of ${subscriptionRoute(provider).name} logins` }
+  : { code: LOGIN_NOT_ALLOWED, text: own ? "No login may pay for it" : `Its jobs are refused: no ${subscriptionRoute(provider).name} login may pay` });
+
 export const MODELS_LIMITS = Object.freeze({ fileBytes: 1024 * 1024, records: 1000, days: 30, hosts: 64, proposals: 256, waits: 200, canarySources: 64, timeoutMs: 2500 });
 const DAY = 86400_000;
 const sha = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -237,7 +241,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, m
   const groupsUnread = snapshot?.triggers?.loginGroupsUnread === true;
   const rawConnections = Array.isArray(snapshot?.subscriptionAuth?.connections) ? snapshot.subscriptionAuth.connections : [];
   // Issue #1605: by the logins the automation's own jobs run on, which need not be a provider's default.
-  const loginsFor = (entry, provider) => (subAuth === null || !SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) ? null : loginsOfWork({ status: snapshot.subscriptionAuth, on: entry.on, run: entry.run, projects: configUnknown ? null : projects, deployment, groups: snapshot.triggers?.loginGroups ?? {} }, provider));
+  const loginsFor = (entry, provider) => (subAuth === null || !SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) ? null : loginsOfWork({ status: snapshot.subscriptionAuth, on: entry.on, run: entry.run, projects: configUnknown ? null : projects, deployment, groups: groupsRead(snapshot.triggers) }, provider));
   // Whose runs speak for a candidate: the logins its automation's jobs run on, its key where there is none, and any where the logins were not read.
   const payersOf = (entry, provider) => { if (!SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider)) return []; const work = loginsFor(entry, provider); return work === null || (work.unsure && work.logins.length === 0) ? null : [...work.logins.map((at) => at.id), ...work.lost]; };
   const todayUtcStart = now - (now % DAY);
@@ -260,7 +264,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, m
     // The login its automation chose is on no machine: its jobs are refused, and no other login or key takes its place.
     if (work.logins.length === 0 && work.lost.length > 0) return work.unsure ? null : { code: "login-missing", text: "Its login is on no machine" };
     // Held to logins that leave it none, of a pool whose other work goes on (issue #1778): no key pays. Not said where the groups could not be read.
-    if (work.logins.length === 0) return work.shut && !groupsUnread ? { code: LOGIN_NOT_ALLOWED, text: "No login may pay for it" } : null;
+    if (work.logins.length === 0) return work.shut && !groupsUnread ? shutStop(splitModelEntry(ref).provider, work.refused[0]?.reason) : null;
     // Each machine signs in for itself, and a list goes on with the next: a model is stopped only where none of its logins can use it.
     const { provider } = splitModelEntry(ref);
     const plans = work.logins.map((at) => {
@@ -296,7 +300,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, m
     const agentsOf = ref => linesOf(sel, ref, { job, choice: modelAgents }).map(line => ({ agent: line.agent, weight: line.weight, open: !agentShut(line.agent) }));
     // Issue #1844: one provider that is left without a login refuses the whole job, before a model of it is drawn. So it stops each of them.
     const refused = subAuth === null || configUnknown || groupsUnread ? null : workRefused({ on: entry.on, run: entry.run, projects, groups: snapshot.triggers?.loginGroups ?? {} });
-    const refusedStop = ref => refused === null ? null : { code: LOGIN_NOT_ALLOWED, text: splitModelEntry(ref).provider === refused.provider ? "No login may pay for it" : `Its jobs are refused: no ${subscriptionRoute(refused.provider).name} login may pay` };
+    const refusedStop = ref => refused === null ? null : shutStop(refused.provider, refused.reason, splitModelEntry(ref).provider === refused.provider);
     // The providers whose own login has room, by its plan or its credit, for one at least of the pool's models that its agent may run.
     const stays = new Set(refs.filter(ref => !opened.shut.includes(ref)).flatMap(ref => {
       const { provider } = splitModelEntry(ref), work = loginsFor(entry, provider), own = work === null ? [] : work.logins.filter(at => !at.next);
@@ -343,7 +347,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, m
       candidates: prelim.map(({ blocker, ...c }) => ({
         ...c,
         shareNow: blocker !== null ? 0 : (liveShares.get(c.ref) ?? 0),
-        stoppedBy: blocker?.text ?? null, ...(blocker?.code === AGENT_NOT_ALLOWED ? { agentShut: true } : blocker?.code === LOGIN_NOT_ALLOWED ? { refused: true } : {}),
+        stoppedBy: blocker?.text ?? null, ...(blocker?.code === AGENT_NOT_ALLOWED ? { agentShut: true } : [LOGIN_NOT_ALLOWED, LOGIN_GROUP_UNKNOWN].includes(blocker?.code) ? { refused: true } : {}),
         stoppedCode: blocker?.code ?? null,
         ...(Number.isSafeInteger(blocker?.until) ? { stoppedUntil: blocker.until } : {}),
         ...(blocker?.at ? { stoppedOn: blocker.at } : {}),

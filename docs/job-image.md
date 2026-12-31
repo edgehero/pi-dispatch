@@ -189,8 +189,8 @@ and the READMEs stand in a fence, as data. Without it, the worker refuses the dr
 worker-written `steps-draft.json` input and asks one model for the steps, twice at most, with no pi session and no tool, under the job's cap. The request, the files its steps
 name and the issue stand in a fence, as data. Without it, the worker refuses the job before spending (`job-image-steps-draft-unsupported`). No other job needs it.
 
-**`loginAlone` (issue #1840).** pi's small jobs ask one model once, with no pi session: a look at the goals, a draft, a council, a group of questions, a check of a model pool. On a
-[login of a plan](subscription-auth.md) they need this capability, and so do a watch rule's agent and a drafted answer on a Claude login. It proves that the runner loads the package that
+**`loginAlone` (issue #1840).** pi's small jobs ask one model once, with no pi session: a look at the goals, a draft, a council, a check of a model pool. On a
+[login of a plan](subscription-auth.md) they need this capability, and so does a watch rule's agent on a Claude login. It proves that the runner loads the package that
 login signs in with, that one alone, and registers it before the call. Without it, the worker refuses the job before spending (`job-image-login-alone-unsupported`). A job that an API key pays for
 does not need it, and neither does any ordinary job.
 

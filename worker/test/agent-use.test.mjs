@@ -278,6 +278,23 @@ test("with the setting off the program is looked for and never started, and one 
 	assert.equal(stored(), null, "one that was removed is not shown");
 });
 
+test("a hint that Valkey did not keep is written at the next round, and not an hour later (issue #1841)", async () => {
+	let now = NOW, down = true;
+	const redis = valkey(), kept = redis.hset, logged = [];
+	redis.hset = async (...args) => { if (down) throw new Error("away"); return kept(...args); };
+	const use = makeAgentUse({ redis, host: "mini1", bin: null, find: () => "/home/me/.local/bin/agy", now: () => now, log: (event) => logged.push(event) });
+	await use.tick();
+	assert.deepEqual([redis.hash.size, logged], [0, ["agent_use_unavailable"]]);
+	[down, now] = [false, now + MIN];
+	await use.tick();
+	assert.equal(parseAgentUse(redis.hash.get("mini1"), { now })?.path, "/home/me/.local/bin/agy");
+	// And a path that moved while it was away.
+	[down, now] = [true, now + 6 * MIN];
+	const moved = makeAgentUse({ redis, host: "mini1", bin: null, find: () => (now > NOW + 10 * MIN ? "/opt/agy" : "/home/me/.local/bin/agy"), now: () => now, log: () => {} });
+	down = false; await moved.tick(); [down, now] = [true, now + 6 * MIN]; await moved.tick(); [down, now] = [false, now + MIN]; await moved.tick();
+	assert.equal(parseAgentUse(redis.hash.get("mini1"), { now })?.path, "/opt/agy");
+});
+
 test("a setting that names no program is said with the path that was found, and starts nothing (issue #1841)", async () => {
 	const redis = valkey({ looked: true, stored: JSON.stringify({ version: 1, at: NOW, antigravity: { state: "off", path: "/home/me/.local/bin/agy" } }) });
 	const use = (more) => makeAgentUse({ redis, host: "mini1", bin: "/opt/agy", now: () => NOW, ...more }), stored = () => parseAgentUse(redis.hash.get("mini1"), { now: NOW });

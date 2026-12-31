@@ -457,12 +457,14 @@ nothing.
 ### Automations without packages, and pi's small jobs, run on a login (#1840)
 
 **An automation with `"packages": false` whose jobs use a Claude login ran nothing until now: each job was refused as `auth-adapter-disabled`. After the upgrade it runs, and it
-uses your Claude plan.** Look in your triggers file for `"packages": false` before you upgrade. To keep such an automation still, turn it off on its page, or name the login's package in its `run.excludeExtensions`.
+uses your Claude plan.** Look in your triggers file for `"packages": false` before you upgrade. To keep such an automation still, turn it off on its page, or leave the login's package out: under **Extensions** on its Edit tab, or by its name in
+`run.excludeExtensions`.
 
 It loads the one package that [signs in with the login](global-pi-overlay.md#a-claude-logins-own-package), with its digest checked, and no other.
 
-**pi's small jobs work on a login again**: a look at the goals, every draft, a council, a group of questions, a check of a model pool, and on a Claude login a review before a merge, a watch rule and a drafted
-answer. Until now all of them were refused on a Claude login, and those with no agent of their own failed as `model-not-allowed` on a ChatGPT or Google AI Ultra login. **So pi's own look at your goals
+**pi's small jobs work on a login again**: a look at the goals, every draft, a council, a check of a model pool, and on a Claude login a review before a merge and a watch rule. Until now all of
+them were refused on a Claude login, and those with no agent of their own failed as `model-not-allowed` on a ChatGPT or Google AI Ultra login. **What also asks a [decision model](subscription-auth.md#claude-community-compatibility) still needs an
+API key**: the grouping of questions, a drafted answer, and a watch rule or a council with a decision model of its own. **So pi's own look at your goals
 begins to use your plan as well**, once a day and after a new task ([how to keep it off](goals.md#what-pi-may-do)).
 
 | Which part is new | What happens |
@@ -476,8 +478,8 @@ To go back, put the older worker and image back together. Nothing it stored is i
 ### A quoted "Done when" is not the task's own (#1837)
 
 A `Done when` in a code block of an issue, such as a template or a log, was taken as [what the task works to](work.md#when-a-task-is-done). It no longer is, so such an issue goes by its own list, or by
-the one pi writes where it has none. **A task that ran before the upgrade keeps the lines it works to** until somebody changes them, in the issue or on the task's page. Look at the task's page where you
-think one of them is quoted.
+the one pi writes where it has none. **A task that ran before the upgrade keeps the lines it works to** until somebody changes them: on the task's page, or by an edit of the issue's own list after the task's first run on this version.
+Look at the task's page where you think one of them is quoted.
 
 ### Antigravity says that its limits can be shown (#1841)
 

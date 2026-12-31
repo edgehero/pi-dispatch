@@ -9,10 +9,12 @@ import { test } from "node:test";
 import { makeFindLogins } from "../../worker/src/triggers-file.mjs";
 import { makeLoginSource } from "../../worker/src/login-source.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
-import { automationModels } from "../src/console/panels/automation-calm.mjs";
+import { automationModels, modelPayers } from "../src/console/panels/automation-calm.mjs";
+import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { automationLoginPart } from "../src/console/panels/automation-login.mjs";
 import { noneRuns, runsRefused } from "../src/console/panels/models.mjs";
-import { payersOfWork } from "../src/login-reach.mjs";
+import { leftOutOf } from "../src/login-holds.mjs";
+import { loginsOfWork, payersOfWork, workRefused } from "../src/login-reach.mjs";
 import { modelsForAgent } from "../src/models-view.mjs";
 import { cardText } from "./helpers/card-structure.mjs";
 import { creditFixture, loginsFixture } from "./helpers/logins-fixture.mjs";
@@ -58,7 +60,9 @@ async function payerRow({ entries, hosts, ...more }) {
 /** The one line of an automation with one model, on its own page. */
 const modelLine = ({ entry, hosts, role = "operator", ...more }) => {
   const snapshot = { subscriptionAuth: { state: "ready", partial: false, connections: claude(Object.keys(hosts.mini1.bound).length > 0), hosts }, projects: { projects: [] }, triggers: { triggers: [] }, ...more };
-  return words(automationModels({ role, now: NOW, query: { index: 0 }, data: { snapshot: role === "agent" ? agentReadProjection(snapshot) : snapshot, triggerDetail: { trigger: { index: 0, type: "label", forge: "github", ...entry.run, kind: undefined }, history: [] } } }));
+  const trigger = { index: 0, type: "label", forge: "github", ...entry.run, kind: undefined }, data = { snapshot, triggerDetail: { trigger, history: [] } };
+  // An agent token's copy names no machine and no key, so its page is handed the server's answer beside it (`loadPageData`, held to it in the test of a page below).
+  return words(automationModels({ role, now: NOW, query: { index: 0 }, data: role === "agent" ? { ...agentReadProjection(data), modelPayers: modelPayers({ data }, trigger) } : data }));
 };
 
 test("a login that is nobody's default pays for nothing that did not choose it: the key does", async () => {
@@ -113,6 +117,55 @@ test("where nobody can say who pays, the page names the provider alone", async (
   assert.deepEqual(modelsForAgent({ payers: { anthropic: ["key", "plan", "mine"], openrouter: ["key"], openai: null } }).payers, { anthropic: ["plan", "key"], openai: null });
 });
 
+test("an agent token's page of an automation names the same payer as a person's, whichever machine takes its jobs", async () => {
+  const both = { mini1: ON_MINI1.mini1, mini2: { bound: {}, logins: {} } }, hostBudgets = [{ name: "mini1", credProviders: ["anthropic"] }, { name: "mini2", credProviders: ["anthropic"] }];
+  for (const [more, host, payer] of [[{ worker: "mini1" }, "mini1", "Claude"], [{ worker: "mini1", logins: { anthropic: "claude-work" } }, "mini1", "Claude"], [{ worker: "mini2" }, "mini2", "Anthropic API"], [{}, null, "Claude and Anthropic API"]]) {
+    const entry = one("docs", SONNET, more), at = await Promise.all((host === null ? ["mini1", "mini2"] : [host]).map((name) => worker({ run: entry.run, hosts: both, host: name })));
+    assert.deepEqual(at.map((pays) => (pays === "plan" ? "Claude" : "Anthropic API")).join(" and "), payer, JSON.stringify(more));
+    const trigger = { index: 0, type: "label", any: ["docs"], forge: "github", ...entry.run, kind: undefined };
+    const snapshot = { readAt: NOW, subscriptionAuth: { state: "ready", partial: false, connections: claude(true), hosts: both }, hostBudgets, projects: { projects: [] }, triggers: { triggers: [trigger] }, runs: [], waiting: { rows: [] } };
+    for (const role of ["operator", "viewer", "agent"]) {
+      const { query } = parsePageQuery("trigger", new URLSearchParams("index=0"));
+      const data = await loadPageData("trigger", query, { now: () => NOW, env: {}, paths: {}, fleet: { snapshot: async () => structuredClone(snapshot), parkedCount: async () => 0 }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role });
+      assert.match(words((await renderPage("trigger", { query, session: { name: role, role }, data, theme: null })).html), new RegExp(`claude-sonnet-5-5 on ${payer}(?! and)`), `${role} ${JSON.stringify(more)}`);
+    }
+  }
+});
+
+test("a project that an automation cannot reach pays for nothing of it", async () => {
+  const entry = one("docs", SONNET), project = (members) => [{ id: "web", members, logins: { anthropic: "claude-work" } }], status = { state: "ready", partial: false, connections: claude(false), hosts: NOBODYS };
+  const ask = (members, of = entry) => payersOfWork({ status, on: of.on, run: of.run, projects: project(members) }, "anthropic");
+  assert.deepEqual([await worker({ run: entry.run, project: "web", projects: project(["github:acme/web"]), hosts: NOBODYS }), await worker({ run: entry.run, projects: project(["gitlab:acme/web"]), hosts: NOBODYS })], ["plan", "key"]);
+  assert.deepEqual(ask(["github:acme/web"]), ["plan", "key"], "a repository of its own forge");
+  for (const members of [["gitlab:acme/web"], ["/srv/web"], ["gitlab:acme/web", "/srv/web"]]) assert.deepEqual(ask(members), ["key"], members.join());
+  assert.deepEqual(ask(["gitlab:acme/web"], { on: entry.on, run: { ...entry.run, kind: "gitlab" } }), ["plan", "key"]);
+});
+
+test("only work that starts is paid, so not a project whose jobs are refused, and a rule that names a repository has work of no project too", async () => {
+  const status = { state: "ready", partial: false, connections: claude(false), hosts: NOBODYS }, entry = one("docs", SONNET), logins = { anthropic: "claude-work" };
+  // Its limit on another provider names a group that is not there, so the worker starts none of its jobs.
+  const row = (more) => [{ id: "web", members: ["github:acme/web"], logins, ...more }], shut = row({ onlyLogins: { openai: "gone" } }), ask = (projects, of = entry) => payersOfWork({ status, on: of.on, run: of.run, projects, groups: {} }, "anthropic");
+  assert.deepEqual([await worker({ run: entry.run, project: "web", projects: row(), hosts: NOBODYS }), await worker({ run: entry.run, project: "web", projects: shut, hosts: NOBODYS }), await worker({ run: entry.run, projects: shut, hosts: NOBODYS })], ["plan", "refused", "key"]);
+  assert.deepEqual([ask(row()), ask(shut)], [["plan", "key"], ["key"]]);
+  // A limit that still has a login refuses nothing, and where each project is refused that is what is said of it. With another provider's login chosen it is the same.
+  assert.deepEqual(ask(row({ onlyLogins: { openai: true }, logins: { ...logins, openai: "gpt" } })), ["plan", "key"]);
+  const nightly = { on: { type: "cron", id: "n", pattern: "0 3 * * *", project: "web" }, run: { ...entry.run, repository: "acme/web", task: "x" } };
+  assert.deepEqual([ask(row(), nightly), ask(shut, nightly)], [["plan"], ["plan"]]);
+  assert.deepEqual(loginsOfWork({ status, ...nightly, projects: shut, groups: {} }, "anthropic").logins.map(({ id }) => id), ["claude-work"], "the login it would start on is still named");
+  // One that is refused for the provider asked about is named with it.
+  assert.deepEqual(loginsOfWork({ status, ...entry, projects: row({ logins: undefined, onlyLogins: { anthropic: "gone" } }), groups: {} }, "anthropic").refused, [{ reason: "login-group-unknown", project: "web", group: "gone" }]);
+  // A rule of Azure DevOps names a repository by its short name, and one of that name in another project of theirs may be in none here: a key pays that.
+  const azure = { ...entry, run: { ...entry.run, kind: "azure", repository: "web" } }, its = [{ id: "web", members: ["azure:Fabrikam/web"], logins }];
+  assert.equal(await worker({ run: azure.run, project: "web", projects: its, hosts: NOBODYS }), "plan");
+  assert.equal(await worker({ run: azure.run, projects: its, hosts: NOBODYS }), "key");
+  assert.deepEqual(ask(its, azure), ["plan", "key"]);
+  // A comment rule names it for a work item. A comment on a pull request is about that one's own repository, so any project of theirs can pay.
+  const comment = { on: { type: "comment", phrase: "@pi" }, run: azure.run }, other = [{ ...its[0], members: ["azure:Fabrikam/api"] }];
+  assert.deepEqual([ask(other, azure), ask(other, comment)], [["key"], ["plan", "key"]]);
+  assert.deepEqual(leftOutOf({ triggers: [{ ...comment, run: { ...comment.run, logins: { anthropic: "claude-other" } } }], projects: [{ id: "web", members: ["azure:Fabrikam/api"], onlyLogins: { anthropic: true }, logins }], groups: {}, provider: "anthropic" }).map(({ whole, projects }) => [whole, projects]), [[false, ["web"]]], "and one that leaves it out stops that one's work alone");
+  assert.equal(workRefused({ on: azure.on, run: azure.run, projects: [{ ...its[0], logins: undefined, onlyLogins: { anthropic: "gone" } }], groups: {} }), null);
+});
+
 test("a pool whose limits leave no login for one of its providers starts nothing, whichever model it would draw", async () => {
   const entry = label("fix", { modelSelection: { strategy: "random", candidates: [SONNET, SOL] }, models: [SONNET, SOL], logins: { anthropic: "claude-other" }, onlyLogins: { anthropic: true } });
   const projectRows = [{ id: "web", members: ["github:acme/web"], logins: { anthropic: "claude-work" }, onlyLogins: { anthropic: true } }], cron = { on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, name: "fix", run: { ...entry.run, repository: "acme/web", task: "do it" } };
@@ -147,8 +200,8 @@ test("with no triggers file at all, a project's group is not known: its jobs wai
 test("a group of another provider that could not be read puts no doubt on the credit of the one it calls", async () => {
   const { status } = loginsFixture(NOW, (s, { row }) => { row("claude-team").credit = creditFixture(NOW, { usedBy: "every" }); });
   const project = { id: "web", members: ["github:acme/web"], repositories: ["acme/web"], onlyLogins: { openai: "some" } };
-  const credit = (run, held = project) => {
-    const view = { role: "operator", now: NOW, query: { index: 0 }, data: { snapshot: { subscriptionAuth: status, projects: { projects: [held] }, triggers: { triggers: [], loginGroupsUnread: true } }, triggerEditor: { defaults: { provider: "anthropic", model: "claude-sonnet-5-5", models: null }, capUsd: "8.00" } } };
+  const credit = (run, held = project, said = status) => {
+    const view = { role: "operator", now: NOW, query: { index: 0 }, data: { snapshot: { subscriptionAuth: said, projects: { projects: [held] }, triggers: { triggers: [], loginGroupsUnread: true } }, triggerEditor: { defaults: { provider: "anthropic", model: "claude-sonnet-5-5", models: null }, capUsd: "8.00" } } };
     const part = automationLoginPart(view, { index: 0, type: "label", forge: "github", maxCostUsd: "2.00", ...run }, { index: 0, pageDigest: "0".repeat(64), slot: "s" });
     return words(part?.credit?.body ?? "");
   };
@@ -157,4 +210,7 @@ test("a group of another provider that could not be read puts no doubt on the cr
   // Where a job of it may call that provider, or the group is of its own, it still is.
   assert.match(credit({ ...onClaude, models: [SONNET, SOL], fallbackModels: [SOL] }), unknown);
   assert.match(credit(onClaude, { ...project, onlyLogins: { anthropic: "some" } }), unknown);
+  // Nor does it take away the login its project chose for this one: whether that project's jobs are refused is what could not be read.
+  const { status: own } = loginsFixture(NOW, (s, { row }) => { row("claude-own").credit = creditFixture(NOW, { usedBy: "every" }); });
+  assert.match(credit(onClaude, { ...project, logins: { anthropic: "claude-own" } }, own), /claude-own/);
 });

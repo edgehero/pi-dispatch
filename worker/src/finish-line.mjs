@@ -174,14 +174,21 @@ function listIn(rows) {
  * finish line and could hold nothing back, so pi writes a shorter one from the whole issue instead.
  */
 export function issueLinesOf(body, redact = undefined) {
-	return typeof body !== "string" || body.length > 256 * 1024 ? null : linesIn(textRows(body.replace(/\r\n?/g, "\n")).rows, redact);
+	return !readable(body) ? null : linesIn(textRows(body.replace(/\r\n?/g, "\n")).rows, redact);
 }
+/** A text that is read at all: none for a run that is not on the issue, and one past this is read by nobody. */
+const readable = (body) => typeof body === "string" && body.length <= 256 * 1024;
 function linesIn(rows, redact) {
 	const list = listIn(rows);
 	return list === null || list.lines.length === 0 ? null : finishLinesOf(list.lines, { redact });
 }
 /** The same as 5.9.1 and before read it, a block of code as if it were the issue's own words. Only for a task that works to such a list already (`forRun`). */
-const issueLinesBefore = (body, redact) => linesIn(body.replace(/\r\n?/g, "\n").replace(/<!--[\s\S]*?-->/g, "").split("\n").map((text, i) => ({ text, code: false, last: i })), redact);
+function issueLinesBefore(body, redact) {
+	const text = body.replace(/\r\n?/g, "\n"), closed = text.lastIndexOf("-->") + 3;
+	// Only up to the last end of a comment: a text of beginnings alone would be read to its end once for each of them.
+	const words = closed < 3 ? text : text.slice(0, closed).replace(/<!--[\s\S]*?-->/g, "") + text.slice(closed);
+	return linesIn(words.split("\n").map((line, i) => ({ text: line, code: false, last: i })), redact);
+}
 
 /**
  * Where the text's own Done when stands, for who writes something beside it: `{ at, end }`, lines counted from 0, `at` its heading and `end` the last line of its list, null for a heading with none. It is
@@ -226,6 +233,9 @@ function judgedOf(j, count) {
 }
 
 /** A stored value read back, each part judged again: `{ lines, by, at, runId?, judged?, found }`, or null for none, one off its shape and a later release's. */
+/** What the issue's own list was when a run first kept a quoted one beside it (`forRun`): its digest, or that there was none. */
+const BESIDE_RE = /^(?:none|[0-9a-f]{16})$/;
+const besideOf = (lines) => (lines === null ? "none" : finishDigest({ lines }).slice(0, 16));
 export function finishOf(raw) {
 	if (typeof raw !== "string") return null;
 	let v;
@@ -235,7 +245,7 @@ export function finishOf(raw) {
 	if (lines === null || lines.length !== v.lines.length) return null;
 	const judged = judgedOf(v.judged, lines.length);
 	return {
-		lines, by: v.by, at: v.at, ...(typeof v.runId === "string" && RUN_ID_RE.test(v.runId) ? { runId: v.runId } : {}), ...(judged === null ? {} : { judged }),
+		lines, by: v.by, at: v.at, ...(typeof v.runId === "string" && RUN_ID_RE.test(v.runId) ? { runId: v.runId } : {}), ...(judged === null ? {} : { judged }), ...(typeof v.beside === "string" && BESIDE_RE.test(v.beside) ? { beside: v.beside } : {}),
 		found: (Array.isArray(v.found) ? v.found : []).map(foundOf).filter((e) => e !== null).slice(0, FOUND_MAX),
 	};
 }
@@ -328,9 +338,13 @@ export function makeFinishLines({ store, redact = (text) => text, now = () => Da
 		async forRun({ item, body = null }) {
 			const own = issueLinesOf(body, redact);
 			const finish = await change(item, (current) => {
+				// A task that began before issue #1837 may work to a list from a block of code. It keeps that one until somebody changes the issue's own list, or writes a first one: a finish line never
+				// moves under a run by itself, and an edit of it counts. What the own list was is noted at the first look, since nothing told it from a quoted one before.
+				if (readable(body) && current?.by === "issue" && current.lines.length > 0 && JSON.stringify(current.lines) !== JSON.stringify(own) && JSON.stringify(current.lines) === JSON.stringify(issueLinesBefore(body, redact))) {
+					if (current.beside === undefined) return { ...current, beside: besideOf(own) };
+					if (current.beside === besideOf(own)) return current;
+				}
 				if (own === null) return current;
-				// A task that began before issue #1837 may work to a list from a block of code. It keeps that one until somebody writes another: a finish line never moves under a run by itself.
-				if (current?.by === "issue" && JSON.stringify(current.lines) !== JSON.stringify(own) && JSON.stringify(current.lines) === JSON.stringify(issueLinesBefore(body, redact))) return current;
 				return finishWith(current, { lines: own, by: "issue", at: now() });
 			});
 			return finish === undefined ? { lines: own ?? [], unread: true } : { lines: finish?.lines ?? [] };

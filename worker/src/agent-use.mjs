@@ -185,18 +185,20 @@ export function makeAgentUse({ redis, host, bin, read = readAntigravityUse, find
 	const stopping = new AbortController();
 	let row = null, loaded = false, busy = null, written = 0, sought = null;
 	const recent = (then, at) => then !== null && then <= at && at - then <= PLAN_USE_FRESH_MS;
-	const save = async () => {
-		written = now();
-		await redis.hset(AGENT_USE_KEY, host, JSON.stringify({ version: 1, at: written, antigravity: row }));
+	const save = async (next = row) => {
+		const at = now();
+		await redis.hset(AGENT_USE_KEY, host, JSON.stringify({ version: 1, at, antigravity: next }));
 		await redis.pexpire(AGENT_USE_KEY, PLAN_USE_KEEP_MS);
+		[row, written] = [next, at];
 	};
 	async function round() {
 		if (bin === null) {
 			if (recent(sought, now())) return;
-			sought = now();
 			const path = find();
 			if (path === null) { if (!loaded || row !== null) await redis.hdel(AGENT_USE_KEY, host); row = null; }
-			else if (row?.path !== path || now() - written >= 3_600_000) { row = { state: "off", overage: "unknown", reading: null, askedAt: null, failedAt: null, path }; await save(); }
+			else if (row?.path !== path || now() - written >= 3_600_000) await save({ state: "off", overage: "unknown", reading: null, askedAt: null, failedAt: null, path });
+			// Only once Valkey has it: a look whose word was not kept is one nobody was told of, so the next round looks again.
+			sought = now();
 			loaded = true;
 			return;
 		}

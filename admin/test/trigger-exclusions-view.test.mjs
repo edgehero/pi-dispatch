@@ -16,7 +16,7 @@ import { sandboxFreshLine, toolNamesOfRuns, triggerLastRun, wordsText } from "..
 import { readTriggerEditor, readTriggers, normalizeTriggerForDisplay } from "../src/read-model.mjs";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
-import { TRIGGER_GETS_WORDS as W, alsoNaming, overlayStem, readTriggerGetsEntry, triggerGetsOf } from "../src/trigger-gets-view.mjs";
+import { LOGIN_PACKAGES, TRIGGER_GETS_WORDS as W, alsoNaming, noStagedWords, overlayStem, readTriggerGetsEntry, triggerGetsOf } from "../src/trigger-gets-view.mjs";
 import { canaryTriggersFor, readUpdates } from "../src/updates-view.mjs";
 import { recordThroughPipeline } from "./helpers/loaded-pipeline.mjs";
 import { LOADED_SAMPLES as S, loadedField, loadedRecord, source } from "./helpers/loaded-samples.mjs";
@@ -142,6 +142,13 @@ test("under the file's false a package has no switch of its own, an overlay entr
   assert.ok(!off.includes('data-gets-value="pi-test-runner"'), "not named and moot: nothing to send, and no switch");
   assert.match(boxOf(off, "git-guard") ?? "", / checked/, "the overlay is another switch");
   assert.ok(textOf(off).includes(W.extensionsMoot));
+  // Issue #1840: a login's own package still loads, so its switch works, and what it does is said beside it.
+  const [name, mini] = ["pi-anthropic-oauth", { packages: [{ name: "pi-anthropic-oauth", version: "0.3.11" }, PI_LINT] }];
+  const [login, lint] = (await view({ mini1: mini }, { ...COMMENT, packages: false })).extensions.items;
+  assert.deepEqual([login.value, login.on, login.moot, login.sub.includes(W.loginPackage)], [name, true, false, true]); assert.deepEqual([lint.value, lint.moot, lint.sub.includes(W.loginPackage)], ["pi-lint", true, false]);
+  const [out] = (await view({ mini1: mini }, { ...COMMENT, packages: false, excludeExtensions: [name] })).extensions.items; assert.deepEqual([out.on, out.moot], [false, false], "and off, so an automation is kept from a plan here too");
+  assert.equal((await view({ mini1: mini })).extensions.items.some((row) => row.sub.includes(W.loginPackage)), false, "not said where every package loads");
+  assert.deepEqual([noStagedWords({}), noStagedWords({ excludeExtensions: [name] }), noStagedWords({ excludeExtensions: [...LOGIN_PACKAGES] })], ["no staged package but a Claude login's own", `no staged package but a Claude login's own, and not ${name}`, "no staged package"]);
   assert.ok(!textOf(await card()).includes(W.extensionsMoot));
   // A viewer reads the tab as Settings: Every field, with no switch at all (the WorkAutomationEdit card's Who may).
   const seen = await triggerGetsPage({ entry: withRun({ packages: false }), role: "viewer" });

@@ -14,6 +14,7 @@
  * card can disagree with what the Confirm does. REJECTED: greying out a model the cap cannot pay for, which would be a second copy
  * of a rule that moves with the deployment's settings.
  */
+import { COMMUNITY_AUTH_ADAPTERS } from "@edgehero/pi-dispatch/community-auth-metadata";
 import * as nodeFs from "node:fs";
 import { mcpNeedsSignIn, mcpTokenWords } from "./mcp-sign-ins.mjs";
 import { FORGE_MCP_KINDS, FORGE_MCP_SERVER_NAME } from "@edgehero/pi-dispatch/mcp-config";
@@ -47,6 +48,7 @@ export const TRIGGER_GETS_WORDS = Object.freeze({
   repositoryExtensions: ".pi/extensions at the base commit, merge-gated. Changed in the repository, not here.",
   extensionSwitch: "Off leaves it out of these jobs by name: a staged package with its tools, skills, prompt templates and themes, an overlay extension before its code runs. A host without that name loads nothing for it.",
   extensionsMoot: "Each staged package is off with them, so it has no switch of its own: turn them on and confirm first.",
+  loginPackage: "still loads for a job on a Claude login, which is refused without it",
   extensionInFile: "named in the file",
   newExtension: "A new extension, or another version, is staged first, for every trigger.",
   packagesOff: "The file says \"packages\": false, so these jobs load none of them, nor their tools, skills, prompt templates or themes.",
@@ -91,7 +93,7 @@ export const TRIGGER_GETS_WORDS = Object.freeze({
   notLinked: "A change made on this card is not linked to that run’s refusal.",
   unreadRow: "This page could not read this trigger’s row from the file, so it shows the last read and offers no change. Reload to try again.",
   watch: "What this card shows of a watch rule is changed with the rule itself, on Watch, so it offers no change.",
-  watchLoads: "A watch rule’s job loads no staged package, no extension of the overlay’s or the repository’s and no skill of the overlay’s, and reaches no MCP server, on any host. Its tools are read, grep, find and ls, less what the file removes, and the watch’s own.",
+  watchLoads: "A watch rule’s job loads no staged package but the one its Claude login signs in with, no extension of the overlay’s or the repository’s and no skill of the overlay’s, and reaches no MCP server, on any host. Its tools are read, grep, find and ls, less what the file removes, and the watch’s own.",
   watchIssue: "This rule files an issue with no agent and no container, so there is nothing here to read.",
   command: "not a flow, set in the file",
   barOne: "1 change, not written yet:",
@@ -172,7 +174,15 @@ export function cannotSay(row, trigger, fileVersion) {
 /** The servers this trigger names that an overlay must define: `forge` is the job's own, on no host's list. */
 export const overlayServersOf = (trigger) => (trigger.mcp ?? []).filter((name) => name !== FORGE_MCP_SERVER_NAME);
 
-/** Which of this host's packages a job of this trigger loads: none where it withholds them, and never one it leaves out by name. */
+/** The packages a login signs in with (issue #1840). `"packages": false` keeps every other staged package out of a job, and one of these stays with a job on such a login, unless the file leaves it out by name. */
+export const LOGIN_PACKAGES = new Set(Object.values(COMMUNITY_AUTH_ADAPTERS).filter((row) => row.community).map((row) => row.package));
+/** What is left of the staged packages under `"packages": false`: only what a Claude login signs in with, and not that either where the file leaves it out by name. */
+export function noStagedWords(trigger) {
+  const out = [...LOGIN_PACKAGES].filter((name) => (trigger.excludeExtensions ?? []).includes(name));
+  if (out.length === LOGIN_PACKAGES.size) return "no staged package";
+  return `no staged package but a Claude login's own${out.length === 0 ? "" : `, and not ${listed(out)}`}`;
+}
+/** Which of this host's packages a job of this trigger loads whatever it signs in with: none where it withholds them, and never one it leaves out by name. */
 export const packagesLoaded = (row, trigger) => (trigger.packages === false ? [] : (row.packages ?? []).filter((pkg) => !(trigger.excludeExtensions ?? []).includes(pkg.name)));
 /** Which of this host's overlay entries a job of this trigger loads, by the runner's own reading of a name (`overlayEntryNamed`). */
 export const overlayLoaded = (row, trigger) => (row.overlayExtensionsAllowed === true ? (row.extensions ?? []).filter((entry) => !(trigger.excludeExtensions ?? []).some((name) => overlayEntryNamed(name, entry.name))) : []);
@@ -519,7 +529,8 @@ function extensionsRow({ trigger, rows, last, records = [], historyUnread = fals
     const entries = [...segments];
     const holdsPackage = (row) => (row.packages ?? []).some((entry) => entry.name === value);
     const holdsEntry = (row) => (row.extensions ?? []).some((entry) => segments.has(entry.name));
-    const moot = withheld && staged.length > 0 && entries.length === 0;
+    const forLogin = withheld && LOGIN_PACKAGES.has(value);
+    const moot = withheld && staged.length > 0 && entries.length === 0 && !forLogin;
     const off = known.filter((row) => holdsEntry(row) && row.overlayExtensionsAllowed !== true).map((row) => row.name);
     const hostsOn = (version) => known.filter((row) => (row.packages ?? []).some((entry) => entry.name === value && entry.version === version)).map((row) => row.name);
     const stagedWhere = staged.length === 0 ? null : whereWords(rows, "packages", holdsPackage, "staged", staged.length === 1 ? null : staged.map((version) => `${version} on ${listed(hostsOn(version))}`).join(", "));
@@ -543,6 +554,7 @@ function extensionsRow({ trigger, rows, last, records = [], historyUnread = fals
       entries.length > 0 ? whereWords(rows, "extensions", holdsEntry, "in the overlay") : null,
       off.length > 0 ? `its overlay extensions off on ${listed(off)}` : null,
       also.length > 0 ? `the file also names ${listed(also)}` : null,
+      forLogin ? TRIGGER_GETS_WORDS.loginPackage : null,
       quoted,
       // Not said where the history could not be read: the card says so once, and a failed read is not "no run".
       quoted === null && !historyUnread && !(withheld && entries.length === 0) && (staged.length > 0 || entries.length > 0) ? (staged.length > 0 && !withheld ? TRIGGER_GETS_WORDS.bringsUnknown : TRIGGER_GETS_WORDS.overlayBringsUnknown) : null,

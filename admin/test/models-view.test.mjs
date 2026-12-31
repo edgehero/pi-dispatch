@@ -482,8 +482,8 @@ test("#1605 two automations with one pool, each on its own login: each is judged
   const login = (id, { full = null, active = false, ownerHost = "a", credit = null } = {}) => ({ id, provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost, active, state: "connected", compatibility: "verified", credit,
     quota: { observedAt: NOW - 60_000, fresh: true, extraUsage: { enabled: false }, state: full === null ? "available" : "exhausted", until: full, windows: [] } });
   const hosts = (more = {}) => ({ a: { bound: { anthropic: { id: "work", ownerHost: "a" } }, logins: { work: { provider: "anthropic", ownerHost: "a" }, own: { provider: "anthropic", ownerHost: "a" }, spare: { provider: "anthropic", ownerHost: "a" } }, ...more } });
-  const claudeOf = ({ connections, runs = [{}], machines = hosts(), projects = [], cooldowns = [], partial = false, known = true, records = [] }) => view({ projects, cooldowns, records, entries: runs.map((run) => ({ on: { type: "cron", pattern: "0 6 * * *" }, run: { kind: "github", repository: "acme/web", flow: "fix", modelSelection: pool, ...run } })), status: () => ({ known, priced: true }),
-    snapshot: { ...snapshot, subscriptionAuth: { state: partial ? "partial" : "ready", partial, missing: partial, connections, hosts: machines } } }).randomPools.map((one) => one.candidates[0]);
+  const claudeOf = ({ connections, runs = [{}], machines = hosts(), projects = [], cooldowns = [], partial = false, known = true, records = [], on = { type: "cron", pattern: "0 6 * * *" }, triggers = snapshot.triggers }) => view({ projects, cooldowns, records, entries: runs.map((run) => ({ on, run: { kind: "github", ...(on.type === "cron" && { repository: "acme/web" }), flow: "fix", modelSelection: pool, ...run } })), status: () => ({ known, priced: true }),
+    snapshot: { ...snapshot, triggers, subscriptionAuth: { state: partial ? "partial" : "ready", partial, missing: partial, connections, hosts: machines } } }).randomPools.map((one) => one.candidates[0]);
   const says = (c) => [c.state, c.stoppedCode ?? null, c.stoppedUntil ?? null, c.planOrKey, (c.logins ?? []).map((l) => l.id)];
   const both = [login("work", { full: NOW + H, active: true }), login("own"), login("spare")];
   const own = { logins: { anthropic: "own" } };
@@ -492,6 +492,9 @@ test("#1605 two automations with one pool, each on its own login: each is judged
   assert.deepEqual(claudeOf({ connections: [login("work", { active: true }), login("own", { full: NOW + 2 * H })], runs: [{}, own] }).map((c) => c.stoppedUntil ?? null), [null, NOW + 2 * H]);
   // A project's choice stands for its automations.
   assert.deepEqual(says(claudeOf({ connections: both, projects: [{ id: "web", members: ["github:acme/web"], logins: { anthropic: "own" } }] })[0]), ["available", null, null, "Claude", ["own"]]);
+  // Not where that project is held to a group that is not there for another provider (#1844): none of its jobs start. While the groups were not read nobody knows that, so its login stays.
+  const held = [{ id: "web", members: ["github:acme/web"], logins: { anthropic: "own" }, onlyLogins: { openai: "some" } }], whole = { on: { type: "label", any: ["pi"] }, connections: both, projects: held };
+  assert.deepEqual([{}, { loginGroupsUnread: true }].map((groups) => says(claudeOf({ ...whole, triggers: { ...snapshot.triggers, ...groups } })[0]).at(-1)), [["work"], ["work", "own"]]);
   // And a run is a check of the login that paid for it alone (#1746): one on a key, or on another login, is none.
   const ran = (id) => ({ jobId: `r-${id}`, outcome: "completed", endedAt: new Date(NOW - 60_000).toISOString(), provider: "anthropic", model: "claude-haiku-4-5", host: "a", ...(id === null ? {} : { logins: [{ provider: "anthropic", id, why: "default" }] }) });
   const checks = (records, connections = both) => claudeOf({ connections, runs: [{}, own], records }).map((c) => c.check?.state === "worked");
@@ -528,7 +531,7 @@ test("#1605 two automations with one pool, each on its own login: each is judged
   assert.deepEqual(says(claudeOf({ connections: free, runs: [gone] })[0]), ["available", "login-missing", null, "Claude", []]);
   // Held to a group that is not there (issue #1778): its jobs are refused, and no key pays for them.
   const shut = claudeOf({ connections: free, runs: [{ onlyLogins: { anthropic: "nobody" } }] })[0];
-  assert.deepEqual(says(shut), ["available", "login-not-allowed", null, "Claude", []]);
+  assert.deepEqual([...says(shut), shut.stoppedBy], ["available", "login-group-unknown", null, "Claude", [], "Its jobs are refused: there is no such group of Claude logins"]);
   const unsure = claudeOf({ connections: free, runs: [gone], partial: true })[0];
   assert.deepEqual([unsure.stoppedCode ?? null, unsure.loginsUnsure], [null, true]);
 });

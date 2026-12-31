@@ -3,6 +3,25 @@
   "entries": [
     {
       "kind": "env",
+      "snippet": "PI_ANTIGRAVITY_BIN='/home/me/My",
+      "until": "D",
+      "reason": "It names a program on that machine that its worker starts, so it is never set from a browser: the page gives the whole line to put there (issue #1841, #1293's section D).",
+      "pages": [
+        "panels/connections-plans-agent-off"
+      ]
+    },
+    {
+      "kind": "env",
+      "snippet": "PI_ANTIGRAVITY_BIN=/Users/me/.local/bin/agy",
+      "until": "D",
+      "reason": "It names a program on that machine that its worker starts, so it is never set from a browser: the page gives the whole line to put there (issue #1841, #1293's section D).",
+      "pages": [
+        "panels/connections-plans-agent-off",
+        "panels/connections-plans-agent-silent"
+      ]
+    },
+    {
+      "kind": "env",
       "snippet": "PI_CONSOLE_READ_ONLY=1",
       "until": "D",
       "reason": "The read-only switch: a safety switch a browser must not lift, so a read-only console names it as it is (issue #1293, section D).",
@@ -303,6 +322,16 @@
       "reason": "Where the password for that step stands: a page is kept, copied and photographed, so it is never shown on one (issue #1361).",
       "pages": [
         "panels/host-add-elsewhere"
+      ]
+    },
+    {
+      "kind": "dotenv",
+      "snippet": "Put this line in the .env of mini1 and start its worker again.",
+      "until": "D",
+      "reason": "It names a program on that machine that its worker starts, so it is never set from a browser: the page gives the whole line to put there (issue #1841, #1293's section D).",
+      "pages": [
+        "panels/connections-plans-agent-off",
+        "panels/connections-plans-agent-silent"
       ]
     },
     {

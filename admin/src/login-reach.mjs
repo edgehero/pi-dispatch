@@ -19,14 +19,13 @@ import { effectiveJobOf } from "@edgehero/pi-dispatch/effective-job";
 import { chooseLogins } from "@edgehero/pi-dispatch/login-limits";
 import { creditCouldPay, heldToItsMachine, mayTakeNext, modelsAsked } from "@edgehero/pi-dispatch/login-next";
 import { subscriptionRoutes } from "@edgehero/pi-dispatch/model-ref";
-import { automationScope } from "@edgehero/pi-dispatch/never-takes-effect";
 import { CREDIT_PROVIDERS, creditOpenTo, creditSaid, saidVerdict } from "@edgehero/pi-dispatch/plan-credit";
 import { effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/money";
-import { projectOf } from "@edgehero/pi-dispatch/projects";
 import { publishedAdmission } from "@edgehero/pi-dispatch/subscription-quota";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
 import { quotaReserveBlock } from "@edgehero/pi-dispatch/subscription-runtime";
 import { whatPaysNow } from "@edgehero/pi-dispatch/what-pays";
+import { projectsOfEntry } from "./login-holds.mjs";
 import { listed } from "./words.mjs";
 
 const own = (value, key) => (value !== null && typeof value === "object" && !Array.isArray(value) && Object.hasOwn(value, key) ? value[key] : undefined);
@@ -194,8 +193,12 @@ export function comparedOn(status, { provider, login, may, on = null, run = null
 
 /** What one level says of `provider` alone, as `chooseLogins` takes it: another provider's limit answers nothing here. */
 const levelOf = (one, provider) => { const at = (map) => (own(map, provider) === undefined ? undefined : { [provider]: map[provider] }); return { logins: at(one?.logins), onlyLogins: at(one?.onlyLogins) }; };
-/** The projects the work of `scope` can be in, one a job: null is work of none. */
-const reachedBy = (scope, projects, project) => (scope === null ? [null, ...rowsOf(projects)] : [rowsOf(projects).find((row) => row.id === project) ?? null]);
+
+/** The groups of logins of a triggers file as this file takes them: null where they could not be read, so that a group nobody read is not taken for one that is not there. */
+export const groupsRead = (triggers) => (triggers?.loginGroupsUnread === true ? null : triggers?.loginGroups ?? {});
+
+/** What the worker chooses for a job of `run` in the project `one`, over every provider at once. */
+const choiceOf = (run, one, groups) => chooseLogins({ automation: { logins: run?.logins, onlyLogins: run?.onlyLogins }, project: one, groups: groups ?? {} });
 
 /**
  * The logins of `provider` that new work of `run` starts on: `{ mine, lost, refused, projectsUnread }`, `mine` each published row with `may`, every login that
@@ -203,18 +206,21 @@ const reachedBy = (scope, projects, project) => (scope === null ? [null, ...rows
  * own rule says which (`chooseLogins`), over the automation and each project its work can be in; without a choice it is each machine's default. `groups` is the
  * triggers file's `loginGroups`.
  */
-function startsOn(provider, { status, run, projects, scope, worker, groups }) {
+function startsOn(provider, { status, on, run, projects, worker, groups }) {
   const rows = status.connections.filter((row) => row?.provider === provider);
   // Only its own machine takes a job of that machine's queue, so a login another one keeps never pays for it.
   const kept = (id) => rows.filter((row) => row.id === id && (worker === null || row.ownerHost === worker));
   // A status from before the reader said what each machine has: its default is the row that is active.
   const defaults = () => (status.hosts === undefined ? rows.filter((row) => row.active === true && (worker === null || row.ownerHost === worker))
     : Object.entries(status.hosts ?? {}).filter(([host]) => worker === null || host === worker).map(([, host]) => own(host?.bound, provider)).filter(Boolean).flatMap((at) => kept(at.id).filter((row) => row.ownerHost === at.ownerHost)));
-  const project = scope === null || projects === null ? null : projectOf(scope, projects), mine = new Map(), lost = new Set(), refused = [];
+  const mine = new Map(), lost = new Set(), refused = [];
   const add = (row, may) => { const key = `${row.ownerHost}:${row.id}`, had = mine.get(key); mine.set(key, { row, may: had === undefined ? may : had.may === null || may === null ? null : [...new Set([...had.may, ...may])] }); };
   // `bare` that some of its work chose no login where no machine has a default, and `free` that some of it chose none.
   let chosen = false, bare = false, free = false;
-  const among = reachedBy(scope, projects, project);
+  // A project whose limits leave no login for another provider has no job that starts (`workRefused`), so nothing of it is paid here either. Where that is all of them, that is said elsewhere.
+  // Which those are is not known while the groups were not read.
+  const reached = projectsOfEntry({ on, run }, rowsOf(projects)), starts = groups === null ? reached : reached.filter((one) => { const got = choiceOf(run, one, groups); return got.refused === undefined || got.provider === provider; });
+  const among = starts.length > 0 ? starts : reached;
   for (const one of among) {
     const got = chooseLogins({ automation: levelOf(run, provider), project: levelOf(one, provider), groups: groups ?? {} });
     if (got.refused !== undefined) { refused.push({ reason: got.refused, project: one?.id ?? null, group: got.group ?? null }); continue; }
@@ -233,8 +239,7 @@ function startsOn(provider, { status, run, projects, scope, worker, groups }) {
  */
 export function workRefused({ on, run, projects, groups }) {
   if (groups === null || projects === null) return null;
-  const scope = automationScope({ on, run }), project = scope === null ? null : projectOf(scope, projects);
-  const got = reachedBy(scope, projects, project).map((one) => chooseLogins({ automation: { logins: run?.logins, onlyLogins: run?.onlyLogins }, project: one, groups: groups ?? {} }));
+  const got = projectsOfEntry({ on, run }, rowsOf(projects)).map((one) => choiceOf(run, one, groups));
   return got.every((one) => one.refused !== undefined) ? { provider: got[0].provider, reason: got[0].refused, group: got[0].group ?? null } : null;
 }
 
@@ -247,7 +252,7 @@ export function workRefused({ on, run, projects, groups }) {
 export function loginsOfWork({ status, on, run, projects, deployment = null, groups = null }, provider) {
   if (!Array.isArray(status?.connections) || status.state === "unavailable") return null;
   const worker = typeof run?.worker === "string" ? run.worker : null, asked = { status, worker, moves: listMoves(on, run), held: modelsOf(run, deployment).held, cap: capOf(run, deployment) };
-  const { mine, lost, refused, shut, bare, free, projectsUnread } = startsOn(provider, { status, run, projects, scope: automationScope({ on, run }), worker, groups });
+  const { mine, lost, refused, shut, bare, free, projectsUnread } = startsOn(provider, { status, on, run, projects, worker, groups });
   const out = new Map(mine.map(({ row }) => [`${row.ownerHost}:${row.id}`, { id: row.id, host: row.ownerHost, next: false }]));
   let unsure = projectsUnread || (status.partial === true && lost.length > 0);
   for (const { row, may } of mine) {
@@ -300,7 +305,6 @@ export function loginReach({ status, on, run, projects, deployment = null, group
   if (!Array.isArray(status?.connections) || status.state === "unavailable") return null;
   const { only, pays, held, names, unread } = modelsOf(run, deployment);
   const asked = { status, worker: typeof run?.worker === "string" ? run.worker : null, moves: listMoves(on, run), held, cap: capOf(run, deployment) };
-  const scope = automationScope({ on, run });
   const reach = { credits: [], extra: [], apart: [], uses: names, lists: [], listUnread: false, projectsUnread: false, modelsUnread: unread, lost: [] };
   const seen = new Set();
   const add = (at, row, next) => {
@@ -313,7 +317,7 @@ export function loginReach({ status, on, run, projects, deployment = null, group
     (pays(at.provider) ? reach.credits : reach.apart).push({ provider: at.provider, id: at.id, host: at.ownerHost, next, credit, unsaid, open: credit !== null && creditOpenTo(credit) });
   };
   for (const provider of CREDIT_PROVIDERS.filter((one) => only === null || only.includes(one))) {
-    const { mine, lost, projectsUnread } = startsOn(provider, { status, run, projects, scope, worker: asked.worker, groups });
+    const { mine, lost, projectsUnread } = startsOn(provider, { status, on, run, projects, worker: asked.worker, groups });
     if (projectsUnread) reach.projectsUnread = true;
     if (status.partial === true) reach.lost.push(...lost.map((id) => ({ provider, id })));
     for (const { row } of mine) add(row, row, false);

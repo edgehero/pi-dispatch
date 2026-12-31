@@ -65,7 +65,7 @@ import { partsOf, poolHref } from "./pools.mjs";
 import { SETTING_FORM, settingBar, settingEdits, settingField, settingSaid } from "./setting-edit.mjs";
 import { followUpLine, triggerFollowUpForm } from "./trigger-follow.mjs";
 import { getsOf } from "./trigger-gets.mjs";
-import { TRIGGER_GETS_WORDS as W_GETS } from "../../trigger-gets-view.mjs";
+import { TRIGGER_GETS_WORDS as W_GETS, noStagedWords } from "../../trigger-gets-view.mjs";
 import { triggerCouncilPart } from "./trigger-council.mjs";
 import { BUNDLE_UNREAD, KIND_STAYS_TEXT, OTHER_PERSON_KEYS, labelsHeldHint } from "./trigger.mjs";
 
@@ -432,7 +432,7 @@ function getsLines(view, t, d) {
   return [
     d.line("keys", "Keys", ["secrets", "secretFiles", "secretsProfile", "secretBundle"], { value: keys > 0 ? `${count(keys)} of its own${t.secretBundle === false ? "" : `, and ${bundle}`}` : bundle, one: true, fields: () => (d.command ? null : html`${secret("secrets", "Keys, as JSON")}${secret("secretFiles", "Keys as files, as JSON")}${own(view, "secretsProfile", ownText("Read with the profile", t.secretsProfile, { placeholder: "the deployment's" }), { label: "Read with the profile" })}${ownSwitch(view, "secretBundle", "Its project's keys too", "Off keeps its jobs out of its project's keys.", t.secretBundle !== false)}${note(html`<a class="link" href="${hrefOf("secrets")}">Secrets</a> has every key, and where it is read from.`)}`), read: () => (typeof t.secretsProfile === "string" ? props([["Read with the profile", code(t.secretsProfile)]]) : null) }),
     d.line("servers", "MCP servers", ["mcp"], { value: list(t.mcp).length === 0 ? "none" : listed(t.mcp), fields: () => (d.got === null ? null : serversBody(d.got)) }),
-    d.line("extensions", "Extensions", ["packages", "excludeExtensions", "excludeExtensionTools"], { value: t.packages === false ? "none" : left.length === 0 ? "all" : `all but ${listed(left)}`, own: t.packages === false || left.length > 0, fields: () => (d.got === null ? null : extensionsBody(d.got)) }),
+    d.line("extensions", "Extensions", ["packages", "excludeExtensions", "excludeExtensionTools"], { value: t.packages === false ? noStagedWords(t) : left.length === 0 ? "all" : `all but ${listed(left)}`, own: t.packages === false || left.length > 0, fields: () => (d.got === null ? null : extensionsBody(d.got)) }),
     d.line("tools", "Tools", ["excludeTools", "noTools", "tools"], { value: off.length === 0 ? "all" : `no ${listed(off)}`, own: off.length > 0, fields: () => (d.got === null ? null : toolsBody(d.got)) }),
     d.line("reach", "May reach", ["egress"], { value: hosts > 0 ? `everyone's list, and ${plural(hosts, "host")} of its own` : "everyone's list", own: hosts > 0, one: true, fields: () => html`<div data-slot-here>${reachBody(view, view.query.index)}</div>`, read: () => (operatorOf(view) ? reachBody(view, view.query.index) : null) }),
     d.line("devices", "Private devices", ["privateEndpoints"], { value: list(t.privateEndpoints).length === 0 ? "none" : listed(t.privateEndpoints), one: true, fields: () => (d.command ? null : own(view, "privateEndpoints", ownText("Private devices", list(t.privateEndpoints).join(", "), { type: "list", placeholder: "none" }), { hint: "By the names this deployment gave them." })) }),

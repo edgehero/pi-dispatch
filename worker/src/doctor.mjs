@@ -7701,7 +7701,7 @@ async function relayChecksOf(env, { cwd, provider, image, localUsed, podmanUsed,
 }
 
 /**
- * Issue #1840: the deployment's own model is on a plan's login here, and pi's small jobs (a look at the goals, a draft, a question group) run on that model. Said only of an
+ * Issue #1840: the deployment's own model is on a plan's login here, and pi's small jobs (a look at the goals, a draft) run on that model. Said only of an
  * image that answers and does not declare them: one that is missing, or a runtime that does not answer, has a line of its own.
  */
 export async function smallJobsOnLoginChecks({ provider, image, bins, spawn }) {

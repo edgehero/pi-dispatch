@@ -12,7 +12,7 @@ import { projectsOfEntry } from "../../login-holds.mjs";
 import { groupNames } from "../../login-how.mjs";
 import { creditMarkRefusal, leftOutLine, limitsAfter } from "../../login-plans.mjs";
 import { choiceParts, choiceWord, groupChoice } from "../../login-words.mjs";
-import { apartWords, automationOfRow, creditsUsed, loginReach, mayCall, MODELS_UNREAD, pastPlanWords, runsNoModel, unsaidWords } from "../../login-reach.mjs";
+import { apartWords, automationOfRow, creditsUsed, groupsRead, loginReach, mayCall, MODELS_UNREAD, pastPlanWords, runsNoModel, unsaidWords } from "../../login-reach.mjs";
 import { groupOf, loginsNamed, planProviderName, titleNamed } from "../../logins-view.mjs";
 import { capText } from "../../no-limit-words.mjs";
 import { listed } from "../../words.mjs";
@@ -53,7 +53,7 @@ export function askedOfLogins(view, t) {
   // What the deployment runs on where the file names no model: only from a `.env` and settings that were read, or it stays not known.
   const editor = view.data?.triggerEditor, d = (editor?.settingsProblem ?? editor?.forgeProblem ?? null) === null ? editor?.defaults : null;
   const deployment = typeof d?.provider === "string" ? { provider: d.provider, model: d.model, allowedModels: Array.isArray(d.models) ? d.models : null, ...(editor.capUsd === undefined ? {} : { maxCostUsd: editor.capUsd }) } : null;
-  return { status: view.data?.snapshot?.subscriptionAuth, ...automationOfRow(t), projects, deployment, groups: view.data?.snapshot?.triggers?.loginGroups ?? {} };
+  return { status: view.data?.snapshot?.subscriptionAuth, ...automationOfRow(t), projects, deployment, groups: groupsRead(view.data?.snapshot?.triggers) };
 }
 /**
  * The credits this automation's jobs can spend, by the worker's own rules (login-reach.mjs), each with its login as this page names it:

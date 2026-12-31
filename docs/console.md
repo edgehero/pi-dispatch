@@ -5953,7 +5953,8 @@ holds, and the bar says so. With no script the page reads the same, every contro
 The Confirm judges again, because a deployment's cap can move between the two, and it is refused if the file moved. A change
 that says the same is no change, and the page says the row already says this: `1.5` and `"1.50"` are one cap. The staged packages
 switch writes `"packages": false` when it goes off, and removes that when it goes on. Off still loads [the package a Claude login signs in with](global-pi-overlay.md#a-claude-logins-own-package). It is drawn on over a file that says `true`, and
-`true` and no key are not one value: a job loads the staged packages under either, and doctor fails a host with none staged while any trigger says `true`.
+`true` and no key are not one value: a job loads the staged packages under either, and doctor fails a host with none staged while any trigger says `true`. That one
+package keeps a switch of its own while the others are off. With it off too, a job on a Claude login is refused.
 
 **Undo** is an edit like any other, previewed the same way, and puts back the keys the change touched, in their places. Where this
 page could not write them (a key the file held as `null`, a file the loader refused as it was, or a trigger this page would refuse

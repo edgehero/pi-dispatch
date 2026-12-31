@@ -1097,7 +1097,7 @@ Nothing was spent, and the request says so beside its step.
 
 ### job-image-login-alone-unsupported
 
-The image does not declare small jobs on a login of a plan (issue #1840). A small job asks a model once, with no agent of its own: a look at the goals, a draft, a council, a group of questions. An older
+The image does not declare small jobs on a login of a plan (issue #1840). A small job asks a model once, with no agent of its own: a look at the goals, a draft, a council. An older
 image makes that call before it has signed in, so every one of them failed on a login. Nothing was spent. The same job on an API key needs nothing new.
 
 What to do: rebuild or replace the image with one declaring `loginAlone`. See [job images](job-image.md).

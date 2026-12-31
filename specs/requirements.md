@@ -12933,7 +12933,8 @@ A task has one finish line, its runs work to it, and its reviews judge by it alo
 - **AMENDED 2026-12-31 (#1837), what is quoted is no list.** A heading and its list count outside a comment and a block of code alone, with the blocks as CommonMark has them: three or more backticks or tildes, closed by as many of the
   same with nothing behind them, to the end of the text where nothing closes it, and a block inside a list's entry ends with that entry. A block under an entry belongs to that entry. One reader (`textRows`, `listIn`) answers who reads the list and who
   writes beside it, New task's own script among them, and what is written under a text with a block left open closes that block first. A task that worked to a list from a block before this keeps it until the list in that block changes or a person
-  writes another, so no upgrade moves a finish line under a run (`worker/test/finish-line.test.mjs`, `admin/test/console-goal-same.test.mjs`).
+  writes another, or the issue's own list changes, a first one written later among that: the first run that keeps the quoted one notes what the issue's own list was then (`beside` of the stored line). So no upgrade moves a finish line under a run,
+  and an edit counts (`worker/test/finish-line.test.mjs`, `admin/test/console-goal-same.test.mjs`).
 - **Bounds**: 1 to 20 lines, New task's own bound, of at most 300 characters; pi's own at most 8. A list past a bound is no list: nothing is cut, since
   what fell off could hold nothing back.
 - **pi is not asked** on a pull request, on a command, whose prompt is its command, in one of several runs side by side, where the lines could not be read,
@@ -16501,7 +16502,7 @@ What the page of a task says once it is done (issue #1699, NEW 2026-12-31). `DES
   makes it so (a look at the goals, a draft, a council, a merge review, a watch rule), shall run on a login: it loads the reviewed adapter that login signs in
   with, compared with the approved digest as for every job, and no other staged package. One whose `run.excludeExtensions` names that package is refused
   `auth-adapter-disabled`. A job that calls a model with no pi session of its own shall open its login before that call, on every login: the adapter loaded alone,
-  each provider registered, and the registry sealed, or the job ends with no call made. On an image that does not declare `loginAlone` such a job is refused before
+  each provider registered, and the registry sealed, or the job ends with no call made. A job that asks a decision model beside its main one stays refused on a login (`auth-mixed-billing`, or `auth-capability-unsupported`): no login offers one. On an image that does not declare `loginAlone` such a job is refused before
   spend (`job-image-login-alone-unsupported`). Where every login that could pay for the deployment's own model is one that cannot carry such a job, because its
   machine's image is older or a person has to sign in again, Goals, New task, a goal's tasks and a project's parts shall say so in place of the button and their previews
   shall refuse, naming the machine or the login; `doctor` says it of its own machine. A machine that does not say is never taken for one that can't.

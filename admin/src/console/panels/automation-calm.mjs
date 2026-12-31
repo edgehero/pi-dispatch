@@ -292,6 +292,17 @@ export function automationModels(view) {
   return wfCard({ title: W.models, help, sub, end: html`${weights}${another}${share}`, body: html`${mixFull(parts, `${title}, for this automation`, { most: known ? mostText(row) : null })}${unread}${modelRows(view, parts, candidates)}${stops}${mixWrong(view, parts, candidates, stops)}` });
 }
 
+/**
+ * What pays for the one model of the automation `t` (issue #1844): `{ payers, ids }`, `payers` by the worker's own rule (`payersOfWork`), null where nobody can say, and `ids` the logins its runs were on, null where that is
+ * no one plan's. An agent token's copy says neither which machine keeps a login nor which keys a machine holds, so the server answers this over the whole of what it read and hands the answer beside the copy.
+ */
+export function modelPayers(view, t) {
+  if (view.data?.modelPayers !== undefined) return view.data.modelPayers;
+  const asked = askedOfLogins(view, t), hosts = view.data?.snapshot?.hostBudgets ?? null, unread = view.data?.snapshot?.triggers?.loginGroupsUnread === true;
+  const payers = typeof t.provider !== "string" || unread ? null : payersOfWork({ ...asked, hosts }, t.provider), work = payers === null ? null : loginsOfWork(asked, t.provider);
+  return { payers, ids: work === null || payers.length > 1 ? null : [...work.logins.map((at) => at.id), ...work.lost] };
+}
+
 /** One model and no pool: one line, with what it runs on, what it merged here and what one cost. */
 function oneModel(view, t, another) {
   const role = typeof t.model === "string" && t.model.startsWith("role:") ? t.model.slice(5) : null;
@@ -299,10 +310,9 @@ function oneModel(view, t, another) {
   const title = role !== null ? `The role ${role}` : ref === null ? "The deployment's model" : shortOf([ref])(ref);
   const o = view.data?.delivered ?? null, n = o?.state === "ready" ? o.totals : null, decided = n === null ? 0 : n.merged + n.closedUnmerged, floor = o?.short ? "at least " : "";
   // Issue #1746: what pays by its name, by the worker's rule for this automation (issue #1844), and when its last run on that worked: of ChatGPT nobody gives another sign of room.
-  const asked = askedOfLogins(view, t), hosts = view.data?.snapshot?.hostBudgets ?? null, unread = view.data?.snapshot?.triggers?.loginGroupsUnread === true;
-  const payers = typeof t.provider !== "string" || unread ? null : payersOfWork({ ...asked, hosts }, t.provider), work = payers === null ? null : loginsOfWork(asked, t.provider);
+  const { payers, ids } = modelPayers(view, t);
   const plan = payerNames(t.provider, payers, t.provider);
-  const worked = ref === null || !historyKnown(view) ? null : lastRunOn(lastRunsOf(runsOf(view), { now: view.now }), ref, work === null || (payers.length > 1) ? null : [...work.logins.map((at) => at.id), ...work.lost])?.workedAt ?? null;
+  const worked = ref === null || !historyKnown(view) ? null : lastRunOn(lastRunsOf(runsOf(view), { now: view.now }), ref, ids)?.workedAt ?? null;
   const facts = [
     role !== null ? "whichever model that role has" : typeof t.provider === "string" ? `on ${plan}` : ref === null ? "as Settings says" : null,
     list(t.fallbackModels).length > 0 ? `then ${shortOf(t.fallbackModels)(t.fallbackModels[0])}${t.fallbackModels.length > 1 ? ` and ${t.fallbackModels.length - 1} more` : ""}` : null,

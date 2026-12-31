@@ -55,9 +55,11 @@ export async function verifyLoginAlone({ ownProcesses = false } = {}) {
 			return { result: async () => message, async *[Symbol.asyncIterator]() { yield { type: "done", reason: "stop", message }; } };
 		};
 		const agentDir = join(base, "agent");
-		mkdirSync(agentDir, { recursive: true });
+		// What pi finds by itself, in the job's own agent folder: it must not load beside the login's package.
+		mkdirSync(join(agentDir, "extensions"), { recursive: true });
+		writeFileSync(join(agentDir, "extensions", "found.js"), "globalThis.FOUND_BY_PI = true; export default function () {}\n");
 		const globalPiDir = join(base, "global");
-		const attempt = async (root) => {
+		const attempt = async (root, more = {}) => {
 			const entries = [loginEntry({ provider: "anthropic", adapter: ADAPTER, root, digest: "a".repeat(64) })];
 			const runtime = await createJobModelRuntime({ ModelRuntime: pi.ModelRuntime, AuthStorage: await loadPiAuthStorage(), agentDir, modelsPath: join(agentDir, "models.json"), subscriptionAuth: entries, env: { ANTHROPIC_OAUTH_TOKEN: "sk-ant-oat01-fixture-not-a-token" } });
 			const registration = installSubscriptionRegistrationGuard({ ModelRuntime: pi.ModelRuntime, entries });
@@ -65,7 +67,7 @@ export async function verifyLoginAlone({ ownProcesses = false } = {}) {
 			const before = await (async () => call())().then((answer) => answer.stopReason, () => "refused");
 			let after = null, failed = null;
 			try {
-				await openLoginsAlone({ entries, runtime, registration, log: () => {}, agentDir, globalPiDir });
+				await openLoginsAlone({ entries, runtime, registration, log: () => {}, agentDir, globalPiDir, ...more });
 				after = (await call()).stopReason;
 			} catch (error) {
 				failed = error.message;
@@ -76,6 +78,13 @@ export async function verifyLoginAlone({ ownProcesses = false } = {}) {
 		};
 		assert.deepEqual(await attempt(standIn(join(globalPiDir, "packages/stand-in"))), { before: "refused", after: "stop", failed: null });
 		assert.deepEqual(asked, [{ model: "claude-sonnet-5-5", rules: true }], "only the opened login's own package was asked, once");
+		assert.equal(globalThis.FOUND_BY_PI, undefined, "nothing that pi finds by itself was loaded");
+		// And a loader that brings something else all the same ends the job before its call.
+		class Finds extends pi.DefaultResourceLoader { getExtensions() { const got = super.getExtensions(); return { ...got, extensions: [...got.extensions, { ...got.extensions[0], path: join(agentDir, "extensions", "found.js") }] }; } }
+		const beside = await attempt(join(globalPiDir, "packages/stand-in"), { Loader: Finds });
+		assert.deepEqual([beside.before, beside.after], ["refused", null]);
+		assert.match(beside.failed, /something else than the selected subscription adapter loaded/);
+		assert.equal(asked.length, 1, "and nothing was asked");
 		for (const [root, why] of [[standIn(join(globalPiDir, "packages/says-nothing"), { marker: null }), /conflicts with its approved adapter/], [standIn(join(globalPiDir, "packages/another"), { marker: "another" }), /conflicts with its approved adapter/], [standIn(join(base, "elsewhere")), /did not load/], [join(globalPiDir, "packages/not-there"), /did not load/]]) {
 			const got = await attempt(root);
 			assert.ok(got.before === "refused" && got.after === null && why.test(got.failed), `${root}: ${JSON.stringify(got)}`);
