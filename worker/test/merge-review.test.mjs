@@ -7,7 +7,7 @@ import { effectiveJobOf } from "../src/effective-job.mjs";
 import { defaultHostGit } from "../src/host-clone.mjs";
 import { gateSubjectOf } from "../src/merge-gate.mjs";
 import { isMergeReview, makeMergeReview, mergeReviewJobId, reviewPrompt, reviewReferenceOf } from "../src/merge-review.mjs";
-import { reviewIdentityOf, reviewMissedKey, stageReviewKey } from "../src/review-stage.mjs";
+import { REVIEW_FINDINGS_MAX, reviewIdentityOf, reviewMissedKey, stageReviewKey } from "../src/review-stage.mjs";
 import { jobDataVersionFor } from "../src/job-data-version.mjs";
 import { buildRecord, targetFor } from "../src/run-history.mjs";
 import { markReviewMissedOn } from "./helpers/review-store.mjs";
@@ -36,7 +36,7 @@ function gitRepo() {
 	return { dir, base, head: git("rev-parse", "HEAD") };
 }
 
-function harness({ entries = [CRON], remote = null, settled = null, stopped = false, version = 17, settledOn } = {}) {
+function harness({ entries = [CRON], remote = null, settled = null, stopped = false, version = 17, settledOn, finishOn, onJudged, redact } = {}) {
 	const dir = tempDir("pi-merge-review-");
 	const triggersPath = join(dir, "triggers.json");
 	writeFileSync(triggersPath, JSON.stringify({ version, triggers: entries }));
@@ -48,7 +48,7 @@ function harness({ entries = [CRON], remote = null, settled = null, stopped = fa
 	const materialized = [];
 	const remotes = [];
 	const runtime = makeMergeReview({
-		...(settledOn ? { settledOn } : {}),
+		...(settledOn ? { settledOn } : {}), ...(finishOn ? { finishOn } : {}), ...(onJudged ? { onJudged } : {}), ...(redact ? { redact } : {}),
 		triggersPath, now: () => 7,
 		// The first write of a key wins, as the store's SET NX does; `settled` is a verdict every key already holds.
 		store: {
@@ -269,4 +269,63 @@ test("a review already settled, or asked of a switched-off gate, is not run; onl
 	assert.deepEqual(whose(first), ["missed", "run"], "refused first: a mark beside the head, then its run's");
 	assert.deepEqual(first.steps.map((x) => x.step), ["check-review"]);
 	assert.equal(twice.steps.length, 1, "the refused hook after collect stored nothing, so it queues nothing");
+});
+
+test("issue #1699: an image that can is asked what proves each line, and its answer is read whole or not at all", async () => {
+	const { dir, base, head } = gitRepo();
+	const LINES = ["A key gets 60 exports a minute", "It says when to try again"];
+	const ALL = ["mergeReview", "reviewFindings", "reviewFinishLine", "reviewMissingTest", "mergeVerdictPerson", "reviewProof"];
+	const judged = [];
+	const prepared = async (capabilities, { stage = true, lines = LINES } = {}) => {
+		const h = harness({ remote: dir, finishOn: async () => ({ lines, digest: lines.length > 0 ? "d".repeat(64) : null, found: [] }), onJudged: async (seen) => void judged.push(seen), redact: (text) => text.replaceAll("s3cret", "[redacted]") });
+		const jobDir = tempDir("pi-merge-review-job-");
+		const ref = reference(head, base);
+		if (stage) ref.subject = { ...ref.subject, stage: true, reviewKey: stageReviewKey("github", "acme/web", head) };
+		const job = { kind: "local", purpose: "merge-review", flow: "review", mergeReview: ref };
+		const got = await h.runtime.prepare(job, { jobDir, capabilities });
+		return { h, job, prepared: got, input: JSON.parse(readFileSync(join(jobDir, "merge-review.json"), "utf8")), prompt: readFileSync(join(jobDir, "prompt.md"), "utf8") };
+	};
+	const own = await prepared(ALL);
+	assert.deepEqual(own.input, { version: 6, head, lines: 2, person: false });
+	assert.match(own.prompt, /say in `proof` what proves each line that is true: the test, the check, or where you read it/);
+	assert.deepEqual((await prepared(ALL, { stage: false })).input, { version: 6, head, lines: 2, person: true }, "a grant's review keeps its third word");
+	// An older image, and a task with no line, are asked as they were, with not a word more.
+	const older = await prepared(ALL.slice(0, -1));
+	assert.deepEqual([older.input, /proof/.test(older.prompt)], [{ version: 4, head, lines: 2 }, false]);
+	assert.deepEqual((await prepared(ALL, { lines: [] })).input, { version: 4, head, lines: 0 });
+
+	const collect = async (raw, over = {}) => {
+		const at = await prepared(ALL, over);
+		judged.length = 0;
+		writeFileSync(join(at.prepared.outboxDir, "merge-verdict.json"), JSON.stringify(raw));
+		const got = await at.h.runtime.collect({ job: at.job, prepared: at.prepared, completed: true });
+		return [got.verdict, judged[0]?.judged.proof ?? null];
+	};
+	const one = { line: 1, how: "test", what: "limits.test.ts, 4 tests" }, two = { line: 2, how: "read", what: "the answer the server gives" };
+	const open = { key: "late", line: "It does not say when.", holds: "2" };
+	assert.deepEqual(await collect({ v: 6, verdict: "approve", head, findings: [], proof: [one, two] }), ["approve", [one, two]]);
+	assert.deepEqual(await collect({ v: 6, verdict: "reject", head, findings: [open], proof: [one] }), ["reject", [one]]);
+	assert.deepEqual((await collect({ v: 6, verdict: "approve", head, findings: [], proof: [one, { ...two, what: "the log says s3cret" }] }))[1][1].what, "the log says [redacted]");
+	assert.deepEqual(await collect({ v: 6, verdict: "person", head, findings: [], reason: "It renames a column.", proof: [one, two] }, { stage: false }), ["reject", [one, two]], "every line is true, and a person should look");
+	for (const [raw, why] of [
+		[{ v: 6, verdict: "approve", head, findings: [], proof: [one] }, "a line without a proof"],
+		[{ v: 6, verdict: "reject", head, findings: [open], proof: [one, two] }, "a proof of a line that is open"],
+		[{ v: 6, verdict: "approve", head, findings: [], proof: [one, { ...two, how: "guess" }] }, "a word nobody gave it"],
+		[{ v: 6, verdict: "approve", head, findings: [], proof: [one, { ...two, line: 1 }] }, "one line twice"],
+		[{ v: 6, verdict: "approve", head, findings: [] }, "none at all"],
+		[{ v: 4, verdict: "approve", head, findings: [], proof: [one, two] }, "another version"],
+	]) assert.deepEqual(await collect(raw), [null, null], why);
+	// As many findings as there may be, each about one line: the lines in neither are not true, and are never read as proved.
+	const long = { lines: Array.from({ length: 13 }, (_, i) => `Line ${i + 1}`) }, thirteen = { ...one, line: 13 };
+	const many = Array.from({ length: REVIEW_FINDINGS_MAX }, (_, i) => ({ key: `f${i + 1}`, line: "Not there.", holds: String(i + 1) }));
+	assert.deepEqual(await collect({ v: 6, verdict: "reject", head, findings: many, proof: [thirteen] }, long), ["reject", [thirteen]]);
+	assert.deepEqual(judged[0].judged.bare, [11, 12]);
+	for (const [raw, why] of [
+		[{ findings: many.slice(1), proof: [thirteen] }, "one more would fit"],
+		[{ findings: many, proof: [one, thirteen] }, "a proof of a line that is open"],
+		[{ verdict: "approve", findings: many.map((f) => ({ ...f, holds: "outside" })), proof: [thirteen] }, "nothing merges on lines nobody proved"],
+	]) assert.deepEqual(await collect({ v: 6, verdict: "reject", head, ...raw }, long), [null, null], why);
+	const bare = await prepared(ALL.slice(0, -1));
+	writeFileSync(join(bare.prepared.outboxDir, "merge-verdict.json"), JSON.stringify({ v: 4, verdict: "approve", head, findings: [], proof: [one, two] }));
+	assert.equal((await bare.h.runtime.collect({ job: bare.job, prepared: bare.prepared, completed: true })).verdict, null, "one nobody asked for");
 });

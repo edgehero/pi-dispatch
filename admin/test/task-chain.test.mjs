@@ -58,7 +58,8 @@ const CASES = {
   "a forge whose checks are not read": [{ lane: "review", pr: OPEN, measured: false, checks: null, reviews: null }, ["done: once", "later: not known", "later: not known", "skip: nothing to decide", "you: yours, on GitHub"]],
   // Ready, and over.
   "its grant merges it": [{ lane: "merge", grant: true, gate: { mode: "merge", outcome: "waiting" }, pr: OPEN, checks: PASSED, verdict: { verdict: "approve", count: 2 } }, ["done: once", "done: 9 of 9 passed", "done: noted 2 things", "skip: nothing to decide", "now: by its merge grant"]],
-  "its grant merged it": [{ lane: "done", grant: true, gate: { mode: "merge", outcome: "merged" }, pr: { ...OPEN, state: "merged", closedAt: 9 }, checks: PASSED }, ["done: once", "done: 9 of 9 passed", "skip: not reviewed", "skip: nothing to decide", "done: by its merge grant, at 9"]],
+  "its grant merged it": [{ lane: "done", grant: true, granted: true, gate: { mode: "merge", outcome: "merged" }, pr: { ...OPEN, state: "merged", closedAt: 9 }, checks: PASSED }, ["done: once", "done: 9 of 9 passed", "skip: not reviewed", "skip: nothing to decide", "done: by its merge grant, at 9"]],
+  "its grant merged an earlier one": [{ lane: "done", grant: true, gate: { mode: "merge", outcome: "merged" }, pr: { ...OPEN, state: "merged", closedAt: 9 }, checks: PASSED }, ["done: once", "done: 9 of 9 passed", "skip: not reviewed", "skip: nothing to decide", "done: merged, at 9"]],
   "ended with no pull request": [{ lane: null, runs: 1 }, ["done: once", "skip: no pull request", "skip: no pull request", "skip: nothing to decide", "skip: no pull request"]],
   "a viewer": [{ lane: "you", need: "task-ended", viewer: true, pr: OPEN, checks: PASSED, reviews: false }, ["done: once", "done: 9 of 9 passed", "skip: not switched on", "you: a person's to finish", "later: a person's, on GitHub"]],
 };

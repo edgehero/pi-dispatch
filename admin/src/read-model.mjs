@@ -7691,6 +7691,12 @@ export function createFleetReader(
       if (got === null) return null;
       return got.error === undefined ? { openedAt: got.openedAt, say: got.say, replies: got.replies, more: got.more } : { unread: true };
     },
+    // Issue #1699: who merged `item`'s pull request, `{ pr, by }`, null where nothing is kept of it, `{ unread: true }` where that did not come. A name,
+    // so for an operator's own page of that task alone, as who opened it is.
+    async itemMerger(item) {
+      const got = await withTimeout(makeWorkStore({ redis }).mergerOf(item), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" }));
+      return got?.error === undefined ? got : { unread: true };
+    },
     // Issue #1254: a project's roadmap, its proposal and its pins, and a person's changes to them (roadmap-view.mjs).
     roadmap: roadmapService,
     // Issue #1674: every goal with its subgoals, its story, and a person's changes to them (goals-service.mjs).

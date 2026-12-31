@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { MERGE_GATE_KEPT_MS } from "../src/merge-gate-store.mjs";
 import { WORK_KEPT_MS } from "../src/retention.mjs";
-import { WORK_CAUSES, WORK_RUNS_KEPT, attemptKeyOf, causeOf, workDueKey, workDueMember, workFactsKey, emptyWorkRecord, foldWorkRuns, makeWorkRecorder, makeWorkStore, makeWorkTitleNote, mergeWorkRun, WORK_TITLE_MAX, workAliasKey, workItemOf, workRecordKey, workRecordOf, workRunOf, workTitleKey, workTitleOf } from "../src/work-record.mjs";
+import { WORK_CAUSES, WORK_RUNS_KEPT, attemptKeyOf, causeOf, workDueKey, workDueMember, workFactsKey, emptyWorkRecord, foldWorkRuns, makeWorkRecorder, makeWorkStore, makeWorkTitleNote, mergeWorkRun, WORK_TITLE_MAX, workAliasKey, workItemOf, workMergerKey, workRecordKey, workRecordOf, workRunOf, workTitleKey, workTitleOf } from "../src/work-record.mjs";
 import { publishRedactor } from "../src/doctor-results.mjs";
 
 const AT = Date.parse("2026-12-12T10:00:00.000Z");
@@ -360,6 +360,34 @@ test("issue #1357: an item's title has a key of its own, kept 35 days, in neithe
 	assert.equal(await redis.exists(workTitleKey("github:acme/titles#40", PREFIX)), 0);
 	assert.equal(await store.noteTitle(item, " "), "unchanged");
 	assert.equal(await store.noteTitle("nonsense", "x").then((r) => r.error), "item-invalid");
+});
+
+test("issue #1699: who merged an item's pull request is a login or nobody, judged on the way in and out, and a later release's is not read", { skip }, async () => {
+	const { store } = await setup();
+	const item = "github:acme/mergers#7", key = workMergerKey(item, PREFIX);
+	assert.deepEqual([await store.noteMerger(item, null), await store.mergerOf(item)], ["none", null], "a look that read no merge keeps nothing");
+	assert.equal(await store.noteMerger(item, { pr: 9, by: "renovate[bot]" }), "ok");
+	assert.deepEqual(await store.mergerOf(item), { pr: 9, by: "renovate[bot]" });
+	assert.ok((await redis.pttl(key)) > WORK_KEPT_MS - 60_000);
+	await redis.pexpire(key, 1_000);
+	assert.equal(await store.noteMerger(item, null), "ok");
+	assert.ok((await redis.pttl(key)) > WORK_KEPT_MS - 60_000, "one that did not change keeps it");
+	// Azure DevOps gives a mail address, and it is not even stored.
+	for (const bad of ["ops@example.com", "ops smith", "<b>ops</b>", "o".repeat(65), "", 12, null, undefined]) {
+		assert.equal(await store.noteMerger(item, { pr: 9, by: bad }), "ok");
+		assert.deepEqual([await store.mergerOf(item), JSON.parse(await redis.get(key)).by], [{ pr: 9, by: null }, null], String(bad));
+	}
+	for (const [kept, want] of [['{"v":1,"pr":9,"by":"<i>x</i>"}', { pr: 9, by: null }], ['{"v":2,"pr":9,"by":"ops"}', null], ['{"v":1,"pr":"9","by":"ops"}', null], ["not json", null]]) {
+		await redis.set(key, kept);
+		assert.deepEqual(await store.mergerOf(item), want, kept);
+	}
+	// Opened by the address of the pull request that is its issue's.
+	const pull = "github:acme/mergers#9";
+	assert.equal(await store.mergerOf(pull), null);
+	await redis.set(key, '{"v":1,"pr":9,"by":"ops"}');
+	await redis.set(workAliasKey(pull, PREFIX), item);
+	assert.deepEqual(await store.mergerOf(pull), { pr: 9, by: "ops" });
+	assert.deepEqual([await store.noteMerger("nonsense", { pr: 1, by: "ops" }), await store.mergerOf("nonsense")], [{ error: "item-invalid" }, null]);
 });
 
 test("issue #1357: who opened an item stands beside its title, in that key alone, checked for a login's shape on the way in and out", { skip }, async () => {

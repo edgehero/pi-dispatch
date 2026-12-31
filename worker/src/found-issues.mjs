@@ -109,8 +109,9 @@ export function makeFoundIssues({ store, makeItem, now = () => Date.now(), log =
 			const item = reviewedItemOf(subject, pullRequest);
 			if (item === null || !judged || verdict === null) return;
 			try {
-				const open = Object.values(judged.holds).map(Number).filter(Number.isSafeInteger);
-				await write(item, (current) => finishJudged(current, { digest: judged.digest, judged: { runId, head, verdict, at, open } }));
+				// Issue #1699: and the lines a review with as many findings as it may have neither named nor proved.
+				const open = [...Object.values(judged.holds).map(Number).filter(Number.isSafeInteger), ...(judged.bare ?? [])];
+				await write(item, (current) => finishJudged(current, { digest: judged.digest, judged: { runId, head, verdict, at, open, ...(judged.proof !== undefined && { proof: judged.proof }) }, same: judged.same ?? null }));
 				await each({ item, runId, subject, pullRequest }, judged.outside);
 			} catch (error) {
 				log("review_found_unwritten", { reason: typeof error?.code === "string" ? error.code : "error" });

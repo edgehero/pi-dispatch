@@ -36,12 +36,12 @@ export const wordsLoad = (who) => who?.chat !== true && (who?.role === "operator
 
 /**
  * Whether main works, for each After a merge automation the snapshot names (issue #1581): `data.mainChecks`, absent where there is none or where this
- * console reads none. `words` is what an operator's page alone holds: what failed, and a merge's title.
+ * console reads none. `words` is what an operator's page alone holds: what failed, and a merge's title. `past` for a task's page (`mainFacts`).
  */
-export async function loadMainChecks(deps, { data, who, now, askedOr }) {
+export async function loadMainChecks(deps, { data, who, now, askedOr, past = false }) {
   const rows = mainTriggersOf(data.snapshot);
   if (typeof deps.mainCheck?.read !== "function" || rows === null || rows.length === 0) return;
-  data.mainChecks = mainFacts(await quietly(askedOr)(() => deps.mainCheck.read(rows), { state: "unread" }), { words: wordsLoad(who), now });
+  data.mainChecks = mainFacts(await quietly(askedOr)(() => deps.mainCheck.read(rows), { state: "unread" }), { words: wordsLoad(who), now, past });
 }
 
 /** The changes that span repositories, of every project or of the ones that hold the repository of `item` (issue #1319): `data.workSets`, absent where no project has two repositories. */

@@ -798,7 +798,7 @@ async function main() {
 	const roadmapMove = cfg.roadmapEdit ? createRoadmapMove({ board: cfg.roadmapBoard === true, lists: cfg.roadmapLists === true }) : null;
 	// Issue #1317: the tool a job of a trigger with run.proposeNotes proposes a note with, or a resident whose entry has proposeNotes.
 	const notePropose = resident?.proposeNotes === true ? createResidentNotes() : cfg.proposeNotes ? createNotePropose() : null;
-	const mergeVerdict = mergeReview ? createMergeVerdict({ head: mergeReview.head, findings: mergeReview.findings === true, lines: mergeReview.lines ?? 0, tests: mergeReview.tests === true, person: mergeReview.person === true }) : null;
+	const mergeVerdict = mergeReview ? createMergeVerdict({ head: mergeReview.head, findings: mergeReview.findings === true, lines: mergeReview.lines ?? 0, tests: mergeReview.tests === true, person: mergeReview.person === true, proof: mergeReview.proof === true }) : null;
 	// What the session and each role child leave out: pi's own and the servers' (`run.excludeTools`) and an extension's. One list, since pi
 	// reads one, and the second half is not held to pi's names: an unmatched name widens nothing, and which matched is asked below.
 	const sessionExclusions = [...cfg.excludeTools, ...cfg.excludeExtensionTools];

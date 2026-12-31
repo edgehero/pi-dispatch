@@ -32,6 +32,7 @@
  * says, and no grant merges it (person-tests.mjs).
  */
 import { createHash } from "node:crypto";
+import { proofOf } from "./finish-line.mjs";
 import { GRANT_FORGES, reviewFieldOf } from "./merge-grant.mjs";
 import { parseUsdMicros } from "./money.mjs";
 import { isNoLimit } from "./no-limit.mjs";
@@ -52,6 +53,8 @@ export const REVIEW_TESTS = Object.freeze(["pipeline", "person"]);
 /** The job image capability whose runner takes `person` as a verdict (issue #1315), and its reason's most characters: the runner's own. */
 export const REVIEW_PERSON_CAPABILITY = "mergeVerdictPerson";
 export const REVIEW_PERSON_NOTE_MAX = 280;
+/** The job image capability whose runner says what proves each line of Done means that is true (issue #1699). */
+export const REVIEW_PROOF_CAPABILITY = "reviewProof";
 /** What a finding may hold a change back for beside a line of Done means, and the word for one that holds nothing back: the runner's own. */
 export const REVIEW_HOLDS = Object.freeze(["breaks", "security", "safety"]);
 export const REVIEW_OUTSIDE = "outside";
@@ -197,6 +200,18 @@ export function reviewJudgedOf(raw, { lines, verdict, redact = undefined }) {
 	const findings = kept.filter((f) => by.get(f.key) !== REVIEW_OUTSIDE);
 	if ((verdict === "reject") !== findings.length > 0) return null;
 	return { findings, holds: Object.fromEntries(findings.map((f) => [f.key, by.get(f.key)])), outside: kept.filter((f) => by.get(f.key) === REVIEW_OUTSIDE) };
+}
+
+/**
+ * What a review says proves the lines that are true (issue #1699), `{ proof, bare }`, or null where it is not what the runner's tool writes: `proof`
+ * `[{ line, how, what }]` in the order of the lines, one for each of the `lines` that is not `open` and none for one that is. Its words are cleaned as a
+ * finding's are. `full` where it names as many findings as it may, each about one line: a line in neither is then `bare`, and counts as not true.
+ */
+export function reviewProofOf(raw, { lines, open, full = false, redact = undefined }) {
+	const proof = proofOf(raw, lines, redact);
+	if (proof === null || proof.some((p) => open.includes(p.line))) return null;
+	const bare = Array.from({ length: lines }, (_, i) => i + 1).filter((n) => !open.includes(n) && !proof.some((p) => p.line === n));
+	return bare.length === 0 || full ? { proof, bare } : null;
 }
 
 /**

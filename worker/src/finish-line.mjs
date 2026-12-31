@@ -100,10 +100,31 @@ function foundOf(e) {
 	return { key: e.key, line: e.line, runId: e.runId, at: e.at, state: e.state, ...(e.state === "made" ? { ref: e.ref } : {}), ...(Number.isSafeInteger(e.status) ? { status: e.status } : {}) };
 }
 
-/** What the newest review made of the list: `{ runId, head, verdict, at, open }`, `open` the lines it says are not true yet. */
+/** How a line that is true is proved (issue #1699), and the most characters of what is said of it: the runner's own (merge-verdict.mjs), held equal by a test. */
+export const PROOF_HOWS = Object.freeze(["test", "check", "read"]);
+export const PROOF_WHAT_MAX = 160;
+/** A list of what proves the lines, `[{ line, how, what }]` in their order, each judged and cleaned, at most one a line; or null for one off its shape. */
+export function proofOf(raw, count, redact = (text) => text) {
+	if (!Array.isArray(raw) || raw.length > count) return null;
+	const out = [];
+	for (const p of raw) {
+		if (!isObject(p) || !Number.isSafeInteger(p.line) || p.line < 1 || p.line > count || !PROOF_HOWS.includes(p.how) || typeof p.what !== "string" || [...p.what].length > PROOF_WHAT_MAX * 4 || out.some((had) => had.line === p.line)) return null;
+		const what = [...oneLine(redact(oneLine(p.what)))].slice(0, PROOF_WHAT_MAX).join("").trimEnd();
+		if (what === "") return null;
+		out.push({ line: p.line, how: p.how, what });
+	}
+	return out.sort((a, b) => a.line - b.line);
+}
+
+/**
+ * What the newest review made of the list: `{ runId, head, verdict, at, open, proof?, proofHead? }`, `open` the lines it says are not true yet,
+ * `proof` what it says proves the others, and `proofHead` the commit it read, where a later one that is the same change took its word.
+ */
 function judgedOf(j, count) {
 	if (!isObject(j) || typeof j.runId !== "string" || !RUN_ID_RE.test(j.runId) || !SHA_RE.test(j.head ?? "") || !["approve", "reject"].includes(j.verdict) || !Number.isSafeInteger(j.at) || !Array.isArray(j.open)) return null;
-	return { runId: j.runId, head: j.head, verdict: j.verdict, at: j.at, open: [...new Set(j.open.filter((n) => Number.isSafeInteger(n) && n >= 1 && n <= count))].sort((a, b) => a - b) };
+	const open = [...new Set(j.open.filter((n) => Number.isSafeInteger(n) && n >= 1 && n <= count))].sort((a, b) => a - b);
+	const proof = (proofOf(j.proof, count) ?? []).filter((p) => !open.includes(p.line));
+	return { runId: j.runId, head: j.head, verdict: j.verdict, at: j.at, open, ...(proof.length > 0 ? { proof, ...(SHA_RE.test(j.proofHead ?? "") ? { proofHead: j.proofHead } : {}) } : {}) };
 }
 
 /** A stored value read back, each part judged again: `{ lines, by, at, runId?, judged?, found }`, or null for none, one off its shape and a later release's. */
@@ -138,10 +159,15 @@ export function finishWith(current, { lines, by, at, runId = null }) {
 	return { lines, by, at, ...(runId !== null ? { runId } : {}), ...(same && current.judged ? { judged: current.judged } : {}), found: current?.found ?? [] };
 }
 
-/** `current` as a review of the change left it. One that judged other lines than stand now, or an older one, changes nothing. */
-export function finishJudged(current, { digest, judged }) {
+/**
+ * `current` as a review of the change left it. One that judged other lines than stand now, or an older one, changes nothing. `same` is the commit an
+ * earlier review read, where this one is the same change and nobody read it again: what proved the lines then goes on, at that commit.
+ */
+export function finishJudged(current, { digest, judged, same = null }) {
 	if (current === null || current.lines.length === 0 || finishDigest(current) !== digest || (current.judged?.at ?? 0) > judged.at) return current;
-	return { ...current, judged };
+	const was = current.judged;
+	const proved = same !== null && was?.head === same && was.proof !== undefined ? { proof: was.proof, proofHead: was.proofHead ?? was.head } : {};
+	return { ...current, judged: { ...judged, ...proved } };
 }
 
 /** `prompt` with the list below its data region, as `withSettled` adds what is settled. No list, not a byte changed. */

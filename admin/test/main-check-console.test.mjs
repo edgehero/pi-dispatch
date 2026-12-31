@@ -9,7 +9,7 @@ import { HELD_LOST_MS } from "../../worker/src/main-check-start.mjs";
 import { branchMoved, freshMain, resultOf, testAsked, testBegan, testQueued } from "@edgehero/pi-dispatch/main-check";
 import { mainHeldKey, mainStateKey } from "@edgehero/pi-dispatch/main-check-store";
 import { agentReadProjection } from "../src/agent-read.mjs";
-import { MAIN_HELD_LOST_MS, mainFacts, mainRowsFor, mainStepOf, mainTriggersOf, makeMainCheckService } from "../src/main-check-view.mjs";
+import { MAIN_HELD_LOST_MS, mainFacts, mainRowsFor, mainStandsWith, mainStepOf, mainTriggersOf, makeMainCheckService } from "../src/main-check-view.mjs";
 import { ACTIONS, PAGE_ASKABLE_ACTIONS, actionNamed } from "../src/console/actions.mjs";
 import { estimateReserve, readSettingsView } from "../src/read-model.mjs";
 import { html } from "../src/console/html.mjs";
@@ -230,6 +230,37 @@ test("the sixth step of a task: what main says of its own merge, and none where 
   assert.deepEqual([at({ unread: true }, pr(3)), at(null, pr(3)), at(works, pr(3), { trigger: { ...rowOf(), off: true } })], ["later: not known", null, null]);
   assert.equal(at({ unread: true }, pr(9, { state: "open" })), "later: ", "and an open one says nothing of it");
   assert.equal(mainStepOf(null, { repo: "github:acme/web", pr: pr(3) }), null);
+  // Issue #1699: when main first worked with it, which is when its task was done; nothing for one that was tested before that was kept, and for one not needed.
+  const when = (state, n) => mainStepOf(facts(state), { repo: "github:acme/web", pr: pr(n), now: NOW });
+  assert.deepEqual([when(works, 3), when({ ...works, merges: works.merges.map(({ worksAt: _, ...m }) => m) }, 3), when(works, 2)], [{ state: "done", text: "works with it", at: works.merges.find((m) => m.number === 3).worksAt }, { state: "done", text: "works with it" }, { state: "skip", text: "not needed" }]);
+  assert.ok(Number.isSafeInteger(when(works, 3).at));
+});
+
+test("issue #1699: a merge that left the state's list is known on its task's page alone, and one that nothing is left of is not known", () => {
+  const t = (min) => NOW - min * MIN, repo = "github:acme/web";
+  const left = [{ number: 2, at: t(90), test: "passed", worksAt: t(80) }, { number: 1, at: t(95), test: "failed" }];
+  const state = { ...tested(merged(seen(), 3, [merge(3)]), null), past: left };
+  const pr = (number, closedAt) => ({ number, state: "merged", closedAt });
+  const past = (s, over = {}) => mainFacts({ state: "read", rows: [{ trigger: { ...rowOf(), ...over }, state: s, held: [] }] }, { now: NOW, past: true });
+  const step = (f, p) => { const s = mainStepOf(f, { repo, pr: p, now: NOW }); return s === null ? null : [s.state, s.text, s.at ?? null]; };
+  assert.deepEqual([step(past(state), pr(2, t(90))), step(past(state), pr(1, t(95)))], [["done", "works with it", t(80)], ["back", "main fails", null]]);
+  assert.deepEqual([step(facts(state), pr(2, t(90))), Object.keys(facts(state).rows[0].numbers)], [null, ["3"]], "no other page carries them");
+  assert.deepEqual(Object.keys(mainFacts(past({ ...state, past: Array.from({ length: 100 }, (_, i) => ({ number: 200 - i, at: t(90 + i), test: "passed", worksAt: t(80) })) })).rows[0].numbers).length, 40, "nor an agent's copy, which keeps the newest");
+  assert.deepEqual([step(past(state), pr(9, t(200))), step(past({ ...state, forgot: t(100) }), pr(9, t(200))), step(past({ ...state, forgot: t(300) }), pr(9, t(200)))], [null, ["later", "not known", null], null], "made before it was set up, or before what the state still knows");
+  // A full list that this release wrote dropped nothing without a word, and one that an earlier worker moved since did.
+  const full = { ...state, seen: { ...state.seen, at: t(5) }, merges: Array.from({ length: 40 }, (_, i) => merge(80 - i, { at: t(10 + i), test: "passed" })), past: [], pastTo: 80 };
+  assert.deepEqual([step(past(full), pr(9, t(200))), step(past({ ...full, pastTo: 79 }), pr(9, t(200)))], [null, ["later", "not known", null]]);
+  // What the page of a task asks before it says Done.
+  const triggers = [{ forge: "github", repo: "Acme/web" }], stands = (f, p, named = triggers) => mainStandsWith(f, named, { repo, pr: p, now: NOW });
+  const off = (s) => past(s, { off: true });
+  assert.deepEqual(stands(past(state), pr(2, t(90))), { word: "works", at: t(80) });
+  assert.deepEqual([stands(past({ ...state, past: [{ ...left[0], worksAt: undefined }] }), pr(2, t(90))), stands(past(state), pr(9, t(200)))], [{ word: "works", at: null }, { word: "none" }]);
+  for (const [why, got] of Object.entries({
+    fails: stands(past(state), pr(1, t(95))), forgot: stands(past({ ...state, forgot: t(100) }), pr(9, t(200))), "main unread": stands({ state: "unread", rows: [] }, pr(2, t(90))),
+    "its state unread": stands(past({ unread: true }), pr(2, t(90))), "never came": stands(null, pr(2, t(90))), "triggers unread": stands(past(state), pr(2, t(90)), null), "off after it failed": stands(off(state), pr(1, t(95))),
+  })) assert.deepEqual(got, { word: "not" }, why);
+  assert.deepEqual([stands(null, pr(2, t(90)), []), stands(null, pr(2, t(90)), [{ forge: "gitlab", repo: "acme/web" }]), stands(off({ ...state, past: [{ ...left[0], test: "waiting", worksAt: undefined }] }), pr(2, t(90)))], [{ word: "none" }, { word: "none" }, { word: "none" }], "nothing tests main for it");
+  assert.deepEqual(["passed", "mended"].map((test) => stands(off({ ...state, past: [{ ...left[0], test }] }), pr(2, t(90)))), [{ word: "works", at: t(80) }, { word: "works", at: t(80) }], "switched off after it worked");
 });
 
 // ---- the two buttons ----------------------------------------------------------------------------------------------------------

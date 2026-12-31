@@ -219,6 +219,10 @@ A run on the task's own pull request gets the issue's. Where there is none, both
 A verdict that does not follow from its findings is refused, and the review has to give another. So an approval holds nothing back, and a
 rejection always says for what.
 
+**What proves each line** (issue #1699). For every line that is true the review says what proves it: a test, a check, or where it read it. A line it cannot prove is
+not true yet. A review names at most ten things, so on a longer list it may leave a line out, which then counts as not true. The page shows it under the line: "limits.test.ts, 4 tests, at 3fa91c2". The commit is the one the review read. It is the reviewer's
+word, for you to look up, and nothing acts on it. This needs a job image with [`reviewProof`](job-image.md); on an older one a line is true without a proof.
+
 **The issue it opens** has the finding's line as its title, and says in its text which review found it, on which change and which task. It is
 opened once, with the account that opens a [new task](#a-task-made-in-the-console), and has no label, so it starts nothing by itself: a receiver that signs in as the same account drops pi-dispatch's own events. Where your receiver signs in
 as another account that may write to the repository, an automation on opened issues does start on it. A task
@@ -260,6 +264,24 @@ A run at work compares itself with the last 20 completed runs of its automation,
 
 The list of an automation goes 180 days after its last finished task. Another name, event or skill of an automation begins a new
 list; another limit does not. A viewer reads the same times. An agent, `dispatch_work` and the Assistant get none of them.
+
+## A task that is done
+
+The page of a task that is done leads with when that was: "Done on Wed 9 Dec, at 18:52" (issue #1699). Under it:
+
+- **How it got there.** "3 hours after your answer. Merged by ops in #534." The time counts from your last answer, or else from when the task was opened. An answer given on the forge
+  is "the last answer".
+- **Each line of Done means**, with what proved it, or a cross where the last review found it was not true. A line that no review looked at has an empty circle, and the page says
+  so. It is never shown as true.
+- **What it took**: its rounds, what all its runs cost together at list price, and each issue its reviews opened for something else they found.
+
+**When it is done.** When its pull request is merged. Where [main is tested after a merge](triggers.md#after-a-merge), it is done once main works with it, and until then the page says "Merged, and not
+done yet". Where pi-dispatch does not know what main said of it, the task keeps its steps too. So does one whose issue is still open, or was opened again, and the page says that: close the issue where the task is done. An issue without a pull request is done when it is closed as completed. GitLab and Forgejo keep no reason for that, and the page says so. A task that was dropped keeps its steps, with
+where it stopped. A task on a folder is done when you apply its change.
+
+**Who merged it** is read from the forge at the look that finds it merged, and kept as long as the task's record. A merge by its [merge grant](merge-grant.md) says so, where the grant merged that very pull request. Azure DevOps is not asked, so there it says "Merged" alone.
+
+A viewer reads when it was done, how many lines were true and what it cost, and neither the lines, their proof nor who merged. An agent, `dispatch_work` and the Assistant get none of this.
 
 ## A task made in the console
 

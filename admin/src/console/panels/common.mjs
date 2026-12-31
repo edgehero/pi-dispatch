@@ -73,7 +73,7 @@ export function durText(ms) {
 // given on here, where every panel takes its other words from.
 import { clockHtml, exactTimeHtml, utcText } from "../when.mjs";
 import { faultsUnread } from "../../faults-view.mjs";
-export { aboutHtml, clockHtml, dayText, exactTimeHtml, hourHtml, nextHtml, timeHtml, utcText } from "../when.mjs";
+export { aboutHtml, clockHtml, dayText, doneHtml, exactTimeHtml, hourHtml, nextHtml, timeHtml, utcText } from "../when.mjs";
 
 /** A record's ISO instant as millis, or NaN. */
 const msOf = (iso) => (typeof iso === "string" ? Date.parse(iso) : Number.NaN);

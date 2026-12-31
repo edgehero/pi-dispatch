@@ -780,6 +780,7 @@ main>.cards-4>section>.card{height:100%}
 const TASK_CSS = `
 .tc--6{grid-template-columns:repeat(6,minmax(0,1fr))}
 @media ${PHONE}{.tc--6{grid-template-columns:minmax(0,1fr)}}
+#p-wkc-done .pg-say~.st-f{margin-top:18px}
 #p-wkc-ask .wf-card .pg-say,#p-wkc-done .pg-say{margin:0;overflow-wrap:anywhere;font-size:18px;line-height:26px;font-weight:700}
 `;
 

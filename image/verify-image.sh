@@ -285,6 +285,19 @@ else
 				[ "$rp_code" = 0 ] && echo "$rp_out" | grep -q '^review person capability holds$' \
 					|| fail "the image declares 'mergeVerdictPerson' but its offline proof failed (exit $rp_code): $rp_out"
 				;;
+			reviewProof)
+				# Issue #1699. The claim is that the baked runner arms merge_verdict from the worker's version 6 input, records what proves each
+				# line that is true, and refuses a verdict that leaves one without a proof or proves one it holds the change back for.
+				rq_job=$(mktemp -d)
+				chmod a+rx "$rq_job"
+				printf '%s\n' '{"version":6,"head":"0123456789abcdef0123456789abcdef01234567","lines":2,"person":false}' >"$rq_job/merge-review.json"
+				chmod a+r "$rq_job/merge-review.json"
+				rq_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges -v "$rq_job:/job:ro" \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/review-proof-smoke.mjs 2>&1) && rq_code=0 || rq_code=$?
+				rm -rf "$rq_job"
+				[ "$rq_code" = 0 ] && echo "$rq_out" | grep -q '^review proof capability holds$' \
+					|| fail "the image declares 'reviewProof' but its offline proof failed (exit $rq_code): $rq_out"
+				;;
 			mainVerdict)
 				# Issue #1581. The claim is that the baked runner reads the commit a test of main is on, arms main_verdict, takes one word, a failure only
 				# with what failed, and writes it with its commit.

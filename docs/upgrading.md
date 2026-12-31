@@ -483,6 +483,13 @@ nothing.
 - **Upgrade every worker.** One of an earlier release keeps no time and sends no such message. While both run, any upgraded worker looks at all tasks.
 - **Going back is safe.** An earlier release leaves the new keys alone, and they go by themselves.
 
+### A task that is done says when, who merged it and what proved it (#1699)
+
+- **[The page of a finished task](work.md#a-task-that-is-done) leads with its day and time**, how long after your last answer that was, who merged it, each line of Done means with what proved it, and what it cost.
+- **What proves a line needs the new job image** ([`reviewProof`](job-image.md)). On an older one a line is true without a proof, and nothing else changes. Rebuild derived images on the new base.
+- **A review has to prove each line now.** One it cannot prove counts as not true yet, so a review may send back a change that it would have passed before.
+- **It starts from here.** A task that was reviewed before the upgrade shows no proof. One that merged before it says "Merged" without a name, unless a worker still looks at it.
+
 ### Two requests for one issue no longer run twice, and a resident's answers keep their numbers (#1737, #1761)
 
 - **A second request for an issue whose job waits on one machine's own queue** now ends beside it. Before, it took that job's place and both ran. While a machine still runs an earlier
@@ -2591,6 +2598,17 @@ Release numbers come from the git tags.
 | Valkey keys | NEW `work:c:<item>`, how long a task is worked on, as long as its work record; `work:took:<mark>`, the last 20 finished tasks of an automation, 180 days after the last one; `work:clock:look`, which machine looks this minute; and `needs:late`, the tasks that take longer than usual. An earlier release reads and writes none of them. |
 | `notify:off` in Valkey | May hold `late`. An earlier console does not show that switch, and an earlier worker sends no such message. |
 | Run records, `pausedMs` | NEW, how long the run waited in its own sandbox for a person, and absent where it did not. An earlier release ignores it. |
+
+#### A task that is done (#1699)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `work:mb:<item>`, who merged a task's pull request, as long as its work record. An earlier release never reads it. |
+| `work:dm:<item>` | `judged` may hold `proof` and `proofHead`, at the same version. An earlier worker that writes the lines again leaves them out, and an earlier console does not show them. |
+| `main:check:<id>` | A merge may hold `worksAt`, when main first worked with it, at the same version. NEW `past`, the word on up to 400 merges that left the list of 40, `pastTo`, the newest merge when that was written, and `forgot`, up to when nothing is known. For a merge that was tested before this release there is no time, and its page keeps the steps. An earlier worker keeps these fields and adds nothing to them, so what it drops is not known. |
+| `work:fd:<item>` | A review may hold `bare`, the lines it had no room to name, at the same version. An earlier release ignores it. |
+| `work:i:<item>` | `gate` may hold `pr`, the pull request the merge grant decided on, at the same version. An earlier release ignores it. |
+| Job image | NEW capability `reviewProof`, not a gate. A worker hands `merge-review.json` version 6 only to an image that has it. An earlier worker hands a new image what it reads itself. |
 
 #### A wait's holder and a resident's numbers (#1737, #1761)
 

@@ -50,7 +50,7 @@ STATUS = {
     "WorkRoadmapCalm": (BUILT, "Built by #1674, and by #1723: goals above their subgoals, both days of each, and which goal a task is for."),
     "WorkHomeCalm": (BUILT, "Built by #1706, #1723 and #1724: what needs you, your goals, what pi works on, and Today, which opens on the time since you were last here."),
     "WorkTasksCalm": (BUILT, "Built by #1706, part of #1675, with the steps of a To do by #1743 and I don't agree by #1745: what needs you, with the first request in full, and the board under it, on /tasks and /parked."),
-    "WorkTaskCalm": (PLANNED, "#1699: how it ended, with what proved each line. The rest is built (#1706, #1724, #1734, #1743, #1745, #1792), and the time it takes from here with #1699."),
+    "WorkTaskCalm": (BUILT, "Built by #1706, part of #1675, with what follows Send by #1724, what it waits for by #1734 and #1792, a To do by #1743 and #1745, and the time it takes and how it ended by #1699: one task on its own page, at /tasks/<item>."),
     "WorkAutomationsCalm": (BUILT, "Built by #1710, part of #1675: what needs a look first, then every kind in one list with what each draws from and its last 7 runs, the pools, the week with its quiet hours, and the starters (#1324)."),
     "WorkAutomationCalm": (BUILT, "Built by #1710, #1724 and #1792: its first days, what it did in 30 days, the runs before and since a change, its models, its week and limits, its steps and its tasks."),
     "WorkAutomationEditCalm": (BUILT, "Built by #1710, part of #1675: a line for every setting it can have, with its value and where that comes from, and one bar that says what changed. Pause until and quiet hours of its own come with #1693."),

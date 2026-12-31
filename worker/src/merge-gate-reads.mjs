@@ -398,7 +398,7 @@ function lifeOf(pr) {
 
 /**
  * One pull request as the look keeps it: `{ etag, number, state, draft, head, branch, base, authorId, headRepo, mergeable,
- * closedAt, title, openedBy, openedAt, mergedAt, mergeCommit, changedFiles, said }` (`said` `saidStampOf`; `branch` the head's, compared and never stored), or `{ notModified: true }`, or null. `mergeable` is said of an open pull request only (measured: a closed
+ * closedAt, title, openedBy, openedAt, mergedAt, mergeCommit, changedFiles, said, mergedBy }` (`said` `saidStampOf`; `branch` the head's, compared and never stored), or `{ notModified: true }`, or null. `mergeable` is said of an open pull request only (measured: a closed
  * one answers "clean" and a merged one "unknown", neither of which means anything): `conflict` when GitHub says it does
  * not merge (`mergeable: false`, `mergeable_state: "dirty"`), `clean` when it does, and `unknown` while GitHub is still
  * working it out (`null`, for seconds after the base moved, longer for a draft). Failing checks (`unstable`), a missing
@@ -418,7 +418,7 @@ export async function lookPullRequestOf({ request, repo, number, etag = null }) 
 	if (!Number.isSafeInteger(pr?.number) || !SHA.test(pr?.head?.sha ?? "")) return null;
 	const state = pr.state === "open" ? "open" : pr.merged === true || pr.merged_at ? "merged" : "closed";
 	const mergeable = state !== "open" ? null : pr.mergeable === false || pr.mergeable_state === "dirty" ? "conflict" : pr.mergeable === true ? "clean" : "unknown";
-	return { etag: etagOf(res.headers), number: pr.number, state, draft: pr.draft === true, head: pr.head.sha, branch: typeof pr.head.ref === "string" ? pr.head.ref : null, base: pr.base?.ref ?? null, authorId: Number.isSafeInteger(pr.user?.id) ? pr.user.id : null, headRepo: typeof pr.head?.repo?.full_name === "string" ? pr.head.repo.full_name.toLowerCase() : null, mergeable, closedAt: state === "open" ? null : timeOf(pr.merged_at) ?? timeOf(pr.closed_at), title: typeof pr.title === "string" ? pr.title : null, openedBy: workLoginOf(pr.user?.login), labels: workLabelsOf(pr.labels), ...lifeOf(pr) };
+	return { etag: etagOf(res.headers), number: pr.number, state, draft: pr.draft === true, head: pr.head.sha, branch: typeof pr.head.ref === "string" ? pr.head.ref : null, base: pr.base?.ref ?? null, authorId: Number.isSafeInteger(pr.user?.id) ? pr.user.id : null, headRepo: typeof pr.head?.repo?.full_name === "string" ? pr.head.repo.full_name.toLowerCase() : null, mergeable, closedAt: state === "open" ? null : timeOf(pr.merged_at) ?? timeOf(pr.closed_at), title: typeof pr.title === "string" ? pr.title : null, openedBy: workLoginOf(pr.user?.login), labels: workLabelsOf(pr.labels), ...lifeOf(pr), ...(state === "merged" && { mergedBy: workLoginOf(pr.merged_by?.login) }) };
 }
 
 /**

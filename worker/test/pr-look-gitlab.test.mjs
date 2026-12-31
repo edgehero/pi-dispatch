@@ -231,6 +231,9 @@ test("GitLab measured: the commit a merge left is the merge commit, the squashed
 	assert.equal((await look("look: merged by a fast-forward")).mergeCommit, ff.sha);
 	assert.equal((await look("look: merged by a fast-forward")).closedAt, Date.parse(ff.merged_at));
 	assert.equal((await look("look: merges")).mergeCommit, null);
+	// Issue #1699: who merged it. GitLab names it in `merge_user`, and in the older `merged_by` it is replacing.
+	const by = async (names) => (await gitlab.lookPullRequestOf({ request: async () => ({ ...ff, merge_user: undefined, merged_by: undefined, ...names }), repo, number: ff.iid })).mergedBy;
+	assert.deepEqual([await by({ merge_user: { username: "ops" }, merged_by: { username: "older" } }), await by({ merge_user: null, merged_by: { username: "older" } }), await by({ merge_user: null, merged_by: null }), await by({})], ["ops", "older", null, null]);
 	assert.deepEqual([(await look("look: merges")).changedFiles, (await gitlab.lookPullRequestOf({ request: async () => ({ ...answer("look: merges"), changes_count: "1000+" }), repo, number: 28 })).changedFiles], [1, null]);
 });
 

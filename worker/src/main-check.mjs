@@ -15,6 +15,8 @@ export const MAIN_STATE_V = 1;
 export const MAIN_WORDS = Object.freeze(["untested", "works", "fails"]);
 /** The merges a state remembers, newest first. */
 export const MAIN_MERGES_MAX = 40;
+/** Of those that left it, how many it still knows the word of (issue #1699): a task's page says when main worked with it for as long as its record is kept. */
+export const MAIN_PAST_MAX = 400;
 /** The files of a merge it keeps; a merge of more counts as touching every named file. */
 export const MAIN_FILES_MAX = 300;
 /** How often one commit is tried when its test said nothing, and how long between two tries. */
@@ -41,6 +43,24 @@ export const freshMain = ({ id, kind, repo }) => ({ v: MAIN_STATE_V, id, kind, r
 export const touchesMain = (paths, files) => files === null || files.some((file) => pathAllowed(file, paths));
 
 /**
+ * When the last merge was made that a state says nothing of any more, or null: one it has no word of is then from before it was set up. `past` counts
+ * only up to `pastTo`, the newest merge when it was written: a worker of an earlier release adds merges beside this one and drops others without a word.
+ */
+export function forgotOf(state) {
+	const own = Array.isArray(state.past) ? state.forgot ?? null : null;
+	const told = Array.isArray(state.past) && (state.pastTo ?? null) === (state.merges[0]?.number ?? null);
+	const dropped = told || state.merges.length < MAIN_MERGES_MAX ? null : state.merges.at(-1).at ?? null;
+	return own === null || dropped === null ? own ?? dropped : Math.max(own, dropped);
+}
+
+/** What a state keeps of the merges that left its list: each one's word and times, newest first, and when the last one was made that is not even there. */
+function pastOf(state, left) {
+	const all = [...left.map((m) => ({ number: m.number, at: m.at, test: m.test, ...(Number.isSafeInteger(m.worksAt) && { worksAt: m.worksAt }) })), ...(state.past ?? [])];
+	const forgot = Math.max(all[MAIN_PAST_MAX]?.at ?? 0, forgotOf(state) ?? 0);
+	return { past: all.slice(0, MAIN_PAST_MAX), ...(forgot > 0 && { forgot }) };
+}
+
+/**
  * The branch moved to `tip`. `merges` are the changes merged since the last look, newest first, `{ number, title, by, at, sha, files }`
  * with `files` null where they could not be read; `files` is everything that changed between the two commits, null where unread.
  * The first look only remembers where the branch stands: what was merged before somebody asked is not tested.
@@ -48,9 +68,10 @@ export const touchesMain = (paths, files) => files === null || files.some((file)
 export function branchMoved(state, { branch, tip, at, files, merges = [], paths }) {
 	if (state.seen === null || state.branch !== branch) return { ...state, branch, seen: { sha: tip, at }, want: null };
 	if (state.seen.sha === tip) return state;
-	const known = new Set(state.merges.map((m) => m.number));
-	const added = merges.filter((m) => !known.has(m.number)).map((m) => ({ ...m, files: m.files !== null && m.files.length > MAIN_FILES_MAX ? null : m.files, touches: touchesMain(paths, m.files), test: "waiting" }));
-	const next = { ...state, seen: { sha: tip, at }, merges: [...added.map((m) => (m.touches ? m : { ...m, test: "not-needed" })), ...state.merges].slice(0, MAIN_MERGES_MAX) };
+	const had = new Set(known(state).map((m) => m.number));
+	const added = merges.filter((m) => !had.has(m.number)).map((m) => ({ ...m, files: m.files !== null && m.files.length > MAIN_FILES_MAX ? null : m.files, touches: touchesMain(paths, m.files), test: "waiting" }));
+	const all = [...added.map((m) => (m.touches ? m : { ...m, test: "not-needed" })), ...state.merges];
+	const next = { ...state, seen: { sha: tip, at }, merges: all.slice(0, MAIN_MERGES_MAX), ...pastOf(state, all.slice(MAIN_MERGES_MAX)), pastTo: all[0]?.number ?? null };
 	if (!touchesMain(paths, files)) return next;
 	// One test at a time and one more after it, always of the newest commit, however many merges came meanwhile.
 	return { ...next, want: { sha: tip, at }, tries: 0, notBefore: null };
@@ -62,13 +83,16 @@ export function testDue(state, now) {
 	return state.seen.sha;
 }
 
+/** Every merge a state knows the word of, newest first: those of its list, and those that left it. */
+const known = (state) => [...state.merges, ...(state.past ?? [])];
+
 /** A test of `sha` was put in line as `jobId`. */
-export const testQueued = (state, { jobId, sha, at }) => ({ ...state, run: { jobId, sha, at, covers: state.merges.filter((m) => m.test === "waiting").map((m) => m.number) } });
+export const testQueued = (state, { jobId, sha, at }) => ({ ...state, run: { jobId, sha, at, covers: known(state).filter((m) => m.test === "waiting").map((m) => m.number) } });
 
 /** The test's job began: it takes the newest commit seen by then, and the merges that came while it waited. */
 export function testBegan(state, jobId) {
 	if (state.run?.jobId !== jobId) return null;
-	return { ...state, want: null, run: { ...state.run, sha: state.seen.sha, seenAt: state.seen.at, began: true, covers: state.merges.filter((m) => m.test === "waiting" || state.run.covers.includes(m.number)).map((m) => m.number) } };
+	return { ...state, want: null, run: { ...state.run, sha: state.seen.sha, seenAt: state.seen.at, began: true, covers: known(state).filter((m) => m.test === "waiting" || state.run.covers.includes(m.number)).map((m) => m.number) } };
 }
 
 /**
@@ -94,12 +118,18 @@ export function testEnded(state, { jobId, said, runId = null, at, again = true }
 export function resultOf(state, { sha, covers, said, runId = null, at, seenAt = state.seen?.at }) {
 	const word = said.result === "passed" ? "works" : "fails";
 	const test = word === "works" ? "passed" : "failed";
+	const worded = (m) => {
+		const next = covers.includes(m.number) ? test : word === "works" && m.test === "failed" ? "mended" : null;
+		return next === null ? m : { ...m, test: next, ...(word === "works" && !Number.isSafeInteger(m.worksAt) && { worksAt: at }) };
+	};
 	return {
 		...state, tries: 0, notBefore: null, word,
 		since: state.word === word ? state.since : at,
 		tested: { sha, at, runId, failed: said.what, ...(said.more === true && { more: true }), ...(said.partless === true && { partless: true }), ...(Number.isFinite(seenAt) && { seenAt }) },
 		// A pass clears what failed before it: a later failure comes from what was merged since.
-		merges: state.merges.map((m) => (covers.includes(m.number) ? { ...m, test } : word === "works" && m.test === "failed" ? { ...m, test: "mended" } : m)),
+		// Issue #1699: and when main first worked with a merge, since that is when its task was done.
+		merges: state.merges.map(worded),
+		...(Array.isArray(state.past) && { past: state.past.map(worded) }),
 		// A passing test ends "let the merges go on": the next failure holds again.
 		...(word === "works" ? { letGo: false } : {}),
 	};

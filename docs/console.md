@@ -2205,7 +2205,7 @@ what it waits for. An answer that decides nothing, since the deadline passed fir
 through the [Assistant](fleet-chat.md#answering-for-you) says who confirmed it, to operators only. An answer given on the
 forge says which run takes it.
 
-**When is it done?** has [where the task is](#where-a-task-is) in five steps, [Done means](#when-a-task-is-done) under them, and beside them [about when it is done](work.md#about-when-a-task-is-done), the rounds it used, its cost against its limit, and its place on the roadmap.
+**When is it done?** has [where the task is](#where-a-task-is) in five steps, [Done means](#when-a-task-is-done) under them, and beside them [about when it is done](work.md#about-when-a-task-is-done), the rounds it used, its cost against its limit, and its place on the roadmap. Once it is done this part leads with [when that was, who merged it and what proved each line](work.md#a-task-that-is-done).
 
 **What happened** is the story, oldest first. It begins with who opened the task and who replied, each with a first sentence, which [only an operator reads](work.md#what-the-record-holds), and with what picked it up. A long one keeps its first line and says how many are left out. Then a line for each thing that happened, with its time and what came of it, who answered, and for a To do who ordered it, gave it another day and reported it. While pi works, its own steps are the last
 lines. **Transcript** opens the run. Beside it **So far** says how long pi worked and how long it waited for a person, from its runs and its answers, and for an operator **What pi read**: the files, each with what pi says it
@@ -2317,13 +2317,13 @@ reads how many questions wait and none of their words.
 ### When a task is done
 
 **Done means** on a task's page lists the lines that are true once the task is [done](work.md#when-a-task-is-done) (issue #1568), and who wrote them:
-you, the issue or pi. After a review that judged by them each line shows whether it was true then. Under them stands what reviews found
+you, the issue or pi. After a review that judged by them each line shows whether it was true then, and what proved it. Under them stands what reviews found
 beside the lines, each with the issue it became, or why there is none.
 
 **Change these lines** opens a box with one line for each thing. **Set Done means** previews the lines as they will stand and each that goes. It costs nothing
 and starts nothing: later runs work to the new lines, and a run or a review that works now keeps the ones it started with. If the lines
 changed since the page was drawn, nothing is written and the page says so. **Undo** puts the earlier lines back, as yours. While nobody wrote any, the page
-says that the next run does, and has the same box.
+says that the next run does, and has the same box. On a task that is done nobody changes the lines any more, and the box is gone.
 
 A viewer reads how many lines there are and how many were true at the last review. A read-only console shows the lines without the box.
 

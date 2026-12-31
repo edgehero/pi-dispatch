@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FOUND_MAX, finishDigest, finishOf, finishText, finishWith } from "../src/finish-line.mjs";
 import { foundBody, foundTitle, leftBody, makeFoundIssues } from "../src/found-issues.mjs";
-import { makeWorkReviewNote } from "../src/work-record.mjs";
+import { makeWorkReviewNote, workFindingsOf } from "../src/work-record.mjs";
 
 /** Issue #1568 (REQ-FINISH-LINE): what a review found beside a task's finish line becomes an issue of its own, at most once each. */
 
@@ -45,6 +45,17 @@ test("each is written down first, asked of the forge once, and links its issue; 
 	await after({ runId: "gh-review-2", at: AT + 1, judged: { digest: finishDigest(LIST), holds: {}, outside: [outside("a", "Said otherwise."), outside("c")] } });
 	assert.deepEqual(state.made.map((m) => m.title), ["About a", "About b", "About c"]);
 	assert.deepEqual(state.finish.judged.open, []);
+});
+
+test("issue #1699: what proves the lines is kept with them, and goes on where a later commit is the same change", async () => {
+	const { state, after } = harness();
+	const proof = [{ line: 1, how: "test", what: "limits.test.ts" }, { line: 2, how: "read", what: "the answer" }];
+	await after({ judged: { digest: finishDigest(LIST), holds: {}, outside: [], proof } });
+	assert.deepEqual(state.finish.judged, { runId: "gh-review-1", head: HEAD, verdict: "approve", at: AT, open: [], proof });
+	await after({ head: "b".repeat(40), runId: "gh-review-2", at: AT + 1, judged: { digest: finishDigest(LIST), holds: {}, outside: [], same: HEAD } });
+	assert.deepEqual([state.finish.judged.head, state.finish.judged.proof, state.finish.judged.proofHead], ["b".repeat(40), proof, HEAD]);
+	await after({ head: "c".repeat(40), runId: "gh-review-3", verdict: "reject", at: AT + 2, judged: { digest: finishDigest(LIST), holds: { late: "1" }, bare: [2], outside: [], proof: [] } });
+	assert.deepEqual(state.finish.judged.open, [1, 2], "a line it neither named nor proved is open too");
 });
 
 test("a person's tests left open are two by their lines, whatever key the reviewer gave them", async () => {
@@ -131,12 +142,15 @@ test("on GitLab and Azure a change is named as the forge names it, and the issue
 
 test("the review's note keeps for what each finding holds, under the issue the pull request is of", async () => {
 	const kept = [];
-	const store = { aliasOf: async () => ITEM, noteFindings: async (item, entry) => { kept.push([item, entry.holds]); return "ok"; }, update: async () => "ok" };
+	const store = { aliasOf: async () => ITEM, noteFindings: async (item, entry) => { kept.push([item, entry.holds, ...("bare" in entry ? [entry.bare] : [])]); return "ok"; }, update: async () => "ok" };
 	const note = makeWorkReviewNote({ store });
 	const seen = { subject: { ...SUBJECT, runId: "gh-1" }, head: HEAD, pullRequest: 140, verdict: "reject", findings: [{ key: "late", line: "x" }], runId: "gh-review-1", at: AT };
 	await note({ ...seen, judged: { digest: "d", holds: { late: "2" }, outside: [outside("a")] } });
 	await note(seen);
-	assert.deepEqual(kept, [[ITEM, { late: "2" }], [ITEM, undefined]]);
+	await note({ ...seen, judged: { digest: "d", holds: { late: "2" }, outside: [], bare: [3] } });
+	assert.deepEqual(kept, [[ITEM, { late: "2" }], [ITEM, undefined], [ITEM, { late: "2" }, [3]]], "and the lines it had no room to name (issue #1699)");
+	const read = (bare) => workFindingsOf(JSON.stringify({ v: 1, reviews: [{ runId: "r", head: HEAD, at: AT, findings: [], bare }] }))[0].bare;
+	assert.deepEqual([read([3, 3, 12]), read([0, 21, "2", null]), read("3"), read([])], [[3, 12], undefined, undefined, undefined]);
 });
 
 test("a change that a time started, and no issue asked for, keeps its list and its findings under the pull request", async () => {

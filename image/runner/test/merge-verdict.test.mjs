@@ -3,8 +3,8 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { createMergeVerdict, FINDING_HOLDS, FINDING_KEY_RE, FINDING_LINE_MAX, FINDING_OUTSIDE, FINDING_TESTS, FINDINGS_MAX, findingsOfCall, holdsOf, MERGE_VERDICT_FILE, MERGE_VERDICT_TOOL, readMergeReview, REVIEW_LINES_MAX, PERSON_DESCRIPTION, PERSON_REASON_MAX, TESTS_DESCRIPTION } from "../src/merge-verdict.mjs";
-import { FINISH_LINES_MAX } from "../../../worker/src/finish-line.mjs";
+import { createMergeVerdict, FINDING_HOLDS, FINDING_KEY_RE, FINDING_LINE_MAX, FINDING_OUTSIDE, FINDING_TESTS, FINDINGS_MAX, findingsOfCall, holdsOf, MERGE_VERDICT_FILE, MERGE_VERDICT_TOOL, readMergeReview, REVIEW_LINES_MAX, PERSON_DESCRIPTION, PERSON_REASON_MAX, TESTS_DESCRIPTION, PROOF_DESCRIPTION, PROOF_HOWS, PROOF_WHAT_MAX } from "../src/merge-verdict.mjs";
+import { FINISH_LINES_MAX, PROOF_HOWS as WORKER_PROOF_HOWS, PROOF_WHAT_MAX as WORKER_PROOF_WHAT_MAX } from "../../../worker/src/finish-line.mjs";
 import { REVIEW_FINDING_KEY_RE, REVIEW_FINDING_LINE_MAX, REVIEW_FINDINGS_MAX, REVIEW_HOLDS, REVIEW_OUTSIDE, REVIEW_PERSON_NOTE_MAX, REVIEW_TESTS } from "../../../worker/src/review-stage.mjs";
 
 // Issue #834: a merge review's verdict tool. Armed only by the worker's input, one verdict for the head it names.
@@ -37,7 +37,7 @@ test("the input: absent is no review, a well-formed one names its head, anything
 		writeFileSync(join(d, "four.json"), JSON.stringify({ version: 4, head: HEAD, lines }));
 		assert.deepEqual(readMergeReview({ path: join(d, "four.json") }), { head: HEAD, findings: true, lines, tests: true });
 	}
-	for (const bad of [{ version: 6, head: HEAD, lines: 1 }, { version: 5, head: HEAD }, { version: 4, head: HEAD }, { version: 4, head: HEAD, lines: -1 }, { version: 4, head: HEAD, lines: 21 }, { version: 3, head: HEAD }, { version: 3, head: HEAD, lines: 0 }, { version: 3, head: HEAD, lines: 21 }, { version: 3, head: HEAD, lines: "4" }, { version: 2, head: HEAD, lines: 4 }, { version: 2, head: HEAD, findings: true }, { version: 1, head: "main" }, { version: 1, head: HEAD, extra: 1 }, [], "x"]) {
+	for (const bad of [{ version: 7, head: HEAD, lines: 1, person: false }, { version: 6, head: HEAD, lines: 1 }, { version: 6, head: HEAD, lines: 0, person: false }, { version: 6, head: HEAD, lines: 1, person: 1 }, { version: 5, head: HEAD }, { version: 4, head: HEAD }, { version: 4, head: HEAD, lines: -1 }, { version: 4, head: HEAD, lines: 21 }, { version: 3, head: HEAD }, { version: 3, head: HEAD, lines: 0 }, { version: 3, head: HEAD, lines: 21 }, { version: 3, head: HEAD, lines: "4" }, { version: 2, head: HEAD, lines: 4 }, { version: 2, head: HEAD, findings: true }, { version: 1, head: "main" }, { version: 1, head: HEAD, extra: 1 }, [], "x"]) {
 		writeFileSync(join(d, "bad.json"), JSON.stringify(bad));
 		assert.throws(() => readMergeReview({ path: join(d, "bad.json") }), (e) => e.piDispatchConfig === true || /merge review input/.test(e.message), JSON.stringify(bad));
 	}
@@ -77,7 +77,7 @@ test("the real runner reads the review before any extension loads, refuses one w
 	const read = source.indexOf("const mergeReview = readMergeReview();");
 	const refuse = source.indexOf("if (mergeReview && mayMerge) throw configError(\"a merge review cannot carry merge permission\");");
 	// Issue #1310: with findings where the worker's input asked for them.
-	const arm = source.indexOf("const mergeVerdict = mergeReview ? createMergeVerdict({ head: mergeReview.head, findings: mergeReview.findings === true, lines: mergeReview.lines ?? 0, tests: mergeReview.tests === true, person: mergeReview.person === true }) : null;");
+	const arm = source.indexOf("const mergeVerdict = mergeReview ? createMergeVerdict({ head: mergeReview.head, findings: mergeReview.findings === true, lines: mergeReview.lines ?? 0, tests: mergeReview.tests === true, person: mergeReview.person === true, proof: mergeReview.proof === true }) : null;");
 	const loader = source.indexOf("const resourceLoader = await buildLoadedResourceLoader({");
 	assert.ok(policy > 0 && read > policy && refuse > read, "read beside the merge policy, and the two refused together");
 	assert.ok(arm > refuse && loader > arm, "armed before the loader builds, so no project extension sees the job without it");
@@ -203,4 +203,55 @@ test("issue #1315: a grant's review may say that a person should look, with why 
 		PERSON_DESCRIPTION,
 		"`person` is a third verdict: nothing is wrong, and a person should look before it merges, because it changes something people outside this repository notice or cannot easily be taken back. Give why in `reason`, one plain line of up to 280 characters, and no findings: where something is wrong, say `reject`. Not for a change you are unsure of, which is `reject` too.",
 	);
+});
+
+test("issue #1699: each line that is true needs what proves it, no line that is open may have one, and no older input asks", async (t) => {
+	const d0 = dir(t);
+	for (const person of [true, false]) {
+		writeFileSync(join(d0, "six.json"), JSON.stringify({ version: 6, head: HEAD, lines: 3, person }));
+		assert.deepEqual(readMergeReview({ path: join(d0, "six.json") }), { head: HEAD, findings: true, lines: 3, tests: true, person, proof: true });
+	}
+	const armedFor = (over = {}) => {
+		const d = dir(t);
+		const tools = [];
+		for (const { factory } of createMergeVerdict({ head: HEAD, findings: true, lines: 3, tests: true, person: true, proof: true, outbox: d, ...over }).factories) factory({ registerTool: (tool) => tools.push(tool), on: () => {}, getAllTools: () => tools });
+		return { d, tool: tools[0] };
+	};
+	const said = async (call, over) => {
+		const { d, tool } = armedFor(over);
+		const got = await tool.execute("c", call);
+		return got.isError === true ? got.content[0].text : JSON.parse(readFileSync(join(d, MERGE_VERDICT_FILE), "utf8"));
+	};
+	const p = (line, how = "test", what = "limits.test.ts, 4 tests") => ({ line: String(line), how, what });
+	const kept = (line, how = "test", what = "limits.test.ts, 4 tests") => ({ line, how, what });
+	const open = { key: "late", line: "It says nothing of when.", holds: "2" };
+	const all = [p(3, "check", "build"), p(1), p(2, "read", "the answer the server gives")];
+	assert.deepEqual(await said({ verdict: "approve", findings: [], proof: all }), { v: 6, verdict: "approve", head: HEAD, findings: [], proof: [kept(1), kept(2, "read", "the answer the server gives"), kept(3, "check", "build")] }, "in the order of the lines");
+	assert.deepEqual(await said({ verdict: "reject", findings: [open], proof: [p(1), p(3)] }), { v: 6, verdict: "reject", head: HEAD, findings: [open], proof: [kept(1), kept(3)] }, "a rejection too");
+	assert.deepEqual(await said({ verdict: "person", findings: [], reason: "It renames a column.", proof: all }), { v: 6, verdict: "person", head: HEAD, findings: [], reason: "It renames a column.", proof: [kept(1), kept(2, "read", "the answer the server gives"), kept(3, "check", "build")] });
+	// What breaks something holds the change back and leaves every line true.
+	assert.match(await said({ verdict: "reject", findings: [{ ...open, holds: "breaks" }], proof: [p(1), p(3)] }), /^not recorded: line 2 has no proof\. Say in proof what proves it, or name a line you could not check/);
+	assert.match(await said({ verdict: "approve", findings: [], proof: [] }), /lines 1, 2, 3 have no proof/);
+	assert.match(await said({ verdict: "reject", findings: [open], proof: all }), /line 2 has a proof and a finding that says it is not true/);
+	for (const bad of [undefined, "x", [p(1), p(1), p(2), p(3)], [p(1), p(1), p(2)], [p(4), p(1), p(2)], [p(0), p(1), p(2)], [{ ...p(1), line: 1 }], [p(1, "guess")], [p(1, "test", "")], [p(1, "test", " ")], [p(1, "test", "a\nb")], [p(1, "test", "x".repeat(161))], [{ ...p(1), at: "abc" }], [null]]) assert.match(await said({ verdict: "approve", findings: [], ...(bad !== undefined && { proof: bad }) }), /not recorded: proof must be a list with one entry a line at most, each the line's number \(1 to 3\)/, JSON.stringify(bad));
+	assert.match(await said({ verdict: "approve", findings: [open], proof: all }), /a finding holds the change back/, "the rules of the verdict come first");
+	// Asked by no older input, whose tool takes no such field.
+	assert.match(await said({ verdict: "approve", findings: [], proof: all }, { proof: false }), /verdict must be/);
+	assert.deepEqual(await said({ verdict: "approve", findings: [] }, { proof: false }), { v: 5, verdict: "approve", head: HEAD, findings: [] });
+	const { tool } = armedFor();
+	assert.deepEqual([tool.parameters.required, tool.parameters.properties.proof.maxItems, tool.parameters.properties.proof.items.properties.line.enum, tool.parameters.properties.proof.items.properties.how.enum], [["verdict", "findings", "proof"], 3, ["1", "2", "3"], PROOF_HOWS]);
+	assert.equal(armedFor({ proof: false }).tool.parameters.properties.proof, undefined);
+	assert.ok(tool.description.endsWith(PROOF_DESCRIPTION));
+	assert.equal(
+		PROOF_DESCRIPTION,
+		"`proof` says what proves each line of Done means that is true: one entry for every line whose number no finding has in `holds`, also when you say `reject`. `how` is `test` for a test that would fail if the line were not true, `check` for one of the repository's own checks or a command you ran, or `read` where you read it yourself. `what` is a few plain words, up to 160 characters, that a person reads beside the line: the test's file and what it covers, the check's name, or only the place where you read it, such as a file. A line you cannot prove in one of these ways is not true yet: name it in a finding. Where you already have 10 findings, leave such a line out of both, and it counts as not true.",
+	);
+	for (const what of ["\u200b\u2060", "...", "\u202e"]) assert.match(await said({ verdict: "approve", findings: [], proof: [{ ...p(1), what }, p(2), p(3)] }), /proof must be a list/, "nothing a person could read");
+	// A list may be longer than there may be findings, and one finding names one line.
+	const many = Array.from({ length: FINDINGS_MAX }, (_, i) => ({ key: `f${i + 1}`, line: "Not there.", holds: String(i + 1) })), long = { lines: 13 };
+	assert.deepEqual(await said({ verdict: "reject", findings: many, proof: [p(13)] }, long), { v: 6, verdict: "reject", head: HEAD, findings: many, proof: [kept(13)] }, "11 and 12 are left out of both");
+	assert.match(await said({ verdict: "reject", findings: many.slice(1), proof: [p(13)] }, long), /lines 1, 11, 12 have no proof/, "one more finding would still fit");
+	const outside = many.map((f) => ({ ...f, holds: "outside" }));
+	assert.match(await said({ verdict: "approve", findings: outside, proof: [] }, long), /have no proof/, "nothing merges on lines that nobody proved");
+	assert.deepEqual([PROOF_HOWS, PROOF_WHAT_MAX], [WORKER_PROOF_HOWS, WORKER_PROOF_WHAT_MAX], "the worker's bounds are the runner's");
 });

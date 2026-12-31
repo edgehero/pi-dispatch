@@ -376,7 +376,7 @@ export async function lookPullRequestOf({ request, repo, number }) {
 	if (!Number.isSafeInteger(pr?.number) || !SHA.test(pr?.head?.sha ?? "")) return null;
 	const state = pr.state === "open" ? "open" : pr.merged === true ? "merged" : "closed";
 	const mergeable = state !== "open" ? null : pr.mergeable === true ? "clean" : pr.draft === true || pr.mergeable !== false ? "unknown" : "refused";
-	return { etag: null, number: pr.number, state, draft: pr.draft === true, head: pr.head.sha, branch: typeof pr.head.ref === "string" ? pr.head.ref : null, base: pr.base?.ref ?? null, authorId: idOf(pr.user), headRepo: typeof pr.head.repo?.full_name === "string" ? pr.head.repo.full_name.toLowerCase() : null, mergeable, closedAt: state === "open" ? null : timeOf(pr.merged_at) ?? timeOf(pr.closed_at), title: typeof pr.title === "string" ? pr.title : null, openedBy: workLoginOf(pr.user?.login), labels: workLabelsOf(pr.labels), ...lifeOf(pr) };
+	return { etag: null, number: pr.number, state, draft: pr.draft === true, head: pr.head.sha, branch: typeof pr.head.ref === "string" ? pr.head.ref : null, base: pr.base?.ref ?? null, authorId: idOf(pr.user), headRepo: typeof pr.head.repo?.full_name === "string" ? pr.head.repo.full_name.toLowerCase() : null, mergeable, closedAt: state === "open" ? null : timeOf(pr.merged_at) ?? timeOf(pr.closed_at), title: typeof pr.title === "string" ? pr.title : null, openedBy: workLoginOf(pr.user?.login), labels: workLabelsOf(pr.labels), ...lifeOf(pr), ...(state === "merged" && { mergedBy: workLoginOf(pr.merged_by?.login) }) };
 }
 
 /**

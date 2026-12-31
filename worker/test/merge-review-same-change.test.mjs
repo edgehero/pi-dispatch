@@ -51,13 +51,14 @@ function reviewOf({ dir, verdicts, kept = [], stored, settled = [], lines = [], 
 	const noted = [];
 	const fetched = [];
 	const logged = [];
+	const judged = [];
 	const store = { aliasOf: async () => null, read: async () => ({ record: { item: ITEM, verdicts } }), findingsOf: async () => ({ findings: { [ITEM]: kept } }) };
 	const runtime = makeMergeReview({
 		triggersPath: "/none", now: () => 7, enqueueStep: async () => {}, mint: async () => "tok", materialize: async () => ({ written: [] }),
 		store: { reviewOf: async (key) => written.get(key) ?? null, setReview: async ({ runId, review }) => (written.has(runId) ? false : (written.set(runId, review), true)), markReviewMissed: async () => 0 },
 		git: (cwd, args, opts) => { if (args.includes("fetch")) fetched.push(args.slice(-2)); return git(cwd, args.includes("fetch") ? ["-c", "protocol.file.allow=always", ...args] : args, opts); },
 		remoteUrlFor: () => dir, settledOn: async () => settled, finishOn: async () => ({ lines, digest: lines.length > 0 ? "d".repeat(64) : null, found: [] }),
-		reviewedBefore: makeReviewedBefore({ store }), onReview: (note) => void noted.push(note), log: (event, fields) => void logged.push([event, fields]),
+		reviewedBefore: makeReviewedBefore({ store }), onReview: (note) => void noted.push(note), onJudged: async (seen) => void judged.push(seen), log: (event, fields) => void logged.push([event, fields]),
 	});
 	const prepare = async (head, base, capabilities = IMAGE) => {
 		const subject = { runId: "gh-2", repo: "acme/web", kind: "github", type: "label", target: { type: "issue", number: 12 }, stage: true, head, reviewKey: keyOf(head) };
@@ -65,7 +66,7 @@ function reviewOf({ dir, verdicts, kept = [], stored, settled = [], lines = [], 
 		mkdirSync(jobDir, { recursive: true });
 		return runtime.prepare({ kind: "local", purpose: "merge-review", flow: "review", mergeReview: { subject, head, base, pullRequest: 40 } }, { jobDir, capabilities });
 	};
-	return { prepare, written, noted, fetched, logged };
+	return { prepare, written, noted, fetched, logged, judged };
 }
 
 const by = (over = {}) => reviewedBy({ settled: [], lines: [], ...over });
@@ -96,6 +97,11 @@ test("a rejection stands for the same change with what it found, and says nothin
 	const h = reviewOf({ dir: r.dir, verdicts, kept: [{ runId: "v1", head: r.was, findings, holds: { cursor: "1" } }], stored, lines });
 	assert.equal((await h.prepare(head, r.base)).reason, "merge-review-same-change");
 	assert.deepEqual(h.noted.map((n) => [n.verdict, n.findings, n.judged.holds]), [["reject", findings, { cursor: "1" }]], "the same keys, which a follow-up is never sent for twice");
+	assert.deepEqual(h.judged.map((j) => [j.head, j.judged.same]), [[head, r.was]], "issue #1699: and what proved the other lines was read there");
+	// The lines it had no room to name are not true here either, and the next one is told the same.
+	const long = reviewOf({ dir: r.dir, verdicts, kept: [{ runId: "v1", head: r.was, findings, holds: { cursor: "1" }, bare: [2, 3] }], stored, lines });
+	await long.prepare(head, r.base);
+	assert.deepEqual([long.noted[0].judged.bare, long.judged[0].judged.bare, "bare" in h.judged[0].judged], [[2, 3], [2, 3], false]);
 	const lost = reviewOf({ dir: r.dir, verdicts, stored, lines });
 	assert.equal((await lost.prepare(head, r.base)).outcome, undefined, "its findings are gone, so it is asked again");
 });

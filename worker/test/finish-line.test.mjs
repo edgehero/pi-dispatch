@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { DONE_MEANS_FILE as RUNNER_FILE, DONE_MEANS_LINE_MAX, DONE_MEANS_MAX } from "../../image/runner/src/done-means.mjs";
 import {
 	DONE_MEANS_FILE, FINISH_DRAFT_MAX, FINISH_LINE_CHARS, FINISH_LINES_MAX, FOUND_MAX, finishDigest, finishJudged, finishLinesOf, finishOf, finishText, finishTyped, finishWith,
-	issueLinesOf, makeFinishLines, readDoneMeans, withFinishLine,
+	issueLinesOf, makeFinishLines, proofOf, readDoneMeans, withFinishLine,
 } from "../src/finish-line.mjs";
 import { NEW_TASK_DONE_WHEN_MAX } from "../src/new-task.mjs";
 import { WORK_KEPT_MS } from "../src/retention.mjs";
@@ -75,6 +75,31 @@ test("what a review made of it is kept for the lines it judged, the newest one a
 	const changed = finishWith(after, { lines: ["x"], by: "person", at: AT + 6 });
 	assert.equal(finishJudged(changed, { digest, judged: { ...judged, at: AT + 9 } }), changed, "a review of lines that no longer stand");
 	assert.equal(finishJudged(null, { digest, judged }), null);
+});
+
+test("issue #1699: what proves a line is kept with its commit, goes on with the same change alone, and is judged again as it is read", () => {
+	const current = finishWith(null, { lines: LINES, by: "issue", at: AT });
+	const digest = finishDigest(current);
+	const NEXT = "b".repeat(40), LAST = "c".repeat(40);
+	const proof = [{ line: 1, how: "test", what: "limits.test.ts, 4 tests" }];
+	const at = (head, over = {}) => ({ runId: "gh-1", head, verdict: "reject", at: AT + 5, open: [2], ...over });
+	const first = finishJudged(current, { digest, judged: at(HEAD, { proof }) });
+	assert.deepEqual(finishOf(finishText(first)).judged, at(HEAD, { proof }));
+	// The same change on a later main: nobody read it again, so the proof keeps the commit it was read at, also the time after.
+	const second = finishJudged(first, { digest, judged: at(NEXT), same: HEAD });
+	assert.deepEqual(second.judged, at(NEXT, { proof, proofHead: HEAD }));
+	assert.deepEqual(finishOf(finishText(finishJudged(second, { digest, judged: at(LAST), same: NEXT }))).judged, at(LAST, { proof, proofHead: HEAD }));
+	assert.deepEqual(finishJudged(first, { digest, judged: at(NEXT), same: LAST }).judged, at(NEXT), "what another commit was proved by says nothing here");
+	assert.deepEqual(finishJudged(second, { digest, judged: at(LAST, { proof }) }).judged, at(LAST, { proof }), "one that was read again has its own");
+	const stored = (value) => finishOf(finishText({ ...current, judged: at(HEAD, { proof: value, proofHead: "x" }) })).judged;
+	assert.deepEqual(stored(proof), at(HEAD, { proof }), "a commit that is none is left out");
+	assert.deepEqual(stored([{ line: 2, how: "read", what: "x" }]), at(HEAD), "a line that is open has none");
+	assert.deepEqual(stored([{ line: 1, how: "test", what: "a\u202e b\nc" }]).proof, [{ line: 1, how: "test", what: "a b c" }]);
+	for (const bad of ["x", [null], [{ line: 3, how: "test", what: "x" }], [{ line: 1, how: "guess", what: "x" }], [{ line: 1, how: "test", what: " " }], [...proof, ...proof], [{ line: 1, how: "test", what: "x".repeat(700) }]]) assert.deepEqual(stored(bad), at(HEAD), JSON.stringify(bad).slice(0, 60));
+	assert.equal(stored([{ line: 1, how: "test", what: "x".repeat(200) }]).proof[0].what.length, 160);
+	assert.deepEqual(proofOf([{ line: 1, how: "test", what: "token s3cret here" }], 2, (text) => text.replace("s3cret", "[redacted]")), [{ line: 1, how: "test", what: "token [redacted] here" }]);
+	const changed = finishWith(first, { lines: ["x"], by: "person", at: AT + 6 });
+	assert.equal(changed.judged, undefined, "new lines are proved by nothing");
 });
 
 test("a stored value is judged again part by part, and a later release's is not read", () => {

@@ -9,6 +9,8 @@
 import { FOLLOW_UP_TRIES } from "@edgehero/pi-dispatch/follow-up";
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
+import { isOver } from "@edgehero/pi-dispatch/needs-done";
+import { endedOf } from "@edgehero/pi-dispatch/work-lanes";
 import { followUpDoingText, isAsked } from "../../follow-up-words.mjs";
 import { isProtectedChange } from "../../protected-change-view.mjs";
 import { CHAIN_NAMES, cameBackText, taskChain, wentWrongText } from "../../task-chain.mjs";
@@ -17,7 +19,7 @@ import { FORGE_LABELS } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml } from "../needs-you.mjs";
-import { mainStepOf } from "../../main-check-view.mjs";
+import { mainStandsWith, mainStepOf, mainTriggersOf } from "../../main-check-view.mjs";
 import { rejectionStays, reviewOfAutomation, testsSaid } from "../review-part.mjs";
 import { cardQuestions, raisedKindOf } from "../task-board.mjs";
 import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
@@ -36,6 +38,7 @@ export const CHAIN_WORDS = Object.freeze({
   stays: "The reviewer said no, and it stays here.",
   notDone: "Merged, and not done yet.",
   notDoneText: "The task is done once main works with it.",
+  openText: "Its issue is still open.",
   broke: "Main fails with it.",
   brokeText: "The fix is a task of its own, so this one never opens again.",
 });
@@ -109,6 +112,12 @@ function roundOf(card, view) {
   return null;
 }
 
+/**
+ * Whether the merge grant merged `pr` (issue #1699). Its word stands on the task until it decides again, so it can be about an earlier pull request of
+ * the same task: it names which. One from before it did is this one's where the task (`record`) never had another.
+ */
+export const grantMerged = (gate, pr, record) => gate?.outcome === "merged" && (Number.isSafeInteger(gate.pr) ? gate.pr === pr?.number : (record?.prs ?? []).length === 0);
+
 /** What `taskChain` takes of a task (`taskOf`'s parts), or null for one that has no such steps: a folder's, or one nothing is known of. */
 export function chainInput({ s, item, card, record, requests }, view) {
   if (localShort(item) !== null || (card === null && !(Array.isArray(record?.runs) && record.runs.length > 0))) return null;
@@ -127,7 +136,7 @@ export function chainInput({ s, item, card, record, requests }, view) {
     held: at.lane === "line" && (at.holds ?? []).length > 0 && at.waits.length === 0 ? heldFrom(requests, view) : null, queued: at.waits.length > 0,
     reviewing: reviewingOf(s, record?.pr ?? pr), round: at.lane === null ? null : roundOf(at, view), rounds: record?.rounds ?? [],
     runs: at.runs ?? (Array.isArray(record?.runs) ? record.runs.length : null), pr, checks: at.checks ?? null, verdict: pr?.state === "open" ? currentVerdict(at) : at.verdict ?? null,
-    forgeReview: at.review ?? record?.review ?? null, mergeable: pr?.state === "open" ? at.mergeable ?? null : null, measured: (at.measured ?? record?.measured) !== false, gate: at.gate ?? null,
+    forgeReview: at.review ?? record?.review ?? null, mergeable: pr?.state === "open" ? at.mergeable ?? null : null, measured: (at.measured ?? record?.measured) !== false, gate: at.gate ?? null, granted: grantMerged(at.gate, record?.pr ?? pr, record),
     // What the gate said of this change is of its own class (issue #1315): one in shadow is a person's, whatever another class of the grant does.
     grant: row?.mergeGrant?.mode === "merge" && at.gate?.mode !== "shadow",
     reviews: row === null ? null : reviewOfAutomation(row) !== null, end: at.followUp?.word === "stopped" ? at.followUp.end ?? null : null, itemState: at.itemState ?? record?.itemState ?? null,
@@ -140,6 +149,13 @@ export function chainInput({ s, item, card, record, requests }, view) {
 function standsText(task, t, steps, view) {
   const { card } = task;
   const operator = view.role === "operator";
+  // Merged, and not done: also for one that left the board, which has its record alone.
+  const main = steps.find((x) => x.step === "main")?.state, over = overFactsOf(task);
+  if (card === null || card.lane === "done") {
+    if (main === "now") return { lead: CHAIN_WORDS.notDone, text: CHAIN_WORDS.notDoneText };
+    if (main === "back") return { lead: CHAIN_WORDS.broke, text: CHAIN_WORDS.brokeText };
+    if (over.pr?.state === "merged" && over.itemState === "open") return { lead: CHAIN_WORDS.notDone, text: CHAIN_WORDS.openText };
+  }
   if (card === null) return null;
   const row = automationRowFor(card, view);
   const stays = card.lane === "review" ? rejectionStays(currentVerdict(card), card.followUp, row) : null;
@@ -156,9 +172,6 @@ function standsText(task, t, steps, view) {
     const lead = step?.name ? stepLead(step) : operator ? doingWords(p, step) : null;
     return lead === null || lead === "Working" ? null : { lead, text: null };
   }
-  const main = steps.find((x) => x.step === "main")?.state;
-  if (card.lane === "done" && main === "now") return { lead: CHAIN_WORDS.notDone, text: CHAIN_WORDS.notDoneText };
-  if (card.lane === "done" && main === "back") return { lead: CHAIN_WORDS.broke, text: CHAIN_WORDS.brokeText };
   if (card.lane === "done") return { lead: endedHtml(card, view, true), text: null };
   const stands = steps.find((x) => x.state === "you");
   if (card.lane !== "you" || stands === undefined) return card.lane === "merge" && card.followUp?.end?.choice === "merge" ? { lead: capitalised(TASK_WORDS.asItIs), text: null } : null;
@@ -166,6 +179,9 @@ function standsText(task, t, steps, view) {
   return { lead: CHAIN_WORDS[operator ? "yours" : "theirs"], text: floor ? `A change to a protected file needs a person. ${CHAIN_WORDS.noRound}` : t.ask !== null ? CHAIN_WORDS.noRound : null };
 }
 const capitalised = (text) => (text === "" ? "" : `${text.charAt(0).toUpperCase()}${text.slice(1)}`);
+
+/** What says whether a task is over: its pull request, and its issue as the board has it, else its record. */
+const overFactsOf = ({ card, record }) => ({ pr: record?.pr ?? card?.pr ?? null, itemState: card?.itemState ?? record?.itemState ?? null, closedAt: card?.closedAt ?? record?.closedAt ?? null });
 
 /** The rounds it had, oldest first, what each went back for and what it cost; under a review's, an operator reads what that review found. */
 function roundsFold(rounds, kept) {
@@ -176,6 +192,24 @@ function roundsFold(rounds, kept) {
     return html`<li><time>Round ${String(i + 1)}</time><span><b>${wentWrongText(r)}.</b>${found === null ? null : ` ${found.findings.map((f) => f.line).join(" ")}`}${Number.isSafeInteger(r.micros) && r.micros > 0 ? html` ${moneyHtml(r.micros)}` : null}</span></li>`;
   });
   return foldHtml(CHAIN_WORDS.why, html`<ol class="wq-rounds">${rows}</ol>`, { sub: plural(rounds.length, "round") });
+}
+
+/**
+ * When a task was done (issue #1699), `{ at, pr, main, closedAs }`: `pr` the merged pull request, or null for an issue that closed with none, `closedAs`
+ * then its forge's word for how (`completed`, or `closed` where it keeps no reason), `main` whether main was tested with it. Null for one that is not
+ * done, that was dropped, whose issue is open, also after its merge, that closed and nobody read how, and whose moment nobody knows: a test of
+ * main from before that was kept. In a project that tests main it is done once main works, and at its merge where that test was not needed.
+ */
+export function doneOf({ card, record, item }, view) {
+  if (localShort(item) !== null || (card !== null && card.lane !== "done")) return null;
+  const facts = overFactsOf({ card, record }), { pr } = facts;
+  const ended = isOver(facts) ? endedOf(facts) : null;
+  const closedAs = card?.closedAs ?? record?.closedAs ?? null;
+  if (ended === null || (ended.how !== "merged" && (pr !== null || !["completed", "closed"].includes(closedAs)))) return null;
+  if (pr === null) return { at: ended.at, pr: null, main: false, closedAs };
+  const main = mainStandsWith(mainFactsOf(view), mainTriggersOf(view.data?.snapshot), { repo: `${itemParts(item)?.kind}:${itemParts(item)?.repo}`, pr, now: view.now });
+  if (main.word === "none") return { at: ended.at, pr, main: false };
+  return main.word === "works" && Number.isSafeInteger(main.at) ? { at: Math.max(main.at, ended.at), pr, main: true } : null;
 }
 
 /**
@@ -210,7 +244,7 @@ export function chainParts(task, view, { asksEnd = false, waits = null } = {}) {
   const lead = why === null ? null : why.more ? why.lead : typeof why.lead === "string" ? why.lead.replace(/([^.?!…])$/u, "$1.") : html`${why.lead}.`;
   const text = why === null ? null : html`<p class="tc-why">${lead === null ? null : html`<b>${lead}</b>`}${why.more ? html`${why.more}.` : null}${why.text ? ` ${why.text}` : null}${also === null ? null : ` ${also.lead}${also.text === null ? "" : ` ${also.text}`}`}</p>`;
   return {
-    turn: turnOf(steps, t.lane), main: t.main !== null,
+    turn: turnOf(steps, t.lane), main: t.main !== null, rounds: roundsFold(t.rounds, kept), micros, credit,
     sub: waits !== null ? waits.sub : view.role === "operator" && pr !== null ? (pr.href === null ? pr.label : ui.outLink({ href: pr.href, label: pr.label })) : null, facts, help: waits !== null ? waitHelp(waits) : steps.length > 5 ? CHAIN_HELP_MAIN : CHAIN_HELP,
     body: html`${chainHtml(steps, { now: view.now, viewer: view.role !== "operator" })}${waits === null ? text : waitHtml(waits)}${asksEnd ? null : roundsFold(t.rounds, kept)}${card?.lane === "merge" ? mergeActs(card, view) : null}`,
   };

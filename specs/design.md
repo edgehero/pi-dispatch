@@ -12302,6 +12302,8 @@ The lines a task is done by are one value beside its work record; the reviewer s
 - **Why the worker opens the issues, and not the review.** The review holds no forge token and reads text a stranger may have written. The worker writes one line of it, scrubbed, fenced and without a label, once.
 - **Why the issues come last.** A verdict decides a merge and a follow-up; an issue for what is beside the task decides nothing. So the verdict, its note and the gate's next look are kept first, and a forge that is slow or down holds none of them up.
 - **Why a finding is written down before the forge is asked.** The forge has no key that makes a second ask the same issue. Between two issues and one that a person has to look for, the second is the smaller harm.
+- **Why each true line needs a proof (2026-12-31, #1699).** A line was true because nobody said it was not, so a line the reviewer never looked at read the same as one a test holds. Asked for each, it has to look, and a person can look it up. The tool can hold it to one entry a line and to nothing more, so it is kept as the
+  reviewer's word and nothing acts on it. REJECTED: a second model that checks the proof, a paid call for a sentence; and a list of the test files of the change, which says what was touched and not what a line rests on.
 - **Why an older image gets the version it reads.** Without `holds` in its tool, a reviewer told to judge by the list could name what is beside it only as a reason to reject.
 - **Rejected**: the list as a comment or an edit of the issue (people's words overwritten on a forge others read, and a list anyone who may comment can move); a model that sorts the findings after the review (a second paid call that
   judges what the reviewer knew); outside findings as a comment on the pull request (it stays with the change, and closes with it); an approval that carries findings which hold (each reader would have to know which counts); the list taken from a
@@ -13039,6 +13041,20 @@ How long a task is worked on, and when it is late (issue #1699, 2026-12-31, `REQ
 - **A machine that is away counts**, for a job in line as for a follow-up: it is no plan of anybody's, and a task that is late for it is what the message is for. REJECTED: leaving it out, which makes a task that nobody works on never late.
 - **The console only reads**, and one module puts it in words, so the board, the page and the run cannot name different times. It counts on from the last look for two looks at most, so a page of a fleet that is off does not go on by itself.
 - **A run at work compares runs, not tasks**: its records are there from before the upgrade, so it says a time at once. What it waited in its own sandbox is left out (`pausedMs`), and a run that has waited says nothing, since what it waited so far is in no record yet.
+
+## DES-TASK-DONE
+
+What a finished task leads with (issue #1699, 2026-12-31, `REQ-TASK-DONE`). `admin/src/console/panels/task-chain.mjs` (`doneOf`), `admin/src/console/panels/task.mjs`, `worker/src/work-record.mjs`, `worker/src/main-check.mjs`.
+
+- **Decision**: one function says when a task was done, from its record, its lane and the state of main, or that it does not know; only then the part When is it done? turns into what it took. Whatever it does not know keeps the steps, which say what happened and claim no moment.
+- **Why the end of main's test and not the merge.** The owner's rule since #1581: a change that broke main is not done. The state had each merge's word and no time, so the time is written with the word, once: a later test that also passes does not move it.
+- **Why main remembers 400 merges more.** Its list holds 40, a few days in a busy repository, and a task's page is read for 35. A merge that left the list would read as one that needed no test, so a broken change would be called done. A number, a word and two times each are enough for the page, and the state says up to when it knows nothing. A worker of an earlier release drops merges without a word, so the state also says which merge was the newest when this was written: with another one there, what left the list since is not known.
+- **Why the merge gate's word names its pull request.** It stays on the task until the gate decides again. When a person merges a second pull request, it still says that the grant merged.
+- **Why a closed issue counts only with its forge's word.** "Not planned" and "completed" both close an issue, and the page would call dropped work done. A forge that keeps no reason is said, since most issues there do close because they are done.
+- **Why who merged has a key of its own.** It is a person's name. The record and the lane facts are read by viewers, the state's readers and `dispatch_work`, and a name in them would have to be taken out at each. As with who opened a task, one key has one reader. A task that merged before the key was there is asked of its forge in full once.
+- **Why the proof goes along with an unchanged change.** A push that changes nothing of the change takes over the last review's word without a new review (`DES-DELEGATED-MERGE`), so it takes over the proof and the lines that had no room among the findings too, and names the commit that was read and not the one that merged.
+- **Mixed versions.** Each field is added at the same version and left out by an earlier release that writes the value again. So the page can lose a proof or a time that way, and never shows a wrong one.
+- **Traces to**: `REQ-TASK-DONE`, `REQ-FINISH-LINE`, `REQ-MAIN-AFTER-MERGE`, `INT-WORK-RECORD`, `INT-MAIN-CHECK-STATE`, `INT-CONTAINER-JOB-INPUTS`, `CONST-ISSUE-TEXT-IS-DATA`
 
 ## DES-TASK-PICTURES
 
@@ -20278,11 +20294,11 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   - **The time rule: one function, the server's in UTC and the script's in the reader's zone** (AMENDED 2026-12-15,
     #1325). Every instant a console panel writes is a `<time datetime="<ISO, UTC>">` of `admin/src/console/when.mjs`,
     whose `timeWords(form, ms, now, utc)` writes the text of both: the server's with the zone named, and `/static/console.js`,
-    which is served the function's own source, the reader's. Six forms, a call site's choice by what its time is for:
+    which is served the function's own source, the reader's. Eight forms, a call site's choice by what its time is for:
     an age (`timeHtml`), an instant whole (`exactTimeHtml`: schedules, deadlines, logs, audit rows, a window's ends), the
     clock with its day where that is not today (`clockHtml`: after "at" and "since", a lane's card, a run's own three
     times, which as ages all read "4h ago"), the clock alone on a line that stands under its day (`hourHtml`: the audit
-    log's lines, #1722), the date alone where it is not today (`nextHtml`: a login's next reset, and since #1792 a story's lines) and a wait as a duration (`waitHtml`, drawn by Home > Timeline since #1721); `data-time` names each but the first. WHY AN AGE: `2026-10-08 17:39 UTC+2` on every row is
+    log's lines, #1722), the date alone where it is not today (`nextHtml`: a login's next reset, and since #1792 a story's lines) a wait as a duration (`waitHtml`, drawn by Home > Timeline since #1721), a time that is about right (`aboutHtml`, #1699) and the day and time a task was done (`doneHtml`, #1699); `data-time` names each but the first. WHY AN AGE: `2026-10-08 17:39 UTC+2` on every row is
     read before it is understood, and whoever scans a list asks how long ago (the owner's decision of 9 Dec).
     WHY A WEEKDAY AND A CLOCK within the last 7 days, where the sample cards once drew "3 days ago": ten runs of one day
     would all have read the same. WHY HOURS UP TO TWELVE past midnight: at 00:50 a run of 23:50 was an hour ago.
@@ -30634,3 +30650,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-31 (#1800, #1801, #1803, three faults on the console's pages) | **`DES-OPERATOR-CONSOLE`**, its pages: what waits in a queue (Fleet, Jobs) goes under the queue's name where it does not fit beside it, on the WorkJobsCalm card first, and the width check holds it to two lines. A run's page reads how often its processor was held back by the record's own name. A machine's page works out its week for an agent from the hours in its copy, by the same function as Capacity. UNCHANGED, checked: `INT-RUN-HISTORY-FILE-CONTRACT`, and what an agent's copy holds. |
 | 2026-12-30 (#1697, pictures with a new task) | **NEW `DES-TASK-PICTURES`**: added before there is a task, given before its first run, files in `/job`, and why a run waits for them. **`DES-TODO-PHOTO` UNCHANGED, checked**: its reader and its bound now serve both. **`DES-TASK-DRAFT` UNCHANGED, checked**: the pictures go into the call that is paid for first. |
 | 2026-12-31 (#1699, about when a task is done) | **NEW `DES-TASK-CLOCK`**: a look once a minute in place of events, a list for each automation, the time from the step a task is at, longer than the longest as late, and the message asked for before the clock says so. **`DES-OPERATOR-CONSOLE` AMENDED**: one departure of the run pages is gone. UNCHANGED, checked: `DES-STORE-VERSION-WHEN-NEEDED`: no stored value of before moves. |
+| 2026-12-31 (#1699, a task that is done) | **NEW `DES-TASK-DONE`**: one function says when a task was done or that it does not know, main's first good test as that moment, and who merged in a key of its own. **`DES-FINISH-LINE` AMENDED**: why each true line needs a proof. **`DES-OPERATOR-CONSOLE` AMENDED**: the time rule has eight forms. |

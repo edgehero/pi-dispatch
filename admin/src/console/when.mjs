@@ -3,7 +3,7 @@
  * one function: the server draws with it in UTC, and the browser script is served the same function's source
  * (`script.mjs`) and draws again in the reader's own zone, so the two cannot disagree on what "yesterday" is.
  *
- * SEVEN FORMS, and a call site picks one by what its time is for:
+ * EIGHT FORMS, and a call site picks one by what its time is for:
  *   - `timeHtml`, when something happened, in every list and fact: "now", "2m ago", "3h ago", "yesterday 17:39" and
  *     "Tue 17:39" for the last 7 days, then the date and the time ("1 Oct 17:39", with its year where it is another one).
  *     An instant still to come is never an age, so this form writes it whole, as `exactTimeHtml` does;
@@ -16,6 +16,7 @@
  *     the time today, the date of any day before it;
  *   - `aboutHtml`, an instant somebody reckoned (issue #1699), with the word that says so: "today around 17:39", "tomorrow around 09:15", and any
  *     other day by its date;
+ *   - `doneHtml`, the day and the time something was done, as its page leads with it (issue #1699): "on Wed 9 Dec, at 18:52", "today, at 18:52";
  *   - `hourHtml`, the time alone whatever the day is, for a line that stands under its day (the audit log's);
  *   - `waitHtml`, how long something has waited, as a duration ("9h 37m"), for a column that says it is one.
  *
@@ -30,7 +31,7 @@ import { DEFER_TIME_MAX_MS } from "@edgehero/pi-dispatch/defer-reasons";
 import { html } from "./html.mjs";
 
 /** The forms, as `data-time` names each but the first, which is every `<time>` that names none. */
-export const TIME_FORMS = Object.freeze(["ago", "exact", "clock", "next", "about", "hour", "wait"]);
+export const TIME_FORMS = Object.freeze(["ago", "exact", "clock", "next", "about", "done", "hour", "wait"]);
 
 /**
  * A `<time>`'s text: `form` one of `TIME_FORMS`, `ms` the instant, `now` the clock it is read on, `utc` whether the zone is
@@ -64,6 +65,7 @@ export function timeWords(form, ms, now, utc) {
   if (form === "hour") return clock + zone;
   if (form === "clock") return days === 0 ? clock + zone : dated;
   if (form === "about") return (days === 0 ? "today " : days === -1 ? "tomorrow " : "") + "around " + (days === 0 || days === -1 ? clock + zone : dated);
+  if (form === "done") return (days === 0 ? "today" : days === 1 ? "yesterday" : "on " + ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][part(ms, "Day")] + " " + dated.slice(0, dated.lastIndexOf(" " + clock))) + ", at " + clock + zone;
   if (form === "next") return days === 0 ? clock + zone : days < 0 && days > -7 ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][part(ms, "Day")] : dated.slice(0, dated.lastIndexOf(" " + clock));
   if (!(age >= -MIN)) return null;
   if (age < MIN) return "now";
@@ -130,6 +132,9 @@ export const nextHtml = (ms, now = null) => timeOf("next", ms, now, null, null);
 
 /** An instant that was reckoned and not planned (see the header). */
 export const aboutHtml = (ms, now = null) => timeOf("about", ms, now, null, null);
+
+/** The day and the time something was done, after the word Done (see the header). */
+export const doneHtml = (ms, now = null) => timeOf("done", ms, now, null, null);
 
 /** An instant's time alone, on a line that stands under its day. */
 export const hourHtml = (ms, now = null) => timeOf("hour", ms, now, null, null);
