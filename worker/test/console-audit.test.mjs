@@ -956,3 +956,16 @@ test("withOutcomes names the newest UNSETTLED_MAX intents and counts the rest (#
 	assert.deepEqual([got.unsettled[0], got.unsettled.at(-1), got.unsettledMore], [lost[2], lost.at(-1), 2]);
 });
 
+test("a session's words are kept beside whom it acted for, bounded, and a row without them is the bytes it was (#1736)", () => {
+	const f = setup();
+	const plainRow = f.audit.append(row({ action: "write", kind: "question-withdraw", target: "q" }));
+	for (const key of ["for", "onWordOf", "why", "link"]) assert.equal(Object.hasOwn(plainRow, key), false, key);
+	const said = f.audit.append(row({ actor: { ...actor, role: "agent" }, action: "write", kind: "question-withdraw", target: "q", for: "rob", onWordOf: "yes\u202e, close it", why: "w".repeat(400), link: "acme/web#12" }));
+	assert.deepEqual([said.for, said.link, said.why.length], ["rob", "acme/web#12", 300]);
+	assert.equal(said.onWordOf, "yes\\u{202E}, close it");
+	assert.equal(f.audit.append(row({ action: "write", kind: "question-withdraw", onWordOf: "x".repeat(900) })).onWordOf.length, 500);
+	assert.equal(verifyConsoleAudit({ logsDir: f.logsDir }).ok, true);
+	const read = readConsoleAudit({ logsDir: f.logsDir }).rows;
+	assert.equal(read.length, 3);
+	assert.ok(read.some((r) => r.for === "rob" && r.why === said.why));
+});

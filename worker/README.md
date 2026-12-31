@@ -68,6 +68,7 @@ with at least one commit, and `run` refuses any other folder before it queues an
 | `mcp` | sign this host in to MCP servers that take only an OAuth sign-in: `status`, `login`, `logout` |
 | `import-pi` | stage your own pi setup (models, skills, persona) for every job, without credentials |
 | `chat <jobId \| url \| key>` | follow and steer a running job, answer a parked one, or fork a finished one into your own pi (`--fork-as-job` to run it as a job), through the operator console |
+| `requests list`, `requests show <id>`, `requests withdraw <id>` | read what waits for you and take away what is no longer needed, through the operator console; an agent's token does it where [you let it](https://github.com/edgehero/pi-dispatch/blob/main/docs/console.md#a-session-that-handles-your-requests) |
 | `sandbox <jobId>` | reopen a finished run's workspace in a fresh container with no credentials; `--list`, `--attach` and `--new` to see, return to or prepare one |
 | `resident <list\|pause\|resume\|logs> [<name>]` | see the residents of the triggers file's `residents` block, pause one (its credential is withdrawn and it stops), resume it after you confirm, or read the end of its current segment's log on this host |
 | `triggers check [file]` | judge a triggers file before you move it over the one the services run: the worker, the receiver, the poller and the watch collector each say whether they would load it, and why not |

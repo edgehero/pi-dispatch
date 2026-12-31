@@ -44,6 +44,8 @@ export const CONSOLE_AUDIT_OUTCOMES = Object.freeze(["ok", "refused", "failed"])
 // A string field's cap, in code points, AFTER its controls are written out: a row stays small enough for the bounded tail
 // read below whatever a caller hands in (a Host header, a refusal reason), and no field can bury the others.
 export const CONSOLE_AUDIT_FIELD_MAX = 200;
+/** The longest of what a session's call for a person carries (issue #1736): the person's words, why a request was withdrawn, and where it was done. */
+export const CONSOLE_AUDIT_SAID_MAX = Object.freeze({ onWordOf: 500, why: 300, link: 300 });
 // A write row's optional action name (issue #642: the console's action table and the panel's own writes), one short
 // lowercase word with dashes: a closed charset rather than an escaped free string, so a reader can group rows by it and
 // no caller can carry text in it. `action` itself stays the closed vocabulary above; `kind` only says which write.
@@ -154,11 +156,11 @@ function sha256(text) {
  * `\u{XXXX}` (the worker's `escapeControls`, the same class the admin panel scrubs), then capped. Written out, not
  * deleted: an audit row that silently lost a character would hide exactly what a forged Host header tried to smuggle.
  */
-function auditString(value, field) {
+function auditString(value, field, max = CONSOLE_AUDIT_FIELD_MAX) {
 	if (typeof value !== "string") throw new Error(`console audit row: ${field} must be a string`);
 	const text = escapeControls(value);
 	const points = [...text];
-	return points.length > CONSOLE_AUDIT_FIELD_MAX ? points.slice(0, CONSOLE_AUDIT_FIELD_MAX).join("") : text;
+	return points.length > max ? points.slice(0, max).join("") : text;
 }
 
 /** Watch rows name the other participant without admitting an arbitrary peer object into the journal. */
@@ -182,7 +184,7 @@ function auditRowBody(input) {
 		},
 		action,
 	};
-	const optional = (field) => (input[field] === undefined || input[field] === null ? {} : { [field]: auditString(input[field], field) });
+	const optional = (field) => (input[field] === undefined || input[field] === null ? {} : { [field]: auditString(input[field], field, CONSOLE_AUDIT_SAID_MAX[field]) });
 	const absent = (field) => input[field] === undefined || input[field] === null;
 	if (!absent("kind") && !(typeof input.kind === "string" && CONSOLE_AUDIT_KIND_RE.test(input.kind))) throw new Error("console audit row: kind must be 1 to 40 of a-z, 0-9 and -");
 	if (!absent("reserve") && !(Number.isSafeInteger(input.reserve) && input.reserve >= 0)) throw new Error("console audit row: reserve must be a non-negative whole number of micro-dollars");
@@ -193,8 +195,10 @@ function auditRowBody(input) {
 	// In reading order: who, did what (and which write), to what, how it went, why, what it holds and how many, then the
 	// digests and the ticket that tie it to a change. Issue #1192: `asked`, after why, names the kept page whose button
 	// asked for a write a person then confirmed (its file, whose it is, its host), a string like any other here. Issue
-	// #1191: `for`, after it, the person whose message in the fleet chat asked for a write the fleet chat made itself.
-	return { ...body, ...(absent("kind") ? {} : { kind: input.kind }), ...optional("target"), outcome, ...optional("reason"), ...optional("asked"), ...optional("for"), ...number("reserve"), ...number("count"), ...optional("beforeDigest"), ...optional("afterDigest"), ...optional("ticket"), ...(driver ? { driver } : {}) };
+	// #1191: `for`, after it, the person whose message in the fleet chat asked for a write the fleet chat made itself. Issue
+	// #1736: also the person whose grant a session acted on, with their words as the session quoted them (`onWordOf`), and why
+	// a request was withdrawn and where it was done (`why`, `link`).
+	return { ...body, ...(absent("kind") ? {} : { kind: input.kind }), ...optional("target"), outcome, ...optional("reason"), ...optional("asked"), ...optional("for"), ...optional("onWordOf"), ...optional("why"), ...optional("link"), ...number("reserve"), ...number("count"), ...optional("beforeDigest"), ...optional("afterDigest"), ...optional("ticket"), ...(driver ? { driver } : {}) };
 }
 
 /**

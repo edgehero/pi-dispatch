@@ -81,4 +81,10 @@ test("the login limiter: a burst of 10, then one per 12 s at 5 a minute, never a
   assert.equal(limiter.take(), false, "an hour idle refills to the burst, not beyond");
   t -= 60_000;
   assert.equal(limiter.take(), false, "a clock that steps back adds nothing");
+  limiter.giveBack();
+  assert.deepEqual([limiter.take(), limiter.take()], [true, false], "a right token's place comes back, once");
+  t += 3600000;
+  let right = 0;
+  while (limiter.take()) { right += 1; limiter.giveBack(); }
+  assert.equal(right, 70, "and at most 60 a minute, over the burst");
 });

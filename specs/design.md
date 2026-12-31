@@ -15566,6 +15566,21 @@ a tunnel.
   same file, so the worker's caps and the skill's opt-in judge it unchanged.
 - **Only the trial of an agent starts it** (`DES-AGENT-TRIAL`): no job does yet.
 
+## DES-AGENT-REQUESTS
+
+- **ADDED 2026-12-31 (#1736), its first half.** The grant is a field of the token's own entry, so it goes with the token, needs no store of its own, and is nothing to a release that does not know it. It is read off the file at every call, so there is nothing to end when a person stops it.
+- **One place judges it**: `admin/src/agent-requests.mjs`. It reads the page of requests as Needs you reads it (`loadPageData("parked")`, as the Assistant does), so a session and a person see the same list in the same order, and it holds each row to the grant. `actions.mjs` asks it before the policy at the
+  preview, and again at the confirm for the request the ticket names. What it finds goes to `authorizeTransition` as `requestGrant`, which stands in place of the person for that action alone and on the console's own calls alone (`REQUEST_GRANT_POLICY`). The marks stay as they were, so a tool, a card and a kept
+  page meet the rule they always met. REJECTED: a fourth mark beside `person` and `chat-card`, which every surface would have had to learn to refuse.
+- **An old ticket is worth nothing**: the preview keeps who gave the grant, and a confirm under another giver, or none, is refused with a row.
+- **It hands on the words of a grant's rows alone**, and a request without a project belongs to nobody's grant, a resident's among them. The page it reads holds more, which goes no further.
+- **The last look** is at the one request, after the page was read and its row judged (`questionAnswering`): a person's answer that came in meanwhile stands. The store then withdraws only what nobody answered yet, in one step (`open`), for a person's own withdrawal too. What is left is an answer from the console that joins the line in the milliseconds of the write.
+- **A page gives no words**: `onWordOf`, `why` and `link` are refused where a kept page or the Assistant asked, since they are kept as a person's. Everybody else reads them in the preview.
+- **The giver is a token, not a name**: a grant older than its giver's token opens nothing, so a token made anew after a theft leaves none of the thief's grants.
+- **The sign-in limit** gives a right token its place back (`giveBack`), at most 60 a minute, since each holds a session. The command signs in at every call, since a cookie on a disk would be a second credential to lose; without this, ten commands locked the person out for minutes. A wrong token still counts, and an empty bucket still refuses a right one.
+- **Setting a grant asks for no host setup permission**: an operator can already do all that a grant gives.
+- **Traces**: `REQ-AGENT-REQUESTS`, `INT-CONSOLE-REQUESTS-API`, `DES-OPERATOR-CONSOLE`.
+
 ## DES-AGENT-TRIAL
 
 - **Decision** (issue #1320, `REQ-AGENT-TRIAL`): an agent is judged by what its own program does in this machine's own job image, against a model that says what each probe wrote down.
@@ -30761,3 +30776,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-31 (#1841, Antigravity can be shown) | **`DES-AGENT-USE-SHOWN` AMENDED**: the program is looked for where no setting names it, and still never started before one does; what was rejected. |
 | 2026-12-31 (#1840, small jobs on a login) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW bullet: a login opened for one call, with what was measured and what was rejected. **`DES-PER-TRIGGER-LOAD-EXCLUSIONS` AMENDED**: `packages: false` is no refusal on a login. |
 | 2026-12-31 (#1728, when a request comes back) | **`DES-REQUEST-HISTORIES` NEW**: eighteen histories replayed on the real stores, what proves that two notices are one decision, and the advice: no change in the console, two rules for the flow that asks, and for the worker a message for an approval that comes back and a place for a question asked while an answer waits. |
+| 2026-12-31 (#1736, a session that handles requests, its first half) | **NEW `DES-AGENT-REQUESTS`**: the grant on the token's own entry, one module that judges it twice, and what the policy takes in place of a person. `DES-OPERATOR-CONSOLE` AMENDED there: a right token uses up none of the sign-in limit. |

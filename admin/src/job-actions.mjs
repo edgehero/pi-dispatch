@@ -3818,7 +3818,7 @@ export async function planQuestionWithdraw({ url, id, generation, logsDir, fs = 
     const lost = got.record.state === "claimed" && got.record.generation === generation ? await questionRunLost(got.record, { redis, logsDir, fs, now, timeoutMs }) : false;
     const no = questionWithdrawRefusalOf(got.record, generation, lost);
     if (no !== null) return { refusal: no };
-    return { plan: { kind: "question-withdraw", id, generation, forge: got.record.kind, target: targetFor(got.record.kind, got.record), askedRunId: got.record.askedRunId, cue: got.record.cue, ...(got.record.state === "answered" ? { answered: true } : {}), ...(lost ? { lost: got.record.answer.continuation } : {}) } };
+    return { plan: { kind: "question-withdraw", id, generation, forge: got.record.kind, target: targetFor(got.record.kind, got.record), askedRunId: got.record.askedRunId, cue: got.record.cue, ...(got.record.state === "answered" ? { answered: true } : {}), ...(got.record.state === "open" ? { open: true } : {}), ...(lost ? { lost: got.record.answer.continuation } : {}) } };
   } finally {
     try {
       redis.disconnect?.();

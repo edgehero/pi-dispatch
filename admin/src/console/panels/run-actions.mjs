@@ -14,6 +14,7 @@ import { workItemOfRun } from "../../work-view.mjs";
 import { QUESTION_EXPIRY_DAYS } from "./parked.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { hrefTo } from "./overview.mjs";
+import { handledHere, handledLine } from "../handled-part.mjs";
 import { pauseAt, pauseHtml, runPauseOf } from "../pause-part.mjs";
 import { answeredHtml, pausedRequestOf, requestFull, requestOfRun } from "./request.mjs";
 import { STEER_FULL_TEXT, questionWithdrawRefusalOf, rerunRefusalOf, steerInboxFull, steerNotTaken, steerWithdrawable } from "../../job-actions.mjs";
@@ -406,7 +407,8 @@ export function runQuestion(view) {
   // One whose new run's job is gone (issue #1357) is withdrawn too: nothing else ends it. Where the planner takes it, alone.
   const stop = inLine === null && state !== "open" && canAct(view) && q !== null && typeof q.id === "string" && Number.isSafeInteger(q.generation) && questionWithdrawRefusalOf(q, asked.generation ?? q.generation, q.lost === true) === null ? html`${note(state === "lost" ? (todo ? TODO_LOST_STOP : QUESTION_LOST_STOP) : todo ? TODO_REPORTED_STOP : QUESTION_ANSWERED_STOP)}${formHtml(ui.questionWithdrawForm({ questionId: q.id, generation: q.generation, ...(todo ? { label: "Withdraw the To do" } : {}) }))}` : null;
   const returned = state === "open" ? returnedHtml(q, view.now) : null;
-  const body = html`${chatAnsweredLine(view, view.data?.chatAnswered?.question, "question")}${inLine}${returned === null ? null : note(returned)}${text}${props(facts)}${sets}${questions}${choices}${told}${stop}`;
+  const handled = view.role === "operator" ? handledHere(view.data?.requestHandled, asked) : null;
+  const body = html`${chatAnsweredLine(view, view.data?.chatAnswered?.question, "question")}${handled === null ? null : handledLine(handled)}${inLine}${returned === null ? null : note(returned)}${text}${props(facts)}${sets}${questions}${choices}${told}${stop}`;
   return part("p-wra-question", todo ? "Its To do" : "Its question", body, { sub: state === "open" && inLine === null ? cue : null, end: taskButton(view, workItemOfRun(typeof q?.target === "string" ? q : record)) });
 }
 

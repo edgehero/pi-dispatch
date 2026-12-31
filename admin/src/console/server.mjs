@@ -1,5 +1,6 @@
 import { getTimeline } from "./history-api.mjs";
 import { getLifecycleFeed } from "./lifecycle-api.mjs";
+import { getRequests } from "./requests-api.mjs";
 /**
  * The console's HTTP server: the route table and the one dispatcher every request goes through (issue #640,
  * DES-OPERATOR-CONSOLE, REQ-CONSOLE-SECURITY).
@@ -663,6 +664,7 @@ async function postLogin(ctx) {
     ctx.record({ actor: ANONYMOUS, action: "login-failed", target: "/login", outcome: "refused", reason: "no token matched" });
     return sendError(ctx.res, 401, "that token is not valid for this console");
   }
+  ctx.deps.limiter.giveBack?.();
   // Only when the page asked, so the answer to a plain sign-in is what it always was. The page parser judges it, as for a link.
   const asked = ctx.body.remember === true;
   // Issue #882 (review): the box starts ticked, so an `agent` token, which no browser may remember, arrives asking. It signs in as an ordinary
@@ -1555,6 +1557,8 @@ export const ROUTES = Object.freeze([
   // Issue #1136: this host's job lifecycle feed after a cursor (`lifecycle-api.mjs`); a viewer's, since every line is ids,
   // times, counts and closed codes, and an agent's through the agent projection.
   { method: "GET", path: "/api/lifecycle-feed", auth: "viewer", write: false, handler: getLifecycleFeed },
+  // Issue #1736: the requests that wait for a person, for the session they gave a grant; a viewer is refused in the handler.
+  { method: "GET", path: "/api/requests", auth: "viewer", write: false, handler: getRequests },
   { method: "GET", path: "/api/state", auth: "viewer", write: false, handler: getState },
   { method: "POST", path: "/api/trigger-check", auth: "viewer", write: false, readJson: true, handler: postTriggerCheck },
   // Issue #1698: the tasks that look like the one a person is writing.

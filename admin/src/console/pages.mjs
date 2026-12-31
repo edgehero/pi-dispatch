@@ -99,7 +99,7 @@ import { DEFAULTS_WORDS, SETTINGS_WORDS, changeSetting, defaultsDay, defaultsJob
 import { modelSecrets, secretsView } from "../secrets-view.mjs";
 import { secretsList, secretsLook, secretsProblems, secretsProfiles, secretsBundles, secretsAdd, secretsHelp, secretsRest, secretsTry, secretsWhere } from "./panels/secrets.mjs";
 import { updatesAgent, updatesHosts, updatesHow, updatesJobs, updatesList, updatesProblems, updatesRecent, updatesRest, updatesWay } from "./panels/updates.mjs";
-import { accessAgents, accessMay, accessPeople, accessRest, accessWho, agentLimits, devicesEndAll, devicesInvite, devicesList, devicesThis } from "./panels/devices.mjs";
+import { accessAgents, accessGrant, accessMay, accessPeople, accessRequests, accessRest, accessWho, agentLimits, devicesEndAll, devicesInvite, devicesList, devicesThis } from "./panels/devices.mjs";
 import { connectionsProblems, connectionsForges, connectionsEgress, connectionsEndpoints, connectionsPrivateEndpoints, connectionsPackages } from "./panels/connections.mjs";
 import { connectionsEndpointForm, connectionsFolders, connectionsForgeForm, connectionsGlobal, connectionsGlobalFile } from "./panels/connections-edit.mjs";
 import { settingsFound } from "./panels/settings-search.mjs";
@@ -529,7 +529,7 @@ const PAGE_PANELS = Object.freeze({
   // Issue #1722: the calm cards of Settings. What a line opens stands on its page too, drawn only while the address names it.
   secrets: [["p-wscc-look", secretsLook], ["p-wscc-all", secretsList], ["p-wscc-how", secretsWhere], ["p-wscc-rest", secretsRest], ["p-secret-problems", secretsProblems], ["p-wscc-xall", secretsProfiles], ["p-secret-bundles", secretsBundles], ["p-wse-try", secretsTry], ["p-secret-add", secretsAdd], ["p-secret-help", secretsHelp]],
   updates: [["p-up-problems", updatesProblems], ["p-wupc-list", updatesList], ["p-wupc-way", updatesWay], ["p-wupc-rest", updatesRest], ["p-wupc-xall", updatesJobs], ["p-wupc-xhosts", updatesHosts], ["p-wupc-xhow", updatesHow], ["p-wupc-xrecent", updatesRecent], ["p-wupc-xagent", updatesAgent]],
-  devices: [["p-wacs-who", accessWho], ["p-wacs-may", accessMay], ["p-wacs-agents", accessAgents], ["p-wacs-rest", accessRest], ["p-wacs-xwho", accessPeople], ["p-wacs-xag", agentLimits], ["p-wacs-xbr", devicesList], ["p-dev-this", devicesThis], ["p-dev-invite", devicesInvite], ["p-dev-all", devicesEndAll]],
+  devices: [["p-wacs-who", accessWho], ["p-wacs-may", accessMay], ["p-wacs-agents", accessAgents], ["p-wacs-req", accessRequests], ["p-wacs-rest", accessRest], ["p-wacs-xreq", accessGrant], ["p-wacs-xwho", accessPeople], ["p-wacs-xag", agentLimits], ["p-wacs-xbr", devicesList], ["p-dev-this", devicesThis], ["p-dev-invite", devicesInvite], ["p-dev-all", devicesEndAll]],
   connections: [["p-wcc-look", connectionsProblems], ["p-wcc-subs", connectedLogins], ["p-wcc-forge", connectedForges], ["p-wcc-keys", modelKeys], ["p-wcc-own", ownConnections], ["p-wcc-rest", connectionsRest], ["p-wcc-forges", connectionsForges], ["p-wcc-gitlab", connectionsForgeForm], ["p-wcc-folders", connectionsFolders], ["p-wcc-keyall", connectionsProviderKeys], ["p-wcc-ends", connectionsEndpoints], ["p-wcc-private", connectionsPrivateEndpoints], ["p-wcc-endform", connectionsEndpointForm], ["p-wcc-egress", connectionsEgress], ["p-wcc-import", connectionsPackages], ["p-wcc-global", connectionsGlobal], ["p-wcc-file", connectionsGlobalFile]],
   "connections-subscriptions": [["p-wlgc-each", loginsEach], ["p-wlgc-agent", loginsAgent], ["p-wlgc-who", loginsWho], ["p-wlgc-full", loginsFull], ["p-wlgc-rest", loginsRest], ["p-wlgc-all", loginsAll], ["p-wlgc-set", loginsSet], ["p-wlgc-groups", loginGroups], ["p-wlgc-next", loginsNext], ["p-wlgc-rules", loginsRules], ["p-wlgc-shows", loginsShows], ["p-wlgc-add", loginsAdd], ["p-wlgc-credit", loginsCredit], ["p-wlgc-ends", loginsCreditEnds]],
   "connections-sign-in": [["p-wsia-steps", signInSteps], ["p-wsia-paste", signInPaste], ["p-wsia-done", signInDone], ["p-wsia-when", signInWhen], ["p-wsia-before", signInBefore], ["p-wsia-msg", signInMessage], ["p-wsia-how", signInHow]],
@@ -721,7 +721,7 @@ const PAGE_LAYOUT = Object.freeze({
   outcomes: [{ cls: "calm", items: ["p-woc-held", "p-woc-change", { cls: "nt nt--even", items: [{ cls: "nt-l", items: ["p-woc-better"] }, { cls: "nt-l", items: ["p-woc-for"] }] }, "p-woc-split", { cls: "nt nt--even", items: [{ cls: "nt-l", items: ["p-woc-runs"] }, { cls: "nt-l", items: ["p-woc-rest"] }] }, { cls: "rg-part", items: ["p-woc-table", "p-woc-list", "p-woc-week", "p-woc-missed", "p-woc-learned", "p-woc-words"] }] }],
   "zero-touch": [{ cls: "calm", items: ["p-wzc-ask", { cls: "nt nt--even", items: [{ cls: "nt-l", items: ["p-wzc-score", "p-wzc-fix"] }, { cls: "nt-l", items: ["p-wzc-proj", "p-wzc-why"] }] }, { cls: "rg-part", items: ["p-wzc-nums", "p-wzc-asks", "p-wzc-projs", "p-wzc-fixed", "p-wzc-rules"] }] }],
   updates: ["p-up-problems", "p-wupc-list", "p-wupc-way", "p-wupc-rest", { cls: "rg-part", items: ["p-wupc-xall", "p-wupc-xhosts", "p-wupc-xhow", "p-wupc-xrecent", "p-wupc-xagent"] }],
-  devices: ["p-wacs-who", { cls: "nt", slotAfter: true, items: [{ cls: "nt-l", items: ["p-wacs-may"] }, { cls: "nt-l", items: ["p-wacs-agents"] }] }, "p-wacs-rest", { cls: "rg-part", items: ["p-dev-invite", "p-wacs-xwho", "p-wacs-xag", "p-dev-this", "p-wacs-xbr", "p-dev-all"] }],
+  devices: ["p-wacs-who", { cls: "nt", slotAfter: true, items: [{ cls: "nt-l", items: ["p-wacs-may"] }, { cls: "nt-l", items: ["p-wacs-agents", "p-wacs-req"] }] }, "p-wacs-rest", { cls: "rg-part", items: ["p-wacs-xreq", "p-dev-invite", "p-wacs-xwho", "p-wacs-xag", "p-dev-this", "p-wacs-xbr", "p-dev-all"] }],
   // The lists first with the form one of them opened beside them, the wide tables the width of the page, and the other forms under them.
   connections: [{ cls: "calm", items: ["p-wcc-look", "p-wcc-subs", { cls: "nt nt--even", slotAfter: true, items: [{ cls: "nt-l", items: ["p-wcc-forge"] }, { cls: "nt-l", items: ["p-wcc-keys"] }] }, "p-wcc-own", "p-wcc-rest", { cls: "rg-part", items: ["p-wcc-forges", "p-wcc-gitlab", "p-wcc-folders", "p-wcc-keyall", "p-wcc-ends", "p-wcc-private", "p-wcc-endform", "p-wcc-egress", "p-wcc-import", "p-wcc-global", "p-wcc-file"] }] }],
   "connections-subscriptions": [{ cls: "calm", items: ["p-wlgc-each", "p-wlgc-agent", { cls: "nt nt--even", slotAfter: true, items: [{ cls: "nt-l", items: ["p-wlgc-who"] }, { cls: "nt-l", items: ["p-wlgc-full"] }] }, "p-wlgc-rest", { cls: "rg-part", items: ["p-wlgc-all", "p-wlgc-set", "p-wlgc-groups", "p-wlgc-next", "p-wlgc-rules", "p-wlgc-shows", "p-wlgc-add", "p-wlgc-credit", "p-wlgc-ends"] }] }],
@@ -4229,6 +4229,14 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (who?.role === "agent" || !reads.includes("taskRequests") || typeof boardQuery?.open !== "string" || typeof deps.fleet?.councils?.settledOn !== "function") return;
     data.taskCouncils = await askedOr(() => deps.fleet.councils.settledOn(boardQuery.open).catch(() => ({ unread: true })), { unread: true });
   };
+  // Issue #1736: who took a request away on the task or the run open here, or on the task open beside the board, for whom and why. An operator's: names and somebody's words.
+  const handledRead = async () => {
+    if (!["task", "tasks", "run"].includes(name) || !wordsLoad(who) || !deps.handledRequests) return;
+    const asked = name === "run" ? questionRecordOf(data.run?.record?.question) ?? null : boardQuery?.open ?? null;
+    if (asked === null) return;
+    const got = await askedOr(() => (name === "run" ? deps.handledRequests.of(asked.id, asked.generation) : deps.handledRequests.on(asked)).catch(() => null), null);
+    if (name === "run") data.requestHandled = got; else data.taskHandled = got;
+  };
   const runCouncilRead = async () => {
     // A job with no record yet waits or works, which is when a person's no still stops something, so it is asked about each of those.
     const record = data.run?.record ?? null;
@@ -4536,7 +4544,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       data.mainPage = mainPageRead(data.snapshot ?? null, data.mainChecks ?? null, q, now);
     }
     if (searching) await workTitlesRead();
-    await together([...(requestsBeside ? [taskRequestsRead] : []), activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await Promise.all([projectCouncilRead(), projectSettledRead(), projectHealthRead(), projectNetworkRead(), projectLoginRead()]); }, triggerListRead, automationReads, triggerDetailRead, elsewhereRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, async () => { if (!ON_ROADMAPS.includes(name)) await requestTextsRead(); }, councilsSettledRead, councilTallyRead, projectPagesRead, async () => { if (name !== "project-home") await roadmapRead(); }, roadmapItemRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, async () => { if (!searching) await workTitlesRead(); }, taskProgressRead, taskTimesRead, taskRead, taskCouncilsRead, passedRead, tellRead]);
+    await together([...(requestsBeside ? [taskRequestsRead] : []), activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await Promise.all([projectCouncilRead(), projectSettledRead(), projectHealthRead(), projectNetworkRead(), projectLoginRead()]); }, triggerListRead, automationReads, triggerDetailRead, elsewhereRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, async () => { if (!ON_ROADMAPS.includes(name)) await requestTextsRead(); }, councilsSettledRead, councilTallyRead, projectPagesRead, async () => { if (name !== "project-home") await roadmapRead(); }, roadmapItemRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, async () => { if (!searching) await workTitlesRead(); }, taskProgressRead, taskTimesRead, taskRead, taskCouncilsRead, handledRead, passedRead, tellRead]);
     await Promise.all([(async () => { if (!requestsBeside) await taskRequestsRead(); await requestTailsRead(); })(), storyTodoRead(), settledRead(), finishRead(), ON_ROADMAPS.includes(name) ? requestTextsRead() : null, pausesRead(), folderTaskRead(), startRead(), nextAfterChangeRead()]);
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since
@@ -4644,7 +4652,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     await runRead();
     await together([
       endedRead,
-      childrenRead, runCouncilRead, progressRead, questionRead, workspaceRead, refusedSnapshotRead, refusedWindowRead, runActionsRead, artifactsRead, toolLogRead, runMessagesRead, mergeGateRead, outcomeRead, async () => { await workRead(); await findingsRead(); }, approvalChoicesRead, chatAnsweredRead,
+      childrenRead, runCouncilRead, handledRead, progressRead, questionRead, workspaceRead, refusedSnapshotRead, refusedWindowRead, runActionsRead, artifactsRead, toolLogRead, runMessagesRead, mergeGateRead, outcomeRead, async () => { await workRead(); await findingsRead(); }, approvalChoicesRead, chatAnsweredRead,
       async () => {
         await together([runChatRead, relatedRead]);
         await possibleCallsRead();

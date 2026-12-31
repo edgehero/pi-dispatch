@@ -215,7 +215,7 @@ function rowOf({ entry, pos, state, outcome = null }, chain, used, query) {
   // Issue #1292: a person's write the fleet chat asked for (an answer card, a proposal's card), `asked` naming its
   // conversation, is the person's, given through the fleet chat: said under who made it.
   const through = typeof entry.asked === "string" && entry.asked.startsWith("fleet-chat:") && actor?.name !== "fleet-chat" ? html`<small>${AUDIT_THROUGH_CHAT}</small>` : null;
-  const who = actor ? html`<span class="au-who">${actor.name ?? "-"}<small>${actor.role ?? "-"}</small>${driver ? html`<small>driver: ${driver.name}</small>` : null}${through}</span>` : none;
+  const who = actor ? html`<span class="au-who">${actor.name ?? "-"}<small>${actor.role ?? "-"}</small>${driver ? html`<small>driver: ${driver.name}</small>` : null}${through}${typeof entry.for === "string" ? html`<small>for ${entry.for}</small>` : null}</span>` : none;
   // The cells beside the reason are bounded (`page-css.mjs` `AUDIT_LAYOUT`): a long name, write kind or target wraps
   // inside its own width instead of taking the reason's.
   const words = Object.hasOwn(AUDIT_ACTION_WORDS, entry.action ?? "") ? AUDIT_ACTION_WORDS[entry.action] : null;
@@ -231,7 +231,9 @@ function rowOf({ entry, pos, state, outcome = null }, chain, used, query) {
   // The faint dash stands for a cell with nothing in it: a row whose state note fills the cell has no dash before it.
   const noted = outcome === "unknown" && state === "ok" ? html`<span class="reason">${AUDIT_OUTCOME_UNKNOWN_TEXT}</span>` : stateNote(entry, state, chain);
   const unknownNote = unknownWordsNote(entry, state);
-  const reasonText = said === "" && count === "" ? null : html`${said}${count}`;
+  // Issue #1736: the words an act on a request came with, each under its own name.
+  const told = [["Asked to", entry.onWordOf], ["Why", entry.why], ["Where", entry.link]].filter(([, v]) => typeof v === "string" && v !== "").map(([k, v]) => html`<small>${k}: ${v}</small>`);
+  const reasonText = said === "" && count === "" && told.length === 0 ? null : html`${said}${count}${told}`;
   const reason = state === "damaged"
     ? html`<span class="au-dmg"><b>The chain check says:</b> ${chain?.broken?.reason ?? "this row's link to the one before it does not hold"}.</span>`
     : html`${reasonText}${noted}${unknownNote}`;
@@ -607,7 +609,7 @@ function calmLine(r, a, query, now) {
   const said = message && r.state !== "damaged" && e.kind === "resident-message" && e.outcome === "ok" ? auditDoubt(html`sent <a class="link" href="${messageHref(query, message[2])}">${message[1]} a message</a>`, r.outcome ?? null) : words;
   const doubt = r.state === "ok" ? null : r.state === "unchecked" ? null : html`. <span class="tone-failed tinted">This line can't be trusted.</span>`;
   const glyph = e.action === "serve-started" ? ui.icon("rerun", { size: "sm" }) : e.actor?.role === "agent" ? bolt : anonymous ? ui.icon("shield", { size: "sm" }) : initialsOf(name);
-  return line(msOf(e.at), glyph, html`<b>${who}</b> ${said}${doubt}`, bad || doubt !== null);
+  return line(msOf(e.at), glyph, html`<b>${who}</b> ${said}${e.kind === "question-withdraw" && typeof e.for === "string" ? `, for ${e.for}` : null}${doubt}`, bad || doubt !== null);
 }
 
 /** The filters as one line: whose rows, a search, and the other filters one press away. */

@@ -252,7 +252,7 @@ the code on a phone.
 
 The **code** is 8 characters in two groups of four. Type it as you like: capitals or not, with the dash or without,
 and an O for a zero or an I or L for a one all work, since the code uses no letter you could mistake for another
-(Crockford's base32: no I, L, O or U). Every sign-in attempt counts against the console's sign-in limit (5 a minute,
+(Crockford's base32: no I, L, O or U). Every wrong attempt counts against the console's sign-in limit (5 a minute,
 after a burst of 10, kept by the running console), so in a code's 5 minutes at most 35 guesses can be made per console
 process against about a million million codes; a restart starts the count again, and restarting the console is
 something only the deployment's own account can do. Like the link, a code is a file in `console-login-codes/`, gone
@@ -6940,6 +6940,49 @@ Undo is checked again; it cannot raise a cap an agent just lowered. Revocation e
 The pi tools use the same planners and policy. With a UI, every model write asks a person. Without a UI, unattended
 writes additionally require `PI_DISPATCH_AGENT_WRITES=1`. Disable pi’s own bash,
 write and edit tools for such a session; those tools are outside the dispatch action policy.
+
+#### A session that handles your requests
+
+You can tell a session in your terminal "that one is done, close it", and let it do that for you. You give one agent token
+the right in **Settings > Access**, under **Handling requests for you**. It is off until you do.
+
+1. Make a token for the session, as above, and give it a name you will know in the log: `my-terminal`.
+2. In **Settings > Access**, press **Let it** beside that name. Tick the projects, what it may do and when it ends (90 days at most), then confirm.
+3. Put the token in that session's shell as `PI_CONSOLE_TOKEN`.
+
+The session then has three commands:
+
+```sh
+pi-dispatch requests list
+pi-dispatch requests show 3f9a1c0b7d2e
+pi-dispatch requests withdraw 3f9a1c0b7d2e --on-word-of "yes, close it, I did that yesterday" --reason "Done by hand" --link acme/web#12
+```
+
+`--preview` says what would happen and sends nothing. `--json` is for a program. An id may be cut to its first 8 characters or more.
+
+- **It sees only the projects you ticked.** A request of another project does not exist for it.
+- **It says on whose word.** It must quote what you said and give a reason. The [audit log](#the-audit-log) keeps both, with its own name and yours.
+  The run and the task say who withdrew it, for whom and why, to people who change things.
+- **You stop it at once.** Press **Stop** on the same page. Its next call is refused, also one it had already previewed.
+- **It can't give itself more.** Only a person gives, changes or stops this, and never from a page or a card.
+
+Some requests stay yours, whatever you tick:
+
+- an approval, and a change to a protected file
+- a question about a `main` branch that fails, since its answers let merges go on
+- a request that a council still has
+- a question an always-on automation asks on its page, which belongs to no project
+- an owner's decision, unless you tick that too
+
+With your own operator token you read every request with these commands and withdraw a question or a To do, and each change asks
+you yes or no in the terminal. An approval and a question of an always-on automation are handled on their page.
+
+If **Stop** is refused because the audit log can't be written, use `pi-dispatch-console token revoke --name my-terminal`: the token then
+does nothing at all. A grant also ends when the token of the person who gave it is made anew.
+
+**What this cannot do.** pi-dispatch can't check that you really said the quoted words. A session that runs under your own account on
+the console's machine can also open the tokens file itself, whatever you ticked. The right limits the token, not that account.
+The words of a request come from a run, and through it from issues and pages, so the commands mark each line of them.
 
 #### What agents may do on a machine
 

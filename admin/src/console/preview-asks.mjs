@@ -501,6 +501,8 @@ export const PREVIEW_ASKS = Object.freeze({
 
   // ---- people, pins and sandboxes
   "device-remove": ask(null, null, [["key", "It signs out at its next click", "they can sign in again"]], ["No Undo", ""]),
+  "agent-grant-set": ask(({ plan }) => `Let ${plan.name} handle your requests`, "Let it", ({ plan }) => [["eye", "It reads every open request of the projects you ticked", "words from an issue or a page among them"], plan.grant.actions.length > 0 ? ["comment", "It must quote what you said", "nobody can check that you said it"] : ["shield", "It can change nothing", ""]], ["Undo stops it", "it ends by itself too"]),
+  "agent-grant-stop": ask(({ plan }) => `Stop ${plan.name} from handling your requests`, "Stop it", [["cancel", "Its next call is refused", ""], ["done", "What it did stays", ""]], ["No Undo", "give it again"]),
   "sessions-end-all": ask(null, null, [["key", "You are signed out too", "every token still works"]], ["No Undo", ""]),
   "artifact-pin": ask(({ t }) => t.replace(/, \S+ (?:file|page) on \S+, to Home$/, " to Home"), "Pin", [["home", "Everybody sees it on Home", ""], ["clock", "It is gone once its machine cleans it up", ""]]),
   "artifact-unpin": ask(null, "Unpin", ({ has }) => [["home", "It leaves Home, for everybody", "the page itself stays"], has(/may not pin it again/) ? ["clock", "pi can't pin it again for 7 days", ""] : null]),

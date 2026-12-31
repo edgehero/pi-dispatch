@@ -527,6 +527,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "fault-try": "fault-try", "fault-go-on": "fault-go-on",
     // Issue #1717: whether a person is told of a failure, and of what waits for them.
     "notify-off": "notify-off", "notify-on": "notify-on",
+    "agent-grant-set": "agent-grant-set", "agent-grant-stop": "agent-grant-stop",
     "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume", "merge-floor-add": "merge-floor-add", "merge-grant-person": "merge-grant-person", "learned-later": "learned-later",
     "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-add": "roadmap-add", "roadmap-make": "roadmap-make", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-view": "roadmap-view", "roadmap-drive-on": "roadmap-drive-on", "roadmap-drive-off": "roadmap-drive-off", "roadmap-drive-stop": "roadmap-drive-stop", "roadmap-drive-resume": "roadmap-drive-resume", "roadmap-settings": "roadmap-settings",
     "council-settings": "council-settings", "council-mandate": "council-mandate", "council-notes": "council-notes", "council-narrow": "council-narrow", "council-undo": "council-undo",
@@ -658,7 +659,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-fire": ["index", "after", "pageDigest"],
     "package-canary": ["index", "name", "version"], "package-adopt": ["name", "version"], "package-undo": ["name"],
     rerun: ["jobId", "after", "agent"], "parked-answer": ["jobId", "text", "decision", "choice", "answers", "draftRunId", "draftDigest", "keep"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
-    "question-answer": ["questionId", "generation", "text", "decision", "choice", "answers", "keep", "again", "fromFolder", "fromEarlier", "uncommitted"], "question-withdraw": ["questionId", "generation"], "request-pass": ["id", "to"],
+    "question-answer": ["questionId", "generation", "text", "decision", "choice", "answers", "keep", "again", "fromFolder", "fromEarlier", "uncommitted"], "question-withdraw": ["questionId", "generation", "onWordOf", "why", "link"], "request-pass": ["id", "to"],
     "change-approve": ["requestId", "digest"], "change-take-back": ["kind", "repo", "branch", "requestId", "commit"],
     "todo-report": ["questionId", "generation", "outcome", "reference", "date", "note", "photo", "keep", "rule", "fromFolder", "fromEarlier", "uncommitted"], "todo-tick": ["questionId", "generation", "steps", "done", "over"], "todo-hold": ["questionId", "generation", "hold", "day", "until", "note"], "todo-release": ["questionId", "generation"], "approval-end": ["requestId"], "council-take-over": ["council"], "council-decide-on": ["project"], "council-decide-off": ["project"], "answer-withdraw": ["jobId", "queue"],
     "fleet-pause": [], "fleet-resume": [], "fleet-resume-deployment": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
@@ -677,6 +678,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "merge-gate-stop": [], "merge-gate-resume": [],
     "fault-try": ["fault"], "fault-go-on": ["fault"],
     "notify-off": ["kind"], "notify-on": ["kind"],
+    "agent-grant-set": ["name", "projects", "acts", "ownerDecisions", "days"], "agent-grant-stop": ["name"],
     "goals-organise": ["words"], "goals-organise-stop": ["draft"], "goals-keep": ["draft", "keep"], "goals-leave": ["draft"], "goals-undo": ["draft", "of"], "goals-may": ["what", "on"],
     "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places", "back"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
     "roadmap-settings": ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later", "alone-now", "alone-drop"],
@@ -743,7 +745,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // And the line of Add a machine and its three.
   // Issue #1778: a group of logins.
   // Issue #1778: a group of logins, and which agent runs a provider's models.
-  assert.equal(ACTIONS.length, 343 + SETUP_ACTION_NAMES.length);
+  // Issue #1736: what an agent's session may do with a person's requests, given and stopped.
+  assert.equal(ACTIONS.length, 345 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -885,6 +888,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["fault-try", { plan: {} }, twice("Cancel the run that tries it. What it spent by then stays spent."), null, "Try one job", "One job tries it within a minute"],
     ["fault-go-on", { plan: {} }, twice("Nothing stops them again by hand. If the fault is still there, the next stopped runs in a row do."), null, "Let jobs go on", "Its jobs go on, the oldest first"],
     ["notify-off", { payload: { kind: "failure" } }, twice("Turn it on again on Settings"), { action: "notify-on", body: { kind: "failure" } }, "Stop telling", "It no longer tells you when a job fails"],
+    ["agent-grant-set", { payload: { name: "mac", grant: { actions: ["withdraw"], until: "2027-01-30T00:00:00.000Z" } } }, twice("Stop it on Settings > Access"), { action: "agent-grant-stop", body: { name: "mac" } }, "Let it", "mac may read the requests and withdraw a request until 30 January 2027"],
+    ["agent-grant-stop", { payload: { name: "mac" } }, twice("Give it again on Settings > Access"), null, "Stop it", "mac no longer handles your requests"],
     ["notify-on", { payload: { kind: "needs" } }, twice("Turn it off again on Settings"), { action: "notify-off", body: { kind: "needs" } }, "Tell again", "It tells you again when something needs you"],
     ["setup-talk-say", {}, twice("Answer it again."), null, "Send", "Kept your answer"],
     ["setup-talk-github", {}, twice("An App that GitHub made stays there until you delete it on its settings page."), null, "Create on GitHub", "Opened GitHub's form"],
@@ -18277,6 +18282,25 @@ test("what a learning automation starts, over its routes: a person's word, the s
     assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome], [name, "ok"]);
   }
   assert.deepEqual(did, [["mark", "release-watch", start1, true], ["on", "release-watch", "upgrade"], ["off", "release-watch", "upgrade"], ["stop"], ["resume"], ["dismiss", "release-watch", proposal]]);
+});
+
+test("issue #1736: a person lets one agent token handle requests and stops it, and no page asks for either", live, async () => {
+  const { paths } = deployment();
+  const agent = { name: "my-terminal", role: "agent", sha256: "a".repeat(64), createdAt: new Date(T0).toISOString() };
+  let extras = {};
+  const file = () => ({ tokens: [{ name: "ops", role: "operator", sha256: "b".repeat(64), createdAt: new Date(T0 - 1).toISOString() }, agent], carry: { extras } });
+  const c = await start({ paths, a: { requestGrants: { snapshot: () => ({ file: file(), text: JSON.stringify(extras) }), projects: () => ["shop", "web"], set: ({ grant }) => { extras = grant === null ? {} : { "my-terminal": { requestGrant: grant } }; return { ok: true }; } } } });
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  const { PAGE_UNASKABLE } = await import("../src/console/actions.mjs");
+  const given = await c.both("agent-grant-set", { name: "my-terminal", projects: ["web"], acts: ["withdraw"], days: 7 });
+  assert.equal(given.confirm.status, 200, given.confirm.text);
+  assert.deepEqual([extras["my-terminal"].requestGrant.projects, extras["my-terminal"].requestGrant.actions], [["web"], ["withdraw"]]);
+  assert.equal((await c.both("agent-grant-stop", { name: "my-terminal" })).confirm.status, 200);
+  assert.deepEqual(extras, {});
+  for (const [name, body] of [["agent-grant-set", { name: "my-terminal", projects: ["web"], acts: [], days: 7 }], ["agent-grant-stop", { name: "my-terminal" }]]) {
+    assert.ok(PAGE_UNASKABLE.includes(name), name);
+    assert.equal((await c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, name);
+  }
 });
 
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {

@@ -120,6 +120,7 @@
         "panels/sandboxes-readonly",
         "panels/sandboxes-waiting-readonly",
         "panels/secrets-readonly",
+        "panels/settings-access-grant-readonly",
         "panels/settings-defaults-readonly",
         "panels/settings-front-readonly",
         "panels/setup-readonly",

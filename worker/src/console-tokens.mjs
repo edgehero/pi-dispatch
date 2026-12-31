@@ -32,6 +32,7 @@
 import * as nodeFs from "node:fs";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { resolve } from "node:path";
+import { isProjectId } from "./project-id.mjs";
 
 /** Every plaintext token starts with this, so a leaked one is greppable and a secret scanner can match it. */
 export const TOKEN_PREFIX = "pdc_";
@@ -157,6 +158,58 @@ export function parseTokensFile(text, path) {
 export function invitedByOf(file, name) {
 	const by = Object.hasOwn(file?.carry?.extras ?? {}, name) ? file.carry.extras[name].invitedBy : null;
 	return typeof by === "string" && TOKEN_NAME_RE.test(by) ? by : null;
+}
+
+/** What a grant may let an agent token do with a request, beside reading it (issue #1736). */
+export const REQUEST_GRANT_ACTIONS = Object.freeze(["withdraw", "answer", "report", "tick"]);
+/** Those of them that may start a run, or say something to one: they take the two limits a day. */
+export const REQUEST_GRANT_SENDS = Object.freeze(["answer", "report", "tick"]);
+/** The longest a grant lasts, in days, and the most projects and answers a day it holds. */
+export const REQUEST_GRANT_DAYS_MAX = 90;
+export const REQUEST_GRANT_PROJECTS_MAX = 50;
+export const REQUEST_GRANT_ANSWERS_MAX = 200;
+export const REQUEST_GRANT_USD_MAX = 10_000;
+const DAY_MS = 86_400_000;
+/** How far a grant's start may lie ahead of this clock: two machines' clocks, never a grant for later. */
+const GRANT_CLOCK_MS = 60_000;
+const GRANT_KEYS = Object.freeze(["projects", "actions", "answersADay", "usdADay", "ownerDecisions", "until", "by", "at"]);
+const isoMs = (text) => (typeof text === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(text) ? Date.parse(text) : Number.NaN);
+
+/** `raw` as a grant, or null where it is not exactly one this release writes. */
+function parsedGrant(raw) {
+	if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
+	const keys = Object.keys(raw);
+	if (keys.length !== GRANT_KEYS.length || !GRANT_KEYS.every((k) => Object.hasOwn(raw, k))) return null;
+	const { projects, actions, answersADay, usdADay, ownerDecisions, until, by, at } = raw;
+	const once = (list) => new Set(list).size === list.length;
+	if (!Array.isArray(projects) || projects.length === 0 || projects.length > REQUEST_GRANT_PROJECTS_MAX || !once(projects)) return null;
+	if (!projects.every((id) => isProjectId(id))) return null;
+	if (!Array.isArray(actions) || !once(actions) || !actions.every((a) => REQUEST_GRANT_ACTIONS.includes(a))) return null;
+	const answers = Number.isSafeInteger(answersADay) && answersADay >= 1 && answersADay <= REQUEST_GRANT_ANSWERS_MAX;
+	const usd = typeof usdADay === "number" && Number.isFinite(usdADay) && usdADay >= 0 && usdADay <= REQUEST_GRANT_USD_MAX;
+	if (actions.some((a) => REQUEST_GRANT_SENDS.includes(a)) ? !(answers && usd) : !((answers || answersADay === null) && (usd || usdADay === null))) return null;
+	if (typeof ownerDecisions !== "boolean" || typeof by !== "string" || !TOKEN_NAME_RE.test(by)) return null;
+	const from = isoMs(at), to = isoMs(until);
+	if (!(to > from) || to - from > REQUEST_GRANT_DAYS_MAX * DAY_MS) return null;
+	return { projects: [...projects], actions: [...actions], answersADay, usdADay, ownerDecisions, until, by, at };
+}
+
+/**
+ * The grant the agent token `name` holds to handle requests for a person (issue #1736), or null. A field of the entry that an older
+ * reader carries and ignores, which is narrower: there the token can do none of it. Read strictly, since the reverse would widen: a
+ * grant with a field, a project or an action this release does not know is no grant, and so is one whose giver no longer is an operator.
+ */
+export function requestGrantOf(file, name) {
+	const entry = (Array.isArray(file?.tokens) ? file.tokens : []).find((t) => t.name === name);
+	if (entry?.role !== "agent" || !Object.hasOwn(file.carry?.extras ?? {}, name)) return null;
+	const grant = parsedGrant(file.carry.extras[name].requestGrant);
+	// The giver's own token, not only the name: one made anew under it, by `rotate` or after a revoke, gave nothing yet.
+	return grant !== null && file.tokens.some((t) => t.name === grant.by && t.role === "operator" && Date.parse(t.createdAt) <= Date.parse(grant.at)) ? grant : null;
+}
+
+/** Whether `grant` is over at `at` (or never began): from its end on, nothing goes through it. */
+export function requestGrantEnded(grant, at) {
+	return grant === null || !(at < Date.parse(grant.until)) || Date.parse(grant.at) > at + GRANT_CLOCK_MS;
 }
 
 /**
@@ -514,6 +567,29 @@ export function rotateToken({ path, name, fs = nodeFs, now = () => Date.now(), r
 	const written = writeTokens(path, { ...loaded.file, tokens: loaded.file.tokens.map((t) => (t.name === name ? entry : t)) }, loaded.text, fs, random);
 	if (written.invalid) return written;
 	return { token, entry };
+}
+
+/**
+ * Give the agent token `name` the grant `grant` (issue #1736), or take it off (`null`): `{ok}` or `{invalid}`. `identity` is the entry the
+ * preview showed, so a token made anew under the name gets nothing, and `expect` the file's text then. A grant `requestGrantOf` would not
+ * read back is never written.
+ */
+export function setRequestGrant({ path, name, identity, grant, expect = undefined, fs = nodeFs, random = randomBytes, uid = processUid() }) {
+	const loaded = loadForWrite(path, fs, uid, { create: false });
+	if (loaded.invalid) return loaded;
+	if (expect !== undefined && loaded.text !== expect) return { invalid: "the console tokens file changed after preview; nothing was written" };
+	const entry = loaded.file.tokens.find((t) => t.name === name);
+	if (entry?.role !== "agent") return { invalid: `there is no agent token named "${String(name)}"; nothing was written` };
+	// Taking one off is right for whatever token has the name now.
+	if (grant !== null && (entry.sha256 !== identity?.sha256 || entry.createdAt !== identity?.createdAt)) return { invalid: `the token named "${name}" changed after preview; nothing was written` };
+	const carry = loaded.file.carry ?? { kept: [], extras: {}, top: {} };
+	const own = Object.keys(carry.extras[name] ?? {}).filter((k) => k !== "requestGrant").reduce((out, k) => defineOwn(out, k, carry.extras[name][k]), {});
+	if (grant !== null) own.requestGrant = grant;
+	const extras = Object.keys(carry.extras).filter((k) => k !== name).reduce((out, k) => defineOwn(out, k, carry.extras[k]), {});
+	if (Object.keys(own).length > 0) defineOwn(extras, name, own);
+	const next = { ...loaded.file, carry: { ...carry, extras } };
+	if (grant !== null && requestGrantOf(next, name) === null) return { invalid: "this grant is not one this pi-dispatch reads; nothing was written" };
+	return writeTokens(path, next, loaded.text, fs, random);
 }
 
 /**
