@@ -484,6 +484,16 @@ think one of them is quoted.
 Where Google's agent Antigravity is on a machine and `PI_ANTIGRAVITY_BIN` is not set, Subscriptions and `pi-dispatch doctor` now name it and give [the line that shows its limits](subscription-auth.md#antigravity-on-a-machine).
 Nothing is started until you add that line. A path that names no program is a warning of `doctor`. An older console shows neither.
 
+### Who pays for a model is named as it is (#1844)
+
+Models and an automation's page took any login of a provider for the payer. They now go by the worker's own rule, so **a name on them can change while nothing else did**: where they said Claude, they may say Anthropic API, or both. What
+your jobs use is the same as before. Look at it once: an automation you took to be on your plan may be on the key, because no machine has that login as its default or because it is fixed to another machine.
+[Which work uses which login](subscription-auth.md#which-work-uses-which-login) says how to change that.
+
+- A pool whose jobs are all refused, since its choices leave no login for one of its providers, now says so of each of its models.
+- With no triggers file, jobs held to a group of logins wait. The pages called them refused.
+- `dispatch_models` GAINS `payers`, and `refused` on a pool's candidate.
+
 ## 5.9.1: goals with subgoals, the tasks you have already, pictures with a task, and when it is done
 
 5.9.1 ships everything since 5.9.0. First what to do and in which order, then what changes by itself and how to go back. Each new thing has a part of

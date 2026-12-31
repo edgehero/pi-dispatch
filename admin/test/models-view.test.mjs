@@ -528,7 +528,7 @@ test("#1605 two automations with one pool, each on its own login: each is judged
   assert.deepEqual(says(claudeOf({ connections: free, runs: [gone] })[0]), ["available", "login-missing", null, "Claude", []]);
   // Held to a group that is not there (issue #1778): its jobs are refused, and no key pays for them.
   const shut = claudeOf({ connections: free, runs: [{ onlyLogins: { anthropic: "nobody" } }] })[0];
-  assert.deepEqual(says(shut), ["available", "login-missing", null, "Claude", []]);
+  assert.deepEqual(says(shut), ["available", "login-not-allowed", null, "Claude", []]);
   const unsure = claudeOf({ connections: free, runs: [gone], partial: true })[0];
   assert.deepEqual([unsure.stoppedCode ?? null, unsure.loginsUnsure], [null, true]);
 });

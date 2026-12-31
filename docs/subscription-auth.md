@@ -159,7 +159,9 @@ A **group of logins** is for work that may use a few of them and no other. It ha
   decision or a step of a [learning automation](dispatchers.md) is the exception: it belongs to no project, so it uses the machine's default login.
 - **On a machine with no connections file** held work never uses that machine's API key. It waits for the machine that has the login.
 - **A change reaches the jobs in line.** A run that started keeps its login. A job whose container never came up is still in line. The preview names every login the work could use after the change, and each automation that would be left out.
-- **A group that is gone** has the jobs that name it refused ([`login-group-unknown`](reasons.md#login-group-unknown)). The console does not delete one that is in use.
+- **A group that is gone** has the jobs that name it refused ([`login-group-unknown`](reasons.md#login-group-unknown)). The console does not delete one that is in use. On a machine with no triggers file
+  nobody can say who is in a group, so there the jobs that name one wait.
+- **One provider is enough to refuse a job.** Where a pool has models of Claude and of ChatGPT, and the choices leave no Claude login, none of its jobs starts, whichever model it would draw. Models says so of each of them.
 - **Only a person** sets it, as with `logins`. A viewer and an agent read a group's name and the ids in it.
 
 ### The login with the most room

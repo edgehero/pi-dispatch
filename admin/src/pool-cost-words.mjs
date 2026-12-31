@@ -41,6 +41,11 @@ export function providerPlanOrKey(provider, { notional = null, planId = null, su
 /** Whether `said` (`providerPlanOrKey`'s word for a provider) names a plan, and not the key its calls are billed on. */
 export const isPlanName = (provider, said) => SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) && said === subscriptionRoute(provider).name;
 
+/** The names of what pays for `provider`'s models, by `payersOfWork`'s answer, or `unread` where that is not known (issue #1844). */
+export const payerList = (provider, payers, unread) => (!SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) ? [providerPlanOrKey(provider)] : payers === null || payers === undefined ? [unread]
+  : [...(payers.includes("plan") ? [providerPlanOrKey(provider, { subscription: true })] : []), ...(payers.includes("key") ? [providerPlanOrKey(provider)] : [])]);
+export const payerNames = (provider, payers, unread) => joinNames(payerList(provider, payers, unread));
+
 /** Human-joined list: "A", "A and B", "A, B and C". */
 export function joinNames(items) {
   const unique = [...new Set(items.filter((x) => typeof x === "string" && x !== ""))];

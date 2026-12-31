@@ -69,8 +69,8 @@ export function projectLogin(view) {
   const may = changesOffered(view), heldTo = (provider) => { const held = choiceParts(choiceWord(row, provider)); return held.group !== null ? "group" : held.only ? "login" : null; };
   const pick = (provider) => {
     const label = planProviderName(provider), c = choiceOf(m, row, provider, { groups }), { id, options, hint, lost } = c, at = `wps-login-${provider}`;
-    const lines = lost ? html`<p class="field__err">${W.lost(id)}${may ? " Choose another." : null}</p>` : c.unread ? note(groupUnread(c.group)) : c.gone ? html`<p class="field__err">${W.gone(c.group)}${may ? " Choose another." : null}</p>` : c.away ? html`<p class="field__err">${choiceFault(c, label)}${may ? " Choose another." : null}</p>` : inUse(m, provider, c, groups).map((login) => loginLine(m, login));
-    const holds = heldTo(provider) === null || c.gone ? null : note(W.holds(label, heldTo(provider) === "group"));
+    const lines = lost ? html`<p class="field__err">${W.lost(id)}${may ? " Choose another." : null}</p>` : c.unread ? note(groupUnread(c.group)) : c.gone ? html`<p class="field__err">${W.gone(c.group)}${may ? " Choose another." : null}</p>` : c.away || c.noFile ? html`<p class="field__err">${choiceFault(c, label)}${may ? " Choose another." : null}</p>` : inUse(m, provider, c, groups).map((login) => loginLine(m, login));
+    const holds = heldTo(provider) === null || c.gone || c.noFile ? null : note(W.holds(label, heldTo(provider) === "group"));
     if (!may) return html`<div>${props([[label, lost ? `${c.only ? "only " : ""}${options.find((o) => o.value === id).label}` : nameAt(provider), hint]])}${lines}${holds}</div>`;
     return html`<form class="act" data-action="login-choose" autocomplete="off"><input type="hidden" name="level" value="project"><input type="hidden" name="project" value="${p.id}"><input type="hidden" name="provider" value="${provider}">${choiceFields(c, { at, label })}${lines}${holds}<button class="btn btn--sm" type="submit">${ofWhat("Preview", `the login of ${label}`)}</button></form>`;
   };

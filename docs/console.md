@@ -7001,7 +7001,7 @@ Open **Spend → Models**. The page is not live and says when it was drawn; Relo
 | pi suggests | The change the numbers speak for, with a button that opens it filled in. Nothing changes unless you confirm it. |
 | Pools | Every [shared pool](model-pools.md), one line each: who draws now, how much of that is on plans and on API keys, which model is left out, and the automations that draw from it. Above 8 pools each is one short row. |
 | Who does what | Every role with its model, and the automations that run on one model without a pool. |
-| What runs each model | Only once an agent other than pi was tried: each provider that has a choice, with the agent that runs its models and the limit it draws from, and the others in one line ([agents](agents.md#which-agent-runs-a-model)). |
+| What runs each model | Only once an agent other than pi was tried: each provider that has a choice, with the agent that runs its models and the limit it draws from, and the others in one line ([agents](agents.md#which-agent-runs-a-model)). The names are what pays: the plan, the API key, or both where one automation is on each. |
 | Used of each plan and key | What each plan's windows and the OpenRouter key have used, and when each starts again. |
 | The rest of it | The ways to the pools of one automation, every model, the comparison in full, a canary, the paid check, what cools down and the models that retire. |
 
@@ -7054,7 +7054,7 @@ the share that model had then.
 | Panel | What it says |
 |---|---|
 | Needs a look | A role that resolves to nothing, a price that is missing, a pool candidate that cannot run, a file that could not be read. |
-| Pools | One table for each automation that draws its model from a pool, its own or a shared one: each candidate, its share of the draws, how often it was drawn in 7 days and whether it can run now. |
+| Pools | One table for each automation that draws its model from a pool, its own or a shared one: each candidate, its share of the draws, how often it was drawn in 7 days and whether it can run now. Where [the logins it is held to](subscription-auth.md#only-this-login) leave none for one of its providers, every job of it is refused, so each of its models is left out. |
 | Compared by what they delivered | What each model of one pool, or of one role with one skill, delivered in 30 or 90 days ([below](#what-each-model-delivered)). |
 | pi's advice | The change the numbers speak for on a role or an automation's own pool, and the bar an advice must pass. Nothing changes unless a person makes the change. |
 | Who does what | Every role with its model, its fallbacks in order and the automations on it. |

@@ -194,6 +194,9 @@ export function comparedOn(status, { provider, login, may, on = null, run = null
 
 /** What one level says of `provider` alone, as `chooseLogins` takes it: another provider's limit answers nothing here. */
 const levelOf = (one, provider) => { const at = (map) => (own(map, provider) === undefined ? undefined : { [provider]: map[provider] }); return { logins: at(one?.logins), onlyLogins: at(one?.onlyLogins) }; };
+/** The projects the work of `scope` can be in, one a job: null is work of none. */
+const reachedBy = (scope, projects, project) => (scope === null ? [null, ...rowsOf(projects)] : [rowsOf(projects).find((row) => row.id === project) ?? null]);
+
 /**
  * The logins of `provider` that new work of `run` starts on: `{ mine, lost, refused, projectsUnread }`, `mine` each published row with `may`, every login that
  * work is held to (null for none), `lost` the ids a person chose that no machine says it keeps, and `refused` why some of it starts on none. The worker's
@@ -209,30 +212,42 @@ function startsOn(provider, { status, run, projects, scope, worker, groups }) {
     : Object.entries(status.hosts ?? {}).filter(([host]) => worker === null || host === worker).map(([, host]) => own(host?.bound, provider)).filter(Boolean).flatMap((at) => kept(at.id).filter((row) => row.ownerHost === at.ownerHost)));
   const project = scope === null || projects === null ? null : projectOf(scope, projects), mine = new Map(), lost = new Set(), refused = [];
   const add = (row, may) => { const key = `${row.ownerHost}:${row.id}`, had = mine.get(key); mine.set(key, { row, may: had === undefined ? may : had.may === null || may === null ? null : [...new Set([...had.may, ...may])] }); };
-  let chosen = false;
-  const among = scope === null ? [null, ...rowsOf(projects)] : [rowsOf(projects).find((row) => row.id === project) ?? null];
+  // `bare` that some of its work chose no login where no machine has a default, and `free` that some of it chose none.
+  let chosen = false, bare = false, free = false;
+  const among = reachedBy(scope, projects, project);
   for (const one of among) {
     const got = chooseLogins({ automation: levelOf(run, provider), project: levelOf(one, provider), groups: groups ?? {} });
     if (got.refused !== undefined) { refused.push({ reason: got.refused, project: one?.id ?? null, group: got.group ?? null }); continue; }
     const id = own(got.logins, provider), may = own(got.allowed, provider) ?? null;
-    if (id === undefined) { for (const row of defaults()) add(row, null); continue; }
+    if (id === undefined) { const at = defaults(); free = true; if (at.length === 0) bare = true; for (const row of at) add(row, null); continue; }
     if (got.by[provider] === "automation") chosen = true;
     if (kept(id).length === 0) lost.add(id);
     for (const row of kept(id)) add(row, may);
   }
-  return { mine: [...mine.values()], lost: [...lost], refused, shut: refused.length === among.length, projectsUnread: projects === null && !chosen };
+  return { mine: [...mine.values()], lost: [...lost], refused, shut: refused.length === among.length, bare, free, projectsUnread: projects === null && !chosen };
+}
+
+/**
+ * That a pickup refuses every job of `{ on, run }` for its logins, whichever model it would run: `{ provider, reason, group }`, or null. One provider whose limits leave no login is enough, also where the job never calls
+ * it, since the worker chooses all of its logins at once (`chooseLogins`). Null too where the groups or the projects were not read: such a job waits.
+ */
+export function workRefused({ on, run, projects, groups }) {
+  if (groups === null || projects === null) return null;
+  const scope = automationScope({ on, run }), project = scope === null ? null : projectOf(scope, projects);
+  const got = reachedBy(scope, projects, project).map((one) => chooseLogins({ automation: { logins: run?.logins, onlyLogins: run?.onlyLogins }, project: one, groups: groups ?? {} }));
+  return got.every((one) => one.refused !== undefined) ? { provider: got[0].provider, reason: got[0].refused, group: got[0].group ?? null } : null;
 }
 
 /**
  * Every login of `provider` the jobs of `{ on, run }` can run on, for a page that says which of its models can run now: `{ logins, unsure,
  * lost, refused, shut }`, or null where the logins were not read. `logins` is `{ id, host, next }`, its own first and then those its lists go on with; none
  * and nothing `lost` is work an API key pays for. `unsure` is that another one may be used that nothing here could read, and `refused` why
- * some of the work starts on none (`startsOn`), `shut` that none of it does: no key pays for that either.
+ * some of the work starts on none (`startsOn`), `shut` that none of it does: no key pays for that either. `bare` is that a key pays for some of it, and `free` that some of it takes its machine's default.
  */
 export function loginsOfWork({ status, on, run, projects, deployment = null, groups = null }, provider) {
   if (!Array.isArray(status?.connections) || status.state === "unavailable") return null;
   const worker = typeof run?.worker === "string" ? run.worker : null, asked = { status, worker, moves: listMoves(on, run), held: modelsOf(run, deployment).held, cap: capOf(run, deployment) };
-  const { mine, lost, refused, shut, projectsUnread } = startsOn(provider, { status, run, projects, scope: automationScope({ on, run }), worker, groups });
+  const { mine, lost, refused, shut, bare, free, projectsUnread } = startsOn(provider, { status, run, projects, scope: automationScope({ on, run }), worker, groups });
   const out = new Map(mine.map(({ row }) => [`${row.ownerHost}:${row.id}`, { id: row.id, host: row.ownerHost, next: false }]));
   let unsure = projectsUnread || (status.partial === true && lost.length > 0);
   for (const { row, may } of mine) {
@@ -240,7 +255,25 @@ export function loginsOfWork({ status, on, run, projects, deployment = null, gro
     if (to === null) unsure = true;
     for (const at of to ?? []) if (!out.has(`${at.ownerHost}:${at.id}`)) out.set(`${at.ownerHost}:${at.id}`, { id: at.id, host: at.ownerHost, next: true });
   }
-  return { logins: [...out.values()], unsure, lost, refused, shut };
+  return { logins: [...out.values()], unsure, lost, refused, shut, bare, free };
+}
+
+/**
+ * What pays for the calls of `{ on, run }` to `provider` (issue #1844): `["plan"]`, `["key"]`, or both, where one of its projects has a login and another has none, or where one machine that takes it has a default and
+ * another signs in with its key. Null where that is not known. `hosts` are the machines that are there, as they say which keys they hold (`credProviders`).
+ */
+export function payersOfWork({ status, on, run, projects, deployment = null, groups = null, hosts = null }, provider) {
+  // A plan that pi has no key variable for, as Google AI Ultra, is all that can pay for its models.
+  if (SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) && subscriptionRoute(provider).keyEnv.length === 0) return ["plan"];
+  const work = loginsOfWork({ status, on, run, projects, deployment, groups }, provider);
+  if (work === null) return null;
+  // With no login of it anywhere a key pays, whatever a file that was not read would say.
+  if (work.unsure && work.logins.length === 0) return status.partial !== true && work.lost.length === 0 && !work.shut && !rowsOf(status.connections).some((row) => row?.provider === provider) ? ["key"] : null;
+  // A machine nobody could read may have a default of its own, so that no other has one is no sign of a key.
+  if (status.partial === true && work.bare) return null;
+  const worker = typeof run?.worker === "string" ? run.worker : null;
+  const keyed = work.free && status.hosts !== undefined && rowsOf(hosts).some((host) => (worker === null || host?.name === worker) && Array.isArray(host?.credProviders) && host.credProviders.includes(provider) && own(own(status.hosts, host.name)?.bound, provider) === undefined);
+  return [...(work.logins.length > 0 || work.lost.length > 0 || work.shut ? ["plan"] : []), ...(work.bare || keyed ? ["key"] : [])];
 }
 
 /**

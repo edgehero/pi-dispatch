@@ -21,7 +21,8 @@ import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { lastRunOn, lastRunsOf } from "@edgehero/pi-dispatch/model-pool-checks";
 import { followUpSettingsOf } from "../../follow-up-view.mjs";
-import { providerPlanOrKey } from "../../pool-cost-words.mjs";
+import { loginsOfWork, payersOfWork } from "../../login-reach.mjs";
+import { payerNames } from "../../pool-cost-words.mjs";
 import { scheduledOccurrences } from "../../trigger-list.mjs";
 import { activeMatchesTrigger } from "../../trigger-match.mjs";
 import { shortRef } from "../../words.mjs";
@@ -44,7 +45,8 @@ import { canAct, changesOffered, costText, count, noChangeText, plural, runCost,
 import { editLineIds } from "./automation-edit-calm.mjs";
 import { cameTo, cameToShort, mergingSmall } from "./history-calm.mjs";
 import { noHours, quietOver, quietUntil, quietUntilHtml, weekStartOf, windowText } from "./hours.mjs";
-import { modelsOf, noneRuns, stopOf } from "./models.mjs";
+import { askedOfLogins } from "./automation-login.mjs";
+import { modelsOf, noneRuns, runsRefused, stopOf } from "./models.mjs";
 import { agentStops } from "./model-agents.mjs";
 import { pageMarks } from "./overview.mjs";
 import { poolWeights } from "./pool.mjs";
@@ -257,7 +259,7 @@ function mixWrong(view, parts, candidates, stops = null) {
   if (stops !== null && candidates.every((c) => c.agentShut === true)) return null;
   const out = (p, i) => p.now === 0 && candidates[i] !== undefined && candidates[i].agentShut !== true, at = parts.findIndex((p, i) => out(p, i) && stopOf(candidates[i]) !== null);
   const back = candidates.map((c) => c.stoppedUntil).filter(Number.isSafeInteger), n = list(view.data?.triggerDetail?.queued).length;
-  if (parts.length > 0 && parts.every((p) => p.now === 0)) return html`<p class="wf-say tone-attention">${ui.mark("fix")} <span><b>None of its models can run now</b>${back.length > 0 ? html`; the first is back ${clockHtml(Math.min(...back), view.now)}` : null}${n > 0 ? html`, and ${plural(n, "job")} ${n === 1 ? "waits" : "wait"}. <a class="link" href="${hrefOf("jobs")}">See the jobs</a>` : `, ${noneRuns(candidates)}.`}</span></p>`;
+  if (parts.length > 0 && parts.every((p) => p.now === 0)) return html`<p class="wf-say tone-attention">${ui.mark("fix")} <span><b>None of its models can run now</b>${back.length > 0 ? html`; the first is back ${clockHtml(Math.min(...back), view.now)}` : null}${n > 0 && !runsRefused(candidates) ? html`, and ${plural(n, "job")} ${n === 1 ? "waits" : "wait"}. <a class="link" href="${hrefOf("jobs")}">See the jobs</a>` : `, ${noneRuns(candidates)}.`}</span></p>`;
   if (at < 0) return null;
   const stop = stopOf(candidates[at]), signs = /sign/i.test(stop), who = signs ? parts[at].on : parts[at].name, others = parts.filter(out).length - 1;
   const [set, now] = [splitOf(parts, "set"), splitOf(parts, "now")];
@@ -296,10 +298,11 @@ function oneModel(view, t, another) {
   const ref = role === null && typeof t.model === "string" ? (typeof t.provider === "string" ? `${t.provider}/${t.model}` : t.model) : null;
   const title = role !== null ? `The role ${role}` : ref === null ? "The deployment's model" : shortOf([ref])(ref);
   const o = view.data?.delivered ?? null, n = o?.state === "ready" ? o.totals : null, decided = n === null ? 0 : n.merged + n.closedUnmerged, floor = o?.short ? "at least " : "";
-  // Issue #1746: a plan by its name where a machine has a login of it, and when its last run worked: of ChatGPT nobody gives another sign of room.
-  const connections = view.data?.snapshot?.subscriptionAuth?.connections, logins = list(connections).filter((c) => c?.provider === t.provider).map((c) => c.id);
-  const plan = logins.length > 0 ? providerPlanOrKey(t.provider, { subscription: true }) : t.provider;
-  const worked = ref === null || !historyKnown(view) ? null : lastRunOn(lastRunsOf(runsOf(view), { now: view.now }), ref, Array.isArray(connections) ? logins : null)?.workedAt ?? null;
+  // Issue #1746: what pays by its name, by the worker's rule for this automation (issue #1844), and when its last run on that worked: of ChatGPT nobody gives another sign of room.
+  const asked = askedOfLogins(view, t), hosts = view.data?.snapshot?.hostBudgets ?? null, unread = view.data?.snapshot?.triggers?.loginGroupsUnread === true;
+  const payers = typeof t.provider !== "string" || unread ? null : payersOfWork({ ...asked, hosts }, t.provider), work = payers === null ? null : loginsOfWork(asked, t.provider);
+  const plan = payerNames(t.provider, payers, t.provider);
+  const worked = ref === null || !historyKnown(view) ? null : lastRunOn(lastRunsOf(runsOf(view), { now: view.now }), ref, work === null || (payers.length > 1) ? null : [...work.logins.map((at) => at.id), ...work.lost])?.workedAt ?? null;
   const facts = [
     role !== null ? "whichever model that role has" : typeof t.provider === "string" ? `on ${plan}` : ref === null ? "as Settings says" : null,
     list(t.fallbackModels).length > 0 ? `then ${shortOf(t.fallbackModels)(t.fallbackModels[0])}${t.fallbackModels.length > 1 ? ` and ${t.fallbackModels.length - 1} more` : ""}` : null,

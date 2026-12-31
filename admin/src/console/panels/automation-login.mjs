@@ -12,7 +12,7 @@ import { projectsOfEntry } from "../../login-holds.mjs";
 import { groupNames } from "../../login-how.mjs";
 import { creditMarkRefusal, leftOutLine, limitsAfter } from "../../login-plans.mjs";
 import { choiceParts, choiceWord, groupChoice } from "../../login-words.mjs";
-import { apartWords, automationOfRow, creditsUsed, loginReach, MODELS_UNREAD, pastPlanWords, runsNoModel, unsaidWords } from "../../login-reach.mjs";
+import { apartWords, automationOfRow, creditsUsed, loginReach, mayCall, MODELS_UNREAD, pastPlanWords, runsNoModel, unsaidWords } from "../../login-reach.mjs";
 import { groupOf, loginsNamed, planProviderName, titleNamed } from "../../logins-view.mjs";
 import { capText } from "../../no-limit-words.mjs";
 import { listed } from "../../words.mjs";
@@ -47,21 +47,25 @@ const defaultLine = (p) => {
   return p.logins.length === 1 ? "Only one login" : `The default is ${[...new Set(p.defaults.map((l) => l.title))].join(" or ")}`;
 };
 
+/** What every question about an automation's logins is asked with, as this page read it: its row in the file's shape, the projects (null where they were not read), the deployment's own models and the groups. */
+export function askedOfLogins(view, t) {
+  const files = view.data?.snapshot?.projects, projects = Array.isArray(files?.projects) ? files.projects : files?.missing === true || files?.unset === true ? [] : null;
+  // What the deployment runs on where the file names no model: only from a `.env` and settings that were read, or it stays not known.
+  const editor = view.data?.triggerEditor, d = (editor?.settingsProblem ?? editor?.forgeProblem ?? null) === null ? editor?.defaults : null;
+  const deployment = typeof d?.provider === "string" ? { provider: d.provider, model: d.model, allowedModels: Array.isArray(d.models) ? d.models : null, ...(editor.capUsd === undefined ? {} : { maxCostUsd: editor.capUsd }) } : null;
+  return { status: view.data?.snapshot?.subscriptionAuth, ...automationOfRow(t), projects, deployment, groups: view.data?.snapshot?.triggers?.loginGroups ?? {} };
+}
 /**
  * The credits this automation's jobs can spend, by the worker's own rules (login-reach.mjs), each with its login as this page names it:
  * `set` those a machine has, `open` the ones of them spent whatever the switch says, and `doubt` what could not be told.
  */
 function creditsOf(view, m, t) {
-  const files = view.data?.snapshot?.projects, projects = Array.isArray(files?.projects) ? files.projects : files?.missing === true || files?.unset === true ? [] : null;
-  // What the deployment runs on where the file names no model: only from a `.env` and settings that were read, or it stays not known.
-  const editor = view.data?.triggerEditor, d = (editor?.settingsProblem ?? editor?.forgeProblem ?? null) === null ? editor?.defaults : null;
-  const deployment = typeof d?.provider === "string" ? { provider: d.provider, model: d.model, allowedModels: Array.isArray(d.models) ? d.models : null, ...(editor.capUsd === undefined ? {} : { maxCostUsd: editor.capUsd }) } : null;
-  const reach = loginReach({ status: view.data?.snapshot?.subscriptionAuth, ...automationOfRow(t), projects, deployment, groups: view.data?.snapshot?.triggers?.loginGroups ?? {} });
+  const asked = askedOfLogins(view, t), reach = loginReach(asked), { projects } = asked;
   if (reach === null) return null;
   const all = [...reach.credits, ...reach.extra], nameOne = (one) => ({ ...one, login: m.logins.find((l) => l.provider === one.provider && l.id === one.id && l.host === one.host) ?? { id: one.id, name: null, title: one.id }, twice: all.some((other) => other.id === one.id && other.host !== one.host) });
   const named = reach.credits.map(nameOne), extra = reach.extra.map(nameOne);
-  // Held to a group nobody could read, which login it runs on is not known, so neither is whose credit it can spend.
-  const held = [t, ...projectsOfEntry(automationOfRow(t), projects ?? [])], groupsUnread = m.groupsUnread === true && held.some((level) => Object.values(level?.onlyLogins ?? {}).some((only) => typeof only === "string"));
+  // Held to a group nobody could read, which login it runs on is not known, so neither is whose credit it can spend. A group of a provider that no job of it calls holds none of its credits (issue #1844).
+  const held = [t, ...projectsOfEntry(automationOfRow(t), projects ?? [])], groupsUnread = m.groupsUnread === true && held.some((level) => Object.entries(level?.onlyLogins ?? {}).some(([provider, only]) => typeof only === "string" && mayCall(asked.run, asked.deployment, provider)));
   const set = named.filter((one) => one.credit !== null), unsaid = named.filter((one) => one.unsaid !== null);
   return { ...reach, groupsUnread, extra, never: apartWords(reach), named, set, unsaid, open: set.filter((one) => one.open), doubt: unsaid.length > 0 || reach.lost.length > 0 || reach.projectsUnread || reach.modelsUnread || groupsUnread };
 }
@@ -137,10 +141,10 @@ export function choiceOf(m, t, provider, { groups = {} } = {}) {
   const options = [{ value: "", label: "Same as everyone" }, ...ids.map(optionOf), ...(id !== "" && !known ? [{ value: id, label: `${id}, which ${m.partial ? "could not be read" : "no machine has"}` }] : [])];
   const mine = Object.entries(groups).filter(([, group]) => group.provider === provider).map(([name, group]) => ({ value: groupChoice(name), label: `Group ${name}: ${groupNames(group, group.logins.map((one) => titleNamed(m, provider, one)))}` }));
   // A group of a file nobody could read is not gone: its jobs wait for that file, and are not refused.
-  const none = parts.group !== null && groupOf(groups, parts.group, provider) === null, unread = none && m.groupsUnread === true, gone = none && !unread;
-  if (none) mine.push({ value: word, label: `Group ${parts.group}, which ${unread ? "could not be read" : "is not there"}` });
+  const none = parts.group !== null && groupOf(groups, parts.group, provider) === null, unread = none && m.groupsUnread === true, noFile = none && !unread && m.groupsMissing === true, gone = none && !unread && !noFile;
+  if (none) mine.push({ value: word, label: `Group ${parts.group}, which ${unread ? "could not be read" : noFile ? "nobody can look up" : "is not there"}` });
   const away = parts.group !== null && !none && !m.partial && groupOf(groups, parts.group, provider).logins.every((one) => loginsNamed(m, provider, one).length === 0);
-  return { away, id, value: parts.group === null ? id : word, only: parts.only, group: parts.group, gone, unread, several: ids.length > 1 || mine.length > 0 || id !== "", options: [...options, ...mine], hint: defaultLine(p), lost: id !== "" && !known && !m.partial };
+  return { away, id, value: parts.group === null ? id : word, only: parts.only, group: parts.group, gone, unread, noFile, several: ids.length > 1 || mine.length > 0 || id !== "", options: [...options, ...mine], hint: defaultLine(p), lost: id !== "" && !known && !m.partial };
 }
 /** What the choice of one provider sends: the select, and where there is another login to keep out the tick that holds the work to the one. */
 export const choiceFields = (c, { at, label }) => html`${ui.field({ label, id: at, hint: c.hint, control: ui.select({ id: at, name: "login", options: c.options, value: c.value, sendsEmpty: true }) })}${!c.several ? null : html`<label class="wf-check"><input type="checkbox" name="only"${c.only ? html` checked` : null}> ${AUTOMATION_LOGIN_WORDS.only}<span class="sr"> of ${label}</span></label><p class="lgn__n">${c.group === null ? AUTOMATION_LOGIN_WORDS.onlyWhy : "A group uses no login outside it already."}</p>`}`;
@@ -154,8 +158,10 @@ export function choiceNames(m, level) {
 }
 /** What is said of a group in a file nobody could read. */
 export const groupUnread = (name) => `The logins of group ${name} could not be read just now.`;
+/** And where there is no triggers file at all, which is where the groups are (issue #1844): a worker waits for it, and refuses nothing. */
+export const groupNoFile = (name) => `There is no triggers file, so nobody can say which logins are in group ${name}: its jobs wait.`;
 /** What a choice needs said under it, or null: no machine has its login, or none of its group's, or the group is gone. */
-export const choiceFault = (c, label) => (c.lost ? `No machine has ${c.id}: its jobs wait, and are refused after ten minutes.` : c.gone ? `There is no group ${c.group} for ${label}: its jobs are refused.` : c.away ? `No machine has a login of the group ${c.group}: its jobs wait, and are refused after ten minutes.` : null);
+export const choiceFault = (c, label) => (c.lost ? `No machine has ${c.id}: its jobs wait, and are refused after ten minutes.` : c.gone ? `There is no group ${c.group} for ${label}: its jobs are refused.` : c.noFile ? groupNoFile(c.group) : c.away ? `No machine has a login of the group ${c.group}: its jobs wait, and are refused after ten minutes.` : null);
 /** The project that holds this automation's work to some logins of a provider, and whether its own choice leaves nothing: `{ name, held, refused }`, or null. */
 function heldBy(view, t, provider) {
   const s = view.data?.snapshot, projects = Array.isArray(s?.projects?.projects) ? s.projects.projects : [], reached = projectsOfEntry(automationOfRow(t), projects);

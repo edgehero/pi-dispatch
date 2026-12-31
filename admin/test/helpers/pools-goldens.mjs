@@ -2,7 +2,7 @@
  * Models and the page of one pool (issue #1683, the WorkPools and WorkPool cards), in every state: the console's own view and comparison
  * over a triggers file with shared pools, so a page here shows what the readers make of a file and never a shape a test made up.
  */
-import { parseProjects } from "@edgehero/pi-dispatch/projects";
+import { parseProjects, projectsVersionFor } from "@edgehero/pi-dispatch/projects";
 import { AUTOMATION_RECORDS, GRANT, drawAutomation } from "./automation-page-goldens.mjs";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { computeOutcomes } from "@edgehero/pi-dispatch/outcomes";
@@ -50,7 +50,7 @@ const DRAWN = Object.freeze([
 ]);
 
 /** The view over a file: `entries` and `pools` are the file's, `signedOut` takes the Claude login away, `comparison: false` a run store nobody read. */
-export function poolsView({ entries = POOLS_ENTRIES, pools = POOLS_FILE, signedOut = true, cooldowns = [], roles = { default: { planner: { model: OPUS, fallbackModels: [SONNET] } } }, drawn = DRAWN, comparison = true, days = 30, waiting = [], change = () => {}, connections = null, antigravity = null, modelAgents = {}, trials = [] } = {}) {
+export function poolsView({ entries = POOLS_ENTRIES, pools = POOLS_FILE, signedOut = true, cooldowns = [], roles = { default: { planner: { model: OPUS, fallbackModels: [SONNET] } } }, drawn = DRAWN, comparison = true, days = 30, waiting = [], change = () => {}, connections = null, hosts = null, budgets = null, projectRows = null, loginGroups = null, antigravity = null, modelAgents = {}, trials = [] } = {}) {
   const plans = [SONNET, SOL, GEMINI, HAIKU, OPUS];
   const runs = drawn.map(([index, project, flow, rows], i) => followed(work(rows), { now: NOW, from: 1 + i * 1000, prices: PRICES, plan: plans, over: { triggerIndex: index, flow, project, target: `acme/${project}#1`, modelWhy: "random", modelSelection: { strategy: "random", ...pools.default.strong, pool: "strong" } } }));
   const records = runs.flatMap((r) => r.records), outcomes = runs.flatMap((r) => r.outcomes);
@@ -58,6 +58,8 @@ export function poolsView({ entries = POOLS_ENTRIES, pools = POOLS_FILE, signedO
   const subscriptionAuth = consoleSubscriptionFixture(NOW, (value) => {
     published = value;
     if (antigravity !== null) Object.assign(value, { hosts: { mini1: { bound: { anthropic: { id: "claude-work", ownerHost: "mini1" }, openai: { id: "chatgpt", ownerHost: "mini1" }, "google-ai-ultra": { id: "gemini", ownerHost: "mini1" } } } }, agentUse: { mini1: { antigravity } } });
+    // Issue #1844: which machine has which default, which decides who pays.
+    if (hosts !== null) value.hosts = hosts;
     const [claude] = value.connections;
     const open = (percent) => [{ id: "five-hour", window: "five-hour", scope: "account", usedPercent: 38, resetAt: NOW + 5 * 3_600_000, state: "available" }, { id: "seven-day", window: "seven-day", scope: "account", usedPercent: percent, resetAt: NOW + 3 * DAY, state: "available" }];
     const quota = (windows) => ({ ...claude.quota, state: "available", until: null, windows });
@@ -67,9 +69,9 @@ export function poolsView({ entries = POOLS_ENTRIES, pools = POOLS_FILE, signedO
       { ...claude, id: "gemini", provider: "google-ai-ultra", adapter: "google-ai-ultra", quotaWindows: ["monthly"], quota: quota([{ id: "monthly", window: "monthly", scope: "account", usedPercent: 44, resetAt: NOW + 9 * DAY, state: "available" }]) },
     ];
   });
-  const projects = parseProjects(JSON.stringify({ version: 1, projects: PROJECTS.map(({ id, members }) => ({ id, members })) }), "/projects.json");
+  const projects = parseProjects(JSON.stringify({ version: projectRows === null ? 1 : projectsVersionFor(projectRows), projects: projectRows ?? PROJECTS.map(({ id, members }) => ({ id, members })) }), "/projects.json");
   const input = { entries, modelRoles: roles, modelPools: pools, projects, deployment: { provider: "anthropic", model: "claude-sonnet-5-5" }, envList: null };
-  const view = modelsViewOf({ ...input, modelAgents, trials, cooldowns, subscriptionAuth, records, now: NOW, snapshot: { subscriptionAuth: published, waiting: { rows: waiting }, doctor: { hosts: [] } }, status: () => ({ known: true, priced: true, reason: null, api: "openai" }) });
+  const view = modelsViewOf({ ...input, modelAgents, trials, cooldowns, subscriptionAuth, records, now: NOW, snapshot: { subscriptionAuth: published, waiting: { rows: waiting }, doctor: { hosts: [] }, ...(budgets === null ? {} : { hostBudgets: budgets }), ...(loginGroups === null ? {} : { triggers: { loginGroups } }) }, status: () => ({ known: true, priced: true, reason: null, api: "openai" }) });
   view.comparison = comparison ? compareModels({ records, report: { ...computeOutcomes({ outcomes, records, nowMs: NOW, windowDays: 90, coverage: { fromMs: NOW - 90 * DAY, touchFromMs: NOW - 90 * DAY } }), state: "ready" }, pools: comparedPools(entries, collectModelPolicies(input).runs), roles: [], join: Object.fromEntries(records.map((r) => [r.jobId, { index: r.triggerIndex }])), now: NOW, days }) : { unreadRuns: true, groups: [], advice: [], state: "ready", days };
   view.subscriptionAuth = subscriptionAuth;
   view.keyReads = [{ provider: "openrouter", key: "OPENROUTER_API_KEY", state: "read", scope: "workspace", limitMicros: 50_000_000, spendMicros: 18_400_000, remainingMicros: 31_600_000, resetsAt: NOW + 9 * DAY, host: "mini1", at: NOW - 600_000 }];
@@ -120,6 +122,12 @@ export const AGENT_ENTRIES = Object.freeze([...POOLS_ENTRIES, { on: { type: "lab
 export const SPLIT = Object.freeze({ ...POOLS_FILE, default: { ...POOLS_FILE.default, strong: { candidates: [SONNET, SOL, GEMINI, QWEN], weights: { [SONNET]: 3, [SOL]: 2 }, agents: { [GEMINI]: { antigravity: 3, pi: 1 } } } } });
 export const CHOSEN = Object.freeze({ "google-ai-ultra": "antigravity" });
 export const tried = (over = {}) => ({ entries: AGENT_ENTRIES, view: poolsView({ signedOut: false, entries: AGENT_ENTRIES, antigravity: USED, trials: [agentTrial({ at: NOW - DAY })], ...over }) });
+/** Issue #1844: a Claude login on mini1, and what is fixed to mini2 is paid by the key there. Fix billing issues is left without a Claude login by its own project, so all of its jobs are refused. */
+const ON_MINI1 = Object.freeze({ mini1: { bound: { anthropic: { id: "claude-work", ownerHost: "mini1" }, openai: { id: "chatgpt", ownerHost: "mini1" }, "google-ai-ultra": { id: "gemini", ownerHost: "mini1" } }, logins: { "claude-work": { provider: "anthropic", ownerHost: "mini1" } } }, mini2: { bound: {}, logins: {} } });
+const fixedTo = (worker) => AGENT_ENTRIES.map((entry) => (entry.name === "Fix billing issues" ? { ...entry, run: { ...entry.run, worker } } : entry));
+const HELD_BILLING = Object.freeze({ projectRows: PROJECTS.map(({ id, members }) => ({ id, members, ...(id === "billing" ? { logins: { anthropic: "claude-work" }, onlyLogins: { anthropic: true } } : {}) })) });
+const REFUSED_ENTRIES = Object.freeze(AGENT_ENTRIES.map((entry) => (entry.name === "Fix billing issues" ? { on: { type: "cron", id: "billing", pattern: "0 6 * * 2" }, name: entry.name, run: { ...entry.run, repository: "acme/billing", task: "Fix the oldest billing issue.", modelSelection: { strategy: "random", candidates: [SONNET, SOL] }, logins: { anthropic: "claude-other" }, onlyLogins: { anthropic: true } } } : entry)));
+const bothPay = () => tried({ entries: fixedTo("mini2"), hosts: ON_MINI1 }), refusedPool = () => ({ ...tried({ entries: REFUSED_ENTRIES, hosts: ON_MINI1, drawn: DRAWN.slice(0, 2), ...HELD_BILLING }), entries: REFUSED_ENTRIES });
 const agentEdit = (view, more = {}) => drawPools("models-edit", { ...view, query: { agent: "google-ai-ultra" }, ...more, data: { modelChecks: null } });
 const longAutomation = drawPoolAutomation({ query: "", file: { pools: { default: { ...POOLS_FILE.default, [LONG]: LONG_POOL } }, run: { ...SHARED, modelSelection: { strategy: "random", pool: LONG }, mergeGrant: { ...GRANT, review: { ...GRANT.review, pool: LONG } } } } });
 const edit = (query, run, over = {}, page = "trigger-edit") => drawPoolAutomation({ query, ...over, file: { ...over.file, run } })(page);
@@ -151,6 +159,11 @@ export const POOLS_DRAW = Object.freeze({
   "pools-agents.viewer": () => models({ role: "viewer", ...tried() }),
   "pools-agents-chosen.operator": () => models(tried({ modelAgents: CHOSEN })),
   "pools-agents-chosen-agent.viewer": () => models({ role: "agent", ...tried({ modelAgents: CHOSEN }) }),
+  // Issue #1844: one automation on the plan and another on the key, and a pool whose jobs are all refused for its logins.
+  "pools-both-pay.operator": () => models(bothPay()),
+  "pools-both-pay-agent.viewer": () => models({ role: "agent", ...bothPay() }),
+  "pools-refused.operator": () => models(refusedPool()),
+  "pools-refused.viewer": () => models({ role: "viewer", ...refusedPool() }),
   "models-edit-agent.operator": () => agentEdit(tried()),
   "models-edit-agent-chosen.operator": () => agentEdit(tried({ modelAgents: CHOSEN })),
   "models-edit-agent-unknown.operator": () => agentEdit(tried({ antigravity: null, modelAgents: CHOSEN, trials: null })),

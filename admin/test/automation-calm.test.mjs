@@ -46,9 +46,9 @@ test("a quiet window is over an automation where the worker holds its jobs: the 
 
 test("issue #1746: one model says when its last run worked by what pays for it now: a run on the key is none of the plan", () => {
   const run = { jobId: "r1", outcome: "completed", endedAt: new Date(NOW - HOUR).toISOString(), provider: "openai", model: "gpt-6.2-sol", target: "acme/web#1", kind: "github" };
-  const line = (connections, more = {}) => words(automationModels({ role: "operator", now: NOW, query: { index: 0 }, data: { snapshot: { subscriptionAuth: { connections } }, triggerDetail: { trigger: { index: 0, type: "label", provider: "openai", model: "gpt-6.2-sol" }, history: [{ ...run, ...more }] } } }));
-  const login = [{ id: "chatgpt", provider: "openai" }], paid = { logins: [{ provider: "openai", id: "chatgpt", why: "default" }] };
-  assert.match(line([]), /on openai, last worked/); assert.match(line(login, paid), /last worked/); assert.doesNotMatch(line(login), /last worked/); assert.doesNotMatch(line([], paid), /last worked/);
+  const line = (connections, more = {}) => words(automationModels({ role: "operator", now: NOW, query: { index: 0 }, data: { snapshot: { subscriptionAuth: { connections }, projects: { missing: true } }, triggerDetail: { trigger: { index: 0, type: "label", provider: "openai", model: "gpt-6.2-sol" }, history: [{ ...run, ...more }] } } }));
+  const login = [{ id: "chatgpt", provider: "openai", ownerHost: "mini1", active: true }], paid = { logins: [{ provider: "openai", id: "chatgpt", why: "default" }] };
+  assert.match(line([]), /on OpenAI API, last worked/); assert.match(line(login, paid), /last worked/); assert.doesNotMatch(line(login), /last worked/); assert.doesNotMatch(line([], paid), /last worked/);
 });
 
 test("a rule on every repository is quiet where its runs were, and says so; one over a part of them is never drawn as over all", () => {
