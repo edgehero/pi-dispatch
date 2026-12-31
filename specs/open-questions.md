@@ -3481,8 +3481,11 @@ adversarial passes did.
 
 ## OQ-066: Whether an agent's sign-in can be kept from what it runs
 
-- **Status**: **OPEN** (2026-12-30, issues #1320 and #1778).
-- **Question**: Antigravity 1.6.5 keeps its sign-in in a file of the job's own user where there is no keyring, and each command it runs is that user. The trial plants a made-up one and a command
+- **Status**: **RESOLVED** (2026-12-31, issue #1842), for a sign-in made up for the trial. OPEN for two things that only a real account shows, below.
+- **Answer**: yes. The agent runs as a user of its own beside the job (`DES-AGENT-APART`), and works with pi-dispatch's tools alone. In the trial no command finds the sign-in, not in a file, a variable or the memory of a program; none reaches the agent's server,
+  starts the program or changes the kept talk; and nothing asked the model behind what the agent told, but for the requests in which it is stopped or gives up, which it says by `atLeast` (`DES-AGENT-TRIAL`). With the agent as the job's own user the same probes find it, and with its folder below `/tmp` too: a job could then leave a hook there for the agent's next start (`DES-AGENT-APART`). Seen with 1.6.5 and 1.6.7, on arm64 and amd64, on Docker and on rootless Podman.
+- **What a real account still has to show**: that a renewed sign-in is written into the same closed folder, as the talk is that the program writes while it runs, that its account lets it load pi-dispatch's tools, rules and skills, for that is a flag of Google's (`DES-AGENT-TRIAL`), and that the agent stops at a full limit without going on with paid credits. No job runs with it before that.
+- **The question was**: Antigravity 1.6.5 keeps its sign-in in a file of the job's own user where there is no keyring, and each command it runs is that user. The trial plants a made-up one and a command
   finds it. Can a job have a sign-in that a repository's code, run by the agent, can't read?
 - **Measured** (offline, with a made-up sign-in): with the file removed after the start, the program went on, and no file held it. A command can also ask the program's own local server, with the
   address and the token it is given, and none of the reading methods tried gave the sign-in. That is no proof for a method nobody tried, or for the moment a sign-in is renewed.
@@ -3494,10 +3497,10 @@ adversarial passes did.
   is left and the reset (`INT-AGENT-USE-KEY`), names no account, and counts 0 turns and 0 tokens for the question. Two questions 23 seconds apart moved nothing but the reset of the limits nobody had used. One short question to a Gemini model (12,378 tokens, nearly all of them the program's own words) took 0.025% of
   the five hours and 0.006% of the week, set both resets for good, and moved nothing of the group of other makers' models. Five minutes later 1% of the five hours and 0.6% of the week were used,
   with no other request in this program's own logs on that machine: why is not known, so a reading right after a run can be lower than what Google counts. **Not seen**: a limit that is full, and a plan other than Ultra.
-- **Until it is answered**: no job runs with Antigravity, and no setting changes that. pi's sign-ins are not touched by this: they never reach the job's user as a file
+- **Until a job may run with it**: no job runs with Antigravity, and no setting changes that. pi's sign-ins are not touched by this: they never reach the job's user as a file
   (`DES-HOST-OWNED-SUBSCRIPTION-AUTH`).
-- **What would close it**: a relay on the machine that holds the sign-in and lends the job none, or the agent and its commands as two users where the commands get no address and no token of it and can't start it with a sign-in, each measured by the trial's own probe with a yes that has a control.
-- **Traces**: `REQ-AGENT-TRIAL`, `DES-AGENT-TRIAL`, `DES-DISPATCH-TOOLS-MCP`.
+- **What was asked of an answer**: a relay on the machine that holds the sign-in and lends the job none, or the agent and its commands as two users where the commands get no address and no token of it and can't start it with a sign-in, each measured by the trial's own probe with a yes that has a control.
+- **Traces**: `REQ-AGENT-TRIAL`, `DES-AGENT-APART`, `INT-AGENT-APART`, `DES-AGENT-TRIAL`, `DES-DISPATCH-TOOLS-MCP`.
 
 ## Revision History
 
@@ -3719,3 +3722,4 @@ adversarial passes did.
 | 2026-12-30 (#1762, a machine with one line) | **`OQ-063` AMENDED**, still OPEN: a password for each machine narrows who can write, not what a writer can do. |
 | 2026-12-30 (#1756, a live Google sign-in) | **`OQ-064` AMENDED**, still OPEN: a renewal names the end of the sign-in, and one ended after 75 minutes with `invalid_grant`. |
 | 2026-12-31 (#1736) | **`OQ-059` AMENDED**, still an ACCEPTED RISK: a session under a person's grant takes an owner's question away only where they ticked it. |
+| 2026-12-31 (#1842, the agent as a user of its own) | **`OQ-066` RESOLVED** with a made-up sign-in: two users, and pi-dispatch's own tools. A real account still has to show a renewal and a full limit. |

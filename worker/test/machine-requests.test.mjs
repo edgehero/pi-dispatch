@@ -119,7 +119,7 @@ test("each plan is read back through its own closed facts: a path, a text or an 
 		"proxy-rules": { proxies: ["docker"], own: 1, added: 2, removed: 0, fresh: ["acl refused http_status 403"], gone: [], yours: [], jobs: [{ id: "gh-1", ageSec: 9 }], jobsMore: 0 },
 		"service-log": { service: "worker", source: "journal", shown: null },
 		"venue-check": { venue: "local", running: false, boundSec: 300, last: null },
-		"agent-try": { agent: "antigravity", version: "1.6.5", running: false, boundSec: 1500, last: null },
+		"agent-try": { agent: "antigravity", version: "1.6.7", running: false, boundSec: 1500, last: null },
 		"metrics-timer": { before: { on: false, everyMin: null }, after: { on: true, everyMin: 5 }, manager: "systemd" },
 		"settings-read": { shown: { env: { PI_CONCURRENCY: "3" }, set: ["GITHUB_TOKEN"], pending: [], unread: [], overlay: { dailyCap: "20" } } },
 		"bundle-try": { bundle: "web-prod", shown: { state: "ok", names: ["DATABASE_URL"], more: 0 } },

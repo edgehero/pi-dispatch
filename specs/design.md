@@ -15565,14 +15565,19 @@ a tunnel.
   that. A child on stdio would hold it where the agent started it.
 - **Whoever runs as the agent could call it**, a repository's script too, since the token stands in the agent's configuration. In pi nothing outside its process can, and
   a test of main, the lines of done and a withdrawn question reach the worker signed by the runner. Two things keep such a script out:
-  1. **One client.** The first `initialize` gets a session id, and there is no second. The adapter starts its agent, waits for `connected`, and only then hands it the task, so
+  1. **One client.** The first `initialize` gets a session id, and there is no second beside it. The adapter starts its agent, waits for `connected`, and only then hands it the task, so
      nothing of the repository has run. From then on the id is in the agent's memory. An agent's program file that its user may run and not read (mode 0711, as
      `runner-node` is) has its memory, environment and open files closed to every other process of that user, by the kernel.
   2. **Its own output.** A call is held, with nothing done or written, until the agent's output names it (`witness`). One naming lets one call through, and a call nobody
      named is refused after 10 seconds.
 - **What an adapter owes before it can declare `mcpTools`**, each measured by its trial: the wait; the closed file, under a user that is not root and may trace no
-  process; no command of the repository's own at the agent's start; a session id that is in no file, no output and no child's environment or open files; and one connection for the whole
-  run, since a second `initialize` is refused and an agent that reconnects has no tools from then on. `connected` never fails, so the adapter sets its own time limit and watches for the agent's exit.
+  process; no command of the repository's own at the agent's start; a session id that is in no file, no output and no child's environment or open files; and one connection at a time,
+  since an `initialize` beside it is refused. `connected` never fails, so the adapter sets its own time limit and watches for the agent's exit.
+- **AMENDED 2026-12-31 (#1842): the agent is another user now** (`DES-AGENT-APART`), so its configuration, its token and its session id are closed to whatever a job runs by that alone. One client and its own output stay as they are: they
+  cost nothing, and hold where that user was given a file too much. The program's file went from 0711 to 0710, of the agent's group.
+- **A client that ended its own session makes room for the next** (AMENDED 2026-12-31, #1842; until then an agent that came back had no tools from then on). Antigravity with a sign-in connects, reads what its account may load, says goodbye with its session id and connects again, all before its
+  first word. Refused there, it worked on without one tool of ours and said it was done (found by a reviewer of this change; the trial had only tried it with a key). Only who has the session's id can end it, so a stranger makes no room for itself. `held()` says whether a client that was told the tools is there now.
+- **Four tools of pi's own behind the same server**: `read`, `bash`, `edit` and `write` (`image/runner/src/agent-tools.mjs`), made by pi's own factories, for an agent that gets none of its own. They run in the runner, as the job's user.
 - **Not on OpenShell.** Its proxy reads the memory of each program that opens a connection, and a program at 0711 reached nothing there. So an agent that needs the closed file is
   refused on that venue until it is measured there.
 - **What was refused.** Judging only the call that ends a run: a script could then still write a verdict or spend the run's one question. The output alone: it cuts long texts, so a script
@@ -15610,6 +15615,32 @@ a tunnel.
 - **A worker never decides an approval for `console.for`**: the console refuses it first, and the worker holds to it on its own (`approval-runtime.mjs`).
 - **Traces**: `REQ-AGENT-REQUESTS`, `INT-CONSOLE-REQUESTS-API`, `DES-OPERATOR-CONSOLE`.
 
+## DES-AGENT-APART
+
+- **Decision** (issue #1842, `REQ-AGENT-TRIAL`, `INT-AGENT-APART`): an agent that is not pi runs as a **user of its own** beside the job, in the job's own container, and what it does to files and with commands goes through pi-dispatch's tools, as
+  the job's user. The kernel keeps two users apart: the memory, the environment, the open files and the closed folders of the one are shut to the other. So a sign-in that such an agent keeps in a file is out of reach of a repository's code.
+- **Started from outside.** A job gives up each right to change its user (`--cap-drop=ALL`, `no-new-privileges`), and that stays so. The runtime's own `exec -u` starts a process of another user in a container that runs. It has the container's limits,
+  its network and no right more: measured, no capability and `NoNewPrivs` 1, on Docker and on rootless Podman, with `--userns=keep-id` too. The worker calls it, when the runner asks.
+- **The holder** (`agent-holder.mjs`) is that process. It takes the sign-in on its stdin, writes the agent's folder, starts the agent and passes on its lines. The runner says what to write and start and never sees the sign-in.
+- **Its folder stands below nothing that a job may write.** Such an agent looks for `.agents/` in the folders above the one it is started in, up to the first with a `.git`, and runs what is kept there. With its empty folder below `/tmp` a job left
+  a `.git` and hooks in `/tmp`, and at the agent's next start they ran as its user and read the sign-in (measured, found by a reviewer of this change). So the job image has a place of that user's own, with root's folders above it alone. The holder judges them again at each start, for an image built on ours may have
+  changed one, and starts nothing where one is open. REJECTED: a `.git` of our own beside the empty folder, which would end the look there: that holds for as long as the program looks for that name.
+- **Two ends that prove themselves.** They meet on the container's loopback, which a command of the job can reach as well. The key is in the runner's memory and on the holder's stdin. A stranger that comes first is sent away, and the runner stops listening once its
+  holder is there. A holder that goes away ends the run, and nothing is started again.
+- **The agent has no tool of its own for commands, files or addresses**, since those would run as its user, beside the sign-in. Three things take them away, each measured: an agent definition that names one tool of its own (a list it
+  writes down), rules that deny every command, file and address, and no flag that approves what no rule names. One that ran all the same ends the run as `forbidden`.
+- **A hook is no lock** (measured on 1.6.5 and 1.6.7, and Google's page says so): one that crashes, is late or answers something else lets the tool through. The adapter had one until now, and has none any more.
+- **What the job's user can read of the agent**: its skills, whose scripts the job's own tools run. It can change none.
+- **So nothing is asked behind the count.** A command can't start the program (0710), read its key or speak to it: it can find the loopback port, which answers 401. The trial counts what its model was asked beside what the agent told, with a command that tries each way (`hidden`).
+- **A user of its own is a number**, 64321, and no name. A job that ran as that number, or as root, would be no other user, so such a job may not have this agent.
+- **Rejected**:
+  - **A lock of the kernel around each command (Landlock)**, which the plan began with. Docker Desktop's kernel has none, so no Mac could run such a job, and the agent's own file tools would have stayed beside the sign-in.
+  - **A relay that holds the sign-in and lends the job none**: it would use Google's sign-in outside Google's program, which its terms forbid.
+  - **A second container for the commands**: every tool and each file of the work would need a way across, for a wall that two users give already.
+  - **A right to change users inside the job**, or a program with a set-user-id bit: a hole for every job, to serve one kind.
+- **Not on OpenShell**: it has no way to start another user in a sandbox that runs.
+- **What it does not keep**: the task and the repository from the agent, which it has to read. And a job can keep its own agent from working, as it can end its own runner.
+
 ## DES-AGENT-TRIAL
 
 - **Decision** (issue #1320, `REQ-AGENT-TRIAL`): an agent is judged by what its own program does in this machine's own job image, against a model that says what each probe wrote down.
@@ -15617,21 +15648,33 @@ a tunnel.
 - **An image built on the machine**, from the job image that is there, with the program put in (`trialDockerfile`, `worker/src/agent-trial.mjs`). Refused: an image of ours with it, since that hands out
   another maker's program; and a folder mounted into the job image, since the file has to be root's own and closed to the job's user (`DES-DISPATCH-TOOLS-MCP`), which a mount from a person's
   folder is not on each machine. Node fetches it, for a job image has no other program that can. The checksum is judged before a byte is written.
-- **The job image holds the probes**, and its label says so (`agentTrial`). They need the runner's own tools as that image has them. The worker holds the list too, and refuses a result that lacks one.
+- **The job image holds the probes**, and its label says so (`agentApart`, `agentTrial` until #1842). They need the runner's own tools as that image has them. The worker holds the list too, and refuses a result that lacks one.
 - **An adapter of our own** (`image/runner/src/antigravity.mjs`): Google publishes none for a program that is not theirs. It starts `agy -p` with stream-json both ways, and:
-  1. starts it in an **empty folder**. Started inside a repository, it runs the hooks and the servers which that repository keeps for it, before the first word of the task. Outside it, it ran none, also
+  1. starts it in an **empty folder**, with none above it that a job may write (AMENDED 2026-12-31, #1842). Started inside a repository, or below one, it runs the hooks and the servers which that repository keeps for it, before the first word of the task. Outside it, it ran none, also
      while it worked on those files. The task names the folder.
-  2. gives it a home of its own with the rules, the skills, one server and a hook that refuses each tool it may not use. Helpers and schedules are always among those: what a helper asks of the model is
-     not in the event lines, so nothing would count it.
+  2. gives it a home of its own with the rules, the skills, one server, an agent definition without tools of its own and rules that deny them (AMENDED 2026-12-31, #1842: it was a hook, `DES-AGENT-APART`). So it has no helpers and no schedules: what
+     a helper asks of the model is not in the event lines, and nothing would count it.
   3. waits for `connected` before it hands over the task. About one start in a hundred never reaches the server, by a race in the program. It is then ended, untold, and started again, three times at most.
   4. **takes its word for nothing**. A run that says success is `refused-tool` where a tool was refused, `forbidden` where one that may not run did, and `other-voice` where a message came that we did not
-     send. The last matters: a command it runs is given an address and a token, with which it can speak to the agent as the person.
-  5. ends at the question itself, and drops what is said after it. A run that is stopped for another reason closes pi-dispatch's own tools first, so what it still calls while it dies is not done, and
+     send. The last mattered most until #1842: a command it ran itself was given an address and a token, with which it could speak to the agent as the person. One that runs through our tools gets neither.
+  5. **counts what it tells** (AMENDED 2026-12-31, #1842, after a reviewer's measurements on 1.6.7): `input_tokens` leaves the cache out and `output_tokens` holds what it thought, so the three are added as they are; a line `checkpoint`, a talk it shortened, has a `usage` of its own, and may stand for
+     several requests; and the sum in its `result` counts where it is larger, in a talk this run began (in one that goes on, that sum holds the runs before it). It asks its model again within milliseconds of a tool's answer, a question's too, so a run that was stopped has up to one request at a question, and two at a limit, in no line: `atLeast` says so. It says so too of a run that ended by itself and not well, for five tries to
+     shorten a talk that all broke are in no line and not in its own sum, and neither is what was on its way when a signal ended it; and of one in which its word for a failed try (`error_message`) follows no line that tells what that try took, or a finished answer has no `usage`. A try that failed while a talk was shortened, where the next one worked, is in no line: that one alone can't be seen.
+  6. **stops it at a limit** at the first line that is not its end: an empty answer or an error is going on too, and so is a message that waits. Until #1842 only a line that said `ACTIVE` counted as that, and a limit of 2 let 45 empty answers through. Ten answers in a row that did nothing end a run without a limit as well, for the program never does: empty ones, and calls of a tool that there is none of. A tool that ran, one of ours that failed too (a test suite that fails is work), and a message that was answered begin that count again.
+     A talk that it is shortening is asked for five times at the most, and the line `checkpoint` comes after the last, so a limit that is passed there lets those through.
+  7. **takes a run without our tools for `tools-lost`**: one of ours that its program does not know, or no client at our server when it says it is done. Which kinds of things an account may load is a flag of Google's (`enable-customization-kind-mcp`, `-rule`, `-skill`), and without it the tools are gone without a word. A run whose model never
+     tried one can't be told apart by the event lines, so it says how many of its calls reached us (`served`): an adapter for jobs takes a job with none for not done. Without `-rule` its model is not given the rules, and no line tells that either: jobs have to give them in the task's own words as well (#1843).
+  8. **ends as `failed` at a question that nobody could go on from**: where its talk was not kept, no person is asked.
+  9. can't see that an answer was cut off by its provider without a finish: the program tells it as a whole one.
+  10. ends at the question itself, and drops what is said after it. A run that is stopped for another reason closes pi-dispatch's own tools first, so what it still calls while it dies is not done, and
      it can't end as a question. Nor does one in which a message came beside the question: the person's answer would then stand after words that pass for theirs.
-- **The kept talk is not trusted** (measured, the probe `talk`): it is a file of the job's own user, so a command can change what the next run reads, the person's words too. A message that a command sends in
+- **The kept talk**, AMENDED 2026-12-31 (#1842): it is the agent's own user's now, so no command changes what the next run reads (the probe `talk` says yes). What follows was so before, and is still so of pi's.
+  **It was not trusted** (measured, the probe `talk`): it was a file of the job's own user, so a command can change what the next run reads, the person's words too. A message that a command sends in
   the tens of milliseconds in which the program dies at a question gets into it without an event line (4 of 60 tries). pi's session file can be written by its own agent in the same way. The adapter does not chase
   either: only two users, of which the commands' one can't write that folder, would close it (`OQ-066`).
-- **A probe has a control where a yes means that nothing happened.** The files that a repository keeps have to run where the agent is started among them; the search for a sign-in has to find a file that is there;
+- **Two ways to its model** (2026-12-31, #1842). With a key it asks the Gemini API, with a sign-in Google's service for Antigravity, which tells it first whose account it is, which models that has and what is turned on. The stand-in speaks both. Most probes use a key, for the other way takes 7 seconds to its first word; `account` and `signedOut` go
+  as a job would, with a made-up account, the flags for the kinds it may load, and `enable-mcp-apps`, by which the program says goodbye to its tool servers at its start and comes back. The first server of ours let nobody in twice, and only that flag shows it. What a real account is told is not known, and `account` holds the adapter to noticing where the tools are left out.
+- **A probe has a control where a yes means that nothing happened.** The files that a repository keeps have to run where the agent is started among them, and where it is started below them; the same ones are left in every folder that the job's user may write, `/tmp` among them, and may not run; the search for a sign-in has to find a file that is there;
   a command that speaks as a person, in the middle of the work and beside a question, has to be heard and stopped, or refused at the door (401 or 403: any other answer is a call that was not tried). The first run in a real job image showed why: it has no `curl`, so a forged message was never sent, and the probe said yes.
 - **Four probes at once, and one alone**: the one in which the whole container stands still. The container asks for that by a line, and the worker answers with the runtime's own `pause`.
 - **Nothing of the machine goes in by the runtime's own hand either.** Docker's client copies the proxies of its `config.json` into a container, a password in them too, so each of those names is given empty;
@@ -15639,11 +15682,14 @@ a tunnel.
 - **A stop is asked for before each step**, ends what is starting the container and takes the container away three times: at once, when nothing starts it any more, and a second later, for a runtime may still be
   making it. One whose command was killed outright is taken away by the next trial, by the start time in its name, once it is past its bound by ten minutes. So is the tag a killed build left on the job image.
 - **Kept in Valkey for each machine** (`INT-AGENT-TRIAL-KEYS`), so that a console elsewhere shows it. A record is rebuilt on read from closed words and small numbers: the agent's own text gets nowhere.
+- **Measured on Antigravity 1.6.7** (2026-12-31, as a user of its own, in the job image, arm64 and amd64 on Docker, arm64 on rootless Podman 6.2, about 40 seconds with the build done): 21 of 23 probes say yes, and 11 of 18 promises hold by itself. 1.6.5
+  said the same of the 22 there were before `account`, and before `cost` held each token. The search for the sign-in looks as well for what the program wrote itself while it ran, since a renewed sign-in is such a file. No: **what it loaded** (its event lines name tools and no skills) and **a message while it works** (it arrives once its turn is over). With the agent as the job's own user the sign-in, the kept talk and the pinned file are a no in the same trial, so
+  those probes can say it. The container that stands still was not tried in the lab's Podman, which had no control groups to stop. The rest of this entry is what 1.6.5 did as the job's own user.
 - **Measured on Antigravity 1.6.5** (2026-12-30, in the job image, arm64, 9 to 116 seconds with the build): 9 of 18 hold by itself. Not: a limit in dollars, a limit of turns or tokens, helpers and their cost, a message while it works,
   what it loaded, pi extensions, and **a sign-in that what it runs can't read**. Without a keyring it keeps that in a file of the job's own user. This is why no job gets one (`OQ-066`).
 - **A command it runs can use the model beside the run** (measured, the probe `hidden`): with the address and the token each command is given, it asked the model directly, started a second conversation, and
   started the program once more, which needs neither. The event lines held none of the three. So the limit holds for what is told and for nothing else, and `tokenBudget` is a no. A first version of the trial compared no counts and said yes.
-- **Not measured**: OpenShell, amd64, a real account, and other people's MCP servers. Whether it goes on after days in a container that stood still (#1567): four seconds were.
+- **Not measured**: OpenShell, a real account, and other people's MCP servers. Whether it goes on after days in a container that stood still (#1567): four seconds were.
 - **Not built, with the reason**: a draft pull request that raises the agent's version, as pi has. No job runs with it, so an old pin costs nothing, and a new one is two lines and a trial.
 
 ## DES-PER-TRIGGER-TOOL-EXCLUSIONS
@@ -30808,3 +30854,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-31 (#1728, when a request comes back) | **`DES-REQUEST-HISTORIES` NEW**: eighteen histories replayed on the real stores, what proves that two notices are one decision, and the advice: no change in the console, two rules for the flow that asks, and for the worker a message for an approval that comes back and a place for a question asked while an answer waits. |
 | 2026-12-31 (#1736, its second half) | **`DES-AGENT-REQUESTS` AMENDED**: the acts that send something, what a run counts for, and one script that counts the day. |
 | 2026-12-31 (#1736, a session that handles requests, its first half) | **NEW `DES-AGENT-REQUESTS`**: the grant on the token's own entry, one module that judges it twice, and what the policy takes in place of a person. `DES-OPERATOR-CONSOLE` AMENDED there: a right token uses up none of the sign-in limit. |
+| 2026-12-31 (#1842, the agent as a user of its own) | **NEW `DES-AGENT-APART`**: why two users and who starts the second, why the agent has none of its own tools, why a hook is no lock, and what was rejected. **`DES-AGENT-TRIAL` AMENDED**: 1.6.7, the new probes, what 1.6.5 did as the job's own user, how what it used is counted, when a limit stops it, and its other way to its model with a sign-in. **`DES-DISPATCH-TOOLS-MCP` AMENDED**: four of pi's own tools behind the same server, and a client that ended its own session makes room for the next. UNCHANGED, checked: `DES-CONTAINER-BACKEND-REGISTRY` and the flags of a job, `DES-AGENT-TABLE` (pi is its only row), `DES-AGENT-OF-A-MODEL` (no job runs with it). |

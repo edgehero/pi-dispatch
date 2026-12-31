@@ -501,6 +501,15 @@ your jobs use is the same as before. Look at it once: an automation you took to 
 - With no triggers file, jobs held to a group of logins wait. The pages called them refused.
 - `dispatch_models` GAINS `payers`, and `refused` on a pool's candidate.
 
+### Antigravity is a user of its own (#1842)
+
+**Try another agent** tries Antigravity 1.6.7 now, as a user of its own beside the job, so what a job runs can't read its sign-in. [What was seen](agents.md#try-another-agent). No job runs with it yet, and pi runs each one as before.
+
+- **Try it again.** A trial counts for one version, so what you saw of 1.6.5 is shown as an older one. Until then **What runs each model** can't be changed to Antigravity. What was set to it stays set, and waits as it did.
+- **Worker and job image go together for a trial.** The image says `agentApart` instead of `agentTrial`. An older worker says that this image is from before a trial, and this worker says it of an older image. Jobs don't ask for either.
+- **On disk**: the new trial builds its image again, and takes the one of 1.6.5 away.
+- **An image of your own** on ours needs nothing new. Don't give it a user or a group with the number 64321: that is Antigravity's.
+
 ### A session can handle requests for you (#1736)
 
 Nothing changes until you let one. Under **Settings > Access > Handling requests for you** you let one agent token read the open requests of the projects you tick, and answer, report, tick or withdraw them on your words, for 90 days at most. You say how many answers a day it
@@ -671,7 +680,7 @@ automation's Edit tab says under **Runs in** what its agent has to do.
 
 Settings > Updates has **Try another agent**: Google's Antigravity on a stand-in model, in a container without a network. [What it does and says](agents.md#try-another-agent). Nothing changes for a job: pi runs each one.
 
-- **It needs the job image of this release** (its label says `agentTrial`), and the worker of the machine you pick.
+- **It needs the job image of this release** (its label says `agentTrial`; from 5.10.0 on `agentApart`, [its own part](#antigravity-is-a-user-of-its-own-1842)), and the worker of the machine you pick.
 - **New in stored state**: a Valkey hash `agents:trial:antigravity` with a line for each machine, and an image `pi-dispatch-agent-trial` on that machine. An older release reads neither. To take both away:
   `docker image rm` that image, and delete that key.
 

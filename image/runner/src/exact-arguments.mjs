@@ -53,15 +53,16 @@ export function rawTypeProblem(schema, value, path = "arguments") {
 
 /**
  * The tool with its raw arguments held to its schema's types. `refusal` replaces the message for a tool whose callers
- * read a closed refusal word.
+ * read a closed refusal word. A tool with a reading of its own, as pi's `edit` has, reads them first: what it makes of them is what is judged.
  */
 export function exactArguments(tool, { refusal = null } = {}) {
 	return {
 		...tool,
 		prepareArguments(args) {
-			const problem = rawTypeProblem(tool.parameters, args ?? {});
+			const read = tool.prepareArguments ? tool.prepareArguments(args) : args;
+			const problem = rawTypeProblem(tool.parameters, read ?? {});
 			if (problem) throw new Error(refusal ?? problem);
-			return args;
+			return read;
 		},
 	};
 }

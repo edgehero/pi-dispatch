@@ -381,13 +381,20 @@ else
 				[ "$rs_code" = 0 ] && echo "$rs_out" | grep -q '^steps draft capability holds$' \
 					|| fail "the image declares 'stepsDraft' but its offline proof failed (exit $rs_code): $rs_out"
 				;;
-			agentTrial)
-				# Issue #1320. The baked program of an agent's trial, with no such agent in the image: it says its version is not there, gives every probe an answer, and
-				# not one of them a yes. What it says of a real one is the trial's own to show, in an image that is never published.
-				at_out=$(docker run --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
-					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/agent-trial-smoke.mjs 2>&1) && at_code=0 || at_code=$?
+			agentApart)
+				# Issues #1320 and #1842. The baked program of an agent's trial, with no such agent in the image, and its agent's own user beside it, started from outside as the
+				# worker does: a container that gave up every right can't start one itself. Every probe has an answer, not one of them a yes, and that user's folder is
+				# closed to the job's. What it says of a real agent is the trial's own to show, in an image that is never published.
+				at_name="pi-dispatch-verify-agent-$$"
+				docker run -d --init --name "$at_name" --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/agent-trial-smoke.mjs > /dev/null
+				docker exec -i -u 64321:64321 "$at_name" sh -c 'n=0; until [ -s /tmp/agent-asked.json ] || [ "$n" -ge 300 ]; do n=$((n + 1)); sleep 0.1; done
+					{ cat /tmp/agent-asked.json; sleep 120; } | /opt/pi-dispatch/runner-node --disable-sigusr1 /app/image/runner/agent-holder.mjs antigravity' > /dev/null 2>&1 &
+				at_code=$(docker wait "$at_name")
+				at_out=$(docker logs "$at_name" 2>&1)
+				docker rm -f "$at_name" > /dev/null 2>&1 || true
 				[ "$at_code" = 0 ] && echo "$at_out" | grep -q '^agent trial capability holds$' \
-					|| fail "the image declares 'agentTrial' but its offline proof failed (exit $at_code): $at_out"
+					|| fail "the image declares 'agentApart' but its offline proof failed (exit $at_code): $at_out"
 				;;
 			commands)
 				# The claim is about the RUNNER, so the evidence is the baked runner source: the reason string

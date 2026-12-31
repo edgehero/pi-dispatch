@@ -26,6 +26,12 @@ test("every tool the runner defines goes through the rule: a new one cannot skip
 	assert.deepEqual(direct, [], "register through registerExact, or exactArguments the tool first");
 });
 
+test("a tool that reads its arguments itself does so first, and what it made of them is judged", () => {
+	const tool = exactArguments({ name: "edit", parameters: { type: "object", properties: { edits: { type: "array", items: { type: "object" } } } }, prepareArguments: (args) => (args?.old === undefined ? args : { edits: [{ old: args.old }] }) });
+	assert.deepEqual(tool.prepareArguments({ old: "a" }), { edits: [{ old: "a" }] });
+	assert.throws(() => tool.prepareArguments({ edits: "a" }), /arguments\.edits must be array/);
+});
+
 test("a real report_progress refuses what pi 1.5.0 would have converted, and takes what is right", () => {
 	const [tool] = registered(createReportProgress());
 	for (const args of [{ phase: "p", done: 2.7 }, { phase: "p", done: -0.5 }, { phase: "p", done: "12n" }, { phase: "p", total: "3" }, { phase: null }, { phase: 7 }, { phase: "p", note: null }]) {

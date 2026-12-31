@@ -12446,8 +12446,8 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
 - **Door**: `Authorization: Bearer <43 characters>`, made for this run. Without it, and for a request with an `Origin`, 401. Another path 404, another method than
   POST and DELETE 405, a body past 1 MiB 413. What is no single JSON-RPC 2.0 message, has an `id` that is no text of at most 256 characters and no whole number, or nests deeper than 32, is
   400. So is an `MCP-Protocol-Version` header this server does not speak: a client of protocol `2026-07-28` goes back to `initialize` on it. No stream from the server.
-- **One session**: the first `initialize` is answered with `Mcp-Session-Id`, 43 characters, and every later one 403. Any other message without that id is 404, and so is everything after the
-  client's `DELETE`. `connected` settles once that client has been told the tools.
+- **One session at a time**: the first `initialize` is answered with `Mcp-Session-Id`, 43 characters, and every other one 403 while that client is there. Any other message without that id is 404, and so is everything after the
+  client's `DELETE`. AMENDED 2026-12-31 (#1842): after that `DELETE` the next `initialize` gets a session with an id of its own. `connected` settles once the first client has been told the tools, and `held()` says whether one that was told them is there now.
 - **Methods**: `initialize` (protocol `2025-11-25`, or `2025-06-18` if the client names it; the earlier ones let a client send several messages at once), `ping`, `tools/list`,
   `tools/call`; any other is error -32601. `notifications/cancelled` takes the running call with that `requestId` back, and every other notification is answered 202 and does nothing.
 - **Tools**: the ones the job is armed with, each with pi's own name, description and schema: `report_progress`, `await_human_input`,
@@ -19802,11 +19802,25 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   machine that is renamed or retired leaves its line, which says where and when.
 - **A record**: `{ v: 1, agent, version, host, at, ms, image, probes }`. `image` is the first twelve characters of the job image's id. `probes` has every name of `TRIAL_PROBES`, each `{ ok, saw }`: `ok` is `true`,
   `false`, or `null` for not known, and `saw` holds that probe's own names alone, each a boolean or a whole number up to 100,000.
-- **Read closed**: a record without one probe, of an agent this release can't try, under another machine's field, or of another `v`, is no record. A read that failed is not "none was tried".
+- **Read closed**: a record without one probe, of an agent this release can't try, under another machine's field, or of another `v`, is no record. AMENDED 2026-12-31 (#1842): one of another version than this release tries may lack a probe that came later. It reads as not known. A read that failed is not "none was tried".
 - **Written by** `pi-dispatch agent try` alone, on the machine it ran on.
 - **Between the worker and the image**: the program `/app/image/runner/agent-trial.mjs <agent> <version>` takes the skills as JSON (`[{ name, files }]`) on stdin and writes lines of JSON: `{"pause":true}`, which asks
-  for the container to stand still for a moment, and at the end `{"trial":{ v, agent, version, probes }}`. An image that has it says `agentTrial` in its capabilities label.
+  for the container to stand still for a moment, and at the end `{"trial":{ v, agent, version, probes }}`. An image that has it says `agentApart` in its capabilities label.
+  NEW probe `account` (2026-12-31, #1842), and new names in `cost` (`exact`, `shortened`), `question` (`extra`, `exact`), `recovery` (`exact`) and `signedOut` (`ended`).
+  AMENDED 2026-12-31 (#1842): it was `agentTrial`, whose agent was the job's own user. The two names keep a worker and an image of different kinds apart. NEW line `{"agent":{ port, key }}`, once, before anything else: it asks for the agent's own user (`INT-AGENT-APART`).
 - **Exit codes of the command**: 0 kept, 1 not kept, 2 wrong use, and from 10 a reason of `TRIAL_FAULTS` in its order, which is how the worker that started it learns why.
+
+## INT-AGENT-APART
+
+- **ADDED 2026-12-31 (#1842, `DES-AGENT-APART`).** How an agent that is not pi runs beside a job as a user of its own. Used by the trial alone today.
+- **The user** is 64321, its group too, in every image and on every machine (`AGENT_UID`, held equal in the worker and in the image by a test). It has no name and no home. The agent's program is root's, of that group, mode 0710.
+- **Asked for** by one line of the runner, `{"agent":{ "port": 1 to 65535, "key": 43 characters }}`. The worker takes it once. What else the line holds is dropped.
+- **Started** by the worker: `<docker|podman> exec -i -u 64321:64321 <container> /opt/pi-dispatch/runner-node --disable-sigusr1 /app/image/runner/agent-holder.mjs <agent>`. On its stdin one line, `{ port, key, signIn }`, and the stdin stays open: its
+  end ends the agent. `signIn` is the text of the agent's own sign-in file. It stands in no argument, no variable and no file outside the agent's folder. Exit codes: 0 done, 1 broke, 2 wrong use or wrong user, 3 the runner did not prove itself.
+- **Between the two**, on the container's loopback, lines of JSON. First each side sends a nonce, and proves the key with HMAC-SHA256 over its own role and the other's nonce. The runner takes one such holder and then listens no more; it waits 30 seconds for it.
+  - The runner sends `op`: `start` (`run`, `files`, `args`, `env`, `cwd`, `signInAt`), `say`, `end`, `kill`, `drop`, and the questions `kept`, `look`, `version`.
+  - The holder sends `{ run, out }`, `{ run, err }`, `{ run, exit }` and `{ answer, value }`. A message holds 192 MiB at most, and a kept talk 64 MiB.
+- **On disk**: `/opt/pi-dispatch/agents/run/agent-<random>`, one folder a run, of that user. The job image has the place (`AGENT_HOMES`): that user's own, mode 0711, and every folder above it is root's. Before it writes anything the holder looks at each of them (`openAbove`) and ends with 1 where one is a link, or is somebody else's or a group's to write. Every folder and file in it is closed to other users, but for `skills/`, which they may read and not change. All of it goes with the holder.
 
 ## INT-HOST-REQUESTS
 
@@ -26921,3 +26935,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-31 (#1840, small jobs on a login) | **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: NEW capability token and last `CAPABILITY_GATES` row `loginAlone` (`job-image-login-alone-unsupported`, pre-spend), and `PI_PACKAGES` on a job that withholds the staged packages, which names its login's own alone. A run record's `reason` gains that one word. |
 | 2026-12-31 (#1736, its second half) | **`INT-CONSOLE-REQUESTS-API` AMENDED**: the acts, `send` and the day. **`INT-CONSOLE-TOKENS-FILE-CONTRACT`** and **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the limits, and the words on four actions more. Job data version 38: `console.for`. NEW key `requests:day:*`. |
 | 2026-12-31 (#1736, a session that handles requests, its first half) | **NEW `INT-CONSOLE-REQUESTS-API`**. **`INT-CONSOLE-TOKENS-FILE-CONTRACT` AMENDED**: `requestGrant` on an agent's entry. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: two action names, and `onWordOf`, `why` and `link`. NEW keys `requests:handled:*`. |
+| 2026-12-31 (#1842, the agent as a user of its own) | **NEW `INT-AGENT-APART`**. **`INT-AGENT-TRIAL-KEYS` AMENDED**: the label `agentApart` in the place of `agentTrial`, the line that asks for the agent's user, the probes `apart` and `account` and what the others saw. A record of 1.6.5 lacks that probe and is still read as a trial of that older version, which opens nothing. `INT-DISPATCH-TOOLS` AMENDED: four tools of pi's own behind the same server, and a new session after a client's own `DELETE`. |

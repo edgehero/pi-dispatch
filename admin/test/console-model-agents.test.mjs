@@ -74,10 +74,10 @@ test("with the agent chosen, the page says that no job runs with it and names wh
 test("the choice says what it costs before a press, and its form sends one change the planner takes", async () => {
   const page = String(await POOLS_DRAW["models-edit-agent.operator"]()), card = said(page, "p-wmec-agent");
   assert.match(card, /No job runs with Antigravity yet, and no setting changes that\. Fix docs issues would start nothing until one does, unless it stays with pi\./);
-  assert.match(card, /5 automations need what it can't do/);
+  assert.match(card, /4 automations need what it can't do/);
   assert.match(card, /1 automation has no other model to go on with Fix docs issues/);
-  assert.match(card, /Keep pi for those 6/);
-  assert.match(card, /Why, for each of the 6 .*Fix docs issues has no other model/, "every one is named with why");
+  assert.match(card, /Keep pi for those 5/);
+  assert.match(card, /Why, for each of the 5 .*Fix docs issues has no other model/, "every one is named with why");
   assert.match(card, /Only for your own work, by Google's terms/);
   assert.match(card, /5 hours, Gemini models only .*12%.*Week, Gemini models only .*8%/, "the limits it draws from stand at the choice");
   const find = (doc) => doc.querySelector('#p-wmec-agent form[data-action="model-agent-edit"]');

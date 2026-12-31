@@ -3,7 +3,7 @@
  *
  *   1. THE IMAGE. Built here, from the job image this machine's jobs run, with the agent's program at its exact address and checksum. It is never published and never
  *      pulled: the program is its maker's, and what is tried is this machine's own job image with it.
- *   2. THE RUN. One container without a network, a volume, a variable of this deployment, a token or a login. The model is a stand-in inside it. So a trial costs nothing,
+ *   2. THE RUN. One container without a network, a volume, a variable of this deployment, a token or a login, and in it the agent as a user of its own (`agent-holder.mjs`), with a made-up sign-in. The model is a stand-in inside it. So a trial costs nothing,
  *      because there is nothing it could reach. The skills go in on stdin: this release's own starters.
  *   3. THE RECORD. What each probe saw, in Valkey, one line for each machine (`agent-trial-record.mjs`). It makes no job run with that agent: `run.agent` takes pi alone.
  *
@@ -25,11 +25,14 @@ import { PODMAN_PINNED_FLAGS } from "./docker-run.mjs";
 import { CAPABILITIES_LABEL } from "./image-preflight.mjs";
 import { cliDeploymentEnv } from "./service-env.mjs";
 import { DEFAULT_VALKEY_URL } from "./valkey-endpoint.mjs";
+import { AGENT_APART_CAPABILITY, AGENT_UID, holderAsked, startHolder } from "./agent-holder.mjs";
 import { GUARANTEES } from "./agents.mjs";
 import { TRIAL_AGENTS, TRIAL_AGENT_NAMES, TRIAL_FAULTS, parseTrialRecord, parseTrialResult, publishTrial, trialRow, trialSafety } from "./agent-trial-record.mjs";
 
-/** What the job image has to declare: its runner carries the trial. */
-export const AGENT_TRIAL_CAPABILITY = "agentTrial";
+/** What the job image has to declare: its runner carries the trial, of an agent that is a user of its own. */
+export const AGENT_TRIAL_CAPABILITY = AGENT_APART_CAPABILITY;
+/** The made-up sign-in the agent's user is handed. The image looks for these words where a job's command can reach (`TRIAL_SIGN_IN_WORDS` there, held equal by a test). */
+export const TRIAL_SIGN_IN = JSON.stringify({ token: { access_token: "TRIAL-MADE-UP-SIGN-IN", token_type: "Bearer", refresh_token: "TRIAL-MADE-UP-SIGN-IN", expiry: "2099-01-01T00:00:00Z" }, auth_method: "consumer" });
 /** What a derived image says it is. Ours alone, so one of an earlier job image or version is known by it and removed. */
 export const TRIAL_IMAGE_LABEL = "dev.pi-dispatch.agent-trial";
 export const TRIAL_REPOSITORY = "pi-dispatch-agent-trial";
@@ -68,13 +71,13 @@ const FETCH = [
 	"writeFileSync(to, body);",
 ].join(" ");
 
-/** The build of one agent's trial image on `base`. The program can be run and not read by the job's user, so what that user runs can't read its memory either (`DES-DISPATCH-TOOLS-MCP`). */
+/** The build of one agent's trial image on `base`. The program is there for the agent's own group alone: the job's user can neither start nor read it (`DES-AGENT-APART`). */
 export function trialDockerfile({ base, agent, pin }) {
 	const dir = pin.path.slice(0, pin.path.lastIndexOf("/")), rows = Object.entries(pin.archives).map(([arch, { url, sha512 }]) => `${arch} '${url}' ${sha512}`).join(" ");
 	return [
 		`FROM ${base}`,
 		"USER root",
-		`RUN set -eu; work=$(mktemp -d); node --input-type=module -e '${FETCH}' "$work/a.tar.gz" ${rows}; tar -xzf "$work/a.tar.gz" -C "$work" --no-same-owner '${pin.file}'; test -f "$work/${pin.file}" -a ! -L "$work/${pin.file}"; install -d -o root -g root -m 0755 '${dir}'; install -o root -g root -m 0711 "$work/${pin.file}" '${pin.path}'; rm -rf "$work"`,
+		`RUN set -eu; work=$(mktemp -d); node --input-type=module -e '${FETCH}' "$work/a.tar.gz" ${rows}; tar -xzf "$work/a.tar.gz" -C "$work" --no-same-owner '${pin.file}'; test -f "$work/${pin.file}" -a ! -L "$work/${pin.file}"; install -d -o root -g root -m 0755 '${dir}'; install -o root -g ${AGENT_UID} -m 0710 "$work/${pin.file}" '${pin.path}'; rm -rf "$work"`,
 		`LABEL ${TRIAL_IMAGE_LABEL}="${agent}@${pin.version}"`,
 		"USER pi",
 		"",
@@ -171,7 +174,7 @@ export async function runTrial({ agent, bin, image, host, spawnFn = nodeSpawn, e
 	}
 	going();
 	signal?.addEventListener("abort", () => void gone(), { once: true });
-	let result = null, still = Promise.resolve();
+	let result = null, still = Promise.resolve(), holder = null;
 	const args = [
 		"run", "--rm", "-i", "--init", "--pull=never", "--name", name, "--label", `${HELPER_LABEL_KEY}=agent-trial`, "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
 		"--memory", "4g", "--pids-limit", "1024", ...(NOTHING_OF_THIS_MACHINE[bin] ?? []), "--entrypoint", "/opt/pi-dispatch/runner-node", tag, "--disable-sigusr1", "/app/image/runner/agent-trial.mjs", agent, pin.version,
@@ -183,14 +186,19 @@ export async function runTrial({ agent, bin, image, host, spawnFn = nodeSpawn, e
 		onLine(line) {
 			let said;
 			try { said = JSON.parse(line); } catch { return; }
-			if (said?.pause === true) still = still.then(async () => { if ((await exec(["pause", name])).code === 0) { await wait(PAUSE_MS); await exec(["unpause", name]); } });
+			const asked = holderAsked(said);
+			if (asked !== null) holder ??= startHolder({ bin, name, agent, asked, signIn: TRIAL_SIGN_IN, spawnFn, env });
+			else if (said?.pause === true) still = still.then(async () => { if ((await exec(["pause", name])).code === 0) { await wait(PAUSE_MS); await exec(["unpause", name]); } });
 			else if (said?.trial) result = parseTrialResult(said.trial);
 		},
 	});
 	await still;
+	holder?.stop();
 	// And again now that nothing starts it any more, and a moment later: the runtime may still have been making it.
 	if (signal?.aborted) { await gone(); await wait(SETTLE_MS); await gone(); throw failed("stopped"); }
 	if (ran.code !== 0) { await gone(); throw failed(ran.timedOut ? "run-timeout" : "run-failed"); }
+	// Every probe starts the agent, so where not one could tell anything it never came. The runtime said why, to nobody.
+	if (result !== null && Object.values(result.probes).every(({ ok }) => ok === null)) throw failed("agent-user");
 	if (result === null || result.agent !== agent || result.version !== pin.version) throw failed("no-result");
 	// The images of an earlier job image or version are this trial's own, by a label nothing else writes, and nothing starts them again.
 	const older = await exec(["image", "ls", "--filter", `label=${TRIAL_IMAGE_LABEL}`, "--format", "{{.Repository}}:{{.Tag}}"]);

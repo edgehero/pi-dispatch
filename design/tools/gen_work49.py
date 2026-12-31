@@ -36,12 +36,12 @@ def task_page():
     cell = lambda a, b="": f'{a}{f"""<small class="wt-n">{b}</small>""" if b else ""}'
     where = wcard("Where you see it", plain([
         ("clock", "In line", "Waits for the week of Antigravity, until Thu 09:00"), ("runs", "Runs, and the story of a task", "Its name stands where pi stands today"), ("plug", "Subscriptions", "Google AI Ultra has two sign-ins, one for each agent, each with its day"),
-        ("fleet", "Fleet", "mini1 has Antigravity 1.6.5. The other machines have pi alone"), ("home", "Home, Goals and Roadmap", "Nothing, unless a task waits for it")]), id_="p-wat-where")
+        ("fleet", "Fleet", "mini1 has Antigravity 1.6.7. The other machines have pi alone"), ("home", "Home, Goals and Roadmap", "Nothing, unless a task waits for it")]), id_="p-wat-where")
     deliv = wcard("What each delivered", plain_wt([("On Keep the docs true", 0), ("Merged", 0), ("Rounds", 0), ("Took", 0)], [
         [cell("gemini-4-neon", "with Antigravity"), "12 of 15", "1.3", "41 min"], [cell("gemini-4-neon", "with pi"), "14 of 18", "1.6", "52 min"], [cell("claude-sonnet-5-5", "with pi"), "31 of 34", "1.2", "38 min"]]) +
         note("The same model with another agent is a line of its own. That shows whether changing it helped."), id_="p-wat-deliv", sub="on Outcomes and Models")
-    box = wcard("To solve first: its sign-in", '<p class="pg-say">Antigravity would have your sign-in in the box of the job</p><p class="ask1__t">With pi it never gets there: mini1 keeps the sign-in, and the job gets a key that ends soon.</p>' +
-                plain([("shield", "The trial has to show that a job can&#39;t read it", "Until then no job runs with it"), ("fleet", "It runs on mini1 alone", "The machine that is signed in to it")]), id_="p-wat-box")
+    box = wcard("Where its sign-in is", '<p class="pg-say">With Antigravity, beside the job, and closed to it</p><p class="ask1__t">Antigravity is a user of its own there. Commands and files go through pi-dispatch, as the user of the job. With pi the sign-in stays on mini1, and the job gets a key that ends soon.</p>' +
+                plain([("shield", "The trial shows that a job can&#39;t read it", "It tries, with a sign-in made up for that"), ("fleet", "It runs on mini1 alone", "The machine that is signed in to it")]), id_="p-wat-box")
     states = wcard("In every state", tile_row(
         state_tile(None, "Two agents on one task", "An urgent task can start twice, once with each. You get two pull requests, and take one.", ""),
         state_tile(None, "A job that holds a secret", "No talk is kept, with any agent. Your answer starts a new run, with the question and the answer.", ""),
@@ -75,7 +75,7 @@ README49 = {
                         "- **pi-dispatch hands its own tools along** to each agent in the same way, over MCP: steps, questions, To dos, approvals, a task that follows, the verdict of a review.\n"
                         "- **Some of it is pi, and stays pi**: Ask pi, always-on automations, the council, watching, drafts, pi extensions, and a message while it works. What of it uses gemini goes on drawing from pi's month.\n"
                         "- **A run with it has no list price.** It says tokens and % of the plan, and is left out of the sum of list prices, which the page says.\n"
-                        "- **Its sign-in has to be solved first.** pi's sign-in never comes into the box of a job. Antigravity's would, so no job runs with it until the trial shows that a job can't read it.",
+                        "- **Its sign-in is closed to the job.** pi's sign-in never comes into the box of a job. Antigravity's does, and there it belongs to Antigravity's own user, which what a job runs can't read. The trial shows it for each version.",
                         ["p-wat-story", "p-wat-keeps", "p-wat-over", "p-wat-rest", "p-wat-live", "p-wat-where", "p-wat-deliv", "p-wat-box", "p-wat-states"],
                         "The work record of a task and its runs, the kept conversations (docs/sessions.md), questions that start a new run (docs/questions.md), and `run.review` with a pool of its own. New are the agent on each run, pi-dispatch's own tools as an MCP server, and Let pi go on, a re-run with one more field.",
                         "The owner, 29 Dec: also take a look at how this will fit with tasks and other things from pi-dispatch. WorkModelAgent has the choice itself. What stands under Antigravity is what its documents say, and sample data: no trial has measured it.\n\n" + BOUND, AGT),

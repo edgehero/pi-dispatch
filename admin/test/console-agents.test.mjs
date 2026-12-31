@@ -43,7 +43,7 @@ test("an agent that was tried stands beside pi with what its trial saw, one that
   assert.ok(text(tried).includes(AGENTS_WORDS.noJob) && text(tried).includes("on mini1"));
   const untried = card([]);
   assert.ok(!/<th[^>]*>Antigravity/.test(untried) && untried.includes(TRY_HREF) && text(untried).includes("Antigravity was not tried yet"));
-  assert.match(text(card([trial({ version: "1.6.4" })])), /was not tried at 1\.6\.5 yet/);
+  assert.match(text(card([trial({ version: "1.6.4" })])), /was not tried at 1\.6\.7 yet/);
   assert.match(text(card(null)), /could not be read just now/);
   assert.ok(!text(card(null)).includes("was not tried"));
 });
