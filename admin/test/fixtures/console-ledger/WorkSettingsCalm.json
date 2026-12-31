@@ -1,7 +1,7 @@
 {
   "card": "WorkSettingsCalm",
   "pr": 1717,
-  "words": "d90075a158bad4cc66cc7a1029982e73de63dc1b9f8c6d29004c6010502910c7",
+  "words": "793fe71ff692e6d64a33807ca67bb005cf6893ee31a78f627d2448f56d48a8e1",
   "elements": [
     {"el":"p-wsec-con","kind":"panel","status":"new","source":"admin/src/console/panels/settings-front.mjs#settingsConnected","golden":["config.operator","config.viewer"],"shows":"Connected"},
     {"el":"p-wsec-safe","kind":"panel","status":"new","source":"admin/src/console/panels/settings-front.mjs#settingsSafe","golden":["config.operator"],"shows":"Kept safe"},
@@ -22,6 +22,7 @@
     {"el":"**The rest of it**: the defaults for every job, what jobs hold (#1311), updates, reach per machine, deliveries, limits.","kind":"readme","status":"new","panel":"p-wsec-rest","source":"admin/src/console/panels/settings-front.mjs#settingsMore","golden":["panels/settings-front-signed-out.operator"],"shows":["Defaults for every job","What jobs hold","Updates","Reach per machine","Webhook deliveries","Limits"]},
     {"el":"**Search** finds a setting by its name, wherever it is set: for everything, a project or an automation.","kind":"readme","status":"new","panel":"p-wsec-find","source":"admin/src/console/panels/settings-search.mjs#settingsFound","golden":["panels/settings-front-find.operator"],"shows":["Turns a run at most","Defaults for every job"]},
     {"el":"One of the switches is off: since when, and who turned it off.","kind":"state","status":"new","panel":"p-wsec-tell","source":"admin/src/console/panels/settings-front.mjs#settingsTell","golden":["panels/settings-front-off.operator"],"shows":["off since","data-action=\"notify-on\""]},
+    {"el":"A task that takes much longer than usual has a switch of its own","kind":"state","status":"new","panel":"p-wsec-tell","source":"admin/src/console/panels/settings-front.mjs#settingsTell","golden":["panels/settings-front.operator"],"shows":["When a task takes much longer than usual","once, for each task"]},
     {"el":"The two switches: one key in Valkey that every machine reads, and which machine does not listen to it","kind":"provides","status":"new","panel":"p-wsec-tell","source":"admin/src/console/panels/settings-front.mjs#settingsTell","golden":["panels/settings-front-signed-out.operator"],"shows":"no script"},
     {"el":"The Assistant's one line, since it stands in no list of always-on automations","kind":"readme","status":"new","panel":"p-wse-general","source":"admin/src/console/panels/settings-front.mjs#settingsAll","golden":["panels/config-fleet-chat.operator","panels/config-fleet-chat.viewer"],"shows":["data-fleet-chat-line"]},
     {"el":"Connections: the GitHub App, GitLab, Forgejo and Azure DevOps, and folders with no forge","kind":"readme","status":"new","panel":"p-wcc-forge","source":"admin/src/console/panels/connections-front.mjs#connectedForges","golden":["panels/settings-connections.operator"],"shows":["GitHub","GitLab","Forgejo","Azure DevOps"]},

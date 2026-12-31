@@ -278,6 +278,7 @@ import { turnsAsNumber } from "./no-limit.mjs";
 import { makeOnFailure } from "./on-failure.mjs";
 import { makeNeedsAbout } from "./needs-about.mjs";
 import { makeNeedsDone } from "./needs-done.mjs";
+import { makeLateTell, makeTaskClock } from "./task-clock.mjs";
 import { makeNeedsPerson, makeOnNeedsPerson } from "./needs-person.mjs";
 import { NOTIFY_SWITCH_VERSION, heldToSwitch, makeNotifySwitch } from "./notify-switch.mjs";
 import { askedEventOf, openedNeedOf } from "./needs-person-events.mjs";
@@ -2705,7 +2706,7 @@ export async function startWorker(
 		// four `recordRun` call sites byte-unchanged and `buildRecord` a pure function of its arguments.
 		// The default venue rides the same way and for the same reason (#277): it is the value the registry
 		// below is built with, so the record resolves a job's venue exactly as dispatch does.
-		const record = buildRecord({ job, result, error, startedAt, endedAt, host: config.workerName, defaultBackend: config.defaultBackend, project: projectId, size, capacity, earlier, maxTurns, limits, touchTracking: true, startedNow, agent });
+		const record = buildRecord({ job, result, error, startedAt, endedAt, host: config.workerName, defaultBackend: config.defaultBackend, project: projectId, size, capacity, earlier, maxTurns, limits, touchTracking: true, startedNow, agent, pausedMs });
 		writeRecord(record);
 		planUse?.ran(record);
 		// Issue #1311: a machine that counts beside the meter moves on to `enforce` by itself once the two have agreed for long enough.
@@ -4891,6 +4892,13 @@ export async function startWorker(
 	if (needsPerson) { needsPerson.start(); extraClosers.push(needsPerson); }
 	// Issue #1756: renews the ChatGPT logins no job uses, and says once of each sign-in that it ends soon or has ended.
 	if (subscriptions?.auth) extraClosers.push(makeSignInWatchFn({ auth: subscriptions.auth, tell: needsPerson?.tell ?? null, now: () => Number(now()), log }).start());
+	// Issue #1699: how long each task is worked on, looked at once a minute by one machine of the deployment, whether or not it has a script to tell with.
+	const taskClock = makeTaskClock({
+		entries: () => { const text = readFileSync(onceTriggersFile, "utf8"); return { loaded: parseTriggersDocument(text, onceTriggersFile).triggers, raw: JSON.parse(text).triggers }; },
+		redis, queues: everyJobQueue, asked: makeItemAsked(waitStores), folderTasks: () => folderTaskStore.rows(), mainState: (id) => makeMainStore({ redis }).shown(id), now, log,
+	});
+	taskClock.start();
+	extraClosers.push(taskClock);
 	// Issue #1724: and a finished task, only where a person asked to hear of that one.
 	if (needsPerson) {
 		const needsDone = makeNeedsDone({ redis, now, log, tell: needsPerson.say, factsOf: async (item) => {
@@ -4900,6 +4908,10 @@ export async function startWorker(
 		} });
 		needsDone.start();
 		extraClosers.push(needsDone);
+		// Issue #1699: and one that takes longer than the ones like it, once for each task.
+		const lateTell = makeLateTell({ redis, now, log, tell: needsPerson.say, off: async () => (await makeNotifySwitch({ redis }).read()).late !== null });
+		lateTell.start();
+		extraClosers.push(lateTell);
 		// Issue #1734: and another machine that does not answer while work waits for it. This one is never told of by itself.
 		const awayLook = makeAwayLookFn({ redis, self: config.workerName, log, tell: needsPerson.say, off: async () => (await makeNotifySwitch({ redis }).read()).machine !== null, waitsFor: async (name, jobs) => {
 			const { waiting, active } = await jobsOn(queueNamed(hostQueueName(name)), { gone: true });

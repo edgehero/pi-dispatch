@@ -476,6 +476,13 @@ nothing.
 - **Upgrade every worker before you use it.** One of an earlier release leaves such a task alone, and it waits for one that brings the pictures along. With none, New task says after 5 minutes that no machine took it.
 - **For a draft that looks at them** it needs this release's job image too. With an earlier one pi drafts from your words, and the page says so.
 
+### About when a task is done, and a message when it takes long (#1699)
+
+- **[A task says about when it is done](work.md#about-when-a-task-is-done)**, measured on the last 20 tasks of its automation. The list starts empty, so you see no time until 5 tasks of that automation are finished on this release.
+- **One message goes out for a task that takes longer than all of those**, as the event `late` of `PI_ON_NEEDS_PERSON`. It is on after the upgrade. [Turn it off](notifications.md#the-switches) on Settings, or give your script a line for it.
+- **Upgrade every worker.** One of an earlier release keeps no time and sends no such message. While both run, any upgraded worker looks at all tasks.
+- **Going back is safe.** An earlier release leaves the new keys alone, and they go by themselves.
+
 ### Two requests for one issue no longer run twice, and a resident's answers keep their numbers (#1737, #1761)
 
 - **A second request for an issue whose job waits on one machine's own queue** now ends beside it. Before, it took that job's place and both ran. While a machine still runs an earlier
@@ -2576,6 +2583,14 @@ Release numbers come from the git tags.
 | Job data | The first run of a task with pictures, every run of one on a folder and a draft with them are version 37, which an earlier worker holds (`newer-release`). A later run of an issue's task is not: on an earlier worker it runs without the pictures and says nothing of them, so upgrade every worker first. |
 | Job image | NEW capability `taskDraftPictures`, which only a draft with pictures looks for. |
 | Audit log | NEW row `task-picture`: who added one, its type and its digest, never the picture or the words under it. |
+
+#### About when a task is done (#1699)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `work:c:<item>`, how long a task is worked on, as long as its work record; `work:took:<mark>`, the last 20 finished tasks of an automation, 180 days after the last one; `work:clock:look`, which machine looks this minute; and `needs:late`, the tasks that take longer than usual. An earlier release reads and writes none of them. |
+| `notify:off` in Valkey | May hold `late`. An earlier console does not show that switch, and an earlier worker sends no such message. |
+| Run records, `pausedMs` | NEW, how long the run waited in its own sandbox for a person, and absent where it did not. An earlier release ignores it. |
 
 #### A wait's holder and a resident's numbers (#1737, #1761)
 

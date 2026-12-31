@@ -218,6 +218,7 @@ import { checkLimits, selectEntries, keepOnlyDeclaredSkills, PI_LIMITS } from "@
 import { FORGES, RUN_KINDS, isForgeKind, parseSemanticItem, semanticItemOfId } from "@edgehero/pi-dispatch/forges";
 import { hasControls, scrubControls } from "./panel.mjs";
 import { RUN_MODEL_RE, RUN_PROVIDER_RE, parseRunFilter, runMatches, runVenueOf, triggerFilterValueOf, triggerValueOf } from "./run-filter.mjs";
+import { TIMES_KEPT } from "@edgehero/pi-dispatch/task-times";
 import { recordMatchesTrigger } from "./trigger-match.mjs";
 import { cronJobId, forgeTriggerMismatch, isCronTriggerOf, isForgeTriggerOf, mainRunOf, queuedByRows, recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
 // The two pure text scanners live in graph-model.mjs (the pure side of the graph feature); this module
@@ -8627,6 +8628,22 @@ export function createFleetReader(
     runTriggerNames() {
       return (readTriggers({ triggersPath: paths.triggersPath, fs }).triggers ?? []).filter((t) => typeof t.name === "string")
         .map((t) => ({ index: t.index, type: t.type, name: t.name, ...(typeof t.forge === "string" ? { forge: t.forge } : {}), ...(typeof t.id === "string" ? { id: t.id } : {}) }));
+    },
+    // Issue #1699: how long the last completed runs of the automation that `jobId` is of took, in ms and the newest first: from the history every page
+    // reads, without what a run waited for a person in its own sandbox. Empty where its automation is not known, or the history does not answer. Never throws.
+    async runTimes(jobId, lookup = {}) {
+      if (typeof jobId !== "string" || !RUN_ID_RE.test(jobId)) return [];
+      try {
+        const job = await retainedJob(jobId, lookup), data = job?.data ?? null;
+        if (data === null) return [];
+        const own = { jobId, kind: data.kind ?? job.name, target: targetFor(data.kind ?? job.name, data), triggerIndex: data.trigger?.matched?.index ?? null, triggerType: data.trigger?.matched?.type ?? null, localEvent: data.localEvent };
+        const trigger = (readTriggers({ triggersPath: paths.triggersPath, fs }).triggers ?? []).find((t) => recordMatchesTrigger(own, t));
+        if (trigger === undefined) return [];
+        return readableRecords((await wideRuns()).runs).records.filter((r) => r.outcome === "completed" && r.recoveryOf === undefined && recordMatchesTrigger(r, trigger)).sort((a, b) => runAt(b) - runAt(a))
+          .map((r) => Date.parse(r.endedAt) - Date.parse(r.startedAt) - (Number.isSafeInteger(r.pausedMs) ? r.pausedMs : 0)).filter((ms) => ms > 0).slice(0, TIMES_KEPT);
+      } catch {
+        return [];
+      }
     },
     // Issue #1606: whether today's file marks this row to use the credit that comes with a plan, for the page of a job in line.
     runTriggerUsesCredit(index) {

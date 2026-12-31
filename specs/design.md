@@ -13019,6 +13019,27 @@ What a photo in a To do's report is, and where it is kept (issue #1475, 2026-12-
   text of a report and would grow from 17 KB to 3 MB for a reader that may only want the note; and a second mount.
 - REJECTED: an image library, a native dependency of every console and worker for three containers; and putting it on the forge, which would post what only operators may see.
 
+## DES-TASK-CLOCK
+
+How long a task is worked on, and when it is late (issue #1699, 2026-12-31, `REQ-TASK-WHEN`, `INT-TASK-CLOCK-KEYS`). `worker/src/task-clock.mjs`, `worker/src/task-times.mjs`, `admin/src/task-times.mjs`, `admin/src/when-done.mjs`.
+
+- **Decision**: one worker looks once a minute at every task that is followed, runs or waits in line, and adds the minute to that task's clock if something went on by itself at its beginning. When the
+  task ends, its time and when it came to each step go to the list of its automation.
+- **Why by looking.** What stops a task has many ends: a worker that died, a pause lifted in the file, a merge on the forge, a plan that filled up again. A look sees where each stands and none of them has to
+  report. REJECTED: writing each change down as it happens, a dozen places of which one that is forgotten makes every later time wrong; and adding up the run records, which know nothing of checks, reviews or the line.
+- **What it costs**: a minute's grain, and one read of the queues a minute for the whole fleet. A gap of more than 5 minutes between two looks counts for nobody, so a night with every worker off makes no task late.
+- **Per automation, by its mark.** One that sorts issues and one that fixes them take different times, and a task may have both. Each has its own beginning in the one clock, and its own list. The mark is what `INT-RUN-HISTORY-FILE-CONTRACT` knows an
+  automation by; where two rows of the file cannot be told apart by a job, neither gets it. A task on a folder goes by its project and its skill.
+- **From the step, and not less the time so far.** A task at its review for two minutes has what others took from their review, less two minutes. The whole less the time so far says "a few minutes" for each task that took longer in Build,
+  and is wrong exactly where a person looks.
+- **Longer than the longest**, the owner's rule: one of twenty in a list of twenty, so a message is rare, and it needs no assumption about how the times are spread. REJECTED: a multiple of the middle, which calls each fifth task late where the
+  times are wide.
+- **The message is asked for before the clock says it is late.** A worker that stops between the two leaves a task that the next look finds late again, with its message already asked for (`HSETNX`). Which worker sends it is the claim's
+  (`needs:told`, 35 days), and a clock that is late stays late for as long as its task is looked at, so neither a restart, nor a task of months, nor one that is opened again sends a second. A machine that stops between its claim and the script costs that message, and the page then says of none, for the claim alone does not say that a person heard. Only a task that nothing touched for 35 days is forgotten whole.
+- **A machine that is away counts**, for a job in line as for a follow-up: it is no plan of anybody's, and a task that is late for it is what the message is for. REJECTED: leaving it out, which makes a task that nobody works on never late.
+- **The console only reads**, and one module puts it in words, so the board, the page and the run cannot name different times. It counts on from the last look for two looks at most, so a page of a fleet that is off does not go on by itself.
+- **A run at work compares runs, not tasks**: its records are there from before the upgrade, so it says a time at once. What it waited in its own sandbox is left out (`pausedMs`), and a run that has waited says nothing, since what it waited so far is in no record yet.
+
 ## DES-TASK-PICTURES
 
 How the pictures of a new task reach pi (issue #1697, 2026-12-30, `REQ-NEW-TASK`, `INT-TASK-PICTURES`). `worker/src/task-pictures.mjs`, `admin/src/console/task-picture-api.mjs`, `admin/src/task-picture-view.mjs`.
@@ -21353,7 +21374,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     a share is the page's rule. CHANGED SO FAR IS READ FROM THE TRANSCRIPT THE PAGE ALREADY HOLDS (`admin/src/changed-lines.mjs`, from the
     entries of pi's edit and write calls), so it adds no read and no key, and no role reads it that does not read the transcript. A long call
     is cut there, so a count may be a floor. A SMALL PICTURE IS THE FILE ITSELF, through the same two routes with the same checks, in a frame without scripts.
-    DEPARTURES from the cards: a run's page has no time when it will be done (#1699), and no share of a plan's 5 hours, which its record does not hold; pi's
+    DEPARTURES from the cards: a run's page has no time when it will be done (built since, `DES-TASK-CLOCK`), and no share of a plan's 5 hours, which its record does not hold; pi's
     last words stand only while its transcript is kept; Runs says "refused" in its bar, and gives a viewer no reason; Zero touch has no Not now, since nothing keeps
     that a question was put off. THE OLD CARDS are no cards any more, but the calm ones take the parts behind their lines from them (`TAKEN_OVER` in
     `design/tools/paths.py`). REJECTED: a tab for each part of a run (a person who looks for a fault would try several); a rate for each week counted
@@ -30612,3 +30633,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-30 (#1812, git's limit on a Mac) | **`DES-SKILLS-PAGE` CORRECTED**: the limit on what git writes was also on Apple's `xcrun`, whose list of what it found passed it on a long used machine, so a small repository was `too-large`. It is on git alone. UNCHANGED, checked: the limits and the words. |
 | 2026-12-31 (#1800, #1801, #1803, three faults on the console's pages) | **`DES-OPERATOR-CONSOLE`**, its pages: what waits in a queue (Fleet, Jobs) goes under the queue's name where it does not fit beside it, on the WorkJobsCalm card first, and the width check holds it to two lines. A run's page reads how often its processor was held back by the record's own name. A machine's page works out its week for an agent from the hours in its copy, by the same function as Capacity. UNCHANGED, checked: `INT-RUN-HISTORY-FILE-CONTRACT`, and what an agent's copy holds. |
 | 2026-12-30 (#1697, pictures with a new task) | **NEW `DES-TASK-PICTURES`**: added before there is a task, given before its first run, files in `/job`, and why a run waits for them. **`DES-TODO-PHOTO` UNCHANGED, checked**: its reader and its bound now serve both. **`DES-TASK-DRAFT` UNCHANGED, checked**: the pictures go into the call that is paid for first. |
+| 2026-12-31 (#1699, about when a task is done) | **NEW `DES-TASK-CLOCK`**: a look once a minute in place of events, a list for each automation, the time from the step a task is at, longer than the longest as late, and the message asked for before the clock says so. **`DES-OPERATOR-CONSOLE` AMENDED**: one departure of the run pages is gone. UNCHANGED, checked: `DES-STORE-VERSION-WHEN-NEEDED`: no stored value of before moves. |

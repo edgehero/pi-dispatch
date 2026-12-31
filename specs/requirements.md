@@ -3417,7 +3417,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     without its scripts, whatever the settings say, and an address that a role may not open is not asked for. The hosts a list may be short of stand under it (`p-wklc-away`).
   - **Sandboxes**: Open now, Kept, Waiting for your answer and A fresh one, a line each; a workspace that was opened stands alone with the shell that is open on it, if one is, until it is closed (`p-wsbc-one`).
   - A link to a panel of an older form of these pages, by its anchor, shall land on what took its part (`OLD_PANEL_ANCHORS`).
-  - What is not built is not on the page and nothing says so: when a run will be done (#1699), what a run that was cut short cost (#1734).
+  - What is not built is not on the page and nothing says so: what a run that was cut short cost (#1734). When a run at work will be done is `REQ-TASK-WHEN` (2026-12-31).
   - Acceptance: `admin/test/console-runs.test.mjs`, `console-run-ended.test.mjs`, `console-run-live.test.mjs`, `console-outcomes.test.mjs`,
     `console-zero-touch.test.mjs`, `console-kept-pages.test.mjs`, `console-artifact-page.test.mjs`, `console-sandboxes.test.mjs`,
     `console-addresses.test.mjs`, `changed-lines.test.mjs`, `worker/test/outcomes.test.mjs`, the goldens and the eight cards' ledgers.
@@ -15840,6 +15840,25 @@ instead of drifting.
   of those that this job may use. Where it may not use the first, the next one stands in the preview in its place, by its name. A job held to its plan's credit waits for that credit and says so, and one that only a person can help still names its login.
 - **Acceptance**: `admin/test/other-model.test.mjs`, `admin/test/wait-levers.test.mjs`, `admin/test/console-actions.test.mjs`, and the ledger of WorkTaskCalm.
 
+## REQ-TASK-WHEN
+
+About when a task is done (issue #1699, NEW 2026-12-31). `DES-TASK-CLOCK`, `INT-TASK-CLOCK-KEYS`.
+
+- **Measured, never guessed.** A task's page, its card on the board and the page of a run at work shall say about when it is done, from how long the last 20 finished tasks (or runs) of the
+  same automation took. No model names a time. Under 5 of them nothing is said and nothing is late.
+- **From where it is.** The time is the middle of what those still took from the step this one is at. Beside it stands between which two half of them fell, with the tasks it comes from.
+- **What a person or a known time holds up does not count**: an answer, a merge, quiet hours, a pause, a date, a plan that is used up, a sign-in, a fault. That holds for a job in line and for a follow-up that has none yet. A machine that is away counts. While it waits for a person
+  the page says how long it takes after the answer, and "Ready now" where only a merge is left.
+- **An estimate says so**: "about", on every page. A time that has passed is never counted down past, and a task whose clock no worker looked at for 5 minutes, though it goes on, has none.
+- **Late once.** A task that took longer than the longest of those shall say so with both numbers. One message goes out for it (`INT-ON-NEEDS-PERSON-HOOK-CONTRACT`, `late`), once for
+  the task over every worker, restart and later run, unless its switch is off (`INT-NOTIFY-SWITCH`). A page says that it went out only where the machine that sent it wrote so. A task whose beginning no worker saw is never late.
+- **Only work is measured.** A run that was refused before it began, and an automation that only stood in line, have no time and are in no list.
+- **The plan's day stays the plan's.** A roadmap item keeps its forecast; the page names both where the measured day and the plan's are more than one day apart, and the forecast alone never.
+- **Who reads it**: an operator and a viewer alike. No agent, no Assistant and no `/api/state` has it. The message has ids and closed words alone.
+- Not here: a time for a task the board has in In line because it waits for another, the goals' own days, and what one finished task took (#1699's second part).
+- Acceptance: `worker/test/task-times.test.mjs`, `worker/test/task-clock.test.mjs`, `admin/test/when-done.test.mjs`, `admin/test/task-times.test.mjs`, `admin/test/console-run-outcome.test.mjs`, the
+  `task-when*`, `tasks-when*` and `run-live*` panel goldens, and the ledgers of WorkTaskCalm, WorkTasksCalm, WorkRunLiveCalm and WorkSettingsCalm.
+
 ## REQ-TASK-STORY
 
 **As** someone who opens a task, **I want** What happened to begin where the task did, **so that** I know who asked for it and what they wanted without opening the forge.
@@ -18034,6 +18053,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-31 (#1699, about when a task is done) | **NEW `REQ-TASK-WHEN`**: about when a task or a run is done, measured on the last 20 of its automation, and one message for one that takes longer than all of them. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: that a run has no such time is no longer said. UNCHANGED, checked: `REQ-RUN-PROGRESS`, `REQ-GOALS`: a goal keeps the day a person gave it. |
 | 2026-12-30 (#1697, pictures with a new task) | **`REQ-NEW-TASK` AMENDED**, "Pictures": up to 4, for a task on a forge, on a folder and of a goal. **`REQ-TASK-DRAFT` AMENDED**, "With pictures": what its model sees of them, and $0.15. **`REQ-CONSOLE-SECURITY` AMENDED**: the routes that take, show and link one. UNCHANGED, checked: `REQ-FOLDER-TASK`, whose task has them on `REQ-NEW-TASK`'s terms. |
 | 2026-12-30 (#1778, the numbers of Antigravity) | **`REQ-AGENT-USE-SHOWN` AMENDED**: each limit is said with its group of models. |
 | 2026-12-30 (#1778, the agent on a task) | **NEW `REQ-AGENT-ON-A-TASK`**: who worked is said where it was not pi, a task keeps its agent, and only a person lets pi go on. UNCHANGED, checked: `REQ-AGENT-OF-A-MODEL`, whose switch stays shut. |

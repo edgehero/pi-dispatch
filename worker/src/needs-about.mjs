@@ -28,8 +28,8 @@ const quiet = (promise) => Promise.resolve(promise).catch(() => null);
  */
 export function makeNeedsAbout({ questions, approvals, projects, residents = () => null, goals, itemProject = async () => null }) {
 	return async function about({ event, cue, id, jobId }) {
-		// A finished task holds nothing up, and its id is the task itself.
-		if (event === "done") return { project: await quiet(itemProject(id)), goals: null, item: id };
+		// A finished task holds nothing up, and one that takes long waits for nobody. The id of both is the task itself.
+		if (event === "done" || event === "late") return { project: await quiet(itemProject(id)), goals: null, item: id };
 		if (event === "fault" || event === "sign-in" || event === "machine" || (event === "main" && cue === "take-out")) return { project: null, goals: null, item: null };
 		// A gate's approval is kept in the one store, everything else that asks in the other.
 		const [asked, approval] = await Promise.all([quiet(questions.read(id)), event === "approval" ? quiet(approvals.read(id)) : null]);

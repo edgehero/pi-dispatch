@@ -392,8 +392,8 @@ const PREVIEW_CANCELLED = "cancelled a preview";
 
 const RUN_TARGET_RE = /^[A-Za-z0-9._:-]{8,200}$/;
 const NAME_TARGET_RE = /^[A-Za-z0-9][A-Za-z0-9@._ -]{0,63}$/;
-/** The two messages of the deployment (issue #1717), by the word their switch is kept under. */
-const TOLD = Object.freeze({ needs: "when something needs you", failure: "when a job fails", machine: "when a machine with work goes away", done: "when a task somebody asked about is done" });
+/** The messages of the deployment (issue #1717), by the word their switch is kept under. */
+const TOLD = Object.freeze({ needs: "when something needs you", failure: "when a job fails", machine: "when a machine with work goes away", late: "when a task takes much longer than usual", done: "when a task somebody asked about is done" });
 const RUN_KINDS = new Set(["cancel-active", "run-fork", "run-rerun", "start-elsewhere", "steer", "steer-withdraw", "parked-answer"]);
 
 /** The base form of each verb the tables start with, for a row that was refused or failed: "tried to restart the worker, and was refused". */

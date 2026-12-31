@@ -163,7 +163,7 @@ export function settingsLayoutOf(view) {
 
 const row = (title, words, control) => html`<li class="setr"><span><b>${title}</b><small>${words}</small></span>${control}</li>`;
 const unknown = html`<small class="muted">not known</small>`;
-const TOLD = Object.freeze({ needs: Object.freeze({ title: "When something needs you", words: "a question, an approval, a To do" }), failure: Object.freeze({ title: "When a job fails", words: "with its reason" }), machine: Object.freeze({ title: "When a machine with work goes away", words: "after 10 minutes, and once it is back" }), done: Object.freeze({ title: "When a task you asked about is done", words: "only after Tell me when it is done" }) });
+const TOLD = Object.freeze({ needs: Object.freeze({ title: "When something needs you", words: "a question, an approval, a To do" }), failure: Object.freeze({ title: "When a job fails", words: "with its reason" }), machine: Object.freeze({ title: "When a machine with work goes away", words: "after 10 minutes, and once it is back" }), late: Object.freeze({ title: "When a task takes much longer than usual", words: "once, for each task" }), done: Object.freeze({ title: "When a task you asked about is done", words: "only after Tell me when it is done" }) });
 /** The two that are a script of their own: the others are said by the script for what waits. */
 const KINDS = Object.freeze(["needs", "failure"]);
 const NAMED = 8;

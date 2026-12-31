@@ -39,6 +39,12 @@ export const MODEL_ATTEMPT_FINISHED_TTL_MS = FORGE_JOB_RETENTION_MS + 86_400_000
 export const WORK_KEPT_MS = 35 * 86_400_000;
 
 /**
+ * How long what the last finished tasks of an automation took is kept (`work:took:*`, task-clock.mjs, issue #1699), in MILLISECONDS after the last of
+ * them ended: half a year, so an automation that finishes one a month still says about how long the next one takes.
+ */
+export const TOOK_KEPT_MS = 180 * 86_400_000;
+
+/**
  * How long it is kept that a person was told of the end of a sign-in, in MILLISECONDS (`needs:told:*`, needs-person.mjs, issue #1756). A login that
  * nobody signs in to again stays out for as long as they like, and `WORK_KEPT_MS` later its one message would come a second time.
  */

@@ -20,11 +20,11 @@ const fired = (redis, kind, over = {}) => { const ran = [], logs = []; return { 
 
 test("each kind is on until a person turns it off, says who did, and is on again after", async () => {
 	const redis = hashes(), sw = makeNotifySwitch({ redis });
-	assert.deepEqual(await sw.read(), { failure: null, needs: null, machine: null, done: null });
+	assert.deepEqual(await sw.read(), { failure: null, needs: null, machine: null, done: null, late: null });
 	await sw.turnOff("failure", { by: "ops", at: 1_700_000_000_000 });
-	assert.deepEqual(await sw.read(), { failure: { by: "ops", at: 1_700_000_000_000 }, needs: null, machine: null, done: null });
+	assert.deepEqual(await sw.read(), { failure: { by: "ops", at: 1_700_000_000_000 }, needs: null, machine: null, done: null, late: null });
 	await sw.turnOn("failure");
-	assert.deepEqual(await sw.read(), { failure: null, needs: null, machine: null, done: null });
+	assert.deepEqual(await sw.read(), { failure: null, needs: null, machine: null, done: null, late: null });
 	await assert.rejects(sw.turnOff("finished", { by: "ops", at: 1 }), RangeError); await assert.rejects(sw.turnOn("finished"), RangeError);
 	assert.deepEqual([...redis.all.get(NOTIFY_OFF_KEY).keys()], []);
 });
@@ -94,4 +94,11 @@ test("each script is held to its own switch where the worker starts, and the wor
 	assert.deepEqual(wired, [["failure", "makeOnFailure"], ["needs", "makeOnNeedsPerson"]]);
 	assert.equal((src.match(/makeOn(?:Failure|NeedsPerson)\(\{/g) ?? []).length, 2, "and neither runs past its switch");
 	assert.match(src, /^\t\tnotifySwitch: NOTIFY_SWITCH_VERSION,$/m, "what the console names an older worker by");
+});
+
+test("issue #1699: and a task that takes longer than usual, which the one for what waits says nothing of", async () => {
+	const redis = hashes(), sw = makeNotifySwitch({ redis }), late = { event: "late", cue: "build", jobId: "gh-1" }, got = fired(redis, "needs");
+	await sw.turnOff("needs", { by: "ops", at: 1 }); got.fire(late); await settled();
+	await sw.turnOff("late", { by: "ops", at: 1 }); got.fire(late); await settled();
+	assert.deepEqual(got.ran, [late]); assert.deepEqual(got.logs, [["notify_switched_off", { kind: "late", jobId: "gh-1" }]]);
 });

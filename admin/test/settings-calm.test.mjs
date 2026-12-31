@@ -45,6 +45,7 @@ test("a switched message is said by when it is told, and one of a later release 
   assert.equal(did("notify-off", "failure"), "switched off what is told when a job fails");
   assert.equal(did("notify-on", "needs"), "switched on what is told when something needs you");
   assert.equal(did("notify-off", "done"), "switched off what is told when a task somebody asked about is done");
+  assert.equal(did("notify-off", "late"), "switched off what is told when a task takes much longer than usual");
   assert.equal(did("notify-off", "machine"), "switched off what is told when a machine with work goes away");
   assert.equal(did("notify-off", "moon"), "switched off a message");
 });

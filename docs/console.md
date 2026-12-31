@@ -1992,6 +1992,8 @@ Done flat under them ([which lane](work.md#lanes)). A card is one press: its pro
 A lane draws its first cards, the longest waiting first (Done the newest first), and says how many more there are; **more** draws up to forty, and a project or a goal
 shows past that. On a phone each lane folds to its name and its number, and Working is open. The board keeps your place: an update leaves the page where you scrolled it.
 
+**A card at work** says [about when it is done](work.md#about-when-a-task-is-done), "done in 2h" or "later than usual", or how long it runs where that is not known.
+
 **On the board, by goal** has one bar for each goal in the colours of the lanes, five goals at most, and one for the tasks with no goal. Press a
 goal to see its tasks alone. A viewer has no goals here, since a goal's name is a person's words.
 
@@ -2203,7 +2205,7 @@ what it waits for. An answer that decides nothing, since the deadline passed fir
 through the [Assistant](fleet-chat.md#answering-for-you) says who confirmed it, to operators only. An answer given on the
 forge says which run takes it.
 
-**When is it done?** has [where the task is](#where-a-task-is) in five steps, [Done means](#when-a-task-is-done) under them, and beside them the rounds it used, its cost against its limit, and its place on the roadmap.
+**When is it done?** has [where the task is](#where-a-task-is) in five steps, [Done means](#when-a-task-is-done) under them, and beside them [about when it is done](work.md#about-when-a-task-is-done), the rounds it used, its cost against its limit, and its place on the roadmap.
 
 **What happened** is the story, oldest first. It begins with who opened the task and who replied, each with a first sentence, which [only an operator reads](work.md#what-the-record-holds), and with what picked it up. A long one keeps its first line and says how many are left out. Then a line for each thing that happened, with its time and what came of it, who answered, and for a To do who ordered it, gave it another day and reported it. While pi works, its own steps are the last
 lines. **Transcript** opens the run. Beside it **So far** says how long pi worked and how long it waited for a person, from its runs and its answers, and for an operator **What pi read**: the files, each with what pi says it
@@ -3463,7 +3465,7 @@ A run that is in line, at work, waiting for a person, recovering, or was refused
 WorkRunLiveCalm card). Everything on it updates by itself. A run at work opens with the step it is on; in any other state one card
 at the top says which it is, in one sentence, with the button that moves it on where there is one.
 
-- **At work.** The step it is on leads, with its skill's steps in a row: done, now and to come, each done one with how long it took. A
+- **At work.** [About when it is done](work.md#about-when-a-task-is-done) leads, or the step it is on where that is not known, with its skill's steps in a row: done, now and to come, each done one with how long it took. A
   skill without steps has the phases pi named. **What pi does now** under it is the transcript
   ([The live transcript](#the-live-transcript)), an operator's, a line for each thing and growing at the end; **Hold** stops it from
   moving. **Message pi** stands under it, and says whether this run takes messages. Beside them, for an operator, **Changed so
@@ -5357,7 +5359,7 @@ An address or an anchor of the pages before opens the part that took its place.
   machines could not be read, or not all of them, it says so.
 - **Kept safe** has the last backup that ended well, who may sign in (for a viewer their own browsers that stay signed in), secrets, and for an operator the audit log with whether its chain holds. What is
   wrong is red and stands first on the page.
-- **When it tells you** has [four switches for the whole deployment](notifications.md#the-switches), and names each machine that has no script or does not listen.
+- **When it tells you** has [five switches for the whole deployment](notifications.md#the-switches), and names each machine that has no script or does not listen.
 - **How it works for you** has the switches people reach for, of the machine this console runs on. **All of them** opens the rest, with *Times* (relative or
   exact), this browser's own choice.
 - **Tools pi can use** has the tools you added and a button for a few you did not.

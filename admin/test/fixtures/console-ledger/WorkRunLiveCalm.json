@@ -1,9 +1,9 @@
 {
   "card": "WorkRunLiveCalm",
   "pr": 1713,
-  "words": "aecfe3fb3241c1c63832aa8d5d13c0bd383a65a09ca88b4eceb70a01e0819ecd",
+  "words": "3b7ba5c04b44993d12f94398ce7f85462defe47310fb51f8567b7aff76aec41d",
   "elements": [
-    {"el":"p-wrlc-now","kind":"panel","status":"new","source":"admin/src/console/panels/run-calm.mjs#runNow","golden":["panels/run-live.operator"],"shows":["Change the code","step 3 of 5"],"reason":"Done in about 1 hour comes with #1699: until then the step it is on leads."},
+    {"el":"p-wrlc-now","kind":"panel","status":"new","source":"admin/src/console/panels/run-calm.mjs#runNow","golden":["panels/run-live.operator"],"shows":["Done in about 45 minutes","most like it took 40 to 75 minutes","Change the code"],"reason":"With fewer than five runs like it the step it is on leads."},
     {"el":"p-wrlc-live","kind":"panel","status":"new","as":"p-transcript","source":"admin/src/console/panels/run-live.mjs#runTranscriptState","golden":["panels/run-live.operator"],"shows":["What pi does now","Follow","Hold"],"reason":"The transcript is one part, at work and after, under its own name."},
     {"el":"p-wrlc-made","kind":"panel","status":"new","source":"admin/src/console/panels/run-calm.mjs#runMade","golden":["panels/run-live.operator"],"shows":"Changed so far"},
     {"el":"p-wrlc-use","kind":"panel","status":"new","source":"admin/src/console/panels/run-calm.mjs#runUse","golden":["panels/run-live.operator"],"shows":"What it uses"},
@@ -22,7 +22,8 @@
     {"el":"p-wrlc-inbox","kind":"panel","status":"new","as":"p-inbox","source":"admin/src/console/panels/run-actions.mjs#runInbox","golden":["panels/run-live.operator"],"shows":"Inbox","reason":"A part of the page before, whole: a line of the calm page opens it."},
     {"el":"p-wrlc-question","kind":"panel","status":"new","as":"p-question","source":"admin/src/console/panels/run-calm.mjs#runAsksNow","golden":["panels/run-live-paused-line.operator"],"shows":"Its answer","reason":"On top while the run waits."},
     {"el":"p-wrlc-states","kind":"panel","status":"illustrative","reason":"The card's own drawing of the page in its other states: each is drawn in place, where it holds; the goldens below show them."},
-    {"el":"**Done in about 1 hour** leads (#1699), with the steps its skill declares: done, now and to come, each with its time.","kind":"readme","status":"new","panel":"p-wrlc-now","source":"admin/src/console/panels/run-calm.mjs#runNow","golden":["panels/run-live.operator"],"shows":["step 3 of 5","Change the code","now","to come"],"reason":"The time comes with #1699: the steps lead until then."},
+    {"el":"**Done in about 1 hour** leads (#1699), with the steps its skill declares: done, now and to come, each with its time.","kind":"readme","status":"new","panel":"p-wrlc-now","source":"admin/src/console/panels/run-calm.mjs#runNow","golden":["panels/run-live.operator"],"shows":["Done in about 45 minutes","Change the code","now","to come"]},
+    {"el":"Later than usual: how long it runs, and what most took","kind":"state","status":"new","panel":"p-wrlc-now","source":"admin/src/when-done.mjs#runWhen","golden":["panels/run-live-late.operator"],"shows":["Later than usual","2 hours, and most took 40 to 75 minutes","You got one message about it."]},
     {"el":"**What pi does now** is its story, a line for each thing, growing at the end. Hold stops it from moving. The box under it sends pi a message, and says when it was read (#1603).","kind":"readme","status":"new","panel":"p-transcript","source":"admin/src/console/panels/run-live.mjs#runTranscriptState","golden":["panels/run-live.operator"],"shows":["What pi does now","Hold"]},
     {"el":"**Changed so far**: the lines it changed, as a difference. **What it uses**: turns and cost against their limits, its model, its machine.","kind":"readme","status":"new","panel":"p-wrlc-use","source":"admin/src/console/panels/run-calm.mjs#runUse","golden":["panels/run-live.operator"],"shows":["Turns","18","120","mini1"]},
     {"el":"**The rest of it**: its task, its automation, what the agent could read, what it loaded, recovery, and following it from your own pi.","kind":"readme","status":"new","panel":"p-wrlc-rest","source":"admin/src/console/panels/run-calm.mjs#runLiveRest","golden":["panels/run-live.operator"],"shows":["Its task","Its automation"]},

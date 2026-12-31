@@ -4,6 +4,7 @@
  * real page (`run-ended-goldens.mjs`, whose world this is). What a reader may not have is left out by the load, not by the sample.
  */
 import { NOW } from "../../../launch/fixture-deployment.mjs";
+import { LATE, RUNS_TOOK, taskTimesOf } from "./task-times-goldens.mjs";
 import { drawEnded, endedData, endedPanels, endedRecord, endedWork } from "./run-ended-goldens.mjs";
 
 const MIN = 60_000;
@@ -140,9 +141,16 @@ export const livePanels = (world, role = "operator", more = {}) => endedPanels({
 /** A run at work that has taken no step for two hours and ten minutes, and what keeps it going (issue #1634): a line on its page, no state of its own. */
 export const noStepRun = () => atWork({ fleet: { progress: async () => liveProgress({ startedAt: NOW - 171 * MIN, running: [{ tool: "bash", since: NOW - 130 * MIN }], noStep: { since: NOW - 130 * MIN, by: ["network"] } }), runLiveFacts: async () => liveFacts({ queuedAt: iso(NOW - 173 * MIN), startedAt: iso(NOW - 171 * MIN) }) } });
 
+/** Issue #1699: one that works for two hours, longer than any run like it, whose task had its one message. */
+export const lateRun = (told = LATE.told) => atWork({
+  taskTimes: taskTimesOf(NOW, { [ITEM]: { ...LATE, told } }),
+  fleet: { runTimes: async () => RUNS_TOOK, runLiveFacts: async () => liveFacts({ queuedAt: iso(NOW - 121 * MIN), startedAt: iso(NOW - 120 * MIN) }), progress: async () => liveProgress({ startedAt: NOW - 120 * MIN }) },
+});
+
 /** Every state of the page, by the state table's id: what a test walks and what a golden draws. */
 export const LIVE_WORLDS = Object.freeze({
-  working: () => atWork(),
+  // With enough runs like it to say about when it is done (issue #1699); every other world here has none.
+  working: () => atWork({ fleet: { runTimes: async () => RUNS_TOOK } }),
   quiet: () => atWork({ fleet: { progress: async () => liveProgress({ updatedAt: NOW - 11 * MIN, running: [{ tool: "bash", since: NOW - 12 * MIN }] }) } }),
   queued: () => inLine(LOCK_ROW),
   "queued-again": () => inLine({ bucket: "retry", why: "retry", attempt: 1, attempts: 3, attemptsMade: 1 }, { record: stopped({ outcome: "failed", reason: "container-infra-exit" }) }),
@@ -184,6 +192,8 @@ export const RUN_LIVE_DRAW = Object.freeze({
   "run-live.operator": draw(LIVE_WORLDS.working),
   "run-live.viewer": draw(LIVE_WORLDS.working, "viewer"),
   "run-live-readonly.operator": draw(LIVE_WORLDS.working, "operator", { readOnly: true }),
+  "run-live-late.operator": draw(() => lateRun()),
+  "run-live-late.viewer": draw(() => lateRun(), "viewer"),
   // Nothing published yet: no progress, no transcript, no facts of the job.
   "run-live-empty.operator": draw(() => atWork({ work: { none: true }, fleet: { progress: async () => null, transcriptMeta: async () => ({ exists: false }), runLiveFacts: async () => null } })),
   "run-live-unread.operator": draw(() => atWork({ work: { unread: true }, fleet: { progress: UNREAD, transcriptMeta: UNREAD, runLiveFacts: UNREAD, inbox: UNREAD } })),

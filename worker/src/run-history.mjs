@@ -1629,7 +1629,7 @@ export function recordedFollowUp(value) {
 	return got === null ? null : { try: got.try, of: got.of, cause: got.cause, ...(got.fresh === true && { fresh: true }) };
 }
 
-export function buildRecord({ job, result, error, startedAt, endedAt, host = null, defaultBackend = null, project = null, size = null, capacity = null, earlier = null, maxTurns = null, limits = null, touchTracking = false, startedNow = null, agent: ranAgent = null }) {
+export function buildRecord({ job, result, error, startedAt, endedAt, host = null, defaultBackend = null, project = null, size = null, capacity = null, earlier = null, maxTurns = null, limits = null, touchTracking = false, startedNow = null, agent: ranAgent = null, pausedMs = 0 }) {
 	const data = job.data ?? {};
 	const fork = recordedFork(data.fork, sourceModel(result, error));
 	const kind = data.kind ?? job.name;
@@ -1742,6 +1742,8 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// Issue #1336: a person started this held job now, skipping its date or its wait check, and who. Absent on every
 		// other run, so their records are what they were.
 		...(recordedStartedNow(startedNow) ? { startedNow: recordedStartedNow(startedNow) } : {}),
+		// Issue #1699: how much of it the run waited for a person in its own sandbox, so that how long a run works is known of its record alone.
+		...(Number.isSafeInteger(pausedMs) && pausedMs > 0 ? { pausedMs } : {}),
 		// Replica telemetry (INT-RUN-HISTORY-FILE-CONTRACT, REQ-REPLICA-RUNS): additive and nullable, explicit
 		// literals beside the chain fields they mirror, no spread. Both come from this job's own `job.data`
 		// and both are INTEGERS -- which is why they can be here at all: the record is PII-free by

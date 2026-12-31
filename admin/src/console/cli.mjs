@@ -69,6 +69,7 @@ import { goalsDraftWeighed } from "../goals-draft-view.mjs";
 import { stepsTermsOf } from "../steps-draft-view.mjs";
 import { draftTermsOf, draftTermsSeen, goalsTermsOf, makeDraftNeeds, makeDraftSees } from "../task-draft-view.mjs";
 import { makePassedService } from "../needs-passed.mjs";
+import { makeTaskTimes } from "../task-times.mjs";
 import { makeDoneAsks } from "@edgehero/pi-dispatch/needs-done";
 import { makeAutomationChanged } from "../automation-changed.mjs";
 import { makeLastHere } from "../last-here.mjs";
@@ -1233,6 +1234,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // Issue #1706: who a request was passed to, and who it can go to, for an operator's pages.
       passed: redis ? makePassedService({ redis, readTokens, now }) : null,
       doneAsks: redis ? makeDoneAsks({ redis, now }) : null,
+      // Issue #1699: how long the tasks at work take, of what a worker measured.
+      taskTimes: redis ? makeTaskTimes({ redis }) : null,
       // Issue #1192: how this console opens a kept HTML page, for the `/runs/kept` page's strip (the routes read the config).
       artifactSettings: () => ({ renderHtml: config.renderHtml === true, scripts: config.scripts === true, customViews: config.customViews === true }),
       // This console's own host, by the worker's name rule over the deployment's env, as the fleet reader names it (`doctorSelf`): a run page's fix button only for a run refused here.
@@ -1588,6 +1591,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     pins: makePinsService({ redis, now }),
     passed: redis ? makePassedService({ redis, readTokens, now }) : null,
     doneAsks: redis ? makeDoneAsks({ redis, now }) : null,
+    // Issue #1699: how long the tasks at work take, of what a worker measured.
+    taskTimes: redis ? makeTaskTimes({ redis }) : null,
     // Issue #1362: read again wherever an action asks, so a person's change of the limits counts at once.
     get grantsEnv() { return agentLimits(); },
     fleet,

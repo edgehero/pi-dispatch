@@ -191,7 +191,7 @@ test("Notifications: a script nobody saw run is not said to work, and neither is
   assert.match(half, /Whether it has one for what waits for you is not known/);
   assert.doesNotMatch(half, /only for/);
   const by = { by: "ops", at: NOW };
-  const shut = line(await drawSettings("settings-notifications", "", { fleet: { notifySwitch: { read: async () => ({ failure: by, needs: by, machine: null, done: null }) } } }), "mini1");
+  const shut = line(await drawSettings("settings-notifications", "", { fleet: { notifySwitch: { read: async () => ({ failure: by, needs: by, machine: null, late: null, done: null }) } } }), "mini1");
   assert.doesNotMatch(shut, /tone-ok/);
   const said = part(main(await drawSettings("settings-notifications", "said=mini1", { change: (_, reads) => { reads.hookRuns = () => ({ partial: false, more: 0, hosts: [{ name: "mini1", runs: [buildHookRun({ jobId: "gh-f0c2", outcome: "failed", reason: "infra", detail: "timeout", code: null }, NOW - 60_000)] }] }); } })), "p-wntf-said");
   assert.match(said, /\/srv\/scripts\/notify\.sh/, "the whole path, for the operator who has to look at it");

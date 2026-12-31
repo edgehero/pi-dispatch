@@ -27,6 +27,8 @@ export const NEEDS_PERSON_EVENTS = Object.freeze({
 	done: Object.freeze(["merged", "closed"]),
 	// Another machine that work waits for does not answer, or is back (issue #1734). Its name stands where a job's id does.
 	machine: Object.freeze(["away", "back"]),
+	// A task takes longer than the longest of the last ones like it (issue #1699): the step it is at. It waits for nobody.
+	late: Object.freeze(["build", "test", "review", "merge", "main"]),
 });
 
 /** Where the steps of a To do are done, in one word: the place they share, or `several` (issue #1743). */

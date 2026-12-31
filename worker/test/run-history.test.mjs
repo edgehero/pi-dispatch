@@ -3096,6 +3096,13 @@ test("a roadmap job's update is on its record as closed words, ids and counts, a
 	assert.deepEqual(text, { project: "web", outcome: "refused", reason: "plan-invalid" }, "free text, a long token, a bad id and a negative count are dropped");
 });
 
+test("buildRecord keeps how long a run waited for a person in its own sandbox, and nothing on a run that did not (#1699)", () => {
+	const job = { id: "gh-1", name: "github", attemptsMade: 0, data: { kind: "github", repo: "acme/web", target: { type: "issue", number: 7 }, flow: "fix" } };
+	const base = { job, result: { outcome: "completed" }, startedAt: "2026-12-01T00:00:00.000Z", endedAt: "2026-12-01T03:00:00.000Z" };
+	assert.equal(buildRecord({ ...base, pausedMs: 7_200_000 }).pausedMs, 7_200_000);
+	for (const none of [undefined, 0, -1, 1.5, "60", null]) assert.equal(Object.hasOwn(buildRecord({ ...base, pausedMs: none }), "pausedMs"), false, String(none));
+});
+
 test("buildRecord says a person started the run now, what it skipped and who, and nothing on any other run (#1336)", () => {
 	const job = { id: "gh-1", name: "github", attemptsMade: 0, data: { kind: "github", repo: "acme/web", target: { type: "issue", number: 7 }, flow: "fix" } };
 	const base = { job, result: { outcome: "completed" }, startedAt: "2026-12-01T00:00:00.000Z", endedAt: "2026-12-01T00:01:00.000Z" };

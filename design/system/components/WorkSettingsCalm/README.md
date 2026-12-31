@@ -1,6 +1,6 @@
 Settings, calm: is everything connected, and does it tell me when it should?
 
-**Built (#1717, part of #1675).** It took the place of WorkSettings, on the same address. The defaults, pauses and limits it had are at `/settings/defaults` until WorkDefaultsCalm is built. The switches hold for every machine, and its script stays where it runs. The one for a task you asked about came with #1724. A machine with an earlier worker is named, since it does not listen to them. The one for a machine that goes away came with #1734; the one for a late task comes with its own work (#1699). The buttons for tools are the ones this release knows.
+**Built (#1717, part of #1675).** It took the place of WorkSettings, on the same address. The defaults, pauses and limits it had are at `/settings/defaults` until WorkDefaultsCalm is built. The switches hold for every machine, and its script stays where it runs. The one for a task you asked about came with #1724. A machine with an earlier worker is named, since it does not listen to them. The one for a machine that goes away came with #1734; the one for a task that takes long came with #1699. The buttons for tools are the ones this release knows.
 
 **How a person uses it.**
 - **Connected**: every connection on a line with whether it works. What is wrong is red and says what. A line opens its form.

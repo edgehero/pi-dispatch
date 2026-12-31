@@ -745,6 +745,9 @@ test("where a task stands on its roadmap is read from whole lanes, and not said 
   assert.deepEqual(await web.placeOf("web", "github:acme/web#90"), { lane: "next" }, "whatever case the roadmap writes the repository in");
   assert.deepEqual(await web.placeOf("web", "github:acme/web#99"), { lane: null });
   assert.deepEqual(await web.placeOf("api", "github:acme/api#1"), { none: true });
+  // Issue #1699: with the forecast the roadmap has for it, whatever case it is written in.
+  const planned = service({ hgetall: async () => ({}), get: async (key) => (key === "roadmap:web" ? JSON.stringify({ v: 1, id: "r2", at: "2026-10-08T10:00:00.000Z", roadmap: { goals: "", lanes: { now: ["github:acme/Web#90"], next: [], later: [], "not-planned": [] }, forecast: { "github:acme/Web#90": { start: "2026-10-10", days: 3 } } } }) : null) });
+  assert.deepEqual(await planned.placeOf("web", "github:acme/web#90"), { lane: "now", forecast: { start: "2026-10-10", days: 3 } });
   const down = service(kept({ get: async () => { throw Object.assign(new Error("down"), { code: "ECONNREFUSED" }); } }));
   assert.ok(typeof (await down.placeOf("web", "github:acme/web#13")).unreadable === "string");
   // On the page: only what the read said.

@@ -10089,6 +10089,26 @@ for, with its words, until a day after. `worker/src/task-draft.mjs`, written by 
 - **What the console answers of it**: New task's page at `?draft=<id>`, for an operator, and the preview of the press. Not `/api/state`, no tool, no log.
 - **`PI_TASK_DRAFT_COST_USD`** (worker and console): decimal dollars, at most 1.00; unset 0.05; 0 no drafts. One that does not read refuses the worker's start, and the console offers none.
 
+## INT-TASK-CLOCK-KEYS
+
+**worker → Valkey → worker and console (issue #1699, `REQ-TASK-WHEN`, `DES-TASK-CLOCK`).** How long each task is worked on, what the last ones of an automation took, and which are late. `worker/src/task-times.mjs`, the one module both sides read them through.
+
+- **`work:c:<item>`**, a task's clock, JSON: `{ v: 1, item, seen, goes, step, counted, autos, late?, ended? }`. Times in ms. `seen` the last look, `goes` whether its time counts from then on, `step` one of `TIME_STEPS` (`build`, `test`, `review`, `merge`, `main`)
+  or null, `counted` all that did. `autos`, the newest `CLOCK_AUTOMATIONS_MAX` (4) automations that worked on it, each `{ mark, from, at, part? }`: its mark, where its own time begins in `counted` (null while its first run is in line), when it first came to
+  each step after `build`, and `part` where nobody saw it begin: its first run was over, or at work for 3 minutes, at the first look. `late` `{ at, took, low, high }`, when it became late and against what. `ended` when it was over; one that is opened again goes on from here. `WORK_KEPT_MS` (35 days) after its last write.
+  Written by compare-and-set against the text that was read. Another `v` is read by nobody and is not written over.
+- **`work:took:<mark>`**, a HASH: a task's reference to `{ v: 1, took, at, end }`, for the last `TIMES_KEPT` (20) that were done. `mark` is `automationMark`, or for a task on a folder 16 hex over its project and its skill. `TOOK_KEPT_MS` (180 days) after its last write. A task that
+  was closed with no merge, or whose issue was closed as not planned, is in none; nor is one with `part`, nor one whose only run was refused before it began (`last.ran` false in its lane facts). A run begins once its job is at work for `PICKUP_MS` (30 seconds), since one that is refused is so at its pickup.
+- **`needs:late`**, a HASH: a late task's reference to `{ v: 1, at, step, job, said?, off? }`. `job` the run at work, else the one in line, else the last one. `said` once its message went out, written by the machine that sent it; `off` where none does or nobody can say so: the switch was off, it became late more than 24 hours before
+  a machine with a script looked, or another machine claimed the message and wrote nothing in the `LATE_SURE_MS` (10 minutes) after this one found that. Gone when the task is over, or 35 days after `at`. Another `v` is left alone.
+- **`work:clock:look`**: which worker looks this minute, `SET NX` for 55 seconds.
+- **What counts** (`standsAt`): a run; a job in line that nothing of `HELD_WHYS` holds and whose queue is not paused (BullMQ answers a paused queue's jobs as waiting too, so each job is taken once, paused first); a follow-up that waits, but for `FOLLOW_UP_STILL` (`paused`, `asked`, `on-hold`, `item-closed`); checks that did not end; a review at work; a merge the gate waits with; a test of main that is to come. Not while a request on it is open, and a request that could not
+  be asked after counts as one. A minute goes to where the task stood at its beginning; more than `CLOCK_GAP_MS` (5 minutes) between two looks counts for nothing, and a machine whose clock is behind never sets `seen` back. A look ends where Valkey stops answering.
+- **Read by the console** (`taskTimes.of(items)`): the clock, its automation's list and `said`, for the tasks a page draws, at most 100. `{ unread: true }` where Valkey does not answer, and the page then says nothing of a time.
+- **Mixed fleet**: a worker of an earlier release reads and writes none of these. Any later one looks at every task, whoever runs it.
+
+**Code evidence**: worker/src/task-times.mjs; worker/src/task-clock.mjs; worker/src/start.mjs; admin/src/task-times.mjs; admin/src/when-done.mjs; worker/test/task-times.test.mjs; worker/test/task-clock.test.mjs; admin/test/task-times.test.mjs; admin/test/when-done.test.mjs.
+
 ## INT-TASK-PICTURES
 
 **console → Valkey → worker → container (issue #1697, `REQ-NEW-TASK`, `DES-TASK-PICTURES`).** The pictures a person adds to a new task, from the moment one is added until 35 days after the task's last run. `worker/src/task-pictures.mjs`, the one module both sides read and write
@@ -10724,6 +10744,9 @@ check), `by` the console token's name that confirmed it (`TOKEN_NAME_RE`, the na
 already shows), rebuilt by `recordedStartedNow`. Conditional: every other record is byte for byte what it was, and no
 version moves (an older reader ignores the key). The run page says "A person started it now, skipping its date (or its
 wait check)", with who for an operator.
+
+**Waited in its own sandbox (AMENDED 2026-12-31, #1699).** A run that waited paused for a person (#1567) carries `pausedMs`, how long in all, in ms: a whole number above 0,
+and absent from every other record. No version moves. What reads how long runs take leaves it out (`fleet.runTimes`).
 
 **Request facts (AMENDED 2026-12-06, #1238).** A run that parked with a request carrying fields
 (`INT-REQUEST-FIELDS-CONTRACT`) gains `request: { priority, blocks, choices, details, links }`, rebuilt by
@@ -18793,12 +18816,12 @@ onFailureTimeoutMs; worker/test/on-failure.test.mjs; worker/test/start-wiring.te
 `PI_ON_NEEDS_PERSON`. Switches for the whole deployment; the scripts stay each machine's own.
 
 - **`notify:off`**, a hash with no expiry: a kind that is off (`failure` for `INT-ON-FAILURE-HOOK-CONTRACT`, `needs` for
-  `INT-ON-NEEDS-PERSON-HOOK-CONTRACT`, `done` and `machine` for that script's events of those names alone, #1724 and #1734; the closed list `NOTIFY_KINDS`) to `{ by, at }`, the session's name and the time. **No field is on.** A field
+  `INT-ON-NEEDS-PERSON-HOOK-CONTRACT`, `done` and `machine` for that script's events of those names alone, #1724 and #1734, and `late`, #1699; the closed list `NOTIFY_KINDS`) to `{ by, at }`, the session's name and the time. **No field is on.** A field
   is off whatever it holds, and where it holds something else the reader says neither who nor when.
 - **Read at each event**, by `HEXISTS`, in the place of the spawn: after a request's own claim (`needs:told:*`), so **what happens while a kind
   is off is not told later**. Held back, it logs `notify_switched_off { kind, jobId }`, and no entry joins `INT-HOOK-RUNS-KEY`, since nothing ran.
 - **No answer in two seconds, or an error, runs the script** (`notify_switch_unread { kind, code }`): one push too many is heard, one lost is not.
-- **An event of its own (AMENDED 2026-12-29, #1724)**: `NOTIFY_EVENT_KINDS` names the events that ask their own switch and not `needs`: `done`, and since #1734 `machine`. While `done` is off no task's page
+- **An event of its own (AMENDED 2026-12-29, #1724)**: `NOTIFY_EVENT_KINDS` names the events that ask their own switch and not `needs`: `done`, since #1734 `machine`, and since #1699 `late`. While `done` is off no task's page
   offers the message.
 - **Nothing about a job stands on it.** The listener does not wait for it, and the comments on an item do not ask it.
 - **`notifySwitch`** on the host's row (`INT-HOST-REGISTRY-CONTRACT`) says the worker listens.
@@ -18835,6 +18858,7 @@ its own.
   | `sign-in` | this machine's look at its logins (`sign-in-watch.mjs`, #1756), when one ends soon, on the first morning, or has ended | `ends`, or `ended` |
   | `main` | the question store, when an After a merge automation asks how the default branch gets fixed (issue #1581); and that automation, once the pull request that takes a merge out is open | `question`, or `take-out` |
   | `done` | the worker's look at `needs:done`, for a task a person asked to hear of | `merged`, or `closed` |
+  | `late` | the look at `needs:late` (`INT-TASK-CLOCK-KEYS`), for a task that takes longer than all of the last ones of its automation | the step it is at: `build`, `test`, `review`, `merge` or `main` |
   | `machine` | another machine's look at when each was last seen (`INT-HOST-SEEN-KEYS`), for one that work waits for | `away`, or `back` |
 
 - **Once per request**: `needs:told:<sha256 of [event, request id, generation]>` is claimed with `SET NX` for 35 days (a sign-in's for 400, #1756) before the script
@@ -18850,6 +18874,8 @@ its own.
   `{ v: 1, by, at, was, open? }`: a name of the tokens file, a time in ms, the end the task already had, in ms, or null, and `open: true` where its issue was open beside that end: the issue closing is then an end too. At most 500. Each worker with this script looks every
   minute (`makeNeedsDone`); a task whose end (`endedOf`, what the board calls Done) is another than `was` is told under its own claim, generation `at`, with its
   last run's id as `jobId`, and leaves the hash after that, only where the entry is still the one that was read. An entry goes after 35 days. Another `v` is left alone.
+- **A task that is late (NEW 2026-12-31, #1699)**: each worker with this script looks once a minute at `needs:late` and tells each entry without `said` and `off`, request the task's reference, generation 0, `jobId` its `job`, `address` its page at When is it done?. It then writes
+  `said`, only where the entry is still the one that was read.
 - **Told for nothing else**: not a question already open under its key, not one whose reply is held already, not any other run or task that ends, a refusal,
   a drafted answer or a withdrawal. A paused sandbox (#1567) tells when it falls asleep and not again when it ends.
 - **AMENDED 2026-12-29 (#1717)**: while the switch of `needs` is off (`INT-NOTIFY-SWITCH`) the claim is taken and the script does not run, now or later.
@@ -26824,3 +26850,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-30 (#1778, the agent on a task) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `agent`, `refusedTools` and the reason `agent-tool-refused`, additive, `v` stays 1. **`INT-CONSOLE-STATE-API` AMENDED**: `rerun` takes `agent: "pi"`, from a person. UNCHANGED, checked: the job data version, since `agent` is a field of it already. |
 | 2026-12-30 (#1780, a job that is started again) | **`INT-JOB-LIFECYCLE-FEED` AMENDED**: the console and the panel write `deferred` for a retry and `admitted` for a re-run once the queue took it, never after that pickup's own line. No version moves: both lines have the shape a reader knows. Job data UNCHANGED, checked. |
 | 2026-12-30 (#1697, pictures with a new task) | **NEW `INT-TASK-PICTURES`**. **`INT-NEW-TASK-ASKS` AMENDED**: `pictures` at version 2. **`INT-TASK-DRAFTS` AMENDED**: `pictures`, `saw` and `sawWhy` at version 2, and the runner's input at 2. **`INT-FOLDER-TASKS` AMENDED**: `pictures` at version 4. **`INT-ROADMAP-STATE` AMENDED**: a plan's task may hold `pictures`. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: the files and event.json's `pictures`. Job data version 37, for a task's first run and for a draft. UNCHANGED, checked: `INT-QUESTION-STATE-CONTRACT`, whose photos share the index and keep their keys, and `INT-RUN-HISTORY-FILE-CONTRACT`: a run record says nothing of pictures. |
+| 2026-12-31 (#1699, about when a task is done) | **NEW `INT-TASK-CLOCK-KEYS`**: `work:c:<item>`, `work:took:<mark>`, `needs:late` and `work:clock:look`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `pausedMs`, optional. **`INT-ON-NEEDS-PERSON-HOOK-CONTRACT` AMENDED**: the event `late`. **`INT-NOTIFY-SWITCH` AMENDED**: the kind `late`. UNCHANGED, checked: `INT-TRIGGERS-FILE-CONTRACT`, the job data and the job image. |

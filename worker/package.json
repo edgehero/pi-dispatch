@@ -158,6 +158,7 @@
     "./item-said-kept": "./src/item-said-kept.mjs",
     "./work-record": "./src/work-record.mjs",
     "./work-lanes": "./src/work-lanes.mjs",
+    "./task-times": "./src/task-times.mjs",
     "./item-closed": "./src/item-closed.mjs",
     "./follow-up": "./src/follow-up.mjs",
     "./council-settings": "./src/council-settings.mjs",
