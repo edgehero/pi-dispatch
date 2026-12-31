@@ -369,7 +369,7 @@ too, and so does each task of [a goal](console.md#a-goal-as-several-tasks).
   to pi and no instruction. Any job image will do. A model that cannot look at images is told so, and has to say so in what it reports.
 - **What one may be**: JPEG, PNG or WebP, at most 2 MB. The browser first makes one of more than 2000 pixels on a side smaller. The place, the
   device, the time and every other hidden field are taken out. What the picture shows stays: look for a name or a key in one before you add it.
-- **How long they are kept**: an hour while no task has them, and then 35 days after the task's last run, in Valkey. They and the
+- **How long they are kept**: an hour while no task has them, a day once pi drafted from them, and then 35 days after the task's last run, in Valkey. They and the
   [photos of a To do](questions.md#a-photo-in-the-report) take at most 100 MB together. A full store refuses the new one and drops none.
 - **One that is gone** is named by the preview, and nothing is made without it. A run whose pictures cannot be read waits and is tried again, and one whose
   pictures are gone runs and is told which.

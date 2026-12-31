@@ -5,7 +5,8 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, ut
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { listedSkills } from "../src/skill-listing.mjs";
-import { askXcrun, boundedGit, fetchFault, makeGitProgram, readRepositorySkills, REPOSITORY_SKILLS_LIMITS } from "../src/repository-skills.mjs";
+import { askXcrun, makeGitProgram } from "../src/git-program.mjs";
+import { boundedGit, fetchFault, readRepositorySkills, REPOSITORY_SKILLS_LIMITS } from "../src/repository-skills.mjs";
 import { REPOSITORY_SKILLS_WHY } from "../src/skill-asks.mjs";
 import { serveGit } from "./helpers/git-http.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -266,19 +267,21 @@ test("a read that is stopped leaves nothing running: not git, not its helper, wh
 		res.on("close", () => clearInterval(drip));
 		return true;
 	} });
-	for (const [what, server] of Object.entries({ silent, dripping })) {
-		for (const [by, stop] of Object.entries({ "its own time": () => ({ limits: { ...REPOSITORY_SKILLS_LIMITS, commandMs: 900 } }), "the read's time": () => ({ limits: { ...REPOSITORY_SKILLS_LIMITS, totalMs: 900 } }), "the worker's end": () => ({ signal: AbortSignal.timeout(900) }) })) {
-			const token = `t-${what}-${randomBytes(8).toString("hex")}`;
-			const reading = readRepositorySkills({ remoteUrl: server.url("web"), token, ...stop() });
-			let seen = 0;
-			for (const until = performance.now() + 850; seen === 0 && performance.now() < until; ) {
-				await new Promise((resolve) => setTimeout(resolve, 20));
-				seen = left(token).length;
-			}
-			assert.ok(seen > 0, `${what}, ${by}: the read is seen while it runs`);
-			assert.deepEqual(await reading, { state: "unread", why: "timeout" });
-			assert.deepEqual(left(token), [], `${what}, ${by}`);
-		}
+	// All six at once, with time enough that each is seen at work on a busy machine too. Each in a folder of its own: a read sweeps what an old one left.
+	const ms = 5_000;
+	const reads = Object.entries({ silent, dripping }).flatMap(([what, server]) => Object.entries({ "its own time": () => ({ limits: { ...REPOSITORY_SKILLS_LIMITS, commandMs: ms } }), "the read's time": () => ({ limits: { ...REPOSITORY_SKILLS_LIMITS, totalMs: ms } }), "the worker's end": () => ({ signal: AbortSignal.timeout(ms) }) }).map(([by, stop]) => {
+		const token = `t-${what}-${randomBytes(8).toString("hex")}`;
+		return { name: `${what}, ${by}`, token, seen: false, reading: readRepositorySkills({ remoteUrl: server.url("web"), token, tmp: tempDir("rskills-stop-"), ...stop() }) };
+	}));
+	for (const until = performance.now() + ms - 100; reads.some((read) => !read.seen) && performance.now() < until; ) {
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		const there = left("t-");
+		for (const read of reads) read.seen ||= there.some((line) => line.includes(read.token));
+	}
+	assert.deepEqual(reads.filter((read) => !read.seen).map((read) => read.name), [], "each read is seen while it runs");
+	for (const { name, token, reading } of reads) {
+		assert.deepEqual(await reading, { state: "unread", why: "timeout" }, name);
+		assert.deepEqual(left(token), [], name);
 	}
 	// And one that outlives its worker gives up by itself.
 	const flags = [];

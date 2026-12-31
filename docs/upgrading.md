@@ -725,6 +725,11 @@ one to a part of the old pages opens what took its place. A machine's disk has a
   webhook that is delivered again starts nothing twice, and the next event for the same issue joins the moved job within its ten minutes. `pi-dispatch cancel` and `pi-dispatch steer` of 5.9.0 find that id there and say that the job is over. Upgrade the machine where you type them, or cancel the job in the console. A receiver of 5.9.0 joins the next event to the moved job too, and may tell the issue that its earlier job had ended.
 - **An upgrade says how long each machine took.** The console that drives it writes the time down, so one of 5.9.0 leaves it out, and the page then says "done" with no time. The time an upgrade stood still is left out.
 
+### A Mac's list of where git is stops growing (#1823)
+
+- **On a Mac** every run's git added lines to a file of Apple's, `xcrun_db` in your temporary folder: 42 MB on one machine. An upgraded worker adds one line and no more.
+- **The file you have stays as it is.** `xcrun --kill-cache` empties it, and macOS fills in again what it needs. On Linux and Windows nothing changes.
+
 ## 5.9.0: goals and parts of a project, merging you can grade, also on GitLab, several logins, and every page in the one layout
 
 5.9.0 ships everything since 5.8.1. This part is one story: what to do and in which order, what each step gives, what changes by itself, and how

@@ -2400,7 +2400,7 @@ export async function startWorker(
 			if (!q) {
 				q = makeQueue(valkeyConn(), { name });
 				otherHostQueues.set(name, q);
-				extraClosers.push({ close: () => closeQueueSettled(q) });
+				extraClosers.push({ otherHost: name, close: () => closeQueueSettled(q) });
 			}
 			return q;
 		},

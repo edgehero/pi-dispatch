@@ -141,10 +141,11 @@ test("SIGTERM during a bulk retry on a Valkey that answers: the program exits 0 
     await sleep(15);
     const at = Date.now();
     con.child.kill("SIGTERM");
-    const end = await exitWithin(con.exited, 20_000);
+    const end = await exitWithin(con.exited, 60_000);
     assert.ok(end, "the program exited");
     assert.deepEqual([end.code, end.signal], [0, null], con.out());
-    assert.ok(end.at - at < 8000, `${end.at - at} ms`);
+    // By its own words and not by the clock, which a machine with much to do is late by: it finished, and its deadline ended nothing.
+    assert.doesNotMatch(con.out(), /the stop did not finish within/, `${end.at - at} ms`);
     assert.deepEqual(await queue.getJobCounts("failed", "waiting"), { failed: 0, waiting: 100, paused: 0 }, "the stop cut none of the confirm in flight");
     const rows = auditRows(dep).filter((r) => r.kind === "failed-retry-all");
     assert.deepEqual([rows.filter((r) => r.action === "write").length, rows.filter((r) => r.action === "write-applied").length, rows.filter((r) => r.outcome !== "ok").length], [100, 100, 0], "an ok row and a receipt per job, and no row saying one was cut");

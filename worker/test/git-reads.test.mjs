@@ -36,8 +36,8 @@ function gitCalls(source) {
 	});
 }
 
-/** Each place that takes a program from `makeGitProgram` (issue #1812): on a Mac git itself, elsewhere the word, so it hands a process a git as well. */
-const foundGits = (source) => [...source.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(?<!function )\bmakeGitProgram\(/g)].map(() => "makeGitProgram(");
+/** Each place that takes its program from `gitProgram` (issues #1812, #1823): on a Mac git itself, elsewhere the word, so it hands a process a git as well. */
+const foundGits = (source) => [...source.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/\bgitProgram\(|= gitProgram\b(?!\()/g)].map(() => "gitProgram");
 
 /** The gits that are no such read: each fetches, or works in a repository pi-dispatch just made, under an environment of its own. */
 const OWN = {
@@ -67,11 +67,14 @@ test("every git that is started is one of the reads, with their flags, their env
 	}
 	assert.deepEqual(wrong, [], "a git that reads a folder or a workspace is given GIT_READ_FLAGS, gitReadEnv() or gitFolderEnv() and gitReadLimits() (git-hardening.mjs)");
 	assert.deepEqual(own, Object.fromEntries(Object.keys(OWN).map((file) => [file, 1])), "one git each, and no other file keeps its own");
+	// Each of these has a home folder of its own, so on a Mac the word git would add a line to Apple's list with every run (issue #1823).
+	for (const file of Object.keys(OWN)) assert.equal(foundGits(readFileSync(join(ROOT, file), "utf8")).length, 1, `${file} runs the git that gitProgram() finds`);
 	assert.equal(reads, 16, "the reads there are: a new one is counted here, so it is looked at");
 	// The scan sees what it is meant to, in both spellings and over lines.
 	for (const bare of ['exec("git", ["status"], { env })', "spawn('git', args)", 'spawn(win ? "git.exe" : "git", args)', 'exec(\n\t"git",\n\t[...GIT_READ_FLAGS, "-C", folder], { stdio })']) assert.equal(gitCalls(bare).filter((call) => !call.includes("gitReadEnv(")).length, 1, bare);
 	assert.deepEqual(gitCalls('({ icon: "git", items })'), []);
-	assert.equal(foundGits("/** `makeGitProgram()` */\nexport function makeGitProgram() {}\nconst git = makeGitProgram();").length, 1);
+	assert.equal(foundGits("/** `gitProgram()` */\nimport { gitProgram } from \"./git-program.mjs\";\nconst git = await gitProgram(path);").length, 1);
+	assert.equal(foundGits("function run({ program: find = gitProgram }) {}").length, 1);
 });
 
 /**

@@ -111,9 +111,10 @@ export function residentCounterLeftoverRe(counterPath) {
  * counter (a temporary name, then a rename) before any file takes it, so no number is ever used twice, a removed file's
  * included. A counter that is not one stops delivery (a person looks): guessing from the files alone could use a removed
  * file's number again. Where Valkey does not answer, nothing is delivered in this pass. Shared by the answers (`inbox.seq`)
- * and, since issue #1266, the messages (`messages.seq`).
+ * and, since issue #1266, the messages (`messages.seq`). `unused` (name -> number) is what this process took and no file came of, which it
+ * asks for again: a full disk would else use one up at every try, every few seconds. The caller takes it out once its file is written.
  */
-export async function residentInboxNextSeq(counterPath, files, { seqs, name, kind, delivered = [], fs = nodeFs } = {}) {
+export async function residentInboxNextSeq(counterPath, files, { seqs, name, kind, delivered = [], unused = new Map(), fs = nodeFs } = {}) {
 	let counted = 0;
 	try {
 		const raw = fs.readFileSync(counterPath, "utf8");
@@ -123,8 +124,11 @@ export async function residentInboxNextSeq(counterPath, files, { seqs, name, kin
 	} catch (error) {
 		if (error?.code !== "ENOENT") throw error;
 	}
-	const floor = Math.max(counted, ...[...files.values()].map((f) => f.seq), ...delivered.filter((n) => Number.isSafeInteger(n) && n > 0 && n <= RESIDENT_ANSWER_SEQ_MAX));
-	const seq = await seqs.take({ name, kind, floor, max: RESIDENT_ANSWER_SEQ_MAX });
+	const known = Math.max(0, ...[...files.values()].map((f) => f.seq), ...delivered.filter((n) => Number.isSafeInteger(n) && n > 0 && n <= RESIDENT_ANSWER_SEQ_MAX));
+	const left = unused.get(name);
+	const seq = await seqs.take({ name, kind, floor: Math.max(counted, known), max: RESIDENT_ANSWER_SEQ_MAX, again: left > known && left >= counted ? left : null });
+	unused.set(name, seq);
+	if (seq === counted) return seq;
 	const tmp = join(dirname(counterPath), `.${basename(counterPath)}.${randomBytes(6).toString("hex")}`);
 	try {
 		fs.writeFileSync(tmp, `${seq}\n`, { mode: 0o600, flag: "wx" });
@@ -277,7 +281,8 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 		return { files, photos, leftovers };
 	};
 	/** The next sequence of the answers' folder (`residentInboxNextSeq` over `inbox.seq`). */
-	const nextSeq = (name, paths, files, records) => residentInboxNextSeq(paths.inboxSeq, files, { seqs, name, kind: "answers", delivered: records.map((r) => r.answer?.delivered?.seq), fs });
+	const unused = new Map();
+	const nextSeq = (name, paths, files, records) => residentInboxNextSeq(paths.inboxSeq, files, { seqs, name, kind: "answers", delivered: records.map((r) => r.answer?.delivered?.seq), unused, fs });
 	/** The residents whose counter leftovers this process removed. */
 	const counterSwept = new Set();
 	/** Name -> `{ version, at }`: the resident's `v` before this process's last full delivery pass, and when it ran. */
@@ -494,6 +499,7 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 						const photoName = photo === null ? null : residentAnswerPhotoName(seq, file.id, photo.type);
 						if (photoName !== null) writeAnswer(paths, photoName, photo.bytes);
 						writeAnswer(paths, fileName, photoName === null ? file.text : residentAnswerFile(record, { photo: `${INBOX_IN_CONTAINER}/${photoName}` }).text);
+						unused.delete(name);
 						inbox.files.set(file.id, { seq, name: fileName });
 					} catch (error) {
 						counts.failed++;

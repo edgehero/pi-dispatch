@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
 import { promisify } from "node:util";
 import { GIT_SAFE_CONFIG, storeGitEnv } from "./git-hardening.mjs";
+import { gitProgram } from "./git-program.mjs";
 
 const exec = promisify(execFile);
 export const HOST_CLONE_FLAGS = Object.freeze([...GIT_SAFE_CONFIG, "-c", "protocol.ext.allow=never", "-c", "credential.helper=", "--no-pager"]);
@@ -24,7 +25,7 @@ export function createAskpassHelper(root = tmpdir()) {
 }
 
 export async function defaultHostGit(cwd, args, { env, signal, timeout } = {}) {
-	const { stdout } = await exec("git", args, { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, env, ...(timeout ? { timeout } : {}), ...(signal ? { signal } : {}) });
+	const { stdout } = await exec(await gitProgram(env?.PATH), args, { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, env, ...(timeout ? { timeout } : {}), ...(signal ? { signal } : {}) });
 	return stdout;
 }
 

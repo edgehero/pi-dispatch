@@ -28,6 +28,7 @@ import { join } from "node:path";
 import { foldCase, validPath } from "./checkpoint-paths.mjs";
 import { FOLDER_BLOCKED_LISTED, FOLDER_BLOCKED_WHY, FOLDER_FILE_HOW, FOLDER_FILES_LISTED } from "./folder-tasks.mjs";
 import { STORE_GIT_FLAGS, STORE_STAYS_HERE, storeGitEnv } from "./git-hardening.mjs";
+import { gitProgram } from "./git-program.mjs";
 import { localShort } from "./local-item.mjs";
 import { FOLDER_TREE_LIMITS, digestOf, openPlain, readFolderTree, readKnownTree } from "./folder-tree.mjs";
 
@@ -42,15 +43,19 @@ const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v)
 
 /** A git over `gitDir`, a repository this host made, with nothing of this machine's or of any folder's config: `(args, { input, workTree, cwd, more })`, its stdout and exit code. */
 export function gitOver(gitDir, home, { timeoutMs = GIT_MS } = {}) {
-	return (args, { input = null, workTree = null, cwd = home, more = [] } = {}) => new Promise((resolve, reject) => {
+	return async (args, { input = null, workTree = null, cwd = home, more = [] } = {}) => {
 		const env = { ...storeGitEnv({ gitDir, home }), ...STORE_STAYS_HERE, ...(workTree === null ? {} : { GIT_WORK_TREE: workTree }) };
-		const child = execFile("git", [...STORE_GIT_FLAGS, ...more, ...args], { cwd, env, encoding: "buffer", timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: 256 * 1024 * 1024 }, (error, stdout) => {
-			if (error && typeof error.code !== "number") return reject(Object.assign(new Error("git did not answer"), { code: error.code ?? "git" }));
-			resolve({ code: error ? error.code : 0, stdout });
+		// env-internal PATH: the search path this git is given anyway, here to ask which git it finds (git-program.mjs).
+		const program = await gitProgram(env.PATH);
+		return new Promise((resolve, reject) => {
+			const child = execFile(program, [...STORE_GIT_FLAGS, ...more, ...args], { cwd, env, encoding: "buffer", timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: 256 * 1024 * 1024 }, (error, stdout) => {
+				if (error && typeof error.code !== "number") return reject(Object.assign(new Error("git did not answer"), { code: error.code ?? "git" }));
+				resolve({ code: error ? error.code : 0, stdout });
+			});
+			child.stdin.on("error", () => {});
+			child.stdin.end(input ?? "");
 		});
-		child.stdin.on("error", () => {});
-		child.stdin.end(input ?? "");
-	});
+	};
 }
 
 /** The kind of object names a commit's own name is of, for a repository made beside the one it is in. */
