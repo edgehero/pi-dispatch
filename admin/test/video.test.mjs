@@ -117,9 +117,9 @@ test("only the shots marked real show a real screen, and no frame carries a samp
     assert.equal(/\bscreen\(c\)/.test(drawing), Boolean(shot.real), `${shot.id}: its table entry and its drawing disagree about showing a real screen`);
     assert.equal(Boolean(shot.screens?.length), Boolean(shot.real), `${shot.id}: "real" and "screens" disagree`);
   }
-  // The owner asked for it off the frames, where it pulled the eye on every screen. The README's caption says it instead.
+  // The owner asked for it off the frames, where it pulled the eye on every screen. The recipe says who says it instead.
   assert.doesNotMatch(FILM_JS, /sample data/i);
-  assert.match(read("README.md"), /<sub>[^<]*The screens show sample data\.<\/sub>/);
+  assert.match(read("launch/demo.md"), /The frames carry no\nsample data line; so the description says it wherever the film is posted\./);
 });
 
 test("every real screen is a committed golden with its own motion", () => {

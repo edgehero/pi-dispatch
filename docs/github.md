@@ -1,7 +1,5 @@
 # GitHub automation
 
-This page is the detail behind the [GitHub automation](../README.md#github-automation) section of the README.
-
 Label an issue, and a container works it on a fresh clone, opens a PR, and comments back:
 
 ```mermaid

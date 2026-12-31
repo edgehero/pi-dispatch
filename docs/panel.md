@@ -9,7 +9,10 @@ builds one. It writes a small pointer file (`~/.pi/agent/pi-dispatch-deployment.
 finds the deployment from any directory, and your own environment variables always win over it. When the deployed version falls
 behind the panel's, a notice points you back at `/dispatch setup`.
 
-![The /dispatch panel: live queue state, day, week and month job meters with a daily token counter, the dollar windows, the triggers pane with a portfolio trigger, pause windows, scoped limits with a project row and a model row showing their dollar caps, held and failed jobs, and the interactive runs list with each run's project and the u hosts key on its divider, in one framed terminal view](images/dispatch-dashboard.svg?v=2026-10-22-710)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="images/dispatch-dashboard-light.svg?v=2026-11-05">
+  <img src="images/dispatch-dashboard.svg?v=2026-10-22-710" alt="The /dispatch panel: live queue state, day, week and month job meters with a daily token counter, the dollar windows, the triggers pane with a portfolio trigger, pause windows, scoped limits with a project row and a model row showing their dollar caps, held and failed jobs, and the interactive runs list with each run's project and the u hosts key on its divider, in one framed terminal view">
+</picture>
 
 ## Keys
 

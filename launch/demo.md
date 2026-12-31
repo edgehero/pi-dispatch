@@ -83,7 +83,7 @@ An `.cast` file can also be uploaded to asciinema.org and embedded (autoplaying)
 
 ## Where the output goes
 
-- **README**: add the GIF near the top, under the existing SVG panel images.
+- **Docs**: add the GIF to `docs/panel.md`, under its picture. The root README holds at most five pictures and no film.
 - **Social preview** (GitHub → Settings → General → Social preview): export a single crisp PNG frame of the
   panel — reuse `docs/images/dispatch-dashboard.svg` rendered to PNG until the GIF exists.
 - **pi.dev gallery card**: `admin/package.json` already carries `pi.image` (the banner's still PNG) next to
@@ -127,13 +127,13 @@ output drawn as a terminal window by `launch/transcript-svg.mjs`. Regenerate the
    node launch/transcript-svg.mjs --title "~/pi-work · pi-dispatch doctor" --prompt '$ pi-dispatch doctor' doctor.txt > docs/images/cli-doctor.svg
    ```
 
-   The README's `cli-doctor` follows the reader's theme, so draw its light version from the dark one, with no second capture:
+   `docs/hosting.md`'s `cli-doctor` follows the reader's theme, so draw its light version from the dark one, with no second capture:
 
    ```sh
    node launch/transcript-svg.mjs --relight docs/images/cli-doctor.svg > docs/images/cli-doctor-light.svg
    ```
 
-4. Bump the `?v=` on each changed image in the README, so GitHub's image cache fetches the new one.
+4. Bump the `?v=` on each changed image where a README or a doc shows it, so GitHub's image cache fetches the new one.
 
 `cli-service-windows.svg` is `service render` with `platform: "win32"` and Windows paths passed through
 `runService`'s seams, titled `PowerShell · C:\Users\you\pi-work`.
@@ -229,9 +229,9 @@ from `release.json` in the build folder, `{ "version", "name" }`, which git igno
 version alone.
 
 Nothing generated holds words, screens or logos. Every word is drawn, and every screen is the real console. The frames carry no
-sample data line; the README's caption says it instead, and so should the description wherever else the film is posted. The build folder is ignored by git: a finished master is uploaded, never committed.
+sample data line; so the description says it wherever the film is posted. The build folder is ignored by git: a finished master is uploaded, never committed.
 
-The root README plays a copy of the film. GitHub's player shows a video's first frame until someone presses play, and this film
+No README plays the film. Where a page on GitHub does, post a copy: GitHub's player shows a video's first frame until someone presses play, and this film
 opens nearly black, so the copy's first frame is swapped for a later one, which changes neither its length nor its timing:
 
 ```sh
@@ -242,5 +242,5 @@ ffmpeg -i film.mp4 -i preview.png -filter_complex "[1:v]scale=out_color_matrix=b
 gh pr comment <number> --attach readme.mp4     # writes the uploaded address into the comment
 ```
 
-That address goes in the README, alone on its line. A new render means a new upload and a new address. GitHub takes a video of up
+That address plays where it stands alone on its line. A new render means a new upload and a new address. GitHub takes a video of up
 to 100 MB on a paid plan and 10 MB on a free one.
