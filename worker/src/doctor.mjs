@@ -67,7 +67,8 @@ import { basename, dirname, isAbsolute, join, posix, resolve, win32 } from "node
 import { fileURLToPath } from "node:url";
 import { spawn as nodeSpawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_VALKEY_URL, FORGE_WEBHOOK_NAMES, accountTempRoot, configError, forgeWebhookFaults, forgeWebhookNamed, githubIngestFrom, checkpointStoreCollision, checkpointsDirPath, allowedModelsFrom, boundedInt, maxTurnsFrom, modelFrom, nonNegativeInt, optionalBoundedInt, providerFrom, defaultLogsDir, defaultSandboxDir, defaultSettingsFile, defaultWorkerName, globalExtensionsEnabled, jobsDirOwnerFix, jobsDirPath, sandboxDirOwnerFix, legacyTempStateDir, logsDirPath, modelEndpointsFilePath, normalizeAppPrivateKey, privateEndpointsFilePath, delimitedList, envelopeFilePath, pauseWindowsFilePath, projectsFilePath, safeHomeDir, scopedLimitsFilePath, settingsFilePath, underOsTempDir, workerName as workerNameFrom, artifactsDirPath, residentsDirPath } from "./config.mjs";
+import { DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_VALKEY_URL, FORGE_WEBHOOK_NAMES, accountTempRoot, configError, forgeWebhookFaults, forgeWebhookNamed, githubIngestFrom, checkpointStoreCollision, checkpointsDirPath, allowedModelsFrom, boundedInt, maxTurnsFrom, modelFrom, parseAntigravityBin, nonNegativeInt, optionalBoundedInt, providerFrom, defaultLogsDir, defaultSandboxDir, defaultSettingsFile, defaultWorkerName, globalExtensionsEnabled, jobsDirOwnerFix, jobsDirPath, sandboxDirOwnerFix, legacyTempStateDir, logsDirPath, modelEndpointsFilePath, normalizeAppPrivateKey, privateEndpointsFilePath, delimitedList, envelopeFilePath, pauseWindowsFilePath, projectsFilePath, safeHomeDir, scopedLimitsFilePath, settingsFilePath, underOsTempDir, workerName as workerNameFrom, artifactsDirPath, residentsDirPath } from "./config.mjs";
+import { findAntigravity, programAt } from "./agent-use.mjs";
 import { SYSTEMD_HAZARD_SHAPES, decodeEnvFile, envFileHazard, envFileValueLines, envValueShown, quotedRegions, readEnvAssignments, renderEnvValue, envFileWrapperInternal, wrapperInternalSentence } from "./env-file.mjs";
 import { canonicalScope, danglingProjectRows, dollarRowsBelowJobCap, dollarRowsWithoutCap, isModelScope, isProjectScope, loadScopedLimits, parseScopedLimits, scopedLimitsVersionFor } from "./scoped-limits.mjs";
 import { EMPTY_PROJECTS_FINGERPRINT, escapeControls, loadProjects, projectOf, projectsFingerprint, RESERVED_PROJECT_IDS } from "./projects.mjs";
@@ -926,7 +927,7 @@ export const GITHUB_SERVICE_KEYS = Object.freeze(["GITHUB_AUTH_SOURCE", "GITHUB_
  *  `.env`. TEMP is TMPDIR's twin in the worker's temp root; PI_CODING_AGENT_DIR is where the worker reads auth.json.
  *  Issue #761: PI_CONSOLE_AUDIT_RETENTION_DAYS is here and not in `CONSOLE_ENV_KEYS` although it is named for the
  *  console: the worker reads it (it runs the audit reaper), and a console key set alone makes doctor judge a console. */
-export const WORKER_SERVICE_KEYS = Object.freeze(["PI_JOB_IMAGE", "PI_JOB_MEMORY", "PI_JOB_CPUS", "PI_CONCURRENCY", "PI_MAX_TURNS", "PI_MAX_TOKENS", "PI_JOB_IDLE_MINUTES", "PI_JOB_STALL_MINUTES", "PI_JOB_MAX_MINUTES", ...Object.values(HOST_BUDGET_KEYS), "PI_TRIGGERS_FILE", "PI_LOGS_DIR", "PI_ARTIFACTS_DIR", "PI_RESIDENTS_DIR", "PI_LOG_RETENTION_DAYS", "PI_CONSOLE_AUDIT_RETENTION_DAYS", "PI_RUN_MIRROR_MAX_RUNS", "PI_SETTINGS_FILE", "PI_SESSIONS_DIR", "PI_CHECKPOINTS_DIR", "PI_SESSIONS_TTL_DAYS", "PI_SESSION_MAX_AGE_DAYS", "PI_SESSION_MAX_CONTEXT_PCT", "PI_SESSION_MAX_RESUME_CHAIN", "PI_GLOBAL_PI_DIR", "PI_GLOBAL_ALLOW_EXTENSIONS", "PI_FORWARD_ENV", "PI_AUTH_FROM_PI", "PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "PI_QUOTA_RESERVE_PERCENT", "PI_CODING_AGENT_DIR", "PI_BACKEND_FLOOR", "PI_OPENSHELL_ENGINE", "PI_OPENSHELL_GATEWAY", "PI_SECRET_PROFILES", "PI_SECRET_BUNDLES", "PI_SECRET_RESOLVER_ROOTS", "PI_SECRET_RESOLVE_TIMEOUT_MS", "PI_WAIT_PROFILES", "PI_SCRIPT_ROOTS", "PI_ON_FAILURE", "PI_ON_NEEDS_PERSON", "PI_HEALTH_PROBES", "PI_WAIT_AFTER_MAX_MS", "PI_DEFERRED_START_MAX_MS", "PI_LOCK_WAIT_MAX_MS", "PI_FAULT_RUNS", "PI_FAULT_FIRST_TRY_MINUTES", "PI_FAULT_TRY_EVERY_MINUTES", "PI_SANDBOX_RETENTION_HOURS", "PI_DOCTOR_INTERVAL_HOURS", "PI_ALLOWED_MODELS", "PI_DISPATCH_RUN_ROOTS", "GITHUB_PAT_VAR", "FORGEJO_MERGE_TOKEN", "GITLAB_MERGE_TOKEN", "MERGE_APP_ID", "MERGE_APP_INSTALLATION_ID", "MERGE_APP_PRIVATE_KEY_PATH", "MERGE_APP_PRIVATE_KEY", "TEMP", ...Object.values(DOLLAR_ENV_NAMES)]);
+export const WORKER_SERVICE_KEYS = Object.freeze(["PI_JOB_IMAGE", "PI_JOB_MEMORY", "PI_JOB_CPUS", "PI_CONCURRENCY", "PI_MAX_TURNS", "PI_MAX_TOKENS", "PI_JOB_IDLE_MINUTES", "PI_JOB_STALL_MINUTES", "PI_JOB_MAX_MINUTES", ...Object.values(HOST_BUDGET_KEYS), "PI_TRIGGERS_FILE", "PI_LOGS_DIR", "PI_ARTIFACTS_DIR", "PI_RESIDENTS_DIR", "PI_LOG_RETENTION_DAYS", "PI_CONSOLE_AUDIT_RETENTION_DAYS", "PI_RUN_MIRROR_MAX_RUNS", "PI_SETTINGS_FILE", "PI_SESSIONS_DIR", "PI_CHECKPOINTS_DIR", "PI_SESSIONS_TTL_DAYS", "PI_SESSION_MAX_AGE_DAYS", "PI_SESSION_MAX_CONTEXT_PCT", "PI_SESSION_MAX_RESUME_CHAIN", "PI_GLOBAL_PI_DIR", "PI_GLOBAL_ALLOW_EXTENSIONS", "PI_FORWARD_ENV", "PI_AUTH_FROM_PI", "PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "PI_QUOTA_RESERVE_PERCENT", "PI_CODING_AGENT_DIR", "PI_BACKEND_FLOOR", "PI_OPENSHELL_ENGINE", "PI_OPENSHELL_GATEWAY", "PI_SECRET_PROFILES", "PI_SECRET_BUNDLES", "PI_SECRET_RESOLVER_ROOTS", "PI_SECRET_RESOLVE_TIMEOUT_MS", "PI_WAIT_PROFILES", "PI_SCRIPT_ROOTS", "PI_ON_FAILURE", "PI_ON_NEEDS_PERSON", "PI_ANTIGRAVITY_BIN", "PI_HEALTH_PROBES", "PI_WAIT_AFTER_MAX_MS", "PI_DEFERRED_START_MAX_MS", "PI_LOCK_WAIT_MAX_MS", "PI_FAULT_RUNS", "PI_FAULT_FIRST_TRY_MINUTES", "PI_FAULT_TRY_EVERY_MINUTES", "PI_SANDBOX_RETENTION_HOURS", "PI_DOCTOR_INTERVAL_HOURS", "PI_ALLOWED_MODELS", "PI_DISPATCH_RUN_ROOTS", "GITHUB_PAT_VAR", "FORGEJO_MERGE_TOKEN", "GITLAB_MERGE_TOKEN", "MERGE_APP_ID", "MERGE_APP_INSTALLATION_ID", "MERGE_APP_PRIVATE_KEY_PATH", "MERGE_APP_PRIVATE_KEY", "TEMP", ...Object.values(DOLLAR_ENV_NAMES)]);
 /** Issue #471: the receiver's keys doctor judges its boot by (the receiver's unit reads the same `.env`). */
 export const RECEIVER_SERVICE_KEYS = Object.freeze(["WEBHOOK_SECRET", "GITHUB_INGEST", "POLL_REPOS", "RECEIVER_PORT", "RECEIVER_IDENTITY_RETRY_SECONDS", "GITLAB_TOKEN", "GITLAB_URL", "GITLAB_WEBHOOK_MODE", "GITLAB_WEBHOOK_SECRET", "FORGEJO_URL", "FORGEJO_TOKEN", "FORGEJO_PERMISSION_TOKEN", "FORGEJO_WEBHOOK_SECRET", "AZURE_ORG_URL", "AZURE_TOKEN", "AZURE_WEBHOOK_MODE", "AZURE_WEBHOOK_SECRET", "AZURE_WEBHOOK_HEADER"]);
 /**
@@ -1204,6 +1205,7 @@ export const EMPTY_READ_AS_UNSET = Object.freeze({
 	PI_SCRIPT_ROOTS: "blank",
 	PI_ON_FAILURE: "empty",
 	PI_ON_NEEDS_PERSON: "empty",
+	PI_ANTIGRAVITY_BIN: "empty",
 	PI_HEALTH_PROBES: "blank",
 	PI_WAIT_AFTER_MAX_MS: "empty",
 	PI_DEFERRED_START_MAX_MS: "empty",
@@ -4012,6 +4014,7 @@ export async function collectChecks(shellVars, seams) {
 	checks.push(...(await quotaReserveChecks(env, { triggers: reserveTriggers, connections: () => subscriptionCredentials.status?.() ?? null, readQuota: (row) => (seams.readSubscriptionQuota ?? defaultReadSubscriptionQuota)(valkeyUsable ? valkeyTalkUrl : null, row, { now: seams.wallClock ?? Date.now }), now: seams.wallClock ?? Date.now })));
 	checks.push(...(await relayChecksOf(env, { cwd, provider, image: jobImage, localUsed, podmanUsed, dockerCode, spawn, extra: service.extra, rows: () => subscriptionCredentials.status?.() ?? null, ask: seams.askRelay })));
 	if (subscriptionDefault.managed) checks.push(...(await smallJobsOnLoginChecks({ provider, image: jobImage, bins: [...(localUsed && dockerCode === 0 ? ["docker"] : []), ...(podmanUsed ? ["podman"] : [])], spawn })));
+	checks.push(...antigravityChecks(env, { find: seams.findAntigravity, there: seams.programAt }));
 	// Issue #1057: each ChatGPT connection this host owns whose calls are notional for want of a declared credit.
 	checks.push(...(await notionalChatgptChecks(env, { connections: () => subscriptionCredentials.status?.() ?? null })));
 
@@ -7705,6 +7708,21 @@ export async function smallJobsOnLoginChecks({ provider, image, bins, spawn }) {
 	const read = await Promise.all(bins.map((bin) => makeImagePreflight({ image, spawnFn: spawn, bin })({ kind: "local" }).catch(() => ({}))));
 	const old = read.map((answer) => answer.capabilities ?? answer.declared).some((declared) => Array.isArray(declared) && !declared.includes(LOGIN_ALONE_CAPABILITY));
 	return old ? [{ ok: false, warn: true, label: `The job image ${printable(image)} makes no small job on a login: with ${printable(provider)} as the default, a look at the goals and every draft of pi is refused here (job-image-login-alone-unsupported)`, fix: "rebuild or pull the job image of this release (docs/job-image.md), or choose a default model that an API key pays for" }] : [];
+}
+
+/**
+ * Issue #1841: Google's own agent on this host. The worker says how full its limits are once a setting names it, and nothing else tells an operator of that setting. A hint and no fault where nobody
+ * asked for it; a setting that names no program is one, since a page then shows no number. Nothing is started. A value of another shape ends the worker's start, which has a line of its own.
+ */
+export function antigravityChecks(env, { find = findAntigravity, there = programAt } = {}) {
+	let bin;
+	try { bin = parseAntigravityBin(env.PI_ANTIGRAVITY_BIN); } catch { return []; }
+	if (bin !== null && there(bin)) return [];
+	const found = find({ env });
+	let line = null;
+	try { if (found !== null) line = `PI_ANTIGRAVITY_BIN=${renderEnvValue(found)}`; } catch { /* No line can hold that path, so it is named alone. */ }
+	if (bin !== null) return [{ ok: false, warn: true, label: `PI_ANTIGRAVITY_BIN names ${printable(bin)}, and no program that this account can run is there, so nothing shows how full Antigravity's limits are`, fix: `${line === null ? "correct it in the worker's .env, or take it out" : `put ${line} in the worker's .env in its place`}, and start the worker again (docs/subscription-auth.md, "Antigravity on a machine")` }];
+	return found === null ? [] : [{ ok: true, label: `Antigravity is on this host (${printable(found)}), and its limits are not shown yet: to show them, put ${line ?? "PI_ANTIGRAVITY_BIN, with that path,"} in the worker's .env and start the worker again` }];
 }
 
 export async function doctorSubscriptionCredentials(env, { cwd = process.cwd(), home = safeHomeDir(), now = Date.now, configure } = {}) {

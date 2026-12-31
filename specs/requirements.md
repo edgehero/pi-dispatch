@@ -16692,9 +16692,12 @@ says so in its own words.
   - Old, gone and away mean what they mean of a plan (`REQ-PLAN-USE-SHOWN`), and a machine that is off is said to be off with or without a number. A machine that signs out keeps no number, and the page says that the program said so, and when.
   - Wherever it is listed it says that no job runs with it, and it never stands in for the sentence that no plan is signed in.
   - No process of its group is left behind, whether it ends, hangs or the worker stops. One it put in a session of its own can stay.
+  - **AMENDED 2026-12-31 (#1841), it says that it is there.** Where the program is on a machine and no setting names it, Subscriptions shall say so with the line that turns it on, Models shall lead there, and doctor shall say the same as a hint. The
+    worker looks for it in its own account's `~/.local/bin` and on its search path, and starts nothing until a person names it. A setting that names no program, and a program that could not be run or did not answer in time, each have words of
+    their own, with what mends them. A path on a machine is an operator's: a viewer reads that the limits are not shown yet, and an agent token nothing. The console offers no button for it, since the setting names a program that the machine runs.
 - **Showing is not acting**: no code that lets a job start reads it, and no job runs with this agent.
 - **Who reads it**: operators and viewers. An agent token gets nothing of it, on no page and in no answer.
-- **Verified by**: `worker/test/agent-use.test.mjs`, `admin/test/plans-on-pages.test.mjs`. The answer they read is the one of a signed-in account (Antigravity 1.6.6, Google AI Ultra, 2026-12-30) before anything was used, and the share it gave after one question. One with a limit that is full was not seen (`OQ-066`).
+- **Verified by**: `worker/test/agent-use.test.mjs`, `worker/test/doctor-subscription.test.mjs`, `admin/test/plans-on-pages.test.mjs`. The answer they read is the one of a signed-in account (Antigravity 1.6.6, Google AI Ultra, 2026-12-30) before anything was used, and the share it gave after one question. One with a limit that is full was not seen (`OQ-066`).
 - **Traces**: `DES-AGENT-USE-SHOWN`, `INT-AGENT-USE-KEY`, `INT-CONSOLE-STATE-API`, `REQ-PLAN-USE-SHOWN`, `OQ-066`.
 
 ## REQ-LOGIN-LIMITS
@@ -18112,6 +18115,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-31 (#1841, Antigravity can be shown) | **`REQ-AGENT-USE-SHOWN` AMENDED**: a machine that has it and does not show it says so, with the line that does; a wrong path and a program without an answer have their own words; a path is an operator's alone. |
 | 2026-12-31 (#1837, a quoted Done when) | **`REQ-FINISH-LINE` AMENDED**: a list in a comment or a block of code is no finish line, by one reader for all who read or write it, and a task that already works to such a list keeps it. UNCHANGED, checked: `REQ-NEW-TASK` and `REQ-SAME-TASK`, whose lines go to the list that reader finds. |
 | 2026-12-31 (#1840, small jobs on a login) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, the Execution clause: a job with `packages: false` runs on a Claude login with that login's own package alone, a job with no pi session opens its login before its call, and the pages say beforehand where no login can. `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: an older image is refused before the reserve. |
 | 2026-12-31 (#1698, it came back) | **`REQ-SAME-TASK` AMENDED**: a task that was fixed and is back takes along what was tried, and the third time the preview asks whether pi starts; and each task of a goal is looked at too, where an open issue may take its place. **`REQ-NEW-TASK` AMENDED**: the lines of Done when go at the end of such a list in the text itself, where there is one outside a comment and a code block, since the first list is the finish line. UNCHANGED, checked: `REQ-FOLDER-TASK` and `REQ-ROADMAP`, whose limits on what starts hold as they are; `REQ-TASK-DRAFT`, whose model reads nothing of another task. |

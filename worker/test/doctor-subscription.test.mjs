@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { writeFileSync, existsSync } from "node:fs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { collectChecks, runDoctor } from "./helpers/doctor.mjs";
-import { doctorSubscriptionCredentials, subscriptionCredentialCheck, listedProviderCredentialChecks, notionalCapChecks, notionalChatgptChecks, smallJobsOnLoginChecks, notionalRoute, WORKER_SERVICE_KEYS } from "../src/doctor.mjs";
+import { doctorSubscriptionCredentials, subscriptionCredentialCheck, listedProviderCredentialChecks, notionalCapChecks, notionalChatgptChecks, smallJobsOnLoginChecks, antigravityChecks, notionalRoute, WORKER_SERVICE_KEYS } from "../src/doctor.mjs";
 import { FIELD_SEP } from "../src/image-preflight.mjs";
 import { TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
 
@@ -110,6 +110,25 @@ test("actual doctor collection selects subscription metadata instead of its lega
 	assert.equal(line.ok, true);
 	assert.match(line.label, /Subscription credential selected/);
 	assert.doesNotMatch(JSON.stringify(line), /set OPENAI_API_KEY|never-print/);
+});
+
+test("issue #1841: doctor names Antigravity where it is on this host and nothing shows its limits, as a hint, and a path that names no program as a warning", async () => {
+	const at = (value, found, there = () => false) => antigravityChecks(value === undefined ? {} : { PI_ANTIGRAVITY_BIN: value }, { find: () => found, there });
+	assert.deepEqual(at(undefined, null), [], "a host without it has no line more");
+	assert.deepEqual(at("", "/home/me/.local/bin/agy"), [{ ok: true, label: "Antigravity is on this host (/home/me/.local/bin/agy), and its limits are not shown yet: to show them, put PI_ANTIGRAVITY_BIN=/home/me/.local/bin/agy in the worker's .env and start the worker again" }]);
+	assert.match(at(undefined, "/home/it's me/agy")[0].label, /put PI_ANTIGRAVITY_BIN, with that path, in the worker's \.env/);
+	assert.deepEqual(at("/opt/agy", "/home/me/agy", () => true), [], "one that is there is what the page shows");
+	const wrong = at("/opt/agy", "/home/me/My Tools/agy")[0];
+	assert.deepEqual([wrong.ok, wrong.warn], [false, true]);
+	assert.match(wrong.label, /^PI_ANTIGRAVITY_BIN names \/opt\/agy, and no program that this account can run is there/);
+	assert.match(wrong.fix, /^put PI_ANTIGRAVITY_BIN='\/home\/me\/My Tools\/agy' in the worker's \.env in its place, and start the worker again/);
+	assert.match(at("/opt/agy", null)[0].fix, /^correct it in the worker's \.env, or take it out, and start the worker again/);
+	assert.deepEqual(at("agy", "/home/me/agy"), [], "another shape has a line of its own");
+	// Wired, and nothing is started for it.
+	const started = [], root = tempDir("doctor-agy-");
+	const checks = await collectChecks({ PATH: "" }, { cwd: root, home: root, out() {}, spawn: (bin, args) => { started.push(String(bin)); return missingBinary(); }, fileExists: () => false, probeValkey: async () => false, nodeVersion: "22.19.0", platform: "linux", agentDir: join(root, "agent"), wallClock: now, findAntigravity: () => "/home/me/agy" });
+	assert.equal(checks.filter((row) => row.label.startsWith("Antigravity is on this host")).length, 1);
+	assert.ok(started.every((bin) => !bin.includes("agy")), started.join());
 });
 
 test("issue #1840: with a login as the default, doctor names a job image that makes no small job on it, and says nothing of a new one, of one that is missing, or with an API key", async () => {

@@ -512,6 +512,13 @@ installed on a machine that runs a worker, and signed in there, Subscriptions, M
 1. Install Antigravity's command-line program on the machine and sign in with it, as the account that runs the worker.
 2. Set where it is in that machine's `.env`, as a whole path: `PI_ANTIGRAVITY_BIN=/home/me/.local/bin/agy`. Start the worker again.
 
+You need not look the path up. Where the program is on a machine and the setting is not there, Subscriptions says so and gives an operator this line with the path in it, and so does `pi-dispatch doctor` on that machine.
+
+- **Until you set it nothing is started.** The worker only looks whether the program is there: in `~/.local/bin` of its own account, then on its search path. You add the line on the machine itself. The console can't, since
+  the setting names a program that the machine runs.
+- **A path that names no program** is said on the page, with the right one where the worker found it. A program that could not be run, or gave no answer in 20 seconds, has words of its own and the question to ask it by hand.
+- Only an operator sees a path. A viewer reads that the limits are not shown yet, and an agent token reads nothing of it.
+
 - **The worker asks the program, and not Google.** It runs `agy login --status` and `agy usage --json`, at most once in five minutes, and only while somebody has a page with a plan open. Reading
   them used nothing when it was measured: the answer counts its own turns and tokens, and both were 0. The program gets no key of pi-dispatch, and nothing it says of the account is kept.
 - **Each limit is of a group of models**: five hours and a week for the Gemini models, and the same two for the models of others. One that nobody has used yet shows no reset, since its time only starts with the first use.
@@ -522,7 +529,7 @@ installed on a machine that runs a worker, and signed in there, Subscriptions, M
 - **A machine that is signed out** is asked nothing more, so no browser opens on it. The page says what the program said, and when. Which account is signed in is not said.
 - **It is ended when it has answered**, with what it started beside it, also when the worker stops. Only a program that it puts in a session of its own can stay.
 - When a machine gets another name, the answer under its old name is taken away, and it gives one under the new name.
-- Take the line out of `.env` to stop it. The worker then takes its last answer away.
+- Take the line out of `.env` to stop it. The worker then takes its last answer away, and the page says again that its limits are not shown.
 
 ### What a number does
 

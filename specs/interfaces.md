@@ -23996,15 +23996,18 @@ project's council was asked about.
   "askedAt": 1798566060000, "failedAt": null } }
 ```
 
-- `state` is `signed-in`, `signed-out` or `failed` (not there, over 20 seconds, or an error). `overage` is `on`, `off` or `unknown`, from `useG1Credits` of the agent's own `settings.json`. `reading` is as in `INT-PLAN-USE-KEY`, without `monthly`,
+- `state` is `signed-in`, `signed-out`, `failed` (not there, over 20 seconds, or an error) or, AMENDED 2026-12-31 (#1841), `off`: the program is on the machine and no setting names it, so nothing was asked and every other field is empty. `overage` is `on`, `off` or `unknown`, from `useG1Credits` of the agent's own `settings.json`. `reading` is as in `INT-PLAN-USE-KEY`, without `monthly`,
   null where no number was ever read and after a sign-out. `failedAt` is the last answer without a number since the reading.
+- **AMENDED 2026-12-31 (#1841)**: `why`, with `failed` alone, is `not-there` (no program that the worker's account may run is at the path, so nothing was started) or `no-answer`. `path` is where the program is (`off`) or was looked for (`failed`), and `found`, with `not-there`,
+  where another one is: whole paths of at most 1024 characters without a control or an invisible character. `readSubscriptionStatus` leaves both out unless it is asked for an operator's own text, and so does every page, log and agent's read. A worker without the setting looks once
+  in five minutes and writes when the path changes, else each hour.
 - **What is run**: `<PI_ANTIGRAVITY_BIN> login --status` (0 signed in, 1 not) and, signed in, `<PI_ANTIGRAVITY_BIN> usage --json`, in `/`, with no input, at most 20 seconds and 256 KiB each, its updater off, and of the worker's environment only what
   finds its home, its session and its proxy. It leads a process group, which is ended whole however it ended and when the worker stops. A path that is no program is `failed`. Its error output is dropped. 
 - **What is read of the answer** (seen on 1.6.6, documented nowhere): with `status` `SUCCESS` and `command.name` `usage`, each of `command.data.groups[].buckets[]` is a limit: `window` `5h` is `five-hour`, `weekly` is `seven-day` and any other `other`; `usedPercent` is
   what `remaining_fraction` (0 to 1) leaves, null where it is no such number; `resetAt` is `reset_time` with its zone and at most 32 days ahead, null where all of it is left; `name` is the group's. Its ids, its text and its descriptions are dropped. Another shape is no reading, and `failedAt` says when: so is a group without limits, a limit that is no object, and more than 16.
-- It is asked while `dispatch:plan-use-looked` is there and the last question is over five minutes ago. A worker without the setting deletes its field, and so does a rename or a retirement of the machine.
+- It is asked while `dispatch:plan-use-looked` is there and the last question is over five minutes ago. A worker without the setting deletes its field where the program is not on its machine, and so does a rename or a retirement of the machine.
 - Bounds: 64 KiB a field, 64 machines, 16 limits. Every value is rebuilt field by field; one of another `version` or written over 90 days ago is left out. The key lives 90 days after its last change.
-- **Mixed versions**: the key is new. An older release neither writes nor reads it.
+- **Mixed versions**: the key is new in 5.9.1. An older release neither writes nor reads it. A console of 5.9.1 leaves a field with `off` out, and shows a `failed` one without its `why`.
 
 ## INT-PLAN-CREDIT-COUNTER
 
@@ -26893,4 +26896,5 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-31 (#1698, looks like one you have) | **NEW `INT-SAME-TASK-ASKS`**: the page's question, `tasks:same*` and what each forge is asked. **`INT-NEW-TASK-ASKS` AMENDED**: `mode` `add`. **`INT-WORK-RECORD` AMENDED**: NEW key `work:titles:<repository>`, the items of a repository that have a title kept. No version of a record or of job data moves. |
 | 2026-12-31 (#1698, it came back) | **`INT-SAME-TASK-ASKS` AMENDED**: the page's question for one that came back and for a task of a goal, and `change`. **`INT-NEW-TASK-ASKS` AMENDED**: `back`. **`INT-ROADMAP-STATE` AMENDED**: `use`, `back` and `unsaid` of a plan's task. **`INT-WORK-RECORD` AMENDED**: NEW key `work:back:<item>`. No version of a record or of job data moves. UNCHANGED, checked: `INT-FOLDER-TASKS`, whose task keeps its text alone. |
 | 2026-12-31 (two small repairs) | **`INT-TASK-PICTURES` AMENDED**: a picture that pi drafts from is kept as long as the draft. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: a number taken for an answer or a message whose file could not be written is used at the next try. UNCHANGED, checked: no number is used twice, the counter in Valkey and its file. |
+| 2026-12-31 (#1841, Antigravity can be shown) | **`INT-AGENT-USE-KEY` AMENDED**: the state `off`, and `why`, `path` and `found`, the last two for an operator's read alone. The version stays: a reader that knows none of them leaves them out. |
 | 2026-12-31 (#1840, small jobs on a login) | **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: NEW capability token and last `CAPABILITY_GATES` row `loginAlone` (`job-image-login-alone-unsupported`, pre-spend), and `PI_PACKAGES` on a job that withholds the staged packages, which names its login's own alone. A run record's `reason` gains that one word. |

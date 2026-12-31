@@ -7,7 +7,7 @@
  * time beside it, so no colour says anything alone. After its reset a limit has no bar. ChatGPT has none at all, and no percent either: its
  * line says what pi-dispatch did on it, and where a person reads the number.
  */
-import { agentUseView, AGENT_NO_JOBS, AGENT_OVERAGE_WORDS, AGENT_SIGNED_OUT, CHATGPT_USAGE_URL, fullestLimit, planHasRoom, planShare, planUseView, planWorthALook } from "@edgehero/pi-dispatch/plan-use-view";
+import { agentUseView, AGENT_FAILED_WORDS, AGENT_NO_JOBS, AGENT_OVERAGE_WORDS, AGENT_SIGNED_OUT, CHATGPT_USAGE_URL, fullestLimit, planHasRoom, planShare, planUseView, planWorthALook } from "@edgehero/pi-dispatch/plan-use-view";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -123,12 +123,13 @@ export function planItem({ login, name, now, link = false, more = null, hold = n
 /** An agent with limits of its own (issue #1778): Antigravity on a machine, apart from every login, since Google gives it other limits than apps such as pi. */
 export const agentUseOf = (at, now) => agentUseView(at, now, { away: at.away });
 export const agentTitle = (at) => `Antigravity on ${at.host}`;
-export function agentItem(at, now) {
+/** `mends` is what a person can do about one that gave no answer, where a page has room for it. */
+export function agentItem(at, now, { mends = null } = {}) {
   const use = agentUseOf(at, now), off = at.away ? ", its machine is off" : "";
-  const said = at.state === "signed-out" ? AGENT_SIGNED_OUT : use.at !== null && use.limits.length === 0 || use.at === null && at.state === "signed-in" ? "It gave no number that could be read, so how much is used is not known." : null;
+  const said = at.state === "signed-out" ? AGENT_SIGNED_OUT : at.why !== undefined ? AGENT_FAILED_WORDS[at.why] : use.at !== null && use.limits.length === 0 || use.at === null && at.state === "signed-in" ? "It gave no number that could be read, so how much is used is not known." : null;
   // Of a machine that is off `planRead` says so beside a number, and this one has none for now.
   const read = at.state === "signed-out" ? html`asked ${clockHtml(at.askedAt, now)}${off}` : use.at === null ? html`${at.askedAt === null ? PLAN_USE_WORDS.neverRead : planRead(use, now)}${off}` : planRead(use, now);
-  return html`<li><div class="plu-h"><b>${agentTitle(at)}</b><small>${read}</small></div>${planLines(use, now, { who: agentTitle(at) })}${said === null ? null : html`<p class="plu-q">${said}</p>`}<p class="plu-q">${AGENT_NO_JOBS} ${AGENT_OVERAGE_WORDS[at.overage]}</p></li>`;
+  return html`<li><div class="plu-h"><b>${agentTitle(at)}</b><small>${read}</small></div>${planLines(use, now, { who: agentTitle(at) })}${said === null ? null : html`<p class="plu-q">${said}</p>`}${mends}<p class="plu-q">${AGENT_NO_JOBS} ${AGENT_OVERAGE_WORDS[at.overage]}</p></li>`;
 }
 export const agentHeight = (at, now) => 2 + Math.max(1, agentUseOf(at, now).limits.length);
 /** A key with a budget, in dollars and apart from every plan. */

@@ -7,7 +7,7 @@ import { loadPageData, parsePageQuery, renderPage } from "../../src/console/page
 import { creditFixture, endsIn, loginsFixture, loginsWork } from "./logins-fixture.mjs";
 import { DAY, faultSnapshot } from "./fault-goldens.mjs";
 import { NOW as DAY_NOW } from "./overview-snapshot.mjs";
-import { agentsUsed, chatgptFull, plansStates, plansUsed } from "./plan-use-fixture.mjs";
+import { agentsOff, agentsUsed, chatgptFull, plansStates, plansUsed } from "./plan-use-fixture.mjs";
 import { normalizeClaudeQuota } from "@edgehero/pi-dispatch/subscription-quota";
 
 const NOW = Date.UTC(2026, 6, 18, 15, 50);
@@ -160,6 +160,10 @@ export const LOGINS_DRAW = Object.freeze({
   // Google's own agent, with limits of its own (issue #1778): in every state, as a viewer reads it, and what a machine says today.
   "connections-plans-agent.operator": () => drawLogins({ logins: agentsUsed() }),
   "connections-plans-agent.viewer": () => drawLogins({ role: "viewer", logins: agentsUsed() }),
+  // Issue #1841: on a machine and not turned on, with a wrong path, and without an answer.
+  "connections-plans-agent-off.operator": () => drawLogins({ logins: agentsOff() }),
+  "connections-plans-agent-silent.operator": () => drawLogins({ logins: agentsOff({ silent: true }) }),
+  "connections-plans-agent-off.viewer": () => drawLogins({ role: "viewer", logins: agentsOff({ only: true }) }),
   "connections-plans-agent-today.operator": () => drawLogins({ logins: agentsUsed({ states: false }) }),
   "connections-plans-agent-unused.operator": () => drawLogins({ logins: agentsUsed({ unused: true }) }),
   "connections-plans.viewer": () => drawLogins({ role: "viewer", logins: plansUsed }),

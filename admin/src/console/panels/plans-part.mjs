@@ -5,7 +5,9 @@
  */
 import { NO_PLAN_REPORTED, PLAN_MAY_BE_MISSING } from "../../pool-cost-words.mjs";
 import { planProviderName } from "../../logins-view.mjs";
+import { listed } from "../../words.mjs";
 import { usd } from "@edgehero/pi-dispatch/model-pool-checks";
+import { hrefOf } from "../addresses.mjs";
 import { dayText } from "./common.mjs";
 import { html } from "../html.mjs";
 import { loginsDrawn, loginsOf, planOf } from "./logins.mjs";
@@ -22,6 +24,12 @@ const creditLine = (login, now, who) => {
   const usedPercent = Math.min(100, (100 * has.spent) / Math.max(1, has.amount));
   return planLine({ name: "Included credit", who, usedPercent, level: usedPercent >= 100 ? "full" : usedPercent >= 80 ? "high" : "ok", value: spentText(has.spent), of: ` of ${spentText(has.amount)}`, resets: renews });
 };
+
+/** That Antigravity is on a machine and its limits are not shown yet (issue #1841), with the way to where that is turned on. Nothing where every one of them is asked, or none is there. */
+export function agentsOffNote(view) {
+  const off = loginsOf(view).auth.agentsOff ?? [];
+  return off.length === 0 ? null : html`<p class="plu-q">Antigravity is on ${listed(off.map((at) => at.host))}. Its limits are not shown yet. <a class="link" href="${hrefOf("connections-subscriptions")}#p-wlgc-agent">Subscriptions</a> says how to show them.</p>`;
+}
 
 /**
  * `{ list, more, bare, none, partial }`: the plans drawn (`most` of them), how many are not, whether there is no plan and no key among them, why, and whether one may be missing; null where nobody read them.

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { AGENT_USE_KEY, makeAgentUse, overageOf, parseAgentUse, readAgentUse, readAntigravityUse, runAgent, normalizeAntigravityUse } from "../src/agent-use.mjs";
+import { AGENT_USE_KEY, findAntigravity, makeAgentUse, overageOf, parseAgentUse, readAgentUse, readAntigravityUse, runAgent, normalizeAntigravityUse } from "../src/agent-use.mjs";
 import { AGENT_OVERAGE_WORDS, AGENT_OVERAGES, agentUseView } from "../src/plan-use-view.mjs";
 import { PLAN_USE_LOOKED_KEY } from "../src/plan-use.mjs";
 import { parseAntigravityBin } from "../src/config.mjs";
@@ -157,7 +157,7 @@ test("a path that is no program is no answer, stored with its time, and never a 
 		assert.deepEqual([said.state, said.failedAt], ["failed", NOW]);
 	}
 	const redis = valkey({ looked: true });
-	await makeAgentUse({ redis, host: "mini1", bin: "/opt/agy", now: () => NOW, read: () => { throw new Error("x"); } }).tick();
+	await makeAgentUse({ redis, host: "mini1", bin: "/opt/agy", there: () => true, now: () => NOW, read: () => { throw new Error("x"); } }).tick();
 	const thrown = parseAgentUse(redis.hash.get("mini1"), { now: NOW });
 	assert.deepEqual([thrown.state, thrown.failedAt], ["failed", NOW]);
 	// No file left to open: the child has no pipe, and says why only later.
@@ -184,7 +184,7 @@ test("it says that it asks before it asks, and says its word again each hour", a
 	let now = NOW;
 	// Kept and compared after the round, which stores whatever is thrown inside the read.
 	let asked;
-	const redis = valkey({ looked: true }), use = makeAgentUse({ redis, host: "mini1", bin: "/opt/agy", now: () => now, read: async () => { asked = redis.hash.get("mini1"); return { state: "signed-in", overage: "off", windows: null }; } });
+	const redis = valkey({ looked: true }), use = makeAgentUse({ redis, host: "mini1", bin: "/opt/agy", there: () => true, now: () => now, read: async () => { asked = redis.hash.get("mini1"); return { state: "signed-in", overage: "off", windows: null }; } });
 	await use.tick();
 	assert.equal(parseAgentUse(asked, { now })?.askedAt, NOW, "a worker that stops half way asks no second time");
 	redis.looked = false;
@@ -204,7 +204,7 @@ test("the status every page reads carries it, beside the machine that says it", 
 
 test("it is asked only while somebody looks, and once in five minutes", async () => {
 	let now = NOW, asked = 0, answer = { state: "signed-in", overage: "off", windows: WINDOWS };
-	const redis = valkey(), use = makeAgentUse({ redis, host: "mini1", bin: "/opt/agy", now: () => now, read: async () => { asked++; return answer; } });
+	const redis = valkey(), use = makeAgentUse({ redis, host: "mini1", bin: "/opt/agy", there: () => true, now: () => now, read: async () => { asked++; return answer; } });
 	const stored = () => parseAgentUse(redis.hash.get("mini1"), { now });
 	await use.tick();
 	assert.deepEqual([asked, redis.said], [0, []], "nobody looks");
@@ -222,10 +222,10 @@ test("it is asked only while somebody looks, and once in five minutes", async ()
 	await use.tick();
 	assert.deepEqual([stored().state, stored().reading], ["signed-out", null], "who signs in next may be somebody else");
 	// A worker that starts again asks no more often, and one whose program was taken away says nothing any more.
-	const again = makeAgentUse({ redis, host: "mini1", bin: "/opt/agy", now: () => now, read: async () => { asked++; return answer; } });
+	const again = makeAgentUse({ redis, host: "mini1", bin: "/opt/agy", there: () => true, now: () => now, read: async () => { asked++; return answer; } });
 	await again.tick();
 	assert.equal(asked, 3);
-	await makeAgentUse({ redis, host: "mini1", bin: null, now: () => now }).tick();
+	await makeAgentUse({ redis, host: "mini1", bin: null, find: () => null, now: () => now }).tick();
 	assert.deepEqual(await readAgentUse(redis, { now: () => now }), {});
 });
 
@@ -244,6 +244,66 @@ test("a page says it as it says a plan: old is no room, and signed out is no num
 	assert.deepEqual(at({}).limits.map((l) => [l.name, l.usedPercent, l.level]), [["5 hours, Gemini models only", 42, "ok"]]);
 	assert.deepEqual([at({}, NOW + 6 * MIN).limits[0].level, at({}, NOW, { away: true }).limits[0].level, at({}, NOW + 2 * HOUR).limits[0].gone], ["old", "old", true]);
 	assert.deepEqual([at({ state: "signed-out", reading: null }).signedOut, at({ reading: null }).limits], [true, []]);
+});
+
+test("with the setting off the program is looked for and never started, and one that is there is said with its path (issue #1841)", async () => {
+	const dir = tempDir("agy-home-"), own = join(dir, ".local", "bin"), other = join(dir, "other"), started = join(dir, "started");
+	const put = (folder, mode = 0o755) => { mkdirSync(folder, { recursive: true }); writeFileSync(join(folder, "agy"), `#!/bin/sh\ntouch ${started}\n`); chmodSync(join(folder, "agy"), mode); };
+	const env = { HOME: dir, PATH: `relative:.::${dir}/gone:${other}` };
+	assert.equal(findAntigravity({ env }), null);
+	put(other);
+	assert.equal(findAntigravity({ env }), join(other, "agy"));
+	put(own, 0o644);
+	assert.equal(findAntigravity({ env }), join(other, "agy"), "a file that is no program is none");
+	put(own);
+	assert.equal(findAntigravity({ env }), join(own, "agy"), "where its own installer puts it comes first");
+	mkdirSync(join(dir, "folder", "agy"), { recursive: true });
+	assert.equal(findAntigravity({ env: { HOME: join(dir, "nobody"), PATH: join(dir, "folder") } }), null, "a folder of that name is no program");
+	assert.equal(findAntigravity({ env: { HOME: "/home/me", PATH: "/a\nb:/ok" }, there: () => true }), "/home/me/.local/bin/agy");
+	assert.equal(findAntigravity({ env: { HOME: "/home/a\u202eb", PATH: "/a\nb:/ok" }, there: () => true }), "/ok/agy", "a path that no line can hold is passed over");
+
+	let now = NOW;
+	const redis = valkey({ looked: true }), stored = () => parseAgentUse(redis.hash.get("mini1"), { now });
+	const use = makeAgentUse({ redis, host: "mini1", bin: null, find: () => findAntigravity({ env }), now: () => now, read: () => { throw new Error("asked"); } });
+	for (let i = 0; i < 3; i += 1) { await use.tick(); now += 6 * MIN; }
+	assert.deepEqual(stored(), { state: "off", overage: "unknown", reading: null, askedAt: null, failedAt: null, path: join(own, "agy") });
+	assert.deepEqual([redis.said, existsSync(started)], [["set"], false], "said once, and nothing was started");
+	now += HOUR;
+	await use.tick();
+	assert.deepEqual(redis.said, ["set", "set"], "and again each hour, so the word of a machine that runs does not end");
+	rmSync(join(own, "agy"));
+	rmSync(join(other, "agy"));
+	now += 6 * MIN;
+	await use.tick();
+	assert.equal(stored(), null, "one that was removed is not shown");
+});
+
+test("a setting that names no program is said with the path that was found, and starts nothing (issue #1841)", async () => {
+	const redis = valkey({ looked: true, stored: JSON.stringify({ version: 1, at: NOW, antigravity: { state: "off", path: "/home/me/.local/bin/agy" } }) });
+	const use = (more) => makeAgentUse({ redis, host: "mini1", bin: "/opt/agy", now: () => NOW, ...more }), stored = () => parseAgentUse(redis.hash.get("mini1"), { now: NOW });
+	await use({ there: () => false, find: () => "/home/me/.local/bin/agy", read: () => { throw new Error("asked"); } }).tick();
+	assert.deepEqual(stored(), { state: "failed", overage: "unknown", reading: null, askedAt: NOW, failedAt: NOW, why: "not-there", path: "/opt/agy", found: "/home/me/.local/bin/agy" });
+	redis.hash.delete("mini1");
+	await use({ there: () => false, find: () => null }).tick();
+	assert.equal(Object.hasOwn(stored(), "found"), false);
+	redis.hash.delete("mini1");
+	await use({ there: () => true, read: async () => ({ state: "failed", overage: "off", windows: null }) }).tick();
+	assert.deepEqual([stored().why, stored().path], ["no-answer", "/opt/agy"]);
+	redis.hash.delete("mini1");
+	await use({ there: () => true, read: async () => ({ state: "signed-in", overage: "off", windows: WINDOWS }) }).tick();
+	assert.deepEqual([Object.hasOwn(stored(), "why"), Object.hasOwn(stored(), "path")], [false, false], "one that answers needs neither");
+	for (const [bad, field] of [[{ path: "agy" }, "path"], [{ path: "/a\nb" }, "path"], [{ path: `/${"a".repeat(1100)}` }, "path"], [{ found: 1 }, "found"], [{ why: "x" }, "why"]]) {
+		assert.equal(Object.hasOwn(parseAgentUse(JSON.stringify({ version: 1, at: NOW, antigravity: { state: "failed", ...bad } }), { now: NOW }), field), false, JSON.stringify(bad));
+	}
+});
+
+test("a path on a machine is an operator's: the status every page reads has none, and the read that asks for text has it (issue #1841)", async () => {
+	const word = (more) => JSON.stringify({ version: 1, at: NOW, antigravity: { state: "failed", why: "not-there", path: "/home/me/agy", found: "/home/me/.local/bin/agy", ...more } });
+	const redis = { get: async () => JSON.stringify({ state: "ready", partial: false, connections: [] }), hgetall: async (key) => (key === AGENT_USE_KEY ? { mini1: word() } : {}) };
+	const read = async (text) => (await readSubscriptionStatus(redis, ["mini1"], { now: () => NOW, text })).agentUse.mini1.antigravity;
+	const plain = await read(false), whole = await read(true);
+	assert.deepEqual([plain.why, Object.hasOwn(plain, "path"), Object.hasOwn(plain, "found")], ["not-there", false, false]);
+	assert.deepEqual([whole.path, whole.found], ["/home/me/agy", "/home/me/.local/bin/agy"]);
 });
 
 test("nothing that lets a job start reads it", () => {

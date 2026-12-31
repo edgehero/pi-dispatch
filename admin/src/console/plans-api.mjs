@@ -2,7 +2,7 @@
  * `GET /api/plans` (issue #1746): how full each plan is, as text, for `pi-dispatch chat`'s `/plans`. The numbers and times are the pages' own
  * (`planUseOf`), so a terminal and a page never disagree. A person's alone: which login a run is on, and when, is no agent's.
  */
-import { AGENT_NO_JOBS, AGENT_OVERAGE_WORDS, AGENT_SIGNED_OUT, planUseText } from "@edgehero/pi-dispatch/plan-use-view";
+import { AGENT_FAILED_WORDS, AGENT_NO_JOBS, AGENT_OVERAGE_WORDS, AGENT_SIGNED_OUT, planUseText } from "@edgehero/pi-dispatch/plan-use-view";
 import { planProviderName } from "../logins-view.mjs";
 import { loginsDrawn, loginsOf } from "./panels/logins.mjs";
 import { agentTitle, agentUseOf, planCompany, planUseOf } from "./panels/plan-use.mjs";
@@ -11,7 +11,7 @@ import { planTitle } from "./panels/plans-part.mjs";
 /** An agent with limits of its own (issue #1778), a line for what it does past them. */
 function agentText(at, now) {
   const { read, lines } = planUseText(agentUseOf(at, now), now, { company: "Google" });
-  return { name: agentTitle(at), provider: "google", agent: true, read, lines: [...(at.state === "signed-out" ? [AGENT_SIGNED_OUT] : lines), ...(at.away && read === null ? ["its machine is off"] : []), `${AGENT_NO_JOBS} ${AGENT_OVERAGE_WORDS[at.overage]}`] };
+  return { name: agentTitle(at), provider: "google", agent: true, read, lines: [...(at.state === "signed-out" ? [AGENT_SIGNED_OUT] : lines), ...(at.why === undefined ? [] : [AGENT_FAILED_WORDS[at.why]]), ...(at.away && read === null ? ["its machine is off"] : []), `${AGENT_NO_JOBS} ${AGENT_OVERAGE_WORDS[at.overage]}`] };
 }
 
 /** `{ version, plans: [{ name, provider, read, lines }], partial }`, or null where no login could be read. */

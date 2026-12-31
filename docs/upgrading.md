@@ -479,6 +479,11 @@ A `Done when` in a code block of an issue, such as a template or a log, was take
 the one pi writes where it has none. **A task that ran before the upgrade keeps the lines it works to** until somebody changes them, in the issue or on the task's page. Look at the task's page where you
 think one of them is quoted.
 
+### Antigravity says that its limits can be shown (#1841)
+
+Where Google's agent Antigravity is on a machine and `PI_ANTIGRAVITY_BIN` is not set, Subscriptions and `pi-dispatch doctor` now name it and give [the line that shows its limits](subscription-auth.md#antigravity-on-a-machine).
+Nothing is started until you add that line. A path that names no program is a warning of `doctor`. An older console shows neither.
+
 ## 5.9.1: goals with subgoals, the tasks you have already, pictures with a task, and when it is done
 
 5.9.1 ships everything since 5.9.0. First what to do and in which order, then what changes by itself and how to go back. Each new thing has a part of
