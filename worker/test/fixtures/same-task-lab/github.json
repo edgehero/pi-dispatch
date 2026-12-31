@@ -1,0 +1,705 @@
+{
+ "about": "GitHub's newer issue search over GraphQL, asked on github.com on 31 December 2026 of this repository's own issues with the gh login's token. Texts cut at 700 characters, comments at 200.",
+ "answers": [
+  {
+   "route": "POST /graphql",
+   "variables": {
+    "q": "repo:edgehero/pi-dispatch is:issue in:title,body (photo OR resident OR picture)",
+    "first": 10
+   },
+   "body": {
+    "data": {
+     "search": {
+      "nodes": [
+       {
+        "number": 1697,
+        "title": "New task: add pictures",
+        "body": "## Problem\n\nA picture often says what is wrong faster than words: a button that is cut off, two files where one should be, an error on a screen. New task takes words alone. A person then puts the picture on GitHub by hand after the issue exists, and by that time pi has started without it.\n\n## What it should do\n\n1. **Add pictures to a new task**: paste, drop, or pick them. On a phone the field offers the camera. 4 at most.\n2. **pi gets them as files** in its run, beside the task's words, from the first run on. The task says what each shows, in a line you may write under it.\n3. **They stand on the task's page**, large, with what is said of them, where a request of pi shows its own pictures too",
+        "state": "OPEN",
+        "stateReason": null,
+        "createdAt": "2026-12-28T08:25:32Z",
+        "closedAt": null,
+        "timelineItems": {
+         "nodes": []
+        },
+        "closedByPullRequestsReferences": {
+         "nodes": []
+        },
+        "comments": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 1732,
+        "title": "Research how to reuse an agent-designed project view without sharing project data",
+        "body": "## Problem\n\nAn operator likes a view that shows which reviews have stalled. They want the same layout on a second project with different repositories, model access and data visibility. What could they safely carry over and preview before adopting it?\n\n[Herdr’s gallery](https://herdr.dev/gallery/) makes layouts easy to discover and reuse. pi-dispatch already has [project views](https://github.com/edgehero/pi-dispatch/blob/main/docs/project-views.md), resident proposals, previews and framed custom pages. Start from those capabilities.\n\n## What to try\n\n- Give an agent a prose request and sample data for two views, a review backlog and a weekly report of visible changes. Compare a built-in view ",
+        "state": "OPEN",
+        "stateReason": null,
+        "createdAt": "2026-12-28T15:24:29Z",
+        "closedAt": null,
+        "timelineItems": {
+         "nodes": []
+        },
+        "closedByPullRequestsReferences": {
+         "nodes": []
+        },
+        "comments": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 1728,
+        "title": "Research when a request should return to Needs you",
+        "body": "## Problem\n\nA job asks for a decision. A person answers on the forge. A later report still needs evidence, and a resident describes the same problem in different words. Should the person see another request, an update on the task, or nothing?\n\n[Herdr’s inbox](https://herdr.dev/mobile/) distinguishes unread activity from an agent waiting on someone. In pi-dispatch the thing that needs attention can outlive a run and have several sources. A read receipt alone cannot settle it.\n\n## What to investigate\n\n- Trace one decision through a [job question](https://github.com/edgehero/pi-dispatch/blob/main/docs/questions.md), a resident report and a forge reply. Which identifiers and revisions prove that",
+        "state": "OPEN",
+        "stateReason": null,
+        "createdAt": "2026-12-28T15:23:13Z",
+        "closedAt": null,
+        "timelineItems": {
+         "nodes": []
+        },
+        "closedByPullRequestsReferences": {
+         "nodes": []
+        },
+        "comments": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 1653,
+        "title": "To do: a photo in the report of an always-on automation",
+        "body": "Follow-up of #1475, which left this out on purpose.\n\n## Problem\n\nA To do from a task can ask for one photo in its report. A To do from an always-on automation cannot: the worker refuses a `report` with `photo` there (`photo: false` in `worker/src/resident-page.mjs`). A person can then only describe a label, a meter or a cable in words.\n\nIts report also travels another way. A task's report starts a new run, which gets the photo as a file beside it. An always-on automation gets its report as a JSON line in `/inbox`, read by its own code, and that has no place for a file.\n\n## What\n\n- A To do on a living page may ask for a photo, under the same name and with the same limits as in #1475.\n- The pe",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "createdAt": "2026-12-27T07:25:47Z",
+        "closedAt": "2026-12-31T01:29:29Z",
+        "timelineItems": {
+         "nodes": [
+          {
+           "actor": {
+            "login": "edgehero"
+           },
+           "closer": {
+            "number": 1827,
+            "merged": true,
+            "repository": {
+             "nameWithOwner": "edgehero/pi-dispatch"
+            }
+           }
+          }
+         ]
+        },
+        "closedByPullRequestsReferences": {
+         "nodes": [
+          {
+           "number": 1827,
+           "merged": true,
+           "repository": {
+            "nameWithOwner": "edgehero/pi-dispatch"
+           }
+          }
+         ]
+        },
+        "comments": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 1183,
+        "title": "READMEs: residents, their pages and questions, and pictures of today's console",
+        "body": "The READMEs do not show residents, and most of their console pictures are older than the pages they show.\n\n- **Residents are missing.** Resident services (#1136) and a resident's pages, living page and questions (#1160) are not in the root README's \"What else it does\" or the admin README's list of what the console shows. The root README links docs/residents.md once, from its docs index.\n- **The console pictures are behind.** 15 of the 26 pictures the READMEs show predate the last change to the golden they are shot from (`launch/console-picks.mjs`): Overview, Overview on a phone, Run live, Loaded, Steer, Question, Fleet, a trigger and its preview, Capacity, Subscription, Approval, Recovery, S",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "createdAt": "2026-12-01T22:49:51Z",
+        "closedAt": "2026-12-02T12:20:20Z",
+        "timelineItems": {
+         "nodes": [
+          {
+           "actor": {
+            "login": "edgehero"
+           },
+           "closer": {}
+          }
+         ]
+        },
+        "closedByPullRequestsReferences": {
+         "nodes": [
+          {
+           "number": 1187,
+           "merged": true,
+           "repository": {
+            "nameWithOwner": "edgehero/pi-dispatch"
+           }
+          }
+         ]
+        },
+        "comments": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 1704,
+        "title": "A picture and a table with a question of an always-on automation, and with a To do",
+        "body": "## Problem\n\nA question of a task can hold pictures (#1405). One of an always-on automation cannot: `docs/residents.md` says that a detail has no images. It can only describe what it saw in words. A list of cases, such as five issues and where each one was fixed, becomes one long sentence.\n\nThe owner said on 27 Dec that he wants the details and the images where something needs him, and on 28 Dec that what needs him on an always-on automation has to follow the same design rules.\n\n## What it should do\n\n**1. A picture.** A detail of its question may name up to 2 pictures, 4 for a question, with a caption for each. The bounds are the ones of a task's question. The file is one it keeps in `/pages`",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "createdAt": "2026-12-28T11:27:03Z",
+        "closedAt": "2026-12-31T00:43:50Z",
+        "timelineItems": {
+         "nodes": [
+          {
+           "actor": {
+            "login": "edgehero"
+           },
+           "closer": {
+            "number": 1818,
+            "merged": true,
+            "repository": {
+             "nameWithOwner": "edgehero/pi-dispatch"
+            }
+           }
+          }
+         ]
+        },
+        "closedByPullRequestsReferences": {
+         "nodes": [
+          {
+           "number": 1818,
+           "merged": true,
+           "repository": {
+            "nameWithOwner": "edgehero/pi-dispatch"
+           }
+          }
+         ]
+        },
+        "comments": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 1266,
+        "title": "Talk to a resident from the console, and residents to each other",
+        "body": "Split from #1235 (what #1226 left out).\n\nThe fleet chat proposes changes to residents; it does not talk with one, and residents do not talk with each other.\n\n**Proposal:** a person can send a message to one resident from its page and read its answer there, and a resident can leave a message for another, both through the console and its audit, never a direct channel between containers.\n\n**Not in it:** the fleet chat talking to a resident for the person.\n\n## Carry over from the old layout\n\nFound by the gap audit of 9 Dec (#1352): what this issue asks for that its Work cards do not draw yet. Build each in its card's layout, light and dark, and tick it. `design/legacy/CARRYOVER.md` holds the ful",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "createdAt": "2026-12-06T14:37:03Z",
+        "closedAt": "2026-12-10T01:32:59Z",
+        "timelineItems": {
+         "nodes": [
+          {
+           "actor": {
+            "login": "edgehero"
+           },
+           "closer": {
+            "number": 1379,
+            "merged": true,
+            "repository": {
+             "nameWithOwner": "edgehero/pi-dispatch"
+            }
+           }
+          }
+         ]
+        },
+        "closedByPullRequestsReferences": {
+         "nodes": [
+          {
+           "number": 1379,
+           "merged": true,
+           "repository": {
+            "nameWithOwner": "edgehero/pi-dispatch"
+           }
+          }
+         ]
+        },
+        "comments": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 1167,
+        "title": "Residents: a calmer Residents tab and resident page, each fact said once and the rest folded",
+        "body": "Part of #1160. Console only: nothing new in the worker. Works with or without the living page (#1164); with it, each card shows the page's summary line.\n\n## Goal\n\nMake the Residents tab and a resident's page say each fact once and fold the rest, as the run page's Loaded card does: one line per kind, details folded.\n\n## Today (main at 0851b020)\n\n- **Triage's spent hold is said six times:** the Running and Spend number cards, Needs a look, the card's tag, its spend bar, and the Keys note.\n- **The tab** opens with four number cards for two residents. The Resume preview opens mid-page and pushes the cards down. The exchange pair (triage and labeler) shows as two unrelated cards.\n- **A resident's",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "createdAt": "2026-11-30T19:31:26Z",
+        "closedAt": "2026-12-01T22:15:32Z",
+        "timelineItems": {
+         "nodes": [
+          {
+           "actor": {
+            "login": "edgehero"
+           },
+           "closer": {}
+          }
+         ]
+        },
+        "closedByPullRequestsReferences": {
+         "nodes": [
+          {
+           "number": 1174,
+           "merged": true,
+           "repository": {
+            "nameWithOwner": "edgehero/pi-dispatch"
+           }
+          }
+         ]
+        },
+        "comments": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 1160,
+        "title": "Residents: a living page with questions, calmer Residents pages, and a Residents card on Overview (tracking)",
+        "body": "Tracking issue. A resident shows what it does on a living page, asks a person questions there and gets the answers back, and every resident is on Overview. The work is split into the issues below, each buildable and testable on its own.\n\n**Design:** draft PR #1161. Its cards are drawn from `design/examples/resident-page.triage.json`, and the generator checks that file against the page format.\n\n## The pieces, in order\n\n| Issue | What | Needs |\n|---|---|---|\n| #1162 | The `pages` key and `/pages` folder, a Pages card, and HTML pages rendered with scripts blocked | |\n| #1164 | `page.json` in that folder: checked, published to Valkey, drawn as \"Its page\" on every console | #1162 |\n| #1165 | Ques",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "createdAt": "2026-11-30T19:12:51Z",
+        "closedAt": "2026-12-01T22:15:32Z",
+        "timelineItems": {
+         "nodes": [
+          {
+           "actor": {
+            "login": "edgehero"
+           },
+           "closer": {
+            "number": 1174,
+            "merged": true,
+            "repository": {
+             "nameWithOwner": "edgehero/pi-dispatch"
+            }
+           }
+          }
+         ]
+        },
+        "closedByPullRequestsReferences": {
+         "nodes": [
+          {
+           "number": 1174,
+           "merged": true,
+           "repository": {
+            "nameWithOwner": "edgehero/pi-dispatch"
+           }
+          }
+         ]
+        },
+        "comments": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 1383,
+        "title": "Item text reads: measure GitHub, GitLab, Forgejo pull requests and Azure DevOps live, and read a GitHub pull request's review comments",
+        "body": "## Problem\n\nSince #1263 a desk asks its worker for an item's text (`worker/src/resident-forge-read.mjs`, with the one-item comments readers in `worker/src/{github,gitlab,forgejo,azure}-host.mjs`). Its lab measured Forgejo 14.0.5 live: three issues, with up to 15 comments, the caps and `cut`. The rest is held to each forge's documented answers with stubs only (`OQ-062`, the row \"What each forge's read leaves out, and what was not measured\"):\n\n- **GitHub**: an issue and its comments, and a pull request's conversation. A pull request's review comments on code (`/pulls/{n}/comments`) are not read at all, where GitLab's notes and Azure DevOps's threads include those on code.\n- **GitLab**: the peo",
+        "state": "OPEN",
+        "stateReason": null,
+        "createdAt": "2026-12-10T03:10:24Z",
+        "closedAt": null,
+        "timelineItems": {
+         "nodes": []
+        },
+        "closedByPullRequestsReferences": {
+         "nodes": []
+        },
+        "comments": {
+         "nodes": [
+          {
+           "author": {
+            "login": "edgehero"
+           },
+           "createdAt": "2026-12-25T07:47:33Z",
+           "bodyText": "#1621 is merged, and only Azure DevOps is left here.\nDone, measured live with the worker's own readers on github.com, GitLab CE 19.6.2 and Forgejo 14.0.5. On each: an issue and a pull request with mor"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "route": "POST /graphql",
+   "variables": {
+    "q": "repo:edgehero/pi-dispatch is:issue in:title,body (gitops OR configuration)",
+    "first": 10
+   },
+   "body": {
+    "data": {
+     "search": {
+      "nodes": [
+       {
+        "number": 1269,
+        "title": "Keep the configuration in git (GitOps): declined",
+        "body": "Split from #1235 (what #1226 left out).\n\nKeeping the configuration in git (GitOps) was declined on 5 Dec, with #1193's decisions: the configuration stays files on each host, and a starter's source may be a GitHub repository pinned to a commit.\n\nFiled so the decision has its own record, and closed at once.\n",
+        "state": "CLOSED",
+        "stateReason": "NOT_PLANNED",
+        "createdAt": "2026-12-06T14:37:08Z",
+        "closedAt": "2026-12-06T14:37:16Z",
+        "timelineItems": {
+         "nodes": [
+          {
+           "actor": {
+            "login": "edgehero"
+           },
+           "closer": null
+          }
+         ]
+        },
+        "closedByPullRequestsReferences": {
+         "nodes": []
+        },
+        "comments": {
+         "nodes": [
+          {
+           "author": {
+            "login": "edgehero"
+           },
+           "createdAt": "2026-12-06T14:37:16Z",
+           "bodyText": "Declined on 5 Dec; kept as the decision's record."
+          }
+         ]
+        }
+       },
+       {
+        "number": 1235,
+        "title": "What the starters and setup work left out",
+        "body": "What #1226 (starters, a simpler setup, the fleet chat as the way in) deliberately left out, so each can be taken up on its own:\n\n- **Desks that read issue text.** A starter's desk shows facts from the job feed only: a model-side resident holds no forge credential. A read-only forge view for a desk would let it summarise what the issues say.\n- **OAuth-only MCP servers.** Starters wire in no MCP server, and each README lists what to connect. HubSpot, Gmail and Notion take only OAuth, which a job's MCP refuses; a broker on the host would be needed.\n- **The GitHub App from the browser** (`OQ-054`). Setup still ends with one terminal step, `pi-dispatch setup github`, with the reason given.\n- **Ta",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "createdAt": "2026-12-05T19:00:32Z",
+        "closedAt": "2026-12-06T23:59:32Z",
+        "timelineItems": {
+         "nodes": [
+          {
+           "actor": {
+            "login": "edgehero"
+           },
+           "closer": {
+            "number": 1272,
+            "merged": true,
+            "repository": {
+             "nameWithOwner": "edgehero/pi-dispatch"
+            }
+           }
+          }
+         ]
+        },
+        "closedByPullRequestsReferences": {
+         "nodes": [
+          {
+           "number": 1272,
+           "merged": true,
+           "repository": {
+            "nameWithOwner": "edgehero/pi-dispatch"
+           }
+          }
+         ]
+        },
+        "comments": {
+         "nodes": [
+          {
+           "author": {
+            "login": "edgehero"
+           },
+           "createdAt": "2026-12-07T00:00:11Z",
+           "bodyText": "The fleet chat's form cards landed in #1272 (3217b37d3): dispatch_ask_choice (a question with buttons) and dispatch_ask_roles (a model for each role, filled by the console from what the person holds)."
+          }
+         ]
+        }
+       },
+       {
+        "number": 1253,
+        "title": "Merge grants on Azure DevOps: a live lab, then merge mode and label or issue runs",
+        "body": "Merge grants on Azure DevOps ship in shadow mode, on cron runs only (#1231). The merging file, `worker/src/merge-gate-azure.mjs`, is built and tested against faked answers. The loader refuses `\"mode\": \"merge\"`, and label and issue grants, on an Azure trigger until they have been checked against a live Azure DevOps organisation.\n\nWhat the lab needs to settle:\n- the merge identity: a second identity's PAT (`AZURE_MERGE_TOKEN`, worker-only), its scopes, and that it may not bypass policies;\n- the identity's approving vote of 10 on the pull request (the vote API, `PUT` under the pull request), and its id from `connectionData`;\n- the completion (`PATCH .../pullrequests/{id}` with `status: \"complet",
+        "state": "OPEN",
+        "stateReason": null,
+        "createdAt": "2026-12-06T06:46:17Z",
+        "closedAt": null,
+        "timelineItems": {
+         "nodes": []
+        },
+        "closedByPullRequestsReferences": {
+         "nodes": []
+        },
+        "comments": {
+         "nodes": [
+          {
+           "author": {
+            "login": "edgehero"
+           },
+           "createdAt": "2026-12-27T17:58:52Z",
+           "bodyText": "One thing to carry along when merge mode comes to Azure DevOps: #1665 fixed what GitHub's and Forgejo's merging files do with an answer that never came (a timeout, a 408, a 5xx), and worker/src/merge-"
+          }
+         ]
+        }
+       },
+       {
+        "number": 1073,
+        "title": "What #988 leaves: configuration pages and history from files, failed reads kept as long as good ones, banners by cause",
+        "body": "Left by #988, after the pull request that closes it (#1071).\n\n- **Configuration pages from files.** Connections, Secrets, /config and /models over an unread snapshot or an overlay that cannot be read (EACCES): `readConnections` from the files; the settings overlay unread said as such (\"whether it declares this resolver is not known\"), profiles' source unknown, \"Subscription status not known\" over unread hosts; /config's secret cards counted from the files; `dispatch_secrets` given the file views.\n- **History.** Fleet and a venue say hosts \"as last read\"; the budget split's sentences by kind (a problem draws no amount); `readRunsPage` asks the mirror when this host's run files are unreadable,",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "createdAt": "2026-11-24T11:26:36Z",
+        "closedAt": "2026-11-25T16:54:57Z",
+        "timelineItems": {
+         "nodes": [
+          {
+           "actor": {
+            "login": "edgehero"
+           },
+           "closer": null
+          }
+         ]
+        },
+        "closedByPullRequestsReferences": {
+         "nodes": []
+        },
+        "comments": {
+         "nodes": [
+          {
+           "author": {
+            "login": "edgehero"
+           },
+           "createdAt": "2026-11-25T16:54:56Z",
+           "bodyText": "Done in three pull requests. #1088: a failed read is kept about 5 seconds instead of its whole window, and Insights runs under the page deadline (11.3 s to 2.5 s on a frozen Valkey). #1089: the config"
+          }
+         ]
+        }
+       },
+       {
+        "number": 1259,
+        "title": "Move the console into eight sections: Home, Parked, Runs, Projects, Automation, Fleet, Spend, Settings",
+        "body": "Part of #1257 (decided 6 Dec). Design: ConsoleMap, ConsoleNav, ProjectsScreen, ProjectHome, AutomationScreen.\n\n## What\n\n- **The bar:** Home, Parked, Runs, Projects, Automation, Fleet, Spend, Settings, in that order. No More menu. The fleet chat's button on every page.\n- **Every page in its section,** its address following the section (ConsoleMap lists each one). Each old address redirects for good, so bookmarks and links in issue comments keep working.\n- **Projects:** the list of projects (ProjectsScreen) and a project's Overview (ProjectHome), with the tabs Overview, Roadmap, Runs, Council and Settings. Today's project page becomes its Settings tab.\n- **Automation:** one list of everything ",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "createdAt": "2026-12-06T08:54:41Z",
+        "closedAt": "2026-12-06T19:40:01Z",
+        "timelineItems": {
+         "nodes": [
+          {
+           "actor": {
+            "login": "edgehero"
+           },
+           "closer": {
+            "number": 1273,
+            "merged": true,
+            "repository": {
+             "nameWithOwner": "edgehero/pi-dispatch"
+            }
+           }
+          }
+         ]
+        },
+        "closedByPullRequestsReferences": {
+         "nodes": [
+          {
+           "number": 1273,
+           "merged": true,
+           "repository": {
+            "nameWithOwner": "edgehero/pi-dispatch"
+           }
+          }
+         ]
+        },
+        "comments": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 1257,
+        "title": "Console structure: give every page one home, around projects, automation and the inbox",
+        "body": "## Problem (audit, 6 Dec)\n\nThe console grew one feature at a time, and each found its own corner. Measured on main and on the design cards:\n\n- **28 of the 37 built pages have no place in the nav.** Sandboxes, Zero touch, Answer rules, Watch, Watch board, Dispatchers, Starters, the fleet chat, a project, Updates and Remembered browsers are reached only through links.\n- **What starts work on its own lives in five places:** Triggers (nav), Watch (`/watch`, drawn under Configuration), Dispatchers (`/dispatchers`, drawn under Triggers), Residents (a tab of Fleet), Starters (`/starters`, no nav). The proposed council and roadmap drive add two more, under a project.\n- **A project has no home.** It ",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "createdAt": "2026-12-06T08:38:25Z",
+        "closedAt": "2026-12-06T19:40:24Z",
+        "timelineItems": {
+         "nodes": [
+          {
+           "actor": {
+            "login": "edgehero"
+           },
+           "closer": null
+          }
+         ]
+        },
+        "closedByPullRequestsReferences": {
+         "nodes": []
+        },
+        "comments": {
+         "nodes": [
+          {
+           "author": {
+            "login": "edgehero"
+           },
+           "createdAt": "2026-12-06T19:40:24Z",
+           "bodyText": "Built and merged: the console now has the eight sections decided here (Home, Parked, Runs, Projects, Automation, Fleet, Spend, Settings), with each section's tabs and no More menu. Every old address r"
+          }
+         ]
+        }
+       },
+       {
+        "number": 1324,
+        "title": "Starters: upgrade and roll back an applied starter, with a digest of its files and a diff before the Confirm",
+        "body": "## Problem\n\nA starter's flows are copied into `<deployment>/starters/<name>/` when it is applied (`admin/src/starter-apply.mjs:7-13`).\nAfter that, nothing connects the copy to where it came from:\n\n- **A new release does not reach an applied starter.** A release that changes a built-in starter's flow, cap or parts\n  changes `worker/starters/<name>/` in the package. Every deployment that applied it keeps the old copy, and nothing\n  says a newer one exists.\n- **Applying again is refused.** The starter's folder is made exclusively, so \"a second apply of the same starter\n  finds it and stops\" (`starter-apply.mjs:7`). The preview refuses when \"the starter is applied already\"\n  (`docs/starters.md:5",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "createdAt": "2026-12-08T11:05:15Z",
+        "closedAt": "2026-12-20T15:07:16Z",
+        "timelineItems": {
+         "nodes": [
+          {
+           "actor": {
+            "login": "edgehero"
+           },
+           "closer": {
+            "number": 1544,
+            "merged": true,
+            "repository": {
+             "nameWithOwner": "edgehero/pi-dispatch"
+            }
+           }
+          }
+         ]
+        },
+        "closedByPullRequestsReferences": {
+         "nodes": [
+          {
+           "number": 1544,
+           "merged": true,
+           "repository": {
+            "nameWithOwner": "edgehero/pi-dispatch"
+           }
+          }
+         ]
+        },
+        "comments": {
+         "nodes": [
+          {
+           "author": {
+            "login": "edgehero"
+           },
+           "createdAt": "2026-12-15T09:35:09Z",
+           "bodyText": "Decided on 15 Dec: built in full, after the Automations list of #1359. The version 2 ledger comes first, before any release changes a starter's files: the built-in starters have not changed since 5.6."
+          },
+          {
+           "author": {
+            "login": "edgehero"
+           },
+           "createdAt": "2026-12-16T04:39:52Z",
+           "bodyText": "Where this stands with 5.7.3: the design is merged (#1479): the states of an applied starter, the upgrade's preview, Roll back, and a starter from a folder or a repository with its digest. Nothing of "
+          }
+         ]
+        }
+       },
+       {
+        "number": 1409,
+        "title": "Per-trigger thinking level (run.thinkingLevel)",
+        "body": "**Ask (owner, 11 Dec 2026):** let a trigger set the thinking level of the jobs it makes, so build, fix, review, deploy and bench jobs run at `xhigh` while small jobs stay at pi's default.\n\n**Today:** every trigger-made job runs at pi's default, `medium`. Only a forked run can pick a level (`PI_THINKING_LEVEL`, \"never deployment configuration\"), and the runner refuses a level the job's model does not support.\n\n**Wanted:**\n- `run.thinkingLevel` on a trigger (`off` … `max`), checked by `triggers check`.\n- A trigger's model list has fallbacks: each model runs at the nearest level it supports, as pi clamps, and the run reco",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "createdAt": "2026-12-11T20:39:47Z",
+        "closedAt": "2026-12-12T12:37:23Z",
+        "timelineItems": {
+         "nodes": [
+          {
+           "actor": {
+            "login": "edgehero"
+           },
+           "closer": null
+          }
+         ]
+        },
+        "closedByPullRequestsReferences": {
+         "nodes": []
+        },
+        "comments": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 750,
+        "title": "Console: Configuration in the Pulse look, trigger pages and editor, Fire now, Edit and Delete on rows",
+        "body": "## Goal\n\nConfiguration in the Pulse look (#737's design system), with a page per trigger, a trigger editor with structured\nfields, Fire now for a cron trigger, and Edit and Delete on every row. It takes over #711's forms items and the settings\nfile's location.\n\nPart of #737. Comes after #747, #748 and #749. Design cards (in the design system linked from #737): ConfigScreen,\nTriggerDetail, TriggerEditor, FieldsDiffCommand (its structured form fields: the settings key as a select and inline\nfield errors).\n\n## Today (main after #746)\n\n- `/config` is still drawn in the old markup (`LEGACY_PAGES` lists `run`, `insights`, `fleet` and `config`; #747, #748\n  and #749 take out the other three).\n- The",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "createdAt": "2026-10-26T21:43:28Z",
+        "closedAt": "2026-10-30T09:51:10Z",
+        "timelineItems": {
+         "nodes": [
+          {
+           "actor": {
+            "login": "edgehero"
+           },
+           "closer": {
+            "number": 767,
+            "merged": true,
+            "repository": {
+             "nameWithOwner": "edgehero/pi-dispatch"
+            }
+           }
+          }
+         ]
+        },
+        "closedByPullRequestsReferences": {
+         "nodes": [
+          {
+           "number": 767,
+           "merged": true,
+           "repository": {
+            "nameWithOwner": "edgehero/pi-dispatch"
+           }
+          }
+         ]
+        },
+        "comments": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 1339,
+        "title": "newer-release: say what is newer than this host",
+        "body": "Follow-up from #1298 (2026-12-08).\n\nA job queued or configured by a newer pi-dispatch than the host's worker records `newer-release` (\"Queued or configured by a newer pi-dispatch: waits for this host's upgrade\"). The page says to upgrade the host, but not what is newer: which version queued it, or which setting or field this worker cannot read, so the person cannot tell whether upgrading this host is the fix or whether the job came from a mistaken newer console.\n\n## Change\n\n- The record names what is newer: the version that wrote the job or its configuration (when known) and the kind of thing (job field, settings overlay, trigger, approval), bounded and re-checked as the other #1298 fields.\n",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "createdAt": "2026-12-08T23:01:37Z",
+        "closedAt": "2026-12-09T23:48:04Z",
+        "timelineItems": {
+         "nodes": [
+          {
+           "actor": {
+            "login": "edgehero"
+           },
+           "closer": {
+            "number": 1376,
+            "merged": true,
+            "repository": {
+             "nameWithOwner": "edgehero/pi-dispatch"
+            }
+           }
+          }
+         ]
+        },
+        "closedByPullRequestsReferences": {
+         "nodes": [
+          {
+           "number": 1376,
+           "merged": true,
+           "repository": {
+            "nameWithOwner": "edgehero/pi-dispatch"
+           }
+          }
+         ]
+        },
+        "comments": {
+         "nodes": []
+        }
+       }
+      ]
+     }
+    }
+   }
+  }
+ ]
+}

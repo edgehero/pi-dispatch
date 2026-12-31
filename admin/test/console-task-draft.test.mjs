@@ -97,7 +97,9 @@ test("a draft fills the form as text, picks an automation only where it is still
   assert.match(page, /<form [^>]*data-nt-draft="fedcba9876543210"/);
   assert.match(page, /<textarea[^>]* name="title"[^>]*>Export button: show it is busy, and ignore a second click<\/textarea>/);
   assert.match(page, /name="doneWhen"[^>]*>The button shows a spinner while an export runs\.\nA second click/);
-  assert.equal([...page.matchAll(/name="body"/g)].length, 1, "the person's words are beside it, and are not what is created");
+  // Issue #1698: Add this to it has a form of its own, whose fields hold nothing until it is pressed.
+  const form = page.slice(page.indexOf("data-nt-draft="), page.indexOf("</form>", page.indexOf("data-nt-draft=")));
+  assert.equal([...form.matchAll(/name="body"/g)].length, 1, "the person's words are beside it, and are not what is created");
   assert.match(texts(page), /Done by frontend-fix \(Trigger 2\) [^]*? pi suggested this automation\. Costs at most /);
   assert.match(texts(page), /It cost \$0\.01 of its \$0\.05 cap\./);
   assert.match(page, /It cost <span title="\$0\.012">/, "the whole amount on hover");
@@ -472,7 +474,7 @@ test("where a folder's draft stands: its own machine takes it, each end says why
   const says = async (state, re) => assert.match(texts(panelOf(await drawOn(state))), re, state);
   await says("pending", /^Waiting for the machine that has the folder It takes it within 10 minutes, or nothing is spent\./);
   await says("running", /^pi is drafting Up to/);
-  await says("failed-repository", /^No last commit to draft from mini1 found none of the folder site that it can read, or starts nothing there, so nothing was bought\./);
+  await says("failed-repository", /^No last commit to draft from mini1 can read none in the folder site, or starts nothing there. Nothing was bought\./);
   await says("failed-changed", /^Not drafted The folder left the project after you confirmed it/);
   await says("expired", /^No machine took it None that has the folder answered within 10 minutes, so nothing was spent\./);
   const elsewhere = await drawOn("elsewhere");

@@ -152,12 +152,21 @@ function sawSaid(d) {
   return ` pi ${d.saw === 0 ? (of === 1 ? "did not see the picture" : "saw none of the pictures") : `saw ${d.saw} of the ${of} pictures`} for it${why === undefined ? "" : `: ${d.saw === 0 ? why.replace(/^the rest/, of === 1 ? "it" : "they") : why}`}.${d.sawWhy === "gone" ? "" : ` The run gets ${of === 1 ? "it" : "them all"}.`}`;
 }
 
+/** Whom a draft's text names, and what it would close. On a folder no forge reads its text, so nothing is told or closed from it. */
+const marksOf = (d) => (d.folder === undefined ? draftMarks(d) : { mentions: [], closing: [] });
+/** Whether there is more to know of the draft shown than what it cost. */
+export function draftTells(nt) {
+  const d = draftShown(nt);
+  if (d === null) return false;
+  const { mentions, closing } = marksOf(d);
+  return d.heldBack === true || mentions.length + closing.length > 0 || unplacedLine(nt, d) !== null;
+}
+
 /** Beside a draft: what its text could do by itself, what it cost, and the person's own. */
 export function draftNotes(nt) {
   const d = draftShown(nt);
   if (d === null) return null;
-  // On a folder no forge reads its text, so nothing is told or closed from it.
-  const { mentions, closing } = d.folder === undefined ? draftMarks(d) : { mentions: [], closing: [] };
+  const { mentions, closing } = marksOf(d);
   const cost = Number.isSafeInteger(d.costMicros) ? html`It cost ${moneyHtml(d.costMicros)} of its ${moneyHtml(d.capMicros)} cap.` : html`It may have cost its whole cap, ${moneyHtml(d.capMicros)}.`;
   // Files that hold secrets by their name are never read, and a key's shape is taken out of the rest: said as that, not what or where.
   const held = d.heldBack === true ? html` What looks like a key in ${placeOf(d)} was kept from pi.` : null;
@@ -173,7 +182,7 @@ const failedSaid = (d) => ({
   budget: ["No room for a draft now", `A limit of the deployment, of the project or of the ${d.folder === undefined ? "repository" : "folder"} is reached, so nothing was bought.`],
   model: ["pi could not use the model", `${d.provider}/${d.model} may not be used on ${d.host ?? "its machine"}, or did not let it in.`],
   image: ["That machine's job image is too old", `The image on ${d.host ?? "the machine that took it"} is from before drafts, so nothing was bought. Rebuild it.`],
-  repository: d.folder !== undefined ? ["No last commit to draft from", `${d.host ?? "The machine that took it"} found none of ${placeOf(d)} that it can read, or starts nothing there, so nothing was bought.`] : ["No way to the repository", `${d.host ?? "The machine that took it"} could not fetch ${memberRepo(d.member)?.repo ?? d.member}, so nothing was bought. Check its account.`],
+  repository: d.folder !== undefined ? ["No last commit to draft from", `${d.host ?? "The machine that took it"} can read none in ${placeOf(d)}, or starts nothing there. Nothing was bought.`] : ["No way to the repository", `${d.host ?? "The machine that took it"} could not fetch ${memberRepo(d.member)?.repo ?? d.member}, so nothing was bought. Check its account.`],
   changed: ["Not drafted", `The ${d.folder === undefined ? "repository" : "folder"} left the project after you confirmed it, or drafts were turned off. Nothing was bought.`],
   secret: ["Your words hold a key", "A key or a token stands in them, so they were sent nowhere and nothing was bought. Take it out first."],
   "no-draft": ["pi came back without a draft", "What it handed in is no draft, so none of it is shown."],

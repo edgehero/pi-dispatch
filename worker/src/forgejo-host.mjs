@@ -162,7 +162,7 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 			throw new ForgeRetry(`forgejo-host: POST ${path} failed (${fetchFailureReason(err)})`);
 		}
 		if (!res.ok) {
-			throw new ForgeRetry(`forgejo-host: POST ${path} returned ${res.status}`);
+			throw Object.assign(new ForgeRetry(`forgejo-host: POST ${path} returned ${res.status}`), { status: res.status });
 		}
 		// The created comment's id, for the status commenter (issue #644). Read after the 2xx and never thrown on: the
 		// comment exists, and a retry would post a second one.

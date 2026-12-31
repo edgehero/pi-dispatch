@@ -188,6 +188,8 @@ async function listen() {
 		if (req.method === "GET" && Object.hasOwn(STATIC_ASSETS, url.pathname)) return answerStatic(req, res, STATIC_ASSETS[url.pathname]);
 		if (req.method === "GET" && url.pathname === "/favicon.ico") return res.writeHead(204).end();
 		if (req.method === "GET" && url.pathname === "/api/whoami") return json(200, {});
+		// Issue #1698: New task asks for tasks that look the same after each pause in the typing. None here.
+		if (req.method === "POST" && url.pathname === "/api/same-tasks") return json(200, { html: "", refs: [], open: [] });
 		if (req.method === "GET" && url.pathname === "/api/events") {
 			res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" }).write("event: fresh\ndata: {}\n\n");
 			streams.add(res);

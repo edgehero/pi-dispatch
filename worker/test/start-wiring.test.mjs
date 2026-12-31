@@ -3227,7 +3227,7 @@ test("the live-edit watchers are CLOSED with the worker that armed them", { skip
 		// 7 since issue #499's projects watch, registered by the same rule; 8 since issue #712's doctor runs; one more since
 		// issue #978's sandbox follow-up passes, which hold deletion work too; and one more since issue #942's artifacts
 		// channel, a subscription like the history reader's that must not outlive the worker.
-		assert.equal(captured.extraClosers.length, 37 + await sandboxControlClosers(captured), "how long each task is worked on (issue #1699) + what keeps the machines' own passwords in Valkey (issue #1762) + how full an agent of this machine is (issue #1778) + pi's own look at the goals and the look at how they stand (issue #1674) + the look at the parts of the projects (issue #1668) + what asks again for the fact that a run ended here (issue #1651) + the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
+		assert.equal(captured.extraClosers.length, 38 + await sandboxControlClosers(captured), "the machine's own look for a task that looks the same (issue #1698) + how long each task is worked on (issue #1699) + what keeps the machines' own passwords in Valkey (issue #1762) + how full an agent of this machine is (issue #1778) + pi's own look at the goals and the look at how they stand (issue #1674) + the look at the parts of the projects (issue #1668) + what asks again for the fact that a run ended here (issue #1651) + the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
 
 		// `runStart` has already drained every closer. An operator edit now reaches a worker that is gone.
 		const before = bootLines.length;
@@ -3681,7 +3681,7 @@ test("PI_SWEEP_INTERVAL_HOURS=0 does not CONSTRUCT the sweep, so nothing it coul
 	assert.equal(constructions.length, 0, "the factory is never called at all");
 	// No watch files in this env, so the list is just the runtime queue and the registry. The point is
 	// the DELTA against the twin test below: the sweep contributes exactly one closer, or none at 0.
-	assert.equal(captured.extraClosers.length, 33 + await sandboxControlClosers(captured), "how long each task is worked on (issue #1699) + what keeps the machines' own passwords in Valkey (issue #1762) + how full an agent of this machine is (issue #1778) + pi's own look at the goals and the look at how they stand (issue #1674) + the look at the parts of the projects (issue #1668) + what asks again for the fact that a run ended here (issue #1651) + the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136) + the disk keeping (issue #1422), and nothing from the sweep");
+	assert.equal(captured.extraClosers.length, 34 + await sandboxControlClosers(captured), "the machine's own look for a task that looks the same (issue #1698) + how long each task is worked on (issue #1699) + what keeps the machines' own passwords in Valkey (issue #1762) + how full an agent of this machine is (issue #1778) + pi's own look at the goals and the look at how they stand (issue #1674) + the look at the parts of the projects (issue #1668) + what asks again for the fact that a run ended here (issue #1651) + the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136) + the disk keeping (issue #1422), and nothing from the sweep");
 	assert.equal(logs.filter((l) => l.event === "retention_sweep").length, 0);
 	const started = logs.find((l) => l.event === "worker_started");
 	assert.equal(started.sweepIntervalHours, 0, "the boot line still SAYS the sweep is off, which is the one visible difference");
@@ -3708,7 +3708,7 @@ test("the default arms one daily sweep and registers it as a closer", { skip }, 
 	// Issue #1136: the lifecycle feed's day files right after the allocation files, where boot reaps them, then the
 	// residents' records, audit files and feed copies.
 	assert.deepEqual(constructions[0].reapers.map((r) => r.name), ["log", "allocation_log", "lifecycle_feed", "resident_records", "resident_audit", "resident_feed", "console_audit", "touch_outbox", "zero_touch_outcomes", "dollars_taken", "sandbox", "artifacts", "resident_pages", "week_pictures", "resident_pictures", "disk", "session", "recovery_host_lost", "held_index"], "boot's own order (issue #920: the artifacts store beside the sandbox store; issue #1162: the residents' pages in that store right after it; issue #1668: the pictures of the weeks after them; issue #1704: those of the automations' questions; issue #1072: the zero touch outcome files beside the touch outbox), then the held index");
-	assert.equal(captured.extraClosers.length, 34 + await sandboxControlClosers(captured), "how long each task is worked on (issue #1699) + what keeps the machines' own passwords in Valkey (issue #1762) + how full an agent of this machine is (issue #1778) + pi's own look at the goals and the look at how they stand (issue #1674) + the look at the parts of the projects (issue #1668) + what asks again for the fact that a run ended here (issue #1651) + the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422) (no watch files in this env)");
+	assert.equal(captured.extraClosers.length, 35 + await sandboxControlClosers(captured), "the machine's own look for a task that looks the same (issue #1698) + how long each task is worked on (issue #1699) + what keeps the machines' own passwords in Valkey (issue #1762) + how full an agent of this machine is (issue #1778) + pi's own look at the goals and the look at how they stand (issue #1674) + the look at the parts of the projects (issue #1668) + what asks again for the fact that a run ended here (issue #1651) + the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422) (no watch files in this env)");
 	assert.equal(logs.find((l) => l.event === "worker_started").sweepIntervalHours, 24);
 });
 
@@ -3892,7 +3892,7 @@ test("the default arms the doctor runs daily on the worker's own CLI and registe
 	const second = await runStart({ env: { PI_DOCTOR_INTERVAL_HOURS: "0", PI_HOST_REQUESTS: "0" }, makeDoctorSpawner: (args) => (off.push(args), { start() {}, close: async () => {} }) });
 	assert.equal(off.length, 0, "at 0, with host requests off, the factory is never called: no timer, no closer, no child");
 	assert.equal(second.captured.extraClosers.filter((c) => c.name === `pi-host-requests@${second.captured.name}`).length, 0, "PI_HOST_REQUESTS=0 starts no consumer");
-	assert.equal(second.captured.extraClosers.length, 33 + await sandboxControlClosers(second.captured), "how long each task is worked on (issue #1699) + what keeps the machines' own passwords in Valkey (issue #1762) + how full an agent of this machine is (issue #1778) + pi's own look at the goals and the look at how they stand (issue #1674) + the look at the parts of the projects (issue #1668) + what asks again for the fact that a run ended here (issue #1651) + the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
+	assert.equal(second.captured.extraClosers.length, 34 + await sandboxControlClosers(second.captured), "the machine's own look for a task that looks the same (issue #1698) + how long each task is worked on (issue #1699) + what keeps the machines' own passwords in Valkey (issue #1762) + how full an agent of this machine is (issue #1778) + pi's own look at the goals and the look at how they stand (issue #1674) + the look at the parts of the projects (issue #1668) + what asks again for the fact that a run ended here (issue #1651) + the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
 	assert.equal(second.logs.find((l) => l.event === "worker_started").doctorIntervalHours, 0);
 	// Issue #1293: at 0 with host requests on, the spawner is built for a person's Run doctor alone: its interval is 0, so
 	// its start arms nothing, and the child is told --by-worker=0.
@@ -10123,7 +10123,7 @@ test("issue #1358: a booted worker takes a new task for a repository of its own 
 	if (!process.env.VALKEY_TEST_URL) return;
 	const { createServer } = await import("node:http");
 	const { NEW_TASKS_KEY, automationDigest, makeNewTasks, newTaskDeliveryId, newTaskSameKey } = await import("../src/new-task.mjs");
-	const { workFactsKey, workRecordKey, workTitleKey } = await import("../src/work-record.mjs");
+	const { workFactsKey, workRecordKey, workTitleKey, workTitlesKey } = await import("../src/work-record.mjs");
 	const { gateSubjectOf } = await import("../src/merge-gate.mjs");
 	const dir = tempDir("pi-new-task-");
 	const runId = `fj-later-${process.pid}`;
@@ -10187,9 +10187,107 @@ test("issue #1358: a booted worker takes a new task for a repository of its own 
 					await (await queue.getJob(jobId))?.remove();
 					await queue.removeDeduplicationKey(`acme/${name}#5:fix`);
 					await redis.hdel(NEW_TASKS_KEY, ask.id);
-					await redis.del(newTaskSameKey(ask.same), workRecordKey(item), workFactsKey(item), workTitleKey(item), `merge-gate:run:${runId}`, `merge-gate:review:${runId}-r`, `wait:asked:${jobId}`);
+					await redis.del(newTaskSameKey(ask.same), workRecordKey(item), workFactsKey(item), workTitleKey(item), workTitlesKey(`forgejo:acme/${name}`), `merge-gate:run:${runId}`, `merge-gate:review:${runId}-r`, `wait:asked:${jobId}`);
 					await redis.zrem("merge-gate:trigger:rule:0", runId);
 				}
+			},
+		});
+	} finally {
+		if (token === undefined) delete process.env.FORGEJO_TOKEN; else process.env.FORGEJO_TOKEN = token;
+		server.close();
+	}
+});
+
+test("issue #1698: a booted worker adds words to an issue of its own projects: the comment with pi-dispatch's own account, and the run its comment automation starts, on the shared queue", { skip }, async () => {
+	if (!process.env.VALKEY_TEST_URL) return;
+	const { createServer } = await import("node:http");
+	const { NEW_TASKS_KEY, automationDigest, itemStartDeliveryId, makeNewTasks, newTaskSameKey } = await import("../src/new-task.mjs");
+	const { workFactsKey, workRecordKey, workTitleKey, workTitlesKey } = await import("../src/work-record.mjs");
+	const dir = tempDir("pi-task-add-");
+	const name = `add-${process.pid}`;
+	const [triggers, projects] = [join(dir, "triggers.json"), join(dir, "projects.json")];
+	const file = { triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "forgejo", flow: "fix", maxTurns: 9 } }] };
+	writeFileSync(triggers, JSON.stringify(file));
+	writeFileSync(projects, JSON.stringify({ version: 1, projects: [{ id: "web", members: [`forgejo:acme/${name}`] }] }));
+	const calls = [];
+	const server = createServer((req, res) => {
+		let body = "";
+		req.on("data", (c) => { body += c; });
+		req.on("end", () => {
+			const path = req.url.replace("/api/v1", "");
+			if (req.method !== "GET") calls.push([req.method, path, JSON.parse(body), req.headers.authorization]);
+			const answer = path === "/user" ? { id: 2, login: "pibot" } : path === `/repos/acme/${name}/issues/5` ? { number: 5, title: "Export", body: "Theirs", state: "open", user: { id: 3 }, labels: [] } : req.method === "POST" ? { id: 9 } : [];
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end(JSON.stringify(answer));
+		});
+	});
+	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const item = `forgejo:acme/${name}#5`;
+	const token = process.env.FORGEJO_TOKEN;
+	process.env.FORGEJO_TOKEN = "fj-tok";
+	try {
+		await runStart({
+			env: { PI_TRIGGERS_FILE: triggers, PI_PROJECTS_FILE: projects, FORGEJO_URL: `http://127.0.0.1:${server.address().port}`, FORGEJO_TOKEN: "fj-tok", FORGEJO_WEBHOOK_SECRET: "y" },
+			whileRunning: async ({ captured }) => {
+				const { redis } = captured;
+				const queue = captured.extraClosers[0];
+				const tasks = makeNewTasks({ redis });
+				const { ask } = await tasks.add({ project: "web", member: `forgejo:acme/${name}`, by: "ops", mode: "add", ref: item, automation: { index: 0, digest: automationDigest(parseTriggers(JSON.stringify(file), triggers)[0]), flow: "fix" }, body: "It also does this on a phone." });
+				const jobId = `fj-${itemStartDeliveryId(ask.id)}`;
+				try {
+					let got = ask;
+					for (let i = 0; i < 100 && !["started", "unstarted", "refused", "unknown"].includes(got.state); i += 1) { await new Promise((r) => setTimeout(r, 100)); got = await tasks.read(ask.id); }
+					assert.deepEqual([got.state, got.jobId, got.why], ["started", jobId, undefined]);
+					assert.equal(calls.length, 1, "one comment, and no phrase or label put on it");
+					const [method, path, sent, auth] = calls[0];
+					assert.deepEqual([method, path, auth], ["POST", `/repos/acme/${name}/issues/5/comments`, "token fj-tok"]);
+					assert.ok(sent.body.includes("It also does this on a phone."), sent.body);
+					const job = await queue.getJob(jobId);
+					assert.deepEqual([job.queueName, job.data.flow, job.data.maxTurns, job.data.trigger.matched.type, job.data.trigger.comment, job.data.target.body.startsWith("Theirs\n\n")], ["pi-jobs", "fix", 9, "comment", undefined, true]);
+				} finally {
+					await (await queue.getJob(jobId))?.remove();
+					await queue.removeDeduplicationKey(`acme/${name}#5:fix`);
+					await redis.hdel(NEW_TASKS_KEY, ask.id);
+					await redis.del(newTaskSameKey(ask.same), workRecordKey(item), workFactsKey(item), workTitleKey(item), workTitlesKey(`forgejo:acme/${name}`), `wait:asked:${jobId}`);
+				}
+			},
+		});
+	} finally {
+		if (token === undefined) delete process.env.FORGEJO_TOKEN; else process.env.FORGEJO_TOKEN = token;
+		server.close();
+	}
+});
+
+test("issue #1698: a booted worker looks for a task that looks the same in a repository of its own projects, and answers with the title alone", { skip }, async () => {
+	if (!process.env.VALKEY_TEST_URL) return;
+	const { createServer } = await import("node:http");
+	const { makeSameAsks } = await import("../src/same-task-asks.mjs");
+	const { taskSaid } = await import("../src/same-task.mjs");
+	const dir = tempDir("pi-same-task-");
+	const name = `same-${process.pid}`;
+	const projects = join(dir, "projects.json");
+	writeFileSync(projects, JSON.stringify({ version: 1, projects: [{ id: "web", members: [`forgejo:acme/${name}`, `gitlab:acme/${name}`] }] }));
+	const calls = [];
+	const opened = new Date(Date.now() - 90 * 86_400_000);
+	const server = createServer((req, res) => {
+		const path = req.url.replace("/api/v1", "");
+		if (path.startsWith("/repos/")) calls.push([req.method, path, req.headers.authorization]);
+		const row = { number: 4, title: "Export button dead in Safari fj-tok-secret", body: "Their words", state: "open", created_at: opened.toISOString() };
+		res.writeHead(200, { "content-type": "application/json" });
+		res.end(JSON.stringify(path === "/user" ? { id: 2, login: "pibot" } : path.includes("/issues?type=issues") ? [row] : []));
+	});
+	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const token = process.env.FORGEJO_TOKEN;
+	process.env.FORGEJO_TOKEN = "fj-tok-secret";
+	try {
+		await runStart({
+			env: { PI_PROJECTS_FILE: projects, FORGEJO_URL: `http://127.0.0.1:${server.address().port}`, FORGEJO_TOKEN: "fj-tok-secret", FORGEJO_WEBHOOK_SECRET: "y" },
+			whileRunning: async ({ captured }) => {
+				const said = taskSaid({ body: "The export button does nothing in Safari." });
+				const got = await makeSameAsks({ redis: captured.redis }).ask({ project: "web", members: [`forgejo:acme/${name}`, `gitlab:acme/${name}`], said });
+				assert.deepEqual(got.unread, [{ member: `gitlab:acme/${name}`, why: "no-host" }], "a forge it has no credential for is left to a machine that has");
+				assert.deepEqual(got.found.map(({ both, ...f }) => ({ ...f, words: both.words })), [{ ref: `forgejo:acme/${name}#4`, title: "Export button dead in Safari [redacted]", state: "open", at: opened.getTime(), words: ["export", "button", "safari"] }]);
+				assert.ok(calls.length >= 1 && calls.every(([method, path, auth]) => method === "GET" && path.startsWith(`/repos/acme/${name}/issues?type=issues&state=all&q=`) && auth === "token fj-tok-secret"), JSON.stringify(calls));
 			},
 		});
 	} finally {

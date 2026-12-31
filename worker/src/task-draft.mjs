@@ -158,7 +158,7 @@ export function draftOf(value, { member, keys = [] } = {}) {
 		lines.push(text);
 	}
 	// A folder's task is kept here, so it has no forge's rules for a title.
-	const fields = makeFieldsOf({ title, body, member: memberRepo(member) === null ? null : member });
+	const fields = makeFieldsOf({ title, body, member: memberRepo(member) === null ? null : member }, { commands: false });
 	if (fields.refusal) return null;
 	return { title: fields.title, body: fields.body ?? "", doneWhen: lines, automation, ...(heldBack === true && { heldBack: true }) };
 }

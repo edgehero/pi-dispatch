@@ -10197,6 +10197,10 @@ What became of a run's work is read from the forge in a few looks that a worker 
   What ran on the issue is asked of its work record at the preview and again at the worker, since a page may be older than that run: on Azure DevOps by
   the name of each repository of the project it is in (`workNamesOf`), since a run is noted under the one it ran in and the board names the project alone. REJECTED: options for the one run, as New task has: the
   button is one step, and New task is there for a run of one's own.
+- **Add this to it is that ask with words** (AMENDED 2026-12-31, #1698). The worker reads the issue, writes the comment and starts the run, in that order. The comment is asked for once, as an issue is: a lost answer ends as not known. pi-dispatch's own comments start nothing, so the
+  run is a job the worker makes, which has to be the one the receiver makes for a comment on every forge (a test holds the two together). REJECTED: letting our own comment through the receiver for this one, since what tells it apart from a comment an agent wrote with the same
+  account would be a mark in text that anybody can copy. The job carries no comment: one that does is read as an answer wherever something waits when it is picked up, and by then somebody may have been asked something its writer never saw. So the words stand under the issue's
+  text, as data. It starts only on an issue at rest, and asks that of its pull request too: a run beside another on one branch, or one that goes over a person's open question, costs more than the wait. The comment is there either way, for the next run to read.
 - **Traces to**: `REQ-NEW-TASK`, `INT-NEW-TASK-ASKS`, `INT-WORK-RECORD`, `DES-FOLLOW-UPS`, `DES-ROADMAPS`, `DES-OPERATOR-CONSOLE`,
   `CONST-TRIGGER-AUTHOR-GATE`
 
@@ -13041,6 +13045,26 @@ How long a task is worked on, and when it is late (issue #1699, 2026-12-31, `REQ
 - **A machine that is away counts**, for a job in line as for a follow-up: it is no plan of anybody's, and a task that is late for it is what the message is for. REJECTED: leaving it out, which makes a task that nobody works on never late.
 - **The console only reads**, and one module puts it in words, so the board, the page and the run cannot name different times. It counts on from the last look for two looks at most, so a page of a fleet that is off does not go on by itself.
 - **A run at work compares runs, not tasks**: its records are there from before the upgrade, so it says a time at once. What it waited in its own sandbox is left out (`pausedMs`), and a run that has waited says nothing, since what it waited so far is in no record yet.
+
+## DES-SAME-TASK
+
+How a task that looks like one there is is found while a person writes (issue #1698, 2026-12-31, `REQ-SAME-TASK`, `INT-SAME-TASK-ASKS`). `worker/src/same-task.mjs`, `same-task-asks.mjs`, `same-task-taker.mjs`, `same-task-forges.mjs`, `admin/src/same-task-view.mjs`.
+
+- **Decision**: two looks. The console compares the titles it can read itself and answers at once; a second question of the page brings what the forges have. One rule judges both, by the words the two share.
+- **Why words and no model.** A person has to see at once why a task is there, and "both name src/export/ExportButton.tsx" can be judged at a glance where a score cannot. It costs nothing, so it can run at every pause, and no text of an issue is read by anything.
+- **Why so strict.** A part that is there for every task is read by nobody. The first rule spoke up for 514 of this repository's 540 newest issues. With words that a tenth of the titles have left out, two words or a file and a word as the least, and `CLOSE_ENOUGH` at 2.5, it was 186, and every pair known to be the same
+  subject was among them. A long issue names twenty files, so a file counts only where a text names six at most.
+- **Why a list for each repository** (`work:titles:<repository>`). Titles were kept one by one under the item, and only the items of the board could be listed: a closed task was not to be found. The list has the item alone, so a title is still kept in one place, redacted. REJECTED: reading the fleet's snapshot, which has no closed tasks and is a second old.
+- **Why an ask of its own and no request to a machine.** A request to a machine is kept, listed and audited, and waits up to minutes. This is worth 4 seconds, and a page asks one at each pause. So it is a hash of its own that the taker empties, nothing of it is kept, and the page takes back what it no longer waits for.
+- **What each forge can search was measured** (`worker/test/fixtures/same-task-lab/`). GitHub's newer issue search takes loose words with OR and brings how each closed in the same question; it counts one point of the GraphQL budget and not one of the 30 searches a minute. GitLab wants every word in one issue, and Forgejo's two engines differ, so both are
+  asked a word at a time, three at most. Azure DevOps was not measured, and what is not measured is not asked.
+- **Why 30 a minute for each forge, over the whole deployment, and none under 1,000 calls left**: the looks at pull requests and at merges are asked of the same account, and a person who types must not stop them. GitHub counts a search with its GraphQL calls, which those looks are none of, so each answer brings what is left of that budget itself.
+- **Why a pull request of another repository has no number here.** It may have closed the issue on every forge, and `#503` beside the row would name another one of this repository. The row says fixed, and by nothing.
+- **Why the page asks for the forge second.** The first answer takes a few milliseconds and is drawn only where nothing stands yet, so a part never shrinks and grows under a person's eyes. The page scrolls by as much as the part pushes, so the field stays where it was.
+- **Why one line on some pages.** The part takes 130 words at its longest, and New task on a folder says 326 of the 330 a calm page may. The page says so with its question (`short`), since the console that draws the answer does not know what else stands there.
+- REJECTED: an index of all issues of a forge, kept up to date by its events, which is a second store of other people's text; and a warning before Create task, since a person who means a new task would read it every time.
+- NOT COVERED: two people who write the same at the same moment, and a task in another project.
+- **Traces to**: `REQ-SAME-TASK`, `REQ-NEW-TASK`, `INT-SAME-TASK-ASKS`, `INT-WORK-RECORD`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-TRIGGER-AUTHOR-GATE`
 
 ## DES-TASK-DONE
 
@@ -30651,3 +30675,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-30 (#1697, pictures with a new task) | **NEW `DES-TASK-PICTURES`**: added before there is a task, given before its first run, files in `/job`, and why a run waits for them. **`DES-TODO-PHOTO` UNCHANGED, checked**: its reader and its bound now serve both. **`DES-TASK-DRAFT` UNCHANGED, checked**: the pictures go into the call that is paid for first. |
 | 2026-12-31 (#1699, about when a task is done) | **NEW `DES-TASK-CLOCK`**: a look once a minute in place of events, a list for each automation, the time from the step a task is at, longer than the longest as late, and the message asked for before the clock says so. **`DES-OPERATOR-CONSOLE` AMENDED**: one departure of the run pages is gone. UNCHANGED, checked: `DES-STORE-VERSION-WHEN-NEEDED`: no stored value of before moves. |
 | 2026-12-31 (#1699, a task that is done) | **NEW `DES-TASK-DONE`**: one function says when a task was done or that it does not know, main's first good test as that moment, and who merged in a key of its own. **`DES-FINISH-LINE` AMENDED**: why each true line needs a proof. **`DES-OPERATOR-CONSOLE` AMENDED**: the time rule has eight forms. |
+| 2026-12-31 (#1698, looks like one you have) | **NEW `DES-SAME-TASK`**: words and no model, two looks with one rule, a list of titles for each repository, and an ask of its own that nothing keeps. **`DES-NEW-TASK` AMENDED**, NEW bullet: Add this to it, why the worker starts the run beside its own comment, and why the job carries none. |

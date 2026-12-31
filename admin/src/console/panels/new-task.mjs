@@ -30,8 +30,9 @@ import { NO_LIMIT_WORDS, isNoLimit, turnLimitText } from "../../no-limit-words.m
 import { RELOAD_TEXT, beatFresh, canAct, changesOffered, moneyHtml, unreadText } from "./common.mjs";
 import { hrefTo, projectSlot, slotsOf } from "./overview.mjs";
 import { folderBefore, folderForm } from "./folder-task.mjs";
-import { TASK_DRAFT_WORDS, draftAsk, draftFields, draftHelp, draftHint, draftNotes, draftOffer, draftPlaced, draftShown, tile } from "./task-draft.mjs";
+import { TASK_DRAFT_WORDS, draftAsk, draftFields, draftHelp, draftHint, draftNotes, draftOffer, draftPlaced, draftShown, draftTells, tile } from "./task-draft.mjs";
 import { PICTURES_HELP, picturesPart } from "./task-pictures.mjs";
+import { sameAddForm, sameHold } from "./same-tasks.mjs";
 import { mixBar, mixOfRefs } from "../pool-mix.mjs";
 import { poolTitleOf } from "../../pool-names.mjs";
 import { goalAfter, goalForm } from "./goal.mjs";
@@ -269,7 +270,7 @@ function formHtml(nt, view, steps) {
   const enter = a === null ? null : html`<button type="submit" data-enter hidden></button>`;
   const azure = r.kind === "azure" ? tile(NEW_TASK_WORDS.azureTitle, NEW_TASK_WORDS.azureText) : null;
   const next = wcard({ id: "p-wntc-next", title: NEW_TASK_WORDS.next, body: html`${steps}${noneTile(nt, view)}${azure}${setsHtml(nt, view)}` });
-  return html`<form class="wf-stack" data-action="task-create" data-new-task${draft === null ? null : html` data-nt-draft="${draft.id}"`} autocomplete="off">${enter}${hidden}<div class="nt"><div class="nt-l">${wordsCard(nt, view)}${taskCard(nt, titleMaxOf(r.member))}</div>${next}</div>${footBar(view, { lead: start, buttons: html`${only}${a === null ? null : ui.btn({ type: "submit", kind: "primary", icon: "plus", label: NEW_TASK_WORDS.create })}` })}</form>`;
+  return html`<form class="wf-stack" data-action="task-create" data-new-task${draft === null ? null : html` data-nt-draft="${draft.id}"`} autocomplete="off">${enter}${hidden}<div class="nt"><div class="nt-l">${wordsCard(nt, view)}${sameHold({ short: draft === null ? typeof view.query?.draft === "string" : draftTells(nt) })}${taskCard(nt, titleMaxOf(r.member))}</div>${next}</div>${footBar(view, { lead: start, buttons: html`${only}${a === null ? null : ui.btn({ type: "submit", kind: "primary", icon: "plus", label: NEW_TASK_WORDS.create })}` })}</form>`;
 }
 
 /** A list's first entry where nothing is chosen, so that picking any of them is a change. */
@@ -313,6 +314,48 @@ function beforeHtml(nt, view) {
   return html`${steps}${ui.stepList(opens, { when: "open" })}<noscript><p class="wf-sys__l">${NEW_TASK_WORDS.unstartedHint}</p></noscript>`;
 }
 
+/** Why no run started after words were added to an issue, a sentence each. */
+const ADDED_WHY = Object.freeze({
+  asked: "It waits for a person's answer, and this is none: answer it on its task.",
+  busy: "Something works on it already.",
+  "not-open": "It was closed meanwhile.",
+  moved: "It is in another repository now.",
+  "just-ended": "A run of it ended a moment ago.",
+  "automation-changed": "Its automation changed after you confirmed it.",
+  "automation-off": "Its automation was switched off after you confirmed it.",
+});
+/** What became of words that were added to an issue that is there (issue #1698, Add this to it): whether they are on it, and whether a run started, in that order. */
+function addedHtml(a, view) {
+  const { kind, repo } = memberRepo(a.member);
+  const forge = FORGE_WORDS[kind], ref = shortIssue(a.ref), at = issueHref(view, a.member, numberOf(a.ref));
+  const its = at === null ? html`<b>${ref}</b>` : html`<b>${ui.outLink({ href: at, label: ref })}</b>`;
+  const http = Number.isSafeInteger(a.status) ? ` (HTTP ${a.status})` : "";
+  const board = ui.btn({ kind: ["sm", "primary"], icon: "layers", label: "Open the task", href: `${hrefTo(view, "tasks", { open: `${a.member}#${numberOf(a.ref)}`.toLowerCase() })}#task-open` });
+  const look = at === null ? null : ui.outLink({ href: at, label: html`Look on ${forge}`, btn: ["sm", "primary"] });
+  const back = (first = false) => ui.btn({ kind: first ? ["sm", "primary"] : ["sm"], icon: "edit", label: "Back to your words", href: newTaskHref(view, { project: a.project, repository: a.member, automation: null, draft: null }) });
+  const [title, text, more = {}] = {
+    pending: () => ["Waiting for a machine", html`A machine that holds ${a.project} and reaches ${forge} takes it within 5 minutes, or nothing is added.`],
+    taken: () => ["Adding it", html`${a.host} is writing it on ${its}.`],
+    made: () => [html`It is on ${its}`, "Its run is being put in line."],
+    started: () => [html`It is on ${its}, and its run is in line`, a.theirs ? "A run of it was in line already, so that one goes on." : html`${automationName(a.automation)} starts ${whenHtml(view)}.`, { acts: board }],
+    opened: () => [html`It is on ${its}`, "Nothing started from it.", { acts: board }],
+    unstarted: () => [html`It is on ${its}, and no run started`, `${ADDED_WHY[a.why] ?? "No machine put its run in line in time."} What you wrote stays on it.`, { fix: true, acts: board }],
+    refused: () => ["Not added", html`${{
+      "not-open": html`${its} is not open any more.`,
+      moved: html`${forge} has ${ref} under another repository's name now: give the project that name, or add your words there.`,
+      unread: html`${forge} did not say how ${its} stands${http}.`,
+      "no-credential": `${a.host ?? "The machine that took it"} could not sign in on ${forge} for ${repo}.`,
+      "forge-refused": html`${forge} did not take the comment${http}: the account on ${a.host ?? "the machine that asked"} may not write on ${its}.`,
+      "automation-changed": "The automation that starts on a comment changed after you confirmed it.",
+      "automation-off": "The automation that starts on a comment was switched off after you confirmed it.",
+      "member-gone": `${repo} is no longer in ${a.project}.`,
+    }[a.why] ?? "It was refused."} Nothing was added and nothing started. Your words are kept in this tab.`, { fix: true, acts: back(true) }],
+    unknown: () => a.madeAt !== undefined ? [html`It is on ${its}, and whether a run started is not known`, `The machine that put it in line stopped before it said. Look at the task before you add it again: nothing starts twice by itself.`, { fix: true, acts: board }] : [`Not known whether ${forge} took it`, html`${a.why === "host-stopped" ? `${a.host ?? "The machine that took it"} stopped before it said.` : `${forge} gave no answer that says so${http}.`} Look at ${its} before you add it again: it is never written twice by itself, and nothing started.`, { fix: true, acts: html`${look}${back()}` }],
+    expired: () => ["No machine took it", html`No machine that holds ${a.project} and reaches ${forge} answered within 5 minutes. Nothing was added. Your words are kept in this tab.`, { fix: true, acts: html`${back(true)}${ui.btn({ kind: ["sm", "ghost"], icon: "fleet", label: "Open Fleet", href: hrefTo(view, "fleet") ?? "/fleet" })}` }],
+  }[a.state]();
+  return html`<div class="wf-card"${["started", "opened", "unstarted"].includes(a.state) || (a.state === "unknown" && a.madeAt !== undefined) ? html` data-new-task-end="made"` : null}><div class="wf-card__h"><h2>${NEW_TASK_WORDS.now}</h2></div><div class="wf-stack">${tile(title, text, more)}</div></div>`;
+}
+
 /**
  * What became of an ask: one tile that says where it stands, the steps as far as they are known, and the one thing to do next.
  * Every end says whether something was made and whether something started, in that order, and nothing is said that no worker
@@ -325,6 +368,7 @@ function afterHtml(asked, view) {
   if (ask === null) return alone(tile("No longer kept", "What became of this task is kept here for a day, and that is over. The issue, if it was made, is on its forge.", { acts: ui.btn({ kind: ["sm"], label: NEW_TASK_WORDS.title, href: newTaskHref(view) }) }));
   // As the read has it, which judged its age by Valkey's clock: this machine's own is never asked whether it is over.
   const a = ask;
+  if (a.mode === "add") return addedHtml(a, view);
   const m = memberRepo(a.member);
   const forge = FORGE_WORDS[m.kind];
   const starts = a.mode === "start";
@@ -415,7 +459,7 @@ export function newTaskPage(view, steps, pi) {
   if (view.query?.goal === true && canAct(view) && changesOffered(view)) return html`${pi}${typeof view.query?.plan === "string" ? null : goalForm(view)}${steps}`;
   const instead = insteadOf(view, nt);
   if (instead !== null) return html`${pi}<div class="wf-card" id="p-wntc-instead">${instead}</div>${steps}`;
-  return html`${pi}${draftAsk(nt, view)}${formHtml(nt, view, steps)}`;
+  return html`${pi}${draftAsk(nt, view)}${sameAddForm(nt)}${formHtml(nt, view, steps)}`;
 }
 
 // ---- Home's composer --------------------------------------------------------------------------------------------------------------

@@ -459,7 +459,7 @@ function elementEnd(page, at, tag = "section") {
  */
 /** General with the form a setting's Change opens beside the list (issue #1362). */
 const SETTING_ASKED = "change=maxTurns";
-function openSlotAfter(page, id, { inner = null, label = null, here = null, fold = null, lift = false }) {
+function openSlotAfter(page, id, { inner = null, label = null, here = null, fold = null, lift = false, place = false }) {
   const closed = String(confirmSlotHtml());
   let out = once(page, closed, "", "the shell's closed slot");
   if (fold !== null) {
@@ -468,10 +468,11 @@ function openSlotAfter(page, id, { inner = null, label = null, here = null, fold
     assert.ok(title > 0 && opens > 0, `panel ${id} holds the fold ${fold}`);
     out = `${out.slice(0, opens)}<details class="wf-fold" open${out.slice(opens + '<details class="wf-fold"'.length)}`;
   }
-  const head = `<section id="${id}" data-panel>`;
+  // `place`: the id of a place on the page and not of a panel.
+  const head = place ? `<div id="${id}"` : `<section id="${id}" data-panel>`;
   const at = out.indexOf(head);
   assert.ok(at >= 0 && out.indexOf(head, at + 1) < 0, `the page holds panel ${id} once`);
-  let end = elementEnd(out, at);
+  let end = elementEnd(out, at, place ? "div" : "section");
   // Out of the layout grid the panel stands in, where it says so (`data-slot-after`, `slotAnchor`): after the outermost.
   if (lift) {
     const opens = [...out.slice(0, at).matchAll(/<div class="[^"]*" data-slot-after>/g)].filter((m) => elementEnd(out, m.index, "div") > at);
@@ -2136,6 +2137,10 @@ const DRAW = {
   ...TASKS_DRAW, ...TASK_DRAW, ...FOLLOW_DRAW, ...FOLLOW_CONFIRM,
   // The preview of an answer and of an approval on their task's page, right under the request that asked: the console's own
   // previews, which `console-actions.test.mjs` holds to these bytes.
+  // Issue #1698: Add this to it opens under the part its button stands in, among the form's own cards (`data-slot-to`).
+  // The task it is about is marked, and the others step aside. The part has no `data-nt-same` here, by which the browser script finds it: on a recorded page
+  // the script has no open preview, so it would draw all of them again.
+  "task-draft-same-add.operator": async () => openSlotAfter(String(await NEW_TASK_DRAW["task-draft-same.operator"]()).replace(/<li>(?=(?:(?!<li>)[^])*form="wn-add")/, '<li class="tk--asked">').replace(' data-nt-same', ""), "wn-same", { inner: ANSWER_PREVIEWS.add, place: true }),
   "task-question-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-question.operator"]()), "p-wkc-ask", { inner: ANSWER_PREVIEWS.choice, here: ["form", "Send answer"] }),
   "task-approval-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-approval.operator"]()), "p-wkc-ask", { inner: ANSWER_PREVIEWS.approval, here: ["form", "Decide</button>"] }),
   // Issue #1470: a To do on its task, the board, Needs you and Home, in every state, and the preview of a report and of an order.

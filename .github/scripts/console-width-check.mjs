@@ -164,6 +164,7 @@ import { TIMELINE_SCRIPT, TIMELINE_CSS } from "../../admin/src/console/timeline-
 import { BOARD_SCRIPT } from "../../admin/src/console/board-assets.generated.mjs";
 import { CHAT_SCRIPT } from "../../admin/src/console/chat-assets.generated.mjs";
 import { CHAT_CONV } from "../../admin/test/helpers/chat-goldens.mjs";
+import { sameFound } from "../../admin/test/helpers/new-task-goldens.mjs";
 import { artifactFrameHeaders } from "../../admin/src/console/artifact-api.mjs";
 
 // What `/api/artifact` answers here (issue #920): a run's kept image, drawn by the Artifacts card at the thumbnail's own
@@ -230,6 +231,8 @@ export const CALM_MORE = Object.freeze({
 	"panels.confirm-preview-long-line.operator": Object.freeze({ wide: 2150 }), "panels.confirm-preview-widening.operator": Object.freeze({ wide: 2150 }), "panels.settings-defaults-limit.operator": Object.freeze({ wide: 2150 }),
 	// The preview of a plan names each of its tasks, on the page it is of (#1707).
 	"panels.plan-create-drive-preview.operator": Object.freeze({ wide: 2150, phone: 3100 }), "panels.plan-create-preview.operator": Object.freeze({ wide: 2150, phone: 3100 }),
+	// A draft with the preview of Add this to it open, which holds the whole comment that goes out (#1698).
+	"panels.task-draft-same-add.operator": Object.freeze({ phone: 3100 }),
 	// Every part of a product with what is wrong in it, and pi's guess of what works with each part it names (#1708).
 	...Object.fromEntries(["many", "proposal-known", "proposal-left", "proposal-lost", "proposal-running"].map((state) => [`panels.project-progress-${state}.operator`, Object.freeze({ phone: 3000 })])),
 	// One automation with a request open and a pool of four models, in the runner's wider letters.
@@ -2266,6 +2269,12 @@ export async function checkPageLane({ chrome, docs, shellDocs: sweep = [], contr
 			held.add(res);
 			req.on("close", () => held.delete(res));
 			req.resume();
+		} else if (req.method === "POST" && path === "/api/same-tasks") {
+			// Issue #1698: a form of New task that holds words asks for the tasks that look the same, so each is measured with that part in it.
+			let asked = "";
+			req.on("data", (chunk) => { asked += chunk; }).on("end", () => {
+				res.writeHead(200, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify(sameFound(undefined, { short: JSON.parse(asked).short === true })));
+			});
 		} else if (req.method !== "GET") {
 			strays.push({ run: current, what: `${req.method} ${path}` });
 			res.writeHead(405).end();

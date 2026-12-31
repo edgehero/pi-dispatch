@@ -17,6 +17,7 @@ import { FORGE_WORDS, TaskRefused, automationName, planNewTask, projectsRead, re
 import { isEnded } from "@edgehero/pi-dispatch/goals";
 import { turnsText } from "../no-limit-words.mjs";
 import { poolTitleOf } from "../pool-names.mjs";
+import { nearlySameLines } from "../same-task-view.mjs";
 import { PICTURES_ON_ISSUE, picturesOfForm } from "../task-picture-view.mjs";
 import { escapeInterpreted } from "../panel.mjs";
 import { textHtml } from "./confirm-view.mjs";
@@ -85,11 +86,12 @@ export const NEW_TASK_ACTIONS = [
     movesTask: true,
     needs: Object.freeze(["rm", "paths", "newTask"]),
     async preview(body, ctx) {
-      const pictures = body?.pictures;
-      let plan;
+      const { pictures, same: shown } = body ?? {};
+      let plan, projects;
       try {
         const read = ctx.a.rm.readProjects?.({ projectsPath: ctx.a.paths?.projectsFile ?? null, ...(ctx.fs ? { fs: ctx.fs } : {}) });
-        plan = planNewTask(body, { projects: projectsRead(read), triggers: readTaskTriggers({ path: ctx.a.paths.triggersPath, fs: ctx.fs }) });
+        projects = projectsRead(read);
+        plan = planNewTask(body, { projects, triggers: readTaskTriggers({ path: ctx.a.paths.triggersPath, fs: ctx.fs }) });
       } catch (error) {
         if (error instanceof TaskRefused) return { refusal: error.message };
         throw error;
@@ -127,6 +129,8 @@ export const NEW_TASK_ACTIONS = [
         // What the text would do by itself once it is there, whoever wrote it: pi may have (issue #1358 part 2).
         ...(marks.closing.length === 0 ? [] : [line(`It says ${marks.closing.join(", ")}: a pull request that repeats it closes that once it is merged`)]),
         ...(marks.mentions.length === 0 ? [] : [line(`It names ${marks.mentions.join(", ")}, whom ${forge} tells`)]),
+        // Issue #1698: what the form showed as nearly the same and open, so that nobody makes a second one without having read of it.
+        ...(await nearlySameLines(shown, projects.find((p) => p?.id === ask.project), ctx)).map((text) => line(text)),
         line("A machine that holds this project takes it within 5 minutes, or nothing is made"),
       ];
       return {
@@ -155,7 +159,7 @@ export const NEW_TASK_ACTIONS = [
 /** Its write rules; `paidLabel` is the table's own, so this paid confirm names its cost as every other one does. */
 export const newTaskWriteRules = (paidLabel) => ({
   "task-create": {
-    fields: ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "pictures", "goal", "start", "only", "flow", "model", "maxTurns", "image"],
+    fields: ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "pictures", "same", "goal", "start", "only", "flow", "model", "maxTurns", "image"],
     danger: false,
     undo: (out) => (out.free ? "The issue stays on its forge, where nothing is deleted from here: close it there." : "The issue stays on its forge, where nothing is deleted from here; cancel its run on its task."),
     inverse: () => null,

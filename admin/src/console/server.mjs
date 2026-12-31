@@ -93,6 +93,8 @@ import { renderTriggerCheckResult } from "./panels/triggers.mjs";
 import { postWeekPhoto, WEEK_PHOTO_BODY_BYTES, WEEK_PHOTO_PATH } from "./week-photo-api.mjs";
 import { TASK_OF_PICTURE_PATH, TASK_PICTURE_PATH, getTaskPicture, postTaskPicture, taskOfPicture } from "./task-picture-api.mjs";
 import { getTodoPhoto, postTodoPhoto, TODO_PHOTO_BODY_BYTES, TODO_PHOTO_PATH } from "./todo-photo-api.mjs";
+import { sameTasksAnswer } from "./panels/same-tasks.mjs";
+import { sameQuestionOf } from "../same-task-view.mjs";
 import { FILE_CHECK_BODY_BYTES, eventCheckParts, fileAnswerHtml, parseFileCheckInput } from "./panels/event-check.mjs";
 import { errorPage as realErrorPage, RUN_PATH_SENTENCES } from "./error-pages.mjs";
 import { LOOPBACK_HOSTS, contentTypeRefusal, hostnameOf, hostRefusal, makeLoginLimiter, originRefusal, readOnlyRefusal, roleRefusal } from "./guards.mjs";
@@ -1431,6 +1433,27 @@ async function postTriggerCheck(ctx) {
 }
 
 /**
+ * The tasks that look like the one a person is writing (issue #1698): asked after each pause in the typing, first of what pi-dispatch keeps itself, then with
+ * the forge. A read, so no ticket and no audit row; the words are held for this request alone and are never logged. An operator's, on a console that takes
+ * changes: nobody else has the form. A page that asks again, or leaves, ends the wait for the forge.
+ */
+async function postSameTasks(ctx) {
+  if ([...ctx.searchParams].length) return sendError(ctx.res, 400, "this takes no query parameters");
+  if (ctx.deps.config?.readOnly) return sendError(ctx.res, 403, "this console takes no changes, so no task is written here");
+  const asked = sameQuestionOf(ctx.body);
+  if (asked.refusal) return sendError(ctx.res, 400, asked.refusal);
+  if (typeof ctx.deps.pageDeps?.sameTasks !== "function") return sendError(ctx.res, 503, "this console cannot look for tasks that are the same");
+  const gone = new AbortController();
+  ctx.res.on?.("close", () => gone.abort());
+  try {
+    const got = await ctx.deps.pageDeps.sameTasks(asked, { signal: gone.signal });
+    return sendJson(ctx.res, 200, sameTasksAnswer(got, { env: ctx.deps.pageDeps.env ?? {}, now: ctx.deps.now(), pages: realPages.PAGES, short: asked.short }));
+  } catch {
+    return sendError(ctx.res, 503, "the tasks that are there could not be read");
+  }
+}
+
+/**
  * Check a whole triggers file (issue #1359): a pasted or chosen file judged as `pi-dispatch triggers check` judges it, by the
  * loaders' own code against this deployment's settings. A read with the event check's guards, and like it no ticket, no audit
  * row and no write, so a read-only console keeps it. The text is bounded before it is judged (`parseFileCheckInput`), held in
@@ -1521,6 +1544,8 @@ export const ROUTES = Object.freeze([
   { method: "GET", path: "/api/lifecycle-feed", auth: "viewer", write: false, handler: getLifecycleFeed },
   { method: "GET", path: "/api/state", auth: "viewer", write: false, handler: getState },
   { method: "POST", path: "/api/trigger-check", auth: "viewer", write: false, readJson: true, handler: postTriggerCheck },
+  // Issue #1698: the tasks that look like the one a person is writing.
+  { method: "POST", path: "/api/same-tasks", auth: "operator", write: false, readJson: true, handler: postSameTasks },
   // Issue #1359: a whole triggers file, the one body larger than an action's (`FILE_CHECK_BODY_BYTES`, a file of 1 MiB at most).
   { method: "POST", path: "/api/triggers-file-check", auth: "viewer", write: false, readJson: true, bodyLimit: FILE_CHECK_BODY_BYTES, handler: postTriggersFileCheck },
   // Issue #647: one run and the chat it can have (`run-api.mjs`); a viewer's, since the answer carries no text at all.

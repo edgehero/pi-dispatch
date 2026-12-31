@@ -6,6 +6,7 @@ import { readTaskTriggers, taskPlaces, withFolderLook } from "../../src/new-task
 import { goalPlaces } from "../../src/goal-view.mjs";
 import { taskAutomationsOf } from "@edgehero/pi-dispatch/new-task";
 import { TASK_DRAFT_WHY } from "@edgehero/pi-dispatch/task-draft";
+import { sameTasksAnswer } from "../../src/console/panels/same-tasks.mjs";
 import { TASKS_NOW, tasksFleet, tasksSnapshot } from "./task-goldens.mjs";
 
 // New task (issue #1358, the WorkNewTaskCalm card) in each of its states: the form on the card's own project; one with every
@@ -121,6 +122,27 @@ const after = (over, flash = null) => () => drawNewTask({ query: "ask=0123456789
 /** The done banner the confirm leaves for the next page, which is this one. */
 const DONE = Object.freeze({ kind: "task-create", target: "github:acme/web", at: TASKS_NOW - 40_000, by: "ops", auditSeq: 14, summary: "Asked a machine to open an issue on github:acme/web and start its run", undo: "The issue stays on its forge, where nothing is deleted from here; cancel its run on its task.", inverse: null });
 
+// ---- Looks like one you have (issue #1698): the card's two, one closed as not planned, and a long one that only its forge knows ----
+const DAY_MS = 86_400_000;
+const sameRow = (ref, title, over) => ({ ref, item: ref.toLowerCase(), title, both: { files: [], words: ["export", "button", "files"], score: 5 }, known: true, ...over });
+export const SAME_FOUND = Object.freeze({
+  rows: [
+    sameRow("github:acme/web#498", "Export makes two files", { state: "fixed", at: TASKS_NOW - 18 * DAY_MS, pr: 503 }),
+    sameRow("github:acme/web#528", "Show progress while an export runs", { state: "open", lane: "work", both: { files: ["src/export/ExportButton.tsx"], words: ["export"], score: 4 } }),
+    sameRow(`github:acme/${LONG}#1234567`, "An export of everything that a customer has ever asked for in one file, with a name that goes on for longer than a row of this part can hold", { state: "not-planned", at: TASKS_NOW - 95 * DAY_MS, by: "mona", why: "Nobody but one customer asked for it, and they have moved on to another way of doing this since.", known: false }),
+  ],
+  unread: [{ member: "gitlab:acme/billing-ui", why: "no-answer" }], azure: false,
+});
+/** The part as the page's script puts it there: into its empty place, from the console's own answer. Also what the width check's server answers a page that asks. */
+export const sameFound = (got = SAME_FOUND, { short = false } = {}) => sameTasksAnswer(got, { now: TASKS_NOW, short });
+const withSame = (page, got) => {
+  const [short] = /<div id="wn-same" data-nt-same(?: data-nt-short)? hidden><\/div>/.exec(page) ?? assert.fail("a place for it");
+  assert.equal(page.split(short).length, 2, "one place for it");
+  return page.replace(short, () => `${short.replace(" hidden></div>", ">")}${sameFound(got, { short: short.includes("data-nt-short") }).html}</div>`);
+};
+/** What became of words that were added to an issue that is there. */
+const ADDED = { mode: "add", ref: "github:acme/web#528", automation: { index: 2, name: "On a comment", digest: "a".repeat(64), flow: "fix" }, options: undefined };
+
 export const NEW_TASK_DRAW = Object.freeze({
   "task-new.operator": () => drawNewTask({ query: "project=web" }),
   // Issue #1674: the goal it is for, filled in where one fits, and to pick where none does.
@@ -202,6 +224,16 @@ export const NEW_TASK_DRAW = Object.freeze({
   "task-draft-unread.operator": () => drawNewTask({ query: `draft=${DRAFT_ID}`, drafted: "unread" }),
   // Issue #1697: a draft of a task with four pictures, of which the cap had room for three.
   "task-draft-pictures.operator": drafting({ ...done, capMicros: 150_000, costMicros: 121_000, saw: 3, sawWhy: "cost", pictures: [1, 2, 3, 4].map((n) => ({ id: `task-${String(n).repeat(32)}`, digest: String(n).repeat(64), type: "image/png", width: 460, height: 180, bytes: 21_000, ...(n === 1 && { says: "Two files from one double click" }) })) }),
+  // Issue #1698: with tasks that look the same, on a repository and on a folder, and with a forge that was not asked and nothing found.
+  "task-draft-same.operator": async () => withSame(await drafting({ ...done, automation: suggested(1) })()),
+  "task-draft-same-none.operator": async () => withSame(await drafting({ ...done, automation: suggested(1) })(), { rows: [], unread: [{ member: "github:acme/web", why: "no-host" }], azure: false }),
+  "task-draft-folder-same.operator": async () => withSame(await onFolder(doneThere)(), { rows: [sameRow("local:ops#4", "Shrink the images on the home page", { state: "open" }), sameRow("local:ops#2", "Smaller images", { state: "applied", at: TASKS_NOW - 3 * DAY_MS })], unread: [], azure: false }),
+  "task-new-added-waiting.operator": after({ ...ADDED, state: "pending" }),
+  "task-new-added.operator": after({ ...ADDED, state: "started", ...taken, madeAt: at(20_000), ...settled, jobId: "gh-console-0123456789abcdef" }),
+  "task-new-added-alone.operator": after({ ...ADDED, state: "opened", automation: undefined, ...taken, madeAt: at(20_000), ...settled }),
+  "task-new-added-busy.operator": after({ ...ADDED, state: "unstarted", ...taken, madeAt: at(20_000), ...settled, why: "busy" }),
+  "task-new-added-closed.operator": after({ ...ADDED, state: "refused", ...taken, ...settled, why: "not-open" }),
+  "task-new-added-unknown.operator": after({ ...ADDED, state: "unknown", ...taken, ...settled, why: "no-answer" }),
   // Drafts turned off, and a cap that does not read: a task by hand, and no button.
   "task-draft-off.operator": () => drawNewTask({ query: "project=web", drafter: { ...DRAFTER, capMicros: 0 } }),
   "task-draft-unset.operator": () => drawNewTask({ query: "project=web", drafter: { ...DRAFTER, capMicros: null } }),

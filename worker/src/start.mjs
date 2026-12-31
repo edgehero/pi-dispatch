@@ -352,9 +352,10 @@ import { makeFixDraftRuntime } from "./fix-draft-runtime.mjs";
 import { isDraftJob } from "./fix-draft-ref.mjs";
 import { readRepositorySkills } from "./repository-skills.mjs";
 import { makeSkillAskTaker, readHostSkills } from "./skill-ask-taker.mjs";
+import { makeSameTaskTaker } from "./same-task-taker.mjs";
 import { makeNewTasks } from "./new-task.mjs";
 import { makeGiveGoal } from "./new-task-goal.mjs";
-import { makeLabelJob, makeNewTaskTaker, makeTaskStartCheck } from "./new-task-taker.mjs";
+import { makeItemComment, makeLabelJob, makeNewTaskTaker, makeTaskStartCheck } from "./new-task-taker.mjs";
 import { makeOwnPlacement, makeOwnQueuePaused, taskQueueOf } from "./job-placement.mjs";
 import { folderTaskFacts, makeFolderTasks } from "./folder-tasks.mjs";
 import { parseLocalItem } from "./local-item.mjs";
@@ -3482,6 +3483,8 @@ export async function startWorker(
 		const m = memberRepo(member);
 		return ITEM_LABELERS[m.kind]({ request: await forgeWriteRequest(m.kind, m.repo) })(m.repo, number, labels);
 	};
+	// Issue #1698: a person's own words on an issue that is there, by the account pi-dispatch comments with.
+	const commentItemNow = makeItemComment({ authFor: statusAuth });
 	// Issue #1310: a goal's "blocked by" links, with the same identity that opened its issues (GitHub and Forgejo; GitLab's and
 	// Azure DevOps' stand in the text until their labs).
 	const linkItemNow = async (member, number, blocker) => {
@@ -4442,6 +4445,14 @@ export async function startWorker(
 			return readHostSkills({ globalPiDir: config.globalPiDir, skillsDirs });
 		},
 	}).start());
+	// Issue #1698: a task a person is writing on a console, looked for among the issues of a repository of this host's own
+	// projects.json, by the words they share. Reads alone, with the credential the roadmap is read with.
+	extraClosers.push(makeSameTaskTaker({
+		redis, log, redact: publishRedactor(secretValuesIn(env)),
+		members: () => (projects.current ?? []).flatMap((project) => project.members),
+		serves: (kind) => Object.hasOwn(forges, kind) && Boolean(forges[kind].auth ?? authRetries.has(kind)),
+		requestFor: forgeRoadmapRequest,
+	}).start());
 	// Issue #1328: a project's views. What a job and an always-on automation propose is kept here for a person, and the view files of
 	// the one repository a person chose are read by the host that serves its forge, as the skills above are.
 	const projectViews = makeProjectViewStore({ redis, audit: makeProjectViewAudit({ logsDir: config.logsDir }), host: config.workerName ?? "worker", now, log });
@@ -4475,6 +4486,8 @@ export async function startWorker(
 		giveGoal: makeGiveGoal({ read: readGoalsNow, store: auditedGoals, now }),
 		// Issue #1724, Start it: the issue as its forge has it now, and what is worked anywhere in the fleet.
 		readItem: (scope, number) => readItemNow({ ...scope, target: { type: "issue", number } }), busyRefs,
+		// Issue #1698, Add this to it: the person's words as one comment, and whether somebody is asked something on that issue.
+		addComment: commentItemNow, asked: makeItemAsked(waitStores),
 	}).start());
 	// Issue #1581: the look at the default branch after a merge, once a minute, one worker at a time for each automation.
 	const mainFixes = makeMainFixes({

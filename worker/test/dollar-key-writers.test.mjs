@@ -30,6 +30,7 @@ const KNOWN = {
 	"worker/src/resident-messages.mjs": ["incr", "incr", "incr"], // a thread's changes, and messages and reads in an hour
 	"worker/src/roadmap-drive-start.mjs": ["incr"], // a drive's number
 	"worker/src/roadmap-edit.mjs": ["incr", "incr"], // edits in an hour
+	"worker/src/same-task-asks.mjs": ["incr"], // looks for a task that looks the same, asked of a forge in a minute
 	"worker/src/scheduler-stall-guard.mjs": ["incr"], // stalls of one job
 	"worker/src/updates.mjs": ["incr"], // the desired versions' generation
 	"worker/src/watch-store.mjs": ["incr", "incr", "incrby"], // one source's findings, and lines cut from a trace

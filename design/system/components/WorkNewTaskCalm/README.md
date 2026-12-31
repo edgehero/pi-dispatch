@@ -1,6 +1,6 @@
 New task, calm: your words, pi's draft in fields, and what happens, on one screen.
 
-**Built (#1707), by the rules of #1675**, at `/tasks/new`, but for this. **Built (#1697)**: pictures. **Planned (#1693)**: quiet hours, and Start it now. **Planned (#1698)**: a task that looks like one you have. It took the place of WorkNewTask. As built, the task's fields stand open from the start, so a person who writes it by hand presses nothing first, and what pi noticed about its draft stands in a line under the fields.
+**Built (#1707), by the rules of #1675**, at `/tasks/new`, but for this. **Built (#1697)**: pictures. **Planned (#1693)**: quiet hours, and Start it now. **Built (#1698)**: a task that looks like one you have, with Add this to it. **Planned (#1698)**: It came back, so one that was fixed says Open it until then. It took the place of WorkNewTask. As built, the task's fields stand open from the start, so a person who writes it by hand presses nothing first, and what pi noticed about its draft stands in a line under the fields.
 
 **How a person uses it.**
 - **What should pi do?** One field, in your own words, with the project beside it. **Draft it** lets pi write the task, **Write it yourself** opens the same fields empty. A draft costs up to $0.05, and the button says so.
@@ -15,6 +15,7 @@ New task, calm: your words, pi's draft in fields, and what happens, on one scree
 - **In quiet hours** the task waits until they end, and says so. **Start it now** lets this one through (#1693, decided on 28 Dec).
 - **A folder with no forge** has the same page: a skill in place of an automation, a copy of the folder, how long pi may wait for an answer, and what goes along of the work that is not committed.
 - **A goal, as several tasks** is the second tab (WorkGoalTasksCalm).
+- **Looks like one you have is one line that opens** where the page says more already: on a folder, where pi's draft stands, and where there is something to know of it. While you look at Add this to it, only that task stays.
 - **On a phone** the order is: words, draft, what happens, the bar. Create task is as wide as the page.
 - **Its other states** stand under the page on this card, never on it.
 

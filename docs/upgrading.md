@@ -490,6 +490,14 @@ nothing.
 - **A review has to prove each line now.** One it cannot prove counts as not true yet, so a review may send back a change that it would have passed before.
 - **It starts from here.** A task that was reviewed before the upgrade shows no proof. One that merged before it says "Merged" without a name, unless a worker still looks at it.
 
+### New task shows tasks that look the same (#1698)
+
+- **[While you write a new task](work.md#a-task-that-looks-like-one-you-have)**, the tasks of the project that say the same stand under your words, open and closed. It costs nothing and no model reads it.
+- **It fills up from here.** pi-dispatch lists a task's title from this release on, as the task moves. What the forge has is found from the first day, but for Azure DevOps.
+- **Add this to it** puts your words on an open issue as a comment and starts the automation that listens to comments there. **Upgrade every worker before you use it**: one of an earlier release leaves it alone, and with none New task says after 5 minutes that no machine took it.
+- **On GitLab** New task and Make a task on a roadmap no longer take a line that begins with a command, such as `/close`. GitLab carried it out, by pi-dispatch's account.
+- **A proxy in front of the console** has to let `POST /api/same-tasks` through. Without it the part is never there, and all the rest works.
+
 ### Two requests for one issue no longer run twice, and a resident's answers keep their numbers (#1737, #1761)
 
 - **A second request for an issue whose job waits on one machine's own queue** now ends beside it. Before, it took that job's place and both ran. While a machine still runs an earlier
@@ -2609,6 +2617,14 @@ Release numbers come from the git tags.
 | `work:fd:<item>` | A review may hold `bare`, the lines it had no room to name, at the same version. An earlier release ignores it. |
 | `work:i:<item>` | `gate` may hold `pr`, the pull request the merge grant decided on, at the same version. An earlier release ignores it. |
 | Job image | NEW capability `reviewProof`, not a gate. A worker hands `merge-review.json` version 6 only to an image that has it. An earlier worker hands a new image what it reads itself. |
+
+#### Tasks that look the same (#1698)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `work:titles:<repository>`, which items have a title kept, 35 days after the last one, and `tasks:same*`, what a page asks a forge for, a minute at most, with what GitHub said is left of its budget, an hour at most. The first starts empty. An earlier release reads neither and writes no title into the list. |
+| `tasks:new` | An ask may have the mode `add`, words for an issue that is there, at the same version. An earlier worker or console leaves it alone. |
+| Audit log | NEW row `task-add`: who added words, and to which issue, never the words. |
 
 #### A wait's holder and a resident's numbers (#1737, #1761)
 

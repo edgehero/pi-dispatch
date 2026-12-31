@@ -33,6 +33,11 @@ test("github: labels, title and body from the issue view, which serves a pull re
 	await assert.rejects(host.readItem({ repo: "acme/web" }, { type: "issue", number: 404 }, "tok"), (e) => e.status === 404);
 });
 
+test("github: an issue that was moved is answered for by the repository it is in now, and says so (issue #1698)", async () => {
+	const read = async (repository_url) => (await makeGitHubHost({ octokitFor: () => ({ request: async () => ({ data: { title: "T", state: "open", labels: [], ...(repository_url && { repository_url }) } }) }) }).readItem({ repo: "acme/web" }, { type: "issue", number: 7 }, "tok")).moved;
+	assert.deepEqual([await read("https://api.github.com/repos/acme/api"), await read("https://api.github.com/repos/Acme/Web"), await read(undefined)], [true, undefined, undefined]);
+});
+
 test("gitlab: the issue or the merge request from its own collection, `labels` as names, `description` as the body", async () => {
 	const { fetchFn, asked } = stubFetch({
 		"https://gl.test/api/v4/projects/41/issues/5": { status: 200, body: { title: "Issue", description: "text", labels: ["pi-fix", "pi:after:2026-12-01"] } },

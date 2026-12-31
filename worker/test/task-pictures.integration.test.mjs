@@ -191,6 +191,25 @@ test("a run gets its task's pictures and keeps them; a pull request's run gets i
 	assert.deepEqual(await w.pictures.forRun({ item: null }), { pictures: [] });
 });
 
+test("words added to a task put their pictures beside the ones it has: four in all or none of them, and two people who add at once both keep theirs (issue #1698)", { skip }, async (t) => {
+	const pull = "github:acme/web!531";
+	const w = await shelf(t, { aliasOf: async (item) => (item === pull ? ITEM : null) });
+	const kept = [];
+	for (const n of [1, 2, 3, 4, 5]) kept.push(await w.add(JPG(n)));
+	const ids = async () => (await w.pictures.listOf(ITEM)).pictures.map((p) => p.id).sort();
+	assert.deepEqual(await w.pictures.attachMore(ITEM, [{ ...kept[0], says: "After" }]), { gone: [] }, "a task with none yet");
+	assert.deepEqual(await w.pictures.attachMore(ITEM, [kept[0]]), { gone: [] });
+	assert.deepEqual((await w.pictures.listOf(ITEM)).pictures, [{ ...kept[0], says: "After" }], "the same one is there once, with its first words");
+	const both = await Promise.all([w.pictures.attachMore(pull, [kept[1]]), w.pictures.attachMore(ITEM, [kept[2]])]);
+	assert.deepEqual([both, await ids()], [[{ gone: [] }, { gone: [] }], [kept[0].id, kept[1].id, kept[2].id].sort()]);
+	assert.deepEqual(await w.pictures.attachMore(ITEM, [kept[3], kept[4]]), { error: "full" });
+	assert.equal((await ids()).length, 3, "not one of them");
+	assert.ok((await w.left(w.keys.photo(kept[2].id))) > WORK_KEPT_MS - 60_000);
+	assert.deepEqual(await w.pictures.attachMore("x", [kept[3]]), { error: "invalid" });
+	await w.redis.set(`${w.workPrefix}pic:${ITEM}`, JSON.stringify({ v: 2, pictures: [] }));
+	assert.deepEqual(await w.pictures.attachMore(ITEM, [kept[3]]), { error: "newer" });
+});
+
 test("the 100 MB are of tasks' pictures and To dos' photos together, whichever comes first (issue #1697)", { skip }, async (t) => {
 	const w = await shelf(t);
 	const room = async (other, bytes) => { await w.redis.hset(w.keys.photo(other), "data", "x"); await w.redis.hset(w.keys.photos, other, String(TODO_PHOTOS_TOTAL_MAX - bytes)); };

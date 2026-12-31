@@ -338,7 +338,7 @@ const KEY_FAMILIES = new Map([
 	// Issue #1358: a person's new tasks, and pi's drafts of one.
 	["tasks:drafts*", [["worker/src/task-draft.mjs", 'TASK_DRAFTS_KEY = "tasks:drafts"']]],
 	["tasks:folder*", [["worker/src/folder-tasks.mjs", 'FOLDER_TASKS_KEY = "tasks:folder"']]],
-	["tasks:*", [["worker/src/new-task.mjs", 'NEW_TASKS_KEY = "tasks:new"']]],
+	["tasks:*", [["worker/src/new-task.mjs", 'NEW_TASKS_KEY = "tasks:new"'], ["worker/src/same-task-asks.mjs", 'SAME_ASKS_KEY = "tasks:same"']]],
 	// Issue #1314: the fixes pi drafted.
 	// Issue #1668: the parts pi proposed.
 	["projects:plan-drafts*", [["worker/src/plan-draft.mjs", 'PLAN_DRAFTS_KEY = "projects:plan-drafts"']]],

@@ -5,12 +5,16 @@ import { askedKey, makeAskTimes } from "../src/ask-time.mjs";
 import { parseConnection } from "../src/connection.mjs";
 import { makeItemClosedCheck } from "../src/item-closed.mjs";
 import { forgeDeliveryJobId } from "../src/job-id.mjs";
-import { NEW_TASKS_IN_HAND_MAX, NEW_TASKS_MAX, NEW_TASK_AGREE_MS, NEW_TASK_ASK_MS, NEW_TASK_FINISH_MS, NEW_TASK_KEEP_MS, NEW_TASK_LEASE_MS, NEW_TASK_SAME_MS, NEW_TASK_SETTLED, NEW_TASK_TAKEN_MS, automationDigest, itemStartDeliveryId, makeNewTasks, newTaskDeliveryId, taskWordsOf, labelsHold, taskAutomationsOf } from "../src/new-task.mjs";
+import { NEW_TASKS_IN_HAND_MAX, NEW_TASKS_MAX, NEW_TASK_AGREE_MS, NEW_TASK_ASK_MS, NEW_TASK_FINISH_MS, NEW_TASK_KEEP_MS, NEW_TASK_LEASE_MS, NEW_TASK_SAME_MS, NEW_TASK_SETTLED, NEW_TASK_TAKEN_MS, automationDigest, addedWordsOf, commentAutomationOf, itemStartDeliveryId, makeNewTasks, newTaskDeliveryId, taskWordsOf, labelsHold, taskAutomationsOf } from "../src/new-task.mjs";
 import { openedForOf, ownLabelStart, ownOptionsOf } from "../src/new-task-job.mjs";
-import { NEW_TASK_RETRY_MS, makeLabelJob, makeNewTaskTaker, makeTaskStartCheck } from "../src/new-task-taker.mjs";
+import { NEW_TASK_RETRY_MS, makeItemComment, makeLabelJob, makeNewTaskTaker, makeTaskStartCheck } from "../src/new-task-taker.mjs";
+import { makeAzureHost } from "../src/azure-host.mjs";
+import { makeForgejoHost } from "../src/forgejo-host.mjs";
+import { makeGitLabHost } from "../src/gitlab-host.mjs";
 import { taskQueueOf } from "../src/job-placement.mjs";
 import { runJob } from "../src/processor.mjs";
 import { SEMANTIC_WINDOW_MS, enqueueForgeJob, makeQueue } from "../src/queue.mjs";
+import { makeFieldsOf, makeRefused } from "../src/roadmap-asks.mjs";
 import { parseTriggersDocument, triggersFileVersionFor } from "../src/triggers.mjs";
 import { makeWorkStore } from "../src/work-record.mjs";
 
@@ -1031,4 +1035,258 @@ test("issue #1697: the same words with other pictures are another task, and with
 	const first = await w.ask({ pictures: [PICTURE] });
 	assert.deepEqual(await w.ask({ pictures: [{ ...PICTURE, id: `task-${"0".repeat(32)}` }] }), { outcome: "same", id: first.ask.id }, "added again, the bytes and the words are what they were");
 	for (const more of [{}, { pictures: [{ ...PICTURE, says: "Another" }] }, { pictures: [{ ...PICTURE, digest: "0".repeat(64) }] }]) assert.equal((await w.ask(more)).outcome, "added", JSON.stringify(more));
+});
+
+// Issue #1698: Add this to it, on an issue that is there.
+const TALK = { triggers: [FILE.triggers[0], { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "talk", model: "gpt-y", provider: "openai", resume: true } }] };
+const WORDS = "**It shows twice**\n\nAlso on Safari 17.";
+const heard = (w) => { const { index, digest, flow } = commentAutomationOf(parseTriggersDocument(w.text, "/t.json").triggers, MEMBER); return { index, digest, flow }; };
+const addTo = (w, over = {}) => w.tasks.add({ project: "web", member: MEMBER, by: "ops", mode: "add", ref: REF, automation: heard(w), body: WORDS, ...over });
+/** A host that can write a comment; `w.said` holds what it wrote. */
+const adder = (w, over = {}, name = "mini1") => starter(w, { addComment: async (scope, number, text) => { w.said = [...(w.said ?? []), { ...scope, number, text, jobs: (await w.jobs()).length }]; }, asked: async () => false, ...over }, name);
+
+test("Add this to it writes the person's words once, then starts the comment automation's own run on the issue, once, with them in its text", { skip }, async (t) => {
+	const w = await world(t, { file: TALK });
+	const { ask } = await addTo(w);
+	assert.deepEqual(await addTo(w, { by: "sam" }), { outcome: "same", id: ask.id }, "two presses are one comment");
+	const hosts = ["mini1", "mini2"].map((name) => adder(w, {}, name));
+	await Promise.all(hosts.flatMap((h) => [h.tick(), h.tick()]));
+	assert.deepEqual(w.said, [{ kind: "github", repo: "acme/web", number: 77, text: WORDS, jobs: 0 }]);
+	const [{ data, id }, ...more] = await w.jobs();
+	assert.deepEqual([more.length, w.makes, w.labels.length], [0, 0, 0], "no issue is opened and no label put on");
+	assert.equal(id, forgeDeliveryJobId("github", itemStartDeliveryId(ask.id)));
+	assert.deepEqual([data.flow, data.model, data.resume, data.target], ["talk", "gpt-y", true, { type: "issue", number: 77, title: ISSUE.title, body: `${ISSUE.body}\n\n## Added to it later\n\n${WORDS}` }]);
+	assert.deepEqual(data.trigger, { event: "issue_comment", action: "created", deliveryId: `console-${ask.id}`, sender: {}, matched: { index: 1, type: "comment", phrase: "@pi" } });
+	assert.equal(data.trigger.comment, undefined, "it is no reply, so nothing that waits by then takes it for an answer");
+	const done = await w.state(ask.id);
+	assert.deepEqual([done.state, done.ref, done.jobId, done.body], ["started", REF, id, undefined]);
+	assert.equal(openedForOf((await w.work.read(REF)).record), null, "nobody opened it from the console");
+	assert.ok(w.logs.every((l) => !JSON.stringify(l).includes("Safari")), "no word of the person's in a log line");
+	// The same words on another issue are another ask.
+	assert.equal((await addTo(w, { ref: "github:acme/web#78" })).outcome, "added");
+});
+
+test("Add this to it with nothing to start writes the comment alone", { skip }, async (t) => {
+	const w = await world(t, { file: TALK });
+	const { ask } = await addTo(w, { automation: undefined });
+	await adder(w).tick();
+	assert.deepEqual([w.said.length, (await w.jobs()).length, (await w.state(ask.id)).state], [1, 0, "opened"]);
+});
+
+test("Add this to it writes nothing on an issue that is closed, a pull request or unread, and says which", { skip }, async (t) => {
+	const w = await world(t, { file: TALK });
+	for (const [why, over] of [
+		["not-open", { readItem: async () => ({ ...ISSUE, state: "closed" }) }],
+		["not-open", { readItem: async () => ({ ...ISSUE, isPullRequest: true }) }],
+		["unread", { readItem: async () => null }],
+		["unread", { readItem: async () => { throw new Error("down"); } }],
+		// Moved to another repository: GitHub answers with the one it is there, and the words would land there.
+		["moved", { readItem: async () => ({ ...ISSUE, moved: true }) }],
+		["no-credential", { addComment: async () => { throw Object.assign(new Error("x"), { notSent: true }); } }],
+		["forge-refused", { addComment: async () => { throw Object.assign(new Error("x"), { status: 403 }); } }],
+	]) {
+		const { outcome, ask } = await addTo(w);
+		assert.equal(outcome, "added", `${why}: it may be asked again`);
+		await adder(w, over).tick();
+		const got = await w.state(ask.id);
+		assert.deepEqual([got.state, got.why], ["refused", why]);
+	}
+	assert.deepEqual([w.said, (await w.jobs()).length], [undefined, 0]);
+});
+
+test("a comment whose answer is lost is said as not known, is never written again and starts nothing", { skip }, async (t) => {
+	const w = await world(t, { file: TALK });
+	let writes = 0;
+	for (const [error, status] of [[{ code: "timeout" }], [{ status: 502 }, 502], [{ status: 408 }, 408]]) {
+		writes = 0;
+		const { ask } = await addTo(w, { body: `${WORDS} ${status}` });
+		const hosts = ["mini1", "mini2"].map((name) => adder(w, { addComment: async () => { writes += 1; throw Object.assign(new Error("x"), error); } }, name));
+		for (let i = 0; i < 3; i += 1) for (const h of hosts) { await h.tick(); w.at += NEW_TASK_LEASE_MS + 1; }
+		const got = await w.state(ask.id);
+		assert.deepEqual([writes, got.state, got.why, got.status], [1, "unknown", "no-answer", status]);
+		assert.equal((await addTo(w, { body: `${WORDS} ${status}` })).outcome, "same");
+	}
+	assert.equal((await w.jobs()).length, 0);
+});
+
+test("a host that stops right after the comment: another starts its run and writes no second one", { skip }, async (t) => {
+	const w = await world(t, { file: TALK });
+	const { ask } = await addTo(w);
+	w.enqueue = async () => { throw new Error("down"); };
+	await adder(w).tick();
+	assert.deepEqual([(await w.state(ask.id)).state, w.said.length, (await w.jobs()).length], ["made", 1, 0]);
+	w.enqueue = null;
+	w.at += NEW_TASK_LEASE_MS + 1;
+	await adder(w, {}, "mini2").tick();
+	assert.deepEqual([(await w.state(ask.id)).state, w.said.length, (await w.jobs()).length], ["started", 1, 1]);
+});
+
+test("once its queue is on the ask a run may be on its way: a second machine that may not start one says that it is not known, and one that finds the job says so (issue #1698)", { skip }, async (t) => {
+	const w = await world(t, { file: TALK });
+	const cases = [
+		["asked", { asked: async () => "asked" }], ["busy", { busyRefs: async () => new Set([REF]) }], ["closed", { readItem: async () => ({ ...ISSUE, state: "closed" }) }],
+		["changed", { readTriggers: () => ({ text: JSON.stringify({ triggers: [TALK.triggers[0], { ...TALK.triggers[1], run: { ...TALK.triggers[1].run, flow: "other" } }] }), path: "/t.json" }) }],
+		["just-ended", { enqueue: async () => ({ deduplicated: true, survivingJobId: "y", survivor: "ended", windowEndsAt: w.at + 60_000 }) }],
+	];
+	for (const [name, over] of cases) {
+		const { ask } = await addTo(w, { body: `${WORDS} ${name}` });
+		let go, queue;
+		// The first machine stalls between the write and the add, as a laptop does that sleeps.
+		w.enqueue = async () => { queue = (await w.state(ask.id)).queue; await new Promise((resolve) => { go = resolve; }); return { jobId: "late" }; };
+		const first = adder(w).tick();
+		while (go === undefined) await new Promise((resolve) => setTimeout(resolve, 5));
+		assert.equal(queue, "pi-jobs", "the queue is on the ask before the first add");
+		w.enqueue = null;
+		w.at += NEW_TASK_LEASE_MS + 1;
+		await adder(w, over, "mini2").tick();
+		const got = await w.state(ask.id);
+		assert.deepEqual([got.state, got.why, got.madeAt !== undefined], ["unknown", "not-finished", true], name);
+		go();
+		await first;
+		assert.equal((await w.state(ask.id)).state, "unknown");
+	}
+	assert.equal((await w.jobs()).length, 0);
+	// The job is there, and only the word of it was lost: that is its run, whatever waits by now.
+	const { ask } = await addTo(w);
+	w.enqueue = async (kind, fields) => { await enqueueForgeJob(w.queue, kind, fields, { now: async () => w.at }); throw new Error("the answer was lost"); };
+	await adder(w).tick();
+	w.enqueue = async () => assert.fail("a job that is there is not added again");
+	w.at += NEW_TASK_LEASE_MS + 1;
+	await adder(w, { asked: async () => "asked" }, "mini2").tick();
+	assert.deepEqual([(await w.state(ask.id)).state, (await w.jobs()).length], ["started", 1]);
+});
+
+test("a comment that lands after its ask was given up is said as there, and starts nothing the person was told to look for (issue #1698)", { skip }, async (t) => {
+	const w = await world(t, { file: TALK });
+	for (const [automation, state] of [[heard(w), "unstarted"], [undefined, "opened"]]) {
+		const { ask } = await addTo(w, { automation, body: `${WORDS} ${state}` });
+		await adder(w, { addComment: async () => { w.at += 2 * NEW_TASK_FINISH_MS; await adder(w, {}, "mini2").tick(); assert.equal((await w.state(ask.id)).state, "unknown"); } }).tick();
+		const got = await w.state(ask.id);
+		assert.deepEqual([got.state, got.madeAt !== undefined], [state, true]);
+	}
+	assert.equal((await w.jobs()).length, 0);
+});
+
+test("a comment automation whose place in the file another one took is not that one (issue #1698)", { skip }, async (t) => {
+	const w = await world(t, { file: TALK });
+	const { ask } = await addTo(w, { automation: { ...heard(w), index: 0 } });
+	w.at += NEW_TASK_AGREE_MS + 1;
+	await adder(w).tick();
+	assert.deepEqual([(await w.state(ask.id)).state, (await w.state(ask.id)).why, w.said, (await w.jobs()).length], ["refused", "automation-changed", undefined, 0]);
+});
+
+test("the comment stands and nothing starts where somebody is asked something, a run is at it, it closed meanwhile, or its automation changed", { skip }, async (t) => {
+	const w = await world(t, { file: TALK });
+	let reads = 0;
+	for (const [i, [why, over]] of [
+		["asked", { asked: async (at) => { assert.deepEqual(at, { kind: "github", repo: "acme/web", number: 77, pullRequest: null }); return "asked"; } }],
+		// What is asked or worked on its pull request is about the same work.
+		["asked", { work: { ...w.work, read: async () => ({ record: { pr: { number: 81 } } }) }, asked: async (at) => (at.pullRequest === 81 ? "asked" : false) }],
+		["busy", { work: { ...w.work, read: async () => ({ record: { pr: { number: 81 } } }) }, busyRefs: async () => new Set(["github:acme/web#81"]) }],
+		["asked", { asked: async () => "on-hold" }],
+		["asked", { readItem: async () => ({ ...ISSUE, labels: ["pi-awaiting-input"] }) }],
+		["busy", { busyRefs: async () => new Set(["github:Acme/Web#77"]) }],
+		["not-open", { readItem: async () => (reads++ === 0 ? ISSUE : { ...ISSUE, state: "closed" }) }],
+		["automation-changed", { addComment: async () => { w.said.push({}); w.text = JSON.stringify({ triggers: [TALK.triggers[0], { ...TALK.triggers[1], run: { ...TALK.triggers[1].run, flow: "other" } }] }); } }],
+	].entries()) {
+		w.said = [];
+		const { ask } = await addTo(w, { body: `${WORDS} ${i}` });
+		await adder(w, over).tick();
+		const got = await w.state(ask.id);
+		assert.deepEqual([w.said.length, got.state, got.why, got.ref], [1, "unstarted", why, REF]);
+	}
+	assert.equal((await w.jobs()).length, 0);
+	w.text = JSON.stringify(TALK);
+	w.enqueue = async () => ({ jobId: "x", deduplicated: true, survivingJobId: "y", survivor: "ended", windowEndsAt: w.at + 60_000 });
+	const { ask } = await addTo(w);
+	await adder(w).tick();
+	const got = await w.state(ask.id);
+	assert.deepEqual([got.state, got.why, got.until], ["unstarted", "just-ended", w.at + 60_000]);
+	// A record that did not answer, or that a newer release wrote, may name a pull request: nothing starts until it is read.
+	for (const [i, read] of [{ error: "down" }, { newer: true }].entries()) {
+		const unsure = await addTo(w, { body: `Unsure ${i}` });
+		await adder(w, { work: { ...w.work, read: async () => read } }).tick();
+		assert.equal((await w.state(unsure.ask.id)).state, "made");
+	}
+	// What waits could not be asked: it is not known to be at rest, so nothing starts, and past its time that is said.
+	const late = await addTo(w, { body: "Later" });
+	const deaf = adder(w, { asked: async () => { throw new Error("down"); } });
+	await deaf.tick();
+	assert.equal((await w.state(late.ask.id)).state, "made");
+	w.at += NEW_TASK_FINISH_MS + NEW_TASK_LEASE_MS + 1;
+	await deaf.tick();
+	assert.deepEqual([(await w.state(late.ask.id)).state, (await w.state(late.ask.id)).why], ["unstarted", "not-finished"]);
+});
+
+test("a host that cannot comment leaves Add this to it alone, and what is no such ask is read as none", { skip }, async (t) => {
+	const w = await world(t, { file: TALK });
+	const { ask } = await addTo(w);
+	await starter(w).tick();
+	assert.equal((await w.state(ask.id)).state, "pending");
+	const key = (await w.redis.keys("test-nt-*")).find((k) => /^test-nt-[0-9a-f-]{36}$/.test(k));
+	const good = JSON.parse(await w.redis.hget(key, ask.id));
+	for (const over of [{ ref: "77" }, { ref: undefined }, { body: "" }, { body: undefined }, { automation: { ...good.automation, digest: "x" } }, { automation: null }, { mode: "adds" }]) {
+		await w.redis.hset(key, ask.id, JSON.stringify({ ...good, ...over }));
+		assert.equal(await w.state(ask.id), null, JSON.stringify(over));
+	}
+});
+
+test("issue #1697: the pictures that come with the words lie beside the ones the task has, and the comment says that they are there", { skip }, async (t) => {
+	const w = await world(t, { file: TALK });
+	const added = [];
+	const pictures = { attachMore: async (item, list) => { added.push({ item, list, jobs: (await w.jobs()).length }); return { gone: [] }; } };
+	const { ask } = await addTo(w, { pictures: [PICTURE] });
+	await adder(w).tick();
+	assert.equal((await w.state(ask.id)).state, "pending", "a host without pictures leaves it to one that has them");
+	await adder(w, { pictures, consoleUrl: "https://pi.example.com" }).tick();
+	assert.deepEqual(added, [{ item: REF, list: [PICTURE], jobs: 0 }]);
+	assert.match(w.said[0].text, /Also on Safari 17\.\n\n\[1 picture came with this task\]/);
+	assert.equal((await w.state(ask.id)).state, "started");
+	w.at += SEMANTIC_WINDOW_MS + 1;
+	await addTo(w, { pictures: [PICTURE], body: "More" });
+	await adder(w, { pictures: { attachMore: async () => ({ error: "full" }) } }).tick();
+	assert.ok(w.logs.some((l) => l.event === "new_task_pictures_unwritten" && l.code === "full"));
+});
+
+test("a person's words go with pi-dispatch's own account: what was never sent says so, a refusal has its status on every forge, and Azure DevOps gets them as the text they are (issue #1698)", async () => {
+	const sent = [];
+	const ready = (post = async (job, target, text, token) => void sent.push([job.repo, target, text, token])) => ({ auth: { mintToken: async () => "tok" }, forge: { host: { postStatusComment: post } } });
+	await makeItemComment({ authFor: async () => ready() })({ kind: "github", repo: "acme/web" }, 77, "In <b>Safari</b> & here");
+	await makeItemComment({ authFor: async () => ready() })({ kind: "azure", repo: "Shop/web", azure: {} }, 12, "In <b>Safari</b>\n& here");
+	assert.deepEqual(sent, [["acme/web", { type: "issue", number: 77 }, "In <b>Safari</b> & here", "tok"], ["Shop/web", { type: "issue", number: 12 }, "In &lt;b&gt;Safari&lt;/b&gt;<br>&amp; here", "tok"]]);
+	const none = [async () => null, async () => ({ auth: { mintToken: async () => { throw Object.assign(new Error("x"), { code: "expired" }); } } })];
+	for (const authFor of none) await assert.rejects(makeItemComment({ authFor })({ kind: "github", repo: "a/b" }, 1, "x"), { notSent: true });
+	const refused = (status) => async () => ({ ok: false, status, json: async () => ({}) });
+	const hosts = { gitlab: (fetchFn) => makeGitLabHost({ apiUrl: "https://gl.test", fetchFn }), forgejo: (fetchFn) => makeForgejoHost({ apiUrl: "https://fj.test", fetchFn }), azure: (fetchFn) => makeAzureHost({ orgUrl: "https://dev.azure.com/x", fetchFn }) };
+	for (const [kind, host] of Object.entries(hosts)) for (const status of [403, 404, 422, 502]) {
+		const error = await makeItemComment({ authFor: async () => ready(host(refused(status)).postStatusComment) })({ kind, repo: "Shop/web", projectId: 4, azure: { project: "Shop", repository: "web" } }, 12, "x").then(() => null, (e) => e);
+		assert.deepEqual([error?.status, makeRefused(error)], [status, status < 500], `${kind} ${status}`);
+	}
+});
+
+test("what is added is the title in bold, the text and Done when, and nothing of ours; the automation is the forge's one comment trigger, or why it starts nothing", () => {
+	assert.deepEqual(addedWordsOf({ title: "It shows twice", body: "Also on Safari 17.", doneWhen: "one toast shows", member: MEMBER }), { body: "**It shows twice**\n\nAlso on Safari 17.\n\n## Done when\n\n- one toast shows" });
+	assert.deepEqual(addedWordsOf({ title: " ", body: "Also on Safari 17.", member: MEMBER }), { body: "Also on Safari 17." });
+	assert.match(addedWordsOf({ title: "", body: " ", member: MEMBER }).refusal, /write what should be added/);
+	assert.match(addedWordsOf({ body: "hidden\u200bword", member: MEMBER }).refusal, /nobody sees/);
+	assert.match(addedWordsOf({ title: "T", body: "x".repeat(9000), member: MEMBER }).refusal, /8 KiB/);
+	const off = parseTriggersDocument(JSON.stringify({ version: triggersFileVersionFor({ triggers: [{ ...TALK.triggers[1], off: true }] }), triggers: [TALK.triggers[0], { ...TALK.triggers[1], off: true }] }), "/t.json").triggers;
+	const of = (on, run) => commentAutomationOf([FILE.triggers[0], { on: { type: "comment", phrase: "@pi", ...on }, run: { kind: "github", flow: "talk", ...run } }], MEMBER);
+	assert.deepEqual([of().index, of().phrase, of().not], [1, "@pi", null]);
+	assert.deepEqual([commentAutomationOf(off, MEMBER).not, of({}, { replicas: 2 }).not, of({}, { flow: undefined, command: "x" }).not], ["off", "replicas", "command"]);
+	assert.deepEqual([of({}, { kind: "gitlab" }), commentAutomationOf(FILE.triggers, MEMBER), commentAutomationOf(null, MEMBER)], [null, null, null]);
+	const azure = (repository) => commentAutomationOf([{ on: { type: "comment", phrase: "@pi" }, run: { kind: "azure", flow: "talk", repository } }], "azure:Shop/web");
+	assert.deepEqual([azure("api"), azure("Web")?.index], [null, 0], "one of another repository does not hear this one's");
+	// GitLab does what such a line says, by our own account (issue #1698).
+	for (const body of ["Also here.\n  /close", "/label ~urgent", "x\n/CC @mona"]) {
+		for (const make of [addedWordsOf, taskWordsOf]) {
+			assert.match(make({ title: "T", body, member: "gitlab:grp/ui" }).refusal, /^your text has a line that GitLab carries out as a command, \/(close|label|CC): start/);
+			assert.equal(make({ title: "T", body, member: MEMBER }).refusal, undefined);
+		}
+	}
+	// A path is no command, and a line of Done when never begins with one: it is written as a list.
+	for (const words of [{ body: "It fails:\n\n```\n/app/src/index.mjs:12\n```" }, { doneWhen: "/api/health answers 200\n/close works" }]) assert.equal(taskWordsOf({ title: "T", ...words, member: "gitlab:grp/ui" }).refusal, undefined);
+	// Nor does an item the roadmap makes carry one out, and one that is stored already is read as it is.
+	assert.match(makeFieldsOf({ title: "T", body: "/close", member: "gitlab:grp/ui" }).refusal, /^body holds a line that GitLab carries out/);
+	assert.equal(makeFieldsOf({ title: "T", body: "/close", member: "gitlab:grp/ui" }, { stored: true }).body, "/close");
 });

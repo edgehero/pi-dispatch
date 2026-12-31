@@ -10841,6 +10841,11 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   nothing: closed, or a pull request; a run worked on it before; a label on it keeps the automation away, or starts an earlier one; something works on it already; a run of that automation ended a moment ago, and from when it may be pressed again; what could not be
   read; or what a new task says. Where it is not known whether the run is in line it shall say so, and nothing asks again by itself. The label is put on last, and where that failed the run
   goes on and the page says it. Tests: `admin/test/task-start.test.mjs`, `console-roadmap-item.test.mjs`, `console-goal.test.mjs`.
+- **Add this to it (AMENDED 2026-12-31, #1698).** On an open task that looks the same (`REQ-SAME-TASK`) an operator may put what they wrote on that issue in place of making a task: their
+  words and Done when as one comment by pi-dispatch's own account, with their pictures beside those the task has. The preview shall show the comment whole, the account, whom an `@name` in it tells, that the task's own Done when stays where a list is added, and what starts: the
+  forge's one automation of comments, with its model, its turns and the most it may cost, or that nothing starts and why. The page then follows it to its end as it does a new task. The comment is
+  written once at most, and where it is not known whether it is there, or whether its run started, the page says which, and nothing writes it again. For a GitLab project a line that begins with a command (`/close`; a path such as `/api/health` is none) is refused, here
+  and for a new task, since GitLab does what it says with pi-dispatch's account. Tests: `admin/test/console-actions.test.mjs`, `worker/test/new-task.integration.test.mjs`.
 - **What comes next (AMENDED 2026-12-29, #1724, the WorkTaskCalm card).** A task that is in line or under way and asks for nothing shall name the next request that waits for a person on another task, by
   the order of Home's list, and how many wait after it: its words are an operator's, as everywhere. What could not be counted whole is said to be at least that many. A task that is done and was for
   a goal shall name that goal and what is left of it. Tests: `admin/test/task-next-ask.test.mjs`.
@@ -15861,6 +15866,25 @@ About when a task is done (issue #1699, NEW 2026-12-31). `DES-TASK-CLOCK`, `INT-
 - Acceptance: `worker/test/task-times.test.mjs`, `worker/test/task-clock.test.mjs`, `admin/test/when-done.test.mjs`, `admin/test/task-times.test.mjs`, `admin/test/console-run-outcome.test.mjs`, the
   `task-when*`, `tasks-when*` and `run-live*` panel goldens, and the ledgers of WorkTaskCalm, WorkTasksCalm, WorkRunLiveCalm and WorkSettingsCalm.
 
+## REQ-SAME-TASK
+
+Whether a task a person is writing looks like one there is (issue #1698, NEW 2026-12-31). `DES-SAME-TASK`, `INT-SAME-TASK-ASKS`.
+
+- **Under the words, while they are written.** New task shall show at most 3 tasks of the same project that look the same, open and closed, half a second after a person stops typing. The part never takes the focus, never moves the field a person
+  types in, and never holds up a button. A button of it that has the focus keeps it while the part is drawn again. With nothing that looks the same it is not there, and it does not say that it looked.
+- **One line where the page says more already**: for a task on a folder, where a draft stands, and where there is something to know of one, the part is a line that opens, with how many there are. One that a person opened stays open while they type. While the preview of Add this to it is open, only the task it is about stays.
+- **Each says what became of it and why it is there**: open and where it stands, fixed in which pull request and when, closed as not planned by whom, when and why (GitHub alone keeps that), or closed; then the words, or the file, that both have. An open one offers Add this to it
+  (`REQ-NEW-TASK`), any other Open it, where there is a page of it.
+- **By words, never by a model, and for nothing.** A task looks the same where its title, as pi-dispatch keeps it, says the same word for word, where most of its title is in the person's words, or most of the person's first line in how it begins, or where both name a file and share a word. Words that a tenth of the project's titles have say nothing, nor do the commonest of English, German, Dutch, French and Spanish.
+- **Where it looks.** First the titles pi-dispatch keeps, of the last 35 days, closed ones too; then the issues of 5 of the project's repositories at most, the chosen one first, on GitHub, GitLab and Forgejo, by a worker that holds their credential, within 4 seconds. A forge that no worker could ask, or that did not
+  answer, or has few calls left in its hour, is named, with how far back was looked, and past 5 how many repositories were not asked. One that was asked enough for this minute is only late: the next pause asks it again. Azure DevOps is not asked (#1253), and the part says so.
+- **What leaves pi-dispatch** is a few loose words and names of files, to the forge that has the project, and never a sentence. What comes back to the page is a title, what became of the task and the words both have: no text of an issue but why it was not planned.
+- **Not the same** takes the part away and keeps those tasks away while the form stands in that browser tab. It is kept nowhere else.
+- **Create task** and Only open the issue name in their preview the open ones that were shown, and make the task all the same.
+- **Who**: a signed-in operator on a console that takes changes. No viewer, no agent's token, no tool, and no `/api/state`. The words are in no log and no audit row.
+- Not here: a task pi opens itself; one task of a goal, and It came back (#1698's other part).
+- Acceptance: `worker/test/same-task.test.mjs`, `worker/test/same-task-asks.test.mjs`, `admin/test/same-task-view.test.mjs`, `admin/test/console-same-task.test.mjs`, the `task-draft-same*` and `task-new-added*` panel goldens, and the ledger of WorkNewTaskCalm.
+
 ## REQ-TASK-DONE
 
 What the page of a task says once it is done (issue #1699, NEW 2026-12-31). `DES-TASK-DONE`, `INT-WORK-RECORD`.
@@ -18070,6 +18094,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-31 (#1698, looks like one you have) | **NEW `REQ-SAME-TASK`**: the tasks that look like the one a person writes, by the words both have, with what became of each. **`REQ-NEW-TASK` AMENDED**, "Add this to it": a person's words as one comment on an open issue, and the run its automation of comments starts. UNCHANGED, checked: `REQ-TASK-DRAFT`, whose model reads nothing of another task. |
 | 2026-12-31 (#1699, a task that is done) | **NEW `REQ-TASK-DONE`**: when it was done, who merged it, what proved each line and what it took. **`REQ-FINISH-LINE` AMENDED**: a review says what proves each line that is true. **`REQ-TASK-WHEN` AMENDED**: what a finished task took is no longer left out. UNCHANGED, checked: `REQ-DELEGATED-MERGE`: a proof decides nothing. |
 | 2026-12-31 (#1699, about when a task is done) | **NEW `REQ-TASK-WHEN`**: about when a task or a run is done, measured on the last 20 of its automation, and one message for one that takes longer than all of them. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: that a run has no such time is no longer said. UNCHANGED, checked: `REQ-RUN-PROGRESS`, `REQ-GOALS`: a goal keeps the day a person gave it. |
 | 2026-12-30 (#1697, pictures with a new task) | **`REQ-NEW-TASK` AMENDED**, "Pictures": up to 4, for a task on a forge, on a folder and of a goal. **`REQ-TASK-DRAFT` AMENDED**, "With pictures": what its model sees of them, and $0.15. **`REQ-CONSOLE-SECURITY` AMENDED**: the routes that take, show and link one. UNCHANGED, checked: `REQ-FOLDER-TASK`, whose task has them on `REQ-NEW-TASK`'s terms. |

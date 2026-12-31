@@ -184,7 +184,7 @@ export function makeAzureHost({ orgUrl, fetchFn = fetch, log = () => {} } = {}) 
 			throw new ForgeRetry(`azure-host: POST ${path} failed (${fetchFailureReason(err)})`);
 		}
 		if (!res.ok) {
-			throw new ForgeRetry(`azure-host: POST ${path} returned ${res.status}`);
+			throw Object.assign(new ForgeRetry(`azure-host: POST ${path} returned ${res.status}`), { status: res.status });
 		}
 		// The created comment's id, for the status commenter (issue #644), in the form `editStatusComment` routes on:
 		// `<threadId>:<commentId>` for a pull request thread (the create answers the thread, its comments inside) and

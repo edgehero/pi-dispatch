@@ -323,6 +323,7 @@ starter-upgrade: upgraded a starter
 steer: sent a message to %|sent a message to a run
 steer-withdraw: took back a message to %|took back a message to a run
 subscription-login-cancel: stopped signing in to a subscription
+task-add: added words to a task that is there
 task-create: created a task
 task-draft: let pi draft a task
 task-draft-stop: stopped a draft

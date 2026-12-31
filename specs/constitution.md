@@ -1466,6 +1466,12 @@ passing, on the record — issue #80.)
   one job, whose id follows from what was confirmed, and it passes every gate and reserve a labelled job passes. What it does NOT admit: another issue, trigger or
   repository in the place of one that changed; a trigger that is off, runs a command, starts several runs or starts on a date; and a second run beside one that
   works on the issue or waits for a person about it.
+  **AMENDED 2026-12-31 (#1698): ADD THIS TO IT, on an open issue that looks like the task a person was writing (`REQ-NEW-TASK`, "Add this to it").** A signed-in operator may put their own words on an open issue of a
+  repository a project names, as a comment by pi-dispatch's account, and so start the one automation of the reviewed triggers file that a comment with its phrase would start there. **The say-so is the
+  operator's**: a confirm of a preview that shows the comment whole and the most it may cost, with a ticket of their own session, and no agent token, tool, fleet chat card or kept page asks for one. A comment of
+  pi-dispatch's own still starts nothing, whoever's words are in it: the worker starts the run beside the comment, held to the automation by its place and digest as Start it is. **It starts nothing** where no such automation is there, where it is
+  off, runs a command or starts several runs, where pi works on the issue or its pull request, or where a person is asked something on either: the comment alone is added. **It answers nothing**: its job carries no comment, so it is never taken for the answer to a
+  question or for an approval. The words are data to pi as an issue's text is (`CONST-ISSUE-TEXT-IS-DATA`), and give the issue's author no rights. Once: the comment is asked for once, and one confirm starts at most one job.
 
   **AMENDED 2026-12-20 (#1310): A GOAL, which opens issues and starts nothing.** A signed-in operator may confirm a goal of up
   to 8 tasks for one project with a roadmap, in New task or on the fleet chat's card bound to its very body (`chat-card`: the
@@ -2274,6 +2280,7 @@ passing, on the record — issue #80.)
 
 | Date | Change |
 |---|---|
+| 2026-12-31 (#1698, looks like one you have) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**: AN OPERATOR START gains ADD THIS TO IT, a person's own words as a comment on an open issue and the run its one automation of comments starts, on an operator's confirm alone. A comment pi-dispatch writes still starts nothing by itself. |
 | 2026-12-30 | Issue #1739. `CONST-ISOLATION-CONTAINER-PER-JOB` **AMENDED**: the process limit of a job follows its memory, 512 to 4096, where it was 512 for every size. Still on every argv: the builder refuses a spec without it. |
 | 2026-12-30 (#1320, try an agent) | **`CONST-PI-VERSION-PINNED` AMENDED**: the program of an agent that is not pi is pinned by version, address and checksum. `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: a trial calls no paid model and has no network, and no job runs with that agent. `CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked. |
 | 2026-12-26 (#1268, what a learning automation starts) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, the owner's decision: NEW clause "Dispatcher exception". `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-ISSUE-TEXT-IS-DATA` and `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: a dispatcher merges nothing, no text names a target, and every start is held or gated before spend. |

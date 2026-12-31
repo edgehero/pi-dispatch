@@ -172,12 +172,20 @@ return there`;
 const INDEX_KEPT_MS = WORK_KEPT_MS + 86_400_000;
 const failed = (error) => ({ error: typeof error?.code === "string" ? error.code : "valkey" });
 
+/** A task's list put in the place of the one that was read, "" for none, or nothing where it is another by now. */
+const SWAP_SCRIPT = `
+if (redis.call("GET", KEYS[1]) or "") ~= ARGV[1] then return 0 end
+redis.call("SET", KEYS[1], ARGV[2], "PX", ARGV[3])
+return 1
+`;
+
 /**
  * The pictures over one Valkey client. Every answer is an object, `{ error }` where Valkey gave none.
  *   `add({ photo, by })`      keep one (`readTodoPhoto`'s): `{ picture }` or `{ refused: "full" }`
  *   `look(asked)`             what a person's form names, as a task's list: `{ pictures }`, or `{ gone: [place, ...] }`. Keeps them another hour.
  *   `hold(pictures, ms)`      keep these at least `ms` from now: `{ gone: [place, ...] }`
  *   `attach(item, pictures)`  write a task's list and keep its pictures as long as its record. Written again it is the same.
+ *   `attachMore(item, pictures)`  put these beside the ones it has (issue #1698): all of them, or `{ error: "full" }` where the task would have more than four
  *   `listOf(item)`            a task's list, `{ pictures }`, empty for none; `{ newer: true }` for one a later release wrote. A pull request that was
  *                              joined to an issue (`aliasOf`) has the issue's
  *   `read(id)`                one picture with its bytes, `{ picture }`, null for one that is gone
@@ -203,8 +211,8 @@ export function makeTaskPictures({ redis, now = Date.now, newId = () => randomBy
 		const there = await redis.eval(HOLD_SCRIPT, list.length + 1, ...list.map((p) => keyOf(p.id)), index, String(ms), item, String(INDEX_KEPT_MS));
 		return { gone: list.map((_, i) => i + 1).filter((n) => Number(there?.[n - 1]) !== 1) };
 	}
-	async function listNow(item) {
-		const raw = await redis.get(workPicturesKey(item, workPrefix));
+	async function listNow(item, read) {
+		const raw = read === undefined ? await redis.get(workPicturesKey(item, workPrefix)) : read;
 		if (typeof raw !== "string") return { pictures: [] };
 		let kept;
 		try { kept = JSON.parse(raw); } catch { return { pictures: [] }; }
@@ -256,6 +264,23 @@ export function makeTaskPictures({ redis, now = Date.now, newId = () => randomBy
 			if (typeof item !== "string" || !WORK_ITEM_RE.test(item) || list === null) return { error: "invalid" };
 			await redis.set(workPicturesKey(item, workPrefix), JSON.stringify({ v: 1, pictures: list }), "PX", WORK_KEPT_MS);
 			return holdNow(list, WORK_KEPT_MS, item);
+		}),
+		// Issue #1698: beside the ones it has, so words that were added to a task leave its pictures there. All of them, or none where they do not fit.
+		attachMore: (item, pictures) => guarded(async () => {
+			const more = taskPicturesOf(pictures);
+			if (typeof item !== "string" || !WORK_ITEM_RE.test(item) || more === null) return { error: "invalid" };
+			const own = (await aliasOf(item)) ?? item;
+			const at = workPicturesKey(own, workPrefix);
+			for (let tries = 0; tries < 5; tries += 1) {
+				const raw = await redis.get(at);
+				const had = await listNow(own, raw);
+				if (had.newer) return { error: "newer" };
+				const list = [...had.pictures, ...more.filter((p) => !had.pictures.some((h) => h.id === p.id))];
+				if (list.length > TASK_PICTURES_MAX) return { error: "full" };
+				// Two people may add to one task at once: a list that changed since it was read is read again.
+				if (Number(await redis.eval(SWAP_SCRIPT, 1, at, raw ?? "", JSON.stringify({ v: 1, pictures: list }), String(WORK_KEPT_MS))) === 1) return holdNow(list, WORK_KEPT_MS, own);
+			}
+			return { error: "contended" };
 		}),
 		listOf: (item) => guarded(async () => (typeof item === "string" && WORK_ITEM_RE.test(item) ? listNow((await aliasOf(item)) ?? item) : { pictures: [] })),
 		read: (id) => guarded(async () => ({ picture: isTaskPictureId(id) ? await readNow(id) : null })),
