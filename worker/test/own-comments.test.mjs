@@ -1,6 +1,7 @@
 // Issue #1240: every comment pi-dispatch writes on an item by itself is one a council knows again (own-comments.mjs). The places that
 // post one are read out of the source, so a new one fails here until its words are known, or until it is named as a person's.
 import assert from "node:assert/strict";
+import { joinedBody } from "../src/found-issues.mjs";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { approvalFirstComments } from "../src/approval-first.mjs";
@@ -182,6 +183,16 @@ test("the texts that reach a comment through another function are known too: wha
 		}
 	}
 	assert.ok(seen > 100, String(seen));
+});
+
+test("whoever writes a comment by `addComment` is known: what a review found is pi-dispatch's own, and the two that take a person's words are not (issue #1835)", () => {
+	const writers = readdirSync(SRC).filter((file) => file.endsWith(".mjs") && /(?<![\w$.])addComment\(/.test(codeOf(file)));
+	assert.deepEqual(writers.sort(), ["found-issues.mjs", "goal-plan-taker.mjs", "new-task-taker.mjs"], "a new writer: let own-comments.mjs know its words unless they are a person's");
+	const texts = [null, "#131"].flatMap((task) => ["#140", "!7"].map((change) => joinedBody({ line: "The order is <b>not</b> printed & `id` is lost.", task, change })));
+	posted.push(...texts);
+	// Azure DevOps keeps a comment as HTML.
+	for (const text of [...texts, ...texts.map((t) => `<div>${t.replace(/</g, "&lt;").replace(/\n/g, "<br>")}</div>`)]) assert.equal(isOwnComment(text), true, text);
+	assert.equal(isOwnComment(`${texts[0]} I think so too.`), false, "what a person says below it is theirs");
 });
 
 test("each shape is a sentence the code still writes, and says enough of it to be nobody's else", () => {

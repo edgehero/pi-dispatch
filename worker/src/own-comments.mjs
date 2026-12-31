@@ -91,6 +91,9 @@ export const OWN_SHAPES = Object.freeze([
 	"Waiting on `{}` is not something this deployment can answer: no such wait profile is declared here. Not run.", "Waiting on `{}` is not something this deployment can answer. Not run.",
 	"The check `{}` reports this will never clear. Not run.", "The check `{}` could not answer {} times in a row. Not run.", "The check `{}` gave an answer this worker cannot read {} times in a row. Not run.",
 	"Gave up waiting on `{}` after {} checks. Not run.", "Gave up waiting on `{}`. Not run.", "Gave up waiting for the lock `{}`, {}, after {} (PI_LOCK_WAIT_MAX_MS). Not run.",
+	// What a review found that an open issue says already (found-issues.mjs `joinedBody`, issue #1835), the review's own line in it.
+	"The review of {} found this too: (...) Added by pi-dispatch, which opened no second issue for it.",
+	"The review of {} found this too, while pi worked on {}: (...) Added by pi-dispatch, which opened no second issue for it.",
 	// What a project's council settled (council-settle.mjs, issue #1241): a later request on that item is not judged by it as by somebody's word.
 	"The council of project {} settled this request: {} ({} of {}). The run resumes as {}. {} says no by replying with this repository's pi-dispatch comment phrase followed by {}. It counts against the council, and stops the run if a worker is free to take it in time. To stop it yourself, use the console or `pi-dispatch cancel {}`.",
 	"The council of project {} settled this request: {} ({} of {}). The run resumes as {}. {} says no by replying with this repository's pi-dispatch comment phrase followed by {}. While the run works it reads that as a message and goes on: stop it in the console or with `pi-dispatch cancel {}`.",

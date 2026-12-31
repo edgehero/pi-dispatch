@@ -7,6 +7,7 @@
  *   work:pr:<item>                 a pull request's join to its issue's record, written by the look (`joinPullRequest`)
  *   work:t:<item>                  the item's title, for operators alone (issue #1357), beside the record and never in it
  *   work:fd:<item>                 what a review found (issue #1310), its keys and lines, for operators alone, beside the record
+ *   work:jn:<item>:<digest>        that a finding with this title went on it as a comment (issue #1835)
  *   work:pt:<item>                 the tests of it that only a person can do (issue #1573, person-tests.mjs), for operators, its reviews and the
  *                                  merge gate, which merges nothing while one is open
  *   work:dm:<item>                 its finish line, Done means (issue #1568, finish-line.mjs), for operators and its later runs alone
@@ -34,6 +35,7 @@
  * `personTests` (issue #1573): `named` once a review named a test that only a person can do, `lost` once one could not be kept beside the record
  * (person-tests.mjs). It never goes back, and the merge gate reads it.
  */
+import { createHash } from "node:crypto";
 import { followUpNumbers, taskEndFacts } from "./follow-up.mjs";
 import { isForgeKind, semanticItemOf } from "./forges.mjs";
 import { meteredMicros } from "./dollar-budget.mjs";
@@ -153,6 +155,11 @@ export const projectSettledKey = (project, prefix = WORK_PREFIX) => `${prefix}sp
 export const workFinishKey = (item, prefix = WORK_PREFIX) => `${prefix}dm:${item}`;
 /** A task's tests that only a person can do (issue #1573): `{ v: 1, tests, reports }`, as person-tests.mjs keeps and judges them. */
 export const workTestsKey = (item, prefix = WORK_PREFIX) => `${prefix}pt:${item}`;
+/**
+ * That a finding with this title went on an issue as a comment (issue #1835), so that the next review that finds the same writes no second one: `said`, or `unknown` where its forge gave no answer, for `WORK_KEPT_MS`. Of the title a digest
+ * alone. Read and written by whoever opens what a review found.
+ */
+export const workJoinedKey = (item, title, prefix = WORK_PREFIX) => `${prefix}jn:${item}:${createHash("sha256").update(title.normalize("NFC").toLowerCase()).digest("hex").slice(0, 16)}`;
 /** Writes a value beside the record only where it is still what was read, so two writers at once both land. ARGV[1] is what was read, "" for none. */
 const BESIDE_CAS = `local now = redis.call('GET', KEYS[1]) or ''
 if now ~= ARGV[1] then return 0 end
@@ -887,20 +894,27 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 		},
 		/**
 		 * Change the finish line of `item` (issue #1568), or of the issue a pull request was joined to, by `change(finish)`, `finish` null
-		 * for none: `{ finish, wrote? }`, or `{ error }`. Its keeping starts again, as what is settled does.
+		 * for none: `{ finish, item, wrote? }`, `item` the one it is kept under, or `{ error }`. Its keeping starts again, as what is settled does.
 		 */
 		async changeFinish(item, change) {
 			if (typeof item !== "string" || !WORK_FORGE_ITEM_RE.test(item)) return { error: "item-invalid" };
 			try {
-				const key = workFinishKey((await aliasOf(item)) ?? item, prefix);
+				const at = (await aliasOf(item)) ?? item;
+				const key = workFinishKey(at, prefix);
 				const { value, ...got } = await changeBeside(key, finishOf, (next) => (next === null ? "" : finishText(next)), change);
 				if (got.error !== undefined) return got;
 				if (value !== null && got.wrote !== true) await redis.pexpire(key, WORK_KEPT_MS);
-				return { ...got, finish: value };
+				return { ...got, finish: value, item: at };
 			} catch (error) {
 				return { error: error?.code ?? "valkey" };
 			}
 		},
+		/**
+		 * Whether a finding with this title went on `item` as a comment before (issue #1835): "said", "unknown" where its forge gave no answer to it, or null; and
+		 * keep that one did, by one of those two words. Both throw where Valkey did not answer.
+		 */
+		joinedBefore: async (item, title) => { const kept = await redis.get(workJoinedKey(item, title, prefix)); return kept === null ? null : kept === "said" ? "said" : "unknown"; },
+		noteJoined: async (item, title, how) => { await redis.set(workJoinedKey(item, title, prefix), how, "PX", WORK_KEPT_MS); },
 		/** Say on the record of `item` that a person's test of it was lost (issue #1573): whether that is written. */
 		async testsLost(item) {
 			const wrote = await update((await aliasOf(item)) ?? item, (current) => (current.personTests === "lost" ? current : { ...current, personTests: "lost" }), { create: true });

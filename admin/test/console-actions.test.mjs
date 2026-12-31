@@ -9216,7 +9216,11 @@ test("issue #1294: a new item is made only through a preview that shows what is 
   const roadmap = { version: 1, project: "web", lanes: { now: [], next: [], later: [], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} };
   const state = { current: { id: roadmapId(roadmap), roadmap }, proposal: null, pins: {}, log: [], facts: null, asks: [], down: false };
   const fake = roadmapFake(state);
-  const c = await start({ paths, a: { roadmap: fake } });
+  // Issue #1835: what looks the same and is open, by the titles that are kept: nothing here waits for a forge.
+  const looks = [];
+  let rows = [];
+  const sameTasks = { look: async ({ project, ...asked }) => { looks.push({ project: project.id, ...asked }); if (rows === null) throw new Error("away"); return { rows }; }, named: async () => [{ item: "gitlab:grp/ui#31", title: "Exports retry", state: "open" }] };
+  const c = await start({ paths, a: { roadmap: fake, sameTasks } });
   const body = { project: "web", repository: "gitlab:grp/ui", title: "  Retry exports on 429 ", body: "Back off, then try again.\r\nAt most three times.", lane: "next", position: "1" };
   const p = await c.act("roadmap-make", body);
   assert.equal(p.status, 200, p.text);
@@ -9228,6 +9232,12 @@ test("issue #1294: a new item is made only through a preview that shows what is 
   assert.equal(p.json().agent.mode, "confirm");
   assert.match(p.json().html, /No undo: once it is made and placed, its line under the board offers Undo/);
   assert.deepEqual(state.asks, [], "a preview asks nothing");
+  assert.deepEqual(looks, [{ project: "web", repository: "gitlab:grp/ui", title: "Retry exports on 429", body: "Back off, then try again.\nAt most three times." }]);
+  assert.doesNotMatch(p.json().summary.join(" "), /Nearly the same/);
+  rows = [{ ref: "gitlab:grp/ui#31", state: "open" }, { ref: "gitlab:grp/ui#30", state: "fixed" }];
+  assert.ok((await c.act("roadmap-make", body)).json().summary.includes("Nearly the same and open: ui#31, Exports retry"));
+  rows = null;
+  assert.equal((await c.act("roadmap-make", body)).status, 200, "a look that failed holds nothing up");
   const made = await c.confirm("roadmap-make", p.json().ticket);
   assert.equal(made.status, 200, made.text);
   assert.equal(lastWrite(c).kind, "roadmap-make");

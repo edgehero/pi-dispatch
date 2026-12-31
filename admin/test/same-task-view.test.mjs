@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cameBackKey } from "@edgehero/pi-dispatch/came-back";
 import { SAME_TASK_WORDS, agoText, backAnswer, sameTasksAnswer } from "../src/console/panels/same-tasks.mjs";
-import { makeSameTaskService, memberIssueOf, nearlySameLines, sameQuestionOf, standsOf } from "../src/same-task-view.mjs";
+import { makeSameTaskService, memberIssueOf, nearlySameLines, sameQuestionOf } from "../src/same-task-view.mjs";
+import { standsOf } from "@edgehero/pi-dispatch/same-task";
 
 const NOW = Date.UTC(2026, 11, 31, 12);
 const DAY = 86_400_000;
@@ -44,6 +45,27 @@ test("what pi-dispatch keeps itself is found at once and with no forge: closed o
   assert.equal(await plain.look({ ...ASKED, title: "new task: add more", body: "", not: ["github:acme/web#7"] }), null);
   assert.deepEqual((await service.look({ ...ASKED, not: ["github:acme/web#498"] })).rows.map((r) => r.ref), ["github:acme/Web#528"], "Not the same takes one away");
   assert.deepEqual((await service.look({ ...ASKED, title: "Rename the billing package", body: "" })).rows, []);
+});
+
+test("a work item of Azure DevOps that pi-dispatch opened is found too, by the name of its project, and stands once", async () => {
+  const project = { id: "shop", members: ["azure:Shop/web", "azure:Shop/api", "github:acme/Web"] };
+  const asked = { ...ASKED, project, repository: "azure:Shop/web" };
+  const closed = facts({ itemState: "closed", closedAt: NOW - DAY, pr: { number: 14, state: "merged", closedAt: NOW - DAY } });
+  const of = (rows, over = {}) => makeSameTaskService({ redis: { ...store(rows), ...over }, folderTasks: null, asks: quiet });
+  const rows = async (list) => (await of(list).look(asked)).rows.map((r) => [r.ref, r.item, r.state]);
+  // What a page then names is one of the project's own (`memberIssueOf`), by the first of its repositories.
+  assert.deepEqual(await rows([["azure:shop#12", EXPORT[1], closed]]), [["azure:Shop/web#12", "azure:shop/web#12", "fixed"]]);
+  assert.deepEqual(memberIssueOf("azure:Shop/web#12", project)?.ref, "azure:Shop#12");
+  // A run on it was noted by the repository it ran in, and that name stays.
+  assert.deepEqual(await rows([["azure:shop#12", EXPORT[1], undefined], ["azure:shop/api#12", EXPORT[1], closed]]), [["azure:Shop/api#12", "azure:shop/api#12", "fixed"]]);
+  assert.deepEqual((await of([["azure:shop#12", EXPORT[1], closed]]).named(project, ["azure:shop/web#12"])).map((t) => t.ref), ["azure:Shop/web#12"]);
+  // And what was tried before is read by both.
+  const before = { ref: "azure:Shop#3", title: "Older", at: NOW - 40 * DAY, pr: 4 };
+  for (const name of ["azure:shop#12", "azure:shop/web#12"]) {
+    const { get } = { get: async (key) => (key === cameBackKey(name) ? JSON.stringify({ v: 1, tried: [before] }) : null) };
+    const { tried } = await of([], { get }).cameBack(project, { ref: "azure:Shop/web#12", title: EXPORT[1], at: NOW - DAY, pr: 14 });
+    assert.deepEqual(tried.map((t) => t.ref), ["azure:Shop#3", "azure:Shop#12"], name);
+  }
 });
 
 test("with the forge its word holds, what runs here stands beside it, and a machine gets loose words with no key in them", async () => {

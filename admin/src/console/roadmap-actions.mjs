@@ -28,6 +28,7 @@ import { ROADMAP_ITEMS_MAX, memberRepo } from "@edgehero/pi-dispatch/roadmap-ite
 import { ITEM_MAKE_AZURE_UNTESTED, ROADMAP_ASKS_MAX, itemsNamed, makeFieldsOf } from "@edgehero/pi-dispatch/roadmap-asks";
 import { html } from "./html.mjs";
 import { textHtml } from "./confirm-view.mjs";
+import { nearlySameLines, nearlySameRefs } from "../same-task-view.mjs";
 import { moveOnGoals } from "./goal-moves.mjs";
 
 const NEEDS = Object.freeze(["roadmap"]);
@@ -446,11 +447,14 @@ export const ROADMAP_ACTIONS = [
       const nowLimit = settings?.nowLimit ?? null;
       const overNow = askOverNow(got.read, lane, null, nowLimit);
       const where0 = askPlaceWords({ lane, position, above: null, below: null });
+      // Issue #1835: the board and the Assistant show no finds beside the words, so the preview names what looks the same.
+      const same = await nearlySameLines(await nearlySameRefs([{ title: fields.title, body: fields.body, member }], entry, ctx), entry, ctx);
       const lines = [
         html`Title: <b>${fields.title}</b>`,
         fields.body === null ? "No description" : `Description: as below, ${Buffer.byteLength(fields.body, "utf8")} bytes, as you wrote it`,
         `Opened on ${member} with pi-dispatch's own identity (${IDENTITY_WORDS[kind]}), and recorded as yours`,
         ...(kind === "azure" ? [ITEM_MAKE_AZURE_UNTESTED] : []),
+        ...same,
         `Then put ${where0} as your move, by the host that keeps the roadmap, within about a minute; this page shows it being made, then the new issue's reference`,
         ...(overNow !== null ? [`Now then holds ${overNow} items, over the project's limit of ${nowLimit}: the flow asks to move one out`] : []),
         "Undo takes it off the lanes again; the issue stays open on the forge, since nothing is deleted on a forge",

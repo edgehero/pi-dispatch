@@ -155,20 +155,35 @@ export const GOAL_SAME_FOUND = Object.freeze({ unread: [], azure: false, rows: [
   sameRow(`${GOAL_API}#142`, "Mail when a report is ready", { state: "open", both: { files: [], words: ["mail", "link"], score: 5 } }),
   sameRow(`${GOAL_API}#97`, "Exports that run twice", { state: "fixed", at: TASKS_NOW - 61 * DAY_MS, pr: 101, both: { files: ["src/exports/due.mjs"], words: ["hour"], score: 4 } }),
 ] });
-/** What the width check's server answers a goal's form for one task: what was found, or what was chosen. */
-export const goalSameFound = ({ use, back } = {}) => (use !== undefined ? goalUseAnswer(use) : back !== undefined ? goalBackAnswer([back], { now: TASKS_NOW }) : goalSameAnswer(GOAL_SAME_FOUND, { now: TASKS_NOW, member: GOAL_API }));
-/** A goal's form as the page's script fills its part: `lines` of what was found and of what was chosen, each with the number of its task, and a chosen one with its title. */
+/** What each task of pi's draft looks like, by its title: the second and the third one there is, the first and the last nothing (issue #1838). */
+const GOAL_SAME_BY = Object.freeze({ "Keep an export schedule for each account": [], "Mail a link when an export is done": [0], "Run the exports that are due, every hour": [1], "Document scheduled exports": [] });
+/**
+ * What the width check's server answers a goal's form for one task: what was found for it, or what was chosen. A task of the draft gets what its recorded page has for
+ * it, so that page is measured as it was recorded, though its script asks again; any other task gets all of it.
+ */
+export const goalSameFound = ({ use, back, title } = {}) => (use !== undefined ? goalUseAnswer(use) : back !== undefined ? goalBackAnswer([back], { now: TASKS_NOW })
+  : goalSameAnswer({ ...GOAL_SAME_FOUND, rows: (Object.hasOwn(GOAL_SAME_BY, title ?? "") ? GOAL_SAME_BY[title] : [0, 1]).map((i) => GOAL_SAME_FOUND.rows[i]) }, { now: TASKS_NOW, member: GOAL_API }));
+/** A goal's form as the page's script fills its part: `lines` of what was found and of what was chosen, each with the number of its task, and a chosen one with its title and
+ * with what its task's row then holds (`use` or `back`), by which the script knows it again. */
 export function withGoalSame(page, lines, { title, note = "", not = true }) {
   const put = (text, from, to) => { assert.equal(text.split(from).length, 2, `one place for ${from}`); return text.replace(from, () => to); };
   const html = lines.map(({ n, called = "", html: line }) => line.replace("<li>", `<li data-goal-of="${n}">`).replace("<span data-goal-no></span>", `<span data-goal-no>${n}</span>`).replace("<b data-goal-called></b>", `<b data-goal-called>${called}</b>`)).join("");
   let out = put(page, ' aria-labelledby="wgn-same-h" hidden>', ' aria-labelledby="wgn-same-h">');
+  for (const { n, use, back } of lines) {
+    if (use !== undefined) out = put(out, `<li data-goal-task="${n}"`, `<li data-goal-task="${n}" data-use="${use}"`);
+    if (back !== undefined) out = put(out, `<li data-goal-task="${n}"`, `<li data-goal-task="${n}" data-back="${JSON.stringify(back).replace(/"/g, "&quot;")}"`);
+  }
   out = put(out, "data-goal-same-title></h2>", `data-goal-same-title>${title}</h2>`);
   out = put(out, "data-goal-same-rows></ul>", `data-goal-same-rows>${html}</ul>`);
   out = put(out, "data-goal-same-note></p>", note === "" ? "data-goal-same-note hidden></p>" : `data-goal-same-note>${note}</p>`);
   return not ? out : put(out, "data-goal-not>", "data-goal-not hidden>");
 }
 export const goalFoundLines = () => goalSameFound().rows.map(({ html }, i) => ({ n: i + 2, html }));
-export const goalChosenLines = () => [{ n: 2, called: "Mail a link when an export is done", html: goalUseAnswer(`${GOAL_API}#142`).rows[0].html }, { n: 3, called: "Run the exports that are due, every hour", html: goalBackAnswer([{ ref: `${GOAL_API}#97`, title: "Exports that run twice", at: TASKS_NOW - 61 * DAY_MS, pr: 101 }], { now: TASKS_NOW }).rows[0].html }];
+const GOAL_BACK = Object.freeze({ ref: `${GOAL_API}#97`, title: "Exports that run twice", at: TASKS_NOW - 61 * DAY_MS, pr: 101 });
+export const goalChosenLines = () => [
+  { n: 2, called: "Mail a link when an export is done", use: `${GOAL_API}#142`, html: goalUseAnswer(`${GOAL_API}#142`).rows[0].html },
+  { n: 3, called: "Run the exports that are due, every hour", back: GOAL_BACK, html: goalBackAnswer([GOAL_BACK], { now: TASKS_NOW }).rows[0].html },
+];
 export { GOAL_SAME_WORDS };
 /** What became of words that were added to an issue that is there. */
 const ADDED = { mode: "add", ref: "github:acme/web#528", automation: { index: 2, name: "On a comment", digest: "a".repeat(64), flow: "fix" }, options: undefined };

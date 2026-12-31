@@ -19,7 +19,7 @@ import { formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { FORGE_WORDS, automationName, readTaskTriggers } from "./new-task-view.mjs";
 import { escapeInterpreted } from "./panel.mjs";
-import { cameBackFor, nearlySameLines, usedIssue } from "./same-task-view.mjs";
+import { NEARLY_SAME, cameBackFor, nearlySameLines, usedIssue } from "./same-task-view.mjs";
 import { PICTURES_ON_ISSUE, picturesOfForm } from "./task-picture-view.mjs";
 import { shortRef } from "./words.mjs";
 
@@ -403,9 +403,10 @@ export function planCardOf(planned) {
   const [opens, places, ...rest] = planned.lines;
   const links = rest.find((l) => l.startsWith("Links ") || l.startsWith("Says what waits"));
   const starts = rest.find((l) => l.startsWith("Starts nothing") || l.startsWith("Drive starts"));
+  const same = rest.find((l) => l.startsWith(NEARLY_SAME));
   return {
     title: `A plan for ${project.id}, ${goal.tasks.length} ${goal.tasks.length === 1 ? "task" : "tasks"}: ${goal.goal}`.slice(0, 200),
-    rows: [...tasks, ["Opens and places", `${opens}. ${places}`], ...(links ? [["Links", links]] : []), ["Starts", starts ?? ""], ["Audited", "an issue a row, with your name, through the Assistant"]].filter(([, v]) => v !== "").slice(0, 12),
+    rows: [...tasks, ["Opens and places", `${opens}. ${places}${same ? `. ${same}` : ""}`], ...(links ? [["Links", links]] : []), ["Starts", starts ?? ""], ["Audited", "an issue a row, with your name, through the Assistant"]].filter(([, v]) => v !== "").slice(0, 12),
     foot: "Nothing is made until you confirm.",
   };
 }

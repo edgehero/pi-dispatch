@@ -24,7 +24,7 @@ const LONG = {
   lines: Array.from({ length: 20 }, (_, i) => (i === 0 ? `The export of ${"W".repeat(200)} ends` : i === 1 ? `${"Every account that a customer added since the last release keeps its own limit. ".repeat(3).trim()}` : `Line ${i + 1} of a long list is true`)),
   judged: { ...FINISH.judged, open: [2, 5, 20] },
   found: [
-    ...FINISH.found, found("slow-list", `The list of keys is slow for ${"W".repeat(180)}.`, "made", { ref: gh("api", 180) }), found("old-copy", "The help page still names the old limit.", "making", { at: ago(MIN) }),
+    ...FINISH.found, found("slow-list", `The list of keys is slow for ${"W".repeat(180)}.`, "made", { ref: gh("api", 180) }), found("login", "The export asks for a login twice.", "made", { ref: gh("api", 166), joined: true }), found("days", "The day in a file name is a day early.", "made", { ref: gh("api", 171), joined: true, unsaid: true }), found("old-copy", "The help page still names the old limit.", "making", { at: ago(MIN) }),
     found("stopped", "The import has no limit at all.", "making", { at: ago(FOUND_MAKING_MS + MIN) }), found("refused", "Two tests share one key.", "refused", { status: 403 }), found("unknown", "The mail to customers has no plain text part.", "unknown", { status: 502 }),
   ],
 };

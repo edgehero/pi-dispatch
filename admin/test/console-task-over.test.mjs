@@ -164,6 +164,11 @@ test("what its reviews left that still needs a person stays on the page; what be
   const f = (key, state, over = {}) => ({ key, line: `Finding ${key}.`, runId: "gh-review-2", at: TASKS_NOW - HOUR, state, ...over });
   const page = part(await drawOver({ finish: { found: [f("a", "made", { ref: gh("api", 179) }), f("b", "made", { ref: gh("api", 180) }), f("c", "refused", { status: 403 })] } }));
   assert.match(text(page), /Found later, tasks of their own api#179, api#180/);
+  // Issue #1835: one that was open already is no task of its own, two findings on it are one link, and where nobody knows whether it was added it is in neither.
+  const at90 = { ref: gh("api", 90), joined: true };
+  const beside = part(await drawOver({ finish: { found: [f("a", "made", { ref: gh("api", 179) }), f("b", "made", at90), f("c", "made", at90), f("d", "made", { ref: gh("api", 91), joined: true, unsaid: true })] } }));
+  assert.match(text(beside), /Found later, a task of its own api#179 Found later, added to api#90(?!,)/);
+  assert.match(text(beside), /Finding d: api#91 was open already, and whether it was added there is not known, so look there first\./);
   assert.match(text(page), /Finding c: the forge did not/);
   assert.doesNotMatch(text(page), /Finding a/);
 });

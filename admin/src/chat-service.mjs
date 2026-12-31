@@ -59,6 +59,7 @@ import { FORM_DRAFT_KEYS, formDraftRefusal } from "./watch-learn-forms.mjs";
 const FORM_DRAFT_SCHEMA = Object.freeze({ type: "object", properties: Object.fromEntries([...new Set([...FORM_DRAFT_KEYS.watch, ...FORM_DRAFT_KEYS.learning])].map((key) => [key, { anyOf: [{ type: "string", maxLength: 2000 }, { type: "array", items: { type: "string", maxLength: 200 }, maxItems: 32 }] }])) });
 import { answerCardDigest, CHAT_CARD_CALL_RE } from "./chat-card.mjs";
 import { goalFlatOf, planCardOf, planGoal } from "./goal-view.mjs";
+import { nearlySameLines, nearlySameRefs } from "./same-task-view.mjs";
 import { goalsWordsProblem } from "@edgehero/pi-dispatch/goals-draft";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { goalsTermsOf } from "./task-draft-view.mjs";
@@ -800,11 +801,20 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
       return { ok: false, error: `the project could not be read: ${String(error?.message ?? error).slice(0, 300)}` };
     }
     if (planned.refusal) return { ok: false, error: `dispatch_plan: ${planned.refusal}` };
+    // Issue #1835: no form showed what looks the same, so the card says it, and the preview of its Confirm once more.
+    const at = { a: { sameTasks: deps.fleet?.sameTasks } };
+    const same = await nearlySameRefs(planned.goal.tasks.map((t) => ({ title: t.title, body: t.text, member: t.member })), planned.project, at);
+    if (same.length > 0) {
+      // Their titles are words of whoever opened those issues, and the card goes back to the model: marked before it does, as a read that holds such words is.
+      await redis.hsetnx(metaKey(person, conv), "outsideSince", String(now()));
+      body.same = same;
+      planned = { ...planned, lines: [...planned.lines, ...(await nearlySameLines(same, planned.project, at))] };
+    }
     const digest = answerCardDigest("plan-create", body);
     const key = cardKey(person, conv, call);
     if ((await redis.hsetnx(key, "card", JSON.stringify({ action: "plan-create", body, digest, at: now() }))) !== 1) return { ok: false, error: "dispatch_plan: this call already drafted a card; draft a new one with a new call" };
     await redis.pexpire(key, CHAT_KEEP_MS);
-    return { ok: true, value: { kind: "proposal", action: "plan-create", body, bound: true, why: CHAT_NEEDS_CONFIRM, card: planCardOf(planned) } };
+    return { ok: true, value: { kind: "proposal", action: "plan-create", body, bound: true, why: CHAT_NEEDS_CONFIRM, card: planCardOf(planned), ...(same.length > 0 && { outside: true, note: CHAT_OUTSIDE_NOTE }) } };
   }
 
   /** Issue #1674: `dispatch_goals_organise`. The words are held to the form's own rule; what a look needs is judged by the preview, which reads the goals of now. */

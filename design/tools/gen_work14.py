@@ -87,7 +87,7 @@ def questions_page():
         f'<ul class="wq-check">{held}</ul>', id_="p-wq-settled", sub="4 answers")
     again = wcard("A settled question that comes back", head131.replace("3 questions", "Decision") + '<h3 class="wq-q">What does the export limit count?</h3>' +
         '<dl class="ny__f"><div><dt>What changed</dt><dd>sam wrote on the issue that their team shares its keys, which nobody knew when it was answered. <span class="ny__who">· pi</span></dd></div></dl>', id_="p-wq-again", sub="only with what changed since")
-    ends = choices("wq-end", [("One last round", "These 3 findings only", False), ("Make it smaller", "Keep the part that is ready", True), ("Merge it now", "The findings become issues", False), ("Type your own", "Set the finish line yourself", False)], 1).replace("<em>pi suggests</em>", "<em>suggested</em>")
+    ends = choices("wq-end", [("One last round", "These 3 findings only", False), ("Make it smaller", "Keep the part that is ready", True), ("Merge it now", "The findings go to issues", False), ("Type your own", "Set the finish line yourself", False)], 1).replace("<em>pi suggests</em>", "<em>suggested</em>")
     end = wcard("How should this task end?", '<p class="ny__lead">Stopped: the reviewer found the same 3 things again on PR #529.</p>' +
         """<ol class="wq-rounds"><li><time>Round 1</time><span><b>3 findings</b> went back to pi. $0.42</span></li>
 <li class="wq-rounds__now"><time>Now</time><span><b>The same 3 findings.</b> pi stopped by itself.</span></li></ol>""" +
@@ -115,7 +115,7 @@ def questions_page():
         '<div class="wq-why wq-why--wide"><h3>Found later, now an issue of its own</h3><ul><li>Exports of an expired key count too: <a class="link" href="#">api#179</a>.</li></ul></div>' +
         note("pi wrote them from the issue.") +
         fold("Change these lines", '<label class="field"><span class="field__l">One line for each thing that is then true</span><textarea class="textarea" rows="4">A key gets 60 exports a minute\nAt the limit it says when to try again\nIt starts on 1 Feb, after the mail to customers</textarea></label>' + btn("Set Done means", "")),
-        id_="p-wq-done", sub="3 lines", help_=("Done means", "The lines that are true once this task is done. A review judges the change by them alone. Anything else it finds becomes an issue of its own, unless it breaks something that works, or affects security or safety.", "docs/work.md"))
+        id_="p-wq-done", sub="3 lines", help_=("Done means", "The lines that are true once this task is done. A review judges the change by them alone. Anything else it finds becomes an issue of its own, or a comment where the same issue is open already, unless it breaks something that works, or affects security or safety.", "docs/work.md"))
     states = wcard("In every state", tile_row(
         state_tile("ask", "One question", "No steps across the top: the question, its choices and Send answer.", ""),
         state_tile("ask", "Part answered", "The answers stay on this page until you send them all. Nothing goes to pi before that.", ""),
@@ -125,8 +125,10 @@ def questions_page():
         state_tile(None, "Done means, nobody wrote it yet", "The next run that completes does, unless a person does here. The issue's own list, under Done when, goes before pi's.", ""),
         state_tile(None, "Done means, as a viewer", "3 lines. 2 of 3 were true at its last review. An operator reads them.", ""),
         state_tile("fix", "Its issue was not opened", "The forge did not take it, or gave no answer. The line stays under Done means and says so, and nobody asks twice.", ""),
+        state_tile(None, "What it found was an issue already", "No second one is opened. The one that is open gets it as a comment, and the line says added to api#166, which was open already.", ""),
+        state_tile("fix", "Whether it was added is not known", "The forge gave no answer to the comment. The line names the issue and says to look there first, and nobody asks twice.", ""),
         state_tile("decide", "At its limit", "One more round could pass the $6.00 this task may cost. Raise that under Follow-ups on its automation, and it goes on from there. Merge it now and Close this task stay.", ""),
-        state_tile(None, "Merge it now", "pi-dispatch opens an issue for each finding, and one for the open test for a person. You merge it on GitHub: pi-dispatch merges nothing for this.", ""),
+        state_tile(None, "Merge it now", "pi-dispatch opens an issue for each finding, or adds it where the same one is open. The same for the open test for a person. You merge it on GitHub: pi-dispatch merges nothing for this.", ""),
         state_tile(None, "Its last round is asked for", "The next look at its pull request sends it, or it asks again how it ends.", btn("Stop following", "ghost")),
         state_tile("ready", "Answered on the forge", "A comment answers the set too. The fixed comment on the issue says how.", ""),
         state_tile("ask", "A restart while paused", "A worker that stops closes its paused sandboxes. Your questions stay open, and your answer starts a new run.", ""),

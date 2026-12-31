@@ -12853,7 +12853,7 @@ A task goes back to pi a few times at most, then asks a person once how it shoul
     review before left them. A run someone asks for after it is reviewed as every run is.
   - `smaller`: one follow-up told to take what is left out of the change, and to show the split before it changes anything: by its question where the automation lets it ask, else as a comment on the pull request.
   - `own`: the person's lines become the task's finish line (`REQ-FINISH-LINE`), and one follow-up works to them.
-  - `merge`: no run. Each finding the last review left at that head becomes an issue of its own, once, but for one it held back for security, which stays on the task's page. The item is in the lane Ready to merge, whatever its checks and its review say, while its pull request is open, no draft and
+  - `merge`: no run. Each finding the last review left at that head becomes an issue of its own, once, or a comment on one that is open already (`REQ-LOOK-FIRST`), but for one it held back for security, which stays on the task's page. The item is in the lane Ready to merge, whatever its checks and its review say, while its pull request is open, no draft and
     does not conflict. pi-dispatch merges nothing for it and no merge grant judges otherwise than it did.
   - `close`: no run. The pull request and then the issue are closed on the forge, with one comment, claimed before it is posted; not while a job of the item waits or runs. No answer from the forge is asked again at each look for an hour, a refusal is written down with its status, and the
     person may ask once more. One that merged meanwhile is left as it is.
@@ -12892,7 +12892,7 @@ The default branch is tested after a merge, and while it fails nothing the test 
   `main-fails`. It holds a change to a file the automation names, or one whose files could not all be read. It never holds the task's own fix, nor the pull request that takes a merge out. While it fails, a change it does not hold waits for none of those before it: the task's own fix would else wait for what waits for it. Once the branch works, those that waited go on one at a time, the one that waited longest first. A
   state that cannot be read is an error of the step and never "works".
 - **The fix**: one task for one stretch of failure, opened as New task opens one (`REQ-NEW-TASK`), its job first in its queue, on the label automation `run.main.fix` names, with that automation's limits and grant. A later failure is
-  said on the same task. A round is used by a test that failed with the fix in it, however the fix got there, or by a run that ended with no pull request; not by a run that waits for a person. At most 3.
+  said on the same task. Where a fix of its own for the same failure was merged before, its text says what was tried (#1835, 2026-12-31): only of tasks it opened itself by their record, since that run starts with nobody reading it first. A round is used by a test that failed with the fix in it, however the fix got there, or by a run that ended with no pull request; not by a run that waits for a person. At most 3.
   A run that ended with no pull request has 2 minutes for one to show; one whose end nobody knows after 30 minutes is a person's. A round that a fault stopped, or that never began (its login was not signed in to in time, or its plan's credit closed), is not used; a run of which any try ran a container did begin: it goes in line again after an hour, and the third time a person is asked. An open pull request of the fix, or one that could not be read, uses no round. Only a branch of the repository itself is the fix's own, never a fork's of the same name. A fix that is merged and touched none of the
   named files is tested all the same, once. The task closes when a test passes, and one that somebody deleted counts as closed.
 - **What is owed is kept until it is done**: a next round's job, an open task and the question are written down before the forge is asked, so a call that fails is made again at the next look and none is made twice.
@@ -12945,7 +12945,7 @@ A task has one finish line, its runs work to it, and its reviews judge by it alo
 
 - **Statement**: The worker shall keep, for an issue or a pull request, the lines that are true once it is done (`INT-WORK-RECORD`, "The finish line"),
   hand them to its runs and reviews, and hold a change back only for one of those lines or for something that breaks, or that affects security or
-  safety. Whatever else a review finds shall become an issue of its own.
+  safety. Whatever else a review finds shall become an issue of its own, or a comment on one that is open already (`REQ-LOOK-FIRST`).
 - **Who sets the lines**, the first of: a person, on the task's page (`finish-set`, `REQ-OPERATOR-CONSOLE-ACTIONS`); the issue's own list, under a line that is
   one of "Done when", "Done means", "Definition of done" and "Acceptance criteria", read again at each run on the issue; and pi, in the first run on the
   issue that finds none, with the tool `done_means` (`INT-CONTAINER-JOB-INPUTS`), once. pi's lines count once that run completes, a park on a question
@@ -12969,7 +12969,7 @@ A task has one finish line, its runs work to it, and its reviews judge by it alo
   line without one or proves a line it holds the change back for, and the worker then has no verdict. A rejection with as many findings as there may be (10) can leave further lines out of both, and each counts as not true. It is the reviewer's word, shown beside the line with the commit it read; nothing acts on it. On an older image a line is true without a proof.
 - **What is outside** is in no verdict, no count, no signature and no follow-up. The worker opens an issue for it in the change's repository, once for each
   key of the task and at most 20 a task, with no label. It writes the finding down before it asks the forge, asks once, and says on the task's page which issue it became, that the
-  forge refused it, or that it is not known. A finding about security is never to be put there: an issue may be read by more people than the change's review.
+  forge refused it, or that it is not known. A finding about security is never to be put there: an issue may be read by more people than the change's review. AMENDED 2026-12-31 (#1835): where the same issue is open already the finding is a comment on that one, and it counts as one of the 20 (`REQ-LOOK-FIRST`).
 - **A stranger's list**: the issue's lines are its author's words, as the rest of the issue is. Under a merge grant the gate leaves the change to a person where that author may not write to the repository, before it asks a review
   (`REQ-DELEGATED-MERGE`), so nobody's own list merges what they asked for.
 - **It costs no run**: lines that cannot be read or kept are logged by a code; the run starts with the issue's own where it has them, and a review judges as it did without any.
@@ -15912,9 +15912,35 @@ Whether a task a person is writing looks like one there is (issue #1698, NEW 202
 - **What leaves pi-dispatch** is a few loose words and names of files, to the forge that has the project, and never a sentence. What comes back to the page is a title, what became of the task and the words both have: no text of an issue but why it was not planned.
 - **Not the same** takes the part away and keeps those tasks away while the form stands in that browser tab. It is kept nowhere else.
 - **Create task** and Only open the issue name in their preview the open ones that were shown, and make the task all the same.
-- **Who**: a signed-in operator on a console that takes changes. No viewer, no agent's token, no tool, and no `/api/state`. The words are in no log and no audit row.
-- Not here: a task pi opens itself.
+- **Who**: a signed-in operator on a console that takes changes. No viewer, no agent's token, no tool, and no `/api/state`. The words are in no log and no audit row. AMENDED 2026-12-31 (#1835): but for the Assistant's card of a goal, which names them and marks its conversation (`REQ-LOOK-FIRST`).
+- Not here: an issue that pi-dispatch opens by itself (`REQ-LOOK-FIRST`).
 - Acceptance: `worker/test/same-task.test.mjs`, `worker/test/same-task-asks.test.mjs`, `admin/test/same-task-view.test.mjs`, `admin/test/console-same-task.test.mjs`, `worker/test/came-back.test.mjs`, `worker/test/goal-plan.test.mjs`, `admin/test/console-goal-same.test.mjs`, `admin/test/console-actions.test.mjs` (what each preview says and keeps), the `task-draft-same*`, `task-draft-back*`, `task-new-added*` and `plan-draft-same*` panel goldens, and the ledgers of WorkNewTaskCalm and WorkGoalTasksCalm.
+
+## REQ-LOOK-FIRST
+
+pi-dispatch looks before it opens an issue that no person asked for (issue #1835, NEW 2026-12-31). `DES-LOOK-FIRST`.
+
+- **What it is for**: an issue for what a review found beside a task's lines (`REQ-FINISH-LINE`), and one for a finding or an open test of a person where a person ends a task with Merge it now (`REQ-TASK-ROUNDS`). The task that repairs a broken main looks for what was tried
+  alone (`REQ-MAIN-AFTER-MERGE`). A watch rule keeps its own: it knows its fault by what it watches, writes one issue for it and opens that one again (`REQ-WATCH-TRIGGER`).
+- **By words, never by a model, and for nothing**, by the rules of `REQ-SAME-TASK`: first the titles pi-dispatch keeps of that repository, then its forge, asked for a few loose words and never for a sentence. It holds the review up by at most 4 seconds for each question.
+- **One that surely says the same is open**: no second issue opens. What was found goes on that one as a comment, written at most once for one finding and once in 35 days for the same words on one issue, whichever review finds them, which quotes it and names the review and the task, and the task's page says that it was added there. A title surely says the same where every word, number and sign is the
+  same in the same order, or where that holds for three words or more once small words and the s of more than one are left out; a title that was cut is never the same. The forge is asked once more whether it is open and still of this repository. The task it was found on, by the name of its issue or of its pull request, is never that one.
+- **Three that surely say the same are named and get no comment**: one that waits for an answer (`pi-awaiting-input`) or that a run works on (`pi-working`), where the next comment may be taken for an answer with no phrase in it; one whose author may not write to the repository and is not pi-dispatch, or where that could not be read; and one whose forge does not say that it is open (Azure DevOps).
+- **The comment starts nothing**: where its words hold the phrase of any automation on comments, a script's that listens to a forge among them, or the triggers file cannot be read, none is written and the issue opens. A comment that the forge refuses opens the issue after all. Where nobody knows whether the comment is there, the page says so and names the
+  issue, and nobody asks again.
+- **It was fixed and is back**: the issue opens with what was tried, as New task writes it, and with a test for its Done when.
+- **What only looks the same**, and first what surely is and is only named, stands in the new issue, 3 at most and never one that the forge just said is closed, with one sentence that asks whether it is the same. A person who reads that one decides.
+- **Nobody could look**, or the title holds too little to ask a forge for: the issue opens and says that. Azure DevOps is not asked (#1253), so there it always stands.
+- **A worker that stops** while it looks or while an issue is opened leaves all that the review found on the page, what was not opened yet as findings where nobody knows, since a review is judged once and nothing would look again. Of what a person merges as it is (Merge it now) that holds for the one in hand, and the next try opens the rest; one that stops while the comment is asked for leaves that issue named there too.
+- **Where nothing was sent** because Valkey did not answer or did not take it, an issue opens. Where a forge gave no answer to the comment, that task and every later one with the same words say so, and none says that it was added.
+- **What a person confirms names it too**: the Assistant's card of a goal and the board's own new issue say in their preview which open tasks look the same, by the titles that are kept, and make it all the same. They wait for no forge. Such a title is
+  whoever opened that issue's own words, so the Assistant's conversation is marked as holding text from outside before the card goes to the model.
+- **In a log** stand codes and numbers alone, never a title.
+- Not here: an issue that a run opens with its own tools; a next step, a proposal or a To do that asks a person, which opens nothing; and tasks of another repository.
+- **Rationale**: two reviews a week apart find the same thing in other words of the same change, and the second issue is one more to read, to close and to start by mistake.
+- **Acceptance**: Given an open issue with the same title, a finding is one comment there and no issue. Given the comment refused, or a phrase in it, one issue opens that names the other. Given no answer to the comment, the page says so and nothing is sent twice. Given a fixed one, the new issue holds what was tried. Given one that only looks the same,
+  or a forge that did not answer, the issue opens and says so (`worker/test/look-first.test.mjs`, `worker/test/found-issues.test.mjs`, `worker/test/main-check.integration.test.mjs`, `admin/test/console-finish.test.mjs`, `admin/test/console-goal.test.mjs`, `admin/test/console-actions.test.mjs`, the `task-finish-long` panel golden).
+- **Traces to**: `DES-LOOK-FIRST`, `DES-SAME-TASK`, `REQ-SAME-TASK`, `REQ-FINISH-LINE`, `REQ-MAIN-AFTER-MERGE`, `INT-WORK-RECORD`, `CONST-ISSUE-TEXT-IS-DATA`
 
 ## REQ-TASK-DONE
 
@@ -18140,6 +18166,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-31 (#1835, pi looks first) | **NEW `REQ-LOOK-FIRST`**: before an issue that nobody asked for opens, whether the same one is there. **`REQ-FINISH-LINE` AMENDED**: a finding may be a comment on the issue that is open. **`REQ-MAIN-AFTER-MERGE` AMENDED**, The fix: it says what was tried. **`REQ-SAME-TASK` AMENDED**: what is not in it. UNCHANGED, checked: `REQ-WATCH-TRIGGER`, which keeps one issue for each fault by itself, and `REQ-RESIDENT-SERVICES`, whose proposals open nothing. |
 | 2026-12-31 (#1844, who pays) | **`REQ-LOGIN-LIMITS` AMENDED**, On the console: who pays is named by the rule of the pickup, both where both do; a pool whose jobs are refused says so of each of its models; jobs that wait are not called refused. The Models read gains `payers` and `refused`. UNCHANGED, checked: what the worker starts, refuses and lets wait. |
 | 2026-12-31 (#1841, Antigravity can be shown) | **`REQ-AGENT-USE-SHOWN` AMENDED**: a machine that has it and does not show it says so, with the line that does; a wrong path and a program without an answer have their own words; a path is an operator's alone. |
 | 2026-12-31 (#1837, a quoted Done when) | **`REQ-FINISH-LINE` AMENDED**: a list in a comment or a block of code is no finish line, by one reader for all who read or write it, and a task that already works to such a list keeps it. UNCHANGED, checked: `REQ-NEW-TASK` and `REQ-SAME-TASK`, whose lines go to the list that reader finds. |

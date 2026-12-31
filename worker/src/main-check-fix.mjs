@@ -4,6 +4,7 @@
  *
  * Every run of it is the label automation's own, with that automation's model, cost cap, secrets and grant. Nothing here has rights of its own.
  */
+import { withCameBack } from "./came-back.mjs";
 import { taskAutomationsOf } from "./new-task.mjs";
 import { driveRunFields, driveScopeOf, LABEL_EVENT } from "./roadmap-drive-start.mjs";
 import { MAIN_ASKS, suspectsOf } from "./main-check.mjs";
@@ -37,8 +38,8 @@ const CANCELLED = new Set(["operator-cancel", "agent-cancel"]);
 /** An end that says nothing of the work: something it needed was broken, or it was refused before it began, by a limit for one. */
 const isFault = (run) => isFaultReason(run.reason) || neverBegan(run) || (run.outcome === "policy" && run.ran !== true);
 
-/** `runsOf(item)` the task's work record's runs, newest first; null where they could not be read. */
-export function makeMainFixes({ tasks, entriesNow, projects, readItem, queueFor, enqueue, runsOf = async () => null, questionOf = async () => ({ ok: false }), waits = async () => false, busy = async () => false }) {
+/** `runsOf(item)` the task's work record's runs, newest first; null where they could not be read. `triedBefore(member, title)` what was tried where a fix of its own said the same (look-first.mjs), or null. */
+export function makeMainFixes({ tasks, entriesNow, projects, readItem, queueFor, enqueue, runsOf = async () => null, triedBefore = async () => null, questionOf = async () => ({ ok: false }), waits = async () => false, busy = async () => false }) {
 	const itemOf = (state) => `${state.kind}:${state.repo}#${state.fix.number}`;
 	return {
 		/** Ask for the task: `{ ask }`, or `{ not }` with why nothing can be asked now. The same words asked twice are one ask. */
@@ -46,7 +47,9 @@ export function makeMainFixes({ tasks, entriesNow, projects, readItem, queueFor,
 			const fixer = fixerOf({ state, entry, entries: entriesNow(), projects: projects() });
 			if (fixer.not !== undefined) return fixer;
 			const { found, project, member } = fixer;
-			const got = await tasks.add({ project, member, by: MAIN_BY, mode: "start", first: true, automation: { index: found.index, digest: found.digest, flow: found.flow, labels: found.labels, ...(found.name !== undefined && { name: found.name }) }, options: {}, ...fixWords(state) });
+			// Issue #1835: it was fixed before and fails again, so what was changed then goes along. Main's own test is the test it asks for.
+			const words = fixWords(state), back = await triedBefore(member, words.title);
+			const got = await tasks.add({ project, member, by: MAIN_BY, mode: "start", first: true, automation: { index: found.index, digest: found.digest, flow: found.flow, labels: found.labels, ...(found.name !== undefined && { name: found.name }) }, options: {}, ...words, ...(back !== null && { body: withCameBack(words.body, back, member), back }) });
 			return got.outcome === "full" ? { not: "too-many" } : { ask: got.outcome === "same" ? got.id : got.ask.id };
 		},
 		/** Where that ask is: `{ number, jobId }` once the issue is there, `{ over }` where it ended without one, null while it is in hand. */

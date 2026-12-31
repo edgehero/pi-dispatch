@@ -241,7 +241,7 @@ import { queueReceipt } from "./terminal-receipt.mjs";
 import { makeReceiptPoster, receiptStands } from "./receipt-post.mjs";
 import { makeSessionStore } from "./session-store.mjs";
 import { makeFinishLines } from "./finish-line.mjs";
-import { makeFoundIssues } from "./found-issues.mjs";
+import { makeFoundIssues, makeWordsStart } from "./found-issues.mjs";
 import { makeReviewTodo } from "./review-todo.mjs";
 import { makeTaskEnds } from "./task-end.mjs";
 import { makeSettled } from "./settled.mjs";
@@ -299,7 +299,7 @@ import { heldAfter } from "./merge-bar.mjs";
 import { makeMergeGate, mergeGateJobId } from "./merge-gate.mjs";
 import * as mainForge from "./main-check-forges.mjs";
 import { makeMainAsk, makeMainFixes } from "./main-check-fix.mjs";
-import { makeMainChecks, makeTestState, takeOutWords } from "./main-check-start.mjs";
+import { MAIN_BY, makeMainChecks, makeTestState, takeOutWords } from "./main-check-start.mjs";
 import { makeMainStore } from "./main-check-store.mjs";
 import * as mergeGateReads from "./merge-gate-reads.mjs";
 // Issue #834: the ONE file that merges, imported here alone and handed to the gate (no-automatic-merge.test.mjs).
@@ -353,6 +353,7 @@ import { isDraftJob } from "./fix-draft-ref.mjs";
 import { readRepositorySkills } from "./repository-skills.mjs";
 import { makeSkillAskTaker, readHostSkills } from "./skill-ask-taker.mjs";
 import { makeSameTaskTaker } from "./same-task-taker.mjs";
+import { makeLookFirst, makeOwnTried, makeTrusts } from "./look-first.mjs";
 import { makeNewTasks } from "./new-task.mjs";
 import { makeGiveGoal } from "./new-task-goal.mjs";
 import { makeItemComment, makeLabelJob, makeNewTaskTaker, makeOpenNow, makeTaskStartCheck } from "./new-task-taker.mjs";
@@ -2948,7 +2949,12 @@ export async function startWorker(
 	let workSets = null;
 	const setsReady = () => { if (workSets === null) throw new InfraRetry("the sets are not ready"); return workSets; };
 	const mainReady = () => { if (mainChecks === null) throw new InfraRetry("the look at main is not ready"); return mainChecks; };
-	const foundIssues = makeFoundIssues({ store: workStore, makeItem: (member, fields) => makeItemNow(member, fields), now, log });
+	const foundIssues = makeFoundIssues({
+		store: workStore, makeItem: (member, fields) => makeItemNow(member, fields), now, log,
+		// Issue #1835: what is there already gets no second issue. Asked for when one is found, as the maker is.
+		look: (member, words) => lookFirst(member, words), addComment: (...args) => commentItemNow(...args), cameBack: { note: (...args) => cameBack.note(...args) },
+		starts: makeWordsStart(() => parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers),
+	});
 	const reviewNote = makeWorkReviewNote({ store: workStore, log });
 	// Issue #1573: the tests of a task that only a person can do, which the review writes, their report closes and the merge gate waits for.
 	const personTests = makePersonTests({ store: workStore, itemOf: reviewedItemOf, askedBy: questionAskerOf, log });
@@ -3516,9 +3522,16 @@ export async function startWorker(
 	});
 	const planNeedsNow = async (project) => planNeedsOf((await goalPlans.rows(project)).map((r) => r.plan));
 	const cameBack = makeCameBack({ redis, redact: publishRedactor(secretValuesIn(env)) });
+	const openItemNow = makeOpenNow({ readItem: (scope, number) => readItemNow({ ...scope, target: { type: "issue", number } }), projectIdOf: (path) => gitlabProjectIdOf(path) });
+	// Issue #1835: what pi-dispatch would open by itself, looked for first, with the credential the roadmap is read with.
+	const lookFirst = makeLookFirst({
+		redis, log, cameBack, redact: publishRedactor(secretValuesIn(env)), openNow: openItemNow, requestFor: forgeRoadmapRequest,
+		trusts: makeTrusts({ forges: gateForges, canWrite: authorCanWrite }),
+		serves: (kind) => Object.hasOwn(forges, kind) && Boolean(forges[kind].auth ?? authRetries.has(kind)),
+	});
 	const planTaker = makePlanTaker({ plans: goalPlans, store: roadmapStore, projects: () => projects.current, makeItem: makeItemNow, linkItem: linkItemNow, work: workStore, pictures: taskPictures, consoleUrl: config.consolePublicUrl, host: config.workerName ?? "worker", now, log,
 		// Issue #1698: an issue that takes the place of a task, which gets its words as a comment, and what a task that came back was before.
-		openNow: makeOpenNow({ readItem: (scope, number) => readItemNow({ ...scope, target: { type: "issue", number } }), projectIdOf: (path) => gitlabProjectIdOf(path) }), addComment: commentItemNow, cameBack });
+		openNow: openItemNow, addComment: commentItemNow, cameBack });
 	const roadmapAskTaker = makeRoadmapAskTaker({ asks: makeRoadmapAsks({ redis, now }), store: roadmapStore, projects: () => projects.current, readItem: readRoadmapItemNow, makeItem: makeItemNow, host: config.workerName ?? "worker", now, log });
 	const goalStore = makeGoalStore({ redis, now });
 	// Issue #1674: every goal as the pages have them, for the look, and for a roadmap's flow, which says for which goal it moves something.
@@ -4497,6 +4510,7 @@ export async function startWorker(
 	const mainFixes = makeMainFixes({
 		tasks: makeNewTasks({ redis }), projects: () => projects.current, readItem: (job) => readItemNow(job), ...newTaskQueue,
 		runsOf: async (item) => { const got = await workStore.read(item); return got.error !== undefined || got.newer === true ? null : got.record?.runs ?? []; },
+		triedBefore: makeOwnTried({ redis, log, cameBack, by: MAIN_BY, redact: publishRedactor(secretValuesIn(env)), recordOf: async (item) => (await workStore.read(item)).record ?? null }),
 		questionOf: (id) => questionStore.read(id), waits: makeItemAsked(waitStores), busy: makeItemBusy({ queues: everyJobQueue }),
 		// As loaded, never as written: only there does an automation say that it is off.
 		entriesNow: () => parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers,

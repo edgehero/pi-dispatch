@@ -11,7 +11,7 @@ import {
 import { withCameBack } from "../src/came-back.mjs";
 import { NEW_TASK_DONE_WHEN_MAX, taskWordsOf } from "../src/new-task.mjs";
 import { WORK_KEPT_MS } from "../src/retention.mjs";
-import { makeWorkStore, workFinishKey } from "../src/work-record.mjs";
+import { makeWorkStore, workFinishKey, workJoinedKey } from "../src/work-record.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 /** Issue #1568 (REQ-FINISH-LINE): the few lines that are true once a task is done, who may set them and what a review makes of them. */
@@ -284,6 +284,18 @@ test("on Valkey: two first runs that write at once leave one list, a pull reques
 		assert.deepEqual(await lines.forRun({ item: issue }), { lines: [], unread: true });
 		assert.equal(await redis.get(key), later);
 		assert.deepEqual(await store.changeFinish("local:ops#1", () => null), { error: "item-invalid" });
+		// Issue #1835: which one it is kept under, and what went on an issue as a comment: by its title alone, whoever found it, for as long as the rest.
+		await redis.del(key);
+		assert.equal((await store.changeFinish(pull, (current) => current)).item, issue);
+		const title = "The export asks for a login twice";
+		assert.equal(await store.joinedBefore(issue, title), null);
+		await store.noteJoined(issue, title, "unknown");
+		assert.equal(await store.joinedBefore(issue, title), "unknown");
+		await store.noteJoined(issue, title, "said");
+		assert.deepEqual([await store.joinedBefore(issue, title.toUpperCase()), await store.joinedBefore(issue, `${title} or more`), await store.joinedBefore(pull, title)], ["said", null, null]);
+		const [joined] = await redis.keys(`${prefix}jn:*`);
+		assert.equal(joined, workJoinedKey(issue, title, prefix));
+		assert.ok(!joined.includes("export") && (await redis.pttl(joined)) > WORK_KEPT_MS - 60_000);
 	} finally {
 		const found = await redis.keys(`${prefix}*`);
 		if (found.length) await redis.del(...found);

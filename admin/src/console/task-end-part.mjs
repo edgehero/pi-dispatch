@@ -79,16 +79,16 @@ function endChoices({ cause, n, yours, risky, red, forge }) {
     last: {
       label: END_WORDS.last, note: only, why: "pi gets one more run, for what is left and nothing else.",
       rows: [[END_WORDS.next, cause === "conflict" ? "Brings the default branch in and resolves the conflict. The checks then run again." : `Fixes ${them} and leaves the rest of the change alone. ${review ? `One review then looks at ${them} alone.` : "The checks then run again."}`],
-        [END_WORDS.more, review ? "It becomes an issue of its own and holds nothing back." : "Nothing goes back again: merging it or closing it is yours."]],
+        [END_WORDS.more, review ? "It goes to an issue and holds nothing back." : "Nothing goes back again: merging it or closing it is yours."]],
     },
     smaller: {
       label: END_WORDS.smaller, note: "Keep the part that is ready", why: "pi takes out what the rest hangs on, so that what stays can merge.",
       rows: [[END_WORDS.next, "Shows what stays and what goes before it changes anything, and then takes it out."], [END_WORDS.goes, "pi writes down what each part that goes would need later."]],
     },
     merge: {
-      label: END_WORDS.merge, note: review ? (one ? "The finding becomes an issue" : "The findings become issues") : red ? "With its checks failing" : "As it is",
+      label: END_WORDS.merge, note: review ? (one ? "The finding goes to an issue" : "The findings go to issues") : red ? "With its checks failing" : "As it is",
       why: against.length > 0 ? `pi-dispatch advises against it: ${against.join(", and ")}.` : "What is left does not have to hold the change back.",
-      rows: [[END_WORDS.goes, review ? `pi-dispatch opens an issue for ${one ? "the finding" : "each finding"}${risky ? ", but not for one about security, which stays on this page" : ""}${tests === null ? "" : `, and one for ${tests}`}.` : `Its failed checks stay failed until someone fixes them.${tests === null ? "" : ` pi-dispatch opens an issue for ${tests}.`}`], ["You", `Merge it on ${forge}. pi-dispatch merges nothing for this.`]],
+      rows: [[END_WORDS.goes, review ? `pi-dispatch opens an issue for ${one ? "the finding" : "each finding"}, or adds it where the same one is open${risky ? ", but not for one about security, which stays on this page" : ""}${tests === null ? "" : `. The same for ${tests}`}.` : `Its failed checks stay failed until someone fixes them.${tests === null ? "" : ` pi-dispatch opens an issue for ${tests}, or adds it where the same one is open.`}`], ["You", `Merge it on ${forge}. pi-dispatch merges nothing for this.`]],
     },
   };
 }

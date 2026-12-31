@@ -2417,7 +2417,7 @@ the review found. Below that the ways it can end stand as in any set of question
 
 - **One last round**: one paid follow-up for what is left and nothing else.
 - **Make it smaller**: one paid follow-up that takes what is left out of the change.
-- **Merge it now**: what the review left becomes issues, and so does a test only a person can do that nobody did yet, and you merge on the forge. It says so where pi-dispatch advises against it:
+- **Merge it now**: what the review left becomes issues, or a comment where [the same one is open](work.md#one-that-is-there-already), and so does a test only a person can do that nobody did yet, and you merge on the forge. It says so where pi-dispatch advises against it:
   checks that fail, or a finding about security or safety.
 - **Something else**: a box with what the task [is done by](#when-a-task-is-done), to change. Your lines replace it, and pi gets one last round to
   make them true.

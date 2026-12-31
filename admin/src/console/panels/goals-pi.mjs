@@ -24,7 +24,7 @@ export const GOALS_PI_WORDS = Object.freeze({
   gone: "There is no proposal here any more. What you kept of it is on the goals.",
   waiting: "pi looks at the goals", refresh: "This page looks again by itself.",
   nothing: "Nothing to organise", unread: "What pi proposes could not be read. Load the page again.",
-  off: "pi does nothing by itself. Organise with pi still works, and it asks you for everything.",
+  off: "pi does nothing by itself. Organise with pi still works, and it asks you for everything.", offShort: "pi does nothing by itself.",
   short: "pi can not look with this model",
 });
 const W = GOALS_PI_WORDS;
@@ -182,7 +182,7 @@ export function goalsPiMay(view) {
   const alone = Object.keys(GOAL_SWITCHES).some((key) => switches[key] === true);
   // While no look can start, when it looks and for how much is not what they came for.
   const foot = !could(facts) || short !== null ? null : html`${switches.look === true ? "It looks once a day with the roadmap, after a new task, and when you ask." : "It looks when you ask."} At most ${moneyHtml(terms.capMicros)} a time${switches.look === true ? `, and ${count(GOALS_LOOKS_DAY)} a day by itself` : ""}.`;
-  return card({ title: W.organise, sub: `${plural(ask.goals, "goal")}, ${plural(ask.free, "task")} without one`, end, body: html`${form}<h3 class="wf-h3">${W.may}</h3><table class="tbl"><thead><tr><th scope="col">Change</th><th scope="col">pi</th></tr></thead><tbody>${MAY_ROWS.map(knob)}<tr><td><b>Say that a goal is completed or proven</b></td><td>never: its tasks and parts show it</td></tr><tr><td><b>End a goal</b></td><td>only you</td></tr></tbody></table>${alone ? null : line(W.off)}${foot === null ? null : line(foot)}` });
+  return card({ title: W.organise, sub: `${plural(ask.goals, "goal")}, ${plural(ask.free, "task")} without one`, end, body: html`${form}<h3 class="wf-h3">${W.may}</h3><table class="tbl"><thead><tr><th scope="col">Change</th><th scope="col">pi</th></tr></thead><tbody>${MAY_ROWS.map(knob)}<tr><td><b>Say that a goal is completed or proven</b></td><td>never: its tasks and parts show it</td></tr><tr><td><b>End a goal</b></td><td>only you</td></tr></tbody></table>${alone ? null : line(foot === null ? W.offShort : W.off)}${foot === null ? null : line(foot)}` });
 }
 /** The button in the page's head. */
 export const organiseButton = (view) => (factsOf(view) === null ? null : ui.btn({ href: at(view, "pi"), kind: ["ghost"], icon: "layers", label: W.organise }));
