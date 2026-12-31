@@ -2134,9 +2134,9 @@ export const PAGE_READS = Object.freeze({
   artifact: ["artifactEntry", "parkedCount", "pins"],
   // Issue #1357: the board: the lanes with their cards, then for the cards drawn alone each title, running job's limit and
   // progress, and open request's words, and for the task open beside it its record, its run and its place on the roadmap.
-  tasks: ["snapshot", "goals", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "task", "parkedChecks", "questionChoices", "requestTexts", "roadmapWaiting", "goalDecisions", "needTask", "taskRequests"],
+  tasks: ["snapshot", "goals", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "taskTimes", "task", "parkedChecks", "questionChoices", "requestTexts", "roadmapWaiting", "goalDecisions", "needTask", "taskRequests"],
   // Its own page: the same, for that task alone, and what its request needs beside it (`taskRequestsRead`).
-  task: ["snapshot", "goals", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "task", "parkedChecks", "questionChoices", "requestTexts", "taskRequests"],
+  task: ["snapshot", "goals", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "taskTimes", "task", "parkedChecks", "questionChoices", "requestTexts", "taskRequests"],
   // Issue #1358: what the page offers (`newTaskRead`), the goals a task may be for (#1707) and what is left of today's limits.
   "task-new": ["snapshot", "goals", "parkedCount", "newTask"],
   // Issue #1357: every item Home lists and the lanes' own, then for the rows of one page alone each request's words and
@@ -3761,6 +3761,13 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     }
     data.questionPauses = read;
   };
+  // Issue #1699: what the last runs like this one took, for the first try of one at work, and whether its task's one message went out.
+  const runTimesRead = async () => {
+    if (name !== "run" || who?.chat === true || who?.role === "agent" || data.run?.record || typeof data.activeRun?.startedAt !== "string" || typeof deps.fleet?.runTimes !== "function") return;
+    const item = data.work?.record?.item ?? null;
+    const [took, times] = await Promise.all([askedOr(() => deps.fleet.runTimes(q.id, lookup), []), item === null || typeof deps.taskTimes?.of !== "function" ? null : askedOr(() => deps.taskTimes.of([item]), null)]);
+    data.runTimes = { took: Array.isArray(took) ? took : [], told: times?.byItem?.[item]?.told ?? null };
+  };
   const runActionsRead = async () => {
     if (reads.includes("actions") && data.run?.record) await actionsRead();
   };
@@ -4299,6 +4306,13 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const ids = name === "timeline" ? [q.run].filter((id) => typeof id === "string") : [...new Set(cardsToRead(data.snapshot, boardQuery).filter((card) => card.lane === "work").map((card) => card.jobs[0]).filter((id) => typeof id === "string"))];
     if (ids.length > 0) data.taskProgress = await askedOr(() => deps.fleet.progressOfRuns(ids), {});
   };
+  // Issue #1699: how long the tasks at work take, or on its own page the one it is of. Times and references alone, so a viewer's too; an agent's page and
+  // the fleet chat have none.
+  const taskTimesRead = async () => {
+    if (who?.chat === true || who?.role === "agent" || !reads.includes("taskTimes") || !data.snapshot || typeof deps.taskTimes?.of !== "function") return;
+    const items = name === "task" ? [boardQuery?.open].filter((item) => typeof item === "string") : cardsToRead(data.snapshot, boardQuery).filter((card) => card.lane === "work").map((card) => card.item);
+    if (items.length > 0) data.taskTimes = await askedOr(() => deps.taskTimes.of(items), { unread: true });
+  };
   // Issue #1357: the task open beside the board: its work record, for its story and its spend; the run that says the rest
   // of it, the one running now or the latest, and where its project's roadmap has it.
   const taskRead = async () => {
@@ -4315,7 +4329,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       job !== null && typeof deps.fleet?.runLiveFacts === "function" ? askedOr(() => deps.fleet.runLiveFacts(job, lookup), null) : last !== null && typeof deps.fleet?.runById === "function" ? runByIdOf(last).then((got) => runFactsOf(got?.record)).catch(() => null) : null,
       planned && typeof deps.roadmap?.placeOf === "function" ? askedOr(() => deps.roadmap.placeOf(project, open), { unreadable: "timeout" }) : null,
     ]);
-    data.task = { item: open, work: await withUnchangedWork(work), run: run ?? null, runId: job ?? last, roadmap: place !== null && place?.lane !== undefined ? { project, lane: place.lane } : null };
+    data.task = { item: open, work: await withUnchangedWork(work), run: run ?? null, runId: job ?? last, roadmap: place !== null && place?.lane !== undefined ? { project, lane: place.lane, ...(place.lane !== null && place.forecast ? { forecast: place.forecast } : {}) } : null };
     // Issue #1568: what each review found that sent it back, for the rounds on its own page: an operator's, as on the board, and read
     // here where its newest review found nothing any more.
     // Issue #1571: what became of the changes to protected files a person approved on it, an operator's.
@@ -4513,7 +4527,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       data.mainPage = mainPageRead(data.snapshot ?? null, data.mainChecks ?? null, q, now);
     }
     if (searching) await workTitlesRead();
-    await together([...(requestsBeside ? [taskRequestsRead] : []), activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await Promise.all([projectCouncilRead(), projectSettledRead(), projectHealthRead(), projectNetworkRead(), projectLoginRead()]); }, triggerListRead, automationReads, triggerDetailRead, elsewhereRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, async () => { if (!ON_ROADMAPS.includes(name)) await requestTextsRead(); }, councilsSettledRead, councilTallyRead, projectPagesRead, async () => { if (name !== "project-home") await roadmapRead(); }, roadmapItemRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, async () => { if (!searching) await workTitlesRead(); }, taskProgressRead, taskRead, taskCouncilsRead, passedRead, tellRead]);
+    await together([...(requestsBeside ? [taskRequestsRead] : []), activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await Promise.all([projectCouncilRead(), projectSettledRead(), projectHealthRead(), projectNetworkRead(), projectLoginRead()]); }, triggerListRead, automationReads, triggerDetailRead, elsewhereRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, async () => { if (!ON_ROADMAPS.includes(name)) await requestTextsRead(); }, councilsSettledRead, councilTallyRead, projectPagesRead, async () => { if (name !== "project-home") await roadmapRead(); }, roadmapItemRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, async () => { if (!searching) await workTitlesRead(); }, taskProgressRead, taskTimesRead, taskRead, taskCouncilsRead, passedRead, tellRead]);
     await Promise.all([(async () => { if (!requestsBeside) await taskRequestsRead(); await requestTailsRead(); })(), storyTodoRead(), settledRead(), finishRead(), ON_ROADMAPS.includes(name) ? requestTextsRead() : null, pausesRead(), folderTaskRead(), startRead(), nextAfterChangeRead()]);
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since
@@ -4632,6 +4646,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         await spentRead();
         // Issue #1309: a run still going has no record yet; its item comes from the live job's own kind and target.
         await liveWorkRead();
+        await runTimesRead();
       },
     ]);
     rawLogRead();

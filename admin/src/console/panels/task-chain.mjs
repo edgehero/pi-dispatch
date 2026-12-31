@@ -12,6 +12,7 @@ import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { followUpDoingText, isAsked } from "../../follow-up-words.mjs";
 import { isProtectedChange } from "../../protected-change-view.mjs";
 import { CHAIN_NAMES, cameBackText, taskChain, wentWrongText } from "../../task-chain.mjs";
+import { turnOf } from "../../when-done.mjs";
 import { FORGE_LABELS } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -179,7 +180,7 @@ function roundsFold(rounds, kept) {
 
 /**
  * Where the task is, for `p-wkc-done`: `{ sub, body, help, facts }`, or null for a task that has no such steps. `task` is the page's own (`taskOf`),
- * so the two cannot differ. `waits` is what it waits for where one sentence and its buttons say all of it (`waitSaid`, task.mjs). `asksEnd` where the request over it draws the rounds itself; `facts` its rounds and what it cost, each `[term, value]`.
+ * so the two cannot differ. `turn` is whose turn it is (`turnOf`), for the time it takes from here. `waits` is what it waits for where one sentence and its buttons say all of it (`waitSaid`, task.mjs). `asksEnd` where the request over it draws the rounds itself; `facts` its rounds and what it cost, each `[term, value]`.
  */
 export function chainParts(task, view, { asksEnd = false, waits = null } = {}) {
   const input = chainInput(task, view);
@@ -209,6 +210,7 @@ export function chainParts(task, view, { asksEnd = false, waits = null } = {}) {
   const lead = why === null ? null : why.more ? why.lead : typeof why.lead === "string" ? why.lead.replace(/([^.?!…])$/u, "$1.") : html`${why.lead}.`;
   const text = why === null ? null : html`<p class="tc-why">${lead === null ? null : html`<b>${lead}</b>`}${why.more ? html`${why.more}.` : null}${why.text ? ` ${why.text}` : null}${also === null ? null : ` ${also.lead}${also.text === null ? "" : ` ${also.text}`}`}</p>`;
   return {
+    turn: turnOf(steps, t.lane), main: t.main !== null,
     sub: waits !== null ? waits.sub : view.role === "operator" && pr !== null ? (pr.href === null ? pr.label : ui.outLink({ href: pr.href, label: pr.label })) : null, facts, help: waits !== null ? waitHelp(waits) : steps.length > 5 ? CHAIN_HELP_MAIN : CHAIN_HELP,
     body: html`${chainHtml(steps, { now: view.now, viewer: view.role !== "operator" })}${waits === null ? text : waitHtml(waits)}${asksEnd ? null : roundsFold(t.rounds, kept)}${card?.lane === "merge" ? mergeActs(card, view) : null}`,
   };

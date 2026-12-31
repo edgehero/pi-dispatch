@@ -10,6 +10,8 @@ import { WORK_ITEM_RE } from "./work-record.mjs";
 
 export const REQUEST_ANCHOR = "need";
 export const TASK_ASK_ANCHOR = "p-wkc-ask";
+/** When it is done, on a task's page: what a message that it takes longer than usual is about. */
+export const TASK_WHEN_ANCHOR = "p-wkc-done";
 /** The list of what waits, where no single request can be named. */
 export const REQUESTS_PATH = "/parked";
 
@@ -21,6 +23,7 @@ const isItem = (item) => typeof item === "string" && WORK_ITEM_RE.test(item);
 /** `{ event, cue, id, jobId, item, host }` -> its path: on its task where it has one, else opened in the list. A login's sign-in goes to its steps, on `host`. */
 export function needAddressOf({ event, cue = null, id = null, jobId = null, item = null, host = null }) {
 	if (event === "done") return isItem(item) ? taskPath(item) : REQUESTS_PATH;
+	if (event === "late") return isItem(item) ? `${taskPath(item)}#${TASK_WHEN_ANCHOR}` : REQUESTS_PATH;
 	// A machine's own page leads with it.
 	if (event === "machine") return typeof jobId === "string" ? `/fleet/host?name=${encodeURIComponent(jobId)}` : REQUESTS_PATH;
 	if (event === "fault") return typeof jobId === "string" ? `/parked/fault?id=${encodeURIComponent(jobId)}` : REQUESTS_PATH;

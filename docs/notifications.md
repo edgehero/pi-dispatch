@@ -29,11 +29,11 @@ See [Connections](console.md#connections).
 ## The switches
 
 On Settings (`/settings`), **When it tells you** has a switch for each kind: **When something needs you**, **When a job fails**, **When a machine
-with work goes away** and **When a task you asked about is done**. Each is for the whole deployment, on until an operator turns it off. A press applies at once, writes an audit row and can be undone.
+with work goes away**, **When a task takes much longer than usual** and **When a task you asked about is done**. Each is for the whole deployment, on until an operator turns it off. A press applies at once, writes an audit row and can be undone.
 
 - **Off runs no script** of that kind, on any machine. The scripts stay where they are, in each machine's `.env`. The comments on an issue go on.
 - **What happens while it is off is not told later.** Turning it on again starts no burst.
-- **The last two are for the same script as the first**, and each is held back alone. While the one for a task is off, its page does not offer Tell me when it is done.
+- **The last three are for the same script as the first**, and each is held back alone. While the one for a task you asked about is off, its page does not offer Tell me when it is done.
 - **"A machine stops taking jobs" is of the second kind**, since it runs `PI_ON_FAILURE`. Fleet and Home say it either way.
 - **A worker of 5.9.0 or earlier does not listen** and runs its scripts whatever the switch says. Settings names such a machine, and Notifications says it in the machine's row.
 - **When Valkey gives no answer the script runs**: one push too many costs a glance, one that never came costs the wait.
@@ -203,6 +203,7 @@ The worker runs this script once each time something starts to wait for a person
 | `fault` | several runs stopped for one fault, and work waits for it ([one fault](reasons.md#what-happens-when-several-runs-stop-for-one-fault)) | what broke, such as `provider` | the fault |
 | `sign-in` | a login's [sign-in](subscription-auth.md#signing-in-again-before-it-ends) ends soon (the first morning, at 8 o'clock on its machine, and not for one that lasts less than a day and a half), or has ended | `ends`, or `ended` | the login's id |
 | `main` | main stays broken after a merge and pi stops fixing it by itself, or it opened the pull request that takes a merge out ([after a merge](triggers.md#after-a-merge)) | `question`, or `take-out` for that pull request | the automation's id |
+| `late` | a task takes longer than the longest of the last 20 like it ([about when a task is done](work.md#about-when-a-task-is-done)) | the step it is at: `build`, `test`, `review`, `merge` or `main` | its run, or the last one it had |
 | `done` | a task is done that you asked to hear of, with **Tell me when it is done** on its page | `merged`, or `closed` | the task's last run |
 | `machine` | another machine has not answered for 10 minutes while work waits for it, and once more when it is back ([a machine that does not answer](multi-host.md#a-machine-that-does-not-answer)) | `away`, or `back` | the machine's name |
 
@@ -218,6 +219,7 @@ The worker runs this script once each time something starts to wait for a person
   [Needs you page](console.md#needs-you) says what.
 - **Once for each request**, also with several machines. A set of questions is one. A run that asks again later is a new one.
 - **With a council that may answer first**, the script runs only when the council leaves the question to you, or can no longer be asked.
+- **A task that takes long is told once**, whatever comes after: another run, or a task that is opened again. One that became late more than a day ago, while no machine had a script, is not told any more.
 - **An end of a sign-in is told once.** Who heard that it ends does not hear again that it ended, unless the login was signed in to in between, or for ChatGPT renewed. Two that end on one morning are one message, with the id of one of them. A login you signed out yourself is not told.
 - **It does not run** for a finished job or task you did not ask to hear of, a refusal before a run, a question that a held reply answers already, a drafted answer, or a
   question that is taken back.
@@ -240,6 +242,7 @@ holds them:
 case "$2" in
   failed|policy) text="Job $1 ended $2 ($3) on ${4:-this host}"; page="/run?id=$1" ;;
   done)          text="${8:+$8: }your task is done"; page="${10}" ;;
+  late)          text="${8:+$8: }a task takes longer than usual"; page="${10}" ;;
   machine)       [ "$3" = back ] && text="$1 is back" || text="$1 does not answer, and ${11:-some} of your tasks wait for it"; page="${10}" ;;
   *)             text="${8:+$8: }$2 waits for you ($3)"; page="${10}"
                  case "$9" in ""|0) ;; 1) text="$text. It holds up 1 goal" ;; *) text="$text. It holds up $9 goals" ;; esac ;;

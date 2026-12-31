@@ -16,6 +16,7 @@ import { hrefOf } from "../addresses.mjs";
 import { listed, shortRef, wholeRef } from "../../words.mjs";
 import { leversHtml } from "../wait-words.mjs";
 import { noStepLine } from "../../read-model.mjs";
+import { whenShort } from "../../when-done.mjs";
 import { SEARCH_MAX, SEARCH_PATH, TASK_SEARCH, TASK_SEARCH_VIEWER, projectsNamed, runsTake, taskMatcher } from "../search.mjs";
 import { boardOf, cardOf, goalKeeps, goalsOfTask } from "../task-board.mjs";
 import { SET_WORDS, setName, setRepos, setSay } from "../set-part.mjs";
@@ -105,7 +106,9 @@ function workSays(card, view) {
   const closed = closedWhileWorking(card);
   const idle = noStepLine(p, view.now);
   const now = closed ?? (back !== null ? (operator ? back.text : back.tries) : operator ? doingWords(p, step) : step === null ? null : stepWords(step));
-  return { small: idle ?? laneTime(card, view), now, late: closed !== null || idle !== null, bar: back !== null ? { at: back.f.try, of: back.f.of, words: back.tries } : step?.at ? { at: step.at, of: step.of, words: stepWords(step) } : null };
+  // How long it still goes on, where enough like it are done to say (issue #1699); else how long it has.
+  const when = idle !== null ? null : whenShort(view.data?.taskTimes?.byItem?.[card.item] ?? null, "goes", view.now);
+  return { small: idle ?? when ?? laneTime(card, view), now, late: closed !== null || idle !== null, bar: back !== null ? { at: back.f.try, of: back.f.of, words: back.tries } : step?.at ? { at: step.at, of: step.of, words: stepWords(step) } : null };
 }
 
 /** How a task in review stands, in a few words: what its pull request waits for, or what is wrong with it. Its task says the rest. */

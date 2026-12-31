@@ -22,6 +22,7 @@ import { CHANGE_WORDS, changeThen, changesDone, checksWait, reachTable } from ".
 import { FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { FOUND_MAKING_MS } from "@edgehero/pi-dispatch/finish-line";
+import { forecastEnd } from "@edgehero/pi-dispatch/goal-path";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { folderAsk, folderSoFar, folderWords } from "./folder-task.mjs";
 import { WORK_NEWER, waitingSinceOf, workAskedWord, workedAndWaited } from "../../work-view.mjs";
@@ -35,7 +36,7 @@ import { goalLeft, goalMark, goalRow, isDone, stateOf, stateWord } from "../goal
 import { settledList } from "../settled-part.mjs";
 import { cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf } from "../task-board.mjs";
 import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
-import { RUN_ID_RE, ageText, canAct, count, draftsUnread, durText, moneyHtml, plural, snapshotMissingText, clockHtml, nextHtml, withCreditHtml } from "./common.mjs";
+import { RUN_ID_RE, aboutHtml, ageText, canAct, count, dayText, draftsUnread, durText, moneyHtml, plural, snapshotMissingText, clockHtml, nextHtml, withCreditHtml } from "./common.mjs";
 import { END_WORDS, endChoiceText, endTagText, taskEndBody } from "../task-end-part.mjs";
 import { comesFirst, pauseAt, pauseHtml, pauseLineHtml } from "../pause-part.mjs";
 import { START_LANES, startBody } from "../task-start-part.mjs";
@@ -49,6 +50,7 @@ import { needHref, nextAskOf, rowTitle } from "./needs.mjs";
 import { hrefTo, needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
 import { chainInput, chainParts, waitHelp, waitHtml } from "./task-chain.mjs";
 import { taskChain } from "../../task-chain.mjs";
+import { beyondForecast, toldText, turnOf, whenOf } from "../../when-done.mjs";
 import { awayTaskOf, cutTaskOf } from "../away-rows.mjs";
 import { awayWaitSaid, taskCut } from "./host-away.mjs";
 import { loginWaitSaid } from "./login-wait.mjs";
@@ -75,6 +77,9 @@ export const TASK_PAGE_WORDS = Object.freeze({
   pass: "Pass it to someone",
   passSays: "Every operator reads the name beside the request, and any of them can still answer it. Nobody gets a message.",
   road: "On the roadmap",
+  forecast: "Its forecast",
+  most: "Most took",
+  whenWhat: "About when",
   stop: "Stop this task",
   unline: TASK_WORDS.unline,
   settled: "What is settled",
@@ -656,26 +661,42 @@ function itsGoal(view) {
   return html`<h3 class="wf-h3">${TASK_PAGE_WORDS.itsGoal}</h3>${ui.lineList([{ mark: goalMark(state), title: g.name, small: isDone(g) ? stateWord(state) : goalLeft(g, subs), href: hrefOf("goal", { id: g.id }) }])}`;
 }
 
+/** Which tasks the time comes from, behind the ? of the part's head, after what its steps are. */
+const helpOf = (steps, of) => {
+  if (!of) return steps?.help ?? null;
+  const says = `The time is measured on the last ${of.length} finished tasks of its automation, from where this one is to their end: ${of.map(shortRef).join(", ")}. What waited for a person, in quiet hours or in a pause is left out.`;
+  return steps?.help ? { ...steps.help, body: `${steps.help.body} ${says}` } : { what: TASK_PAGE_WORDS.whenWhat, body: says, docs: "docs/work.md#about-when-a-task-is-done" };
+};
+
 /** `p-wkc-done`: when it is done: its five steps with the sentence that says why it came back or what it waits for, what it is done by, and its rounds and its cost. How long pi keeps its place stands with the question (`pauseOf`), once. */
 export function taskWhen(view) {
   const task = taskOf(view);
-  const { s, card, record, requests, roadmap } = task;
+  const { s, item, card, record, requests, roadmap } = task;
   if (s === null) return html``;
   const asksEnd = card?.lane === "you" && requests.length === 0 && raisedKindOf(card) === "task-end" && !cardQuestions(card).length;
   const cut = cutHere(task);
   const waits = cut === null ? waitSaid(view, task) : null;
   const steps = chainParts(task, view, { asksEnd, waits });
   const done = doneParts(view);
-  if (steps === null && done === null) return html``;
+  // Issue #1699: about when, of what the last ones like it took. A folder task has no steps, so its lane says whose turn it is.
+  const times = view.data?.taskTimes?.byItem?.[item] ?? null;
+  const when = whenOf(times, steps === null ? turnOf(null, card?.lane ?? null) : steps.turn, { now: view.now, operator: operatorOf(view), main: steps?.main === true });
+  const planned = forecastEnd(roadmap?.forecast), day = planned === null ? null : planned - 1;
+  if (steps === null && done === null && when === null) return html``;
   const facts = [
+    ...(when?.most ? [[TASK_PAGE_WORDS.most, when.most]] : []),
     ...(steps?.facts ?? []),
     ...(roadmap?.lane ? [[TASK_PAGE_WORDS.road, html`<a class="link" href="${hrefTo(view, "project-roadmap", { id: roadmap.project })}">${START_LANES[roadmap.lane] ?? roadmap.lane}</a>`]] : []),
+    // The plan's own day stands beside what was measured where the two are apart, and neither is made to agree with the other.
+    ...(beyondForecast(when, day) ? [[TASK_PAGE_WORDS.forecast, dayText(day * 86_400_000, view.now)]] : []),
   ];
-  const box = facts.length === 0 ? null : html`<div class="st-f${done === null ? " st-f--row" : ""}">${facts.map(([k, v]) => html`<p>${k}<b>${v}</b></p>`)}</div>`;
+  const lead = when === null ? null : html`<p class="dm-w"><b>${when.lead}</b> ${when.at !== null ? aboutHtml(when.at, view.now) : when.late && times?.told ? `${when.text}. ${toldText(operatorOf(view))}` : when.text}</p>`;
+  const box = facts.length === 0 && lead === null ? null : html`<div class="st-f${done === null ? " st-f--row" : ""}">${lead}${facts.map(([k, v]) => html`<p>${k}<b>${v}</b></p>`)}</div>`;
   const means = done === null ? null : html`<div class="wf-stack"><h3 class="dm-h">${TASK_PAGE_WORDS.done}${done.sub === null ? null : html` <small>${done.sub}</small>`}${ui.tip(TASK_PAGE_WORDS.doneHelp)}</h3>${done.body}</div>`;
   const under = means !== null && box !== null ? html`<div class="st-2">${means}${box}</div>` : html`${means}${box}`;
   const acts = waits !== null ? null : lineActs(view, card, requests);
-  return html`<div class="wf-card"><div class="wf-card__h"><h2>${TASK_PAGE_WORDS.when}</h2>${steps === null ? null : ui.tip(steps.help)}${steps?.sub ? html`<span class="wf-card__sub">${steps.sub}</span>` : null}</div>${steps?.body ?? null}${acts}${tellActs(view, task)}${nextAsk(view, task)}${under}${itsGoal(view)}</div>`;
+  const help = helpOf(steps, when?.of);
+  return html`<div class="wf-card"><div class="wf-card__h"><h2>${TASK_PAGE_WORDS.when}</h2>${help === null ? null : ui.tip(help)}${steps?.sub ? html`<span class="wf-card__sub">${steps.sub}</span>` : null}</div>${steps?.body ?? null}${acts}${tellActs(view, task)}${nextAsk(view, task)}${under}${itsGoal(view)}</div>`;
 }
 
 /** The questions people answered on this task, which no run of it asks again, as the line that opens them: `{ small, body }`; how many, to a viewer. Null for none. */

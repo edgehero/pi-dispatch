@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { REASONS, SESSION_REASON_TEXT, PLAN_REASON_TEXT } from "@edgehero/pi-dispatch/reason-catalog";
@@ -552,6 +552,25 @@ test("the retained-job read asks the planner's queues: a host out of the registr
   assert.deepEqual((await fleetQueuesOn(redis)).names, planner.names);
   // Not held anywhere, every read whole: the data is gone, said.
   assert.match((await reader.rerunCheck("gh-9", { jobId: "gh-9", kind: "github", endedAt: iso(NOW - DAY) })).refusal, /no longer holds gh-9's data/);
+});
+
+test("how long the last runs of one automation took: its own completed ones, the newest first, without what they waited for a person (issue #1699)", async () => {
+  const logsDir = tempDir("pd-1699-logs-"), MIN = 60_000;
+  const kept = (n, took, over = {}) => { const jobId = `gh-old-${n}`, end = NOW - n * 60 * MIN; writeFileSync(join(logsDir, `${jobId}.json`), JSON.stringify({ jobId, kind: "github", target: `acme/web#${n}`, flow: "fix", triggerIndex: 0, triggerType: "comment", outcome: "completed", reason: null, startedAt: iso(end - took * MIN), endedAt: iso(end), ...over })); };
+  for (let n = 1; n <= 22; n++) kept(n, n);
+  kept(30, 90, { pausedMs: 60 * MIN });
+  // None of these is one like it: another automation's, one that failed, one stopped before it began, and the second half of a run that went on.
+  kept(0.1, 500, { triggerIndex: 1 }); kept(0.2, 500, { outcome: "failed", reason: "agent" }); kept(0.3, 500, { startedAt: null }); kept(0.4, 500, { recoveryOf: "gh-old-1" });
+  const jobs = { "pi-jobs": { "gh-1": FIX_JOB, "gh-2": { ...FIX_JOB, trigger: { matched: { index: 7, type: "comment", phrase: "@pi" } } } } };
+  const { reader } = namedQueueReader(fleetRedis({ members: [], metas: [] }), jobs, { triggersPath: fixTriggers(), logsDir });
+  assert.deepEqual(await reader.runTimes("gh-1"), Array.from({ length: 20 }, (_, i) => (i + 1) * MIN));
+  for (const id of ["gh-2", "gh-9", "gh <x>", null]) assert.deepEqual(await reader.runTimes(id), [], String(id));
+  for (let n = 1; n <= 22; n++) unlinkSync(join(logsDir, `gh-old-${n}.json`));
+  const again = namedQueueReader(fleetRedis({ members: [], metas: [] }), jobs, { triggersPath: fixTriggers(), logsDir }).reader;
+  assert.deepEqual(await again.runTimes("gh-1"), [30 * MIN], "an hour and a half, an hour of which a person was thinking");
+  // No history and no queue is no time, and no fault of the page.
+  const down = createFleetReader({ valkeyUrl: "redis://unused", triggersPath: fixTriggers() }, { makeQueueFn: () => ({ name: "pi-jobs", getJob: async () => { throw new Error("ECONNREFUSED"); } }), parseConnectionFn: () => ({}), redisFn: () => fleetRedis({}), nowFn: () => NOW });
+  assert.deepEqual(await down.runTimes("gh-1"), []);
 });
 
 test("what git says of a run's folder is asked on every page load, and reused by a live page's ticks alone (issue #1360)", async () => {

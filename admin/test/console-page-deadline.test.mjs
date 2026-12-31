@@ -13,6 +13,7 @@ import { readHostLoadsView } from "../src/host-loads-view.mjs";
 import { makeMachineReads } from "../src/console/machine-read.mjs";
 import { makeZeroTouchService, ZERO_TOUCH_STORE_MS } from "../src/zero-touch-data.mjs";
 import { makeOutcomeService } from "../src/outcome-view.mjs";
+import { makeTaskTimes } from "../src/task-times.mjs";
 import { OUTCOMES_READ_MS } from "../src/console/cli.mjs";
 import { outcomeReport, outcomeWorld } from "./helpers/outcome-goldens.mjs";
 import { PUBLICATION_READ_MS, readConnections } from "../src/connections-view.mjs";
@@ -81,6 +82,9 @@ const READS = {
   // Issue #1357: the Tasks board's titles and its running jobs' whole progress.
   "fleet.workTitles": ["valkey", () => ({ titles: { "github:acme/web#7": "A title" } })],
   "fleet.progressOfRuns": ["valkey", () => ({ "gh-7": { v: 1, turn: 2, steps: 3 } })],
+  // Issue #1699: how long the runs like this one took, and how long each task is worked on.
+  "fleet.runTimes": ["valkey", () => []],
+  "taskTimes.of": ["valkey", () => ({ byItem: {} })],
   // Issue #1309: what a trigger's follow-ups did, one command over its items' records, bounded by itself.
   "fleet.followUpTotals": ["bound", () => ({ unread: true })],
   "fleet.runById": ["bound", () => ({ missing: true })],
@@ -233,6 +237,7 @@ function outageAnswers() {
     zeroTouchRuns: (query) => zeroTouch.runs(query),
     outcomes: () => ({ report: { state: "unavailable", followedHere: true }, names: [] }),
     "outcome.run": (id) => outcome.run(id),
+    "taskTimes.of": (items) => makeTaskTimes({ redis: downRedis() }).of(items),
     "outcome.unchanged": (ids) => outcome.unchanged(ids),
     // Issue #1359: the merge gate's service catches its own reads, in these words (merge-gate-view.mjs).
     "mergeGate.journal": () => ({ unread: true }),
@@ -303,6 +308,7 @@ function probe(time, { how = () => "answer", answers = {}, without = [], takes =
     zeroTouch: read("zeroTouch"),
     zeroTouchRuns: read("zeroTouchRuns"),
     outcomes: read("outcomes"),
+    taskTimes: { of: read("taskTimes.of") },
     triggerFireCheck: read("triggerFireCheck"),
     watch: Object.fromEntries(["listRules", "listFindings", "listSources", "readBoard", "readFinding", "readTrace", "ruleCounts"].map((method) => [method, read(`watch.${method}`)])),
     setup: read("setup"),
@@ -384,6 +390,8 @@ const CASES = [
   { ...run(PARKED, { starts: { "fleet.runsPage": [1, 2], "fleet.pendingAnswer": [3], "fleet.parkedAnswerCheck": [4] } }), label: "a parked run, whose chat is a reply" },
   // Its page also draws the snapshot and the runs' window, read once the record says it was refused.
   { ...run(REFUSED_RUN, { starts: { "fleet.snapshot": [1], "fleet.runsWindow": [1] } }), label: "a run refused before it started" },
+  // Issue #1699: one at work, whose title says how long the ones like it took.
+  { page: "run", qs: "id=gh-7", label: "a run at work", answers: { "fleet.runLiveFacts": () => ({ startedAt: iso(60_000), host: "build3" }) } },
   // Its sibling replica and its recovery are looked up by the record's own ids, together.
   { ...run(RECOVERED, { starts: { "fleet.runById": [0, 1, 1] } }), label: "a replica that was recovered" },
   // The run that continues it is named by the chat: its live facts and its progress are read after the chat, together.
@@ -485,6 +493,9 @@ async function cutAgainstOutage(c, quiet, what) {
   // for a pending answer), with no bound to hand it: cut inside the scan it is the whole read's unread answer, where
   // the scan failing by itself leaves the facts with that part unknown.
   if (quiet("fleet.pendingAnswer") && !quiet("fleet.jobStatus") && cut.calls.some((call) => call.name === "fleet.pendingAnswer")) expected.chat = { unreachable: true };
+  // The live facts of a run with no record are asked after the chat's look for its job (issue #988), so a deadline that passes in that look has left no
+  // time for them, nor for how long the runs like it took, which are asked of a run they say is at work (issue #1699).
+  if (c.page === "run" && drawn.activeRun === null && !cut.calls.some((call) => call.name === "fleet.runLiveFacts")) { expected.activeRun = null; delete expected.runTimes; }
   assert.deepEqual(asDrawn(drawn), expected, `${what}: each read drawn as its own service answers a Valkey that did not answer`);
   // The two marks are the deadline's own: the load says it was cut where it stopped waiting for a read, or a read
   // that was handed less than its own bound ended with the deadline; the snapshot's failure is "late" where the
@@ -786,6 +797,8 @@ const STARTS = {
   "fleet.progressOfRun": [1], "fleet.progress": [1], "fleet.jobStatus": [1], "fleet.rerunCheck": [1], "sandboxes.workspace": [1], "fleet.runHolds": [1],
   // Issue #1357: what the board reads for the tasks it draws, which the snapshot names.
   "fleet.workTitles": [1], "fleet.progressOfRuns": [1],
+  // Issue #1699: the times of the tasks that are worked on, which the snapshot names; a run's, after what says it runs.
+  "taskTimes.of": [1], "fleet.runTimes": [3],
   // The live facts of a run with no record look the job up by its id, as the chat facts do: after them, so that the
   // one lookup answers both (issue #988).
   "fleet.runLiveFacts": [2],

@@ -24,6 +24,7 @@ import { stepLine, stepStates } from "../../skill-steps-words.mjs";
 import { workItemOfRun, workMergeText } from "../../work-view.mjs";
 import { isNoLimit } from "../../no-limit-words.mjs";
 import { didBy, refusedToolsText } from "../../run-agent.mjs";
+import { runWhen, toldText } from "../../when-done.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { backOf } from "../away-rows.mjs";
 import { html } from "../html.mjs";
@@ -278,9 +279,15 @@ function nowText(g, view) {
   return `turn ${count(g.turn)}, runs ${g.running.map((x) => `${x.tool}${view.now >= x.since ? `, ${ageText(view.now - x.since)}` : ""}`).join(" and ")}`;
 }
 
+/** About when a run at work is done, of what the last ones like it took. None for one that waited for a person before, whose own time this page does not know. */
+function runTimeSaid(view) {
+  const since = Date.parse(view.data?.activeRun?.startedAt ?? ""), pauses = view.data?.questionPauses ?? null;
+  return Number.isFinite(since) && pauses === null ? runWhen({ ran: view.now - since, took: view.data?.runTimes?.took ?? [] }) : null;
+}
+
 /**
  * How far it is (the card's `p-wrlc-now`): the step it is on, then its skill's steps or pi's phases, done, now and to come, each with its
- * time. When it is done is not said (#1699). A phase's name is pi's, an operator's alone. Nothing for a run that did not start.
+ * time. About when it is done leads, where at least five runs like it are over (issue #1699). A phase's name is pi's, an operator's alone. Nothing for a run that did not start.
  */
 export function runNow(view) {
   const s = runStateOf(view), r = recordOf(view);
@@ -290,7 +297,8 @@ export function runNow(view) {
   const steps = g !== null && g.skillSteps?.reported === true ? reportedSteps(g.skillSteps, { running: live }) : g === null && !laterTry(r, s, g) ? reportedSteps(r?.skillSteps, { completed: false }) : null;
   const progress = view.data?.progress;
   const end = drawn(runLiveProgress(view)) ? overLink("#p-wrl-progress", "In full") : null;
-  const card = (title, sub, body) => wfCard({ title, sub, end, body: html`${body}${g !== null && live ? small(quietOf(g, view.now) === null ? html`${capitalised(nowText(g, view))}.` : "What runs now is not known: its worker is silent.") : null}` });
+  const card = (title, sub, body) => wfCard({ title: when?.lead ?? title, sub: when?.sub ?? sub, end, body: html`${when?.late && view.data.runTimes.told ? small(toldText(operatorOf(view))) : null}${body}${g !== null && live ? small(quietOf(g, view.now) === null ? html`${capitalised(nowText(g, view))}.` : "What runs now is not known: its worker is silent.") : null}` });
+  const when = live && r === null && quietOf(g, view.now) === null ? runTimeSaid(view) : null;
   const top = live || (g === null && ["working", "quiet", "working-again"].includes(s.id)) ? "pi is at work" : "How far it got";
   if (steps !== null) {
     const now = steps.findIndex((x) => x.state === "now" || x.state === "last");

@@ -8,7 +8,7 @@ import { laterTryWorks } from "../src/read-model.mjs";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { cardText } from "./helpers/card-structure.mjs";
 import { drawEnded, endedRecord } from "./helpers/run-ended-goldens.mjs";
-import { LIVE_ID, LIVE_WORLDS, asked, atWork, inLine, liveData, liveFacts, livePanels, liveProgress, recovering, refused, refusedRecord, stopped } from "./helpers/run-live-goldens.mjs";
+import { LIVE_ID, LIVE_WORLDS, asked, atWork, inLine, liveData, liveFacts, livePanels, liveProgress, pauseOf, pausedQuestion, pausedRun, recovering, refused, refusedRecord, stopped } from "./helpers/run-live-goldens.mjs";
 import { flush, runConsoleScript } from "./helpers/script-dom.mjs";
 
 /**
@@ -293,6 +293,14 @@ test("a recovery that went silent has no sign of life, by its state, its progres
     assert.doesNotMatch(cardText(all(panels)), /No sign of life|is at work\./);
   }
   assert.match(cardText(all(await livePanels(recovering()))), /is at work\..*Recovery running.*at work, on mini1/s, "the control");
+});
+
+test("about when a run is done is said of one that goes on and never waited: not of one whose worker is silent, nor of one that a person held up (issue #1699)", async () => {
+  const fleet = LIVE_WORLDS.working().fleet, times = { runTimes: fleet.runTimes };
+  const now = async (world) => cardText((await livePanels(world))["p-wrlc-now"]);
+  assert.match(await now(atWork({ fleet: times })), /^Done in about /);
+  assert.doesNotMatch(await now(atWork({ fleet: { ...times, progress: async () => liveProgress({ updatedAt: NOW - 11 * 60_000 }) } })), /Done in/, "silent for 11 minutes");
+  assert.doesNotMatch(await now(pausedRun(pauseOf({ state: "woken", live: false }), { question: pausedQuestion({ state: "claimed" }), fleet: { ...times, progress: async () => liveProgress() } })), /Done in/, "what it waited is not known here");
 });
 
 test("a run at work again that went silent has no sign of life either", async () => {

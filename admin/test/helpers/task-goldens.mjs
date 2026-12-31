@@ -4,6 +4,7 @@ import { agentReadProjection } from "../../src/agent-read.mjs";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { readWorkLanes } from "../../src/work-view.mjs";
 import { goalsDeps } from "./goal-reads.mjs";
+import { LATE, taskTimesOf } from "./task-times-goldens.mjs";
 
 // Tasks (issue #1357, the WorkTasksCalm card) in the states no seeded deployment holds at once: the card's own board with
 // web#520 open, as an operator and a viewer read it; the list; nothing in flight; a filter that leaves none; a lane of many
@@ -361,6 +362,9 @@ export async function drawAway({ role = "operator", since = AWAY_SINCE, merged =
   });
 }
 
+/** What a worker measured of the tasks at work on the board. */
+const WHEN = Object.freeze({ taskTimes: taskTimesOf(TASKS_NOW, { [gh("web", 520)]: { worked: 130 * MIN }, [gh("api", 165)]: LATE }) });
+
 export const TASKS_DRAW = Object.freeze({
   "overview-away.operator": () => drawAway(), "overview-away.viewer": () => drawAway({ role: "viewer" }), "overview-away-unread.operator": () => drawAway({ unread: true, snapshot: { runsDay: { unreachable: "timeout" } } }),
   "tasks-no-step.operator": () => drawNoStep({ query: open520 }),
@@ -374,6 +378,8 @@ export const TASKS_DRAW = Object.freeze({
   "overview-goals-proven.operator": () => drawTasks({ page: "overview", goals: goalsDeps({ ...ENDED_GOALS, set: {}, goals: ENDED_GOALS.goals.filter((g) => g.id === goalId(5)) }) }),
   "overview-goals-read-only.operator": () => drawTasks({ page: "overview", readOnly: true, goals: goalsDeps(TASK_GOALS) }),
   "tasks-goals.operator": () => drawTasks({ goals: goalsDeps(TASK_GOALS) }), "tasks-goals.viewer": () => drawTasks({ role: "viewer", goals: goalsDeps(TASK_GOALS) }),
+  // Issue #1699: about when the two at work are done, one of them later than usual.
+  "tasks-when.operator": () => drawTasks({ beside: WHEN }), "tasks-when.viewer": () => drawTasks({ beside: WHEN, role: "viewer" }),
   "tasks-goal.operator": () => drawTasks({ goals: goalsDeps(TASK_GOALS), query: `goal=${TASK_GOALS.goals[0].id}` }), "tasks-goal-none.operator": () => drawTasks({ goals: goalsDeps(TASK_GOALS), query: "goal=none" }),
   "tasks-goals-search.operator": () => drawTasks({ goals: goalsDeps(TASK_GOALS), query: "q=export" }), "tasks-project.operator": () => drawTasks({ query: "project=web" }),
   "tasks-list.operator": () => drawTasks({ query: "view=list" }),

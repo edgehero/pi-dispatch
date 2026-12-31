@@ -24,10 +24,10 @@ const may = (view) => canAct(view) && !deploymentUnread(view);
 const KINDS = Object.keys(SCRIPT_KEYS);
 /** What each script is for, as a line says it. */
 const FOR = Object.freeze({ failure: "a job that fails", needs: "what waits for you" });
-const SWITCHED = Object.freeze({ failure: "a job that fails", needs: "what waits for you", machine: "a machine that goes away", done: "a task you asked about" });
+const SWITCHED = Object.freeze({ failure: "a job that fails", needs: "what waits for you", machine: "a machine that goes away", late: "a task that takes longer than usual", done: "a task you asked about" });
 
 /** What the script for a person was run for, in words (issue #1326). A word of a later release is said as something. */
-const NEEDED = Object.freeze({ question: "a question", approval: "an approval", "resident-question": "a question of an always-on automation", todo: "a step for a person", fault: "a fault", main: "main stays broken", "sign-in": "a sign-in of a subscription", done: "a task you asked to hear of is done" });
+const NEEDED = Object.freeze({ question: "a question", approval: "an approval", "resident-question": "a question of an always-on automation", todo: "a step for a person", fault: "a fault", main: "main stays broken", "sign-in": "a sign-in of a subscription", late: "a task that takes longer than usual", done: "a task you asked to hear of is done" });
 const cap = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 const aboutWords = (run) => (run.kind === "failure" ? `${run.outcome === "policy" ? "a refused job" : "a failed job"}${run.reason ? `, for ${run.reason}` : ""}` : `${run.event === "approval" && run.cue === "change" ? "a change to a protected file" : NEEDED[run.event] ?? "something that waits"}${run.priority === null ? "" : `, ${run.priority}`}`);
 /** Where what it was about has a page: a job, a fault, an always-on automation by its name or the sign-ins. */

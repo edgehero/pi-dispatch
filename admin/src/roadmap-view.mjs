@@ -224,7 +224,9 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
         const got = await store.current(project);
         if (!got?.roadmap || got.corrupt) return { none: true };
         const named = (lane) => (Array.isArray(got.roadmap.lanes?.[lane]) ? got.roadmap.lanes[lane] : []).some((ref) => typeof ref === "string" && ref.toLowerCase() === item);
-        return { lane: ["now", "next"].find(named) ?? null };
+        // Issue #1699: with the forecast it has there, whose key is the reference as the plan writes it.
+        const forecast = Object.entries(got.roadmap.forecast ?? {}).find(([ref]) => ref.toLowerCase() === item)?.[1] ?? null;
+        return { lane: ["now", "next"].find(named) ?? null, ...(forecast === null ? {} : { forecast }) };
       });
       if (!value.unreadable) placeKept = { key, at, value };
       return value;

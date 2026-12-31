@@ -90,7 +90,7 @@ export const settingsWhole = async (over = {}, { backups = BACKED_UP, off = {}, 
     answers: { build3: BUILD3_SETTINGS }, ...over, snapshot,
     change: (s, reads) => { s.subscriptionAuth = consoleSubscriptionFixture(NOW, logins); over.change?.(s, reads); },
     deps: { updates: async () => updates, ...auditLog(changes, { broken }), ...over.deps },
-    fleet: { notifySwitch: { read: async () => ({ failure: null, needs: null, machine: null, done: null, ...off }) }, ...over.fleet },
+    fleet: { notifySwitch: { read: async () => ({ failure: null, needs: null, machine: null, late: null, done: null, ...off }) }, ...over.fleet },
   });
 };
 
@@ -129,7 +129,7 @@ export const SETTINGS_DRAW = Object.freeze({
   // Issue #1792: how a machine's scripts ended; no script on any machine; two switches off; more runs than fit.
   "settings-notifications-said.operator": () => drawSettings("settings-notifications", "said=build3", { answers: { build3: BUILD3_SETTINGS }, change: needsTold }),
   "settings-notifications-none.operator": () => { const { PI_ON_FAILURE: _f, PI_ON_NEEDS_PERSON: _n, ...env } = OWN_SETTINGS.env; return drawSettings("settings-notifications", "", { ownSettings: { ...OWN_SETTINGS, env }, answers: { build3: { ...BUILD3_SETTINGS, env: {}, set: [], unread: [] } }, change: (_, reads) => { reads.hookRuns = () => ({ partial: false, more: 0, hosts: [] }); reads.needsRuns = () => ({ partial: false, more: 0, hosts: [] }); } }); },
-  "settings-notifications-off.operator": () => drawSettings("settings-notifications", "", { answers: { build3: BUILD3_SETTINGS }, fleet: { notifySwitch: { read: async () => ({ failure: { by: "ops", at: NOW }, needs: null, machine: null, done: { by: "ops", at: NOW } }) } } }),
+  "settings-notifications-off.operator": () => drawSettings("settings-notifications", "", { answers: { build3: BUILD3_SETTINGS }, fleet: { notifySwitch: { read: async () => ({ failure: { by: "ops", at: NOW }, needs: null, machine: null, late: null, done: { by: "ops", at: NOW } }) } } }),
   "settings-notifications-many.operator": () => drawSettings("settings-notifications", "", { answers: { build3: BUILD3_SETTINGS }, change: (s, reads) => { needsTold(s, reads); hookTimedOut(s, reads); } }),
   "settings-notifications-unreadable.viewer": () => drawSettings("settings-notifications", "", { ...viewer, change: (_, reads) => { reads.hookRuns = () => ({ partial: true, more: 3, hosts: [{ name: "build3", runs: [], unreadable: true }] }); } }),
   "settings-integrations.operator": () => drawSettings("settings-integrations", "", { change: added }),

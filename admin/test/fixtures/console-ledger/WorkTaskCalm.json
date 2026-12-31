@@ -1,7 +1,7 @@
 {
   "card": "WorkTaskCalm",
   "pr": 1706,
-  "words": "047ef2cf49738f865003758ec1a7f240757c7469a30a397c5e5110bc1f3b6c83",
+  "words": "30ff42cb77df3ffb44e7d0115dd10dd6f6bc59a2931062af055a8cd1306f7a4b",
   "elements": [
     {"el":"p-wkc-ask","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskAsk","golden":["panels/task-question.operator"],"shows":"Needs you","reason":"For someone who looks along it says for whom it waits (panels/task-looks.viewer)."},
     {"el":"p-wkc-done","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskWhen","golden":["panels/task-question.operator","panels/task-question.viewer"],"shows":"When is it done?"},
@@ -34,7 +34,10 @@
     {"el":"When is it done? has the five steps, and On main where main is tested after a merge","kind":"readme","status":"new","panel":"p-wkc-done","source":"admin/src/console/panels/task-chain.mjs#chainParts","golden":["panels/task-main.operator"],"shows":["Build","Test","Review","Merge","On main","Merged, and not done yet."]},
     {"el":"Done means: each line that has to be true, with a mark once it is and what proved it","kind":"readme","status":"new","panel":"p-wkc-done","source":"admin/src/console/panels/task.mjs#taskWhen","golden":["panels/task-finish.operator"],"shows":["Done means","2 of 3 true","A key gets 60 exports a minute"]},
     {"el":"Beside them the rounds of three and the cost","kind":"readme","status":"new","panel":"p-wkc-done","source":"admin/src/console/panels/task.mjs#taskWhen","golden":["panels/task-finish.operator"],"shows":["Rounds","0 of 3","Cost, at list price"]},
-    {"el":"The time it takes from here, and how it goes on by it","kind":"readme","status":"illustrative","reason":"#1699, not in #1706"},
+    {"el":"The time it takes from here, and how it goes on by it","kind":"readme","status":"new","panel":"p-wkc-done","source":"admin/src/console/panels/task.mjs#taskWhen","golden":["panels/task-when.operator"],"shows":["About 3 hours","after your answer","Most took","2 to 5 hours"]},
+    {"el":"Done in about 2 hours, with its hour today","kind":"state","status":"new","panel":"p-wkc-done","source":"admin/src/when-done.mjs#whenOf","golden":["panels/task-when-goes.operator"],"shows":["Done in about 2 hours","Its forecast"]},
+    {"el":"Later than usual, with both numbers and its one message","kind":"state","status":"new","panel":"p-wkc-done","source":"admin/src/when-done.mjs#whenOf","golden":["panels/task-when-late.operator"],"shows":["Later than usual","9 hours, and most take 2 to 5","You got one message about it."]},
+    {"el":"Ready now, done when you merge it","kind":"state","status":"new","panel":"p-wkc-done","source":"admin/src/when-done.mjs#whenOf","golden":["panels/task-ready.operator"],"shows":["Ready now","Done when you merge it"]},
     {"el":"After three rounds it asks once how the task should end","kind":"readme","status":"new","panel":"p-wkc-ask","source":"admin/src/console/task-end-part.mjs#taskEndBody","golden":["panels/task-end.operator"],"shows":["One last round","Make it smaller","Merge it now","Set the finish line yourself"]},
     {"el":"What is settled has the answers of this task","kind":"readme","status":"new","panel":"p-wkc-rest","source":"admin/src/console/settled-part.mjs#settledList","golden":["panels/task-settled.operator"],"shows":["What is settled","Let pi ask again"]},
     {"el":"What happened is the story: a line for each thing, with its time and what came of it","kind":"readme","status":"new","panel":"p-wkc-way","source":"admin/src/console/panels/task.mjs#storyHtml","golden":["panels/task-finish-working.operator"],"shows":["What happened","The first run failed,","pi started"]},

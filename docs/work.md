@@ -233,6 +233,34 @@ lines, a viewer reads how many there are and how many were true at the last revi
 reviews has its list for its runs and for you, and nothing checks it. A task on a folder has none, and pi writes none on a pull request, for a command, or where one
 label starts several runs side by side. A job image from before this release gets the lines and never writes them, and its reviews judge as they did.
 
+## About when a task is done
+
+A task's page says about when it is done (issue #1699): "Done in about 2 hours, today around 17:40". On the board a card at work says "done in 2h",
+and the page of a run at work says it of that run.
+
+**Where it comes from.** It is measured, and no model guesses it. A worker looks once a minute at every task and keeps how long it is worked on and when it came to
+each step. When the task is done, that goes to the list of its automation, which holds the last 20. A task then has the middle of what those still took from the step
+it is at. **Most took** beside it is what half of them fell between, and the **?** names them.
+
+- **With fewer than 5 finished tasks** in that list there is no time, and nothing is late. So a new automation says nothing at first.
+- **What does not count** is time that something else holds up: your answer or your merge, quiet hours, a pause, a day it waits for, a plan that is used up, a
+  sign-in, a fault. The line in front of a run and the time until a test of main counts, since they go on by themselves. A machine that is away counts too: nobody
+  planned that, and the message below is how you hear of it.
+- **When it waits for you** the page says "About 3 hours after your answer". When only your merge is left it says "Ready now".
+- **A task that was there before you upgraded** shows a time, but its beginning was not seen: it is never late and is in no list.
+- **A task that you closed without a change**, or whose runs were all refused before they began, is in no list either, since it says nothing of how long the work takes.
+- **When no worker looks any more**, for 5 minutes, the page names no time until one does.
+- **On the roadmap** a task keeps the forecast its plan has. The page shows both where they differ by more than a day.
+
+**Later than usual** means longer than the longest of the last 20. The page then says "9 hours, and most take 2 to 5" and names no hour any more. One message goes out,
+through [your own script](notifications.md#pi_on_needs_person-when-something-waits-for-you), once for each task whatever happens to it later. You can
+[switch it off](notifications.md#the-switches). A task that waits for you does not become late, however long you take.
+
+A run at work compares itself with the last 20 completed runs of its automation, without the time they waited paused for a person. It sends no message of its own.
+
+The list of an automation goes 180 days after its last finished task. Another name, event or skill of an automation begins a new
+list; another limit does not. A viewer reads the same times. An agent, `dispatch_work` and the Assistant get none of them.
+
 ## A task made in the console
 
 **New task** in the console ([how it looks](console.md#new-task)) opens an issue and starts one of your automations on it

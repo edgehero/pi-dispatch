@@ -3,7 +3,7 @@
  * one for `PI_ON_FAILURE`, one for `PI_ON_NEEDS_PERSON`, and one for what that script is run for when nothing waits (`NOTIFY_EVENT_KINDS`). The scripts stay each machine's own, in its `.env`: a switch is a person's "not
  * now", set in the console and heard by every worker at the next event.
  *
- *   notify:off   HASH  a kind that is off (`failure`, `needs`, `machine`, `done`) to who turned it off, `{ by, at }`. No field: it is on
+ *   notify:off   HASH  a kind that is off (`failure`, `needs`, `machine`, `done`, `late`) to who turned it off, `{ by, at }`. No field: it is on
  *
  * ON UNLESS IT SAYS OFF. A field is there or it is not, so a value nobody can read is off all the same, as it is drawn. But a read that
  * gets no answer runs the script: a push somebody did not want costs a glance, and one that never came costs the wait.
@@ -15,10 +15,10 @@
  */
 export const NOTIFY_OFF_KEY = "notify:off";
 /** The switches, as an action and the key name them. */
-export const NOTIFY_KINDS = Object.freeze(["failure", "needs", "machine", "done"]);
+export const NOTIFY_KINDS = Object.freeze(["failure", "needs", "machine", "done", "late"]);
 /** The events of `PI_ON_NEEDS_PERSON` that have a switch of their own: a machine
- * that work waits for (issue #1734), and a task somebody asked to hear of (issue #1724), which waits for nobody. Turning off what waits says nothing about either. */
-export const NOTIFY_EVENT_KINDS = Object.freeze({ machine: "machine", done: "done" });
+ * that work waits for (issue #1734), a task somebody asked to hear of (issue #1724) and one that takes longer than usual (issue #1699), which wait for nobody. Turning off what waits says nothing about either. */
+export const NOTIFY_EVENT_KINDS = Object.freeze({ machine: "machine", done: "done", late: "late" });
 /** What a worker that hears the switches says of itself in the registry; one that says nothing runs its scripts whatever they say. */
 export const NOTIFY_SWITCH_VERSION = 1;
 const READ_MS = 2_000;
@@ -40,7 +40,7 @@ function offOf(raw) {
 	}
 }
 
-/** The switches over one Valkey client: `read()` answers `{ failure, needs, machine, done }`, each null for on or `{ by, at }`; a write rejects as Valkey's does. */
+/** The switches over one Valkey client: `read()` answers `{ failure, needs, machine, done, late }`, each null for on or `{ by, at }`; a write rejects as Valkey's does. */
 export function makeNotifySwitch({ redis }) {
 	const known = (kind) => { if (!NOTIFY_KINDS.includes(kind)) throw new RangeError(`not a kind of message: ${JSON.stringify(kind)}`); return kind; };
 	return {

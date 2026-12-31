@@ -6,6 +6,7 @@ import { RUN_GONE_ANSWER, ANSWER_WITHDRAW_REFUSALS, APPROVAL_POLICY_MOVED } from
 import { loginsFixture } from "./logins-fixture.mjs";
 import { goalsDeps } from "./goal-reads.mjs";
 import { fableFull } from "./logins-goldens.mjs";
+import { LATE, taskTimesOf } from "./task-times-goldens.mjs";
 import { FOLLOWED, TASKS_NOW, TASK_GOALS, tasksFleet, tasksSnapshot, waitRow } from "./task-goldens.mjs";
 
 // A task's own page (issue #1357, the WorkTaskCalm card) in every state it draws, over the board's own canned deployment: the
@@ -177,6 +178,8 @@ const RED_AND_STUCK = Object.freeze({ followUp: null, mergeable: "conflict" });
 /** One task pi asks about while its pull request is red and does not merge: what its request's row says beside the ask. */
 export const meanwhileSnapshot = () => tasksSnapshot({ list: [{ ...FOLLOWED.find((f) => f.item === gh("web", 704)), ...RED_AND_STUCK }], running: [], waiting: [], parked: [{ ...ASK, target: "acme/web#704", project: "web" }] });
 
+/** Issue #1699: `item` with what a worker measured of it. */
+const timed = (item, over, { beside = {}, ...opts } = {}) => drawTask(item, { ...opts, beside: { taskTimes: taskTimesOf(TASKS_NOW, { [item]: over }), ...beside } });
 /** Issue #1724: api#160 is planned and nothing started it: what is known of it, and the automation its label would start. */
 const START = Object.freeze({ project: "api", known: true, pull: false, lane: "now", waitsOn: [], triggersUnread: false, off: false, last: { ask: null }, offers: [{ key: "a".repeat(16), name: "Fix api issues", models: "with models from Strong", labels: ["pi:fix"] }] });
 const plannedTask = (over = {}, opts = {}) => drawTask(gh("api", 160), { records: {}, fleet: (s) => taskFleet(s, { titles: { ...TITLES, [gh("api", 160)]: "Customers can schedule an export" } }), beside: { taskStart: async (_item, { offers }) => { const { offers: list, last, off, triggersUnread, ...rest } = { ...START, ...over }; return offers ? { ...rest, offers: list, last, off, triggersUnread } : rest; } }, ...opts });
@@ -289,6 +292,12 @@ export const TASK_DRAW = Object.freeze({
   "task-dropped.operator": () => drawTask(gh("api", 77), { records: { [gh("api", 77)]: recordOf(gh("api", 77), "api", { runs: [run("gh-7700", { flow: "fix", outcome: "policy", reason: "item-closed", settledMicros: 0, endedAt: ago(26 * HOUR) })], itemState: "closed", closedAt: ago(27 * HOUR), since: ago(26 * HOUR) }) } }),
   "task-in-line.operator": () => drawTask(gh("ops", 12)),
   "task-setup.operator": () => drawTask(gh("billing", 260)),
+  // Issue #1699: about when it is done: after an answer, by itself, later than usual, and once a person merges it; with the day its roadmap has for it.
+  "task-when.operator": () => timed(gh("api", 131), {}),
+  "task-when.viewer": () => timed(gh("api", 131), {}, { role: "viewer" }),
+  "task-when-goes.operator": () => timed(gh("web", 520), { worked: 40 * MIN }, { beside: { roadmap: { placeOf: async () => ({ lane: "now", forecast: { start: "2026-10-10", days: 3 } }) } } }),
+  "task-when-late.operator": () => timed(gh("web", 520), LATE),
+  "task-when-late.viewer": () => timed(gh("web", 520), LATE, { role: "viewer" }),
   "task-review.operator": () => drawTask(gh("web", 521)),
   "task-ready.operator": () => drawTask(gh("web", 516)),
   "task-done.operator": () => drawTask(gh("api", 157)),
