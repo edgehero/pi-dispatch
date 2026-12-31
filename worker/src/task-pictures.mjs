@@ -11,7 +11,8 @@
  *   run:question:photos            HASH    each kept picture and photo to its bytes
  *   work:pic:<item>                STRING  `{ v: 1, pictures }`, a task's list, in the person's order
  *
- * HOW LONG. An hour after it was added or last used while no task has it, since most of what is dropped is dropped at once; then as long as
+ * HOW LONG. An hour after it was added or last used while no task has it, since most of what is dropped is dropped at once; a day once pi drafts
+ * from it, as the draft; then as long as
  * its task's record: each run that reads them keeps them `WORK_KEPT_MS` from then.
  *
  * BEFORE THE RUN, NEVER AFTER. A task's list is written before its first run is queued. A run whose pictures cannot be read waits and is tried

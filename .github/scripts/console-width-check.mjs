@@ -223,6 +223,12 @@ export function queueLineProblems(queues, { id = "" } = {}) {
 	if (queues.length === 0 && id === QUEUE_PAGE) return ["no words of a queue were found on the page that has them: `.mrow--b small` is not their address any more"];
 	return queues.filter((q) => q.lines > QUEUE_LINES).map((q) => `the words of a queue, "${q.text}", take ${q.lines} lines, of at most ${QUEUE_LINES}: where they do not fit beside its name they stand under it`);
 }
+/** What a button of a job's row lies over on Fleet, Jobs (#1824): its words, its machine and its time each keep a place of their own beside it. */
+export function coveredProblems(rows, { id = "" } = {}) {
+	if (!Array.isArray(rows)) return ["the rows of the jobs were not measured"];
+	if (rows.length === 0 && id === QUEUE_PAGE) return ["no row of a job was found on the page that has them: `.jb li` is not their address any more"];
+	return rows.filter((r) => r.covered !== "").map((r) => `the button "${r.button}" lies over "${r.covered}" beside it`);
+}
 /** The pages that may be longer, each with what it may be: the List, whose content is a line for each task, and two whose words a test wrote as long as they can be. The fonts of GitHub's machine are wider than a Mac's, so each has room for some lines more. */
 export const CALM_MORE = Object.freeze({
 	"panels.tasks-list.operator": Object.freeze({ words: 420 }), "panels.tasks-todo-list.operator": Object.freeze({ words: 420 }),
@@ -1249,7 +1255,7 @@ export const UNSETTLED_NOTE = "the page did not settle within 1.5 s (its fonts, 
  * phone at and below the card breakpoint, desktop above it) and `settled`. Returns `{ failures, notes, width }`.
  */
 export function runVerdict({ id = "", csp, errors = [], canvas, want, expect, measured, emulation, settled = true, width = VIEWPORT.width, mobile = width <= PHONE_MAX }) {
-	const failures = [...cspFailures(csp), ...updateActionProblems(measured.updateActions), ...emulationProblems(emulation, mobile), ...projectChartTextProblems(measured.projectCharts), ...stackedLabelProblems(measured.stackedLabels), ...calmProblems(measured.calm, { id, mobile }), ...sayProblems(measured.say, { mobile }), ...bannerProblems(measured.banners, { mobile }), ...queueLineProblems(measured.queues, { id })];
+	const failures = [...cspFailures(csp), ...updateActionProblems(measured.updateActions), ...emulationProblems(emulation, mobile), ...projectChartTextProblems(measured.projectCharts), ...stackedLabelProblems(measured.stackedLabels), ...calmProblems(measured.calm, { id, mobile }), ...sayProblems(measured.say, { mobile }), ...bannerProblems(measured.banners, { mobile }), ...queueLineProblems(measured.queues, { id }), ...coveredProblems(measured.rows, { id })];
 	const notes = [];
 	if (!settled) notes.push(UNSETTLED_NOTE);
 	for (const e of errors) notes.push(`page error: ${e}`);
@@ -1869,7 +1875,13 @@ export function measureSource(width, slack) {
 		words: [...part.querySelectorAll("p")].filter((el) => el.getClientRects().length > 0 && el.querySelector(".btn") === null && el.closest(${JSON.stringify(SAY_NOT_IN)}) === null && !el.matches(${JSON.stringify(SAY_NOT)})).reduce((sum, el) => sum + wordsOf(el), 0),
 	})).filter((part) => part.words > ${String(SAY)});
 	const queues = [...document.querySelectorAll(".mrow--b small")].filter((el) => el.getClientRects().length > 0).map((el) => ({ lines: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)), text: el.innerText.trim().slice(0, 40) }));
-	return { updateActions, calm, say, banners, queues, scrollWidth: se.scrollWidth, clientWidth: document.documentElement.clientWidth, elements, projectCharts, stackedLabels };
+	const placesOf = (el) => { const r = document.createRange(); r.selectNodeContents(el); return [...r.getClientRects()]; };
+	const rows = [...document.querySelectorAll(".jb li")].filter((el) => el.getClientRects().length > 0).map((li) => {
+		const button = li.querySelector(".btn"), b = button === null ? null : button.getBoundingClientRect();
+		const under = b === null ? [] : [...li.querySelectorAll(".jb-t, .jb-w, .jb-m")].filter((el) => placesOf(el).some((r) => r.width > 0 && r.left < b.right - 1 && r.right > b.left + 1 && r.top < b.bottom - 1 && r.bottom > b.top + 1));
+		return { button: button === null ? "" : button.innerText.trim().slice(0, 40), covered: under.map((el) => el.innerText.trim().slice(0, 40)).join(", ") };
+	});
+	return { updateActions, calm, say, banners, queues, rows, scrollWidth: se.scrollWidth, clientWidth: document.documentElement.clientWidth, elements, projectCharts, stackedLabels };
 })()`;
 }
 

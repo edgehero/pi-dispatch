@@ -14,6 +14,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gitProgram } from "./git-program.mjs";
 import { createAskpassHelper, hardenedCloneArgs, hostCloneEnvironment } from "./host-clone.mjs";
 import { PROTECTED_FILES_MAX, PROTECTED_LINE_MAX, PROTECTED_LINES_MAX, patchProblem, protectedWord } from "./protected-paths.mjs";
 import { hiddenCharacter } from "./unseen.mjs";
@@ -34,9 +35,10 @@ export class PatchRefusal extends Error {
 }
 
 /** git with bytes for an answer: a blob is compared as it is, never as decoded text. */
-export function bytesGit(cwd, args, { env, timeout = PROTECTED_GIT_MS, input = null } = {}) {
+export async function bytesGit(cwd, args, { env, timeout = PROTECTED_GIT_MS, input = null } = {}) {
+	const program = await gitProgram(env?.PATH);
 	return new Promise((resolve, reject) => {
-		const child = execFile("git", args, { cwd, encoding: "buffer", maxBuffer: 64 * 1024 * 1024, env, timeout }, (error, stdout, stderr) => {
+		const child = execFile(program, args, { cwd, encoding: "buffer", maxBuffer: 64 * 1024 * 1024, env, timeout }, (error, stdout, stderr) => {
 			// `git push --porcelain` says why a ref was refused on stdout, and only that it failed on stderr.
 			if (error) reject(Object.assign(error, { stderr: String(stderr ?? ""), stdout: String(stdout ?? "") }));
 			else resolve(stdout);

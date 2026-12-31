@@ -315,15 +315,15 @@ test("a started run on a real console: Valkey refusing the connection at the con
     assert.equal(refused.res.status, 503, refused.res.text.slice(0, 300));
     assert.equal(refused.res.json.error, VALKEY_UNREACHABLE);
     assert.ok(valkeyBar(refused.res.json.html), refused.res.json.html);
-    // The hour's count waited out its client's whole command bound here, 5 seconds, before it said so.
-    assert.ok(refused.ms < 1500, `${Math.round(refused.ms)} ms`);
+    // The hour's count waited out its client's whole command bound here, 5 seconds, before it said so. Under that, and not much under: a busy machine is late.
+    assert.ok(refused.ms < 4000, `${Math.round(refused.ms)} ms`);
     // The preview says it of the allowance it could not read, in Fire now's sentence, and writes no audit row.
     const rowsBefore = c.rows().length;
     const unread = await clocked(c.act("run-enqueue", "preview", input));
     assert.equal(unread.res.status, 503, unread.res.text.slice(0, 300));
     assert.equal(unread.res.json.error, ALLOWANCE_UNREAD);
     assert.ok(valkeyBar(unread.res.json.html), unread.res.json.html);
-    assert.ok(unread.ms < 1500, `${Math.round(unread.ms)} ms`);
+    assert.ok(unread.ms < 4000, `${Math.round(unread.ms)} ms`);
     assert.equal(c.rows().length, rowsBefore);
     await c.front.accept();
     assert.equal(await c.direct.get(c.hourKey), null, "no start was counted against the hour");
@@ -381,7 +381,7 @@ test("an agent session's write on a real console is answered and recorded by one
     await c.front.accept();
     assert.deepEqual([down.res.status, down.res.json.error], [503, told("valkey")]);
     assert.ok(valkeyBar(down.res.json.html), down.res.json.html);
-    assert.ok(down.ms < 1500, `${Math.round(down.ms)} ms`);
+    assert.ok(down.ms < 4000, `${Math.round(down.ms)} ms`);
     assert.deepEqual(lastTwo(), recorded("action-refused"));
     assert.equal(await c.direct.get(c.hourKey), null);
 

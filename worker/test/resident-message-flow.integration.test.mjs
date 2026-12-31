@@ -494,3 +494,27 @@ test("issue #1761: a message after the residents' folder was emptied is numbered
 	await w.flow.deliver({ name: w.a, block: w.block(), lease: w.la });
 	assert.ok(w.files(w.a).includes(`000003-${three.record.id}.json`), w.files(w.a).join());
 });
+
+test("on a full disk a message keeps the number it took, and one whose file was written is never used again", { skip, timeout: 30_000 }, async () => {
+	const w = await world();
+	let full = "";
+	const flow = makeResidentMessageFlow({ store: w.store, seqs: makeResidentInboxSeq({ redis }), residentsDir: w.residentsDir, audit: { append() {} }, host: "mini2", now: w.clock.now, log: () => {}, fs: { ...fs, renameSync: (from, to) => { if (full !== "" && to.endsWith(full)) throw Object.assign(new Error("no room"), { code: "ENOSPC" }); return fs.renameSync(from, to); } } });
+	const deliver = async () => { w.clock.tick(); return flow.deliver({ name: w.a, block: w.block(), lease: w.la, force: true }); };
+	const taken = () => redis.hget(residentInboxSeqKey(w.a), "messages");
+	const one = await w.store.push({ to: w.a, by: "ops", text: "one" });
+	for (const end of ["messages.seq", ".json"]) {
+		full = end;
+		for (let i = 0; i < 5; i += 1) assert.deepEqual(await deliver(), { delivered: 0, refused: 0, removed: 0, failed: 1 });
+		assert.equal(await taken(), "1", `five tries where ${end} could not be written`);
+	}
+	full = "";
+	assert.equal((await deliver()).delivered, 1);
+	assert.deepEqual([w.files(w.a), await taken()], [[`000001-${one.record.id}.json`], "1"]);
+	// The file goes with its record. A holder that still took 1 for its own would hand it out a second time, to a resident that never reads it then.
+	fs.rmSync(join(w.residentsDir, w.a), { recursive: true });
+	await redis.del(residentMessageKey(one.record.id));
+	await redis.zrem(residentMessagesOrderKey(w.a), one.record.id);
+	const two = await w.store.push({ to: w.a, by: "ops", text: "two" });
+	assert.equal((await deliver()).delivered, 1);
+	assert.deepEqual([w.files(w.a), await taken()], [[`000002-${two.record.id}.json`], "2"]);
+});

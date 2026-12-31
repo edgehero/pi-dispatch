@@ -111,7 +111,7 @@ async function start({ chat = fakeChat(), residents = null, drawProposedView = n
     const r = await send("POST", "/login", { body: { token } });
     return r.headers["set-cookie"]?.[0]?.split(";")[0] ?? null;
   };
-  return { send, login, chat, file, host, advance: (ms) => (t += ms) };
+  return { send, login, chat, file, host, server, advance: (ms) => (t += ms) };
 }
 
 test("the Assistant's token signs in under its own role, which reaches its two routes and nothing else; no other role reaches them (#1191)", async () => {
@@ -289,25 +289,24 @@ test("a refused message holds no slot, and a page that leaves while its turn is 
   let letGo;
   const held = new Promise((resolve) => (letGo = resolve));
   const plain = chat.startTurn;
-  chat.startTurn = async (args) => (await held, plain(args));
+  let begun;
+  const starting = new Promise((resolve) => (begun = resolve));
+  chat.startTurn = async (args) => (begun(), await held, plain(args));
   const e = await start({ chat });
   const cookie = await e.login(OP);
   const { request: rq } = await import("node:http");
   const port = Number(e.host.split(":")[1]);
-  await new Promise((resolve) => {
-    const body = JSON.stringify({ text: "gone soon" });
-    const req = rq({ host: "127.0.0.1", port, method: "POST", path: "/api/chat", headers: { host: e.host, origin: `http://${e.host}`, "content-type": "application/json", "content-length": String(Buffer.byteLength(body)), cookie }, setHost: false });
-    req.on("error", () => resolve());
-    req.end(body);
-    setTimeout(() => {
-      req.destroy();
-      setTimeout(() => {
-        letGo();
-        resolve();
-      }, 20);
-    }, 30);
-  });
-  for (let i = 0; i < 50 && !chat.calls.some((x) => x[0] === "end"); i++) await new Promise((resolve) => setTimeout(resolve, 10));
+  // Each step waits for the one before it as the console sees it, so a busy machine changes nothing: the turn is being started, the page is gone, it starts.
+  const left = new Promise((resolve) => e.server.on("request", (_req, res) => res.once("close", resolve)));
+  const body = JSON.stringify({ text: "gone soon" });
+  const req = rq({ host: "127.0.0.1", port, method: "POST", path: "/api/chat", headers: { host: e.host, origin: `http://${e.host}`, "content-type": "application/json", "content-length": String(Buffer.byteLength(body)), cookie }, setHost: false });
+  req.on("error", () => {});
+  req.end(body);
+  await starting;
+  req.destroy();
+  await left;
+  letGo();
+  for (let i = 0; i < 1000 && !chat.calls.some((x) => x[0] === "end"); i++) await new Promise((resolve) => setTimeout(resolve, 10));
   assert.ok(chat.calls.some((x) => x[0] === "start"), "the turn was started");
   assert.ok(!chat.calls.some((x) => x[0] === "watch"), "and never watched");
   assert.ok(chat.calls.some((x) => x[0] === "finish"), "its answer is still kept");

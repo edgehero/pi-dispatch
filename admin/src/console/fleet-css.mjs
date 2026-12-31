@@ -71,13 +71,13 @@ export const FLEET_CSS = `
   .rch { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .rch li::after { display: none; }
 }
-.jb { margin: 0; padding: 0; list-style: none; }
-.jb li { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 14px; align-items: center; }
+.jb { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, auto); column-gap: 14px; margin: 0; padding: 0; list-style: none; }
+.jb li { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-columns: subgrid; align-items: center; }
 .jb li + li { border-top: 1px solid var(--line); }
 .jb a:not(.btn) { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 110px; gap: 16px; align-items: center; padding: 11px 0; color: var(--ink); font-size: 14.5px; line-height: 20px; text-decoration: none; }
 .jb-t .wf-ptag { margin-right: 8px; }
 .jb-w, .jb-m { color: var(--ink-muted); font-size: 13.5px; }
-.jb-m { text-align: right; }
+.jb-m { text-align: right; overflow-wrap: anywhere; }
 .jb .btn { justify-self: end; }
 .jb--held { background: var(--attention-tint); border-radius: 12px; }
 .jb .jb--held a:not(.btn) { padding-left: 12px; }
@@ -110,6 +110,7 @@ export const FLEET_CSS = `
 .vn-saw { display: block; margin-top: 4px; color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
 .vn-half { background: var(--attention-tint); color: var(--attention-ink); }
 @media (max-width: 760px) {
+  .jb { display: block; }
   .jb li { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 10px; }
   .jb a:not(.btn) { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
   .jb-t { grid-column: 1 / -1; }

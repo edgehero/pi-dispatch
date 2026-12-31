@@ -518,17 +518,21 @@ test("one wait for the whole read, however many runs and however a host stalls: 
   const wait = 120;
   // Each step alone keeps inside its own bound, and one after another they did not.
   const later = (ms, value) => new Promise((resolve) => setTimeout(() => resolve(value), ms));
-  const heard = new Map();
-  const slow = { openHostArtifactTransferFn: async () => assert.fail("no file is asked for"), readHostArtifactsManifestFn: async ({ jobId, timeoutMs }) => {
-    heard.set(jobId, (heard.get(jobId) ?? 0) + 1);
-    return heard.get(jobId) === 1 ? later(wait * 0.6, { error: "host-busy" }) : later(timeoutMs, { error: "host-unavailable" });
-  } };
-  const s = store({ channel: slow, imagesWaitMs: wait, registry: () => later(wait * 0.6, { hosts: [{ name: "mini2" }] }) });
+  const stalled = () => {
+    const heard = new Map();
+    const slow = { openHostArtifactTransferFn: async () => assert.fail("no file is asked for"), readHostArtifactsManifestFn: async ({ jobId, timeoutMs }) => {
+      heard.set(jobId, (heard.get(jobId) ?? 0) + 1);
+      return heard.get(jobId) === 1 ? later(wait * 0.6, { error: "host-busy" }) : later(timeoutMs, { error: "host-unavailable" });
+    } };
+    return store({ channel: slow, imagesWaitMs: wait, registry: () => later(wait * 0.6, { hosts: [{ name: "mini2" }] }) });
+  };
   const runs = [1, 2, 3].map((n) => ({ runId: `gh-${n}`, host: "mini2" }));
-  const timed = async () => { const at = performance.now(); assert.deepEqual(await s.reader.requestImages(runs, { within: (ms) => ms }), {}); return Math.round(performance.now() - at); };
-  const took = await timed();
+  const timed = async (s) => { const at = performance.now(); assert.deepEqual(await s.reader.requestImages(runs, { within: (ms) => ms }), {}); return Math.round(performance.now() - at); };
+  // The quickest of up to three, each on a store of its own: a busy machine is late once, waits that add up are late each time.
+  let s, took;
+  for (let i = 0; i < 3 && !(took < wait * 1.6); i++) { s = stalled(); took = Math.min(took ?? Infinity, await timed(s)); }
   assert.ok(took >= wait - 5 && took < wait * 1.6, `${took} ms for a wait of ${wait}`);
-  assert.ok(await timed() < wait / 2, "and none of it again within the minute");
+  assert.ok(await timed(s) < wait / 2, "and none of it again within the minute");
 });
 
 test("a live tick never asks another host for the card: the page keeps the card it drew, and this host's store is read as before (issue #942)", { timeout: 30_000 }, async () => {

@@ -12,7 +12,7 @@ import { makeQuestionStore, publicQuestion, questionRequestOf, QUESTION_CAP_PER_
 import { makeResidentLease, residentGenKey, residentLeaseKey } from "../src/resident-lease.mjs";
 import { makeCheckResidentQuestionPolicy } from "../src/question-runtime.mjs";
 import { judgeResidentPage, residentPageQuestions } from "../src/resident-page.mjs";
-import { makeResidentQuestions, RESIDENT_ANSWER_FILE_RE, RESIDENT_ANSWERS_FULL_PASS_MS, residentAnswerFile, residentAnswerFileName, residentAnswerId, residentAnswerOf } from "../src/resident-questions.mjs";
+import { makeResidentQuestions, RESIDENT_ANSWER_FILE_RE, RESIDENT_ANSWERS_FULL_PASS_MS, residentAnswerFile, residentAnswerFileName, residentAnswerId, residentAnswerOf, residentInboxNextSeq } from "../src/resident-questions.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 /**
@@ -295,6 +295,45 @@ test("the counter's temporary name is never left beside it: a failed rename remo
 	assert.deepEqual(leftovers(), [".inbox.seq.kept"], "only the counter's own temporary names go");
 	assert.equal(fs.readFileSync(join(dir, "inbox.seq"), "utf8"), "2\n", "the failed pass had taken 1 in Valkey: a gap, never a number twice (#1761)");
 	assert.deepEqual(w.files().map((f) => f.slice(0, 6)), ["000002"]);
+});
+
+test("on a full disk an answer keeps the number it took, however often it is tried, and one that somebody went past is not used", { skip }, async () => {
+	const w = await world();
+	const counter = join(w.residentsDir, w.name, "inbox.seq");
+	await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE) });
+	await w.answer("route", { decision: "approved" });
+	const seqs = makeResidentInboxSeq({ redis });
+	let full = "";
+	const holder = () => makeResidentQuestions({ store: w.store, seqs, residentsDir: w.residentsDir, now: w.clock.now, fs: { ...fs, renameSync: (from, to) => { if (full !== "" && to.endsWith(full)) throw Object.assign(new Error("no room"), { code: "ENOSPC" }); return fs.renameSync(from, to); } } });
+	const taken = async () => Number(await redis.hget(residentInboxSeqKey(w.name), "answers"));
+	const deliver = (questions) => questions.deliver({ name: w.name, lease: w.lease, force: true });
+	const one = holder();
+	for (const end of ["inbox.seq", ".json"]) {
+		full = end;
+		for (let i = 0; i < 5; i += 1) assert.deepEqual(await deliver(one), { delivered: 0, removed: 0, failed: 1 });
+		assert.equal(await taken(), 1, `five tries where ${end} could not be written`);
+	}
+	// Somebody else took one meanwhile: this holder's own is behind it, and stays unused.
+	const max = 999_999;
+	assert.equal(await seqs.take({ name: w.name, kind: "answers", floor: 0, max }), 2);
+	full = "";
+	assert.deepEqual(await deliver(one), { delivered: 1, removed: 0, failed: 0 });
+	assert.deepEqual([w.files().map((f) => Number(f.slice(0, 6))), await taken(), fs.readFileSync(counter, "utf8")], [[3], 3, "3\n"]);
+	// A number is used up once its file is written, also after the file is gone; and one behind what the host knows is never asked for again.
+	const unused = new Map([[w.name, 3]]);
+	const next = (files, delivered = []) => residentInboxNextSeq(counter, files, { seqs, name: w.name, kind: "answers", delivered, unused, fs });
+	assert.equal(await next(new Map(), [3]), 4, "its record says that 3 was delivered");
+	assert.equal(await next(new Map([["x", { seq: 4 }]])), 5, "a file has 4");
+	assert.equal(await next(new Map()), 5, "nothing was written with it yet");
+	unused.delete(w.name);
+	assert.equal(await next(new Map()), 6);
+	// One restored from an older backup: Valkey's number is behind, so what the counter file says goes on.
+	await redis.hset(residentInboxSeqKey(w.name), "answers", "2");
+	assert.equal(await next(new Map()), 7);
+	assert.equal(await taken(), 7);
+	// And one that stands at exactly the number this holder did not use, where the counter file is further: the file goes on.
+	fs.writeFileSync(counter, "9\n");
+	assert.equal(await next(new Map()), 10);
 });
 
 test("a pass that could not read every id of the resident's set removes no file: a delivered answer past the read's bound keeps its file (#1166)", { skip }, async () => {

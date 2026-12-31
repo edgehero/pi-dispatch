@@ -27,16 +27,17 @@
  *
  * WHAT IT READS is the tip of the branch the forge calls HEAD, so what the next job would pin, and not what any job has.
  */
-import { accessSync, chmodSync, constants, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { gitProgram } from "./git-program.mjs";
 import { createAskpassHelper, hardenedCloneArgs, hostCloneEnvironment } from "./host-clone.mjs";
 import { materializePiDir, PI_ALLOWED_PATHS, PI_LIMITS } from "./materialize.mjs";
 import { escapeControls } from "./projects.mjs";
 import { readingTime } from "./skill-file.mjs";
 import { listedFacts, listSkills, SKILL_LIST_LIMITS } from "./skill-listing.mjs";
 import { skillsIn } from "./skill-steps-read.mjs";
-import { execFile, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 
 /** The read's bounds, above. `treeBytes` is the commit's folders, of a whole repository, and `blobBytes` its skills' files. */
 export const REPOSITORY_SKILLS_LIMITS = Object.freeze({ entries: 1024, treeBytes: 64 << 20, blobBytes: 16 << 20, allocBytes: 128 << 20, outputBytes: 1 << 20, commandMs: 20_000, totalMs: 45_000 });
@@ -51,38 +52,6 @@ export const READ_FLAGS = Object.freeze(["-c", "fetch.unpackLimit=1", "-c", "cor
 
 /** A limit already below the one asked for holds as it is; no limit at all is no read. Ending a process over it leaves no core file, which would hold the token. */
 const HELD_TO_FILE_SIZE = 'ulimit -c 0 2>/dev/null; { ulimit -f "$1" 2>/dev/null || [ "$(ulimit -f)" != unlimited ]; } && shift && exec "$@"';
-
-const isProgram = (path) => {
-	try {
-		accessSync(path, constants.X_OK);
-		return true;
-	} catch {
-		return false;
-	}
-};
-/**
- * The git to run. On a Mac `/usr/bin/git` is not git but Apple's `xcrun`, which finds it and keeps where, in one file, for every home
- * folder it was asked from. Each read here has a new one, so each made that file longer, and under the limit above, meant for git, a write of the
- * whole file ended the command: a repository of one file was `too-large` (issue #1812: the file was 42 MB). So `xcrun` is asked once, by every read
- * that starts meanwhile together, from this process's own home and with no limit, and git itself is run. It is asked again where that git is gone
- * (an Xcode that moved) or it had no answer, and then `git` is run, as before.
- */
-export function makeGitProgram({ platform = process.platform, apples = "/usr/bin/git", ask = askXcrun } = {}) {
-	let found = null;
-	let asking = null;
-	return async (path) => {
-		if (platform !== "darwin") return "git";
-		if (String(path ?? "").split(":").filter(Boolean).map((dir) => join(dir, "git")).find(isProgram) !== apples) return "git";
-		if (found !== null && isProgram(found)) return found;
-		asking ??= ask().finally(() => (asking = null));
-		const said = await asking;
-		found = isAbsolute(said) && said !== apples && isProgram(said) ? said : null;
-		return found ?? "git";
-	};
-}
-/** From the worker's own home, the key of `xcrun`'s list, so that asking adds one line to it for good. */
-export const askXcrun = ({ run = execFile, home = homedir() } = {}) => new Promise((resolve) => run("/usr/bin/xcrun", ["--find", "git"], { env: { PATH: "/usr/bin:/bin", HOME: home }, timeout: REPOSITORY_SKILLS_LIMITS.commandMs, encoding: "utf8" }, (error, stdout) => resolve(error ? "" : stdout.trim())));
-const gitProgram = makeGitProgram();
 
 const notStarted = () => Object.assign(new Error("git was not started"), { name: "AbortError" });
 /** `promise`, or the stop where that comes first: which git to run is asked outside the command's own time. */

@@ -63,6 +63,7 @@ import { setImmediate as yieldTick } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { foldCase, isDotGitSegment, MAX_DEPTH, MAX_PATH_BYTES, validPath, validSegment } from "./checkpoint-paths.mjs";
 import { STORE_GIT_FLAGS, STORE_STAYS_HERE, storeGitEnv } from "./git-hardening.mjs";
+import { gitProgram } from "./git-program.mjs";
 import { sanitizeJobId } from "./run-history.mjs";
 
 const GiB = 1024 ** 3;
@@ -143,9 +144,9 @@ export function checkpointKey(runId) {
 	return createHash("sha256").update(`checkpoint\0${runId}`).digest("hex").slice(0, 32);
 }
 
-/** The plain spawn. Tests swap it for a spy that records every argv and env (the flags bolt). */
-export function defaultSpawnGit(args, { env, cwd, signal }) {
-	return spawn("git", args, { env, cwd, signal, killSignal: "SIGKILL", stdio: ["pipe", "pipe", "pipe"] });
+/** The plain spawn, of the git `program` names. Tests swap it for a spy that records every argv and env (the flags bolt). */
+export function defaultSpawnGit(args, { env, cwd, signal, program }) {
+	return spawn(program, args, { env, cwd, signal, killSignal: "SIGKILL", stdio: ["pipe", "pipe", "pipe"] });
 }
 
 function isBranchName(b) {
@@ -256,7 +257,7 @@ function byteReader(stream) {
 /**
  * @param {object} deps
  * @param {string} deps.storeDir the checkpoint root on the worker host (made 0700)
- * @param {Function} [deps.spawnGit] `(argv, { env, cwd, signal }) => ChildProcess`
+ * @param {Function} [deps.spawnGit] `(argv, { env, cwd, signal, program }) => ChildProcess`
  * @param {object} [deps.fs] a `node:fs/promises`-shaped object (the crash-injection seam)
  * @param {() => number} [deps.now] milliseconds; the lock's staleness and the sweep's TTL read it
  * @param {Function} [deps.log] `(event, fields)`; fields are names, counts and codes, never a path or value
@@ -321,13 +322,15 @@ export function makeWorkspaceCheckpointer({
 	 * starts with `STORE_GIT_FLAGS` and every env is `storeGitEnv` and `STORE_STAYS_HERE` exactly. `workTree` exists for one
 	 * caller (`dropIgnored`) and is the only way `GIT_WORK_TREE` can reach a git.
 	 */
-	function startGit(paths, args, { signal, workTree = null, cwd = paths.run } = {}) {
+	async function startGit(paths, args, { signal, workTree = null, cwd = paths.run } = {}) {
 		const env = { ...storeGitEnv({ gitDir: paths.repo, home: paths.home }), ...STORE_STAYS_HERE };
 		// env-internal GIT_WORK_TREE: written into the store git's closed env here, never read from the worker's environment.
 		if (workTree) env.GIT_WORK_TREE = workTree;
+		// env-internal PATH: the search path this git is given anyway, here to ask which git it finds (git-program.mjs).
+		const program = await gitProgram(env.PATH);
 		const timeout = AbortSignal.timeout(L.gitTimeoutMs);
 		const sig = signal ? AbortSignal.any([signal, timeout]) : timeout;
-		const child = spawnGit([...STORE_GIT_FLAGS, ...args], { env, cwd, signal: sig });
+		const child = spawnGit([...STORE_GIT_FLAGS, ...args], { env, cwd, signal: sig, program });
 		const out = [];
 		const err = [];
 		let errBytes = 0;
@@ -358,7 +361,7 @@ export function makeWorkspaceCheckpointer({
 	async function runGit(paths, args, { input = null, ...opts } = {}) {
 		let started;
 		try {
-			started = startGit(paths, args, opts);
+			started = await startGit(paths, args, opts);
 		} catch {
 			return { code: -1, stdout: Buffer.alloc(0), stderr: "", aborted: false };
 		}
@@ -951,7 +954,7 @@ export function makeWorkspaceCheckpointer({
 	/** Stream one checkpoint commit into `git fast-import`. Returns `{ commit, newOids }` or a refusal. */
 	async function importTree(paths, ctx) {
 		const { workspace, rootReal, files, cachedOid, baseSha, seq, secrets, objectFormat, signal, counts } = ctx;
-		const { child, done } = startGit(paths, ["fast-import", "--quiet", "--done", "--force", "--date-format=raw"], { signal });
+		const { child, done } = await startGit(paths, ["fast-import", "--quiet", "--done", "--force", "--date-format=raw"], { signal });
 		let failed = false;
 		const closed = done.then(() => {
 			failed = true;
@@ -1563,8 +1566,8 @@ export function makeWorkspaceCheckpointer({
 	}
 
 	/** One `cat-file --batch` for every blob a restore writes: one process, request, header, bytes. */
-	function blobReader(paths, signal) {
-		const { child, done } = startGit(paths, ["cat-file", "--batch"], { signal });
+	async function blobReader(paths, signal) {
+		const { child, done } = await startGit(paths, ["cat-file", "--batch"], { signal });
 		child.stdout.removeAllListeners("data");
 		const reader = byteReader(child.stdout);
 		return {
@@ -1669,7 +1672,7 @@ export function makeWorkspaceCheckpointer({
 			}
 			if (c.status === "D") await pruneEmpty(root, c.path);
 		}
-		const blobs = blobReader(paths, signal);
+		const blobs = await blobReader(paths, signal);
 		try {
 			const ordered = changes.filter((c) => c.status !== "D");
 			for (const c of [...ordered.filter((c) => c.dstMode !== "120000"), ...ordered.filter((c) => c.dstMode === "120000")]) {

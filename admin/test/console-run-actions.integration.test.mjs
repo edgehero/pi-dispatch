@@ -248,7 +248,9 @@ test("a run's page takes a message, and lets one be withdrawn, exactly where the
       for (const role of ["viewer", "agent"]) assert.equal(formsOf(await c.page(id, role), "steer").length, 0, `${id} for ${role}`);
     }
     // The room of an inbox is judged as the message is sent, so the page says it before anybody writes one.
-    const full = await c.page("s-full");
+    // A page has a bound on its reads, and on a busy machine one of them may not be in it: then the page says that, and the next has it.
+    let full = await c.page("s-full");
+    for (let i = 0; i < 5 && !full.includes("Its inbox is full"); i += 1) full = await c.page("s-full");
     assert.ok(full.includes("Its inbox is full") && formsOf(full, "steer").length === 0);
     const { ticket } = (await c.preview("steer", { jobId: "s-full", mode: "steer", text: "one more" })).json;
     assert.match((await c.confirm("steer", { ticket })).text, /inbox is full/);

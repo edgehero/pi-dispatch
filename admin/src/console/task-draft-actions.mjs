@@ -11,7 +11,7 @@
  * repository.
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { TASK_DRAFTS_DAY, TASK_DRAFTS_IN_HAND, TASK_DRAFT_WAIT_MS, isTaskDraftId, taskDraftJobId } from "@edgehero/pi-dispatch/task-draft";
+import { TASK_DRAFTS_DAY, TASK_DRAFTS_IN_HAND, TASK_DRAFT_KEEP_MS, TASK_DRAFT_WAIT_MS, isTaskDraftId, taskDraftJobId } from "@edgehero/pi-dispatch/task-draft";
 import { taskAutomationsOf } from "@edgehero/pi-dispatch/new-task";
 import { folderLookRefusal } from "../folder-task-view.mjs";
 import { FORGE_WORDS, TaskRefused, projectsRead, readTaskTriggers } from "../new-task-view.mjs";
@@ -113,6 +113,9 @@ export const TASK_DRAFT_ACTIONS = [
       const { fields, again, folder } = entry.payload;
       const out = await ctx.a.taskDrafts.add({ ...fields, by: byOf(ctx) }, { again });
       if (out?.unreadable) return { invalid: "Valkey did not answer keeping these words, so a draft may or may not be on its way: ask again and you are shown the one there is", partial: true };
+      // Its pictures stay as long as the draft does: a person who comes back to it hours later makes the task with them. Where Valkey does not say, they
+      // stay their hour, and the form names one that is gone.
+      if (fields.pictures !== undefined && (out?.outcome === "same" || out?.outcome === "added")) await ctx.a.taskPictures.hold(fields.pictures, TASK_DRAFT_KEEP_MS);
       // Pressed twice, in two tabs, or after an answer that was lost: the one there is, and nothing is bought for this one.
       if (out?.outcome === "same") return { ok: true, taskDraft: out.id };
       if (Object.hasOwn(FULL, out?.outcome ?? "")) return { invalid: `${FULL[out.outcome]}. Nothing was asked` };

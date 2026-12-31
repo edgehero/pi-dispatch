@@ -54,7 +54,7 @@ export async function picturesOfForm(raw, service, { nothing = "Nothing was made
   if (asked.length === 0) return { pictures: null, line: null };
   const got = await service?.look?.(asked) ?? { error: "unavailable" };
   if (got.error) return { refusal: `the deployment's Valkey did not answer, so whether the pictures are still kept is not known. ${nothing}`, status: 503, state: "valkey" };
-  if (got.gone) return { refusal: `${got.gone.length === 1 ? `picture ${got.gone[0]} is` : `pictures ${got.gone.slice(0, -1).join(", ")} and ${got.gone.at(-1)} are`} not kept any more, since one that no task has goes after an hour: take ${got.gone.length === 1 ? "it" : "them"} off and add ${got.gone.length === 1 ? "it" : "them"} again. ${nothing}` };
+  if (got.gone) return { refusal: `${got.gone.length === 1 ? `picture ${got.gone[0]} is` : `pictures ${got.gone.slice(0, -1).join(", ")} and ${got.gone.at(-1)} are`} not kept any more, since one that no task has goes after an hour, or a day after pi drafted from it: take ${got.gone.length === 1 ? "it" : "them"} off and add ${got.gone.length === 1 ? "it" : "them"} again. ${nothing}` };
   return { pictures: got.pictures, line: `${picturesSaid(got.pictures.length)} ${got.pictures.length === 1 ? "goes" : "go"} with it: pi gets ${got.pictures.length === 1 ? "it" : "them"} as files in each of its runs, so the run's model may see ${got.pictures.length === 1 ? "it" : "them"}` };
 }
 /** The same where the task gets an issue, which says that they are there. */

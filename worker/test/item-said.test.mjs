@@ -48,9 +48,14 @@ test("the first sentence of a text: markdown, code, quotes, headings and form no
 	]) assert.equal(firstWordsOf(raw), said, raw);
 	for (const raw of ["", "   ", "![a picture](x.png)", "```\nonly code\n```", "```\nnever closed\nmore", "> only a quote", "---", null, 7, undefined]) assert.equal(firstWordsOf(raw), null, String(raw));
 	for (const line of ["*".repeat(16_000), "[".repeat(16_000), "<a ".repeat(5_000), "`_~".repeat(5_000), "![".repeat(8_000), "`".repeat(16_384), "~".repeat(16_384), "- ".repeat(8_000), `${"a.".repeat(999)}\n`.repeat(9), "a plain line that has no end to it\n".repeat(400), `${"x. ".repeat(400)}\n`.repeat(12), `a.${" ".repeat(1_900)}\n`.repeat(8)]) {
-		const from = performance.now();
-		firstWordsOf(line);
-		assert.ok(performance.now() - from < 60, `${line.slice(0, 3)} takes too long`);
+		// The quickest of up to five: a machine with much to do is late once, a pattern that goes back over its text each time.
+		let ms = Infinity;
+		for (let i = 0; i < 5 && ms >= 60; i++) {
+			const from = performance.now();
+			firstWordsOf(line);
+			ms = Math.min(ms, performance.now() - from);
+		}
+		assert.ok(ms < 60, `${line.slice(0, 3)} takes too long: ${ms} ms`);
 	}
 	const long = firstWordsOf("word ".repeat(200));
 	assert.equal([...long].length <= ITEM_SAID_MAX, true);

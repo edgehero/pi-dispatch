@@ -35,6 +35,7 @@ import { MODEL_ROLE_RE } from "./model-roles.mjs";
 import { entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
 import { isForgeTriggerOf } from "./trigger-identity.mjs";
 import { CONTAINER_HOME } from "./container-spec.mjs";
+import { gitProgram } from "./git-program.mjs";
 import { readAuthPolicy } from "./subscription-config.mjs";
 import { HELPER_LABEL_KEY } from "./cpu-reserve.mjs";
 import { restingIn } from "./question-pause-store.mjs";
@@ -352,7 +353,7 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 		const prepareSource = async (source, { flow }) => {
 			const jobDir = fs.mkdtempSync(join(root, "job-")), workspace = join(jobDir, "workspace");
 			const gitEnv = { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0" };
-			const git = async (args) => { try { return await execCommand("git", args, { env: gitEnv, timeout: 30_000, killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024 }); } catch { fail("canary base commit cannot be restored from its retained object store"); } };
+			const git = async (args) => { try { return await execCommand(await gitProgram(process.env.PATH), args, { env: gitEnv, timeout: 30_000, killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024 }); } catch { fail("canary base commit cannot be restored from its retained object store"); } };
 			// The retained objects go into a repository beside the replay, and the base commit is fetched from there: what it names arrives
 			// as that, and nothing else of the store, or the fetch fails.
 			const format = source.baseSha.length === 64 ? ["--object-format=sha256"] : [];

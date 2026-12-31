@@ -113,7 +113,7 @@ import { NEW_TASKS_IN_HAND_MAX, makeNewTasks } from "@edgehero/pi-dispatch/new-t
 import { automationDigest } from "@edgehero/pi-dispatch/trigger-identity";
 import { makePartsDrafts, partsDraftJobId } from "@edgehero/pi-dispatch/parts-draft";
 import { makePlanDrafts, planDraftJobId } from "@edgehero/pi-dispatch/plan-draft";
-import { TASK_DRAFTS_IN_HAND, makeTaskDrafts, taskDraftJobId } from "@edgehero/pi-dispatch/task-draft";
+import { TASK_DRAFTS_IN_HAND, TASK_DRAFT_KEEP_MS, makeTaskDrafts, taskDraftJobId } from "@edgehero/pi-dispatch/task-draft";
 import { makeNewTaskService, readTaskTriggers, taskPlaces } from "../src/new-task-view.mjs";
 import { makePartsDraftService } from "../src/parts-draft-view.mjs";
 import { makePlanDraftService, planDraftWeighed } from "../src/plan-draft-view.mjs";
@@ -17110,9 +17110,10 @@ async function folderConsole(t, { roots, perHour = 5, skills = { tidy: "allow", 
 
 test("issue #1697: a draft of a task with pictures: up to $0.15, the operator's own amount as it is, and with a model that cannot look what any draft costs", live, async (t) => {
   const press = async ({ env = {}, sees = () => true, pictures = WITH_PICTURES, words = DRAFT_WORDS } = {}) => {
-    const got = await draftConsole(t, { env, a: { taskPictures: keptPictures(), draftSees: sees } });
+    const held = [];
+    const got = await draftConsole(t, { env, a: { taskPictures: { ...keptPictures(), hold: async (list, ms) => (held.push([list.length, ms]), { gone: [] }) }, draftSees: sees } });
     const p = await got.c.act("task-draft", got.body({ words, ...(pictures !== null && { pictures }) }));
-    return { ...got, p: p.json(), status: p.status };
+    return { ...got, held, p: p.json(), status: p.status };
   };
   const own = await press();
   assert.equal(own.p.confirmLabel, "Draft it for up to $0.15", JSON.stringify(own.p));
@@ -17121,6 +17122,7 @@ test("issue #1697: a draft of a task with pictures: up to $0.15, the operator's 
   const [draft] = await own.kept();
   assert.deepEqual([draft.v, draft.capMicros, draft.pictures.length, own.queued.pictures], [2, 150_000, 2, true], "and its job says so, which an earlier worker leaves alone");
   assert.match((await own.c.act("task-draft", own.body({ pictures: WITH_PICTURES }))).json().error, /have a draft already/);
+  assert.deepEqual(own.held, [[2, TASK_DRAFT_KEEP_MS]], "and its pictures stay as long as it does");
   assert.equal((await own.c.act("task-draft", own.body({ pictures: [WITH_PICTURES[1]] }))).status, 200, "other pictures are another draft");
   const none = await press({ pictures: null });
   assert.equal(none.p.confirmLabel, "Draft it for up to $0.05");

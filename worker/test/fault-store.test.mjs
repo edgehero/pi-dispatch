@@ -66,7 +66,7 @@ test("issue #1580: of two workers that both want the try one has it, and a run t
 	assert.equal((await stores[0].read()).faults.length, 0, "a week later it is gone");
 });
 
-test("issue #1580: off, a Valkey that is away and a value of a newer release all hold nothing and start no try", { skip, timeout: 30_000 }, async () => {
+test("issue #1580: off, a Valkey that is away and a value of a newer release all hold nothing and start no try", { skip, timeout: 30_000 }, async (t) => {
 	const redis = await client();
 	await redis.del(key);
 	const off = makeFaultStore({ key, redis, settings: () => ({ ...SETTINGS, runs: 0 }) });
@@ -78,6 +78,8 @@ test("issue #1580: off, a Valkey that is away and a value of a newer release all
 	assert.equal(await off.holds(shared), null);
 	assert.equal(await off.take(id, { run: "r", untilMs: 1, pressed: true }), false);
 	const proxy = await freezingProxy(new URL(url));
+	// Also where an assertion below fails: its open server would hold the file for ever.
+	t.after(() => proxy.close?.());
 	const logs = [];
 	const away = makeFaultStore({ key, redis: await client(proxy.url ?? `redis://127.0.0.1:${proxy.port}`), settings: () => SETTINGS, now: () => 1_900_000_000_000, log: (event, fields) => logs.push([event, fields]), timeoutMs: 200 });
 	assert.ok(await away.holds(shared));
@@ -86,7 +88,6 @@ test("issue #1580: off, a Valkey that is away and a value of a newer release all
 	assert.equal(await away.take(id, { run: "r", untilMs: 1 }), false);
 	assert.equal(await away.ended(stop(9)), null);
 	assert.ok(logs.every(([event, { code }]) => event === "fault_store" && code === "timeout") && logs.length === 3);
-	await proxy.close?.();
 	await redis.hset(key, "n", "99", "body", JSON.stringify({ v: 2, ends: [], faults: [] }));
 	assert.deepEqual([await store.holds(shared), await store.ended(stop(30)), await store.read()], [null, null, null]);
 	assert.equal(JSON.parse(await redis.hget(key, "body")).v, 2, "and it is not written over");

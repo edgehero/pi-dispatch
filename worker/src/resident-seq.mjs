@@ -12,7 +12,8 @@
  * A number is taken HERE before the counter file and the answer's file are written, so a crash between them costs a gap and
  * never a number twice. `floor` is the highest one the host knows (its counter file and the files there): a deployment from
  * before this key goes on from it, and so does one whose Valkey was restored from an older backup. Not behind the
- * resident's lease: a holder that lost it can only leave a gap.
+ * resident's lease: a holder that lost it can only leave a gap. `again` is a number this holder took and wrote no file with: on a full
+ * disk it would else take one at every try. It is that one once more, and only while nobody took a later one.
  * REJECTED: a default folder outside the temporary folder. It repairs one host, asks for a move of what is there, and a
  * worker that takes over still starts at 1.
  */
@@ -25,6 +26,7 @@ export const RESIDENT_INBOX_KINDS = Object.freeze(["answers", "messages"]);
 const TAKE = `-- resident-inbox-seq
 local raw = redis.call('HGET', KEYS[1], ARGV[1])
 if raw and not string.match(raw, '^%d+$') then return -1 end
+if raw and raw == ARGV[4] then return tonumber(raw) end
 local n = math.max(tonumber(raw or '0'), tonumber(ARGV[2])) + 1
 if n > tonumber(ARGV[3]) then return -2 end
 redis.call('HSET', KEYS[1], ARGV[1], tostring(n))
@@ -32,16 +34,16 @@ return n`;
 
 const refused = (code, message) => Object.assign(new Error(message), { code });
 
-/** `take({ name, kind, floor, max })`: the next number, taken. Throws with a closed code where there is none, and what Valkey throws. */
+/** `take({ name, kind, floor, max, again? })`: the next number, taken. Throws with a closed code where there is none, and what Valkey throws. */
 export function makeResidentInboxSeq({ redis } = {}) {
 	if (!redis || typeof redis.eval !== "function") throw new TypeError("makeResidentInboxSeq needs a Valkey client");
 	return {
-		async take({ name, kind, floor, max }) {
+		async take({ name, kind, floor, max, again = null }) {
 			if (!RESIDENT_INBOX_KINDS.includes(kind) || !Number.isSafeInteger(floor) || floor < 0) throw new TypeError("a resident's inbox number needs its kind and the highest one known");
-			const n = Number(await redis.eval(TAKE, 1, residentInboxSeqKey(name), kind, String(floor), String(max)));
+			const n = Number(await redis.eval(TAKE, 1, residentInboxSeqKey(name), kind, String(floor), String(max), again === null ? "" : String(again)));
 			if (n === -1) throw refused("counter-invalid", "the inbox counter in Valkey is not a number");
 			if (n === -2) throw refused("counter-full", "the inbox counter is full");
-			if (!Number.isSafeInteger(n) || n <= floor) throw refused("counter-invalid", "the inbox counter in Valkey answered no number");
+			if (!Number.isSafeInteger(n) || (n <= floor && n !== again)) throw refused("counter-invalid", "the inbox counter in Valkey answered no number");
 			return n;
 		},
 	};
