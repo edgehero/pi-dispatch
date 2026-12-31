@@ -16,8 +16,11 @@ import {
 	operatorCount,
 	parseTokensFile,
 	readTokensFile,
+	requestGrantEnded,
+	requestGrantOf,
 	revokeToken,
 	rotateToken,
+	setRequestGrant,
 	tokenNames,
 	tokensFilePath,
 	tokensFileProblem,
@@ -557,4 +560,95 @@ test("a worker-written fleet-chat token: kept, so a console that does not know t
 	file = parseTokensFile(fs.readFileSync(path, "utf8"), path);
 	assert.deepEqual([file.tokens.map((t) => t.name), file.carry?.kept ?? []], [["ops"], []], "the person's token stays");
 	assert.deepEqual(withdrawWorkerToken({ path, name: "ops", role: "fleet-chat" }), { ok: true, removed: false }, "never a person's");
+});
+
+// ---- the grant of an agent token to handle requests for a person (issue #1736) ----
+
+const DAY = 86_400_000;
+const isoAt = (ms) => new Date(ms).toISOString();
+const GRANT = { projects: ["shop"], actions: ["withdraw"], answersADay: null, usdADay: null, ownerDecisions: false, until: isoAt(NOW + 30 * DAY), by: "rob", at: isoAt(NOW) };
+/** A tokens file with an operator, an agent and a viewer, `extra` on the agent's entry. */
+function grantFile(extra = {}, tokens = null) {
+	return parseTokensFile(fileText(tokens ?? [entry("rob"), { ...entry("bot", "agent", H("b")), ...extra }, entry("eve", "viewer", H("c"))]), "/t.json");
+}
+
+test("requestGrantOf reads a whole grant of an agent token, and nothing where there is none", () => {
+	assert.deepEqual(requestGrantOf(grantFile({ requestGrant: GRANT }), "bot"), GRANT);
+	assert.equal(requestGrantOf(grantFile(), "bot"), null);
+	assert.equal(requestGrantOf(grantFile({ requestGrant: GRANT }), "nobody"), null);
+	assert.equal(requestGrantOf(null, "bot"), null);
+	const full = { ...GRANT, actions: ["withdraw", "answer", "report", "tick"], answersADay: 10, usdADay: 20, ownerDecisions: true };
+	assert.deepEqual(requestGrantOf(grantFile({ requestGrant: full }), "bot"), full);
+});
+
+test("a grant that is not exactly one this release writes is no grant at all", () => {
+	const bad = {
+		"no object": "all", list: [GRANT], "no projects": { ...GRANT, projects: [] }, "every project": { ...GRANT, projects: ["*"] }, "a project twice": { ...GRANT, projects: ["shop", "shop"] },
+		"a reserved project": { ...GRANT, projects: ["_other"] }, "a new action": { ...GRANT, actions: ["withdraw", "approve"] }, "an action twice": { ...GRANT, actions: ["withdraw", "withdraw"] },
+		"answers without a limit": { ...GRANT, actions: ["answer"] }, "answers without dollars": { ...GRANT, actions: ["answer"], answersADay: 10 }, "no answers a day": { ...GRANT, actions: ["answer"], answersADay: 0, usdADay: 20 },
+		"half an answer": { ...GRANT, actions: ["answer"], answersADay: 1.5, usdADay: 20 }, "dollars below zero": { ...GRANT, actions: ["answer"], answersADay: 1, usdADay: -1 }, "dollars as text": { ...GRANT, actions: ["answer"], answersADay: 1, usdADay: "20" },
+		"no tick": { ...GRANT, ownerDecisions: "yes" }, "no end": { ...GRANT, until: null }, "an end in words": { ...GRANT, until: "never" }, "more than 90 days": { ...GRANT, until: isoAt(NOW + 91 * DAY) }, "an end before it began": { ...GRANT, until: isoAt(NOW - 1) },
+		"nobody gave it": { ...GRANT, by: null }, "no start": { ...GRANT, at: "yesterday" },
+		// A rule a later release adds could narrow it, and this one would not know: no grant is the narrower reading.
+		"a rule of a later release": { ...GRANT, onlyBefore: "18:00" },
+	};
+	for (const [what, grant] of Object.entries(bad)) assert.equal(requestGrantOf(grantFile({ requestGrant: grant }), "bot"), null, what);
+	for (const key of Object.keys(GRANT)) assert.equal(requestGrantOf(grantFile({ requestGrant: Object.fromEntries(Object.entries(GRANT).filter(([k]) => k !== key)) }), "bot"), null, `without ${key}`);
+});
+
+test("a grant counts on an agent's entry alone, and while the person who gave it still changes things here", () => {
+	assert.equal(requestGrantOf(grantFile({}, [entry("rob"), { ...entry("eve", "viewer", H("c")), requestGrant: GRANT }]), "eve"), null, "a viewer's");
+	assert.equal(requestGrantOf(grantFile({}, [{ ...entry("rob"), requestGrant: GRANT }]), "rob"), null, "an operator's");
+	assert.equal(requestGrantOf(grantFile({}, [entry("ann"), { ...entry("bot", "agent", H("b")), requestGrant: GRANT }]), "bot"), null, "its giver is gone");
+	assert.equal(requestGrantOf(grantFile({}, [entry("ann"), entry("rob", "viewer", H("d")), { ...entry("bot", "agent", H("b")), requestGrant: GRANT }]), "bot"), null, "its giver looks along now");
+	const anew = { ...entry("rob"), createdAt: isoAt(NOW + 1) };
+	assert.equal(requestGrantOf(grantFile({}, [anew, { ...entry("bot", "agent", H("b")), requestGrant: GRANT }]), "bot"), null, "its giver's token was made anew, so it gave nothing");
+	assert.deepEqual(requestGrantOf(grantFile({}, [{ ...anew, createdAt: isoAt(NOW) }, { ...entry("bot", "agent", H("b")), requestGrant: GRANT }]), "bot"), GRANT);
+});
+
+test("requestGrantEnded says when a grant is over, and it ends at that moment", () => {
+	assert.equal(requestGrantEnded(GRANT, NOW), false);
+	assert.equal(requestGrantEnded(GRANT, NOW + 30 * DAY - 1), false);
+	assert.equal(requestGrantEnded(GRANT, NOW + 30 * DAY), true);
+	assert.equal(requestGrantEnded(null, NOW), true);
+	// A clock set back does not make a grant of the future count.
+	assert.equal(requestGrantEnded(GRANT, NOW - 10 * 60_000), true);
+	assert.equal(requestGrantEnded(GRANT, NOW - 30_000), false, "two clocks a little apart");
+});
+
+test("setRequestGrant writes a grant on one agent's entry, takes it off, and touches nothing else", () => {
+	const path = join(tempDir("console-tokens-grant-"), "t.json");
+	const agent = entry("bot", "agent", H("b"));
+	const before = fileText([entry("rob"), { ...agent, note: "kept" }, { ...entry("eve", "viewer", H("c")), invitedBy: "rob" }], { later: 1 });
+	writePrivate(path, before);
+	const identity = { sha256: agent.sha256, createdAt: agent.createdAt };
+	assert.deepEqual(setRequestGrant({ path, name: "bot", identity, grant: GRANT, expect: before, uid }), { ok: true });
+	let read = readTokensFile({ path, uid }).file;
+	assert.deepEqual(requestGrantOf(read, "bot"), GRANT);
+	assert.equal(read.carry.extras.bot.note, "kept");
+	assert.equal(read.carry.extras.eve.invitedBy, "rob");
+	assert.equal(read.carry.top.later, 1);
+	if (posix) assert.equal(fs.statSync(path).mode & 0o777, 0o600);
+	const given = fs.readFileSync(path, "utf8");
+	// Moved since the preview, another entry under the name, a grant no reader would take: nothing is written.
+	assert.match(setRequestGrant({ path, name: "bot", identity, grant: null, expect: before, uid }).invalid, /changed after preview/);
+	assert.match(setRequestGrant({ path, name: "bot", identity: { ...identity, sha256: H("f") }, grant: GRANT, uid }).invalid, /changed/);
+	assert.match(setRequestGrant({ path, name: "eve", identity: { sha256: H("c"), createdAt: agent.createdAt }, grant: GRANT, uid }).invalid, /no agent token/);
+	assert.match(setRequestGrant({ path, name: "bot", identity, grant: { ...GRANT, by: "ann" }, uid }).invalid, /not one this pi-dispatch reads/);
+	assert.match(setRequestGrant({ path, name: "bot", identity, grant: { ...GRANT, actions: ["approve"] }, uid }).invalid, /not one this pi-dispatch reads/);
+	assert.equal(fs.readFileSync(path, "utf8"), given);
+	assert.deepEqual(setRequestGrant({ path, name: "bot", identity, grant: null, expect: given, uid }), { ok: true });
+	read = readTokensFile({ path, uid }).file;
+	assert.equal(requestGrantOf(read, "bot"), null);
+	assert.deepEqual(read.carry.extras.bot, { note: "kept" });
+});
+
+test("revoking the token takes its grant along, and a new secret keeps it", () => {
+	const path = join(tempDir("console-tokens-grant-"), "t.json");
+	writePrivate(path, fileText([entry("rob"), { ...entry("bot", "agent", H("b")), requestGrant: GRANT }]));
+	assert.ok(rotateToken({ path, name: "bot", now, random: counter(9), uid }).token);
+	assert.deepEqual(requestGrantOf(readTokensFile({ path, uid }).file, "bot"), GRANT);
+	assert.deepEqual(revokeToken({ path, name: "bot", uid }), { ok: true });
+	assert.ok(addToken({ path, name: "bot", role: "agent", now, random: counter(20), uid }).token);
+	assert.equal(requestGrantOf(readTokensFile({ path, uid }).file, "bot"), null);
 });

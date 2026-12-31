@@ -454,6 +454,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "sandbox-host-set": rule("person", "Terminal enrollment grants access on the operator's computer."),
   "device-remove": rule("person", "Which browsers stay signed in is a person's decision."),
   "sessions-end-all": rule("person", "Signing everyone out is a person's decision."),
+  // Issue #1736: what a session may do for a person is that person's to say. No token, tool, card or page gives, widens or renews it.
+  "agent-grant-set": rule("person", "Only a person says what an agent's session may do with their requests."),
+  "agent-grant-stop": rule("person", "A person stops the grant they gave; a session cannot change its own."),
   "zero-touch-group": rule("person", "Private question analysis is requested by an operator."),
   "zero-touch-name": rule("person", "A person supplies the group's name."),
   "zero-touch-instruction": rule("person", "Standing instructions are an operator's reviewed text."),
@@ -602,7 +605,15 @@ export function evaluateAgentAction(name, { before, after, plan = null, payload 
   return base;
 }
 
-export function authorizeTransition({ actor, action, transition = {}, surface = "api", granted = false, interactive = false } = {}) {
+/** The actions a person's grant can open for a session (issue #1736); no grant opens another. */
+export const REQUEST_GRANT_POLICY = Object.freeze(["question-withdraw"]);
+
+/**
+ * Issue #1736: `requestGrant` is what `agent-requests.mjs` found of a person's grant for this one call: `{ action, by, until }`. It stands in
+ * place of the person on the console's own calls alone, for an agent's session and the very action it was judged for. Every mark above
+ * stays as it is, so without it the action is a person's as before, and to a tool, a card or a page it always is.
+ */
+export function authorizeTransition({ actor, action, transition = {}, surface = "api", granted = false, interactive = false, requestGrant = null } = {}) {
   const policy = evaluateAgentAction(typeof action === "string" ? action : action?.name, transition);
   const name = typeof action === "string" ? action : action?.name;
   const denied = (reason = policy.reason) => ({ ok: false, policy, refusal: `${name} is ${policy.mode}: ${reason}` });
@@ -611,6 +622,7 @@ export function authorizeTransition({ actor, action, transition = {}, surface = 
   if (surface === "tool" && PERSON_MODES.includes(policy.mode)) return denied();
   if (actor?.role === "operator" && (surface !== "tool" || interactive)) return { ok: true, policy };
   if (actor?.role !== "agent") return denied("This action requires an operator or a delegated agent.");
+  if (surface === "api" && requestGrant !== null && requestGrant.action === name && REQUEST_GRANT_POLICY.includes(name)) return { ok: true, policy: { ...policy, mode: "unattended", reason: `${requestGrant.by} lets this session do it, until ${requestGrant.until.slice(0, 10)}.` } };
   if (surface === "tool" && !granted) return denied("Headless writes require PI_DISPATCH_AGENT_WRITES=1, which a person sets for this machine or the pi process is started with.");
   return policy.mode === "unattended" ? { ok: true, policy } : denied();
 }

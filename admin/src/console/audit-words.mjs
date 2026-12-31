@@ -17,6 +17,8 @@ allocation-revert: went back to an earlier split of the budget
 answer-draft-drop: dropped a drafted answer
 answer-rule-set: changed who may answer for a person
 answer-withdraw: took an answer back
+agent-grant-set: let % handle requests|let a session handle requests
+agent-grant-stop: stopped % from handling requests|stopped a session from handling requests
 approval-end: ended an approval
 artifact-pin: pinned a page to Home
 artifact-unpin: took a page off Home

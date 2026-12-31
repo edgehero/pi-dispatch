@@ -76,7 +76,9 @@ import { WAIT_AFTER_MAX_DEFAULT_MS } from "@edgehero/pi-dispatch/wait-for";
 import { HELD_CHECK_KEEP, HELD_CHECK_NONE, waitChecksOf } from "../held-change.mjs";
 import { asWritten, parseTriggersDocument, sourceForgeOf } from "@edgehero/pi-dispatch/triggers";
 import { PAUSE_WINDOW_FIELDS, heldPauseWindows, parsePauseWindows, pauseWindowsText } from "@edgehero/pi-dispatch/pause-windows";
-import { AGENT_REFUSED, AGENT_UNCONFIRMED, auditedWrite } from "../audited-write.mjs";
+import { AGENT_REFUSED, AGENT_UNCONFIRMED, auditedWrite, saidOf } from "../audited-write.mjs";
+import { REQUEST_GRANT_OF_ACTION, REQUEST_SAID_FIELDS, saidOfBody } from "../request-words.mjs";
+import { refOfTarget } from "./roadmap-status.mjs";
 import { pauseWindowsNewerRefusal } from "../newer-release.mjs";
 import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
 import { todoRecordHeld, todoWay } from "@edgehero/pi-dispatch/question-todo";
@@ -150,6 +152,7 @@ import { stepsAskable, stepsAskedOf } from "../steps-draft-view.mjs";
 import { PART_ACTION_NAMES, PART_WRITE_RULES, partActions } from "./project-part-actions.mjs";
 import { FAULT_ACTIONS, FAULT_ACTION_NAMES, FAULT_WRITE_RULES } from "./fault-actions.mjs";
 import { NOTIFY_ACTIONS, NOTIFY_ACTION_NAMES, NOTIFY_WRITE_RULES } from "./notify-actions.mjs";
+import { GRANT_ACTIONS, GRANT_ACTION_NAMES, GRANT_WRITE_RULES } from "./grant-actions.mjs";
 import { PAUSE_ACTIONS, PAUSE_ACTION_NAMES, PAUSE_WRITE_RULES } from "./pause-actions.mjs";
 import { PAUSE_ASKS_MAX } from "@edgehero/pi-dispatch/question-pause";
 import { PROJECT_FOLLOW_UPS_ACTION, PROJECT_FOLLOW_UPS_WRITE_RULE, optOutEndAction, optOutEndLabel, projectFollowUpsAction } from "./project-follow-ups.mjs";
@@ -3161,13 +3164,16 @@ const jobActions = [
     async preview(body, ctx) {
       const id = str(body, "questionId", { required: true, max: 64 });
       const generation = Number(body.generation);
+      // Issue #1736: whose words it goes on, why and where the work was done. A session's grant asked for the first two already.
+      const words = saidOfBody(body);
+      if (words.refusal) return { refusal: words.refusal, status: 400 };
       const got = planned(await ctx.a.rm.planQuestionWithdraw({ url: ctx.a.paths.valkeyUrl, id, generation, logsDir: ctx.a.paths.logsDir, now: ctx.now }));
       if (!got.plan) return got;
       // Issue #1470: what only a person can do is a To do, which was reported and not answered.
       const todo = got.plan.cue === QUESTION_TODO_CUE;
       const [thing, given, again] = todo ? ["To do", "report", "The flow can ask for it again; asking again opens it again."] : ["question", "answer", "The flow can ask it again; asking again opens it again."];
       const first = [`Withdraw the ${thing} on ${answeredItem(got.plan.target, got.plan.askedRunId)}`, ...answeredWhere(got.plan)];
-      return { target: got.plan.id, payload: { plan: got.plan }, summary: typeof got.plan.lost === "string"
+      return { target: got.plan.id, payload: { plan: got.plan }, said: words.said, summary: typeof got.plan.lost === "string"
         ? [...first, `It was ${todo ? "reported" : "answered"}, and ${got.plan.lost}, the run that took the ${given}, is on no queue and left no record: pi does not go on with it.`, again]
         : got.plan.answered === true
         ? [...first, `The new run its ${given} queued does not start (a queued one is refused when it is picked up, and spends nothing), and it is not queued again.`, again]
@@ -4201,6 +4207,7 @@ const WRITE_RULES = {
   ...PAUSE_WRITE_RULES,
   ...FAULT_WRITE_RULES,
   ...NOTIFY_WRITE_RULES,
+  ...GRANT_WRITE_RULES,
   ...FINISH_WRITE_RULES,
   ...ROADMAP_WRITE_RULES,
   // Central lists (list-actions.mjs): their declarations, a person's, and their items' moves and pins.
@@ -4488,7 +4495,7 @@ const WRITE_RULES = {
   "egress-answer": { fields: ["questionId", "generation"], danger: false, atConfirm: true, undo: (out, body, result) => `${answerUndo(result).replace(/\.$/, "")}. ${out.payload.hosts.length === 1 ? "The host stays" : "The hosts stay"} on the automation's list until a person takes ${out.payload.hosts.length === 1 ? "it" : "them"} off on Fleet > Network`, inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel("Allow and answer", out.reserve), done: (out) => `Allowed ${out.payload.hosts.length === 1 ? "1 host" : `${out.payload.hosts.length} hosts`} and answered` },
   // Issue #1745: the site stays open when the answer is taken back, and the page of what followed has Close the site again.
   "todo-site": { fields: ["questionId", "generation", "sites", "site", "level", "note", "keep", "rule"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentReport : `${reportUndo(result, out.payload.plan.heldUntil).replace(/\.$/, "")}. ${out.payload.hosts.length === 1 ? "The site stays" : "The sites stay"} open until a person closes ${out.payload.hosts.length === 1 ? "it" : "them"} on Fleet > Network`), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? `Allow it, and let ${out.payload.who} go on` : paidLabel("Allow it, and let pi go on", out.reserve)), done: (out) => `Opened ${plural(out.payload.hosts.length, "site")}, and told ${out.payload.who} to look it up itself` },
-  "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? UNDO_SENTENCES.todoWithdrawn : UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? "Withdraw the To do" : "Withdraw the question"), done: (out) => `Withdrew the ${out.payload.plan?.cue === QUESTION_TODO_CUE ? "To do" : "question"} on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },
+  "question-withdraw": { fields: ["questionId", "generation", ...REQUEST_SAID_FIELDS], danger: false, undo: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? UNDO_SENTENCES.todoWithdrawn : UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? "Withdraw the To do" : "Withdraw the question"), done: (out) => `Withdrew the ${out.payload.plan?.cue === QUESTION_TODO_CUE ? "To do" : "question"} on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },
   // Issue #1470: a report's Undo is Withdraw, as an answer's is; a tick's is its own opposite, and a hold's is to take it off.
   "todo-report": { fields: ["questionId", "generation", "outcome", "reference", "date", "note", "photo", "keep", "rule", "fromFolder", "fromEarlier", "uncommitted"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentReport : toFolder(out) ? FOLDER_ANSWER_UNDO : reportUndo(result, out.payload.plan.heldUntil)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the report" : paidLabel("Report it", out.reserve)), done: (out) => todoReportDone(out.payload.plan.report.outcome, todoNamed(out.payload.plan), todoReader(out.payload.plan)) },
   // A tick's way back is its own opposite for the steps it changed, which the confirm alone knows: one somebody else ticked in
@@ -5293,7 +5300,7 @@ const ELSEWHERE_ACTIONS = makeElsewhereActions({
     return Array.isArray(got.snapshot?.hostBudgets) ? got.snapshot.hostBudgets.map((h) => ({ name: h?.name, fpCron: h?.fpCron, tz: h?.tz })) : [];
   },
 });
-export const ACTIONS = Object.freeze([...jobActions, ...makeSetupTalkActions({ undoLine: setupUndoLine }), ...JOIN_ACTIONS, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...makePassActions({ snapshotOf }), ...DONE_TELL_ACTIONS, ...TASK_START_ACTIONS, ...makeOtherModelActions({ jobIdOf, text: str, funnelResult, reserveInputsLive }), ...makeStartElsewhereActions({ jobIdOf, text: str, planned, funnelResult, reserveInputsLive, holdsOf, authority: rerunAuthorityDigest }), ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...makeWeekActions({ text: str, BadRequest }), ...makeMainCheckActions({ reserveInputsLive }), ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...makeSameTaskActions({ snapshotOf }), ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FIX_DRAFT_ACTIONS, ...PARTS_DRAFT_ACTIONS, ...PLAN_DRAFT_ACTIONS, ...STEPS_DRAFT_ACTIONS, ...GOALS_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...modelPoolActions, ...modelAgentActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, mergePersonAction, mergeFloorAction, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FAULT_ACTIONS, ...NOTIFY_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...KNOWLEDGE_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...INTEGRATION_ACTIONS, SETTING_EVERYWHERE, ...DISK_ACTIONS, ...SPEND_ACTIONS, ...planFileActions({ fileAction }), ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...LOGIN_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...makeSetupTalkActions({ undoLine: setupUndoLine }), ...JOIN_ACTIONS, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...makePassActions({ snapshotOf }), ...DONE_TELL_ACTIONS, ...TASK_START_ACTIONS, ...makeOtherModelActions({ jobIdOf, text: str, funnelResult, reserveInputsLive }), ...makeStartElsewhereActions({ jobIdOf, text: str, planned, funnelResult, reserveInputsLive, holdsOf, authority: rerunAuthorityDigest }), ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...makeWeekActions({ text: str, BadRequest }), ...makeMainCheckActions({ reserveInputsLive }), ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...makeSameTaskActions({ snapshotOf }), ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FIX_DRAFT_ACTIONS, ...PARTS_DRAFT_ACTIONS, ...PLAN_DRAFT_ACTIONS, ...STEPS_DRAFT_ACTIONS, ...GOALS_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...modelPoolActions, ...modelAgentActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, mergePersonAction, mergeFloorAction, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FAULT_ACTIONS, ...NOTIFY_ACTIONS, ...GRANT_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...KNOWLEDGE_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...INTEGRATION_ACTIONS, SETTING_EVERYWHERE, ...DISK_ACTIONS, ...SPEND_ACTIONS, ...planFileActions({ fileAction }), ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...LOGIN_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
@@ -5339,8 +5346,9 @@ export const ACTIONS = Object.freeze([...jobActions, ...makeSetupTalkActions({ u
 // Issue #1668: nor what a project's parts are, nor that one of them works.
 // Issue #1683: nor a change of a shared pool, which moves the models of every automation that draws from it.
 // Issue #1674: nor a look at the goals by pi, an answer to what it proposed, or what it may do alone.
+// Issue #1736: nor what an agent's session may do with a person's requests, nor its end.
 // A dispatcher's switch, its marks and its proposals (issue #1268) are a person's judgment of what a model asked for, so no page a job wrote may ask for one.
-export const PAGE_UNASKABLE = Object.freeze(["model-pool-edit", "model-agent-edit", "dispatcher-start-mark", "dispatcher-start-on", "dispatcher-start-off", "dispatcher-starts-stop", "dispatcher-starts-resume", "dispatcher-proposal-dismiss", "task-create", TASK_ADD_ACTION, TASK_START_ACTION, START_ELSEWHERE_ACTION, OTHER_MODEL_ACTION, "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FIX_DRAFT_ACTIONS.map((a) => a.name), "zero-touch-instruction", "zero-touch-settings", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "main-test", "main-let-go", "merge-floor-add", "project-merge-shadow", "project-custom-views", "project-task-kinds", ...PART_ACTION_NAMES, ...PARTS_DRAFT_ACTION_NAMES, ...PLAN_DRAFT_ACTION_NAMES, ...STEPS_DRAFT_ACTION_NAMES, ...GOALS_DRAFT_ACTION_NAMES, "learned-later", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...SPEND_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...INTEGRATION_ACTION_NAMES, "egress-answer", ...LOGIN_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, SETTING_EVERYWHERE_ACTION, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_FIX_DRAFTS_ACTION, ...GOAL_SET_ACTION_NAMES, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, PASS_ACTION, DONE_TELL_ACTION, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FAULT_ACTION_NAMES, ...NOTIFY_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...KNOWLEDGE_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
+export const PAGE_UNASKABLE = Object.freeze([...GRANT_ACTION_NAMES, "model-pool-edit", "model-agent-edit", "dispatcher-start-mark", "dispatcher-start-on", "dispatcher-start-off", "dispatcher-starts-stop", "dispatcher-starts-resume", "dispatcher-proposal-dismiss", "task-create", TASK_ADD_ACTION, TASK_START_ACTION, START_ELSEWHERE_ACTION, OTHER_MODEL_ACTION, "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FIX_DRAFT_ACTIONS.map((a) => a.name), "zero-touch-instruction", "zero-touch-settings", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "main-test", "main-let-go", "merge-floor-add", "project-merge-shadow", "project-custom-views", "project-task-kinds", ...PART_ACTION_NAMES, ...PARTS_DRAFT_ACTION_NAMES, ...PLAN_DRAFT_ACTION_NAMES, ...STEPS_DRAFT_ACTION_NAMES, ...GOALS_DRAFT_ACTION_NAMES, "learned-later", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...SPEND_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...INTEGRATION_ACTION_NAMES, "egress-answer", ...LOGIN_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, SETTING_EVERYWHERE_ACTION, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_FIX_DRAFTS_ACTION, ...GOAL_SET_ACTION_NAMES, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, PASS_ACTION, DONE_TELL_ACTION, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FAULT_ACTION_NAMES, ...NOTIFY_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...KNOWLEDGE_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */
@@ -5360,6 +5368,14 @@ function actionCtx(ctx) {
   const actx = { deps: d, a: d.actionDeps ?? {}, session: ctx.session, now: d.now, fs: d.fs, config: d.config ?? {}, log: d.log, lan: typeof d.arrivedOverLan === "function" && d.arrivedOverLan(ctx.req) === true };
   return Object.assign(actx, { reserveInputs: () => reserveInputs(actx), reserveInputsLive: () => reserveInputsLive(actx) });
 }
+
+/** What a person's grant says of this session's call (issue #1736, `agent-requests.mjs`): `{ none: true }` on a console without it. */
+async function requestOpened(ctx, action, body) {
+  const service = ctx.deps.actionDeps?.agentRequests ?? null;
+  return service === null || !Object.hasOwn(REQUEST_GRANT_OF_ACTION, action.name) ? { none: true } : service.judge(ctx.session, action.name, body);
+}
+/** The forge item a question's plan stands on, as its task's page is named, or null. */
+const itemOfPlan = (plan) => refOfTarget(plan?.forge, plan?.target);
 
 /**
  * The closed words an agent's failed write is recorded and answered with, where a person's row carries the sentence:
@@ -5411,7 +5427,7 @@ const clockOf = (deps) => (typeof deps.now === "function" ? deps.now() : Date.no
  * the same words, for a sentence that names code (an action, a field).
  */
 function refuse(ctx, where, status, error, state = null, sentenceHtml = null, policyRefusal = false, extra = null) {
-  if (ctx.session?.role === "agent" && !policyRefusal) {
+  if (ctx.session?.role === "agent" && !policyRefusal && ctx.requestOpened !== true) {
     error = `${ctx.agentAction ?? "action"} ${where} refused (${state ?? (status >= 500 ? "unavailable" : "invalid")}); an operator can inspect the deployment and preview it for the detailed diagnosis`;
     sentenceHtml = null;
     extra = null;
@@ -5544,7 +5560,11 @@ export async function planForCard(deps, name, body, session, asked = null) {
 export async function previewAction(ctx, action) {
   const { deps, session } = ctx;
   ctx.agentAction = action.name;
-  if (session.role === "agent" && (PERSON_MODES.includes(action.agent.mode) || action.agent.mode === "confirm" && !["setting-set", "limit-add", "limit-edit", "trigger-edit", "rerun"].includes(action.name))) return refuse(ctx, "preview", 403, `${action.name} is ${action.agent.mode}: ${action.agent.reason}`, null, null, true);
+  // Issue #1736: whether a person's grant opens this one call for a session. None leaves every refusal below as it was; its own say why.
+  const opened = session.role === "agent" ? await requestOpened(ctx, action, ctx.body ?? {}) : { none: true };
+  if (opened.refusal) return refuse(ctx, "preview", opened.status, opened.refusal, null, null, true);
+  ctx.requestOpened = opened.evidence !== undefined;
+  if (!ctx.requestOpened && session.role === "agent" && (PERSON_MODES.includes(action.agent.mode) || action.agent.mode === "confirm" && !["setting-set", "limit-add", "limit-edit", "trigger-edit", "rerun"].includes(action.name))) return refuse(ctx, "preview", 403, `${action.name} is ${action.agent.mode}: ${action.agent.reason}`, null, null, true);
   // Issue #1192: a kept page's button asked for this preview (`page-ask.mjs`): the page held to its rules, never an
   // agent's, never a setup action, and named in the bar and on the ticket, so the confirm's audit row says it.
   const asked = askedByOf(ctx.req?.headers?.[ASKED_BY_HEADER]);
@@ -5580,6 +5600,8 @@ export async function previewAction(ctx, action) {
     if (card.sent) return refuse(ctx, "preview", 409, cardWords.sent);
     if (card.action !== action.name || !plainBody(ctx.body ?? {}) || answerCardDigest(action.name, ctx.body ?? {}) !== card.digest) return refuse(ctx, "preview", 409, cardWords.notThis);
   }
+  // Issue #1736: what a person said and why is theirs to write, never a page's or the Assistant's.
+  if (asked !== null && REQUEST_SAID_FIELDS.some((key) => ctx.body?.[key] !== undefined)) return refuse(ctx, "preview", 403, "Only a person, or a session they let, says on whose word a request is handled. A page can't.");
   // Issue #1193: an action that reads who asked gets it (`actx.asked`).
   const body = ctx.body ?? {};
   const actx = actionCtx(ctx);
@@ -5634,9 +5656,15 @@ export async function previewAction(ctx, action) {
     return ctx.json(200, { unchanged: true, action: action.name, summary, ...(session.role === "agent" ? {} : out.extra ?? {}), html: String(unchangedBarHtml({ summary, sentenceHtml: session.role === "agent" ? null : out.unchangedHtml ?? null })) });
   }
   const transition = { ...out.policyEvidence, plan: out.plan, payload: out.payload };
-  const judged = authorizeTransition({ actor: session, action, transition });
+  const judged = authorizeTransition({ actor: session, action, transition, requestGrant: opened.evidence ?? null });
   if (!judged.ok) return refuse(ctx, "preview", 403, judged.refusal, null, null, true);
-  if (session.role === "agent") {
+  // The words of the call, for its audit row and the request's pages.
+  if (Object.hasOwn(REQUEST_GRANT_OF_ACTION, action.name)) {
+    if (Object.keys(out.said ?? {}).length > 0) meta.said = out.said;
+    if (ctx.requestOpened) meta.forPerson = opened.evidence.by;
+  }
+  // A session with a grant reads the request, so its preview says which one it is.
+  if (session.role === "agent" && !ctx.requestOpened) {
     // A permitted mutation does not grant a read of the planner's job labels, file prose or private diagnostics.
     meta.title = `${action.name}: unattended change`;
     meta.done = `${action.name} applied`;
@@ -5668,7 +5696,9 @@ export async function previewAction(ctx, action) {
   const expiresAt = Number.isSafeInteger(issued?.expiresAt) ? issued.expiresAt : null;
   if (typeof out.onDiscard === "function" && actx.signal) actx.signal.addEventListener("abort", () => deps.tickets.cancel?.({ sessionId: session.id, action: action.name, ticket: issued.ticket }), { once: true });
   const left = await dollarsLeftOf(actx, out);
-  const summary = session.role === "agent" ? [meta.title, judged.policy.reason] : out.summary ?? [];
+  // Issue #1736: the words that will be kept with it, for whoever confirms.
+  const kept = meta.said === undefined ? [] : [["onWordOf", "On these words"], ["why", "Why"], ["link", "Done in"]].filter(([key]) => meta.said[key] !== undefined).map(([key, label]) => `${label}: ${meta.said[key]}`);
+  const summary = ctx.requestOpened ? [...(out.summary ?? []), ...kept, judged.policy.reason] : session.role === "agent" ? [meta.title, judged.policy.reason] : [...(out.summary ?? []), ...kept];
   const paid = previewPaid(action, out);
   const confirmLabel = String(action.confirmLabel(out));
   // The bar's lines: the action's own markup of them where it has one (`barLines`: a change's values in bold), else the
@@ -5845,7 +5875,15 @@ export async function confirmAction(ctx, action) {
     return refuse(ctx, "confirm", 409, String(redeemed.refusal ?? `this confirmation is not valid. ${PREVIEW_AGAIN}`), "ticket");
   }
   const entry = redeemed.entry;
-  const judged = authorizeTransition({ actor: session, action, transition: entry.meta?.policyTransition });
+  // Issue #1736: the grant again, off the file as it is now, for the request this ticket names: one stopped since the preview is over here.
+  const opened = session.role === "agent" && entry.meta?.forPerson !== undefined ? await requestOpened(ctx, action, { questionId: entry.target, ...entry.meta.said }) : { none: true };
+  if (opened.refusal || (entry.meta?.forPerson !== undefined && opened.evidence?.by !== entry.meta.forPerson)) {
+    const why = opened.refusal ?? "The grant this was asked under was stopped or changed. Nothing was changed.";
+    ctx.record({ actor, action: "write", kind: action.kind, target: String(entry.target ?? ctx.route.path), outcome: "refused", reason: why, for: entry.meta.forPerson, ...saidOf(entry.meta.said) });
+    return refuse(ctx, "confirm", opened.status ?? 403, why, null, null, true);
+  }
+  ctx.requestOpened = opened.evidence !== undefined;
+  const judged = authorizeTransition({ actor: session, action, transition: entry.meta?.policyTransition, requestGrant: opened.evidence ?? null });
   if (!judged.ok || entry.meta?.issuedRole && entry.meta.issuedRole !== session.role) {
     if (entry.payload?.setupRef) deps.actionDeps?.setup?.discard?.(entry.payload.setupRef);
     if (entry.payload?.privateRef) deps.actionDeps?.privateInputs?.discard?.(entry.payload.privateRef);
@@ -5870,7 +5908,7 @@ export async function confirmAction(ctx, action) {
   // the stop's deadline gets its outcome row through `flight.abandon`. Nothing is awaited between the write's answer
   // and the confirm's own, so a confirm whose write has answered is never one a stop still finds open.
   const flight = { abandon: null };
-  const write = () => (action.bulk ? confirmBulk(ctx, action, entry, { actor, tag, actx, flight }) : confirmOne(ctx, action, entry, { actor, tag, actx, flight }));
+  const write = () => (action.bulk ? confirmBulk(ctx, action, entry, { actor, tag, actx, flight }) : confirmOne(ctx, action, entry, { actor, tag, actx, flight, opened }));
   return deps.writes ? deps.writes.run(() => flight.abandon?.(), write) : write();
 }
 
@@ -5897,12 +5935,12 @@ async function settleCard(ctx, entry, action, how, result = null) {
 }
 
 /** One change's confirm, past its ticket: audit, write, answer (`confirmAction`). */
-async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
+async function confirmOne(ctx, action, entry, { actor, tag, actx, flight, opened = {} }) {
   const { deps, session } = ctx;
   const log = (line) => deps.log(String(line).replace(/^panel: /, "console: "));
   const AUDIT = Symbol("audit");
   const audit = capturingAudit(deps.audit);
-  const row = { actor, action: "write", kind: action.kind, target: entry.target === null || entry.target === undefined ? null : String(entry.target), beforeDigest: entry.beforeDigest ?? null, afterDigest: entry.afterDigest ?? null, reserve: reserveMicros(entry.reserve), count: Number.isSafeInteger(entry.count) && entry.count >= 1 ? entry.count : null, ticket: tag, ...(typeof entry.meta?.askedBy === "string" ? { asked: entry.meta.askedBy } : {}) };
+  const row = { actor, action: "write", kind: action.kind, target: entry.target === null || entry.target === undefined ? null : String(entry.target), beforeDigest: entry.beforeDigest ?? null, afterDigest: entry.afterDigest ?? null, reserve: reserveMicros(entry.reserve), count: Number.isSafeInteger(entry.count) && entry.count >= 1 ? entry.count : null, ticket: tag, ...(typeof entry.meta?.askedBy === "string" ? { asked: entry.meta.askedBy } : {}), ...(typeof entry.meta?.forPerson === "string" ? { for: entry.meta.forPerson } : {}), ...saidOf(entry.meta?.said) };
   // Only a write whose `ok` row was appended has an outcome to record: `auditedWrite` calls the write after that row.
   let started = false;
   flight.abandon = () => {
@@ -5916,7 +5954,7 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
   let result;
   try {
     result = await auditedWrite(
-      { audit, actor, kind: action.kind, target: entry.target, asked: typeof entry.meta?.askedBy === "string" ? entry.meta.askedBy : null, beforeDigest: entry.beforeDigest ?? null, afterDigest: entry.afterDigest ?? null, reserve: reserveMicros(entry.reserve), count: Number.isSafeInteger(entry.count) && entry.count >= 1 ? entry.count : null, ticket: tag, failure: r => { const why = failureOf(r); return session.role === "agent" && why ? agentFailure(r) : why; }, note: (r) => auditNoteOf(r, session.role), refusal: () => ({ [AUDIT]: true }), log },
+      { audit, actor, kind: action.kind, target: entry.target, asked: typeof entry.meta?.askedBy === "string" ? entry.meta.askedBy : null, forPerson: entry.meta?.forPerson ?? null, said: entry.meta?.said ?? null, beforeDigest: entry.beforeDigest ?? null, afterDigest: entry.afterDigest ?? null, reserve: reserveMicros(entry.reserve), count: Number.isSafeInteger(entry.count) && entry.count >= 1 ? entry.count : null, ticket: tag, failure: r => { const why = failureOf(r); return session.role === "agent" && why ? agentFailure(r) : why; }, note: (r) => auditNoteOf(r, session.role), refusal: () => ({ [AUDIT]: true }), log },
       () => {
         started = true;
         return appliedBy(deps, action, entry, actx);
@@ -5959,6 +5997,8 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
   if (action.forgetsQuestions === true && (typeof result?.invalid !== "string" || result.partial === true)) forgetKept(deps, "forgetQuestions");
   if (typeof result?.invalid === "string") return refuse(ctx, "confirm", 409, result.invalid, result.partial === true ? "partial" : "changed", null, false, once);
   if (result?.unreachable || !result?.ok) return refuse(ctx, "confirm", 503, VALKEY_UNREACHABLE, "valkey");
+  // Issue #1736: who did it, for whom and why, for the pages of the request.
+  if (Object.hasOwn(REQUEST_GRANT_OF_ACTION, action.name)) await deps.actionDeps?.agentRequests?.keep?.({ session, action: action.name, questionId: String(entry.target ?? ""), evidence: opened.evidence ?? null, said: entry.meta?.said ?? null, item: itemOfPlan(entry.payload?.plan), generation: entry.payload?.plan?.generation ?? null });
   if (Array.isArray(entry.meta?.automations)) await deps.actionDeps?.automationChanged?.keep?.(entry.meta.automations, String(session.name ?? ""));
   const change = changeOf(ctx, entry, action, { auditSeq: audit.first(), count: 1, result });
   // Issue #1357: which audit row an answer's job has, for the page that says the answer while it waits.

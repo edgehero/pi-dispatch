@@ -823,9 +823,16 @@ export function makeConsoleClient({ address, token, request = nodeHttp.request, 
 		}
 	}
 
+	/** End this client's session, so a command that is done leaves none behind. One that cannot be ended ends by its own time. */
+	async function logout() {
+		if (cookie === null) return;
+		await requestJson("POST", "/logout", {}).catch(() => {});
+		cookie = null;
+	}
 	return {
 		address,
 		login,
+		logout,
 		get session() {
 			return session;
 		},

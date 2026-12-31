@@ -65,7 +65,7 @@ test("every refusal is said before anything is queued: a stale generation, a clo
 
 test("a withdraw plan names an open question of the generation the page drew, and refuses anything else", async () => {
   const withdraw = (raw, generation = 2) => planQuestionWithdraw({ url: "redis://unused", id: QID, generation, redisFn: reading(raw), now: () => T0 });
-  assert.deepEqual((await withdraw(JSON.stringify(record()))).plan, { kind: "question-withdraw", id: QID, generation: 2, forge: "github", target: "acme/web#1360", askedRunId: "gh-ask", cue: "owner-decision" });
+  assert.deepEqual((await withdraw(JSON.stringify(record()))).plan, { kind: "question-withdraw", id: QID, generation: 2, forge: "github", target: "acme/web#1360", askedRunId: "gh-ask", cue: "owner-decision", open: true });
   assert.match((await withdraw(JSON.stringify(record()), 1)).refusal, /asked again since the page was drawn/);
   assert.match((await withdraw(JSON.stringify(record({ state: "withdrawn" })))).refusal, /no longer open \(withdrawn\)/);
   // Answered and not yet claimed: withdrawing it is how an operator stops its new run (a cancel is queued again).
@@ -103,7 +103,11 @@ test("the operator's withdraw ends an open question on the store, keeping the to
     const run = `gh-lost-${randomBytes(6).toString("hex")}`;
     const asked = async () => { const r = await store.publish({ kind: "github", repo, target: { type: "issue", number: 7 }, flow: "review", key: "owner-decision", cue: "owner-decision", options: "approve-decline", mode: "fresh", runId: "gh-ask-2", at: T0, text: "Q?", continueJob: { kind: "github" } }); assert.ok(r.ok, JSON.stringify(r)); return r.record.generation; };
     const generation = await asked();
+    // Issue #1736: a reply that came in after the preview stands. What was planned on an open question withdraws only an open one.
+    const seenOpen = (await planQuestionWithdraw({ url, id, generation, now: () => T0 + 9 })).plan;
     assert.equal((await store.answer({ id, generation, decisionId: "gh-c-2", actor: { kind: "operator", id: "h" }, decision: "approved", text: "/approve", continuation: run })).ok, true);
+    assert.match((await withdrawQuestion(seenOpen, { url, by: "ops", now: () => T0 + 10 })).invalid, /changed since the preview \(answered/);
+    assert.equal((await store.read(id)).record.state, "answered");
     assert.equal((await store.claim({ id, generation, jobId: run })).ok, true);
     const logsDir = tempDir("pd-1357-lost-");
     const planned = (over = {}) => planQuestionWithdraw({ url, id, generation, logsDir, now: () => T0 + 10, ...over });

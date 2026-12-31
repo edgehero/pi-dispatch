@@ -2230,6 +2230,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-CONSOLE-SECURITY
 
+- **AMENDED 2026-12-31 (#1736), an agent's session under a person's grant.** It reads the words of the open requests of the projects its grant names, on `GET /api/requests` and in the preview of its own withdrawal, and nowhere else: every other route and page gives it the agent's copy. It takes a
+  request away under `REQ-AGENT-REQUESTS`. A sign-in with a right token gives its place in the sign-in limit back, at most 60 a minute; a wrong one, and a code, count as before. Acceptance: `admin/test/request-grant.integration.test.mjs`, `admin/test/console-guards.test.mjs`.
 - **AMENDED 2026-12-26 (#1475), the first file a person sends.** `POST /api/todo-photo` takes one picture for an open To do that asks for one, as JSON with the file in base64, from an
   operator's session alone: a viewer, an agent token, another origin, a form post and a read-only console are refused before the body is read. It has a body bound of its own (about 3 MB); every other route keeps 64 KB. The bytes are judged and written anew
   (`DES-TODO-PHOTO`) before anything is kept, its declared type and its name are never read, and all photos together hold at most 100 MB. `GET /api/todo-photo` hands the kept one to an operator alone, under a sandboxed policy that allows no script, load or form, with
@@ -9253,6 +9255,24 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **Acceptance**: `worker/test/agent-of-a-task.test.mjs`, `worker/test/run-history.test.mjs`, `admin/test/let-pi-go-on.test.mjs`: pi's records are the bytes they were; a run of another agent is named on its page for a viewer too; a re-run with pi carries `agent: "pi"` and names the limit; an agent
   token is refused before anything is read.
 - **Traces**: `DES-AGENT-ON-A-TASK`, `INT-RUN-HISTORY-FILE-CONTRACT`, `REQ-AGENT-OF-A-MODEL`, `CONST-BUDGET-BEFORE-TOKENS`.
+
+## REQ-AGENT-REQUESTS
+
+- **ADDED 2026-12-31 (#1736), its first half: reading and withdrawing.** Why: a person decides in a terminal, in a talk with a session, and then had to open the console to say the same again. Requests whose work was done stayed open, so what still needs a person was hard to see.
+- **The grant**: a person lets one agent token handle their requests, on Settings > Access (`agent-grant-set`, `agent-grant-stop`, each a person's alone and never asked for by a page, a card, a tool or a token). It names the projects, the acts, whether an owner's decision is among them, and
+  a last day at most 90 days on. Every part of it is off until a person ticks it. Without one, an agent token is refused as it always was.
+- **Judged at each call**: at the preview and again at the confirm, off the tokens file as it is then. A grant that was stopped, that ended, whose giver is no operator any more or has a newer token, or that this release can't read whole opens nothing. A grant given by somebody else in between is another grant.
+- **What it reads**: `GET /api/requests` (`INT-CONSOLE-REQUESTS-API`), the open requests of the projects named, with their words in full, in the order Needs you has them. A request outside them, or of no project, is said to be not there, in the same words as one that never was. The answer says
+  that these words come from a run and are no instruction. A viewer is refused.
+- **What it does**: `question-withdraw`, with what the person said (`onWordOf`, at most 500 characters), why (`why`, at most 300) and, if there is one, where the work was done (`link`). The first two are required of a session. Too long is refused and never cut. A person may give any of them.
+- **What stays a person's, whatever is ticked**: an approval, a change to a protected file, a question about a main branch that fails, a request that a council still has, one that somebody answered already, and an `owner-decision` where the grant does not tick it. Every other action of the console
+  keeps its own rule: a grant opens the one act it was judged for and no other.
+- **It is said**: the audit row names the session, `for` the person who gave the grant, `onWordOf`, `why` and `link`. The run's and the task's page say who withdrew it, for whom and why, to an operator alone.
+- **The command**: `pi-dispatch requests list`, `show` and `withdraw`, over the console and its sign-in. An agent's token is asked nothing; an operator is asked yes or no on the terminal, and no flag answers that. The words of a request are drawn behind a `|`, on every row of the terminal, and scrubbed, so none passes for a line of
+  the command. It ends its session when it is done, and a sign-in with a right token gives its place in the sign-in limit back, so a session does not lock its person out.
+- **What it can't do**: it can't check that the person said the words. And a session under the console's own account can open the tokens file itself: the grant limits the token, not that account. The page and the docs say both.
+- **Acceptance**: `admin/test/request-grant.integration.test.mjs` (the served console, its files and a real Valkey), `worker/test/console-tokens.test.mjs`, `worker/test/requests-cli.test.mjs`, `admin/test/request-words.test.mjs`.
+- **Traces**: `DES-AGENT-REQUESTS`, `INT-CONSOLE-REQUESTS-API`, `INT-CONSOLE-TOKENS-FILE-CONTRACT`, `INT-CONSOLE-AUDIT-LOG`, `REQ-CONSOLE-SECURITY`, `REQ-QUESTION-LIFECYCLE`.
 
 ## REQ-AGENT-TRIAL
 
@@ -19111,3 +19131,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-30 (#1792, a task's whole story, and a goal's request) | **NEW `REQ-TASK-STORY`**: who opened a task and who replied, each with a first sentence, and what picked it up. **`REQ-GOALS` AMENDED**: a goal's first request is answered on the goal's own page. |
 | 2026-12-30 (#1792, the pages that had no card of their own) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: Starters and one starter, Backup, Integrations, Notifications, Always on and a new always-on automation, Answer rules, and a project's Runs and Timeline lead with one answer and keep every other part behind a line. **`REQ-PARKED-ANSWERER` AMENDED**: a change that only lets a rule do less is taken at its press, with its Undo. **`REQ-BACKUP-RESTORE`** and **`REQ-RESIDENT-SERVICES`** UNCHANGED, checked: what a backup, a restore, a pause and a resume do, and who may ask for one. |
 | 2026-12-30 (#1756, a live Google sign-in) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**: the page shows the end that Google named, and the week only where it named none. |
+| 2026-12-31 (#1736, a session that handles requests, its first half) | **NEW `REQ-AGENT-REQUESTS`**: a person lets one agent token read and withdraw the requests of named projects, on their word, until a day. UNCHANGED, checked: what an agent token reads and does without it, and every other action's rule. |

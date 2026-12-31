@@ -852,6 +852,10 @@ Where a question shows ([console.md](console.md)):
 `pi-dispatch status --target owner/repo#12` lists the item's open questions beside its jobs, a To do's with its counts, its
 day and its hold.
 
+**From a session.** `pi-dispatch requests list` shows every request that waits for you, and `pi-dispatch requests withdraw` takes one away. A
+session with a token of its own can do that for you, where you let it: see
+[A session that handles your requests](console.md#a-session-that-handles-your-requests).
+
 ## Questions a resident asks
 
 A [resident](residents.md#its-questions) asks on its living page, with a `question` block of the same key, cue, options

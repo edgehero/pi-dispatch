@@ -182,6 +182,11 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
                            - reads the text from stdin. Prints the message id and its state, never the text
   pi-dispatch steer --withdraw <jobId> <msgId>
                            take a message back: guaranteed while it is queued, best effort once written
+  pi-dispatch requests list [--project <id>] [--json]
+  pi-dispatch requests show <request> [--json]
+  pi-dispatch requests withdraw <request> --on-word-of "<what the person said>" --reason "<why>" [--link <url>] [--preview] [--json]
+                           the requests that wait for a person, through the operator console (PI_CONSOLE_TOKEN,
+                           else a prompt): an agent's token does what a person let it on Settings > Access
   pi-dispatch chat <run-id | issue-url> --fork-as-job [--entry <id>] [--position before|at] [--provider <id>] [--model <id>] [--thinking <level>] [--message <text>] [--yes]
   pi-dispatch chat <run-id | issue-or-PR-url | session-key> [--fork] [--force] [--tools] [--pi <path>] [--console <addr>] [--yes]
                            open a run's chat here, through the operator console (PI_CONSOLE_TOKEN, else a prompt):
@@ -634,6 +639,12 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 		// terminal behind an SSH tunnel needs nothing else. The fork mode reads this host's session store directly.
 		const { runChat } = await import("./chat-cli.mjs");
 		return runChat(argv.slice(1), { env, out: (line) => write(`${line}\n`), err: (line) => writeErr(`${line}\n`), deploymentEnv: cliDeploymentEnv });
+	}
+
+	if (cmd === "requests") {
+		// What waits for a person, read and handled through the operator console and its rules (issue #1736), never Valkey.
+		const { runRequests } = await import("./requests-cli.mjs");
+		return runRequests(argv.slice(1), { env, out: (line) => write(`${line}\n`), err: (line) => writeErr(`${line}\n`), deploymentEnv: cliDeploymentEnv });
 	}
 
 	write(`${USAGE}\n`);

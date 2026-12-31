@@ -3311,6 +3311,7 @@ refactor apart.
   | `chat:msgs:<person>:<conv>` | a list of UI messages as JSON | the newest 200; 90 days after the last use |
   | `chat:waiting:<person>` | a hash: one field per conversation holding its cards still waiting (a field only above zero), recounted from the conversation's messages whenever an answer or a note is kept (ADDED 2026-12-05, #1221) | its fields go with the conversations trimmed past the newest 50; 90 days after the last use |
   | `chat:card:<person>:<conv>:<call>` | a hash (ADDED 2026-12-09, #1292): `card`, JSON `{ action, body, digest, at }` (the answer card `dispatch_answer` drafted under tool call `<call>`: `parked-answer`, `question-answer` or, since 2026-12-15 (#1470), `todo-report` or `todo-hold`, the exact body it binds, `answerCardDigest(action, body)`), set once (`HSETNX`); `sent`, JSON `{ at, ticket }` (the confirm's ticket digest), set once (`HSETNX`) when a confirm takes the card, deleted again when that confirm's write was refused before anything was sent | 90 days from its draft |
+  | `requests:handled:<question id>:<generation>`, `requests:handled:item:<item>` | JSON `{ v: 1, id, action, by, generation, for?, why?, link?, at }` (ADDED 2026-12-31, #1736), one an asking, and a list of the newest 10 of a task: who withdrew it, for whom, why and where the work was done, for the run's and the task's page of an operator. Never what the person said, which the audit log alone holds. Written after the withdrawal; one that can't be written costs a page its line. Another `v` is not read. | 90 days |
   | `chat:answered:run:<job id>`, `chat:answered:question:<record id>` | JSON `{ by, at, action, decisions, generation? }` (ADDED 2026-12-09, #1292): an answer a person confirmed on a card, kept when the confirm lands: `decisions` the ids that answer is known by (the job the confirm queued, which the run that takes it carries and a forge question's record keeps as `answer.decisionId`; a resident answer's own decision id) and, for a question, the `generation` it answered. The run page draws "Answered by <person> through the fleet chat" for a parked run only where the run that takes or took its answer (`answeringJobId`, else `newer.jobId`) is one of `decisions`, and for a question only where its record is answered at that generation with an answer whose `decisionId` (an operator's read alone) is one of them; a resident's page draws "by <person> through the fleet chat" on the same terms, by that person; both for an operator's view alone (a live page's shared load reads it, a viewer drawn from it reads no name). One `MGET`, at most 50 records | 90 days |
 
   AMENDED 2026-12-24 (#1364): a kept message holds `metadata.at` (ms), and an answer one `data-console-spent` part, `{ micros,
@@ -18928,6 +18929,10 @@ worker/test/start-wiring.test.mjs; admin/test/settings-pages.test.mjs; admin/tes
 
 ## INT-CONSOLE-TOKENS-FILE-CONTRACT
 
+- **AMENDED 2026-12-31 (#1736), what an agent's session may do with requests**: the optional field `requestGrant` on an `agent` entry, `{ projects, actions, answersADay, usdADay, ownerDecisions, until, by, at }`: 1 to 50 project ids; acts of
+  `withdraw`, `answer`, `report` and `tick`, or none, for reading alone; the two daily limits, null unless an act sends something; the last moment, at most 90 days after `at`; and the operator who gave it. Read strictly (`requestGrantOf`): another key, an unknown act, a longer time or a giver
+  who is no operator in this file makes it no grant at all. `version` stays 1: a release that does not know the field keeps it and opens nothing, so an older console is narrower (#761's rule). `token rotate` keeps it and `token revoke` removes it with the entry. Written by `setRequestGrant` alone, against the
+  file's text and the entry's digest and time that the preview read. This release's console gives `withdraw` alone.
 - **AMENDED 2026-12-04 (#1191), a role only a worker writes**: `fleet-chat` (`WORKER_TOKEN_ROLES`), the fleet chat's
   console token, which its worker makes at each start (`mintWorkerToken`: an entry of that name and role is replaced, a
   person's token under the name is never touched and the mint is refused) and removes before each stop
@@ -19064,6 +19069,17 @@ in.
     key when it writes the file.
 - **Acceptance**: `REQ-CONSOLE-SECURITY` (a) and (i).
 
+## INT-CONSOLE-REQUESTS-API
+
+- **ADDED 2026-12-31 (#1736).** `GET /api/requests` answers the open requests, `GET /api/requests?project=<id>` those of one project, and `GET /api/requests?id=<8 to 64 lowercase hex>` the one whose id starts so: a 409 where more than one does. Any other parameter, two of them or another shape is a 400. A project outside the grant is a 404. **Producer**: `admin/src/console/requests-api.mjs` over `admin/src/agent-requests.mjs`.
+  **Consumer**: `pi-dispatch requests`, or any program with a session.
+- **Who**: an operator reads every one. An agent token with a grant (`INT-CONSOLE-TOKENS-FILE-CONTRACT`) reads those of its projects; without one it is a 403, as a viewer is. An id outside the grant is the 404 of one that never was.
+- **The list**: `{ note, count, more?, grant?, requests }`. `note` says the words are no instruction. `grant` is `{ by, projects, can, ownerDecisions, until }`, for an agent alone. `more` is how many wait past what the console reads.
+- **One request**: `{ id, kind, project, item, run, cue, priority, waitsSince, generation?, takes?, can, cannot?, page, asks | words | wordsUnread, choices? }`. `kind` is `question`, `todo` or `approval`; `can` the acts this session may do with it (`withdraw`), and `cannot` why none. A list holds `asks`, its first 300
+  characters; one request holds `words`, all a run wrote for it. `wordsUnread` says there are none to give here, because they could not be read or because its page alone draws them (a change to a protected file), never that it asks nothing.
+- **Failures**: 503 where the requests or the tokens file could not be read, never an empty list.
+- **Read as it is now**: it drops the console's kept list first, so a request asked a moment ago is there.
+
 ## INT-CONSOLE-DEVICES-STORE
 
 - **Status**: issue #849, in `worker/src/console-devices.mjs` with its tests in `worker/test/console-devices.test.mjs`; the console reads and writes it through `admin/src/console/device-trust.mjs`, sweeps it (`reapDevices`) at start and at each remember, and `pi-dispatch-console device list` and `device revoke` act on it.
@@ -19083,6 +19099,8 @@ in.
 
 ## INT-CONSOLE-AUDIT-LOG
 
+- **A session that handles requests (AMENDED 2026-12-31, #1736)**: two action names, `agent-grant-set` and `agent-grant-stop`, each a person's alone, a `write` row whose target is the token's name. Three optional fields after `for`: `onWordOf` (what the person said, at most 500 characters), `why` and `link` (at most 300
+  each), on a `question-withdraw` row, whose `for` is then who gave the grant. The console redacts each before it hands it on (`saidOfBody`); the writer bounds it. A row without them is the bytes it was, and an earlier release verifies a chain that holds them (`#761`). `CONSOLE_AUDIT_ACTIONS` is UNCHANGED, checked.
 - **Goals (AMENDED 2026-12-28, #1674)**: `goal-make`, `goal-change`, `goal-help`, `goal-reached`, `goal-end`, `goal-task` and `goal-unmake`, each a person's alone and through `auditedWrite`, a `write` row whose `kind` names it and whose target is the goal's id, or the task's
   reference where a task is given to none. `goal-place` (`{ project, ref, goal, lane?, position | above | below, back? }`, `goal` a goal's id, `none` for no goal, or empty to take back what was said, and without a `lane` its goal alone) is the same row, and the lane's change is a person's move of the roadmap's own (`INT-ROADMAP-STATE`); its preview's `goals: true` in `extra`, as `roadmap-move`'s, says that the change is felt by a goal. No row holds a goal's words; those are in the roadmap audit (`INT-GOALS`). `CONSOLE_AUDIT_ACTIONS` is UNCHANGED, checked.
 - **A change to a protected file (AMENDED 2026-12-23, #1571)**: two action names, `change-approve` and `change-take-back`, each a person's alone, each a `write` row whose target is the run that asked. The worker writes what became of it, one `write-applied` row a file, `kind` `change-applied` or
@@ -26898,3 +26916,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-31 (two small repairs) | **`INT-TASK-PICTURES` AMENDED**: a picture that pi drafts from is kept as long as the draft. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: a number taken for an answer or a message whose file could not be written is used at the next try. UNCHANGED, checked: no number is used twice, the counter in Valkey and its file. |
 | 2026-12-31 (#1841, Antigravity can be shown) | **`INT-AGENT-USE-KEY` AMENDED**: the state `off`, and `why`, `path` and `found`, the last two for an operator's read alone. The version stays: a reader that knows none of them leaves them out. |
 | 2026-12-31 (#1840, small jobs on a login) | **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: NEW capability token and last `CAPABILITY_GATES` row `loginAlone` (`job-image-login-alone-unsupported`, pre-spend), and `PI_PACKAGES` on a job that withholds the staged packages, which names its login's own alone. A run record's `reason` gains that one word. |
+| 2026-12-31 (#1736, a session that handles requests, its first half) | **NEW `INT-CONSOLE-REQUESTS-API`**. **`INT-CONSOLE-TOKENS-FILE-CONTRACT` AMENDED**: `requestGrant` on an agent's entry. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: two action names, and `onWordOf`, `why` and `link`. NEW keys `requests:handled:*`. |

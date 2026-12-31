@@ -3003,6 +3003,7 @@ adversarial passes did.
   anyone it admits may start that trigger's work today. No per-trigger answerer list: the answer starts a new run of the
   asking trigger, which that same author could start, and with `approve-decline` only `/approve` or `/decline` binds.
   The console's answer is person-only and audited.
+  AMENDED 2026-12-31 (#1736): a session under a person's grant withdraws such a question only where that person ticked owner's decisions, and answers none yet.
 - **What closes it**: a per-trigger answerer list (forge ids, or a role the forge reports), checked at binding before any
   spend, or a decision that the author gate is the right bound.
 - **Traces**: `REQ-QUESTION-LIFECYCLE`, `CONST-TRIGGER-AUTHOR-GATE`, `INT-QUESTION-STATE-CONTRACT`.
@@ -3717,3 +3718,4 @@ adversarial passes did.
 | 2026-12-30 (#1778, the numbers of Antigravity) | **`OQ-066` AMENDED**, still OPEN for the sign-in: the answer of a signed-in account is recorded. |
 | 2026-12-30 (#1762, a machine with one line) | **`OQ-063` AMENDED**, still OPEN: a password for each machine narrows who can write, not what a writer can do. |
 | 2026-12-30 (#1756, a live Google sign-in) | **`OQ-064` AMENDED**, still OPEN: a renewal names the end of the sign-in, and one ended after 75 minutes with `invalid_grant`. |
+| 2026-12-31 (#1736) | **`OQ-059` AMENDED**, still an ACCEPTED RISK: a session under a person's grant takes an owner's question away only where they ticked it. |

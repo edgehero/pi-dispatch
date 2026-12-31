@@ -8,8 +8,10 @@
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { wfCard } from "./automation-page.mjs";
-import { actForm, field } from "./config-ui.mjs";
+import { actForm, editor, field } from "./config-ui.mjs";
 import { DEFAULT_CONSOLE_COMMANDS } from "../access-words.mjs";
+import { GRANT_DAYS_DEFAULT, grantDay, grantSays } from "../grant-actions.mjs";
+import { REQUEST_ACTS, REQUEST_ACT_WORDS } from "../../request-words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { canAct, clockHtml, plural, timeHtml } from "./common.mjs";
 import { note, tableOf } from "./fleet-parts.mjs";
@@ -198,7 +200,8 @@ export function accessRows(view) {
   const starts = roots === undefined || hour === undefined ? "not known" : !roots || !hour || hour === "0" ? false : `${hour} an hour`;
   return [
     ["See where work is", true, true, true],
-    ["Read titles and text", true, false, false],
+    // Issue #1736: of the requests alone, and only where a person let one.
+    ["Read titles and text", true, false, agentsOf(view).some((p) => p.grant && p.grant.ended !== true) ? "requests you let it" : false],
     ["Answer and approve", true, false, false],
     ["Start a task", true, false, starts],
     ["Change a setting", true, false, "you confirm"],
@@ -236,6 +239,59 @@ export function accessAgents(view) {
     row("PI_DISPATCH_RUN_PER_HOUR", "Tasks an hour", (v) => v ?? AGENT_HOURLY),
     row("PI_DISPATCH_AGENT_WRITES", "Changes with nobody there", (v) => (v === "1" ? "on" : "off")),
   ], { label: "Limits for agents" })}<p class="wf-sys__l">${ACCESS_WORDS.onlyPerson} <a class="link" href="#p-wacs-xag">Each folder by its name</a></p>` });
+}
+
+// ---- issue #1736: a session that handles a person's requests
+
+const agentsKnown = (view) => (view.role === "operator" && Array.isArray(view.data?.people?.people) ? view.data.people.people.filter((p) => p.known && p.role === "agent") : []);
+/** Each of them, those with a grant first: this is the one place that has their Stop, and their form. */
+const agentsOf = (view) => {
+  const all = agentsKnown(view), held = all.filter((p) => (p.grant ?? null) !== null);
+  return [...held, ...all.filter((p) => !held.includes(p))];
+};
+const namesOf = (list) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`);
+export const GRANT_WORDS = Object.freeze({
+  title: "Handling requests for you",
+  unread: "It holds a grant that opens nothing: this release can't read it, or the token of who gave it was made anew",
+  words: "It must quote what you said each time. pi-dispatch can't check that you said it.",
+  reads: "It reads these requests in full. Their words may come from an issue or a page.",
+  machine: "A session under your own account on the console's machine can open the tokens file itself. This grant limits its token, not that account.",
+});
+function grantLine(view, p) {
+  const g = p.grant ?? null;
+  if (g === null) return "may not read or change a request";
+  if (g === false) return GRANT_WORDS.unread;
+  const projects = g.projects.length > 3 ? plural(g.projects.length, "project") : namesOf(g.projects);
+  return g.ended ? html`its grant for ${projects} ended on ${grantDay(g.until)}` : html`may ${grantSays(g)} of ${projects} until ${grantDay(g.until)}, by ${g.by === view.name ? "you" : g.by}`;
+}
+/** `p-wacs-req`: which session may handle requests for a person, until when, and its stop. */
+export function accessRequests(view) {
+  const agents = agentsOf(view);
+  if (agents.length === 0) return html``;
+  const of = (label, p) => html`${label}<span class="sr"> ${p.name}</span>`;
+  return wfCard({ title: GRANT_WORDS.title, body: html`${ui.lineList(agents.map((p) => ({
+    mark: ui.icon("bolt", { size: "sm" }), title: p.name, small: grantLine(view, p),
+    button: view.readOnly ? null : (p.grant ?? null) !== null && p.grant.ended !== true ? ui.actForm({ action: "agent-grant-stop", hidden: [["name", p.name]], label: of("Stop", p), icon: "cancel", kind: ["sm"] }) : ui.btn({ href: "#p-wacs-xreq", label: of("Let it", p), kind: ["sm"] }),
+  })), { say: true })}<a class="cl-more" href="#p-wacs-xreq">What a session may do for you</a>` });
+}
+/** `p-wacs-xreq`: the grant of each agent, as a form with what it holds now ticked. */
+export function accessGrant(view) {
+  const agents = agentsOf(view);
+  if (agents.length === 0) return html``;
+  const projects = view.data?.people?.projects ?? null;
+  const tick = (name, value, words, on, list = true) => html`<label class="wf-check"><input type="checkbox" name="${name}"${list ? html` value="${value}" data-in-list="${name}"` : null}${on ? html` checked` : null}> ${words}</label>`;
+  const form = (p) => {
+    const g = p.grant ? p.grant : null;
+    return actForm("agent-grant-set", { hidden: [["name", p.name]], label: g === null ? "Let it" : "Change it", fields: html`
+      <fieldset class="field"><legend class="field__label">It reads the requests of</legend>${projects.map((id) => tick("projects", id, id, g?.projects.includes(id) === true))}<p class="field__err" data-field-error="projects" hidden></p></fieldset>
+      <fieldset class="field"><legend class="field__label">And it may</legend>${REQUEST_ACTS.map((a) => tick("acts", a, REQUEST_ACT_WORDS[a], g?.actions.includes(a) === true))}${tick("ownerDecisions", null, "also for an owner's decision", g?.ownerDecisions === true, false)}<p class="field__err" data-field-error="acts" hidden></p></fieldset>
+      ${field("days", "It ends after", { type: "int", value: String(GRANT_DAYS_DEFAULT), options: [["7", "7 days"], ["30", "30 days"], ["90", "90 days"]].map(([value, label]) => ({ value, label })) })}` });
+  };
+  const body = view.readOnly ? note("This console is read-only, so nothing is given or stopped here.")
+    : projects === null ? note("The projects could not be read. Reload to try again.")
+      : projects.length === 0 ? note("There is no project yet, and a grant names the projects it is for.")
+        : agents.length === 1 ? html`<h3 class="wf-h3">${agents[0].name}</h3>${form(agents[0])}` : agents.map((p) => editor(p.name, form(p)));
+  return wfCard({ title: "What a session may do for you", body: html`${body}${note(GRANT_WORDS.reads)}${note(GRANT_WORDS.words)}${note(GRANT_WORDS.machine)}` });
 }
 
 /** `p-wacs-rest`: the ways on, each with its value now. */

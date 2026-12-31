@@ -8,6 +8,7 @@
  * alone, never in a panel: where a card draws them (what it said last, the lines it changed) the panel holds an empty place that the
  * page's script fills from the operator's own stream (`fillRunSlots`).
  */
+import { handledHere } from "../handled-part.mjs";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { recordedProgress } from "@edgehero/pi-dispatch/run-history";
@@ -391,6 +392,7 @@ function restRows(view) {
   const item = workItemOfRun(facts), task = item === null ? null : hrefTo(view, "task", { item });
   const p = started ? recordedProgress(r.progress) : undefined, loaded = started ? loadedText(view) : null, a = view.data?.artifacts ?? null;
   const fork = started && ended ? forkOffer(r, view) : null, actions = runActionsPanel(view);
+  const handled = operator && r !== null ? handledHere(view.data?.requestHandled, r.question) : null;
   const about = started ? runAttempt(view) : runLiveFacts(view), related = started ? relatedText(view) : null;
   const size = r?.resources && r?.size?.memMiB > 0 && operator ? `, ${(r.resources.memPeak / 2 ** 30).toFixed(1)} of ${(r.size.memMiB / 1024).toFixed(1)} GiB` : "";
   return [
@@ -411,7 +413,7 @@ function restRows(view) {
     way(runReview(view), { icon: "eye", title: "The review", small: null, href: "#p-wr-review" }),
     way(runRefusedHosts(view), { icon: "shield", title: "Hosts it was refused", small: view.data?.refusals === null ? "not known" : count(view.data?.refusals?.count ?? 0), href: "#p-wr-hosts" }),
     way(runInbox(view), { icon: "comment", title: "What pi was told", small: "and when it read it", href: "#p-inbox" }),
-    ended ? mine(runAsked(view), { icon: "comment", title: "Its question", small: null, href: "#p-wrnc-question" }) : null,
+    ended ? mine(runAsked(view), { icon: "comment", title: "Its question", small: handled === null ? null : `withdrawn by ${handled.by}`, href: "#p-wrnc-question" }) : null,
     mine(runRecovery(view), { icon: "rerun", title: "Recovery", small: Number.isSafeInteger(facts.attempt) ? `attempt ${facts.attempt}` : null, href: "#p-recovery" }),
     way(runJourney(view), { icon: "chain", title: "What happens next", small: null, href: "#p-wrl-journey" }),
     way(runTerminal(view), { icon: "terminal", title: "Go on in your own terminal", small: null, href: "#p-wrnc-term" }),

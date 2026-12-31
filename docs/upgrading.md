@@ -496,6 +496,20 @@ your jobs use is the same as before. Look at it once: an automation you took to 
 - With no triggers file, jobs held to a group of logins wait. The pages called them refused.
 - `dispatch_models` GAINS `payers`, and `refused` on a pool's candidate.
 
+### A session can read and withdraw requests for you (#1736)
+
+Nothing changes until you let one. Under **Settings > Access > Handling requests for you** you let one agent token read the open requests of the projects you tick, and withdraw them on your words, for 90 days at most. [What it may and may not
+do](console.md#a-session-that-handles-your-requests) says what it can never do. The new command is `pi-dispatch requests list | show | withdraw`.
+
+| What is new | What it means for you |
+|---|---|
+| `requestGrant` on an agent's entry in the console's tokens file | An older console keeps the field, and its sessions can do nothing with it. A console of this version that comes back takes the grant up again until its last day, so stop it first if you go back for good |
+| `for`, `onWordOf`, `why` and `link` in the audit log | What reads the log as JSON meets more fields: `for` on the rows of such a session, and the other three on any withdrawal that gave them |
+| `requests:handled:*` in Valkey | For whom a request was withdrawn, for its pages. [Kept and backed up](backup.md) with the rest |
+| A new token for an operator | Ends the grants that operator gave before it, so give them again |
+
+**A right token no longer uses up the sign-in limit.** The console takes a number of sign-ins a minute, for everybody together. Until now a right token counted too, so a script that signed in for each command could shut everybody out. The first 60 right ones a minute no longer count. A wrong one counts as before.
+
 ## 5.9.1: goals with subgoals, the tasks you have already, pictures with a task, and when it is done
 
 5.9.1 ships everything since 5.9.0. First what to do and in which order, then what changes by itself and how to go back. Each new thing has a part of

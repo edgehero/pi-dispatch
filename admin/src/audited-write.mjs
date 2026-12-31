@@ -116,6 +116,9 @@ function thrownAgentWord(kind, e, failure) {
   return AGENT_REFUSED;
 }
 
+/** What a row says of the words a write was made on (issue #1736): the three fields, each where it is text. */
+export const saidOf = (said) => Object.fromEntries(["onWordOf", "why", "link"].filter((key) => typeof said?.[key] === "string" && said[key] !== "").map((key) => [key, said[key]]));
+
 /**
  * Run `fn`, the write, between audit rows. `audit` is a console audit writer (`makeConsoleAudit`), `actor` the row's
  * actor (`panelActor()`), `kind` the action name (`[a-z0-9-]{1,40}`), `target` what it writes (a file path, a job id,
@@ -143,10 +146,11 @@ function thrownAgentWord(kind, e, failure) {
  *      must not repeat the action. A person's and the panel's result is handed back as it is: their write landed, and
  *      the page then says its outcome is unknown, which is what the log can say of it.
  */
-export function auditedWrite({ audit, actor, kind, target, beforeDigest = null, afterDigest = null, reserve = null, count = null, asked = null, forPerson = null, failure = defaultFailure, note = () => null, refusal = (s) => ({ ok: false, invalid: s, refused: s }), log = () => {}, ticket = writeTicket() }, fn) {
+export function auditedWrite({ audit, actor, kind, target, beforeDigest = null, afterDigest = null, reserve = null, count = null, asked = null, forPerson = null, said = null, failure = defaultFailure, note = () => null, refusal = (s) => ({ ok: false, invalid: s, refused: s }), log = () => {}, ticket = writeTicket() }, fn) {
   // Issue #1192: `asked`, the kept page whose button asked for this write, on each of its rows where one did.
-  // Issue #1191: `for`, the person whose fleet chat message asked for a write the fleet chat made alone.
-  const row = { actor, action: "write", kind, target: target === null || target === undefined ? null : String(target), beforeDigest, afterDigest, reserve, count, ticket, ...(typeof asked === "string" && asked !== "" ? { asked } : {}), ...(typeof forPerson === "string" && forPerson !== "" ? { for: forPerson } : {}) };
+  // Issue #1191: `for`, the person whose fleet chat message asked for a write the fleet chat made alone. Issue #1736: or whose
+  // grant a session acted on, with `said`, `{ onWordOf?, why?, link? }`: their words, and why a request was withdrawn.
+  const row = { actor, action: "write", kind, target: target === null || target === undefined ? null : String(target), beforeDigest, afterDigest, reserve, count, ticket, ...(typeof asked === "string" && asked !== "" ? { asked } : {}), ...(typeof forPerson === "string" && forPerson !== "" ? { for: forPerson } : {}), ...saidOf(said) };
   try {
     audit.append({ ...row, outcome: "ok" });
   } catch (e) {

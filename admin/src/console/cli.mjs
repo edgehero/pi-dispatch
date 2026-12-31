@@ -1186,6 +1186,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     const draftTerms = () => { const terms = draftTermsOf(draftSettings()); return draftTermsSeen(terms, draftSees(terms)); };
     const goalsTerms = () => goalsTermsOf(draftSettings());
     const overviewReads = m.projectOverviewReads?.makeOverviewReads({ now }) ?? null; // Issue #1363.
+    // Issue #1736: the ids of the projects a grant can name, or null where the file could not be read.
+    const grantProjects = () => { try { const list = projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })); return Array.isArray(list) ? list.map((p) => p?.id).filter((id) => typeof id === "string") : null; } catch { return null; } };
     const projectNamed = (id) => projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs }))?.find((p) => p?.id === id) ?? null;
     const pageDeps = {
       fleet,
@@ -1287,9 +1289,11 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       people: () => {
         const read = m.tokens.readTokensFile({ path: config.tokensPath, fs, uid });
         if (read.refusal) return { problem: "The tokens file could not be read. Run pi-dispatch doctor on this console's machine" };
-        const row = (known) => (t) => ({ name: t.name, role: t.role, createdAt: t.createdAt, known });
+        // Issue #1736: with what each agent's session may do with requests, where a person said so. `false` is one this release can't read.
+        const grantFacts = (t) => { const g = t.role === "agent" ? m.tokens.requestGrantOf(read.file, t.name) : null; return g !== null ? { grant: { ...g, ended: m.tokens.requestGrantEnded(g, now()) } } : read.file.carry?.extras?.[t.name]?.requestGrant !== undefined ? { grant: false } : {}; };
+        const row = (known) => (t) => ({ name: t.name, role: t.role, createdAt: t.createdAt, known, ...(known ? grantFacts(t) : {}) });
         // Issue #1734: who was invited and has not come in yet, and until when their link works. Never the link: it is on no disk.
-        return { invited: m.loginCodes.pendingInvitations({ dir: codesDir, fs, now, file: read.file }), people: [...read.file.tokens.map(row(true)), ...m.tokens.keptTokens(read.file).map((t) => ({ ...row((m.tokens.WORKER_TOKEN_ROLES ?? []).includes(t.role))(t) }))] };
+        return { projects: grantProjects(), invited: m.loginCodes.pendingInvitations({ dir: codesDir, fs, now, file: read.file }), people: [...read.file.tokens.map(row(true)), ...m.tokens.keptTokens(read.file).map((t) => ({ ...row((m.tokens.WORKER_TOKEN_ROLES ?? []).includes(t.role))(t) }))] };
       },
       // Issue #1734: who can answer, by name, and who invited each person who looks along: all that a viewer's page says of the people here.
       answerers: () => {
@@ -1534,7 +1538,18 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // Issue #1293 (PR 5, PR 6b): the seal key id this console saw first per host, shared by a secret's write and a sign-in,
     // kept on disk beside the tokens file so a restart forgets none (`seal-pins.mjs`, `INT-HOST-SEAL-KEY`).
     const sealPins = m.sealPins ? m.sealPins.makeSealPins({ path: m.sealPins.sealPinsPath(tokensReal), fs, uid, platform: io.platform ?? process.platform, ...(random ? { random } : {}), log }) : new Map();
+    const { makeAgentRequests } = await import("../agent-requests.mjs");
+    const { makeHandledRequests } = await import("../handled-requests.mjs");
+    const handledRequests = redis ? makeHandledRequests({ redis, now }) : null;
+    pageDeps.handledRequests = handledRequests;
     actionDeps = {
+      // Issue #1736: a person's grant for an agent's session, judged off the tokens file as it is at each call, and its two actions' store.
+      agentRequests: redis ? makeAgentRequests({ loadPageData: m.pages.loadPageData, pageDeps, readTokens, readOnly: () => Boolean(config.readOnly), handled: handledRequests, now, log }) : null,
+      requestGrants: {
+        snapshot: () => m.tokens.readTokensSnapshot({ path: config.tokensPath, fs, uid }),
+        projects: grantProjects,
+        set: (ask) => m.tokens.setRequestGrant({ path: config.tokensPath, fs, uid, ...(random ? { random } : {}), ...ask }),
+      },
       // Issue #1724: what an automation was before a change a person makes here (`confirmOne`).
       automationChanged: pageDeps.automationChanged ?? null,
       // Issue #1361: what the Spend pages, the split and the capacity read said before a change made here (`appliedBy`), and what

@@ -41,6 +41,7 @@ import { TODO_WORDS, todoHoldText, todoListText, todoPlace, todoReleaseForm, tod
 import { COUNCIL_LANE_WORDS, TASK_LANE_ALL, asksNobodyNow, boardOf, cardAsks, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf, withCouncilText } from "../task-board.mjs";
 import { taskMatcher } from "../search.mjs";
 import { explainWait, partsHtml, waitActionsOf, waitContextOf } from "../wait-words.mjs";
+import { handledBy, handledWhy } from "../handled-part.mjs";
 import { creditSaidHtml } from "./plan-credit-parts.mjs";
 import { RUN_ID_RE, ageText, canAct, count, hostRowOf, moneyHtml, plural, snapshotMissingText, clockHtml, dayText, timeHtml, withCreditHtml } from "./common.mjs";
 import { HOME_LANES } from "./frame.mjs";
@@ -927,7 +928,7 @@ function pickedUp(card, record, view) {
  */
 export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = [], whole = false } = {}) {
   const lines = whole ? [...saidLines(card, record, view), ...pickedUp(card, record, view)] : [];
-  const add = (ms, text, icon = "info") => { if (Number.isSafeInteger(ms) && ms > 0) lines.push({ at: ms, text, icon }); };
+  const add = (ms, text, icon = "info", small = null) => { if (Number.isSafeInteger(ms) && ms > 0) lines.push({ at: ms, text, icon, ...(small === null ? {} : { small }) }); };
   for (const run of Array.isArray(record?.runs) ? record.runs : []) {
     const spent = (Number.isSafeInteger(run.settledMicros) && run.settledMicros > 0) || run.creditMicros > 0 ? html`, ${withCreditHtml(run.settledMicros, run.creditMicros)}` : null;
     add(run.endedAt, html`${startedAgain(run, record.runs) ? "Another run" : CAUSE_SUBJECTS[run.cause] ?? "A run"} ${run.final === true ? workEndedWord(run) : "ended an attempt"}${otherAgentOf(run) === null ? null : `, with ${otherAgentOf(run)}`}${spent}`, run.final === true && run.outcome === "failed" ? "failed" : run.final === true && run.outcome === "policy" ? "refused" : workAskedWord(run) !== null ? "parked" : "done");
@@ -975,6 +976,8 @@ export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = []
     add(c.settled.at, `${c.project}'s council settled what pi asked, ${count(c.members.length)} of ${count(c.members.length)}, and its run went on`, "fleet");
     if (c.person !== null) add(c.person.at, `A person said no to ${c.project}'s council: they ${saidNoText(c)}`, "cancel");
   }
+  // Issue #1736: what a session, or a person with a reason, took away here. An operator's: it holds names and somebody's words.
+  if (operatorOf(view)) for (const h of Array.isArray(view.data?.taskHandled) ? view.data.taskHandled : []) add(h.at, handledBy(h), "cancel", handledWhy(h));
   const inLine = new Set(card?.waits ?? []);
   // Issue #1470: a report in line in the words its card and its panel say it in, wherever the story is drawn.
   const reported = reportedOf(card, view);

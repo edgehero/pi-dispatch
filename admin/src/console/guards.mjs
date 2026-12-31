@@ -150,14 +150,17 @@ export function roleRefusal(session, need) {
  * per-address bucket would be one bucket anyway. `perMinute` refills, `burst` is the ceiling. It delays guessing, it
  * does not lock anyone out: a local attacker can still slow the operator's own sign-in, a residual named in
  * DES-OPERATOR-CONSOLE that unix-socket mode removes. Against 256-bit tokens the bucket bounds log noise more than it
- * bounds a guess.
+ * bounds a guess. `giveBack` returns the place of a sign-in whose token was right (issue #1736): that was no guess, and a terminal session
+ * signs in once a command, so it would have used up the person's own sign-ins. At most `rightPerMinute` come back, since each holds a session.
  */
-export function makeLoginLimiter({ now, perMinute = 5, burst = 10 }) {
+export function makeLoginLimiter({ now, perMinute = 5, burst = 10, rightPerMinute = 60 }) {
+  let right = rightPerMinute;
   let tokens = burst;
   let last = now();
   const refill = () => {
     const at = now();
     if (at > last) tokens = Math.min(burst, tokens + ((at - last) * perMinute) / 60000);
+    if (at > last) right = Math.min(rightPerMinute, right + ((at - last) * rightPerMinute) / 60000);
     last = Math.max(last, at);
   };
   return {
@@ -168,6 +171,12 @@ export function makeLoginLimiter({ now, perMinute = 5, burst = 10 }) {
         return true;
       }
       return false;
+    },
+    giveBack() {
+      refill();
+      if (right < 1) return;
+      right -= 1;
+      tokens = Math.min(burst, tokens + 1);
     },
     retryAfterSec() {
       refill();
