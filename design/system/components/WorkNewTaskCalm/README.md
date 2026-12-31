@@ -1,10 +1,10 @@
 New task, calm: your words, pi's draft in fields, and what happens, on one screen.
 
-**Built (#1707), by the rules of #1675**, at `/tasks/new`, but for this. **Planned (#1693)**: quiet hours, and Start it now. **Planned (#1697)**: pictures. **Planned (#1698)**: a task that looks like one you have. It took the place of WorkNewTask. As built, the task's fields stand open from the start, so a person who writes it by hand presses nothing first, and what pi noticed about its draft stands in a line under the fields.
+**Built (#1707), by the rules of #1675**, at `/tasks/new`, but for this. **Built (#1697)**: pictures. **Planned (#1693)**: quiet hours, and Start it now. **Planned (#1698)**: a task that looks like one you have. It took the place of WorkNewTask. As built, the task's fields stand open from the start, so a person who writes it by hand presses nothing first, and what pi noticed about its draft stands in a line under the fields.
 
 **How a person uses it.**
 - **What should pi do?** One field, in your own words, with the project beside it. **Draft it** lets pi write the task, **Write it yourself** opens the same fields empty. A draft costs up to $0.05, and the button says so.
-- **Pictures** (#1697): paste, drop or pick up to 4, with a line under each on what it shows. pi gets them as files, and they stand on the task's page. The forge's issue says that they are there.
+- **Pictures** (#1697): paste, drop or pick up to 4, with a line under each on what it shows. pi gets them as files, and they stand on the task's page for operators. The forge's issue says only how many there are. A draft that looks at them costs up to $0.15.
 - **Looks like one you have** (#1698) stands under your words while you write, and only when there is one: at most 3, each with what became of it and which words both have. An open one offers Add this to it. A fixed one offers It came back, which gives pi what was tried and asks for a test that fails without the fix. It never stops you, and no model reads them.
 - **pi's draft**: a title, what, and done when. They are fields: a person goes on from them. The words he wrote stay above.
 - **What happens** says it in four steps: the issue, who starts on it and when, the pull request with its review, and who merges. Without a forge, or with Let pi start right away off, the steps change with it.

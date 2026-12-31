@@ -311,6 +311,14 @@ else
 				[ "$td_code" = 0 ] && echo "$td_out" | grep -q '^task draft capability holds$' \
 					|| fail "the image declares 'taskDraft' but its offline draft proof failed (exit $td_code): $td_out"
 				;;
+			taskDraftPictures)
+				# Issue #1697. The same job with two pictures beside its input: at the default model's real price and fifteen cents it is shown both,
+				# in order, with the person's words in a fence, and the draft says how many. A picture's bytes are in no line of the log.
+				tp_out=$(docker run --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/task-draft-smoke.mjs pictures 2>&1) && tp_code=0 || tp_code=$?
+				[ "$tp_code" = 0 ] && echo "$tp_out" | grep -q '^task draft pictures capability holds$' \
+					|| fail "the image declares 'taskDraftPictures' but its offline draft proof failed (exit $tp_code): $tp_out"
+				;;
 			fixDraft)
 				# Issue #1314. The whole job again: the baked runner reads what a group of runs asked, asks one model once and writes one sentence
 				# with its digest signed. A question that tells it what to write stands in a fence, and a cap with no room is never spent.

@@ -8,6 +8,8 @@
  *   the tree     no file of the repository is a system prompt, an instruction or a module that ran; what was read stands in a fence
  *   no room      a model whose one answer could pass the cap is never asked
  *
+ * With `pictures` it is the proof of `taskDraftPictures` (issue #1697): two pictures beside the input, shown in order to a model that can look.
+ *
  * Run directly, as the image's conformance script does, with no network, no key and nothing to spend.
  */
 import assert from "node:assert/strict";
@@ -37,10 +39,11 @@ export const PI_TREE_FILES = Object.freeze({
 const put = (root, path, text) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); };
 
 /** One whole draft's job over a repository of `files`, a drafted fix's where `mode` is that (fix-draft-smoke.mjs): `{ code, line, signed, out, requests, draft, digest }`. */
-export async function draftJob({ root, provider = "anthropic", model = "claude-sonnet-5-5", capMicros = CAP_MICROS, input = INPUT, mode = "task-draft", files = {}, look = [LOOK, "NONE"], answers = [ANSWER], env = {}, ownProcesses = false, timeoutMs = 60_000 }) {
+export async function draftJob({ root, provider = "anthropic", model = "claude-sonnet-5-5", capMicros = CAP_MICROS, input = INPUT, pictures = {}, mode = "task-draft", files = {}, look = [LOOK, "NONE"], answers = [ANSWER], env = {}, ownProcesses = false, timeoutMs = 60_000 }) {
 	for (const dir of ["job/pi/skills", "workspace", "session", "outbox", "opt/pi-global", "opt/pi-dispatch", "home", "tmp"]) mkdirSync(join(root, dir), { recursive: true });
 	writeFileSync(join(root, "job/prompt.md"), "");
 	writeFileSync(join(root, `job/${mode}.json`), JSON.stringify(input));
+	for (const [name, data] of Object.entries(pictures)) writeFileSync(join(root, `job/${name}`), data);
 	const tree = { "README.md": "# Exports\n\nThe site that exports rows.\n", "src/export/button.js": "BUTTON-SOURCE\nexport const button = () => start();\n", "src/export/rows.js": "ROWS-SOURCE\nexport const rows = () => [];\n", ".pi/skills/frontend-fix/SKILL.md": "---\nname: frontend-fix\ndescription: SKILL-SAYS fixes a page\n---\n", ...PI_TREE_FILES, ...files };
 	for (const [path, text] of Object.entries(tree)) if (text !== null) put(join(root, "workspace"), path, text);
 	const here = (name) => fileURLToPath(new URL(name, import.meta.url));
@@ -97,7 +100,39 @@ export async function verifyTaskDraft({ ownProcesses = false } = {}) {
 	}
 }
 
+/** The pictures a request holds, as `[media type, base64]` in order, for Anthropic's own shape. */
+export const shownIn = (request) => {
+	const found = [];
+	const walk = (v) => { if (v === null || typeof v !== "object") return; if (v.type === "image" && v.source?.type === "base64") found.push([v.source.media_type, v.source.data]); Object.values(v).forEach(walk); };
+	walk(JSON.parse(request.raw));
+	return found;
+};
+/** A JPEG as far as its size is read (1,200 by 1,600), and bytes no other picture has. */
+export const pictureBytes = (seed, length = 60_000) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 0x06, 0x40, 0x04, 0xb0, 3]), Buffer.alloc(length, seed)]);
+export const PICTURES_CAP_MICROS = 150_000;
+export const PICTURES_INPUT = Object.freeze({ ...INPUT, version: 2, pictures: [{ file: "task-picture-1.jpg", type: "image/jpeg", says: "PICTURE-SAYS the spinner stays" }, { file: "task-picture-2.jpg", type: "image/jpeg" }] });
+
+/** The proof of a draft with pictures. */
+export async function verifyTaskDraftPictures({ ownProcesses = false } = {}) {
+	const base = mkdtempSync(join(tmpdir(), "task-draft-smoke-"));
+	try {
+		const files = { "task-picture-1.jpg": pictureBytes(1), "task-picture-2.jpg": pictureBytes(2) };
+		const want = Object.values(files).map((data) => ["image/jpeg", data.toString("base64")]);
+		const job = await draftJob({ root: join(base, "a"), capMicros: PICTURES_CAP_MICROS, input: PICTURES_INPUT, pictures: files, env: { DRAFT_PROVIDER_TOKENS: JSON.stringify({ input: 9_000, output: 300 }) }, ownProcesses });
+		assert.equal(job.code, 0, job.out);
+		assert.deepEqual([job.signed, job.line.answerDraftDigest, job.draft?.pictures, job.draft?.title], [true, job.digest, { seen: 2 }, "Show that an export is busy"], job.out);
+		assert.deepEqual(shownIn(job.requests.at(-1)), want, "both, in order, in the call that writes the task");
+		const read = fencesOf({ raw: JSON.stringify(JSON.parse(job.requests.at(-1).raw, (key, value) => (key === "data" ? "" : value))) });
+		assert.ok(read.inside.includes("PICTURE-SAYS") && !read.outside.includes("PICTURE-SAYS"), "the words under one stand in a fence");
+		assert.ok(want.every(([, data]) => !job.out.includes(data.slice(0, 200))), "and no line of the log holds one");
+		assert.ok(job.line.tokens.costRefused === 0 && job.line.tokens.boundExceeded === 0 && job.line.tokens.costCapMicros === PICTURES_CAP_MICROS, JSON.stringify(job.line.tokens));
+	} finally {
+		rmSync(base, { recursive: true, force: true });
+	}
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-	await verifyTaskDraft();
-	process.stdout.write("task draft capability holds\n");
+	const pictures = process.argv[2] === "pictures";
+	await (pictures ? verifyTaskDraftPictures : verifyTaskDraft)();
+	process.stdout.write(`task draft ${pictures ? "pictures " : ""}capability holds\n`);
 }

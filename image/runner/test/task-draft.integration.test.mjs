@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { ANSWER, CAP_MICROS, INPUT, LOOK, draftJob, fencesOf, verifyTaskDraft } from "./fixtures/task-draft-smoke.mjs";
+import { ANSWER, CAP_MICROS, INPUT, LOOK, PICTURES_CAP_MICROS, PICTURES_INPUT, draftJob, fencesOf, pictureBytes, shownIn, verifyTaskDraft, verifyTaskDraftPictures } from "./fixtures/task-draft-smoke.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 let pi = null;
@@ -25,6 +25,18 @@ const job = (over = {}) => draftJob({ root: tempDir("task-draft-job-"), ownProce
 test("the image's own proof of the capability holds on this source", { skip }, async () => {
 	await verifyTaskDraft({ ownProcesses: true });
 	assert.match(readFileSync(new URL("../../verify-image.sh", import.meta.url), "utf8"), /\n\t\t\ttaskDraft\)[\s\S]*?--network none[\s\S]*?\/fixtures\/task-draft-smoke\.mjs[\s\S]*?'\^task draft capability holds\$'/, "and the image's conformance script runs it");
+});
+
+test("the image's own proof that a draft sees its pictures holds on this source, and an input that names one that is not there is refused (issue #1697)", { skip }, async () => {
+	await verifyTaskDraftPictures({ ownProcesses: true });
+	assert.match(readFileSync(new URL("../../verify-image.sh", import.meta.url), "utf8"), /\n\t\t\ttaskDraftPictures\)[\s\S]*?--network none[\s\S]*?\/fixtures\/task-draft-smoke\.mjs pictures[\s\S]*?'\^task draft pictures capability holds\$'/);
+	const missing = await job({ capMicros: PICTURES_CAP_MICROS, input: PICTURES_INPUT, pictures: { "task-picture-1.jpg": pictureBytes(1) } });
+	assert.deepEqual([missing.code !== 0, missing.requests.length, missing.draft], [true, 0, null], missing.out.slice(-1500));
+	// What the most dear of the models New task may name leaves out is said, and never sent.
+	const dear = await job({ model: "claude-opus-5-6", capMicros: PICTURES_CAP_MICROS, input: PICTURES_INPUT, pictures: { "task-picture-1.jpg": pictureBytes(1), "task-picture-2.jpg": pictureBytes(2) }, env: { DRAFT_PROVIDER_TOKENS: JSON.stringify({ input: 6_000, output: 200 }) } });
+	assert.equal(dear.code, 0, dear.out.slice(-1500));
+	assert.deepEqual([shownIn(dear.requests.at(-1)).length, dear.draft.pictures], [dear.draft.pictures.seen, { seen: dear.draft.pictures.seen, ...(dear.draft.pictures.seen < 2 && { why: "cost" }) }]);
+	assert.ok(dear.line.tokens.cost * 1e6 <= PICTURES_CAP_MICROS && dear.line.tokens.costRefused === 0, JSON.stringify(dear.line.tokens));
 });
 
 test("on each of five models at its real price, five cents read two files and make a draft, signed", { skip }, async () => {

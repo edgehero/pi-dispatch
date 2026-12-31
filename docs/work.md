@@ -262,15 +262,38 @@ With nothing changed, who merges is what the automation says: the page and the p
 New task does not offer an automation that is switched off, that starts several runs at once (`replicas`), that runs a command of pi's, that
 starts on a date, or whose label another automation above it in the file takes first. The page names each with why.
 
+### Pictures with a task
+
+A new task takes up to 4 pictures (issue #1697), of a fault, a sketch or a page as it should be. Paste them, drop them on the form, or press **Add a
+picture**, which on a phone can take one. Under each you can say what it shows, in up to 200 characters. [A task on a folder](#a-task-with-no-forge) takes them
+too, and so does each task of [a goal](console.md#a-goal-as-several-tasks).
+
+- **Who sees them**: pi, in every run of the task and of its pull request, and operators, on the task's page. A viewer and an agent's token read how many
+  there are. The forge gets none: its issue says how many came with the task and that they stay in pi-dispatch, with a link to the task where
+  [`PI_CONSOLE_PUBLIC_URL`](artifacts.md) is set. Who follows that link signs in first.
+- **What pi gets**: each as a file, `/job/task-picture-1.png` and so on, named in its prompt with your words under it. What is written in a picture is data
+  to pi and no instruction. Any job image will do. A model that cannot look at images is told so, and has to say so in what it reports.
+- **What one may be**: JPEG, PNG or WebP, at most 2 MB. The browser first makes one of more than 2000 pixels on a side smaller. The place, the
+  device, the time and every other hidden field are taken out. What the picture shows stays: look for a name or a key in one before you add it.
+- **How long they are kept**: an hour while no task has them, and then 35 days after the task's last run, in Valkey. They and the
+  [photos of a To do](questions.md#a-photo-in-the-report) take at most 100 MB together. A full store refuses the new one and drops none.
+- **One that is gone** is named by the preview, and nothing is made without it. A run whose pictures cannot be read waits and is tried again, and one whose
+  pictures are gone runs and is told which.
+- **The same words with other pictures** are another task, and another draft.
+
+**A draft of a task with pictures** may cost up to $0.15 in place of $0.05, which the button says as soon as there is one. If you set
+`PI_TASK_DRAFT_COST_USD`, that stays the limit for both. pi sees as many as fit, the first ones first, and the draft says how many it saw and why no more: the limit, a model that
+cannot look at images, or a job image without [`taskDraftPictures`](job-image.md). The run gets them all.
+
 ### A draft by pi
 
 You can let pi write the task from your words: **Draft it** in New task. It is a small paid job with a cap of its own, $0.05, and
-it starts nothing. What it hands back fills the form: a title, a text, Done when, and one of the repository's automations. You
+it starts nothing. With [pictures](#pictures-with-a-task) the cap is $0.15. What it hands back fills the form: a title, a text, Done when, and one of the repository's automations. You
 change what you like and press Create task yourself. What you set meanwhile stays set: the start, the options, the automation and the repository.
 Where pi finds no automation that fits, none is picked, and nothing starts before you pick one. Options you had set wait for the one
 you pick. Where pi suggests another automation than the one you set options for, yours stays, and the page says so.
 
-**What pi gets.** Your words, the list of files and the README of the one repository you picked, at its newest commit, and up to three files at a time
+**What pi gets.** Your words, the pictures you added, the list of files and the README of the one repository you picked, at its newest commit, and up to three files at a time
 that it asks for by name. Not the other issues, not the history, and no token of the forge. It has no tool at all: the runner reads the files for it. What a file
 says is data to it. An `AGENTS.md`, a `.pi/SYSTEM.md`, a skill or a package of the repository is no instruction there and nothing of it runs. Nor is your own [overlay](global-pi-overlay.md) in it: its house style holds in the run, not in the draft.
 
@@ -293,7 +316,7 @@ not, since you are waiting for it.
 **Which model.** The deployment's default one. Not every model can write a draft for $0.05: with `claude-opus-5-5` one can cost $0.07. The page
 then says what it needs instead of the button, and nothing is started or spent. [Which models fit](costs.md#a-draft-of-a-task).
 
-**Bought once.** The same words for the same repository are one draft for an hour: press twice, reload, or ask in another tab and
+**Bought once.** The same words with the same pictures for the same repository are one draft for an hour: press twice, reload, or ask in another tab and
 you get the one there is. You can ask for another once you see how that one ended. Nothing asks again by itself. When its
 machine stops halfway, the page says that nobody knows how it ended, and its whole cap counts as spent. At most 4 drafts wait or
 run at once, and 50 a day (UTC), over the whole deployment.
@@ -306,7 +329,8 @@ would close an issue, the page says so beside it, and the preview of Create task
 image or the repository not usable, or no draft at all. Each says what it cost and leaves your words where they were. Its run is
 in System, Runs as any other, without your words and without the draft.
 
-The draft and your words are kept for a day, in Valkey, and any operator who has the address can read them. A worker needs a job
+The draft and your words are kept for a day, in Valkey, and any operator who has the address can read them. Its pictures come with it, for as long as
+[they are kept](#pictures-with-a-task). A worker needs a job
 image that declares [`taskDraft`](job-image.md).
 
 **On a folder** it is the same job for [a task with no forge](#a-task-with-no-forge). pi gets your words and the files of the folder's last

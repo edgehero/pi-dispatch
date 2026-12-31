@@ -31,6 +31,7 @@ import { RELOAD_TEXT, beatFresh, canAct, changesOffered, moneyHtml, unreadText }
 import { hrefTo, projectSlot, slotsOf } from "./overview.mjs";
 import { folderBefore, folderForm } from "./folder-task.mjs";
 import { TASK_DRAFT_WORDS, draftAsk, draftFields, draftHelp, draftHint, draftNotes, draftOffer, draftPlaced, draftShown, tile } from "./task-draft.mjs";
+import { PICTURES_HELP, picturesPart } from "./task-pictures.mjs";
 import { mixBar, mixOfRefs } from "../pool-mix.mjs";
 import { poolTitleOf } from "../../pool-names.mjs";
 import { goalAfter, goalForm } from "./goal.mjs";
@@ -232,7 +233,7 @@ export function wordsCard(nt, view) {
   const first = !drafted && typeof view.query?.draft !== "string";
   const words = area({ label: NEW_TASK_WORDS.words, name: drafted ? null : "body", value: draftFields(nt).words, rows: first ? 4 : 3, hint: NEW_TASK_WORDS.wordsFor, cls: " wf-grow", attrs: html` data-nt-words` });
   const chips = first ? html`<div class="gl-pick" role="group" aria-label="Start from" data-nt-starts hidden>${STARTS.map(([, label, text]) => html`<button type="button" class="chip" data-nt-start="${text}">${label}</button>`)}</div>` : null;
-  return wcard({ id: "p-wntc-words", title: NEW_TASK_WORDS.ask, body: html`${first ? html`<div class="nt-w--big">${words}</div>` : words}<div class="nt-r">${placePills(nt, view)}${draftOffer(nt, view)}</div>${chips}${draftHint(nt, view)}` });
+  return wcard({ id: "p-wntc-words", title: NEW_TASK_WORDS.ask, help: PICTURES_HELP, body: html`${first ? html`<div class="nt-w--big">${words}</div>` : words}${picturesPart("pictures", nt.drafted?.draft ?? null)}<div class="nt-r">${placePills(nt, view)}${draftOffer(nt, view)}</div>${chips}${draftHint(nt, view)}` });
 }
 
 /** The task's own fields: pi's, to change, or empty ones to write it by hand. `titleMax` the longest title its forge takes. */

@@ -2,6 +2,8 @@ import { WEEK_PHOTO_LARGE, WEEK_PHOTO_MAX_BYTES } from "../progress-view.mjs";
 import { PICKED } from "./panels/setup-talk.mjs";
 import { MAX_MODEL_WEIGHT } from "@edgehero/pi-dispatch/model-ref";
 import { TODO_PHOTO_MAX_BYTES, TODO_PHOTO_MAX_SIDE, TODO_PHOTO_REFUSALS } from "@edgehero/pi-dispatch/todo-photo";
+import { TASK_PICTURES_MAX, TASK_PICTURE_DRAWN_SIDE } from "@edgehero/pi-dispatch/task-pictures";
+import { TASK_PICTURE_PATH, TASK_PICTURE_REFUSALS } from "../task-picture-view.mjs";
 import { TIMELINE_ZOOMS } from "./timeline.mjs";
 import { historyBrowser, timelineLocalTime } from "./history-browser.mjs";
 import { VIEW_HEIGHT_EVERY_MS, VIEW_HEIGHT_MAX, VIEW_HEIGHT_MIN, VIEW_NUMBERS_EVERY_MS } from "./project-view-snapshot.mjs";
@@ -779,7 +781,8 @@ export const CONSOLE_SCRIPT = `"use strict";
     var first = card.querySelector("h2");
     if (first) first.textContent = title(groups[0].day);
   }
-  try { var dayLists = document.querySelectorAll("[data-days]"); for (var dayList = 0; dayList < dayLists.length; dayList++) localDays(dayLists[dayList]); } catch (e) { /* the days stay UTC's */ }
+  // A list's own box: a goal's task has the days pi guessed for it under the same name.
+  try { var dayLists = document.querySelectorAll("div[data-days]"); for (var dayList = 0; dayList < dayLists.length; dayList++) localDays(dayLists[dayList]); } catch (e) { /* the days stay UTC's */ }
   // An age goes on being true on a page left open, the ones in a panel the stream does not send again included (live.mjs
   // digests a panel without its ages). A region read aloud as it changes is left alone: a minute passing is no news.
   function keepTimes() {
@@ -2221,7 +2224,7 @@ ${FIT_JS}
         // A task pi-dispatch keeps itself is there at once, so its own page is where it goes on.
         if (slotAction === "folder-task-create" && typeof b.folderTask === "string" && /^local:[a-z0-9-]{1,32}#[1-9][0-9]{0,9}$/.test(b.folderTask)) { newTaskForget(); reloadDone("/tasks/" + encodeURIComponent(b.folderTask)); return; }
         if (slotAction === "plan-draft" && b.planDraft && /^[a-z0-9-]{1,32}$/.test(b.planDraft.project) && /^[a-f0-9]{16}$/.test(b.planDraft.id)) { goalLeave(); reloadDone("/tasks/new?goal=1&project=" + b.planDraft.project + "&draft=" + b.planDraft.id); return; }
-        if (slotAction === "task-draft" && typeof b.taskDraft === "string" && /^[a-f0-9]{16}$/.test(b.taskDraft)) { newTaskLeaveDraft(); reloadDone("/tasks/new?draft=" + b.taskDraft + newTaskSet("&")); return; }
+        if (slotAction === "task-draft" && typeof b.taskDraft === "string" && /^[a-f0-9]{16}$/.test(b.taskDraft)) { newTaskLeaveDraft(); newTaskAskedFor(b.taskDraft); reloadDone("/tasks/new?draft=" + b.taskDraft + newTaskSet("&")); return; }
         var refused = false;
         if (b.results && b.results.length) for (var i = 0; i < b.results.length; i++) if (b.results[i] && b.results[i].ok === false) refused = true;
         // Some of it was made: what was not is read first, and the page its Reload reads lands as any other's.
@@ -2388,7 +2391,7 @@ ${FIT_JS}
       try { fillRunSlots(); } catch (e) { /* transcript entries remain in their static box */ }
       try { loadFrames(el); allViewNumbers(); } catch (e) { /* the swapped panel's frames stay empty */ }
       if (el.id === "p-wntc-steps") { newTaskEnded(); newTaskReadings(); }
-      if (el.id === "p-wntc-drafts") { newTaskDrafted(true); goalDrafted(true); }
+      if (el.id === "p-wntc-drafts") { newTaskDrafted(true); goalDrafted(true); newTaskPics(); }
       tickMarks(el);
     });
     if (keep) keepFocus(el, keep);
@@ -3672,11 +3675,16 @@ ${FIT_JS}
   }
   // The picture as it is sent: drawn again at most PHOTO.side on its long side, as a JPEG. One this browser cannot draw goes as it is,
   // and the server says what it is.
-  // At most \`most\` bytes, where the place it goes to takes less than a To do's report does.
-  function photoSmaller(file, most) {
+  // At most \`most\` bytes, where the place it goes to takes less than a To do's report does, and \`side\` where it is to be smaller.
+  function photoSmaller(file, most, side) {
     if (typeof createImageBitmap !== "function") return Promise.resolve(file);
     return createImageBitmap(file, { imageOrientation: "from-image" }).then(function (map) {
-      var scale = Math.min(1, PHOTO.side / Math.max(map.width, map.height));
+      var scale = Math.min(1, (side || PHOTO.side) / Math.max(map.width, map.height));
+      // A picture of a screen is mostly words: a task's that is small enough goes as it is, and stays as sharp.
+      if (side && scale === 1 && file.size <= PHOTO.bytes && /^image\\/(?:png|jpeg|webp)$/.test(file.type)) {
+        if (typeof map.close === "function") map.close();
+        return file;
+      }
       var canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.round(map.width * scale));
       canvas.height = Math.max(1, Math.round(map.height * scale));
@@ -3738,6 +3746,170 @@ ${FIT_JS}
     photoSend(photoPart(box, "file").form, false);
     photoPart(box, "file").focus();
   });
+  // Issue #1697: the pictures of a task being written (\`data-pics\`): pasted, dropped or picked, each sent on its own and kept by the id the server
+  // answered with, with the line the person writes under it. The form sends what stands in the part as it is read then (\`data-type="own-pics"\`), and the
+  // ids are kept in this tab beside the words, so they go along to a draft and to another project. A file that is refused leaves nothing.
+  var PICS = ${JSON.stringify({ path: TASK_PICTURE_PATH, side: TASK_PICTURE_DRAWN_SIDE, most: TASK_PICTURES_MAX, large: TASK_PICTURE_REFUSALS["photo-too-large"], between: "The picture could not be sent: something in front of this console refuses a request of this size. It has to let 3 MB through.", full: `${TASK_PICTURES_MAX} pictures at most: the rest were not added.`, none: "Only a picture goes here: JPEG, PNG or WebP.", lost: "The picture could not be sent. Add it again.", kept: "Added. It is kept for an hour, and then with the task." })};
+  function picsOf(el) { return el && typeof el.querySelector === "function" ? el.querySelector("[data-pics]") : null; }
+  function picsRows(box) { return box ? Array.prototype.slice.call(box.querySelectorAll("li[data-pic]")) : []; }
+  // The pictures on their way, each with the part it is for. A goal's task may move or go meanwhile: then the part is another, or none.
+  var picsWay = [];
+  function picsBusy(box) { return picsWay.filter(function (way) { return way.box === box; }).length; }
+  function picsAdding(n) { return n === 0 ? "" : n === 1 ? "Adding the picture\u2026" : "Adding " + n + " pictures\u2026"; }
+  function picsRead(box) {
+    return picsRows(box).map(function (li) {
+      var says = li.querySelector(".nt-say").value.trim(), one = { id: li.getAttribute("data-pic") };
+      if (says !== "") one.says = says;
+      return one;
+    });
+  }
+  function picsPart(box, name) { return box.querySelector("[data-pics-" + name + "]"); }
+  function picsSay(box, words) { picsPart(box, "said").textContent = words; }
+  function picsDraw(box) {
+    var n = picsRows(box).length;
+    box.querySelector(".nt-add").hidden = n + picsBusy(box) >= PICS.most;
+    picsPart(box, "who").hidden = n === 0;
+    newTaskPics();
+  }
+  function picsPut(box, one) {
+    var row = picsPart(box, "one").content.cloneNode(true).querySelector("li");
+    row.setAttribute("data-pic", one.id);
+    row.querySelector("a").href = PICS.path + "?id=" + one.id;
+    row.querySelector("img").src = PICS.path + "?id=" + one.id;
+    row.querySelector(".nt-say").value = one.says || "";
+    box.querySelector("ul").insertBefore(row, box.querySelector(".nt-add"));
+    return row;
+  }
+  // What was kept, checked again as it is read: an id the server gave, and words.
+  function picsKept(list) {
+    return (Array.isArray(list) ? list : []).filter(function (one) { return one && /^task-[a-f0-9]{32}$/.test(String(one.id)); }).slice(0, PICS.most).map(function (one) { return typeof one.says === "string" ? { id: one.id, says: one.says } : { id: one.id }; });
+  }
+  function picsSet(box, list) {
+    if (!box) return;
+    picsRows(box).forEach(function (li) { li.remove(); });
+    picsKept(list).forEach(function (one) { picsPut(box, one); });
+    picsSay(box, picsAdding(picsBusy(box)));
+    picsDraw(box);
+  }
+  // A picture came or went: its form keeps what stands in it, as it does when a word changes.
+  function picsMoved(box) {
+    picsDraw(box);
+    if (newTaskForm && newTaskForm.contains(box)) newTaskKeep(newTaskAll(), newTaskDraftKept());
+    if (goalForm && goalForm.contains(box)) goalKeep();
+  }
+  function picsSend(file) {
+    return photoSmaller(file, null, PICS.side).then(function (blob) {
+      if (blob.size > PHOTO.bytes) return { why: PICS.large };
+      return photoText(blob).then(function (data) { return post(PICS.path, { data: data }, true); }).then(function (r) {
+        if (signedOut(r)) return { out: true };
+        var kept = r.ok && r.body ? r.body.picture : null;
+        if (kept && /^task-[a-f0-9]{32}$/.test(String(kept.id))) return { id: kept.id };
+        return { why: r.status === 413 && !(r.body && typeof r.body.error === "string") ? PICS.between : errorOf(r) };
+      });
+    }).catch(function () { return { why: PICS.lost }; });
+  }
+  function picsAdd(box, files) {
+    var room = PICS.most - picsRows(box).length - picsBusy(box);
+    var pictures = Array.prototype.filter.call(files, function (file) { return !file.type || /^image\\//.test(file.type); });
+    if (pictures.length === 0) { picsSay(box, PICS.none); return; }
+    var take = pictures.slice(0, Math.max(0, room)), why = pictures.length > take.length ? PICS.full : "", last = null;
+    if (take.length === 0) { picsSay(box, why); return; }
+    var ways = take.map(function (file) { return { box: box, file: file }; });
+    picsWay = picsWay.concat(ways);
+    picsDraw(box);
+    picsSay(box, picsAdding(take.length));
+    // One after the other, so they stand as they were given.
+    ways.reduce(function (before, way) {
+      return before.then(function () { return way.box ? picsSend(way.file) : {}; }).then(function (got) {
+        picsWay = picsWay.filter(function (one) { return one !== way; });
+        if (!way.box) return;
+        if (got.id) last = picsPut(way.box, got);
+        else if (got.why) why = got.why;
+        picsMoved(way.box);
+      });
+    }, Promise.resolve()).then(function () {
+      var now = ways[ways.length - 1].box, on = document.activeElement;
+      if (!now) return;
+      picsSay(now, why || (last ? PICS.kept : ""));
+      // To the line under it, but never away from a line the person is writing in.
+      if (last && now.contains(last) && now.contains(on) && !on.classList.contains("nt-say")) last.querySelector(".nt-say").focus();
+    });
+  }
+  function picsHas(data, kind) { return Boolean(data) && Array.prototype.indexOf.call(data.types || [], kind) >= 0; }
+  // Of a goal the part is its task's: the one the paste or the drop is in.
+  function picsAt(target) {
+    var form = closestOf(target, "form[data-new-task], form[data-goal]");
+    if (!form) return null;
+    return { form: form, box: form === goalForm ? picsOf(closestOf(target, "li[data-goal-task]")) : picsOf(form) };
+  }
+  document.addEventListener("click", function (ev) {
+    var box = ev.target && typeof ev.target.closest === "function" ? ev.target.closest("[data-pics]") : null;
+    if (!box) return;
+    if (ev.target.closest("[data-pics-add]")) picsPart(box, "file").click();
+    var off = ev.target.closest("[data-pics-off]");
+    if (!off) return;
+    off.closest("li").remove();
+    picsSay(box, "Taken away.");
+    picsMoved(box);
+    picsPart(box, "add").focus();
+  });
+  document.addEventListener("change", function (ev) {
+    var pick = ev.target;
+    if (!pick || typeof pick.hasAttribute !== "function" || !pick.hasAttribute("data-pics-file") || !pick.files || pick.files.length === 0) return;
+    // The list goes empty with the field, which is emptied so that the same file can be picked again.
+    var files = Array.prototype.slice.call(pick.files);
+    pick.value = "";
+    picsPart(pick.closest("[data-pics]"), "add").focus();
+    picsAdd(pick.closest("[data-pics]"), files);
+  });
+  // A picture that was copied. Words that carry a picture of themselves, as from a sheet, are pasted as words.
+  document.addEventListener("paste", function (ev) {
+    var data = ev.clipboardData, at = data && data.files && data.files.length > 0 && !picsHas(data, "text/plain") && ev.target ? picsAt(ev.target.nodeType === 1 ? ev.target : ev.target.parentElement) : null;
+    if (!at || !at.box) return;
+    ev.preventDefault();
+    picsAdd(at.box, data.files);
+  });
+  // A file dropped beside the part would take the page to it, and the words with it: the whole form takes it.
+  var picsOver = null;
+  function picsLight(box) {
+    if (picsOver === box) return;
+    if (picsOver) picsOver.classList.remove("nt-over");
+    picsOver = box;
+    if (box) box.classList.add("nt-over");
+  }
+  document.addEventListener("dragover", function (ev) {
+    var at = picsHas(ev.dataTransfer, "Files") && ev.target && ev.target.nodeType === 1 ? picsAt(ev.target) : null;
+    picsLight(at ? at.box : null);
+    if (!at) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = at.box ? "copy" : "none";
+  });
+  document.addEventListener("dragleave", function (ev) { if (!ev.relatedTarget) picsLight(null); });
+  document.addEventListener("drop", function (ev) {
+    var at = picsHas(ev.dataTransfer, "Files") && ev.target && ev.target.nodeType === 1 ? picsAt(ev.target) : null;
+    picsLight(null);
+    if (!at) return;
+    ev.preventDefault();
+    if (!at.box) return;
+    var fold = closestOf(at.box, "details.gtk-d");
+    if (fold) fold.open = true;
+    picsAdd(at.box, ev.dataTransfer.files);
+  });
+  // One that does not come says so where it would stand: it was not kept any more, or was not to be read just now.
+  function pictureGone(img) {
+    var at = img.closest("a"), said = document.createElement("span"), path = img.getAttribute("src") || img.src;
+    said.className = "nt-gone";
+    said.textContent = "Not shown";
+    fetch(path, { credentials: "same-origin" }).then(function (res) { if (res.status === 404) said.textContent = "Not kept any more"; }, function () {});
+    if (at) at.removeAttribute("href");
+    var box = img.closest("[data-pics]");
+    img.replaceWith(said);
+    if (box) picsSay(box, "A picture is not shown: it may not be kept any more. Take it away and add it again.");
+  }
+  document.addEventListener("error", function (ev) {
+    var img = ev.target;
+    if (img && img.tagName === "IMG" && (img.hasAttribute("data-task-picture") || closestOf(img, "li[data-pic]"))) pictureGone(img);
+  }, true);
   // \`opener\` is the button that was pressed: of a form's named buttons only that one says anything (New task's Only open
   // the issue beside Create task), where every one of them stands in the form's elements.
   function bodyOf(form, opener) {
@@ -3770,6 +3942,13 @@ ${FIT_JS}
       if (!on) continue;
       // What pi drafts from is the words in New task's box as it is asked, which stand in another form (issue #1358).
       var t = el.getAttribute("data-type");
+      // The pictures of the task, or those of New task's for a draft of it, as they stand there (issue #1697).
+      if (t === "own-pics" || t === "nt-pics") {
+        var pics = t === "own-pics" ? closestOf(el, "[data-pics]") : picsOf(newTaskForm);
+        if (picsBusy(pics) > 0) throw new Error("A picture is still being added: try again in a moment");
+        if (picsRows(pics).length > 0) out[el.name] = picsRead(pics);
+        continue;
+      }
       // And the goal and its day, for a draft of its tasks (issue #1707).
       var v = t === "nt-words" && newTaskWords ? newTaskWords.value : (t === "goal-words" || t === "goal-by") && goalForm ? goalNamed(goalForm, t === "goal-by" ? "by" : "goal").value : el.value;
       // Issue #1470: a note that stands already is sent empty where a person emptied it; left out, it would stay.
@@ -4670,6 +4849,7 @@ ${FIT_JS}
   var NEW_TASK_OPTIONS = ["model", "maxTurns", "flow", "image"];
   function newTaskForget() {
     newTaskLeft = null;
+    newTaskAsked = null;
     try { sessionStorage.removeItem(NEW_TASK_KEY); } catch (e) { /* nothing is kept where nothing can be */ }
   }
   function newTaskKept() {
@@ -4679,6 +4859,7 @@ ${FIT_JS}
       if (kept.person === pagePerson && kept.fields && typeof kept.fields === "object") {
         if (kept.draft && typeof kept.draft === "object") Object.defineProperty(kept.fields, "draft", { value: kept.draft });
         if (kept.left && typeof kept.left === "object") newTaskLeft = kept.left;
+        if (typeof kept.asked === "string") newTaskAsked = kept.asked;
         return kept.fields;
       }
     } catch (e) { /* read as none */ }
@@ -4689,9 +4870,17 @@ ${FIT_JS}
     var kept = { person: pagePerson, fields: fields };
     if (draft) kept.draft = draft;
     if (newTaskLeft) kept.left = newTaskLeft;
+    if (newTaskAsked) kept.asked = newTaskAsked;
     try { sessionStorage.setItem(NEW_TASK_KEY, JSON.stringify(kept)); return true; } catch (e) { return false; }
   }
   var newTaskLeft = null;
+  // The draft whose pictures are the ones this tab keeps: it asked for that draft, or was given them once. Opened in any other tab, a draft brings its own.
+  var newTaskAsked = null;
+  function newTaskAskedFor(id) {
+    var fields = newTaskKept();
+    newTaskAsked = id;
+    if (fields) newTaskKeep(fields, fields.draft);
+  }
   // What the person set that this form has no field for, as where no automation is picked yet: it waits for the one that has.
   var newTaskRest = {};
   // Whether a field holds something of the person's: a list, or a field with one choice, always holds a value, which is theirs only
@@ -4720,6 +4909,9 @@ ${FIT_JS}
     // The goal the person picked, which holds for any automation and is never an option of the run.
     var aim = form.querySelector('select[name="goal"]');
     if (aim ? newTaskChose(aim) : typeof newTaskRest.goal === "string") out.goal = aim ? aim.value : newTaskRest.goal;
+    // The pictures are the person's wherever the task goes (issue #1697), and never a draft's.
+    var pics = picsRead(picsOf(form));
+    if (pics.length > 0) out.pictures = pics;
     return out;
   }
   // The task the page shows was made, so its words are on the forge and no longer a draft.
@@ -4732,6 +4924,7 @@ ${FIT_JS}
   // after the stream has drawn the steps anew. A value that is the automation's own, its placeholder, is no option.
   function newTaskReadings() {
     if (!newTaskForm) return;
+    newTaskPics();
     var box = newTaskForm.querySelector('[name="start"]');
     var own = false;
     for (var name of NEW_TASK_OPTIONS) {
@@ -4746,6 +4939,18 @@ ${FIT_JS}
     for (var said of newTaskForm.querySelectorAll("[data-nt-skill]")) {
       var same = Boolean(flow) && flow.value === said.getAttribute("data-nt-skill");
       for (var word of said.querySelectorAll("[data-nt-skill-is]")) word.hidden = (word.getAttribute("data-nt-skill-is") === "same") !== same;
+    }
+  }
+  // What a draft may cost and what pi reads for it, as the task has pictures or none (data-nt-pics): in the form, and in the panel over it that the
+  // stream draws again.
+  function newTaskPics() {
+    var box = picsOf(newTaskForm);
+    if (!box) return;
+    var some = picsRows(box).length + picsBusy(box) > 0;
+    for (var part of document.querySelectorAll("[data-nt-pics]")) {
+      if (!part.hasAttribute("data-nt-pics-none")) part.setAttribute("data-nt-pics-none", part.textContent);
+      var says = part.getAttribute(some ? "data-nt-pics" : "data-nt-pics-none");
+      if (part.textContent !== says) part.textContent = says;
     }
   }
   // Each line of what is set says what its field holds (data-set-of), and with nothing in it what it said when it was drawn.
@@ -4805,6 +5010,7 @@ ${FIT_JS}
       if (el && el.value.trim() !== "") return false;
     }
     var now = new URLSearchParams(location.search);
+    if (picsBusy(picsOf(newTaskForm)) > 0) return false;
     if (newTaskOwn() || now.get("automation") || now.get("options") || now.get("repository") || now.get("folder") || now.get("project")) return false;
     return !newTaskWords || newTaskWords.value.trim() === newTaskWords.defaultValue.trim();
   }
@@ -4836,7 +5042,12 @@ ${FIT_JS}
     var goes = newTaskFields(newTaskForm, bare ? [] : NEW_TASK_OPTIONS);
     if (mine.title) goes.title = mine.title;
     if (mine.doneWhen) goes.doneWhen = mine.doneWhen;
-    goes.body = newTaskWords && newTaskWords.value !== newTaskWords.defaultValue ? newTaskWords.value : mine.body || (newTaskWords ? newTaskWords.value : "");
+    // What this tab had put by for a draft it did not ask for goes back whole: its words with its pictures, and none of the draft's.
+    var words = newTaskWords ? newTaskWords.value : "", said = Boolean(newTaskWords) && words !== newTaskWords.defaultValue;
+    var own = !said && mine.pictures !== undefined && mine.back !== true;
+    goes.body = said ? words : mine.body || (own ? "" : words);
+    if (own) delete goes.pictures;
+    if (own && mine.pictures.length > 0) goes.pictures = mine.pictures;
     newTaskKeep(goes, null);
   }
   // A text as a forge reads it (task-draft.mjs \`asForge\`), to find a marked phrase in.
@@ -4863,19 +5074,32 @@ ${FIT_JS}
   }
   if (newTaskForm) {
     var draft = newTaskKept();
+    var picturesPart = picsOf(newTaskForm), picturesOf = picturesPart ? picturesPart.getAttribute("data-pics-of") : null;
+    var picturesGiven = picturesOf === null ? [] : JSON.parse(picturesPart.getAttribute("data-pics-given"));
+    // A draft opened in another tab, or by another operator, comes with the pictures it was asked for with, or with none. While pi is at it, the words
+    // here are this tab's where it has any, and so are the pictures.
+    var had = draft !== null && (Boolean(draft.pictures) || NEW_TASK_WORDS.some(function (name) { return typeof draft[name] === "string" && draft[name].trim() !== ""; }));
+    var picturesTheirs = picturesOf !== null && newTaskAsked !== picturesOf && (newTaskDraftId !== null || !had);
     if (newTaskDraftId !== null && draft) {
       var edits = draft.draft && draft.draft.of === newTaskDraftId ? draft.draft : null;
       // Back at a draft the person left: as they left it.
       if (!edits && newTaskLeft && newTaskLeft.draft && newTaskLeft.draft.of === newTaskDraftId && newTaskLeft.fields) { edits = newTaskLeft.draft; draft = newTaskLeft.fields; }
       if (edits) {
+        picturesTheirs = false;
         newTaskMine = edits.mine && typeof edits.mine === "object" ? edits.mine : null;
         if (newTaskWords && typeof edits.words === "string") newTaskWords.value = edits.words;
       } else {
         // Kept from before this draft came: what they wrote is put by, and what they set is set here too.
         var wrote = draft.draft ? draft.draft.mine : draft;
-        if (wrote && ((wrote.title || "").trim() !== "" || (wrote.doneWhen || "").trim() !== "" || (newTaskWords && (wrote.body || "").trim() !== "" && wrote.body.trim() !== newTaskWords.value.trim()))) newTaskMine = { title: wrote.title, body: wrote.body, doneWhen: wrote.doneWhen };
+        var some = Boolean(wrote) && NEW_TASK_WORDS.some(function (name) { return (wrote[name] || "").trim() !== ""; });
+        var other = some && Boolean(newTaskWords) && (wrote.body || "").trim() !== newTaskWords.value.trim();
+        // Where they wrote other words than this draft was asked for with, the pictures here are of those, whoever asked for the draft.
+        if (picturesOf !== null && other) picturesTheirs = true;
+        var putBy = wrote ? wrote.pictures || draft.pictures || [] : [];
+        if (wrote && (other || (picturesTheirs && putBy.length > 0) || (wrote.title || "").trim() !== "" || (wrote.doneWhen || "").trim() !== "")) newTaskMine = { title: wrote.title, body: wrote.body, doneWhen: wrote.doneWhen };
+        if (picturesTheirs && newTaskMine) newTaskMine.pictures = putBy;
         var set = {};
-        for (var ns of NEW_TASK_OPTIONS.concat(["start", "uncommitted", "goal"])) if (draft[ns] !== undefined) set[ns] = draft[ns];
+        for (var ns of NEW_TASK_OPTIONS.concat(["start", "uncommitted", "goal", "pictures"])) if (draft[ns] !== undefined) set[ns] = draft[ns];
         draft = set;
       }
       var mineBox = newTaskForm.querySelector("[data-nt-mine]");
@@ -4898,8 +5122,11 @@ ${FIT_JS}
         if (!aimed) newTaskRest.goal = draft.goal;
         else if (Array.prototype.some.call(aimed.querySelectorAll("option"), function (o) { return o.value === draft.goal; })) aimed.value = draft.goal;
       }
+      picsSet(picturesPart, picturesTheirs ? picturesGiven : draft.pictures);
+      if (picturesTheirs || edits) newTaskAsked = picturesOf;
       if (newTaskDraftId !== null) newTaskKeep(newTaskAll(), newTaskDraftKept());
     }
+    if (!draft && picturesTheirs) { picsSet(picturesPart, picturesGiven); newTaskAsked = picturesOf; }
     newTaskForm.addEventListener("input", function (ev) {
       // A title is one line, however it was pasted.
       var title = ev && ev.target && ev.target.name === "title" ? ev.target : null;
@@ -4914,6 +5141,7 @@ ${FIT_JS}
       ev.preventDefault();
       if (typeof newTaskForm.requestSubmit === "function") newTaskForm.requestSubmit(newTaskForm.querySelector("[data-enter]") || undefined);
     });
+    if (picturesPart) picturesPart.hidden = false;
     var chips = newTaskForm.querySelector("[data-nt-starts]");
     if (chips) chips.hidden = false;
     newTaskReadings();
@@ -4975,7 +5203,7 @@ ${FIT_JS}
     var li = goalRows()[n - 1];
     var needs = [];
     for (var k = 1; k < n; k++) { var box = goalNamed(li, "needs" + n + "-" + k); if (box && box.checked) needs.push(k); }
-    return { title: goalNamed(li, "title" + n).value, repo: goalNamed(li, "repository" + n).value, text: goalNamed(li, "text" + n).value, needs: needs, days: Number(li.getAttribute("data-days")) || null };
+    return { title: goalNamed(li, "title" + n).value, repo: goalNamed(li, "repository" + n).value, text: goalNamed(li, "text" + n).value, needs: needs, days: Number(li.getAttribute("data-days")) || null, pictures: picsRead(picsOf(li)) };
   }
   function goalWrite(n, v) {
     var li = goalRows()[n - 1];
@@ -4985,6 +5213,12 @@ ${FIT_JS}
     goalNamed(li, "text" + n).value = v.text;
     for (var k = 1; k < n; k++) { var box = goalNamed(li, "needs" + n + "-" + k); if (box) box.checked = v.needs.indexOf(k) >= 0; }
     if (v.days) li.setAttribute("data-days", String(v.days)); else li.removeAttribute("data-days");
+    picsSet(picsOf(li), v.pictures);
+  }
+  // The pictures still on their way go with their task: \`to(n)\` where task n goes, or 0 where it goes away.
+  function goalPics(to) {
+    var parts = goalRows().map(picsOf);
+    picsWay.forEach(function (way) { var at = parts.indexOf(way.box); if (at >= 0) way.box = parts[to(at + 1) - 1] || null; });
   }
   function goalShow(li, on) {
     li.hidden = !on;
@@ -4992,7 +5226,7 @@ ${FIT_JS}
     for (var i = 0; i < controls.length; i++) controls[i].disabled = !on;
   }
   function goalAll() { return goalShown().map(function (_, i) { return goalRead(i + 1); }); }
-  function goalBlank() { return { title: "", repo: "", text: "", needs: [], days: null }; }
+  function goalBlank() { return { title: "", repo: "", text: "", needs: [], days: null, pictures: [] }; }
   // The rows as \`tasks\` has them, one at least.
   function goalFill(tasks) {
     var rows = goalRows();
@@ -5000,10 +5234,10 @@ ${FIT_JS}
   }
   function goalKeptTask(one, i) {
     var v = one && typeof one === "object" ? one : {};
-    return { title: String(v.title || ""), repo: String(v.repo || ""), text: String(v.text || ""), needs: Array.isArray(v.needs) ? v.needs.filter(function (k) { return k >= 1 && k <= i; }) : [], days: Number(v.days) > 0 ? Number(v.days) : null };
+    return { title: String(v.title || ""), repo: String(v.repo || ""), text: String(v.text || ""), needs: Array.isArray(v.needs) ? v.needs.filter(function (k) { return k >= 1 && k <= i; }) : [], days: Number(v.days) > 0 ? Number(v.days) : null, pictures: picsKept(v.pictures) };
   }
   function goalKeptTasks(list) { return Array.isArray(list) ? list.slice(0, goalRows().length).map(goalKeptTask) : null; }
-  function goalWrote(tasks) { return Array.isArray(tasks) && tasks.some(function (t) { return t.title.trim() !== "" || t.text.trim() !== ""; }); }
+  function goalWrote(tasks) { return Array.isArray(tasks) && tasks.some(function (t) { return t.title.trim() !== "" || t.text.trim() !== "" || t.pictures.length > 0; }); }
   function goalTag(name, of, words) { var el = document.createElement(name); if (words !== undefined) el.textContent = words; of.appendChild(el); return el; }
   function goalSay() {
     if (!goalForm) return;
@@ -5088,6 +5322,7 @@ ${FIT_JS}
   if (goalForm) {
     var ops = goalForm.querySelectorAll("[data-goal-op]");
     for (var o = 0; o < ops.length; o++) ops[o].hidden = false;
+    for (var gp of goalForm.querySelectorAll("[data-pics]")) gp.hidden = false;
     try {
       var kept = JSON.parse(sessionStorage.getItem(GOAL_KEY) || "null");
       // What another person typed in this tab is nobody's here.
@@ -5134,7 +5369,7 @@ ${FIT_JS}
       if (kind === "hand") write(Math.max(1, all.findIndex(function (t) { return t.title.trim() === ""; }) + 1));
       if (kind === "all") for (var each of rows.slice(0, shown)) fold(each, true);
       if (kind === "done") { var closed = fold(li, false); if (closed) closed.querySelector("summary").focus(); }
-      if (kind === "back" && goalMine) { goalFill(goalMine); goalMine = null; op.closest("[data-goal-mine]").hidden = true; }
+      if (kind === "back" && goalMine) { goalPics(function () { return 0; }); goalFill(goalMine); goalMine = null; op.closest("[data-goal-mine]").hidden = true; }
       if ((kind === "up" && n > 1) || (kind === "down" && n < shown)) {
         var a = kind === "up" ? n - 1 : n, b = a + 1;
         var swap = function (k) { return k === a ? b : k === b ? a : k; };
@@ -5144,6 +5379,7 @@ ${FIT_JS}
         var freed = moved[a - 1].needs.indexOf(b) >= 0;
         moved.forEach(function (v, i) { v.needs = v.needs.filter(function (k) { return k < i + 1; }); });
         var folds = [a, b].map(function (k) { return rows[k - 1].querySelector("details.gtk-d").open; });
+        goalPics(swap);
         goalFill(moved);
         fold(rows[a - 1], folds[1]);
         fold(rows[b - 1], folds[0]);
@@ -5156,6 +5392,7 @@ ${FIT_JS}
       if (kind === "out" && shown > 1) {
         var opened = rows.slice(0, shown).map(function (row) { return row.querySelector("details.gtk-d").open; });
         opened.splice(n - 1, 1);
+        goalPics(function (k) { return k === n ? 0 : k > n ? k - 1 : k; });
         goalFill(all.filter(function (_, i) { return i !== n - 1; }).map(function (v) { v.needs = v.needs.filter(function (k) { return k !== n; }).map(function (k) { return k > n ? k - 1 : k; }); return v; }));
         opened.forEach(function (on, i) { fold(rows[i], on); });
         rows[Math.min(n, shown - 1) - 1].querySelector("summary").focus();
@@ -5228,6 +5465,7 @@ ${FIT_JS}
         var into = newTaskField(back);
         if (into && typeof newTaskMine[back] === "string" && newTaskMine[back].trim() !== "") into.value = newTaskMine[back];
       }
+      if (newTaskMine.pictures) picsSet(picsOf(newTaskForm), newTaskMine.pictures);
       newTaskMine.back = true;
       t.closest("[data-nt-mine]").hidden = true;
       newTaskKeep(newTaskAll(), newTaskDraftKept());

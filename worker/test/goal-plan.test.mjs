@@ -47,6 +47,9 @@ test("a goal is one project's words and 1 to 8 tasks, each with a title, a repos
 	refused({ tasks: [task("One"), task("Two", "github:acme/api", [1, 1])] }, /each once/);
 	refused({ tasks: [task("One", "github:acme/api", [], "x".repeat(4001))] }, /Task 1's text must be at most 4000/);
 	refused({ tasks: [task("One", "github:acme/api", [], "token glpat-" + "a".repeat(20))] }, /Task 1's text holds what looks like a key, so nothing was made/);
+	const picture = { id: `task-${"ab".repeat(16)}`, digest: "cd".repeat(32), type: "image/png", width: 40, height: 30, bytes: 600 };
+	assert.deepEqual(goalOf({ goal: "G", tasks: [{ ...task("One"), pictures: [{ ...picture, says: "The page" }] }] }, { members: MEMBERS }).tasks[0].pictures, [{ ...picture, says: "The page" }]);
+	refused({ tasks: [{ ...task("One"), pictures: [{ ...picture, says: `token glpat-${"a".repeat(20)}` }] }] }, /what stands under a picture of Task 1 holds what looks like a key, so nothing was made/);
 	assert.match(goalOf({ goal: "G", tasks: [task("One", "/srv/folder")] }, { members: ["/srv/folder"] }).refusal, /no repository on a forge/);
 });
 
@@ -741,4 +744,27 @@ test("a repository that left the project since the confirm makes nothing; a read
 	w.store.s.facts = { at: new Date(w.at()).toISOString(), cut: true, repos: [], items: [] };
 	await w.taker.take("api");
 	assert.equal((await w.read()).tasks[0].closedAt, undefined, "a read cut short says nothing of what closed");
+});
+
+test("issue #1697: each task of a goal has its own pictures: kept while the goal goes on, the issue's before its place on the board, and in its text as a number alone", async () => {
+	const picture = { id: `task-${"ab".repeat(16)}`, digest: "cd".repeat(32), type: "image/png", width: 40, height: 30, bytes: 600, says: "The old list" };
+	const w = world({ lanes: { now: [], next: [], later: [], notPlanned: [] } });
+	const did = [];
+	let failing = 2;
+	const pictures = {
+		hold: async (list, ms) => (did.push(["hold", list.length, ms > 86_400_000]), { gone: [] }),
+		attach: async (item, list) => { if (failing > 0) { failing -= 1; return { error: "ECONNRESET" }; } did.push(["attach", item, list, w.store.s.current.roadmap.lanes.now.length + w.store.s.current.roadmap.lanes.next.length]); return { gone: [] }; },
+	};
+	await w.add([{ ...task("Keep an export schedule"), pictures: [picture] }, task("Mail a link")]);
+	assert.deepEqual((await w.read()).tasks.map((t) => t.pictures?.length ?? 0), [1, 0]);
+	await w.taker.take("api");
+	assert.deepEqual([w.calls.make.length, (await w.read()).tasks[0].state], [0, "asked"], "a host that knows no pictures leaves the plan");
+	const taker = makePlanTaker({ plans: w.plans, store: w.store, work: w.work, projects: () => w.projects, host: "mini2", now: w.at, log: () => {}, pictures, consoleUrl: null, makeItem: async (member, fields) => { w.calls.make.push(fields); return { number: 175 + w.calls.make.length, actor: "41", id: 1 }; }, linkItem: async () => {} });
+	await taker.take("api");
+	assert.deepEqual(did, [["hold", 1, true], ["attach", "github:acme/api#176", [picture], 0]], "tried again where Valkey did not answer, and nothing is on the board before it");
+	assert.deepEqual(w.calls.make.map((c) => c.body), ["Keep an export schedule, in words.\n\n1 picture came with this task. It stays in pi-dispatch, for its operators.", "Mail a link, in words."]);
+	const plan = await w.read();
+	assert.deepEqual(plan.tasks.map((t) => [t.title, t.pictures]), [[undefined, undefined], [undefined, undefined]], "they go with its words");
+	// One a form could not have made is refused whole.
+	assert.match(goalOf({ goal: "G", tasks: [{ ...task("A"), pictures: [{ ...picture, digest: "x" }] }] }, { members: MEMBERS }).refusal, /pictures could not be read/);
 });

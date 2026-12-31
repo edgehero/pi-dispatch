@@ -50,7 +50,7 @@ const made = { ...taken, ref: "github:acme/web#530", madeAt: at(20_000) };
 const settled = { settledAt: at(5_000) };
 
 /** What a draft is made with on this deployment, and one as its worker left it (issue #1358 part 2). */
-export const DRAFTER = Object.freeze({ capMicros: 50_000, provider: "anthropic", model: "claude-sonnet-5-5", needsMicros: 31_300 });
+export const DRAFTER = Object.freeze({ capMicros: 50_000, picturesCapMicros: 150_000, sees: true, provider: "anthropic", model: "claude-sonnet-5-5", needsMicros: 31_300 });
 const DRAFT_ID = "fedcba9876543210";
 export const DRAFT = Object.freeze({ v: 1, id: DRAFT_ID, at: at(40_000), by: "ops", state: "pending", project: "web", member: "github:acme/web", same: "c".repeat(64), provider: "anthropic", model: "claude-sonnet-5-5", capMicros: 50_000, words: "The export button can be clicked twice while an export runs. Show that it is busy and ignore the second click." });
 const begun = { host: "mini1", startedAt: at(30_000) };
@@ -200,6 +200,8 @@ export const NEW_TASK_DRAW = Object.freeze({
   "task-draft-lost.operator": drafting({ state: "lost", ...ended }),
   "task-draft-gone.operator": () => drawNewTask({ query: `draft=${DRAFT_ID}` }),
   "task-draft-unread.operator": () => drawNewTask({ query: `draft=${DRAFT_ID}`, drafted: "unread" }),
+  // Issue #1697: a draft of a task with four pictures, of which the cap had room for three.
+  "task-draft-pictures.operator": drafting({ ...done, capMicros: 150_000, costMicros: 121_000, saw: 3, sawWhy: "cost", pictures: [1, 2, 3, 4].map((n) => ({ id: `task-${String(n).repeat(32)}`, digest: String(n).repeat(64), type: "image/png", width: 460, height: 180, bytes: 21_000, ...(n === 1 && { says: "Two files from one double click" }) })) }),
   // Drafts turned off, and a cap that does not read: a task by hand, and no button.
   "task-draft-off.operator": () => drawNewTask({ query: "project=web", drafter: { ...DRAFTER, capMicros: 0 } }),
   "task-draft-unset.operator": () => drawNewTask({ query: "project=web", drafter: { ...DRAFTER, capMicros: null } }),

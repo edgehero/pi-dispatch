@@ -8,7 +8,7 @@
 import { DEFAULT_MODEL, DEFAULT_PROVIDER } from "@edgehero/pi-dispatch/config";
 import { publishRedactor, secretValuesIn } from "@edgehero/pi-dispatch/doctor-results";
 import { MICROS_PER_USD, formatMicros } from "@edgehero/pi-dispatch/money";
-import { TASK_DRAFT_CAP_MAX_MICROS, draftWordsOf, goalsLookCap, isTaskDraftId, makeTaskDrafts, redactAsRead, taskDraftCap } from "@edgehero/pi-dispatch/task-draft";
+import { TASK_DRAFT_CAP_MAX_MICROS, draftWordsOf, goalsLookCap, isTaskDraftId, makeTaskDrafts, redactAsRead, taskDraftCap, taskDraftPicturesCap } from "@edgehero/pi-dispatch/task-draft";
 import { draftModelOf, draftNeedsMicros, draftRequestBytes } from "@edgehero/pi-dispatch/task-draft-cost";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 import { folderName, foldersOf } from "./folder-task-view.mjs";
@@ -17,9 +17,10 @@ import { TaskRefused } from "./new-task-view.mjs";
 
 /**
  * What a draft is made with here, as the deployment's settings have it now: `{ capMicros, provider, model }`, `capMicros` 0 where
- * drafts are off and null where the setting does not read, so none is offered.
+ * drafts are off and null where the setting does not read, so none is offered. Of a task's own draft also `picturesCapMicros` (issue #1697), what one
+ * may spend whose task has pictures: more, since a picture is more to read than all of the words, unless the deployment set its own amount.
  */
-export const draftTermsOf = (from) => capTermsOf(taskDraftCap, from);
+export const draftTermsOf = (from) => ({ ...capTermsOf(taskDraftCap, from), picturesCapMicros: capTermsOf(taskDraftPicturesCap, from).capMicros });
 /** The same of a look at the goals (issue #1674), which has a cap of its own: `setting` and `noun` what `draftShortSaid` calls it. */
 export const goalsTermsOf = (from) => ({ ...capTermsOf(goalsLookCap, from), setting: "PI_GOALS_LOOK_COST_USD", noun: "look" });
 /** The same with `capOf(env)` as what one may spend. */
@@ -48,6 +49,22 @@ export function makeDraftNeeds({ readOverlay = () => null, builtinModel, builtin
     }
   };
 }
+/**
+ * Whether the deployment's model can look at a picture, as `(terms) => true | false | null` (issue #1697): null where that is not known here, and then
+ * the draft says it itself. One that cannot is told of no more to spend.
+ */
+export function makeDraftSees({ readOverlay = () => null, builtinModel, builtinChatModels }) {
+  return (terms) => {
+    try {
+      const input = draftModelOf(terms, { overlay: readOverlay(), builtinModel, builtinChatModels })?.input;
+      return Array.isArray(input) ? input.includes("image") : null;
+    } catch {
+      return null;
+    }
+  };
+}
+/** The terms with what that says: a draft with a model that cannot look costs what any draft costs. */
+export const draftTermsSeen = (terms, sees) => (sees === false ? { ...terms, sees, picturesCapMicros: terms.capMicros } : { ...terms, ...(sees === true && { sees }) });
 /** Whether the cap has no room for even that: never on a subscription, whose calls it does not judge (`notional`, the providers bound to one). */
 export const draftShort = ({ capMicros, provider }, needsMicros, notional = new Set()) => needsMicros !== null && needsMicros !== undefined && needsMicros > capMicros && !notional.has(provider);
 /** The cap that would be enough, in whole cents and never less than is needed, or null where none a draft may have is. */
@@ -99,12 +116,14 @@ export function draftOnFolder({ member, ...draft }, place) {
 
 /**
  * A press of Draft against projects.json and the settings as they are now (`termsNow()`, `draftTermsOf`): `{ fields, again, place }`,
- * `place` the repository (`{ kind, repo }`) or the folder (`foldersOf`'s), and `fields` what is kept for the worker. Throws `TaskRefused` with the sentence a person reads; nothing is written and no one is asked.
+ * `place` the repository (`{ kind, repo }`) or the folder (`foldersOf`'s), and `fields` what is kept for the worker, with `pictures` the task's own (issue #1697). Throws `TaskRefused` with the sentence a person reads; nothing is written and no one is asked.
  */
-export function planTaskDraft(body, { projects, termsNow, env = {} }) {
+export function planTaskDraft(body, { projects, termsNow, env = {}, pictures = null }) {
   const { project, repository, folder, words, again } = body ?? {};
   const terms = termsNow();
   if (terms.capMicros === 0) refuse("drafts by pi are turned off here (PI_TASK_DRAFT_COST_USD is 0): write the task yourself, which is free. Nothing was asked");
+  // The words under a picture go to the same model, so they are held to the same rule.
+  const saidUnder = (pictures ?? []).map((p) => p.says ?? "").join("\n");
   if (terms.capMicros === null) refuse("what a draft may spend (PI_TASK_DRAFT_COST_USD) does not read, so none is asked for. Nothing was asked");
   if (!Array.isArray(projects)) refuse("the projects file could not be read, so which repository this is for is not known. Nothing was asked");
   if (again !== undefined && !isTaskDraftId(again)) refuse("again must be the id of a draft. Nothing was asked");
@@ -118,6 +137,8 @@ export function planTaskDraft(body, { projects, termsNow, env = {} }) {
   if (said.refusal) refuse(`${said.refusal}. Nothing was asked`);
   // Before they leave this machine for a provider: a key of this deployment's, or anything shaped like a token.
   // A character nobody sees in the middle of a key hides nothing: it was refused above, and the worker reads the kept words without one.
-  if (redactAsRead(said.words, publishRedactor(secretValuesIn(env))) !== said.words) refuse("your words hold what looks like a key or a token, and they would go to a model: take it out, or write the task yourself. Nothing was asked");
-  return { fields: { project, member: on?.folder ?? repository, provider: terms.provider, model: terms.model, capMicros: terms.capMicros, words: said.words }, again: again ?? null, place };
+  const redact = publishRedactor(secretValuesIn(env));
+  if (redactAsRead(saidUnder, redact) !== saidUnder) refuse("what you wrote under a picture holds what looks like a key or a token, and it would go to a model: take it out, or write the task yourself. Nothing was asked");
+  if (redactAsRead(said.words, redact) !== said.words) refuse("your words hold what looks like a key or a token, and they would go to a model: take it out, or write the task yourself. Nothing was asked");
+  return { fields: { project, member: on?.folder ?? repository, provider: terms.provider, model: terms.model, capMicros: pictures === null ? terms.capMicros : terms.picturesCapMicros ?? terms.capMicros, words: said.words, ...(pictures !== null && { pictures }) }, again: again ?? null, place };
 }

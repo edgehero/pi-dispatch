@@ -51,6 +51,7 @@ import { ForgeRetry, InfraRetry } from "./processor.mjs";
 import { withFinishLine } from "./finish-line.mjs";
 import { withCutOff } from "./prompt-fence.mjs";
 import { settledForRun, withSettled } from "./settled.mjs";
+import { picturesForEvent, withPictures } from "./task-pictures.mjs";
 import { createAskpassHelper, defaultHostGit as defaultGit, hardenedCloneArgs as hardened, isCloneRefGone as isShaGone } from "./host-clone.mjs";
 
 /**
@@ -105,6 +106,8 @@ export async function prepareGithubWorkspace(
 		// since neither a person nor the issue did. Null for a job on no item; never throws.
 		finishFor = null,
 		partsFor = null,
+		// Issue #1697: the pictures that came with this job's task, `[{ n, type, says, gone }]`. Their files are written by the caller, for every kind of job.
+		pictures = [],
 	} = {},
 ) {
 	if (pin !== null && !validPin(pin)) throw new InfraRetry("prepare-github: the recovery pin is not a commit and a checkpoint store", { reason: "container-never-started" });
@@ -219,7 +222,7 @@ export async function prepareGithubWorkspace(
 			// they move together will widen the wrong one.
 			job.mainCheck !== undefined ? buildMainCheckPrompt(job.kind, job.flow, { head: sha, task: job.task, parts: job.mainCheck.parts ?? [] }) : job.command
 				? `/${job.command}`
-				: withCutOff(withSettled(withFinishLine(managedForkPrompt(job, buildPrompt({ flow: job.flow, target: job.target, comment: job.trigger?.comment, resumed: session?.resume === true, replica: job.replica, replicas: job.replicas, review: job.trigger?.review, instructions: job.instructions, fork: job.fork, mayMerge: job.mayMerge === true, ...(job.questionInput ? { question: job.questionInput } : {}), ...(job.cron === true ? { schedule: { id: job.trigger?.id, task: job.task } } : {}), ...(followUp !== null ? { followUp } : {}) })), doneMeans), settled, { except: own }), job.faultAgain),
+				: withCutOff(withSettled(withFinishLine(withPictures(managedForkPrompt(job, buildPrompt({ flow: job.flow, target: job.target, comment: job.trigger?.comment, resumed: session?.resume === true, replica: job.replica, replicas: job.replicas, review: job.trigger?.review, instructions: job.instructions, fork: job.fork, mayMerge: job.mayMerge === true, ...(job.questionInput ? { question: job.questionInput } : {}), ...(job.cron === true ? { schedule: { id: job.trigger?.id, task: job.task } } : {}), ...(followUp !== null ? { followUp } : {}) })), pictures), doneMeans), settled, { except: own }), job.faultAgain),
 			{ mode: 0o444 },
 		);
 		// The processor revalidates the reviewed trigger before prepare. This separate input selects the
@@ -273,6 +276,8 @@ export async function prepareGithubWorkspace(
 			// Issue #1319: the other issues of the change this one is a part of, `[{ ref, branch }]`, each with the branch its own run pushes to.
 			// References and branch names alone, the host's own words. The fifth.
 			...(parts !== null && parts.length > 0 ? { parts: parts.map(({ ref, branch }) => ({ ref, branch })) } : {}),
+			// Issue #1697: the pictures a person added to the task, `[{ path, says? }]`, or `{ gone: true, says? }` for one that is not kept any more. The sixth.
+			...(pictures.length > 0 ? { pictures: picturesForEvent(pictures) } : {}),
 		};
 		writeFile(join(jobDir, "event.json"), JSON.stringify(subset, null, 2), { mode: 0o444 });
 

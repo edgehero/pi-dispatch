@@ -71,7 +71,7 @@ async function world(t) {
 	w.drafts = makeTaskDrafts({ redis, now, key: prefix });
 	w.ask = (over = {}, opts) => w.drafts.add({ project: "web", member: MEMBER, by: "ops", provider: "openai", model: "gpt-x", capMicros: TASK_DRAFT_CAP_MICROS, words: WORDS, ...over }, opts);
 	w.runtime = (host = "mini1") => makeTaskDraftRuntime({
-		drafts: w.drafts, host, capMicros: w.capMicros, log: (event, fields) => w.logs.push({ event, ...fields }),
+		drafts: w.drafts, host, capMicros: w.capMicros, ...(w.picturesCapMicros && { picturesCapMicros: w.picturesCapMicros, pictures: w.pictures }), log: (event, fields) => w.logs.push({ event, ...fields }),
 		projects: () => w.projects(), readTriggers: () => ({ text: w.text, path: "/t.json" }),
 		mint: async (repo, kind) => { w.events.push(`mint ${kind} ${repo}`); if (w.mintFails) throw new Error("no"); return "read-token"; }, remoteUrlFor: () => w.origin, redact: publishRedactor([SECRET]),
 		folderOf: (at) => makeDraftFolder({ projects: () => w.projects(), roots: w.roots, perHour: w.perHour })(at), scratchRoot: join(root, "changes"),
@@ -91,13 +91,13 @@ async function world(t) {
 		const taskDrafts = w.runtime(host);
 		return makeProcessor({ redis: ledger, now, projects: () => w.projects(), getSettings: () => ({ provider: "anthropic", model: "other", maxTurns: 30, concurrency: 1, dailyCap: 10, dailyCostUsd: "1", maxCostUsd: "5", ...w.settings }), ...w.more, cancelJob() {}, stopContainer() {}, cancelPollMs: 60000, recordRun: (args) => w.records.push(buildRecord(args)), deps: {
 			taskDrafts,
-			imagePreflight: async () => ({ ok: true, piVersion: "1.9.0", capabilities: ["taskDraft", "exitAuth", "costCap", "modelPolicy"] }),
+			imagePreflight: async () => ({ ok: true, piVersion: "1.9.0", capabilities: ["taskDraft", "exitAuth", "costCap", "modelPolicy", ...(w.capabilities ?? [])] }),
 			checkProviderCredential: async (job) => { w.events.push(`credential ${job.provider}`); return { ok: true }; }, checkModelsKnown: () => ({ ok: true }),
 			mintToken: async () => assert.fail("a draft has no forge token"), isDefaultBranchProtected: async () => assert.fail("nor a branch to protect"),
 			prepareWorkspace: makePrepareWorkspace({ jobsDir: join(root, "jobs"), forgeFor: () => ({ host: {} }), taskDrafts }),
 			async runContainer({ job, prepared, token }) {
 				w.events.push("container");
-				w.ran = { job, prepared, token, files: readdirSync(prepared.workspace), prompt: readFileSync(join(prepared.jobDir, "prompt.md"), "utf8"), input: readTaskDraft({ path: join(prepared.jobDir, "task-draft.json") }) };
+				w.ran = { job, prepared, token, files: readdirSync(prepared.workspace), prompt: readFileSync(join(prepared.jobDir, "prompt.md"), "utf8"), input: readTaskDraft({ path: join(prepared.jobDir, "task-draft.json") }), shown: readdirSync(prepared.jobDir).filter((name) => name.startsWith("task-picture-")).sort().map((name) => readFileSync(join(prepared.jobDir, name), "utf8")) };
 				if (w.gate) await w.gate();
 				if (w.agent) await w.agent(prepared);
 				if (w.unsigned) delete prepared.answerDraftDigest;
@@ -423,7 +423,7 @@ async function onFolder(t, files = {}) {
 	w.queued = [];
 	w.taker = (host, over = {}) => makeFolderTaskTaker({
 		tasks: { rows: async () => [], now: async () => w.at }, host, projects: () => w.projects(), roots: w.roots, perHour: w.perHour, queueName: w.queue.name, changesDir: join(w.root, `changes-${host}`), now: () => w.at,
-		drafts: w.drafts, enqueueDraft: async (queue, id) => { w.queued.push(`${host} ${id}`); return enqueueTaskDraftJob(w.queue, { id }); }, ...over,
+		drafts: w.drafts, enqueueDraft: async (queue, draft) => { w.queued.push(`${host} ${draft.id}`); return enqueueTaskDraftJob(w.queue, draft); }, ...over,
 	});
 	w.askFolder = async (over = {}) => (await w.ask({ member: site.folder, ...over })).draft;
 	/** Asked for and in line, whoever put it there. */
@@ -534,4 +534,60 @@ test("what a folder's host keeps its money and its windows by is the folder and 
 	await w.run(first.id);
 	await w.run(second.id);
 	assert.deepEqual([(await w.drafts.read(first.id)).state, (await w.drafts.read(second.id)).state, (await w.drafts.read(second.id)).why], ["drafted", "failed", "budget"]);
+});
+
+/** Two pictures of a draft, and what a store with them answers. */
+const PICTURES = ["ab", "cd"].map((x, i) => ({ id: `task-${x.repeat(16)}`, digest: x.repeat(32), type: i === 0 ? "image/jpeg" : "image/png", width: 40, height: 30, bytes: 6, ...(i === 0 && { says: "The spinner stays" }) }));
+const bringing = (over = {}) => ({ bring: async (list) => ({ pictures: list.map((p, i) => ({ n: i + 1, type: p.type, says: p.says ?? null, gone: false, bytes: Buffer.from(`file ${i + 1}`), ...over[i + 1] })) }) });
+
+test("issue #1697: a draft with pictures holds up to $0.15 and hands them to the runner as files beside its input; the draft says how many pi saw", { skip }, async (t) => {
+	const w = await world(t);
+	Object.assign(w, { picturesCapMicros: 150_000, pictures: bringing(), capabilities: ["taskDraftPictures"] });
+	const { draft } = await w.ask({ pictures: PICTURES, capMicros: 150_000 });
+	assert.equal(draft.v, 2, "an earlier release reads no such draft, so it drafts none without them");
+	await enqueueTaskDraftJob(w.queue, { id: draft.id, pictures: true });
+	assert.deepEqual((await w.queue.getJob(taskDraftJobId(draft.id))).data, { kind: "task-draft", taskDraft: { id: draft.id, pictures: true }, dataVersion: 37 });
+	w.agent = hands({ ...DRAFT, pictures: { seen: 1, why: "cost" } });
+	assert.equal((await w.run(draft.id)).outcome, "completed");
+	assert.equal(w.ran.job.maxCostMicros, 150_000);
+	assert.deepEqual(w.ran.input.pictures.map((p) => [p.type, p.says, Buffer.from(p.data, "base64").toString()]), [["image/jpeg", "The spinner stays", "file 1"], ["image/png", null, "file 2"]], "as the runner itself reads them");
+	assert.deepEqual(w.ran.shown, ["file 1", "file 2"]);
+	const kept = await w.drafts.read(draft.id);
+	assert.deepEqual([kept.state, kept.saw, kept.sawWhy, kept.pictures], ["drafted", 1, "cost", PICTURES]);
+	assert.equal(JSON.stringify([w.records, w.logs]).includes("spinner"), false);
+	// The money for looking is for looking: a draft with none stops where any draft does, whatever its record asks for.
+	const plain = await w.ask({ words: "Another", capMicros: 150_000 });
+	await enqueueTaskDraftJob(w.queue, { id: plain.draft.id });
+	w.agent = hands(DRAFT);
+	await w.run(plain.draft.id);
+	assert.equal(w.ran.job.maxCostMicros, TASK_DRAFT_CAP_MICROS);
+});
+
+test("issue #1697: a job image from before them drafts from the words alone and says so, and so does a draft whose pictures are gone", { skip }, async (t) => {
+	for (const [what, over, want] of [
+		["an older image", { capabilities: [] }, [0, "image", undefined]],
+		["one is gone", { capabilities: ["taskDraftPictures"], pictures: bringing({ 1: { gone: true, bytes: null } }), said: { seen: 1 } }, [1, "gone", 1]],
+		["both are gone", { capabilities: ["taskDraftPictures"], pictures: bringing({ 1: { gone: true, bytes: null }, 2: { gone: true, bytes: null } }) }, [0, "gone", undefined]],
+		["they could not be read", { capabilities: ["taskDraftPictures"], pictures: { bring: async () => ({ error: "ECONNRESET" }) } }, [0, "unread", undefined]],
+		["its model looks at none", { capabilities: ["taskDraftPictures"], said: { seen: 0, why: "model" } }, [0, "model", 2]],
+		["a runner that says more than it was given", { capabilities: ["taskDraftPictures"], said: { seen: 9, why: "x" } }, [2, undefined, 2]],
+	]) {
+		const w = await world(t);
+		Object.assign(w, { picturesCapMicros: 150_000, pictures: bringing(), ...over });
+		const { draft } = await w.ask({ pictures: PICTURES, capMicros: 150_000 });
+		await enqueueTaskDraftJob(w.queue, { id: draft.id, pictures: true });
+		w.agent = hands({ ...DRAFT, ...(over.said && { pictures: over.said }) });
+		assert.equal((await w.run(draft.id)).outcome, "completed", what);
+		const kept = await w.drafts.read(draft.id);
+		assert.deepEqual([kept.saw, kept.sawWhy, w.ran.input.pictures?.length], want, what);
+	}
+});
+
+test("issue #1697: the same words with other pictures are another draft; a deployment's own amount holds for one with pictures too", { skip }, async (t) => {
+	const w = await world(t);
+	const { draft } = await w.ask({ pictures: PICTURES });
+	assert.deepEqual([(await w.ask({ pictures: PICTURES })).outcome, (await w.ask({ pictures: PICTURES.slice(1) })).outcome, (await w.ask()).outcome], ["same", "added", "added"]);
+	assert.equal((await w.drafts.read(draft.id)).pictures.length, 2);
+	const { taskDraftCap, taskDraftPicturesCap } = await import("../src/task-draft.mjs");
+	assert.deepEqual([{}, { PI_TASK_DRAFT_COST_USD: "0.02" }, { PI_TASK_DRAFT_COST_USD: "0" }].map((env) => [taskDraftCap(env), taskDraftPicturesCap(env)]), [[50_000, 150_000], [20_000, 20_000], [0, 0]]);
 });

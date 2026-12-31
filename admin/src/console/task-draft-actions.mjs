@@ -16,7 +16,9 @@ import { taskAutomationsOf } from "@edgehero/pi-dispatch/new-task";
 import { folderLookRefusal } from "../folder-task-view.mjs";
 import { FORGE_WORDS, TaskRefused, projectsRead, readTaskTriggers } from "../new-task-view.mjs";
 import { writeUnanswered } from "../job-actions.mjs";
-import { draftShort, draftShortSaid, draftTermsOf, planTaskDraft } from "../task-draft-view.mjs";
+import { draftShort, draftShortSaid, draftTermsOf, draftTermsSeen, planTaskDraft } from "../task-draft-view.mjs";
+import { picturesSaid } from "@edgehero/pi-dispatch/task-pictures";
+import { picturesOfForm } from "../task-picture-view.mjs";
 import { textHtml } from "./confirm-view.mjs";
 import { html } from "./html.mjs";
 import { modelKnown } from "./new-task-actions.mjs";
@@ -31,7 +33,7 @@ const FULL = Object.freeze({
   full: "no room is left to keep another draft: try again in a moment",
 });
 
-const termsIn = (ctx) => draftTermsOf({ env: ctx.a.env ?? {}, overlay: ctx.reserveInputs().overlay ?? {} });
+const termsIn = (ctx) => { const terms = draftTermsOf({ env: ctx.a.env ?? {}, overlay: ctx.reserveInputs().overlay ?? {} }); return draftTermsSeen(terms, ctx.a.draftSees?.(terms) ?? null); };
 
 /** Why the cap has no room for a draft from these words on the deployment's model, as a refusal, or null where it has. */
 async function shortFor({ fields, place, look }, ctx) {
@@ -54,10 +56,12 @@ export const TASK_DRAFT_ACTIONS = [
     bulk: false,
     needs: Object.freeze(["rm", "paths", "taskDrafts"]),
     async preview(body, ctx) {
-      let plan;
+      let plan, terms;
+      const came = await picturesOfForm(body?.pictures, ctx.a.taskPictures, { nothing: "Nothing was asked" });
+      if (came.refusal) return came;
       try {
         const read = ctx.a.rm.readProjects?.({ projectsPath: ctx.a.paths?.projectsFile ?? null, ...(ctx.fs ? { fs: ctx.fs } : {}) });
-        plan = planTaskDraft(body, { projects: projectsRead(read), termsNow: () => termsIn(ctx), env: ctx.a.env ?? {} });
+        plan = planTaskDraft(body, { projects: projectsRead(read), termsNow: () => (terms = termsIn(ctx)), env: ctx.a.env ?? {}, pictures: came.pictures });
       } catch (error) {
         if (error instanceof TaskRefused) return { refusal: error.message };
         throw error;
@@ -87,6 +91,9 @@ export const TASK_DRAFT_ACTIONS = [
           "pi writes a title, a text, what is then true, and picks one of the folder's skills. Nothing is started, and nothing is written in the folder",
           `${look.error ? "No machine that has the folder answered just now: the draft waits for one" : `${look.host} takes it`} within ${TASK_DRAFT_WAIT_MS / 60_000} minutes, or nothing is spent`,
         ]),
+        ...(fields.pictures === undefined ? [] : [terms.sees === false
+          ? `${picturesSaid(fields.pictures.length)} ${fields.pictures.length === 1 ? "stays" : "stay"} here: ${model} cannot look at one. pi drafts from your words and what you wrote under each`
+          : `${picturesSaid(fields.pictures.length)} ${fields.pictures.length === 1 ? "goes" : "go"} to ${model} too, with what you wrote under each: as many as fit in ${usd(fields.capMicros)}, and the draft says how many`]),
         `It stops at ${usd(fields.capMicros)} at most, held before it starts. If its machine stops halfway, the whole of that counts as spent`,
         `It counts on ${fields.project} and ${name} as a run of theirs does: on their dollars, and as one of their runs today and of this deployment's`,
         "You read the draft, change what you like, and create the task yourself",
@@ -113,7 +120,7 @@ export const TASK_DRAFT_ACTIONS = [
       const { id } = out.draft;
       // The machine that has the folder puts its draft in line itself (folder-task-taker.mjs): no other may take the job.
       if (folder === true) return { ok: true, taskDraft: id, jobId: taskDraftJobId(id) };
-      const queued = await ctx.a.rm.enqueueTaskDraft(id, { url: ctx.a.paths.valkeyUrl });
+      const queued = await ctx.a.rm.enqueueTaskDraft(id, { url: ctx.a.paths.valkeyUrl, ...(fields.pictures !== undefined && { pictures: true }) });
       if (queued?.unreachable) {
         const ended = await ctx.a.taskDrafts.unqueued(id);
         // Issue #1614: the words were kept a moment ago, and stay where even their end was not answered.
@@ -158,7 +165,7 @@ export const TASK_DRAFT_ACTIONS = [
 /** Their write rules; `paidLabel` is the table's own, so this paid confirm names its cost as every other one does. */
 export const taskDraftWriteRules = (paidLabel) => ({
   "task-draft": {
-    fields: ["project", "repository", "folder", "words", "again"],
+    fields: ["project", "repository", "folder", "words", "pictures", "again"],
     danger: false,
     undo: () => "What a draft spent is spent. It opens nothing and starts nothing, and it goes from here after a day.",
     inverse: () => null,

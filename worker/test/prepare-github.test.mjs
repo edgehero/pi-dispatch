@@ -671,3 +671,20 @@ test("issue #1568: the task's finish line is in event.json and fenced in the pro
 	const [ran, command] = await read({ finishFor: async () => ({ lines, ask: false }) }, { command: "audit" });
 	assert.deepEqual([command, JSON.parse(ran).doneMeans], ["/audit", lines]);
 });
+
+test("issue #1697: the pictures of a task are in event.json and in the prompt, below the task's own words and above what must be true; a command's prompt stays its command", async () => {
+	const read = async (given, over = {}) => {
+		const h = harness({ git: fakeGit() });
+		await prepareGithubWorkspace({ ...JOB, ...over }, TOKEN, { ...h.deps, ...given });
+		return ["event.json", "prompt.md"].map((name) => readFileSync(join(h.jobDir, name), "utf8"));
+	};
+	const plain = await read({});
+	assert.deepEqual(await read({ pictures: [] }), plain);
+	const pictures = [{ n: 1, type: "image/jpeg", says: "The spinner stays", gone: false, bytes: Buffer.from("x") }];
+	const [event, prompt] = await read({ pictures, finishFor: async () => ({ lines: ["It stops"], ask: false }) });
+	assert.deepEqual(JSON.parse(event).pictures, [{ path: "/job/task-picture-1.jpg", says: "The spinner stays" }]);
+	assert.ok(prompt.startsWith(plain[1].trimEnd()));
+	assert.match(prompt, /## Pictures that came with the task\n[\s\S]*task-picture-1\.jpg: The spinner stays[\s\S]*## Done means\n/);
+	const [ran, command] = await read({ pictures }, { command: "audit" });
+	assert.deepEqual([command, JSON.parse(ran).pictures.length], ["/audit", 1]);
+});

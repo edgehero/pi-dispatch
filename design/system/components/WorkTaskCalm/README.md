@@ -18,7 +18,7 @@ A task, calm: what it asks you, in full, and everything that happened until now.
 - **When you have to do something (#1743)** each step can be done from where it stands: where it is, the whole command with Copy or the button that opens the page, and what you see then (WorkTodo). Once all are ticked Done is picked. pi looks if it is there, says so, and goes on.
 - **Its other states** stand under the page on this card: a change to a protected file (#1571), a fault it waits for (#1580), an automation that went (#1542), at work, an approval, something to do, a draft of pi's, how it ends, with the council, failed, waits for a merge, done.
 
-**Panels.** `p-wkc-ask`, `p-wkc-done`, `p-wkc-way`, `p-wkc-rest`, `p-wkc-goes`, `p-wkc-end`, `p-wkc-settled`, `p-wkc-how`, `p-wkc-stop`, `p-wkc-after`, `p-wkc-change`, `p-wkc-states`.
+**Panels.** `p-wkc-ask`, `p-wkc-done`, `p-wkc-way`, `p-wkc-pics`, `p-wkc-rest`, `p-wkc-goes`, `p-wkc-end`, `p-wkc-settled`, `p-wkc-how`, `p-wkc-stop`, `p-wkc-after`, `p-wkc-change`, `p-wkc-states`.
 
 **The server provides.** What a task's page has today, with its goal and what the goal helps (#1674). The story is the task's own events, each in a sentence. The steps, Done means, the rounds and the settled answers are kept with the task's record today. New is the time from here (#1699).
 

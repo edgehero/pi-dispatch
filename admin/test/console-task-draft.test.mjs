@@ -48,7 +48,7 @@ test("the address takes a draft by its id alone, and the form is for that draft'
 
 test("before a press the page says the cost, the model the words go to and what pi reads; with drafts off there is no button, and a task by hand all the same", async () => {
   const page = await drawNewTask({ query: "project=web" });
-  assert.match(page, /<button class="btn btn--sm btn--primary" type="submit" form="wn-ask">[^]*?Draft it, up to \$0\.05<\/button>/);
+  assert.match(page, /<button class="btn btn--sm btn--primary" type="submit" form="wn-ask">[^]*?<span data-nt-pics="Draft it, up to \$0\.15">Draft it, up to \$0\.05<\/span><\/button>/);
   assert.match(texts(page), /Write it yourself, free [^]*pi reads only these words and the code of acme\/web, with anthropic\/claude-sonnet-5-5\. pi takes no words that hold a key\./);
   // A model no draft fits inside the cap: no button, the cap it needs, and where to go.
   const short = await draw("short");
@@ -102,7 +102,7 @@ test("a draft fills the form as text, picks an automation only where it is still
   assert.match(texts(page), /It cost \$0\.01 of its \$0\.05 cap\./);
   assert.match(page, /It cost <span title="\$0\.012">/, "the whole amount on hover");
   const hostile = await drawNewTask({ query: `draft=${ID}`, drafted: { ...DRAFT, state: "drafted", title: '"><img src=x>', body: "</textarea><script>x</script>", doneWhen: ["<b>"], costMicros: 1 } });
-  assert.ok(!/<img|<script>x|<b>"/.test(hostile) && hostile.includes("&lt;/textarea&gt;&lt;script&gt;"));
+  assert.ok(!/<img|<script>x|<b>"/.test(hostile.replace(/<template data-pics-one>[^]*?<\/template>/, "")) && hostile.includes("&lt;/textarea&gt;&lt;script&gt;"));
   const marked = await draw("marked");
   assert.match(marked, /name="automation" value="3"/);
   assert.match(texts(marked), /It says Closes #512 a pull request that repeats it would close that: take it out if you do not mean it[^]*It names @mona and @acme\/web-team GitHub tells/);
@@ -117,6 +117,20 @@ test("a draft fills the form as text, picks an automation only where it is still
   assert.match(await many({ index: 3, digest: "d".repeat(64) }), /The automation pi picked changed since[^]*data-new-task-go="automation"[^>]*><option value="" selected>/, "another entry stands in its place now, so it is not the one");
   assert.match(await drawNewTask({ query: `draft=${ID}&automation=2`, drafted: { ...DRAFT, state: "drafted", title: "t", body: "", doneWhen: [] } }), /name="automation" value="1"[^]*You picked this one\. pi found none that fits\./, "what the person picks is picked");
   assert.ok(!/data-action="task-create"/.test(await draw("moved")), "its repository left the project: pick again");
+});
+
+test("a draft says how many of the pictures pi saw and why no more, and that the run gets them all; nothing where it saw each (issue #1697)", async () => {
+  const pictures = [1, 2, 3, 4].map((n) => ({ id: `task-${String(n).repeat(32)}`, digest: String(n).repeat(64), type: "image/png", width: 40, height: 30, bytes: 600 }));
+  const said = async (over) => texts(await drawNewTask({ query: `draft=${ID}`, drafted: { ...DRAFT, state: "drafted", title: "t", body: "b", doneWhen: [], costMicros: 1, capMicros: 150_000, pictures, ...over } }));
+  assert.match(await said({ saw: 3, sawWhy: "cost" }), /pi saw 3 of the 4 pictures for it: the rest did not fit in \$0\.15\. The run gets them all\./);
+  assert.match(await said({ saw: 0, sawWhy: "model" }), /pi saw none of the pictures for it: anthropic\/[a-z0-9-]+ can&#39;t look at pictures\. The run gets them all\./);
+  assert.match(await said({ saw: 0, sawWhy: "image", host: "mini1" }), /none of the pictures for it: the job image on mini1 is older than this\./);
+  assert.match(await said({ saw: 0, sawWhy: "cost", pictures: pictures.slice(0, 1) }), /pi did not see the picture for it: it did not fit in \$0\.15\. The run gets it\./);
+  assert.match(await said({ saw: 2, sawWhy: "gone" }), /2 of the 4 pictures for it: the rest were not kept any more\.(?! The run gets)/);
+  assert.match(await said({ saw: 3, sawWhy: "gone" }), /3 of the 4 pictures for it: the rest was not kept any more\.(?! The run gets)/);
+  assert.match(await said({ saw: 0, sawWhy: "gone", pictures: pictures.slice(0, 1) }), /pi did not see the picture for it: it was not kept any more\.(?! The run gets)/);
+  assert.match(await said({ saw: 0, sawWhy: "unread" }), /none of the pictures for it: they could not be read just then\. The run gets them all\./);
+  for (const all of [{ saw: 4 }, { pictures: undefined }]) assert.doesNotMatch(await said(all), /pi (?:saw|did not see)/);
 });
 
 test("what looked like a key in the repository and was kept from pi is said beside the draft, and nothing where none was", async () => {

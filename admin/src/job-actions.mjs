@@ -3657,7 +3657,7 @@ function todoSettles(record) {
 }
 
 /** Close a bounded client whose reads are over; one that is gone already stays gone. */
-function dropClient(redis) {
+export function dropClient(redis) {
   try {
     redis?.disconnect?.();
   } catch {

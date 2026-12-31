@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "7d35a0f5ef95c17f176bae7e1252cd84429dcab67c2ba091ae9a0c6105871741";
+export const PULSE_CSS_SHA256 = "d3e17afa8c696dcf129bba36cbc83bc6118d455b91ef11647276c57d53efd3cb";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -3065,6 +3065,18 @@ a.pn__n:hover { text-decoration: underline; }
 }
 .nt-foot .field__check { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14.5px; }
 .nt-f { color: var(--ink-muted); font-size: 14px; }
+.nt-pics { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0 4px; padding: 0; list-style: none; }
+.nt-pics li { position: relative; display: grid; gap: 6px; width: 176px; align-content: start; color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
+.nt-pics a { display: block; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+.nt-pics img { display: block; width: 100%; height: 88px; object-fit: cover; background: var(--surface-3); }
+.nt-say { width: 100%; min-width: 0; padding: 2px 0 4px; border: 0; border-bottom: 1px solid var(--line-strong); border-radius: 0; background: none; color: var(--ink); font: inherit; font-size: 13.5px; line-height: 19px; }
+.nt-x { position: absolute; right: 6px; top: 6px; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 0; border-radius: 50%; background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+.nt-add button { display: grid; justify-items: center; align-content: center; gap: 4px; height: 88px; border: 1.5px dashed var(--line-strong); border-radius: 12px; background: none; color: var(--ink-muted); font: inherit; cursor: pointer; }
+.nt-add button:hover, .nt-over .nt-add button { border-color: var(--ink-muted); background: var(--surface-3); }
+.nt-add b { color: var(--ink); font-size: 13.5px; }
+.nt-pics .nt-add:only-child { width: auto; }
+.nt-gone { display: grid; place-items: center; align-self: stretch; width: 100%; height: 88px; background: var(--surface-3); color: var(--ink-muted); font-size: 13px; }
+.nt-add:only-child button { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px 0 10px; border-radius: 999px; }
 .sets { margin: 0; padding: 0; list-style: none; }
 .sets > li + li { border-top: 1px solid var(--line); }
 .sets :is(a.sets-a, summary) { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 9px 20px 9px 0; color: var(--ink); font-size: 14px; line-height: 20px; text-decoration: none; cursor: pointer; list-style: none; }
@@ -3122,6 +3134,11 @@ a.pn__n:hover { text-decoration: underline; }
 @media (max-width: 988px) {
   .nt-foot { padding: 14px 16px; }
   .nt-foot > span { width: 100%; }
+  .nt-pics li { width: calc(50% - 6px); }
+  .nt-say { font-size: 16px; line-height: 22px; }
+  .nt-x { width: 32px; height: 32px; }
+  .nt-add small { display: none; }
+  .nt-add:only-child button { height: 40px; }
   .nt-foot .btn--primary { flex: 1 1 100%; order: -1; }
   .ord { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: minmax(0, 1fr); gap: 22px; }
   .ord li { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }

@@ -2164,6 +2164,9 @@ no task, so they have none. Its title is the question while it asks one, and els
 Beside the title stand **Message pi**, while its run takes a message, and **Stop this task**. Stop says how the task stands and asks what should happen: withdraw the question, cancel the attempt that
 runs, or take it out of line.
 
+**Pictures that came with it** shows an operator the [pictures](work.md#pictures-with-a-task) a person added to the task, each with what they said it shows (issue #1697). A click opens one in full
+size. Everybody else reads how many there are.
+
 **Needs you** is [the request in full](#a-request-in-full), with every way to answer:
 
 - **A question with choices**: a row for each, with what it does, pi's suggestion marked and picked; and **Something
@@ -2465,6 +2468,8 @@ console that takes changes.
 
 - **What should pi do?** One field for your own words, with the project beside it, and its repository where it has more than one. Under it stand
   a few words to start from. **Draft it, up to $0.05** lets pi write the task ([below](#a-draft-by-pi)). Writing it yourself is free.
+- **Up to 4 pictures** under your words (issue #1697): paste, drop or pick them, and say what each shows. Only operators see them, and pi gets them as files
+  ([how](work.md#pictures-with-a-task)). They stay with the form as your words do. Once there is one, the Draft button says up to $0.15.
 - **The task**: a title, and Done when, one line for each thing that is then true. A title is enough.
 - **What happens**, step by step: the issue with its label, which automation starts and when, as the machines are now, the pull request, and who
   merges it, which is you unless the automation lets pi, or pi-dispatch by a [merge grant](merge-grant.md), do it. The steps follow the form: with
@@ -2495,7 +2500,7 @@ form starts with, and `?ask=<id>` shows what became of one, for a day.
 
 New task's second tab, `/tasks/new?goal=1` (issues #1310 and #1707, the WorkGoalTasksCalm card): what should be true at the end, in up to 600 characters, for
 one project with a roadmap, with a day if it has one, and 1 to 8 tasks. Each has a title (120 characters), one of the project's repositories, the earlier
-tasks it needs first, and its text (4,000 characters). A task is one line, and opens under itself to read and change it. **Read all 4 texts** opens them one by one:
+tasks it needs first, its text (4,000 characters) and its own [pictures](work.md#pictures-with-a-task). A task is one line, and opens under itself to read and change it. **Read all 4 texts** opens them one by one:
 read them before you make anything. **Up** and **Down** on the line and **Take out** in it change the order, and what each needs follows it by its number;
 **Add a task** adds one at the end. `?project=<id>` opens it on a project, and `?tasks=<n>` with that many rows.
 
@@ -4168,6 +4173,7 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | A project's Progress | Mark as working, Take the mark back | A person's word that a part works (`part-mark`), which stands until a test fails. It needs a Confirm. A person's action, which no tool reaches. |
 | A project's Progress | Change what counts as repair, Undo | The labels that say a task is repair (`project-repair`, audited as `project-edit`), with a preview. A person's action, which no tool reaches. |
 | A project's Progress | Add a photo | The [picture of this week](progress.md#the-picture-of-a-week), PNG, JPEG or WebP (`POST /api/week-photo`, audited as `week-photo`). A person's action, which no tool reaches. |
+| New task | Add a picture | A [picture with a new task](work.md#pictures-with-a-task), PNG, JPEG or WebP (`POST /api/task-picture`, audited as `task-picture`). It is kept an hour and starts nothing: Create task names it. A person's action, which no tool reaches. |
 | A project's Settings | Follow-ups, a switch | Turns them off or on for every repository of the project (`project-follow-ups`, audited as `project-edit`). A person's action, which no tool reaches. Taking a repository out of a project that turned them off, or deleting such a project, turns them on again there too: that preview names the automations and what each may cost, and only a person makes it. |
 | A project's Roadmap | Move, Undo | Drag an item to another lane or a place in its own (several, picked with Cmd or Ctrl, together), or a timeline's row by its label within its lane, or use an item's Move menu (To the top, Up, Down, To the bottom, each other lane): one that changes no goal applies at once, the board is drawn again in place, and Undo puts each item back where it was ([roadmaps](roadmaps.md#the-roadmap-tab)). A move that [changes a goal](roadmaps.md#what-a-move-does-to-the-goals), or that goes past the Now limit, previews first. A drop on another goal's row, or a goal picked in the menu, gives the item that goal (`goal-place`) and moves it there, with one preview and one Undo; it is a person's alone. Pin, Unpin, Apply, Keep as is and the goals preview as every action does; a change of the settings that only narrows what the flow may do (a lower mode or limit, a box unticked) applies at once with its Undo, and one that widens it previews and waits for a Confirm. Letting the flow [move items into or out of Now, or drop them](roadmaps.md#what-the-flow-may-do-in-now), is such a widening, off until a person switches it on. |
 | Projects, Lists | Add, Change, Delete a list; Move, Pin, Unpin its items | A [central list](roadmaps.md#central-lists): `list-add`, `list-edit` and `list-delete` declare, change and delete one (an id, a name, 1 to 10 projects `projects.json` names, goals, a Now limit, and whether its projects' jobs and residents may move and pin its items), a person's alone, the delete destructive and its Undo declaring it again without its lanes; `list-move`, `list-pin` and `list-unpin` move its items (several, to a place, with an Undo that puts each back), pin and unpin them, judged against its projects' open items and its Now limit, an operator's agent's too. On the Lists tab a move is a project board's: drag an item, or use its Move menu behind the item's round button (the way on a phone) or Not on the list's Add to a lane, and it applies at once with an Undo on the line above the lanes; a move past the list's Now limit shows its preview first. Add, Change, Delete, Pin and Unpin preview and confirm. |
@@ -4920,6 +4926,7 @@ or a value you sent.
 | 404 | Project not found: `/projects/<id>/settings` names no project in the projects file, or there is no projects file; a file that could not be read or does not load stays unavailable | Configuration and Runs, with Projects current in the sidebar; existing records keep their project id |
 | 404 | Resident not found: `/automation/residents/<name>` names no resident in the triggers file's `residents` block; a file that could not be read or does not load is no "not found" | Go to Always on, Go to Fleet, with Automations current in the sidebar |
 | 404 | Council not found: `/projects/<id>/council?run=` names no council of that project, or one whose record is past its 35 days; a record that could not be read is no "not found" | Its latest councils, Go to Home, with Projects current in the sidebar |
+| 404 | Task not found: `/tasks/of-picture?id=`, the link an issue holds, names a [picture](work.md#pictures-with-a-task) that is not kept any more, or one that no task has yet; one that could not be read is no "not found" | Go to Tasks, Go to Home |
 | 405 | an address that takes requests from the console's own buttons, not a page | Go to Home |
 | 400 | a page refused its address (a filter or a cursor it cannot use); the sentence names the parameter and its rule | that page without its query (Runs, for a run page), and Go to Home |
 | 403 | the audit log, for a viewer | Go to Home |

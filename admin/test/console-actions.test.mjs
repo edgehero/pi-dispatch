@@ -52,6 +52,7 @@ import { GOAL_SET_ACTION_NAMES } from "../src/console/goals-actions.mjs";
 import { GOALS_DRAFT_ACTION_NAMES } from "../src/console/goals-draft-actions.mjs";
 import { switchPartialWords, actionNamed, agentFailure, AGENT_QUEUES_SHORT, AGENT_QUEUES_SHORT_LASTING, agentShortWord, AGENT_REFUSED, AGENT_UNCONFIRMED, PAUSE_SNAPSHOT_TIMEOUT_MS, START_USED } from "../src/console/actions.mjs";
 import { GOAL_FIELDS } from "../src/goal-view.mjs";
+import { makeTaskPictureService } from "../src/task-picture-view.mjs";
 import { ACTIONS, planForCard, DELETE_LINE_MOVED, SUPERSEDED_UNREAD_SENTENCE, supersededLeftOut, CONFIG_FIX_ACTIONS, atIndex, AUDIT_FAILED, BULK_MAX, CANCEL_TIMEOUT_SENTENCE, capturingAudit, confirmAction, DIFF_LINES_MAX, diffHtmlOf, dryRunFs, lineDiff, PREVIEW_AGAIN, previewAction, previewPaid, reserveText, queueErroredRefusal, queueUnreadRefusal, RESUME_WAITING_UNKNOWN, resumeManyUndo, SNAPSHOT_TIMEOUT_MS, SNAPSHOT_TIMEOUT_SENTENCE, SNAPSHOT_UNREAD_SENTENCE, SWITCH_ERRORED_LINE, SWITCH_QUEUES_NAMED, SWITCH_SILENT_LINE, SWITCH_SHORT_LINES, SWITCH_UNREAD_LINES, switchReadLine, textHtml, TRIGGER_FORM, UNDO_SENTENCES, VALKEY_UNREACHABLE, waitingLine, START_NOW_STILL_LINE, START_NOW_OLDER_LINE, COOLDOWN_CLEAR_LINE, AUTOMATION_DELETE_AFTER, AUTOMATION_DELETE_BACK, heldChangeLines, heldLabelText } from "../src/console/actions.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { makeConfirmTickets } from "../src/console/confirm.mjs";
@@ -645,12 +646,12 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "host-mcp-login": ["host", "server"], "host-mcp-logout": ["host", "server"],
     "github-app-create": ["shape", "webhookUrl", "org", "name"], "github-app-callback": ["id", "address"], "github-app-write": ["id"], "github-app-installation": ["id", "installation"], "github-app-share": ["id", "host"], "github-app-end": ["id"],
     "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"], "start-now": ["jobId", "queue"], "held-change": ["jobId", "queue", "after", "shown", "check"], "cooldown-clear": ["model"],
-    "task-draft": ["project", "repository", "folder", "words", "again"],
+    "task-draft": ["project", "repository", "folder", "words", "pictures", "again"],
     "task-draft-stop": ["draft"],
     "task-start": ["item", "with"], "start-elsewhere": ["jobId", "host"], "start-other-model": ["jobId", "model", "others"], "task-tell": ["item", "on"],
-    "folder-task-create": ["project", "folder", "title", "body", "doneWhen", "flow", "model", "maxTurns", "image", "uncommitted", "pauseHours", "goal"],
+    "folder-task-create": ["project", "folder", "title", "body", "doneWhen", "pictures", "flow", "model", "maxTurns", "image", "uncommitted", "pauseHours", "goal"],
     "folder-task-again": ["item", "n", "on", "note", "uncommitted", "pauseHours"], "folder-task-apply": ["item"], "folder-task-put-back": ["item"], "folder-task-drop": ["item"],
-    "task-create": ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "goal", "start", "only", "flow", "model", "maxTurns", "image"],
+    "task-create": ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "pictures", "goal", "start", "only", "flow", "model", "maxTurns", "image"],
     "plan-create": [...GOAL_FIELDS], "plan-close": ["project", "plan"], "plan-task-again": ["project", "plan", "task"],
     "retry-failed": ["jobId", "queue"], "remove-failed": ["jobId", "queue"], "retry-all-failed": ["queue", "repo"], "remove-all-failed": ["queue", "repo"],
     "run-fork": ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
@@ -1388,6 +1389,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
 
 /** A value for each body key the preview may read, so a preview reads on past it (an index a number, an id its charset). */
 const SAMPLE_BODY = {
+  pictures: [],
   pin: false, shell: "posix", host: "mini1", repo: "acme/web", ref: "HEAD", nonce: "a".repeat(32), containerId: "b".repeat(64), target: "ops@mini1", deployment: "/srv/pi", nodePath: "/usr/bin/node", cliPath: "/srv/pi/cli.mjs",
   rule: "shop", expectedVersion: 2, version: 1, proposalId: "p1", decision: "decline", index: 0, validDays: 1, jobId: "gh-1", id: "a".repeat(32), mode: "steer", text: "x", windows: [], trigger: {}, limit: {}, envelope: {}, projects: [{ id: "p", weight: 1 }], members: ["m"], days: ["mon"] };
 /** A dependency that is anything: every property and every call is another one, so a preview runs until it needs a real value. */
@@ -16149,6 +16151,53 @@ test("issue #1358: one press is one task: the same confirm twice, two confirms a
   assert.equal((await c.act("task-create", body({ title: "Show it is done" }))).status, 200, "other words are another task");
 });
 
+/** The pictures a form names, as they are kept: the store's own answers without a store. `gone` the ids that are not kept any more. */
+const PICTURE_IDS = [1, 2, 3].map((n) => `task-${String(n).repeat(32)}`);
+const keptPictures = ({ gone = [], error = null } = {}) => makeTaskPictureService({ pictures: {
+  look: async (asked) => {
+    if (error !== null) return { error };
+    const lost = asked.flatMap(({ id }, i) => (gone.includes(id) ? [i + 1] : []));
+    return lost.length > 0 ? { gone: lost } : { pictures: asked.map(({ id, says }) => ({ id, digest: id.slice(5, 6).repeat(64), type: "image/png", width: 40, height: 30, bytes: 600, ...(says !== undefined && { says }) })) };
+  },
+} });
+const WITH_PICTURES = Object.freeze([{ id: PICTURE_IDS[0], says: "The customer's button" }, { id: PICTURE_IDS[1] }]);
+
+test("issue #1697: Create task takes the pictures of its form: the preview says how many go along and that the issue says only that, the ask has them, and the log has nothing of them", live, async (t) => {
+  const { c, body, asks } = await newTaskConsole(t, { a: { taskPictures: keptPictures() } });
+  const p = (await c.act("task-create", body({ pictures: WITH_PICTURES }))).json();
+  const said = p.summary.join("\n");
+  assert.match(said, /2 pictures go with it: pi gets them as files in each of its runs/);
+  assert.match(said, /The issue says only how many there are\. They stay here, for operators/);
+  assert.equal((await c.confirm("task-create", p.ticket)).status, 200);
+  const [ask] = await asks();
+  assert.deepEqual([ask.v, ask.pictures.map((one) => [one.id, one.says])], [2, [[PICTURE_IDS[0], "The customer's button"], [PICTURE_IDS[1], undefined]]]);
+  assert.ok(!JSON.stringify(c.audit.rows).includes("customer"), "the words under one are on the ask, never in the audit log");
+  // The same words with the same pictures are one task, and with others, or none, another.
+  assert.match((await c.act("task-create", body({ pictures: WITH_PICTURES }))).json().error, /not made again/);
+  for (const other of [undefined, [WITH_PICTURES[0]], [...WITH_PICTURES].reverse(), [{ id: PICTURE_IDS[0], says: "Another word" }, { id: PICTURE_IDS[1] }]]) {
+    const r = await c.act("task-create", body({ ...(other !== undefined && { pictures: other }) }));
+    assert.equal(r.status, 200, `${JSON.stringify(other)}: ${r.text}`);
+  }
+  // A form without any is the form it was: the ask of an earlier release.
+  const plain = (await c.act("task-create", body({ title: "Another" }))).json();
+  assert.doesNotMatch(plain.summary.join("\n"), /picture/);
+  await c.confirm("task-create", plain.ticket);
+  assert.deepEqual((await asks()).filter((one) => one.title === "Another").map((one) => [one.v, one.pictures]), [[1, undefined]]);
+});
+
+test("issue #1697: a picture that is gone, a list that is none and a Valkey that is silent each stop the press, before anything is kept", live, async (t) => {
+  const open = async (kept) => newTaskConsole(t, { a: { taskPictures: kept } });
+  const press = async (kept, pictures) => { const { c, body, asks } = await open(kept); const r = await c.act("task-create", body({ pictures })); assert.deepEqual(await asks(), []); return [r.status, r.json().error]; };
+  assert.match((await press(keptPictures({ gone: [PICTURE_IDS[1]] }), WITH_PICTURES))[1], /picture 2 is not kept any more/);
+  const silent = await press(keptPictures({ error: "timeout" }), WITH_PICTURES);
+  assert.deepEqual([silent[0], /whether the pictures are still kept is not known/.test(silent[1])], [503, true]);
+  for (const bad of ["x", { 0: WITH_PICTURES[0] }, [{ id: "../../etc" }], [WITH_PICTURES[0], WITH_PICTURES[0]], [{ ...WITH_PICTURES[0], digest: "a".repeat(64) }], [{ id: PICTURE_IDS[0], says: "x".repeat(201) }], Array.from({ length: 5 }, () => WITH_PICTURES[0])]) {
+    const [status, error] = await press(keptPictures(), bad);
+    assert.equal(status, 400, JSON.stringify(bad));
+    assert.match(error, /Nothing was made/);
+  }
+});
+
 test("issue #1358: only a signed-in person's own confirm: no viewer, no agent token, no kept page, no read-only console, no ticket of another", live, async (t) => {
   const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
   const { c, body, asks, service, paths } = await newTaskConsole(t);
@@ -16491,6 +16540,24 @@ async function planConsole(t, { a = {}, env = {}, queue = null, members = ["gith
   return { c, drafts, queued, cancelled, kept: async () => Object.values(await redis.hgetall(key)).map((raw) => JSON.parse(raw)) };
 }
 
+test("issue #1697: a goal's tasks each take their own pictures, and one picture stands with one task", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 2, projects: [{ id: "api", members: ["github:acme/api"], roadmap: { mode: "keep", nowLimit: 2 } }] }));
+  const triggers = [{ on: { type: "cron", id: "roadmap-api", pattern: "0 6 * * *" }, run: { kind: "local", folder: "/srv/api", flow: "roadmap-keeper", task: "Keep the roadmap.", roadmap: { project: "api" } } }, { on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix" } }];
+  writeFileSync(paths.triggersPath, triggersFileText(triggers, { triggers }));
+  const roadmap = { version: 1, project: "api", lanes: { now: [], next: [], later: [], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} };
+  const plans = [];
+  const fake = { read: async () => ({ current: { id: roadmapId(roadmap), roadmap }, drive: { real: null, stopped: null }, plans: [] }), plan: async () => ({ none: true }), addPlan: async (_project, plan) => (plans.push(plan), { outcome: "added", plan }) };
+  const c = await start({ paths, a: { roadmap: fake, taskPictures: keptPictures({ gone: [PICTURE_IDS[2]] }) } });
+  const body = { project: "api", goal: "Exports by mail", title1: "Keep a schedule", repository1: "github:acme/api", title2: "Mail a link", repository2: "github:acme/api" };
+  const p = (await c.act("plan-create", { ...body, pictures2: WITH_PICTURES })).json();
+  assert.match(p.summary?.join("\n") ?? JSON.stringify(p), /Pictures go with task 2: pi gets them as files/);
+  assert.equal((await c.confirm("plan-create", p.ticket)).status, 200);
+  assert.deepEqual(plans[0].tasks.map((task) => task.pictures?.map((one) => one.id) ?? null), [null, PICTURE_IDS.slice(0, 2)]);
+  assert.match((await c.act("plan-create", { ...body, pictures1: [WITH_PICTURES[0]], pictures2: WITH_PICTURES })).json().error, /one picture stands with two tasks/);
+  assert.match((await c.act("plan-create", { ...body, pictures1: [{ id: PICTURE_IDS[2] }] })).json().error, /picture 1 is not kept any more/);
+});
+
 test("issue #1707: the preview of Draft its tasks says the model, the cap and what is read, and buys nothing; its confirm keeps the goal and queues one job", live, async (t) => {
   const { c, kept, queued } = await planConsole(t);
   const body = { project: "web", goal: PLAN_GOAL, by: "2099-02-01" };
@@ -16665,7 +16732,7 @@ async function draftConsole(t, { a = {}, env = {}, queue = null, ...over } = {})
   const drafts = makeTaskDrafts({ redis, now: () => now, key });
   const service = makeTaskDraftService({ drafts });
   const queued = [];
-  const rm = { ...RM, enqueueTaskDraft: async (id, opts) => { queued.push(id); return queue === null ? { ok: true, jobId: taskDraftJobId(id), opts } : queue(id); } };
+  const rm = { ...RM, enqueueTaskDraft: async (id, opts) => { queued.push(id); if (opts.pictures) queued.pictures = true; return queue === null ? { ok: true, jobId: taskDraftJobId(id), opts } : queue(id); } };
   const cancelled = [];
   const deps = { rm, taskDrafts: service, env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-haiku-4-5", ...env }, fleet: { cancelActive: async (args) => { cancelled.push(args.jobId); return { ack: {} }; } }, ...a };
   const c = await start({ paths, a: deps, ...over });
@@ -16845,6 +16912,46 @@ async function folderConsole(t, { roots, perHour = 5, skills = { tidy: "allow", 
   };
   return { c, paths, a, site, tasks, apply, body, run, host, later: (ms) => (now += ms) };
 }
+
+test("issue #1697: a draft of a task with pictures: up to $0.15, the operator's own amount as it is, and with a model that cannot look what any draft costs", live, async (t) => {
+  const press = async ({ env = {}, sees = () => true, pictures = WITH_PICTURES, words = DRAFT_WORDS } = {}) => {
+    const got = await draftConsole(t, { env, a: { taskPictures: keptPictures(), draftSees: sees } });
+    const p = await got.c.act("task-draft", got.body({ words, ...(pictures !== null && { pictures }) }));
+    return { ...got, p: p.json(), status: p.status };
+  };
+  const own = await press();
+  assert.equal(own.p.confirmLabel, "Draft it for up to $0.15", JSON.stringify(own.p));
+  assert.match(own.p.summary.join("\n"), /2 pictures go to anthropic\/claude-haiku-4-5 too, with what you wrote under each: as many as fit in \$0\.15/);
+  assert.equal((await own.c.confirm("task-draft", own.p.ticket)).status, 200);
+  const [draft] = await own.kept();
+  assert.deepEqual([draft.v, draft.capMicros, draft.pictures.length, own.queued.pictures], [2, 150_000, 2, true], "and its job says so, which an earlier worker leaves alone");
+  assert.match((await own.c.act("task-draft", own.body({ pictures: WITH_PICTURES }))).json().error, /have a draft already/);
+  assert.equal((await own.c.act("task-draft", own.body({ pictures: [WITH_PICTURES[1]] }))).status, 200, "other pictures are another draft");
+  const none = await press({ pictures: null });
+  assert.equal(none.p.confirmLabel, "Draft it for up to $0.05");
+  assert.equal((await none.c.confirm("task-draft", none.p.ticket)).status, 200);
+  assert.deepEqual([none.queued.length, none.queued.pictures], [1, undefined]);
+  assert.equal((await press({ env: { PI_TASK_DRAFT_COST_USD: "0.08" } })).p.confirmLabel, "Draft it for up to $0.08");
+  const blind = await press({ sees: () => false });
+  assert.equal(blind.p.confirmLabel, "Draft it for up to $0.05");
+  assert.match(blind.p.summary.join("\n"), /2 pictures stay here: anthropic\/claude-haiku-4-5 cannot look at one/);
+  // The words under a picture go to the same model, so a key in them stops it as one in the words does.
+  const key = await press({ env: { ANTHROPIC_API_KEY: "sk-ant-0123456789abcdefghij" }, pictures: [{ id: PICTURE_IDS[0], says: "Use sk-ant-0123456789abcdefghij" }] });
+  assert.match(key.p.error, /what you wrote under a picture holds what looks like a key/);
+  assert.ok(!JSON.stringify(key.p).includes("0123456789abcdefghij"));
+});
+
+test("issue #1697: a task on a folder takes its pictures too, kept with its own record", live, async (t) => {
+  const { paths, a, body, tasks } = await folderConsole(t);
+  const c = await start({ paths, a: { ...a, taskPictures: keptPictures() } });
+  const p = (await c.act("folder-task-create", body({ pictures: WITH_PICTURES }))).json();
+  assert.match(p.summary.join("\n"), /2 pictures go with it/);
+  assert.doesNotMatch(p.summary.join("\n"), /The issue says/);
+  const done = await c.confirm("folder-task-create", p.ticket);
+  assert.equal(done.status, 200, done.text);
+  const [task] = (await tasks.rows()).map((row) => row.task ?? row);
+  assert.deepEqual([task.v, task.pictures.map((one) => one.id)], [4, PICTURE_IDS.slice(0, 2)]);
+});
 
 test("issue #1358: pi's draft on a folder: the preview says what pi reads there and what it does not, the confirm leaves the job to the folder's machine, and no answer, row or log names where the folder is", live, async (t) => {
   const { paths, a, site, host } = await folderConsole(t);

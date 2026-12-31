@@ -30,6 +30,8 @@ import { readIsIncomplete } from "./roadmap-collect.mjs";
 import { positionsOf } from "./roadmap-plan.mjs";
 import { workItemOf } from "./work-record.mjs";
 import { ROADMAP_DEFAULTS } from "./projects.mjs";
+import { WORK_KEPT_MS } from "./retention.mjs";
+import { withPicturesNote } from "./task-pictures.mjs";
 
 const iso = (ms) => new Date(ms).toISOString();
 const goalCodeOf = (error) => (typeof error?.code === "string" ? error.code : "error");
@@ -42,9 +44,10 @@ const withTask = (plan, n, change) => ({ ...plan, tasks: plan.tasks.map((t) => (
 /**
  * The taker. `plans` is `makePlans`'s; `store` the roadmap store; `projects()` the live parsed projects.json; `makeItem(member,
  * { title, body })` `{ number, actor?, id? }` and `linkItem(member, number, blocker)` as new-task-forges.mjs says, each throwing
- * with the HTTP `status` or `notSent`; `work` the work store. `take(project)` never throws for one plan.
+ * with the HTTP `status` or `notSent`; `work` the work store; `pictures` `makeTaskPictures`'s and `consoleUrl` the console's address as its readers
+ * reach it, or null (issue #1697): without the first this host takes no plan with a picture. `take(project)` never throws for one plan.
  */
-export function makePlanTaker({ plans, store, projects = () => [], makeItem, linkItem, work, host = "worker", now = Date.now, log = () => {} }) {
+export function makePlanTaker({ plans, store, projects = () => [], makeItem, linkItem, work, pictures = null, consoleUrl = null, host = "worker", now = Date.now, log = () => {} }) {
 	/** Write `next` over `held`: the new `{ id, raw, plan }`, or null where the plan was not as read (another host has it). */
 	async function put(project, held, next) {
 		const out = await plans.swap(project, held.id, held.raw, next);
@@ -79,6 +82,22 @@ export function makePlanTaker({ plans, store, projects = () => [], makeItem, lin
 		}
 		// Its title for the board and the plan's page, which show a task before any run of it ends. Never what anything waits for.
 		await Promise.resolve(work.noteTitle?.(item, title)).catch(() => {});
+	}
+
+	/**
+	 * Issue #1697: a task's pictures are its issue's from here on, before the roadmap can start anything on it. Its issue is made and is never made
+	 * again, so this is tried a few times and then said: the issue's own text says that they are there, and a run of it reads that.
+	 */
+	async function notePictures(task, item) {
+		if (task.pictures === undefined) return;
+		let code = "unwired";
+		for (let i = 0; pictures !== null && i < 3; i += 1) {
+			if (i > 0) await new Promise((resolve) => setTimeout(resolve, 250 * i));
+			const got = await pictures.attach(item, task.pictures);
+			if (got.error === undefined) return;
+			code = got.error;
+		}
+		log("plan_pictures_unwritten", { item, code });
 	}
 
 	/**
@@ -126,6 +145,8 @@ export function makePlanTaker({ plans, store, projects = () => [], makeItem, lin
 		// Claimed first: from here on nobody asks a forge for this task again.
 		h = await put(project, h, withTask(h.plan, n, (t) => ({ ...t, state: "taken" })));
 		if (h === null) return null;
+		// One the forge refuses can be tried again as long as the goal goes on, with its pictures.
+		if (task.pictures !== undefined) await pictures?.hold(task.pictures, WORK_KEPT_MS);
 		const end = async (state, more) => {
 			log(`plan_task_${state}`, { project, plan: h.id, task: n, ...(more.why && { why: more.why }), ...(Number.isSafeInteger(more.status) && { status: more.status }) });
 			// A refused task keeps its words for Try this one again; one not known keeps its title, which a later task's text names it by.
@@ -136,7 +157,7 @@ export function makePlanTaker({ plans, store, projects = () => [], makeItem, lin
 		const { text, linked } = issueTextOf(task, h.plan.tasks);
 		let got;
 		try {
-			got = await makeItem(task.member, { title: task.title, body: text === "" ? null : text });
+			got = await makeItem(task.member, { title: task.title, body: withPicturesNote(text === "" ? null : text, task.pictures ?? [], consoleUrl) });
 		} catch (error) {
 			const status = Number.isSafeInteger(error?.status) ? error.status : null;
 			const refused = makeRefused(error);
@@ -152,6 +173,7 @@ export function makePlanTaker({ plans, store, projects = () => [], makeItem, lin
 		audited(project, { outcome: "made", plan: h.id, task: n, ref, member: task.member, writer });
 		// Whose it is, on the item's record, before anything else: whatever becomes of the plan's own write, its follow-ups know it.
 		await noteOpened(task.member, number, { by: h.plan.who.by, at: madeAt, actor: got.actor, title: task.title });
+		await notePictures(task, workItemOf(memberRepo(task.member).kind, memberRepo(task.member).repo, { type: "issue", number }));
 		// The reference next, the person's words out: they are on the forge now.
 		const made = (t) => ({ ...wordlessTask(t), state: "made", ref, madeAt: iso(madeAt), ...(Number.isSafeInteger(got.id) && { id: got.id }), ...(typeof got.actor === "string" && { actor: got.actor }) });
 		const texted = task.needs.filter((k) => !linked.includes(k));
@@ -287,6 +309,7 @@ export function makePlanTaker({ plans, store, projects = () => [], makeItem, lin
 			held = await put(project, held, { ...p, state: "open", tasks: p.tasks.map((t) => (t.state === "taken" ? { ...wordlessTask(t), title: t.title, state: "unknown", why: "host-stopped" } : t)) });
 			if (held === null) return;
 		}
+		if (pictures === null && held.plan.tasks.some((t) => t.pictures !== undefined)) return;
 		if (held.plan.state === "asked" || (held.plan.state === "open" && held.plan.tasks.some((t) => t.state === "asked"))) {
 			held = await make(project, entry, held);
 			if (held === null) return;

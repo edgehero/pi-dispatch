@@ -53,7 +53,7 @@ export const FOLDER_SCRATCH_KEPT_MS = 24 * 60 * 60_000;
 
 const codeOf = (error) => (typeof error?.code === "string" ? error.code : "error");
 /** What the run's job says: where, with which skill and on what; never a word of the task's, which the worker reads at the start. */
-export const folderTaskJobFields = (task) => ({ kind: "local", folder: task.folder, flow: task.flow, ...(task.options ?? {}), folderTask: { item: task.item, n: task.run.n }, ...(task.pauseHours !== undefined && { pauseHours: task.pauseHours }), ...(task.run.question && { questionContinuation: task.run.question }) });
+export const folderTaskJobFields = (task) => ({ kind: "local", folder: task.folder, flow: task.flow, ...(task.options ?? {}), folderTask: { item: task.item, n: task.run.n, ...(task.pictures !== undefined && { pictures: task.pictures.length }) }, ...(task.pauseHours !== undefined && { pauseHours: task.pauseHours }), ...(task.run.question && { questionContinuation: task.run.question }) });
 
 /**
  * The taker. `tasks` is `makeFolderTasks`'s; `projects()` this host's projects.json; `roots` and `perHour` its run roots and hourly
@@ -61,10 +61,10 @@ export const folderTaskJobFields = (task) => ({ kind: "local", folder: task.fold
  * `enqueue(queue, fields, jobId)` adds the job; `jobOf(queue, jobId)` `{ state, finishedAt, outcome, reason }`, or null where there is
  * none; `settleApply(task)` does an Apply or a putting back a person asked for, (folder-apply-operation.mjs), and `resumeApply(rows)` first ends
  * what this host was writing when it stopped;
- * `changesDir` where this host keeps the changes; `drafts` the store of pi's drafts (task-draft.mjs) and `enqueueDraft(queue, id)` adds the one job
+ * `pictures` is `makeTaskPictures`'s (issue #1697); `changesDir` where this host keeps the changes; `drafts` the store of pi's drafts (task-draft.mjs) and `enqueueDraft(queue, { id, pictures })` adds the one job
  * of one; `loginHere(fields, jobId, { queuedAt })` whether this host keeps the login its run is held to (login-runs.mjs); `questions()` is the question runtime's `{ read(id), giveBack(jobData, jobId, reason) }`, or null until there is one. One look at a time, and `tick` never throws.
  */
-export function makeFolderTaskTaker({ tasks, host = "worker", projects, roots, perHour, count, queueName, enqueue, jobOf, settleApply = async () => {}, resumeApply = async () => {}, changesDir, drafts = null, enqueueDraft = async () => {}, questions = () => null, loginHere = async () => true, repoProblem = localRepoProblem, flowGate = readFlowGate, head = headOf, now = Date.now, fs = nodeFsp, log = () => {} }) {
+export function makeFolderTaskTaker({ tasks, host = "worker", projects, roots, perHour, count, queueName, enqueue, jobOf, settleApply = async () => {}, resumeApply = async () => {}, changesDir, pictures = null, drafts = null, enqueueDraft = async () => {}, questions = () => null, loginHere = async () => true, repoProblem = localRepoProblem, flowGate = readFlowGate, head = headOf, now = Date.now, fs = nodeFsp, log = () => {} }) {
 	let timer = null;
 	let looking = false;
 	let stopped = false;
@@ -99,6 +99,11 @@ export function makeFolderTaskTaker({ tasks, host = "worker", projects, roots, p
 		if (why !== null) return at - Date.parse(task.run.at) < FOLDER_TASK_AGREE_MS ? undefined : void (await end(task, { why }));
 		const jobId = folderTaskJobId(task.item, task.run.n);
 		if (!(await loginHere(folderTaskJobFields(task), jobId, { queuedAt: at }))) return at - Date.parse(task.run.at) < FOLDER_TASK_LOGIN_MS ? undefined : void (await end(task, { why: keeper === null ? "login" : "change-login" }));
+		// Issue #1697: its pictures are kept as long as its runs from here on, before one of them starts. Not said by Valkey: the next look tries again.
+		if (task.pictures !== undefined) {
+			const kept = pictures === null ? { error: "unwired" } : await pictures.attach(task.item, task.pictures);
+			if (kept.error !== undefined) return void log("folder_task_pictures_unwritten", { item: task.item, code: kept.error });
+		}
 		const mine = await tasks.step(task.item, (t, when) => (t.run.n === task.run.n ? queuedStep(t, { host, jobId, queue: queueName, at: when }) : undefined));
 		if (mine === null) return;
 		if ((await count(dispatchRunHourKey(now()), DISPATCH_RUN_TTL_SECONDS)) > perHour) return void (await end(mine, { why: "allowance" }));
@@ -123,7 +128,7 @@ export function makeFolderTaskTaker({ tasks, host = "worker", projects, roots, p
 				if (stopped || drafted.has(d.id) || !(await has({ project: d.project, folder: d.member }))) continue;
 				if ((!folderUnderRoots(d.member, roots) || perHour === 0) && d.waited < FOLDER_TASK_AGREE_MS) continue;
 				if (!(await drafts.claim(d.id, host))) continue;
-				await enqueueDraft(queueName, d.id);
+				await enqueueDraft(queueName, { id: d.id, pictures: d.pictures !== undefined });
 				drafted.add(d.id);
 				log("task_draft_queued", { draft: d.id });
 			} catch (error) {

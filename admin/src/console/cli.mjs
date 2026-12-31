@@ -67,7 +67,7 @@ import { partsDraftNot, partsDraftWeighed } from "../parts-draft-view.mjs";
 import { planDraftWeighed } from "../plan-draft-view.mjs";
 import { goalsDraftWeighed } from "../goals-draft-view.mjs";
 import { stepsTermsOf } from "../steps-draft-view.mjs";
-import { draftTermsOf, goalsTermsOf, makeDraftNeeds } from "../task-draft-view.mjs";
+import { draftTermsOf, draftTermsSeen, goalsTermsOf, makeDraftNeeds, makeDraftSees } from "../task-draft-view.mjs";
 import { makePassedService } from "../needs-passed.mjs";
 import { makeDoneAsks } from "@edgehero/pi-dispatch/needs-done";
 import { makeAutomationChanged } from "../automation-changed.mjs";
@@ -1173,12 +1173,15 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       }
     };
     // Issue #1358: what a draft by pi needs on the deployment's model, from this host's overlay and the catalog, for the page and the press.
-    const draftNeeds = makeDraftNeeds({
+    const draftFrom = {
       readOverlay: () => m.modelEndpoints?.readOverlayModels?.(side.paths.globalPiDir ?? null, { readFileSync: fs.readFileSync, lstatSync: fs.lstatSync }) ?? null,
       builtinModel: m.modelCatalog?.builtinModel, builtinChatModels: m.modelCatalog?.builtinChatModels,
-    });
+    };
+    const draftNeeds = makeDraftNeeds(draftFrom);
+    // And whether that model can look at a picture (issue #1697).
+    const draftSees = makeDraftSees(draftFrom);
     const draftSettings = () => ({ env: side.env ?? {}, overlay: m.readModel.readSettingsView({ settingsFile: side.paths.settingsFile, fs }).overlay ?? {} });
-    const draftTerms = () => draftTermsOf(draftSettings());
+    const draftTerms = () => { const terms = draftTermsOf(draftSettings()); return draftTermsSeen(terms, draftSees(terms)); };
     const goalsTerms = () => goalsTermsOf(draftSettings());
     const overviewReads = m.projectOverviewReads?.makeOverviewReads({ now }) ?? null; // Issue #1363.
     const pageDeps = {
@@ -1559,6 +1562,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     newTask: fleet.newTask,
     work: fleet.work,
     taskDrafts: fleet.taskDrafts,
+    taskPictures: fleet.taskPictures,
     partsDrafts: fleet.partsDrafts,
     planDrafts: fleet.planDrafts,
     stepsDrafts: { ...fleet.stepsDrafts, terms: () => stepsTermsOf(draftSettings()) },
@@ -1599,6 +1603,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     modelEndpoints: endpointSnapshotFn({ m, env: side.env, paths: side.paths, dir: config.dir, fs }),
     builtinModel: m.modelCatalog?.builtinModel,
     draftNeeds,
+    draftSees,
     // Issue #1008: the hosts' published subscription status, so a reserve estimate can say a job on subscriptions alone holds nothing.
     readSubscriptionStatus: () => m.readModel.readSubscriptionStatusOf({ url: side.paths.valkeyUrl, now }),
       setup,

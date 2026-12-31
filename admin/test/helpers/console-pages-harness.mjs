@@ -719,7 +719,7 @@ async function renderInChild() {
       // Issue #1363: a roadmap item's project's measured item cost, `alloc:snapshot` through the reader Budget split's goes
       // through, as serve hands it, over the seeded store, which keeps no snapshot.
       portfolioEvidence: () => RM.readPortfolioEvidence({ redis: admin }),
-      newTask: async (query) => ({ drafter: { capMicros: 50_000, provider: "anthropic", model: "claude-sonnet-5-5" }, ...taskPlaces({ projects: projectsRead(RM.readProjects({ projectsPath: fleetPaths.projectsFile })), triggers: readTaskTriggers({ path: fleetPaths.triggersPath, fs: { readFileSync } }), query, reserveOf: (run) => RM.estimateReserve(run, { env }) }) }),
+      newTask: async (query) => ({ drafter: { capMicros: 50_000, picturesCapMicros: 150_000, sees: true, provider: "anthropic", model: "claude-sonnet-5-5" }, ...taskPlaces({ projects: projectsRead(RM.readProjects({ projectsPath: fleetPaths.projectsFile })), triggers: readTaskTriggers({ path: fleetPaths.triggersPath, fs: { readFileSync } }), query, reserveOf: (run) => RM.estimateReserve(run, { env }) }) }),
       paths: fleetPaths,
       // Issue #1359: the switches' digests, of the file with its folders at one path whatever this run's temporary folder is, so
       // the goldens hold the same bytes on every machine.

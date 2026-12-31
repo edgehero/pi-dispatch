@@ -212,7 +212,17 @@ export const waitsForLogin = async (over = {}, { ran = ["qwen/qwen3-coder"], ove
 const SIGNED_OUT = Object.freeze({ why: "login-signed-out", resetAt: null, credit: undefined, giveUpAt: TASKS_NOW + 6 * 24 * HOUR });
 export const OTHER_AGENT_TASK = Object.freeze({ records: { [gh("api", 77)]: recordOf(gh("api", 77), "api", { runs: [run("gh-7701", { flow: "fix", cause: "answer", outcome: "failed", reason: "agent-tool-refused", agent: "antigravity", settledMicros: 0, workedMs: 16 * MIN, endedAt: ago(HOUR) }), run("gh-7700", { flow: "fix", reason: null, agent: "antigravity", settledMicros: 0, workedMs: 32 * MIN, endedAt: ago(3 * HOUR) })], since: ago(4 * HOUR) }) } });
 
+/** Two pictures a person added to the task that asks (issue #1697), as the store that keeps them says they are. */
+export const CAME = Object.freeze([
+  { id: `task-${"5".repeat(32)}`, digest: "5".repeat(64), type: "image/png", width: 460, height: 180, bytes: 21_000, says: "Two files from one double click" },
+  { id: `task-${"6".repeat(32)}`, digest: "6".repeat(64), type: "image/jpeg", width: 420, height: 200, bytes: 18_000 },
+]);
+const withPictures = (got, { role = "operator" } = {}) => drawTask(gh("api", 131), { ...only(ASK), role, fleet: (s) => taskFleet(s, { over: { taskPictures: { listOf: async () => got } } }) });
 export const TASK_DRAW = Object.freeze({
+  // Issue #1697: what came with the task, for who may see it, for everybody else, and where the store said nothing.
+  "task-pictures.operator": () => withPictures({ pictures: CAME }),
+  "task-pictures.viewer": () => withPictures({ pictures: CAME }, { role: "viewer" }),
+  "task-pictures-unread.operator": () => withPictures({ error: "timeout" }),
   "task-waits-plan.operator": () => waitsForLogin(),
   // Issue #1734: a task that asks, to who looks along where the people are known, with the goals it holds up by their day.
   "task-looks.viewer": () => drawTask(gh("api", 131), { ...only(ASK), role: "viewer", beside: { goals: goalsDeps({ ...TASK_GOALS, holds: TASK_GOALS.holds.map((h) => (h.item === gh("api", 131) ? { ...h, id: Q131 } : h)) }), answerers: () => ({ answer: ["ops", "sam"], by: {} }) } }),
