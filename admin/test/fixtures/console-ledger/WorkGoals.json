@@ -1,7 +1,7 @@
 {
   "card": "WorkGoals",
   "pr": 1674,
-  "words": "e13468730bcb61c9957348b4d7f167b786cfb4de4b73261ab35b4373365a42ee",
+  "words":"94fe02d51fca33366131ae27b84148039a4c40b2b050f1df8469531090a63630",
   "elements": [
     {"el":"p-wgl-time","kind":"panel","status":"new","source":"admin/src/console/panels/goals-page.mjs#goalsTime","golden":["goals.operator","panels/goals.operator","panels/goals.viewer","panels/goals-none.operator"],"shows":"Over time"},
     {"el":"p-wgl-news","kind":"panel","status":"new","source":"admin/src/console/panels/goals-page.mjs#goalsNews","golden":["panels/goals.operator","panels/goals.viewer"],"shows":["What happened","Days moved","Went back"]},
@@ -39,6 +39,8 @@
     {"el":"pi may do nothing","kind":"state","status":"new","panel":"p-wgl-may","source":"admin/src/console/panels/goals-pi.mjs#goalsPiMay","golden":["panels/goals-pi-off.operator"],"shows":"only when you ask"},
     {"el":"pi looks at the goals","kind":"state","status":"new","panel":"p-wgl-tips","source":"admin/src/console/panels/goals-pi.mjs#goalsPiTips","golden":["panels/goals-pi-looks.operator"],"shows":["pi looks at the goals","Stop it"],"reason":"the card has no picture of a look under way"},
     {"el":"A look that failed","kind":"state","status":"new","panel":"p-wgl-tips","source":"admin/src/console/panels/goals-pi.mjs#goalsPiTips","golden":["panels/goals-pi-failed.operator"],"shows":["pi could not use the model","Ask again"],"reason":"the card has none; it says why, and what was spent"},
+    {"el":"pi can not look with this model","kind":"state","status":"new","panel":"p-wgl-may","source":"admin/src/console/panels/goals-pi.mjs#goalsPiMay","golden":["panels/goals-pi-image.operator"],"shows":["pi can not look with this model","is too old for a look on a login of a plan","Open Fleet"]},
+    {"el":"Its login needs a person","kind":"state","status":"new","panel":"p-wgl-may","source":"admin/src/console/panels/goals-pi.mjs#goalsPiMay","golden":["panels/goals-pi-login.operator"],"shows":["needs signing in again, so it carries no look","Open Connections"]},
     {"el":"A model the look can not use","kind":"state","status":"new","panel":"p-wgl-may","source":"admin/src/console/panels/goals-pi.mjs#goalsPiMay","golden":["panels/goals-pi-short.operator"],"shows":"pi can not look with this model","reason":"the card has none"},
     {"el":"Changed in words","kind":"state","status":"new","panel":"p-wgl-proposal","source":"admin/src/console/panels/goals-pi.mjs#goalsPiProposal","golden":["panels/goals-pi-words.operator"],"shows":"You asked: Put the refunds together.","reason":"Change it in words, answered"},
     {"el":"Nothing to organise","kind":"state","status":"new","panel":"p-wgl-tips","source":"admin/src/console/panels/goals-pi.mjs#goalsPiTips","golden":["panels/goals.operator"],"shows":"What holds them up","reason":"the panel is not there"},

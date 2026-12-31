@@ -16,6 +16,7 @@ import { escapeInterpreted } from "../panel.mjs";
 import { partsDraftWeighed, planPartsDraft } from "../parts-draft-view.mjs";
 import { draftShort, draftShortSaid, draftTermsOf } from "../task-draft-view.mjs";
 import { projectAt } from "../write-plans.mjs";
+import { draftLoginLive } from "./draft-login-live.mjs";
 import { modelKnown } from "./new-task-actions.mjs";
 import { byOf } from "./roadmap-actions.mjs";
 
@@ -49,6 +50,8 @@ export const PARTS_DRAFT_ACTIONS = [
       const same = await ctx.a.partsDrafts.sameAs(fields);
       if (same?.unreadable) return { refusal: "the deployment's Valkey did not answer, so whether pi has proposed parts already is not known. Nothing was asked", status: 503, state: "valkey" };
       if (same?.id && same.id !== again) return { refusal: `pi was asked this for ${cur.id} already: reload the page to see where it stands. Nothing was asked` };
+      const held = await draftLoginLive(ctx, fields);
+      if (held) return held;
       const needs = ctx.a.draftNeeds?.(fields, partsDraftWeighed(cur)) ?? null;
       if (draftShort(fields, needs) && draftShort(fields, needs, (await ctx.reserveInputsLive()).notional)) return { refusal: `${draftShortSaid(fields, needs).join(" ")} Nothing was asked` };
       const reserve = ctx.a.rm.estimateReserve?.({ kind: "local", provider: fields.provider, model: fields.model, models: [model], maxCostUsd: formatMicros(fields.capMicros) }, ctx.reserveInputs()) ?? null;

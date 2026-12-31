@@ -8,8 +8,7 @@
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { PARTS_DRAFT_RUN_MS, PARTS_DRAFT_WAIT_MS, partsDraftJobId } from "@edgehero/pi-dispatch/parts-draft";
 import { PART_FILES_MAX, PART_NAME_MAX, PART_TEST_MAX, partsOf } from "@edgehero/pi-dispatch/project-parts";
-import { notionalBoundProviders } from "../../subscription-auth-view.mjs";
-import { draftShort, draftShortSaid } from "../../task-draft-view.mjs";
+import { draftStopSaid } from "../../task-draft-view.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -36,11 +35,8 @@ const runLink = (d) => html`<a class="link" href="${hrefOf("run", { id: partsDra
 const factsOf = (view) => (changesOffered(view) ? view.data?.partsDraft ?? null : null);
 /** Whether pi could be asked at all: drafts are on here, a repository is on a forge and the list has room. */
 const could = (facts) => facts !== null && !facts.unread && facts.not === null && Number.isSafeInteger(facts.terms?.capMicros) && facts.terms.capMicros > 0;
-/** Why the deployment's model can propose nothing inside the cap and what to do about it (a tile has room for the first, and its button is the second), or null. */
-function shortOf(view, terms) {
-  if (!draftShort(terms, terms.needsMicros, notionalBoundProviders(view.data?.snapshot?.subscriptionAuth, { now: view.now }))) return null;
-  return draftShortSaid(terms, terms.needsMicros);
-}
+/** Why the deployment's model can propose nothing, by its login or inside the cap, and what to do about it (a tile has room for the first, and its button is the second), or null. */
+const shortOf = (view, terms) => draftStopSaid(terms, terms.needsMicros, view);
 
 /**
  * The button that asks, or null where pi can propose nothing: a console that asks for none, drafts turned off, no repository on a forge, a list that
@@ -80,7 +76,7 @@ export function partsDraftTile(view, project) {
   const tile = (title, text, { mark, acts = null, waits = false } = {}) => html`<article class="${mark === "fix" ? "stt stt--fix" : "stt"}"${waits ? html` data-parts-draft-pending` : null}>${ui.mark(mark)}<div><b>${title}</b><p>${text}</p>${acts === null ? null : html`<div class="tk__acts">${acts}</div>`}</div></article>`;
   if (d === null) {
     const short = could(facts) ? shortOf(view, facts.terms) : null;
-    return short === null ? null : tile(W.short, short[0], { acts: ui.btn({ href: hrefOf("settings"), kind: ["sm", "ghost"], icon: "chev-r", label: "Open Settings" }) });
+    return short === null ? null : tile(W.short, short.login ? `${short.why} ${short.way}` : short.why, { acts: ui.btn({ href: hrefOf(short.open.page), kind: ["sm", "ghost"], icon: "chev-r", label: short.open.label }) });
   }
   if (proposedOpen(view)) return null;
   const again = d.same ? partsAsk(view, project, { label: W.again, again: d.id }) : null;

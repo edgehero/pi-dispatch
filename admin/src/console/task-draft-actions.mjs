@@ -21,6 +21,7 @@ import { picturesSaid } from "@edgehero/pi-dispatch/task-pictures";
 import { picturesOfForm } from "../task-picture-view.mjs";
 import { textHtml } from "./confirm-view.mjs";
 import { html } from "./html.mjs";
+import { draftLoginLive } from "./draft-login-live.mjs";
 import { modelKnown } from "./new-task-actions.mjs";
 import { byOf } from "./roadmap-actions.mjs";
 
@@ -76,6 +77,8 @@ export const TASK_DRAFT_ACTIONS = [
       const look = place.folder === undefined ? null : await ctx.a.folderTasks?.look(place.folder) ?? { error: "host-unavailable" };
       const nowhere = look === null ? null : folderLookRefusal(look, { name: place.name });
       if (nowhere !== null) return { refusal: `${nowhere}. Nothing was asked` };
+      const held = await draftLoginLive(ctx, terms);
+      if (held) return held;
       const short = await shortFor({ ...plan, look }, ctx);
       if (short !== null) return { refusal: short };
       const reserve = ctx.a.rm.estimateReserve?.({ kind: "local", provider: fields.provider, model: fields.model, models: [model], maxCostUsd: formatMicros(fields.capMicros) }, ctx.reserveInputs()) ?? null;

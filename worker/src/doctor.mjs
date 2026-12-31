@@ -151,7 +151,7 @@ import { JOBS_ONLY, durationText, milliText, notSharedWhy, percentText, shareTex
 import { HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown, hostKey } from "./host-registry.mjs";
 import { CGROUP_PARENT, DOCTOR_HELPER_NAME_RE, DOCTOR_HELPER_PREFIX, HELPER_LABEL_KEY, RESERVE_STEP_TIMEOUT_MS, cgroupParentFor, guardHelperRun, helperName as cpuReserveHelperName, operatorQuotaCommand, readQuota, reservePlan, stepFailure, userQuotaCommand } from "./cpu-reserve.mjs";
 import { HOST_BUDGET_KEYS, budgetLessReservations, computeHostBudget, hostBudgetSettings, largestFit, neverFits, projectBudgetRow, publishedBudget, readUserServiceLimits, residentReservationsOf } from "./host-budget.mjs";
-import { MODEL_RELAY_CAPABILITY, makeImagePreflight, normalizeImageId } from "./image-preflight.mjs";
+import { LOGIN_ALONE_CAPABILITY, MODEL_RELAY_CAPABILITY, makeImagePreflight, normalizeImageId } from "./image-preflight.mjs";
 import { isHealthSource, watchDurationMs, watchSecretsMissing } from "./watch-contract.mjs";
 import { parseHealthProbes } from "./health-profiles.mjs";
 import { BOOT_REFUSING_JOB_USER_CAUSES, DAEMON_FACTS_TIMEOUT_MS, JOB_USER_FIX, makeDaemonFactsReader, makeJobUserResolver, relabelsPrivateMounts, resolveImageUser } from "./job-user.mjs";
@@ -4011,6 +4011,7 @@ export async function collectChecks(shellVars, seams) {
 	const reserveTriggers = { path: triggersPath(env, cwd), state: parseError !== null ? (triggersFileIsNewer ? "newer" : "refused") : triggersFilePath === null ? "absent" : "read", marked: quotaReserves };
 	checks.push(...(await quotaReserveChecks(env, { triggers: reserveTriggers, connections: () => subscriptionCredentials.status?.() ?? null, readQuota: (row) => (seams.readSubscriptionQuota ?? defaultReadSubscriptionQuota)(valkeyUsable ? valkeyTalkUrl : null, row, { now: seams.wallClock ?? Date.now }), now: seams.wallClock ?? Date.now })));
 	checks.push(...(await relayChecksOf(env, { cwd, provider, image: jobImage, localUsed, podmanUsed, dockerCode, spawn, extra: service.extra, rows: () => subscriptionCredentials.status?.() ?? null, ask: seams.askRelay })));
+	if (subscriptionDefault.managed) checks.push(...(await smallJobsOnLoginChecks({ provider, image: jobImage, bins: [...(localUsed && dockerCode === 0 ? ["docker"] : []), ...(podmanUsed ? ["podman"] : [])], spawn })));
 	// Issue #1057: each ChatGPT connection this host owns whose calls are notional for want of a declared credit.
 	checks.push(...(await notionalChatgptChecks(env, { connections: () => subscriptionCredentials.status?.() ?? null })));
 
@@ -7694,6 +7695,16 @@ async function relayChecksOf(env, { cwd, provider, image, localUsed, podmanUsed,
 			return Array.isArray(declared) ? { image, knows: declared.includes(MODEL_RELAY_CAPABILITY) } : null;
 		},
 	});
+}
+
+/**
+ * Issue #1840: the deployment's own model is on a plan's login here, and pi's small jobs (a look at the goals, a draft, a question group) run on that model. Said only of an
+ * image that answers and does not declare them: one that is missing, or a runtime that does not answer, has a line of its own.
+ */
+export async function smallJobsOnLoginChecks({ provider, image, bins, spawn }) {
+	const read = await Promise.all(bins.map((bin) => makeImagePreflight({ image, spawnFn: spawn, bin })({ kind: "local" }).catch(() => ({}))));
+	const old = read.map((answer) => answer.capabilities ?? answer.declared).some((declared) => Array.isArray(declared) && !declared.includes(LOGIN_ALONE_CAPABILITY));
+	return old ? [{ ok: false, warn: true, label: `The job image ${printable(image)} makes no small job on a login: with ${printable(provider)} as the default, a look at the goals and every draft of pi is refused here (job-image-login-alone-unsupported)`, fix: "rebuild or pull the job image of this release (docs/job-image.md), or choose a default model that an API key pays for" }] : [];
 }
 
 export async function doctorSubscriptionCredentials(env, { cwd = process.cwd(), home = safeHomeDir(), now = Date.now, configure } = {}) {

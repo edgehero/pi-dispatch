@@ -262,7 +262,7 @@ function serversBody(gets) {
 const mootBox = (entry) => html`<label class="wf-sw"><input type="checkbox" form="${EDIT_FORM}" disabled aria-label="${entry.name}" data-gets-list="excludeExtensions" data-gets-value="${entry.value}" data-gets-inverse data-gets-on="${entry.backOn}" data-gets-off="${entry.value} left out"></label>`;
 function extensionsBody(gets) {
   const e = gets.extensions;
-  const all = setRow("Staged packages", "off loads none of them, nor their tools and skills", switchBox(html` data-gets-flag="packages" data-gets-on="staged packages on" data-gets-off="staged packages off"`, "Staged packages", e.packagesOn));
+  const all = setRow("Staged packages", "off loads none of them, nor their tools and skills, but the one a Claude login needs", switchBox(html` data-gets-flag="packages" data-gets-on="staged packages on" data-gets-off="staged packages off"`, "Staged packages", e.packagesOn));
   const each = e.items.filter((entry) => !(entry.moot && entry.on)).map((entry) => setRow(entry.name, entry.sub, entry.moot ? mootBox(entry) : switchBox(html` data-gets-list="excludeExtensions" data-gets-value="${entry.value}" data-gets-inverse data-gets-on="${entry.backOn}" data-gets-off="${entry.value} left out"`, entry.name, entry.on)));
   return html`${switches([all, ...each])}${!e.packagesOn && e.items.some((entry) => entry.moot) ? note(W_GETS.extensionsMoot) : null}${e.more > 0 ? note(`And ${e.more} more past what the machines publish.`) : null}${note(wordsHtml(gets.hostsNote))}`;
 }

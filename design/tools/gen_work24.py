@@ -206,6 +206,8 @@ def goals_page():
         state_tile("fix", "Too deep", "Goals go three levels deep. This would be the fourth.", ""),
         state_tile("fix", "A shared subgoal is late", "Exports are stable is 3 days late. Both goals it helps say so, with the same link.", ""),
         state_tile(None, "Slack not known", "A task of it has no forecast. The goal names that task and shows no number.", ""),
+        state_tile("fix", "pi can not look with this model", "The job image on mini1 is too old for a look on a login of a plan. Rebuild it, or choose another default model on Settings.", btn("Open Fleet", "ghost", "chev-r")),
+        state_tile("fix", "Its login needs a person", "The login claude on mini1 needs signing in again, so it carries no look. Look at Connections, or choose another default model on Settings.", btn("Open Connections", "ghost", "chev-r")),
         state_tile(None, "Nothing to organise", "The panel pi suggests is gone, and What holds them up takes its place.", ""),
         state_tile(None, "A subgoal taken away", "It stays with the other goals it helps. With none left it stands alone.", ""),
         state_tile(None, "Many goals", "Closed goals are one row. What needs you, is late or ends first stands on top, 8 rows at most, then how many more.", ""), state_tile(None, "A shared subgoal", "It stands under each goal it helps, once each of them is open. Its row is the same.", ""), state_tile(None, "Older than the chart", "The chart starts with the oldest open goal. Earlier has all that happened, by month.", ""), state_tile(None, "As a viewer", "The rows with states, days and counts. No goal&#39;s name, and what happened without its words.", "")), id_="p-wgl-states")

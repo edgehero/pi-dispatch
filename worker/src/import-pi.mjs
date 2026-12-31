@@ -666,7 +666,7 @@ function nextSteps(to, withExtensions, withPackages, withHostPackages) {
 	if (withExtensions) steps.push("Vet the extensions listed above -- they load in every job; set PI_GLOBAL_ALLOW_EXTENSIONS=0 in .env to disable them");
 	// Same inversion for packages: staging is what loads them, so the step worth naming is how to withhold
 	// them from a trigger that should not run third-party code.
-	if (withPackages) steps.push('Staged packages load in every job -- set `run.packages: false` on any trigger in triggers.json that must not load them');
+	if (withPackages) steps.push('Staged packages load in every job -- set `run.packages: false` on any trigger in triggers.json that must not load them (the package a Claude login signs in with loads all the same)');
 	// Named here rather than only in the docs: this is the run whose meaning changed, so the operator who
 	// wanted the old one should not have to go looking for how to get it back.
 	if (withHostPackages) steps.push("Packages from your pi setup were staged too -- re-run with --no-host-packages to stage only what pi-packages.json declares");

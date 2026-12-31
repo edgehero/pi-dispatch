@@ -74,7 +74,8 @@ Be precise about the boundary before relying on it:
   their names, and free strings here would reopen the silent no-op above. An extension's tools have
   [their own key](#an-extensions-tools-runexcludeextensiontools), whose check is the runner's. A genuinely
   read-only trigger still wants `"packages": false`, or each extension it does not want left out by name,
-  and a repo whose own extensions you trust or have reviewed.
+  and a repo whose own extensions you trust or have reviewed. On a Claude login, `"packages": false` still loads the one package
+  that signs in with it ([why](global-pi-overlay.md#a-claude-logins-own-package)).
 - **It is per trigger, not per deployment.** Other triggers' jobs keep the full set.
 
 ## An extension's tools (`run.excludeExtensionTools`)
@@ -137,8 +138,8 @@ it there. The run's record says so (`loaded.leftOut.extensionsNotHere`), and `pi
 nothing out on a host that has the real one.
 
 Some jobs need what you leave out, and those are refused for free, before anything is reserved. A job on a subscription connection
-whose adapter is excluded is refused as `auth-adapter-disabled`, and a package canary of an excluded package as
-`package-canary-excluded`.
+whose adapter is excluded by name is refused as `auth-adapter-disabled`, and a package canary of an excluded package as
+`package-canary-excluded`. `"packages": false` does not exclude the adapter.
 
 ## What exclusion does not stop
 

@@ -39,7 +39,7 @@ import { mcpGrantEnds } from "./mcp-grants.mjs";
 import { RELAY_PROVIDERS } from "./model-relay-contract.mjs";
 import { forwardedInto, openRelayGrant, relayPlan } from "./model-relay-job.mjs";
 import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
-import { needsLogin } from "./job-logins.mjs";
+import { loginPackagesOf, needsLogin } from "./job-logins.mjs";
 
 /** A run nothing counts (issue #1023): what an attempt reports through when no `containerActivity` was handed in. */
 const NOT_COUNTED = Object.freeze({ started() {}, ended() {} });
@@ -549,7 +549,15 @@ export function makeRunContainer({
 		// parseTriggers refuses any non-boolean run.packages fail-loud at load, so a hand-edited string "false" never becomes
 		// job data this comparison could misread as an opt-out. The opt-out short-circuits BEFORE the resolver runs: a trigger
 		// that withheld the staged set has no reason to make the worker read the manifest on its behalf.
-		const everyStaged = beforeSpawn(() => (job.packages === false ? [] : typeof packagePaths === "function" ? packagePaths() : packagePaths));
+		// Issue #1840: such a job still gets the package its login signs in with, off the verified snapshot and never off the manifest, and that alone.
+		const readStaged = () => (typeof packagePaths === "function" ? packagePaths() : packagePaths);
+		const everyStaged = beforeSpawn(() => {
+			if (job.packages !== false) return readStaged();
+			const own = loginPackagesOf(subscriptionAuth);
+			// Read then for its name and version alone, which the record's row takes from this same read.
+			if (own.length > 0) readStaged();
+			return own;
+		});
 		// Issue #800: run.excludeExtensions, by the manifest name of the read that chose these paths. Here and not in the resolver, which has
 		// no job. A path this cannot name is refused rather than loaded: a resolver with no `rowOf` is no wired worker, and loading what the
 		// file takes away is the one answer this must never give. The processor reads the tag as a free refusal.

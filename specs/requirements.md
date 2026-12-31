@@ -16493,6 +16493,14 @@ What the page of a task says once it is done (issue #1699, NEW 2026-12-31). `DES
   does not declare `subscriptionRoles` is refused before spend (`job-image-subscription-roles-unsupported`). No account rotation occurs
   inside a request or running attempt. OpenShell and canary
   subscription paths refuse until their custody and egress contracts support them explicitly.
+  **AMENDED 2026-12-31 (#1840), a job without packages, and a job with no pi session.** A job that sets `packages: false`, by its trigger or because pi-dispatch
+  makes it so (a look at the goals, a draft, a council, a merge review, a watch rule), shall run on a login: it loads the reviewed adapter that login signs in
+  with, compared with the approved digest as for every job, and no other staged package. One whose `run.excludeExtensions` names that package is refused
+  `auth-adapter-disabled`. A job that calls a model with no pi session of its own shall open its login before that call, on every login: the adapter loaded alone,
+  each provider registered, and the registry sealed, or the job ends with no call made. On an image that does not declare `loginAlone` such a job is refused before
+  spend (`job-image-login-alone-unsupported`). Where every login that could pay for the deployment's own model is one that cannot carry such a job, because its
+  machine's image is older or a person has to sign in again, Goals, New task, a goal's tasks and a project's parts shall say so in place of the button and their previews
+  shall refuse, naming the machine or the login; `doctor` says it of its own machine. A machine that does not say is never taken for one that can't.
   One attempt's ordinary root and decision-role routes cannot mix subscription-bound and unbound API providers
   (`auth-mixed-billing`); a subscription primary skips an unbound API fallback. A random pool's candidates may
   hold both (#968): each draw is one attempt in its own candidate's class, under the trigger's positive
@@ -18100,6 +18108,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-31 (#1840, small jobs on a login) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, the Execution clause: a job with `packages: false` runs on a Claude login with that login's own package alone, a job with no pi session opens its login before its call, and the pages say beforehand where no login can. `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: an older image is refused before the reserve. |
 | 2026-12-31 (#1698, it came back) | **`REQ-SAME-TASK` AMENDED**: a task that was fixed and is back takes along what was tried, and the third time the preview asks whether pi starts; and each task of a goal is looked at too, where an open issue may take its place. **`REQ-NEW-TASK` AMENDED**: the lines of Done when go at the end of such a list in the text itself, where there is one outside a comment and a code block, since the first list is the finish line. UNCHANGED, checked: `REQ-FOLDER-TASK` and `REQ-ROADMAP`, whose limits on what starts hold as they are; `REQ-TASK-DRAFT`, whose model reads nothing of another task. |
 | 2026-12-31 (#1698, looks like one you have) | **NEW `REQ-SAME-TASK`**: the tasks that look like the one a person writes, by the words both have, with what became of each. **`REQ-NEW-TASK` AMENDED**, "Add this to it": a person's words as one comment on an open issue, and the run its automation of comments starts. UNCHANGED, checked: `REQ-TASK-DRAFT`, whose model reads nothing of another task. |
 | 2026-12-31 (#1699, a task that is done) | **NEW `REQ-TASK-DONE`**: when it was done, who merged it, what proved each line and what it took. **`REQ-FINISH-LINE` AMENDED**: a review says what proves each line that is true. **`REQ-TASK-WHEN` AMENDED**: what a finished task took is no longer left out. UNCHANGED, checked: `REQ-DELEGATED-MERGE`: a proof decides nothing. |

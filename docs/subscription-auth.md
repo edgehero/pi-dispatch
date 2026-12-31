@@ -809,6 +809,11 @@ first provider request. The final snapshot validation rechecks the current stage
 conflicts. A stage change racing admission prevents container start and retries as infrastructure with the
 ordinary reservation refund.
 
+**Every job on the login loads its package, and a job without packages loads that one alone.** That goes for an automation with
+`"packages": false` and for pi's own small jobs: a look at the goals, a draft, a council, a group of questions, a review before a merge. The digest
+is checked as for any other job. An automation that names the package in `run.excludeExtensions` is refused (`auth-adapter-disabled`). A small job on
+any login needs a job image with [`loginAlone`](job-image.md): `pi-dispatch doctor` and Goals say when a machine has an older one.
+
 Primary uses its own OAuth lifecycle and transport. Secondary delegates authentication to pi and shapes its
 builtin Anthropic transport. The adaptations preserve final-request model/cost checks, failed-response
 observation, cancellation and cache accounting. Unadapted packages, altered dependency trees, conflicting

@@ -616,6 +616,7 @@ test("the tick's snapshot carries each row's live fields through the worker's al
     jobs: [{ id: "gh-1", p: "web", m: 4096, c: 200, at: AT - 60_000, o: false }],
     jobsMore: 2,
     jobsUnreadable: false,
+    loginAlone: null,
     staleMs: 1500,
     ttlAgeMs: null,
     skewMs: null,

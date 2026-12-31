@@ -174,7 +174,8 @@ Not what you meant? Say what you want in your own words, and pi makes another, w
 ### Its limits
 
 `PI_GOALS_LOOK_COST_USD` changes what one look may cost, up to $1.00, and `0` turns every look off, yours too. Set it for the worker and the console: the lower
-of the two holds. A look uses the deployment's model, and needs the new [job image](job-image.md). One that failed says why, and what it cost, on Goals.
+of the two holds. A look uses the deployment's model, also when a Claude, ChatGPT or Google AI Ultra login pays for it, and needs the new [job image](job-image.md). Where no machine's
+login can carry one, Goals says so in place of the button. One that failed says why, and what it cost, on Goals.
 
 New task fills in a goal without any model: the one whose label or part the task gets, or else the only goal that names the project. You see it before you confirm, and can pick another.
 

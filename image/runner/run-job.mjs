@@ -115,6 +115,7 @@ import { activityFileWriter, activitySettleMs, createActivityWatch, readActivity
 import { createCredentialRefresher, readCredentialRefreshWanted } from "./src/credential-refresh.mjs";
 import { createToolStartLatch, installProviderFailureObserver, providerReplaySafe } from "./src/provider-failure.mjs";
 import { LAYOUT } from "./src/layout.mjs";
+import { assertLoginPackagesLoaded, loginPackageRoots, openLoginsAlone } from "./src/login-alone.mjs";
 import { applyBundleEnv } from "./src/bundle-env.mjs";
 import { verifySecretFiles } from "./src/secret-files.mjs";
 import { spentFloors, startSpentReporter } from "./src/spent.mjs";
@@ -662,6 +663,9 @@ async function main() {
 	});
 
 
+	// Issue #1840: the jobs below ask a model with no pi session, and it is a session's start that opens a login. Theirs are opened here.
+	if (watchDecisionInput || questionGroupingInput || modelPoolCheckInput || councilInput || taskDraftInput || fixDraftInput || partsDraftInput || goalsDraftInput || planDraftInput || stepsDraftInput) await openLoginsAlone({ entries: subscriptionEntries, runtime: modelRuntime, registration: subscriptionRegistration, log });
+
 	if (watchDecisionInput || questionGroupingInput) {
 		// A deterministic classifier owns this container. No extension loader or agent session exists.
 		loaded.record("none");
@@ -918,14 +922,17 @@ async function main() {
 		...((cfg.proposeViews === "only" || cfg.proposeNotes === "only") && { outboxMount: "" }),
 		// Issue #1136: a resident loads only what its image baked in, from this agent dir (src/loader.mjs
 		// buildResidentResourceLoader), and none of the job's tiers above.
-		...(resident !== null && { resident: true, agentDir, adapterRoots: subscriptionEntries.filter((entry) => !subscriptionRoute(entry.provider).native && typeof entry.root === "string").map((entry) => entry.root) }),
+		// Issue #1840: and so does a read-only job, whose loader takes no staged package.
+		...(resident !== null && { resident: true, agentDir }),
+		adapterRoots: loginPackageRoots(subscriptionEntries),
 	});
 
 	// Read ONCE, unconditionally: the flow check below needs the loaded set whether or not packages
 	// are staged, and the packages diagnostics block reuses the same bindings.
 	// Issue #1218: a resident's adapter comes from its verified root alone, never PI_PACKAGES, which a resident never carries.
 	// A community adapter's route (`native` false, subscription-routes.mjs, issue #1397) must have loaded its adapter.
-	for (const entry of subscriptionEntries) if (!subscriptionRoute(entry.provider).native && ((resident === null && !cfg.packages.includes(entry.root)) || !resourceLoader.getExtensions().extensions.some((extension) => extension.path.startsWith(`${entry.root}/`)))) throw configError("the selected subscription adapter did not load");
+	for (const entry of subscriptionEntries) if (!subscriptionRoute(entry.provider).native && resident === null && !cfg.packages.includes(entry.root)) throw configError("the selected subscription adapter did not load");
+	assertLoginPackagesLoaded(subscriptionEntries, resourceLoader.getExtensions().extensions);
 	// Issue #796: a failed load only logs and the job carries on, so a canary says on its exit line whether its candidate really loaded.
 	if (cfg.packageCanary) {
 		const canaryLoad = cfg.packages.includes(cfg.packageCanary) ? canaryLoadOf(cfg.packageCanary, resourceLoader) : "failed";

@@ -131,6 +131,11 @@ export function makeImagePreflight({ image, spawnFn = spawn, bin = "docker", cop
 	};
 }
 
+/** The capability of a runner that opens a job's login where no pi session does (issue #1840, image/runner/src/login-alone.mjs). */
+export const LOGIN_ALONE_CAPABILITY = "loginAlone";
+/** Whether `job` asks its model straight on the runner's runtime, with no pi session: the modes run-job.mjs returns from before it builds a loader. */
+const asksWithNoSession = (job) => Boolean(job?.questionGrouping || job?.modelPoolCheck || job?.dispatcherDecision || job?.council || job?.taskDraft || job?.fixDraft);
+
 /**
  * The image capability gates, ONE table (issues #501, #502 made it one; each row predates them). A row is a
  * feature a job may carry and the `dev.pi-dispatch.capabilities` token an image must declare before a job
@@ -578,6 +583,18 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		reason: "job-image-steps-draft-unsupported",
 		event: "refused_image_steps_draft_unsupported",
 		comment: (image, declared) => `Refused: the job image "${image}" does not declare writing a request's steps anew, which takes both \`stepsDraft\` and \`exitAuth\` (\`dev.pi-dispatch.capabilities\` ${declared}), so it could not write them and hand them back signed. Rebuild the image from a version that has this feature. Not run.`,
+	}),
+	// Issue #1840: a job that asks a model with no pi session, on a login. A subscription admits a call only once its guard is sealed, and an older runner seals it
+	// at a session's start alone: each such call was refused as `model-not-allowed` inside a started container, whatever the provider. On a login that signs in with a
+	// reviewed package (Claude's) a watch rule's agent and an answer draft need it too, whose loader takes no staged package on an older runner. A job that withholds the
+	// staged packages and loads the ordinary way needs nothing: that one package is in its PI_PACKAGES, which every runner loads. Last, so an older feature is named first.
+	Object.freeze({
+		token: LOGIN_ALONE_CAPABILITY,
+		needed: (job, { subscriptionAuthRequired = false, subscriptionProviders = [] } = {}) => subscriptionAuthRequired === true && (asksWithNoSession(job) || (Boolean(job?.watch || job?.answerDraft) && subscriptionProviders.some((provider) => !subscriptionRoute(provider).native))),
+		result: "loginAloneUnsupported",
+		reason: "job-image-login-alone-unsupported",
+		event: "refused_image_login_alone_unsupported",
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare small jobs on a subscription (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner would refuse this job's one call to the login it runs on. Rebuild the image from a version that has this feature. Not run.`,
 	}),
 
 ]);

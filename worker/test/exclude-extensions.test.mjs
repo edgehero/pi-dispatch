@@ -435,7 +435,8 @@ test("excluding a subscription connection's adapter refuses for free at the pick
 			packageRootFor: () => { throw new Error("nothing past this refusal may run"); },
 		});
 		const job = { provider: "anthropic", model: "m", models: ["anthropic/m"] };
-		assert.deepEqual(await runtime.check({ ...job, packages: false }), { ok: false, managed: true, reason: "auth-adapter-disabled" }, "the premise");
+		await assert.rejects(runtime.check({ ...job, packages: false }), /nothing past this refusal may run/, "withholding the staged packages is no refusal: the login's own comes alone (issue #1840)");
+		assert.deepEqual(await runtime.check({ ...job, packages: false, excludeExtensions: [adapter.package] }), { ok: false, managed: true, reason: "auth-adapter-disabled" }, "but one that names it is, whatever else it withholds");
 		// What a trigger can write: the loader takes the package's name and refuses the policy's key, so the second is no way to name it.
 		assert.deepEqual(parse([KINDS[1][1]({ excludeExtensions: [adapter.package] })])[0].run.excludeExtensions, [adapter.package]);
 		assert.throws(() => parse([KINDS[1][1]({ excludeExtensions: [key] })]), /run\.excludeExtensions/, key);
@@ -555,9 +556,9 @@ test("what a stop for a name that matched nothing costs: only a trusted line wit
 	assert.equal(words.sentence, TERMINAL_COMMENTS["exclude-tool-not-loaded"]);
 	for (const cause of ["misspelled", "missing on this host", "register it later"]) assert.ok(words.sentence.includes(cause), cause);
 	assert.match(words.next, /`run\.excludeExtensions`/, "the way out for a tool registered late");
-	// The one refusal these words are of, each shape that reaches it: a file's exclusion or `packages: false`, and no other (`subscription-runtime.mjs`). Reconnecting mends neither.
+	// The one refusal these words are of, a file's exclusion by name and no other (`subscription-runtime.mjs`), so they say that `packages: false` is none (issue #1840). Reconnecting mends nothing.
 	const adapter = explainReason("auth-adapter-disabled");
-	for (const way of ["`run.excludeExtensions`", '`"packages": false`', "reconnecting cannot help"]) assert.ok(adapter.next.includes(way), way);
+	for (const way of ["`run.excludeExtensions`", '`"packages": false` does not leave it out', "reconnecting cannot help"]) assert.ok(adapter.next.includes(way), way);
 	// Of a job with no role map on an image with no role machinery, too: the sentence names neither the keys nor a child.
 	const image = explainReason("job-image-load-exclusions-unsupported");
 	assert.ok(image.sentence.includes("this job's exclusions, so its runner would not honour them"));

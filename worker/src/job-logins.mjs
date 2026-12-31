@@ -64,6 +64,12 @@ export const needsLogin = (job, provider) => typeof loginOf(job, provider) === "
 export const snapshotLogin = (snapshot) => (typeof snapshot?.connectionId === "string" ? snapshot.connectionId : NO_SUCH_LOGIN);
 
 /**
+ * The packages these leased snapshots sign in with (issue #1840), as container paths: a reviewed community adapter's root, whose content was compared with the
+ * approved digest at this pickup. A login whose provider pi carries itself has no such package, and its snapshot no root. What a job that withholds the staged packages still loads.
+ */
+export const loginPackagesOf = (snapshots) => (Array.isArray(snapshots) ? snapshots : []).filter((row) => typeof row?.root === "string" && row.root !== "").map((row) => row.root);
+
+/**
  * The logins a pickup starts with: the ones the job's source names, and for every other provider the host's default as it is
  * now (`defaults`, provider to id, null where it could not be read). Read once, so a default that moves during the pickup
  * leaves the job on one login. A provider with no default stays out: it has no login to hold to. A map that is not one is

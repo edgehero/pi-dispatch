@@ -10,6 +10,7 @@ import { isModelPoolName } from "@edgehero/pi-dispatch/model-pools";
 import { poolOfJob, poolReader, poolsIn, withPool } from "./pool-names.mjs";
 import { makeHistoryReader, readHostHistory, historyRow } from "@edgehero/pi-dispatch/history-reader";
 import { readSubscriptionStatus } from "@edgehero/pi-dispatch/subscription-status";
+import { smallJobsOnLogin } from "./draft-login.mjs";
 import { readSandboxInventories } from "@edgehero/pi-dispatch/sandbox-inventory";
 import { readSandboxSessions, requestSandboxEnd } from "@edgehero/pi-dispatch/sandbox-sessions";
 /**
@@ -6048,6 +6049,8 @@ function hostRowOf(h) {
     // Issue #1325: the providers it holds a key or a plan for (null where it does not say), so what applies to an
     // automation's jobs can name a machine that would refuse one. Names alone, through the worker's own grammar again.
     credProviders: Array.isArray(h?.credProviders) ? parseHostNames(JSON.stringify(h.credProviders), "provider") : null,
+    // Issue #1840: whether its job image makes a small job on a login, so Goals can say beforehand where none can. Null where it does not say.
+    loginAlone: smallJobsOnLogin(h),
     restartNeeded: Array.isArray(h?.restartNeeded) ? parseHostNames(JSON.stringify(h.restartNeeded), "envKey") : parseHostNames(h?.restartNeeded, "envKey"),
     // Issue #1632: four plain settings it runs with, through the worker's own closed list again; an operator's Settings page alone draws them.
     plainSettings: parsePlainSettings(h?.plainSettings),

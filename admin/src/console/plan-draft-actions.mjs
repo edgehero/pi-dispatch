@@ -14,6 +14,7 @@ import { escapeInterpreted } from "../panel.mjs";
 import { planDraftWeighed, planPlanDraft } from "../plan-draft-view.mjs";
 import { draftShort, draftShortSaid, draftTermsOf } from "../task-draft-view.mjs";
 import { projectAt } from "../write-plans.mjs";
+import { draftLoginLive } from "./draft-login-live.mjs";
 import { textHtml } from "./confirm-view.mjs";
 import { html } from "./html.mjs";
 import { modelKnown } from "./new-task-actions.mjs";
@@ -54,6 +55,8 @@ export const PLAN_DRAFT_ACTIONS = [
         const href = planDraftHref(cur.id, same.id);
         return { refusal: `this goal has a draft already: see it at ${href}, or change the goal. Nothing was asked`, refusalHtml: html`This goal has a draft already: <a class="link" href="${href}">see it</a>, or change the goal. Nothing was asked.` };
       }
+      const held = await draftLoginLive(ctx, fields);
+      if (held) return held;
       const needs = ctx.a.draftNeeds?.(fields, planDraftWeighed(cur, fields.goal)) ?? null;
       if (draftShort(fields, needs) && draftShort(fields, needs, (await ctx.reserveInputsLive()).notional)) return { refusal: `${draftShortSaid(fields, needs).join(" ")} Nothing was asked` };
       const reserve = ctx.a.rm.estimateReserve?.({ kind: "local", provider: fields.provider, model: fields.model, models: [model], maxCostUsd: formatMicros(fields.capMicros) }, ctx.reserveInputs()) ?? null;

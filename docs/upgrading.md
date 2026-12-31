@@ -450,6 +450,29 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## 5.10.0
+
+**One thing starts to use a plan without a new setting**, so look at it first: [automations with `"packages": false` on a Claude login](#automations-without-packages-and-pis-small-jobs-run-on-a-login-1840).
+
+### Automations without packages, and pi's small jobs, run on a login (#1840)
+
+**An automation with `"packages": false` whose jobs use a Claude login ran nothing until now: each job was refused as `auth-adapter-disabled`. After the upgrade it runs, and it
+uses your Claude plan.** Look in your triggers file for `"packages": false` before you upgrade. To keep such an automation still, turn it off on its page, or name the login's package in its `run.excludeExtensions`.
+
+It loads the one package that [signs in with the login](global-pi-overlay.md#a-claude-logins-own-package), with its digest checked, and no other.
+
+**pi's small jobs work on a login again**: a look at the goals, every draft, a council, a group of questions, a check of a model pool, and on a Claude login a review before a merge, a watch rule and a drafted
+answer. Until now all of them were refused on a Claude login, and those with no agent of their own failed as `model-not-allowed` on a ChatGPT or Google AI Ultra login. **So pi's own look at your goals
+begins to use your plan as well**, once a day and after a new task ([how to keep it off](goals.md#what-pi-may-do)).
+
+| Which part is new | What happens |
+|---|---|
+| The worker, with an older job image | A small job on a login is refused before it spends, as `job-image-login-alone-unsupported`. `pi-dispatch doctor` and Goals name the machine. Automations with `"packages": false` run on any image |
+| The job image, with an older worker | As before the upgrade: the worker refuses on a Claude login. On a ChatGPT or Google AI Ultra login small jobs work already |
+| An older console | It does not say beforehand that a look can't be made. Runs say why |
+
+To go back, put the older worker and image back together. Nothing it stored is in the way.
+
 ## 5.9.1: goals with subgoals, the tasks you have already, pictures with a task, and when it is done
 
 5.9.1 ships everything since 5.9.0. First what to do and in which order, then what changes by itself and how to go back. Each new thing has a part of

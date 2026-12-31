@@ -895,7 +895,8 @@ how much room each job gets.
   ([`docs/job-image.md`](job-image.md)).
 
 - `"packages": false` opts one trigger out of the staged third-party pi packages. This is also how a
-  workflow extension is withheld from one flow ([`docs/workflows.md`](workflows.md)).
+  workflow extension is withheld from one flow ([`docs/workflows.md`](workflows.md)). A job on a Claude login still loads
+  [the one package that signs in with it](global-pi-overlay.md#a-claude-logins-own-package).
 
 - `"excludeTools": ["bash", "powershell", "edit", "write"]` removes named built-in pi tools from that trigger's
   sessions. The session itself enforces this, not the prompt text. The excluded tools are gone from the
@@ -2238,7 +2239,7 @@ directory can contribute extensions, skills, prompts and themes at once.
 What the deployment provides is the plumbing and the limits. No package installs at job time. pi's
 resolver runs offline in every job, which is why staging exists. Only exact versions are allowed.
 Package code loads **last** so it can never shadow your repo's own skills. Any extension that tries to
-register a `dispatch_*` tool is dropped. Set `"packages": false` on any trigger that must not load them. Every
+register a `dispatch_*` tool is dropped. Set `"packages": false` on any trigger that must not load them (a Claude login's own package loads all the same). Every
 package is printed by name with where it came from. Read that list before you rely on it: it is
 everything that runs in every job.
 

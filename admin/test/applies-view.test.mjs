@@ -584,11 +584,14 @@ test("a budget split, a rule's secrets and a branch somebody read are said as th
 
 test("a plan's refusal is said after a full machine, as the worker says it", async () => {
   const claude = { ...LABEL, run: { ...LABEL.run, provider: "anthropic", model: "claude-sonnet-5-5", models: ["anthropic/claude-sonnet-5-5"] } };
-  const without = { ...claude, run: { ...claude.run, packages: false } };
+  const without = { ...claude, run: { ...claude.run, excludeExtensions: ["pi-anthropic-oauth"] } };
   const full = { hostBudgets: [{ ...HOST, usedMemMiB: "14336" }] };
   const view = await judge(without, { snapshot: { subscriptionAuth: plan({ state: "connected" }), ...full } });
   assert.deepEqual([view.first, view.verdict], ["machines", "holds"]);
   assert.deepEqual([(await judge(without, { snapshot: { subscriptionAuth: plan({ state: "connected" }) } })).first, rowOf(view, "drawn").state], ["drawn", "refuses"]);
+  // Issue #1840: with no package at all the login's own is loaded still, so nothing refuses it.
+  const alone = await judge({ ...claude, run: { ...claude.run, packages: false } }, { snapshot: { subscriptionAuth: plan({ state: "connected" }) } });
+  assert.deepEqual([alone.first, rowOf(alone, "drawn").state], [null, "clear"]);
   // Issue #1605: a login that is signed out is a wait of the plan's own, which the worker meets before it looks at the machine.
   const out = await judge(claude, { snapshot: { subscriptionAuth: plan({ state: "reauth-required" }), ...full } });
   assert.deepEqual([out.first, out.verdict, rowOf(out, "drawn").state], ["drawn", "holds", "holds"]);

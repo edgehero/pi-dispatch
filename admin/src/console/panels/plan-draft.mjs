@@ -10,6 +10,7 @@ import { PLAN_DRAFT_WAIT_MS, planDraftMembers } from "@edgehero/pi-dispatch/plan
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 import { draftMarks } from "@edgehero/pi-dispatch/task-draft";
 import { FORGE_WORDS } from "../../new-task-view.mjs";
+import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { canAct, changesOffered, moneyHtml, plural } from "./common.mjs";
@@ -56,7 +57,7 @@ export function planDraftOffer(g, view) {
 export function planDraftHint(g, view) {
   if (!offered(g)) return html`<p class="wf-sys__l">${g.drafter?.capMicros === 0 ? W.off : W.unset}</p>`;
   const short = shortOf(g, view);
-  if (short !== null) return tile(TASK_DRAFT_WORDS.short, `${short.join(" ")} You can write the tasks yourself, which is free.`, { fix: true, acts: ui.btn({ kind: ["sm"], icon: "chev-r", label: "Open Settings", href: hrefTo(view, "settings") ?? "/settings" }) });
+  if (short !== null) return tile(short.login ? TASK_DRAFT_WORDS.login : TASK_DRAFT_WORDS.short, `${short.why} ${short.way} You can write the tasks yourself, which is free.`, { fix: true, acts: ui.btn({ kind: ["sm"], icon: "chev-r", label: short.open.label, href: hrefTo(view, short.open.page) ?? hrefOf(short.open.page) }) });
   if (planDraftShown(g) !== null) return null;
   const read = planDraftMembers({ members: g.members }).map((m) => memberRepo(m).repo);
   return html`<p class="wf-sys__l">pi reads this goal, and the folders and README of ${read.length > 2 ? `${read.length} repositories` : listed(read)}, with ${g.drafter.provider}/${g.drafter.model}. pi takes no goal that holds a key.</p>`;

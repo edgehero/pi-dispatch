@@ -25990,7 +25990,9 @@ A new versioned CAS record, `INT-MODEL-SELECTION-STATE`, binds queue, occurrence
   `run.excludeTools`, and it does load extensions, so the same stripping here would widen it. It is never strict, since it may load less than the
   parent its list was written for.
 - **Free refusals, before spend** (`CONST-BUDGET-BEFORE-TOKENS`). A job on a subscription connection whose adapter is excluded would stop at its load
-  inside a started container, so the pickup refuses it `auth-adapter-disabled`, as it does `packages: false`. It compares the package a connection's
+  inside a started container, so the pickup refuses it `auth-adapter-disabled`. **AMENDED 2026-12-31 (#1840)**: `packages: false` is no longer refused beside it. It withholds the operator's staged packages, and the
+  adapter a login signs in with comes to such a job alone (`loginPackagesOf`, `worker/src/job-logins.mjs`): pi's own small jobs all withhold them, so a deployment on a Claude login had no look, no draft, no council and no review.
+  A person who wants no third-party code at all in a job on that login names the package. It compares the package a connection's
   adapter key stands for (`COMMUNITY_AUTH_ADAPTERS`), which is what a trigger can name: the key itself carries a version, and the loader refuses it. A package canary of an excluded package
   would have its candidate put back by `withCanaryPath`, in a job its trigger keeps it out of, for a run that says nothing: `package-canary-excluded`.
 - **An older image, and an older worker.** An older runner reads neither variable, so the `loadExclusions` capability row refuses for free. It reads
@@ -26803,6 +26805,14 @@ read the row as invalid).
   **On a subscription**). A separate pi process inherits no admission: since issue #1098 it runs one of its own, the
   runner's contract in its child meter (`DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY`, **A child's subscription
   admission**), and without it its subscription calls are refused, as a Node process running pi as a library is.
+- **A login opened for one call (2026-12-31, #1840).** pi loads extensions for a session, and pi-dispatch's small jobs have none: they ask a model once through the runtime. So no provider was registered
+  and the guard was never sealed: a Claude login was refused at the pickup, since these jobs withhold the staged packages, and on a ChatGPT or Google AI Ultra login every such call was refused in the runner
+  as `model-not-allowed`. `openLoginsAlone` (`image/runner/src/login-alone.mjs`) runs before the first of those calls. It gives pi's own loader the adapter's root and nothing else, with every
+  discovery off, checks that this one extension loaded, hands its registrations to the runtime as a session's start does, and seals. **Measured** with the three approved packages and no network: such a call
+  sends the headers, the billing line and the identity block of a whole session. A job that has a session (an ordinary one, a watch rule, an answer draft) gets the same root as `adapterRoots` of its own
+  loader. **Which package comes is the snapshot's word** (`loginPackagesOf`): its root was hashed at this pickup, and the manifest is read only for the name the record shows. REJECTED: loading all staged packages
+  into a small job, which brings third-party code to a call that has no use for it; a model of its own for small jobs, which asks every deployment on a login for an API key; and a worker that lets such
+  a job start on an older image, which would hold the budget for a call that is always refused.
 - **Rejected**: mounting host credentials, forwarding refresh grants, token hashes as stable account identity,
   scraping slash-command diagnostics, trusting extension-supplied healthy prose, treating missing scope usage
   as zero, capping weekly resets to six hours, expiring unknown exhaustion, and burning a trial during candidate
@@ -30689,3 +30699,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-31 (#1698, it came back) | **`DES-SAME-TASK` AMENDED**: links and no titles for one that came back, what was tried kept with the new task for a year, the third time asked in the preview, and a goal's tasks asked one by one, where a used issue gets a comment. UNCHANGED, checked: the order of a plan (claim, make, link, place: `INT-ROADMAP-STATE`) holds for a used issue; `DES-NEW-TASK`. |
 | 2026-12-31 (#1823, git on a Mac) | **`DES-SKILLS-PAGE` AMENDED**: the git that a Mac's `xcrun` names, asked for once, is what every git command of a worker with a home folder of its own runs. UNCHANGED, checked: a git with the worker's own home, which adds no line; those commands' environment, their flags and their home folder for each run, and Linux and Windows, where `/usr/bin/git` is git. |
 | 2026-12-31 (#1824, a job's button) | **`DES-OPERATOR-CONSOLE`**, its pages: the rows of Fleet, Jobs share their columns, on the design first, so a button never lies over a job's machine or time, and the width check fails on a row whose button covers another part. **`DES-TASK-PICTURES` AMENDED**: a picture that pi drafted from stays a day, as its draft does. |
+| 2026-12-31 (#1840, small jobs on a login) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW bullet: a login opened for one call, with what was measured and what was rejected. **`DES-PER-TRIGGER-LOAD-EXCLUSIONS` AMENDED**: `packages: false` is no refusal on a login. |

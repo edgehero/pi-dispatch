@@ -6,8 +6,7 @@
  */
 import { GOALS_DID_MS, GOALS_DRAFT_RUN_MS, GOALS_DRAFT_WAIT_MS, GOALS_LIMITS, GOALS_LOOKS_DAY, GOAL_SWITCHES, goalsDraftJobId } from "@edgehero/pi-dispatch/goals-draft";
 import { proposalRows } from "../../goals-draft-view.mjs";
-import { notionalBoundProviders } from "../../subscription-auth-view.mjs";
-import { draftShort, draftShortSaid } from "../../task-draft-view.mjs";
+import { draftStopSaid } from "../../task-draft-view.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { effectsHtml, moveEffects } from "../goal-moves.mjs";
 import { changeWords } from "../goals-pi-words.mjs";
@@ -57,10 +56,8 @@ function wordsFor(view, open = null) {
 export const goalsPiRefs = (pi) => [...(pi?.open?.changes ?? []), ...(pi?.did ?? []).flatMap((d) => d.changes)].filter((c) => c.k === "task").map((c) => c.ref);
 
 const could = (facts) => Number.isSafeInteger(facts.terms?.capMicros) && facts.terms.capMicros > 0;
-/** Why the deployment's model can not look inside the cap and what to do about it, or null. */
-function shortWords(view, terms) {
-  return draftShort(terms, terms.needsMicros, notionalBoundProviders(view.data?.snapshot?.subscriptionAuth, { now: view.now })) ? draftShortSaid(terms, terms.needsMicros) : null;
-}
+/** Why the deployment's model can not look, by its login or inside the cap, and what to do about it, or null. */
+const shortWords = (view, terms) => draftStopSaid(terms, terms.needsMicros, view);
 const costSaid = (d) => (d.costMicros === 0 ? "Nothing was spent." : d.costMicros === null ? html`Its whole cap, ${moneyHtml(d.capMicros)}, counts as spent.` : html`It cost ${moneyHtml(d.costMicros)}.`);
 const failedSaid = (d) => ({
   cap: ["Not enough for this model", `A look with ${d.provider}/${d.model} can cost more than this one could spend.`], bound: ["Not enough for this model", `A look with ${d.provider}/${d.model} can cost more than this one could spend.`],
@@ -174,7 +171,7 @@ export function goalsPiMay(view) {
   const short = could(facts) ? shortWords(view, terms) : null;
   const inHand = draft !== null && ["pending", "running"].includes(draft.state);
   const form = !could(facts) ? line(terms.capMicros === 0 ? "Looks at the goals are turned off here: PI_GOALS_LOOK_COST_USD is 0." : "What a look may spend does not read here (PI_GOALS_LOOK_COST_USD), so none is asked for.")
-    : short !== null ? tile(W.short, short[0], { acts: ui.btn({ href: hrefOf("settings"), kind: ["sm", "ghost"], icon: "chev-r", label: "Open Settings" }) })
+    : short !== null ? tile(W.short, short.login ? `${short.why} ${short.way}` : short.why, { acts: ui.btn({ href: hrefOf(short.open.page), kind: ["sm", "ghost"], icon: "chev-r", label: short.open.label }) })
       : inHand ? line(`${W.waiting} already. ${W.refresh}`)
         : ask.goals + ask.free === 0 ? line("There is no goal and no open task to look at yet.")
           : html`<form class="act wf-cardform" data-action="goals-organise" data-lands="${at(view)}" autocomplete="off">${ui.field({ label: W.words, id: "wgo-words", hint: open === null ? W.wordsHint : "Say what should be another in what it proposed, or leave it empty for a new look.", control: ui.textarea({ id: "wgo-words", name: "words", value: "", rows: 2, maxlength: GOALS_LIMITS.wordsChars, describedBy: "wgo-words-hint" }) })}<div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm", "primary"], label: W.ask })}</div></form>`;
