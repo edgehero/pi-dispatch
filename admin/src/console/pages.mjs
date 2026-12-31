@@ -3787,7 +3787,13 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const got = read?.texts && !imagesLoad(who) ? { ...read, texts: withoutImages(read.texts) } : read;
     data.requestTexts = who?.readOnly === true && got?.texts ? { texts: withoutChoices(got.texts) } : got?.texts && who?.chat !== true ? { ...got, texts: await withStepsAsked(got.texts, askedGeneration, deps.stepsDrafts) } : got;
     const runs = needsYouImageRuns({ parked }, got?.texts ?? null);
-    if (runs.length > 0 && typeof deps.fleet.requestImages === "function") data.requestImages = await askedOr(() => deps.fleet.requestImages(runs, { within, ask: who?.live !== true }), {});
+    await requestImagesRead(runs);
+  };
+  /** Whether the files that requests show are still kept (issue #1405): of runs, and of always-on automations' questions (issue #1704), whose words another read finds. */
+  const requestImagesRead = async (runs) => {
+    if (runs.length === 0 || typeof deps.fleet.requestImages !== "function") return;
+    const got = await askedOr(() => deps.fleet.requestImages(runs, { within, ask: who?.live !== true }), {});
+    data.requestImages = { ...data.requestImages, ...got };
   };
   // Issue #1240: why each member chose what it chose, for the Council fold of a request drawn whole: an operator's load alone, and
   // never one made for the fleet chat, whose model is given no stranger's text.
@@ -4026,11 +4032,14 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const onResident = name === "resident" ? (Array.isArray(data.snapshot.parked) ? data.snapshot.parked : []).filter((p) => p?.resident === q.name && /^[a-f0-9]{64}$/.test(p.question?.id ?? "")).map((p) => p.question.id) : [];
     const ids = name === "resident" ? onResident : list !== null ? [...new Set([...list.residents, ...(asksOnly ? [] : [...list.choices, ...(shown ?? [])].filter((id) => choiceIds.includes(id)))])] : asksOnly ? (name === "task" ? onTask : parkedResidentIds(data.snapshot)) : shown === null ? [...new Set([...choiceIds, ...parkedResidentIds(data.snapshot)])] : [...new Set([...labelled, ...(onBoard ? parkedResidentIds(data.snapshot) : []), ...onTask])];
     if (ids.length === 0) return;
-    const got = await askedOr(() => deps.fleet.questionChoices(ids), { unreachable: true });
+    const read = await askedOr(() => deps.fleet.questionChoices(ids), { unreachable: true });
+    // Issue #1704: what an automation shows is an operator's to see, as a run's pictures are, and never a load's that may hold none.
+    const got = read?.words && !imagesLoad(who) ? { ...read, words: withoutImages(read.words) } : read;
     // A read-only console keeps the ask and none of its choices (REQ-CONSOLE-SECURITY (l)): since issue #1495 an automation's request
     // comes with its words, so its choices' effects and pi's suggestion among them are dropped here too.
     const asked = (w) => (w?.request ? { ...w, request: Object.fromEntries(Object.entries(w.request).filter(([k]) => k !== "effects" && k !== "recommendation")) } : w);
     data.questionChoices = asksOnly && got?.words ? { choices: {}, words: Object.fromEntries(Object.entries(got.words).map(([id, w]) => [id, asked(w)])) } : got?.words && who?.chat !== true ? { ...got, words: await withStepsAsked(got.words, askedGeneration, deps.stepsDrafts) } : got;
+    await requestImagesRead(needsYouImageRuns(data.snapshot, got?.words ?? null));
   };
   const approvalChoicesRead = async () => {
     // Issue #1238: the named choices of the parked approvals a page draws an approval form for (the fleet chat's rows, or the run

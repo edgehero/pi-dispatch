@@ -32,13 +32,14 @@ import { keepBox } from "../project-keep.mjs";
 import { TODO_WORDS, returnedHtml, todoReportFacts, todoClock, todoReportedText, todoUntilText, todoWays, todoWordsOf } from "../todo-part.mjs";
 import { TODO_WAY_WORDS, todoReportDone } from "../todo-ways.mjs";
 import { forgeLinkOf, questionOpenSince } from "../../read-model.mjs";
-import { askedAgainAt, waitingSinceOf } from "../../work-view.mjs";
+import { askedAgainAt, waitingSinceOf, workItemOfRun } from "../../work-view.mjs";
 import { comesFirst, runPauseOf, waitsPaused } from "../pause-part.mjs";
 import { answeredWords, capitalised, FORGE_LABELS, shortItem } from "../../words.mjs";
 import { FOLDER_ASK_WORDS, inFolder, nothingSoFar, startFold } from "../folder-question-part.mjs";
 import { html, linesOf } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { NEED_WHY, approvalEndForm, askerWord, byAgent, endWords, endsOf, foldHtml, heldHostsText, needItemHtml, requestDetailsOf } from "../needs-you.mjs";
+import { tableFacts, withTableLinks } from "../request-table.mjs";
 import { councilBeside, councilFactHtml, councilFold, councilHref, councilOutcomeText, councilVotes } from "../council-part.mjs";
 import { explainWait, waitContextOf, waitShort } from "../wait-words.mjs";
 import { ANSWERER_PASS_WORDS, draftDecidedHtml, draftFactsHtml, offeredAnswerDraft, standingAnswerEditor } from "./answerer.mjs";
@@ -212,9 +213,10 @@ function setForm(p, item, view, { drew = {}, ...base }) {
   drew.set = true;
   const { imagesHost } = item.asked.text.request;
   const kept = own(view.data?.requestImages, p.jobId);
+  const facts = tableFacts(view, workItemOfRun(p));
   // Each question's images as this console draws them (#1405), from the files the run that asked kept.
-  const drawn = questions.map((q) => (Array.isArray(q.details) ? { ...q, details: requestDetailsOf({ details: q.details, imagesHost }, { run: p.jobId, kept }) } : q));
-  return questionSetForm(drawn, { ...base, run: p.jobId, project: keepFor(p), beside: councilBeside(item.council, item.asked.labelOf) });
+  const drawn = questions.map((q) => (Array.isArray(q.details) ? { ...q, details: withTableLinks(requestDetailsOf({ details: q.details, imagesHost }, { run: p.jobId, kept }), facts) } : q));
+  return questionSetForm(drawn, { ...base, run: p.jobId, now: view.now, project: keepFor(p), beside: councilBeside(item.council, item.asked.labelOf) });
 }
 
 /** The project an answer to question `p` can be kept for (issue #1568), or null: its item is in one, and its question is on record. What to do about main (issue #1581) holds for this one time. */

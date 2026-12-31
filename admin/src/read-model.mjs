@@ -85,7 +85,7 @@ import { GIT_READ_FLAGS, gitFolderEnv, gitReadLimits } from "@edgehero/pi-dispat
 import { join, delimiter, sep, isAbsolute, resolve as resolvePath } from "node:path";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
-import { ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, ARTIFACT_NAME_RE, RESIDENT_PAGES_STORE, artifactFilesOf, artifactRunDirOf, artifactsManifestOf, recordedArtifacts, residentPagesDirOf, residentPagesManifestOf, weekPictureDirOf } from "@edgehero/pi-dispatch/artifacts-record";
+import { ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, ARTIFACT_NAME_RE, RESIDENT_PAGES_STORE, artifactFilesOf, artifactRunDirOf, artifactsManifestOf, askPicturesDirOf, recordedArtifacts, residentPagesDirOf, residentPagesManifestOf, weekPictureDirOf } from "@edgehero/pi-dispatch/artifacts-record";
 import { ARTIFACTS_READ_MS, keptAhead, keptOrder, listKeptFiles, openHostArtifactTransfer, readHostArtifactsList, readHostArtifactsManifest } from "@edgehero/pi-dispatch/artifacts-channel";
 import { DEFAULT_VALKEY_URL, artifactsDirPath, logsDirPath, defaultSandboxDir, delimitedList, workerName, CHAIN_DEPTH_MAX_DEFAULT, CHAIN_MAX_PER_JOB_DEFAULT, WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_STALL_MINUTES_DEFAULT } from "@edgehero/pi-dispatch/job-limit-rules";
@@ -6596,10 +6596,10 @@ export function createFleetReader(
   };
   // The card's read of run `jobId`'s manifest from `host`, under the caller's deadline (`within`, as `runById` takes
   // it): `{ state, counts, host, ... }` in the five states, with `why` for `elsewhere`.
-  const hostArtifacts = async (jobId, counts, host, within, asks) => {
+  const hostArtifacts = async (jobId, counts, host, within, asks, subject = { jobId }) => {
     const bounded = typeof within === "function";
     if (!(await hostLive(host, bounded ? within(Infinity) : null))) return { state: "elsewhere", counts, host, why: "not-running" };
-    const ask = () => readHostArtifactsManifestFn({ redis, host, jobId, ...(bounded ? { timeoutMs: within(ARTIFACTS_READ_MS) } : {}) });
+    const ask = () => readHostArtifactsManifestFn({ redis, host, ...subject, ...(bounded ? { timeoutMs: within(ARTIFACTS_READ_MS) } : {}) });
     // One more try where a busy host leaves the page time for it; a file's transfer tries more (`hostArtifactFile`).
     const got = await askHost(ask, !bounded || within(Infinity) > HOST_ARTIFACT_BUSY_WAITS_MS[0] ? HOST_ARTIFACT_BUSY_WAITS_MS.slice(0, 1) : []);
     const manifest = got?.manifest;
@@ -6614,7 +6614,8 @@ export function createFleetReader(
   // Two hosts can each keep files of one run, an attempt's each. `named` (issue #1271) is the host the caller's link names: its
   // store is read and no other, whatever the record says was kept, and every answer names it. Without one, this host's store
   // comes first and then the record's host, as before. `recordUnread` says that `record` is none, since it could not be read.
-  const keptFilesOf = async (jobId, record, { within = null, ask = true, named = null, recordUnread = false } = {}) => {
+  // `ofQuestion` (issue #1704): `jobId` names the pictures of an automation's question (`askPicturesIdOf`), which no run's record speaks of.
+  const keptFilesOf = async (jobId, record, { within = null, ask = true, named = null, recordUnread = false, ofQuestion = false } = {}) => {
     const only = typeof named === "string" && WORKER_NAME_RE.test(named) ? named : null;
     const counts = recordedArtifacts(record?.artifacts);
     if (only === null && counts === null) return null;
@@ -6623,10 +6624,11 @@ export function createFleetReader(
     const where = only === null ? {} : { host: only };
     try {
       const self = selfHostOf();
-      const asks = recordUnread ? { unread: true } : await latestAsksOf(jobId, record, within);
-      const dir = typeof jobId === "string" && RUN_ID_RE.test(jobId) ? artifactRunDirOf(jobId) : null;
+      const asks = ofQuestion ? null : recordUnread ? { unread: true } : await latestAsksOf(jobId, record, within);
+      const subject = ofQuestion ? { ask: jobId } : { jobId };
+      const dir = ofQuestion ? askPicturesDirOf(jobId) : typeof jobId === "string" && RUN_ID_RE.test(jobId) ? artifactRunDirOf(jobId) : null;
       if (dir === null) return { state: "unreadable", counts, ...where };
-      if (only !== null && only !== self) return ask === false ? { unasked: true } : await hostArtifacts(jobId, counts, only, within, asks);
+      if (only !== null && only !== self) return ask === false ? { unasked: true } : await hostArtifacts(jobId, counts, only, within, asks, subject);
       if (typeof paths.artifactsDir !== "string") return { state: "unreadable", counts, ...where };
       let text;
       try {
@@ -6634,7 +6636,7 @@ export function createFleetReader(
       } catch (error) {
         if (error?.code !== "ENOENT") return { state: "unreadable", counts, ...where };
         if (host === null || host === self) return { state: "expired", counts, ...where };
-        return ask === false ? { unasked: true } : await hostArtifacts(jobId, counts, host, within, asks);
+        return ask === false ? { unasked: true } : await hostArtifacts(jobId, counts, host, within, asks, subject);
       }
       const manifest = text === null ? null : artifactsManifestOf(text);
       if (manifest === null || manifest.jobId !== jobId) return { state: "unreadable", counts, ...where };
@@ -6808,7 +6810,7 @@ export function createFleetReader(
     }
   };
   // One kept file from `host`'s store over its artifacts channel, for `hostArtifactFile` (a run's, `{ jobId }`) and
-  // `hostResidentPageFile` (a resident's page, `{ resident }`, issue #1162) and `hostWeekPictureFile` (a week's picture, `{ week }`): their answers, a resident's manifest held to
+  // `hostResidentPageFile` (a resident's page, `{ resident }`, issue #1162) and `hostWeekPictureFile` (a week's picture, `{ week }`) and `hostAskPictureFile` (one of an automation's question, `{ ask }`): their answers, a resident's manifest held to
   // naming the resident, and a host from before the channel's resident kind `{ unavailable: "earlier" }`. A file the
   // manifest marks as a request's (issue #1405) is `{ operators: true }` unless `operator`, before a chunk is asked for.
   const hostFile = async (subject, name, host, { operator = false, asks = null } = {}) => {
@@ -6830,7 +6832,7 @@ export function createFleetReader(
       if (!(await hostLive(host))) { close(); return { unavailable: "not-running" }; }
       const got = await askHost(() => readHostArtifactsManifestFn({ redis, host, ...subject }), HOST_ARTIFACT_BUSY_WAITS_MS);
       const manifest = got?.manifest;
-      const named = resident ? manifest?.resident === subject.resident : manifest?.jobId === (subject.week ?? subject.jobId);
+      const named = resident ? manifest?.resident === subject.resident : manifest?.jobId === (subject.week ?? subject.ask ?? subject.jobId);
       if (!manifest || !named || !Array.isArray(manifest.files)) {
         close();
         if (got?.missing === true) return { missing: true };
@@ -8934,7 +8936,7 @@ export function createFleetReader(
     },
     /**
      * Issue #1405: whether the files the images of open requests show are still kept, for `runs` (`[{ runId, host }]`, the
-     * runs that asked and the workers that kept their files): run id to `{ state }`, `kept` with `files` (name to type and
+     * runs that asked and the workers that kept their files, or `{ ask, host }` for an always-on automation's question, issue #1704): that id to `{ state }`, `kept` with `files` (name to type and
      * size, the ones a request named alone), `removed` (its host no longer keeps them), `away` (`host` is not running) or
      * `closed` (its host cannot read them). A run this answers nothing for is one nobody could say it of: its image is drawn
      * and its file is the route's to find. Read through `keptFilesOf`, from the host the request names and no other.
@@ -8949,14 +8951,16 @@ export function createFleetReader(
       const out = {};
       const soon = (ms) => { const own = Math.min(ms, requestImagesWaitMs); return typeof within === "function" ? within(own) : own; };
       const late = { late: true };
-      await Promise.all((Array.isArray(runs) ? runs : []).slice(0, 2 * REQUEST_TEXTS_MAX).map(async ({ runId, host }) => {
-        if (typeof runId !== "string" || !RUN_ID_RE.test(runId)) return;
+      await Promise.all((Array.isArray(runs) ? runs : []).slice(0, 2 * REQUEST_TEXTS_MAX).map(async ({ runId: run, ask: question, host }) => {
+        const ofQuestion = typeof question === "string";
+        const runId = ofQuestion ? question : run;
+        if (typeof runId !== "string" || (ofQuestion ? askPicturesDirOf(runId) === null : !RUN_ID_RE.test(runId))) return;
         const t = nowFn();
         const heard = requestImagesHeard.get(runId);
         const fresh = heard !== undefined && t - heard.at < REQUEST_IMAGES_KEEP_MS;
         const known = typeof host === "string" && WORKER_NAME_RE.test(host);
         // The request names the host whose file it shows (`imagesHost`), as the image's address does, so that host's is what is said.
-        const asking = keptFilesOf(runId, { host: known ? host : null, artifacts: { kept: 1, bytes: 0, dropped: {} } }, { within: soon, ask: ask !== false && !fresh, named: known && host !== selfHostOf() ? host : null });
+        const asking = keptFilesOf(runId, { host: known ? host : null, artifacts: { kept: 1, bytes: 0, dropped: {} } }, { within: soon, ask: ask !== false && !fresh, named: known && host !== selfHostOf() ? host : null, ofQuestion });
         const got = await withTimeout(asking, soon(requestImagesWaitMs), late);
         if (got?.unasked === true) {
           if (heard !== undefined && heard.value !== null) out[runId] = heard.value;
@@ -9274,6 +9278,13 @@ export function createFleetReader(
     // And from the host that kept it: `hostArtifactFile`'s answers, and `{ unavailable: "earlier" }` where that host's release knows no such picture.
     async hostWeekPictureFile(week, name, host, { operator = false } = {}) {
       return weekPictureDirOf(week) === null ? { missing: true } : hostFile({ week }, name, host, { operator });
+    },
+    // Issue #1704: a picture an always-on automation shows with its question, `ask` `<question id>.<start of its digest>`, by the same two rules.
+    askPictureFile(ask, name, opts) {
+      return storedFile(askPicturesDirOf(ask), ask, name, opts);
+    },
+    async hostAskPictureFile(ask, name, host, { operator = false } = {}) {
+      return askPicturesDirOf(ask) === null ? { missing: true } : hostFile({ ask }, name, host, { operator });
     },
     // One kept file of run `jobId` from `host`'s store (issue #942, INT-ARTIFACTS-CHANNEL), for `/api/artifact` where this
     // host's own store does not hold it (`artifactFile` first). Before any byte: `{ missing: true }` (the host keeps

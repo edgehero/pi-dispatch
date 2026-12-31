@@ -8,7 +8,7 @@ import { registerExact } from "./exact-arguments.mjs";
 import { askDigestOf } from "./question-contract.mjs";
 import { APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, approvalFileText, pickRequestFields, requestFieldProblems } from "./request-contract.mjs";
 import { PROTECTED_CHANGE_GATE, PROTECTED_FILES_MAX, PROTECTED_LINES_MAX, PROTECTED_PATCH_MAX_BYTES, patchProblem } from "./protected-paths.mjs";
-import { REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, requestProperties, requestRefusalText } from "./request-fields.mjs";
+import { REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_TABLE_WORDS, requestProperties, requestRefusalText } from "./request-fields.mjs";
 
 export const APPROVAL_TOOL = "request_approval";
 export const APPROVAL_FACTORY = "job-request-approval";
@@ -83,20 +83,21 @@ export function readPatchFile(path, { cwd = process.cwd(), floor = [] } = {}) {
 /**
  * The factory and the state run-job reads at exit. `request` (issue #1238) is the forge the request fields are judged
  * against, from PI_REQUEST_FIELDS, or null: null keeps the tool's schema and words byte for byte what they were. `images`
- * (issue #1405, PI_REQUEST_IMAGES) offers a detail's images, beside those fields only.
+ * (issue #1405, PI_REQUEST_IMAGES) offers a detail's images, and `tables` (issue #1704, PI_REQUEST_TABLES) a detail's table, beside those fields only.
  * `floor` (issue #1315, PI_PROTECTED_FLOOR) is what the deployment protects beside the list every run knows.
  * `state.summary` and `state.request` are read only by `writeApprovalFile`, at a completed `awaiting-approval` exit.
  */
-export function createRequestApproval(gates, { request = null, images = false, floor = [], readPatch = (path) => readPatchFile(path, { floor }) } = {}) {
+export function createRequestApproval(gates, { request = null, images = false, tables = false, floor = [], readPatch = (path) => readPatchFile(path, { floor }) } = {}) {
 	const proposes = request !== null && gates.includes(PROTECTED_CHANGE_GATE);
 	const imagesOffered = request !== null && images === true;
+	const tablesOffered = request !== null && tables === true;
 	const state = { called: false, approval: null, summary: null, request: null, patch: null };
-	const parameters = { type: "object", properties: { action: { type: "string", enum: gates }, summary: { type: "string", maxLength: 16384 }, ...(proposes ? { patch: { type: "string", maxLength: 4096, description: `Only with action ${PROTECTED_CHANGE_GATE}, and then required: the path of the file that holds the change, made with git diff.` } } : {}), ...(request !== null ? requestProperties({ kind: "approval", images: imagesOffered }) : {}) }, required: ["action", "summary"], additionalProperties: false };
+	const parameters = { type: "object", properties: { action: { type: "string", enum: gates }, summary: { type: "string", maxLength: 16384 }, ...(proposes ? { patch: { type: "string", maxLength: 4096, description: `Only with action ${PROTECTED_CHANGE_GATE}, and then required: the path of the file that holds the change, made with git diff.` } } : {}), ...(request !== null ? requestProperties({ kind: "approval", images: imagesOffered, tables: tablesOffered, forge: request }) : {}) }, required: ["action", "summary"], additionalProperties: false };
 	return { state, factories: [{ name: APPROVAL_FACTORY, factory(api) {
 		registerExact(api, {
 			name: APPROVAL_TOOL,
 			label: "request approval",
-			description: `${request === null ? APPROVAL_DESCRIPTION : imagesOffered ? `${APPROVAL_REQUEST_DESCRIPTION} ${REQUEST_IMAGE_WORDS}` : APPROVAL_REQUEST_DESCRIPTION}${proposes ? ` ${PROTECTED_CHANGE_WORDS}${floor.length > 0 ? ` ${protectedFloorWords(floor)}` : ""}` : ""}`,
+			description: `${request === null ? APPROVAL_DESCRIPTION : `${APPROVAL_REQUEST_DESCRIPTION}${imagesOffered ? ` ${REQUEST_IMAGE_WORDS}` : ""}${tablesOffered ? ` ${REQUEST_TABLE_WORDS}` : ""}`}${proposes ? ` ${PROTECTED_CHANGE_WORDS}${floor.length > 0 ? ` ${protectedFloorWords(floor)}` : ""}` : ""}`,
 			parameters,
 			async execute(toolCallId, args) {
 				if (!args || !gates.includes(args.action) || typeof args.summary !== "string" || args.summary.length > 16384 || typeof toolCallId !== "string" || !CALL_ID.test(toolCallId)) return { content: [{ type: "text", text: "The requested action is not a declared approval gate." }], isError: true };
@@ -111,7 +112,7 @@ export function createRequestApproval(gates, { request = null, images = false, f
 				if (request !== null) {
 					// The summary is kept as the request's private copy, which the worker reads only well formed: a lone surrogate
 					// is refused here, with the fields' sentences, rather than costing the whole copy at the park.
-					const problems = [...(typeof args.summary.isWellFormed === "function" && !args.summary.isWellFormed() ? ["summary is not well formed."] : []), ...requestFieldProblems(args, { kind: "approval", forge: request, images: imagesOffered })];
+					const problems = [...(typeof args.summary.isWellFormed === "function" && !args.summary.isWellFormed() ? ["summary is not well formed."] : []), ...requestFieldProblems(args, { kind: "approval", forge: request, images: imagesOffered, tables: tablesOffered })];
 					if (problems.length > 0) return { content: [{ type: "text", text: requestRefusalText(problems) }], isError: true };
 					state.summary = args.summary;
 					state.request = pickRequestFields(args, { kind: "approval" });

@@ -152,7 +152,8 @@ recommends:
 | `blocks` | What the request holds up, each with one line why | up to 4; `ref` an issue, a pull or merge request, or a CI run on this forge (`#123`, `owner/repo#123`, `!12` on GitLab and Azure, or its address on the forge), at most 300 characters; `why` one line, at most 140 |
 | `choices` | Each choice's `effect`: what happens if it is chosen | `effect` one line, at most 140 (and on an approval, up to 2 named choices of their own, below) |
 | `recommendation` | The answer it would take: `choice`, how `sure` it is, `why`, and what would `change` its mind | `choice` one of the request's answers; `sure` is `sure`, `likely` or `unsure`; `why` at most 280; `change` at most 200 |
-| `details` | Longer explanations, each a `title` and a plain text `body`, and up to 2 `images` | up to 6; title one line, at most 60; body at most 2,000, line breaks allowed |
+| `details` | Longer explanations, each a `title` and a plain text `body` or a `table`, and up to 2 `images` | up to 6; title one line, at most 60; body at most 2,000, line breaks allowed |
+| `details[].table` | Things a person has to compare: `columns` and `rows` ([a table in a request](#a-table-in-a-request)) | in place of the `body`; 1 to 6 columns, 1 to 20 rows; up to 4 a request |
 | `details[].images` | A screenshot, a test report: each a `file`, the name of a file the job saved in `/artifacts`, and a `caption` saying what it shows | up to 2 a detail, 4 a request; png, jpeg, gif or webp; `file` a name, never a path or an address; `caption` one line, at most 140 |
 | `links` | Sources, each a `label` and a `url` | up to 8; label at most 60; https, or http only on a self hosted forge's own address, with no user or password in it |
 
@@ -303,6 +304,9 @@ before you decide on it.
 | An SVG, or not an image | Save a png, jpeg, gif or webp: the type is read from the bytes, never from the name |
 | Its name held one of the job's secrets | Only the count says so: the name itself is never shown |
 
+A picture of an [always-on automation](residents.md#a-picture-or-a-table-with-a-question) can also be held back because it is too large, because its questions keep as much as they may in all, or because the file holds
+one of its secrets.
+
 **An image is an operator's.** The worker cleans the job's secrets out of text, a caption among it, and cannot read
 pixels, so nothing has checked what a screenshot shows. A file a request names is therefore shown and served to operators
 alone, on every page and at its own address; viewers, `/api/state` and agents, an operator's Assistant among them, read
@@ -310,6 +314,30 @@ how many images there are. It goes with
 the run's other kept files, after `PI_ARTIFACTS_RETENTION_DAYS`; its caption and name stay. The fields are offered only
 where the worker also writes `PI_REQUEST_IMAGES`, which a worker of this release does wherever it writes
 `PI_REQUEST_FIELDS`.
+
+### A table in a request
+
+Since issue #1704 a detail of either tool's request may hold a table in place of its text, for what a person has to compare.
+
+```json
+{ "title": "What waits for a label", "table": {
+  "columns": ["Issue", "Label", "Waits since"],
+  "rows": [[{ "item": "github:acme/web#87" }, "bug", { "time": "2026-12-30T08:10:00Z" }],
+           [{ "item": "github:acme/web#91" }, "feature", { "time": "2026-12-30T09:42:00Z" }]] } }
+```
+
+| Part | Rule |
+|---|---|
+| `columns` | 1 to 6 names, each one line of at most 40 characters |
+| `rows` | 1 to 20, each with as many cells as there are columns |
+| A cell | A text of at most 80 characters, which may be empty; a whole number; `{ "item": "github:owner/name#12" }`; `{ "job": "<run id>" }`; `{ "time": "2026-12-30T08:10:00Z" }`; or `{ "status": "ok", "text": "passed" }`, the status one of `ok`, `attention`, `failed` or `idle`, drawn as a mark with the text and without a colour |
+| All together | 4 tables a request, with 6,000 characters in them |
+
+Every cell is text: nothing in it is run or fetched. An item is a link where the request is about its repository or one of your projects has it. A run is a link where this console knows it. A table wider
+than its place scrolls sideways by itself, on a phone too. The worker takes the job's secrets out of every cell, and keeps the same table as plain lines, which a [council](council.md), a draft of steps and an earlier
+console read.
+
+It needs a worker of this release, which writes `PI_REQUEST_TABLES`, and a job image of this release. With an older image pi writes text, as before.
 
 ## A set of questions
 
@@ -835,7 +863,7 @@ its page), where it is answered, under the board's Needs you lane, and in the Al
   and an answer given meanwhile waits for the resident's next start.
 - **A request beside it.** Since issue #1495 a block may carry `request`, the same fields a job's question carries
   ([above](#a-request-that-explains-itself)) in the same bounds: a summary, a priority, what it blocks on its item's forge,
-  what each choice does, a recommendation, details and links, with no images. Every page that draws the
+  what each choice does, a recommendation, details and links. On a page of version 4 a detail shows [pictures and tables](residents.md#a-picture-or-a-table-with-a-question) too (issue #1704). Every page that draws the
   question draws them as it draws a job's, for an operator, and the priority orders Needs you for everyone. A question that
   names a task is that task's row on Home, the board and Needs you: its reference, its project and its title, and its
   choices (or Approve and Decline) as buttons that each open the same preview its page opens. A worker of an

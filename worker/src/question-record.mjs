@@ -76,7 +76,7 @@ import { closedSitesOk } from "./closed-sites.mjs";
 import { normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_OUTCOMES, todoPublicOutcome, todoWay, todoFactsOf, todoHoldNote, todoHoldProblem, todoStepOf } from "./question-todo.mjs";
 import { questionSetOf } from "./question-set.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
-import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES, REQUEST_STEP_KINDS, REQUEST_TODO_REPORT, REQUEST_TODO_STEPS_MAX, requestCounts } from "./request-contract.mjs";
+import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES, REQUEST_STEP_KINDS, REQUEST_TODO_REPORT, REQUEST_TODO_STEPS_MAX, requestCounts, requestDetailsOf } from "./request-contract.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
 import { TODO_PHOTO_MAX_BYTES, TODO_PHOTO_TYPES, TODO_PHOTO_UNREPORTED_MS, TODO_PHOTOS_TOTAL_MAX } from "./todo-photo.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
@@ -85,7 +85,7 @@ import { WORKER_NAME_RE } from "./worker-name.mjs";
  * The highest record version this build reads (DES-STORE-VERSION-WHEN-NEEDED). A record is written at the LOWEST version
  * its content needs (`questionRecordVersionFor`), so a record of today's content stays at 1 and an older build reads it.
  */
-export const QUESTION_RECORD_VERSION = 7;
+export const QUESTION_RECORD_VERSION = 8;
 /**
  * The record version each answer option needs, beside 1 for the rest (issue #1165): an older build refuses an option it
  * does not know, and one unreadable record fails a console's whole read of the store, where a newer one is skipped.
@@ -144,14 +144,21 @@ const holdsSteps = (todo) => Array.isArray(todo?.steps) && todo.steps.some((step
 export const QUESTION_WAYS_VERSION = 7;
 const waysIn = ({ options, todo, request, closedSites, answer, returned }) => options === QUESTION_TODO_OPTIONS && (todo?.tried !== undefined || request?.todo?.tried !== undefined || request?.egressHosts !== undefined || request?.changed !== undefined || closedSites !== undefined || todoWay(answer?.report?.outcome) || todoWay(returned?.report?.outcome));
 
+/**
+ * The version of a resident's question that shows a picture (issue #1704): an older console asks for every picture as a file of a run, and this one
+ * is kept with the question, so it would show an address that opens nothing.
+ */
+export const QUESTION_RESIDENT_IMAGES_VERSION = 8;
+const showsImages = (request) => requestDetailsOf(request).some((detail) => Array.isArray(detail?.images) && detail.images.length > 0);
+
 /** Whether a To do's object, or an ask's request that holds one, wants a photo back (issue #1475). */
 const asksPhoto = (todo) => todo?.report?.photo !== undefined;
 
-/** The version a record of these fields needs: the highest its item, its options, its cue, its subject, a resident's To do, a photo, a step that is an object, a returned answer and a kept job's lifted limit need, else 1. */
+/** The version a record of these fields needs: the highest its item, its options, its cue, its subject, a resident's To do or pictures, a photo, a step that is an object, a returned answer and a kept job's lifted limit need, else 1. */
 export function questionRecordVersionFor({ kind, options, cue, resident, sends, continueJob, todo, request, closedSites, answer, returned } = {}) {
 	const of = (table, value) => (typeof value === "string" && Object.hasOwn(table, value) ? table[value] : 1);
 	const residentOf = resident !== undefined && resident !== null;
-	return Math.max(waysIn({ options, todo, request, closedSites, answer, returned }) ? QUESTION_WAYS_VERSION : 1, of(QUESTION_OPTION_VERSIONS, options), of(QUESTION_CUE_VERSIONS, cue), residentOf ? QUESTION_SUBJECT_VERSIONS.resident : 1, residentOf && options === QUESTION_TODO_OPTIONS ? QUESTION_RESIDENT_TODO_VERSION : 1, sends !== undefined ? QUESTION_RETURNED_VERSION : 1, isNoLimit(continueJob?.maxTurns) || isNoLimit(continueJob?.maxCostUsd) ? QUESTION_LIFTED_VERSION : 1, kind === LOCAL_KIND ? QUESTION_FOLDER_TASK_VERSION : 1, options === QUESTION_TODO_OPTIONS && (asksPhoto(todo) || asksPhoto(request?.todo)) ? QUESTION_PHOTO_VERSION : 1, options === QUESTION_TODO_OPTIONS && (holdsSteps(todo) || holdsSteps(request?.todo)) ? QUESTION_STEPS_VERSION : 1);
+	return Math.max(waysIn({ options, todo, request, closedSites, answer, returned }) ? QUESTION_WAYS_VERSION : 1, of(QUESTION_OPTION_VERSIONS, options), of(QUESTION_CUE_VERSIONS, cue), residentOf ? QUESTION_SUBJECT_VERSIONS.resident : 1, residentOf && options === QUESTION_TODO_OPTIONS ? QUESTION_RESIDENT_TODO_VERSION : 1, residentOf && showsImages(request) ? QUESTION_RESIDENT_IMAGES_VERSION : 1, sends !== undefined ? QUESTION_RETURNED_VERSION : 1, isNoLimit(continueJob?.maxTurns) || isNoLimit(continueJob?.maxCostUsd) ? QUESTION_LIFTED_VERSION : 1, kind === LOCAL_KIND ? QUESTION_FOLDER_TASK_VERSION : 1, options === QUESTION_TODO_OPTIONS && (asksPhoto(todo) || asksPhoto(request?.todo)) ? QUESTION_PHOTO_VERSION : 1, options === QUESTION_TODO_OPTIONS && (holdsSteps(todo) || holdsSteps(request?.todo)) ? QUESTION_STEPS_VERSION : 1);
 }
 /**
  * The record-only ask mode of a resident's question (issue #1166): no run parks and no continuation runs, so it is none
@@ -1236,13 +1243,14 @@ export function exposedQuestion(raw, reads = QUESTION_RECORD_VERSION) {
 /**
  * Issue #1495: what every reader of a resident's question learns of its request, as a run's record keeps of a job's
  * (`run-history.mjs` `requestRecordOf`): its priority, a closed word, and how many blocks, choices, details and links it
- * carries. No text, no ref, no address. Null where its record holds no request of its latest ask.
+ * carries, and how many images where it shows any (issue #1704). No text, no ref, no address. Null where its record holds no request of its latest ask.
  */
 function pageRequestFacts(record) {
 	const r = record.request;
 	if (!isObject(r) || r.askedRunId !== record.askedRunId) return null;
 	const n = (list) => (Array.isArray(list) ? list.length : 0);
-	return { priority: REQUEST_PRIORITIES.includes(r.priority) ? r.priority : REQUEST_DEFAULT_PRIORITY, blocks: n(r.blocks), choices: n(record.choices), details: n(r.details), links: n(r.links) };
+	const { images } = requestCounts(r);
+	return { priority: REQUEST_PRIORITIES.includes(r.priority) ? r.priority : REQUEST_DEFAULT_PRIORITY, blocks: n(r.blocks), choices: n(record.choices), details: n(r.details), links: n(r.links), ...(images > 0 ? { images } : {}) };
 }
 
 /**

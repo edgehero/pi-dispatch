@@ -229,6 +229,7 @@ import { makeResidentViewsSync } from "./resident-views.mjs";
 import { makeProjectViewAudit, makeProjectViewStore } from "./project-view-store.mjs";
 import { makeCollectView } from "./project-view-collect.mjs";
 import { makeProjectViewFiles, readRepositoryViews } from "./project-view-files.mjs";
+import { makeResidentPictures } from "./resident-pictures.mjs";
 import { makeResidentQuestions } from "./resident-questions.mjs";
 import { makeResidentMessageFlow } from "./resident-message-flow.mjs";
 import { makeResidentMessages } from "./resident-messages.mjs";
@@ -5204,7 +5205,9 @@ export async function startWorker(
 	const residentForgeHosts = { gitlab: config.gitlab?.apiUrl ?? null, forgejo: config.forgejo?.apiUrl ?? null, azure: config.azure?.orgUrl ?? null };
 	// Issue #1761: the numbers of the files in a resident's /inbox, which outlive its folder.
 	const residentInboxSeq = makeResidentInboxSeq({ redis });
-	const residentQuestions = typeof config.residentsDir === "string" && config.residentsDir !== "" ? makeResidentQuestions({ store: questionStore, seqs: residentInboxSeq, residentsDir: config.residentsDir, forgeHosts: residentForgeHosts, closedSites, onAsked: (opened = []) => {
+	// Issue #1704: the pictures its questions show, copied when they are asked, under the same limits as its pages.
+	const residentPictures = makeResidentPictures({ residentsDir: config.residentsDir, storeDir: config.artifactsDir, limits: { maxFiles: config.artifactsMaxFiles, maxFileMb: config.artifactsMaxFileMb, maxRunMb: config.artifactsMaxRunMb }, host: config.workerName ?? null, now, log });
+	const residentQuestions = typeof config.residentsDir === "string" && config.residentsDir !== "" ? makeResidentQuestions({ store: questionStore, seqs: residentInboxSeq, residentsDir: config.residentsDir, forgeHosts: residentForgeHosts, closedSites, pictures: residentPictures, onAsked: (opened = []) => {
 		startQuestionSweep();
 		// Issue #1326: its name stands where a job's id does.
 		if (needsPerson) for (const q of opened) needsPerson.tell({ ...askedEventOf({ ...q, resident: true }), priority: q.priority, steps: q.steps, where: q.where, jobId: q.name, id: q.id, generation: q.generation });
@@ -7029,6 +7032,8 @@ export async function startWorker(
 					// Issue #1162: the residents' pages in the same store, on their own reaper.
 					{ name: "resident_pages", reap: (options) => reapResidentPages(options) },
 					{ name: "week_pictures", reap: async () => weekPictures.sweep() },
+					// Issue #1704: the pictures of an always-on automation's questions, each as long as its question.
+					{ name: "resident_pictures", reap: (options) => residentPictures.sweep({ ...options, records: (ids) => questionStore.readMany(ids) }) },
 					// Issue #1422: the images whose time is over. After the sandbox store, whose runs name images.
 					{ name: "disk", reap: () => diskKeeping.guard.sweep() },
 					{ name: "session", reap: (options) => sessionStore.reapSessions(options) },

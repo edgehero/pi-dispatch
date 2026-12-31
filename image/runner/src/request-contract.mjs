@@ -59,6 +59,11 @@
  * that ended, sent only under PI_REQUEST_TRIED. Under the same flag a To do may name `egressHosts`, the sites whose refusal is why a person
  * is asked at all, and `changed`, since a To do a person said no to does not come back unless the call says what changed. All three are the
  * agent's own word: what the worker counted itself stands apart from them, and nothing here opens a site.
+ *
+ * A TABLE (issue #1704) is a detail with `table` in place of its `body`, sent only under PI_REQUEST_TABLES: up to six columns and twenty
+ * rows, its cells an always-on automation's page's own (`cellOk`, resident-page.mjs), restated because this file imports nothing (a test
+ * holds the two to one verdict). The worker keeps it with its plain lines as the detail's `body` (`requestTableText`), so whoever reads a detail
+ * as text reads those: a council, a draft of steps, and a console of an earlier release.
  */
 
 /** The fields this contract adds, in the order a refusal names them. */
@@ -105,6 +110,18 @@ export const REQUEST_DETAIL_IMAGES_MAX = 2;
 export const REQUEST_IMAGES_MAX = 4;
 export const REQUEST_IMAGE_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 export const REQUEST_IMAGE_CAPTION_MAX = 140;
+
+/** A table in a detail (issue #1704): how many a request holds, the characters of all of them together, and what one cell may be. */
+export const REQUEST_TABLES_MAX = 4;
+export const REQUEST_TABLES_TOTAL = 6000;
+export const REQUEST_TABLE_COLUMNS_MAX = 6;
+export const REQUEST_TABLE_ROWS_MAX = 20;
+export const REQUEST_TABLE_COLUMN_MAX = 40;
+export const REQUEST_TABLE_CELL_MAX = 80;
+export const REQUEST_TABLE_STATUS_MAX = 40;
+export const REQUEST_TABLE_TONES = Object.freeze(["ok", "attention", "failed", "idle"]);
+/** The cells one refusal names before it counts the rest, so that a table of a wrong shape is one short answer. */
+const TABLE_CELLS_NAMED = 4;
 
 /** Sources. The console never fetches one; it shows each with its host beside the label. */
 export const REQUEST_LINKS_MAX = 8;
@@ -594,7 +611,62 @@ function todoProblems(todo, { wire = false, photo = true, steps = undefined, fil
 	return out;
 }
 
-/** The problems with one list of details: how many, each one's title, body and images. `max` is a request's or a set question's. */
+const TABLE_ITEM_RE = /^(github|gitlab|forgejo|azure):([A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+)#([1-9][0-9]{0,9})$/;
+const TABLE_JOB_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
+const TABLE_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+/** One line that may say nothing: a cell without a word is an empty place in its table. */
+const cellText = (path, value, max) => (value === "" ? null : typeof value === "string" && value.trim() === "" && !ONE_LINE_REFUSED_RE.test(value) && value.length <= max ? null : textProblem(path, value, { max }));
+
+/** The problem with one cell of a table, as a sentence, or null. */
+function cellProblem(path, cell) {
+	const other = `${path} is text, a whole number, { item }, { job }, { time } or { status, text }.`;
+	if (typeof cell === "string") return cellText(path, cell, REQUEST_TABLE_CELL_MAX);
+	if (typeof cell === "number") return Number.isSafeInteger(cell) ? null : other;
+	if (!isObject(cell)) return other;
+	if (cell.status !== undefined) {
+		if (unknownKeys(cell, ["status", "text"])) return other;
+		if (!REQUEST_TABLE_TONES.includes(cell.status)) return `${path}.status is one of ${REQUEST_TABLE_TONES.join(", ")}.`;
+		return cell.text === undefined ? null : cellText(`${path}.text`, cell.text, REQUEST_TABLE_STATUS_MAX);
+	}
+	const [key, ...more] = Object.keys(cell);
+	if (more.length > 0 || !["item", "job", "time"].includes(key)) return other;
+	if (key === "item") return typeof cell.item === "string" && TABLE_ITEM_RE.test(cell.item) ? null : `${path}.item names an item with its forge and repository, such as github:owner/repo#12.`;
+	if (key === "job") return typeof cell.job === "string" && TABLE_JOB_RE.test(cell.job) ? null : `${path}.job is a run's id.`;
+	return typeof cell.time === "string" && TABLE_TIME_RE.test(cell.time) && Number.isFinite(Date.parse(cell.time)) && new Date(cell.time).toISOString() === `${cell.time.slice(0, 19)}.000Z` ? null : `${path}.time is a UTC time to the second, such as 2026-12-30T14:31:00Z.`;
+}
+
+/** The problems with one detail's table (issue #1704), as sentences: its columns, its rows, and each cell that is none, the first few by name. */
+function tableProblems(path, table) {
+	if (!isObject(table) || unknownKeys(table, ["columns", "rows"]) || !Array.isArray(table.columns) || !Array.isArray(table.rows)) return [`${path} is ${shape(["columns", "rows"])}.`];
+	const { columns, rows } = table;
+	if (columns.length < 1 || columns.length > REQUEST_TABLE_COLUMNS_MAX) return [`${path}.columns holds 1 to ${REQUEST_TABLE_COLUMNS_MAX}.`];
+	const out = columns.map((column, i) => textProblem(`${path}.columns[${i}]`, column, { max: REQUEST_TABLE_COLUMN_MAX })).filter((problem) => problem !== null);
+	if (rows.length < 1 || rows.length > REQUEST_TABLE_ROWS_MAX) return [...out, `${path}.rows holds 1 to ${REQUEST_TABLE_ROWS_MAX}.`];
+	const cells = [];
+	rows.forEach((row, r) => {
+		if (!Array.isArray(row) || row.length !== columns.length) return void cells.push(`${path}.rows[${r}] holds ${columns.length} cell${columns.length === 1 ? "" : "s"}, one for each column.`);
+		row.forEach((cell, c) => { const problem = cellProblem(`${path}.rows[${r}][${c}]`, cell); if (problem) cells.push(problem); });
+	});
+	const more = cells.length - TABLE_CELLS_NAMED;
+	return [...out, ...cells.slice(0, TABLE_CELLS_NAMED), ...(more > 0 ? [`${path} has ${more} more cell${more === 1 ? "" : "s"} like these.`] : [])];
+}
+
+/** A cell as text (issue #1704): an item without its forge, a time to the minute, a status in its own words, and a dash for nothing. */
+export function requestCellText(cell) {
+	const said = typeof cell === "number" ? String(cell) : typeof cell === "string" ? cell : typeof cell?.item === "string" ? cell.item.slice(cell.item.indexOf(":") + 1) : typeof cell?.job === "string" ? cell.job : typeof cell?.time === "string" ? `${cell.time.slice(0, 10)} ${cell.time.slice(11, 16)} UTC` : cell?.text || cell?.status || "";
+	return said.trim() === "" ? "-" : said;
+}
+
+/** A table as plain lines, its columns first: what stands as the `body` of a stored detail that has one. */
+export const requestTableText = (table) => [table.columns, ...table.rows].map((row) => row.map(requestCellText).join(" | ")).join("\n");
+
+/** The tables a list of details holds, and the characters in the cells of all of them. One that is wrong has said so itself: only a right one is counted, whose every part is what it should be. */
+const tablesIn = (details) => (Array.isArray(details) ? details : []).map((detail) => detail?.table).filter((table) => table !== undefined);
+const tableChars = (tables) => tables.filter((table) => tableProblems("", table).length === 0).reduce((sum, { columns, rows }) => [columns, ...rows].flat().reduce((n, cell) => n + (typeof cell === "string" ? cell.length : isObject(cell) ? Object.values(cell).join("").length : String(cell).length), sum), 0);
+/** The problems with all the tables of one request together: `says` is who holds them. */
+const tablesProblems = (says, tables) => [...(tables.length > REQUEST_TABLES_MAX ? [`${says.many} at most ${REQUEST_TABLES_MAX} tables in all.`] : []), ...(tableChars(tables) > REQUEST_TABLES_TOTAL ? [`${says.long} of at most ${count(REQUEST_TABLES_TOTAL)} characters in all.`] : [])];
+
+/** The problems with one list of details: how many, each one's title, body or table, and images. `max` is a request's or a set question's. */
 function detailProblems(path, details, { max, bodyMax, keys }) {
 	if (!Array.isArray(details)) return [`${path} is a list.`];
 	const out = [];
@@ -603,8 +675,12 @@ function detailProblems(path, details, { max, bodyMax, keys }) {
 		if (!isObject(detail) || unknownKeys(detail, keys)) return void out.push(`${path}[${i}] is ${shape(keys)}.`);
 		const title = textProblem(`${path}[${i}].title`, detail.title, { max: REQUEST_DETAIL_TITLE_MAX });
 		if (title) out.push(title);
-		const body = textProblem(`${path}[${i}].body`, detail.body, { max: bodyMax, body: true });
-		if (body) out.push(body);
+		if (detail.table !== undefined && detail.body !== undefined) out.push(`${path}[${i}] holds a body or a table, not both.`);
+		else if (detail.table !== undefined) out.push(...tableProblems(`${path}[${i}].table`, detail.table));
+		else {
+			const body = textProblem(`${path}[${i}].body`, detail.body, { max: bodyMax, body: true });
+			if (body) out.push(body);
+		}
 		if (detail.images !== undefined) out.push(...imageProblems(`${path}[${i}].images`, detail.images));
 	});
 	return out;
@@ -651,6 +727,7 @@ function setProblems(questions, detailKeys) {
 		if (q.suggested !== undefined && (typeof q.suggested !== "string" || !keys.includes(q.suggested))) out.push(`${at}.suggested names no choice of this question.`);
 	});
 	if (questions.reduce((n, q) => n + imagesIn(q?.details), 0) > REQUEST_IMAGES_MAX) out.push(`questions show at most ${REQUEST_IMAGES_MAX} images in all.`);
+	out.push(...tablesProblems({ many: "questions show", long: "questions show tables" }, questions.flatMap((q) => tablesIn(q?.details))));
 	return out;
 }
 
@@ -764,7 +841,8 @@ function imageProblems(path, images) {
  * not say it reads a detail's images: a detail that has any is then refused as one with any unknown key is, and so is a report
  * that asks for a photo with `photo` false (issue #1475). `steps` (issue #1743) is true where the runner offers a step that is an object, and
  * then judges what a step points at; false refuses one that is not a line of text; left out it takes both and gives nothing back. `tried`
- * (issue #1745) false refuses what was tried, and a To do that names a site or says what changed. A To do's object (issue #1470) comes with `options: "todo"` and only with it; `wire` true judges the form a runner handed over.
+ * (issue #1745) false refuses what was tried, and a To do that names a site or says what changed. `tables` (issue #1704) false refuses a table in a
+ * detail, and `files` false the files of a message, which an always-on automation can't send (left out, it follows `images`). A To do's object (issue #1470) comes with `options: "todo"` and only with it; `wire` true judges the form a runner handed over.
  */
 export function requestFieldProblems(args, ctx = {}) {
 	const out = [];
@@ -772,7 +850,7 @@ export function requestFieldProblems(args, ctx = {}) {
 	const approval = ctx.kind === "approval";
 	const options = ctx.options ?? "free-text";
 	const forge = ctx.forge ?? null;
-	const detailKeys = ctx.images === false ? ["title", "body"] : ["title", "body", "images"];
+	const detailKeys = ["title", "body", ...(ctx.images === false ? [] : ["images"]), ...(ctx.tables === false ? [] : ["table"])];
 
 	// Issue #1356: a question's summary, plain text that may break lines, under the approval summary's bound. An approval's
 	// summary is its tool's own required argument, judged by that tool, so it is never judged here.
@@ -784,7 +862,7 @@ export function requestFieldProblems(args, ctx = {}) {
 	// Issue #1470: whether the runner offers a To do at all is its tool's to say (PI_REQUEST_TODO); here it is judged.
 	if (args.todo !== undefined) {
 		if (approval || options !== "todo") out.push("todo comes with options todo, and only with it.");
-		else out.push(...todoProblems(args.todo, { wire: ctx.wire === true, photo: ctx.photo !== false, steps: ctx.steps, files: ctx.images !== false, tried: ctx.tried !== false }));
+		else out.push(...todoProblems(args.todo, { wire: ctx.wire === true, photo: ctx.photo !== false, steps: ctx.steps, files: ctx.files ?? ctx.images !== false, tried: ctx.tried !== false }));
 	}
 
 	// Issue #1743: work for a person is a To do. Asked with a field for words, nobody can say Done.
@@ -902,6 +980,7 @@ export function requestFieldProblems(args, ctx = {}) {
 	if (args.details !== undefined && args.questions === undefined) {
 		out.push(...detailProblems("details", args.details, { max: REQUEST_DETAILS_MAX, bodyMax: REQUEST_DETAIL_BODY_MAX, keys: detailKeys }));
 		if (imagesIn(args.details) > REQUEST_IMAGES_MAX) out.push(`details hold at most ${REQUEST_IMAGES_MAX} images in all.`);
+		out.push(...tablesProblems({ many: "details hold", long: "details hold tables" }, tablesIn(args.details)));
 	}
 
 	if (args.links !== undefined) {
@@ -950,7 +1029,7 @@ function pickTodo(todo) {
 }
 
 /** One list of details as sent, an empty image list left out. */
-const pickDetails = (details) => details.map((d) => ({ title: d.title, body: d.body, ...(Array.isArray(d.images) && d.images.length > 0 ? { images: d.images.map((image) => ({ file: image.file, caption: image.caption })) } : {}) }));
+const pickDetails = (details) => details.map((d) => ({ title: d.title, ...(d.table !== undefined ? { table: { columns: [...d.table.columns], rows: d.table.rows.map((row) => row.map((cell) => (isObject(cell) ? { ...cell } : cell))) } } : { body: d.body }), ...(Array.isArray(d.images) && d.images.length > 0 ? { images: d.images.map((image) => ({ file: image.file, caption: image.caption })) } : {}) }));
 
 /** A set's questions as the runner hands them over (issue #1566): the parts sent alone, an empty list as none. */
 function pickQuestions(questions) {
@@ -1028,7 +1107,7 @@ export function pickRequestFields(args, { kind } = {}) {
 // and `changed`, there and in a set's question, only under PI_REQUEST_SETTLED. Issue #1416: and `egressHosts`, only under PI_REQUEST_EGRESS.
 // Issue #1475: and a photo in a To do's report, only under PI_REQUEST_PHOTO. Issue #1706: and `read`, only under PI_REQUEST_READ.
 // Issue #1743: and a step that is an object, only under PI_REQUEST_STEPS. Issue #1745: and what was tried, with a To do's sites and what
-// changed, only under PI_REQUEST_TRIED.
+// changed, only under PI_REQUEST_TRIED. Issue #1704: and a table in a detail, only under PI_REQUEST_TABLES.
 const WIRE_KEYS = Object.freeze({ question: ["summary", "changed", "todo", "questions", "egressHosts", "read", "priority", "blocks", "effects", "recommendation", "details", "links"], approval: ["priority", "blocks", "choices", "recommendation", "details", "links"] });
 
 /**

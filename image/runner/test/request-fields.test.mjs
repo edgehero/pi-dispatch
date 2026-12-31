@@ -9,7 +9,7 @@ import { EXIT_POLICY } from "../src/outcome.mjs";
 import { askDigestOf, parseQuestionFile } from "../src/question-contract.mjs";
 import { APPROVAL_DESCRIPTION, APPROVAL_REQUEST_DESCRIPTION, APPROVAL_TOOL, approvalTerminal, createRequestApproval, writeApprovalFile } from "../src/request-approval.mjs";
 import { APPROVAL_FILE, parseApprovalFile } from "../src/request-contract.mjs";
-import { REQUEST_EGRESS_WORDS, REQUEST_READ_WORDS, REQUEST_STEPS_WORDS, REQUEST_TRIED_WORDS, REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_PHOTO_WORDS, REQUEST_QUESTIONS_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_WORDS, requestProperties, requestRefusalText } from "../src/request-fields.mjs";
+import { REQUEST_EGRESS_WORDS, REQUEST_READ_WORDS, REQUEST_STEPS_WORDS, REQUEST_TRIED_WORDS, REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_TABLE_WORDS, REQUEST_PHOTO_WORDS, REQUEST_QUESTIONS_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_WORDS, requestProperties, requestRefusalText } from "../src/request-fields.mjs";
 import { RESIDENT_REFUSED_ENV } from "../src/resident.mjs";
 import { readSettled, REQUEST_SETTLED_WORDS } from "../src/settled.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -742,7 +742,7 @@ test("the settled list is read from the job's event file; none, or one of anothe
 
 test("run-job hands the approval file over only on a completed awaiting-approval exit and signs its digest", () => {
 	const src = readFileSync(new URL("../run-job.mjs", import.meta.url), "utf8");
-	assert.match(src, /const requestApproval = cfg\.approvalGates\.length \? createRequestApproval\(cfg\.approvalGates, \{ request: cfg\.requestForge \?\? null, images: cfg\.requestImages === true, floor: cfg\.protectedFloor \?\? \[\] \}\) : null;/);
+	assert.match(src, /const requestApproval = cfg\.approvalGates\.length \? createRequestApproval\(cfg\.approvalGates, \{ request: cfg\.requestForge \?\? null, images: cfg\.requestImages === true, tables: cfg\.requestTables === true, floor: cfg\.protectedFloor \?\? \[\] \}\) : null;/);
 	assert.match(src, /if \(requestApproval && approval && outcome\.code === 0 && outcome\.reason === "awaiting-approval"\) \{\n\t\ttry \{\n\t\t\tapprovalDigest = writeApprovalFile\(\{ sessionFile: cfg\.sessionFile, state: requestApproval\.state, approval \}\);/);
 	assert.match(src, /\.\.\.\(askDigest \? \{ askDigest \} : \{\}\), \.\.\.\(approvalDigest \? \{ approvalDigest \} : \{\}\), \.\.\.\(doneMeansDigest \? \{ doneMeansDigest \} : \{\}\), \.\.\.\(mainVerdictDigest \? \{ mainVerdictDigest \} : \{\}\), replaySafe,/);
 });
@@ -959,4 +959,44 @@ test("await_human_input takes the files a question rests on where its worker rea
 	assert.deepEqual(tool.state.ask.request, { read: CALL.read });
 	writeQuestionFile({ sessionFile, state: tool.state, parked: true });
 	assert.deepEqual(parseQuestionFile(readFileSync(join(dir, "question.json"), "utf8"), { forge: FORGE }).ask, tool.state.ask, "the worker's copy of the contract reads it back");
+});
+
+// Issue #1704: a table in a request's details, offered only where the worker reads one.
+test("PI_REQUEST_TABLES: absent is off, 1 beside PI_REQUEST_FIELDS is on, anything else is a config error (issue #1704)", () => {
+	const armed = { ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1", PI_REQUEST_FIELDS: FLAG };
+	assert.equal(parseRunnerEnv(armed).requestTables, false);
+	assert.equal(parseRunnerEnv({ ...armed, PI_REQUEST_TABLES: "1" }).requestTables, true);
+	const refused = (env, pattern) => assert.throws(() => parseRunnerEnv(env), (error) => error.piDispatchExit === EXIT_POLICY && pattern.test(error.message), JSON.stringify(env.PI_REQUEST_TABLES));
+	for (const bad of ["0", "true", " 1"]) refused({ ...armed, PI_REQUEST_TABLES: bad }, /invalid PI_REQUEST_TABLES/);
+	refused({ ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1", PI_REQUEST_TABLES: "1" }, /PI_REQUEST_FIELDS is not/);
+	assert.ok(RESIDENT_REFUSED_ENV.includes("PI_REQUEST_TABLES"), "an always-on automation writes its page by hand");
+});
+
+test("a detail's table: without the flag both tools are what they were and refuse one; with it each says it and hands it over as it is (issue #1704)", async () => {
+	const tools = (tables) => {
+		const ask = createAwaitInput({ mode: "resume", choice: true, request: FORGE, summary: true, questions: true, tables });
+		const gate = createRequestApproval(["budget-raise"], { request: FORGE, tables });
+		const [a, g] = [fakeApi(), fakeApi()];
+		ask.factories[0].factory(a);
+		gate.factories[0].factory(g);
+		return { ask, gate, a: a.tools[0], g: g.tools[0] };
+	};
+	const details = [{ title: "The last five", table: { columns: ["Issue", "It went to"], rows: [[{ item: "github:acme/web#531" }, "web"], ["none", 12]] } }];
+	const off = tools(false);
+	for (const tool of [off.a, off.g]) assert.doesNotMatch(JSON.stringify(tool.parameters) + tool.description, /\btable\b/i, "not a word of it");
+	assert.equal((await off.a.execute("q1", { key: "k", question: "Merge?", details })).content[0].text, requestRefusalText(["details[0] is { title, body }."]), "a worker of an earlier release would refuse the whole request");
+	const on = tools(true);
+	assert.equal(REQUEST_TABLE_WORDS, "Where a person has to compare things, put them in a detail's table rather than in a sentence.");
+	for (const tool of [on.a, on.g]) {
+		assert.ok(tool.description.includes(REQUEST_TABLE_WORDS));
+		assert.match(tool.parameters.properties.details.description, /In place of a body a detail may hold a table, at most 4 and 6,000 characters in the whole request: columns, 1 to 6 short headings \(40 characters at most\), and rows, 1 to 20, .*\(github:acme\/web#12\)/);
+		assert.ok(tool.parameters.properties.details.items.properties.table);
+	}
+	assert.ok(on.a.parameters.properties.questions.items.properties.details.items.properties.table, "a set's question has one too");
+	assert.equal((await on.a.execute("q2", { key: "k", question: "Merge?", details: [{ ...details[0], body: "b" }] })).content[0].text, requestRefusalText(["details[0] holds a body or a table, not both."]));
+	assert.equal(on.ask.state.called, false, "nothing waits");
+	assert.equal((await on.a.execute("q3", { key: "k", question: "Merge?", details })).terminate, true);
+	assert.equal((await on.g.execute("a3", { ...CARD_CALL, details })).terminate, true);
+	assert.deepEqual(on.ask.state.ask.request, { details });
+	assert.deepEqual(on.gate.state.request.details, details);
 });

@@ -242,6 +242,18 @@ test("the longest question request the contract lets through fits the question f
 	assert.ok(Buffer.byteLength(todoFile) <= QUESTION_FILE_MAX_BYTES, `a To do's question file: ${Buffer.byteLength(todoFile)} bytes`);
 	const todoKept = Buffer.byteLength(JSON.stringify({ ...scrubRequest(todoWire, { redact, forge: GITHUB, kind: "question" }), askedRunId: "gh-" + "a".repeat(197) }));
 	assert.ok(todoKept <= QUESTION_REQUEST_MAX_BYTES, `a To do's private request: ${todoKept} bytes`);
+	// Issue #1704: and one with tables in place of texts, their characters at the bound, which are kept twice: as they are and as lines.
+	const { REQUEST_TABLES_TOTAL, REQUEST_TABLE_CELL_MAX } = await import("../src/request-contract.mjs");
+	const cells = Math.floor((REQUEST_TABLES_TOTAL - 4 * 6) / REQUEST_TABLE_CELL_MAX);
+	const tables = Array.from({ length: 4 }, () => ({ columns: Array(6).fill("漢"), rows: Array.from({ length: 20 }, () => Array(6).fill("")) }));
+	for (let i = 0; i < cells; i++) tables[i % 4].rows[Math.floor(i / 24) % 20][Math.floor(i / 4) % 6] = wide(REQUEST_TABLE_CELL_MAX);
+	const tabled = { ...asked, details: args.details.map((d, i) => (i < 4 ? { title: d.title, table: tables[i], ...(d.images ? { images: d.images } : {}) } : d)) };
+	assert.deepEqual(requestFieldProblems(tabled, { kind: "question", options: "todo", forge: GITHUB }), []);
+	const tabledWire = pickRequestFields(tabled, { kind: "question" });
+	const tabledFile = Buffer.byteLength(questionFileText({ ask: { key: "ups", cue: "action", options: "todo", question: wide(4000), request: tabledWire } }));
+	assert.ok(tabledFile <= QUESTION_FILE_MAX_BYTES, `its question file: ${tabledFile} bytes`);
+	const tabledKept = Buffer.byteLength(JSON.stringify({ ...scrubRequest(tabledWire, { redact, forge: GITHUB, kind: "question" }), askedRunId: "gh-" + "a".repeat(197) }));
+	assert.ok(tabledKept <= QUESTION_REQUEST_MAX_BYTES, `its private request: ${tabledKept} bytes`);
 	// Issue #1743: and one whose steps are objects, all of them together at their own bound.
 	const c0 = await import("../src/request-contract.mjs");
 	const stepped = { ...asked, todo: { ...asked.todo, steps: [{ do: wide(100), where: { kind: "message", name: wide(40) }, message: { to: wide(100), subject: wide(100), text: wide(6000), files: [0, 1, 2, 3].map((n) => `${n}${"a".repeat(63)}`) }, then: wide(100) }, { do: wide(100), where: { kind: "message", name: wide(40) }, message: { to: wide(100), text: wide(4700) } }, { do: wide(60), where: { kind: "page", name: wide(40) }, open: { url: "https://ci.acme.dev/x", label: wide(58) } }] } };
@@ -550,4 +562,12 @@ test("a file a question rests on goes whole where its path held a secret, and wh
 	assert.ok(!JSON.stringify(out).includes(SECRET));
 	assert.equal(scrubRequest({ read: [read[0]] }, { redact, forge: GITHUB }).read, undefined, "none left is no field, never an empty list");
 	assert.equal(scrubRequest({ read }, { redact, forge: GITHUB, kind: "approval" }).read, undefined);
+});
+
+test("issue #1704: a table is kept cell by cell, cleaned, and its plain lines are the detail's body", () => {
+	const table = { columns: ["Issue", "Key"], rows: [[{ item: "github:acme/web#531" }, `the key ${SECRET}`], [{ item: `github:acme/${SECRET}#1` }, 12], [{ status: "failed", text: SECRET }, Number.MAX_SAFE_INTEGER]] };
+	const kept = scrubRequest({ details: [{ title: "The keys", table }] }, { redact, forge: GITHUB, kind: "question" });
+	assert.deepEqual(kept.details, [{ title: "The keys", body: "Issue | Key\nacme/web#531 | the key [redacted]\n[redacted] | 12\n[redacted] | 9007199254740991", table: { columns: ["Issue", "Key"], rows: [[{ item: "github:acme/web#531" }, "the key [redacted]"], ["[redacted]", 12], [{ status: "failed", text: "[redacted]" }, "9007199254740991"]] } }]);
+	assert.equal(kept.held.secrets, 3);
+	assert.deepEqual(scrubRequest({ questions: [{ key: "a", name: "A", question: "Q?", details: [{ title: "t", table: { columns: ["a"], rows: [["x"]] } }] }] }, { redact, forge: GITHUB, kind: "question" }).questions[0].details, [{ title: "t", body: "a\nx", table: { columns: ["a"], rows: [["x"]] } }]);
 });

@@ -53,9 +53,9 @@ test("the file: at most 64 KiB (page-too-big), valid UTF-8 JSON of one object, e
 	assert.deepEqual(judgeResidentPage("{}"), { refused: "page-invalid" }, "bytes only");
 });
 
-test("the top level: version 1 to 3, a UTC time to the second, a tone, one line of at most 200 characters, at most 20 blocks (#1164, #1462, #1743)", () => {
+test("the top level: version 1 to 4, a UTC time to the second, a tone, one line of at most 200 characters, at most 20 blocks (#1164, #1462, #1743)", () => {
 	for (const [over, why] of [
-		[{ version: 4 }, "a newer version"],
+		[{ version: 5 }, "a newer version"],
 		[{ version: 0 }, "no version there is"],
 		[{ version: "1" }, "a string version"],
 		[{ updatedAt: "2026-11-30T09:00:00.000Z" }, "fractional seconds"],
@@ -432,8 +432,8 @@ const TODO = Object.freeze({
 const V2 = Object.freeze({ ...PAGE, version: 2 });
 
 test("issue #1462: a page of version 2 may ask for a To do with a job's fields, and version 1 still refuses one", () => {
-	assert.equal(RESIDENT_PAGE_VERSION, 3);
-	assert.deepEqual([...RESIDENT_PAGE_VERSIONS], [1, 2, 3]);
+	assert.equal(RESIDENT_PAGE_VERSION, 4);
+	assert.deepEqual([...RESIDENT_PAGE_VERSIONS], [1, 2, 3, 4]);
 	assert.equal(RESIDENT_PAGE_TODO_VERSION, 2);
 	const got = judge({ ...V2, blocks: [...PAGE.blocks, TODO, ASK] }, { questions: true });
 	assert.equal(got.refused, undefined, JSON.stringify(got));
@@ -479,6 +479,33 @@ test("issue #1745: a To do says what was tried, names a site and says what chang
 	assert.equal(page(3, { todo: undefined, ...parts.site }, { cue: "input", options: "free-text" }).refused, "page-invalid", "a question names no host");
 });
 
+test("issue #1704: a question on a page of version 4 may show pictures and hold a table, and an earlier version still refuses both", () => {
+	const image = { file: "ask-board.png", caption: "Five lists" };
+	const table = { columns: ["Issue", "Labels", "It went to"], rows: [[{ item: "github:acme/web#531" }, "bug, styling", { status: "ok", text: "web" }], ["", 12, { time: "2026-12-30T08:00:00Z" }]] };
+	const shown = { details: [{ title: "The board", body: "As it is.", images: [image] }] };
+	const compared = { details: [{ title: "The last five", table }] };
+	const at = (version, request, over = {}) => judge({ ...PAGE, version, blocks: [{ ...ASK, request, ...over }] }, { questions: true });
+	for (const [what, request] of [["a picture", shown], ["a table", compared], ["both in one detail", { details: [{ title: "Both", table, images: [image] }] }]]) {
+		const got = at(4, request);
+		assert.deepEqual(residentPageQuestions(got.page)[0].request, request, what);
+		assert.equal(judgeResidentPage(Buffer.from(JSON.stringify(got.page)), { questions: true, stored: true }).refused, undefined, `${what}, read back by a console`);
+		for (const version of [1, 2, 3]) assert.deepEqual(at(version, request), { refused: "page-invalid" }, `${what} on version ${version}, which an earlier worker reads`);
+		assert.deepEqual(judge({ ...PAGE, version: 4, blocks: [{ ...ASK, request }] }, { questions: true, reads: 3 }), { refused: "page-invalid" }, "the worker before this one keeps the last good page");
+	}
+	// A To do shows them as well, and still sends no files with a message.
+	const todo = { ...TODO, request: { ...TODO.request, ...shown } };
+	assert.equal(judge({ ...PAGE, version: 4, blocks: [todo] }, { questions: true }).refused, undefined);
+	const step = { do: "Tell them", where: { kind: "message", name: "Slack" }, message: { to: "acme", text: "Hello", files: ["a.csv"] } };
+	assert.deepEqual(judge({ ...PAGE, version: 4, blocks: [{ ...TODO, request: { todo: { steps: [step] } } }] }, { questions: true }), { refused: "page-invalid" });
+	for (const [request, why] of [
+		[{ details: [{ title: "t", body: "b", images: [{ file: "../secret.png", caption: "c" }] }] }, "a path"],
+		[{ details: [{ title: "t", body: "b", images: [{ file: "https://acme.dev/a.png", caption: "c" }] }] }, "an address"],
+		[{ details: [{ title: "t", body: "b", images: [image, image, image] }] }, "three in one detail"],
+		[{ details: [{ title: "t", body: "b", table }] }, "a text and a table"],
+		[{ details: [{ title: "t", table: { ...table, rows: [["one cell"]] } }] }, "a row of another width"],
+	]) assert.deepEqual(at(4, request), { refused: "page-invalid" }, why);
+});
+
 test("issue #1743: a page of version 3 may hold a step's command, page or message, and version 2 still refuses one", async () => {
 	const { storedPageRequest } = await import("../src/resident-questions.mjs");
 	const steps = [{ do: "Let acme-labeler see acme/web", where: { kind: "page", name: "github.com" }, open: { url: "https://github.com/organizations/acme/settings/installations", label: "Open the Apps of acme" }, then: "acme/web is in the list" }, { do: "Set its key", where: { kind: "computer", name: "Terminal" }, command: "op read op://Shop/labeler |\n  gh secret set KEY --repo acme/web" }, { do: "Tell them", where: { kind: "message", name: "your own mail" }, message: { to: "ops@acme.example", text: "It is on." } }, "Say it is done"];
@@ -509,4 +536,16 @@ test("issue #1462: a worker of an earlier release reads version 1 alone, refuses
 	// So its worker tells it which versions it reads: the newest, beside the questions' flag (resident-container.mjs).
 	const source = readFileSync(new URL("../src/resident-container.mjs", import.meta.url), "utf8");
 	assert.match(source, /PI_RESIDENT_QUESTIONS: "1", PI_RESIDENT_PAGE_VERSION: String\(RESIDENT_PAGE_VERSION\)/);
+});
+
+test("whatever a page holds is a refusal and never a throw, since it is read while its automation is being stopped (issue #1704)", () => {
+	const page = (cell, version = 4) => Buffer.from(`{"version":${version},"updatedAt":"2026-12-30T10:00:00Z","tone":"ok","summary":"s","blocks":[{"type":"question","key":"k","cue":"input","options":"free-text","question":"Which?","request":{"details":[{"title":"t","table":{"columns":["a"],"rows":[[${cell}]]}}]}}]}`);
+	assert.ok(judgeResidentPage(page('"one"'), { questions: true }).page);
+	const deep = `${"[".repeat(20_000)}${"]".repeat(20_000)}`;
+	for (const cell of ['{"item":{"toString":1,"valueOf":1}}', '{"toString":1}', '{"status":{"toString":1}}', '{"job":[{"toString":1}]}', "null", "true", deep]) for (const version of [1, 4]) {
+		assert.deepEqual(judgeResidentPage(page(cell, version), { questions: true }), { refused: "page-invalid" }, `${version}: ${cell.slice(0, 40)}`);
+	}
+	for (const table of ['{"columns":[{"toString":1}],"rows":[["a"]]}', '{"columns":["a"],"rows":[{"toString":1}]}', '{"columns":["a"],"rows":{"toString":1}}', '{"toString":1}', "7"]) {
+		assert.deepEqual(judgeResidentPage(Buffer.from(String(page('"one"')).replace('{"columns":["a"],"rows":[["one"]]}', table)), { questions: true }), { refused: "page-invalid" }, table);
+	}
 });

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { stateOf } from "../src/console/live.mjs";
 import { REQUEST_IMAGE_HELD } from "@edgehero/pi-dispatch/artifacts-record";
-import { heldHostsText, heldUnnamedOf, heldImagesText, NEED_IMAGE_HELD, NEED_KINDS, NEED_UNSUGGESTED, NEED_VIEWER_TEXT, NEEDS_YOU_HOME_MAX, needItemHtml, needsYouImageRuns, needsYouOrder, taskHoldId, needsYouRequestIds, requestDetailsOf } from "../src/console/needs-you.mjs";
+import { heldHostsText, heldUnnamedOf, heldImagesText, NEED_IMAGE_HELD, NEED_IMAGE_HELD_OWN, NEED_KINDS, NEED_UNSUGGESTED, NEED_VIEWER_TEXT, NEEDS_YOU_HOME_MAX, needItemHtml, needsYouImageRuns, needsYouOrder, taskHoldId, needsYouRequestIds, requestDetailsOf } from "../src/console/needs-you.mjs";
 import { PAGE_READS, loadPageData, renderPage } from "../src/console/pages.mjs";
 import { html } from "../src/console/html.mjs";
 
@@ -258,7 +258,8 @@ test("an image whose file is not there now: its caption and name stay, and it sa
 });
 
 test("what was held back is counted by reason under Checked by pi-dispatch, in words for each the worker gives (#1405)", () => {
-  assert.deepEqual(Object.keys(NEED_IMAGE_HELD), [...REQUEST_IMAGE_HELD]);
+  assert.deepEqual(Object.keys(NEED_IMAGE_HELD_OWN).sort(), [...REQUEST_IMAGE_HELD].sort());
+  assert.deepEqual(REQUEST_IMAGE_HELD.filter((why) => !Object.hasOwn(NEED_IMAGE_HELD, why)), ["size", "full", "leaks"], "an always-on automation's alone (#1704)");
   assert.equal(heldImagesText(IMAGES), "3 images: 1 the run did not keep, 1 is an SVG, 1 had a secret in its name");
   assert.equal(heldImagesText({ held: { secrets: 2, links: 1, images: { off: 2 } } }), "2 images: 2 on a machine that keeps no files");
   assert.equal(heldImagesText({ held: { secrets: 0, links: 0, images: { "not-image": 1 } } }), "1 image: 1 is not an image pi-dispatch draws");
@@ -266,7 +267,8 @@ test("what was held back is counted by reason under Checked by pi-dispatch, in w
   for (const none of [null, undefined, {}, { held: { secrets: 1, links: 0 } }, { held: { images: { other: 3, svg: 0 } } }]) assert.equal(heldImagesText(none), null);
   const later = requestDetailsOf({ details: [{ title: "t", body: "b", images: [{ file: "a.png", caption: "x", held: "a-later-word" }] }] }, { run: "gh-1" })[0].images[0];
   assert.equal(later.why, NEED_IMAGE_HELD["not-kept"], "a word of a newer worker still holds it back");
-  for (const said of Object.values(NEED_IMAGE_HELD)) assert.match(said, /^Held back: /);
+  for (const said of [...Object.values(NEED_IMAGE_HELD), ...Object.values(NEED_IMAGE_HELD_OWN)]) assert.match(said, /^Held back: /);
+  assert.equal(heldImagesText({ held: { images: { "not-kept": 1, size: 2, full: 1, leaks: 1 } } }, { own: true }), "5 images: 1 its machine could not read or keep, 2 larger than one may be, 1 past what its machine keeps for its questions, 1 holds a secret");
 });
 
 test("a page reads which runs' files its images are once their words are read, an operator's load alone; a live tick asks no other host (#1405)", async () => {

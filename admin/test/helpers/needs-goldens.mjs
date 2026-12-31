@@ -143,7 +143,7 @@ export const NEEDS_DRAW = Object.freeze({
   "needs-empty.operator": async () => { const s = await alone([]); return drawNeeds({ snapshot: { ...s, waiting: waitingOver([waits("gh-w1", { why: "wait-after", queuedAt: ago(8 * HOUR + 24 * MIN) }), waits("gh-w2", { why: "wait-after", queuedAt: ago(HOUR) })]) } }); },
   "needs-empty.viewer": async () => drawNeeds({ snapshot: await alone([]), role: "viewer" }),
   "needs-stuck.operator": async () => { const s = await stuckSnapshot(); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { checks: STUCK_CHECKS, texts: { [QID(7)]: { text: "Is the new column nullable?", request: {} }, [QID(12)]: { text: "Which theme is the default?", request: {} }, [QID(15)]: { text: "Who reviews the guide?", request: {} } } }) }); },
-  "needs-images.operator": async () => { const s = await needsSnapshot(); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { texts: TASK_IMAGES }) }); },
+  "needs-images.operator": async () => { const s = await needsSnapshot(); s.parked = s.parked.map((p) => (p.jobId === "gh-2f6a" ? { ...p, request: { ...p.request, images: 2 } } : p.jobId === "gh-7b21" ? { ...p, request: { ...p.request, images: 1 } } : p)); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { texts: TASK_IMAGES }) }); },
   "needs-moved.operator": async () => { const s = await needsSnapshot(); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { checks: { ...CHECKS, "gh-7b21": MOVED } }) }); },
   "needs-run-gone.operator": async () => { const s = await goneSnapshot(); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { checks: goneChecks(s) }) }); },
   "needs-run-gone.viewer": async () => drawNeeds({ snapshot: await goneSnapshot(), role: "viewer" }),

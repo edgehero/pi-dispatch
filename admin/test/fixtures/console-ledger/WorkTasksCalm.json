@@ -1,7 +1,7 @@
 {
   "card": "WorkTasksCalm",
   "pr": 1706,
-  "words": "112af60eb9fd8d1959d5d74d89c9398845d4340b9763b95c7304b6c170fa4121",
+  "words": "00939d5498ae98c8c6cb79fc86a0ac673ed78ea4eb1288bc15de1b18d363c1ca",
   "elements": [
     {"el":"p-wtc-you","kind":"panel","status":"new","source":"admin/src/console/panels/needs.mjs#needsPanel","golden":["tasks.operator","tasks.viewer","parked.operator","parked.viewer"],"shows":"docs/console.md"},
     {"el":"p-wtc-board","kind":"panel","status":"new","source":"admin/src/console/panels/tasks-calm.mjs#calmBoard","golden":["tasks.operator","tasks.viewer"],"shows":["The board","In line","Ready to merge"]},
@@ -13,6 +13,7 @@
     {"el":"p-wtc-todo","kind":"panel","status":"new","as":"p-wtc-you","source":"admin/src/console/panels/needs.mjs#needInFull","golden":["panels/needs-todo.operator"],"shows":["Ordered, not in yet"],"reason":"the same panel, with something to do picked"},
     {"el":"The more it needs you, the more it says: the list at the left, the picked one in full beside it, the first is open","kind":"readme","status":"new","panel":"p-wtc-you","source":"admin/src/console/panels/needs.mjs#needsPanel","golden":["tasks.operator"],"shows":["Your attention","aria-current"]},
     {"el":"Your attention: its question, its project, how long it waits and what it holds up, the most urgent on top","kind":"readme","status":"new","panel":"p-wtc-you","source":"admin/src/console/panels/needs.mjs#queueOf","golden":["panels/tasks-council-advised.operator"],"shows":["Your attention","Per API key, or per account?",", holds up 2 tasks"]},
+    {"el":"That a request shows pictures is a number on its line (#1704)","kind":"provides","status":"new","panel":"p-wtc-you","source":"admin/src/console/panels/needs.mjs#picturesText","golden":["panels/needs-images.operator"],"shows":[", 1 picture"]},
     {"el":"One press: what one button settles, with that button","kind":"readme","status":"new","panel":"p-wtc-you","source":"admin/src/console/panels/needs.mjs#PRESS_KINDS","golden":["panels/tasks-council-advised.operator"],"shows":["One press","gh-7c21 stopped after 2 attempts","Retry","Resume"]},
     {"el":"Not yours yet: what the council still votes on, not in the count","kind":"readme","status":"new","panel":"p-wtc-all","source":"admin/src/console/panels/needs.mjs#needsRest","golden":["panels/needs-council.operator"],"shows":["With the council","Round 1: 2 of 3 voted, 40s of 5m","Decide now"]},
     {"el":"A request in full: what it is about, every picture, what pi found, the choices, why pi suggests one, what it holds up and what happened","kind":"readme","status":"new","panel":"p-wtc-you","source":"admin/src/console/needs-calm.mjs#needCalmHtml","golden":["panels/needs-images.operator"],"shows":["Open issue-131.png full size, in a new tab","What the issue says","Your answer","Why pi suggests Per API key","It holds up"]},

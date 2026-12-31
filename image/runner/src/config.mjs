@@ -131,6 +131,9 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		// Issue #1745: whether a To do says what the run tried first, may name a site and may say what changed since a no, which only a worker
 		// that reads all three writes beside PI_REQUEST_TODO.
 		requestTried: parseRequestTried(env, "PI_REQUEST_TRIED", env.PI_REQUEST_TODO === "1"),
+		// Issue #1704: whether both request tools also offer a table in a detail, which only a worker that reads one writes beside
+		// PI_REQUEST_FIELDS. `false` keeps their schemas and words byte for byte what they were.
+		requestTables: parseRequestTables(env, "PI_REQUEST_TABLES", env.PI_REQUEST_FIELDS !== undefined && env.PI_REQUEST_FIELDS !== ""),
 		...parseApprovalEnv(env),
 		// INT-CONTAINER-JOB-INPUTS (issue #644): the trigger's run.progress -- whether the job is offered the
 		// report_progress tool. `false` (the default) is byte-identical to every job before the feature.
@@ -387,6 +390,16 @@ function parseRequestImages(env, name, requestFields) {
 	if (raw === undefined || raw === "") return false;
 	if (raw !== "1") throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer images in a request's details, or leave it unset)`);
 	if (!requestFields) throw configError(`${name} is set but PI_REQUEST_FIELDS is not: a worker that reads a detail's images reads its request fields too`);
+	return true;
+}
+
+// env-internal PI_REQUEST_TABLES: the worker's own per-job input (issue #1704), "1" or absent. A runner offers `table` in a request's
+// details only then, for parseRequestImages' reason. Strict and refused alone for parseRequestSummary's reasons.
+function parseRequestTables(env, name, requestFields) {
+	const raw = env[name];
+	if (raw === undefined || raw === "") return false;
+	if (raw !== "1") throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer a table in a request's details, or leave it unset)`);
+	if (!requestFields) throw configError(`${name} is set but PI_REQUEST_FIELDS is not: a worker that reads a table reads its request fields too`);
 	return true;
 }
 

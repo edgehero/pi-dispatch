@@ -266,7 +266,7 @@ def seg_hours():
 
 
 def home_calm():
-    you = wcard("Needs you", ask_first("Holds up two goals") + ask_lines(["raise", "ups"]) + '<a class="cl-more" href="#">All 10 on Tasks</a>', id_="p-whc-you")
+    you = wcard("Needs you", ask_first("<span>Holds up two goals</span><span>2 pictures</span>") + ask_lines(["raise", "ups"]) + '<a class="cl-more" href="#">All 10 on Tasks</a>', id_="p-whc-you")
     chart = run_summary().split('<p class="rsum__sum">')[0]
     today = wcard("Today", chart, id_="p-whc-today", help_="Today", end=seg_hours() + '<a class="link" href="#">What pi did</a><a class="link" href="#">Timeline</a>')
     first, *rest = SUGGEST

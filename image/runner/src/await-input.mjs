@@ -37,7 +37,7 @@ import { registerExact } from "./exact-arguments.mjs";
 import { askDigestOf, normalizeAsk, QUESTION_CHOICE_KEY_RE, QUESTION_CHOICE_LABEL_MAX, QUESTION_CHOICES_MAX, QUESTION_CHOICES_MIN, QUESTION_CUES, QUESTION_FILE, QUESTION_KEY_RE, QUESTION_OPTIONS, QUESTION_TEXT_MAX, QUESTION_TODO_CUE, QUESTION_TODO_OPTIONS, QUESTION_WITHDRAW_MAX, questionFileText } from "./question-contract.mjs";
 import { pickRequestFields, questionSetText, REQUEST_FIELDS, REQUEST_LOCAL_KIND, requestFieldProblems } from "./request-contract.mjs";
 import { REQUEST_SETTLED_LOCAL_WORDS, REQUEST_SETTLED_WORDS, settledAlready, settledRefusalText } from "./settled.mjs";
-import { REQUEST_EGRESS_WORDS, REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_PHOTO_WORDS, REQUEST_QUESTIONS_LOCAL_WORDS, REQUEST_QUESTIONS_WORDS, REQUEST_READ_WORDS, REQUEST_STEPS_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_LOCAL_WORDS, REQUEST_TODO_WORDS, REQUEST_TRIED_LOCAL_WORDS, REQUEST_TRIED_WORDS, requestProperties, requestRefusalText } from "./request-fields.mjs";
+import { REQUEST_EGRESS_WORDS, REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_TABLE_WORDS, REQUEST_PHOTO_WORDS, REQUEST_QUESTIONS_LOCAL_WORDS, REQUEST_QUESTIONS_WORDS, REQUEST_READ_WORDS, REQUEST_STEPS_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_LOCAL_WORDS, REQUEST_TODO_WORDS, REQUEST_TRIED_LOCAL_WORDS, REQUEST_TRIED_WORDS, requestProperties, requestRefusalText } from "./request-fields.mjs";
 
 export const AWAIT_INPUT_TOOL = "await_human_input";
 export const WITHDRAW_QUESTION_TOOL = "withdraw_question";
@@ -177,14 +177,14 @@ const offeredCues = (todo) => QUESTION_CUES.filter((cue) => todo || cue !== QUES
  * `settled` (issue #1568) joins `changed`, on a question and on one of a set. `steps` (issue #1743) lets a To do's step be an object. `tried` (issue #1745)
  * joins what the run tried first, and lets a To do name a site and say what changed.
  */
-export function parametersFor(mode, { choice = false, request = false, summary = false, images = false, todo = false, photo = false, local = null, questions = false, settled = false, egress = false, read = false, steps = false, tried = false } = {}) {
+export function parametersFor(mode, { choice = false, request = false, summary = false, images = false, todo = false, photo = false, local = null, questions = false, settled = false, egress = false, read = false, steps = false, tried = false, tables = false, forge = null } = {}) {
 	if (request === true) {
 		const base = parametersFor(questions === true ? "resume" : mode, { choice: true });
 		const { question, ...rest } = base.properties;
 		// Issue #1474: a task on a folder posts no comment, so there is no comment's id to give.
 		if (local !== null) delete rest.questionCommentId;
 		const asks = todo === true ? { cue: { type: "string", enum: offeredCues(true) }, options: { type: "string", enum: offeredOptions(true, true) } } : {};
-		return { ...base, properties: { ...rest, ...asks, ...requestProperties({ kind: "question", summary: summary === true, images: images === true, todo: todo === true, photo: photo === true, local, questions: questions === true, settled: settled === true, egress: egress === true, read: read === true, steps: steps === true, tried: tried === true }), question } };
+		return { ...base, properties: { ...rest, ...asks, ...requestProperties({ kind: "question", summary: summary === true, images: images === true, todo: todo === true, photo: photo === true, local, questions: questions === true, settled: settled === true, egress: egress === true, read: read === true, steps: steps === true, tried: tried === true, tables: tables === true, forge }), question } };
 	}
 	return {
 		type: "object",
@@ -223,7 +223,7 @@ const refusal = (text) => ({ content: [{ type: "text", text }], details: {}, isE
  * that does not terminate leaves pi's loop running. `state.ask` is the last call's normalized arguments and
  * `state.withdraw` the keys withdrawn, both read only by `writeQuestionFile` at a completed exit.
  */
-export function createAwaitInput({ sessionFile = null, mode = "resume", choice = false, request = null, summary = false, images = false, todo = false, photo = false, questions = false, settled = null, egress = false, read = false, steps = false, tried = false, pause = null, writeFile = writeFileSync } = {}) {
+export function createAwaitInput({ sessionFile = null, mode = "resume", choice = false, request = null, summary = false, images = false, todo = false, photo = false, questions = false, settled = null, egress = false, read = false, steps = false, tried = false, tables = false, pause = null, writeFile = writeFileSync } = {}) {
 	// Issue #1238: `request` is the forge the request fields are judged against, offered only beside `choice`.
 	const forge = request !== null && choice === true ? request : null;
 	// Issue #1356: a question's summary, offered only beside the request fields.
@@ -247,6 +247,8 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", choice =
 	// Issue #1743: a step that holds its command, page or message, offered only beside a To do.
 	const stepsOffered = todoOffered && steps === true;
 	const triedOffered = todoOffered && tried === true;
+	// Issue #1704: a table in a detail, offered only beside the request fields.
+	const tablesOffered = forge !== null && tables === true;
 	const offered = offeredOptions(choice === true, todoOffered);
 	const cues = offeredCues(todoOffered);
 	// `pause` (issue #1567, question-wait.mjs): the call's own wait, or null on a job that ends when it asks. `pauseSkipped` is
@@ -259,9 +261,9 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", choice =
 				registerExact(api, {
 					name: AWAIT_INPUT_TOOL,
 					label: "await human input",
-					description: `${local !== null ? AWAIT_INPUT_LOCAL_DESCRIPTION : (summaryOffered ? AWAIT_INPUT_SUMMARY_DESCRIPTIONS : forge !== null ? AWAIT_INPUT_REQUEST_DESCRIPTIONS : choice === true ? AWAIT_INPUT_CHOICE_DESCRIPTIONS : AWAIT_INPUT_DESCRIPTIONS)[mode] ?? AWAIT_INPUT_DESCRIPTIONS.resume}${imagesOffered ? ` ${REQUEST_IMAGE_WORDS}` : ""}${questionsOffered ? ` ${local !== null ? REQUEST_QUESTIONS_LOCAL_WORDS : REQUEST_QUESTIONS_WORDS}` : ""}${settledOffered ? ` ${local !== null ? REQUEST_SETTLED_LOCAL_WORDS : REQUEST_SETTLED_WORDS}` : ""}${egressOffered ? ` ${REQUEST_EGRESS_WORDS}` : ""}${readOffered ? ` ${REQUEST_READ_WORDS}` : ""}${todoOffered ? ` ${local !== null ? REQUEST_TODO_LOCAL_WORDS : REQUEST_TODO_WORDS}` : ""}${photoOffered ? ` ${REQUEST_PHOTO_WORDS}` : ""}${stepsOffered ? ` ${REQUEST_STEPS_WORDS}` : ""}${triedOffered ? ` ${egressOffered ? REQUEST_TRIED_WORDS : REQUEST_TRIED_LOCAL_WORDS}` : ""}${pause !== null ? ` ${AWAIT_INPUT_PAUSE_WORDS}` : ""}`,
+					description: `${local !== null ? AWAIT_INPUT_LOCAL_DESCRIPTION : (summaryOffered ? AWAIT_INPUT_SUMMARY_DESCRIPTIONS : forge !== null ? AWAIT_INPUT_REQUEST_DESCRIPTIONS : choice === true ? AWAIT_INPUT_CHOICE_DESCRIPTIONS : AWAIT_INPUT_DESCRIPTIONS)[mode] ?? AWAIT_INPUT_DESCRIPTIONS.resume}${imagesOffered ? ` ${REQUEST_IMAGE_WORDS}` : ""}${tablesOffered ? ` ${REQUEST_TABLE_WORDS}` : ""}${questionsOffered ? ` ${local !== null ? REQUEST_QUESTIONS_LOCAL_WORDS : REQUEST_QUESTIONS_WORDS}` : ""}${settledOffered ? ` ${local !== null ? REQUEST_SETTLED_LOCAL_WORDS : REQUEST_SETTLED_WORDS}` : ""}${egressOffered ? ` ${REQUEST_EGRESS_WORDS}` : ""}${readOffered ? ` ${REQUEST_READ_WORDS}` : ""}${todoOffered ? ` ${local !== null ? REQUEST_TODO_LOCAL_WORDS : REQUEST_TODO_WORDS}` : ""}${photoOffered ? ` ${REQUEST_PHOTO_WORDS}` : ""}${stepsOffered ? ` ${REQUEST_STEPS_WORDS}` : ""}${triedOffered ? ` ${egressOffered ? REQUEST_TRIED_WORDS : REQUEST_TRIED_LOCAL_WORDS}` : ""}${pause !== null ? ` ${AWAIT_INPUT_PAUSE_WORDS}` : ""}`,
 					promptSnippet: local !== null ? "end the run and wait for a person's answer to a question" : "end the run and wait for a person's answer to a question you posted",
-					parameters: parametersFor(mode, { choice: choice === true, request: forge !== null, summary: summaryOffered, images: imagesOffered, todo: todoOffered, photo: photoOffered, local, questions: questionsOffered, settled: settledOffered, egress: egressOffered, read: readOffered, steps: stepsOffered, tried: triedOffered }),
+					parameters: parametersFor(mode, { choice: choice === true, request: forge !== null, summary: summaryOffered, images: imagesOffered, todo: todoOffered, photo: photoOffered, local, questions: questionsOffered, settled: settledOffered, egress: egressOffered, read: readOffered, steps: stepsOffered, tried: triedOffered, tables: tablesOffered, forge }),
 					async execute(callId, args = {}, signal = undefined) {
 						// Issue #1238: every bound of the request fields at once, a choice's own bounds among them, before anything
 						// else is judged; then the ask without them (its choices as `{ key, label }`, the rule older readers hold).
@@ -285,7 +287,7 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", choice =
 							const alone = args.questions === undefined || args.question === undefined || args.question === null;
 							const paired = (args.cue === QUESTION_TODO_CUE) === (args.options === QUESTION_TODO_OPTIONS);
 							const worded = args.options !== QUESTION_TODO_OPTIONS || (args.question !== undefined && args.question !== null);
-							const problems = [...(paired ? [] : [`cue ${QUESTION_TODO_CUE} comes with options ${QUESTION_TODO_OPTIONS}, and only with it.`]), ...(worded ? [] : ["question is missing: say what a person needs to do."]), ...(alone ? [] : ["question is written from questions: leave it out."]), ...requestFieldProblems(args, { kind: "question", options: args.options ?? "free-text", forge, images: imagesOffered, photo: photoOffered, steps: stepsOffered, tried: triedOffered })];
+							const problems = [...(paired ? [] : [`cue ${QUESTION_TODO_CUE} comes with options ${QUESTION_TODO_OPTIONS}, and only with it.`]), ...(worded ? [] : ["question is missing: say what a person needs to do."]), ...(alone ? [] : ["question is written from questions: leave it out."]), ...requestFieldProblems(args, { kind: "question", options: args.options ?? "free-text", forge, images: imagesOffered, photo: photoOffered, steps: stepsOffered, tried: triedOffered, tables: tablesOffered })];
 							if (problems.length > 0) return refusal(requestRefusalText(problems));
 							fields = pickRequestFields(args, { kind: "question" });
 							// The summary rides the request fields, never the ask (issue #1356); the schema refuses it where it is not offered.

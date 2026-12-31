@@ -8,12 +8,12 @@ from paths import home
 import re
 from poolrows import *
 
-FIVE = ('<table class="rqt"><thead><tr><th scope="col">Issue</th><th scope="col">It went to</th><th scope="col">Fixed in</th></tr></thead><tbody>' + "".join(
-    f'<tr><td><a class="link" href="#">{i}</a></td><td>{ptag("web")}</td><td>{ptag(f_)}</td></tr>' for i, f_ in [("web#531", "api"), ("web#524", "api"), ("web#519", "web"), ("web#512", "api"), ("web#508", "web")]) + "</tbody></table>")
-WAIT3 = ('<table class="rqt"><thead><tr><th scope="col">Issue</th><th scope="col">Label</th><th scope="col">Waits since</th></tr></thead><tbody>' + "".join(
-    f'<tr><td><a class="link" href="#">{i}</a></td><td>{l}</td><td>{w}</td></tr>' for i, l, w in [("web#533", "bug", "11:02"), ("web#535", "pi:frontend", "13:47"), ("web#537", "pi:frontend", "14:31")]) + "</tbody></table>")
-TRIED = ('<table class="rqt"><thead><tr><th scope="col">Round</th><th scope="col">What pi tried</th><th scope="col">Paying then</th></tr></thead><tbody>' + "".join(
-    f"<tr><td>{n}</td><td>{a}</td><td>{b}</td></tr>" for n, a, b in [(1, "Wait longer for the card service", "fails"), (2, "Send the request in its old form", "fails"), (3, "main without #519", "<b>works</b>")]) + "</tbody></table>")
+FIVE = ('<div class="rqt-w" role="region" aria-label="The last 5 export issues" tabindex="0"><table class="rqt"><thead><tr><th scope="col">Issue</th><th scope="col">It went to</th><th scope="col">Fixed in</th></tr></thead><tbody>' + "".join(
+    f'<tr><td><a class="link" href="#">{i}</a></td><td>{ptag("web")}</td><td>{ptag(f_)}</td></tr>' for i, f_ in [("web#531", "api"), ("web#524", "api"), ("web#519", "web"), ("web#512", "api"), ("web#508", "web")]) + "</tbody></table></div>")
+WAIT3 = ('<div class="rqt-w" role="region" aria-label="The labels that wait" tabindex="0"><table class="rqt"><thead><tr><th scope="col">Issue</th><th scope="col">Label</th><th scope="col">Waits since</th></tr></thead><tbody>' + "".join(
+    f'<tr><td><a class="link" href="#">{i}</a></td><td>{l}</td><td>{w}</td></tr>' for i, l, w in [("web#533", "bug", "11:02"), ("web#535", "pi:frontend", "13:47"), ("web#537", "pi:frontend", "14:31")]) + "</tbody></table></div>")
+TRIED = ('<div class="rqt-w" role="region" aria-label="What the three rounds show" tabindex="0"><table class="rqt"><thead><tr><th scope="col">Round</th><th scope="col">What pi tried</th><th scope="col">Paying then</th></tr></thead><tbody>' + "".join(
+    f"<tr><td>{n}</td><td>{a}</td><td>{b}</td></tr>" for n, a, b in [(1, "Wait longer for the card service", "fails"), (2, "Send the request in its old form", "fails"), (3, "main without #519", "<b>works</b>")]) + "</tbody></table></div>")
 CI_ = [("gap", "Lines 4 to 9"), ("ctx", "  exports:"), ("ctx", "    runs-on: ubuntu-24.04"), ("add", "    services:"), ("add", "      postgres:"), ("add", "        image: postgres:17.2"), ("add", "        env:"), ("add", "          POSTGRES_HOST_AUTH_METHOD: trust"),
        ("add", "        ports:"), ("add", "          - 5432:5432"), ("ctx", "    steps:"), ("ctx", "      - uses: actions/checkout@v4"), ("ctx", "      - run: npm ci"), ("ctx", "      - run: npm run test:exports"), ("add", "        env:"), ("add", "          DATABASE_URL: postgres://postgres@localhost:5432/postgres")]
 CI_LINES = ('<div class="diff diff--read"><div class="diff__h">' + ic("git", "ic ic--sm") + '.github/workflows/test.yml</div><div class="diff__b" tabindex="0" role="region" aria-label="The lines it adds">' + "".join(f'<span class="d-{k}">{x}</span>' for k, x in CI_) + "</div></div>")
@@ -251,8 +251,9 @@ def request(k, title=True, story=True, wide=False, short=False):
 
 def queue(big, small, on=0, yet=True):
     """Everything that needs a person, beside the one that is open. What takes attention first, the most urgent on top; then what one press settles."""
+    shows = lambda k: (lambda n: f", {n} picture{'s' if n > 1 else ''}" if n else "")(sum(1 for p in (FULL[k]["pic"], FULL[k]["found"][2]) if p) if k in FULL else 0)
     holds = {"export": "holds up 2 goals", "raise": "holds up a task", "ups": "by Mon 14 Dec", "refund": "on the launch path", "access": "by Thu 10 Dec"}
-    li = lambda k, i: f'<li><a class="qi{" qi--on" if i == on else ""}" href="#"{" aria-current=true" if i == on else ""}>{mark(ASKS[k][0])}<span><b>{ASKS[k][3]}</b><small>{ptag(ASKS[k][1]) if ASKS[k][1] else ""}{ASKS[k][2]}{f", {holds[k]}" if k in holds else ""}</small></span></a></li>'
+    li = lambda k, i: f'<li><a class="qi{" qi--on" if i == on else ""}" href="#"{" aria-current=true" if i == on else ""}>{mark(ASKS[k][0])}<span><b>{ASKS[k][3]}</b><small>{ptag(ASKS[k][1]) if ASKS[k][1] else ""}{ASKS[k][2]}{f", {holds[k]}" if k in holds else ""}{shows(k)}</small></span></a></li>'
     one = lambda k: f'<li class="qi-1"><a class="qi" href="#">{mark(ASKS[k][0])}<span><b>{ASKS[k][3]}</b></span></a>{btn(ASKS[k][6][0][0], "", ASKS[k][6][0][1])}</li>'
     n = len(big) + len(small)
     waits = f'<p class="qu-h">Not yours yet</p><ul><li><a class="qi" href="#">{sm("shield")}<span><b>Date format for exports</b><small>{ptag("web")}the council votes</small></span></a></li></ul>'

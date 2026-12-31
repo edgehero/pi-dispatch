@@ -9,6 +9,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 import { artifactLimitsOf, collectArtifacts } from "../src/artifacts.mjs";
 import { artifactsManifestOf } from "../src/artifacts-record.mjs";
 import { makeWeekPictures } from "../src/progress-picture.mjs";
+import { makeResidentPictures } from "../src/resident-pictures.mjs";
 import {
 	ARTIFACTS_CHUNK_BYTES, ARTIFACTS_HOST_CONCURRENCY, ARTIFACTS_READ_MS, ARTIFACTS_REPLY_MAX, ARTIFACTS_REPLY_PREFIX, ARTIFACTS_REQUEST_MAX,
 	ARTIFACTS_REQUEST_PREFIX, openHostArtifactTransfer, readHostArtifactsList, readHostArtifactsManifest, serveArtifacts,
@@ -493,6 +494,37 @@ test("issue #1668: a week's picture crosses as a run's file does, only for a req
 	const { list } = await readHostArtifactsList({ redis, host: "mini1", operator: true, asOf: NOW });
 	assert.deepEqual([list.entries, list.unread], [[], 0], "the list of kept files leaves it out");
 	await serving.close();
+});
+
+test("issue #1704: a picture of an automation's question crosses by the same rules, and a host from before it says that it is an earlier one", async () => {
+	const { redis } = bus();
+	const storeDir = tempDir("pi-artifacts-channel-asks-");
+	const residentsDir = tempDir("pi-artifacts-channel-residents-");
+	mkdirSync(join(residentsDir, "planner", "pages"), { recursive: true });
+	const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), randomBytes(CHUNK + 9)]);
+	writeFileSync(join(residentsDir, "planner", "pages", "ask-board.png"), png);
+	const [id, digest] = ["a".repeat(64), "b".repeat(64)];
+	const pictures = makeResidentPictures({ residentsDir, storeDir, limits: { maxFiles: 20, maxFileMb: 10, maxRunMb: 25 }, host: "mini1", now: () => NOW });
+	pictures.settle({ name: "planner", pages: {}, id, digest, request: { details: [{ title: "t", body: "b", images: [{ file: "ask-board.png", caption: "c" }] }] } });
+	const asked = `${id}.${digest.slice(0, 16)}`;
+	const serving = await serveArtifacts({ redis, host: "mini1", storeDir });
+	const { manifest } = await readHostArtifactsManifest({ redis, host: "mini1", ask: asked });
+	assert.deepEqual([manifest.jobId, manifest.v, manifest.files.map((f) => [f.name, f.request, f.sha256])], [asked, 2, [["ask-board.png", true, sha(png)]]]);
+	const transfer = await openHostArtifactTransfer({ redis, host: "mini1", ask: asked });
+	const at = { name: "ask-board.png", sha256: sha(png) };
+	assert.deepEqual(await transfer.chunk({ ...at, offset: 0 }), { error: "artifacts-unreadable" }, "marked: nobody but an operator");
+	const [first, last] = [await transfer.chunk({ ...at, offset: 0, operator: true }), await transfer.chunk({ ...at, offset: CHUNK, operator: true })];
+	assert.deepEqual([first.last, last.last, sha(Buffer.concat([first.data, last.data]))], [false, true, sha(png)]);
+	transfer.close();
+	assert.deepEqual(await readHostArtifactsManifest({ redis, host: "mini1", ask: `${id}.${"c".repeat(16)}` }), { missing: true }, "of the same question asked with other words");
+	for (const wrong of [id, `${id}.`, `../${asked}`, `${asked}/x`, asked.toUpperCase()]) assert.deepEqual(await readHostArtifactsManifest({ redis, host: "mini1", ask: wrong }), { error: "invalid-request" }, `${wrong}: never sent`);
+	assert.deepEqual(await readHostArtifactsManifest({ redis, host: "mini1", jobId: asked }), { missing: true }, "and it is no run of that name");
+	const { list } = await readHostArtifactsList({ redis, host: "mini1", operator: true, asOf: NOW });
+	assert.deepEqual([list.entries, list.unread], [[], 0], "the list of kept files leaves it out");
+	await serving.close();
+	const old = fakeHost(redis, "fake", () => [{ error: "invalid-request" }]);
+	assert.deepEqual(await readHostArtifactsManifest({ redis, host: "fake", ask: asked, timeoutMs: 500 }), { error: "host-earlier" });
+	old.close();
 });
 
 test("issue #1668: a host from before a week's picture says so as an earlier one, and a folder that is a link is refused", async () => {

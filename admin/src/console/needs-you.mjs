@@ -11,7 +11,7 @@
  * does not fit; `prio` the request's priority word (#1238) or null; `lead` the text it says first, `quote` whether that
  * text is the agent's own (drawn quoted, with `by` under it); `unread` a sentence where the agent's words could not be
  * read; `more` the request's own fields an operator reads folded (`{ summary?, details?, links?, effects?, change?, run?, held? }`,
- * a detail's `images` as `requestDetailsOf` makes them, `run` the run that kept their files, `held` how many were held back
+ * a detail's `images` as `requestDetailsOf` makes them and its `table` as `withTableLinks` does, `run` the run that kept their files or `maker` the always-on automation that made them, `held` how many were held back
  * that no detail lists, `heldUnnamedOf`),
  * `checked` pi-dispatch's own facts beside them (`[[term, value]]`); `answer` the answer row (`kit.needAnswerForms`'
  * arguments) and `acts` any other controls, already drawn; `readOnly` that this console takes no answer; `answered` that a person gave one, so
@@ -30,7 +30,7 @@
  * suggestion, blocks' reasons or choices. The panel builds a viewer's items without them; `needItemHtml` draws a
  * request a viewer reads with `NEED_VIEWER_TEXT` alone, whatever it is handed.
  */
-import { ARTIFACT_IMAGE_TYPES, artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
+import { ARTIFACT_IMAGE_TYPES, artifactSizeText, askPicturesIdOf } from "@edgehero/pi-dispatch/artifacts-record";
 import { artifactFileHref } from "../artifact-links.mjs";
 import { councilHas } from "../council-view.mjs";
 import { isTodo, todoHeld, todoPriority } from "@edgehero/pi-dispatch/question-todo";
@@ -40,6 +40,7 @@ import { waitingSinceOf } from "../work-view.mjs";
 import { html, linesOf, quotedLinesOf } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { RESIDENT_WORDS_WHOLE, residentWordsWhole, timeHtml } from "./panels/common.mjs";
+import { requestTableHtml } from "./request-table.mjs";
 import { todoAfterText, todoBackText, todoBriefHtml, todoFacts, todoForOne, todoHoldNoteHtml, todoLinks, todoReturnedHtml } from "./todo-part.mjs";
 
 /** How many items Home's Needs you draws; past it the panel says how many of how many, and All on Tasks. */
@@ -193,9 +194,9 @@ export const NEED_MORE_SOURCE = "From pi: plain text, scrubbed for secrets, cut 
  * Issue #1405: the same of its images, where it shows any: whose files they are, that nobody cleaned what is in them, and
  * that a tall one is not whole here, since a person must not decide on the half of a picture that fits.
  */
-export const needImagesSource = (run) => `Images are files ${run ?? "the run"} kept, shown from the console's own address and not scrubbed. Each opens full size; a tall one shows only its top here.`;
+export const needImagesSource = (run, maker = null) => `Images are files ${maker === null ? `${run ?? "the run"} kept` : `${maker} made`}, shown from the console's own address and not scrubbed. Each opens full size; a tall one shows only its top here.`;
 /** The same on a request in full, where a picture is never cut (issue #1706). */
-export const needImagesWhole = (run) => `The pictures are files ${run ?? "the run"} kept, shown as they are: no secret was taken out of them. Each opens in full size.`;
+export const needImagesWhole = (run, maker = null) => `The pictures are files ${maker === null ? `${run ?? "the run"} kept` : `${maker} made`}, shown as they are: no secret was taken out of them. Each opens in full size.`;
 
 /** Issue #1405: what an operator reads in place of an image held back, by the worker's word for why (`REQUEST_IMAGE_HELD`). */
 export const NEED_IMAGE_HELD = Object.freeze({
@@ -205,13 +206,26 @@ export const NEED_IMAGE_HELD = Object.freeze({
   "not-image": "Held back: not an image pi-dispatch draws (png, jpeg, gif or webp).",
   secret: "Held back: its file's name held one of the job's secrets.",
 });
+/** The same of an always-on automation's (issue #1704): it runs on, so there is no run page to look at, and its picture was copied when it asked. */
+export const NEED_IMAGE_HELD_OWN = Object.freeze({
+  ...NEED_IMAGE_HELD,
+  off: "Held back: files not kept. The machine it runs on keeps none (PI_ARTIFACTS_MAX_FILES is 0).",
+  "not-kept": "Held back: its machine could not read this file, or keep a copy, when it asked.",
+  size: "Held back: larger than one picture may be (maxFileMb of its entry's pages, or PI_ARTIFACTS_MAX_FILE_MB).",
+  full: "Held back: the pictures of its open questions are as many as its machine keeps (PI_ARTIFACTS_MAX_RUN_MB).",
+  secret: "Held back: its file's name held one of its secrets.",
+  leaks: "Held back: the file holds one of its secrets.",
+});
 /** The same by number, as Checked by pi-dispatch counts what was held back. */
 const HELD_COUNTS = Object.freeze({
   off: (n) => `${n} on a machine that keeps no files`,
-  "not-kept": (n) => `${n} the run did not keep`,
+  "not-kept": (n, own) => (own ? `${n} its machine could not read or keep` : `${n} the run did not keep`),
   svg: (n) => (n === 1 ? "1 is an SVG" : `${n} are SVGs`),
   "not-image": (n) => (n === 1 ? "1 is not an image pi-dispatch draws" : `${n} are not images pi-dispatch draws`),
   secret: (n) => `${n} had a secret in ${n === 1 ? "its name" : "their names"}`,
+  size: (n) => `${n} larger than one may be`,
+  full: (n) => `${n} past what its machine keeps for its questions`,
+  leaks: (n) => `${n} ${n === 1 ? "holds" : "hold"} a secret`,
 });
 /** What it reads where the image was shown and its file is not there now, by the read's word (`requestImages`). */
 export const NEED_IMAGE_GONE = Object.freeze({
@@ -220,6 +234,8 @@ export const NEED_IMAGE_GONE = Object.freeze({
   away: (host) => `Kept on ${host}, which is not running now: it shows here once ${host} runs again.`,
   closed: () => "Kept, but the machine that keeps it cannot open it now.",
 });
+/** And of an always-on automation's: its copies stay as long as its question, so one that is not there was removed on its machine. */
+export const NEED_IMAGE_GONE_OWN = Object.freeze({ ...NEED_IMAGE_GONE, removed: () => "No longer kept on its machine.", replaced: () => "No longer kept on its machine." });
 
 /** What Needs you means, behind its ? on Home and on Tasks' own list (issue #1325): the kinds, their order, and what is never in it. */
 export const NEEDS_YOU_HELP = Object.freeze({
@@ -288,9 +304,13 @@ export function needsYouRequestIds(snapshot, now = null, of = null) {
 /** Whether an image of a request's detail is one to draw (issue #1405): the worker kept its file and judged it an image. */
 const shownImage = (image) => typeof image?.file === "string" && image.held === undefined;
 
+/** The name of the pictures parked row `p` shows where an always-on automation asks (issue #1704), or null for a run's. */
+export const askPicturesOf = (p) => (typeof p?.resident === "string" ? askPicturesIdOf(p.question?.id, p.question?.askedRunId) : null);
+
 /**
  * Issue #1405: the runs whose kept files the images of these requests are, `[{ runId, host }]`, for the read of whether each
- * is still kept (`requestImages`): a request that shows no image names none.
+ * is still kept (`requestImages`): a request that shows no image names none. An always-on automation's question names its own
+ * pictures, `{ ask, host }` (issue #1704), its words read with its choices (`questionChoices`).
  */
 export function needsYouImageRuns(snapshot, texts) {
   const out = [];
@@ -299,7 +319,10 @@ export function needsYouImageRuns(snapshot, texts) {
     const request = texts !== null && typeof texts === "object" && typeof id === "string" && Object.hasOwn(texts, id) ? texts[id]?.request : null;
     // Issue #1566: a set's images stand in the details of its questions.
     const shows = everyDetailOf(request).some((d) => Array.isArray(d?.images) && d.images.some(shownImage));
-    if (shows && typeof p.jobId === "string" && !out.some((r) => r.runId === p.jobId)) out.push({ runId: p.jobId, host: typeof request.imagesHost === "string" ? request.imagesHost : null });
+    const host = typeof request?.imagesHost === "string" ? request.imagesHost : null;
+    const ask = askPicturesOf(p);
+    if (shows && ask !== null) out.push({ ask, host });
+    else if (shows && typeof p.jobId === "string" && !out.some((r) => r.runId === p.jobId)) out.push({ runId: p.jobId, host });
   }
   return out;
 }
@@ -308,32 +331,33 @@ export function needsYouImageRuns(snapshot, texts) {
  * A request's details with their images as this console draws them (issue #1405): each image `{ file, caption, size, href }`
  * where it is drawn, its address the console's own kept-file route and never one the agent wrote, or `{ file, caption, why,
  * gone? }`, the sentence in its place (`gone` where it was shown and its file is not there now). `run` is the run that
- * asked and `kept` what `requestImages` read of its files; with nothing read, an image is drawn and the route answers for
+ * asked, or `ask` the pictures of an always-on automation's question (`askPicturesOf`), and `kept` what `requestImages` read of its files; with nothing read, an image is drawn and the route answers for
  * its file. What the worker judged an image is drawn only while the store still says so of a file of that name.
  */
-export function requestDetailsOf(request, { run = null, kept = null } = {}) {
+export function requestDetailsOf(request, { run = null, ask = null, kept = null } = {}) {
   if (!Array.isArray(request?.details)) return request?.details;
   const host = typeof request.imagesHost === "string" ? request.imagesHost : null;
+  const [HELD, GONE] = ask === null ? [NEED_IMAGE_HELD, NEED_IMAGE_GONE] : [NEED_IMAGE_HELD_OWN, NEED_IMAGE_GONE_OWN];
   const imageOf = (image) => {
     const { file, caption } = image;
-    if (image.held !== undefined) return { file, caption, why: NEED_IMAGE_HELD[Object.hasOwn(NEED_IMAGE_HELD, image.held) ? image.held : "not-kept"] };
+    if (image.held !== undefined) return { file, caption, why: HELD[Object.hasOwn(HELD, image.held) ? image.held : "not-kept"] };
     const now = kept?.state === "kept" ? (Object.hasOwn(kept.files ?? {}, file) ? kept.files[file] : null) : undefined;
-    if (now === null) return { file, caption, why: NEED_IMAGE_GONE.replaced(), gone: true };
-    if (kept?.state === "removed") return { file, caption, why: NEED_IMAGE_GONE.removed(), gone: true };
-    if (kept?.state === "away") return { file, caption, why: NEED_IMAGE_GONE.away(kept.host ?? host), gone: true };
-    if (kept?.state === "closed") return { file, caption, why: NEED_IMAGE_GONE.closed(), gone: true };
-    if (now !== undefined && !ARTIFACT_IMAGE_TYPES.includes(now.type)) return { file, caption, why: NEED_IMAGE_HELD["not-image"] };
-    return { file, caption, size: now?.size ?? image.size, href: artifactFileHref({ id: run }, file, host) };
+    if (now === null) return { file, caption, why: GONE.replaced(), gone: true };
+    if (kept?.state === "removed") return { file, caption, why: GONE.removed(), gone: true };
+    if (kept?.state === "away") return { file, caption, why: GONE.away(kept.host ?? host), gone: true };
+    if (kept?.state === "closed") return { file, caption, why: GONE.closed(), gone: true };
+    if (now !== undefined && !ARTIFACT_IMAGE_TYPES.includes(now.type)) return { file, caption, why: HELD["not-image"] };
+    return { file, caption, size: now?.size ?? image.size, href: artifactFileHref(ask === null ? { id: run } : { ask }, file, host) };
   };
   return request.details.map((d) => (Array.isArray(d?.images) ? { ...d, images: d.images.filter((i) => typeof i?.file === "string").map(imageOf) } : d));
 }
 
 /** Issue #1405: how many of a request's images were held back and why ("2 images: 1 the run did not keep, 1 is an SVG"), or null. */
-export function heldImagesText(request) {
+export function heldImagesText(request, { own = false } = {}) {
   const held = request?.held?.images;
   const rows = held !== null && typeof held === "object" ? Object.keys(HELD_COUNTS).filter((why) => Number.isSafeInteger(held[why]) && held[why] > 0) : [];
   const n = rows.reduce((sum, why) => sum + held[why], 0);
-  return n === 0 ? null : `${imagesText(n)}: ${rows.map((why) => HELD_COUNTS[why](held[why])).join(", ")}`;
+  return n === 0 ? null : `${imagesText(n)}: ${rows.map((why) => HELD_COUNTS[why](held[why], own)).join(", ")}`;
 }
 
 /** Issue #1416: how many hosts a question asked to reach and the worker left out (`held.hosts`), never which: the name is what may be the secret. */
@@ -346,10 +370,10 @@ export function heldHostsText(request) {
  * What the worker replaced or left out of a request's words (`request.held`), in one line, or null where nothing was: secrets, links,
  * blocked items, images and hosts. The one text of it, for a run's request and an always-on automation's.
  */
-export function heldWords(request) {
+export function heldWords(request, { own = false } = {}) {
   const n = (key, one, many = `${one}s`) => { const v = request?.held?.[key]; return Number.isSafeInteger(v) && v > 0 ? `${v} ${v === 1 ? one : many}` : null; };
   const [secrets, links, blocks] = [n("secrets", "secret"), n("links", "link"), n("blocks", "blocked item")];
-  const said = [secrets && `${secrets} replaced`, links && `${links} left out`, blocks && `${blocks} left out`, heldImagesText(request), heldHostsText(request)].filter(Boolean);
+  const said = [secrets && `${secrets} replaced`, links && `${links} left out`, blocks && `${blocks} left out`, heldImagesText(request, { own }), heldHostsText(request)].filter(Boolean);
   return said.length === 0 ? null : said.join("; ");
 }
 
@@ -486,7 +510,7 @@ function moreParts(more, checked = null, folds = null, by = "pi") {
   const links = Array.isArray(more.links) ? more.links : [];
   const effects = Array.isArray(more.effects) ? more.effects : [];
   const acc = [
-    ...details.map((d, i) => foldHtml(d.title, html`<p class="ny__body">${linesOf(d.body)}</p>${figuresHtml(d.images, more.run)}`, { open: i === 0, sub: detailSub(d, by) })),
+    ...details.map((d, i) => foldHtml(d.title, html`${requestTableHtml(d.table, { label: d.title, now: more.now }) ?? html`<p class="ny__body">${linesOf(d.body)}</p>`}${figuresHtml(d.images, more.run)}`, { open: i === 0, sub: detailSub(d, by) })),
     ...(effects.length > 0 ? [foldHtml("What each choice does", html`<ul class="ny__list">${effects.map((e) => html`<li><b>${e.label}</b>: ${e.effect}</li>`)}</ul>`, { sub: by })] : []),
     ...(typeof more.change === "string" ? [foldHtml("What would change pi's mind", html`<p class="ny__body">If ${more.change}</p>`, { sub: by })] : []),
     ...(links.length > 0 ? [foldHtml("Links", html`<ul class="ny__list">${links.map((l) => html`<li>${linkOf(l)} ${ui.icon("globe", { size: "sm" })} <span class="ny__host">${hostOf(l.url)}</span></li>`)}</ul><p class="ny__s">${NEED_LINKS_NOTE}</p>`, { sub: `${by} · ${links.length}` })] : []),
@@ -533,7 +557,7 @@ export const hostOf = (url) => {
 };
 
 /** Under what the agent wrote, folded or in full: who wrote it, what was done to it and, of its images, what was not. */
-const sourceHtml = (item, parts) => html`<p class="ny__src">${NEED_MORE_SOURCE}${parts.drawn ? ` ${needImagesSource(item.more.run)}` : ""}</p>`;
+const sourceHtml = (item, parts) => html`<p class="ny__src">${NEED_MORE_SOURCE}${parts.drawn ? ` ${needImagesSource(item.more.run, item.more.maker)}` : ""}</p>`;
 
 /** More from pi, folded under a row: what the agent wrote beyond the ask. */
 function moreHtml(item) {

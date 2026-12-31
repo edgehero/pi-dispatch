@@ -18,6 +18,7 @@ import * as ui from "./kit.mjs";
 import { NEED_FLAGGED, NEED_KINDS, NEED_READ_ONLY_TEXT, figuresHtml, heldUnnamedText, hostOf, imagesCounted, itemMark, itemWordOf, linkOf, needImagesWhole, needViewerText, prioHtml } from "./needs-you.mjs";
 import { listed } from "../words.mjs";
 import { RESIDENT_WORDS_WHOLE, timeHtml } from "./panels/common.mjs";
+import { requestTableHtml } from "./request-table.mjs";
 import { TODO_WORDS, todoBackText, todoFacts, todoForOne, todoHoldNoteHtml, todoReturnedHtml } from "./todo-part.mjs";
 
 /** The headings of a request in full, for the ledger and the tests. */
@@ -150,9 +151,9 @@ export function needCalmHtml(item, { now = null, viewer = false, heading = true,
   const found = [
     ...(parts.found ? [parts.found] : []),
     ...todos.map(([k, v]) => html`<h3>${k === "Steps" ? CALM_WORDS.steps : k}</h3>${k === "Steps" || k === TODO_WORDS.tried ? v : html`<p>${v}</p>`}`),
-    ...details.map((d) => html`<h3>${d.title}</h3>${words(d.body)}${figuresHtml(imagesOf(d), bits.run)}${small(imagesCounted(d))}`),
+    ...details.map((d) => html`<h3>${d.title}</h3>${requestTableHtml(d.table, { label: d.title, now }) ?? words(d.body)}${figuresHtml(imagesOf(d), bits.run)}${small(imagesCounted(d))}`),
     ...(small(heldUnnamedText(bits.held ?? 0)) ?? []),
-    ...(drawn < 0 ? [] : small(needImagesWhole(bits.run))),
+    ...(drawn < 0 ? [] : small(needImagesWhole(bits.run, bits.maker))),
     ...(links === null ? [] : [links]),
   ];
   const waiting = (item.blockRows ?? []).length === 0 ? holds : ui.lineList(item.blockRows.map((b) => ({ title: html`<b>${b.why.charAt(0).toUpperCase()}${b.why.slice(1)}</b>`, small: b.title ? html`${b.tag ?? null}${b.title}` : html`<span class="code">${b.ref}</span>`, ...(b.href ? { href: b.href } : {}) })));

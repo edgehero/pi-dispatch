@@ -1645,7 +1645,7 @@ input.cst-n { width: 76px; }
 .wq-own { display: grid; gap: 4px; margin-top: 8px; }
 .wq-one { display: grid; gap: 14px; min-width: 0; margin-top: 18px; }
 .wq-one.rq-2 { gap: 22px; margin-top: 0; }
-.wq-one.rq-2 .ny__acts + .ny__s, .rq .wq-rounds + .ny__s { margin-top: 12px; }
+.wq-one.rq-2 .ny__acts + .ny__s, .rq .wq-rounds + .ny__s, .rq-2 > form + .ny__s { margin-top: 12px; }
 .wq-r .wq-why { gap: 8px; padding: 0; background: none; font-size: 14.5px; }
 .rq .wq-r .wq-why p, .rq .wq-r .wq-none p, .rq .wq-r .wq-why h3 { margin: 0; }
 .wq-r .wq-opt > span { display: block; }
@@ -3637,9 +3637,14 @@ button.op.op--on { background: var(--parked-tint); }
 .mln--bad small { color: var(--failed); font-weight: 600; }
 .mln .mln--to > i { background: none; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
 .mln .mln--bad:not(:last-child)::before, .mln .mln--bad ~ li:not(:last-child)::before { border-top-style: dashed; }
+.rqt-w { margin-bottom: 10px; overflow-x: auto; }  /* a table wider than its place scrolls by itself, so the page never does */
+.rqt-w:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .rqt { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }
 .rqt th { padding: 0 12px 6px 0; color: var(--ink-muted); font-size: 13px; font-weight: 500; text-align: left; overflow-wrap: normal; }  /* a heading is our own word, so its column is as wide as it */
 .rqt td { padding: 6px 12px 6px 0; border-top: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.rqt .badge { height: 20px; padding: 0; background: none; color: var(--ink); font-size: inherit; font-weight: inherit; }  /* a state has its mark and its word: a table has no colour but the marks of its projects */
+.rqt .badge .ic { color: var(--ink-muted); }
+.rqt-w .rqt th, .rqt-w .rqt td { min-width: 80px; overflow-wrap: break-word; }  /* a word stays whole: three columns fit a phone, and six scroll */
 @media (max-width: 760px) {
   .mln { grid-auto-flow: row; }
   .mln li { grid-template-columns: 34px minmax(0, 1fr); gap: 0 12px; padding: 0 0 14px; }

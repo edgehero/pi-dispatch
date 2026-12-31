@@ -299,14 +299,18 @@ test("the words of a failed read and the sentences that are never the pill's are
     "\\bconnect ETIMEDOUT: the egress proxy did not answer\\b",
     "The last try, [^.]{1,60}, failed: the forge did not answer\\.",
     "\\b[Tt]he worker could not read (?:how much of its subscription's plan is used|its plan's usage)\\b|\\bon a subscription whose usage the worker could not read\\b",
+    "\\bits machine could not read (?:this file, or keep a copy, when it asked|or keep)\\.",
   ]);
-  assert.equal(NOT_THE_PILLS.length, 22);
+  assert.equal(NOT_THE_PILLS.length, 23);
   for (const [sentence, why] of NOT_THE_PILLS) assert.ok(sentence.global && typeof why === "string" && why.length > 20, `${sentence.source}: every entry says why`);
   // Each phrase is seen where a page says it, and a sentence on the second list is not.
   assert.equal(saysUnread("Held jobs 2 cron schedules; held jobs unreadable"), true);
   assert.equal(saysUnread("Heartbeat not read this time: the host registry was read in part"), true);
   assert.equal(saysUnread("The host registry was read in part: some hosts' rows did not answer in time, so those hosts are as they were last seen."), true);
   assert.equal(saysUnread("MCP server linear did not answer in time. build3: publication unreadable. What it keeps is not known."), false);
+  // Issue #1704: what an automation's own machine could not read as it asked, and not what the console could not.
+  assert.equal(saysUnread("Held back: its machine could not read this file, or keep a copy, when it asked. Held back: 1 image: 1 its machine could not read or keep."), false);
+  assert.equal(saysUnread("its machine could not read its questions"), true);
   // Issue #1405: what a run's worker could not read, and nothing looser: a request the console could not read is the pill's.
   assert.equal(saysUnread("4 files are for an operator only: this run's request could not be read, so which of them it shows is not known."), false);
   assert.equal(saysUnread("the request could not be read"), true);

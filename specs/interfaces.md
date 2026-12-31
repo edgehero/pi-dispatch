@@ -2019,6 +2019,11 @@ refactor apart.
   A flag of its own for `PI_REQUEST_SUMMARY`'s reason, refused by the runner, reserved and non-secret on the same terms. An
   older runner ignores it, so no image capability gates it.
 
+- **AMENDED 2026-12-30 (#1704)**: `PI_REQUEST_TABLES`, `1`, written exactly where `PI_REQUEST_FIELDS` is; absent otherwise. It offers
+  `table` in the details of `request_approval` and `await_human_input` (`INT-REQUEST-FIELDS-CONTRACT`). A flag of its own for
+  `PI_REQUEST_SUMMARY`'s reason, refused by the runner for a value other than `1` and without `PI_REQUEST_FIELDS`, by a resident always,
+  reserved and non-secret on the same terms. An older runner ignores it, so no image capability gates it.
+
 - **AMENDED 2026-12-15 (#1470)**: `PI_REQUEST_TODO`, `1`, written exactly where `PI_REQUEST_FIELDS` is; absent otherwise. It
   offers a To do on `await_human_input`: cue `action`, options `todo` and the `todo` object (`INT-REQUEST-FIELDS-CONTRACT`).
   A flag of its own for `PI_REQUEST_SUMMARY`'s reason, refused by the runner and by a resident, reserved and non-secret on the
@@ -2804,6 +2809,8 @@ refactor apart.
   on a page of an earlier version such a step refuses the page. A line that only names a file is taken, with `resident_todo_points` in the worker's log (`{ name, key, step, names }`, `names` a closed word), since nobody is there to give it back to.
   The answer's file gains `over`, the step it was over at, and `steps`, what each step says to do, where they were written anew (`INT-STEPS-DRAFTS`).
   AMENDED 2026-12-29 (#1745): the version stays 3, which no release has read yet. On a page of version 3 a To do may hold `tried` and `changed`, and with an `item` `egressHosts`; an earlier version with one is refused, as a worker of 5.9.0 refuses it. In an answer's file `outcome` may be `lookup` (with `hosts`), `self`, `another` or `leave`; a resident that knows done and cannot alone reads the `note`. The To do of a block that names an `item` gets `closedSites` of that item's runs, looked up once a block, and a site opened from it goes on the list of the automation of that item, never on the resident's `egress`.
+  AMENDED 2026-12-30 (#1704): it is `4`. On a page of version 4 a question's `request`, a To do's among them, may show images and tables in its details ("Its questions" below); on a page of an earlier version
+  either refuses the page, as a worker of an earlier release refuses a page of version 4, whole and with its last good page kept. A message's `files` are refused on every version.
 
 - **A subscription session (AMENDED 2026-12-05, #1218)**: the env map gains, for a model side on a subscription, the
   snapshot's token variables (bare `-e`), `PI_SUBSCRIPTION_AUTH` (the job path's closed metadata, `subscriptionAuthValue`),
@@ -2900,7 +2907,7 @@ refactor apart.
   through a link, the open file the checked one, a file changed while read read again later; past 64 KiB not read, or
   for an entry with `pages.questions` past 464 KiB, `residentPageMaxBytes`, AMENDED 2026-12-05), and
   judges it (`judgeResidentPage`, `worker/src/resident-page.mjs`): version 1, or since AMENDED 2026-12-20 (#1462) 2, which is
-  version 1 and may hold a To do ("Its questions"), one object of exactly `version`, `updatedAt`
+  version 1 and may hold a To do ("Its questions"), 3 (#1743) or 4 (#1704), one object of exactly `version`, `updatedAt`
   (a UTC time to the second), `tone` (`ok`, `attention`, `failed`, `idle`), `summary` (one line, at most 200 characters)
   and `blocks` (at most 20 of `numbers`, `table`, `list` and `text`, each strict, the caps in `RESIDENT_PAGE_CAPS`; a cell
   a text of at most 80, an integer, `{ item }` on one of `FORGE_KINDS`, `{ job }`, `{ time }` or `{ status, text? }`; a
@@ -2940,7 +2947,7 @@ refactor apart.
   fields in the wire form its runner hands the worker (`summary`, `priority`, `blocks`, `effects`, `recommendation`,
   `details`, `links`; `INT-QUESTION-STATE-CONTRACT`'s request), judged by the same contract (`requestWireProblems`) against
   the forge of the block's `item` (`residentRequestForge`: GitHub's own address, else the instance the worker is configured
-  with; none without an item, so a `blocks` entry refuses the page there), with no image, and `todo` on a To do alone; any bound it breaks
+  with; none without an item, so a `blocks` entry refuses the page there), with no image or table below version 4 (#1704), and `todo` on a To do alone; any bound it breaks
   refuses the page, as every rule does. Stored as a job's request is (`scrubRequest`, each block with its kind), with the
   block's digest as `askedRunId`, and every reader of the record learns its priority and counts (`publicQuestion`'s
   `request`), never a word. A worker of an earlier release refuses a page with `request` (`page-invalid`), so a resident
@@ -10583,6 +10590,17 @@ validator rather than a second copy of it.
 - **A week's picture (NEW 2026-12-27, #1668)**: one image a project and week, under `<PI_ARTIFACTS_DIR>/.weeks/<project>.<Monday>/` (`WEEK_PICTURES_STORE`, `weekPictureDirOf`), laid out as a run's folder with a manifest whose `jobId` is
   `<project>.<Monday>` and whose one file is marked `request`, so no reader of any release shows it to a viewer. **Producer**: the worker (`worker/src/progress-picture.mjs`), from a file a test of main kept (named `screen`, else the first image by name) or a photo a
   person added. PNG, JPEG, GIF or WebP of at most `WEEK_PICTURE_MAX_BYTES` (1 MB), written beside and renamed into place, the newest of a week. Its own sweep takes it after `WEEK_PICTURE_KEPT_MS` (372 days). The leading dot keeps it out of the runs, as a resident's pages.
+- **The pictures of an automation's question (NEW 2026-12-30, #1704)**: under `<PI_ARTIFACTS_DIR>/.asks/<question id>.<first 16 hex of its digest>/` (`ASK_PICTURES_STORE`, `askPicturesIdOf`,
+  `askPicturesDirOf`), laid out as a run's folder with a manifest of version 2 whose `jobId` is that same name, whose `keepUntil` is null and whose every file is marked `request`, so no reader of any release
+  shows one to a viewer. **Producer**: the resident's lease holder (`worker/src/resident-pictures.mjs`), which copies each file a question block's details name from the top of `/pages` (`readResidentFile`, the
+  rules of its pages) BEFORE it publishes the question. A question that stands keeps the copy it was asked with, whatever the automation writes over the file; other words are another digest and another folder.
+  A file being written makes the block wait, five reads at most, and then it is `not-kept`. **Limits**: a file is at most what a page of that entry may be (`residentPagesLimits`), and the pictures of all of a
+  resident's questions together at most `PI_ARTIFACTS_MAX_RUN_MB`, counted from the records; `PI_ARTIFACTS_MAX_FILES=0` keeps none. What a read copied for a question that the store then refuses (`question-rate`, the hour's last, among them) goes at once, and the next new ones of that read are not copied, so a page that names new keys on every
+  read leaves nothing behind. A copy that was there before that read stays, as the question it is of may be a later release's; and where the store gave no answer the copy stays for the question that may stand, until the first read whose page no longer asks it finds that it does not. **Removal**: with its question, when the block leaves the page, is asked anew
+  or its entry stops asking (one whose answer was delivered stays until its block leaves the page, as its record does); and on the retention timer (`resident_pictures`) for every folder an hour old whose record ended, asks something else or is gone, never where the records do not answer. The leading
+  dot keeps it out of the runs, as a resident's pages. AND NO PAGE HOLDS ONE: a picture whose name begins with `ask-` (`residentAskPicture`: by its name's ending or by what it holds, an SVG too) is never kept as a page, since a viewer
+  opens those. That holds whether or not the entry asks questions today, so switching `questions` off shows nobody a picture made for an operator, and a copy that an earlier release kept goes at the next read. A
+  picture under any other name is also one of its pages, and so is an `ask-` file that is no picture. Tests: `worker/test/resident-pictures.test.mjs`, `admin/test/console-request-images.test.mjs`.
 - **A resident's pages (NEW 2026-12-01, #1162)**: the files a resident with `pages` writes into `/pages`
   (`INT-RESIDENT-RUNTIME-CONTRACT`), kept under `<PI_ARTIFACTS_DIR>/.residents/<name>/` (`RESIDENT_PAGES_STORE`,
   `residentPagesDirOf`), laid out as a run's folder (`files/<name>` 0600, `manifest.json`, 0700 folders), with the
@@ -23279,6 +23297,10 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   only under `PI_REQUEST_IMAGES`, and the record takes none: an older worker's script re-encodes the whole record and keeps
   what it does not know (so no list in it is ever empty, which the script would write as an object), an older console draws
   the details' words, and neither can serve an image, whose file the store's own version guards.
+- **What an automation shows (AMENDED 2026-12-30, #1704)**: a record of mode `page` whose request shows or names an image is written at version 8 (`QUESTION_RESIDENT_IMAGES_VERSION`; `QUESTION_RECORD_VERSION` is 8). A
+  console of an earlier release would draw such an image as a file of a run, `null`, from an address that answers nothing, and say nothing of it; it now says that a newer release wrote the question. A run's own
+  question with images, and any request with a table, takes no version: a table is kept with its plain lines as the detail's `body`, which every reader draws. `askedRunId` with `id` names the pictures
+  (`INT-ARTIFACTS-STORE-CONTRACT`), and the public shape's `request` gains `images`, how many it shows, as a run's record has.
 - **A set of questions (AMENDED 2026-12-22, #1566)**: a `free-text` ask's `request` may carry `questions`
   (`INT-REQUEST-FIELDS-CONTRACT`), only from a runner whose worker wrote `PI_REQUEST_QUESTIONS`. The file stays at version 1 and the
   record at 1 (`DES-STORE-VERSION-WHEN-NEEDED`): the set lives in the PRIVATE `request`, and the ask's `question` and the record's
@@ -23692,13 +23714,21 @@ project's council was asked about.
   name, marked for it, whose `type` is one of `ARTIFACT_IMAGE_TYPES`, else `{ file, caption, held }`, `held` one of
   `REQUEST_IMAGE_HELD`: `off` (this worker keeps no files, `PI_ARTIFACTS_MAX_FILES` 0), `not-kept` (a venue with no
   `/artifacts` and a folder that could not be made among them), `svg`, `not-image`. An image whose name the redactor
-  changes is left out whole and counted as `secret`. `held.images` counts them by that word, and `imagesHost`, the worker
+  changes is left out whole and counted as `secret`. AMENDED 2026-12-30 (#1704): of an always-on automation's pictures, which its worker copies from `/pages` when it asks, `not-kept` is a file that could not be read then, or whose copy could not be written whole (nothing of it stays), and three words are theirs alone: `size` (larger than one may be), `full` (its questions keep as much as they may in all) and `leaks` (its bytes hold one of the automation's secrets). `held.images` counts them by that word, and `imagesHost`, the worker
   that kept the files, is there where any is shown. Whether a file is still there is asked when a page is drawn
   (`requestImages`, `admin/src/read-model.mjs`) of `imagesHost` alone (#1271), though this host may keep a file of that name:
   this host's store each time, another host once a minute at most, one that did not answer too, by a page's load and never a live tick; the whole read, however many runs and whatever each step of
   asking takes, waits at most 1.5 seconds. Tests: `worker/test/request-contract.test.mjs`,
   `worker/test/request-fields.test.mjs`, `worker/test/request-images.test.mjs`, `image/runner/test/request-fields.test.mjs`,
   `admin/test/console-needs-you.test.mjs`, `admin/test/console-artifacts.test.mjs`.
+- **A detail's table (AMENDED 2026-12-30, #1704)**: a detail may hold `table` in place of its `body`, never both, `{ columns, rows }`: 1 to `REQUEST_TABLE_COLUMNS_MAX` (6) column names of at most 40 characters, and 1 to
+  `REQUEST_TABLE_ROWS_MAX` (20) rows of as many cells. A cell is what a cell of an always-on automation's page is: a text of at most 80 characters, which may be empty, a whole number, `{ item }` on a forge
+  (`github:owner/name#12`), `{ job }`, `{ time }` in UTC to the second, or `{ status, text? }` with `status` one of `ok`, `attention`, `failed` and `idle` (a test holds the two contracts to one verdict). A request holds at most
+  `REQUEST_TABLES_MAX` (4) tables, of at most `REQUEST_TABLES_TOTAL` (6,000) characters together, a set of questions too. The runner offers the key only where its worker wrote `PI_REQUEST_TABLES` and otherwise refuses a
+  detail that has it as one with any unknown key. **What is stored** (`scrubRequest`): each cell and column name scrubbed as every text, a cell whose item or run held a secret as `[redacted]` alone,
+  and the table's plain lines (`requestTableText`, the columns first, ` | ` between cells) as the detail's `body`. So a council, a draft of steps and a console of an earlier release read those lines, and only a
+  reader that knows `table` draws one. **How it is drawn** (`admin/src/console/request-table.mjs`): every cell as text. An item is a link where the request is about its repository or a project of this console has it, and is else named
+  whole; a run is a link where the page read it. Tests: `worker/test/request-contract.test.mjs`, `worker/test/request-fields.test.mjs`, `image/runner/test/request-fields.test.mjs`, `admin/test/console-request-tables.test.mjs`.
 - **A question's `todo` (AMENDED 2026-12-15, #1470)**: with options `todo` and only with it ("todo comes with options todo, and only
   with it."), `{ steps, neededBy, outsideCost, report, for, effects }`, every part optional and an unknown key refused: `steps`, up to
   `REQUEST_TODO_STEPS_MAX` (8) lines of at most 200 characters; `neededBy`, `{ date, why }`, a real day written `YYYY-MM-DD` and a line of at
@@ -25349,6 +25379,8 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
   closing comment links works for every host of a fleet. Beside the history channel above, and modelled on it.
 - **A week's kind (AMENDED 2026-12-27, #1668)**: a request names `week`, `<project>.<Monday>`, in place of `run` or `resident`, exactly one of the three, with the same keys otherwise. The host answers it from `.weeks/` by every rule a
   run's folder is held to. A host of an earlier release answers `invalid-request`, which the console says as an earlier release of that machine (`host-earlier`). The list of kept files leaves these folders out.
+- **A question's kind (AMENDED 2026-12-30, #1704)**: a request names `ask`, `<question id>.<first 16 hex of its digest>`, in place of the other three, exactly one of the four. The host answers it from `.asks/` as it answers a
+  week's, and one of an earlier release is said to be that in the same way. The list of kept files leaves these folders out.
 - **A resident's kind (AMENDED 2026-12-01, #1162)**: a request names `resident` (a resident's name, `residentPagesDirOf`)
   in place of `run`, exactly one of the two, with the same keys otherwise (`{ id, resident, op: "manifest" }`, `{ id,
   resident, op: "chunk", name, sha256, offset }`). The host answers it from `.residents/<name>/` by every rule a run's
@@ -26744,6 +26776,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-29 (#1751, a full Fable limit, and the credit first) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.planCredit: false` turns the credit off. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: what is written for a new credit's `usedBy` is `every`; absent still means `marked`. **The stored record of a job's logins** gains the optional `extra` and `moved.<provider>.part`. No version changes. |
 | 2026-12-30 (#1739, the process limit follows the memory) | **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: `--pids-limit` is of the job's size, 512 to 4096, and left `ISOLATION_FLAGS`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `resources` gains `pidsRefused`, additive, which an older worker leaves out, and `EXIT_LINE_MAX_BYTES` is 7648, 32 less, so that the longer supervisor's line still fits the tail behind the longest line of a job. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the same key in the record, `v` stays 1. **`INT-SANDBOX-CONTRACT` AMENDED**: the sandbox has the limit of the run's size. |
 | 2026-12-30 (#1778, how full Antigravity is) | **NEW `INT-AGENT-USE-KEY`**: `dispatch:agent-use` and what is run for it. **`INT-CONSOLE-STATE-API` AMENDED**: a row in `GET /api/plans`. |
+| 2026-12-30 (#1704, a picture and a table with a question) | **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: a detail's `table`, and `size`, `full` and `leaks` among the words for an image held back. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_TABLES`. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: page version 4, and `ask-`. **`INT-QUESTION-STATE-CONTRACT` AMENDED**: record version 8. **`INT-ARTIFACTS-STORE-CONTRACT` AMENDED**: `.asks/`. **`INT-ARTIFACTS-CHANNEL` AMENDED**: `ask`. |
 | 2026-12-30 (#1778, the numbers of Antigravity) | **`INT-AGENT-USE-KEY` AMENDED**: what is read of the answer. The key and its version stay. |
 | 2026-12-30 (#1737, #1738, #1761: a wait's holder, a branch's newest pull request, the numbers of a resident's inbox) | **`INT-WAIT-PROFILES-CONTRACT` AMENDED**: `wait:key:<dedupId>` names the queue of a holder on a machine's own queue, and `wait:job:<id>` gains `leaseQueue`. **`INT-WORK-RECORD` CORRECTED**, Forgejo's reads: of two pull requests that ended, the lookup by base and head answers the oldest. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: NEW `resident:inbox-seq:<name>`. **`INT-STEER-INBOX-CONTRACT` AMENDED**: a resident's numbers are taken in Valkey first. UNCHANGED, checked: `INT-DEFERRED-START`, whose lease named its queue already. |
 | 2026-12-30 (#1756, a live Google sign-in) | **`INT-SUBSCRIPTION-CREDENTIAL-STORE` AMENDED**: `signInKnown.endsAt` and `loginEnds` with `said` for a Google AI Ultra login too. `loginEnds` gains the optional `short`. |

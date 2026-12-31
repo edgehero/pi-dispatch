@@ -9,6 +9,8 @@
  * A link the redactor changed no longer points where the agent meant, so it is held back rather than kept broken; what
  * was held back is counted (`held`) so the person who decides can be told (#1239).
  *
+ * A detail's table (issue #1704) is cleaned cell by cell, and its plain lines are the detail's body.
+ *
  * A detail's images (issue #1405) are names here: each caption is scrubbed as every text is, and a name the redactor
  * changes is no longer a file's, so that image is held back whole and counted. Which of the rest a person sees is judged
  * once the attempt's files are kept (request-images.mjs).
@@ -20,7 +22,7 @@ import { makeHostScrub } from "./egress-refusal-scrub.mjs";
 import { folderTaskOfJob, parseLocalItem } from "./local-item.mjs";
 import { askDigestOf, questionChoiceLabel } from "./question-contract.mjs";
 import { REDACTED } from "./redact-secrets.mjs";
-import { REQUEST_TRIED_DID_MAX, REQUEST_TRIED_ENDED_MAX, APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, REQUEST_CHANGED_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_UNDO_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_READ_FOUND_MAX, REQUEST_SUMMARY_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_STEP_COMMAND_MAX, REQUEST_STEP_MESSAGE_MAX, REQUEST_STEP_NOTE_MAX, REQUEST_STEP_OPEN_LABEL_MAX, REQUEST_STEP_OVER_MAX, REQUEST_STEP_PART_MAX, REQUEST_STEP_SUBJECT_MAX, REQUEST_STEP_THEN_MAX, REQUEST_STEP_TO_MAX, REQUEST_STEP_VALUE_MAX, REQUEST_STEP_WHERE_MAX, REQUEST_TODO_STEP_MAX, REQUEST_WHY_MAX, forgeRefKind, parseApprovalFile, requestForge } from "./request-contract.mjs";
+import { REQUEST_TRIED_DID_MAX, REQUEST_TRIED_ENDED_MAX, APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, REQUEST_CHANGED_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_UNDO_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_READ_FOUND_MAX, REQUEST_SUMMARY_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_STEP_COMMAND_MAX, REQUEST_STEP_MESSAGE_MAX, REQUEST_STEP_NOTE_MAX, REQUEST_STEP_OPEN_LABEL_MAX, REQUEST_STEP_OVER_MAX, REQUEST_STEP_PART_MAX, REQUEST_STEP_SUBJECT_MAX, REQUEST_STEP_THEN_MAX, REQUEST_STEP_TO_MAX, REQUEST_STEP_VALUE_MAX, REQUEST_STEP_WHERE_MAX, REQUEST_TODO_STEP_MAX, REQUEST_WHY_MAX, forgeRefKind, parseApprovalFile, requestForge, REQUEST_TABLE_CELL_MAX, REQUEST_TABLE_COLUMN_MAX, REQUEST_TABLE_STATUS_MAX, requestTableText } from "./request-contract.mjs";
 import { redactAsRead, withoutIdle, withoutUnseen } from "./unseen.mjs";
 
 /** The web base of each forge's own pages: GitHub's is fixed, the others are the instance the operator configured. */
@@ -88,6 +90,27 @@ function scrubQuestions(questions, { clean, details }) {
 		// Issue #1568: what changed since its settled answer, one line; one the scrub leaves empty says nothing, so it goes.
 		...(q.changed !== undefined && line(q.changed, REQUEST_CHANGED_MAX) !== "" ? { changed: line(q.changed, REQUEST_CHANGED_MAX) } : {}),
 	}));
+}
+
+/** The most digits the stores' scripts write back as they are: a longer number is kept as its text. */
+const WHOLE_MAX = 99_999_999_999_999;
+/**
+ * A table as the worker stores it (issue #1704), each of its texts cleaned. An item or a run whose name held a secret is that no more, so its
+ * cell says only that something was taken out.
+ */
+function scrubTable({ columns, rows }, { clean, changed }) {
+	const line = (text, max) => clean(text, max).replace(/\s+/g, " ").trim();
+	const cellOf = (cell) => {
+		if (typeof cell === "string") return line(cell, REQUEST_TABLE_CELL_MAX);
+		if (typeof cell === "number") return Math.abs(cell) > WHOLE_MAX ? String(cell) : cell;
+		if (cell.status !== undefined) {
+			const text = cell.text === undefined ? "" : line(cell.text, REQUEST_TABLE_STATUS_MAX);
+			return { status: cell.status, ...(text === "" ? {} : { text }) };
+		}
+		const name = cell.item ?? cell.job;
+		return name !== undefined && (changed(name) || marks(name) > 0) ? REDACTED : { ...cell };
+	};
+	return { columns: columns.map((column) => line(column, REQUEST_TABLE_COLUMN_MAX) || "-"), rows: rows.map((row) => row.map(cellOf)) };
 }
 
 /**
@@ -163,7 +186,9 @@ export function scrubRequest(request, { redact = (text) => text, secrets: values
 			}
 			images.push({ file: image.file, caption: clean(image.caption, REQUEST_IMAGE_CAPTION_MAX) });
 		}
-		return { title: clean(d.title, REQUEST_DETAIL_TITLE_MAX), body: clean(d.body, bodyMax), ...(images.length > 0 ? { images } : {}) };
+		// Issue #1704: a table stands with its plain lines as the body, which every reader of a detail's text reads.
+		const table = d.table === undefined ? null : scrubTable(d.table, { clean, changed });
+		return { title: clean(d.title, REQUEST_DETAIL_TITLE_MAX), body: table === null ? clean(d.body, bodyMax) : requestTableText(table), ...(table === null ? {} : { table }), ...(images.length > 0 ? { images } : {}) };
 	});
 	// Issue #1356: a question's summary, scrubbed as every text is and held to the approval summary's bound; one the scrub
 	// leaves empty is left out, as an approval's is (`scrubSummary`).

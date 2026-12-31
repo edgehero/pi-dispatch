@@ -1452,7 +1452,7 @@ with. What is fine says nothing. Then:
 - **What should pi do next?**: one line to type in. **Write the task** opens [New task](#new-task) with your sentence filled in;
   nothing is made here. The buttons under it start the sentence for you. An operator's alone.
 - **Needs you**: the first request, to answer here: what it holds up, what it is about, what pi suggests and why, up to three choices, **Something
-  else** for your own words, and **Details**, which opens it whole on [Tasks](#needs-you). Two more are a line each, and the rest a number.
+  else** for your own words, and **Details**, which opens it whole on [Tasks](#needs-you). Two more are a line each, and the rest a number. One that shows pictures says how many.
   A goal that waits for a [decision](roadmaps.md#what-a-goal-waits-for) is one of these lines. It is the list Tasks has, in the same order, so the two never say different things.
 - **Goals**: the first two with subgoals, each with its day, the projects that work toward it, how much slack it has, and a mark for each
   subgoal; under them the goals whose day comes first. **All** opens [Goals](goals.md).
@@ -2034,7 +2034,7 @@ opens that one; which one is open is in the address (`?pick=`), so a link opens 
 The list has two parts, so what takes a moment doesn't hide what takes thought:
 
 - **Your attention**: a question, an approval, a [To do](questions.md#a-to-do), a change to a protected file, a roadmap's request, or a task that can't go on by itself. Each has its question, its
-  project, how long it waits, and what it holds up.
+  project, how long it waits, what it holds up, and how many pictures it shows.
 - **One press**: what one button settles, with that button on its line: a failed job, a machine, a sign-in, an automation that stopped, or [one fault that several runs stopped for](#one-fault-one-request).
 
 What holds up the most [goals](goals.md) is first, then what is Blocking, then High, then what has waited longest. A question has waited since it opened under its key (its
@@ -2118,7 +2118,7 @@ nothing needs you unless every part of it was read, the projects file among them
 
 On a phone the list comes first and the request under it, up to why pi suggests what it does. What pi found, what it holds up and what happened are one line that opens.
 
-A viewer, and an agent's page, see each row's mark, reference, kind, priority, how many tasks it holds up and its wait: no
+A viewer, and an agent's page, see each row's mark, reference, kind, priority, how many tasks it holds up, how many pictures it shows and its wait: no
 title, no words and no button. On a request's own page they also see each goal it holds up, by its day and never by its name. A read-only console keeps each ask, an always-on automation's among them, and offers no choice.
 
 **With the council**, on the tab, lists the requests a project's [council](council.md) has now: each with its votes so far ("Round 1: 2 of 3 voted, 40s of
@@ -2144,6 +2144,7 @@ The open request, and the top of [a task's page](#a-tasks-page), have everything
 - **What it is about**: who asks and where, how long it waits, the question as the title, and what pi wrote with it. The first picture that came with it is large.
 - **What pi found**: its details with their pictures, what a change does, the steps of a To do, and its links, each with its host beside it. Each picture says what it shows, its size and
   the run that kept it, and opens in full size in a new tab. One that was held back, or that is no longer kept, says so and why ([images in a request](questions.md#images-in-a-request)).
+  A detail can be [a table](questions.md#a-table-in-a-request) in place of text. An always-on automation shows both too, as they were when it asked.
   Nothing took a secret out of a picture, and a line says so.
 - **Your answer**: each choice with what it does, pi's suggestion marked and picked; your own words; and **Use it for other tasks too**, which makes it a [standing answer](answer-rules.md).
   Every way to answer is in [Answering a request](#answering-a-request).

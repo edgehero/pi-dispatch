@@ -199,7 +199,10 @@ test("each image is settled by what the attempt kept: shown with its size, or he
 	assert.equal("images" in requestCounts(off), false);
 	const none = { priority: "low", details: [{ title: "t", body: "b" }] };
 	assert.equal(settleRequestImages(none, { kept, host: "mini1" }), none, "a request without images is as it was");
-	const words = new Set([...Object.keys(out.held.images), "off", "secret"]);
+	// Issue #1704: an always-on automation's keeper says itself why it kept no picture of that name.
+	const own = settleRequestImages({ details: details({ file: "a.png", caption: "A" }, { file: "b.png", caption: "B" }, { file: "c.png", caption: "C" }) }, { kept: { files: [], why: new Map([["a.png", "size"], ["b.png", "full"], ["c.png", "leaks"]]) }, host: "mini1" });
+	assert.deepEqual(own.held.images, { size: 1, full: 1, leaks: 1 });
+	const words = new Set([...Object.keys(out.held.images), ...Object.keys(own.held.images), "off", "secret"]);
 	assert.deepEqual([...words].sort(), [...REQUEST_IMAGE_HELD].sort(), "every word has its case here");
 	const contract = /- \*\*A detail's images \(AMENDED 2026-12-13, #1405\)\*\*: a detail may carry[^]*?\n- \*\*Traces/.exec(readFileSync(new URL("../../specs/interfaces.md", import.meta.url), "utf8"))[0];
 	for (const word of REQUEST_IMAGE_HELD) assert.ok(contract.includes(`\`${word}\``), `INT-REQUEST-FIELDS-CONTRACT names ${word}`);

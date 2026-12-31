@@ -306,6 +306,8 @@ export const NON_SECRET_ENV_KEYS = new Set([
 	// Issue #1743: `1`, never a secret; on openshell it rides the exec's --env beside PI_REQUEST_TODO.
 	"PI_REQUEST_STEPS",
 	"PI_REQUEST_TRIED",
+	// Issue #1704: `1`, never a secret; on openshell it rides the exec's --env beside PI_REQUEST_FIELDS.
+	"PI_REQUEST_TABLES",
 	// Approval env holds declared actions and decision identifiers only; human text stays in event.json.
 	"PI_APPROVAL_GATES",
 	// Issue #1315: path patterns of the reviewed triggers file, never a secret.
