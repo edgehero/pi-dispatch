@@ -53,6 +53,7 @@ export const ROADMAP_ASK_SETTLED = Object.freeze(["placed", "refused", "unknown"
 export const ROADMAP_MAKE_FORGES = Object.freeze(["github", "gitlab", "forgejo", "azure"]);
 
 export const ROADMAP_ASK_NO_HOST = "no host took it within 15 minutes: the host that keeps this roadmap may be stopped, or of an earlier release";
+export const ITEM_COMMENT_AZURE_UNTESTED = "Azure DevOps is not tested yet: the comment is written by its documented API, which no test here has met. If it answers otherwise, that is said and nothing is written twice";
 export const ITEM_MAKE_AZURE_UNTESTED = "Azure DevOps is not tested yet: the work item is made from its documented API, which no test here has met. If it answers otherwise, that is said and nothing is made twice";
 
 const ASK_ID_RE = /^[a-f0-9]{16}$/;
@@ -184,12 +185,18 @@ export function unseenIn(field, words) {
 }
 
 /**
+ * A line GitLab reads as a command (`/close`, `/label ~x`) and carries out by the account that writes it, in an issue's text and in a comment alike: that command, or null.
+ * It acts only on a name of its own at the start of a line, with nothing right after it, so a path such as `/api/health` is none.
+ */
+const gitlabCommandIn = (text) => /^[ \t]*(\/[a-z_]+)(?=\s|$)/im.exec(text)?.[1] ?? null;
+
+/**
  * A new item's title and description as a person wrote them, held to what the host writes (issue #1294): `{ title, body }`
  * (the title trimmed, the body's line ends as `\n`, null for none) or `{ refusal }`. Neither holds a character the person cannot see,
  * since every run on the item reads them (issue #1242); gaps stay, which a code block is made of. `stored`: an ask that was taken before
- * that was refused is still carried out.
+ * that was refused is still carried out. `commands`: whether a line GitLab carries out is refused, which one stored is not for, nor a draft a person still reads and may change.
  */
-export function makeFieldsOf({ title, body, member }, { stored = false } = {}) {
+export function makeFieldsOf({ title, body, member }, { stored = false, commands = !stored } = {}) {
 	const unseen = stored ? null : unseenIn("title", title) ?? unseenIn("body", body);
 	if (unseen !== null) return { refusal: unseen };
 	const max = titleMaxOf(member);
@@ -202,6 +209,8 @@ export function makeFieldsOf({ title, body, member }, { stored = false } = {}) {
 	const b = body.replace(/\r\n?/g, "\n");
 	if (Buffer.byteLength(b, "utf8") > ROADMAP_ASK_BODY_MAX_BYTES) return { refusal: `body must be at most 8 KiB (${ROADMAP_ASK_BODY_MAX_BYTES} bytes); it is ${Buffer.byteLength(b, "utf8")}` };
 	if (/[\p{Cc}]/u.test(b.replace(/[\n\t]/g, ""))) return { refusal: "body holds a control character; it may hold line breaks and tabs" };
+	const command = commands && memberRepo(member)?.kind === "gitlab" ? gitlabCommandIn(b) : null;
+	if (command !== null) return { refusal: `body holds a line that GitLab carries out as a command, ${command}: start that line with another character` };
 	return { title: t, body: b.trim() === "" ? null : b };
 }
 

@@ -97,6 +97,19 @@ export const NEW_TASK_WHY = Object.freeze(["no-host", "member-gone", "automation
  *   unread      the forge, or what is being worked, did not answer
  */
 export const ITEM_START_WHY = Object.freeze(["not-open", "ran", "label-held", "other-first", "busy", "just-ended", "unread"]);
+/**
+ * Issue #1698, Add this to it: an ask with the mode `add` names an issue that is there (`ref`) and brings one comment for it (`body`, word for word what the
+ * preview showed). `automation` is the forge's comment automation where the person confirmed that it starts, and left out where nothing does. A release from
+ * before it reads no such mode, so its hosts leave the ask to one that does. It ends `opened` (the comment is there, and no run was asked for), `started`, or
+ * `unstarted`: the comment is there and its run was not started. Why one was not written, or started nothing, beside the words above:
+ *   not-open    the issue is closed, or a pull request: nothing was written
+ *   moved       its forge has it under another repository's name by now, so a comment would land there: nothing was written
+ *   unread      the forge, or what waits on the issue, did not answer
+ *   asked       it waits for a person's answer, which these words are not
+ *   busy        something works on it already
+ *   just-ended  a run of the same skill on it ended a moment ago, which holds the next one back until `until`
+ */
+export const ITEM_ADD_WHY = Object.freeze(["not-open", "moved", "unread", "asked", "busy", "just-ended"]);
 /** Whether something worked on an item before, by its work record: Start it is for one that nothing started, on the page, in its preview and at the worker alike. */
 export const workedOn = (record) => (record?.runs ?? []).length > 0 || Boolean(record?.pr);
 /** The delivery of the run Start it queues: a person's confirm on the console, as Run again has one (index.mjs `confirmedAtOf`). */
@@ -130,11 +143,25 @@ export function taskWordsOf({ title, body, doneWhen, member }) {
 	const unseen = unseenIn("Title", title) ?? unseenIn("Your text", text) ?? unseenIn("Done when", lines.join("\n"));
 	if (unseen !== null) return { refusal: unseen };
 	const got = makeFieldsOf({ title, body: whole, member });
-	return got.refusal ? { refusal: got.refusal.replace(/^body /, "your text with Done when ") } : got;
+	return got.refusal ? { refusal: got.refusal.replace(/^body holds a line /, "your text has a line ").replace(/^body /, "your text with Done when ") } : got;
+}
+
+/**
+ * The comment Add this to it writes: the title in bold, the text, and Done when, `{ body }`, or `{ refusal }`. The person's words and nothing else, held to what an
+ * issue's text is.
+ */
+export function addedWordsOf({ title, body, doneWhen, member }) {
+	const named = typeof title === "string" && title.trim() !== "";
+	const words = taskWordsOf({ title: named ? title : "-", body, doneWhen, member });
+	if (words.refusal) return words;
+	const whole = [...(named ? [`**${words.title}**`] : []), ...(words.body === null ? [] : [words.body])].join("\n\n");
+	if (whole === "") return { refusal: "write what should be added to it" };
+	const got = makeFieldsOf({ title: "-", body: whole, member });
+	return got.refusal ? { refusal: got.refusal.replace(/^body /, "what is added ") } : { body: got.body };
 }
 
 /** What makes two asks the same task: the repository, the words and, where it has any, its pictures (issue #1697), whoever asks and whatever starts it. */
-export const taskDigest = ({ mode, ref, member, title, body, pictures = [] }) => sha256(JSON.stringify(mode === "item" ? ["item", String(ref).toLowerCase()] : [String(member).toLowerCase(), title, body ?? "", ...(pictures.length > 0 ? [picturesDigestParts(pictures)] : [])]));
+export const taskDigest = ({ mode, ref, member, title, body, pictures = [] }) => sha256(JSON.stringify(mode === "item" ? ["item", String(ref).toLowerCase()] : [...(mode === "add" ? ["add", String(ref).toLowerCase()] : []), String(member).toLowerCase(), title, body ?? "", ...(pictures.length > 0 ? [picturesDigestParts(pictures)] : [])]));
 
 // ---- the automations -----------------------------------------------------------------------------------------------------
 
@@ -209,6 +236,21 @@ export function taskAutomationsOf(triggers, member) {
 	// too. One that is off stands in no other's way.
 	const rules = all.filter(({ off }) => !off);
 	return all.filter(({ entry }) => serves(entry, m)).map(({ entry, index, off }) => ({ index, ...(entry.name !== undefined && { name: entry.name }), digest: automationDigest(entry), flow: entry.run.flow ?? null, labels: labelsThatStart(entry.on), entry, not: notStarted(entry, index, rules, off) }));
+}
+
+/**
+ * The automation a comment on `member`'s issues starts, `{ index, name?, digest, flow, phrase, entry, not }`, or null where its forge has none: the receiver hears one
+ * a forge. `not` why Add this to it does not start it, in the words of `TASK_AUTOMATION_NOT`: `off`, `command`, `replicas`.
+ */
+export function commentAutomationOf(triggers, member) {
+	const m = memberRepo(member);
+	const index = m === null ? -1 : (Array.isArray(triggers) ? triggers : []).findIndex((entry) => { const e = asWritten(entry); return e?.on?.type === "comment" && e.run?.kind === m.kind; });
+	if (index < 0) return null;
+	const entry = asWritten(triggers[index]);
+	if (!serves(entry, m)) return null;
+	const { run } = entry;
+	const not = isOff(triggers[index]) ? "off" : run.command !== undefined || typeof run.flow !== "string" ? "command" : Number.isSafeInteger(run.replicas) && run.replicas > 1 ? "replicas" : null;
+	return { index, ...(entry.name !== undefined && { name: entry.name }), digest: automationDigest(entry), flow: run.flow ?? null, phrase: entry.on.phrase ?? null, entry, not };
 }
 
 // ---- the options of one task ---------------------------------------------------------------------------------------------
@@ -301,6 +343,11 @@ function automationAsked(v) {
 	// `merge` as the preview said it (`taskMergeOf`), held by the digest beside it. `name` as it was said then (issue #1359).
 	return { index: v.index, ...(automationNameProblem(v.name) === null && { name: v.name }), digest: v.digest, flow: v.flow, labels: [...v.labels], ...((v.merge === "job" || v.merge === "gate") && { merge: v.merge }) };
 }
+/** The comment automation of an ask to add to an issue: it has no label. */
+function commentAsked(v) {
+	if (!isObject(v) || !Number.isSafeInteger(v.index) || v.index < 0 || !DIGEST_RE.test(v.digest ?? "") || !isFlowName(v.flow)) return null;
+	return { index: v.index, ...(automationNameProblem(v.name) === null && { name: v.name }), digest: v.digest, flow: v.flow };
+}
 /** The shared queue or a named host's, as `hostQueueName` (queue.mjs) spells one: spelled here since the console bundles this. */
 const QUEUE_NAME_RE = /^pi-jobs(?:@[A-Za-z0-9][A-Za-z0-9._-]{0,63})?$/;
 /** How often a read that lost the ask to a host reads it again: each state is written once, so two are enough. */
@@ -325,10 +372,12 @@ export function askOf(text) {
 	}
 	if (!isObject(a) || a.v !== (a.pictures === undefined ? 1 : NEW_TASK_PICTURES_V) || !ASK_ID_RE.test(a.id ?? "") || !NEW_TASK_STATES.includes(a.state) || timeOf(a.at) === null) return null;
 	if (!isProjectId(a.project) || memberRepo(a.member) === null || !TOKEN_NAME_RE.test(a.by ?? "") || !DIGEST_RE.test(a.same ?? "")) return null;
-	if (a.mode !== "start" && a.mode !== "open" && a.mode !== "item") return null;
+	if (!["start", "open", "item", "add"].includes(a.mode)) return null;
 	const onItem = a.mode === "item";
-	if (onItem && !REF_RE.test(a.ref ?? "")) return null;
-	const automation = a.mode === "start" || onItem ? automationAsked(a.automation) : null;
+	const adds = a.mode === "add";
+	if ((onItem || adds) && !REF_RE.test(a.ref ?? "")) return null;
+	const automation = a.mode === "start" || onItem ? automationAsked(a.automation) : adds && a.automation !== undefined ? commentAsked(a.automation) : null;
+	if (adds && a.automation !== undefined && automation === null) return null;
 	const options = a.mode === "start" ? optionsOf(a.options ?? {}) : {};
 	if (((a.mode === "start" || onItem) && automation === null) || options === null) return null;
 	const settled = NEW_TASK_SETTLED.includes(a.state);
@@ -336,9 +385,9 @@ export function askOf(text) {
 	if (a.pictures !== undefined && (pictures === null || settled || onItem)) return null;
 	let words = {};
 	if (!settled && !onItem) {
-		const got = makeFieldsOf({ title: a.title, body: a.body, member: a.member }, { stored: true });
-		if (got.refusal) return null;
-		words = got;
+		const got = makeFieldsOf({ title: adds ? "-" : a.title, body: a.body, member: a.member }, { stored: true });
+		if (got.refusal || (adds && got.body === null)) return null;
+		words = adds ? { body: got.body } : got;
 	}
 	if (a.state === "made" && !REF_RE.test(a.ref ?? "")) return null;
 	if (["taken", "made"].includes(a.state) && (typeof a.host !== "string" || timeOf(a.takenAt) === null)) return null;
@@ -352,7 +401,7 @@ export function askOf(text) {
 		project: a.project,
 		member: a.member,
 		same: a.same,
-		...(automation !== null && { automation, options }),
+		...(automation !== null && { automation, ...(!adds && { options }) }),
 		// Issue #1674: the goal a person picked for it, null for one that needs none. Left out where they left it to what its label and its part say.
 		...((a.goal === null || isGoalId(a.goal)) && { goal: a.goal }),
 		...words,
@@ -367,8 +416,8 @@ export function askOf(text) {
 		...(a.theirs === true && { theirs: true }),
 		// Issue #1581: its job goes before the ones that wait. Only the worker asks for that, for the task that fixes main.
 		...(a.first === true && { first: true }),
-		...((NEW_TASK_WHY.includes(a.why) || (onItem && ITEM_START_WHY.includes(a.why))) && { why: a.why }),
-		...(onItem && Number.isSafeInteger(a.until) && { until: a.until }),
+		...((NEW_TASK_WHY.includes(a.why) || (onItem && ITEM_START_WHY.includes(a.why)) || (adds && ITEM_ADD_WHY.includes(a.why))) && { why: a.why }),
+		...((onItem || adds) && Number.isSafeInteger(a.until) && { until: a.until }),
 		...(Number.isSafeInteger(a.status) && { status: a.status }),
 	};
 }

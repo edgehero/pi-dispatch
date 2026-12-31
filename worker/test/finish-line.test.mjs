@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { DONE_MEANS_FILE as RUNNER_FILE, DONE_MEANS_LINE_MAX, DONE_MEANS_MAX } from "../../image/runner/src/done-means.mjs";
 import {
-	DONE_MEANS_FILE, FINISH_DRAFT_MAX, FINISH_LINE_CHARS, FINISH_LINES_MAX, FOUND_MAX, finishDigest, finishJudged, finishLinesOf, finishOf, finishText, finishTyped, finishWith,
+	ADDED_LATER, DONE_MEANS_FILE, FINISH_DRAFT_MAX, FINISH_LINE_CHARS, FINISH_LINES_MAX, FOUND_MAX, finishDigest, finishJudged, finishLinesOf, finishOf, finishText, finishTyped, finishWith,
 	issueLinesOf, makeFinishLines, proofOf, readDoneMeans, withFinishLine,
 } from "../src/finish-line.mjs";
 import { NEW_TASK_DONE_WHEN_MAX } from "../src/new-task.mjs";
@@ -31,6 +31,9 @@ test("the issue's own list: under one of four names, check boxes and marks left 
 	assert.deepEqual(issueLinesOf("## Done when\n- One thing\n  goes on here\n  - and nested\n- Another\n\nWords after the list."), ["One thing goes on here and nested", "Another"]);
 	assert.deepEqual(issueLinesOf("## Done when\n<!-- one line each -->\n- a\n<!-- - b -->\n- a"), ["a"], "a template's comment is no line, and one said twice is one");
 	assert.deepEqual(issueLinesOf("## Done when\nWhen it works.\n- a"), ["a"], "words before the first entry are passed over");
+	// What somebody added later (issue #1698) has a list of its own, which takes the place of none.
+	assert.equal(issueLinesOf(`Exports time out.\n\n${ADDED_LATER}\n\nAlso on a phone.\n\n## Done when\n\n- one toast shows`), null);
+	assert.deepEqual(issueLinesOf(`## Done when\n- a\n\n${ADDED_LATER}\n\n## Done when\n\n- b`), ["a"]);
 	for (const none of [null, undefined, "", "Done when the export works", "- a\n- b", "## Done when\n\nIt works.", "## Done when\n## Notes\n- a", "## Done whenever\n- a", `## Done when\n- ${"x".repeat(301)}`, `## Done when\n${Array.from({ length: 21 }, (_, i) => `- line ${i}`).join("\n")}`]) assert.equal(issueLinesOf(none), null, String(none).slice(0, 40));
 	assert.deepEqual(issueLinesOf("## Done when\n- The key hunter2 is gone", (text) => text.replace("hunter2", "[redacted]")), ["The key [redacted] is gone"]);
 });

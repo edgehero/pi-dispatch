@@ -58,7 +58,7 @@ import { jobLockFields, asWritten, entriesAsWritten, isOff, parseTriggers } from
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { makeCheckQuestionPolicy, withTriggerNow } from "@edgehero/pi-dispatch/pickup-file-gates";
 import { entryTypeMatches, forgeTriggerMismatch, queuedByOf } from "@edgehero/pi-dispatch/trigger-identity";
-import { laneFlowOf } from "@edgehero/pi-dispatch/new-task-job";
+import { COMMENT_DELIVERY, laneFlowOf } from "@edgehero/pi-dispatch/new-task-job";
 import { targetFor } from "@edgehero/pi-dispatch/run-history";
 import { workItemOf } from "@edgehero/pi-dispatch/work-record";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
@@ -140,19 +140,9 @@ const ANSWERED_WINDOW = 1000;
 /** How a job id is spelled in a run record and a queue (read-model's RUN_ID_RE). */
 const JOB_ID_RE = /^[A-Za-z0-9._:-]{1,200}$/;
 
-/**
- * A comment delivery as each forge's receiver arm spells it in `trigger` (issue #642): the event and action words the
- * filter copies off the delivery, and whether the comment carries an author association (GitHub alone sends one). The
- * receiver's own tests pin these words (filter*.test.mjs); admin/test/job-actions.test.mjs builds a receiver reply and a
- * console one for the same issue and compares them field for field, which is what holds this table to the filters.
- */
-const COMMENT_DELIVERY = Object.freeze({
-  github: { event: "issue_comment", action: "created", association: true },
-  forgejo: { event: "issue_comment", action: "created", association: false },
-  gitlab: { event: "note", action: "create", association: false },
-  azure: { event: "workitem.commented", action: "commented", association: false },
-});
-
+// `COMMENT_DELIVERY` (issue #642) is a comment delivery as each forge's receiver arm spells it in `trigger`. The receiver's own tests pin
+// these words (filter*.test.mjs); admin/test/job-actions.test.mjs builds a receiver reply and a console one for the same issue and
+// compares them field for field, which is what holds that table to the filters.
 /**
  * The association a console answer carries on GitHub. The receiver admits a comment only from OWNER, MEMBER or
  * COLLABORATOR (its comment gate), and an operator holding a console token is the deployment's own authority, the

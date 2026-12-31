@@ -2472,6 +2472,9 @@ console that takes changes.
   a few words to start from. **Draft it, up to $0.05** lets pi write the task ([below](#a-draft-by-pi)). Writing it yourself is free.
 - **Up to 4 pictures** under your words (issue #1697): paste, drop or pick them, and say what each shows. Only operators see them, and pi gets them as files
   ([how](work.md#pictures-with-a-task)). They stay with the form as your words do. Once there is one, the Draft button says up to $0.15.
+- **Looks like one you have** (issue #1698) comes under your words while you write, only when a task of the project says the same: at most 3, each with what became of it and which words
+  both have. An open one offers **Add this to it**, any other **Open it**, and **Not the same** takes them away ([how](work.md#a-task-that-looks-like-one-you-have)).
+  On a folder, and where pi's draft has more to tell, it is one line that you open.
 - **The task**: a title, and Done when, one line for each thing that is then true. A title is enough.
 - **What happens**, step by step: the issue with its label, which automation starts and when, as the machines are now, the pull request, and who
   merges it, which is you unless the automation lets pi, or pi-dispatch by a [merge grant](merge-grant.md), do it. The steps follow the form: with
@@ -4107,6 +4110,7 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | New task | Draft it, Stop the draft | Asks pi to write a task from your words ([a draft by pi](#a-draft-by-pi)), for at most the amount the button says; it opens and starts nothing. Stop ends one, for nothing where it had not begun. No Undo: what a draft used is spent. A person's action, which no tool reaches. |
 | New task | Draft its tasks, Stop the draft | Asks pi for the tasks that lead to a goal ([a goal, as several tasks](#a-goal-as-several-tasks)), for at most the amount the button says; it opens and starts nothing. Stop and Undo are as on the line above. |
 | New task | Create task, Only open the issue | Opens an issue on a project's forge and starts the automation you picked on it, or opens it alone ([New task](#new-task)). Create task costs what its run costs, up to the limit the preview shows; opening the issue alone is free. No Undo: the issue stays on the forge, and its run can be cancelled. A person's action, which no tool reaches. |
+| New task | Add this to it | Puts your words as a comment on an open issue that [looks the same](work.md#a-task-that-looks-like-one-you-have) (`task-add`), and starts the automation that listens to comments there. It costs what that run costs, up to the limit the preview shows; the comment alone is free. No Undo: it stays on the forge, and its run can be cancelled. A person's action, which no tool reaches. |
 | System | Cancel | A job in In line that never started ([below](#cancelling-a-queued-job)). |
 | System | Pause, Resume | One host's queue, in Machines' fold, or with Pause everything and Resume everything the whole fleet, as on Fleet (below). |
 | System | Start now, Clear cooldown | On a job in In line that waits for its date or check ([below](#starting-a-held-job-now)), or for a model that is cooling down ([below](#clearing-a-models-cooldown)). |

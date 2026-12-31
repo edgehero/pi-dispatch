@@ -165,7 +165,8 @@ export const azureActorId = (uniqueName) => (typeof uniqueName === "string" && /
 export const AZURE_TASK_TYPE = "Task";
 
 /** A person's text as a work item's description, which is HTML: every character of theirs shows as they typed it. */
-const asHtml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/\n/g, "<br>");
+/** A person's text as Azure DevOps shows it in a field or a comment, which it reads as HTML: every character of it as it was typed. */
+export const asHtml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/\n/g, "<br>");
 
 /**
  * MAKE ONE (issue #1358): a new `Task` work item in the member's Azure project, `POST /{project}/_apis/wit/workitems/$Task`

@@ -1,7 +1,7 @@
 {
  "card": "WorkNewTaskCalm",
  "pr": 1707,
- "words": "78afb5cf9a6deb6f1beab0fceb905135b97088419359b15c7d8aedbbe28e1efa",
+ "words": "05ada82b76cab1ccdecebe1d2f6c911b486efc7b6d0f651682fdb88c1003a4f0",
  "elements": [
   {
    "el": "p-wntc-words",
@@ -192,8 +192,20 @@
   {
    "el": "p-wntc-same",
    "kind": "panel",
-   "status": "illustrative",
-   "reason": "#1698: a task that looks like one you have"
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/same-tasks.mjs#sameTasksAnswer",
+   "golden": [
+    "panels/task-draft-same.operator",
+    "panels/task-draft-folder-same.operator",
+    "panels/task-draft-same-add.operator"
+   ],
+   "shows": [
+    "Looks like one you have",
+    "Not the same",
+    "Both say"
+   ],
+   "reason": "the browser script asks for it while a person writes, and puts the console's own drawing in its empty place (admin/test/console-same-task.test.mjs)"
   },
   {
    "el": "p-wntc-back",
@@ -463,10 +475,84 @@
    "reason": "the browser script says it under the picture, and the preview names it and makes nothing (admin/test/console-task-pictures.test.mjs)"
   },
   {
-   "el": "Looks like one you have (#1698)",
+   "el": "Looks like one you have (#1698): at most 3, each with what became of it and which words both have",
    "kind": "readme",
-   "status": "illustrative",
-   "reason": "#1698, not in #1707"
+   "status": "new",
+   "source": "admin/src/console/panels/same-tasks.mjs#SAME_TASK_WORDS",
+   "golden": [
+    "panels/task-draft-same.operator"
+   ],
+   "shows": [
+    "fixed 18 days ago in pull request #503",
+    "Both name src/export/ExportButton.tsx",
+    "Add this to it"
+   ],
+   "reason": "a fixed one says Open it until It came back is built"
+  },
+  {
+   "el": "Looks like one you have is one line that opens where the page says more already, and beside the preview of Add this to it only that task stays",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/console/panels/same-tasks.mjs#sameHold",
+   "golden": [
+    "panels/task-draft-folder-same.operator",
+    "panels/task-draft-same-add.operator"
+   ],
+   "reason": "New task on a folder has 326 of a calm page's 330 words without it; the page says so when it asks (`data-nt-short`)"
+  },
+  {
+   "el": "Nothing looks the same: that part is not there",
+   "kind": "state",
+   "status": "new",
+   "source": "admin/src/console/panels/same-tasks.mjs#sameHold",
+   "golden": [
+    "panels/task-new.operator"
+   ],
+   "shows": "data-nt-same hidden"
+  },
+  {
+   "el": "The forge could not be asked, and nothing kept here looks the same",
+   "kind": "state",
+   "status": "new",
+   "source": "admin/src/console/panels/same-tasks.mjs#sameTasksAnswer",
+   "golden": [
+    "panels/task-draft-same-none.operator"
+   ],
+   "shows": "could not be asked, so only the tasks of the last 35 days were looked through"
+  },
+  {
+   "el": "One was closed as not planned: who decided that, when, and why",
+   "kind": "state",
+   "status": "new",
+   "source": "admin/src/console/panels/same-tasks.mjs#sameTasksAnswer",
+   "golden": [
+    "panels/task-draft-same.operator"
+   ],
+   "shows": "closed as not planned by mona"
+  },
+  {
+   "el": "You add it to an open one: the comment and the account stand in the preview, with what it may cost",
+   "kind": "state",
+   "status": "new",
+   "source": "admin/src/console/same-task-actions.mjs#makeSameTaskActions",
+   "golden": [
+    "panels/task-draft-same-add.operator"
+   ],
+   "reason": "the action's own preview, opened under the part by the browser script"
+  },
+  {
+   "el": "Your words were added, and what came of it",
+   "kind": "state",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#newTaskNext",
+   "golden": [
+    "panels/task-new-added.operator",
+    "panels/task-new-added-alone.operator",
+    "panels/task-new-added-busy.operator",
+    "panels/task-new-added-closed.operator",
+    "panels/task-new-added-unknown.operator",
+    "panels/task-new-added-waiting.operator"
+   ]
   },
   {
    "el": "No automation takes it, and the issue can be opened alone",

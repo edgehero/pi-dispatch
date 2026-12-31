@@ -70,6 +70,8 @@ export function finishTyped(text) {
 
 const HEADING = /^ {0,3}(?:#{1,6}[ \t]+)?(?:\*\*|__)?(?:done when|done means|definition of done|acceptance criteria)(?:\*\*|__)?[ \t]*:?(?:\*\*|__)?[ \t]*#*[ \t]*$/iu;
 const ANY_HEADING = /^ {0,3}#{1,6}[ \t]/;
+/** Over what somebody added to an issue later (issue #1698), as its run gets it. A list under it is not the issue's own: it would take the place of the one the task works to. */
+export const ADDED_LATER = "## Added to it later";
 /**
  * The list an issue's own text gives, or null: the first one under a heading of the four names. A line that goes on under an entry,
  * a nested one too, is that entry's. A list over a bound is none: cut, what fell off would be outside the finish line and could hold nothing
@@ -78,7 +80,7 @@ const ANY_HEADING = /^ {0,3}#{1,6}[ \t]/;
 export function issueLinesOf(body, redact = undefined) {
 	if (typeof body !== "string" || body.length > 256 * 1024) return null;
 	const text = body.replace(/\r\n?/g, "\n").replace(/<!--[\s\S]*?-->/g, "").split("\n");
-	for (let at = 0; at < text.length; at++) {
+	for (let at = 0; at < text.length && text[at] !== ADDED_LATER; at++) {
 		if (!HEADING.test(text[at])) continue;
 		const lines = [];
 		for (const line of text.slice(at + 1)) {

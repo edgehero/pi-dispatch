@@ -215,7 +215,8 @@ test("a person who writes under the worker's account is not taken for it, whatev
 
 test("a comment goes to a forge through two adapters and no third: what posts one past them is named here", () => {
 	const callers = readdirSync(SRC).filter((file) => file.endsWith(".mjs")).flatMap((name) => [...codeOf(name).matchAll(/\.(postStatusComment|editStatusComment)\(/g)].map((m) => `${name} ${m[1]}`));
-	assert.deepEqual(callers, ["start.mjs postStatusComment", "start.mjs editStatusComment", "start.mjs postStatusComment"]);
+	// The one between them writes a person's own words on an issue that is there (issue #1698, Add this to it), so a council counts them as theirs.
+	assert.deepEqual(callers, ["new-task-taker.mjs postStatusComment", "start.mjs postStatusComment", "start.mjs editStatusComment", "start.mjs postStatusComment"]);
 });
 
 test("a run's status is known at every state it is edited through", () => {

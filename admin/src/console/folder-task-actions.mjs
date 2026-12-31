@@ -14,6 +14,7 @@ import { folderTaskAsks, FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, FOLDER_TASKS_OPEN_M
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { AS_COMMITTED, WORK_LEFT_WORDS, FolderRefused, folderLookRefusal, folderWorkRefusal, heldOpen, keptUntil, leftWhat, planAgain, planApply, planDrop, planFolderTask, planPutBack, sizeSaid, workLeft } from "../folder-task-view.mjs";
 import { projectsRead } from "../new-task-view.mjs";
+import { nearlySameLines } from "../same-task-view.mjs";
 import { picturesOfForm } from "../task-picture-view.mjs";
 import { turnsText } from "../no-limit-words.mjs";
 import { textHtml } from "./confirm-view.mjs";
@@ -126,9 +127,10 @@ export const FOLDER_TASK_ACTIONS = [
     movesTask: true,
     needs: Object.freeze(["rm", "paths", "folderTasks"]),
     preview: planned(async (body, ctx) => {
-      const pictures = body?.pictures;
+      const { pictures, same: shown } = body ?? {};
       const read = ctx.a.rm.readProjects?.({ projectsPath: ctx.a.paths?.projectsFile ?? null, ...(ctx.fs ? { fs: ctx.fs } : {}) });
-      const { fields: asked, folder, goal } = planFolderTask(body, { projects: projectsRead(read) });
+      const projects = projectsRead(read);
+      const { fields: asked, folder, goal } = planFolderTask(body, { projects });
       const came = await picturesOfForm(pictures, ctx.a.taskPictures);
       if (came.refusal) return came;
       const fields = { ...asked, ...(came.pictures !== null && { pictures: came.pictures }) };
@@ -155,6 +157,8 @@ export const FOLDER_TASK_ACTIONS = [
         line(COPY(fields.uncommitted)),
         ...(fields.uncommitted === true ? workLines(look) : []),
         pauseLine(fields.pauseHours ?? null),
+        // Issue #1698: what the form showed as nearly the same and open.
+        ...(await nearlySameLines(shown, projects?.find((p) => p?.id === fields.project), ctx)).map((text) => line(text)),
         line("What it changed waits in In review until a person applies it to the folder, or drops it"),
       ];
       return { ...said({ summary: `Make a task of ${fields.project} on the folder ${folder.name}, and start pi on it`, lines }), target: fields.project, payload: { fields: { ...fields, ...(fields.uncommitted === true && { work: look.work.digest }) }, ...(goal !== undefined && { goal }) }, reserve: cost.reserve, holds: [{ data: { ...fields.options, kind: "local", folder: folder.folder, flow: fields.flow }, reserve: cost.reserve }], ...(fields.body !== undefined && { diff: textHtml(fields.body) }) };
@@ -306,7 +310,7 @@ export const FOLDER_TASK_ACTIONS = [
 /** Their write rules; `paidLabel` is the table's own, so a paid confirm names its cost as every other one does. */
 export const folderTaskWriteRules = (paidLabel) => ({
   "folder-task-create": {
-    fields: ["project", "folder", "title", "body", "doneWhen", "pictures", "flow", "model", "maxTurns", "image", "uncommitted", "pauseHours", "goal"],
+    fields: ["project", "folder", "title", "body", "doneWhen", "pictures", "same", "flow", "model", "maxTurns", "image", "uncommitted", "pauseHours", "goal"],
     danger: false,
     undo: () => "Cancel its run on its task, or drop the task. The folder is not changed by it.",
     inverse: () => null,

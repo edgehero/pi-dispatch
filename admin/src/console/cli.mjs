@@ -1401,6 +1401,11 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         poolOf: (run) => poolOfJob(run, pools),
         reserveOf: (run) => m.readModel.estimateReserve?.(run, { pools, overlay: m.readModel.readSettingsView({ settingsFile: side.paths.settingsFile, fs }).overlay ?? {}, env: side.env ?? {}, modelEndpoints: endpointSnapshotFn({ m, env: side.env, paths: side.paths, dir: config.dir, fs })?.() ?? null, ...(m.modelCatalog?.builtinModel ? { builtinModel: m.modelCatalog.builtinModel } : {}) }),
       }), { projects: projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })), look: (path) => fleet.folderTasks.look(path) }) }),
+      // Issue #1698: the tasks that look like the one a person is writing, as the part New task shows (same-task-view.mjs).
+      sameTasks: async ({ project, repository, ...asked }, { signal = null } = {}) => {
+        const its = projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs }))?.find((p) => p?.id === project) ?? null;
+        return its === null ? null : fleet.sameTasks.look({ project: its, repository, ...asked, signal, lanes: async () => (await fleet.snapshot({ work: true }))?.work?.byItem ?? null });
+      },
       // Issue #1724: a task that nothing started yet, and what may take it (task-start-view.mjs).
       taskStart: async (item, { offers = false } = {}) => {
         const projects = projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs }));
@@ -1566,6 +1571,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     work: fleet.work,
     taskDrafts: fleet.taskDrafts,
     taskPictures: fleet.taskPictures,
+    sameTasks: fleet.sameTasks,
     partsDrafts: fleet.partsDrafts,
     planDrafts: fleet.planDrafts,
     stepsDrafts: { ...fleet.stepsDrafts, terms: () => stepsTermsOf(draftSettings()) },

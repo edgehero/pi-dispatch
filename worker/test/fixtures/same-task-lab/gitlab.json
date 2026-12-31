@@ -1,0 +1,118 @@
+{
+ "about": "GitLab's issue search and what closed an issue, asked on gitlab.com on 31 December 2026 of a public project without a token. Four of each list, texts cut at 300 characters, people renamed.",
+ "answers": [
+  {
+   "route": "GET /projects/gitlab-org%2Fcli/issues?search=hyperlinks&in=title%2Cdescription&state=all&per_page=10",
+   "body": [
+    {
+     "iid": 8874,
+     "title": "Show link URL in help text when hyperlinks are disabled",
+     "description": "## Problem\n\nWhen hyperlinks are off, `IOStreams.Hyperlink` returns only the display text and drops the URL (`internal/iostreams/iostreams.go`). `text.ConvertMarkdownLinks` uses it to render `[text](url)` links in `Long` and `Example` help text (`cmd/glab/main.go`).\n\nHyperlinks are off when:\n\n- Outpu",
+     "state": "closed",
+     "created_at": "2026-12-14T18:31:54.690Z",
+     "closed_at": "2026-12-18T01:59:54.136Z",
+     "closed_by": {
+      "username": "person1"
+     }
+    },
+    {
+     "iid": 8866,
+     "title": "Show the environment variable reference in the terminal",
+     "description": "### Problem\n\nThe full environment variable reference is only on the docs site:\nhttps://docs.gitlab.com/cli/configuration/#environment-variables\n\n`glab --help` doesn't show environment variables, by design. Root's `help:environment`\nannotation is the full generated list (about 220 lines, since\nhttps:",
+     "state": "opened",
+     "created_at": "2026-12-14T05:10:43.998Z",
+     "closed_at": null,
+     "closed_by": null
+    },
+    {
+     "iid": 8244,
+     "title": "CI Job Token cannot generate changelog",
+     "description": "### Checklist\n\n<!-- Please test the latest versions, that will remove the possibility that you see a bug that is fixed in a newer version. -->\n\n- [x] I'm using the latest version of the extension (Run `glab --version`)\n  - Extension version: 1.91.0\n- [x] Operating system and version: _Put your versi",
+     "state": "closed",
+     "created_at": "2026-04-03T11:44:49.361Z",
+     "closed_at": "2026-04-08T03:30:31.178Z",
+     "closed_by": {
+      "username": "person1"
+     }
+    },
+    {
+     "iid": 8122,
+     "title": "Investigate solution for dual-format links in CLI docs",
+     "description": "## Problem\n\nThe CLI documentation is auto-generated from `.go` files, where the same text is used for both:\n\n- Terminal `help` text output\n- Generated Markdown documentation files\n\nThis creates a formatting conflict for links:\n\n- **Terminal**: Should display plain text URLs (e.g., `https://docs.gitl",
+     "state": "closed",
+     "created_at": "2026-01-19T14:50:02.821Z",
+     "closed_at": "2026-05-06T07:18:04.263Z",
+     "closed_by": {
+      "username": "person2"
+     }
+    }
+   ]
+  },
+  {
+   "route": "GET /projects/gitlab-org%2Fcli/issues?search=pipeline&in=title%2Cdescription&state=all&per_page=10",
+   "body": [
+    {
+     "iid": 8892,
+     "title": "Telemetry fails with 401 in CI jobs that authenticate with a job token",
+     "description": "## Summary\n\nIn a CI job where glab signs in with the CI job token (`GLAB_ENABLE_CI_AUTOLOGIN=true`), every command still sends its usage event to `POST /api/v4/usage_data/track_event`. That endpoint doesn't accept job tokens, so GitLab answers `401` and records nothing. Each command makes a request ",
+     "state": "opened",
+     "created_at": "2026-12-19T16:13:04.700Z",
+     "closed_at": null,
+     "closed_by": null
+    },
+    {
+     "iid": 8887,
+     "title": "dependency-firewall job-proxy: add the GitLab host to NO_PROXY only for package managers",
+     "description": "## Problem\n\n`glab df job-proxy start` adds the GitLab instance (`CI_SERVER_HOST`), a Docker-in-Docker daemon and loopback to `NO_PROXY` and `no_proxy`, and exports them to the whole job. It does this in both `job` and `package-managers` scope. In `package-managers` scope the proxy variables move int",
+     "state": "opened",
+     "created_at": "2026-12-17T16:11:57.116Z",
+     "closed_at": null,
+     "closed_by": null
+    },
+    {
+     "iid": 8868,
+     "title": "ci get --merge-request: reuse ciutils MR head-pipeline lookup and support fork MR pipelines",
+     "description": "`glab ci get --merge-request <iid>` has its own copy of the get MR, check head pipeline, get pipeline steps that `ciutils.GetMRHeadPipeline` gained in https://gitlab.com/gitlab-org/cli/-/merge_requests/4744.\n\nIt also fails for merge requests from forks. Fork MR pipelines usually belong to the source",
+     "state": "opened",
+     "created_at": "2026-12-14T05:24:10.227Z",
+     "closed_at": null,
+     "closed_by": null
+    },
+    {
+     "iid": 8859,
+     "title": "Feature Request: Add option to specify viewing the latest MR or Branch pipeline in \"glab ci view\"",
+     "description": "<!---\nPlease read this!\n\nBefore opening a new issue, make sure to search for keywords in the issues\nfiltered by the \"feature\" label:\n\n - https://gitlab.com/gitlab-org/cli/-/issues/?label_name%5B%5D=type%3A%3Afeature\n\nand verify the issue you're about to submit isn't a duplicate.\n--->\n\n### Problem to",
+     "state": "closed",
+     "created_at": "2026-12-11T14:34:20.866Z",
+     "closed_at": "2026-12-22T23:20:11.495Z",
+     "closed_by": {
+      "username": "person1"
+     }
+    }
+   ]
+  },
+  {
+   "route": "GET /projects/gitlab-org%2Fcli/issues/8874/closed_by?per_page=20",
+   "body": [
+    {
+     "iid": 4776,
+     "title": "fix(help): show link URLs when hyperlinks are off",
+     "description": "## Description\n\nWhen hyperlinks are off, help text showed only a link's text and dropped the URL. This happens when output is piped, or when `display_hyperlinks` is `false`. Readers, scripts and agents had no way to reach the page.\n\nThose links now render as `text (url)`. If the link text is already",
+     "state": "merged",
+     "created_at": "2026-12-16T20:21:59.650Z",
+     "closed_at": null,
+     "closed_by": null,
+     "references": {
+      "short": "!4776",
+      "relative": "!4776",
+      "full": "gitlab-org/cli!4776"
+     }
+    }
+   ]
+  },
+  {
+   "route": "GET /projects/gitlab-org%2Fcli/issues/8895/closed_by?per_page=20",
+   "body": []
+  }
+ ]
+}

@@ -95,6 +95,8 @@
     "./folder-tasks": "./src/folder-tasks.mjs",
     "./folder-changes": "./src/folder-apply-operation.mjs",
     "./new-task": "./src/new-task.mjs",
+    "./same-task": "./src/same-task.mjs",
+    "./same-task-asks": "./src/same-task-asks.mjs",
     "./finish-line": "./src/finish-line.mjs",
     "./question-pause": "./src/question-pause-store.mjs",
     "./new-task-job": "./src/new-task-job.mjs",

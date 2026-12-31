@@ -199,6 +199,7 @@ export const PREVIEW_ASKS = Object.freeze({
 
   // ---- new work
   "task-create": ask(({ has }) => (has(/start .+ on it/) ? "Create this task and start pi on it" : "Create this task"), "Create", ({ has }) => [["issue", "It opens on the forge", "with pi-dispatch's own account"], has(/put in line on it/) ? ["play", "pi goes in line for it at once", ""] : null], ["No Undo", "it stays open on its forge"]),
+  "task-add": ask(({ pick }) => `Add this to ${pick(/^Add this to ([^\s,]+)/) ?? "that task"}`, "Add it", ({ plan }) => [["comment", "Your words become a comment on it", "with pi-dispatch's own account"], plan.automation ? ["play", `${plan.automation} starts on it`, plan.models ?? ""] : ["attention", "Nothing starts from it", plan.alone ?? ""]], ["No Undo", "it stays there on its forge"]),
   "task-tell": ask(({ plan }) => (plan?.on === "off" ? "Send no message" : "Tell me when it is done"), ({ plan }) => (plan?.on === "off" ? "Send no message" : "Tell me"), ({ plan }) => [["comment", plan?.on === "off" ? "Nobody hears when it is done" : "One message, once it is done", "by your own script"]]),
   "task-start": ask(({ on }) => `Start ${on ?? "this task"}`, "Start it", ({ plan }) => [
     ["play", `${plan.automation ?? "Its automation"} takes it`, plan.models ?? ""], ["issue", `The issue gets ${(plan.labels ?? []).join(" and ")}`, "once its run is in line"],

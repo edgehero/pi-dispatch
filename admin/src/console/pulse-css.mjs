@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "1743d1b64aced2bdd357806fef8699cc0e05f0f45baec05a2a7e64509b3364a6";
+export const PULSE_CSS_SHA256 = "af9f6344352f0a4187acc9558565c538f3434e27ceb38e5741e0c0cf9f6250ac";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -3066,6 +3066,13 @@ a.pn__n:hover { text-decoration: underline; }
 }
 .nt-foot .field__check { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14.5px; }
 .nt-f { color: var(--ink-muted); font-size: 14px; }
+.sm-l { margin: 0; padding: 0; list-style: none; }  /* tasks that look the same (#1698): what became of each, and what to do instead */
+.sm-l li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 11px 0; font-size: 14.5px; line-height: 20px; }
+.sm-l li + li { border-top: 1px solid var(--line); }
+.sm-l a:not(.btn) { color: var(--ink); text-decoration: underline; }
+.sm-l:has(> .tk--asked) > li:not(.tk--asked), .sm-l:has(> .tk--asked) + .wf-sys__l { display: none; }  /* beside the preview of one, the others step aside */
+.sm-l > .tk--asked { outline: none; }  /* it stands alone then, and needs no ring */
+.sm-l small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
 .nt-pics { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0 4px; padding: 0; list-style: none; }
 .nt-pics li { position: relative; display: grid; gap: 6px; width: 176px; align-content: start; color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
 .nt-pics a { display: block; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
@@ -3135,6 +3142,8 @@ a.pn__n:hover { text-decoration: underline; }
 @media (max-width: 988px) {
   .nt-foot { padding: 14px 16px; }
   .nt-foot > span { width: 100%; }
+  .sm-l li { grid-template-columns: 28px minmax(0, 1fr); }
+  .sm-l .btn { grid-column: 2; justify-self: start; }
   .nt-pics li { width: calc(50% - 6px); }
   .nt-say { font-size: 16px; line-height: 22px; }
   .nt-x { width: 32px; height: 32px; }

@@ -1812,7 +1812,8 @@ ${FIT_JS}
     var anchor = at || slotAnchor(form);
     if (above && typeof above.before === "function") above.before(slot);
     else if (typeof anchor.after === "function") anchor.after(slot);
-    askedBy(above ? closestOf(form, "[data-slot-here]") || closestOf(form, "li") : null);
+    // Add this to it has its form elsewhere: the task its button stands beside is the one that asks (issue #1698).
+    askedBy(above ? closestOf(form, "[data-slot-here]") || closestOf(form, "li") : opener && typeof opener.getAttribute === "function" && opener.getAttribute("form") === "wn-add" ? closestOf(opener, "li") : null);
     slotQuiet = quiet === true;
     slot.hidden = slotQuiet;
     pageReset(false);
@@ -1988,7 +1989,7 @@ ${FIT_JS}
   function focusBack(opener, card, find) {
     var to = inPage(opener) ? opener : inPage(card) ? sameButton(card, find) || card : null;
     if (!to || typeof to.focus !== "function") return;
-    if (to === card && typeof to.hasAttribute === "function" && typeof to.setAttribute === "function" && !to.hasAttribute("tabindex")) to.setAttribute("tabindex", "-1");
+    if (to === card && !/^(INPUT|TEXTAREA)$/.test(to.tagName) && typeof to.hasAttribute === "function" && typeof to.setAttribute === "function" && !to.hasAttribute("tabindex")) to.setAttribute("tabindex", "-1");
     try { to.focus(); } catch (e) { /* the focus stays on the page */ }
   }
   function closeSlot() {
@@ -2078,8 +2079,8 @@ ${FIT_JS}
   function submitterOf(form, ev) {
     // A button may stand outside its form and name it (its form attribute): the Draft button, among the words it sends.
     var b = ev && ev.submitter && typeof form.contains === "function" && (form.contains(ev.submitter) || ev.submitter.form === form) ? ev.submitter : form.querySelector("button[type=submit]");
-    if (!b || b.hidden !== true) return b;
-    // A button that names another form stands among this one's (the draft's, issue #1707): it is not what Enter here does.
+    // A button that names another form stands among this one's (the draft's, issue #1707, and Add this to it's, #1698): it is not what Enter here does.
+    if (!b || (b.hidden !== true && !(typeof b.hasAttribute === "function" && b.hasAttribute("form")))) return b;
     return Array.prototype.filter.call(form.querySelectorAll("button[type=submit].btn--primary"), function (one) { return !one.hasAttribute("form"); })[0] || b;
   }
   function submitText(form, ev) {
@@ -2211,7 +2212,7 @@ ${FIT_JS}
           return;
         }
         // Issue #1358: a task was asked for, and what becomes of it is on its own page, which the console draws as a worker says.
-        if (slotAction === "task-create" && typeof b.taskAsk === "string" && /^[a-f0-9]{16}$/.test(b.taskAsk)) { reloadDone("/tasks/new?ask=" + b.taskAsk); return; }
+        if ((slotAction === "task-create" || slotAction === "task-add") && typeof b.taskAsk === "string" && /^[a-f0-9]{16}$/.test(b.taskAsk)) { reloadDone("/tasks/new?ask=" + b.taskAsk); return; }
         // Issue #1310: a goal's plan, at its own address, where what became of each is drawn as the host goes.
         if (slotAction === "plan-create" && typeof b.goalPlan === "string" && /^[a-z0-9-]{1,32}:[a-f0-9]{16}$/.test(b.goalPlan)) { goalForget(); reloadDone("/tasks/new?goal=1&project=" + b.goalPlan.split(":")[0] + "&plan=" + b.goalPlan.split(":")[1]); return; }
         // Issue #1724: a new goal's own page says how to begin, and a goal that was taken out again has none.
@@ -3949,6 +3950,13 @@ ${FIT_JS}
         if (picsRows(pics).length > 0) out[el.name] = picsRead(pics);
         continue;
       }
+      // The open tasks the form shows as nearly the same, and a word of the task for one of them that is added to (issue #1698).
+      if (t === "nt-same") { if (newTaskSameOpen.length > 0) out[el.name] = newTaskSameOpen; continue; }
+      if (t === "nt-field") {
+        var from = newTaskForm ? newTaskField(el.name) : null;
+        if (from && from.value.trim() !== "") out[el.name] = from.value;
+        continue;
+      }
       // And the goal and its day, for a draft of its tasks (issue #1707).
       var v = t === "nt-words" && newTaskWords ? newTaskWords.value : (t === "goal-words" || t === "goal-by") && goalForm ? goalNamed(goalForm, t === "goal-by" ? "by" : "goal").value : el.value;
       // Issue #1470: a note that stands already is sent empty where a person emptied it; left out, it would stay.
@@ -4850,6 +4858,7 @@ ${FIT_JS}
   function newTaskForget() {
     newTaskLeft = null;
     newTaskAsked = null;
+    newTaskNot = [];
     try { sessionStorage.removeItem(NEW_TASK_KEY); } catch (e) { /* nothing is kept where nothing can be */ }
   }
   function newTaskKept() {
@@ -4860,6 +4869,7 @@ ${FIT_JS}
         if (kept.draft && typeof kept.draft === "object") Object.defineProperty(kept.fields, "draft", { value: kept.draft });
         if (kept.left && typeof kept.left === "object") newTaskLeft = kept.left;
         if (typeof kept.asked === "string") newTaskAsked = kept.asked;
+        if (Array.isArray(kept.not)) newTaskNot = kept.not.filter(function (ref) { return typeof ref === "string"; });
         return kept.fields;
       }
     } catch (e) { /* read as none */ }
@@ -4871,6 +4881,7 @@ ${FIT_JS}
     if (draft) kept.draft = draft;
     if (newTaskLeft) kept.left = newTaskLeft;
     if (newTaskAsked) kept.asked = newTaskAsked;
+    if (newTaskNot.length > 0) kept.not = newTaskNot;
     try { sessionStorage.setItem(NEW_TASK_KEY, JSON.stringify(kept)); return true; } catch (e) { return false; }
   }
   var newTaskLeft = null;
@@ -5072,6 +5083,84 @@ ${FIT_JS}
       }
     }
   }
+  // ---- Looks like one you have (issue #1698) ----
+  // Asked after each pause in the typing: first of what pi-dispatch keeps itself, which is there at once, then with the forge. One question at a time,
+  // and the words as they are when it is asked. What it shows is the server's. It never takes the focus, and the field a person is in stays where it is.
+  var newTaskSame = newTaskForm ? newTaskForm.querySelector("[data-nt-same]") : null;
+  var newTaskSameOpen = [], newTaskSameShown = [], newTaskNot = [];
+  var newTaskSameTimer = null, newTaskSameAsked = null, newTaskSameStop = null;
+  function newTaskSameWords() {
+    var of = function (name) { var el = newTaskField(name); return el ? el.value : ""; };
+    // With pi's draft in the form the person's own words stand apart from the fields, and both say what it is.
+    var words = [newTaskWords && newTaskWords !== newTaskField("body") ? newTaskWords.value : "", of("body"), of("doneWhen")].filter(function (text) { return text.trim() !== ""; });
+    var asked = { project: of("project"), title: of("title").slice(0, 1000), body: words.join("\\n\\n").slice(0, 16000), not: newTaskNot };
+    if (newTaskField("repository")) asked.repository = of("repository");
+    return asked;
+  }
+  function newTaskSameDraw(got) {
+    if (!newTaskSame || newTaskSame.innerHTML === got.html) return;
+    var at = document.activeElement, kept = at && at !== document.body && typeof at.getBoundingClientRect === "function" && !newTaskSame.contains(at) ? at : null;
+    var before = kept ? kept.getBoundingClientRect().top : 0;
+    // With the focus on one of its own buttons, that one keeps it. Where it went, the title gets it, and never another button: a key pressed then would do what nobody read.
+    var on = at && newTaskSame.contains(at) ? newTaskSameKey(at) : null;
+    // What a person opened stays open. Beside an open preview only the task it is about stays, also where one answer left it out, and Cancel gives the focus to
+    // its button as it is drawn now, else to the title.
+    var line = newTaskSame.querySelector("details"), opened = line !== null && line.open;
+    var asks = slotForm && slotForm.id === "wn-add" ? slotOpener : null;
+    newTaskSame.innerHTML = got.html;
+    if (opened && newTaskSame.querySelector("details")) newTaskSame.querySelector("details").open = true;
+    if (asks !== null) {
+      var same = newTaskSameFind(newTaskSameKey(asks));
+      askedBy(same ? closestOf(same, "li") : null);
+      if (same) slotOpener = same;
+      slotCardEl = same ? slotForm : newTaskField("title");
+    }
+    newTaskSame.hidden = got.html === "";
+    newTaskSameShown = got.refs;
+    newTaskSameOpen = got.open;
+    var moved = kept ? kept.getBoundingClientRect().top - before : 0;
+    if (moved !== 0 && typeof window.scrollBy === "function") window.scrollBy(0, moved);
+    if (on !== null) { var to = newTaskSameFind(on) || newTaskField("title"); if (to) to.focus({ preventScroll: true }); }
+  }
+  // What a button or a link of the part is: the task it adds to, where it leads, or Not the same.
+  function newTaskSameKey(el) { return [el.tagName, el.getAttribute("value"), el.getAttribute("href"), el.hasAttribute("data-nt-not")].join(" "); }
+  function newTaskSameFind(key) { return Array.prototype.filter.call(newTaskSame.querySelectorAll("button, a, summary"), function (el) { return newTaskSameKey(el) === key; })[0] || null; }
+  function newTaskSameAsk() {
+    var asked = newTaskSameWords(), key = JSON.stringify(asked);
+    if (key === newTaskSameAsked) return;
+    newTaskSameAsked = key;
+    if (newTaskSameStop) newTaskSameStop.abort();
+    if (asked.title.trim() === "" && asked.body === "") { newTaskSameDraw({ html: "", refs: [], open: [] }); return; }
+    var stop = typeof AbortController === "function" ? new AbortController() : null;
+    newTaskSameStop = stop;
+    // An answer to words that were changed since is dropped, as is one that is none.
+    var send = function (forge) {
+      return post("/api/same-tasks", Object.assign({}, asked, { forge: forge, short: newTaskSame.hasAttribute("data-nt-short") }), true, stop ? stop.signal : null).then(function (r) {
+        if (key !== newTaskSameAsked || !r.ok || !r.body || typeof r.body.html !== "string") return null;
+        return { html: r.body.html, refs: Array.isArray(r.body.refs) ? r.body.refs : [], open: Array.isArray(r.body.open) ? r.body.open : [] };
+      }, function () { return null; });
+    };
+    send(false).then(function (first) {
+      if (first === null) return;
+      // Where something stands already it stays until the forge has answered too: what only the forge knows would else go and come back.
+      if (newTaskSame.hidden) newTaskSameDraw(first);
+      return send(true).then(function (whole) { if (key === newTaskSameAsked) newTaskSameDraw(whole || first); });
+    });
+  }
+  function newTaskSameSoon(ms) {
+    if (!newTaskSame) return;
+    if (newTaskSameTimer !== null) clearTimeout(newTaskSameTimer);
+    newTaskSameTimer = setTimeout(function () { newTaskSameTimer = null; newTaskSameAsk(); }, ms);
+  }
+  // Not the same: those shown go and are not shown again for this task, and others may come in their place.
+  function newTaskNotSame() {
+    newTaskNot = newTaskNot.concat(newTaskSameShown).slice(-20);
+    newTaskSameDraw({ html: "", refs: [], open: [] });
+    newTaskKeep(newTaskAll(), newTaskDraftKept());
+    var on = newTaskField("title");
+    if (on && typeof on.focus === "function") try { on.focus({ preventScroll: true }); } catch (e) { /* the focus stays on the page */ }
+    newTaskSameSoon(0);
+  }
   if (newTaskForm) {
     var draft = newTaskKept();
     var picturesPart = picsOf(newTaskForm), picturesOf = picturesPart ? picturesPart.getAttribute("data-pics-of") : null;
@@ -5134,6 +5223,7 @@ ${FIT_JS}
       newTaskKeep(newTaskAll(), newTaskDraftKept());
       newTaskReadings();
       newTaskMarks();
+      newTaskSameSoon(500);
     });
     newTaskForm.addEventListener("keydown", function (ev) {
       // Its field wraps, so Enter there does what it does in any field of one line: it asks for the preview.
@@ -5147,6 +5237,7 @@ ${FIT_JS}
     newTaskReadings();
     newTaskMarks();
     newTaskDrafted(false);
+    newTaskSameSoon(0);
     // The first thing a person writes: the words where there are none yet, else the title. Not where a change was just made: what was
     // done is read first (\`landDone\`).
     var first = newTaskForm.querySelector((draft && draft.body) || (newTaskWords && newTaskWords.value !== "") ? '[name="title"]' : '[name="body"]');
@@ -5479,11 +5570,13 @@ ${FIT_JS}
       hand.focus();
       return;
     }
+    if (t.closest("[data-nt-not]") && newTaskForm) { newTaskNotSame(); return; }
     var starts = t.closest("[data-nt-start]");
     if (starts && newTaskWords) {
       newTaskWords.value = starts.getAttribute("data-nt-start") + newTaskWords.value.trim();
       newTaskWords.focus();
       newTaskKeep(newTaskAll(), newTaskDraftKept());
+      newTaskSameSoon(500);
       return;
     }
     var chip = t.closest("[data-new-task-words]");

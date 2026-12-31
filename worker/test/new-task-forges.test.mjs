@@ -4,6 +4,14 @@ import { test } from "node:test";
 import { FORGE_KINDS } from "../src/forges.mjs";
 import { filterAzure } from "../../receiver/src/filter-azure.mjs";
 import { parseAzureSubset } from "../../receiver/src/azure-subset.mjs";
+import { filter } from "../../receiver/src/filter.mjs";
+import { filterForgejo } from "../../receiver/src/filter-forgejo.mjs";
+import { parseForgejoSubset } from "../../receiver/src/forgejo-subset.mjs";
+import { filterGitLab } from "../../receiver/src/filter-gitlab.mjs";
+import { parseGitLabSubset } from "../../receiver/src/gitlab-subset.mjs";
+import { groupTriggers, withAskedLogins } from "../../receiver/src/trigger-groups.mjs";
+import { parseTriggersDocument, triggersFileVersionFor } from "../src/triggers.mjs";
+import { itemAddJobFields } from "../src/new-task-taker.mjs";
 import { ownLabelStart } from "../src/new-task-job.mjs";
 import { azureActorId } from "../src/roadmap-items-azure.mjs";
 import { makeAzureRequest } from "../src/merge-gate-azure-reads.mjs";
@@ -128,4 +136,36 @@ test("a task is closed on the forges whose follow-ups are sent: its pull request
 	assert.deepEqual([g.sent.map((c) => c.body), g.left.length], [[{ state_event: "close" }, { state_event: "close" }], 0]);
 	const no = script([["PATCH", "/repos/acme/web/pulls/40", 403]]);
 	await assert.rejects(ITEM_CLOSERS.forgejo({ request: no.request })("acme/web", { number: 12, pullRequest: 40 }), (error) => error.status === 403, "a refusal of the first asks nothing more");
+});
+
+// Issue #1698 (REQ-SAME-TASK): words added to an issue start the run a comment with the automation's phrase would start there, or none. The receiver's own
+// answer to such a comment is the measure, on every forge: whatever a comment automation may set has to be on both, or the console's run is another one.
+test("Add this to it queues the job the receiver makes for a comment, but for the comment itself", () => {
+	const basis = { flow: "fix", maxTurns: 40, maxCostUsd: "2.00", provider: "anthropic", model: "claude-sonnet-5-5", thinkingLevel: "high", image: "pi-job:5.6.1", progress: true, statusComment: true, excludeTools: ["bash"], instructions: "Keep it small." };
+	// A run that goes on where it was takes no secret, so each half is asked by itself.
+	const halves = [{ ...basis, packages: true, resume: true, awaitInput: true, recover: true, steer: true }, { ...basis, secrets: { NPM_TOKEN: "op://web/npm/token" }, secretsProfile: "web" }];
+	const heard = {
+		github: (t) => filter("issue_comment", { action: "created", sender: { id: 7 }, repository: { full_name: "acme/web" }, issue: { number: 42, title: "T", body: "B", pull_request: false }, comment: { author_association: "OWNER", body: "@pi go" } }, { triggers: t, associations: ["OWNER"] }, 1, "d-1"),
+		forgejo: (t) => filterForgejo("issue_comment", parseForgejoSubset({ action: "created", sender: { id: 7, login: "dev" }, repository: { full_name: "acme/web", owner: { login: "acme" } }, issue: { number: 42, title: "T", body: "B", labels: [] }, comment: { body: "@pi go", user: { id: 7 } }, is_pull: false }), t.forgejo, t.knownFlows, 1, true, "d-1"),
+		gitlab: (t) => filterGitLab(parseGitLabSubset({ object_kind: "note", user: { id: 7, username: "dev" }, project: { id: 9, path_with_namespace: "acme/web" }, object_attributes: { action: "create", note: "@pi go", noteable_type: "Issue" }, issue: { iid: 42, title: "T", description: "B", labels: [] } }), t.gitlab, t.knownFlows, 1, true, "d-1"),
+		azure: (t) => filterAzure(parseAzureSubset({ id: "d-1", eventType: "workitem.commented", resourceContainers: { project: { id: "p" } }, resource: { id: 42, fields: { "System.TeamProject": "acme", "System.Title": "T", "System.Description": "B", "System.History": "@pi go", "System.ChangedBy": "Dev <dev@example.invalid>" } } }), t.azure, t.knownFlows, { id: "1", email: "pi@example.invalid" }, true, "d-1"),
+	};
+	assert.deepEqual(Object.keys(heard).sort(), [...FORGE_KINDS].sort(), "every forge");
+	for (const [kind, hear] of Object.entries(heard)) for (const settings of halves) {
+		const entry = { name: "On a comment", on: { type: "comment", phrase: "@pi" }, run: { kind, ...settings, ...(kind === "azure" && { repository: "web" }) } };
+		const parsed = parseTriggersDocument(JSON.stringify({ version: triggersFileVersionFor({ triggers: [entry] }), triggers: [entry] }), "/etc/pi/triggers.json");
+		const groups = groupTriggers(parsed.triggers);
+		const verdict = hear(groups);
+		assert.equal(verdict.enqueue, true, `${kind}: ${JSON.stringify(verdict)}`);
+		const theirs = withAskedLogins(groups, verdict.job);
+		const scope = { kind, repo: theirs.repo, ...(theirs.projectId !== undefined && { projectId: theirs.projectId }), ...(theirs.azure !== undefined && { azure: theirs.azure }) };
+		const ours = itemAddJobFields({ ask: { id: "0123456789abcdef", body: "It also does this on a phone.", automation: { index: 0 } }, base: entry, scope, number: 42, item: { title: "T", body: "B" } });
+		assert.equal(ours.target.body, "B\n\n## Added to it later\n\nIt also does this on a phone.", kind);
+		// What it may lack: the comment, who wrote it and how it steers a run at work. Its own delivery is another one.
+		const { steerMode, trigger: { comment, sender, deliveryId, ...trigger }, target, ...rest } = theirs;
+		assert.ok(comment !== undefined && sender !== undefined && deliveryId === "d-1", kind);
+		const { trigger: { sender: none, deliveryId: own, ...oursTrigger }, target: oursTarget, ...oursRest } = ours;
+		assert.deepEqual({ ...oursRest, trigger: oursTrigger, target: { ...oursTarget, body: target.body } }, { ...rest, trigger, target }, kind);
+		assert.deepEqual([none, own.startsWith("console-")], [{}, true], kind);
+	}
 });

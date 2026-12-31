@@ -1,0 +1,151 @@
+/**
+ * Looks like one you have, as the console finds it (issue #1698, `DES-SAME-TASK`): the tasks of a project that look like the one a person is writing.
+ *
+ * TWO LOOKS. The first reads the titles pi-dispatch keeps itself and what it knows of each (`work:titles:*`, the lane facts, a folder's own tasks), which is
+ * one look at Valkey, so it is there at once. The second asks the forges too, through a machine that holds the credential (`same-task-asks.mjs`), and is
+ * never waited for longer than `SAME_ASK_MS`. Where both know a task the forge's word holds, and what pi-dispatch knows of its run stands beside it.
+ *
+ * The person's words stay here. What goes to a machine is loose words of them, with anything that looks like a key taken out first.
+ */
+import { publishRedactor, secretValuesIn } from "@edgehero/pi-dispatch/doctor-results";
+import { folderTaskFacts } from "@edgehero/pi-dispatch/folder-tasks";
+import { newItemRef } from "@edgehero/pi-dispatch/roadmap-asks";
+import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
+import { SAME_TASKS_SHOWN, commonWordsOf, sameTasksOf, sameTitle, saysEnough, taskSaid } from "@edgehero/pi-dispatch/same-task";
+import { SAME_FORGES, SAME_NOT_MAX, SAME_REPOS_MAX, makeSameAsks } from "@edgehero/pi-dispatch/same-task-asks";
+import { redactAsRead } from "@edgehero/pi-dispatch/task-draft";
+import { escapeInterpreted } from "./panel.mjs";
+import { shortRef } from "./words.mjs";
+import { WORK_FORGE_ITEM_RE, readTitlesIn, repositoryOfItem, workFactsKey } from "@edgehero/pi-dispatch/work-record";
+
+/** The most of a person's text that is read, which is what an issue may hold. */
+export const SAME_TEXT_MAX = 16_384;
+/** How long what runs now is waited for: a page says "open" without it. */
+const LANES_MS = 1_500;
+const REF_RE = /^(?:(?:github|gitlab|forgejo|azure):[^\s#!]{1,200}|local:[a-z0-9-]{1,64})#[1-9][0-9]{0,9}$/i;
+const FIELDS = Object.freeze(["project", "repository", "title", "body", "not", "forge", "short"]);
+
+/** A page's question rebuilt from its closed fields, or `{ refusal }`. */
+export function sameQuestionOf(body) {
+  const bad = (what) => ({ refusal: `${what}. Nothing was looked for` });
+  if (body === null || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some((k) => !FIELDS.includes(k))) return bad("this takes a project, a repository, a title, a body, not, forge and short");
+  const { project, repository, title = "", body: text = "", not = [], forge = false, short = false } = body;
+  if (typeof project !== "string" || (repository !== undefined && typeof repository !== "string")) return bad("name the project the task is for");
+  if (typeof title !== "string" || typeof text !== "string" || typeof forge !== "boolean" || typeof short !== "boolean") return bad("title and body are text, and forge and short are true or false");
+  if (!Array.isArray(not) || not.length > SAME_NOT_MAX || !not.every((ref) => typeof ref === "string" && REF_RE.test(ref))) return bad(`not names at most ${SAME_NOT_MAX} tasks`);
+  return { project, repository, title: title.slice(0, 1_024), body: text.slice(0, SAME_TEXT_MAX), not, forge, short };
+}
+
+/** What is known here of how a task stands, `{ state, at?, pr? }`, `state` null where it is not. A task on a folder says it itself (`folder`). */
+export function standsOf(facts) {
+  if (facts === null || facts === undefined) return { state: null };
+  if (facts.folder !== undefined) return facts.folder;
+  const { pr = null, itemState = null, closedAt = null, closedAs = null } = facts;
+  if (itemState === "open") return { state: "open" };
+  if (itemState !== "closed") return { state: null };
+  if (closedAs === "not-planned") return { state: "not-planned", at: closedAt };
+  return pr?.state === "merged" ? { state: "fixed", at: closedAt ?? pr.closedAt ?? null, pr: pr.number } : { state: "closed", at: closedAt };
+}
+
+/** A task pi-dispatch keeps itself, as it stands: applied to its folder, ended another way, or open. */
+const folderStands = (task) => { const { closed } = folderTaskFacts(task); return closed === null ? { state: "open" } : { state: closed.how === "applied" ? "applied" : "closed", at: closed.at }; };
+
+const factsOf = (raw) => { try { const f = JSON.parse(raw); return f !== null && typeof f === "object" ? f : null; } catch { return null; } };
+const within = (work, ms) => { let timer; return Promise.race([Promise.resolve(work).catch(() => null), new Promise((resolve) => { timer = setTimeout(resolve, ms, null); })]).finally(() => clearTimeout(timer)); };
+
+/**
+ * `redis` the console's held client, `folderTasks` the tasks on folders (`rows()`), `envOf()` what the redactor knows this deployment's secrets by.
+ */
+export function makeSameTaskService({ redis, folderTasks, envOf = () => ({}), asks = makeSameAsks({ redis }), prefix = undefined }) {
+  const at = prefix === undefined ? [] : [prefix];
+  const known = async (items) => { const raws = items.length === 0 ? [] : await redis.mget(...items.map((item) => workFactsKey(item, ...at))); return items.map((_, i) => (typeof raws?.[i] === "string" ? factsOf(raws[i]) : null)); };
+  const redactor = () => publishRedactor(secretValuesIn(envOf() ?? {}));
+  /** Every title this deployment keeps of a project's repositories and folders: `[{ ref, title, item, facts }]`. */
+  async function own(project) {
+    const redact = redactor();
+    const members = (Array.isArray(project?.members) ? project.members : []).filter((m) => memberRepo(m) !== null);
+    const byName = new Map(members.map((m) => [m.toLowerCase(), m]));
+    const titles = (await readTitlesIn(redis, members, { ...(prefix !== undefined && { prefix }), redact })).filter(({ item }) => WORK_FORGE_ITEM_RE.test(item) && !item.includes("!"));
+    const facts = await known(titles.map(({ item }) => item));
+    const kept = typeof folderTasks?.rows === "function" ? (await folderTasks.rows()).filter(({ task }) => task !== null && task.project === project.id) : [];
+    return [
+      ...titles.map(({ item, title }, i) => ({ ref: `${byName.get(repositoryOfItem(item)) ?? repositoryOfItem(item)}${item.slice(repositoryOfItem(item).length)}`, item, title, facts: facts[i] })).filter(({ facts: f }) => f?.type !== "pull_request"),
+      ...kept.map(({ item, task }) => ({ ref: item, item, title: task.title, facts: { folder: folderStands(task) } })),
+    ];
+  }
+  const rowOf = ({ ref, item, title, facts }) => ({ ref, item, title, ...standsOf(facts), known: true });
+  return {
+    /**
+     * The tasks that look the same: `{ rows, unread, azure, left }`, the closest first, each `{ ref, title, state, at?, pr?, by?, why?, both, known?, lane? }`. `unread` the
+     * repositories a forge did not answer for, each with why, `azure` whether the project has one of Azure DevOps, whose search is not asked, and `left` how many are past the most that are asked. Null where too
+     * little was written to look for anything. `lanes()` each task's lane by its name, as the board has it (`{ [item]: lane }`), or null. Throws where Valkey
+     * did not answer.
+     */
+    async look({ project, repository, title, body, not = [], forge = false, signal = null, lanes = async () => null }) {
+      const redact = redactor();
+      const clean = (text) => redactAsRead(text, redact).replace(/\[redacted[^\]]*\]/gi, " ");
+      const words = { title: clean(title), body: clean(body) };
+      const tasks = (await own(project)).map(rowOf);
+      const common = commonWordsOf(tasks.map((t) => t.title));
+      const said = taskSaid(words, common);
+      // One that says word for word what is written is the same whatever its words are, also where each of them is too common to look for.
+      const away = new Set(not.map((ref) => ref.toLowerCase()));
+      const twins = tasks.filter((t) => !away.has(t.item) && sameTitle(words, t.title)).map((t) => ({ ...t, both: { files: [], words: [], title: true, score: 100 } }));
+      const standing = (rows, laned) => rows.slice(0, SAME_TASKS_SHOWN).map((t) => ({ ...t, ...(t.state === "open" && laned?.[t.item] !== undefined && { lane: laned[t.item] }) }));
+      if (!saysEnough(said)) return twins.length === 0 ? null : { rows: standing(twins, forge ? await within(lanes(), LANES_MS) : null), unread: [], azure: false, left: 0 };
+      const mine = [...twins, ...sameTasksOf(said, tasks, { common, not }).filter((t) => !twins.some((twin) => twin.ref === t.ref))].slice(0, SAME_TASKS_SHOWN);
+      // The chosen repository first: past the most that are asked, it is the others that are left out.
+      const members = (Array.isArray(project.members) ? project.members : []).filter((m) => memberRepo(m) !== null).sort((a, b) => Number(b === repository) - Number(a === repository));
+      const azure = members.some((m) => !SAME_FORGES.includes(memberRepo(m).kind));
+      const searched = members.filter((m) => SAME_FORGES.includes(memberRepo(m).kind));
+      const left = Math.max(0, searched.length - SAME_REPOS_MAX);
+      if (!forge) return { rows: mine, unread: [], azure, left };
+      const [got, laned] = await Promise.all([
+        asks.ask({ project: project.id, members: searched.slice(0, SAME_REPOS_MAX), said, common, not, signal }),
+        within(lanes(), LANES_MS),
+      ]);
+      const here = new Map(tasks.map((t) => [t.item, t]));
+      const found = got.found.map((f) => ({ ...f, item: f.ref.toLowerCase(), ...(here.has(f.ref.toLowerCase()) && { known: true }) }))
+        .map((f) => ({ ...f, both: twins.find((t) => t.item === f.item)?.both ?? f.both }));
+      const seen = new Set(found.map((f) => f.item));
+      const rows = [...found, ...mine.filter((t) => !seen.has(t.item))].sort((a, b) => b.both.score - a.both.score || Number(b.state === "open") - Number(a.state === "open") || (b.at ?? 0) - (a.at ?? 0));
+      return { rows: standing(rows, laned), unread: got.unread, azure, left };
+    },
+    /** What is known here of the tasks a form names, by the names they are kept under (`item`): `[{ ref, title, state }]`, in their order, without one that is not kept. For a preview, which says so. */
+    async named(project, items) {
+      const wanted = items.map((item) => item.toLowerCase());
+      const rows = (await own(project)).filter((t) => wanted.includes(t.item)).map(rowOf);
+      return wanted.flatMap((item) => rows.find((t) => t.item === item) ?? []);
+    },
+  };
+}
+
+// ---- in a preview ----------------------------------------------------------------------------------------------------------------
+
+/** The most open tasks Create task's preview names as nearly the same. */
+export const SAME_NAMED_MAX = 3;
+const ISSUE_RE = /^(.{3,250})#([1-9][0-9]{0,9})$/;
+/**
+ * An issue a form names, as `{ member, ref, item }` in the project's own spelling, or null for one of no repository of it. `ref` is how its forge finds it: a
+ * work item of Azure DevOps is its project's, where pi-dispatch keeps it (`item`) by the repository it was made for.
+ */
+export function memberIssueOf(ref, project) {
+  const m = ISSUE_RE.exec(typeof ref === "string" ? ref : "");
+  const member = m === null ? undefined : (Array.isArray(project?.members) ? project.members : []).find((x) => memberRepo(x) !== null && x.toLowerCase() === m[1].toLowerCase());
+  return member === undefined ? null : { member, ref: newItemRef(member, Number(m[2])), item: `${member}#${m[2]}`.toLowerCase() };
+}
+
+/** The same of a task a folder of the project has. */
+const localTaskOf = (ref, project) => (typeof ref === "string" && REF_RE.test(ref) && ref.startsWith(`local:${project?.id}#`) ? { ref, item: ref } : null);
+
+/**
+ * The line of Create task's preview that names what is nearly the same and open, `[]` for none. `refs` what the form says it showed: one of no repository or
+ * folder of the project is left out, and one that is not known here, since only its forge named it, stands by its reference alone.
+ */
+export async function nearlySameLines(refs, project, ctx) {
+  const named = (Array.isArray(refs) ? refs.slice(0, SAME_NOT_MAX) : []).map((ref) => memberIssueOf(ref, project) ?? localTaskOf(ref, project)).filter((at) => at !== null).slice(0, SAME_NAMED_MAX);
+  if (named.length === 0) return [];
+  const known = await Promise.resolve().then(() => ctx.a.sameTasks?.named?.(project, named.map((at) => at.item)) ?? []).catch(() => []);
+  const open = named.map((at) => ({ ...at, known: known.find((t) => t.item === at.item) ?? null })).filter(({ known: k }) => k === null || k.state === "open" || k.state === null);
+  return open.length === 0 ? [] : [`Nearly the same and open: ${open.map(({ ref, known: k }) => `${shortRef(ref)}${k === null ? "" : `, ${escapeInterpreted(k.title)}`}`).join("; ")}`];
+}

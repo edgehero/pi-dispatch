@@ -63,6 +63,8 @@ test("a draft is read whole or not at all: a field more, a field less, a text to
 		{ automation: "automation-3" }, { automation: "fix" }, { automation: 2 },
 	]) assert.equal(read(over), null, JSON.stringify(over));
 	for (const bad of [null, [], "x", { version: 1 }]) assert.equal(draftOf(bad, { member }), null);
+	// A line GitLab would carry out does not throw a paid draft away: Create task refuses it, where the person can change it (issue #1698).
+	assert.equal(draftOf({ ...DRAFT, automation: null, body: "Then:\n/close" }, { member: "gitlab:grp/ui" }).body, "Then:\n/close");
 	assert.equal(read({ title: "x".repeat(256) }, { member: "azure:P/r" }), null, "no longer than its forge takes");
 	assert.deepEqual([read({ title: "pay​ment‮" }).title, read({ body: "a​b" }).body], ["payment", "ab"], "what draws nothing is not there for nothing");
 	// Letters spelled in tag characters and in variation selectors: a person reads "Done", a model would read the rest.

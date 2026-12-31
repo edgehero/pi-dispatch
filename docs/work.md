@@ -312,6 +312,35 @@ With nothing changed, who merges is what the automation says: the page and the p
 New task does not offer an automation that is switched off, that starts several runs at once (`replicas`), that runs a command of pi's, that
 starts on a date, or whose label another automation above it in the file takes first. The page names each with why.
 
+### A task that looks like one you have
+
+While you write a new task, New task looks for tasks of the same project that say the same (issue #1698). Half a second after you stop typing it shows at
+most 3 of them under your words, open and closed. With none, nothing is there. You can always go on: it stops nothing, costs nothing and no model reads it.
+
+- **What each says**: what became of it, and why it is there. "Fixed 18 days ago in pull request #503. Both say export, button and files." One that was closed as not
+  planned says who decided that, when, and why, which GitHub alone keeps.
+- **Where it looks**: the titles pi-dispatch keeps, for 35 days after the task last moved, and the issues of up to 5 of the project's repositories on GitHub, GitLab and Forgejo, the one you
+  picked first. A worker with that forge's credential asks. When one does not answer within 4 seconds, or takes few more questions this hour, the page says so and shows what it knows itself. It
+  also says how many repositories were not asked. Azure DevOps is not asked yet.
+- **What leaves pi-dispatch**: a few loose words and names of files, to the forge that has the project already. Never a sentence, and it is in no log.
+- **Not the same** takes them away, for as long as this form stands in your tab.
+
+**Add this to it**, on an open one, puts your words on that issue in place of making a second task. The preview shows the whole comment as it will be written, by pi-dispatch's own
+account, whom an `@name` in it tells, and what starts. That is the [automation that listens to comments](triggers.md) on that forge, with its own model, limits and budgets, as if somebody had
+written its phrase there. Your words need no phrase.
+
+The task keeps its own **Done when**. pi reads the lines you add with it, and no review goes by them: change the list [on the task's page](#when-a-task-is-done) where they should count.
+On GitLab a line that begins with a command, such as `/close` or `/assign`, is refused, because GitLab would carry it out. A path such as `/api/health` is none.
+
+Only the comment is added, and nothing starts, when:
+
+- no automation listens to comments there, or it is off, runs a command of pi's or starts several runs at once;
+- pi works on the issue or its pull request, or a run of it is in line;
+- a run on it began less than 10 minutes ago, as with any comment there;
+- somebody is asked something on it. Your words are no answer to that: answer it on its task.
+
+The next run on that issue reads the comment. Your pictures go with it, after those the task has, 4 in all.
+
 ### Pictures with a task
 
 A new task takes up to 4 pictures (issue #1697), of a fault, a sketch or a page as it should be. Paste them, drop them on the form, or press **Add a

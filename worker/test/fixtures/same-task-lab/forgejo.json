@@ -1,0 +1,193 @@
+{
+ "about": "Forgejo 15 in a local container on 31 December 2026, its issue search on both of its engines (one word a question answers the same on each), a pull request merged with Closes, and an issue closed by hand with a comment after it.",
+ "answers": [
+  {
+   "route": "GET /repos/drill/web/issues?type=issues&state=all&q=export&limit=10",
+   "body": [
+    {
+     "id": 4,
+     "html_url": "http://127.0.0.1:6617/drill/web/issues/4",
+     "number": 4,
+     "user": {
+      "id": 1,
+      "login": "drill",
+      "html_url": "http://127.0.0.1:6617/drill"
+     },
+     "title": "Zebra stripes",
+     "body": "in the table, exported as well",
+     "state": "open",
+     "created_at": "2026-12-31T03:51:37Z",
+     "closed_at": null,
+     "pull_request": null
+    },
+    {
+     "id": 2,
+     "html_url": "http://127.0.0.1:6617/drill/web/issues/2",
+     "number": 2,
+     "user": {
+      "id": 1,
+      "login": "drill",
+      "html_url": "http://127.0.0.1:6617/drill"
+     },
+     "title": "Show progress while an export runs",
+     "body": "A spinner in src/export/ExportButton.tsx",
+     "state": "open",
+     "created_at": "2026-12-31T03:51:37Z",
+     "closed_at": null,
+     "pull_request": null
+    },
+    {
+     "id": 1,
+     "html_url": "http://127.0.0.1:6617/drill/web/issues/1",
+     "number": 1,
+     "user": {
+      "id": 1,
+      "login": "drill",
+      "html_url": "http://127.0.0.1:6617/drill"
+     },
+     "title": "Export makes two files",
+     "body": "The export button in src/export/ExportButton.tsx can be clicked twice.",
+     "state": "closed",
+     "created_at": "2026-12-31T03:51:37Z",
+     "closed_at": "2026-12-31T03:51:39Z",
+     "pull_request": null
+    }
+   ]
+  },
+  {
+   "route": "GET /repos/drill/web/issues?type=issues&state=all&q=button&limit=10",
+   "body": [
+    {
+     "id": 2,
+     "html_url": "http://127.0.0.1:6617/drill/web/issues/2",
+     "number": 2,
+     "user": {
+      "id": 1,
+      "login": "drill",
+      "html_url": "http://127.0.0.1:6617/drill"
+     },
+     "title": "Show progress while an export runs",
+     "body": "A spinner in src/export/ExportButton.tsx",
+     "state": "open",
+     "created_at": "2026-12-31T03:51:37Z",
+     "closed_at": null,
+     "pull_request": null
+    },
+    {
+     "id": 1,
+     "html_url": "http://127.0.0.1:6617/drill/web/issues/1",
+     "number": 1,
+     "user": {
+      "id": 1,
+      "login": "drill",
+      "html_url": "http://127.0.0.1:6617/drill"
+     },
+     "title": "Export makes two files",
+     "body": "The export button in src/export/ExportButton.tsx can be clicked twice.",
+     "state": "closed",
+     "created_at": "2026-12-31T03:51:37Z",
+     "closed_at": "2026-12-31T03:51:39Z",
+     "pull_request": null
+    }
+   ]
+  },
+  {
+   "route": "GET /repos/drill/web/issues/1/timeline?limit=50",
+   "body": [
+    {
+     "id": 3,
+     "type": "pull_ref",
+     "html_url": "http://127.0.0.1:6617/drill/web/issues/1#issuecomment-3",
+     "user": {
+      "id": 1,
+      "login": "drill",
+      "html_url": "http://127.0.0.1:6617/drill"
+     },
+     "body": "",
+     "created_at": "2026-12-31T03:51:37Z",
+     "ref_issue": {
+      "id": 5,
+      "html_url": "http://127.0.0.1:6617/drill/web/pulls/5",
+      "number": 5,
+      "user": {
+       "id": 1,
+       "login": "drill",
+       "html_url": "http://127.0.0.1:6617/drill"
+      },
+      "title": "Fix the button",
+      "body": "Closes #1",
+      "state": "closed",
+      "created_at": "2026-12-31T03:51:37Z",
+      "closed_at": "2026-12-31T03:51:39Z",
+      "pull_request": {
+       "merged": true,
+       "html_url": "http://127.0.0.1:6617/drill/web/pulls/5"
+      }
+     },
+     "ref_action": "closes"
+    },
+    {
+     "id": 6,
+     "type": "close",
+     "html_url": "http://127.0.0.1:6617/drill/web/issues/1#issuecomment-6",
+     "user": {
+      "id": 1,
+      "login": "drill",
+      "html_url": "http://127.0.0.1:6617/drill"
+     },
+     "body": "",
+     "created_at": "2026-12-31T03:51:39Z",
+     "ref_issue": null,
+     "ref_action": "none"
+    }
+   ]
+  },
+  {
+   "route": "GET /repos/drill/web/issues/3/timeline?limit=50",
+   "body": [
+    {
+     "id": 1,
+     "type": "close",
+     "html_url": "http://127.0.0.1:6617/drill/web/issues/3#issuecomment-1",
+     "user": {
+      "id": 1,
+      "login": "drill",
+      "html_url": "http://127.0.0.1:6617/drill"
+     },
+     "body": "",
+     "created_at": "2026-12-31T03:51:37Z",
+     "ref_issue": null,
+     "ref_action": "none"
+    },
+    {
+     "id": 2,
+     "type": "comment",
+     "html_url": "http://127.0.0.1:6617/drill/web/issues/3#issuecomment-2",
+     "user": {
+      "id": 1,
+      "login": "drill",
+      "html_url": "http://127.0.0.1:6617/drill"
+     },
+     "body": "we do not want this",
+     "created_at": "2026-12-31T03:51:37Z",
+     "ref_issue": null,
+     "ref_action": "none"
+    }
+   ]
+  },
+  {
+   "route": "POST /repos/drill/web/issues/2/comments",
+   "body": {
+    "id": 8,
+    "html_url": "http://127.0.0.1:6617/drill/web/issues/2#issuecomment-8",
+    "user": {
+     "id": 1,
+     "login": "drill",
+     "html_url": "http://127.0.0.1:6617/drill"
+    },
+    "body": "**Two files**\n\nThe button again.",
+    "created_at": "2026-12-31T03:51:42Z"
+   }
+  }
+ ]
+}

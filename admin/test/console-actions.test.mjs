@@ -540,7 +540,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     // Issue #1724: a planned task started, and a message when one is done.
     "task-start": "task-start", "start-elsewhere": "start-elsewhere", "start-other-model": "start-other-model", "task-tell": "task-tell",
     "held-change": "held-change",
-    "task-create": "task-create",
+    "task-create": "task-create", "task-add": "task-add",
     // Issue #1310: a goal, its plan's close and a refused task tried again.
     "plan-create": "plan-create", "plan-close": "plan-close", "plan-task-again": "plan-task-again",
     // pi's draft of one (issue #1358 part 2).
@@ -613,7 +613,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
   // Issue #1359: a dispatcher's resume and a workflow's spend again (the WorkWatchCalm card's paid Resume).
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "dispatcher-start-on", "dispatcher-starts-resume", "egress-answer", "fault-go-on", "fault-try", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "goals-organise", "host-canary", "main-set", "main-test", "model-pool-check", "package-canary", "parked-answer", "parts-draft", "plan-create", "plan-draft", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-elsewhere", "start-now", "start-other-model", "starter-apply", "starter-upgrade", "steer", "steps-draft", "task-create", "task-draft", "task-end", "task-start", "todo-report", "todo-site", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-draft", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "dispatcher-start-on", "dispatcher-starts-resume", "egress-answer", "fault-go-on", "fault-try", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "goals-organise", "host-canary", "main-set", "main-test", "model-pool-check", "package-canary", "parked-answer", "parts-draft", "plan-create", "plan-draft", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-elsewhere", "start-now", "start-other-model", "starter-apply", "starter-upgrade", "steer", "steps-draft", "task-add", "task-create", "task-draft", "task-end", "task-start", "todo-report", "todo-site", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-draft", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "fleet-upgrade-rerun", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -649,9 +649,9 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "task-draft": ["project", "repository", "folder", "words", "pictures", "again"],
     "task-draft-stop": ["draft"],
     "task-start": ["item", "with"], "start-elsewhere": ["jobId", "host"], "start-other-model": ["jobId", "model", "others"], "task-tell": ["item", "on"],
-    "folder-task-create": ["project", "folder", "title", "body", "doneWhen", "pictures", "flow", "model", "maxTurns", "image", "uncommitted", "pauseHours", "goal"],
+    "folder-task-create": ["project", "folder", "title", "body", "doneWhen", "pictures", "same", "flow", "model", "maxTurns", "image", "uncommitted", "pauseHours", "goal"],
     "folder-task-again": ["item", "n", "on", "note", "uncommitted", "pauseHours"], "folder-task-apply": ["item"], "folder-task-put-back": ["item"], "folder-task-drop": ["item"],
-    "task-create": ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "pictures", "goal", "start", "only", "flow", "model", "maxTurns", "image"],
+    "task-create": ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "pictures", "same", "goal", "start", "only", "flow", "model", "maxTurns", "image"], "task-add": ["project", "ref", "title", "body", "doneWhen", "pictures"],
     "plan-create": [...GOAL_FIELDS], "plan-close": ["project", "plan"], "plan-task-again": ["project", "plan", "task"],
     "retry-failed": ["jobId", "queue"], "remove-failed": ["jobId", "queue"], "retry-all-failed": ["queue", "repo"], "remove-all-failed": ["queue", "repo"],
     "run-fork": ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
@@ -743,7 +743,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // And the line of Add a machine and its three.
   // Issue #1778: a group of logins.
   // Issue #1778: a group of logins, and which agent runs a provider's models.
-  assert.equal(ACTIONS.length, 342 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 343 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -1192,6 +1192,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["task-create", { target: "github:acme/web", reserve: r(2_000_000) }, twice("The issue stays on its forge, where nothing is deleted from here; cancel its run on its task."), null, "Create task for up to $2.00", "Asked a machine to open an issue on github:acme/web and start its run"],
     ["task-create", { target: "github:acme/web", free: true, reserve: null }, twice("The issue stays on its forge, where nothing is deleted from here: close it there."), null, "Open the issue", "Asked a machine to open an issue on github:acme/web"],
     // Issue #1310: a goal with nothing that starts by itself, one drive starts with the most it may cost, and one with no amount.
+    ["task-add", { target: "github:acme/web#12", plan: { automation: "On a comment", item: "github:acme/web#12" }, reserve: r(2_000_000) }, twice("The comment stays on its forge, where nothing is deleted from here; cancel its run on its task."), null, "Add it and start for up to $2.00", "Asked a machine to add this to web#12 and start On a comment"],
+    ["task-add", { target: "github:acme/web#12", free: true, plan: { automation: null, item: "github:acme/web#12" }, reserve: null }, twice("The comment stays on its forge, where nothing is deleted from here: take it away there."), null, "Add the comment", "Asked a machine to add this to web#12"],
     ["task-start", { target: "github:acme/web#12", plan: { automation: "frontend-fix (Trigger 2)", item: "github:acme/web#12" }, reserve: r(2_000_000) }, twice("Take it out of line on its task; the label stays on the issue until you take it off there."), null, "Start it for up to $2.00", "Asked a machine to start frontend-fix (Trigger 2) on web#12"],
     ["start-elsewhere", { target: "gh-r", plan: { host: "build3", kept: true, item: "github:acme/web#12" }, payload: { host: "build3" }, reserve: r(2_000_000) }, twice("What it had done there is let go; cancel the new run on its task."), null, "Start again for up to $2.00", "Started web#12 again, away from build3"],
     ["start-other-model", { target: "gh-r", plan: { model: "openrouter/q", item: "github:acme/web#12" }, payload: { model: "openrouter/q" }, reserve: r(2_000_000) }, twice("Cancel it on its task once it runs."), null, "Start it for up to $2.00", "Started web#12 on openrouter/q"],
@@ -1435,7 +1437,7 @@ function goldenForms() {
       }
       forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|starters|starter-upgrade|review|probe|limit|window|answer-rule)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
       // or nothing for the row whose words are the answer.
-      names: [...m[2].matchAll(/<(?:input|select|textarea|button)\b[^>]*\sname="([^"]+)"[^>]*>/g)].flatMap((n) => (/ type="radio"/.test(n[0]) ? (/ data-key="([^"]+)"/.exec(n[0])?.[1] ?? []) : [n[1]])) });
+      names: [...m[2].matchAll(/<(?:input|select|textarea|button)\b[^>]*\sname="([^"]+)"[^>]*>/g)].filter((n) => !/ form="/.test(n[0])).flatMap((n) => (/ type="radio"/.test(n[0]) ? (/ data-key="([^"]+)"/.exec(n[0])?.[1] ?? []) : [n[1]])) });
     }
   }
   return forms;
@@ -4640,7 +4642,7 @@ test("issue #1166: question-answer's two previews: a skill's question is a paid 
   assert.ok(String(doneBannerHtml(change)).includes(` No undo: ${esc(UNDO_SENTENCES.residentAnswer)}</p>`));
   assert.equal(ACTIONS.find((a) => a.name === "question-answer").paid, true, "the action itself stays paid");
   // Issue #1266: and a message to a resident, free for a writer or a side with no model.
-  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "todo-report", "resident-message", "main-test", "task-create", "plan-create", "project-edit", "project-follow-ups", "project-delete", "resident-add", "resident-edit", "starter-upgrade", "trigger-environment-edit", "trigger-run-set", "trigger-follow-up", "main-set", "task-end", "todo-site"], "the actions that opt in");
+  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "todo-report", "resident-message", "main-test", "task-create", "task-add", "plan-create", "project-edit", "project-follow-ups", "project-delete", "resident-add", "resident-edit", "starter-upgrade", "trigger-environment-edit", "trigger-run-set", "trigger-follow-up", "main-set", "task-end", "todo-site"], "the actions that opt in");
 });
 
 // Issue #1462 (fix 7 of the review): a resident's To do's report reaches its inbox and starts no run, so its Confirm is the plain one,
@@ -5018,7 +5020,7 @@ test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and
     assert.equal(await both(name, body), 200, name);
     assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "tick"], name);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "setup-talk-undo", "start-now", "held-change", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "change-approve", "change-take-back", "todo-hold", "todo-release", "answer-withdraw", "task-end", "follow-up-stop", "follow-up-resume", "task-create", "task-start", "start-elsewhere", "start-other-model", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop", "automation-delete", "starter-undo", "project-add", "project-edit", "project-delete"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, ends what it waits for, or says whose project it is");
+  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "setup-talk-undo", "start-now", "held-change", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "change-approve", "change-take-back", "todo-hold", "todo-release", "answer-withdraw", "task-end", "follow-up-stop", "follow-up-resume", "task-create", "task-add", "task-start", "start-elsewhere", "start-other-model", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop", "automation-delete", "starter-undo", "project-add", "project-edit", "project-delete"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, ends what it waits for, or says whose project it is");
 });
 
 test("issue #1470: a To do's report says the limit of the run it starts, what pi misses and what the item will read; a tick and a hold say who sees them, and a person alone does any of them", async () => {
@@ -5288,6 +5290,10 @@ test("the Tasks board's browser check opens the real previews of a choice, of an
   const dlg = await start({ paths, a: { newTask: { sameAs: async () => ({ id: null }) } } });
   const { automation } = taskPlaces({ projects: [{ id: "web", members: ["github:acme/web"] }], triggers: readTaskTriggers({ path: paths.triggersPath, fs: nodeFs }), query: {} });
   drawn.task = (await dlg.act("task-create", { project: "web", repository: "github:acme/web", automation: automation.index, digest: automation.digest, title: "Export button: show it is busy, and ignore a second click", body: "The export button can be clicked twice while an export runs. Show that it is busy and ignore the second click.", doneWhen: "The button shows a spinner while an export runs.\nA second click does nothing until the export ends.\nA test covers both.", start: true, maxTurns: 40 })).json().html;
+  // Issue #1698: and of the same words added to an issue that is there.
+  const adds = await start({ paths, a: { env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-5-5" }, newTask: { sameAs: async () => ({ id: null }) }, fleet: { snapshot: async () => ({}) }, sameTasks: { named: async () => [{ ref: "github:acme/web#528", item: "github:acme/web#528", title: "Show progress while an export runs", state: "open" }] } } });
+  drawn.add = (await adds.act("task-add", { project: "web", ref: "github:acme/web#528", title: "Export button: show it is busy, and ignore a second click", body: "The export button can be clicked twice while an export runs. Show that it is busy and ignore the second click.", doneWhen: "The button shows a spinner while an export runs.\nA second click does nothing until the export ends." })).json().html;
+  assert.ok(drawn.add.includes("Add this to web#528") && drawn.add.includes(">Add it, up to $2.00</button>"), drawn.add);
   // And of a draft by pi, over the same words (part 2).
   const asks = await start({ paths, a: { env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-5-5" }, taskDrafts: { sameAs: async () => ({ id: null }) } } });
   drawn.draft = (await asks.act("task-draft", { project: "web", repository: "github:acme/web", words: "The export button can be clicked twice while an export runs. Show that it is busy and ignore the second click." })).json().html;
@@ -5333,14 +5339,17 @@ test("a one-line change in a 3000-line file previews small and shows the change;
 
 // ---- the browser script ----------------------------------------------------------------------------------------------
 
-test("the script writes markup in exactly nine places: the confirm slot, the panel swap behind data-panel, the checker result, Check an event's parts, a whole file's answer, a To do's steps after a tick, a view the Assistant proposed, the tabs and filters over a narrowed list (issue #1706), and the transcript append into [data-transcript]", () => {
+test("the script writes markup in exactly ten places: the confirm slot, the panel swap behind data-panel, the checker result, Check an event's parts, a whole file's answer, a To do's steps after a tick, a view the Assistant proposed, the tabs and filters over a narrowed list (issue #1706), the tasks that look the same (issue #1698), and the transcript append into [data-transcript]", () => {
   // Issue #737: the preview's bar goes into the page's ONE confirm slot (the answer's `html`, and the skeleton it
   // restores), never into the form or its section; a panel swap stays behind data-panel; the transcript append as before.
   const writes = CONSOLE_SCRIPT.match(/[\w.]+\.(?:innerHTML|outerHTML)\s*=|[\w.]*insertAdjacentHTML|document\.write/g) ?? [];
-  assert.deepEqual([...new Set(writes.map((w) => w.replace(/\s+/g, "")))].sort(), ["checkResult.innerHTML=", "el.innerHTML=", "fileAnswer.innerHTML=", "part.innerHTML=", "partNode.innerHTML=", "place.innerHTML=", "row.innerHTML=", "slot.innerHTML=", "tbox.insertAdjacentHTML"]);
+  assert.deepEqual([...new Set(writes.map((w) => w.replace(/\s+/g, "")))].sort(), ["checkResult.innerHTML=", "el.innerHTML=", "fileAnswer.innerHTML=", "newTaskSame.innerHTML=", "part.innerHTML=", "partNode.innerHTML=", "place.innerHTML=", "row.innerHTML=", "slot.innerHTML=", "tbox.insertAdjacentHTML"]);
   // Issue #1470: `part` is one the server marked for the question the tick names (a hash, checked), and takes the confirm's own steps.
   assert.match(CONSOLE_SCRIPT, /return \/\^\[a-f0-9\]\{64\}\$\/\.test\(String\(t\.body\.questionId\)\) \? document\.querySelectorAll\('\[data-todo-steps="' \+ t\.body\.questionId \+ '"\]'\) : \[\];/);
   assert.equal((CONSOLE_SCRIPT.match(/\bpart\.innerHTML/g) ?? []).length, 1);
+  // Issue #1698: `newTaskSame` is the form's own marked place, and takes the server's part (a string, checked).
+  assert.match(CONSOLE_SCRIPT, /var newTaskSame = newTaskForm \? newTaskForm\.querySelector\("\[data-nt-same\]"\) : null;/);
+  assert.match(CONSOLE_SCRIPT, /typeof r\.body\.html !== "string"\) return null;\n\s+return \{ html: r\.body\.html,/);
   // Issue #1328: `place` is an element the bundle marked for a proposed view, and takes the server's card (a string, checked).
   assert.equal((CONSOLE_SCRIPT.match(/\bplace\.innerHTML/g) ?? []).length, 1);
   assert.match(CONSOLE_SCRIPT, /if \(!place \|\| [^\n]*!place\.hasAttribute\("data-chat-view"\)[^\n]*\) return;/);
@@ -16185,6 +16194,111 @@ test("issue #1697: Create task takes the pictures of its form: the preview says 
   assert.deepEqual((await asks()).filter((one) => one.title === "Another").map((one) => [one.v, one.pictures]), [[1, undefined]]);
 });
 
+// ---- Add this to it (issue #1698, REQ-SAME-TASK): a person's words on an issue that is there, and what a comment starts --------------------
+
+const COMMENTS = Object.freeze([...TASK_TRIGGERS, { name: "On a comment", on: { type: "comment", phrase: "/pi" }, run: { kind: "github", flow: "fix", maxCostUsd: "1.50" } }]);
+const ADD = Object.freeze({ project: "web", ref: "github:acme/web#528", title: "Export is dead", body: "In <b>Safari</b> nothing happens, @mona", doneWhen: "it works in Safari" });
+/** A console whose Add this to it has these tasks known here and these lanes, over the test's own keys. */
+async function addConsole(t, { triggers = COMMENTS, lanes = {}, known = [{ ref: "github:acme/web#528", item: "github:acme/web#528", title: "Export button dead", state: "open" }], a = {}, ...over } = {}) {
+  return newTaskConsole(t, { triggers, a: { fleet: { snapshot: async (o) => (o?.work === true ? { work: { byItem: lanes } } : {}) }, sameTasks: { named: async (_p, refs) => known.filter((k) => refs.map((r) => r.toLowerCase()).includes(k.item)) }, taskPictures: { ...keptPictures(), listOf: async () => ({ pictures: [] }) }, ...a }, ...over });
+}
+
+test("issue #1698: Add this to it shows the comment whole, whose account writes it and what its automation may cost, and its confirm keeps one ask, named to its person", live, async (t) => {
+  const { c, asks } = await addConsole(t);
+  const p = (await c.act("task-add", ADD)).json();
+  assert.deepEqual([p.paid, p.confirmLabel], [true, "Add it and start for up to $1.50"], JSON.stringify(p));
+  const said = p.summary.join("\n");
+  assert.match(said, /^Add this to web#528, Export button dead\n/);
+  assert.match(said, /The comment above goes by pi-dispatch's own GitHub account, and is recorded as yours/);
+  assert.match(said, /Then On a comment starts on it: with .*; the deployment's turns/);
+  assert.match(p.html.split("Every detail")[0], /<h3 class="wf-h3">The comment<\/h3>[^]*In &lt;b&gt;Safari&lt;\/b&gt; nothing happens, @mona[^]*data-confirm/, "the words as they will stand, as text, in front of the button");
+  assert.match(said, /The task's own Done when stays as it is: pi reads the one you add with it, and no review goes by it/);
+  assert.match(said, /It names @mona, whom GitHub tells/);
+  assert.deepEqual(await asks(), [], "a preview keeps nothing");
+  assert.equal((await c.confirm("task-add", p.ticket)).status, 200);
+  const [ask, ...more] = await asks();
+  assert.deepEqual([more.length, ask.mode, ask.member, ask.ref, ask.by, ask.automation.name, ask.title], [0, "add", "github:acme/web", "github:acme/web#528", "alice", "On a comment", undefined]);
+  assert.match(ask.body, /^\*\*Export is dead\*\*\n\nIn <b>Safari<\/b> nothing happens, @mona\n\n[^]*it works in Safari/);
+  assert.ok(!JSON.stringify(c.audit.rows).includes("Safari"), "the log has what was done and never the words");
+  assert.deepEqual(c.audit.rows.filter((r) => r.kind === "task-add").map((r) => [r.outcome, r.target]).at(-1), ["ok", "github:acme/web#528"]);
+  assert.doesNotMatch((await c.act("task-add", { ...ADD, doneWhen: "", body: "In Safari nothing happens" })).json().summary.join("\n"), /Done when|It names/);
+  // Pressed twice, in this tab or by somebody else, it is one comment; and Create task with the same words is another thing.
+  assert.match((await c.act("task-add", ADD)).json().error, /added these same words a moment ago/);
+  assert.equal((await c.act("task-add", { ...ADD, title: "", body: "Other words" })).status, 200);
+});
+
+test("issue #1698: where pi works on it, somebody is asked something, or no comment starts anything, only the comment is added and the preview says why", live, async (t) => {
+  for (const [opts, why] of [
+    [{ lanes: { "github:acme/web#528": "work" } }, /Nothing starts from it: pi works on it now/],
+    [{ lanes: { "github:acme/web#528": "line" } }, /a run of it is in line already/],
+    [{ lanes: { "github:acme/web#528": "you" } }, /it waits for a person's answer, and this is none/],
+    [{ triggers: TASK_TRIGGERS }, /no automation of acme\/web starts on a comment/],
+    [{ triggers: [...TASK_TRIGGERS, { on: { type: "comment", phrase: "/pi" }, run: { kind: "github", flow: "fix", replicas: 2 } }] }, /starts several runs at once/],
+  ]) {
+    const { c, asks } = await addConsole(t, opts);
+    const p = (await c.act("task-add", ADD)).json();
+    assert.deepEqual([p.paid, p.confirmLabel], [false, "Add the comment"], JSON.stringify(p));
+    assert.match(p.summary.join("\n"), why);
+    assert.match(p.html, /Person only:<\/b> Adding to an issue writes a comment recorded as the person&#39;s; only a person does it|Person only:<\/b> Adding to an issue writes a comment recorded as the person's; only a person does it/);
+    assert.equal((await c.confirm("task-add", p.ticket)).status, 200);
+    assert.deepEqual((await asks()).map((one) => [one.mode, one.automation]), [["add", undefined]]);
+  }
+  // A review or a pull request of it that is done asks nobody and runs nothing: a comment starts it.
+  const { c } = await addConsole(t, { lanes: { "github:acme/web#528": "review" } });
+  assert.equal((await c.act("task-add", ADD)).json().paid, true);
+  const { c: blind } = await addConsole(t, { a: { fleet: { snapshot: async () => null } } });
+  assert.match((await blind.act("task-add", ADD)).json().summary.join("\n"), /What runs now could not be read: where something works on it already, only the comment is added/);
+});
+
+test("issue #1698: a comment on a work item of Azure DevOps says of itself that no test has met it", live, async (t) => {
+  const { c, paths } = await addConsole(t, { known: [] });
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 1, projects: [{ id: "web", members: ["azure:Shop/web"] }] }));
+  const said = (await c.act("task-add", { ...ADD, ref: "azure:Shop/web#12" })).json().summary.join("\n");
+  assert.match(said, /Azure DevOps is not tested yet: the comment is written by its documented API/);
+  assert.doesNotMatch(said, /work item is made/);
+});
+
+test("issue #1698: only an issue of the project that is open is added to, with words, with no phrase of its automation in them, and by a person alone", live, async (t) => {
+  const { c, asks } = await addConsole(t);
+  for (const [over, status, error] of [
+    [{ ref: "github:acme/other#1" }, 400, /must name an issue of this project/], [{ ref: "local:web#4" }, 400, /must name an issue/], [{ ref: undefined }, 400, /must name an issue/], [{ project: "nope" }, 400, /must name an issue/],
+    [{ title: "", body: "", doneWhen: "" }, 400, /write what should be added/], [{ body: "please /pi go on" }, 400, /your words hold \/pi/], [{ body: "x".repeat(70_000) }, 413, /./],
+  ]) {
+    const r = await c.act("task-add", { ...ADD, ...over });
+    assert.equal(r.status, status, `${JSON.stringify(over).slice(0, 80)}: ${r.text.slice(0, 300)}`);
+    assert.match(r.json().error, error);
+  }
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("task-add", ADD, await c.cookieFor(token))).status, 403);
+  assert.deepEqual([actionAgentPolicy("task-add").mode, actionAgentPolicy("task-add").tools ?? []], ["person", []], "no tool and no Assistant card adds a word");
+  assert.ok((await import("../src/console/actions.mjs")).PAGE_UNASKABLE.includes("task-add"), "nor does a page a job wrote");
+  const { c: closed } = await addConsole(t, { known: [{ ref: "github:acme/web#528", item: "github:acme/web#528", title: "Export", state: "fixed" }] });
+  assert.match((await closed.act("task-add", ADD)).json().error, /web#528 is closed since/);
+  // One that only its forge named is not known here: the machine that takes it asks the forge.
+  const { c: unknown } = await addConsole(t, { known: [] });
+  assert.match((await unknown.act("task-add", ADD)).json().summary[0], /^Add this to web#528$/);
+  assert.deepEqual(await asks(), []);
+});
+
+test("issue #1698: the form's pictures go to the task that is there, four at most in all", live, async (t) => {
+  const had = (n) => ({ a: { taskPictures: { ...keptPictures(), listOf: async () => ({ pictures: Array(n).fill({}) }) } } });
+  const { c, asks } = await addConsole(t, had(2));
+  const p = (await c.act("task-add", { ...ADD, pictures: WITH_PICTURES })).json();
+  assert.match(p.summary.join("\n"), /2 pictures go with it[^]*The issue says only how many there are/);
+  assert.equal((await c.confirm("task-add", p.ticket)).status, 200);
+  assert.deepEqual((await asks()).map((one) => [one.v, one.pictures.length]), [[2, 2]]);
+  const { c: full } = await addConsole(t, had(3));
+  assert.match((await full.act("task-add", { ...ADD, pictures: WITH_PICTURES })).json().error, /web#528 has 3 pictures already, and a task takes 4/);
+  const { c: later } = await addConsole(t, { a: { taskPictures: { ...keptPictures(), listOf: async () => ({ newer: true }) } } });
+  assert.match((await later.act("task-add", { ...ADD, pictures: WITH_PICTURES })).json().error, /kept by a later release/);
+});
+
+test("issue #1698: Create task's preview names what its form showed as nearly the same and open", live, async (t) => {
+  const { c, body } = await addConsole(t);
+  const said = async (same) => (await c.act("task-create", body({ same }))).json().summary.join("\n");
+  assert.match(await said(["github:acme/web#528"]), /Nearly the same and open: web#528, Export button dead/);
+  for (const none of [undefined, [], ["github:other/x#1"], "x", [5]]) assert.doesNotMatch(await said(none), /Nearly the same/);
+});
+
 test("issue #1697: a picture that is gone, a list that is none and a Valkey that is silent each stop the press, before anything is kept", live, async (t) => {
   const open = async (kept) => newTaskConsole(t, { a: { taskPictures: kept } });
   const press = async (kept, pictures) => { const { c, body, asks } = await open(kept); const r = await c.act("task-create", body({ pictures })); assert.deepEqual(await asks(), []); return [r.status, r.json().error]; };
@@ -17997,7 +18111,7 @@ test("every paid preview that holds dollars asked what the limits have left for 
     "roadmap-update-now": ["example"],
     "run-enqueue": ["example"],
     "run-fork": ["org/repo"],
-    "start-elsewhere": ["acme/web"], "start-other-model": ["acme/web"], "task-create": ["acme/web"], "task-start": ["acme/web"],
+    "start-elsewhere": ["acme/web"], "start-other-model": ["acme/web"], "task-create": ["acme/web"], "task-add": ["acme/web"], "task-start": ["acme/web"],
     "task-draft": ["acme/web", "site"], "parts-draft": ["acme/web"], "plan-draft": ["acme/web"], "steps-draft": ["acme/docs"],
     "todo-report": ["acme/web"],
     "trigger-fire": ["example"],

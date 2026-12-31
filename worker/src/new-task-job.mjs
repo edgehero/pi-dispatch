@@ -11,6 +11,13 @@ import { isProjectId } from "./project-id.mjs";
 export const NEW_TASK_STARTED_BY = "new-task";
 /** The delivery id a task's job is queued under: the console's, which no forge sends, and one for each ask. */
 export const newTaskDeliveryId = (id) => `console-task-${id}`;
+/** How each forge's receiver names a comment on a job (`trigger`), for a job the console or a worker makes that is one: the event, its action, and whether it says who wrote it (GitHub alone). */
+export const COMMENT_DELIVERY = Object.freeze({
+	github: { event: "issue_comment", action: "created", association: true },
+	forgejo: { event: "issue_comment", action: "created", association: false },
+	gitlab: { event: "note", action: "create", association: false },
+	azure: { event: "workitem.commented", action: "commented", association: false },
+});
 const DELIVERY_RE = /^console-task-[a-f0-9]{16}$/;
 /** Why a job that pi-dispatch's own label asked for ends: its task has its run already (`ownLabelStart`). */
 export const OWN_LABEL_REASON = "task-already-started";

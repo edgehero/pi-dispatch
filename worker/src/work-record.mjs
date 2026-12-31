@@ -112,6 +112,16 @@ export const workAliasKey = (pullRequest, prefix = WORK_PREFIX) => `${prefix}pr:
  */
 export const workTitleKey = (item, prefix = WORK_PREFIX) => `${prefix}t:${item}`;
 /**
+ * Which of a repository's items have a title kept (issue #1698), newest first: a ZSET, the item to when its title was last written or found the same, so a task
+ * a person is writing is compared with every one of them, the closed ones too, which are on no other list. By repository, which an item's own name says, and
+ * a folder's project has its own (`local:<project>`). It holds no title.
+ */
+export const workTitlesKey = (repository, prefix = WORK_PREFIX) => `${prefix}titles:${repository}`;
+/** The most of one repository's that are listed: past it the oldest go, whose titles stay as long as they would. */
+export const WORK_TITLES_LISTED = 1_000;
+/** `github:acme/web` of `github:acme/web#12`. */
+export const repositoryOfItem = (item) => item.replace(/[#!][0-9]+$/, "");
+/**
  * The labels an item has on its forge as the last look read them (issue #1572), a JSON list as `workLabelsOf` spells them, kept as long as
  * its title. A repository's own words, so like a title they are in neither the record nor the lane facts: the week's record
  * (`week-record.mjs`) judges them by the project's rules and keeps the kind alone, and no page draws them.
@@ -238,6 +248,13 @@ if by == '' then
  if at then by = string.sub(kept, at + 1) end
 end
 redis.call('SET', KEYS[1], by == '' and ARGV[1] or (ARGV[1] .. string.char(10) .. by), 'PX', ARGV[3])
+return 1`;
+
+/** An item among its repository's (`workTitlesKey`). KEYS: the list. ARGV: now, the item, how long a title is kept, the most that are listed. */
+const WORK_TITLE_LIST = `redis.call('ZADD', KEYS[1], ARGV[1], ARGV[2])
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', tonumber(ARGV[1]) - tonumber(ARGV[3]))
+redis.call('ZREMRANGEBYRANK', KEYS[1], 0, -1 - tonumber(ARGV[4]))
+redis.call('PEXPIRE', KEYS[1], ARGV[3])
 return 1`;
 
 /** `workItemOf("github", "Acme/Web", { type: "issue", number: 12 })` is `github:acme/web#12`; anything else is null. */
@@ -577,6 +594,7 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 		const item = await redis.get(workAliasKey(pullRequest, prefix));
 		return typeof item === "string" && WORK_FORGE_ITEM_RE.test(item) ? item : null;
 	}
+	const listTitle = (item) => redis.eval(WORK_TITLE_LIST, 1, workTitlesKey(repositoryOfItem(item), prefix), String(now()), item, String(WORK_KEPT_MS), String(WORK_TITLES_LISTED));
 	/** The record a run's facts go to: its own item, or the issue a pull request was joined to. Throws on a Valkey error. */
 	async function itemOfRun(fact) {
 		return fact.pullRequest !== null ? (await aliasOf(fact.pullRequest)) ?? fact.item : fact.item;
@@ -778,6 +796,7 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 					if (left > 0 && now() - (WORK_KEPT_MS - left) > asOf) return "older";
 				}
 				await redis.eval(WORK_TITLE_SET, 1, workTitleKey(item, prefix), title, workLoginOf(openedBy) ?? "", String(WORK_KEPT_MS));
+				await listTitle(item);
 				return "ok";
 			} catch (error) {
 				return { error: error?.code ?? "valkey" };
@@ -790,7 +809,9 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 		async keepTitle(item) {
 			if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return { error: "item-invalid" };
 			try {
-				return Number(await redis.pexpire(workTitleKey(item, prefix), WORK_KEPT_MS)) === 1 ? "ok" : "none";
+				if (Number(await redis.pexpire(workTitleKey(item, prefix), WORK_KEPT_MS)) !== 1) return "none";
+				await listTitle(item);
+				return "ok";
 			} catch (error) {
 				return { error: error?.code ?? "valkey" };
 			}
@@ -1055,6 +1076,19 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 			}
 		},
 	};
+}
+
+/**
+ * The items of `repositories` (`github:acme/web`) that have a title kept, each with it, the last written first, at most `WORK_TITLES_READ` in all:
+ * `[{ item, title }]` (issue #1698). For the console too, which compares a task a person is writing with them. Throws where Valkey did not answer.
+ */
+export async function readTitlesIn(redis, repositories, { prefix = WORK_PREFIX, redact = undefined } = {}) {
+	const lists = await Promise.all([...new Set(repositories.map((r) => String(r).toLowerCase()))].map((r) => redis.zrevrange(workTitlesKey(r, prefix), 0, WORK_TITLES_READ - 1, "WITHSCORES")));
+	const items = lists.flatMap((list) => list.flatMap((v, i) => (i % 2 === 0 && WORK_ITEM_RE.test(v) ? [{ item: v, at: Number(list[i + 1]) }] : [])))
+		.sort((a, b) => b.at - a.at).slice(0, WORK_TITLES_READ).map(({ item }) => item);
+	if (items.length === 0) return [];
+	const raws = await redis.mget(...items.map((item) => workTitleKey(item, prefix)));
+	return items.map((item, i) => ({ item, title: titleParts(raws?.[i], redact).title })).filter(({ title }) => title !== null);
 }
 
 /**
