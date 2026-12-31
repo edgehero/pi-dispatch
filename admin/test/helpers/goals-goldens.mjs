@@ -148,6 +148,10 @@ export const ENDS = Object.freeze({
   over: [ID.launch, { goals: GOALS.map((g) => (g.id === ID.checkout || g.id === ID.signin || g.id === ID.launch ? g : { ...g, helps: g.helps.filter((id) => id !== ID.launch) })), ...keptAs("launch", "completed", 2, { completed: { at: ago(2), on: ID.checkout }, from: ago(2), tested: ago(1), proven: null }) }, { events: [{ at: ago(2), goal: ID.launch, k: "completed", on: ID.checkout }, { at: ago(26), goal: ID.launch, k: "waited", ref: gh("web", 310), ms: 26 * HOUR, line: "Which card?" }], main: MAIN.works }],
 });
 const EMPTY = { goals: [], kept: {}, done: {}, set: {} };
+/** Issue #1840: the default model on a login of a plan, whose machine has an older job image, or which needs a person. */
+const onLogin = ({ state = "connected", loginAlone = true }) => (d) => ({ ...d, snapshot: { ...d.snapshot,
+  subscriptionAuth: { state: "ready", partial: false, missing: false, silent: false, connections: [{ id: "claude", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "mini1", active: true, state, compatibility: "ready" }], hosts: { mini1: { bound: { anthropic: { id: "claude", ownerHost: "mini1" } }, logins: {} } } },
+  hostBudgets: [{ name: "mini1", loginAlone, credProviders: ["anthropic"] }] } });
 const down = async () => ({ ...(await goalDepsOf()), goals: { shown: async () => ({ unreadable: "timeout" }), news: async () => ({ unreadable: "timeout" }) } });
 
 export const GOALS_DRAW = Object.freeze({
@@ -161,6 +165,7 @@ export const GOALS_DRAW = Object.freeze({
   "goals-pi-may.operator": draw("goals", { query: "form=pi", told: { pi: {} } }), "goals-pi-off.operator": draw("goals", { query: "form=pi", told: { pi: { on: { look: false, task: false } } } }),
   "goals-pi-looks.operator": draw("goals", { told: { pi: { looks: [lookOf({ state: "running", startedAt: new Date(ago(0)).toISOString(), at: new Date(ago(0)).toISOString() })] } } }),
   "goals-pi-failed.operator": draw("goals", { told: { pi: { looks: [lookOf({ state: "failed", why: "model", costMicros: 0 })] } } }), "goals-pi-short.operator": draw("goals", { query: "form=pi", told: { pi: { terms: { needsMicros: 900_000 } } } }),
+  "goals-pi-image.operator": draw("goals", { query: "form=pi", told: { pi: { looks: [] } }, data: onLogin({ loginAlone: false }) }), "goals-pi-login.operator": draw("goals", { query: "form=pi", told: { pi: { looks: [] } }, data: onLogin({ state: "reauth-required" }) }),
   "goals-unread.operator": async () => (await drawGoals("goals", { deps: await down() })).html, "goals-newer.operator": draw("goals", { sample: { unread: ["g0000000000ff"] }, told: { events: [] } }), "goals-read-only.operator": draw("goals", { readOnly: true }),
   ...both("goal", "goal", { query: `id=${ID.exports}` }), "goal-top.operator": draw("goal", { query: `id=${ID.launch}` }), ...both("goal-completed", "goal", { query: `id=${ID.checkout}`, told: { main: MAIN.works } }), "goal-proven.operator": draw("goal", { query: `id=${ID.signin}` }), ...Object.fromEntries(Object.entries(ENDS).map(([name, [id, sample, told]]) => [`goal-${name}.operator`, draw("goal", { query: `id=${id}`, sample, told })])),
   // Issue #1792: its request when its words were not read, when Needs you has it no more, and for one who may change nothing.

@@ -22,6 +22,7 @@ import { backOfPlan, goalsDraftWeighed, keptOf, proposalOver, undoOver } from ".
 import { writeUnanswered } from "../job-actions.mjs";
 import { escapeInterpreted } from "../panel.mjs";
 import { draftShort, draftShortSaid, goalsTermsOf } from "../task-draft-view.mjs";
+import { draftLoginLive } from "./draft-login-live.mjs";
 import { STALE, UNSURE, effectWords, nameOf, preview, unwritten, whoOf } from "./goals-actions.mjs";
 import { changeText } from "./goals-pi-words.mjs";
 import { modelKnown } from "./new-task-actions.mjs";
@@ -67,6 +68,8 @@ const organise = {
     if (same?.unreadable) return UNREAD;
     const model = `${fields.provider}/${fields.model}`;
     if (modelKnown(ctx, fields.provider, fields.model) === false) return { refusal: `No price is known here for ${model}, the deployment's model, and a look needs one: pick another on Settings. Nothing was asked` };
+    const held = await draftLoginLive(ctx, terms);
+    if (held) return held;
     const needs = ctx.a.draftNeeds?.(terms, goalsDraftWeighed(words)) ?? null;
     if (draftShort(terms, needs) && draftShort(terms, needs, (await ctx.reserveInputsLive()).notional)) return { refusal: `${draftShortSaid(terms, needs).join(" ")} Nothing was asked` };
     const reserve = ctx.a.rm.estimateReserve?.({ kind: "local", provider: fields.provider, model: fields.model, models: [model], maxCostUsd: formatMicros(fields.capMicros) }, ctx.reserveInputs()) ?? null;

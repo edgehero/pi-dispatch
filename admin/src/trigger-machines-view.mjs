@@ -20,7 +20,7 @@ import { FORGE_MCP_SERVER_NAME } from "@edgehero/pi-dispatch/mcp-config";
 import { EXCLUDABLE_TOOL_NAMES } from "@edgehero/pi-dispatch/triggers";
 import { hostLoadsRow, hostPiFor, triggerLastRun } from "./loaded-words.mjs";
 import { poolTitleOf } from "./pool-names.mjs";
-import { TRIGGER_GETS_WORDS, cannotSay, deploymentCapOf, flowAnswer, flowRowFor, lacksFlow, listsWhole, overlayLoaded, overlayServersOf, packagesLoaded } from "./trigger-gets-view.mjs";
+import { TRIGGER_GETS_WORDS, cannotSay, deploymentCapOf, flowAnswer, flowRowFor, lacksFlow, listsWhole, noStagedWords, overlayLoaded, overlayServersOf, packagesLoaded } from "./trigger-gets-view.mjs";
 import { listed } from "./words.mjs";
 
 /** The card's words for the table, its marks and its line. */
@@ -171,7 +171,7 @@ function fileCell(rowKey, { trigger, defaults, viewer, defaultBackend }) {
     return { says: [code(trigger.flow), where], sub: typeof trigger.skillsDir === "string" ? "and its skills folder" : null };
   }
   if (rowKey === "extensions") {
-    if (trigger.packages === false) return { says: ["no staged package"], sub: "the file says \"packages\": false" };
+    if (trigger.packages === false) return { says: [noStagedWords(trigger)], sub: "the file says \"packages\": false" };
     const out = trigger.excludeExtensions ?? [];
     return { says: [out.length > 0 ? `every staged package, less ${listed(out)}` : "every staged package"] };
   }

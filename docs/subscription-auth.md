@@ -159,7 +159,9 @@ A **group of logins** is for work that may use a few of them and no other. It ha
   decision or a step of a [learning automation](dispatchers.md) is the exception: it belongs to no project, so it uses the machine's default login.
 - **On a machine with no connections file** held work never uses that machine's API key. It waits for the machine that has the login.
 - **A change reaches the jobs in line.** A run that started keeps its login. A job whose container never came up is still in line. The preview names every login the work could use after the change, and each automation that would be left out.
-- **A group that is gone** has the jobs that name it refused ([`login-group-unknown`](reasons.md#login-group-unknown)). The console does not delete one that is in use.
+- **A group that is gone** has the jobs that name it refused ([`login-group-unknown`](reasons.md#login-group-unknown)). The console does not delete one that is in use. On a machine with no triggers file
+  nobody can say who is in a group, so there the jobs that name one wait.
+- **One provider is enough to refuse a job.** Where a pool has models of Claude and of ChatGPT, and the choices leave no Claude login, none of its jobs starts, whichever model it would draw. Models says so of each of them.
 - **Only a person** sets it, as with `logins`. A viewer and an agent read a group's name and the ids in it.
 
 ### The login with the most room
@@ -512,6 +514,13 @@ installed on a machine that runs a worker, and signed in there, Subscriptions, M
 1. Install Antigravity's command-line program on the machine and sign in with it, as the account that runs the worker.
 2. Set where it is in that machine's `.env`, as a whole path: `PI_ANTIGRAVITY_BIN=/home/me/.local/bin/agy`. Start the worker again.
 
+You need not look the path up. Where the program is on a machine and the setting is not there, Subscriptions says so and gives an operator this line with the path in it, and so does `pi-dispatch doctor` on that machine.
+
+- **Until you set it nothing is started.** The worker only looks whether the program is there: in `~/.local/bin` of its own account, then on its search path. You add the line on the machine itself. The console can't, since
+  the setting names a program that the machine runs.
+- **A path that names no program** is said on the page, with the right one where the worker found it. A program that could not be run, or gave no answer in 20 seconds, has words of its own and the question to ask it by hand.
+- Only an operator sees a path. A viewer reads that the limits are not shown yet, and an agent token reads nothing of it.
+
 - **The worker asks the program, and not Google.** It runs `agy login --status` and `agy usage --json`, at most once in five minutes, and only while somebody has a page with a plan open. Reading
   them used nothing when it was measured: the answer counts its own turns and tokens, and both were 0. The program gets no key of pi-dispatch, and nothing it says of the account is kept.
 - **Each limit is of a group of models**: five hours and a week for the Gemini models, and the same two for the models of others. One that nobody has used yet shows no reset, since its time only starts with the first use.
@@ -522,7 +531,7 @@ installed on a machine that runs a worker, and signed in there, Subscriptions, M
 - **A machine that is signed out** is asked nothing more, so no browser opens on it. The page says what the program said, and when. Which account is signed in is not said.
 - **It is ended when it has answered**, with what it started beside it, also when the worker stops. Only a program that it puts in a session of its own can stay.
 - When a machine gets another name, the answer under its old name is taken away, and it gives one under the new name.
-- Take the line out of `.env` to stop it. The worker then takes its last answer away.
+- Take the line out of `.env` to stop it. The worker then takes its last answer away, and the page says again that its limits are not shown.
 
 ### What a number does
 
@@ -808,6 +817,15 @@ a conflicting provider registration only when it executes; the runner checks tha
 first provider request. The final snapshot validation rechecks the current stage root, digest and known
 conflicts. A stage change racing admission prevents container start and retries as infrastructure with the
 ordinary reservation refund.
+
+**Every job on the login loads its package, and a job without packages loads that one alone.** That goes for an automation with
+`"packages": false` and for pi's own small jobs: a look at the goals, a draft, a council, a review before a merge. The digest
+is checked as for any other job. An automation that names the package in `run.excludeExtensions` is refused (`auth-adapter-disabled`). A small job on
+any login needs a job image with [`loginAlone`](job-image.md): `pi-dispatch doctor` and Goals say when a machine has an older one.
+
+**A job that also asks a decision model needs an API key for all it asks.** No login offers such a model, and one job never mixes a login with a key. So with a login as
+the main model the grouping of questions and a drafted answer are refused, as are a watch rule, a council and a dispatcher that have a decision model of their own
+([`auth-mixed-billing`](reasons.md#auth-mixed-billing), or `auth-capability-unsupported` where the decision model is of the login's own provider). A watch rule or a council without one runs on the login.
 
 Primary uses its own OAuth lifecycle and transport. Secondary delegates authentication to pi and shapes its
 builtin Anthropic transport. The adaptations preserve final-request model/cost checks, failed-response

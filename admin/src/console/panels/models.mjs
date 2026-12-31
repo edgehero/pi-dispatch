@@ -21,7 +21,7 @@ import { signInStands } from "../../sign-in-view.mjs";
 import { signInButton, signInMark, signInWords } from "./sign-in-lines.mjs";
 import { creditLine, creditWhyHtml } from "./plan-credit-parts.mjs";
 import { fullestText, planCompany, planUseOf } from "./plan-use.mjs";
-import { plansPart } from "./plans-part.mjs";
+import { agentsOffNote, plansPart } from "./plans-part.mjs";
 import * as ui from "../kit.mjs";
 import { explainWait } from "../wait-words.mjs";
 import { canAct, changesOffered, durText, exactTimeHtml, hostSettingForm, noChangeText, plural, runLink, timeHtml, triggerNameAt, waitingFloor } from "./common.mjs";
@@ -86,7 +86,9 @@ const CHECK_STOPS = Object.freeze({ "budget-spent": "Its key's budget is spent",
 /** What stops a candidate now, or null: the read's own words, and for an agent's copy, which holds none, what its state and its share say. */
 export const stopOf = (c) => c.stoppedBy ?? STATE_STOPS[c.state] ?? CHECK_STOPS[c.check?.text ? null : c.check?.state] ?? (c.stoppedBy === undefined && c.shareNow === 0 && (c.leftOut ?? c.share !== 0) ? "It cannot run now; an operator reads why" : null);
 /** What becomes of a run whose pool can run none of its models: refused where all of them are an agent's that takes no jobs (issue #1778), and waiting for the rest. */
-export const noneRuns = (candidates, differs = null) => (list(candidates).length > 0 && list(candidates).every((c) => c.agentShut === true) ? `so its runs are refused${differs === "agents" ? ", but not those of an automation that stays with pi" : ""}` : "so its runs wait");
+export const noneRuns = (candidates, differs = null) => (list(candidates).length > 0 && list(candidates).every((c) => c.agentShut === true) ? `so its runs are refused${differs === "agents" ? ", but not those of an automation that stays with pi" : ""}` : runsRefused(candidates) ? "so its runs are refused" : "so its runs wait");
+/** Whether every job of it is refused for its logins (issue #1844): a login that is left out for one provider stops them all, beside a model whose agent takes no jobs. */
+export const runsRefused = (candidates) => list(candidates).some((c) => c.refused === true) && list(candidates).every((c) => c.refused === true || c.agentShut === true);
 /** Why who draws from a shared pool now is not the same for each of its automations. */
 export const differsWhy = (pool) => (pool.differs === "agents" ? "since some stay with pi" : "since their logins do");
 /**
@@ -138,7 +140,7 @@ function poolLine(m, pool) {
   const onPlan = (c) => isPlanName(String(c.ref).split("/")[0], c.planOrKey);
   const keys = joinNames(refs.filter((c) => !onPlan(c)).map((c) => c.planOrKey));
   const now = m.cooldownsUnread === true ? "Which are left out now is not known, since the cooldowns could not be read."
-    : out === 0 ? "No model is left out now." : out === refs.length ? "Every model is left out now, so a new run waits for the first that frees." : `${out} of ${refs.length} ${out === 1 ? "is" : "are"} left out now; the others keep their shares.`;
+    : out === 0 ? "No model is left out now." : out === refs.length ? (runsRefused(refs) ? "Every model is left out now, so its runs are refused." : "Every model is left out now, so a new run waits for the first that frees.") : `${out} of ${refs.length} ${out === 1 ? "is" : "are"} left out now; the others keep their shares.`;
   const money = [
     keys === "" ? null : pool.capMicros === undefined ? null : pool.capMicros === null ? `${keys} with no dollar cap a run` : `${keys} up to ${usd(pool.capMicros)} a run`,
     refs.some(onPlan) ? (pool.planCapUsd ? `plans up to $${pool.planCapUsd} at list price` : pool.planCapUsd === null ? "plans up to their own limits" : null) : null,
@@ -375,7 +377,7 @@ export function modelsPlans(view) {
     return html`<li>${bad ? ui.mark("fix") : ui.mark()}<span><b>${providerPlanOrKey(k.provider)} key</b> on ${k.host}<small>${left}. Read ${when(k.at)}, without a call${k.stale ? "; an old reading" : null}</small></span></li>`;
   });
   const missing = data.unread || data.state !== "ready" ? note("What the plans have left could not be read.") : data.partial ? note(PLAN_MAY_BE_MISSING) : null;
-  return card("Plans and the key", html`${(plans === null || plans.bare) && keys.length === 0 ? (missing === null ? say(data.silent ? `${NO_PLAN_REPORTED} No key has a budget to read.` : "No plan is signed in, and no key has a budget to read.") : null) : null}${plans?.list ?? null}${about.length + keys.length === 0 ? null : html`<ul class="wf-next">${about}${keys}</ul>`}${missing}${note("Each in its own unit: a plan's window, the key's dollars. They are never added up.")}`, { end: html`<a class="link" href="${hrefOf("connections")}">Connections</a>` });
+  return card("Plans and the key", html`${(plans === null || plans.bare) && keys.length === 0 ? (missing === null ? say(data.silent ? `${NO_PLAN_REPORTED} No key has a budget to read.` : "No plan is signed in, and no key has a budget to read.") : null) : null}${plans?.list ?? null}${agentsOffNote(view)}${about.length + keys.length === 0 ? null : html`<ul class="wf-next">${about}${keys}</ul>`}${missing}${note("Each in its own unit: a plan's window, the key's dollars. They are never added up.")}`, { end: html`<a class="link" href="${hrefOf("connections")}">Connections</a>` });
 }
 
 // ---- every model in use ----------------------------------------------------------------------------------------------------------

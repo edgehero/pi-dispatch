@@ -1,7 +1,7 @@
 {
   "card": "WorkPlanUse",
   "pr": 1746,
-  "words": "2c8d649b34220db29127d0d6ed08431086ca5c85e7d120f3a5e885273705815e",
+  "words": "4465221005baf9712920614c4eec6934cfbe48a7f8686f71fa8e3dc709a852c1",
   "elements": [
     {"el": "p-wplu-each", "kind": "panel", "status": "new", "as": "p-wpls-plans", "source": "admin/src/console/panels/pools.mjs#poolsPlans", "golden": ["panels/pools-populated.operator", "panels/pools-populated.viewer"], "shows": ["How full each plan is", "5 hours", "Month", "OpenAI gives apps no number.", "OpenRouter key"], "reason": "Read again stands beside a number that is old, on the login's own card."},
     {"el": "p-wplu-google", "kind": "panel", "status": "new", "as": "p-wlgc-each", "source": "admin/src/console/panels/plan-more.mjs#planMore", "golden": ["panels/connections-plans.operator"], "shows": ["By model", "gemini-4-neon", "What you use in Gemini yourself", "Google asks for it every week, or sooner", "Google calls this a pilot, and has not said that it goes on", "See what uses it"]},
@@ -30,6 +30,9 @@
     {"el": "Signed out", "kind": "state", "status": "new", "panel": "p-wlgc-each", "source": "admin/src/console/panels/plan-use.mjs#planRead", "golden": ["panels/connections-plans-states.operator"], "shows": ["then signed out", "Sign in"]},
     {"el": "Antigravity gives no number that can be read", "kind": "state", "status": "new", "panel": "p-wlgc-agent", "source": "admin/src/console/panels/plan-use.mjs#agentItem", "golden": ["panels/connections-plans-agent-today.operator"], "shows": "It gave no number that could be read, so how much is used is not known."},
     {"el": "Nobody is signed in to Antigravity", "kind": "state", "status": "new", "panel": "p-wlgc-agent", "source": "admin/src/console/panels/plan-use.mjs#agentItem", "golden": ["panels/connections-plans-agent.operator"], "shows": "It said that nobody is signed in to it there."},
+    {"el": "Antigravity is on mini1", "kind": "state", "status": "new", "panel": "p-wlgc-agent", "source": "admin/src/console/panels/logins-front.mjs#loginsAgent", "golden": ["panels/connections-plans-agent-off.operator"], "shows": ["Antigravity is on mini1", "PI_ANTIGRAVITY_BIN=/Users/me/.local/bin/agy"]},
+    {"el": "Its path is wrong", "kind": "state", "status": "new", "panel": "p-wlgc-agent", "source": "admin/src/console/panels/logins-front.mjs#loginsAgent", "golden": ["panels/connections-plans-agent-off.operator"], "shows": ["There is no program where its machine was told that it is", "This one is there"]},
+    {"el": "Antigravity gave no answer", "kind": "state", "status": "new", "panel": "p-wlgc-agent", "source": "admin/src/console/panels/logins-front.mjs#loginsAgent", "golden": ["panels/connections-plans-agent-silent.operator"], "shows": ["It could not be run, or gave no answer in time.", "login"]},
     {"el": "**Antigravity**, Google's own agent, has 5 hours and a week of its own (#1778). It stands by its machine and never in the row of a login.", "kind": "readme", "status": "new", "panel": "p-wlgc-agent", "source": "admin/src/console/panels/logins-front.mjs#loginsAgent", "golden": ["panels/connections-plans-agent.operator"], "shows": ["They are apart from the month that pi draws from", "Whether it goes on with Google AI credits when a limit is full is not known."]},
     {"el": "The credit is used up too, no limit in dollars, and paid extra usage", "kind": "state", "status": "illustrative", "reason": "#1751 builds them, with the row of what pays."},
     {"el": "A model that never ran says not tried yet", "kind": "state", "status": "new", "panel": "p-wm2-pools", "source": "admin/src/console/panels/models.mjs#canRun", "golden": ["panels/models-conflicts.operator"], "shows": ["Not tried yet", "A paid check makes one call."]},

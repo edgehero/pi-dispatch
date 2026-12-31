@@ -8,7 +8,7 @@
 import { DEFAULT_AGENT, agentOpen } from "@edgehero/pi-dispatch/agents";
 import { agentLabel, agentsOfProvider } from "@edgehero/pi-dispatch/model-agents";
 import { subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
-import { providerPlanOrKey } from "../../pool-cost-words.mjs";
+import { payerList } from "../../pool-cost-words.mjs";
 import { lackWords, scaledSplit } from "../../model-agent-reach.mjs";
 import { listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
@@ -21,7 +21,7 @@ import { agentDraws } from "../../run-agent.mjs";
 import { tableOf } from "./fleet-parts.mjs";
 import { loginsDrawn, loginsOf } from "./logins.mjs";
 import { editHref, editOffered, list, modelsOf } from "./models.mjs";
-import { agentTitle, agentUseOf, planLines, planUseOf } from "./plan-use.mjs";
+import { agentTitle, agentUseOf, planCompany, planLines, planUseOf } from "./plan-use.mjs";
 import { acts, card, fold, note, say } from "./spend-parts.mjs";
 
 const NAMED = 3;
@@ -81,23 +81,22 @@ export function agentStops(view, index, { runs = true } = {}) {
 export function modelsAgents(view) {
   const m = modelsOf(view), choices = choicesOf(view);
   if (m.state === "unreadable" || choices.length === 0) return html``;
-  const offered = editOffered(view), providers = [...new Set(list(m.models).map((one) => one.provider))], pooled = [...list(m.sharedPools), ...list(m.randomPools)].flatMap((pool) => list(pool.candidates));
-  // A plan by its name where a pool says it pays, or where a machine has a login of it, as an automation's own page says it.
-  const signedIn = new Set(loginsOf(view).logins.map((login) => login.provider));
-  const on = (provider) => { const drawn = pooled.find((c) => c.ref.startsWith(`${provider}/`)); return drawn?.planOrKey ?? providerPlanOrKey(provider, { subscription: drawn?.onPlan === true || signedIn.has(provider) }); };
+  const offered = editOffered(view), providers = [...new Set(list(m.models).map((one) => one.provider))];
+  // What pays for it by the worker's own rule, both where both do (issue #1844): that a machine has a login of it says nothing of who pays.
+  const on = (provider) => payerList(provider, m.payers?.[provider], planCompany(provider));
   const rows = choices.filter((row) => providers.includes(row.provider)).map((row) => {
     const refs = list(m.models).filter((one) => one.provider === row.provider).map((one) => one.ref), short = shortOf(refs);
     const split = list(m.sharedPools).concat(list(m.randomPools)).some((pool) => Object.keys(pool.agents ?? {}).some((ref) => ref.startsWith(`${row.provider}/`)));
     return [
-      html`<b>${on(row.provider)}</b><small class="wt-n">${refs.slice(0, 2).map(short).join(", ")}${refs.length > 2 ? ` and ${refs.length - 2} more` : ""}</small>`,
+      html`<b>${listed(on(row.provider))}</b><small class="wt-n">${refs.slice(0, 2).map(short).join(", ")}${refs.length > 2 ? ` and ${refs.length - 2} more` : ""}</small>`,
       html`<b>${agentLabel(row.chosen)}</b>${split ? html`<small class="wt-n">and both in a pool</small>` : null}`,
       agentDraws(row.provider, row.chosen) ?? "its plan",
       offered ? ui.btn({ label: "Change", href: changeHref(row), kind: ["sm", "ghost"], icon: "edit" }) : "",
     ];
   });
   // Where there is nothing to choose, one line says so for all of them.
-  const rest = [...new Set(providers.filter((provider) => !choices.some((row) => row.provider === provider)).map(on))];
-  if (rest.length > 0) rows.push([html`<b>${rows.length > 0 ? "Everything else" : "Every model"}</b><small class="wt-n">${rest.length > 3 ? `${rest.slice(0, 3).join(", ")} and ${rest.length - 3} more` : listed(rest)}</small>`, html`<b>${DEFAULT_AGENT}</b>`, rest.length === 1 ? "its plan or key" : "each its own plan or key", html`<small class="wt-n">only pi so far</small>`]);
+  const piOnly = providers.filter((provider) => !choices.some((row) => row.provider === provider)), rest = [...new Set(piOnly.slice(0, piOnly.length > 3 ? 3 : piOnly.length).flatMap(on))];
+  if (rest.length > 0) rows.push([html`<b>${rows.length > 0 ? "Everything else" : "Every model"}</b><small class="wt-n">${piOnly.length > 3 ? `${rest.join(", ")} and ${piOnly.length - 3} more` : listed(rest)}</small>`, html`<b>${DEFAULT_AGENT}</b>`, piOnly.length === 1 ? "its plan or key" : "each its own plan or key", html`<small class="wt-n">only pi so far</small>`]);
   const stopped = choices.filter((row) => !agentOpen(row.chosen)).map((row) => {
     const none = list(row.reach).filter((one) => !one.off && one.standing === "none"), some = list(row.reach).filter((one) => !one.off && one.standing === "some"), withPi = some.filter((one) => one.part), perhaps = some.filter((one) => !one.part && one.ifPlanned), others = some.filter((one) => !one.part && !one.ifPlanned);
     // Who starts nothing is named. Who goes on is counted, and named, some of them, where the agent is changed.

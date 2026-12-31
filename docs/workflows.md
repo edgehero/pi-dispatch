@@ -324,7 +324,7 @@ edge ([`graph.md`](graph.md)).
 | **the recursion guard** | any extension named like the admin console, or registering a `dispatch_*` tool, is **dropped** and logged | a staged package must not be able to hand the agent the deployment's own control surface |
 | **the overlay is `:ro`** | a package that writes beside itself fails | the overlay is deploy-time config mounted into an adversarial-input container |
 | **secrets** | the overlay must hold none; `doctor` fails if it does | `:ro` is not confidentiality, and job input is untrusted |
-| **per-trigger withdrawal** | `"packages": false` on a trigger withholds the whole staged set from its jobs | changing which flows run third-party code stays a person's act: a reviewed file edit, or the switch on the trigger's [console page](console.md#what-a-triggers-jobs-get) |
+| **per-trigger withdrawal** | `"packages": false` on a trigger withholds the whole staged set from its jobs, but for [the package its Claude login signs in with](global-pi-overlay.md#a-claude-logins-own-package) | changing which flows run third-party code stays a person's act: a reviewed file edit, or the switch on the trigger's [console page](console.md#what-a-triggers-jobs-get) |
 
 `doctor` reports the staged set by `name@version`, fails when a declared directory is missing, fails when a
 trigger says `"packages": true` and nothing is staged (that flow would run without its tools and still
@@ -337,7 +337,7 @@ before any model call.
 
 **One knob does not cover this, and the distinction matters.** `PI_GLOBAL_ALLOW_EXTENSIONS=0` makes the
 overlay's own `extensions/` directory dormant. It is not the off switch for staged packages: those are
-withheld per trigger with `"packages": false`. If you want neither, do both.
+withheld per trigger with `"packages": false`. If you want neither, do both. A Claude login's own package loads all the same.
 
 ## Where a workflow's state lives
 

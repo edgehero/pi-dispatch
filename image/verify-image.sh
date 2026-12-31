@@ -285,6 +285,15 @@ else
 				[ "$rp_code" = 0 ] && echo "$rp_out" | grep -q '^review person capability holds$' \
 					|| fail "the image declares 'mergeVerdictPerson' but its offline proof failed (exit $rp_code): $rp_out"
 				;;
+			loginAlone)
+				# Issue #1840. The claim is that a job with no pi session runs on a login: the baked runner looks at the goals on a made-up ChatGPT sign-in and no
+				# key, and a stand-in for Claude's reviewed package loads alone, answers the call and is refused one before it is opened. One that registers
+				# nothing, or that stands outside the overlay's packages, is asked nothing.
+				la_out=$(docker run --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/login-alone-smoke.mjs 2>&1) && la_code=0 || la_code=$?
+				[ "$la_code" = 0 ] && echo "$la_out" | grep -q '^login alone capability holds$' \
+					|| fail "the image declares 'loginAlone' but its offline proof failed (exit $la_code): $la_out"
+				;;
 			reviewProof)
 				# Issue #1699. The claim is that the baked runner arms merge_verdict from the worker's version 6 input, records what proves each
 				# line that is true, and refuses a verdict that leaves one without a proof or proves one it holds the change back for.

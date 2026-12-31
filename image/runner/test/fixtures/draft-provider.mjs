@@ -35,7 +35,7 @@ async function answer(input, init) {
 	const look = raw.includes("First say what you need to see");
 	const text = look ? of("DRAFT_PROVIDER_LOOK", seen.look++) : of("DRAFT_PROVIDER_ANSWERS", seen.answer++);
 	const counted = process.env.DRAFT_PROVIDER_TOKENS ? JSON.parse(process.env.DRAFT_PROVIDER_TOKENS) : { input: Math.ceil(Buffer.byteLength(raw) / 3), output: Math.ceil(Buffer.byteLength(text) / 3) };
-	appendFileSync(process.env.DRAFT_PROVIDER_LOG, `${JSON.stringify({ api, look, bytes: Buffer.byteLength(raw), tools: (body.tools ?? []).length, max: body.max_tokens ?? body.max_output_tokens ?? body.generationConfig?.maxOutputTokens ?? null, system, raw })}\n`);
+	appendFileSync(process.env.DRAFT_PROVIDER_LOG, `${JSON.stringify({ api, look, bytes: Buffer.byteLength(raw), tools: (body.tools ?? []).length, max: body.max_tokens ?? body.max_output_tokens ?? body.generationConfig?.maxOutputTokens ?? null, bearer: request.headers.get("authorization")?.replace(/^Bearer /, "") ?? null, agent: request.headers.get("user-agent"), system, raw })}\n`);
 	if (process.env.DRAFT_PROVIDER_STATUS) return new Response(JSON.stringify({ error: { type: "invalid_request_error", message: `bad: ${raw.slice(0, 2000)}` } }), { status: Number(process.env.DRAFT_PROVIDER_STATUS), headers: { "content-type": "application/json" } });
 	if (api === "anthropic") {
 		return sse([
@@ -54,6 +54,15 @@ async function answer(input, init) {
 			["response.output_item.added", { output_index: 0, item: { ...item, content: [] } }],
 			["response.output_item.done", { output_index: 0, item }],
 			["response.completed", { response: { id: "resp_1", status: "completed", output: [item], usage: { input_tokens: counted.input, output_tokens: counted.output, total_tokens: counted.input + counted.output } } }],
+		]);
+	}
+	// A Google AI Ultra login asks the same address by another road (google-interactions), which answers in events of its own.
+	if (url.pathname.endsWith("/interactions:createPerUserQuota")) {
+		return sse([
+			[null, { event_type: "step.start", index: 0, step: { type: "model_output" } }],
+			[null, { event_type: "step.delta", index: 0, delta: { type: "text", text } }],
+			[null, { event_type: "step.stop", index: 0 }],
+			[null, { event_type: "interaction.completed", interaction: { id: "interaction-1", status: "completed", usage: { total_input_tokens: counted.input, total_output_tokens: counted.output, total_tokens: counted.input + counted.output } } }],
 		]);
 	}
 	return sse([[null, { candidates: [{ index: 0, content: { role: "model", parts: [{ text }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: counted.input, candidatesTokenCount: counted.output, totalTokenCount: counted.input + counted.output } }]]);

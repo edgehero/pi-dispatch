@@ -15,8 +15,8 @@ import { TASK_DRAFT_WAIT_MS, draftMarks } from "@edgehero/pi-dispatch/task-draft
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 import { folderLookRefusal } from "../../folder-task-view.mjs";
 import { FORGE_WORDS, automationName } from "../../new-task-view.mjs";
-import { notionalBoundProviders } from "../../subscription-auth-view.mjs";
-import { draftShort, draftShortSaid } from "../../task-draft-view.mjs";
+import { draftStopSaid } from "../../task-draft-view.mjs";
+import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { canAct, changesOffered, moneyHtml } from "./common.mjs";
@@ -33,7 +33,7 @@ export const TASK_DRAFT_WORDS = Object.freeze({
   unset: "You write the task yourself, which is free. pi drafts none now: PI_TASK_DRAFT_COST_USD is no amount a draft can have.",
   own: "Write it yourself",
   ownFree: "Write it yourself, free",
-  short: "The model needs a larger cap",
+  short: "The model needs a larger cap", login: "pi can not draft with this model",
   kept: "Your words are kept: write the rest yourself, or draft again.",
   mine: "You wrote a title, a text or Done when of your own before this draft came.",
   putBack: "Put mine back",
@@ -63,12 +63,8 @@ const byPictures = (none, some) => html`<span data-nt-pics="${some}">${none}</sp
 /** The button that asks for one. It belongs to the form `draftAsk` draws, so it stands wherever the page needs it. */
 const askButton = (label, { capMicros, picturesCapMicros = capMicros }, primary = false) => html`<button class="${`btn btn--sm${primary ? " btn--primary" : ""}`}" type="submit" form="wn-ask">${ui.icon("edit", { size: "sm" })}${picturesCapMicros === capMicros ? `${label}, up to ${usd(capMicros)}` : byPictures(`${label}, up to ${usd(capMicros)}`, `${label}, up to ${usd(picturesCapMicros)}`)}</button>`;
 export const offered = (nt) => Number.isSafeInteger(nt?.drafter?.capMicros) && nt.drafter.capMicros > 0;
-/** Why the deployment's model can write no draft inside the cap, two sentences, or null where it can or nothing is known against it. */
-export function shortOf(nt, view) {
-  const { needsMicros } = nt.drafter;
-  if (!offered(nt) || !draftShort(nt.drafter, needsMicros, notionalBoundProviders(view.data?.snapshot?.subscriptionAuth, { now: view.now }))) return null;
-  return draftShortSaid(nt.drafter, needsMicros);
-}
+/** Why the deployment's model can write no draft, by its login or inside the cap, as `draftStopSaid` has it, or null where it can or nothing is known against it. */
+export const shortOf = (nt, view) => (offered(nt) ? draftStopSaid(nt.drafter, nt.drafter.needsMicros, view) : null);
 
 /**
  * The form a Draft button sends: the repository or the folder, the draft whose end the person saw, and the words, which the browser script
@@ -97,7 +93,7 @@ export function draftHint(nt, view) {
   if (on === null) return null;
   if (!offered(nt)) return html`<p class="wf-sys__l">${nt?.drafter?.capMicros === 0 ? TASK_DRAFT_WORDS.off : TASK_DRAFT_WORDS.unset}</p>`;
   const short = shortOf(nt, view);
-  if (short !== null) return tile(TASK_DRAFT_WORDS.short, `${short.join(" ")} You can write the task yourself, which is free.`, { fix: true, acts: ui.btn({ kind: ["sm"], icon: "chev-r", label: "Open Settings", href: hrefTo(view, "settings") ?? "/settings" }) });
+  if (short !== null) return tile(short.login ? TASK_DRAFT_WORDS.login : TASK_DRAFT_WORDS.short, `${short.why} ${short.way} You can write the task yourself, which is free.`, { fix: true, acts: ui.btn({ kind: ["sm"], icon: "chev-r", label: short.open.label, href: hrefTo(view, short.open.page) ?? hrefOf(short.open.page) }) });
   if (draftShown(nt) !== null) return null;
   const code = nt.repository ? `the code of ${on}` : `the last commit of ${on}`, model = `${nt.drafter.provider}/${nt.drafter.model}`;
   // With pictures it reads those too, where its model can look at one; where it can't, that is said before anything is asked (issue #1697).

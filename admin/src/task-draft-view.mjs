@@ -11,9 +11,11 @@ import { MICROS_PER_USD, formatMicros } from "@edgehero/pi-dispatch/money";
 import { TASK_DRAFT_CAP_MAX_MICROS, draftWordsOf, goalsLookCap, isTaskDraftId, makeTaskDrafts, redactAsRead, taskDraftCap, taskDraftPicturesCap } from "@edgehero/pi-dispatch/task-draft";
 import { draftModelOf, draftNeedsMicros, draftRequestBytes } from "@edgehero/pi-dispatch/task-draft-cost";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
+import { draftLoginSaid } from "./draft-login.mjs";
 import { folderName, foldersOf } from "./folder-task-view.mjs";
 import { trackedWrite } from "./job-actions.mjs";
 import { TaskRefused } from "./new-task-view.mjs";
+import { notionalBoundProviders } from "./subscription-auth-view.mjs";
 
 /**
  * What a draft is made with here, as the deployment's settings have it now: `{ capMicros, provider, model }`, `capMicros` 0 where
@@ -81,6 +83,20 @@ export function draftShortSaid({ capMicros, provider, model, setting = "PI_TASK_
   if (!Number.isFinite(needsMicros)) return [`What a ${noun} with ${what} costs cannot be held to a cap: its server may ignore one.`, `${other}.`];
   if (enough === null) return [`One ${noun} with ${what} can cost more than any ${noun} may spend, $${formatMicros(TASK_DRAFT_CAP_MAX_MICROS)}.`, `${other}.`];
   return [`One ${noun} with ${what} can cost up to $${formatMicros(enough)}, and a ${noun} may spend $${formatMicros(capMicros)} here.`, `${other}, or set ${setting} to at least ${formatMicros(enough)}.`];
+}
+
+/**
+ * Why pi can write nothing with the deployment's model, or null where nothing is known against it: no login can carry it (issue #1840), else the cap has no room.
+ * `{ login, why, way, open }`: `login` whether it is the first, `why` and `way` a sentence each, `open` the page of the way with what its button says. `view` is a page's own; `terms` what
+ * one is made with, `needsMicros` what it can cost.
+ */
+export function draftStopSaid(terms, needsMicros, { data, now }) {
+  const { subscriptionAuth = null, hostBudgets = null } = data?.snapshot ?? {};
+  const held = draftLoginSaid(terms, { subscriptionAuth, hosts: hostBudgets, now });
+  if (held !== null) return { login: true, ...held };
+  if (!draftShort(terms, needsMicros, notionalBoundProviders(subscriptionAuth, { now }))) return null;
+  const [why, way] = draftShortSaid(terms, needsMicros);
+  return { login: false, why, way, open: { page: "config", label: "Open Settings" } };
 }
 
 const codeOf = (error) => (typeof error?.code === "string" && /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(error.code) ? error.code : "error");

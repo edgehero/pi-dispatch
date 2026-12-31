@@ -5,6 +5,8 @@
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { connectionRowFields } from "@edgehero/pi-dispatch/auth-policy";
+import { renderEnvValue } from "@edgehero/pi-dispatch/env-file";
+import { AGENT_NO_JOBS } from "@edgehero/pi-dispatch/plan-use-view";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "@edgehero/pi-dispatch/subscription-routes";
 import { extraUsageOf } from "../../login-reach.mjs";
 import { choiceHead, machineChangesLogins } from "../../logins-view.mjs";
@@ -28,6 +30,7 @@ import { signInFoot } from "./sign-in-lines.mjs";
 import { AUTH_ACTION_OF, familyHeld, heldByReserve, readsUsage, subscriptionEmpty, subscriptionPartial } from "./subscription-auth.mjs";
 
 const fullPart = (words) => html`<a class="link" href="#p-wlgc-all">${words}</a>`;
+const code = (words) => html`<span class="code">${words}</span>`;
 const lower = (words) => (typeof words === "string" ? words.charAt(0).toLowerCase() + words.slice(1) : words);
 
 /**
@@ -88,9 +91,32 @@ export function loginsEach(view) {
 
 /** `p-wlgc-agent` (issue #1778): Google's own agent on each machine that has it, with its own limits. A person's: it says who is signed in where. */
 export function loginsAgent(view) {
-  const m = loginsOf(view), agents = m.agent ? [] : m.auth.agents ?? [];
-  if (agents.length === 0) return html``;
-  return wfCard({ title: "Antigravity", sub: "Google's own agent, on limits of its own", body: html`<ul class="plu">${agents.map((at) => agentItem(at, m.now))}</ul>${note("They are apart from the month that pi draws from. pi runs every job.")}` });
+  const m = loginsOf(view), agents = m.agent ? [] : m.auth.agents ?? [], off = m.agent ? [] : m.auth.agentsOff ?? [];
+  if (agents.length + off.length === 0) return html``;
+  return wfCard({ title: "Antigravity", sub: "Google's own agent, on limits of its own", body: html`<ul class="plu">${agents.map((at) => agentItem(at, m.now, { mends: agentMends(view, at) }))}${off.map((at) => agentOff(view, at))}</ul>${agents.length === 0 ? null : note("They are apart from the month that pi draws from. pi runs every job.")}` });
+}
+/** Where the program is on its machine, as that machine said it: an operator's alone (`readSubscriptionStatus`, `text`), and null for anybody else or where it was not read. */
+const agentPath = (view, at, field = "path") => (view.role === "operator" ? view.data?.loginText?.agentUse?.[at.host]?.[at.agent]?.[field] ?? null : null);
+/** The line that turns it on, or null where no line can hold that path. */
+function agentLine(path) {
+  try { return path === null ? null : ui.fileLine(`PI_ANTIGRAVITY_BIN=${renderEnvValue(path, { platform: "linux" })}`); } catch { return null; }
+}
+/** The one place on a page that holds a path of a machine for this, so the check of every page can hold it to an operator's Subscriptions. */
+const pathPart = (what) => html`<aside data-agent-path>${what}</aside>`;
+/** One that is on a machine, and whose limits nobody asked for yet (issue #1841). */
+function agentOff(view, at) {
+  const line = agentLine(agentPath(view, at));
+  const how = view.role !== "operator" ? "An operator can turn that on." : line === null ? html`Set ${code("PI_ANTIGRAVITY_BIN")} in the ${code(".env")} of ${at.host} to where it is, and start its worker again.` : html`Put this line in the ${code(".env")} of ${at.host} and start its worker again.`;
+  return html`<li><div class="plu-h"><b>Antigravity is on ${at.host}</b></div><p class="plu-q">Its limits are not shown yet. ${how}</p>${line === null ? null : pathPart(line)}${line === null ? null : html`<p class="plu-q">The worker then asks it how full it is, while a page like this one is open. ${AGENT_NO_JOBS}</p>`}</li>`;
+}
+/** What an operator can do about one that gave no answer: the line with the right path, or the question to ask it by hand. */
+function agentMends(view, at) {
+  const path = agentPath(view, at);
+  // Of a machine that is off there is nothing to do now.
+  if (at.why === undefined || path === null || at.away) return null;
+  if (at.why === "no-answer") return html`<p class="plu-q">Ask it yourself on ${at.host}, as the account that runs its worker:</p>${pathPart(ui.cmd([path, "login", "--status"]))}`;
+  const line = agentLine(agentPath(view, at, "found"));
+  return pathPart(html`<p class="plu-q">${at.host} has ${code(path)} in its ${code(".env")}. ${line === null ? html`Correct ${code("PI_ANTIGRAVITY_BIN")} there, or take the line out, and start its worker again.` : "This one is there. Put it in its place, and start the worker again."}</p>${line}`);
 }
 
 const ROWS = 4;

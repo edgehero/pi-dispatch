@@ -123,6 +123,7 @@
 	"job-image-dispatcher-workflow-unsupported",
 	"job-image-fix-draft-unsupported",
 	"job-image-goals-draft-unsupported",
+	"job-image-login-alone-unsupported",
 	"job-image-plan-draft-unsupported",
 	"job-image-steps-draft-unsupported",
 	"job-image-parts-draft-unsupported",

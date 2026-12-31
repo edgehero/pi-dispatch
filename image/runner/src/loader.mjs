@@ -578,6 +578,8 @@ export function buildResourceLoader({
 	extensionFactories = [],
 	watchReadOnly = false,
 	watchExtensionFactories = [],
+	// Issue #1840: what a read-only job's login signs in with. Every other job is handed that package among its `packagePaths`.
+	adapterRoots = [],
 	// Issue #1440: false for an answer draft, whose rules are its own prompt's. The repository's `.pi/SYSTEM.md` would take the place of pi's whole
 	// system prompt there (`discoverSystemPromptFile`, for a trusted project, which every job's is).
 	repositorySystemPrompt = true,
@@ -599,7 +601,9 @@ export function buildResourceLoader({
 		noSkills: true,
 		noPromptTemplates: true,
 		noThemes: true,
-		additionalExtensionPaths: [],
+		// Issue #1840: the package the job's login signs in with, and no other. Its root is the verified snapshot's, never the job's list of packages.
+		additionalExtensionPaths: underPackages(adapterRoots, globalPiDir),
+		extensionsOverride: (loaded) => reportExtensionLoadErrors(loaded, { roots: underPackages(adapterRoots, globalPiDir), log }),
 		extensionFactories: watchExtensionFactories,
 		additionalSkillPaths: [`${jobPiDir}/skills`, ...(existsSync(triggerSkillsDir) ? [triggerSkillsDir] : [])],
 		...(repositorySystemPrompt ? {} : { systemPromptOverride: () => undefined }),
@@ -875,6 +879,9 @@ export async function buildRoleChildResourceLoader({
 /** A resident's loader reads no append file: no overlay is mounted and there is no repository (`readPromptAdditions`'s shape). */
 const NO_PROMPT_ADDITIONS = Object.freeze({ overlay: undefined, repository: undefined, hashes: Object.freeze({ overlay: null, repository: null }) });
 
+/** The roots of these that are staged packages' (issue #1218): a login's reviewed package is named by its verified snapshot, and the worker mounts it read-only there. */
+export const underPackages = (roots, globalPiDir = GLOBAL_PI_DIR) => (Array.isArray(roots) ? roots : []).filter((root) => typeof root === "string" && root.startsWith(`${globalPiDir}/packages/`) && !root.includes(".."));
+
 /**
  * A resident's loader (issue #1136, INT-RESIDENT-RUNTIME-CONTRACT): only the extensions baked into its image load.
  *
@@ -894,7 +901,7 @@ export async function buildResidentResourceLoader({ agentDir = getAgentDir(), cw
 	const entries = discoverExtensionEntries(dir, { fs, skipped });
 	// Issue #1218: a Claude subscription's reviewed adapter, from the one root its verified snapshot names (mounted read-only
 	// by the worker under the overlay's packages folder), loaded after the image's own extensions; never a staged package list.
-	const adapters = (Array.isArray(adapterRoots) ? adapterRoots : []).filter((root) => typeof root === "string" && root.startsWith(`${GLOBAL_PI_DIR}/packages/`) && !root.includes(".."));
+	const adapters = underPackages(adapterRoots);
 	assertOutsideResidentMounts([agentDir, ...entries, ...adapters], realpath ? { realpath } : {});
 	const guardrails = guardrailsForMerge(readFileSync(guardrailsPath, "utf8"), false);
 	const loader = rememberPromptAdditions(new DefaultResourceLoader({

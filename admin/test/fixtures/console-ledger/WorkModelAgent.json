@@ -1,7 +1,7 @@
 {
   "card": "WorkModelAgent",
   "pr": 1778,
-  "words": "fede5c8e61a067555f18242192cba6edb83ffd493c9a3cb34eb533b2675c083b",
+  "words": "4de38f7a156459f5bcfc0c72e9b8a7e5f27072155d3ead3b4f88f3dff64a591d",
   "elements": [
     {"el": "p-wag-who", "kind": "panel", "status": "new", "as": "p-wpls-agents", "source": "admin/src/console/panels/model-agents.mjs#modelsAgents", "golden": ["panels/pools-agents.operator", "panels/pools-agents.viewer"], "shows": ["What runs each model", "Draws from", "only pi so far", "You choose it here once. Automations and pools go on naming models."]},
     {"el": "p-wag-change", "kind": "panel", "status": "new", "as": "p-wmec-agent", "source": "admin/src/console/panels/model-agents.mjs#modelsAgentChange", "golden": ["panels/models-edit-agent.operator"], "shows": ["What runs the models of Google AI Ultra?", "No job runs with Antigravity yet, and no setting changes that.", "1 automation has no other model to go on with", "Keep pi for those 6", "Leave these models out of them"]},
@@ -24,6 +24,8 @@
     {"el": "**An agent is tried first**, on a stand-in model that costs nothing", "kind": "readme", "status": "illustrative", "reason": "Settings, Updates has it (WorkUpdatesCalm, #1320)."},
     {"el": "It is chosen, and no job runs with it yet", "kind": "state", "status": "new", "panel": "p-wpls-agents", "source": "admin/src/console/panels/model-agents.mjs#modelsAgents", "golden": ["panels/pools-agents-chosen.operator"], "shows": "starts nothing"},
     {"el": "Whether it was tried can't be read", "kind": "state", "status": "new", "panel": "p-wmec-agent", "source": "admin/src/console/panels/model-agents.mjs#modelsAgentChange", "golden": ["panels/models-edit-agent-unknown.operator"], "shows": "only pi can be chosen here"},
+    {"el": "One automation on the plan, another on the key", "kind": "state", "status": "new", "panel": "p-wpls-agents", "source": "admin/src/console/panels/model-agents.mjs#modelsAgents", "golden": ["panels/pools-both-pay.operator", "panels/pools-both-pay-agent.viewer"], "shows": "Claude, Anthropic API"},
+    {"el": "No login may pay for one model of a pool", "kind": "state", "status": "new", "panel": "p-wpls-pools", "source": "admin/src/console/panels/pools.mjs#poolsList", "golden": ["panels/pools-refused.operator", "panels/pools-refused.viewer"], "shows": "None of its models can run now, so its runs are refused"},
     {"el": "As a viewer", "kind": "state", "status": "new", "panel": "p-wpls-agents", "source": "admin/src/console/panels/model-agents.mjs#modelsAgents", "golden": ["panels/pools-agents.viewer"], "shows": "What runs each model"},
     {"el": "A job needs what it can't do", "kind": "state", "status": "illustrative", "reason": "A run refused so says what is missing (#1320): p-wrc-look on a run."},
     {"el": "Its sign-in, its limit and its credits, a machine without it, a skill added later, a review with another agent, three failures, a team and the end of Google's trial", "kind": "state", "status": "illustrative", "reason": "They come with real jobs. Until then no job runs with it, and Subscriptions says how full it is and whether it is signed in (#1778)."},

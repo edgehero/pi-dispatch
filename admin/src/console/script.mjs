@@ -8,7 +8,7 @@ import { TIMELINE_ZOOMS } from "./timeline.mjs";
 import { historyBrowser, timelineLocalTime } from "./history-browser.mjs";
 import { VIEW_HEIGHT_EVERY_MS, VIEW_HEIGHT_MAX, VIEW_HEIGHT_MIN, VIEW_NUMBERS_EVERY_MS } from "./project-view-snapshot.mjs";
 import { CAME_BACK_DONE } from "@edgehero/pi-dispatch/came-back";
-import { DONE_WHEN_HEADING } from "@edgehero/pi-dispatch/finish-line";
+import { DONE_WHEN_HEADING, textRows } from "@edgehero/pi-dispatch/finish-line";
 import { GOAL_UNTITLED, goalSaid } from "./goal-said.mjs";
 import { GOAL_SAME_WORDS } from "./panels/same-tasks.mjs";
 import { timeWords } from "./when.mjs";
@@ -5568,33 +5568,44 @@ ${FIT_JS}
   // there without list marks is a list no reader finds (issueLinesOf), and with this line under it that one would be the only one: so each line gets its mark,
   // and one that goes on under an entry the room that says so.
   var DONE_HEAD = new RegExp(${JSON.stringify(DONE_WHEN_HEADING.source)}, "iu");
+  var textRows = ${textRows.toString()};
   function goalBackMore(text) {
-    var lines = goalBackLess(text).split("\\n"), entry = /^\\s*([-*+]|\\d{1,2}[.)])\\s/, at = -1, from = -1, fence = "";
-    // The first one with a list, else the first, and none in a code block: as the task's own finish line is found (finish-line.mjs).
-    for (var i = 0; i < lines.length && from < 0; i++) {
-      var mark = /^ {0,3}(\x60{3,}|~{3,})/.exec(lines[i]);
-      if (fence) { if (mark && mark[1].indexOf(fence) === 0) fence = ""; continue; }
-      if (mark) { fence = mark[1]; continue; }
-      if (!DONE_HEAD.test(lines[i])) continue;
+    var whole = goalBackLess(text), read = textRows(whole), rows = read.rows, lines = whole.split("\\n"), entry = /^\\s*([-*+]|\\d{1,2}[.)])\\s/, heading = /^ {0,3}#{1,6}\\s/, at = -1, from = -1;
+    // The first one with a list, else the first, and none in a comment or a block of code: as the task's own finish line is found (finish-line.mjs), by the same rows.
+    for (var i = 0; i < rows.length && from < 0; i++) {
+      if (rows[i].code || !DONE_HEAD.test(rows[i].text)) continue;
       var list = i + 1;
-      while (list < lines.length && !entry.test(lines[list]) && !/^ {0,3}#{1,6}\\s/.test(lines[list])) list++;
+      while (list < rows.length && (rows[list].code || (!entry.test(rows[list].text) && !heading.test(rows[list].text)))) list++;
       // A sentence may lead it: what stands before the first mark is one, where it ends in a colon with no empty line in it.
-      var lead = lines.slice(i + 1, list).join("\\n").trim(), led = list < lines.length && entry.test(lines[list]) && (lead === "" || (/:$/.test(lead) && !/\\n\\s*\\n/.test(lead)));
-      if (led) { at = i; from = list; } else if (at < 0) at = i;
+      var lead = rows.slice(i + 1, list).filter(function (row) { return !row.code; }).map(function (row) { return row.text; }).join("\\n").trim();
+      if (list < rows.length && entry.test(rows[list].text) && (lead === "" || (/:$/.test(lead) && !/\\n\\s*\\n/.test(lead)))) { at = i; from = list; } else if (at < 0) at = i;
     }
-    if (at < 0) return (lines.join("\\n").replace(/\\s+$/, "") + "\\n\\nDone when\\n- " + BACK_DONE).replace(/^\\s+/, "");
-    var end = at, marked = from >= 0;
-    for (var k = marked ? from : at + 1; k < lines.length; k++) {
-      if (lines[k].trim() === "") { if (!marked && end > at) break; continue; }
-      if (/^ {0,3}#{1,6}\\s/.test(lines[k])) break;
-      if (!marked && !entry.test(lines[k])) lines[k] = "- " + lines[k].trim();
-      else if (!entry.test(lines[k]) && !/^\\s/.test(lines[k])) {
+    // A block of code that is left open would take the line in, where nobody reads it.
+    if (at < 0) return (whole.replace(/\\s+$/, "") + (read.open ? "\\n" + read.open : "") + "\\n\\nDone when\\n- " + BACK_DONE).replace(/^\\s+/, "");
+    var end = at, marked = from >= 0, under = "", pad = "";
+    for (var k = marked ? from : at + 1; k < rows.length; k++) {
+      var said = rows[k].text;
+      if (rows[k].code) {
+        // One right under an entry goes with that entry. One before the first stays where it is, and one further down ends the list.
+        if (!rows[k - 1].code) under = end === at ? "stays" : /^\\s/.test(said) ? "in" : end === k - 1 ? "moves" : "ends";
+        if (under === "ends") break;
+        if (under === "stays") continue;
+        if (under === "moves" && said.trim() !== "") lines[k] = pad + lines[k];
+        end = k;
+        continue;
+      }
+      if (said.trim() === "") { if (!marked && end > at) break; continue; }
+      if (heading.test(said)) break;
+      if (entry.test(said)) pad = entry.exec(said)[0].replace(/\\S/g, " ");
+      else if (!marked) { lines[k] = "- " + lines[k].trim(); pad = "  "; }
+      else if (!/^\\s/.test(said)) {
         if (end !== k - 1) break;
         lines[k] = "  " + lines[k];
       }
-      end = k;
+      end = rows[k].last;
     }
-    lines.splice(end + 1, 0, "- " + BACK_DONE);
+    var close = read.open && end === rows.length - 1 ? [(under === "moves" ? pad : "") + read.open] : [];
+    lines.splice.apply(lines, [end + 1, 0].concat(close, "- " + BACK_DONE));
     return lines.join("\\n");
   }
   function goalBackLess(text) {

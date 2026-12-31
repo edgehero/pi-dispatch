@@ -20,7 +20,8 @@ import { readOverlayModels } from "@edgehero/pi-dispatch/model-endpoints";
 import { resolveConfiguredModelRuns, cooldownModelRefs, RADIUS_COST_CAP_LABEL, RADIUS_COST_CAP_FIX } from "@edgehero/pi-dispatch/model-observation";
 import { readModelCooldowns } from "@edgehero/pi-dispatch/model-cooldowns";
 import { LOGIN_ID_RE } from "@edgehero/pi-dispatch/login-choice";
-import { SUBSCRIPTION_ROUTE_PROVIDERS } from "@edgehero/pi-dispatch/subscription-routes";
+import { LOGIN_GROUP_UNKNOWN, LOGIN_NOT_ALLOWED } from "@edgehero/pi-dispatch/login-limits";
+import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
 import { modelProposalOf } from "@edgehero/pi-dispatch/model-proposal-protocol";
 import { CANNOT_RUN_STATES, keyReadOf, lastRunOn, lastRunsOf, paidResultOf, poolCheckLine, poolRowDigest, POOL_CHECK_STATES } from "@edgehero/pi-dispatch/model-pool-checks";
 import { limitRefusal } from "@edgehero/pi-dispatch/canary-instructions";
@@ -31,7 +32,7 @@ import { effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/mone
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { attributeRunsToTriggers, readModelDelivery, readSettingsView, readStagedPackages, readTriggers } from "./read-model.mjs";
-import { creditOfDraw, loginsOfWork, paysOf, planPaysOf } from "./login-reach.mjs";
+import { creditOfDraw, groupsRead, loginsOfWork, mayCall, payersOfWork, paysOf, planPaysOf, workRefused } from "./login-reach.mjs";
 import { COMPARISON_DAYS, compareModels, comparisonForAgent } from "./model-comparison.mjs";
 import { agentReach, modelAgentsDigest } from "./model-agent-reach.mjs";
 import { modelPoolDigest, triggerEntryDigest } from "./trigger-edit-core.mjs";
@@ -46,6 +47,10 @@ import { hrefOf } from "./console/addresses.mjs";
 
 /** The waits the Models page lists beside cooldowns, issue #1008's quota reserve among them. */
 const MODEL_WAIT_REASONS = Object.freeze(["model-cooldown", "model-window", "subscription-quota", "subscription-reserve"]);
+/** Why no login may pay (issue #1844), by the worker's own two reasons: a group that nobody has is mended in the group, and a login that is not allowed in what the work may use. `own` that the model is of that provider itself. */
+const shutStop = (provider, reason, own = true) => (reason === LOGIN_GROUP_UNKNOWN ? { code: LOGIN_GROUP_UNKNOWN, text: `Its jobs are refused: there is no such group of ${subscriptionRoute(provider).name} logins` }
+  : { code: LOGIN_NOT_ALLOWED, text: own ? "No login may pay for it" : `Its jobs are refused: no ${subscriptionRoute(provider).name} login may pay` });
+
 export const MODELS_LIMITS = Object.freeze({ fileBytes: 1024 * 1024, records: 1000, days: 30, hosts: 64, proposals: 256, waits: 200, canarySources: 64, timeoutMs: 2500 });
 const DAY = 86400_000;
 const sha = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -236,7 +241,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, m
   const groupsUnread = snapshot?.triggers?.loginGroupsUnread === true;
   const rawConnections = Array.isArray(snapshot?.subscriptionAuth?.connections) ? snapshot.subscriptionAuth.connections : [];
   // Issue #1605: by the logins the automation's own jobs run on, which need not be a provider's default.
-  const loginsFor = (entry, provider) => (subAuth === null || !SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) ? null : loginsOfWork({ status: snapshot.subscriptionAuth, on: entry.on, run: entry.run, projects: configUnknown ? null : projects, deployment, groups: snapshot.triggers?.loginGroups ?? {} }, provider));
+  const loginsFor = (entry, provider) => (subAuth === null || !SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) ? null : loginsOfWork({ status: snapshot.subscriptionAuth, on: entry.on, run: entry.run, projects: configUnknown ? null : projects, deployment, groups: groupsRead(snapshot.triggers) }, provider));
   // Whose runs speak for a candidate: the logins its automation's jobs run on, its key where there is none, and any where the logins were not read.
   const payersOf = (entry, provider) => { if (!SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider)) return []; const work = loginsFor(entry, provider); return work === null || (work.unsure && work.logins.length === 0) ? null : [...work.logins.map((at) => at.id), ...work.lost]; };
   const todayUtcStart = now - (now % DAY);
@@ -258,8 +263,8 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, m
     if (work === null) return null;
     // The login its automation chose is on no machine: its jobs are refused, and no other login or key takes its place.
     if (work.logins.length === 0 && work.lost.length > 0) return work.unsure ? null : { code: "login-missing", text: "Its login is on no machine" };
-    // Held to logins that leave it none (issue #1778): refused before it starts, and no key pays. Not said where the groups could not be read.
-    if (work.logins.length === 0) return work.shut && !groupsUnread ? { code: "login-missing", text: "No login may pay for it" } : null;
+    // Held to logins that leave it none, of a pool whose other work goes on (issue #1778): no key pays. Not said where the groups could not be read.
+    if (work.logins.length === 0) return work.shut && !groupsUnread ? shutStop(splitModelEntry(ref).provider, work.refused[0]?.reason) : null;
     // Each machine signs in for itself, and a list goes on with the next: a model is stopped only where none of its logins can use it.
     const { provider } = splitModelEntry(ref);
     const plans = work.logins.map((at) => {
@@ -293,6 +298,9 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, m
     // Issue #1778: the lines of the draw whose agent takes jobs. A model with none left is out of it, whatever else could run it.
     const job = authored.run ?? {}, opened = openPool(sel, { job, choice: modelAgents });
     const agentsOf = ref => linesOf(sel, ref, { job, choice: modelAgents }).map(line => ({ agent: line.agent, weight: line.weight, open: !agentShut(line.agent) }));
+    // Issue #1844: one provider that is left without a login refuses the whole job, before a model of it is drawn. So it stops each of them.
+    const refused = subAuth === null || configUnknown || groupsUnread ? null : workRefused({ on: entry.on, run: entry.run, projects, groups: snapshot.triggers?.loginGroups ?? {} });
+    const refusedStop = ref => refused === null ? null : shutStop(refused.provider, refused.reason, splitModelEntry(ref).provider === refused.provider);
     // The providers whose own login has room, by its plan or its credit, for one at least of the pool's models that its agent may run.
     const stays = new Set(refs.filter(ref => !opened.shut.includes(ref)).flatMap(ref => {
       const { provider } = splitModelEntry(ref), work = loginsFor(entry, provider), own = work === null ? [] : work.logins.filter(at => !at.next);
@@ -305,7 +313,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, m
       const work = loginsFor(entry, parsed.provider);
       const general = models.find(model => model.ref === ref)?.state ?? "unknown";
       const check = poolCheckOf(entry, ref, index, authored);
-      const lines = agentsOf(ref), stop = opened.shut.includes(ref) ? { code: AGENT_NOT_ALLOWED, text: lines.length === 0 ? "This pool has no share of it with pi" : `No job runs with ${agentLabel(lines[0].agent)} yet` } : candidateBlockerOf(ref, work !== null && general === "cooling-down" ? stateWithout(ref) : general, check, entry, work, capMicros, stays.has(parsed.provider));
+      const lines = agentsOf(ref), stop = opened.shut.includes(ref) ? { code: AGENT_NOT_ALLOWED, text: lines.length === 0 ? "This pool has no share of it with pi" : `No job runs with ${agentLabel(lines[0].agent)} yet` } : refusedStop(ref) ?? candidateBlockerOf(ref, work !== null && general === "cooling-down" ? stateWithout(ref) : general, check, entry, work, capMicros, stays.has(parsed.provider));
       const { onCredit = null, onExtraUsage = null, upToMicros = null, planUntil = null } = stop ?? {}, blocker = onCredit === null && onExtraUsage === null ? stop : null;
       const state = work === null ? general : blocker?.code === "cooling-down" ? "cooling-down" : general === "cooling-down" ? stateWithout(ref) : general;
       const planOrKey = providerPlanOrKey(parsed.provider, { subscription: work !== null && (work.logins.length > 0 || work.lost.length > 0 || work.shut) });
@@ -339,7 +347,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, m
       candidates: prelim.map(({ blocker, ...c }) => ({
         ...c,
         shareNow: blocker !== null ? 0 : (liveShares.get(c.ref) ?? 0),
-        stoppedBy: blocker?.text ?? null, ...(blocker?.code === AGENT_NOT_ALLOWED ? { agentShut: true } : {}),
+        stoppedBy: blocker?.text ?? null, ...(blocker?.code === AGENT_NOT_ALLOWED ? { agentShut: true } : [LOGIN_NOT_ALLOWED, LOGIN_GROUP_UNKNOWN].includes(blocker?.code) ? { refused: true } : {}),
         stoppedCode: blocker?.code ?? null,
         ...(Number.isSafeInteger(blocker?.until) ? { stoppedUntil: blocker.until } : {}),
         ...(blocker?.at ? { stoppedOn: blocker.at } : {}),
@@ -348,6 +356,20 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, m
       })),
     };
   };
+  /**
+   * What pays for each provider's models here, `{ provider: ["plan" | "key"] }`, null for one of which that is not known (issue #1844): asked of each automation that may call it, and of work that chose nothing where none
+   * does. One that is off pays for nothing while another is on.
+   */
+  const runOf = run => { const { provider: _provider, model: _model, fallbackModels: _list, modelSelection: _pool, ...own } = entries[run.sourceIndex]?.run ?? {};
+    return { ...own, models: run.models, ...(run.modelSelection ? { modelSelection: run.modelSelection } : { provider: run.provider, model: run.model, ...(run.fallbackModels ? { fallbackModels: run.fallbackModels } : {}) }) }; };
+  const payersFor = provider => {
+    if (subAuth === null || configUnknown || groupsUnread) return null;
+    const calls = facts.runs.map(run => ({ on: entries[run.sourceIndex]?.on, run: runOf(run), off: entries[run.sourceIndex]?.off === true })).filter(({ run }) => mayCall(run, deployment, provider));
+    const live = calls.filter(one => !one.off), asked = live.length > 0 ? live : calls.length > 0 ? calls : [{ on: {}, run: { kind: "github" } }];
+    const said = asked.map(({ on, run }) => payersOfWork({ status: snapshot.subscriptionAuth, on, run, projects, deployment, groups: snapshot.triggers?.loginGroups ?? {}, hosts: snapshot.hostBudgets ?? null }, provider));
+    return said.includes(null) ? null : ["plan", "key"].filter(one => said.some(row => row.includes(one)));
+  };
+  const payers = Object.fromEntries([...new Set(models.map(row => row.provider))].filter(provider => SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider)).map(provider => [provider, payersFor(provider)]));
   const ownPool = entry => entry?.run?.modelSelection != null && modelSelectionProblem(entry.run.modelSelection) === null;
   const sharedDraws = facts.runs.filter(run => run.modelPool !== undefined);
   const sharedRow = run => {
@@ -413,7 +435,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, m
   const waitingMarks = waitingUnread || !snapshot?.waiting ? null : waitingMarksOf(snapshot.waiting, { max: MODELS_LIMITS.waits });
   if (waitingMarksFloor(waitingMarks)) notes.push("Not every waiting job was read; the jobs listed as waiting on a model are a floor.");
   const proposalsUnread = snapshot !== undefined && (snapshot === null || !snapshot.doctor || Boolean(snapshot.doctor.unreachable));
-  return { now, scopes: [...new Set(["default", ...projects.map(project => project.id), ...scopes])], state: configUnknown ? "unreadable" : "ready", ...(configUnknown && configProblem ? { configProblem: { file: configProblem.file, word: configProblem.word } } : {}), partial: true, banners, roles, randomPools, sharedPools, ...(agentChoices.length === 0 ? {} : { agentChoices }), recentRandom, cooldowns: observedCooldowns, keyReads, cooldownsUnread: cooldowns === null, waitingUnread, ...(waitingMarks === null ? {} : { waitingMarks }), proposalsUnread, models, proposals,
+  return { now, scopes: [...new Set(["default", ...projects.map(project => project.id), ...scopes])], state: configUnknown ? "unreadable" : "ready", ...(configUnknown && configProblem ? { configProblem: { file: configProblem.file, word: configProblem.word } } : {}), partial: true, banners, roles, payers, randomPools, sharedPools, ...(agentChoices.length === 0 ? {} : { agentChoices }), recentRandom, cooldowns: observedCooldowns, keyReads, cooldownsUnread: cooldowns === null, waitingUnread, ...(waitingMarks === null ? {} : { waitingMarks }), proposalsUnread, models, proposals,
     canaries: canariesOf(retained, roles, deployment, now, sourceRecords), waiting, recentFallbacks,
     coverage: { complete: false, partial: true, records: retained.length, days: MODELS_LIMITS.days, truncated: dedup.size > MODELS_LIMITS.records || coverage.truncated === true, notes } };
 }
@@ -657,7 +679,7 @@ export function modelsForAgent(view) {
   // `onPlan` (issue #1683): whether its work runs on a plan and never on a key, so a mix says who pays. Whose login it is stays the operator's.
   // Issue #1778: a model's lines by their agent, each a known name with its weight and whether it can be drawn.
   const linesFor = lines => (Array.isArray(lines) ? { agents: lines.filter(line => agentNames.includes(line?.agent)).map(line => ({ agent: line.agent, weight: integer(line.weight), open: line.open === true })) } : {});
-  const candidateOf = (candidate, weighted) => ({ ref: model(candidate.ref), ...linesFor(candidate.agents), ...(candidate.agentShut === true ? { agentShut: true } : {}), ...(typeof candidate.planOrKey === "string" ? { onPlan: isPlanName(String(candidate.ref).split("/")[0], candidate.planOrKey) } : {}), state: ["cooling-down", "window-full", "unknown", "unknown-model", "unpriced", "policy-refused", "available"].includes(candidate.state) ? candidate.state : "unknown", share: weighted && Number.isSafeInteger(candidate.share) && candidate.share >= 0 && candidate.share <= 100 ? candidate.share : null, ...(Number.isSafeInteger(candidate.shareNow) && candidate.shareNow >= 0 && candidate.shareNow <= 100 ? { shareNow: candidate.shareNow, ...(candidate.shareNow === 0 ? { leftOut: typeof candidate.stoppedBy === "string" || candidate.stoppedBy === undefined } : {}) } : {}), ...(Number.isSafeInteger(candidate.drawsToday) && candidate.drawsToday >= 0 ? { drawsToday: candidate.drawsToday } : {}), ...(LOGIN_ID_RE.test(candidate.onCredit?.id ?? "") ? { onCredit: { id: candidate.onCredit.id }, planUntil: integer(candidate.planUntil) } : {}), ...(LOGIN_ID_RE.test(candidate.onExtraUsage?.id ?? "") ? { onExtraUsage: { id: candidate.onExtraUsage.id }, upToMicros: integer(candidate.upToMicros), planUntil: integer(candidate.planUntil) } : {}), check: { state: Object.hasOwn(POOL_CHECK_STATES, candidate.check?.state) ? candidate.check.state : "not-checked", host: safeId(candidate.check?.host) } });
+  const candidateOf = (candidate, weighted) => ({ ref: model(candidate.ref), ...linesFor(candidate.agents), ...(candidate.agentShut === true ? { agentShut: true } : {}), ...(candidate.refused === true ? { refused: true } : {}), ...(typeof candidate.planOrKey === "string" ? { onPlan: isPlanName(String(candidate.ref).split("/")[0], candidate.planOrKey) } : {}), state: ["cooling-down", "window-full", "unknown", "unknown-model", "unpriced", "policy-refused", "available"].includes(candidate.state) ? candidate.state : "unknown", share: weighted && Number.isSafeInteger(candidate.share) && candidate.share >= 0 && candidate.share <= 100 ? candidate.share : null, ...(Number.isSafeInteger(candidate.shareNow) && candidate.shareNow >= 0 && candidate.shareNow <= 100 ? { shareNow: candidate.shareNow, ...(candidate.shareNow === 0 ? { leftOut: typeof candidate.stoppedBy === "string" || candidate.stoppedBy === undefined } : {}) } : {}), ...(Number.isSafeInteger(candidate.drawsToday) && candidate.drawsToday >= 0 ? { drawsToday: candidate.drawsToday } : {}), ...(LOGIN_ID_RE.test(candidate.onCredit?.id ?? "") ? { onCredit: { id: candidate.onCredit.id }, planUntil: integer(candidate.planUntil) } : {}), ...(LOGIN_ID_RE.test(candidate.onExtraUsage?.id ?? "") ? { onExtraUsage: { id: candidate.onExtraUsage.id }, upToMicros: integer(candidate.upToMicros), planUntil: integer(candidate.planUntil) } : {}), check: { state: Object.hasOwn(POOL_CHECK_STATES, candidate.check?.state) ? candidate.check.state : "not-checked", host: safeId(candidate.check?.host) } });
   const agentNames = ["pi", ...Object.values(MODEL_AGENT_NAMES).flat()];
   const modelReason = reason => ["model-unknown", "model-not-allowed", "model-unpriced", "catalog-unavailable"].includes(reason) ? reason : null;
   const bannerReasons = { "role-conflict": ["model-pool-unknown", "model-role-unknown", "model-role-provider-conflict", "model-roles-invalid", "model-selection-policy-changed"], "radius-cost-cap": ["cost-cap"], "configuration-unavailable": ["model-roles-invalid"], "catalog-unavailable": ["model-unknown"], "cooldowns-unavailable": ["model-cooldown"], "pool-cannot-run": [...CANNOT_RUN_STATES] };
@@ -672,6 +694,8 @@ export function modelsForAgent(view) {
       candidates: (pool.candidates ?? []).slice(0, 16).map(candidate => candidateOf(candidate, true)), ...(["agents", "logins"].includes(pool.differs) ? { differs: pool.differs } : {}),
       uses: (pool.uses ?? []).slice(0, MODELS_LIMITS.waits).map(use => ({ index: integer(use.index), part: use.part === "review" ? "review" : "work", off: use.off === true, limited: use.limited === true })) })),
     ...(Array.isArray(view?.agentChoices) ? { agentChoices: view.agentChoices.filter(row => Object.hasOwn(MODEL_AGENT_NAMES, row.provider) && agentNames.includes(row.agent) && agentNames.includes(row.chosen)).map(row => ({ provider: row.provider, agent: row.agent, chosen: row.chosen, tried: row.tried !== null })) } : {}),
+    // Issue #1844: what pays for each provider's models, a plan or a key, so that a person and an agent read the same.
+    payers: Object.fromEntries(Object.entries(view?.payers ?? {}).filter(([provider]) => SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider)).map(([provider, said]) => [provider, Array.isArray(said) ? ["plan", "key"].filter(one => said.includes(one)) : null])),
     recentRandom: (view?.recentRandom ?? []).slice(0, 20).map(row => ({ jobId: runId(row.jobId), provider: providerIdProblem(row.provider) === null ? row.provider : null, model: modelIdProblem(row.model) === null ? row.model : null, modelWhy: ["random", "random-subscription-limit"].includes(row.modelWhy) ? row.modelWhy : null })),
     roles: (view?.roles ?? []).map(row => ({ scope: safeId(row.scope), role: roleValid(row.role) ? row.role : null, model: model(row.model),
       candidates: (row.candidates ?? []).slice(0, 8).map(item => ({ ref: model(item.ref), priced: typeof item.priced === "boolean" ? item.priced : null })),

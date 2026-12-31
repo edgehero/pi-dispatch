@@ -228,6 +228,7 @@ export const heldProject = (c) => c.level === "project" && (c.only || c.group !=
 /** What a choice comes to: that it can't start, the logins it may use where it is held to some, else where it was set. */
 function choiceNote(m, c) {
   if (c.unread) return "Which logins are in this group could not be read just now.";
+  if (c.noFile) return "There is no triggers file, so nobody can say which logins are in this group. Its jobs wait.";
   if (c.unknown) return `There is no group of that name for ${c.label}. Its jobs are refused before they start.`;
   if (c.leftOutBy.length > 0) return `${listed(c.leftOutBy)} ${c.leftOutBy.length === 1 ? "leaves" : "leave"} this out, so ${c.level === "resident" ? "it does not start" : "its jobs there are refused before they start"}.`;
   if (c.missing) return `No machine that runs now has ${c.group === null ? `this login of ${c.label}` : c.login}. Its jobs wait for one, and are refused after ten minutes.`;

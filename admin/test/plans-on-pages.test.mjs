@@ -15,7 +15,7 @@ import { subscriptionAuthForAgent, subscriptionAuthView } from "../src/subscript
 import { drawLogins } from "./helpers/logins-goldens.mjs";
 import { loginsFixture } from "./helpers/logins-fixture.mjs";
 import { drawModels, modelsSnapshot } from "./helpers/models-goldens.mjs";
-import { agentsUsed, chatgptFull, plansUsed } from "./helpers/plan-use-fixture.mjs";
+import { agentsOff, agentsUsed, chatgptFull, plansUsed } from "./helpers/plan-use-fixture.mjs";
 import { drawSpend } from "./helpers/spend-goldens.mjs";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
@@ -176,6 +176,52 @@ test("an answer of Antigravity that nobody can read is not known, one that nobod
   // A machine whose word is damaged is none, and one that is off is gone after a week, as a login is.
   const odd = subscriptionAuthView({ ...status, agentUse: { mini1: { antigravity: { state: "fine" }, other: { state: "signed-in" } }, "<b>": status.agentUse.mini1, mini9: { antigravity: { ...status.agentUse.mini9.antigravity, askedAt: NOW - 40 * DAY } } } }, { now: NOW });
   assert.equal(odd.agents, undefined);
+});
+
+test("Antigravity that is on a machine and not turned on is said with the line that does it, to an operator alone (#1841)", async () => {
+  const page = await drawLogins({ logins: agentsOff({ only: true }) }), own = panel(page, "p-wlgc-agent");
+  assert.match(wordsOf(own), /Antigravity is on mini1 ?Its limits are not shown yet\. Put this line in the ?\.env of mini1 and start its worker again\. ?PI_ANTIGRAVITY_BIN=\/Users\/me\/\.local\/bin\/agy ?Copy ?The worker then asks it how full it is, while a page like this one is open\. No job runs with it yet\./);
+  assert.doesNotMatch(wordsOf(own), /%|not read yet|could not be read|month that pi draws from/);
+  // No line of it where no path may be shown, was read, or fits on one.
+  const viewer = wordsOf(panel(await drawLogins({ role: "viewer", logins: agentsOff({ only: true }) }), "p-wlgc-agent"));
+  assert.match(viewer, /Its limits are not shown yet\. An operator can turn that on\./); assert.doesNotMatch(viewer, /\/Users|\.env/);
+  for (const text of [null, undefined]) assert.match(wordsOf(panel(await drawLogins({ logins: agentsOff({ only: true }), ...(text === null ? { text } : { text: { connections: [] } }) }), "p-wlgc-agent")), /Set PI_ANTIGRAVITY_BIN in the ?\.env of mini1 to where it is, and start its worker again\./);
+  const quoted = (s, tools) => { agentsOff({ only: true })(s, tools); s.agentUse.mini1.antigravity.path = "/Users/it's me/agy"; };
+  assert.match(wordsOf(panel(await drawLogins({ logins: quoted }), "p-wlgc-agent")), /Set PI_ANTIGRAVITY_BIN in/);
+  // Models leads to it, and it is in no list of plans, on no other page and not in the terminal.
+  for (const [name, id] of [["models", "p-wpls-plans"], ["models-all", "p-wm2-plans"]]) {
+    const drawn = panel(await models(name, agentsOff({ only: true })), id);
+    assert.match(wordsOf(drawn), /Antigravity is on mini1\. Its limits are not shown yet\. Subscriptions says how to show them\./, name);
+    assert.match(drawn, /href="\/settings\/connections\/subscriptions#p-wlgc-agent"/);
+    assert.doesNotMatch(wordsOf(panel(await models(name, plansUsed), id)), /Antigravity/, "a machine without it has no word more");
+  }
+  assert.deepEqual(plansApi(data(agentsOff({ only: true }))).plans.filter((plan) => plan.agent), []);
+  assert.doesNotMatch(await drawLogins({ role: "agent", logins: agentsOff() }), /Antigravity|\.env/);
+  assert.doesNotMatch(await models("models-all", agentsOff(), "agent"), /Antigravity/);
+  const { status } = loginsFixture(NOW, agentsOff());
+  assert.doesNotMatch(JSON.stringify([agentReadProjection({ subscriptionAuth: status }), subscriptionAuthForAgent(subscriptionAuthView(status, { now: NOW }))]), /antigravity|agentsOff/i);
+  // A machine that is off can't be mended now, and says nothing of one it did not turn on.
+  assert.equal(subscriptionAuthView({ ...status, agentUse: { mini9: status.agentUse.mini1 } }, { now: NOW }).agentsOff, undefined);
+  const twice = subscriptionAuthView(status, { now: NOW });
+  assert.deepEqual(subscriptionAuthView(twice, { now: NOW }).agentsOff, [{ agent: "antigravity", host: "mini1" }]);
+});
+
+test("a wrong path of Antigravity and a program that gives no answer each have their own words, and what mends them (#1841)", async () => {
+  const own = wordsOf(panel(await drawLogins({ logins: agentsOff() }), "p-wlgc-agent"));
+  assert.match(own, /Antigravity on mini2 ?could not be read [^.]*There is no program where its machine was told that it is, so nothing was asked\. ?mini2 has \/opt\/agy in its ?\.env\. This one is there\. Put it in its place, and start the worker again\. ?PI_ANTIGRAVITY_BIN='\/home\/me\/My Tools\/agy' ?Copy/);
+  const silent = wordsOf(panel(await drawLogins({ logins: agentsOff({ silent: true }) }), "p-wlgc-agent"));
+  assert.match(silent, /Antigravity on mini2 ?could not be read [^.]*It could not be run, or gave no answer in time\. ?Ask it yourself on mini2, as the account that runs its worker: ?\/usr\/local\/bin\/agy login --status ?Copy/);
+  const nowhere = (s, tools) => { agentsOff()(s, tools); delete s.agentUse.mini2.antigravity.found; };
+  assert.match(wordsOf(panel(await drawLogins({ logins: nowhere }), "p-wlgc-agent")), /mini2 has \/opt\/agy in its ?\.env\. Correct PI_ANTIGRAVITY_BIN there, or take the line out, and start its worker again\./);
+  const viewer = wordsOf(panel(await drawLogins({ role: "viewer", logins: agentsOff() }), "p-wlgc-agent"));
+  assert.match(viewer, /There is no program where its machine was told that it is/); assert.doesNotMatch(viewer, /\/opt|\/home|\/usr|\.env/);
+  const said = [false, true].flatMap((silent) => plansApi(data(agentsOff({ silent }))).plans.filter((plan) => plan.agent));
+  assert.ok(said.every((plan) => /^could not be read at /.test(plan.lines[0])));
+  assert.deepEqual(said.map((plan) => [plan.name, plan.lines[1]]), [["Antigravity on mini2", "There is no program where its machine was told that it is, so nothing was asked."], ["Antigravity on mini2", "It could not be run, or gave no answer in time."]]);
+  // Of a machine that is off nothing can be done now.
+  const away = (s, tools) => { agentsOff()(s, tools); s.agentUse = { mini9: s.agentUse.mini2 }; };
+  assert.doesNotMatch(wordsOf(panel(await drawLogins({ logins: away }), "p-wlgc-agent")), /\.env|Put it/);
+  assert.doesNotMatch(JSON.stringify(said), /\/opt|\/home|\/usr/);
 });
 
 test("a machine that is off is said to be off without a number too, and Antigravity never stands in for a plan (#1778)", async () => {

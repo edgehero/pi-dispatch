@@ -7302,6 +7302,9 @@ test("issue #1314: Draft a fix over the real stores: a paid preview, one job for
     assert.match(unproven.json().error, /queue no longer holds the source run/, "nothing is bought for a trigger no run proves");
     const queue = await f.q("pi-jobs");
     await queue.add("github", { kind: "github", repo: "acme/web", flow: "triage", target: { type: "issue", number: 42 }, trigger: { matched: { index: 0, type: "label", label: "pi" } } }, { jobId: "gh-question" });
+    // Issue #1840: the login it would run on is asked at the press, and one whose sign-in ended buys nothing.
+    const ended = await start({ paths, a: { zeroTouch: service, env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-haiku-4-5" }, rm: { ...RM, readHosts: async () => ({ hosts: [{ name: "mini1", credProviders: ["anthropic"], imageCaps: ["exitAuth"] }] }) }, readSubscriptionStatus: async () => ({ state: "ready", partial: false, missing: false, silent: false, connections: [{ id: "claude-main", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "mini1", active: true, state: "reauth-required", compatibility: "ready" }], hosts: { mini1: { bound: { anthropic: { id: "claude-main", ownerHost: "mini1" } }, logins: {} } } }) } });
+    assert.match((await ended.act("zero-touch-draft", ask)).json().error, /^The login claude-main on mini1 needs signing in again, so it carries no draft\..*Nothing was asked$/);
     const p = await c.act("zero-touch-draft", ask);
     assert.equal(p.status, 200, p.text);
     assert.deepEqual([p.json().paid, p.json().confirmLabel], [true, "Draft it for up to $0.10"], p.text);
@@ -16934,6 +16937,21 @@ async function draftConsole(t, { a = {}, env = {}, queue = null, ...over } = {})
   const body = (extra = {}) => ({ project: "web", repository: "github:acme/web", words: DRAFT_WORDS, ...extra });
   return { c, paths, deps, drafts, service, queued, cancelled, body, kept: async () => Object.values(await redis.hgetall(key)).map((raw) => JSON.parse(raw)), later: (ms) => (now += ms) };
 }
+
+test("issue #1840: each button that asks pi for a draft asks the login again at the press, and offers nothing where it can carry none", live, async (t) => {
+  const readSubscriptionStatus = async () => ({ state: "ready", partial: false, missing: false, silent: false, connections: [{ id: "claude-main", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "mini1", active: true, state: "connected", compatibility: "ready" }], hosts: { mini1: { bound: { anthropic: { id: "claude-main", ownerHost: "mini1" } }, logins: {} } } });
+  const todo = todoRecord({ generation: 2 }); todo.todo = { ...todo.todo, steps: POINTS };
+  const withImage = (...imageCaps) => ({ readSubscriptionStatus, rm: { ...RM, readHosts: async () => ({ hosts: [{ name: "mini1", credProviders: ["anthropic"], imageCaps: ["exitAuth", ...imageCaps] }] }), readOpenTodo: async () => ({ record: todo }) } });
+  const presses = [
+    ["task-draft", draftConsole, (got) => got.body()], ["plan-draft", planConsole, () => ({ project: "web", goal: PLAN_GOAL, by: "2099-02-01" })], ["parts-draft", partsConsole, () => ({ project: "web" })], ["steps-draft", stepsConsole, () => ({ questionId: todo.id, generation: 2 })],
+  ];
+  for (const [name, open, bodyOf] of presses) {
+    const old = await open(t, { a: withImage() }), said = (await old.c.act(name, bodyOf(old))).json();
+    assert.match(said.error ?? JSON.stringify(said), /^The job image on mini1 is too old for a (?:draft|run) on a login of a plan\..*Nothing was asked$/, name);
+    const fresh = await open(t, { a: withImage("loginAlone") });
+    assert.equal((await fresh.c.act(name, bodyOf(fresh))).json().paid, true, `${name}, with an image that can`);
+  }
+});
 
 test("issue #1358: a draft the cap has no room for is refused before the press, with the cap it needs, and costs no draft of the day's", live, async (t) => {
   const { getBuiltinModels } = await import("@earendil-works/pi-ai/providers/all");

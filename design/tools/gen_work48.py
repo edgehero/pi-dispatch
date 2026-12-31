@@ -68,6 +68,8 @@ def agent_page():
         state_tile("fix", "It failed at once, three times", "Its models wait, and Needs a look says so. pi does not take over by itself, since that draws from another limit.", btn("Keep pi for now", "")),
         state_tile(None, "For a team", "A plan of one person is for that person&#39;s work. For others use a key, or pi.", ""),
         state_tile(None, "The trial of Google ends on 9 January", "Two weeks before, Needs a look names what runs gemini with pi, and offers Antigravity where it fits.", btn("See what uses it", "")),
+        state_tile(None, "One automation on the plan, another on the key", "Both are named: Claude and Anthropic API. A login that no machine has as its default pays only for what chose it.", ""),
+        state_tile("fix", "No login may pay for one model of a pool", "Its jobs are refused, whichever model they would draw. So each model of it is left out, and it says why.", btn("Choose a login", "")),
         state_tile(None, "As a viewer", "What runs each model and why. No Change.", "")), id_="p-wag-states")
     body = who + cols2_(change, fits + run) + pool + cols2_(wait, tried) + can + states
     return f'<a class="skip" href="#main">Skip to content</a><main id="main" class="wf-comp">{body}</main>'

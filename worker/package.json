@@ -49,6 +49,7 @@
     "./setup-contract": "./src/setup-contract.mjs",
     "./github-app-frames": "./src/github-app-frames.mjs",
     "./auth-policy": "./src/auth-policy.mjs",
+    "./community-auth-metadata": "./src/community-auth-metadata.mjs",
     "./subscription-routes": "./src/subscription-routes.mjs",
     "./auth-login-frames": "./src/auth-login-frames.mjs",
     "./setup-host-entry": "./src/setup-host-entry.mjs",

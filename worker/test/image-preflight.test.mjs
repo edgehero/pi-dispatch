@@ -1,3 +1,4 @@
+import { SUBSCRIPTION_ROUTE_PROVIDERS } from "../src/subscription-routes.mjs";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
@@ -349,7 +350,7 @@ test("Podman's bare-hex image id is published in docker's sha256: spelling, and 
 // --- the capability gates are ONE table (issues #501, #502) ---
 
 test("CAPABILITY_GATES: the old three in their old order, then modelPolicy (#502), costCap (#501), mcp, forgeMcp, awaitInput (#625), reportProgress (#644), recover (#645), steer (#646), sandboxLayout (#683) and observableRunner (#730), each keyed once, each free for a job without its feature", async () => {
-	assert.deepEqual(CAPABILITY_GATES.map((gate) => gate.token), ["replicas", "commands", "excludeTools", "modelPolicy", "costCap", "mcp", "forgeMcp", "awaitInput", "reportProgress", "recover", "steer", "sandboxLayout", "observableRunner", "fork", "approvalGates", "modelFailover", "modelRoles", "watch", "questionGrouping", "answerDraft", "subscriptionAuth", "loadExclusions", "packageCanary", "mergePolicy", "secretFiles", "subscriptionAllowance", "subscriptionRoles", "questions", "modelPoolCheck", "mergeReview", "taskDraft", "resident", "dispatcherWorkflow", "runThinkingLevel", "council", "mcpSignIn", "notePropose", "viewPropose", "mainVerdict", "fixDraft", "partsDraft", "goalsDraft", "planDraft", "stepsDraft"], "the order the branches had, so a job carrying several is refused for the same one; a new row appends, in the order the features landed");
+	assert.deepEqual(CAPABILITY_GATES.map((gate) => gate.token), ["replicas", "commands", "excludeTools", "modelPolicy", "costCap", "mcp", "forgeMcp", "awaitInput", "reportProgress", "recover", "steer", "sandboxLayout", "observableRunner", "fork", "approvalGates", "modelFailover", "modelRoles", "watch", "questionGrouping", "answerDraft", "subscriptionAuth", "loadExclusions", "packageCanary", "mergePolicy", "secretFiles", "subscriptionAllowance", "subscriptionRoles", "questions", "modelPoolCheck", "mergeReview", "taskDraft", "resident", "dispatcherWorkflow", "runThinkingLevel", "council", "mcpSignIn", "notePropose", "viewPropose", "mainVerdict", "fixDraft", "partsDraft", "goalsDraft", "planDraft", "stepsDraft", "loginAlone"], "the order the branches had, so a job carrying several is refused for the same one; a new row appends, in the order the features landed");
 	for (const key of ["token", "result", "reason", "event"]) {
 		assert.equal(new Set(CAPABILITY_GATES.map((gate) => gate[key])).size, CAPABILITY_GATES.length, `${key} is unique per row`);
 	}
@@ -411,7 +412,7 @@ test("subscriptionRoles (#946): a subscription job with a role map needs it; one
 	const label = (caps) => `sha256:abc${FIELD_SEP}1.6.0${FIELD_SEP}github${FIELD_SEP}${caps}\n`;
 	const row = CAPABILITY_GATES.find((gate) => gate.token === "subscriptionRoles");
 	assert.deepEqual([row.result, row.reason, row.event], ["subscriptionRolesUnsupported", "job-image-subscription-roles-unsupported", "refused_image_subscription_roles_unsupported"]);
-	assert.equal(CAPABILITY_GATES.at(-18), row, "last but the questions row (#917), the model pool check row (#1108), the merge review row (#834), the task draft row (#1358), the resident row (#1136), the workflow step row (#789), the trigger thinking level row (#1409), the council row (#1240), the MCP sign-in row (#1264), the proposed notes row (#1317), the proposed view row (#1328), the test of main row (#1581) the drafted fix row (#1314), the proposed parts row (#1668), the goals row (#1674), the row of a goal's tasks (#1707) and the row of a request's steps (#1743), so a job lacking an older feature is refused for that one as before");
+	assert.equal(CAPABILITY_GATES.at(-19), row, "last but the questions row (#917), the model pool check row (#1108), the merge review row (#834), the task draft row (#1358), the resident row (#1136), the workflow step row (#789), the trigger thinking level row (#1409), the council row (#1240), the MCP sign-in row (#1264), the proposed notes row (#1317), the proposed view row (#1328), the test of main row (#1581) the drafted fix row (#1314), the proposed parts row (#1668), the goals row (#1674), the row of a goal's tasks (#1707) the row of a request's steps (#1743) and the row of small jobs on a login (#1840), so a job lacking an older feature is refused for that one as before");
 	// An image with every other row's token: only this row can refuse.
 	const declared = CAPABILITY_GATES.filter((gate) => gate !== row).map((gate) => gate.token);
 	const older = makeImagePreflight({ image: "i", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label(declared.join(","))) });
@@ -617,7 +618,7 @@ test("a resident start (issue #1136) needs resident and exitAuth, a writer's als
 	const row = CAPABILITY_GATES.find((gate) => gate.token === "resident");
 	assert.deepEqual([row.result, row.reason, row.event], ["residentUnsupported", "image-capability", "refused_image_resident_unsupported"]);
 	assert.deepEqual([...row.also], ["exitAuth"]);
-	assert.equal(CAPABILITY_GATES.at(-13), row, "last but the workflow step row (#789), the trigger thinking level row (#1409), the council row (#1240), the MCP sign-in row (#1264), the proposed notes row (#1317), the proposed view row (#1328), the test of main row (#1581) the drafted fix row (#1314), the proposed parts row (#1668), the goals row (#1674), the row of a goal's tasks (#1707) and the row of a request's steps (#1743), which no resident start reads, so a start that also lacks an older feature is refused for that one");
+	assert.equal(CAPABILITY_GATES.at(-14), row, "last but the workflow step row (#789), the trigger thinking level row (#1409), the council row (#1240), the MCP sign-in row (#1264), the proposed notes row (#1317), the proposed view row (#1328), the test of main row (#1581) the drafted fix row (#1314), the proposed parts row (#1668), the goals row (#1674), the row of a goal's tasks (#1707) the row of a request's steps (#1743) and the row of small jobs on a login (#1840), which no resident start reads, so a start that also lacks an older feature is refused for that one");
 	const keyless = { image: "lab-resident@sha256:abc", command: "serve", resident: { command: "/serve", venue: "local" } };
 	const writer = { ...keyless, resident: { ...keyless.resident, forge: { profile: "acme-labeler-app", host: "github.com" } } };
 	assert.deepEqual(row.alsoFor(keyless), []);
@@ -747,4 +748,23 @@ test("mcpSignIn (#1264): only a job that names a server its host signs in to nee
 	assert.equal(row.needed({ mcp: ["notes"] }, { mcpSignIn: true }), true);
 	assert.equal(row.needed({ mcp: ["notes"] }, { mcpSignIn: false }), false);
 	assert.equal(row.needed({ mcp: ["notes"] }, {}), false);
+});
+
+test("loginAlone (#1840): a job with no pi session needs it on any login, a watch rule's agent and an answer draft on Claude's alone, and nothing else ever does", async () => {
+	const row = CAPABILITY_GATES.at(-1);
+	assert.deepEqual([row.token, row.reason, row.event], ["loginAlone", "job-image-login-alone-unsupported", "refused_image_login_alone_unsupported"]);
+	const on = (...subscriptionProviders) => ({ subscriptionAuthRequired: true, subscriptionProviders });
+	for (const job of [{ questionGrouping: {} }, { modelPoolCheck: {} }, { dispatcherDecision: {} }, { council: {} }, { taskDraft: {} }, { taskDraft: { goals: true } }, { fixDraft: {} }]) {
+		for (const provider of SUBSCRIPTION_ROUTE_PROVIDERS) assert.equal(row.needed(job, on(provider)), true, `${JSON.stringify(job)} on ${provider}`);
+		assert.equal(row.needed(job, {}), false, "an API key opens nothing, so an older image runs it as before");
+	}
+	for (const job of [{ watch: {} }, { answerDraft: {} }]) assert.deepEqual(SUBSCRIPTION_ROUTE_PROVIDERS.map((provider) => [provider, row.needed(job, on(provider))]), [["openai", false], ["anthropic", true], ["google-ai-ultra", false]], "a session opens a login pi carries itself on every image");
+	for (const job of [{}, { packages: false }, { packages: false, purpose: "merge-review" }, { modelRoles: {} }]) assert.equal(row.needed(job, on("anthropic")), false, `an ordinary job is handed the package it needs, on any image: ${JSON.stringify(job)}`);
+	const label = (caps) => `sha256:abc${FIELD_SEP}1.12.0${FIELD_SEP}github${FIELD_SEP}${caps}\n`;
+	const caps = ["taskDraft", "goalsDraft", "exitAuth", "subscriptionAuth"];
+	const look = { kind: "local", taskDraft: { goals: true } };
+	const asked = (list, facts) => makeImagePreflight({ image: "i", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label(list.join(","))) })(look, facts);
+	assert.deepEqual(await asked(caps, on("openai")), { loginAloneUnsupported: "i", declared: caps });
+	assert.equal((await asked([...caps, "loginAlone"], on("anthropic"))).ok, true);
+	assert.equal((await asked(caps)).ok, true, "and the same look on an API key");
 });

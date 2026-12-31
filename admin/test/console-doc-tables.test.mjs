@@ -649,7 +649,7 @@ test("the sentences the docs quote of the preview are the real preview's, and a 
   assert.doesNotMatch(back.afterText, /"packages"/, "on removes the key");
   const overTrue = panelOf(await triggerGetsPage({ entry: { on: COMMENT_ON, run: { kind: "github", flow: "fix", packages: true } } }), "p-waec-gets");
   assert.match(overTrue, /<input type="checkbox"[^>]*data-gets-flag="packages"[^>]* checked/, "drawn on over true");
-  assert.match(consoleDoc, /switch writes `"packages": false` when it goes off, and removes that when it goes on\. It is drawn on over a file that says `true`/);
+  assert.match(consoleDoc, /switch writes `"packages": false` when it goes off, and removes that when it goes on\. Off still loads \[the package a Claude login signs in with\]\(global-pi-overlay\.md#a-claude-logins-own-package\)\. It is drawn on over a file that says `true`/);
   assert.match(consoleDoc, /`true` and no key are not one value: a job loads the staged packages under either, and doctor fails a host with none staged while any trigger says `true`/);
   assert.match(read("worker/src/doctor.mjs"), /\$\{requiring\} trigger\(s\) require staged packages \(run\.packages: true\) but nothing is staged/);
   assert.doesNotMatch(consoleDoc, /Staged packages: stay on/, "a form cannot reach that line");

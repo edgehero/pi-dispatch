@@ -34,6 +34,18 @@ export const plansStates = (s, tools) => {
   row("ultra-main").use = kept({ reading: { observedAt: now - MINUTE, windows: [], models: [] } });
 };
 /**
+ * Antigravity where its limits are not shown (issue #1841): on mini1 and nobody turned it on, on mini2 with a path that is wrong, or (`silent`) without an answer.
+ * `only` is the first alone.
+ */
+export const agentsOff = ({ only = false, silent = false } = {}) => (s, tools) => {
+  plansUsed(s, tools);
+  const { now } = tools, said = (more) => ({ antigravity: { overage: "unknown", reading: null, askedAt: null, failedAt: null, ...more } }), failed = { state: "failed", askedAt: now - 4 * MINUTE, failedAt: now - 4 * MINUTE };
+  s.agentUse = { mini1: said({ state: "off", path: "/Users/me/.local/bin/agy" }), ...(only ? {} : {
+    mini2: said(silent ? { ...failed, why: "no-answer", path: "/usr/local/bin/agy" } : { ...failed, why: "not-there", path: "/opt/agy", found: "/home/me/My Tools/agy" }),
+  }) };
+};
+
+/**
  * Antigravity on the machines that have it (issue #1778), apart from the logins: read and near a limit on mini1, an answer nobody can read on mini2, whose credits are on, and
  * nobody signed in on one that is off. `states` false is an answer nobody can read, and `unused` what 1.6.6 answered on Google AI Ultra with nothing used.
  */

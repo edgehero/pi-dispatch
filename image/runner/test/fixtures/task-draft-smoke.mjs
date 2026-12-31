@@ -39,9 +39,9 @@ export const PI_TREE_FILES = Object.freeze({
 const put = (root, path, text) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); };
 
 /** One whole draft's job over a repository of `files`, a drafted fix's where `mode` is that (fix-draft-smoke.mjs): `{ code, line, signed, out, requests, draft, digest }`. */
-export async function draftJob({ root, provider = "anthropic", model = "claude-sonnet-5-5", capMicros = CAP_MICROS, input = INPUT, pictures = {}, mode = "task-draft", files = {}, look = [LOOK, "NONE"], answers = [ANSWER], env = {}, ownProcesses = false, timeoutMs = 60_000 }) {
+export async function draftJob({ root, provider = "anthropic", model = "claude-sonnet-5-5", capMicros = CAP_MICROS, input = INPUT, pictures = {}, mode = "task-draft", files = {}, look = [LOOK, "NONE"], answers = [ANSWER], prompt = "", env = {}, ownProcesses = false, timeoutMs = 60_000 }) {
 	for (const dir of ["job/pi/skills", "workspace", "session", "outbox", "opt/pi-global", "opt/pi-dispatch", "home", "tmp"]) mkdirSync(join(root, dir), { recursive: true });
-	writeFileSync(join(root, "job/prompt.md"), "");
+	writeFileSync(join(root, "job/prompt.md"), prompt);
 	writeFileSync(join(root, `job/${mode}.json`), JSON.stringify(input));
 	for (const [name, data] of Object.entries(pictures)) writeFileSync(join(root, `job/${name}`), data);
 	const tree = { "README.md": "# Exports\n\nThe site that exports rows.\n", "src/export/button.js": "BUTTON-SOURCE\nexport const button = () => start();\n", "src/export/rows.js": "ROWS-SOURCE\nexport const rows = () => [];\n", ".pi/skills/frontend-fix/SKILL.md": "---\nname: frontend-fix\ndescription: SKILL-SAYS fixes a page\n---\n", ...PI_TREE_FILES, ...files };

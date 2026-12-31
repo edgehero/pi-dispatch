@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { CAME_BACK_DONE } from "@edgehero/pi-dispatch/came-back";
 import { triggersFileVersionFor } from "@edgehero/pi-dispatch/triggers";
-import { issueLinesOf } from "@edgehero/pi-dispatch/finish-line";
+import { doneWhenPlace, issueLinesOf } from "@edgehero/pi-dispatch/finish-line";
 import { planOf } from "@edgehero/pi-dispatch/goal-plan";
 import { GOAL_ACTIONS, GOAL_WRITE_RULES } from "../src/console/goal-actions.mjs";
 import { goalSaid } from "../src/console/goal-said.mjs";
@@ -284,6 +284,38 @@ test("a Done when that the person wrote without marks, or over two lines, stays 
     if (lines === null) assert.equal(p.field("text2").value, `${text}\n- ${CAME_BACK_DONE}`);
     else assert.deepEqual(issueLinesOf(p.field("text2").value), lines, p.field("text2").value);
     for (const rest of ["Not the old ones.", "## Notes\nNone."]) if (text.includes(rest)) assert.ok(p.field("text2").value.endsWith(rest), rest);
+  }
+});
+
+test("the line of It came back is read as the finish line beside a quoted list too, and goes again without a trace (issue #1837)", async () => {
+  const F = "```", ran = "- One that is due runs.";
+  for (const [text, lines, whole] of [
+    // The quoted list is not the text's own, so the text gets one of its own under it.
+    [`The form now:\n\n${F}md\nDone when\n- the old words\n${F}`, [CAME_BACK_DONE], `The form now:\n\n${F}md\nDone when\n- the old words\n${F}\n\nDone when\n- ${CAME_BACK_DONE}`],
+    [`~~~\nDone when\n- the old words\n~~~\n\nDone when\n${ran}`, ["One that is due runs.", CAME_BACK_DONE]],
+    [`${F}\n${F}js\nDone when\n- the old words\n${F}\n\nDone when\n${ran}`, ["One that is due runs.", CAME_BACK_DONE]],
+    [`<!--\nDone when\n- the old words\n-->\nDone when\n${ran}`, ["One that is due runs.", CAME_BACK_DONE]],
+    // One that is left open would take the line in.
+    [`The log:\n${F}\nstarted`, [CAME_BACK_DONE], `The log:\n${F}\nstarted\n${F}\n\nDone when\n- ${CAME_BACK_DONE}`],
+    [`Done when\n${ran}\n${F}\n- a log`, [`One that is due runs. ${F} a log ${F}`, CAME_BACK_DONE], `Done when\n${ran}\n  ${F}\n  - a log\n  ${F}\n- ${CAME_BACK_DONE}`],
+    // A block goes with the entry it stands under, and one that stands apart is none of the list's.
+    [`Done when\n1. It prints\n${F}\n- ok\n\n- done\n${F}\n2. It ends.`, [`It prints ${F} ok done ${F}`, "It ends.", CAME_BACK_DONE]],
+    [`Done when\nIt prints\n${F}\nok\n${F}\nIt ends.`, [`It prints ${F} ok ${F}`, "It ends.", CAME_BACK_DONE]],
+    [`Done when\n${F}\n- ok\n${F}\n${ran}`, ["One that is due runs.", CAME_BACK_DONE]],
+    [`Done when\n${F}\n- ok\n${F}`, [CAME_BACK_DONE]],
+    [`Done when\n${ran}\n\n${F}\n- a log\n${F}`, ["One that is due runs.", CAME_BACK_DONE], `Done when\n${ran}\n- ${CAME_BACK_DONE}\n\n${F}\n- a log\n${F}`],
+    [`Done when\n${ran} <!-- not\n- this -->\n\nEnd.`, ["One that is due runs.", CAME_BACK_DONE]],
+  ]) {
+    const p = await filled();
+    await p.type("text2", text);
+    await p.after(500);
+    await p.press(p.button("It came back"));
+    const now = p.field("text2").value;
+    assert.deepEqual(issueLinesOf(now), lines, now);
+    if (whole !== undefined) assert.equal(now, whole);
+    // What a block holds is in it still, and the worker writes what it adds in the same place.
+    for (const row of text.split("\n")) assert.ok(now.includes(row), row);
+    assert.equal(now.split("\n")[doneWhenPlace(now).end], `- ${CAME_BACK_DONE}`, now);
   }
 });
 

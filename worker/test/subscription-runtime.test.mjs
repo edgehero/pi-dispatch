@@ -159,8 +159,8 @@ test("weekly and unknown-reset exhaustion defer without refreshing or inference"
 		assert.equal(calls.includes("refresh"), false);
 	}
 });
-test("an explicit binding refuses unrestricted, disabled-extension and unsupported-venue jobs", async () => {
-	for (const [patch, reason] of [[{ models: null }, "auth-route-unbounded"], [{ packages: false }, "auth-adapter-disabled"], [{ backend: "openshell" }, "auth-venue-unsupported"]]) {
+test("an explicit binding refuses unrestricted, excluded-package and unsupported-venue jobs, and one that withholds the staged packages runs (issue #1840)", async () => {
+	for (const [patch, reason] of [[{ models: null }, "auth-route-unbounded"], [{ packages: false, excludeExtensions: ["pi-anthropic-oauth"] }, "auth-adapter-disabled"], [{ backend: "openshell" }, "auth-venue-unsupported"]]) {
 		const { runtime, calls } = fixture();
 		assert.equal((await runtime.check({ ...job, ...patch })).reason, reason);
 		assert.deepEqual(calls, []);

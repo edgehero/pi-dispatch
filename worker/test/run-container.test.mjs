@@ -364,6 +364,23 @@ test("packages: false is the ONLY thing that withholds the staged set", { skip }
 	assert.ok(!args.some((a) => String(a).startsWith("PI_PACKAGES")), "an explicit opt-out yields no PI_PACKAGES at all");
 });
 
+test("a job that withholds the staged packages still loads the one its login signs in with, that alone, and its record names it (issue #1840)", { skip }, async () => {
+	const own = "/opt/pi-global/packages/pi-anthropic-oauth";
+	const paths = Object.assign(() => [...STAGED, own], { rowOf: (path) => (path === own ? { name: "pi-anthropic-oauth", version: "0.3.11" } : { name: "another", version: "1.0.0" }), stageRead: () => true });
+	const login = (over = {}) => ({ provider: "anthropic", connectionId: "claude", adapter: "pi-anthropic-oauth@0.3.11", generation: 1, expiresAt: 2, deadlineAt: 1, root: own, digest: "a".repeat(64), env: { ANTHROPIC_OAUTH_TOKEN: "sk-ant-oat01-made-up" }, ...over });
+	const start = async (job, subscriptionAuth) => {
+		const rec = {};
+		await mod.makeRunContainer({ image: "pi-job:x", hostEnv: {}, packagePaths: paths, spawnFn: fakeSpawn(rec) })({ job, prepared: PREPARED, name: "j1", signal: new AbortController().signal, subscriptionAuth });
+		return rec.args.filter((arg) => String(arg).startsWith("PI_PACKAGES"));
+	};
+	for (const job of [{ ...JOB, packages: false }, { ...JOB, packages: false, purpose: "merge-review" }, { ...JOB, packages: false, watch: {} }, { ...JOB, packages: false, purpose: "task-draft", taskDraft: { id: "0123456789abcdef" } }]) {
+		assert.deepEqual(await start(job, [login()]), [`PI_PACKAGES=${own}`], JSON.stringify(job));
+	}
+	assert.deepEqual(await start(JOB, [login()]), [`PI_PACKAGES=${[...STAGED, own].join(":")}`], "a job that withholds none is handed them all, as before");
+	const { root: _root, digest: _digest, ...native } = login({ provider: "openai", adapter: "openai-chatgpt", env: { OPENAI_API_KEY: "made-up" } });
+	assert.deepEqual(await start({ ...JOB, provider: "openai", packages: false }, [native]), [], "a login pi carries itself has no package to load");
+});
+
 test("the STRING \"false\" does not opt out -- parseTriggers refuses it before it can become job data", { skip }, async () => {
 	// The strictness moved rather than vanished: `!== false` here is only safe because the trigger validator
 	// rejects every non-boolean run.packages fail-loud at load. This pins the halves together.

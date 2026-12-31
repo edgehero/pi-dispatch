@@ -37,7 +37,7 @@ export async function publishSubscriptionStatus(redis, host, runtime) {
  *
  * `agentUse` (issue #1778, agent-use.mjs), `{ host: { antigravity: row } }`, is the same for an agent with limits of its own, where a machine has one.
  *
- * What a person called a login and which plan they say it is (`CONNECTION_TEXT_FIELDS`) is an operator's, so it is left out
+ * What a person called a login and which plan they say it is (`CONNECTION_TEXT_FIELDS`), and where a program is on a machine (issue #1841), is an operator's, so it is left out
  * here, for every reader, unless the caller asks (`text: true`): one that shows it to an operator alone.
  */
 export async function readSubscriptionStatus(redis, hosts, { timeoutMs = 2500, text = false, now = Date.now } = {}) {
@@ -50,7 +50,8 @@ export async function readSubscriptionStatus(redis, hosts, { timeoutMs = 2500, t
 	const shown = beside(readPlanUse), agents = beside(readAgentUse);
 	try { results = await Promise.race([Promise.all(names.map((name) => redis.get(subscriptionStatusKey(name)))), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("subscription status unavailable")), timeoutMs); timer.unref?.(); })]); }
 	finally { clearTimeout(timer); }
-	const uses = await shown, agentUse = await agents;
+	const uses = await shown, read = await agents;
+	const agentUse = read === null || text ? read : Object.fromEntries(Object.entries(read).map(([host, rows]) => [host, Object.fromEntries(Object.entries(rows).map(([agent, { path, found, ...row }]) => [agent, row]))]));
 	const silent = names.length === 0 || results.some((raw) => raw === null);
 	let missing = requested.length > names.length;
 	const connections = new Map();

@@ -14,6 +14,7 @@ import { FIX_DRAFT_WAIT_MS, fixDraftJobId, isFixDraftId, roomLeft } from "@edgeh
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { fixDraftModel } from "../fix-draft-view.mjs";
 import { draftTermsOf } from "../task-draft-view.mjs";
+import { draftLoginLive } from "./draft-login-live.mjs";
 import { modelKnown } from "./new-task-actions.mjs";
 import { byOf } from "./roadmap-actions.mjs";
 
@@ -42,6 +43,8 @@ export const FIX_DRAFT_ACTIONS = [
       const slash = picked.ref.indexOf("/");
       const [provider, model] = [picked.ref.slice(0, slash), picked.ref.slice(slash + 1)];
       if (modelKnown(ctx, provider, model) === false) return { refusal: `no price is known here for ${picked.ref}, and a draft needs one: choose another model under Questions and drafts. Nothing was asked` };
+      const held = await draftLoginLive(ctx, { provider });
+      if (held) return held;
       const reserve = ctx.a.rm.estimateReserve?.({ kind: "local", provider, model, models: [picked.ref], maxCostUsd: formatMicros(fields.capMicros) }, ctx.reserveInputs()) ?? null;
       if (reserve?.invalid) return { refusal: `${reserve.invalid}. Nothing was asked` };
       const n = fields.runs.length;

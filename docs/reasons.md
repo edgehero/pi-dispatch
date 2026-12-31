@@ -1095,6 +1095,13 @@ What to do: rebuild or replace the image with one declaring `mainVerdict`. See [
 The image does not declare [new steps for a request](questions.md#ask-pi-for-the-steps) (issue #1743), so its runner would run an ordinary agent on an empty prompt.
 Nothing was spent, and the request says so beside its step.
 
+### job-image-login-alone-unsupported
+
+The image does not declare small jobs on a login of a plan (issue #1840). A small job asks a model once, with no agent of its own: a look at the goals, a draft, a council. An older
+image makes that call before it has signed in, so every one of them failed on a login. Nothing was spent. The same job on an API key needs nothing new.
+
+What to do: rebuild or replace the image with one declaring `loginAlone`. See [job images](job-image.md).
+
 ### job-image-plan-draft-unsupported
 
 The image does not declare [drafts of a goal's tasks](work.md#let-pi-draft-a-goals-tasks) (issue #1707), so its runner would run an ordinary agent on an empty prompt.
@@ -3229,7 +3236,7 @@ What to do: Run `pi-dispatch auth status` on the connection owner host, check it
 
 Stopped before starting: the configured subscription connection cannot authorize this job (auth-adapter-disabled). No container was started and nothing was spent.
 
-What to do: This job goes without the connection's adapter, so reconnecting cannot help. Take the adapter's package off the trigger's `run.excludeExtensions`, or take its `"packages": false` off. `pi-dispatch auth status` on the connection owner host names the adapter.
+What to do: This job goes without the connection's adapter, so reconnecting cannot help. Take the adapter's package off the trigger's `run.excludeExtensions`. `"packages": false` does not leave it out. `pi-dispatch auth status` on the connection owner host names the adapter.
 
 ### auth-credit-cap-required
 

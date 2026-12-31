@@ -1861,7 +1861,7 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   one still shows the forges this build knows (`INT-RECEIVER-STATUS-KEY`, #824). No delivery identifier, payload text
   or publication value extends the tool's authority.
 
-- **Models read (#773)**: `dispatch_models` returns the Models reader's explicit bounded machine projection: scoped roles, effective fallback policy, catalog/price eligibility, observed cooldown/window facts, typed proposals and retained canary lineage/metrics/coverage. Operator prose, doctor labels, paths, commands, diff context, repository-agent definitions and arbitrary record extras are withheld. The console's agent page uses the same projection. Role edits and adoption are `person` actions with no mutation tool, even in an interactive operator session. AMENDED 2026-11-24 (#1037): `waiting` is null where the waiting jobs were not read, never an empty list, with `waitingUnread: true`; where the list is a floor (the waiting read was cut, did not read a queue's list, or its set of queues may be short) `waitingIncomplete` is true and `waitingMarks` says which, by a queue's name and a one-word code.
+- **Models read (#773)**: `dispatch_models` returns the Models reader's explicit bounded machine projection: scoped roles, effective fallback policy, catalog/price eligibility, observed cooldown/window facts, typed proposals and retained canary lineage/metrics/coverage. Operator prose, doctor labels, paths, commands, diff context, repository-agent definitions and arbitrary record extras are withheld. The console's agent page uses the same projection. Role edits and adoption are `person` actions with no mutation tool, even in an interactive operator session. AMENDED 2026-11-24 (#1037): `waiting` is null where the waiting jobs were not read, never an empty list, with `waitingUnread: true`; where the list is a floor (the waiting read was cut, did not read a queue's list, or its set of queues may be short) `waitingIncomplete` is true and `waitingMarks` says which, by a queue's name and a one-word code. AMENDED 2026-12-31 (#1844): `payers` says for each provider with a plan what pays for its models here, `plan`, `key` or both, null where that is not known; a candidate of a pool whose jobs are all refused for their logins has `refused: true`.
 
 - **AMENDED 2026-10-31 (#766)**: Shared exact-transition agent policy, session-captured headless grants,
   safe operational reads and agent audit receipts supersede the earlier confirmation exceptions.
@@ -12930,6 +12930,11 @@ A task has one finish line, its runs work to it, and its reviews judge by it alo
   one of "Done when", "Done means", "Definition of done" and "Acceptance criteria", read again at each run on the issue; and pi, in the first run on the
   issue that finds none, with the tool `done_means` (`INT-CONTAINER-JOB-INPUTS`), once. pi's lines count once that run completes, a park on a question
   included. No run changes lines that stand, and an emptied person's list hands the task back to the other two.
+- **AMENDED 2026-12-31 (#1837), what is quoted is no list.** A heading and its list count outside a comment and a block of code alone, with the blocks as CommonMark has them: three or more backticks or tildes, closed by as many of the
+  same with nothing behind them, to the end of the text where nothing closes it, and a block inside a list's entry ends with that entry. A block under an entry belongs to that entry. One reader (`textRows`, `listIn`) answers who reads the list and who
+  writes beside it, New task's own script among them, and what is written under a text with a block left open closes that block first. A task that worked to a list from a block before this keeps it until the list in that block changes or a person
+  writes another, or the issue's own list changes, a first one written later among that: the first run that keeps the quoted one notes what the issue's own list was then (`beside` of the stored line). So no upgrade moves a finish line under a run,
+  and an edit counts (`worker/test/finish-line.test.mjs`, `admin/test/console-goal-same.test.mjs`).
 - **Bounds**: 1 to 20 lines, New task's own bound, of at most 300 characters; pi's own at most 8. A list past a bound is no list: nothing is cut, since
   what fell off could hold nothing back.
 - **pi is not asked** on a pull request, on a command, whose prompt is its command, in one of several runs side by side, where the lines could not be read,
@@ -16493,6 +16498,14 @@ What the page of a task says once it is done (issue #1699, NEW 2026-12-31). `DES
   does not declare `subscriptionRoles` is refused before spend (`job-image-subscription-roles-unsupported`). No account rotation occurs
   inside a request or running attempt. OpenShell and canary
   subscription paths refuse until their custody and egress contracts support them explicitly.
+  **AMENDED 2026-12-31 (#1840), a job without packages, and a job with no pi session.** A job that sets `packages: false`, by its trigger or because pi-dispatch
+  makes it so (a look at the goals, a draft, a council, a merge review, a watch rule), shall run on a login: it loads the reviewed adapter that login signs in
+  with, compared with the approved digest as for every job, and no other staged package. One whose `run.excludeExtensions` names that package is refused
+  `auth-adapter-disabled`. A job that calls a model with no pi session of its own shall open its login before that call, on every login: the adapter loaded alone,
+  each provider registered, and the registry sealed, or the job ends with no call made. A job that asks a decision model beside its main one stays refused on a login (`auth-mixed-billing`, or `auth-capability-unsupported`): no login offers one. On an image that does not declare `loginAlone` such a job is refused before
+  spend (`job-image-login-alone-unsupported`). Where every login that could pay for the deployment's own model is one that cannot carry such a job, because its
+  machine's image is older or a person has to sign in again, Goals, New task, a goal's tasks and a project's parts shall say so in place of the button and their previews
+  shall refuse, naming the machine or the login; `doctor` says it of its own machine. A machine that does not say is never taken for one that can't.
   One attempt's ordinary root and decision-role routes cannot mix subscription-bound and unbound API providers
   (`auth-mixed-billing`); a subscription primary skips an unbound API fallback. A random pool's candidates may
   hold both (#968): each draw is one attempt in its own candidate's class, under the trigger's positive
@@ -16680,9 +16693,12 @@ says so in its own words.
   - Old, gone and away mean what they mean of a plan (`REQ-PLAN-USE-SHOWN`), and a machine that is off is said to be off with or without a number. A machine that signs out keeps no number, and the page says that the program said so, and when.
   - Wherever it is listed it says that no job runs with it, and it never stands in for the sentence that no plan is signed in.
   - No process of its group is left behind, whether it ends, hangs or the worker stops. One it put in a session of its own can stay.
+  - **AMENDED 2026-12-31 (#1841), it says that it is there.** Where the program is on a machine and no setting names it, Subscriptions shall say so with the line that turns it on, Models shall lead there, and doctor shall say the same as a hint. The
+    worker looks for it in its own account's `~/.local/bin` and on its search path, and starts nothing until a person names it. A setting that names no program, and a program that could not be run or did not answer in time, each have words of
+    their own, with what mends them. A path on a machine is an operator's: a viewer reads that the limits are not shown yet, and an agent token nothing. The console offers no button for it, since the setting names a program that the machine runs.
 - **Showing is not acting**: no code that lets a job start reads it, and no job runs with this agent.
 - **Who reads it**: operators and viewers. An agent token gets nothing of it, on no page and in no answer.
-- **Verified by**: `worker/test/agent-use.test.mjs`, `admin/test/plans-on-pages.test.mjs`. The answer they read is the one of a signed-in account (Antigravity 1.6.6, Google AI Ultra, 2026-12-30) before anything was used, and the share it gave after one question. One with a limit that is full was not seen (`OQ-066`).
+- **Verified by**: `worker/test/agent-use.test.mjs`, `worker/test/doctor-subscription.test.mjs`, `admin/test/plans-on-pages.test.mjs`. The answer they read is the one of a signed-in account (Antigravity 1.6.6, Google AI Ultra, 2026-12-30) before anything was used, and the share it gave after one question. One with a limit that is full was not seen (`OQ-066`).
 - **Traces**: `DES-AGENT-USE-SHOWN`, `INT-AGENT-USE-KEY`, `INT-CONSOLE-STATE-API`, `REQ-PLAN-USE-SHOWN`, `OQ-066`.
 
 ## REQ-LOGIN-LIMITS
@@ -16712,6 +16728,10 @@ says so in its own words.
   signed out, not known, on no list with it, not allowed. A job that started says none of it when it waits again. What is stored are ids and those words. An agent reads none of it: not on a waiting job, not on a run and not in what applies.
 - **On the console**: a tick "Only this login" under the login, and the groups in the same list, on a project's Settings and on an automation's Edit tab. Groups of logins on Subscriptions. An automation says what its project holds it to,
   and one whose choice is left out says that its jobs are refused. Where the triggers file cannot be read, or a group in it is wrong, a page says that a group's logins could not be read, and never that the group is gone: a worker goes on with the groups as it read them last, and lets the job wait where it never read them. A viewer and an agent read names of groups and ids of logins.
+  - **AMENDED 2026-12-31 (#1844), a page says what the pickup will do.** Who pays for a model is named by the rule of the pickup, for each automation: the plan, the API key, or both where some of its work is on each. That a machine has a login
+    says nothing of who pays. Where that can't be known, the provider alone is named. A pool whose jobs are all refused because one provider is left without a login has each of its models stopped, also those of another provider, and says that its runs are
+    refused, never that they wait. With no triggers file nobody can say who is in a group: such jobs wait, and the page says that and not that they are refused. A group that could not be read puts a doubt only on the credit of a provider the work may call.
+    A person, a viewer and an agent token read the same payer. **Acceptance**: `admin/test/who-pays.test.mjs`, each state beside the worker's own answer.
 - **Older releases** refuse the files (`projects.json` 9, `triggers.json` 28) and hold the jobs (35). None of them runs held work without its limit.
 - **Acceptance**: `worker/test/login-limits.test.mjs` (the file's words; narrowing; login A free and B full, and the other way round, with A never used; a group's order; a pool, a role and a helper; a change in line, and one that comes
   while the job is prepared; a job whose container never started; a merge review; a machine with no connections file; two machines; a chained job; an older release), `worker/test/login-room.test.mjs` (room with and without a
@@ -18100,6 +18120,10 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-31 (#1844, who pays) | **`REQ-LOGIN-LIMITS` AMENDED**, On the console: who pays is named by the rule of the pickup, both where both do; a pool whose jobs are refused says so of each of its models; jobs that wait are not called refused. The Models read gains `payers` and `refused`. UNCHANGED, checked: what the worker starts, refuses and lets wait. |
+| 2026-12-31 (#1841, Antigravity can be shown) | **`REQ-AGENT-USE-SHOWN` AMENDED**: a machine that has it and does not show it says so, with the line that does; a wrong path and a program without an answer have their own words; a path is an operator's alone. |
+| 2026-12-31 (#1837, a quoted Done when) | **`REQ-FINISH-LINE` AMENDED**: a list in a comment or a block of code is no finish line, by one reader for all who read or write it, and a task that already works to such a list keeps it. UNCHANGED, checked: `REQ-NEW-TASK` and `REQ-SAME-TASK`, whose lines go to the list that reader finds. |
+| 2026-12-31 (#1840, small jobs on a login) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, the Execution clause: a job with `packages: false` runs on a Claude login with that login's own package alone, a job with no pi session opens its login before its call, and the pages say beforehand where no login can. `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: an older image is refused before the reserve. |
 | 2026-12-31 (#1698, it came back) | **`REQ-SAME-TASK` AMENDED**: a task that was fixed and is back takes along what was tried, and the third time the preview asks whether pi starts; and each task of a goal is looked at too, where an open issue may take its place. **`REQ-NEW-TASK` AMENDED**: the lines of Done when go at the end of such a list in the text itself, where there is one outside a comment and a code block, since the first list is the finish line. UNCHANGED, checked: `REQ-FOLDER-TASK` and `REQ-ROADMAP`, whose limits on what starts hold as they are; `REQ-TASK-DRAFT`, whose model reads nothing of another task. |
 | 2026-12-31 (#1698, looks like one you have) | **NEW `REQ-SAME-TASK`**: the tasks that look like the one a person writes, by the words both have, with what became of each. **`REQ-NEW-TASK` AMENDED**, "Add this to it": a person's words as one comment on an open issue, and the run its automation of comments starts. UNCHANGED, checked: `REQ-TASK-DRAFT`, whose model reads nothing of another task. |
 | 2026-12-31 (#1699, a task that is done) | **NEW `REQ-TASK-DONE`**: when it was done, who merged it, what proved each line and what it took. **`REQ-FINISH-LINE` AMENDED**: a review says what proves each line that is true. **`REQ-TASK-WHEN` AMENDED**: what a finished task took is no longer left out. UNCHANGED, checked: `REQ-DELEGATED-MERGE`: a proof decides nothing. |

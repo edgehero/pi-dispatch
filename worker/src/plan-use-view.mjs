@@ -97,8 +97,14 @@ export function planUseView(login, now, { away = false } = {}) {
 export const agentUseView = (row, now, { away = false } = {}) => planUseView({ provider: "google-ai-ultra", state: row.state === "signed-out" ? "disconnected" : "connected", use: { reading: row.reading, failedAt: row.failedAt } }, now, { away });
 /** Whether it goes on with Google AI credits once its limits are full: it does, it does not, or it does not say. */
 export const AGENT_OVERAGES = Object.freeze(["on", "off", "unknown"]);
-/** What came of asking: signed in with an answer, signed out, or no answer (not there, too slow, or an error). */
-export const AGENT_USE_STATES = Object.freeze(["signed-in", "signed-out", "failed"]);
+/** What came of asking: signed in with an answer, signed out, or no answer. `off` is of one that nobody asks: the program is on the machine, and its `.env` does not name it (issue #1841). */
+export const AGENT_USE_STATES = Object.freeze(["signed-in", "signed-out", "failed", "off"]);
+/** Why there was no answer: no program is where the `.env` says, or the program there could not be run or was too slow. */
+export const AGENT_FAILED = Object.freeze(["not-there", "no-answer"]);
+export const AGENT_FAILED_WORDS = Object.freeze({
+	"not-there": "There is no program where its machine was told that it is, so nothing was asked.",
+	"no-answer": "It could not be run, or gave no answer in time.",
+});
 /** Said wherever it is drawn: a limit among the plans' reads as one that jobs draw from. */
 export const AGENT_NO_JOBS = "No job runs with it yet.";
 /** What came of asking a program that says nobody is signed in: its own word, and of then, since a machine without a network may say the same. */

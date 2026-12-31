@@ -248,7 +248,9 @@ export function makeSubscriptionRuntime({ auth, quota, credits = null, now = Dat
 				// Excluded by name too (issue #800): the adapter is a staged package, and left out of PI_PACKAGES it would stop the job at its load, inside a started
 				// container with its budget held. `row.adapter` is the policy's key, `pi-anthropic-oauth@0.3.6`, which the loader refuses as an extension's name; a trigger
 				// names the package, as the worker omits it (run-container.mjs) and `isSubscriptionAdapter` reads it, so the key's `package` is what compares.
-				if (job.packages === false || (Array.isArray(job.excludeExtensions) && job.excludeExtensions.includes(COMMUNITY_AUTH_ADAPTERS[row.adapter]?.package))) return withRoot({ ok: false, managed: true, reason: "auth-adapter-disabled" });
+				// `packages: false` alone does not leave it out (issue #1840, the owner's word): what a job withholds is the operator's staged packages, and the one its login signs
+				// in with comes without them (`loginPackagesOf`). pi's own small jobs all withhold them, so a deployment on a Claude login had none of those.
+				if (Array.isArray(job.excludeExtensions) && job.excludeExtensions.includes(COMMUNITY_AUTH_ADAPTERS[row.adapter]?.package)) return withRoot({ ok: false, managed: true, reason: "auth-adapter-disabled" });
 				const staged = packageRootFor(row.adapter, row.connectionId);
 				if (!staged) return withRoot({ ok: false, managed: true, reason: "auth-adapter-unavailable" });
 				if (staged.refused) return withRoot({ ok: false, managed: true, reason: staged.refused });

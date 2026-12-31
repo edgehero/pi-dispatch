@@ -59,6 +59,9 @@ def plan_page():
         state_tile(None, "It started again since", "An old number says nothing after its reset. The bar goes, and it says not known since 17:10.", btn("Read again", "", "rerun")),
         state_tile(None, "Antigravity gives no number that can be read", "It says not known, with the time, and draws no bar. So it is for any answer in another shape than the one a real account gave.", ""),
         state_tile(None, "Nobody is signed in to Antigravity", "It says that the program said so, by its machine and with the time. It is asked nothing more there, so no browser opens.", ""),
+        state_tile(None, "Antigravity is on mini1", "Its limits are not shown yet. Put this line in the .env of mini1 and start its worker again.", '<div class="cmd"><code>PI_ANTIGRAVITY_BIN=/Users/me/.local/bin/agy</code>' + btn("Copy", "") + "</div>"),
+        state_tile("fix", "Its path is wrong", "There is no program at /opt/agy on mini1, so nothing was asked. It gives the line with the path that the worker found, where it found one.", '<div class="cmd"><code>PI_ANTIGRAVITY_BIN=/Users/me/.local/bin/agy</code>' + btn("Copy", "") + "</div>"),
+        state_tile("fix", "Antigravity gave no answer", "It could not be run, or not in time. The last number stays, grey. It says which command shows you what is wrong.", ""),
         state_tile(None, "As a viewer", "Each bar with its time. No button, and not whose account it is.", "")), id_="p-wplu-states")
     body = cols2_(each + goog, chat + agent + where) + fam + extra + model + states
     return f'<a class="skip" href="#main">Skip to content</a><main id="main" class="wf-comp">{body}</main>'

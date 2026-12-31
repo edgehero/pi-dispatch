@@ -38,6 +38,8 @@ export function loginsFixture(now, change = () => {}) {
   } };
   change(text, { row: of, now });
   const status = { ...text, connections: text.connections.map(({ name: _n, plan: _p, ...row }) => row) };
+  // Issue #1841: where a program is on its machine stands in the operator's own read alone, as `readSubscriptionStatus` leaves it out of every other.
+  if (text.agentUse) status.agentUse = Object.fromEntries(Object.entries(text.agentUse).map(([host, rows]) => [host, Object.fromEntries(Object.entries(rows).map(([agent, { path: _p, found: _f, ...row }]) => [agent, row]))]));
   return { status, text };
 }
 

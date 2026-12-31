@@ -13,6 +13,7 @@ import { writeUnanswered } from "../job-actions.mjs";
 import { escapeInterpreted } from "../panel.mjs";
 import { planStepsDraft, stepsTermsOf } from "../steps-draft-view.mjs";
 import { draftShort, draftShortSaid } from "../task-draft-view.mjs";
+import { draftLoginLive } from "./draft-login-live.mjs";
 import { modelKnown } from "./new-task-actions.mjs";
 import { byOf } from "./roadmap-actions.mjs";
 
@@ -46,6 +47,8 @@ export const STEPS_DRAFT_ACTIONS = [
       const same = await ctx.a.stepsDrafts.sameAs(fields);
       if (same?.unreadable) return { refusal: "the deployment's Valkey did not answer, so whether pi was asked already is not known. Nothing was asked", status: 503, state: "valkey" };
       if (same?.id && same.id !== again) return { refusal: "pi was asked for these steps already: reload the page to see where that stands. Nothing was asked" };
+      const held = await draftLoginLive(ctx, terms);
+      if (held) return held;
       const needs = ctx.a.draftNeeds?.(fields, plan.weighed) ?? null;
       if (draftShort(fields, needs) && draftShort(fields, needs, (await ctx.reserveInputsLive()).notional)) return { refusal: `${draftShortSaid(terms, needs).join(" ")} Nothing was asked` };
       const reserve = ctx.a.rm.estimateReserve?.({ kind: "local", provider: fields.provider, model: fields.model, models: [model], maxCostUsd: formatMicros(fields.capMicros) }, ctx.reserveInputs()) ?? null;

@@ -13,7 +13,7 @@
  *
  * A leaf the console bundles: no forge client here.
  */
-import { doneWhenPlace } from "./finish-line.mjs";
+import { doneWhenPlace, withCodeClosed } from "./finish-line.mjs";
 import { LOCAL_ITEM_RE, localShort } from "./local-item.mjs";
 import { CAME_BACK_KEPT_MS } from "./retention.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
@@ -94,8 +94,9 @@ export function cameBackText(tried, member = null) {
 /** `body` with that part in it: before Done when, which stays the last thing it says. */
 export function withCameBack(body, tried, member = null) {
 	const text = cameBackText(tried, member);
-	const lines = (body ?? "").split("\n");
-	const end = doneWhenPlace(body ?? "")?.at ?? lines.length;
+	const own = withCodeClosed(body ?? "");
+	const lines = own.split("\n");
+	const end = doneWhenPlace(own)?.at ?? lines.length;
 	return [lines.slice(0, end).join("\n").trim(), text, lines.slice(end).join("\n").trim()].filter((part) => part !== "").join("\n\n");
 }
 

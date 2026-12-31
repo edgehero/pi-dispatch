@@ -71,6 +71,7 @@ export const LOADED_WORDS = Object.freeze({
   cutCompact: "Cut to fit: this record keeps the counts and leaves out package, overlay and tool names.",
   cutMinimal: "Cut to fit: this record keeps what went wrong and leaves out the counts and names.",
   noAgent: "Nothing to load: this kind of run has no agent, extensions or skills.",
+  loginAlone: "Only the package its login signs in with: this kind of run has no agent, extensions or skills of its own.",
   stoppedStart: "It stopped before anything loaded.",
   stoppedLoader: "It stopped after its extensions and skills loaded, before its tools were ready.",
   stoppedServers: "It stopped while its MCP servers were connecting.",
@@ -239,6 +240,8 @@ export function loadedOf(record) {
 const sourcesOf = (loaded, tier) => (loaded?.sources ?? []).filter((source) => source.tier === tier);
 const sumOf = (rows, field) => rows.reduce((total, row) => total + (isCount(row[field]) ? row[field] : 0), 0);
 const failedCountOf = (loaded) => (isCount(loaded?.problems?.failed) ? loaded.problems.failed : sumOf(loaded?.sources ?? [], "failed"));
+/** Whether what is listed is a login's own package, which alone comes to a run that withheld the staged ones (issue #1840). */
+const loginPackageAlone = (loaded) => loaded?.leftOut?.packages === true && Array.isArray(loaded.packages) && loaded.packages.length > 0;
 const flowMissing = (loaded) => loaded?.flow?.tier === "none";
 /** The line's own stages that say what loaded. `start` and `none` hold a version and no more. */
 const saysWhatLoaded = (loaded) => ["loader", "session", "ready"].includes(loaded?.at);
@@ -544,7 +547,7 @@ export function loadedVerdict(record, hostLoads = null, { jobState = null, past 
   if (loaded.runner === "absent") return verdict({ state: "absent", rest: LOADED_WORDS.absent }, record);
   if (loaded.runner === "invalid") return verdict({ state: "invalid", tone: "attention", icon: "attention", rest: LOADED_WORDS.invalid }, record);
   if (loaded.runner === "cut") return verdict({ state: "cut", rest: LOADED_WORDS.noRoom }, record);
-  if (loaded.at === "none") return verdict({ state: "no-agent", rest: LOADED_WORDS.noAgent }, record);
+  if (loaded.at === "none") return verdict({ state: "no-agent", rest: loginPackageAlone(loaded) ? LOADED_WORDS.loginAlone : LOADED_WORDS.noAgent }, record);
   // A list that never got past `start` on a run that went on says nothing of what it had, which is what `absent` says.
   if (loaded.at === "start") return movedPastStage(record) ? verdict({ state: "absent", rest: LOADED_WORDS.absent }, record) : verdict({ state: "stopped", rest: LOADED_WORDS.stoppedStart }, record);
 
@@ -641,7 +644,7 @@ function extensionsRow(loaded, facts, past) {
     named.length > 0 ? `staged on ${facts.host ?? "this host"}` : null,
     (overlay?.names?.length ?? 0) > 0 ? `${listed(overlay.names)} from ${facts.host ?? "this host"}’s overlay` : null,
     ...(names.length > 0 ? counted : []),
-    loaded.leftOut?.packages ? (past ? "it withheld the staged packages" : `${facts.subject} withholds the staged packages`) : null,
+    loaded.leftOut?.packages ? `${past ? "it withheld" : `${facts.subject} withholds`} the ${loginPackageAlone(loaded) ? "other " : ""}staged packages` : null,
     loaded.leftOut?.overlayExtensions ? (past ? "it left out the overlay’s extensions" : "this job left out the overlay’s extensions") : null,
   ].filter(Boolean);
   const value = names.length > 0 ? names.join(", ") : counted.length > 0 ? counted.join(", ") : "none";
@@ -801,7 +804,7 @@ export function loadedFold(record) {
   for (const name of loaded.leftOut?.extensions ?? []) add("Left out", code(name), "", `${facts.subject}’s run.excludeExtensions`);
   for (const name of loaded.leftOut?.extensionsNotHere ?? []) add("Not on this host", code(name), "", `${facts.subject}’s run.excludeExtensions names it`);
   for (const name of loaded.tools?.unmatched ?? []) add("Not brought", code(name), "", `${facts.subject}’s run.excludeExtensionTools names it, and no staged package or overlay extension brought it`);
-  if (loaded.leftOut?.packages) add("Left out", "the staged packages", "", `${facts.subject}’s run.packages false`);
+  if (loaded.leftOut?.packages) add("Left out", loginPackageAlone(loaded) ? "the other staged packages" : "the staged packages", "", `${facts.subject}’s run.packages false`);
   if (loaded.leftOut?.restricted) add("Left out", "the overlay’s extensions", "", "this kind of run");
   else if (loaded.leftOut?.overlayExtensions) add("Left out", "the overlay’s extensions", "", "this job’s overlay switch: off on its host (its overlay extensions switch, on its host page), or for a model canary’s replay");
   return rows;

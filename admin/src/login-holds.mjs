@@ -18,14 +18,18 @@ const own = (map, provider) => (map !== null && typeof map === "object" && Objec
 export const levelAt = (level, provider) => (level === null || level === undefined ? null : { logins: own(level.logins, provider), onlyLogins: own(level.onlyLogins, provider) });
 const says = (level, provider) => { const at = levelAt(level, provider); return at !== null && (at.logins !== undefined || at.onlyLogins !== undefined); };
 
-/** The projects an automation's jobs can be in, `entry` as the file has it: the one it names, or every one it reaches. Null among them for a job of none. */
+/** The repository every job of an automation is in, where it names one. A comment rule of Azure DevOps names it for a work item alone: a pull request brings its own. */
+const repositoryOf = (entry) => (entry?.run?.kind === "azure" && entry.on?.type === "comment" ? undefined : entry?.on?.repository ?? entry?.run?.repository);
+
+/** The projects an automation's jobs can be in, `entry` as the file has it: the one it names, or every one it reaches. Null among them for a job of none, also where it names a repository:
+ * two projects of Azure DevOps can each have one of that name, and a file says no more than the name. */
 export function projectsOfEntry(entry, rows) {
   // A page also draws from a file with a row that is none.
   const projects = rows.filter((row) => row !== null && typeof row === "object");
   const scope = automationScope(entry);
   if (scope !== null) return [projects.find((row) => row.id === projectOf(scope, projects)) ?? null];
   const { on = {}, run = {} } = entry ?? {};
-  const row = { type: on.type, runKind: run.kind, forge: run.kind === "local" ? sourceForgeOf(entry) : run.kind, repository: on.repository ?? run.repository, folder: run.folder };
+  const row = { type: on.type, runKind: run.kind, forge: run.kind === "local" ? sourceForgeOf(entry) : run.kind, repository: repositoryOf(entry), folder: run.folder };
   return [null, ...projects.filter((project) => triggerMembers(row, project.members ?? []).length > 0)];
 }
 
@@ -48,7 +52,7 @@ export function leftOutOf({ triggers = [], residents = {}, projects = [], groups
     return out.length === 0 ? [] : [{ ...more, level, whole: among.every((project) => (one && project === null) || out.some((row) => row.project === project)), projects: [...new Set(out.flatMap(({ project }) => (project === null ? [] : [project.id])))] }];
   };
   return [
-    ...triggers.flatMap((entry, index) => row(entry?.run, projectsOfEntry(entry, projects), { kind: "automation", index, name: automationName(entry, index, () => `Row ${index + 1}`) }, typeof (entry?.run?.repository ?? entry?.on?.repository) === "string")),
+    ...triggers.flatMap((entry, index) => row(entry?.run, projectsOfEntry(entry, projects), { kind: "automation", index, name: automationName(entry, index, () => `Row ${index + 1}`) }, typeof repositoryOf(entry) === "string")),
     ...Object.entries(residents ?? {}).flatMap(([name, entry]) => row({ logins: entry?.logins }, [projects.find((one) => one?.id === entry?.project) ?? null], { kind: "resident", name })),
   ];
 }

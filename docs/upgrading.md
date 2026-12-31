@@ -450,6 +450,52 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## 5.10.0
+
+**One thing starts to use a plan without a new setting**, so look at it first: [automations with `"packages": false` on a Claude login](#automations-without-packages-and-pis-small-jobs-run-on-a-login-1840).
+
+### Automations without packages, and pi's small jobs, run on a login (#1840)
+
+**An automation with `"packages": false` whose jobs use a Claude login ran nothing until now: each job was refused as `auth-adapter-disabled`. After the upgrade it runs, and it
+uses your Claude plan.** Look in your triggers file for `"packages": false` before you upgrade. To keep such an automation still, turn it off on its page, or leave the login's package out: under **Extensions** on its Edit tab, or by its name in
+`run.excludeExtensions`.
+
+It loads the one package that [signs in with the login](global-pi-overlay.md#a-claude-logins-own-package), with its digest checked, and no other.
+
+**pi's small jobs work on a login again**: a look at the goals, every draft, a council, a check of a model pool, and on a Claude login a review before a merge and a watch rule. Until now all of
+them were refused on a Claude login, and those with no agent of their own failed as `model-not-allowed` on a ChatGPT or Google AI Ultra login. **What also asks a [decision model](subscription-auth.md#claude-community-compatibility) still needs an
+API key**: the grouping of questions, a drafted answer, and a watch rule or a council with a decision model of its own. **So pi's own look at your goals
+begins to use your plan as well**, once a day and after a new task ([how to keep it off](goals.md#what-pi-may-do)).
+
+| Which part is new | What happens |
+|---|---|
+| The worker, with an older job image | A small job on a login is refused before it spends, as `job-image-login-alone-unsupported`. `pi-dispatch doctor` and Goals name the machine. Automations with `"packages": false` run on any image |
+| The job image, with an older worker | As before the upgrade: the worker refuses on a Claude login. On a ChatGPT or Google AI Ultra login small jobs work already |
+| An older console | It does not say beforehand that a look can't be made. Runs say why |
+
+To go back, put the older worker and image back together. Nothing it stored is in the way.
+
+### A quoted "Done when" is not the task's own (#1837)
+
+A `Done when` in a code block of an issue, such as a template or a log, was taken as [what the task works to](work.md#when-a-task-is-done). It no longer is, so such an issue goes by its own list, or by
+the one pi writes where it has none. **A task that ran before the upgrade keeps the lines it works to** until somebody changes them: on the task's page, or by an edit of the issue's own list after the task's first run on this version.
+Look at the task's page where you think one of them is quoted.
+
+### Antigravity says that its limits can be shown (#1841)
+
+Where Google's agent Antigravity is on a machine and `PI_ANTIGRAVITY_BIN` is not set, Subscriptions and `pi-dispatch doctor` now name it and give [the line that shows its limits](subscription-auth.md#antigravity-on-a-machine).
+Nothing is started until you add that line. A path that names no program is a warning of `doctor`. An older console shows neither.
+
+### Who pays for a model is named as it is (#1844)
+
+Models and an automation's page took any login of a provider for the payer. They now go by the worker's own rule, so **a name on them can change while nothing else did**: where they said Claude, they may say Anthropic API, or both. What
+your jobs use is the same as before. Look at it once: an automation you took to be on your plan may be on the key, because no machine has that login as its default or because it is fixed to another machine.
+[Which work uses which login](subscription-auth.md#which-work-uses-which-login) says how to change that.
+
+- A pool whose jobs are all refused, since its choices leave no login for one of its providers, now says so of each of its models.
+- With no triggers file, jobs held to a group of logins wait. The pages called them refused.
+- `dispatch_models` GAINS `payers`, and `refused` on a pool's candidate.
+
 ## 5.9.1: goals with subgoals, the tasks you have already, pictures with a task, and when it is done
 
 5.9.1 ships everything since 5.9.0. First what to do and in which order, then what changes by itself and how to go back. Each new thing has a part of

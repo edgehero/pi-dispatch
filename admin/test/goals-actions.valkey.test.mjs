@@ -741,6 +741,9 @@ test("Organise with pi says what it costs and reads, buys one look for a press m
   assert.match((await ask({ words: "x".repeat(601) })).refusal, /1 to 600 characters/);
   assert.match((await ask({}, { draftNeeds: () => 900_000 })).refusal, /One look with anthropic\/claude-x can cost up to \$0\.90, and a look may spend \$0\.40/);
   assert.equal((await ask({}, { draftNeeds: (terms, weighed) => { assert.equal(weighed.maxTokens, 4096); return 10_000; } })).refusal, undefined);
+  // Issue #1840: the login is asked at the press, whatever the page said when it was drawn.
+  const old = { rm: { ...at.ctx.a.rm, readHosts: async () => ({ hosts: [{ name: "mini1", credProviders: ["anthropic"], imageCaps: ["exitAuth", "goalsDraft"] }] }) }, readSubscriptionStatus: async () => ({ state: "ready", partial: false, connections: [{ id: "claude-main", provider: "anthropic", ownerHost: "mini1", active: true, state: "connected" }], hosts: { mini1: { bound: { anthropic: { id: "claude-main", ownerHost: "mini1" } }, logins: {} } } }) };
+  assert.match((await ask({}, old)).refusal, /^The job image on mini1 is too old for a look on a login of a plan\..*Nothing was asked$/);
   const out = await ask({ words: "Put the refunds together." });
   assert.equal(out.summary[0], "Let pi look at the goals, for up to $0.40");
   for (const said of [/^Model: anthropic\/claude-x$/, /^Your words: Put the refunds together\.$/, /2 goals, and 2 tasks without one/, /never says that a goal is completed or proven, and never ends one/, /stops at \$0\.40 at most, held before it starts/]) assert.ok(out.summary.some((l) => said.test(l)), `${said}\n${out.summary.join("\n")}`);

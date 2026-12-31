@@ -1052,7 +1052,10 @@ export function assertClean(key, html) {
   assert.ok(!CONTROL_RE.test(html), `${key} carries no control byte`);
   const terminalPaths = /<aside data-sandbox-(?:command|target)>[\s\S]*?<\/aside>/g;
   if (/<aside data-sandbox-(?:command|target)>/.test(html)) assert.ok(/\.operator(?:$| |\.html)/.test(key) && /<body[^>]*data-page="(?:run|host|sandboxes)"/.test(html), `${key}: absolute terminal paths belong only to declared operator command/configuration regions`);
-  assert.doesNotMatch(html.replace(terminalPaths, ""), HOST_PATH_RE, `${key} names no path outside a declared terminal command or mapping`);
+  // Issue #1841: where Google's own agent is on a machine, in the line that turns its limits on.
+  const agentPaths = /<aside data-agent-path>[\s\S]*?<\/aside>/g;
+  if (agentPaths.test(html)) assert.ok(/\.operator(?:$| |\.html)/.test(key) && /<body[^>]*data-page="connections-subscriptions"/.test(html), `${key}: where an agent is on a machine belongs to an operator's Subscriptions alone`);
+  assert.doesNotMatch(html.replace(terminalPaths, "").replace(agentPaths, ""), HOST_PATH_RE, `${key} names no path outside a declared terminal command or mapping`);
   // Issue #1743: whom a To do's message goes to, which an operator alone reads. A sample's is in the domain that is nobody's (RFC 2606).
   const written = /\.operator(?:$| |\.html)/.test(key) ? html.replace(/[\w.]+@[\w.-]+\.example\b/g, "") : html;
   assert.doesNotMatch(written, EMAIL_RE, `${key} holds no email address`);

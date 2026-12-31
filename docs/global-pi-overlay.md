@@ -29,7 +29,7 @@ PI_GLOBAL_PI_DIR=/absolute/path/to/my-dispatch/pi-global
 
 **Read the list it prints.** An extension is code, and it runs in every job, beside work that may come from a stranger's issue text. Skip
 extensions with `--no-extensions`. To keep all your packages, or one package or extension, out of one trigger's jobs, use the switches on that trigger's page
-(`"packages": false` and `"excludeExtensions"` in the triggers file).
+(`"packages": false` and `"excludeExtensions"` in the triggers file). The package that [a Claude login](#a-claude-logins-own-package) signs in with stays.
 
 Your projects still win. A job layers your setup under the project's own `.pi/` folder, so a project's skill replaces yours of the same
 name, and a small safety floor sits under both, which neither can remove. To add a language or a system tool rather than a pi setting, build
@@ -169,7 +169,7 @@ each is said, or left unknown.
 An explicit [subscription connection](subscription-auth.md) may select a content-verified community OAuth
 adapter from the overlay's staged packages. This is a separate compatibility receipt, not permission to copy
 host credentials. `auth.json` and refresh grants remain outside the overlay. The selected adapter must remain
-enabled for that job; `run.packages: false` cannot silently fall back to an environment API key. Restaging a
+enabled for that job: a trigger that names it in `run.excludeExtensions` is refused, and nothing falls back to an environment API key. Restaging a
 prepared adapter changes its tree digest and requires the reviewed connection's identity to match again.
 
 | Copied into the overlay | Never copied |
@@ -339,7 +339,7 @@ place, because two of them are easy to forget and #58 originally called the thir
 | Source | Where it comes from | How to withhold it |
 |---|---|---|
 | the overlay's `extensions/` | your own host setup, staged here by `import-pi` | `PI_GLOBAL_ALLOW_EXTENSIONS=0` on the host, or one entry by name in the trigger's `"excludeExtensions"` |
-| a staged package's extensions | pinned third-party code under `packages/` | `"packages": false` on the trigger for all of them, or one by its manifest name in `"excludeExtensions"` |
+| a staged package's extensions | pinned third-party code under `packages/` | `"packages": false` on the trigger for all of them but [a Claude login's own](#a-claude-logins-own-package), or one by its manifest name in `"excludeExtensions"` |
 | the serviced repo's `.pi/extensions` | the repo being worked on, discovered natively by pi | nothing here: it is the repo's own tree |
 
 `"excludeExtensions"` stops what a job loads on its own. An overlay entry it names is taken off the runner's list before pi imports
@@ -433,6 +433,15 @@ withdraw them on that trigger with `"packages": false`, in the file or with the 
   "run": { "kind": "local", "folder": "/srv/site", "flow": "tidy", "task": "…", "packages": false } }
 ```
 
+### A Claude login's own package
+
+A job on a Claude login needs one staged package: the reviewed adapter that its connection names, compared with the approved digest at the
+pickup of each job. **`"packages": false` does not take it away.** Such a job gets that one package and no other. pi's own small jobs set
+`"packages": false` themselves (a look at the goals, a draft, a council, a review before a merge), so they run on a Claude login too.
+
+To keep even that one out, name it in `"excludeExtensions"`. A job on that login is then refused as `auth-adapter-disabled`, before it spends. A
+ChatGPT or Google AI Ultra login needs no package, and neither does an API key.
+
 **Four gates — three that refuse by default, and one you can withdraw.** Extensions are your *own* code.
 A package is *someone else's*, so it passes four checks, and each stops a different mistake:
 
@@ -440,7 +449,7 @@ A package is *someone else's*, so it passes four checks, and each stops a differ
 |---|---|---|---|
 | 1 | An **exact** version: declared in `pi-packages.json`, or captured from what your host has installed (never a range, even when your pi source declared one) | refuses | a silent upstream minor turning every queued job into a no-op that still reports success |
 | 2 | `import-pi --with-packages` stages it on your host | refuses | a live `npm install` of third-party code inside a job container, every run |
-| 3 | `"packages"` on a trigger | **loads** | one flow that must not see the staged set — `"packages": false` withdraws it for that trigger alone |
+| 3 | `"packages"` on a trigger | **loads** | one flow that must not see the staged set — `"packages": false` withdraws it for that trigger alone, but for the package its Claude login signs in with |
 | 4 | The runner validates paths and enforces skill precedence | refuses | a package that did not mount (refused by the runner at container start, before any model call; the daily-cap slot is still taken), and a package skill taking a repo or overlay skill's name (the repo's stays in force) |
 
 Gate 3 is the reason there is no `PI_GLOBAL_ALLOW_PACKAGES` env flag: the decision is **per trigger**, so

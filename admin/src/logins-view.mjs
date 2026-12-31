@@ -85,7 +85,9 @@ export function loginsView({ auth, status = null, text = undefined, files = null
   const shut = new Map(SUBSCRIPTION_ROUTE_PROVIDERS.flatMap((provider) => leftOutOf({
     triggers: (triggers ?? []).map(automationOfRow), residents: Object.fromEntries((residents ?? []).filter((row) => typeof row?.name === "string").map((row) => [row.name, row.entry])), projects: (projects ?? []).filter((row) => !(groupsUnread && heldToGroup(row, provider))), groups, provider,
   }).map((one) => [`${one.kind}:${one.kind === "automation" ? triggers[one.index]?.index : one.name}:${provider}`, one.projects])));
-  const choices = choicesOf({ projects, triggers, residents, groups }).map((c) => ({ ...c, unknown: c.unknown && !groupsUnread, unread: c.unknown && groupsUnread, leftOutBy: c.level === "project" ? [] : shut.get(`${c.level}:${c.level === "automation" ? c.index : c.name}:${c.provider}`) ?? [] }));
+  // With no triggers file at all a worker finds no group either, and waits: nothing is refused (issue #1844).
+  const groupsMissing = triggers === null && noTriggers;
+  const choices = choicesOf({ projects, triggers, residents, groups }).map((c) => ({ ...c, unknown: c.unknown && !groupsUnread && !groupsMissing, unread: c.unknown && groupsUnread, noFile: c.unknown && groupsMissing, leftOutBy: c.level === "project" ? [] : shut.get(`${c.level}:${c.level === "automation" ? c.index : c.name}:${c.provider}`) ?? [] }));
   const logins = auth.connections.map((row) => {
     const key = loginKey(row.ownerHost, row.id), more = raw.get(key), words = operator ? said.get(key) : null;
     const word = (field) => (typeof words?.[field] === "string" && words[field] !== "" ? words[field] : null);
@@ -109,8 +111,8 @@ export function loginsView({ auth, status = null, text = undefined, files = null
   return {
     // A provider's logins stand together, whatever machine keeps them.
     logins: [...providers.flatMap((p) => p.logins), ...logins.filter((l) => l.provider === null)], providers, machines, partial, unread: auth.unread === true,
-    choices: choices.map((c) => ({ ...c, label: planProviderName(c.provider), missing: c.unknown || (!partial && !c.unread && !has(c.provider, c.login)), title: saidOf(c, c.login === null ? null : titleNamed({ logins }, c.provider, c.login)) })), groups,
-    unreadFiles, groupsUnread,
+    choices: choices.map((c) => ({ ...c, label: planProviderName(c.provider), missing: c.unknown || (!partial && !c.unread && !c.noFile && !has(c.provider, c.login)), title: saidOf(c, c.login === null ? null : titleNamed({ logins }, c.provider, c.login)) })), groups,
+    unreadFiles, groupsUnread, groupsMissing,
     // The same of one login: a wrong group in a file that was read hides who uses the logins in it.
     usesUnread: [...unreadFiles, ...(groupsUnread && triggers !== null ? ["groups of logins"] : [])],
     namesUnread: operator && text === null && logins.length > 0,

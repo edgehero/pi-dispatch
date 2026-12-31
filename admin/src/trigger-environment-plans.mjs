@@ -70,7 +70,7 @@ import { NO_LIMIT_WORDS, noLimitConfirmLines, noLimitFacts, turnLimitText } from
 import { locksGivenBack, locksWritten, TRIGGER_RUN_PERSON_KEYS } from "./file-form-fields.mjs";
 import { dollarRowsWithoutCap } from "@edgehero/pi-dispatch/scoped-limits";
 import { planTriggerAdd } from "./write-plans.mjs";
-import { alsoNaming } from "./trigger-gets-view.mjs";
+import { LOGIN_PACKAGES, alsoNaming } from "./trigger-gets-view.mjs";
 import { fieldNamed, listed, refusedJobWords } from "./words.mjs";
 import { MAIN_TESTS_START, mainFixStarts } from "./main-check-form.mjs";
 
@@ -315,7 +315,7 @@ function changeWords(key, before, after, facts, effective = null) {
         // Of a name and not of a package: a file names the same thing for every host, and on each it may be a package, an overlay entry or nothing.
         ...(d.added.length > 0 ? { takes: "Where a name is a staged package, its tools, skills, prompt templates and themes go with it. Where it is an overlay extension, its code does not run." } : {}),
         // A staged package stays out under the file's false, so of such a row the name comes back only as an overlay entry. The planner cannot tell which it is on a host.
-        ...(d.removed.length > 0 ? { widening: `This widens what its jobs load: ${listed(d.removed)} back on each host that holds ${word}${effective?.packages === false ? `, as an overlay extension, since the file's "packages": false keeps staged packages out` : ""}${stays.length > 0 ? `, less what ${listed(stays)} still ${stays.length === 1 ? "leaves" : "leave"} out` : ""}.` } : {}),
+        ...(d.removed.length > 0 ? { widening: `This widens what its jobs load: ${listed(d.removed)} back on each host that holds ${word}${effective?.packages === false && !d.removed.every((name) => LOGIN_PACKAGES.has(name)) ? `, as an overlay extension, since the file's "packages": false keeps staged packages out` : ""}${stays.length > 0 ? `, less what ${listed(stays)} still ${stays.length === 1 ? "leaves" : "leave"} out` : ""}.` } : {}),
       };
     }
     case "excludeExtensionTools": {

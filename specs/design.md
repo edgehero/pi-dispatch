@@ -25990,7 +25990,9 @@ A new versioned CAS record, `INT-MODEL-SELECTION-STATE`, binds queue, occurrence
   `run.excludeTools`, and it does load extensions, so the same stripping here would widen it. It is never strict, since it may load less than the
   parent its list was written for.
 - **Free refusals, before spend** (`CONST-BUDGET-BEFORE-TOKENS`). A job on a subscription connection whose adapter is excluded would stop at its load
-  inside a started container, so the pickup refuses it `auth-adapter-disabled`, as it does `packages: false`. It compares the package a connection's
+  inside a started container, so the pickup refuses it `auth-adapter-disabled`. **AMENDED 2026-12-31 (#1840)**: `packages: false` is no longer refused beside it. It withholds the operator's staged packages, and the
+  adapter a login signs in with comes to such a job alone (`loginPackagesOf`, `worker/src/job-logins.mjs`): pi's own small jobs all withhold them, so a deployment on a Claude login had no look, no draft, no council and no review.
+  A person who wants no third-party code at all in a job on that login names the package. It compares the package a connection's
   adapter key stands for (`COMMUNITY_AUTH_ADAPTERS`), which is what a trigger can name: the key itself carries a version, and the loader refuses it. A package canary of an excluded package
   would have its candidate put back by `withCanaryPath`, in a job its trigger keeps it out of, for a run that says nothing: `package-canary-excluded`.
 - **An older image, and an older worker.** An older runner reads neither variable, so the `loadExclusions` capability row refuses for free. It reads
@@ -26175,7 +26177,10 @@ read the row as invalid).
   - **The worker runs the program on the machine**, where a person installed it and signed in. **Rejected**: asking Google with the token the program keeps, which Google's terms forbid and which would put a second reader on a credential nobody gave
     pi-dispatch. **Rejected**: asking it in a job's container, which would need the sign-in there, and whether that is safe is what `OQ-066` asks.
   - **A machine says it, and no login does.** **Rejected**: a row of the login that signed in with the same Google account. The program does not say which account it has, so the two could be two people.
-  - **Off until a person names the program** (`PI_ANTIGRAVITY_BIN`, a whole path). **Rejected**: looking for it on `PATH`. A worker would run a program it found, on a machine whose owner never asked for it.
+  - **Off until a person names the program** (`PI_ANTIGRAVITY_BIN`, a whole path). **Rejected**: running one it finds on `PATH`. A worker would run a program on a machine whose owner never asked for it.
+  - **AMENDED 2026-12-31 (#1841): it is looked for, and not run.** An owner who has it installed saw no word of it, and took it for left out. So a worker without the setting looks whether the file is there (`findAntigravity`: a file this account may run,
+    in its own `~/.local/bin` first, where the installer puts it, since a service has a search path of its own), and its word is then `off`. **Rejected**: a button that turns it on. The path would have to come from another machine, or be trusted
+    from one, and the setting names a program to run. **Rejected**: the path in the status that every page reads. It often holds the name of an account, so it goes with an operator's own read (`text`), as the name of a login does.
   - **The sign-in is asked first**, and the usage only of one that is signed in. A usage read of a signed-out program could open a browser, on a machine nobody sits at.
   - **Only the shape that was seen.** Google documents what the answer says and not its fields, so `normalizeAntigravityUse` reads what 1.6.6 answered on a Google AI Ultra account (2026-12-30, `OQ-066`) and calls any other not known. **Rejected**: a reader made from
     the documented words, and one of the line of text beside the fields. One that takes "used" for "left" shows room where there is none.
@@ -26803,6 +26808,14 @@ read the row as invalid).
   **On a subscription**). A separate pi process inherits no admission: since issue #1098 it runs one of its own, the
   runner's contract in its child meter (`DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY`, **A child's subscription
   admission**), and without it its subscription calls are refused, as a Node process running pi as a library is.
+- **A login opened for one call (2026-12-31, #1840).** pi loads extensions for a session, and pi-dispatch's small jobs have none: they ask a model once through the runtime. So no provider was registered
+  and the guard was never sealed: a Claude login was refused at the pickup, since these jobs withhold the staged packages, and on a ChatGPT or Google AI Ultra login every such call was refused in the runner
+  as `model-not-allowed`. `openLoginsAlone` (`image/runner/src/login-alone.mjs`) runs before the first of those calls. It gives pi's own loader the adapter's root and nothing else, with every
+  discovery off, checks that this one extension loaded, hands its registrations to the runtime as a session's start does, and seals. **Measured** with the three approved packages and no network: such a call
+  sends the headers, the billing line and the identity block of a whole session. A job that has a session (an ordinary one, a watch rule, an answer draft) gets the same root as `adapterRoots` of its own
+  loader. **Which package comes is the snapshot's word** (`loginPackagesOf`): its root was hashed at this pickup, and the manifest is read only for the name the record shows. REJECTED: loading all staged packages
+  into a small job, which brings third-party code to a call that has no use for it; a model of its own for small jobs, which asks every deployment on a login for an API key; and a worker that lets such
+  a job start on an older image, which would hold the budget for a call that is always refused.
 - **Rejected**: mounting host credentials, forwarding refresh grants, token hashes as stable account identity,
   scraping slash-command diagnostics, trusting extension-supplied healthy prose, treating missing scope usage
   as zero, capping weekly resets to six hours, expiring unknown exhaustion, and burning a trial during candidate
@@ -26938,6 +26951,9 @@ read the row as invalid).
 - **The hours are those of a pause window** (`clock-windows.mjs`, moved out of `pause-windows.mjs`), so a zone, a night over midnight and a change of the clock mean the same in both files.
 - **Why is kept where the choice is made** (`how`), as ids and words of a closed list, on the pin, the run and the wait. REJECTED: working it out on the page from the plans as they are now. The page is read later, and they have changed. A wait says it only of a look that just judged the list: a job that started stays where it is, whatever the others have. An agent reads none of it, on a run and in what applies too: it names logins its work never ran on.
 - **An always-on automation goes by the order alone**: a session that lives for days would be restarted by an hour or by a percentage.
+- **The pages ask who pays, and guess nothing (2026-12-31, #1844).** `payersOfWork` and `workRefused` (`admin/src/login-reach.mjs`) answer from `chooseLogins`, the defaults the machines publish (`hosts[].bound`) and the keys they hold (`credProviders`). Before, a page took any
+  login of a provider for the payer, so work that a key paid stood under the plan. A refusal is of the job and not of a model: the pickup chooses the login of every provider at once, so one that is left without a login stops the whole pool. REJECTED: the plan's name where some
+  of the work is on it, with a note; which half would be missing is just what a person looks for. REJECTED: "a key" where a machine could not be read, since that machine may have a default of its own.
 - **What it does not do**: a login's own plan, its reserve and its credit are judged as before. It is no list of who may use a login: another project that says nothing can still use it.
 
 ## DES-DISPATCHER-ADMISSION
@@ -30689,3 +30705,6 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-31 (#1698, it came back) | **`DES-SAME-TASK` AMENDED**: links and no titles for one that came back, what was tried kept with the new task for a year, the third time asked in the preview, and a goal's tasks asked one by one, where a used issue gets a comment. UNCHANGED, checked: the order of a plan (claim, make, link, place: `INT-ROADMAP-STATE`) holds for a used issue; `DES-NEW-TASK`. |
 | 2026-12-31 (#1823, git on a Mac) | **`DES-SKILLS-PAGE` AMENDED**: the git that a Mac's `xcrun` names, asked for once, is what every git command of a worker with a home folder of its own runs. UNCHANGED, checked: a git with the worker's own home, which adds no line; those commands' environment, their flags and their home folder for each run, and Linux and Windows, where `/usr/bin/git` is git. |
 | 2026-12-31 (#1824, a job's button) | **`DES-OPERATOR-CONSOLE`**, its pages: the rows of Fleet, Jobs share their columns, on the design first, so a button never lies over a job's machine or time, and the width check fails on a row whose button covers another part. **`DES-TASK-PICTURES` AMENDED**: a picture that pi drafted from stays a day, as its draft does. |
+| 2026-12-31 (#1844, who pays) | **`DES-LOGIN-LIMITS` AMENDED**, NEW bullet: the pages ask who pays by the rule of the pickup, and a refusal is of the whole job; what was rejected. |
+| 2026-12-31 (#1841, Antigravity can be shown) | **`DES-AGENT-USE-SHOWN` AMENDED**: the program is looked for where no setting names it, and still never started before one does; what was rejected. |
+| 2026-12-31 (#1840, small jobs on a login) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW bullet: a login opened for one call, with what was measured and what was rejected. **`DES-PER-TRIGGER-LOAD-EXCLUSIONS` AMENDED**: `packages: false` is no refusal on a login. |
