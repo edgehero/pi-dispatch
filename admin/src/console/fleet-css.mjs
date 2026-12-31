@@ -83,7 +83,10 @@ export const FLEET_CSS = `
 .jb .jb--held a:not(.btn) { padding-left: 12px; }
 .jb--held .btn { margin-right: 10px; }
 .mrow--b li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
-.mrow--b a:not(.btn) { grid-template-columns: 62px 66px minmax(0, 1fr); }
+.mrow--b a:not(.btn) { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.mrow--b b { flex: 0 1 auto; min-width: 62px; }
+.mrow--b a > span { flex: 0 0 66px; }
+.mrow--b a > small { flex: 1 1 140px; }
 .lk { margin: 0; padding: 0; list-style: none; }
 .lk > li { display: grid; grid-template-columns: 180px minmax(0, 1fr) auto; gap: 20px; align-items: center; padding: 16px 0; }
 .lk > li + li { border-top: 1px solid var(--line); }

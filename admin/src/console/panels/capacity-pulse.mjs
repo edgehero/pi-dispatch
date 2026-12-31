@@ -23,6 +23,7 @@ const number = (n) => Math.round(n * 100) / 100;
 /**
  * A machine's words from its own hours, for an agent (issue #1759): its copy leaves the words out and keeps the hours and each project's time,
  * so they are worked out as the worker does (capacity-cli `hostFacts`). Null where no hour of it was covered.
+ * How long it was full is known, as the worker has it, once the slots of any hour are.
  */
 function factsOfHours(raw, host, window) {
   const sum = (of) => host.buckets.reduce((n, b) => n + of(b), 0), covered = sum((b) => b.coveredMs), missing = window.toMs - window.fromMs - covered;
@@ -30,12 +31,12 @@ function factsOfHours(raw, host, window) {
   const own = list(raw.hosts).find((h) => h?.name === host.name)?.projectMs;
   return {
     ...busyIdleText(sum((b) => b.busyMs), covered), missing: missing > 0 ? shareText(missing, missing + covered) : null, avg: milliText(Math.round(sum((b) => (b.avgMilli ?? 0) * b.coveredMs) / covered)),
-    slots: host.slots, peak: Math.max(...host.buckets.map((b) => b.peak)), full: host.buckets.some((b) => b.coveredMs > 0 && b.fullMs === null) ? null : shareText(sum((b) => b.fullMs ?? 0), covered),
+    slots: host.slots, peak: Math.max(...host.buckets.map((b) => b.peak)), full: host.buckets.some((b) => b.coveredMs > 0 && b.fullMs !== null) ? shareText(sum((b) => b.fullMs ?? 0), covered) : null,
     projects: list(own).filter((p) => valid(p?.runMs)).map((p) => `${p.others !== undefined ? plural(p.others, "other") : p.project ?? "(no project)"} ${durationText(p.runMs)}`),
   };
 }
-/** The report as the page draws it, for its reader. */
-export const capacityOf = (v) => { const raw = v.data?.insights?.capacity; return normCapacity(raw, v.role === "agent" ? { factsOf: (host, window) => factsOfHours(raw, host, window) } : {}); };
+/** The report as the page draws it, for its reader: Spend's own, or the one a machine's page read (issue #1801). */
+export const capacityOf = (v, raw = v.data?.insights?.capacity) => normCapacity(raw, v.role === "agent" ? { factsOf: (host, window) => factsOfHours(raw, host, window) } : {});
 
 /**
  * How many machines the report weighs. With the registry unread (`venuesUnreadable`, issue #962) it holds only those the run records

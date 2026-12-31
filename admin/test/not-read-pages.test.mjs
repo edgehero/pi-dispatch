@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { hostFacts } from "@edgehero/pi-dispatch/capacity-cli";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { doctorRow, drawFleetPage, fleetSnapshot, machineRow } from "./helpers/fleet-goldens.mjs";
 import { BACKED_UP, drawSettings, settingsSnapshot } from "./helpers/settings-goldens.mjs";
@@ -80,6 +81,31 @@ test("issue #1753: the same page tells an agent what its copy leaves out, and ne
   ]);
   const passing = doctor([{ id: "docker.daemon", level: "ok", label: "It answers" }]);
   assert.match(textOf(await host(one({}, { doctor: passing }), agent)(), "p-whc-doctor"), /docker: passing/, "where doctor counted nothing wrong, its copy knows it");
+});
+
+test("issue #1801: an agent reads the same average, peak and full hours of a machine's week as a person does, and only what its copy lacks is left out", async () => {
+  // The words a person reads are the worker's own over these hours, so the two cannot agree by a made up sample.
+  const HOUR = 3_600_000, from = NOW - 7 * 24 * HOUR;
+  const buckets = Array.from({ length: 168 }, (_, i) => ({ fromMs: from + i * HOUR, coveredMs: i < 24 ? 0 : HOUR, busyMs: i < 24 ? 0 : 35 * 60_000, fullMs: i < 24 || i % 9 ? 0 : 10 * 60_000, peak: i < 24 ? 0 : 1 + (i % 3), avgMilli: i < 24 ? 0 : (1 + (i % 3)) * 430 }));
+  const sum = (key) => buckets.reduce((n, b) => n + b[key], 0), coveredMs = sum("coveredMs");
+  const facts = hostFacts({ capacity: { slots: 3, basis: "recorded", memMiB: 24 * 1024, cpus: 13, cpuCenti: 1200 }, busyMs: sum("busyMs"), coveredMs, missingMs: 24 * HOUR, avgMilli: Math.round(buckets.reduce((n, b) => n + b.avgMilli * b.coveredMs, 0) / coveredMs), peak: 3, fullMs: sum("fullMs"), promisedMemPerMille: 600, promisedCpuPerMille: 580, usedCpuPerMille: 420, waits: { n: 12, p50Ms: 9000, p95Ms: 60_000 }, projects: [{ project: "web", runMs: 32 * HOUR }], otherProjects: null });
+  const cap = (over = {}) => ({ window: { fromMs: from, toMs: NOW, bucketMs: HOUR }, truncated: false, coverage: [], hosts: [{ name: "build3", slots: 3, fromMs: from, truncated: false, facts, projectMs: [{ project: "web", runMs: 32 * HOUR }], caveats: [], notes: "", buckets, ...over }] });
+  const read = async (role, over) => { const page = await drawFleetPage("host", { role, cap: cap(over) }); return [textOf(page, "p-whc-week"), textOf(page, "p-whc-week-open")]; };
+  const [person, forAgent] = [await read("viewer"), await read("agent")];
+  assert.ok(facts.avg && facts.full, JSON.stringify(facts));
+  for (const [who, [short, whole]] of [["a person", person], ["an agent", forAgent]]) {
+    assert.ok(short.includes(`${facts.avg} of 3 slots in use`), `${who}: ${short}`);
+    assert.ok(whole.includes(`In use on average${facts.avg} of 3`) && whole.includes("Most at once3") && whole.includes(`full for ${facts.full} of the time known`), `${who}: ${whole}`);
+    assert.ok(whole.includes(facts.projects[0]) || whole.includes(facts.projects[0].replace(" ", "")), `${who}: ${facts.projects[0]} in ${whole}`);
+  }
+  assert.match(person[1], /Memory ?60% of the 24g budget promised/);
+  assert.match(forAgent[1], /Wait for a slotNot knownnot in an agent's read[^]*Memory ?not in an agent's read ?CPU ?not in an agent's read/);
+  // Slots known in some hours: the share is of the time known, as the worker counts it (issue #1801). In none: not known, for both.
+  assert.ok((await read("agent", { buckets: buckets.map((b, i) => (i % 9 ? { ...b, fullMs: null } : b)) }))[1].includes(`full for ${facts.full} of the time known`));
+  const noSlots = { slots: null, facts: { ...facts, slots: null, full: null }, buckets: buckets.map((b) => ({ ...b, fullMs: null })) };
+  for (const role of ["viewer", "agent"]) assert.match((await read(role, noSlots))[1], /Most at once ?3 ?how long it was full is not known/, role);
+  // A week with no covered hour, and a machine that keeps none, stay without numbers.
+  for (const over of [{ buckets: buckets.map((b) => ({ ...b, coveredMs: 0, busyMs: 0 })) }, { facts: null, empty: true, buckets: [] }]) assert.doesNotMatch((await read("agent", over)).join(" "), /\d of 3 slots in use|full for/);
 });
 
 test("issue #1753: a machine's settings and its disk say what was not read, and one thing at a time", async () => {

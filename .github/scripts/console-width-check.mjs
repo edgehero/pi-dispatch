@@ -34,7 +34,7 @@
  *   - every `PAGES` name has a golden for each role;
  *   - a calm page (issue #1675, `<main class="calm">`) keeps to `CALM`: its words, its panels and where it ends, here and
  *     at `CALM_WIDTH` too, in every state it has a golden of (`calmProblems`);
- *   - a banner is at most `BANNER_HIGH` high above a phone's width, and the pages of `EXTRA_WIDTHS` run at theirs too;
+ *   - a banner is at most `BANNER_HIGH` high above a phone's width, the words of a queue take at most `QUEUE_LINES`, and the pages of `EXTRA_WIDTHS` run at theirs too;
  *   - the window is a phone's: the emulation is read back from the page (`EMULATION_PROBE`), since nothing that SETS
  *     it can say whether DevTools applied it.
  * A width failure names the page, role, theme, the outermost offending elements (widest first) and the platform font
@@ -201,9 +201,10 @@ export const CONFIG_DETAIL_WIDTHS = Object.freeze([320, 375, 390, 759, 760, 761,
  */
 export const CALM = Object.freeze({ words: 330, panels: 7, wide: 2000, phone: 2900 });
 export const CALM_WIDTH = 1440;
-/** Pages that were wrong at a width no other page's runs have, each with those: a restart's banner whose text had no width left (#1771), and a list's head past the narrowest phone (#1786). */
+/** Pages that were wrong at a width no other page's runs have, each with those: a restart's banner whose text had no width left (#1771), a list's head past the narrowest phone (#1786), and what is in a queue, one letter below the other (#1803). */
 export const EXTRA_WIDTHS = Object.freeze({
 	"panels.restart-needed.operator": Object.freeze([1024, 1280]),
+	"panels.jobs-asks.operator": Object.freeze([1024, 1100, 1280]),
 	"panels.network-lists-unread.operator": Object.freeze([320]), "panels.network-list-gone.operator": Object.freeze([320]),
 });
 /** The most pixels a banner may be high above a phone's width (#1771): past it, its buttons took the width of its text. */
@@ -211,6 +212,14 @@ export const BANNER_HIGH = 300;
 export function bannerProblems(banners, { mobile = false } = {}) {
 	if (!Array.isArray(banners)) return ["the page's banners were not measured"];
 	return mobile ? [] : banners.filter((b) => b.height > BANNER_HIGH).map((b) => `the banner "${b.text}" is ${b.height} px high, of at most ${BANNER_HIGH}: buttons that do not fit beside its text stand under it`);
+}
+/** The most lines the words of a queue may take on Fleet, Jobs (#1803): more, and the name and the squares beside them took their width. */
+export const QUEUE_LINES = 2;
+const QUEUE_PAGE = "panels.jobs-asks.operator";
+export function queueLineProblems(queues, { id = "" } = {}) {
+	if (!Array.isArray(queues)) return ["the page's queues were not measured"];
+	if (queues.length === 0 && id === QUEUE_PAGE) return ["no words of a queue were found on the page that has them: `.mrow--b small` is not their address any more"];
+	return queues.filter((q) => q.lines > QUEUE_LINES).map((q) => `the words of a queue, "${q.text}", take ${q.lines} lines, of at most ${QUEUE_LINES}: where they do not fit beside its name they stand under it`);
 }
 /** The pages that may be longer, each with what it may be: the List, whose content is a line for each task, and two whose words a test wrote as long as they can be. The fonts of GitHub's machine are wider than a Mac's, so each has room for some lines more. */
 export const CALM_MORE = Object.freeze({
@@ -1234,7 +1243,7 @@ export const UNSETTLED_NOTE = "the page did not settle within 1.5 s (its fonts, 
  * phone at and below the card breakpoint, desktop above it) and `settled`. Returns `{ failures, notes, width }`.
  */
 export function runVerdict({ id = "", csp, errors = [], canvas, want, expect, measured, emulation, settled = true, width = VIEWPORT.width, mobile = width <= PHONE_MAX }) {
-	const failures = [...cspFailures(csp), ...updateActionProblems(measured.updateActions), ...emulationProblems(emulation, mobile), ...projectChartTextProblems(measured.projectCharts), ...stackedLabelProblems(measured.stackedLabels), ...calmProblems(measured.calm, { id, mobile }), ...sayProblems(measured.say, { mobile }), ...bannerProblems(measured.banners, { mobile })];
+	const failures = [...cspFailures(csp), ...updateActionProblems(measured.updateActions), ...emulationProblems(emulation, mobile), ...projectChartTextProblems(measured.projectCharts), ...stackedLabelProblems(measured.stackedLabels), ...calmProblems(measured.calm, { id, mobile }), ...sayProblems(measured.say, { mobile }), ...bannerProblems(measured.banners, { mobile }), ...queueLineProblems(measured.queues, { id })];
 	const notes = [];
 	if (!settled) notes.push(UNSETTLED_NOTE);
 	for (const e of errors) notes.push(`page error: ${e}`);
@@ -1853,7 +1862,8 @@ export function measureSource(width, slack) {
 		id: part.id,
 		words: [...part.querySelectorAll("p")].filter((el) => el.getClientRects().length > 0 && el.querySelector(".btn") === null && el.closest(${JSON.stringify(SAY_NOT_IN)}) === null && !el.matches(${JSON.stringify(SAY_NOT)})).reduce((sum, el) => sum + wordsOf(el), 0),
 	})).filter((part) => part.words > ${String(SAY)});
-	return { updateActions, calm, say, banners, scrollWidth: se.scrollWidth, clientWidth: document.documentElement.clientWidth, elements, projectCharts, stackedLabels };
+	const queues = [...document.querySelectorAll(".mrow--b small")].filter((el) => el.getClientRects().length > 0).map((el) => ({ lines: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)), text: el.innerText.trim().slice(0, 40) }));
+	return { updateActions, calm, say, banners, queues, scrollWidth: se.scrollWidth, clientWidth: document.documentElement.clientWidth, elements, projectCharts, stackedLabels };
 })()`;
 }
 

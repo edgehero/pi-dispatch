@@ -87,12 +87,12 @@ test("issue #1759: an agent reads of a machine's hours what a person reads, and 
   assert.match(agent("p-cap-build3"), /Memory, CPU and waits ?not in an agent's read/); assert.doesNotMatch(viewer("p-cap-build3"), LEFT_OUT);
 });
 
-test("issue #1759: a machine whose history starts later, or whose full hours are not all known, says so to an agent", async () => {
+test("issue #1759: a machine whose history starts later, or whose slots are known in no hour, says so to an agent", async () => {
   const c = fleetCapacity({ gap: [null, 0, 0] }), [, mini1, mini2] = c.hosts;
   // Four days without history: what is busy is a share of the three that have it.
   const buckets = mini1.buckets.map((b, i) => (i < 96 ? { ...b, coveredMs: 0, busyMs: 0, fullMs: 0, peak: 0, avgMilli: null } : b)), sum = (key) => buckets.reduce((n, b) => n + b[key], 0);
   c.hosts[1] = { ...mini1, buckets };
-  c.hosts[2] = { ...mini2, buckets: mini2.buckets.map((b, i) => (i === 100 ? { ...b, fullMs: null } : b)) };
+  c.hosts[2] = { ...mini2, buckets: mini2.buckets.map((b) => ({ ...b, fullMs: null })) };
   const doc = parseDocument(String(await drawSpend("insights-capacity", { role: "agent", query: "range=7d", payload: payloadOf("agent", (p) => { p.capacity = c; }) })));
   const card = (id) => doc.getElementById(id).textContent.replace(/\s+/g, " ");
   assert.ok(card("p-wcpc-sum").replaceAll(" ", "").includes(`mini1${shareText(sum("busyMs"), sum("coveredMs"))}`), card("p-wcpc-sum"));

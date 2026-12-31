@@ -14,6 +14,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { props, wfCard } from "./automation-page.mjs";
 import { BEAT_FRESH_MS, ageText, beatAgeOf, plural, rowLastSeen, utcText, waitingFloor, waitingOf } from "./common.mjs";
+import { capacityOf } from "./capacity-pulse.mjs";
 import { budgetRow } from "./fleet.mjs";
 import { list, moreLink, note, operatorOf, runLink, tableOf } from "./fleet-parts.mjs";
 import { ptagHtml } from "./frame.mjs";
@@ -178,7 +179,9 @@ function weekOf(view) {
   const host = cap?.hosts?.[0] ?? null;
   // Issue #962: a report that names no such machine says that none is kept only where the registry and the fleet's mirror both answered.
   const none = cap !== null && typeof cap === "object" && !cap.unreachable && cap.sourcesRead === true && Array.isArray(cap.hosts) && cap.hosts.length === 0;
-  const facts = host?.facts ?? null;
+  // Issue #1801: an agent's copy leaves the words out and keeps the hours, so they are worked out as Capacity does it.
+  const own = view.role === "agent" ? list(capacityOf(view, cap)?.hosts).find((h) => h.name === host?.name)?.facts : null;
+  const facts = own ?? host?.facts ?? null;
   const buckets = list(host?.buckets);
   const windowMs = Number(cap?.window?.toMs) - Number(cap?.window?.fromMs);
   return {
@@ -228,7 +231,7 @@ export function hostWeek(view) {
   const projects = list(facts.projects).map((line) => { const m = /^(.+?) (\d.*)$/.exec(line); return m ? [m[1], m[2]] : [line, ""]; });
   return wfCard({
     title, end,
-    body: html`<div class="wf-stats">${stat("In use on average", facts.avg === undefined || facts.avg === null ? "Not known" : facts.slots === null || facts.slots === undefined ? facts.avg : `${facts.avg} of ${facts.slots}`, facts.avg === undefined || facts.avg === null ? noted : "slots, where history is known")}${stat("Most at once", facts.peak === undefined || facts.peak === null ? "Not known" : `${facts.peak}`, facts.full === null || facts.full === undefined ? `how long it was full is ${agent ? LEFT_OUT_TEXT : "not known"}` : `full for ${facts.full} of the time known`)}${stat("Wait for a slot", p("p95") ?? (agent ? "Not known" : "Not recorded"), p("p95") === null ? (agent ? LEFT_OUT_TEXT : "no run says it") : `95 of 100 waited less${p("p50") === null ? "" : `, half less than ${p("p50")}`}`)}</div>${drawn ? html`${weekChart(cap, host, buckets)}${weekKey(num(host.slots))}` : null}${props([
+    body: html`<div class="wf-stats">${stat("In use on average", facts.avg === undefined || facts.avg === null ? "Not known" : facts.slots === null || facts.slots === undefined ? facts.avg : `${facts.avg} of ${facts.slots}`, facts.avg === undefined || facts.avg === null ? noted : "slots, where history is known")}${stat("Most at once", facts.peak === undefined || facts.peak === null ? "Not known" : `${facts.peak}`, facts.full === null || facts.full === undefined ? "how long it was full is not known" : `full for ${facts.full} of the time known`)}${stat("Wait for a slot", p("p95") ?? (agent ? "Not known" : "Not recorded"), p("p95") === null ? (agent ? LEFT_OUT_TEXT : "no run says it") : `95 of 100 waited less${p("p50") === null ? "" : `, half less than ${p("p50")}`}`)}</div>${drawn ? html`${weekChart(cap, host, buckets)}${weekKey(num(host.slots))}` : null}${props([
       ["Busy", drawn ? share(total("busyMs")) : facts.busy ?? "not known"],
       ["Idle", drawn ? share(Math.max(0, total("coveredMs") - total("busyMs"))) : facts.idle ?? "not known"],
       ["No history", drawn ? share(Math.max(0, windowMs - total("coveredMs"))) : facts.missing ?? "none missing"],
