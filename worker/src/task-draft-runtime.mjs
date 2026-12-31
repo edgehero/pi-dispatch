@@ -38,11 +38,14 @@ import { memberRepo } from "./roadmap-items.mjs";
 import { TASK_DRAFT_MINUTES, draftOf } from "./task-draft.mjs";
 import { TASK_DRAFT_KIND, isTaskDraft, isTaskDraftId } from "./task-draft-ref.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
+import { taskPictureName } from "./task-pictures.mjs";
 import { redactAsRead } from "./unseen.mjs";
 import { readWatchOutput } from "./watch-runtime.mjs";
 
 export const TASK_DRAFT_INPUT = "task-draft.json";
 export const TASK_DRAFT_OUTPUT = "task-draft.json";
+/** What a job image says that shows a draft's model the pictures of its task (issue #1697). Without it the draft is made from the words, and says so. */
+export const TASK_DRAFT_PICTURES_CAPABILITY = "taskDraftPictures";
 /** The reasons this runtime ends a job with, before it costs anything (reason-catalog.mjs words them). */
 export const TASK_DRAFT_REASONS = Object.freeze(["task-draft-invalid", "task-draft-not-needed", "task-draft-repository-unread"]);
 const GIT_MS = 120_000;
@@ -62,11 +65,12 @@ export function draftWhyOf(reason) {
 
 /**
  * The runtime. `drafts` is `makeTaskDrafts`'s; `projects()` this host's projects.json; `readTriggers()` its triggers file as
- * `{ text, path }`; `capMicros` the deployment's cap (`taskDraftCap`); `mint(repo, kind)` a token that reads that one repository
+ * `{ text, path }`; `capMicros` the deployment's cap (`taskDraftCap`), `picturesCapMicros` that of one with pictures (`taskDraftPicturesCap`) and `pictures`
+ * `makeTaskPictures`'s (issue #1697); `mint(repo, kind)` a token that reads that one repository
  * (a throw is a forge that could not be reached) and `remoteUrlFor(repo, kind)` its clone URL; `folderOf({ project, folder })` a folder as this host
  * has it (folder-look.mjs `makeDraftFolder`) and `scratchRoot` where its commit is fetched to; `redact` this worker's redactor.
  */
-export function makeTaskDraftRuntime({ drafts, projects, readTriggers, capMicros, mint, remoteUrlFor, folderOf = async () => null, scratchRoot, redact, host = "worker", git = defaultHostGit, askpass = createAskpassHelper, env = process.env, fs = nodeFs, log = () => {} }) {
+export function makeTaskDraftRuntime({ drafts, projects, readTriggers, capMicros, picturesCapMicros = capMicros, pictures = null, mint, remoteUrlFor, folderOf = async () => null, scratchRoot, redact, host = "worker", git = defaultHostGit, askpass = createAskpassHelper, env = process.env, fs = nodeFs, log = () => {} }) {
 	const refOf = (data) => {
 		const ref = data?.taskDraft;
 		return isTaskDraft(data) && ref !== null && typeof ref === "object" && isTaskDraftId(ref.id) ? ref.id : null;
@@ -108,13 +112,13 @@ export function makeTaskDraftRuntime({ drafts, projects, readTriggers, capMicros
 			// Without the file there is no automation to propose; the rest of a draft needs none.
 		}
 		const automations = folder !== null ? there.skills.slice(0, 20).map((flow, i) => ({ key: `automation-${i + 1}`, flow })) : taskAutomationsOf(entries, draft.member).filter((a) => a.not === null).slice(0, 20).map((a) => ({ key: `automation-${a.index + 1}`, flow: a.flow, index: a.index, digest: a.digest }));
-		const taskDraft = { id };
+		const taskDraft = { id, ...(draft.pictures !== undefined && { pictures: true }) };
 		// The person's words and what they are judged by live in memory alone: a deferral that persists this job writes the id.
-		Object.defineProperty(taskDraft, "input", { value: { project: draft.project, member: draft.member, words: draft.words, automations, ...(folder !== null && { folder, sha: there.sha }) } });
+		Object.defineProperty(taskDraft, "input", { value: { project: draft.project, member: draft.member, words: draft.words, automations, ...(draft.pictures !== undefined && { pictures: draft.pictures }), ...(folder !== null && { folder, sha: there.sha }) } });
 		return {
 			data: {
 				kind: "local", purpose: TASK_DRAFT_KIND, provider: draft.provider, model: draft.model, models: [`${draft.provider}/${draft.model}`],
-				maxCostUsd: formatMicros(Math.min(draft.capMicros, capMicros)), maxTurns: 1, maxMinutes: TASK_DRAFT_MINUTES,
+				maxCostUsd: formatMicros(Math.min(draft.capMicros, draft.pictures === undefined ? capMicros : picturesCapMicros)), maxTurns: 1, maxMinutes: TASK_DRAFT_MINUTES,
 				packages: false, github: false, taskDraft,
 			},
 		};
@@ -154,8 +158,24 @@ export function makeTaskDraftRuntime({ drafts, projects, readTriggers, capMicros
 		}
 	}
 
+	/**
+	 * Issue #1697: the pictures beside the draft's input, as that names them: `[{ file, type, says? }]`, none for a draft with none. A runner from before
+	 * them refuses an input that names any, after its container started, so it drafts from the words alone. Why there are fewer than came stands on `input`.
+	 */
+	async function picturesInto(input, jobDir, capabilities) {
+		if (input.pictures === undefined) return [];
+		input.unseen = "image";
+		if (!capabilities.includes(TASK_DRAFT_PICTURES_CAPABILITY)) return [];
+		const got = pictures === null ? { error: "unwired" } : await pictures.bring(input.pictures);
+		const kept = (got.pictures ?? []).filter((p) => !p.gone);
+		input.unseen = got.error === undefined ? "gone" : "unread";
+		if (got.error !== undefined) log("task_draft_pictures_unread", { code: got.error });
+		for (const p of kept) fs.writeFileSync(join(jobDir, taskPictureName(p.n, p.type)), p.bytes, { mode: 0o444, flag: "wx" });
+		return kept.map((p) => ({ file: taskPictureName(p.n, p.type), type: p.type, ...(p.says !== null && { says: p.says }) }));
+	}
+
 	/** The job folder: the default branch's newest commit with no history and no remote, and what the runner drafts from. The rules and the message are the runner's. */
-	async function prepare(job, { jobDir }) {
+	async function prepare(job, { jobDir, capabilities = [] }) {
 		const input = job.taskDraft?.input;
 		if (!input) return policy("task-draft-invalid");
 		const workspace = join(jobDir, "workspace");
@@ -172,9 +192,10 @@ export function makeTaskDraftRuntime({ drafts, projects, readTriggers, capMicros
 			log("task_draft_repository_unread", { draft: job.taskDraft.id, code: typeof error?.code === "string" ? error.code : "error" });
 			return policy("task-draft-repository-unread");
 		}
+		const shown = await picturesInto(input, jobDir, capabilities);
 		fs.writeFileSync(join(jobDir, "prompt.md"), "", { mode: 0o444 });
 		fs.writeFileSync(join(jobDir, "event.json"), JSON.stringify({ source: TASK_DRAFT_KIND }), { mode: 0o444 });
-		fs.writeFileSync(join(jobDir, TASK_DRAFT_INPUT), `${JSON.stringify({ version: 1, repo, words: input.words, automations: input.automations.map(({ key, flow }) => ({ key, flow })) })}\n`, { mode: 0o444 });
+		fs.writeFileSync(join(jobDir, TASK_DRAFT_INPUT), `${JSON.stringify({ version: shown.length > 0 ? 2 : 1, repo, words: input.words, automations: input.automations.map(({ key, flow }) => ({ key, flow })), ...(shown.length > 0 && { pictures: shown }) })}\n`, { mode: 0o444 });
 		return { workspace, jobDir, outboxDir, sha, materialised: [], workspaceReadOnly: true };
 	}
 
@@ -203,8 +224,10 @@ export function makeTaskDraftRuntime({ drafts, projects, readTriggers, capMicros
 		return { drafted: draft !== null };
 	}
 
-	function cleanDraft(value, { member, automations, folder }) {
+	function cleanDraft(said, { member, automations, folder, pictures: asked, unseen }) {
 		const keys = automations.map((a) => a.key);
+		// Issue #1697: beside the draft, how many of the pictures it was given the runner showed the model, and why no more.
+		const { pictures: shown, ...value } = said !== null && typeof said === "object" ? said : {};
 		const read = draftOf(value, { member, keys });
 		if (read === null) return null;
 		const clean = (text) => redactAsRead(text, redact);
@@ -213,7 +236,8 @@ export function makeTaskDraftRuntime({ drafts, projects, readTriggers, capMicros
 		if (safe === null) return null;
 		const { automation, ...words } = safe;
 		const found = automations.find((a) => a.key === automation);
-		return { ...words, ...(found && (folder === undefined ? { automation: { index: found.index, digest: found.digest } } : { skill: found.flow })) };
+		const seen = Number.isSafeInteger(shown?.seen) && shown.seen >= 0 ? Math.min(shown.seen, asked?.length ?? 0) : 0;
+		return { ...words, ...(asked !== undefined && { saw: seen, ...(seen < asked.length && { sawWhy: ["model", "cost"].includes(shown?.why) ? shown.why : unseen ?? "gone" }) }), ...(found && (folder === undefined ? { automation: { index: found.index, digest: found.digest } } : { skill: found.flow })) };
 	}
 
 	/** The job ended some other way: refused at a gate, stopped, or thrown (`result` the error). Its one attempt is over. */

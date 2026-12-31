@@ -3234,6 +3234,15 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			// Not a command, whose prompt is its command, and not one of several runs side by side, which would each write another list.
 			return { lines, ask: onIssue && lines.length === 0 && unread !== true && !job.command && !(job.replicas > 1) };
 		};
+		// Issue #1697: the pictures that came with the task, for every run of it and of its pull request. Never for a test of main or a draft, which is
+		// about no task. Where Valkey does not say, the run waits: started without them, it would do another task than the person asked for.
+		let pictures = [];
+		if (deps.taskPictures && settledItem !== null && !job.answerDraft) {
+			const got = await deps.taskPictures.forRun({ item: settledItem, count: job.newTask?.pictures ?? 0 });
+			if (got.error !== undefined || got.newer === true) throw new InfraRetry("the task's pictures could not be read", { reason: "container-never-started", budgetReserved: false });
+			pictures = got.pictures;
+			if (pictures.length > 0) log("task_pictures", { pictures: pictures.length, gone: pictures.filter((p) => p.gone).length });
+		}
 		// Issue #1317: what the project knows, for a run whose trigger asks: judged now, named in the prompt by one fixed sentence, and
 		// written beside the job's other inputs below. A run of a stranger's pull request is told nothing and may propose nothing.
 		let knows = null;
@@ -3248,7 +3257,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				if (deps.canaryFacts) deps.canaryFacts.knowledge = knows.facts;
 			}
 		}
-		prepared = await prepareWorkspace(knows === null ? testedJob : deps.knowledge.named(testedJob, knows.text), token, { piVersion, ...(settledFor !== null ? { settledFor } : {}), ...(finishFor !== null ? { finishFor } : {}), ...(partsFor !== null ? { partsFor } : {}), ...(deps.questionTaken ? { answerWords: deps.questionTaken.words ?? null, photo: deps.questionTaken.photo ?? null } : {}), ...(job.purpose === "merge-review" ? { capabilities: img.capabilities ?? [] } : {}), ...((job.questionGrouping || job.answerDraft) && (img.capabilities ?? []).includes(DECISION_RESPONSE_ID_CAPABILITY) ? { responseId: true } : {}), jobUser: { user: jobUser?.user ?? null, home: jobUser?.home ?? null }, ...(typeof jobUser?.store === "string" ? { podmanStore: jobUser.store } : {}), ...(roadmapProject !== null ? { roadmap: roadmapProject } : {}), ...(portfolio ? { portfolio: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(mcpChecked.document ? { mcp: mcpChecked.document } : {}), ...(job.watch ? { watchSecrets: secrets } : {}), ...(isRecovery ? { pin: { sha: manifest.workspace.baseSha, from: workspaceCheckpointer.baseSourceUrl(runId) } } : forkSource ? { pin: { sha: forkSource.manifest.baseSha, from: forkStore.baseSourceUrl(job.fork.fromJob) } } : {}) }); // resolves SHA, clones, materialises .pi/, writes prompt
+		prepared = await prepareWorkspace(knows === null ? testedJob : deps.knowledge.named(testedJob, knows.text), token, { piVersion, ...(settledFor !== null ? { settledFor } : {}), ...(finishFor !== null ? { finishFor } : {}), ...(partsFor !== null ? { partsFor } : {}), ...(pictures.length > 0 ? { pictures } : {}), ...(deps.questionTaken ? { answerWords: deps.questionTaken.words ?? null, photo: deps.questionTaken.photo ?? null } : {}), ...(job.purpose === "merge-review" || job.taskDraft?.pictures === true ? { capabilities: img.capabilities ?? [] } : {}), ...((job.questionGrouping || job.answerDraft) && (img.capabilities ?? []).includes(DECISION_RESPONSE_ID_CAPABILITY) ? { responseId: true } : {}), jobUser: { user: jobUser?.user ?? null, home: jobUser?.home ?? null }, ...(typeof jobUser?.store === "string" ? { podmanStore: jobUser.store } : {}), ...(roadmapProject !== null ? { roadmap: roadmapProject } : {}), ...(portfolio ? { portfolio: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(mcpChecked.document ? { mcp: mcpChecked.document } : {}), ...(job.watch ? { watchSecrets: secrets } : {}), ...(isRecovery ? { pin: { sha: manifest.workspace.baseSha, from: workspaceCheckpointer.baseSourceUrl(runId) } } : forkSource ? { pin: { sha: forkSource.manifest.baseSha, from: forkStore.baseSourceUrl(job.fork.fromJob) } } : {}) }); // resolves SHA, clones, materialises .pi/, writes prompt
 
 		// A determinate prepare refusal -- sha-gone (the default branch advanced past the resolved tip),
 		// or a `pi-*` materialiser cap breach (the repo's .pi/ is too large to place in /job, issue #60)

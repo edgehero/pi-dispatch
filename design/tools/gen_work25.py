@@ -154,6 +154,15 @@ def lives(rows):
 LINES131 = ["A key gets 60 exports a minute", "At the limit it says when to try again", "A test covers two keys of one account"]
 
 
+def pic(kind):
+    """A picture a person put with a task, small: what the sample's words are about."""
+    r = lambda x, y, w, h, c="ln", rx=4: f'<rect class="{c}" x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}"/>'
+    t = lambda x, y, s, c="t": f'<text class="{c}" x="{x}" y="{y}">{s}</text>'
+    two = r(16, 14, 288, 30) + t(28, 34, "Exports", "t b") + r(222, 19, 72, 20, "act", 10) + t(236, 33, "Export", "t") + "".join(r(16, y, 288, 34) + t(28, y + 21, n, "t") + t(236, y + 21, s, "t f") for y, n, s in ((56, "exports-dec.csv", "14:02"), (96, "exports-dec (1).csv", "14:02")))
+    busy = r(16, 40, 288, 80) + r(110, 64, 100, 32, "act", 16) + t(130, 85, "Export", "t") + '<path class="nt-arrow" d="M250 30 L206 62 M206 62 l14 -2 M206 62 l5 -13"/>' + t(216, 24, "twice", "t b")
+    return f'<svg class="ny-img" viewBox="0 0 320 160" aria-hidden="true"><rect class="bg" x="0" y="0" width="320" height="160"/>{two if kind == "two" else busy}</svg>'
+
+
 def task_calm():
     ask = own("export", "p-wkc-ask", title=False, story=False, wide=True)
     fact = lambda a, b: f"<p>{a}<b>{b}</b></p>"
@@ -168,6 +177,9 @@ def task_calm():
                          ("15:16", "shield", "The council split, 2 to 1", "Two rounds in 3 minutes, for $0.05. It came to you.")]) + so_far + "</div>", id_="p-wkc-way", end='<a class="link" href="#">Transcript</a>')
     rest = ways("p-wkc-rest", [("bolt", "Its automation", "Triage new api issues"), ("runs", "Runs of this task", "1"), ("clock", "Everything that happened", ""), ("shield", "What was checked", "no secrets, 3 links"), ("done", "What is settled", "1 answer"), ("config", "Cost, model and machine", "$0.12 at list price"),
                                ("globe", "Links", "3"), ("edit", "Answers pi may draft", "its rules"), ("terminal", "Answer from your own pi", ""), ("flag", "Pass it to someone", "")])
+    fig = lambda k, says: f'<figure class="ny__fig"><a class="ny__img" href="#" target="_blank" rel="noopener noreferrer" aria-label="Open this picture full size, in a new tab">{pic(k)}</a><figcaption>{says}</figcaption></figure>'
+    came = wcard("Pictures that came with it", '<div class="ny__figs">' + fig("two", "Two files from one double click") + fig("busy", "This button. It should show that it is busy") + "</div>", id_="p-wkc-pics", sub="pi has them as files",
+                 help_=("Pictures with a task", "Only operators see them. They go when pi-dispatch keeps nothing of the task any more.", "docs/work.md"))
     stop = wcard("Stop this task opens this", say("<b>It waits for you now, and nothing runs.</b> What should happen to it?") + acts(btn("Withdraw the question", ""), btn("Close this task", "", "cancel")) + note("While pi is at work it offers Cancel the attempt, which keeps the task open, or Close this task. Each has an Undo until pi goes on."), id_="p-wkc-stop")
     after = wcard("After you send it", steps_([("done", "Council split", ""), ("done", "Per API key", "by ops, 15:41"), ("now", "pi goes on", "in line"), ("to", "Review", ""), ("to", "Merge", "yours")]) + acts(btn("Tell me when it is done", "", "comment"), btn("Undo", "ghost", "rerun")) + lines([(mark("decide"), "Next: raise a limit to $8.00?", f'{ptag("web")}9 more', "")]), id_="p-wkc-after")
     msg = wcard("The message on your phone", phm([("web has something for you to do", "2 steps, on your computer.", "15:06"), ("api asks you a question", "It holds up 2 goals.", "15:13"), ("api: your task is done", "You asked to hear of it.", "18:52")]) +
@@ -217,8 +229,9 @@ def task_calm():
         state_tile("decide", "Its rounds are used up", "Three rounds did not end it. You say how it ends: once more, as it is, or not at all.", btn("Choose how it ends", "")),
         state_tile(None, "The council still has it", "Its votes so far, and a button that asks you now.", btn("Decide now", "")),
         state_tile(None, "No goal", "The goals leave It holds up, and one line offers to pick a goal.", btn("Pick a goal", "", "flag")),
+        state_tile(None, "Pictures came with it", "They stand under What happened, large. A viewer reads how many there are.", ""),
         state_tile(None, "As a viewer", "Its state, how long and its project. No question and no answer.", "")), id_="p-wkc-states")
-    return calm("Tasks", "Export limit: per API key or per account?", f'{ptag("api")} Exports are stable', ask + done_ + way_ + rest, crumbs=("Tasks",), end=btn("Message pi", "", "comment", sm=False) + btn("Stop this task", "", "cancel", sm=False), below=cols2_(msg + planned, after) + todo + cols2_(ticked, looked) + cols2_(plan, out) + mach + goes + cols2_(end_ + kept, how + stop) + protect + states)
+    return calm("Tasks", "Export limit: per API key or per account?", f'{ptag("api")} Exports are stable', ask + done_ + way_ + rest, crumbs=("Tasks",), end=btn("Message pi", "", "comment", sm=False) + btn("Stop this task", "", "cancel", sm=False), below=cols2_(msg + planned, after) + came + todo + cols2_(ticked, looked) + cols2_(plan, out) + mach + goes + cols2_(end_ + kept, how + stop) + protect + states)
 
 
 # ---------------------------------------------------------------- Automations
@@ -424,7 +437,7 @@ README25 = {
                        "- **When it waits for something that is not you (#1734)** **When is it done?** leads, its first step waits, and under it stand one headline and one sentence: for a plan, when it goes on by itself; for a sign-in, with the button for it; for its machine, from when it goes on. No other part is added and none says it again. That waiting costs nothing, and that the task ends after 7 days, stand behind the ?. Another model and another machine each open a preview: for this task alone, the most it may cost, and that a new start drops what was kept.\n"
                        "- **When you have to do something (#1743)** each step can be done from where it stands: where it is, the whole command with Copy or the button that opens the page, and what you see then (WorkTodo). Once all are ticked Done is picked. pi looks if it is there, says so, and goes on.\n"
                        "- **Its other states** stand under the page on this card: a change to a protected file (#1571), a fault it waits for (#1580), an automation that went (#1542), at work, an approval, something to do, a draft of pi's, how it ends, with the council, failed, waits for a merge, done.",
-                       ["p-wkc-ask", "p-wkc-done", "p-wkc-way", "p-wkc-rest", "p-wkc-goes", "p-wkc-end", "p-wkc-settled", "p-wkc-how", "p-wkc-stop", "p-wkc-after", "p-wkc-change", "p-wkc-states"], "What a task's page has today, with its goal and what the goal helps (#1674). The story is the task's own events, each in a sentence. The steps, Done means, the rounds and the settled answers are kept with the task's record today. New is the time from here (#1699).",
+                       ["p-wkc-ask", "p-wkc-done", "p-wkc-way", "p-wkc-pics", "p-wkc-rest", "p-wkc-goes", "p-wkc-end", "p-wkc-settled", "p-wkc-how", "p-wkc-stop", "p-wkc-after", "p-wkc-change", "p-wkc-states"], "What a task's page has today, with its goal and what the goal helps (#1674). The story is the task's own events, each in a sentence. The steps, Done means, the rounds and the settled answers are kept with the task's record today. New is the time from here (#1699).",
                        "About 200 words stood before the first choice, and the question came back in most of them. A person needs what it is about, the choices, what waits, why pi suggests one, and what people said. Each stands here once, in full sentences. The first calm drawing folded the pictures and kept the story behind a line. The owner missed both: on the page of one task there is room for them.\n\n" + BUILT_BOUND, BTKC),
     "WorkAutomationsCalm": rd("Automations, calm: what needs a look, what starts pi, which pools it draws from, and the next 7 days.",
                               "- **Needs a look** leads: what is wrong or waits for you, each with its reason and the one button that helps. It is not there when all is well.\n"

@@ -1,7 +1,7 @@
 {
  "card": "WorkNewTaskCalm",
  "pr": 1707,
- "words": "b82dc41e479181a44e50a1c8cd987e3c5fcee5b26410e7b62529dd2f34d07d5a",
+ "words": "78afb5cf9a6deb6f1beab0fceb905135b97088419359b15c7d8aedbbe28e1efa",
  "elements": [
   {
    "el": "p-wntc-words",
@@ -204,8 +204,19 @@
   {
    "el": "p-wntc-pics",
    "kind": "panel",
-   "status": "illustrative",
-   "reason": "#1697: pictures with a new task"
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/task-pictures.mjs#picturesPart",
+   "golden": [
+    "panels/task-new.operator",
+    "panels/task-new-goal.operator"
+   ],
+   "shows": [
+    "data-pics",
+    "What does it show?",
+    "Only operators see them"
+   ],
+   "reason": "a part of the words' card and not a panel of its own: drawn once with the page and shown by the browser script, which adds, shows and takes away a picture (admin/test/console-task-pictures.test.mjs)"
   },
   {
    "el": "p-wntc-states",
@@ -423,8 +434,33 @@
   {
    "el": "Pictures (#1697)",
    "kind": "readme",
-   "status": "illustrative",
-   "reason": "#1697, not in #1707"
+   "status": "new",
+   "source": "admin/src/console/panels/task-pictures.mjs#picturesPart",
+   "golden": [
+    "panels/task-new.operator"
+   ],
+   "shows": [
+    "Add a picture",
+    "paste, drop or pick",
+    "Draft it, up to $0.15"
+   ]
+  },
+  {
+   "el": "A draft of a task with four pictures, of which pi saw three",
+   "kind": "state",
+   "status": "new",
+   "source": "admin/src/console/panels/task-draft.mjs#draftNotes",
+   "golden": [
+    "panels/task-draft-pictures.operator"
+   ],
+   "shows": "pi saw 3 of the 4 pictures"
+  },
+  {
+   "el": "A picture that is not kept any more",
+   "kind": "state",
+   "status": "new",
+   "source": "admin/src/task-picture-view.mjs#picturesOfForm",
+   "reason": "the browser script says it under the picture, and the preview names it and makes nothing (admin/test/console-task-pictures.test.mjs)"
   },
   {
    "el": "Looks like one you have (#1698)",

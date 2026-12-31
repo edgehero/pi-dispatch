@@ -731,6 +731,8 @@ const TEXTS = ["README.md", "admin/README.md", "worker/README.md", "receiver/REA
 
 /** Paths under a first part the console has too, which are another program's: a forge's API and pages, the receiver's, a file's. */
 const NOT_OURS = [/^\/run\//, /^\/watch\/(?!board(?:[?#]|$))/, /^\/projects\/[^/]+\/(?:issues|hooks|merge_requests|access_tokens|protected_branches|repository|environments|members)/, /^\/settings\/(?:apps|branches|keys|hooks|installations)/, /^\/chat\/completions/, /^\/[\w./-]+\.(?:json|ya?ml|sock|mjs)$/];
+/** Routes of this console that lead on to a page and are none: the link that a task's issue holds (issue #1697), which has its picture's id where a page has its task. */
+const LEADS_ON = [/^\/tasks\/of-picture\?id=[^&#]*$/];
 
 test("every console address in the docs, the notices, doctor's words and the error texts opens a page, and its anchor is there (#1361)", () => {
   const root = new URL("../../", import.meta.url);
@@ -758,7 +760,7 @@ test("every console address in the docs, the notices, doctor's words and the err
   for (const file of files) {
     for (const [, raw] of readFileSync(file, "utf8").matchAll(address)) {
       const at = raw.replaceAll("&amp;", "&").replace(/[.:*?]+$/, "");
-      if (NOT_OURS.some((re) => re.test(at)) || /[$\\({[]|\/$/.test(at)) continue;
+      if ([...NOT_OURS, ...LEADS_ON].some((re) => re.test(at)) || /[$\\({[]|\/$/.test(at)) continue;
       read += 1;
       const [, path, query = "", id = ""] = /^([^?#]*)(?:\?([^#]*))?(?:#(.*))?$/.exec(at);
       const say = (what) => bad.push(`${file.slice(root.pathname.length)}: ${raw} ${what}`);

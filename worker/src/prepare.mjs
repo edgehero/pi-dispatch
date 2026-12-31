@@ -27,6 +27,7 @@ import { scheduledForMillis } from "./bullmq-internals.mjs";
 import { stageLiveFile } from "./live-transcript.mjs";
 import { checkSecretFilesPlacement } from "./secret-files-placement.mjs";
 import { withCutOff, withFolderQuestion } from "./prompt-fence.mjs";
+import { picturesForEvent, taskPictureName, withPictures } from "./task-pictures.mjs";
 import { todoPhotoName } from "./todo-photo.mjs";
 import { settledForRun, withSettled } from "./settled.mjs";
 import { InfraRetry } from "./processor.mjs";
@@ -122,7 +123,7 @@ export function makePrepareWorkspace({
 	ensureDir(jobsDir);
 	// `pin` (issue #645) is a recovery job's `{ sha, from }`: clone from the checkpoint store at the checkpoint's base
 	// commit (prepare-github.mjs). Forge jobs only; a local job works on its folder in place and has no clone to pin.
-	return async function prepareWorkspace(job, token, { queueJobId, piVersion = null, jobUser = null, podmanStore = null, portfolio = false, roadmap = null, size = null, mcp = null, pin = null, watchSecrets = null, localWorkspace = null, responseId = false, capabilities = [], settledFor = null, finishFor = null, partsFor = null, answerWords = null, photo = null } = {}) {
+	return async function prepareWorkspace(job, token, { queueJobId, piVersion = null, jobUser = null, podmanStore = null, portfolio = false, roadmap = null, size = null, mcp = null, pin = null, watchSecrets = null, localWorkspace = null, responseId = false, capabilities = [], settledFor = null, finishFor = null, partsFor = null, answerWords = null, photo = null, pictures = [] } = {}) {
 		ensureDir(jobsDir);
 		const placement = checkSecretFilesPlacement(job, { jobsDir, globalPiDir });
 		if (placement?.unavailable) throw new InfraRetry("the file secret placement boundary could not be read");
@@ -135,9 +136,11 @@ export function makePrepareWorkspace({
 		// covers the thrown ones, in one place for every kind, rather than in each preparer that can throw.
 		// A retry makes a fresh directory, so nothing is lost by removing this one.
 		try {
-			const prepared = await prepareInto(job, token, jobDir, { queueJobId, piVersion, jobUser, podmanStore, portfolio, roadmap, size, mcp, pin, watchSecrets, localWorkspace, responseId, capabilities, settledFor, finishFor, partsFor, answerWords });
+			const prepared = await prepareInto(job, token, jobDir, { queueJobId, piVersion, jobUser, podmanStore, portfolio, roadmap, size, mcp, pin, watchSecrets, localWorkspace, responseId, capabilities, settledFor, finishFor, partsFor, answerWords, pictures });
 			// Issue #1475: the photo a person added to their report, beside the report that names it. The container reads /job and writes none of it.
 			if (photo !== null && prepared?.jobDir && prepared.outcome !== "policy") writeFileSync(join(prepared.jobDir, todoPhotoName(photo.type)), photo.bytes, { mode: 0o444, flag: "wx" });
+			// Issue #1697: and the pictures that came with the task, which its prompt names.
+			if (prepared?.jobDir && prepared.outcome !== "policy") for (const p of pictures) if (!p.gone) writeFileSync(join(prepared.jobDir, taskPictureName(p.n, p.type)), p.bytes, { mode: 0o444, flag: "wx" });
 			return prepared;
 		} catch (error) {
 			// GUARDED: a removal that fails (a busy mount, a permission flipped mid-job) must never replace the error
@@ -153,8 +156,10 @@ export function makePrepareWorkspace({
 	// job may ask its runner for each classify answer's provider id (processor.mjs reads the label).
 	// `settledFor` (issue #1568): `(session) => { settled, own }`, what is settled on the job's item once the session it goes on with is known.
 	// `finishFor`: `() => { lines, ask }`, that item's finish line. `partsFor` (issue #1319): `() => [{ ref, branch }] | null`, the other parts of its set.
-	// `capabilities` (issue #1310): the job image's, which a review reads to ask for findings only of a runner that records them.
-	async function prepareInto(job, token, jobDir, { queueJobId, piVersion, jobUser, podmanStore, portfolio, roadmap, size, mcp, pin, watchSecrets, localWorkspace, responseId, capabilities, settledFor, finishFor, partsFor, answerWords }) {
+	// `pictures` (issue #1697): `[{ n, type, says, gone, bytes }]`, those that came with the task (task-pictures.mjs), none for most.
+	// `capabilities` (issue #1310): the job image's, which a review reads to ask for findings only of a runner that records them,
+	// and a draft to give its pictures only to one that shows them.
+	async function prepareInto(job, token, jobDir, { queueJobId, piVersion, jobUser, podmanStore, portfolio, roadmap, size, mcp, pin, watchSecrets, localWorkspace, responseId, capabilities, settledFor, finishFor, partsFor, answerWords, pictures }) {
 		if (job.questionGrouping) return prepareQuestionGrouping(job, { jobDir, responseId });
 		if (job.modelPoolCheck) return prepareModelPoolCheck(job, { jobDir });
 		// Issue #1097: a dispatcher decision, an empty workspace and the watch decision gate.
@@ -163,7 +168,7 @@ export function makePrepareWorkspace({
 		if (job.council) return councilRuntime ? discardOnPolicy(await councilRuntime.prepare(job, { jobDir }), jobDir) : discardOnPolicy({ outcome: "policy", reason: "council-unavailable", budgetReserved: false }, jobDir);
 		// Issue #1358: a draft of a task, its repository's newest commit and the person's words (task-draft-runtime.mjs).
 		if (job.fixDraft) return discardOnPolicy(fixDrafts ? fixDrafts.prepare(job, { jobDir }) : { outcome: "policy", reason: "fix-draft-invalid", budgetReserved: false }, jobDir);
-		if (job.taskDraft) return discardOnPolicy(taskDrafts ? await taskDrafts.prepare(job, { jobDir }) : { outcome: "policy", reason: "task-draft-invalid", budgetReserved: false }, jobDir);
+		if (job.taskDraft) return discardOnPolicy(taskDrafts ? await taskDrafts.prepare(job, { jobDir, capabilities }) : { outcome: "policy", reason: "task-draft-invalid", budgetReserved: false }, jobDir);
 		if (job.workflowStep) return prepareWorkflowStep(job, { jobDir });
 		// The trigger's injected skills (REQ-PER-TRIGGER-SKILLS, issue #60), COPIED here rather than
 		// mounted, and copied ONCE for every job kind because this is where local and forge converge.
@@ -239,10 +244,10 @@ export function makePrepareWorkspace({
 			const settled = settledFor === null || job.localEvent !== undefined || job.watch ? [] : (await settledFor(null)).settled;
 			// Issue #1474: what an earlier run of a folder's task asked, and the answer this one goes on with. Its prompt quotes no comment, so it holds the answer itself.
 			const question = ofTask ? job.questionInput : undefined;
-			const told = { ...event, ...(settled.length > 0 && { settled: settledForRun(settled, job.flow) }), ...(question && { question }) };
+			const told = { ...event, ...(settled.length > 0 && { settled: settledForRun(settled, job.flow) }), ...(question && { question }), ...(pictures.length > 0 && { pictures: picturesForEvent(pictures) }) };
 			const snapshot = portfolio === true && typeof portfolioSnapshot === "function" && event.source === "cron" ? { portfolio: () => portfolioSnapshot(job, { queueJobId }) } : typeof roadmap === "string" && typeof roadmapSnapshot === "function" && event.source === "cron" ? { roadmap: { project: roadmap, build: () => roadmapSnapshot(job, roadmap) } } : {};
 			const onCopy = (prepared) => (ofTask && prepared?.outcome !== "policy" ? folderTasks.copy(prepared, job) : prepared);
-			return withLiveFile(discardOnPolicy(stampSandbox(await onCopy(await prepareLocal({ folder: job.folder, task: job.command ? task : withCutOff(withSettled(withFolderQuestion(task, question, answerWords), settled), job.faultAgain, { folder: true }), jobDir, event: told, secretFilesJobsDir: jobsDir, ...(localWorkspace ? { localWorkspace } : {}), ...(job.watch ? { watch: job.watch, watchDecisionModel: job.watchDecisionModel, watchSecrets } : {}), ...(localPlacement ? { jobPaths: localPlacement.jobPaths, envelopeFile: localPlacement.envelopeFile ?? null, authStoreDir: localPlacement.authStoreDir ?? null, ...(typeof localPlacement.mcpAuthStore === "function" ? { mcpAuthStore: localPlacement.mcpAuthStore } : {}), ...(typeof localPlacement.modelRelayFolder === "function" ? { modelRelayFolder: localPlacement.modelRelayFolder } : {}), ...(Array.isArray(localPlacement.scriptRoots) ? { scriptRoots: localPlacement.scriptRoots } : {}), ...(typeof localPlacement.sandboxDir === "string" ? { sandboxDir: localPlacement.sandboxDir } : {}), ...(typeof localPlacement.residentDirectories === "function" ? { residentDirectories: localPlacement.residentDirectories } : {}) } : {}), ...snapshot })), sandbox), jobDir));
+			return withLiveFile(discardOnPolicy(stampSandbox(await onCopy(await prepareLocal({ folder: job.folder, task: job.command ? task : withCutOff(withSettled(withFolderQuestion(withPictures(task, pictures), question, answerWords), settled), job.faultAgain, { folder: true }), jobDir, event: told, secretFilesJobsDir: jobsDir, ...(localWorkspace ? { localWorkspace } : {}), ...(job.watch ? { watch: job.watch, watchDecisionModel: job.watchDecisionModel, watchSecrets } : {}), ...(localPlacement ? { jobPaths: localPlacement.jobPaths, envelopeFile: localPlacement.envelopeFile ?? null, authStoreDir: localPlacement.authStoreDir ?? null, ...(typeof localPlacement.mcpAuthStore === "function" ? { mcpAuthStore: localPlacement.mcpAuthStore } : {}), ...(typeof localPlacement.modelRelayFolder === "function" ? { modelRelayFolder: localPlacement.modelRelayFolder } : {}), ...(Array.isArray(localPlacement.scriptRoots) ? { scriptRoots: localPlacement.scriptRoots } : {}), ...(typeof localPlacement.sandboxDir === "string" ? { sandboxDir: localPlacement.sandboxDir } : {}), ...(typeof localPlacement.residentDirectories === "function" ? { residentDirectories: localPlacement.residentDirectories } : {}) } : {}), ...snapshot })), sandbox), jobDir));
 		}
 		const prepare = preparers[job.kind];
 		if (prepare) {
@@ -263,6 +268,7 @@ export function makePrepareWorkspace({
 						...(settledFor ? { settledFor } : {}),
 						...(finishFor ? { finishFor } : {}),
 						...(partsFor ? { partsFor } : {}),
+						...(pictures.length > 0 ? { pictures } : {}),
 					}),
 					sandbox,
 				),

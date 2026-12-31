@@ -11,6 +11,7 @@ import { folderLookOf, lookAtFolder, makeFolderLook, makeRefusesFolder } from ".
 import { FOLDER_TASK_AGREE_MS, FOLDER_TASK_LOOK_MS, FOLDER_TASK_UNSEEN_MS, folderTaskJobFields, makeFolderTaskTaker } from "../src/folder-task-taker.mjs";
 import { FOLDER_SAID_FILE, folderTaskWords, makeFolderTaskRuntime } from "../src/folder-task-runtime.mjs";
 import { FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, FOLDER_WRITING_MS, againStep, askApplyStep, askPutBackStep, dropStep, endedStep, makeFolderTasks } from "../src/folder-tasks.mjs";
+import { withJobDataVersion } from "../src/job-data-version.mjs";
 import { localShort } from "../src/local-item.mjs";
 import { prepareLocalWorkspace } from "../src/prepare-local.mjs";
 import { makePrepareWorkspace } from "../src/prepare.mjs";
@@ -674,6 +675,9 @@ test("a folder whose commits have the longer names is copied and kept as any oth
 test("a job names its run and never the person's words, and the words say what the copy holds", () => {
 	const task = { item: "local:ops#1", folder: "/srv/site", title: "T", body: "B", flow: "tidy", run: { n: 2, on: "change", note: "N" } };
 	assert.deepEqual(folderTaskJobFields(task), { kind: "local", folder: "/srv/site", flow: "tidy", folderTask: { item: "local:ops#1", n: 2 } });
+	// Issue #1697: with pictures it says how many, which an earlier worker leaves alone: it reads no such task, and would end the run.
+	const pictured = withJobDataVersion(folderTaskJobFields({ ...task, pictures: [{}, {}] }));
+	assert.deepEqual([pictured.folderTask, pictured.dataVersion], [{ item: "local:ops#1", n: 2, pictures: 2 }, 37]);
 	const words = folderTaskWords(task);
 	assert.match(words, /what the last run of this task changed/);
 	assert.doesNotMatch(words, /not committed yet/);

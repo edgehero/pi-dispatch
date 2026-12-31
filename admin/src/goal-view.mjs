@@ -18,14 +18,17 @@ import { formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { FORGE_WORDS, automationName, readTaskTriggers } from "./new-task-view.mjs";
 import { escapeInterpreted } from "./panel.mjs";
+import { PICTURES_ON_ISSUE, picturesOfForm } from "./task-picture-view.mjs";
 
 /** The form's fields, flat, so the console's one form reader sends them: the goal, its project and date, then each task's. */
 export const GOAL_TASK_FIELDS = Object.freeze(["title", "repository", "text"]);
+/** Issue #1697: the pictures of task n, `[{ id, says? }]`. A task of a picture alone is one without a title, and is refused as that. */
+const picturesField = (n) => `pictures${n}`;
 export const GOAL_FIELDS = Object.freeze([
   "project", "goal", "by",
   // Issue #1707: the goal its tasks are for, where there is one already, or the one that this new goal helps.
   "aim", "helps",
-  ...Array.from({ length: PLAN_TASKS_MAX }, (_, i) => GOAL_TASK_FIELDS.map((f) => `${f}${i + 1}`)).flat(),
+  ...Array.from({ length: PLAN_TASKS_MAX }, (_, i) => [...GOAL_TASK_FIELDS.map((f) => `${f}${i + 1}`), picturesField(i + 1)]).flat(),
   // `needs3-1`: task 3 needs task 1. A box for each earlier task.
   ...Array.from({ length: PLAN_TASKS_MAX }, (_, i) => Array.from({ length: i }, (_, j) => `needs${i + 1}-${j + 1}`)).flat(),
 ]);
@@ -41,7 +44,9 @@ export function goalBodyOf(body) {
   const tasks = [];
   let gap = false;
   for (let n = 1; n <= PLAN_TASKS_MAX; n += 1) {
-    const there = GOAL_TASK_FIELDS.some((f) => given(b[`${f}${n}`]));
+    const shown = b[picturesField(n)];
+    const pictured = shown !== undefined && shown !== null && !(Array.isArray(shown) && shown.length === 0);
+    const there = pictured || GOAL_TASK_FIELDS.some((f) => given(b[`${f}${n}`]));
     if (!there) {
       gap = true;
       continue;
@@ -49,7 +54,7 @@ export function goalBodyOf(body) {
     if (gap) return { refusal: `task ${n} comes after one that is empty: number the tasks from 1, with none left out` };
     const needs = [];
     for (let k = 1; k < n; k += 1) if (b[`needs${n}-${k}`] === true || b[`needs${n}-${k}`] === "on") needs.push(k);
-    tasks.push({ title: typeof b[`title${n}`] === "string" ? b[`title${n}`] : "", member: typeof b[`repository${n}`] === "string" ? b[`repository${n}`] : "", needs, text: typeof b[`text${n}`] === "string" ? b[`text${n}`] : "" });
+    tasks.push({ title: typeof b[`title${n}`] === "string" ? b[`title${n}`] : "", member: typeof b[`repository${n}`] === "string" ? b[`repository${n}`] : "", needs, text: typeof b[`text${n}`] === "string" ? b[`text${n}`] : "", ...(pictured && { pictures: shown }) });
   }
   return { project: typeof b.project === "string" ? b.project : null, goal: b.goal, by: typeof b.by === "string" && b.by !== "" ? b.by : null, tasks, ...(given(b.aim) && { aim: b.aim }), ...(given(b.helps) && b.helps !== "none" && { helps: b.helps }) };
 }
@@ -282,6 +287,14 @@ export async function planGoal(body, ctx) {
   if (projects === null) return { refusal: "the projects file could not be read, so where these tasks would go is not known; nothing was made" };
   const entry = projects.find((p) => p?.id === parsed.project);
   if (entry === undefined) return { refusal: "pick one of the projects this deployment has; nothing was made" };
+  // Issue #1697: the pictures of each task as they are kept now.
+  for (const [i, task] of parsed.tasks.entries()) {
+    if (task.pictures === undefined) continue;
+    const came = await picturesOfForm(task.pictures, ctx.a.taskPictures);
+    if (came.refusal) return { ...came, refusal: `Task ${i + 1}: ${came.refusal}` };
+    task.pictures = came.pictures;
+  }
+  if (new Set(parsed.tasks.flatMap((t) => (t.pictures ?? []).map((p) => p.id))).size !== parsed.tasks.reduce((n, t) => n + (t.pictures ?? []).length, 0)) return { refusal: "one picture stands with two tasks: add it to each; nothing was made" };
   const goal = goalOfProject(parsed, entry);
   if (goal.refusal) return { refusal: `${goal.refusal}; nothing was made` };
   const linked_ = await goalsOfPlan(parsed, goal, entry, ctx);
@@ -316,6 +329,7 @@ export async function planGoal(body, ctx) {
       ? `Drive starts ${inNow.length === 0 ? "each" : tasksWord(inNow)} by itself, one at each update of the roadmap, with ${automationName(automation)}. No label is added`
       : `Starts nothing and adds no label. ${automation === null ? `No automation here starts on a label, so each issue says that none takes it yet` : `${p}'s drive is ${entry.roadmap?.mode === "drive" ? "in shadow" : "not on"}: start one with its label, ${label}. If a person turns its real starts on later, drive starts what stands in Now, these too, each once what it needs has closed`}`,
     ...(linked_.line === null ? [] : [linked_.line]),
+    ...(goal.tasks.some((t) => t.pictures !== undefined) ? [`Pictures go with ${tasksWord(goal.tasks.filter((t) => t.pictures !== undefined).map((t) => t.n))}: pi gets them as files in each run of that task, so its model may see them`, PICTURES_ON_ISSUE] : []),
     `${p}'s own goals, on its Roadmap, stay as they are`,
     "Audited as plan-create, one row an issue, with your name",
     `A machine that keeps ${p}'s roadmap takes it within 15 minutes, or nothing is made`,

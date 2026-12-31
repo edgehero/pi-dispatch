@@ -60,7 +60,8 @@ const contended = () => Object.assign(new Error("a draft that changes at every r
 
 /**
  * The drafts over one Valkey client (`hgetall`, `hget`, `get`, `eval`, `time`). Throws only where Valkey did not answer. Every
- * age is judged by Valkey's own clock, as a new task's is.
+ * age is judged by Valkey's own clock, as a new task's is. `versionOf(fields)` is the version a draft of these fields is written at, for a kind whose earlier releases
+ * could not read all of them: what they cannot read, their next `add` removes.
  *   `read(id)`           one draft as it stands now, or null
  *   `sameAs(fields)`     the id of the draft this same ask has, or null
  *   `add(fields, { again })`  `{ outcome: "added", draft }`, `{ outcome: "same", id }`, or `{ outcome: "full" | "busy" | "day" }`
@@ -74,7 +75,7 @@ const contended = () => Object.assign(new Error("a draft that changes at every r
  *   `running(id, step)`  the same of one that runs
  *   `note(id, step)`     write what became of one that ended: `step(draft)` the next record, or undefined to leave it. Answers the record as written, or null
  */
-export function makeDraftStore({ redis, now = valkeyClock(redis), newId = () => randomBytes(8).toString("hex"), key, isId, recordOf, digestOf, standsAt, limits }) {
+export function makeDraftStore({ redis, now = valkeyClock(redis), newId = () => randomBytes(8).toString("hex"), key, isId, recordOf, digestOf, versionOf = () => 1, standsAt, limits }) {
 	const swap = async ({ id, raw }, next) => Number(await redis.eval(SWAP_SCRIPT, 1, key, id, raw, next === null ? "" : JSON.stringify(next), String(limits.keepMs))) === 1;
 	const rowOf = async (id) => {
 		const raw = isId(id) ? await redis.hget(key, id) : null;
@@ -126,7 +127,7 @@ export function makeDraftStore({ redis, now = valkeyClock(redis), newId = () => 
 		async add(fields, { again = null } = {}) {
 			await tidy();
 			const at = await now();
-			const draft = { v: 1, id: newId(), ...fields, same: digestOf(fields), at: iso(at), state: "pending" };
+			const draft = { v: versionOf(fields), id: newId(), ...fields, same: digestOf(fields), at: iso(at), state: "pending" };
 			const text = JSON.stringify(draft);
 			if (recordOf(text) === null) throw Object.assign(new Error("a draft that does not read back"), { code: "invalid" });
 			const said = String(await redis.eval(ADD_SCRIPT, 3, key, draftSameKey(draft.same, key), draftDayKey(at, key), draft.id, text, String(limits.keepMs), String(limits.max), String(limits.sameMs), String(limits.day), String(limits.inHand), isId(again) ? again : ""));

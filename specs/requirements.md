@@ -2234,6 +2234,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   operator's session alone: a viewer, an agent token, another origin, a form post and a read-only console are refused before the body is read. It has a body bound of its own (about 3 MB); every other route keeps 64 KB. The bytes are judged and written anew
   (`DES-TODO-PHOTO`) before anything is kept, its declared type and its name are never read, and all photos together hold at most 100 MB. `GET /api/todo-photo` hands the kept one to an operator alone, under a sandboxed policy that allows no script, load or form, with
   its own type and `nosniff`. AMENDED 2026-12-30 (#1653): an always-on automation's To do takes one at the same two routes, under the same rules. No byte of it, and no word of a question, is in a log line, an audit row, a comment, `/api/state`, a stream or an agent's document. Acceptance: `admin/test/console-todo-photo.test.mjs` (who may), `worker/test/todo-photo.test.mjs`, `admin/test/folder-question.integration.test.mjs`.
+  AMENDED 2026-12-30 (#1697): `POST /api/task-picture` takes one picture for a task that is still to be made, and `GET /api/task-picture?id=` hands it out, each under the rules above, from an operator's session alone. It starts nothing and is on no task until an action names it, by an id nobody can guess.
+  `GET /tasks/of-picture?id=` leads who may read a task from the link in its issue to the task's page, and says nothing of the picture. A viewer and an agent's token read how many came with a task, on its page and nowhere else. Acceptance: `admin/test/console-task-pictures.test.mjs`.
 - **AMENDED 2026-12-24 (#1363), a goal's name.** It is a person's words: an OPERATOR'S, escaped wherever drawn. A viewer reads "the
   goal", its day, its slack, and the references, projects and forecast days of its path. An agent's copy of a page and its read of
   a project hold the day alone, and no path; `/api/state`, a log line and a run record hold neither. **AMENDED 2026-12-28 (#1674)**: so are what a
@@ -10782,6 +10784,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   starts on a date, is switched off (AMENDED 2026-12-15, #1359), or whose label another trigger takes first: the page names each with
   why. One switched off after the confirm and before a worker took the ask starts nothing: the ask ends `refused`, or `unstarted` where its
   issue was made, and says that its automation was switched off (`automation-off`). One that is off takes no label from the next trigger.
+- **Pictures (AMENDED 2026-12-30, #1697)**: a task takes up to 4, each with a line of the person's under it (200 characters), added by paste, drop or a pick. pi gets each as a file in every run of the task and of its pull
+  request, before its first run starts and never after. An operator sees them on the task's page, everybody else how many there are, and the forge's issue says how many came and that they stay here. One that is not kept any more is named by the
+  preview, and nothing is made without it; a run whose pictures cannot be read waits, and one whose pictures are gone is told which. The same words with other pictures are another task. A task on a folder and each task of a goal have them too.
 - **What a person gives**: a title (one line, 256 characters, 255 on Azure DevOps), the text, Done when (20 lines at most, written under the text as
   a list), the project, its repository, the automation, and for this one task a skill, a model with a known price, the turns
   at most and an image by a pinned name. Each option left empty is the automation's own. All of it can be changed until the
@@ -10841,6 +10846,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   a goal shall name that goal and what is left of it. Tests: `admin/test/task-next-ask.test.mjs`.
 - **Rationale**: Nothing in the console could add a task: a person went to the forge, wrote an issue and put the right label on
   it, and the roadmap's Make a new item needs a roadmap and starts nothing (#1358).
+- **Acceptance of its pictures (#1697)**: `worker/test/task-pictures.integration.test.mjs` (kept, given and gone, a worker of before beside one of now), `admin/test/console-task-pictures.test.mjs` (who may, the form, the page) and `admin/test/console-actions.test.mjs` (what each preview says).
 - **Acceptance**: Given a confirm pressed twice, the same words from two tabs, the forge's answer lost, Valkey's answer lost after the
   forge made it, the queue's answer lost whether or not the job landed, a worker that stops between the issue and the job, and a
   label event that comes before or after the job, each at most one issue and one job (`worker/test/new-task.integration.test.mjs`).
@@ -10955,6 +10961,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 - **What pi has**: the person's words, the newest commit of the one repository they picked, read only, and the names of that
   repository's automations New task offers, each under a key of the worker's. No other issue's text, no history, no token of the
   forge, no package, no skill, no tool, and no instruction or system prompt of the repository: what its files say is data, in a fence.
+- **With pictures (AMENDED 2026-12-30, #1697)**: the draft's model sees them where it can look at images, as many as fit in the cap, the first ones first, with the person's line under each. Such a draft may cost up to $0.15, and the button and
+  the preview say so; the operator's own `PI_TASK_DRAFT_COST_USD` is the cap for both. The draft says how many pi saw and why no more: the cap, the model, the job image or a picture that is gone. The run gets them all whatever the draft saw.
 - **On a folder of a project** (`REQ-FOLDER-TASK`) it is the same: the folder's last commit in place of the repository's newest, on the machine that has it and may start a
   run there, its own skills that may be started from here in place of automations, and the folder's and the project's limits. What is not committed is not read, and the preview says so. pi is told the folder's name, and no draft, page, row or log says where it is.
 - **What it may cost**: a cap of its own, `PI_TASK_DRAFT_COST_USD`, $0.05 where it is not set, at most $1.00, 0 for no drafts; 5 minutes,
@@ -18026,6 +18034,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-30 (#1697, pictures with a new task) | **`REQ-NEW-TASK` AMENDED**, "Pictures": up to 4, for a task on a forge, on a folder and of a goal. **`REQ-TASK-DRAFT` AMENDED**, "With pictures": what its model sees of them, and $0.15. **`REQ-CONSOLE-SECURITY` AMENDED**: the routes that take, show and link one. UNCHANGED, checked: `REQ-FOLDER-TASK`, whose task has them on `REQ-NEW-TASK`'s terms. |
 | 2026-12-30 (#1778, the numbers of Antigravity) | **`REQ-AGENT-USE-SHOWN` AMENDED**: each limit is said with its group of models. |
 | 2026-12-30 (#1778, the agent on a task) | **NEW `REQ-AGENT-ON-A-TASK`**: who worked is said where it was not pi, a task keeps its agent, and only a person lets pi go on. UNCHANGED, checked: `REQ-AGENT-OF-A-MODEL`, whose switch stays shut. |
 | 2026-12-30 (#1778, which agent runs a model) | **NEW `REQ-AGENT-OF-A-MODEL`**: chosen once for a provider's models, a split in a pool, and no job with another agent than pi. **`REQ-AGENT-GUARANTEES` AMENDED**: what is not in it. UNCHANGED, checked: `REQ-MODEL-POLICY`, whose pools and lists draw by their own rules once the closed lines are left out, and `REQ-AGENT-TRIAL`: a trial still opens nothing. |

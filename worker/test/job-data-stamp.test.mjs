@@ -43,7 +43,7 @@ function fakeQueue(request = null) {
 const FORGE = { repo: "acme/web", target: { type: "issue", number: 7 }, flow: "fix", trigger: { deliveryId: "d-761", sender: { id: 1 } } };
 const LOCAL = { folder: "/srv/site", flow: "tidy", task: "t", now: new Date("2026-11-02T09:00:00Z") };
 
-test("the shipped table names what an older worker would misread, and this build reads version 36", () => {
+test("the shipped table names what an older worker would misread, and this build reads version 37", () => {
 	// Issue #796: an older worker would run a plain paid job in a canary's place. Issue #800: it would run the job with what its trigger takes away.
 	// Issue #888: it would run the job under its own fixed 30 minutes, past a ceiling the trigger set or short of a long run it allowed.
 	// Issue #1328: it would run the job without the tool its trigger offers, on a clean record.
@@ -85,7 +85,8 @@ test("the shipped table names what an older worker would misread, and this build
 	// Issue #1745: a report that sends pi another way needs 34: an older worker would refuse it as no report and drop what a person said.
 	// Issue #1778: a job held to some logins needs 35: an older worker would move it to another login when its own is full.
 	// Issue #1778: a pool that splits a model between its agents needs 36: an older worker would refuse the pool as one it cannot read.
-	assert.equal(JOB_DATA_VERSION, 36);
+	// Issue #1697: a task or a draft with pictures needs 37, by value rules: an older worker would run it without them and say nothing of it.
+	assert.equal(JOB_DATA_VERSION, 37);
 	assert.equal(JOB_DATA_VERSION_FIELD, "dataVersion");
 });
 

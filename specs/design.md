@@ -13019,6 +13019,25 @@ What a photo in a To do's report is, and where it is kept (issue #1475, 2026-12-
   text of a report and would grow from 17 KB to 3 MB for a reader that may only want the note; and a second mount.
 - REJECTED: an image library, a native dependency of every console and worker for three containers; and putting it on the forge, which would post what only operators may see.
 
+## DES-TASK-PICTURES
+
+How the pictures of a new task reach pi (issue #1697, 2026-12-30, `REQ-NEW-TASK`, `INT-TASK-PICTURES`). `worker/src/task-pictures.mjs`, `admin/src/console/task-picture-api.mjs`, `admin/src/task-picture-view.mjs`.
+
+- **Decision**: a picture is added before there is a task, on its own, and named by the form by an id; the task's list is written before its first run is queued; each run gets the files in `/job`, and its prompt names them.
+- **Why apart from the form.** A form's body holds 64 KB, and a person looks at a picture before they press. So it is sent when it is added and seen as it is kept. One that no task takes is gone in an hour.
+- **Why the shelf of a To do's photos.** The same reader builds both anew, both are an operator's alone, and one bound for both is one number to know. The index was a list of names already, so an earlier release counts the pictures too and drops none. REJECTED: a store of its own, whose 100 MB would come on top; and the artifacts store, which is one machine's.
+- **Why the run waits and does not go without them.** A person who adds a picture often writes less for it, so a run without it does another task than was asked. Not read is not gone: it waits. Gone is gone: it runs, and says so.
+- **Why a version on each record.** An earlier worker would open the issue and start the run without a word on the pictures. A number it does not know makes it leave the ask, the draft, the folder's task and the first job to a worker that brings them, and with it every run of a task on a folder, which names its task anyway. A later run of an issue's task, from a comment or a label, carries no such number: the receiver does not know of pictures, and asking Valkey for each
+  event would make every delivery wait for it. So a mixed fleet can run one without them, which the upgrade notes say.
+- **Why not on the forge.** Each forge takes a file its own way, GitHub has no API for one, and what a person sees on a screen is seldom theirs to publish. The issue says that they are there, with a link that asks for a sign-in.
+- **Why files and not images in the first message.** It works with every job image and every model, pi opens one when it needs it, and a long conversation does not pay for each of them at every turn. The prompt says to look at each before starting.
+- **Why the pictures go into the draft's own call.** The draft has no tool to open one with, and its cap is a few cents. So the pictures are weighed with the call that writes the draft: the last ones are left out until it fits with a first look at the repository, and the page says how many pi saw. A model that cannot look costs nothing more, and is not asked for more.
+- **Why the page makes one 2000 pixels at most**, where the reader takes 2048: that is the box a picture is weighed in by its pixels (`imageAllowance`). One a little larger is weighed by its bytes, which is more than a draft may cost, so pi would never see it.
+- **Why the form keeps a picture's task and not its place.** An upload takes seconds, and a goal's tasks move and go meanwhile. So it ends at the task it was added to, and at none where that one went. A draft opened in a tab that did not ask for it brings its own pictures, from its record: an operator who reads a draft would else create the task without them.
+- **Why $0.15.** With `claude-sonnet-5-5` the call that writes the draft can cost $0.09 with four pictures in it, and something has to be left for reading the repository (the owner's decision of 30 December). An operator who set an amount meant that amount.
+- REJECTED: pictures in the draft's words as text a cheaper model wrote from them, which is a second paid call that can be wrong unseen; and a picture of the person's screen by the browser itself, which asks for a permission most would refuse.
+- **Traces to**: `REQ-NEW-TASK`, `REQ-TASK-DRAFT`, `REQ-CONSOLE-SECURITY`, `INT-TASK-PICTURES`, `DES-TODO-PHOTO`, `DES-TASK-DRAFT`, `CONST-ISSUE-TEXT-IS-DATA`
+
 ## DES-QUESTION-PAUSE
 
 A run that asked a person waits in its own frozen container, and goes on there with the answer (issue #1567, 2026-12-23, `REQ-QUESTION-PAUSE`,
@@ -30592,3 +30611,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-30 (#1778, the agent on a task) | **NEW `DES-AGENT-ON-A-TASK`**: pi is said by saying nothing, Let pi go on is a re-run with one more field, and a refused tool is not done. |
 | 2026-12-30 (#1812, git's limit on a Mac) | **`DES-SKILLS-PAGE` CORRECTED**: the limit on what git writes was also on Apple's `xcrun`, whose list of what it found passed it on a long used machine, so a small repository was `too-large`. It is on git alone. UNCHANGED, checked: the limits and the words. |
 | 2026-12-31 (#1800, #1801, #1803, three faults on the console's pages) | **`DES-OPERATOR-CONSOLE`**, its pages: what waits in a queue (Fleet, Jobs) goes under the queue's name where it does not fit beside it, on the WorkJobsCalm card first, and the width check holds it to two lines. A run's page reads how often its processor was held back by the record's own name. A machine's page works out its week for an agent from the hours in its copy, by the same function as Capacity. UNCHANGED, checked: `INT-RUN-HISTORY-FILE-CONTRACT`, and what an agent's copy holds. |
+| 2026-12-30 (#1697, pictures with a new task) | **NEW `DES-TASK-PICTURES`**: added before there is a task, given before its first run, files in `/job`, and why a run waits for them. **`DES-TODO-PHOTO` UNCHANGED, checked**: its reader and its bound now serve both. **`DES-TASK-DRAFT` UNCHANGED, checked**: the pictures go into the call that is paid for first. |

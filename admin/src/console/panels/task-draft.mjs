@@ -58,8 +58,10 @@ export function draftShown(nt) {
 /** What the form is on, for the words of the offer, or null where no draft can be made: nothing is chosen, or no run starts in that folder. */
 const onOf = (nt) => (nt.repository ? nt.repository.repo : nt.folder && folderLookRefusal(nt.look) === null ? `the folder ${nt.folder.name}` : null);
 
+/** What a page says where the task has no picture, with what it says once it has (`data-nt-pics`, issue #1697), which the browser script puts in its place. */
+const byPictures = (none, some) => html`<span data-nt-pics="${some}">${none}</span>`;
 /** The button that asks for one. It belongs to the form `draftAsk` draws, so it stands wherever the page needs it. */
-const askButton = (label, capMicros, primary = false) => html`<button class="${`btn btn--sm${primary ? " btn--primary" : ""}`}" type="submit" form="wn-ask">${ui.icon("edit", { size: "sm" })}${label}, up to ${usd(capMicros)}</button>`;
+const askButton = (label, { capMicros, picturesCapMicros = capMicros }, primary = false) => html`<button class="${`btn btn--sm${primary ? " btn--primary" : ""}`}" type="submit" form="wn-ask">${ui.icon("edit", { size: "sm" })}${picturesCapMicros === capMicros ? `${label}, up to ${usd(capMicros)}` : byPictures(`${label}, up to ${usd(capMicros)}`, `${label}, up to ${usd(picturesCapMicros)}`)}</button>`;
 export const offered = (nt) => Number.isSafeInteger(nt?.drafter?.capMicros) && nt.drafter.capMicros > 0;
 /** Why the deployment's model can write no draft inside the cap, two sentences, or null where it can or nothing is known against it. */
 export function shortOf(nt, view) {
@@ -77,17 +79,16 @@ export function draftAsk(nt, view) {
   if (!offered(nt) || onOf(nt) === null || shortOf(nt, view) !== null) return null;
   const place = nt.repository ? html`<input type="hidden" name="repository" value="${nt.repository.member}">` : html`<input type="hidden" name="folder" value="${String(nt.folder.at)}" data-type="int">`;
   const seen = typeof view.query?.draft === "string" ? view.query.draft : null;
-  return html`<form id="wn-ask" data-action="task-draft" data-nt-ask hidden><input type="hidden" name="project" value="${nt.project.id}">${place}<input type="hidden" name="words" data-type="nt-words">${seen === null ? null : html`<input type="hidden" name="again" value="${seen}">`}</form>`;
+  return html`<form id="wn-ask" data-action="task-draft" data-nt-ask hidden><input type="hidden" name="project" value="${nt.project.id}">${place}<input type="hidden" name="words" data-type="nt-words"><input type="hidden" name="pictures" data-type="nt-pics">${seen === null ? null : html`<input type="hidden" name="again" value="${seen}">`}</form>`;
 }
 
 /** Beside the project, under the words: have pi draft it, by the button that names the most it costs, or write it by hand. */
 export function draftOffer(nt, view) {
   if (onOf(nt) === null || !offered(nt) || shortOf(nt, view) !== null) return null;
-  const { capMicros } = nt.drafter;
   // While one is on its way or over, its own panel has the button, so it is right however the draft ends.
-  if (typeof view.query?.draft !== "string") return html`${askButton("Draft it", capMicros, true)}<a class="btn btn--sm btn--ghost" href="#p-wntc-draft" data-nt-hand>${TASK_DRAFT_WORDS.ownFree}</a>`;
+  if (typeof view.query?.draft !== "string") return html`${askButton("Draft it", nt.drafter, true)}<a class="btn btn--sm btn--ghost" href="#p-wntc-draft" data-nt-hand>${TASK_DRAFT_WORDS.ownFree}</a>`;
   if (draftShown(nt) === null) return null;
-  return html`${askButton("Draft again", capMicros)}<a class="btn btn--sm btn--ghost" href="${hrefTo(view, "task-new", { project: nt.project.id, ...(nt.repository ? { repository: nt.repository.member } : { folder: nt.folder.at + 1 }) }) ?? "/tasks/new"}" data-nt-own>${TASK_DRAFT_WORDS.own}</a>`;
+  return html`${askButton("Draft again", nt.drafter)}<a class="btn btn--sm btn--ghost" href="${hrefTo(view, "task-new", { project: nt.project.id, ...(nt.repository ? { repository: nt.repository.member } : { folder: nt.folder.at + 1 }) }) ?? "/tasks/new"}" data-nt-own>${TASK_DRAFT_WORDS.own}</a>`;
 }
 
 /** Under that: what pi reads for a draft and with which model, said before anything is pressed, or why there is none to ask for. */
@@ -98,13 +99,16 @@ export function draftHint(nt, view) {
   const short = shortOf(nt, view);
   if (short !== null) return tile(TASK_DRAFT_WORDS.short, `${short.join(" ")} You can write the task yourself, which is free.`, { fix: true, acts: ui.btn({ kind: ["sm"], icon: "chev-r", label: "Open Settings", href: hrefTo(view, "settings") ?? "/settings" }) });
   if (draftShown(nt) !== null) return null;
-  return html`<p class="wf-sys__l">pi reads only these words and ${nt.repository ? html`the code of ${on}` : `the last commit of ${on}`}, with ${nt.drafter.provider}/${nt.drafter.model}. pi takes no words that hold a key.</p>`;
+  const code = nt.repository ? `the code of ${on}` : `the last commit of ${on}`, model = `${nt.drafter.provider}/${nt.drafter.model}`;
+  // With pictures it reads those too, where its model can look at one; where it can't, that is said before anything is asked (issue #1697).
+  const some = nt.drafter.sees === false ? `pi reads only these words and ${code}, with ${model}, which can't look at pictures: the draft goes without them, and the run gets them all the same.` : `pi reads only these words, the pictures and ${code}, with ${model}.`;
+  return html`<p class="wf-sys__l">${byPictures(`pi reads only these words and ${code}, with ${model}.`, some)} pi takes no words that hold a key.</p>`;
 }
 
 /** Behind the ? of pi's draft: what it was made from, and what it cost. */
 export const draftHelp = (nt) => {
   const d = draftShown(nt);
-  return { what: "pi's draft", body: html`pi read your words and ${d.folder === undefined ? `the code of ${placeOf(d)}` : `the last commit of ${placeOf(d)}`}, with ${d.provider}/${d.model}. Nothing is made before you create the task.`, docs: "docs/work.md#a-draft-by-pi" };
+  return { what: "pi's draft", body: html`pi read your words${d.saw > 0 ? (d.saw === 1 ? ", a picture" : `, ${d.saw} pictures`) : ""} and ${d.folder === undefined ? `the code of ${placeOf(d)}` : `the last commit of ${placeOf(d)}`}, with ${d.provider}/${d.model}. Nothing is made before you create the task.`, docs: "docs/work.md#a-draft-by-pi" };
 };
 
 /** What the form is filled with: the draft's own fields, or a task by hand, whose words are the person's where they asked for a draft. */
@@ -138,6 +142,16 @@ const unplacedLine = (nt, d) => (d.folder !== undefined || nt.unplaced !== true 
 /** The phrases of one kind, each bold; the browser script draws them again as the person takes them out (`data-nt-marks`). */
 const marked = (words) => html`<span data-nt-marks="${JSON.stringify(words)}">${words.map((w, i) => html`${i === 0 ? null : i === words.length - 1 ? " and " : ", "}<b>${w}</b>`)}</span>`;
 
+/** Why pi saw fewer pictures for the draft than there were, in the words of the person who wonders (`TASK_DRAFT_UNSEEN_WHY`). */
+const UNSEEN = { model: (d) => `${d.provider}/${d.model} can't look at pictures`, cost: (d) => `the rest did not fit in ${usd(d.capMicros)}`, image: (d) => `the job image on ${d.host ?? "its machine"} is older than this`, gone: (d, one) => `the rest ${one ? "was" : "were"} not kept any more`, unread: () => "the rest could not be read just then" };
+/** What pi saw of the pictures for its draft, or null where it saw all of them or there were none. The run gets them all the same, except those that are gone. */
+function sawSaid(d) {
+  const of = d.pictures?.length ?? 0;
+  if (of === 0 || !Number.isSafeInteger(d.saw) || d.saw >= of) return null;
+  const why = UNSEEN[d.sawWhy]?.(d, of - d.saw === 1);
+  return ` pi ${d.saw === 0 ? (of === 1 ? "did not see the picture" : "saw none of the pictures") : `saw ${d.saw} of the ${of} pictures`} for it${why === undefined ? "" : `: ${d.saw === 0 ? why.replace(/^the rest/, of === 1 ? "it" : "they") : why}`}.${d.sawWhy === "gone" ? "" : ` The run gets ${of === 1 ? "it" : "them all"}.`}`;
+}
+
 /** Beside a draft: what its text could do by itself, what it cost, and the person's own. */
 export function draftNotes(nt) {
   const d = draftShown(nt);
@@ -149,7 +163,7 @@ export function draftNotes(nt) {
   const held = d.heldBack === true ? html` What looks like a key in ${placeOf(d)} was kept from pi.` : null;
   const line = (row) => ui.lineList([row], { say: true });
   const unplaced = unplacedLine(nt, d);
-  return html`${unplaced === null ? null : line(unplaced)}${closing.length === 0 ? null : html`<div data-nt-mark>${line({ mark: "attention", title: html`It says ${marked(closing)}`, small: "a pull request that repeats it would close that: take it out if you do not mean it" })}</div>`}${mentions.length === 0 ? null : html`<div data-nt-mark>${line({ mark: "attention", title: html`It names ${marked(mentions)}`, small: `${FORGE_WORDS[nt.repository.kind]} tells an account that is named once the issue is made: take it out if you do not mean it` })}</div>`}<div data-nt-mine hidden>${ui.lineList([{ mark: "edit", title: "What you wrote is kept", small: TASK_DRAFT_WORDS.mine, button: html`<button class="btn btn--sm" type="button" data-nt-put-back>${TASK_DRAFT_WORDS.putBack}</button>` }], { say: true })}</div><p class="wf-sys__l" data-nt-cost>${cost}${held}</p>`;
+  return html`${unplaced === null ? null : line(unplaced)}${closing.length === 0 ? null : html`<div data-nt-mark>${line({ mark: "attention", title: html`It says ${marked(closing)}`, small: "a pull request that repeats it would close that: take it out if you do not mean it" })}</div>`}${mentions.length === 0 ? null : html`<div data-nt-mark>${line({ mark: "attention", title: html`It names ${marked(mentions)}`, small: `${FORGE_WORDS[nt.repository.kind]} tells an account that is named once the issue is made: take it out if you do not mean it` })}</div>`}<div data-nt-mine hidden>${ui.lineList([{ mark: "edit", title: "What you wrote is kept", small: TASK_DRAFT_WORDS.mine, button: html`<button class="btn btn--sm" type="button" data-nt-put-back>${TASK_DRAFT_WORDS.putBack}</button>` }], { say: true })}</div><p class="wf-sys__l" data-nt-cost>${cost}${held}${sawSaid(d)}</p>`;
 }
 
 /** Why one failed, and what that means for the person: the closed words of `TASK_DRAFT_WHY`. */
@@ -184,7 +198,7 @@ export function taskDraftPanel(view) {
   const alone = (body) => html`<div class="wf-card">${body}</div>`;
   if (drafted.unreadable) return alone(tile("Not known now", "Where pi's draft stands could not be read. The next refresh tries again."));
   const d = drafted.draft;
-  const again = offered(nt) && shortOf(nt, view) === null ? askButton("Draft again", nt.drafter.capMicros) : null;
+  const again = offered(nt) && shortOf(nt, view) === null ? askButton("Draft again", nt.drafter) : null;
   if (d === null) return alone(tile("This draft is no longer kept", "A draft is kept here for a day. Write the task yourself, or draft it again.", { acts: again }));
   const stop = html`<form data-action="task-draft-stop"><input type="hidden" name="draft" value="${d.id}">${ui.btn({ type: "submit", kind: ["sm", "ghost"], icon: "cancel", label: "Stop the draft" })}</form>`;
   const wait = TASK_DRAFT_WAIT_MS / 60_000;

@@ -37,6 +37,7 @@ import { LABEL_EVENT, driveRunFields, driveScopeOf } from "./roadmap-drive-start
 import { memberRepo, workNamesOf } from "./roadmap-items.mjs";
 import { isForgeTriggerOf, queuedByOf } from "./trigger-identity.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
+import { withPicturesNote } from "./task-pictures.mjs";
 import { workItemOf } from "./work-record.mjs";
 
 /** How long an issue whose job could not be queued waits before this host tries once more. */
@@ -66,7 +67,7 @@ export function newTaskJobFields({ ask, entry, base, scope, number }) {
 		queuedBy: queuedByOf(base),
 		trigger: { event: LABEL_EVENT[scope.kind], action: NEW_TASK_STARTED_BY, deliveryId: newTaskDeliveryId(ask.id), sender: {}, matched: { index: ask.automation.index, type: "label", label: ask.automation.labels[0] } },
 		startedBy: NEW_TASK_STARTED_BY,
-		newTask: { project: ask.project, by: ask.by, ...(options.length > 0 && { options }), ...(ask.options.flow !== undefined && { flow: base.run.flow }) },
+		newTask: { project: ask.project, by: ask.by, ...(options.length > 0 && { options }), ...(ask.options.flow !== undefined && { flow: base.run.flow }), ...(ask.pictures !== undefined && { pictures: ask.pictures.length }) },
 	};
 }
 
@@ -165,9 +166,10 @@ const AUTOMATION_WHY = Object.freeze({ changed: "automation-changed", off: "auto
  * both throwing as new-task-forges.mjs says; `projectIdOf(path)` GitLab's; `work` the work store;
  * `queueFor(kind, fields)` job-placement.mjs `taskQueueOf`'s; `enqueue(kind, fields, queue)` `enqueueForgeJob`'s answer on that queue;
  * `hasJob(jobId, queue)` whether it holds a job; `asks` ask-time.mjs' times. `readItem(scope, number)` an issue as the forge has it now and `busyRefs()` what
- * is being worked, for Start it: without them this host takes no such ask. One look at a time, and `tick` never throws.
+ * is being worked, for Start it: without them this host takes no such ask. `pictures` `makeTaskPictures`'s and `consoleUrl` the console's address as its readers
+ * reach it, or null (issue #1697): without the first this host takes no task that has any. One look at a time, and `tick` never throws.
  */
-export function makeNewTaskTaker({ tasks, host = "worker", projects, readTriggers, serves, makeItem, labelItem, projectIdOf, work, queueFor, enqueue, hasJob, asks, giveGoal = null, readItem = null, busyRefs = null, now = Date.now, log = () => {} }) {
+export function makeNewTaskTaker({ tasks, host = "worker", projects, readTriggers, serves, makeItem, labelItem, projectIdOf, work, queueFor, enqueue, hasJob, asks, giveGoal = null, pictures = null, consoleUrl = null, readItem = null, busyRefs = null, now = Date.now, log = () => {} }) {
 	let timer = null;
 	// When each issue that still waits for its job was last tried, so a forge or a queue that answers nothing is asked every
 	// ten seconds and not at every look.
@@ -216,7 +218,7 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 	async function open(row) {
 		let got;
 		try {
-			got = await makeItem(row.ask.member, { title: row.ask.title, body: row.ask.body });
+			got = await makeItem(row.ask.member, { title: row.ask.title, body: withPicturesNote(row.ask.body, row.ask.pictures ?? [], consoleUrl) });
 		} catch (error) {
 			const status = Number.isSafeInteger(error?.status) ? { status: error.status } : {};
 			if (error?.notSent === true) return void (await settle(row, "refused", { why: "no-credential" }));
@@ -234,6 +236,7 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 			const late = (await tasks.rows()).find((r) => r.id === row.id);
 			if (late?.ask?.state === "unknown") {
 				await settle(late, row.ask.mode === "open" ? "opened" : "unstarted", { ...made, ...(row.ask.mode === "start" && { why: "not-finished" }) });
+				await notePictures({ ...row.ask, ...made }).catch((error) => log("new_task_pictures_unwritten", { ask: row.id, code: codeOf(error) }));
 				await noteOpened({ ...row.ask, ...made }, null);
 			}
 		}
@@ -279,6 +282,15 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 		if (at === null) await asks.leave(jobId, raw);
 	}
 
+	/** Issue #1697: its pictures are the task's from here on. Before anything starts on it, and tried again where it was not written: a run without them says nothing of it. */
+	async function notePictures(ask) {
+		if (ask.pictures === undefined) return;
+		const m = memberRepo(ask.member);
+		const got = await pictures.attach(workItemOf(m.kind, m.repo, { type: "issue", number: numberOf(ask) }), ask.pictures);
+		if (got.error !== undefined) throw Object.assign(new Error("the task's pictures were not written"), { code: got.error });
+		if (got.gone.length > 0) log("new_task_pictures_gone", { ask: ask.id, gone: got.gone.length });
+	}
+
 	/** Issue #1674: the goal the person picked for it. What the goals say never holds up a task: one that could not be written is said in the log, and the task has none until somebody gives it one. */
 	async function noteGoal({ id, ask }) {
 		if (ask.goal === undefined || giveGoal === null) return;
@@ -297,6 +309,7 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 	async function finish(held, serving = true) {
 		let row = held;
 		const { ask } = row;
+		await notePictures(ask);
 		await noteGoal(row);
 		if (ask.mode === "open") {
 			await noteOpened(ask, null);
@@ -425,7 +438,7 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 	async function consider(row, at) {
 		const ask = row.ask;
 		const onItem = ask.mode === "item";
-		if (onItem && (readItem === null || busyRefs === null)) return;
+		if ((onItem && (readItem === null || busyRefs === null)) || (ask.pictures !== undefined && pictures === null)) return;
 		if (ask.state === "made") {
 			// Its own host goes on at once; another leaves it to that host for a while. Past the time a run is still started for it, any
 			// host may end it: one whose project or credential is gone everywhere would otherwise be said to be on its way for a day.

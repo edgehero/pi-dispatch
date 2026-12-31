@@ -327,6 +327,7 @@ task-create: created a task
 task-draft: let pi draft a task
 task-draft-stop: stopped a draft
 task-end: ended a task
+task-picture: added a picture to a new task
 task-start: started a task
 task-tell: changed who hears when a task is done
 todo-hold: put a To do off

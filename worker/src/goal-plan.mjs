@@ -25,6 +25,7 @@ import { isGoalId } from "./goal-id.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { holdsTokenShape } from "./redact-secrets.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
+import { picturesDigestParts, taskPicturesOf } from "./task-pictures.mjs";
 import { ROADMAP_REF_RE } from "./roadmap-plan.mjs";
 import { roadmapKeys } from "./roadmap-store.mjs";
 import { unseenIn } from "./roadmap-asks.mjs";
@@ -136,7 +137,7 @@ export function goalWordsOf({ goal, by = null }) {
 }
 
 /**
- * A goal as a person wrote it, held to what a plan takes: `{ goal, by, tasks }` (each task `{ n, title, member, needs, text }`,
+ * A goal as a person wrote it, held to what a plan takes: `{ goal, by, tasks }` (each task `{ n, title, member, needs, text, pictures? }`,
  * `needs` the earlier tasks' numbers, in order) or `{ refusal }`, a sentence that names the task and the field and never echoes
  * a word. `members` the project's repositories on a forge (a folder takes no issue). Its words hold no character nobody sees
  * and nothing that looks like a key, since every run on the issues reads them (issue #1242) and the forge keeps them.
@@ -167,7 +168,11 @@ export function goalOf({ goal, by = null, tasks }, { members }) {
 		if (holdsTokenShape(title) || holdsTokenShape(text)) return { refusal: `${name}'s ${holdsTokenShape(title) ? "title" : "text"} holds what looks like a key, so nothing was made: take it out` };
 		const needs = t.needs === undefined || t.needs === null ? [] : t.needs;
 		if (!Array.isArray(needs) || needs.some((x) => !Number.isSafeInteger(x) || x < 1 || x >= n) || new Set(needs).size !== needs.length) return { refusal: `${name} may need only tasks before it, each once` };
-		out.push({ n, title, member: t.member, needs: [...needs].sort((a, b) => a - b), text });
+		// Issue #1697: the pictures of a task, as the store that keeps them says they are.
+		const pictures = t.pictures === undefined || (Array.isArray(t.pictures) && t.pictures.length === 0) ? null : taskPicturesOf(t.pictures);
+		if (t.pictures !== undefined && t.pictures.length !== 0 && pictures === null) return { refusal: `${name}'s pictures could not be read` };
+		if (pictures?.some((p) => p.says !== undefined && holdsTokenShape(p.says))) return { refusal: `what stands under a picture of ${name} holds what looks like a key, so nothing was made: take it out` };
+		out.push({ n, title, member: t.member, needs: [...needs].sort((a, b) => a - b), text, ...(pictures !== null && { pictures }) });
 	}
 	return { goal: said.goal, by: said.by, tasks: out };
 }
@@ -223,7 +228,7 @@ export function issueTextOf(task, tasks) {
 // ---- the record --------------------------------------------------------------------------------------------------------------
 
 /** What makes two goals the same plan: the project and the words of the goal and of every task, in order. */
-export const planDigest = ({ project, goal, by = null, tasks, aim = null, helps = null }) => createHash("sha256").update(JSON.stringify([project, goal, by ?? null, tasks.map((t) => [t.title, t.member, t.needs, t.text]), ...(aim === null && helps === null ? [] : [aim, helps])])).digest("hex");
+export const planDigest = ({ project, goal, by = null, tasks, aim = null, helps = null }) => createHash("sha256").update(JSON.stringify([project, goal, by ?? null, tasks.map((t) => [t.title, t.member, t.needs, t.text, ...(t.pictures === undefined ? [] : [picturesDigestParts(t.pictures)])]), ...(aim === null && helps === null ? [] : [aim, helps])])).digest("hex");
 /**
  * A plan's id: its digest's, for each `PLAN_SAME_MS` that begins at `at`, so the same goal confirmed twice in that time (a second
  * tab, a form sent again) names the plan the first made and makes nothing again (`makePlans.add` finds it there).
@@ -241,12 +246,12 @@ export function askedPlan({ id, project, goal, by, tasks, who, at, digest = unde
 		v: 1, id, project, goal, by: by ?? null, ...(digest !== undefined && { digest }), ...(aim !== null ? { aim } : helps !== null && { helps }),
 		who: { by: who.by, via: who.via ?? "new-task" },
 		at: iso(at), until: iso(at + PLAN_MOVING_MS), state: "asked",
-		tasks: tasks.map((t) => ({ n: t.n, member: t.member, needs: t.needs, state: "asked", title: t.title, text: t.text })),
+		tasks: tasks.map((t) => ({ n: t.n, member: t.member, needs: t.needs, state: "asked", title: t.title, text: t.text, ...(t.pictures !== undefined && { pictures: t.pictures }) })),
 		moved: [],
 	};
 }
 
-const TASK_KEYS = new Set(["n", "member", "needs", "state", "title", "text", "ref", "id", "actor", "lane", "placedAt", "closedAt", "why", "status", "linked", "unlinked", "texted", "madeAt", "again"]);
+const TASK_KEYS = new Set(["n", "member", "needs", "state", "title", "text", "ref", "id", "actor", "lane", "placedAt", "closedAt", "why", "status", "linked", "unlinked", "texted", "madeAt", "again", "pictures"]);
 
 /**
  * Whether a stored task's words are ones `goalOf` would have taken (issue #1310): a record written straight into Valkey is acted on
@@ -271,6 +276,8 @@ function taskOf(t, i, ended) {
 	if (t.title !== undefined && typeof t.title !== "string") return null;
 	if (t.lane !== undefined && t.lane !== null && !["now", "next"].includes(t.lane)) return null;
 	if (!wordsHold(t)) return null;
+	// Issue #1697: its pictures go with its words. An earlier release reads no plan that holds any, and leaves it to one that brings them along.
+	if (t.pictures !== undefined && (ended || taskPicturesOf(t.pictures) === null)) return null;
 	return t;
 }
 
@@ -295,7 +302,7 @@ export function planOf(text) {
 
 /** A task without the person's words: what is kept once its issue is made or not known. */
 export const wordlessTask = (t) => {
-	const { title, text, ...rest } = t;
+	const { title, text, pictures, ...rest } = t;
 	return rest;
 };
 

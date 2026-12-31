@@ -237,10 +237,10 @@ export async function enqueueMergeReviewJob(queue, reference, { jobId }) {
  * A draft of a task (issue #1358, task-draft-runtime.mjs): a reference to one kept draft, which the worker resolves at pickup.
  * Its id is the draft's, so one confirm queues one job, and it has one attempt: a draft is never bought twice.
  */
-export async function enqueueTaskDraftJob(queue, { id }) {
+export async function enqueueTaskDraftJob(queue, { id, pictures = false }) {
 	if (!isTaskDraftId(id)) throw new Error("invalid task draft reference");
 	const jobId = taskDraftJobId(id);
-	await queue.add("task-draft", stampJobData({ kind: "task-draft", taskDraft: { id } }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
+	await queue.add("task-draft", stampJobData({ kind: "task-draft", taskDraft: { id, ...(pictures === true && { pictures: true }) } }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return jobId;
 }
 

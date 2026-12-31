@@ -47,13 +47,13 @@ import { frameHtml } from "./shell.mjs";
  * The kinds of error page, one per refusal the server answers with a page. `no-run` is the run page's own 404 (PR 4 of
  * issue #737): `pages.mjs` `renderPage` answers it for a run id that no record, no queue and no live stream knows.
  */
-export const ERROR_KINDS = Object.freeze(["no-page", "bad-query", "operators-only", "host", "unavailable", "failed", "method", "no-run", "no-project", "no-resident", "no-council"]);
+export const ERROR_KINDS = Object.freeze(["no-page", "bad-query", "operators-only", "host", "unavailable", "failed", "method", "no-run", "no-project", "no-resident", "no-council", "no-picture"]);
 
 /** Each kind's status when the caller gives none: the status the server answers it with. */
-const KIND_STATUS = Object.freeze({ "no-page": 404, "bad-query": 400, "operators-only": 403, host: 421, unavailable: 503, failed: 500, method: 405, "no-run": 404, "no-project": 404, "no-resident": 404, "no-council": 404 });
+const KIND_STATUS = Object.freeze({ "no-page": 404, "bad-query": 400, "operators-only": 403, host: 421, unavailable: 503, failed: 500, method: 405, "no-run": 404, "no-project": 404, "no-resident": 404, "no-council": 404, "no-picture": 404 });
 
 /** The kinds whose page keeps the console's navigation (when a session is known); the rest draw the sign-in bar. */
-const NAV_KINDS = new Set(["no-page", "bad-query", "operators-only", "method", "no-run", "no-project", "no-resident", "no-council"]);
+const NAV_KINDS = new Set(["no-page", "bad-query", "operators-only", "method", "no-run", "no-project", "no-resident", "no-council", "no-picture"]);
 
 /** The most characters of a refused Host a 421 page shows; a longer one is cut, with an ellipsis. */
 export const HOST_SHOWN_MAX = 64;
@@ -94,6 +94,7 @@ export const ERROR_SENTENCES = Object.freeze({
   "no-project": entry("Project not found", "The console could not find a project with this id.", "No project with this id", "No project with that id is in the projects file. It may have been removed; records already written keep their project id.", "idle", "search"),
   "no-resident": entry("Resident not found", "The console could not find a resident with this name.", "No resident with this name", "No resident with that name is in the triggers file's residents block. It may have been removed; a resident is written by hand in that file.", "idle", "search"),
   "no-council": entry("Council not found", "The console could not find a council with this id.", "No council with this id", "No council of this project has that id. A council's record is kept for 35 days after it was asked.", "idle", "search"),
+  "no-picture": entry("Task not found", "The console could not find the task these pictures came with.", "These pictures are not kept any more", "A task's pictures stay for 35 days after its last run. Find the task by its title on Tasks.", "idle", "search"),
 });
 
 /**
@@ -258,6 +259,8 @@ function cardOf(kind, { status, sentence, page, runId, target, who }) {
       return errorCard({ status, said, actions: html`${goTo("runs", true)}${goTo("overview", false)}` });
     case "no-project":
       return errorCard({ status, said, actions: goTo("config", true) });
+    case "no-picture":
+      return errorCard({ status, said, actions: goTo("tasks", true) });
     case "no-council":
       return errorCard({ status, said, actions: html`${typeof target === "string" ? ui.btn({ kind: "primary", icon: "fleet", label: "Its latest councils", href: hrefOf("council", { id: target }) }) : null}${goTo("overview", false)}` });
     case "no-resident":

@@ -26,13 +26,15 @@ export const NEW_TASK_OPTIONS = Object.freeze(["flow", "model", "maxTurns", "ima
 /**
  * `newTask` of a job's data, rebuilt, or null: the project, the console token that confirmed it, the names of what the person
  * chose for this one task (`options`, absent for none), and, where that is another skill, the automation's own (`flow`), by
- * which the trigger is found again (`laneFlowOf`).
+ * which the trigger is found again (`laneFlowOf`). `pictures` (issue #1697) is how many came with the task, so its run says it where they are gone,
+ * and a worker that would not bring them leaves the job alone (`JOB_DATA_VALUE_VERSIONS`).
  */
 export function newTaskOfJob(v) {
-	if (!isObject(v) || Object.keys(v).some((k) => !["project", "by", "options", "flow"].includes(k)) || !isProjectId(v.project) || !TOKEN_NAME_RE.test(v.by ?? "")) return null;
+	if (!isObject(v) || Object.keys(v).some((k) => !["project", "by", "options", "flow", "pictures"].includes(k)) || !isProjectId(v.project) || !TOKEN_NAME_RE.test(v.by ?? "")) return null;
 	if (v.options !== undefined && (!Array.isArray(v.options) || v.options.length === 0 || new Set(v.options).size !== v.options.length || !v.options.every((o) => NEW_TASK_OPTIONS.includes(o)))) return null;
 	if ((v.flow !== undefined) !== (v.options?.includes("flow") === true) || (v.flow !== undefined && !isFlowName(v.flow))) return null;
-	return { project: v.project, by: v.by, ...(v.options !== undefined && { options: NEW_TASK_OPTIONS.filter((o) => v.options.includes(o)) }), ...(v.flow !== undefined && { flow: v.flow }) };
+	if (v.pictures !== undefined && !(Number.isSafeInteger(v.pictures) && v.pictures >= 1 && v.pictures <= 4)) return null;
+	return { project: v.project, by: v.by, ...(v.pictures !== undefined && { pictures: v.pictures }), ...(v.options !== undefined && { options: NEW_TASK_OPTIONS.filter((o) => v.options.includes(o)) }), ...(v.flow !== undefined && { flow: v.flow }) };
 }
 
 /**

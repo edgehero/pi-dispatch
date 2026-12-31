@@ -468,6 +468,14 @@ nothing.
 - **Upgrade the consoles before the workers** here too: an earlier console shows such a To do as written by a newer release.
 - **Going back to 5.9.0 while such a To do is open?** Do as with a question that shows a picture, above.
 
+### Pictures with a new task (#1697)
+
+- **[Up to 4 pictures](work.md#pictures-with-a-task)** go with a new task, a task on a folder and each task of a goal. pi gets them as files in every run. The issue on the forge says only how many there are.
+- **A draft of a task with pictures costs up to $0.15**, in place of $0.05. The button says so. If you set `PI_TASK_DRAFT_COST_USD`, that stays the limit for both.
+- **A proxy in front of the console** has to let `POST /api/task-picture` through with a body of 3 MB, as it does for a To do's photo.
+- **Upgrade every worker before you use it.** One of an earlier release leaves such a task alone, and it waits for one that brings the pictures along. With none, New task says after 5 minutes that no machine took it.
+- **For a draft that looks at them** it needs this release's job image too. With an earlier one pi drafts from your words, and the page says so.
+
 ### Two requests for one issue no longer run twice, and a resident's answers keep their numbers (#1737, #1761)
 
 - **A second request for an issue whose job waits on one machine's own queue** now ends beside it. Before, it took that job's place and both ran. While a machine still runs an earlier
@@ -2556,6 +2564,18 @@ Release numbers come from the git tags.
 | `run:question:*` in Valkey | A To do of an always-on automation that asks for a photo is written at version 9. An earlier worker or console leaves it alone and says that a newer release wrote it. |
 | `page.json` of an always-on automation | NEW version 5, for `photo` in a To do's `report`. An earlier worker refuses such a page whole (`page-invalid`) and keeps the last good one. |
 | `/inbox` of an always-on automation | NEW beside an answer: its photo, `<number>-<id>.jpg`, `.png` or `.webp`. The answer's `report.photo` is its path. An earlier worker never writes one and leaves one that is there; delete it by hand after a rollback. |
+
+#### Pictures with a new task (#1697)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `work:pic:<item>`, which pictures a task has, as long as its work record; and `run:question:photo:task-<id>`, each picture, beside a To do's photos and in the same 100 MB. An earlier release never reads them. Delete them and a run is told that its pictures are gone. |
+| `tasks:new`, `tasks:drafts` | A new task and a draft with pictures are written at version 2, and one without stays at 1. An earlier release starts neither. A console of one also takes a draft with pictures away as soon as somebody asks it for another draft: what it cost stays counted, and the words are still in the tab. |
+| `tasks:folder` | A task on a folder that came with pictures is version 4 for as long as it stands. An earlier worker or console does not show it and starts nothing on it. |
+| `roadmap:<project>:plans` | A task of a goal may hold `pictures` until its issue is made. An earlier release leaves such a plan alone. |
+| Job data | The first run of a task with pictures, every run of one on a folder and a draft with them are version 37, which an earlier worker holds (`newer-release`). A later run of an issue's task is not: on an earlier worker it runs without the pictures and says nothing of them, so upgrade every worker first. |
+| Job image | NEW capability `taskDraftPictures`, which only a draft with pictures looks for. |
+| Audit log | NEW row `task-picture`: who added one, its type and its digest, never the picture or the words under it. |
 
 #### A wait's holder and a resident's numbers (#1737, #1761)
 

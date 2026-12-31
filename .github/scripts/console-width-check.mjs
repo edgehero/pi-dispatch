@@ -168,7 +168,8 @@ import { artifactFrameHeaders } from "../../admin/src/console/artifact-api.mjs";
 
 // What `/api/artifact` answers here (issue #920): a run's kept image, drawn by the Artifacts card at the thumbnail's own
 // fixed width, so one transparent pixel measures the card as a real screenshot would. A 404 would draw the browser's
-// broken-image box instead, whose size is the browser's and not the console's.
+// broken-image box instead, whose size is the browser's and not the console's. A new task's picture (`/api/task-picture`, issue #1697)
+// stands in a box of a fixed height too, and where it does not come the page's script writes a word in its place.
 // What `/api/artifact/frame` answers here (issue #1192): a kept file's page frames the file, and the check measures the
 // page around the frame, never inside it (a frame's content cannot widen its page). One short line under the frame's
 // own headers, so the frame draws as the console's would, where a 404 under the console's frame-ancestors 'none'
@@ -2308,7 +2309,7 @@ export async function checkPageLane({ chrome, docs, shellDocs: sweep = [], contr
 			res.flushHeaders();
 			held.add(res);
 			req.on("close", () => held.delete(res));
-		} else if (path === "/api/artifact") {
+		} else if (path === "/api/artifact" || path === "/api/task-picture") {
 			res.writeHead(200, { "content-type": "image/png" }).end(ARTIFACT_PIXEL);
 		} else if (path === "/api/artifact/frame") {
 			res.writeHead(200, artifactFrameHeaders({ type: "text/plain", name: "page.txt", length: ARTIFACT_FRAME_TEXT.length })).end(ARTIFACT_FRAME_TEXT);

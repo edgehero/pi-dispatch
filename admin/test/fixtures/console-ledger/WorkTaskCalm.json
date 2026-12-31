@@ -1,11 +1,12 @@
 {
   "card": "WorkTaskCalm",
   "pr": 1706,
-  "words": "3e71a98f04da0e329f1454bdba987a22f1c872c6b51fcdcf81111beca3771d18",
+  "words": "047ef2cf49738f865003758ec1a7f240757c7469a30a397c5e5110bc1f3b6c83",
   "elements": [
     {"el":"p-wkc-ask","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskAsk","golden":["panels/task-question.operator"],"shows":"Needs you","reason":"For someone who looks along it says for whom it waits (panels/task-looks.viewer)."},
     {"el":"p-wkc-done","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskWhen","golden":["panels/task-question.operator","panels/task-question.viewer"],"shows":"When is it done?"},
     {"el":"p-wkc-way","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskWay","golden":["panels/task-question.operator","panels/task-question.viewer"],"shows":["What happened"],"reason":"Who opened it and who replied are an operator's alone. What pi read stands beside the story, since nothing says when it read a file."},
+    {"el":"p-wkc-pics","kind":"panel","status":"new","source":"admin/src/console/panels/task-pictures.mjs#taskCame","golden":["panels/task-pictures.operator","panels/task-pictures.viewer"],"shows":["Pictures that came with it"],"reason":"Only a task that came with pictures has it (issue #1697). Everybody but an operator reads how many there are."},
     {"el":"p-wkc-rest","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskRest","golden":["panels/task-question.operator","panels/task-question.viewer"],"shows":"The rest of it"},
     {"el":"p-wkc-goes","kind":"panel","status":"new","as":"p-wkc-done","source":"admin/src/console/panels/task.mjs#taskWhen","golden":["panels/task-finish-working.operator"],"shows":["now:","step 3 of 5"],"reason":"the same panel, while pi is at work"},
     {"el":"p-wkc-end","kind":"panel","status":"new","as":"p-wkc-ask","source":"admin/src/console/panels/task.mjs#taskAsk","golden":["panels/task-end.operator"],"shows":["How should this task end?"],"reason":"the same panel: how it ends stands in the place of the request"},
@@ -42,6 +43,7 @@
     {"el":"When it waits for something that is not you","kind":"readme","status":"new","panel":"p-wkc-done","source":"admin/src/console/panels/login-wait.mjs#loginWaitSaid","golden":["panels/task-waits-plan-models.operator"],"shows":["Start it on another model","It costs nothing, and keeps its place in line."],"reason":"Another machine is offered on the machine's own page and here where its run can start again. That another model is for this task alone is in the button's preview."},
     {"el":"A change to a protected file (#1571), with how it travels under The rest of it","kind":"state","status":"new","panel":"p-wkc-rest","source":"admin/src/console/panels/task.mjs#CHANGE_JOURNEY","golden":["panels/task-change.operator"],"shows":["How it travels","It is applied"]},
     {"el":"An approval","kind":"state","status":"new","panel":"p-wkc-ask","source":"admin/src/console/panels/request.mjs#requestParts","golden":["panels/task-approval.operator"],"shows":["Your decision","Decline","Ask a question back"]},
+    {"el":"Pictures came with it","kind":"state","status":"new","panel":"p-wkc-pics","source":"admin/src/console/panels/task-pictures.mjs#taskCame","golden":["panels/task-pictures.operator"],"shows":["Pictures that came with it","Two files from one double click"]},
     {"el":"A draft of pi's","kind":"state","status":"new","panel":"p-wkc-ask","source":"admin/src/console/panels/request.mjs#requestParts","golden":["panels/task-draft.operator"],"shows":"Drafted for you"},
     {"el":"Done","kind":"state","status":"new","panel":"p-wkc-done","source":"admin/src/console/panels/task.mjs#taskWhen","golden":["panels/task-done.operator"],"shows":["merged,","4h ago"]},
     {"el":"As a viewer: counts, and no word of a request","kind":"state","status":"new","panel":"p-wkc-ask","source":"admin/src/console/needs-you.mjs#needViewerText","golden":["panels/task-council-split.viewer"],"shows":["Only an operator sees the rest.","2 blocks, 2 choices, 3 details, 3 links"]},

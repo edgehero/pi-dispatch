@@ -17,6 +17,7 @@ import { FORGE_WORDS, TaskRefused, automationName, planNewTask, projectsRead, re
 import { isEnded } from "@edgehero/pi-dispatch/goals";
 import { turnsText } from "../no-limit-words.mjs";
 import { poolTitleOf } from "../pool-names.mjs";
+import { PICTURES_ON_ISSUE, picturesOfForm } from "../task-picture-view.mjs";
 import { escapeInterpreted } from "../panel.mjs";
 import { textHtml } from "./confirm-view.mjs";
 import { html } from "./html.mjs";
@@ -84,6 +85,7 @@ export const NEW_TASK_ACTIONS = [
     movesTask: true,
     needs: Object.freeze(["rm", "paths", "newTask"]),
     async preview(body, ctx) {
+      const pictures = body?.pictures;
       let plan;
       try {
         const read = ctx.a.rm.readProjects?.({ projectsPath: ctx.a.paths?.projectsFile ?? null, ...(ctx.fs ? { fs: ctx.fs } : {}) });
@@ -92,7 +94,11 @@ export const NEW_TASK_ACTIONS = [
         if (error instanceof TaskRefused) return { refusal: error.message };
         throw error;
       }
-      const { ask, place, words } = plan;
+      const { place, words } = plan;
+      // Issue #1697: what came with it, as it is kept now. Before anything is asked of it, since other pictures make another task.
+      const came = await picturesOfForm(pictures, ctx.a.taskPictures);
+      if (came.refusal) return came;
+      const ask = { ...plan.ask, ...(came.pictures !== null && { pictures: came.pictures }) };
       const starts = ask.mode === "start";
       const forge = FORGE_WORDS[place.kind];
       if (starts && plan.options.model !== undefined && modelKnown(ctx, plan.options.provider, plan.options.model) === false) return { refusal: `no price is known here for ${plan.options.provider}/${plan.options.model}, and a run needs one: pick a model on Models, or leave it to the automation. Nothing was made` };
@@ -109,6 +115,7 @@ export const NEW_TASK_ACTIONS = [
       const lines = [
         line(`Title: ${words.title}`, html`Title: <b>${words.title}</b>`),
         line(words.body === null ? "No text" : `Text: as below, ${bytes(words.body)} bytes, as you wrote it`),
+        ...(came.line === null ? [] : [line(came.line), line(PICTURES_ON_ISSUE)]),
         line(`Opened on ${place.repo} with pi-dispatch's own ${forge} account, and recorded as yours`),
         ...(place.kind === "azure" ? [line(ITEM_MAKE_AZURE_UNTESTED)] : []),
         ...goalLines(forGoal),
@@ -148,7 +155,7 @@ export const NEW_TASK_ACTIONS = [
 /** Its write rules; `paidLabel` is the table's own, so this paid confirm names its cost as every other one does. */
 export const newTaskWriteRules = (paidLabel) => ({
   "task-create": {
-    fields: ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "goal", "start", "only", "flow", "model", "maxTurns", "image"],
+    fields: ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "pictures", "goal", "start", "only", "flow", "model", "maxTurns", "image"],
     danger: false,
     undo: (out) => (out.free ? "The issue stays on its forge, where nothing is deleted from here: close it there." : "The issue stays on its forge, where nothing is deleted from here; cancel its run on its task."),
     inverse: () => null,

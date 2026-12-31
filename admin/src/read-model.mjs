@@ -64,6 +64,7 @@ import { makePartsDraftService } from "./parts-draft-view.mjs";
 import { makePlanDraftService } from "./plan-draft-view.mjs";
 import { makeStepsDraftService } from "./steps-draft-view.mjs";
 import { makeTaskDraftService } from "./task-draft-view.mjs";
+import { makeTaskPictureService } from "./task-picture-view.mjs";
 import { makeFolderTaskService } from "./folder-task-view.mjs";
 import { itemOfFolderJob, localItemOfRecord, parseLocalItem } from "@edgehero/pi-dispatch/local-item";
 import { folderAnswerRefusal } from "./folder-question.mjs";
@@ -1489,6 +1490,7 @@ import { inSlices, turn, whole } from "./in-slices.mjs";
 import { readResidentForgeReads, readResidentLivingPage, readResidentQuestions, readResidentsView } from "./residents-view.mjs";
 export { planTriggerFire, enqueueTriggerFire } from "./trigger-fire.mjs";
 export { enqueueModelPoolChecks } from "./pool-check-data.mjs";
+export { keepTaskPicture } from "./task-picture-view.mjs";
 export { enqueueGoalsDraft, enqueuePartsDraft, enqueuePlanDraft, enqueueStepsDraft, enqueueTaskDraft } from "./task-draft-data.mjs";
 export { changeHeldJob, clearModelCooldown, planCooldownClear, planHeldChange, planOtherModel, planStartNow, startOnOtherModel, startNowJob, startNowRefusal, START_NOW_SKIP_OF } from "./job-actions.mjs";
 export { readOpenTodo, alreadyQueuedLine, dispatchRunAlready, goesOnUnreadLine, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, changeTodo, enqueueParkedAnswer, enqueueQuestionAnswer, planTodoChange, planTodoReport, keepTodoPhoto, todoPhotoOf, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, questionAnswerInLine, withdrawQuestion, planApprovalEnd, endApproval, planCouncilTakeOver, takeCouncil, planAnswerWithdraw, withdrawAnswer, ANSWER_WITHDRAW_REFUSALS, planRerun, startElsewhere, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
@@ -7704,6 +7706,8 @@ export function createFleetReader(
     newTask: makeNewTaskService({ redis }),
     // And pi's drafts of one (task-draft-view.mjs).
     taskDrafts: makeTaskDraftService({ redis }),
+    // Issue #1697: and the pictures that come with a task (task-picture-view.mjs).
+    taskPictures: makeTaskPictureService({ redis, aliasOf: makeWorkStore({ redis }).aliasOf }),
     // Issue #1668: and of a project's parts (parts-draft-view.mjs).
     partsDrafts: makePartsDraftService({ redis }),
     // Issue #1707: and of a goal's tasks (plan-draft-view.mjs).

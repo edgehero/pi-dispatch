@@ -33,6 +33,7 @@ import { isNoLimit } from "./no-limit.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { makeFieldsOf, unseenIn } from "./roadmap-asks.mjs";
 import { WORK_KEPT_MS } from "./retention.mjs";
+import { picturesDigestParts, taskPicturesOf } from "./task-pictures.mjs";
 
 export { folderTaskJobId, folderTaskOfJob } from "./local-item.mjs";
 
@@ -231,10 +232,11 @@ const copiesOf = (c) => (isObject(c) && KEPT_ID_RE.test(c.id ?? "") && some(c.fi
  * asked for no turn limit (issue #1456): a reader of 1 meets the word as an option it cannot read and takes the task for one with
  * NO options, so its run would take the deployment's model, image and turns, and its next write would lose all three. At 2 it
  * reads no task at all and leaves it alone. 3 where it may wait paused for an answer, waits on a question or goes on from one (issue
- * #1474): a reader of 2 rebuilds the task without either, so its next write would leave a question nobody answers.
+ * #1474): a reader of 2 rebuilds the task without either, so its next write would leave a question nobody answers. 4 where pictures came
+ * with it (issue #1697): a reader of 3 would run it without them, and say nothing of it.
  */
-const FOLDER_TASK_READS = Object.freeze([1, 2, 3]);
-const folderTaskVersion = ({ options, pauseHours, question, run } = {}) => (pauseHours !== undefined || question !== undefined || run?.question !== undefined ? 3 : isNoLimit(options?.maxTurns) ? 2 : 1);
+const FOLDER_TASK_READS = Object.freeze([1, 2, 3, 4]);
+const folderTaskVersion = ({ options, pauseHours, question, run, pictures } = {}) => (pictures !== undefined ? 4 : pauseHours !== undefined || question !== undefined || run?.question !== undefined ? 3 : isNoLimit(options?.maxTurns) ? 2 : 1);
 
 /** A stored task REBUILT, or null for one this release does not read, which nothing acts on. */
 export function folderTaskOf(text) {
@@ -261,8 +263,10 @@ export function folderTaskOf(text) {
 	const question = questionRefOf(t.question);
 	// A question or a wait that does not read is a record nobody here wrote: never a task that asks nothing.
 	if ((t.question !== undefined && question === null) || (t.pauseHours !== undefined && !hoursOk(t.pauseHours)) || (t.run.question !== undefined && run.question === undefined)) return null;
+	const pictures = t.pictures === undefined ? null : taskPicturesOf(t.pictures);
+	if (t.pictures !== undefined && pictures === null) return null;
 	return {
-		v: folderTaskVersion({ options, pauseHours: t.pauseHours, question: t.question, run }), item: t.item, project: t.project, number: at.number, folder: t.folder, by: t.by, at: t.at, title: words.title, ...(words.body !== null && { body: words.body }),
+		v: folderTaskVersion({ options, pauseHours: t.pauseHours, question: t.question, run, pictures: pictures ?? undefined }), item: t.item, project: t.project, number: at.number, folder: t.folder, by: t.by, at: t.at, title: words.title, ...(words.body !== null && { body: words.body }), ...(pictures !== null && { pictures }),
 		flow: t.flow, ...(Object.keys(options).length > 0 && { options }), ...(t.uncommitted === true && { uncommitted: true, ...(DIGEST_RE.test(t.work ?? "") && { work: t.work }) }),
 		...(HOST_RE.test(t.host ?? "") && { host: t.host }), ...(t.pauseHours !== undefined && { pauseHours: t.pauseHours }), ...(question && { question }),
 		run, change, closed, ...(kept && { kept }), ...(left.length > 0 && { left }), ...(copies.length > 0 && { copies }),
@@ -536,7 +540,7 @@ const contended = () => Object.assign(new Error("a task that changes at every re
  *   `tidy()`                drops the ones closed `WORK_KEPT_MS` ago, as long as a work record is kept
  */
 export function makeFolderTasks({ redis, now = valkeyClock(redis), key = FOLDER_TASKS_KEY }) {
-	const sameKey = ({ folder, title, body }) => folderTaskSameKey(sha256(JSON.stringify([folder, title, body ?? ""])), key);
+	const sameKey = ({ folder, title, body, pictures = [] }) => folderTaskSameKey(sha256(JSON.stringify([folder, title, body ?? "", ...(pictures.length > 0 ? [picturesDigestParts(pictures)] : [])])), key);
 	const swap = async (item, raw, next) => Number(await redis.eval(SWAP_SCRIPT, 1, key, item, raw, next === null ? "" : JSON.stringify(next))) === 1;
 	const standing = async (rows) => {
 		if (!rows.some((row) => row.task?.run.state === "asked" || ["asked", "applying"].includes(row.task?.change?.state) || ["kept", "asked", "putting"].includes(row.task?.kept?.state) || row.task?.left || row.task?.copies)) return rows;

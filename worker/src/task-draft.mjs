@@ -28,9 +28,10 @@ import { makeFieldsOf, unseenIn } from "./roadmap-asks.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
 import { TASK_DRAFT_CAP_MAX_MICROS } from "./task-draft-cap.mjs";
 import { isTaskDraftId } from "./task-draft-ref.mjs";
+import { picturesDigestParts, taskPicturesOf } from "./task-pictures.mjs";
 import { withoutHidden, withoutUnseen } from "./unseen.mjs";
 
-export { TASK_DRAFT_CAP_MAX_MICROS, TASK_DRAFT_CAP_MICROS, goalsLookCap, stepsDraftCap, taskDraftCap } from "./task-draft-cap.mjs";
+export { TASK_DRAFT_CAP_MAX_MICROS, TASK_DRAFT_CAP_MICROS, TASK_DRAFT_PICTURES_CAP_MICROS, goalsLookCap, stepsDraftCap, taskDraftCap, taskDraftPicturesCap } from "./task-draft-cap.mjs";
 export { isTaskDraftId, taskDraftJobId } from "./task-draft-ref.mjs";
 export { redactAsRead } from "./unseen.mjs";
 
@@ -69,6 +70,14 @@ export const DRAFT_DONE_WHEN_CHARS = 300;
  */
 export const TASK_DRAFT_STATES = Object.freeze(["pending", "running", "drafted", "failed", "stopped", "expired", "lost"]);
 export const TASK_DRAFT_OPEN = DRAFT_OPEN;
+/**
+ * Why pi saw fewer pictures than came with the words (issue #1697), a closed word each: `model` (it cannot look at one), `cost` (the draft's cap had
+ * no room for more, or the model's own window), `image` (the job image is older than this), `gone` (they were not kept any more) and `unread` (Valkey
+ * did not say).
+ */
+export const TASK_DRAFT_UNSEEN_WHY = Object.freeze(["model", "cost", "image", "gone", "unread"]);
+/** A record with pictures, which an earlier release reads as none and leaves alone: it would draft without them and say nothing of it. */
+export const TASK_DRAFT_PICTURES_V = 2;
 /**
  * Why a draft failed, a closed word each, which the console says in its own words:
  *   cap         its cap had no room for it, or none left before it was done
@@ -112,8 +121,8 @@ export function draftPlaceOf(member) {
 	const repo = memberRepo(member);
 	return repo ?? (folderMember(member) === null ? null : { folder: member });
 }
-/** What makes two presses the same draft: the repository, or the folder by its exact path, and the words, whoever presses. */
-export const draftDigest = ({ member, words }) => sha256(JSON.stringify([folderMember(member) ?? String(member).toLowerCase(), words]));
+/** What makes two presses the same draft: the repository, or the folder by its exact path, the words and, where there are any, the pictures, whoever presses. */
+export const draftDigest = ({ member, words, pictures = [] }) => sha256(JSON.stringify([folderMember(member) ?? String(member).toLowerCase(), words, ...(pictures.length > 0 ? [picturesDigestParts(pictures)] : [])]));
 
 // ---- what a model wrote --------------------------------------------------------------------------------------------------
 
@@ -197,12 +206,14 @@ export function taskDraftOf(text) {
 	} catch {
 		return null;
 	}
-	if (!isObject(a) || a.v !== 1 || !isTaskDraftId(a.id) || !TASK_DRAFT_STATES.includes(a.state) || !timeOf(a.at)) return null;
+	if (!isObject(a) || a.v !== (a.pictures === undefined ? 1 : TASK_DRAFT_PICTURES_V) || !isTaskDraftId(a.id) || !TASK_DRAFT_STATES.includes(a.state) || !timeOf(a.at)) return null;
 	if (!isProjectId(a.project) || draftPlaceOf(a.member) === null || !TOKEN_NAME_RE.test(a.by ?? "") || !DIGEST_RE.test(a.same ?? "")) return null;
 	if (modelIdProblem(a.model) || providerIdProblem(a.provider)) return null;
 	if (!Number.isSafeInteger(a.capMicros) || a.capMicros <= 0 || a.capMicros > TASK_DRAFT_CAP_MAX_MICROS) return null;
 	const said = draftWordsOf(a.words, { stored: true });
 	if (said.refusal || (a.state === "running" && !timeOf(a.startedAt))) return null;
+	const pictures = a.pictures === undefined ? null : taskPicturesOf(a.pictures);
+	if (a.pictures !== undefined && pictures === null) return null;
 	let draft = {};
 	if (a.state === "drafted") {
 		const read = draftOf({ version: 1, title: a.title, body: a.body, doneWhen: a.doneWhen, automation: null, ...(a.heldBack !== undefined && { heldBack: a.heldBack }) }, { member: a.member });
@@ -211,8 +222,10 @@ export function taskDraftOf(text) {
 		draft = { title: read.title, body: read.body, doneWhen: read.doneWhen, ...(read.heldBack && { heldBack: true }), ...(isObject(auto) && Number.isSafeInteger(auto.index) && auto.index >= 0 && DIGEST_RE.test(auto.digest ?? "") && { automation: { index: auto.index, digest: auto.digest } }), ...(folderMember(a.member) !== null && SKILL_NAME_RE.test(a.skill ?? "") && { skill: a.skill }) };
 	}
 	return {
-		v: 1, id: a.id, at: a.at, by: a.by, state: a.state, project: a.project, member: a.member, same: a.same,
-		provider: a.provider, model: a.model, capMicros: a.capMicros, words: said.words, ...draft,
+		v: a.v, id: a.id, at: a.at, by: a.by, state: a.state, project: a.project, member: a.member, same: a.same,
+		provider: a.provider, model: a.model, capMicros: a.capMicros, words: said.words, ...(pictures !== null && { pictures }), ...draft,
+		// How many of them pi saw, in the person's order, and why no more.
+		...(pictures !== null && a.state === "drafted" && Number.isSafeInteger(a.saw) && a.saw >= 0 && a.saw <= pictures.length && { saw: a.saw, ...(a.saw < pictures.length && TASK_DRAFT_UNSEEN_WHY.includes(a.sawWhy) && { sawWhy: a.sawWhy }) }),
 		...(typeof a.host === "string" && a.host.length <= 64 && { host: a.host }),
 		...Object.fromEntries(["startedAt", "endedAt"].filter((k) => timeOf(a[k])).map((k) => [k, a[k]])),
 		...(TASK_DRAFT_WHY.includes(a.why) && { why: a.why }),
@@ -235,7 +248,7 @@ export function draftStands(d, at) {
 /** The drafts of tasks over one Valkey client (draft-store.mjs, whose steps these are). `waiting()` here is the drafts of a folder. */
 export function makeTaskDrafts({ redis, now, newId, key = TASK_DRAFTS_KEY }) {
 	const store = makeDraftStore({
-		redis, ...(now && { now }), ...(newId && { newId }), key, isId: isTaskDraftId, recordOf: taskDraftOf, digestOf: draftDigest, standsAt: draftStands,
+		redis, ...(now && { now }), ...(newId && { newId }), key, isId: isTaskDraftId, recordOf: taskDraftOf, digestOf: draftDigest, versionOf: ({ pictures }) => (pictures === undefined ? 1 : TASK_DRAFT_PICTURES_V), standsAt: draftStands,
 		limits: { keepMs: TASK_DRAFT_KEEP_MS, max: TASK_DRAFTS_MAX, sameMs: TASK_DRAFT_SAME_MS, day: TASK_DRAFTS_DAY, inHand: TASK_DRAFTS_IN_HAND },
 	});
 	return { ...store, waiting: async () => (await store.waiting()).filter((d) => folderMember(d.member) !== null) };

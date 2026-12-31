@@ -91,6 +91,7 @@ import { codeKindOf, invitationMatches } from "./login-codes.mjs";
 import { DECIDES_NOTHING } from "./panels/request.mjs";
 import { renderTriggerCheckResult } from "./panels/triggers.mjs";
 import { postWeekPhoto, WEEK_PHOTO_BODY_BYTES, WEEK_PHOTO_PATH } from "./week-photo-api.mjs";
+import { TASK_OF_PICTURE_PATH, TASK_PICTURE_PATH, getTaskPicture, postTaskPicture, taskOfPicture } from "./task-picture-api.mjs";
 import { getTodoPhoto, postTodoPhoto, TODO_PHOTO_BODY_BYTES, TODO_PHOTO_PATH } from "./todo-photo-api.mjs";
 import { FILE_CHECK_BODY_BYTES, eventCheckParts, fileAnswerHtml, parseFileCheckInput } from "./panels/event-check.mjs";
 import { errorPage as realErrorPage, RUN_PATH_SENTENCES } from "./error-pages.mjs";
@@ -1362,6 +1363,13 @@ async function getRunPath(ctx) {
   return sendFailure(ctx, status, said.sentence, { page: { kind: "no-run", target: parsed.target } });
 }
 
+/** Issue #1697: from a picture to the task it came with, for the link its issue holds. A person who is not signed in signs in first, as for any page. */
+async function getTaskOfPicture(ctx) {
+  const got = await taskOfPicture(ctx);
+  if (got.item) return redirect(ctx.res, `/tasks/${encodeURIComponent(got.item)}`);
+  return sendFailure(ctx, got.status, got.sentence, { page: got.status === 400 ? { kind: "bad-query", sentence: got.sentence, page: "tasks" } : { kind: got.status === 404 ? "no-picture" : "failed" } });
+}
+
 /**
  * The top line's search (issue #1449, `search.mjs`): a 303 to the page its words lead to. It draws nothing and says nothing of what was
  * found or why, for any role. Every address is built from the page table and its query encoded, so no words leave the console. No words
@@ -1528,6 +1536,10 @@ export const ROUTES = Object.freeze([
   // Issue #1475: the photo of a To do's report, added and looked at by an operator alone (todo-photo-api.mjs).
   { method: "POST", path: TODO_PHOTO_PATH, auth: "operator", write: true, bodyLimit: TODO_PHOTO_BODY_BYTES, handler: postTodoPhoto },
   { method: "GET", path: TODO_PHOTO_PATH, auth: "operator", write: false, handler: getTodoPhoto },
+  // Issue #1697: a picture of a new task, by the same rules (task-picture-api.mjs), and the way from one to its task for the link its issue holds.
+  { method: "POST", path: TASK_PICTURE_PATH, auth: "operator", write: true, bodyLimit: TODO_PHOTO_BODY_BYTES, handler: postTaskPicture },
+  { method: "GET", path: TASK_PICTURE_PATH, auth: "operator", write: false, handler: getTaskPicture },
+  { method: "GET", path: TASK_OF_PICTURE_PATH, auth: "viewer", write: false, handler: getTaskOfPicture },
   // Issue #1668: a photo as this week's picture of a project, an operator's (week-photo-api.mjs).
   { method: "POST", path: WEEK_PHOTO_PATH, auth: "operator", write: true, bodyLimit: WEEK_PHOTO_BODY_BYTES, handler: postWeekPhoto },
   // Issue #1192: the same file for the console's own frame (the `/runs/kept` page, an Overview pin), the one answer the

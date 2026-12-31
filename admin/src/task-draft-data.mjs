@@ -7,13 +7,13 @@ import { QUEUE, closeWithin, enqueueFixDraftJob, enqueueGoalsDraftJob, enqueuePa
 import { CONFIRM_READ_TIMEOUT_MS, addNeverLeft, connectedQueue, dropDeadQueue } from "./job-actions.mjs";
 import { QUEUE_CLOSE_TIMEOUT_MS } from "./read-model.mjs";
 
-/** `{ ok: true, jobId }`, `{ unreachable: true }` where it was certainly not queued, or `{ unknown: true }` where it may have been. */
-async function enqueueOnce(enqueue, id, { url, queueFn = makeQueue, parseConnectionFn = parseConnection, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS } = {}) {
+/** `pictures`: the draft's task has some (issue #1697), so that no worker of an earlier release takes the job. `{ ok: true, jobId }`, `{ unreachable: true }` where it was certainly not queued, or `{ unknown: true }` where it may have been. */
+async function enqueueOnce(enqueue, id, { url, queueFn = makeQueue, parseConnectionFn = parseConnection, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS, pictures = false } = {}) {
   const connected = await connectedQueue({ url, options: { name: QUEUE }, queueFn, parseConnectionFn, connectTimeoutMs });
   if (!connected.queue) return { unreachable: true };
   const { queue } = connected;
   try {
-    return { ok: true, jobId: await enqueue(queue, { id }) };
+    return { ok: true, jobId: await enqueue(queue, { id, ...(pictures && { pictures: true }) }) };
   } catch (error) {
     if (!addNeverLeft(error)) return { unknown: true };
     dropDeadQueue(queue);

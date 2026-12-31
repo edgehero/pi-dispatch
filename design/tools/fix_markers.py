@@ -139,7 +139,7 @@ STATUS = {
     "WorkModelsEditCalm": (BUILT, "Built by #1716, part of #1675. Models, Change: what is ready to change, the roles and the pools. How full each plan is, as WorkPlanUse draws it, by #1746."),
     "WorkCredentialsCalm": (BUILT, "Built by #1717, part of #1675. Settings, What jobs hold: what a job could give away, and what ends with it."),
     "WorkMergingCalm": (BUILT, "Built by #1710, part of #1675: a line for each class with its last ten decisions, what pi chose beside what you did, the floor and the reviewer."),
-    "WorkNewTaskCalm": (PLANNED, "#1693, #1697, #1698: its quiet hours, pictures with your words, and a task that looks like one you have. The rest is built (#1707)."),
+    "WorkNewTaskCalm": (PLANNED, "#1693, #1698: its quiet hours, and a task that looks like one you have. The rest is built (#1707), the pictures with your words too (#1697)."),
     "WorkPools": (BUILT, "Built by #1683, with how full each plan is by #1746: Models at /spend/models, every pool a line, with who draws now and which automations use it."),
     "WorkPool": (BUILT, "Built by #1683, in the one layout of #1352: one shared pool at /spend/models/pool: its mix, the automations that draw from it, and what each model does for each of them."),
     "WorkPoolPick": (BUILT, "Built by #1683, in the one layout of #1352: a shared pool on an automation, on its Edit tab: choosing one, several in one automation, and where it is only named."),

@@ -70,7 +70,7 @@ test("pi's tasks fill the form: each with its text, its repository, its needs an
   assert.equal(field(w, "goal").value, GOAL_DRAFTED.goal);
   assert.equal(w.document.querySelector("[data-goal-mine]").hidden, true, "nothing was written before, so nothing is put by");
   const hostile = await draw(`goal=1&project=api&draft=${GOAL_DRAFT_ID}`, { drafted: { ...GOAL_DRAFTED, tasks: [{ title: '"><img src=x>', member: "github:acme/api", needs: [], text: "</textarea><script>x</script>" }] } });
-  assert.ok(!/<img|<script>x/.test(hostile) && hostile.includes("&lt;/textarea&gt;&lt;script&gt;"));
+  assert.ok(!/<img src=x|<script>x/.test(hostile) && hostile.includes("&lt;/textarea&gt;&lt;script&gt;"));
   const marked = await GOAL_DRAW["plan-draft-marked.operator"]();
   assert.match(marked, /Closes #512/);
   assert.match(marked, /@mona[^]*GitHub tells/);

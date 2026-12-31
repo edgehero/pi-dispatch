@@ -1727,9 +1727,9 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// every other run, so their records are what they were.
 		...(data.startedBy === "roadmap-drive" && typeof data.roadmapDrive?.project === "string" && { startedBy: "roadmap-drive", roadmapDrive: { project: data.roadmapDrive.project, roadmap: typeof data.roadmapDrive.roadmap === "string" ? data.roadmapDrive.roadmap : null } }),
 		// Issue #1358: a run a person started by making its task in the console: for which project, which console token confirmed
-		// it, and which of the run's options they chose for it alone. The operator's own names; none of the task's words. Absent
-		// on every other run.
-		...(data.startedBy === NEW_TASK_STARTED_BY && newTaskOfJob(data.newTask) !== null && { startedBy: NEW_TASK_STARTED_BY, newTask: newTaskOfJob(data.newTask) }),
+		// it, and which of the run's options they chose for it alone. The operator's own names; none of the task's words, nor how many
+		// pictures came with it (issue #1697), which an earlier release's reader would take the whole mark for none by. Absent on every other run.
+		...(data.startedBy === NEW_TASK_STARTED_BY && newTaskOfJob(data.newTask) !== null && { startedBy: NEW_TASK_STARTED_BY, newTask: newTaskOfJob({ ...data.newTask, pictures: undefined }) }),
 		// Issue #1268: a run a learning automation started: which one, its workflow, the step that asked and the start's own record. An
 		// investigation says the same from the reference its watch job carries. Absent on every other run.
 		...(startOfRun(data) !== null && { startedBy: DISPATCHER_STARTED_BY, dispatcherStart: startOfRun(data) }),

@@ -14,6 +14,11 @@ export const TASK_DRAFT_CAP_MAX_MICROS = MICROS_PER_USD;
  */
 export const taskDraftCap = (env = {}) => capOf(env, "PI_TASK_DRAFT_COST_USD", TASK_DRAFT_CAP_MICROS, "it caps one draft of a task");
 
+/** The same of one whose task has pictures (issue #1697), where the deployment says nothing else: a picture is more to read than all of the words. */
+export const TASK_DRAFT_PICTURES_CAP_MICROS = 150_000;
+/** The same setting, `PI_TASK_DRAFT_COST_USD`, where it is set: an operator's own amount holds for every draft. */
+export const taskDraftPicturesCap = (env = {}) => capOf(env, "PI_TASK_DRAFT_COST_USD", TASK_DRAFT_PICTURES_CAP_MICROS, "it caps one draft of a task");
+
 /** What pi may spend on writing a To do's steps anew where the deployment says nothing else (issue #1743): it reads whole files, and an answer holds whole commands. */
 export const STEPS_DRAFT_CAP_MICROS = 200_000;
 /** The same setting as a draft of a task's, `PI_TASK_DRAFT_COST_USD`, where it is set: 0 turns this off too. */

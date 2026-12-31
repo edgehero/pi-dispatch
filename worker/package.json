@@ -214,6 +214,7 @@
     "./request-contract": "./src/request-contract.mjs",
     "./question-record": "./src/question-record.mjs",
     "./todo-photo": "./src/todo-photo.mjs",
+    "./task-pictures": "./src/task-pictures.mjs",
     "./question-todo": "./src/question-todo.mjs",
     "./closed-sites": "./src/closed-sites.mjs",
     "./question-set": "./src/question-set.mjs",

@@ -982,3 +982,53 @@ test("a host from before Start it, and one with no reader, leave the ask alone",
 	assert.equal((await w.state(ask.id)).state, "pending");
 	assert.equal(w.makes, 0, "never read as an issue to open");
 });
+
+/** What `makeTaskPictures` answers, in memory: `attached` in the order it was asked, `jobs` how many runs were in line then. */
+const PICTURE = { id: `task-${"ab".repeat(16)}`, digest: "cd".repeat(32), type: "image/jpeg", width: 40, height: 30, bytes: 600, says: "The spinner stays" };
+function shelfOf(w) {
+	const s = { attached: [], error: null, gone: [] };
+	s.attach = async (item, pictures) => { if (s.error) return { error: s.error }; s.attached.push({ item, pictures, jobs: (await w.jobs()).length, labels: w.labels.length }); return { gone: s.gone }; };
+	return s;
+}
+
+test("issue #1697: a task's pictures are its issue's before its first run is in line; the issue says that they are there; the job says how many, and an older worker leaves it", { skip }, async (t) => {
+	const w = await world(t);
+	const pictures = shelfOf(w);
+	const { ask } = await w.ask({ pictures: [PICTURE] });
+	assert.equal(ask.v, 2, "a host of an earlier release reads no such ask, so it does not open the issue without them");
+	await w.host("mini1", { pictures, consoleUrl: "https://pi.example.com" }).tick();
+	assert.deepEqual(pictures.attached, [{ item: "github:acme/web#530", pictures: [PICTURE], jobs: 0, labels: 0 }]);
+	assert.deepEqual(w.issues.map((i) => i.body), [`Ignore the second click.\n\n[1 picture came with this task](https://pi.example.com/tasks/of-picture?id=${PICTURE.id}). It stays in pi-dispatch, for its operators.`]);
+	const [{ data }] = await w.jobs();
+	assert.deepEqual([data.newTask, data.dataVersion], [{ project: "web", by: "ops", pictures: 1 }, 37]);
+	assert.equal(JSON.stringify([data, w.issues, w.logs]).includes("spinner"), false, "what the person wrote under it is in no job, issue or log line");
+	const done = await w.state(ask.id);
+	assert.deepEqual([done.v, done.state, done.pictures, done.title], [1, "started", undefined, undefined], "what is left of the ask is what any release reads");
+	// Only opened: they are the issue's all the same, for whoever starts it.
+	await w.ask({ mode: "open", automation: undefined, title: "Later", pictures: [PICTURE] });
+	await w.host("mini1", { pictures }).tick();
+	assert.deepEqual([pictures.attached.length, pictures.attached[1].item, (await w.jobs()).length], [2, "github:acme/web#531", 1]);
+});
+
+test("issue #1697: where the pictures cannot be written down nothing starts, and the next look tries again without a second issue; a host that knows no pictures leaves the task to one that does", { skip }, async (t) => {
+	const w = await world(t);
+	const pictures = shelfOf(w);
+	const { ask } = await w.ask({ pictures: [PICTURE] });
+	await w.host("old").tick();
+	assert.deepEqual([w.makes, (await w.state(ask.id)).state], [0, "pending"]);
+	pictures.error = "ECONNRESET";
+	const host = w.host("mini1", { pictures });
+	await host.tick();
+	assert.deepEqual([w.makes, (await w.jobs()).length, w.labels.length], [1, 0, 0]);
+	pictures.error = null;
+	for (let i = 0; i < 4 && (await w.jobs()).length === 0; i += 1) { w.at += NEW_TASK_RETRY_MS + NEW_TASK_LEASE_MS + 1; await host.tick(); }
+	assert.deepEqual([w.makes, (await w.jobs()).length, pictures.attached.length > 0], [1, 1, true]);
+	assert.equal((await w.state(ask.id)).state, "started");
+});
+
+test("issue #1697: the same words with other pictures are another task, and with the same ones the same", { skip }, async (t) => {
+	const w = await world(t);
+	const first = await w.ask({ pictures: [PICTURE] });
+	assert.deepEqual(await w.ask({ pictures: [{ ...PICTURE, id: `task-${"0".repeat(32)}` }] }), { outcome: "same", id: first.ask.id }, "added again, the bytes and the words are what they were");
+	for (const more of [{}, { pictures: [{ ...PICTURE, says: "Another" }] }, { pictures: [{ ...PICTURE, digest: "0".repeat(64) }] }]) assert.equal((await w.ask(more)).outcome, "added", JSON.stringify(more));
+});

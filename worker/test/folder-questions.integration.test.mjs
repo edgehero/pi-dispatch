@@ -51,6 +51,7 @@ async function world(t) {
 	});
 	const log = (event, fields) => w.logs.push([event, fields]);
 	w.tasks = makeFolderTasks({ redis, now: () => w.at, key });
+	w.raw = (item) => redis.hget(key, item);
 	w.folder = makeFolderTaskRuntime({ tasks: w.tasks, changesDir: site.store, host: "mini1", now: () => w.at, log });
 	w.store = makeQuestionStore({ redis, now: () => w.at, prefix: `${key}:q:` });
 	w.told = (asked) => w.folder.asked(asked);
@@ -542,4 +543,22 @@ test("a run whose first try ran and whose second never started did start: its an
 	await w.folder.ended({ job, record: { outcome: "failed", reason: "plan-credit-closed", exitCode: null }, final: true });
 	const task = await w.tasks.read(item);
 	assert.deepEqual([task.run.state, task.run.reason, task.run.ran, folderTaskAsks(task)], ["ended", "plan-credit-closed", true, null]);
+});
+
+test("issue #1697: a folder's task keeps its pictures from before its first run, and a taker that knows none leaves it", { skip }, async (t) => {
+	const w = await world(t);
+	const picture = { id: `task-${"ab".repeat(16)}`, digest: "cd".repeat(32), type: "image/png", width: 40, height: 30, bytes: 600, says: "The old page" };
+	const attached = [];
+	let error = "ECONNRESET";
+	const pictures = { attach: async (item, list) => { if (error) return { error }; attached.push([item, list, (await w.tasks.read(item)).run?.jobId ?? null]); return { gone: [] }; } };
+	const item = await w.add({ pictures: [picture] });
+	assert.equal(JSON.parse(await w.raw(item)).v, 4, "an earlier release reads no such task, so it runs none without them");
+	await w.takerOf().tick();
+	await w.takerOf({ pictures }).tick();
+	assert.deepEqual([(await w.tasks.read(item)).run.state, attached], ["asked", []], "nothing starts before they are kept");
+	error = null;
+	await w.takerOf({ pictures }).tick();
+	assert.deepEqual(attached, [[item, [picture], null]]);
+	assert.ok((await w.jobOf(item)).id);
+	assert.deepEqual((await w.tasks.read(item)).pictures, [picture], "and the record names them still");
 });

@@ -2225,7 +2225,7 @@ test("ERROR_SENTENCES: one per kind, frozen, each tile a STATUS_KINDS status and
 const SOMEONE = Object.freeze({ name: "alice-nav-mark", role: "operator" });
 
 test("errorPage: each kind's status, its one panel, data-page error, and a bar with the person only where the kind keeps the nav", () => {
-  const want = { "no-page": 404, "bad-query": 400, "operators-only": 403, host: 421, unavailable: 503, failed: 500, method: 405, "no-run": 404, "no-project": 404, "no-resident": 404, "no-council": 404 };
+  const want = { "no-page": 404, "bad-query": 400, "operators-only": 403, host: 421, unavailable: 503, failed: 500, method: 405, "no-run": 404, "no-project": 404, "no-resident": 404, "no-council": 404, "no-picture": 404 };
   for (const kind of ERROR_KINDS) {
     const out = errorPage({ kind, session: SOMEONE, readOnly: true, host: "myhost.lan", port: 7788, page: "insights", sentence: "range must be one of 7d, 30d, mtd" });
     const text = String(out.html);
@@ -2233,7 +2233,7 @@ test("errorPage: each kind's status, its one panel, data-page error, and a bar w
     assert.match(text, /data-page="error"/, kind);
     assert.deepEqual(panelsOf(text), [kind === "host" ? "p-error-421" : "p-error"], kind);
     assert.match(panelText(text, kind === "host" ? "p-error-421" : "p-error"), new RegExp(`<p class="er-code">${want[kind]}</p>`), kind);
-    const nav = ["no-page", "bad-query", "operators-only", "method", "no-run", "no-project", "no-resident", "no-council"].includes(kind);
+    const nav = ["no-page", "bad-query", "operators-only", "method", "no-run", "no-project", "no-resident", "no-council", "no-picture"].includes(kind);
     assert.equal(text.includes(SOMEONE.name), nav, `${kind}: the person ${nav ? "is" : "is not"} named`);
     assert.equal(text.includes('id="logout"'), nav, `${kind}: sign-out ${nav ? "is" : "is not"} drawn`);
     assert.ok(!text.includes("pdc_"), kind);

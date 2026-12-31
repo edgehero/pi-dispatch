@@ -61,7 +61,7 @@ test("a task with no turn limit is a record of version 2, so an older release le
 	assert.deepEqual([(await stored(item)).v, (await stored(item)).options], [2, { ...options, maxTurns: "none" }], "and every later write keeps both");
 	const { item: number } = await w.tasks.add({ ...FIELDS, title: "Another", options: { ...options, maxTurns: 40 } });
 	assert.equal((await stored(number)).v, 1, "a number stays what every release reads");
-	assert.equal(folderTaskOf(JSON.stringify({ ...(await stored(number)), v: 4 })), null, "a later release's is nobody's here");
+	assert.equal(folderTaskOf(JSON.stringify({ ...(await stored(number)), v: 5 })), null, "a later release's is nobody's here");
 });
 
 test("what a person asks for is judged: words, a skill's name, and options of this task alone", () => {
@@ -98,6 +98,9 @@ test("the same words on the same folder are one task while it is open, for half 
 	assert.equal(await w.tasks.sameAs(FIELDS), both[0].item);
 	assert.equal((await w.tasks.add({ ...FIELDS, folder: "/srv/b" })).outcome, "added");
 	assert.equal((await w.tasks.add({ ...FIELDS, body: "Other" })).outcome, "added");
+	// Issue #1697: and so is one with other pictures, or with other words under the same one.
+	const pictures = [{ id: `task-${"ab".repeat(16)}`, digest: "cd".repeat(32), type: "image/png", width: 40, height: 30, bytes: 600 }];
+	for (const [given, outcome] of [[pictures, "added"], [[{ ...pictures[0], id: `task-${"12".repeat(16)}` }], "same"], [[{ ...pictures[0], says: "The old page" }], "added"], [[{ ...pictures[0], digest: "ef".repeat(32) }], "added"]]) assert.equal((await w.tasks.add({ ...FIELDS, pictures: given })).outcome, outcome);
 	await w.tasks.step(both[0].item, (task, at) => endedStep(task, 1, { at, why: "no-host" }));
 	await w.tasks.step(both[0].item, (task, at) => dropStep(task, { by: "ops", at }));
 	assert.equal(await w.tasks.sameAs(FIELDS), null);
@@ -281,7 +284,7 @@ test("a stored task is rebuilt from its own fields, and one out of shape is acte
 	const raw = JSON.parse(await w.redis.hget(w.key, item));
 	const back = (over) => folderTaskOf(JSON.stringify({ ...raw, ...over }));
 	assert.deepEqual(back({ extra: 1 }), folderTaskOf(JSON.stringify(raw)));
-	for (const over of [{ v: 4 }, { question: { id: "x", generation: 1 } }, { pauseHours: 25 }, { run: { ...raw.run, question: { id: DIGEST, generation: 0 } } }, { item: "github:acme/web#1" }, { project: "web" }, { folder: "srv" }, { folder: "/a\nb" }, { title: "" }, { flow: "a b" }, { run: null }, { run: { ...raw.run, state: "done" } }, { change: { ...CHANGE, digest: "x" } }, { change: { ...CHANGE, host: "a b" } }, { closed: { how: "sold", at: raw.at } }]) assert.equal(back(over), null, JSON.stringify(over).slice(0, 80));
+	for (const over of [{ v: 5 }, { question: { id: "x", generation: 1 } }, { pauseHours: 25 }, { run: { ...raw.run, question: { id: DIGEST, generation: 0 } } }, { item: "github:acme/web#1" }, { project: "web" }, { folder: "srv" }, { folder: "/a\nb" }, { title: "" }, { flow: "a b" }, { run: null }, { run: { ...raw.run, state: "done" } }, { change: { ...CHANGE, digest: "x" } }, { change: { ...CHANGE, host: "a b" } }, { closed: { how: "sold", at: raw.at } }]) assert.equal(back(over), null, JSON.stringify(over).slice(0, 80));
 	// Words taken by a release that let a hidden character in are still a task, with its words and its run's.
 	const old = back({ title: "Shrink\u200b", body: "a\u2060b", run: { ...raw.run, note: "still\u200b" } });
 	assert.deepEqual([old.title, old.body, old.run.note], ["Shrink\u200b", "a\u2060b", "still\u200b"]);
@@ -315,7 +318,7 @@ test("a task with a wait or a question is a record of version 3, which an older 
 	assert.equal(await w.tasks.step(plain, (task) => questionStep(task, 1, Q)), null, "said twice is one word");
 	await w.tasks.step(plain, (task) => questionOverStep(task, Q));
 	assert.deepEqual([await version(plain), folderTaskState(await w.tasks.read(plain))], [1, "change"]);
-	await w.redis.hset(w.key, "local:ops#9", JSON.stringify({ v: 4, item: "local:ops#9" }));
+	await w.redis.hset(w.key, "local:ops#9", JSON.stringify({ v: 5, item: "local:ops#9" }));
 	assert.deepEqual([await w.tasks.look("local:ops#9"), await w.tasks.look("local:ops#8"), (await w.tasks.look(plain)).task.item], [{ newer: true }, { task: null }, plain]);
 });
 

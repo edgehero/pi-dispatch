@@ -245,6 +245,7 @@ import { makeFoundIssues } from "./found-issues.mjs";
 import { makeReviewTodo } from "./review-todo.mjs";
 import { makeTaskEnds } from "./task-end.mjs";
 import { makeSettled } from "./settled.mjs";
+import { makeTaskPictures } from "./task-pictures.mjs";
 import { scrubCredentials } from "./redact.mjs";
 import { makeFindAgent, makeFindQuestionPause, makeCheckAutomationGone, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckOnlyWhenOff, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeFindPlanCredit, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindRequires, makeFindTriggerSize, makeFindKnowledge, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
 import { makePauseBoard } from "./question-pause.mjs";
@@ -2534,6 +2535,8 @@ export async function startWorker(
 	// Issue #1568: what people settled on an item, for its later runs and the reviews of its change.
 	const settledAnswers = makeSettled({ store: workStore, projectOf: (scope) => projectOf(scope, projects.current), goalAnswers: makeGoalAnswers({ decisions: (project) => roadmapStore.decisions(project), log }), log });
 	// Issue #1568: what a task is done by, for its runs and for the reviews of its change; the issue's own words scrubbed as a title is.
+	// Issue #1697: the pictures a person added to a new task, for its runs and those of its pull request.
+	const taskPictures = makeTaskPictures({ redis, aliasOf: workStore.aliasOf });
 	const finishLines = makeFinishLines({ store: workStore, redact: publishRedactor(secretValuesIn(env)), now, log });
 	// Issue #644: the forge status comment's two calls, the `comment` adapter's shape below (forgeFor, the auth re-resolve,
 	// a token minted per call) and its rule: they NEVER throw, since the comment decides nothing. `statusPost` answers
@@ -2977,7 +2980,7 @@ export async function startWorker(
 	// Issue #1358: pi's draft of a task, from a person's kept words and their repository's newest commit. The fetch's token reads
 	// that one repository, on this host; the job's container gets none.
 	const draftedTasks = makeTaskDraftRuntime({ readTriggers: () => ({ text: readFileSync(onceTriggersFile, "utf8"), path: onceTriggersFile }),
-		drafts: makeTaskDrafts({ redis }), host: config.workerName ?? "worker", capMicros: config.taskDraftCapMicros, log,
+		drafts: makeTaskDrafts({ redis }), host: config.workerName ?? "worker", capMicros: config.taskDraftCapMicros, picturesCapMicros: config.taskDraftPicturesCapMicros, pictures: taskPictures, log,
 		projects: () => projects.current,
 		mint: (repo, kind) => readTokenFor(repo, kind, "a task's draft"),
 		remoteUrlFor: cloneUrlFor,
@@ -3507,7 +3510,7 @@ export async function startWorker(
 		wake: async (jobId) => { try { await (await runtimeQueue.getJob(jobId))?.promote(); } catch { /* it looks already */ } },
 	});
 	const planNeedsNow = async (project) => planNeedsOf((await goalPlans.rows(project)).map((r) => r.plan));
-	const planTaker = makePlanTaker({ plans: goalPlans, store: roadmapStore, projects: () => projects.current, makeItem: makeItemNow, linkItem: linkItemNow, work: workStore, host: config.workerName ?? "worker", now, log });
+	const planTaker = makePlanTaker({ plans: goalPlans, store: roadmapStore, projects: () => projects.current, makeItem: makeItemNow, linkItem: linkItemNow, work: workStore, pictures: taskPictures, consoleUrl: config.consolePublicUrl, host: config.workerName ?? "worker", now, log });
 	const roadmapAskTaker = makeRoadmapAskTaker({ asks: makeRoadmapAsks({ redis, now }), store: roadmapStore, projects: () => projects.current, readItem: readRoadmapItemNow, makeItem: makeItemNow, host: config.workerName ?? "worker", now, log });
 	const goalStore = makeGoalStore({ redis, now });
 	// Issue #1674: every goal as the pages have them, for the look, and for a roadmap's flow, which says for which goal it moves something.
@@ -4466,6 +4469,7 @@ export async function startWorker(
 		projectIdOf: gitlabProjectIdOf,
 		work: workStore,
 		hasJob: async (jobId, queue) => Boolean(await queueNamed(queue).getJob(jobId)),
+		pictures: taskPictures, consoleUrl: config.consolePublicUrl,
 		// Issue #1674: the goal the person picked for it on New task.
 		giveGoal: makeGiveGoal({ read: readGoalsNow, store: auditedGoals, now }),
 		// Issue #1724, Start it: the issue as its forge has it now, and what is worked anywhere in the fleet.
@@ -4516,7 +4520,7 @@ export async function startWorker(
 	// Issue #1358: the tasks of a project with no forge, which the host that has the folder takes (folder-task-taker.mjs), held to
 	// what `run-enqueue` is held to. Its run goes on this host's own queue where it has one: the folder is here.
 	extraClosers.push(makeFolderTaskTaker({
-		tasks: folderTaskStore, host: config.workerName ?? "worker", changesDir: folderChangesDir, now, log,
+		tasks: folderTaskStore, host: config.workerName ?? "worker", changesDir: folderChangesDir, pictures: taskPictures, now, log,
 		projects: () => projects.current,
 		roots: config.dispatchRunRoots, perHour: config.dispatchRunPerHour,
 		count: async (key, ttl) => Number(await redis.eval(DISPATCH_RUN_COUNT_SCRIPT, 1, key, ttl)),
@@ -4531,7 +4535,7 @@ export async function startWorker(
 		settleApply: folderApply.settle, resumeApply: folderApply.resume,
 		questions: () => ({ read: (id) => questionStore.read(id), giveBack: (...args) => questionRuntime.giveBack(...args) }),
 		loginHere: (...args) => folderLoginHere(...args),
-		drafts: makeTaskDrafts({ redis }), enqueueDraft: (queue, id) => enqueueTaskDraftJob(queueNamed(queue), { id }),
+		drafts: makeTaskDrafts({ redis }), enqueueDraft: (queue, draft) => enqueueTaskDraftJob(queueNamed(queue), draft),
 	}).start());
 	extraClosers.push(keepServingFn({ start: () => serveFolderChanges({ redis, host: config.workerName ?? "worker", show: folderApply.show, showKept: folderApply.showKept, look: makeFolderLook({ projects: () => projects.current, roots: config.dispatchRunRoots, perHour: config.dispatchRunPerHour, scratchRoot: folderChangesDir }) }), log, unavailable: "folder_changes_unavailable", recovered: "folder_changes_recovered" }));
 	if (subscriptions) {
@@ -5945,6 +5949,8 @@ export async function startWorker(
 			settled: settledAnswers,
 			// And what its task is done by.
 			finishLines,
+			// Issue #1697: and the pictures that came with it.
+			taskPictures,
 			workSets,
 			parkedLabel,
 			// Issue #1508: the issue's working marker, on as a container starts and off when the run ends (processor.mjs).

@@ -31,6 +31,7 @@ import { valueNeededVersion } from "./store-version.mjs";
 import { TRIGGER_RUN_VALUE_VERSIONS, asWritten, isOff, parseTriggersDocument } from "./triggers.mjs";
 import { automationNameProblem } from "./automation-name.mjs";
 import { automationDigest } from "./trigger-identity.mjs";
+import { picturesDigestParts, taskPicturesOf } from "./task-pictures.mjs";
 
 export const NEW_TASKS_KEY = "tasks:new";
 export const newTaskSameKey = (digest, key = NEW_TASKS_KEY) => `${key}:same:${digest}`;
@@ -132,8 +133,8 @@ export function taskWordsOf({ title, body, doneWhen, member }) {
 	return got.refusal ? { refusal: got.refusal.replace(/^body /, "your text with Done when ") } : got;
 }
 
-/** What makes two asks the same task: the repository and the words, whoever asks and whatever starts it. */
-export const taskDigest = ({ mode, ref, member, title, body }) => sha256(JSON.stringify(mode === "item" ? ["item", String(ref).toLowerCase()] : [String(member).toLowerCase(), title, body ?? ""]));
+/** What makes two asks the same task: the repository, the words and, where it has any, its pictures (issue #1697), whoever asks and whatever starts it. */
+export const taskDigest = ({ mode, ref, member, title, body, pictures = [] }) => sha256(JSON.stringify(mode === "item" ? ["item", String(ref).toLowerCase()] : [String(member).toLowerCase(), title, body ?? "", ...(pictures.length > 0 ? [picturesDigestParts(pictures)] : [])]));
 
 // ---- the automations -----------------------------------------------------------------------------------------------------
 
@@ -310,7 +311,11 @@ const timeOf = (v) => (typeof v === "string" && Number.isFinite(Date.parse(v)) ?
  * A stored ask REBUILT from its closed fields, or null for one this release does not read, which nothing acts on. Anyone who
  * can write to Valkey can write one, as they can write a job: what this holds is that a half of one is never acted on as a
  * whole. The words are there until it is settled, and an ask in hand without them is no ask.
+ *
+ * `v` 2 where the task has pictures (issue #1697): a host of an earlier release would open the issue and start the run without them, and say
+ * nothing of it. It reads no such ask, so one that brings them along takes it.
  */
+export const NEW_TASK_PICTURES_V = 2;
 export function askOf(text) {
 	let a;
 	try {
@@ -318,7 +323,7 @@ export function askOf(text) {
 	} catch {
 		return null;
 	}
-	if (!isObject(a) || a.v !== 1 || !ASK_ID_RE.test(a.id ?? "") || !NEW_TASK_STATES.includes(a.state) || timeOf(a.at) === null) return null;
+	if (!isObject(a) || a.v !== (a.pictures === undefined ? 1 : NEW_TASK_PICTURES_V) || !ASK_ID_RE.test(a.id ?? "") || !NEW_TASK_STATES.includes(a.state) || timeOf(a.at) === null) return null;
 	if (!isProjectId(a.project) || memberRepo(a.member) === null || !TOKEN_NAME_RE.test(a.by ?? "") || !DIGEST_RE.test(a.same ?? "")) return null;
 	if (a.mode !== "start" && a.mode !== "open" && a.mode !== "item") return null;
 	const onItem = a.mode === "item";
@@ -327,6 +332,8 @@ export function askOf(text) {
 	const options = a.mode === "start" ? optionsOf(a.options ?? {}) : {};
 	if (((a.mode === "start" || onItem) && automation === null) || options === null) return null;
 	const settled = NEW_TASK_SETTLED.includes(a.state);
+	const pictures = a.pictures === undefined ? null : taskPicturesOf(a.pictures);
+	if (a.pictures !== undefined && (pictures === null || settled || onItem)) return null;
 	let words = {};
 	if (!settled && !onItem) {
 		const got = makeFieldsOf({ title: a.title, body: a.body, member: a.member }, { stored: true });
@@ -336,7 +343,7 @@ export function askOf(text) {
 	if (a.state === "made" && !REF_RE.test(a.ref ?? "")) return null;
 	if (["taken", "made"].includes(a.state) && (typeof a.host !== "string" || timeOf(a.takenAt) === null)) return null;
 	return {
-		v: 1,
+		v: a.v,
 		id: a.id,
 		at: a.at,
 		by: a.by,
@@ -349,6 +356,7 @@ export function askOf(text) {
 		// Issue #1674: the goal a person picked for it, null for one that needs none. Left out where they left it to what its label and its part say.
 		...((a.goal === null || isGoalId(a.goal)) && { goal: a.goal }),
 		...words,
+		...(pictures !== null && { pictures }),
 		...(typeof a.host === "string" && a.host.length <= 64 && { host: a.host }),
 		...Object.fromEntries(["takenAt", "madeAt", "settledAt"].filter((k) => timeOf(a[k]) !== null).map((k) => [k, a[k]])),
 		...(REF_RE.test(a.ref ?? "") && { ref: a.ref }),
@@ -365,8 +373,8 @@ export function askOf(text) {
 	};
 }
 
-/** An ask without the person's words: what every end is written as. */
-export const wordless = ({ title: _title, body: _body, ...rest }) => rest;
+/** An ask without the person's words and pictures: what every end is written as, which any release reads. */
+export const wordless = ({ title: _title, body: _body, pictures: _pictures, ...rest }) => ({ ...rest, v: 1 });
 
 /**
  * Where an ask stands at `at`, whatever its stored state says: a pending one past its time expired, a taken one past its is
@@ -482,7 +490,7 @@ export function makeNewTasks({ redis, now = valkeyClock(redis), newId = () => ra
 		},
 		async add(fields) {
 			await tidy();
-			const ask = { v: 1, id: newId(), ...fields, same: taskDigest(fields), at: iso(await now()), state: "pending" };
+			const ask = { v: fields.pictures === undefined ? 1 : NEW_TASK_PICTURES_V, id: newId(), ...fields, same: taskDigest(fields), at: iso(await now()), state: "pending" };
 			const text = JSON.stringify(ask);
 			if (askOf(text) === null) throw Object.assign(new Error("an ask that does not read back"), { code: "invalid" });
 			const held = await rows();
