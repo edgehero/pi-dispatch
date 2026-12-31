@@ -54,6 +54,8 @@ test("free host, policy, identity and noncomment refusals never decide or claim"
 		[{ pending: request({ host: "elsewhere" }) }, job(), "approval-host-mismatch"],
 		[{}, job({ approvalRequestId: "old" }), "approval-request-stale"],
 		[{}, job({ approvalRequestId: undefined }), "approval-request-unbound"],
+		// Issue #1736: the words of an agent's session decide no approval, not even in a job that names it.
+		[{}, job({ console: { by: "mac", for: "rob" } }), "approval-request-unbound"],
 		[{ checkPolicy: () => ({ ok: true, digest: "changed" }) }, job(), "approval-policy-changed"],
 		[{ checkPolicy: () => ({ refused: "approval-policy-changed" }) }, job(), "approval-policy-changed"],
 		[{}, job({ trigger: {} }), "approval-pending"],

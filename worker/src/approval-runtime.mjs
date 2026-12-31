@@ -90,6 +90,8 @@ export async function decideApprovalPickup(job, { store, policy, host = null, re
 	if (request.decision?.actor?.kind === "system") return { expired: request };
 	if (!job.trigger?.comment || typeof job.trigger.comment.body !== "string") return { refused: "approval-pending" };
 	if (job.approvalRequestId !== request.requestId) return { refused: "approval-request-unbound" };
+	// Issue #1736: what an agent's session said for a person answers a question, and never decides an approval, whatever its words are.
+	if (job.console?.for !== undefined) return { refused: "approval-request-unbound" };
 	const actor = approvalActor(job);
 	if (!actor) return { refused: "approval-author-missing" };
 	const reply = approvalReply(job.trigger.comment.body, { phrase: job.trigger?.matched?.phrase, choices: request.request?.choices ?? null });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { marked } from "marked";
-import { answerTrailComment, PANEL_ANSWER_BY, scrubAnswerText } from "../src/console-answer.mjs";
+import { answerTrailComment, consoleForOf, PANEL_ANSWER_BY, scrubAnswerText } from "../src/console-answer.mjs";
 
 // Issue #642: the trail comment quotes an operator's answer on the forge under the deployment's identity. What the forge
 // RENDERS is the property, so the HTML cases are rendered with a real markdown renderer (marked, already in the tree as a
@@ -52,4 +52,12 @@ test("an answer from the panel's /dispatch chat (issue #647 part 2) says it came
 	assert.equal(PANEL_ANSWER_BY, "panel");
 	assert.equal(answerTrailComment(PANEL_ANSWER_BY, "use main\n@bob"), "Answered from an operator's /dispatch panel:\n\n> use main\n> @\u200bbob");
 	assert.equal(answerTrailComment("panel2", "x"), "Answered from the operator console by panel2:\n\n> x", "only the exact reserved word");
+});
+
+test("issue #1736: an answer an agent's session sent says for whom, and a name that is none, the panel's or without a sender is no such answer", () => {
+	assert.equal(answerTrailComment("mac", "yes", null, "alice"), "Answered from the operator console by the agent mac for alice:\n\n> yes");
+	assert.equal(answerTrailComment("alice", "yes", null, null), `${HEAD}> yes`);
+	assert.equal(answerTrailComment("alice", "yes", null, "@octo-org"), `${HEAD}> yes`, "what is no console name never reaches a forge");
+	assert.deepEqual([consoleForOf(undefined), consoleForOf({ by: "mac" }), consoleForOf({ by: "mac", for: "alice" })], [null, null, { for: "alice" }]);
+	for (const bad of [{ by: "mac", for: "@alice" }, { by: "mac", for: "" }, { by: "mac", for: null }, { by: "mac", for: PANEL_ANSWER_BY }, { by: PANEL_ANSWER_BY, for: "alice" }, { for: "alice" }]) assert.deepEqual(consoleForOf(bad), { invalid: true }, JSON.stringify(bad));
 });

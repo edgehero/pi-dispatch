@@ -6,7 +6,7 @@ Settings > Access, calm: who can get in, and what may each of them do?
 - **Who can get in**: people and agents, with their role in words, and when they were last here. Rotate gives a new secret. Revoke ends it at once.
 - **What each may do** is a table of ticks, with the names of your own people and not of roles.
 - **Limits for agents**: only a person changes them.
-- **Handling requests for you (#1736)**: which session may read your requests and take one away on your word, for which projects and until when. Stop ends it at once. The form under it has everything off, and says what the grant can't do.
+- **Handling requests for you (#1736)**: which session may read your requests and answer or withdraw one on your word, for which projects, how much a day and until when. Stop ends it at once. The form under it has everything off, and says what the grant can't do.
 - **Invite someone (#1734)** makes a link for a person who may look along. It says first what they will see, it works once and for a day, and it can be taken back while nobody opened it. What they see is WorkViewerCalm.
 - **Revoke** opens its preview.
 - **The rest of it**: browsers that stay signed in, and signing everyone out.

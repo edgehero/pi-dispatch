@@ -96,7 +96,7 @@ export const settingsWhole = async (over = {}, { backups = BACKED_UP, off = {}, 
 
 const GRANTERS = [{ name: "ops", role: "operator", createdAt: "2026-10-01T09:00:00Z", known: true }, { name: "sam", role: "operator", createdAt: "2026-10-02T09:00:00Z", known: true }];
 const AGENT = { name: "ci-agent", role: "agent", createdAt: "2026-10-03T09:00:00Z", known: true };
-const GRANT = { projects: ["web", "api"], actions: ["withdraw"], answersADay: null, usdADay: null, ownerDecisions: false, until: "2026-11-07T12:00:00.000Z", by: "ops", at: "2026-10-08T12:00:00.000Z", ended: false };
+const GRANT = { projects: ["web", "api"], actions: ["withdraw", "answer"], answersADay: 10, usdADay: 20, ownerDecisions: false, until: "2026-11-07T12:00:00.000Z", by: "ops", at: "2026-10-08T12:00:00.000Z", ended: false };
 
 export const SETTINGS_DRAW = Object.freeze({
   "settings-front.operator": () => settingsWhole(),
@@ -152,7 +152,7 @@ export const SETTINGS_DRAW = Object.freeze({
   "settings-secrets-try.operator": () => drawSettings("secrets", "", { answers: { bundles: { "mini1 shop": { state: "ok", names: ["API_TOKEN", "DB_URL"], more: 0 }, "build3 shop": { state: "unreachable", names: [], more: 0 } } } }),
   "settings-access.operator": () => drawSettings("devices"),
   // Issue #1736: one agent with a grant, then each state one can be in beside an agent without one, and a console with no project.
-  "settings-access-grant.operator": () => drawSettings("devices", "", { people: { people: [...GRANTERS, { ...AGENT, name: "my-terminal", grant: GRANT }], projects: ["api", "billing", "web"] } }),
+  "settings-access-grant.operator": () => drawSettings("devices", "", { requestsToday: { rows: [{ name: "my-terminal", stops: true, answers: 3, micros: 4_200_000 }] }, people: { people: [...GRANTERS, { ...AGENT, name: "my-terminal", grant: GRANT }], projects: ["api", "billing", "web"] } }),
   "settings-access-grant-readonly.operator": () => drawSettings("devices", "", { readOnly: true, people: { people: [...GRANTERS, { ...AGENT, name: "my-terminal", grant: GRANT }], projects: ["api", "billing", "web"] } }),
   "settings-access-grants.operator": () => drawSettings("devices", "", { people: { projects: ["api", "billing", "docs", "web"], people: [...GRANTERS, { ...AGENT, grant: null },
     { ...AGENT, name: "my-terminal", grant: { ...GRANT, projects: ["api", "billing", "docs", "web"], ownerDecisions: true } }, { ...AGENT, name: "old-laptop", grant: { ...GRANT, until: "2026-10-05T12:00:00.000Z", ended: true } },

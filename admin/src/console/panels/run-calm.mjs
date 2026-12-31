@@ -413,7 +413,7 @@ function restRows(view) {
     way(runReview(view), { icon: "eye", title: "The review", small: null, href: "#p-wr-review" }),
     way(runRefusedHosts(view), { icon: "shield", title: "Hosts it was refused", small: view.data?.refusals === null ? "not known" : count(view.data?.refusals?.count ?? 0), href: "#p-wr-hosts" }),
     way(runInbox(view), { icon: "comment", title: "What pi was told", small: "and when it read it", href: "#p-inbox" }),
-    ended ? mine(runAsked(view), { icon: "comment", title: "Its question", small: handled === null ? null : `withdrawn by ${handled.by}`, href: "#p-wrnc-question" }) : null,
+    ended ? mine(runAsked(view), { icon: "comment", title: "Its question", small: handled === null ? null : `${{ withdraw: "withdrawn", answer: "answered", report: "reported" }[handled.action]} by ${handled.by}${handled.for === undefined ? "" : ` for ${handled.for}`}`, href: "#p-wrnc-question" }) : null,
     mine(runRecovery(view), { icon: "rerun", title: "Recovery", small: Number.isSafeInteger(facts.attempt) ? `attempt ${facts.attempt}` : null, href: "#p-recovery" }),
     way(runJourney(view), { icon: "chain", title: "What happens next", small: null, href: "#p-wrl-journey" }),
     way(runTerminal(view), { icon: "terminal", title: "Go on in your own terminal", small: null, href: "#p-wrnc-term" }),

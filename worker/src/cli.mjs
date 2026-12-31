@@ -184,6 +184,9 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
                            take a message back: guaranteed while it is queued, best effort once written
   pi-dispatch requests list [--project <id>] [--json]
   pi-dispatch requests show <request> [--json]
+  pi-dispatch requests answer <request> --choice <key> | --text "<words>" | --approve | --decline  --on-word-of "<what the person said>" [--preview] [--json]
+  pi-dispatch requests report <request> --outcome done|cannot [--reference <text>] [--date YYYY-MM-DD] [--note "<text>"] --on-word-of "<...>" [--preview] [--json]
+  pi-dispatch requests tick <request> --step <number> [--undo] --on-word-of "<...>" [--preview] [--json]
   pi-dispatch requests withdraw <request> --on-word-of "<what the person said>" --reason "<why>" [--link <url>] [--preview] [--json]
                            the requests that wait for a person, through the operator console (PI_CONSOLE_TOKEN,
                            else a prompt): an agent's token does what a person let it on Settings > Access

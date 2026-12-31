@@ -35,7 +35,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { approvalActor } from "./approval-policy.mjs";
 import { COUNCIL_GIVEN_BACK_COMMENT, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, REVIEW_TODO_COMMENT, mainAskComment, QUESTION_LOST_COMMENT, TODO_GIVEN_BACK_COMMENT } from "./comment-tables.mjs";
-import { ANSWER_TEXT_MAX_BYTES, consoleAnswerBy, consoleQuestionOf, scrubAnswerText } from "./console-answer.mjs";
+import { ANSWER_TEXT_MAX_BYTES, consoleAnswerBy, consoleForOf, consoleQuestionOf, scrubAnswerText } from "./console-answer.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { askDigestOf, parseQuestionFile, QUESTION_DEFAULT_CUE, QUESTION_DEFAULT_KEY, QUESTION_DEFAULT_OPTIONS, QUESTION_FILE, QUESTION_FILE_MAX_BYTES, questionChoiceLabel } from "./question-contract.mjs";
 import { followUpPolicyOf } from "./follow-up.mjs";
@@ -493,7 +493,7 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
 		if (isTodo(record)) {
 			const [actor, by, report] = [approvalActor(job), consoleAnswerBy(job.console), normalizeTodoReport(job.todoReport)];
 			if (actor?.kind !== "operator" || by === null || report === null) return { refused: "question-state-unavailable", record };
-			return underPolicy(record, (found) => ({ bind: record, answer: { jobId: job.id, report, by, actor }, found }));
+			return underPolicy(record, (found) => ({ bind: record, answer: { jobId: job.id, report, by, forPerson: consoleForOf(job.console)?.for ?? null, actor }, found }));
 		}
 		const reply = readReply(job.trigger?.comment?.body);
 		const decision = record.options === "approve-decline" ? reply.decision : null;
@@ -590,9 +590,9 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 	const itemJob = (record) => ({ kind: record.kind, repo: record.repo, target: { ...record.target }, ...(record.projectId !== undefined ? { projectId: record.projectId } : {}), ...(record.azure !== undefined ? { azure: record.azure } : {}) });
 
 	/** Bind an answer to one open fresh record. `{ answered }`, `{ refused }`, `{ newer }` or `{ error }`. */
-	const bind = async (record, { jobId, text, decision, choice = null, report = null, by = null, actor }, found) => {
+	const bind = async (record, { jobId, text, decision, choice = null, report = null, by = null, forPerson = null, actor }, found) => {
 		const continuation = questionContinuationJobId(record, "person");
-		const answered = await store.answer({ id: record.id, generation: record.generation, decisionId: jobId, actor, continuation, ...(report !== null ? { report, by } : { decision, choice, text }) });
+		const answered = await store.answer({ id: record.id, generation: record.generation, decisionId: jobId, actor, continuation, ...(report !== null ? { report, by, forPerson } : { decision, choice, text }) });
 		if (answered.error) return { error: answered.error };
 		if (!answered.ok) {
 			if (answered.refused === "question-newer") return { newer: true };

@@ -94,6 +94,7 @@ import { projectAt } from "../write-plans.mjs";
 import { hrefOf } from "./addresses.mjs";
 import { TRIAL_STOP_WORDS, trialText } from "../fix-trial-view.mjs";
 import { askOf, shortRef as refOf } from "./preview-ask.mjs";
+import { senderWords } from "@edgehero/pi-dispatch/console-answer";
 import { bulkResultsHtml, diffHtmlOf, displayLines, entryLinesText, lineDiff, plural, previewBarHtml, REFUSAL_STATES, refusalHtml, textHtml, unchangedBarHtml } from "./confirm-view.mjs";
 import { bindingFailure } from "./device-trust.mjs";
 import { streamEndOf } from "./session-ends.mjs";
@@ -2038,7 +2039,7 @@ const todoChange = (name, change, read, words) => ({
     return { target: got.plan.id, payload: { plan: got.plan }, summary: lines.map((l) => (typeof l === "string" ? l : l.text)), ...(lines.some((l) => typeof l !== "string") ? { barLines: lines.slice(1).map((l) => (typeof l === "string" ? l : l.bar)) } : {}), ...(change === "tick" ? { extra: { atOnce: true } } : {}) };
   },
   async apply(entry, ctx) {
-    const res = await ctx.a.rm.changeTodo(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, by: ctx.session.name, now: ctx.now });
+    const res = await ctx.a.rm.changeTodo(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, by: ctx.session.name, ...forOf(ctx), now: ctx.now });
     // A tick says which steps it changed, which its Undo takes back and no other, and the steps as every operator now reads them.
     return funnelResult(res, Array.isArray(res?.changed) ? { changed: res.changed, ...(res.todo ? { stepsHtml: await stepsHtmlOf(entry.payload.plan, res.todo, ctx) } : {}) } : {});
   },
@@ -2934,14 +2935,14 @@ const jobActions = [
       const keep = str(body, "keep", { max: 64 }) ?? null;
       const { rm, paths } = ctx.a;
       // `by` is the session's token name, never anything the body says: the trail comment names who answered.
-      const request = { jobId, text, ...(choice !== null ? { choice } : {}), ...(body.answers !== undefined ? { answers: body.answers } : {}), by: ctx.session.name, ...(body.draftRunId !== undefined ? { draftRunId: str(body, "draftRunId", { required: true, max: 200 }), draftDigest: str(body, "draftDigest", { required: true, max: 64 }) } : {}) };
+      const request = { jobId, text, ...(choice !== null ? { choice } : {}), ...(body.answers !== undefined ? { answers: body.answers } : {}), ...(body.questionId !== undefined || body.generation !== undefined ? { asked: { questionId: str(body, "questionId", { required: true, max: 64 }), generation: Number(body.generation) } } : {}), by: ctx.session.name, ...forOf(ctx), ...(body.draftRunId !== undefined ? { draftRunId: str(body, "draftRunId", { required: true, max: 200 }), draftDigest: str(body, "draftDigest", { required: true, max: 64 }) } : {}) };
       const got = planned(await rm.planParkedAnswer({ ...request, url: paths.valkeyUrl, logsDir: paths.logsDir, triggersPath: paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), fs: ctx.fs, now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
       const kept = await keepAsked(keep, got.settles, ctx);
       if (kept.refusal) return kept;
       const answer = String(p.job?.trigger?.comment?.body ?? "");
-      const said = answerPreviewWords(p, { label: p.approval ? null : choiceLabelOf(answer), by: ctx.session.name, ask: got.ask ?? null });
+      const said = answerPreviewWords(p, { label: p.approval ? null : choiceLabelOf(answer), by: whoOf(ctx), ask: got.ask ?? null });
       const council = await councilLines(ctx, (row) => row?.jobId === jobId, body.decision ?? choice, Array.isArray(body.answers) ? body.answers : null);
       const summary = [said.title, ...(said.about === null ? answeredWhere(p) : []), ...beforeLast(said.lines, [...kept.lines, ...council]), ...runFieldsLines(p.approval?.decision === "approved" && p.approval.action === "budget-raise" ? { ...p.runFields, maxCostUsd: p.approval.cap } : p.runFields, p.approval ? "It runs as the original trigger says now" : "It runs as the comment trigger says now")];
       return {
@@ -3012,7 +3013,7 @@ const jobActions = [
       const choice = body.choice !== undefined ? str(body, "choice", { required: true, max: 24 }) : null;
       const keep = str(body, "keep", { max: 64 }) ?? null;
       const decision = ["approve", "decline", "choice"].includes(body.decision) ? body.decision : choice !== null ? "choice" : null;
-      const request = { id, generation, text: typeof body.text === "string" ? body.text : "", decision, ...(choice !== null ? { choice } : {}), ...(body.answers !== undefined ? { answers: body.answers } : {}), ...(body.again === true ? { again: true } : {}), by: ctx.session.name };
+      const request = { id, generation, text: typeof body.text === "string" ? body.text : "", decision, ...(choice !== null ? { choice } : {}), ...(body.answers !== undefined ? { answers: body.answers } : {}), ...(body.again === true ? { again: true } : {}), by: ctx.session.name, ...forOf(ctx) };
       const got = planned(await ctx.a.rm.planQuestionAnswer({ ...request, folder: folderOf(body, ctx), url: ctx.a.paths.valkeyUrl, triggersPath: ctx.a.paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
@@ -3044,10 +3045,10 @@ const jobActions = [
         reserve: null,
         ...(own.free && { free: true }),
         afterDigest: sha256(answer),
-        summary: [`Answer ${shortItem(p.target)}: ${p.choice.label}`, own.line, `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, ...kept.lines, "Audited as question-answer, with your name."],
+        summary: [`Answer ${shortItem(p.target)}: ${p.choice.label}`, own.line, `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${whoOf(ctx)}.`, ...kept.lines, "Audited as question-answer, with your name."],
         diff: textHtml(answer),
       };
-      const summary = beforeLast([p.said?.set ? (p.said.set.asks ? `Ask pi something first on ${shortItem(p.target)}` : p.said.set.questions === 1 ? `Answer ${shortItem(p.target)}` : `Answer all ${p.said.set.questions} questions on ${shortItem(p.target)}`) : p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), p.waits === true ? GOES_ON : "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is the one that costs money.", ...(p.said?.set?.asks ? [SET_ASKS_FIRST, ...(p.waits === true ? [BACK_WHERE_IT_WAITS] : [])] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now"), `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, "Audited as question-answer, with your name."], [...kept.lines, ...(await councilLines(ctx, (row) => row?.question?.id === id, p.choice?.key ?? (decision === "choice" ? null : decision)))]);
+      const summary = beforeLast([p.said?.set ? (p.said.set.asks ? `Ask pi something first on ${shortItem(p.target)}` : p.said.set.questions === 1 ? `Answer ${shortItem(p.target)}` : `Answer all ${p.said.set.questions} questions on ${shortItem(p.target)}`) : p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), p.waits === true ? GOES_ON : "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is the one that costs money.", ...(p.said?.set?.asks ? [SET_ASKS_FIRST, ...(p.waits === true ? [BACK_WHERE_IT_WAITS] : [])] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now"), `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${whoOf(ctx)}.`, "Audited as question-answer, with your name."], [...kept.lines, ...(await councilLines(ctx, (row) => row?.question?.id === id, p.choice?.key ?? (decision === "choice" ? null : decision)))]);
       return {
         target: p.id,
         payload: { plan: p, keep: kept.keep, request },
@@ -3089,7 +3090,7 @@ const jobActions = [
       const words = (key) => (typeof body[key] === "string" ? body[key] : undefined);
       const rule = { outcome, keep: body.keep, rule: body.rule };
       // `hosts` are the ones `todo-site` opened: no page names them here, since saying Open to you now of a site opens none.
-      const got = planned(await ctx.a.rm.planTodoReport({ url: ctx.a.paths.valkeyUrl, id, generation: Number(body.generation), outcome, reference: words("reference"), date: words("date"), note: words("note"), photo: words("photo"), ...(hosts !== undefined ? { hosts } : {}), folder: folderOf(body, ctx), by: ctx.session.name, triggersPath: ctx.a.paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), now: ctx.now }));
+      const got = planned(await ctx.a.rm.planTodoReport({ url: ctx.a.paths.valkeyUrl, id, generation: Number(body.generation), outcome, reference: words("reference"), date: words("date"), note: words("note"), photo: words("photo"), ...(hosts !== undefined ? { hosts } : {}), folder: folderOf(body, ctx), by: ctx.session.name, ...forOf(ctx), triggersPath: ctx.a.paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
       const kept = await ruleAsked(rule, got.settles, ctx);
@@ -3116,7 +3117,7 @@ const jobActions = [
           ...unticked,
           "The worker takes the report before it spends anything, then starts a new run of the flow that asked, under its automation as it is now, with this report and the steps as its input; that run is the one that costs money. Where a limit or a gate stops it before it starts, the To do asks again with your report kept.",
           ...runFieldsLines(p.runFields, "It runs as its trigger says now"),
-          todoWay(p.report.outcome) ? `Then a comment on ${item} says that ${ctx.session.name} chose another way for it, and not which. What you write here goes to pi and to operators, never into that comment.` : `Then a comment on ${item} says that ${ctx.session.name} reported it and whether it was done. What you write here goes to pi and to operators, never into that comment.`,
+          todoWay(p.report.outcome) ? `Then a comment on ${item} says that ${ctx.session.name} chose another way for it, and not which. What you write here goes to pi and to operators, never into that comment.` : `Then a comment on ${item} says that ${whoOf(ctx)} reported it and whether it was done. What you write here goes to pi and to operators, never into that comment.`,
           ...kept.lines,
           "Audited as todo-report, with your name.",
         ],
@@ -3164,16 +3165,13 @@ const jobActions = [
     async preview(body, ctx) {
       const id = str(body, "questionId", { required: true, max: 64 });
       const generation = Number(body.generation);
-      // Issue #1736: whose words it goes on, why and where the work was done. A session's grant asked for the first two already.
-      const words = saidOfBody(body);
-      if (words.refusal) return { refusal: words.refusal, status: 400 };
       const got = planned(await ctx.a.rm.planQuestionWithdraw({ url: ctx.a.paths.valkeyUrl, id, generation, logsDir: ctx.a.paths.logsDir, now: ctx.now }));
       if (!got.plan) return got;
       // Issue #1470: what only a person can do is a To do, which was reported and not answered.
       const todo = got.plan.cue === QUESTION_TODO_CUE;
       const [thing, given, again] = todo ? ["To do", "report", "The flow can ask for it again; asking again opens it again."] : ["question", "answer", "The flow can ask it again; asking again opens it again."];
       const first = [`Withdraw the ${thing} on ${answeredItem(got.plan.target, got.plan.askedRunId)}`, ...answeredWhere(got.plan)];
-      return { target: got.plan.id, payload: { plan: got.plan }, said: words.said, summary: typeof got.plan.lost === "string"
+      return { target: got.plan.id, payload: { plan: got.plan }, summary: typeof got.plan.lost === "string"
         ? [...first, `It was ${todo ? "reported" : "answered"}, and ${got.plan.lost}, the run that took the ${given}, is on no queue and left no record: pi does not go on with it.`, again]
         : got.plan.answered === true
         ? [...first, `The new run its ${given} queued does not start (a queued one is refused when it is picked up, and spends nothing), and it is not queued again.`, again]
@@ -3236,7 +3234,7 @@ const jobActions = [
         target: jobId,
         payload: { plan: p, item, kept },
         summary: [
-          `Take back ${p.by === ctx.session.name ? "your" : `${p.by}'s`} ${what} on ${item}`,
+          `Take back ${p.by === ctx.session.name ? "your" : / for /.test(p.by) ? `the ${what} of ${p.by}` : `${p.by}'s`}${/ for /.test(p.by) ? "" : ` ${what}`} on ${item}`,
           ...(said === null ? [] : [`It says: ${said}`]),
           ...(p.report ? [["Reference", p.report.reference], ["Date", p.report.date === undefined ? undefined : todoDayText(Date.parse(`${p.report.date}T00:00:00Z`))], [p.report.outcome === "cannot" ? "What stops them" : "Note", p.report.note?.replace(/\s+/g, " ")]].filter(([, value]) => value !== undefined).map(([part, value]) => `${part}: ${value}`) : []),
           `Its run has not started, so nothing was posted${p.what === "approval" ? ", decided" : ""} or spent: ${jobId} leaves the line.`,
@@ -4490,18 +4488,18 @@ const WRITE_RULES = {
     done: (out) => (out.payload?.plan?.agent === undefined ? `Queued a re-run of ${out.target}` : `Queued: pi goes on with ${out.target}`),
   },
   // Issue #1166: a free answer (a resident's question) is no paid act, so its button says what it does, with no reserve.
-  "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice", "answers", "keep", "again", "fromFolder", "fromEarlier", "uncommitted"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : toFolder(out) ? FOLDER_ANSWER_UNDO : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true || (out.payload?.plan?.aboutMain !== undefined && out.reserve === null) ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
+  "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice", "answers", "keep", "again", "fromFolder", "fromEarlier", "uncommitted", ...REQUEST_SAID_FIELDS], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : toFolder(out) ? FOLDER_ANSWER_UNDO : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true || (out.payload?.plan?.aboutMain !== undefined && out.reserve === null) ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
   // Issue #1416: the answer can be taken back as any other; the list keeps the host, which its own Take off undoes.
   "egress-answer": { fields: ["questionId", "generation"], danger: false, atConfirm: true, undo: (out, body, result) => `${answerUndo(result).replace(/\.$/, "")}. ${out.payload.hosts.length === 1 ? "The host stays" : "The hosts stay"} on the automation's list until a person takes ${out.payload.hosts.length === 1 ? "it" : "them"} off on Fleet > Network`, inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel("Allow and answer", out.reserve), done: (out) => `Allowed ${out.payload.hosts.length === 1 ? "1 host" : `${out.payload.hosts.length} hosts`} and answered` },
   // Issue #1745: the site stays open when the answer is taken back, and the page of what followed has Close the site again.
   "todo-site": { fields: ["questionId", "generation", "sites", "site", "level", "note", "keep", "rule"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentReport : `${reportUndo(result, out.payload.plan.heldUntil).replace(/\.$/, "")}. ${out.payload.hosts.length === 1 ? "The site stays" : "The sites stay"} open until a person closes ${out.payload.hosts.length === 1 ? "it" : "them"} on Fleet > Network`), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? `Allow it, and let ${out.payload.who} go on` : paidLabel("Allow it, and let pi go on", out.reserve)), done: (out) => `Opened ${plural(out.payload.hosts.length, "site")}, and told ${out.payload.who} to look it up itself` },
   "question-withdraw": { fields: ["questionId", "generation", ...REQUEST_SAID_FIELDS], danger: false, undo: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? UNDO_SENTENCES.todoWithdrawn : UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? "Withdraw the To do" : "Withdraw the question"), done: (out) => `Withdrew the ${out.payload.plan?.cue === QUESTION_TODO_CUE ? "To do" : "question"} on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },
   // Issue #1470: a report's Undo is Withdraw, as an answer's is; a tick's is its own opposite, and a hold's is to take it off.
-  "todo-report": { fields: ["questionId", "generation", "outcome", "reference", "date", "note", "photo", "keep", "rule", "fromFolder", "fromEarlier", "uncommitted"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentReport : toFolder(out) ? FOLDER_ANSWER_UNDO : reportUndo(result, out.payload.plan.heldUntil)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the report" : paidLabel("Report it", out.reserve)), done: (out) => todoReportDone(out.payload.plan.report.outcome, todoNamed(out.payload.plan), todoReader(out.payload.plan)) },
+  "todo-report": { fields: ["questionId", "generation", "outcome", "reference", "date", "note", "photo", "keep", "rule", "fromFolder", "fromEarlier", "uncommitted", ...REQUEST_SAID_FIELDS], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentReport : toFolder(out) ? FOLDER_ANSWER_UNDO : reportUndo(result, out.payload.plan.heldUntil)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the report" : paidLabel("Report it", out.reserve)), done: (out) => todoReportDone(out.payload.plan.report.outcome, todoNamed(out.payload.plan), todoReader(out.payload.plan)) },
   // A tick's way back is its own opposite for the steps it changed, which the confirm alone knows: one somebody else ticked in
   // between, or had ticked before, is theirs. Nothing changed, nothing to take back.
   "todo-tick": {
-    fields: ["questionId", "generation", "steps", "done", "over"], danger: false, atConfirm: true,
+    fields: ["questionId", "generation", "steps", "done", "over", ...REQUEST_SAID_FIELDS], danger: false, atConfirm: true,
     undo: (out, body, result) => (result && (result.changed ?? []).length === 0 ? "Nothing to take back: somebody had done it already" : out.payload.plan.done ? "Take the tick back" : "Tick it again"),
     inverse: (out, body, result) => { const p = out.payload.plan; const steps = result ? result.changed ?? [] : p.steps; if (steps.length > 0 && Number.isSafeInteger(p.ended)) return { action: "todo-tick", body: { questionId: p.id, generation: p.generation, steps: [p.ended], done: true, over: true } }; return steps.length === 0 ? null : { action: "todo-tick", body: { questionId: p.id, generation: p.generation, steps, done: !p.done } }; },
     confirmLabel: (out) => (out.payload.plan.done ? "Tick" : "Take it back"),
@@ -4512,7 +4510,7 @@ const WRITE_RULES = {
   "council-take-over": { fields: ["council"], danger: false, undo: say(UNDO_SENTENCES.councilTaken), inverse: none, confirmLabel: () => "Decide now", done: (out) => `You decide ${councilItem(out.payload.plan)} now, in place of ${out.payload.plan.project}'s council` },
   "approval-end": { fields: ["requestId"], danger: false, undo: say(UNDO_SENTENCES.approvalEnded), inverse: none, confirmLabel: () => "End this request", done: (out) => `Ended the request of ${answeredItem(out.payload.plan.target, out.payload.plan.jobId)}` },
   // Issue #1357: an answer's Undo is Withdraw, of the job the confirm queued, until its run starts.
-  "parked-answer": { fields: ["jobId", "text", "decision", "choice", "answers", "draftRunId", "draftDigest", "keep"], danger: false, atConfirm: true, undo: (out, body, result) => answerUndo(result, out.payload?.says?.run), inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel(out.payload?.says?.confirm ?? "Post and resume", out.reserve), done: (out) => out.payload?.says?.done ?? `Answered ${out.target}` },
+  "parked-answer": { fields: ["jobId", "questionId", "generation", "text", "decision", "choice", "answers", "draftRunId", "draftDigest", "keep", ...REQUEST_SAID_FIELDS], danger: false, atConfirm: true, undo: (out, body, result) => answerUndo(result, out.payload?.says?.run), inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel(out.payload?.says?.confirm ?? "Post and resume", out.reserve), done: (out) => out.payload?.says?.done ?? `Answered ${out.target}` },
   "answer-withdraw": { fields: ["jobId", "queue"], danger: false, undo: (out) => (out.payload.plan?.todo === true ? (Number.isSafeInteger(out.payload.plan.heldUntil) ? `It waits in In line until ${todoUntilText(out.payload.plan.heldUntil)}, where it can be reported any time.` : UNDO_SENTENCES.reportWithdrawn) : UNDO_SENTENCES.answerWithdrawn), inverse: none, confirmLabel: () => "Take it back", done: (out) => `Took back the ${out.payload.plan?.todo === true ? "report" : "answer"} on ${out.payload.item}` },
   steer: {
     fields: ["jobId", "mode", "text"],
@@ -5369,6 +5367,12 @@ function actionCtx(ctx) {
   return Object.assign(actx, { reserveInputs: () => reserveInputs(actx), reserveInputsLive: () => reserveInputsLive(actx) });
 }
 
+/** Whom this call answers for (issue #1736), for a planner: the person whose grant let the session, and nobody for a person's own. */
+const forOf = (ctx) => (typeof ctx.requestFor === "string" ? { forPerson: ctx.requestFor } : {});
+
+/** Who an answer is signed with, as its comment says it: the session's own name, or a session's with whom it is for. */
+const whoOf = (ctx) => (typeof ctx.requestFor === "string" ? senderWords(ctx.session.name, ctx.requestFor) : ctx.session.name);
+
 /** What a person's grant says of this session's call (issue #1736, `agent-requests.mjs`): `{ none: true }` on a console without it. */
 async function requestOpened(ctx, action, body) {
   const service = ctx.deps.actionDeps?.agentRequests ?? null;
@@ -5606,6 +5610,10 @@ export async function previewAction(ctx, action) {
   const body = ctx.body ?? {};
   const actx = actionCtx(ctx);
   actx.asked = asked;
+  // Issue #1736: whose words a call about a request goes on, why and where the work was done. A session's grant asked for them already.
+  const words = Object.hasOwn(REQUEST_GRANT_OF_ACTION, action.name) ? opened.said === undefined ? saidOfBody(body) : { said: opened.said } : { said: {} };
+  if (words.refusal) return refuse(ctx, "preview", 400, words.refusal);
+  if (ctx.requestOpened) actx.requestFor = opened.evidence.by;
   // A private input's preview (a setup action, a host's secret) ends with its HTTP response: a reply nobody reads holds nothing.
   if ((action.name.startsWith("setup-") || action.private === true) && typeof ctx.res?.once === "function") {
     const controller = new AbortController();
@@ -5659,9 +5667,16 @@ export async function previewAction(ctx, action) {
   const judged = authorizeTransition({ actor: session, action, transition, requestGrant: opened.evidence ?? null });
   if (!judged.ok) return refuse(ctx, "preview", 403, judged.refusal, null, null, true);
   // The words of the call, for its audit row and the request's pages.
-  if (Object.hasOwn(REQUEST_GRANT_OF_ACTION, action.name)) {
-    if (Object.keys(out.said ?? {}).length > 0) meta.said = out.said;
-    if (ctx.requestOpened) meta.forPerson = opened.evidence.by;
+  if (Object.keys(words.said).length > 0) meta.said = words.said;
+  let counts = { none: true };
+  if (ctx.requestOpened) {
+    meta.forPerson = opened.evidence.by;
+    // What names the request, and what kind of answer it is, for the grant's check at the confirm.
+    meta.requestBody = Object.fromEntries(["questionId", "jobId", "generation", "outcome"].filter((key) => body[key] !== undefined).map((key) => [key, body[key]]));
+    counts = await deps.actionDeps.agentRequests.weigh(session, opened.evidence, out);
+    if (counts.refusal) return refuse(ctx, "preview", counts.status, counts.refusal, null, null, true);
+    // The whole call, so the confirm can price the run again: a limit or a login may have changed since.
+    if (counts.micros !== undefined) Object.assign(meta, { requestMicros: counts.micros, requestAsked: body });
   }
   // A session with a grant reads the request, so its preview says which one it is.
   if (session.role === "agent" && !ctx.requestOpened) {
@@ -5698,7 +5713,7 @@ export async function previewAction(ctx, action) {
   const left = await dollarsLeftOf(actx, out);
   // Issue #1736: the words that will be kept with it, for whoever confirms.
   const kept = meta.said === undefined ? [] : [["onWordOf", "On these words"], ["why", "Why"], ["link", "Done in"]].filter(([key]) => meta.said[key] !== undefined).map(([key, label]) => `${label}: ${meta.said[key]}`);
-  const summary = ctx.requestOpened ? [...(out.summary ?? []), ...kept, judged.policy.reason] : session.role === "agent" ? [meta.title, judged.policy.reason] : [...(out.summary ?? []), ...kept];
+  const summary = ctx.requestOpened ? [...(out.summary ?? []), ...(counts.lines ?? []), ...kept, judged.policy.reason] : session.role === "agent" ? [meta.title, judged.policy.reason] : [...(out.summary ?? []), ...kept];
   const paid = previewPaid(action, out);
   const confirmLabel = String(action.confirmLabel(out));
   // The bar's lines: the action's own markup of them where it has one (`barLines`: a change's values in bold), else the
@@ -5876,13 +5891,14 @@ export async function confirmAction(ctx, action) {
   }
   const entry = redeemed.entry;
   // Issue #1736: the grant again, off the file as it is now, for the request this ticket names: one stopped since the preview is over here.
-  const opened = session.role === "agent" && entry.meta?.forPerson !== undefined ? await requestOpened(ctx, action, { questionId: entry.target, ...entry.meta.said }) : { none: true };
+  const opened = session.role === "agent" && entry.meta?.forPerson !== undefined ? await requestOpened(ctx, action, { ...entry.meta.requestBody, ...entry.meta.said }) : { none: true };
   if (opened.refusal || (entry.meta?.forPerson !== undefined && opened.evidence?.by !== entry.meta.forPerson)) {
     const why = opened.refusal ?? "The grant this was asked under was stopped or changed. Nothing was changed.";
     ctx.record({ actor, action: "write", kind: action.kind, target: String(entry.target ?? ctx.route.path), outcome: "refused", reason: why, for: entry.meta.forPerson, ...saidOf(entry.meta.said) });
     return refuse(ctx, "confirm", opened.status ?? 403, why, null, null, true);
   }
   ctx.requestOpened = opened.evidence !== undefined;
+  if (ctx.requestOpened) actx.requestFor = opened.evidence.by;
   const judged = authorizeTransition({ actor: session, action, transition: entry.meta?.policyTransition, requestGrant: opened.evidence ?? null });
   if (!judged.ok || entry.meta?.issuedRole && entry.meta.issuedRole !== session.role) {
     if (entry.payload?.setupRef) deps.actionDeps?.setup?.discard?.(entry.payload.setupRef);
@@ -5934,6 +5950,24 @@ async function settleCard(ctx, entry, action, how, result = null) {
   }
 }
 
+/**
+ * What a session's answer may cost, asked again at its confirm (issue #1736): the write judges again WHAT starts, and not what a deployment's
+ * limit or a login makes of its cost. `{ refusal, status }` where that is more or less than the preview said, or could not be told, else null.
+ */
+async function pricedAgain(service, session, evidence, action, entry, actx) {
+  if (entry.meta?.requestMicros === undefined) return null;
+  let out;
+  try { out = await action.preview(entry.meta.requestAsked, actx); } catch (e) {
+    actx.log?.(`console: the ${action.name} of a session could not be priced again (${codeOf(e)})`);
+    return { refusal: "What the run this starts may cost could not be read again, so nothing was sent. Try again.", status: 503 };
+  }
+  out?.onDiscard?.();
+  if (out?.refusal) return { refusal: String(out.refusal), status: out.status ?? 409 };
+  const now = await service.weigh(session, evidence, out);
+  if (now.refusal) return { refusal: now.refusal, status: now.status };
+  return now.micros === entry.meta.requestMicros ? null : { refusal: `What the run this starts may cost changed since the preview, so nothing was sent. ${PREVIEW_AGAIN}.`, status: 409 };
+}
+
 /** One change's confirm, past its ticket: audit, write, answer (`confirmAction`). */
 async function confirmOne(ctx, action, entry, { actor, tag, actx, flight, opened = {} }) {
   const { deps, session } = ctx;
@@ -5951,6 +5985,15 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight, opened
       deps.log(`console: audit append failed (${codeOf(e)}) for a ${action.kind} write the stop cut; the log's last row for ticket ${tag} says ok and may be wrong`);
     }
   };
+  // Issue #1736: a session's answer is taken from its day in one step before anything is sent, and given back where nothing was.
+  const service = opened.evidence === undefined ? null : deps.actionDeps.agentRequests;
+  const priced = service === null ? null : await pricedAgain(service, session, opened.evidence, action, entry, actx);
+  const day = service === null ? {} : priced ?? await service.take(session, opened.evidence, entry.meta?.requestMicros);
+  if (day.refusal) {
+    deps.audit.append({ ...row, outcome: "refused", reason: day.refusal, for: entry.meta.forPerson, ...saidOf(entry.meta.said) });
+    return refuse(ctx, "confirm", day.status, day.refusal, null, null, true);
+  }
+  const unsent = () => { if (day.taken) void service.giveBack(day.taken); };
   let result;
   try {
     result = await auditedWrite(
@@ -5974,7 +6017,7 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight, opened
     // the sandbox End's read of the session, an allocation write's client that did not connect): Valkey's refusal, as a
     // write that answered `unreachable` gets, with Try again. Any other throw keeps the sentence below, which names no
     // cause it does not know.
-    if (e?.valkeyNotSent) return refuse(ctx, "confirm", 503, VALKEY_UNREACHABLE, "valkey");
+    if (e?.valkeyNotSent) { unsent(); return refuse(ctx, "confirm", 503, VALKEY_UNREACHABLE, "valkey"); }
     return refuse(ctx, "confirm", 500, `the ${action.name} change could not be made; nothing was changed, and the console's log has the reason`, "failed");
   }
   if (entry.payload?.setupRef) deps.actionDeps?.setup?.discard?.(entry.payload.setupRef);
@@ -5983,6 +6026,8 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight, opened
   // sent, or Valkey not answering before it, issue #1360): the card is given back, so it may be tried again. Sent: kept as the person's answer through the fleet chat,
   // for the run page. An outcome that may have landed keeps the card taken, so it never sends twice.
   if (entry.meta?.chatCard) await settleCard(ctx, entry, action, result?.[AUDIT] || ((typeof result?.invalid === "string" || result?.unreachable !== undefined) && result.partial !== true) ? "release" : result?.ok === true ? "sent" : "keep", result);
+  // One that may have landed (`partial`) stays counted.
+  if (result?.[AUDIT] || (result?.ok !== true && result?.partial !== true)) unsent();
   if (result?.[AUDIT]) return refuse(ctx, "confirm", 500, AUDIT_FAILED, "audit");
   // Issue #1357: before any refusal below, since a cancel nobody answered in time may still land.
   if (action.movesTask === true) forgetKept(deps, "forgetLanes");
@@ -5998,13 +6043,16 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight, opened
   if (typeof result?.invalid === "string") return refuse(ctx, "confirm", 409, result.invalid, result.partial === true ? "partial" : "changed", null, false, once);
   if (result?.unreachable || !result?.ok) return refuse(ctx, "confirm", 503, VALKEY_UNREACHABLE, "valkey");
   // Issue #1736: who did it, for whom and why, for the pages of the request.
-  if (Object.hasOwn(REQUEST_GRANT_OF_ACTION, action.name)) await deps.actionDeps?.agentRequests?.keep?.({ session, action: action.name, questionId: String(entry.target ?? ""), evidence: opened.evidence ?? null, said: entry.meta?.said ?? null, item: itemOfPlan(entry.payload?.plan), generation: entry.payload?.plan?.generation ?? null });
+  const asked = entry.payload?.plan?.job?.console?.question ?? null;
+  const back = action.name === "answer-withdraw" ? entry.payload?.plan?.asked ?? null : null;
+  if (back !== null) await deps.actionDeps?.agentRequests?.forget?.({ ...back, item: refOfTarget(back.forge, entry.payload.plan.target) });
+  if (Object.hasOwn(REQUEST_GRANT_OF_ACTION, action.name)) await deps.actionDeps?.agentRequests?.keep?.({ session, action: action.name, questionId: opened.evidence?.questionId ?? asked?.id ?? String(entry.target ?? ""), evidence: opened.evidence ?? null, said: entry.meta?.said ?? null, item: opened.evidence?.item ?? itemOfPlan(entry.payload?.plan), generation: entry.payload?.plan?.generation ?? asked?.generation ?? entry.meta?.requestBody?.generation ?? null });
   if (Array.isArray(entry.meta?.automations)) await deps.actionDeps?.automationChanged?.keep?.(entry.meta.automations, String(session.name ?? ""));
   const change = changeOf(ctx, entry, action, { auditSeq: audit.first(), count: 1, result });
   // Issue #1357: which audit row an answer's job has, for the page that says the answer while it waits.
   if (action.answers === true && typeof result.jobIds?.[0] === "string") deps.actionDeps?.fleet?.answerRecorded?.(result.jobIds[0], audit.first());
   tickHub(deps);
-  return ctx.json(200, { ...(session.role === "agent" ? agentReadProjection(result) : result), ...(result.warning ? { warning: "tracking-incomplete" } : {}), ok: true, action: action.name, kind: action.kind, beforeDigest: entry.beforeDigest ?? null, afterDigest: entry.afterDigest ?? null, change });
+  return ctx.json(200, { ...(session.role === "agent" && ctx.requestOpened !== true ? agentReadProjection(result) : result), ...(result.warning ? { warning: "tracking-incomplete" } : {}), ok: true, action: action.name, kind: action.kind, beforeDigest: entry.beforeDigest ?? null, afterDigest: entry.afterDigest ?? null, change });
 }
 
 /**

@@ -10,7 +10,7 @@ export const HANDLED_KEEP_MS = 90 * 86_400_000;
 export const HANDLED_ITEM_MAX = 10;
 const ID_RE = /^[a-f0-9]{64}$/;
 const NAME_RE = /^[a-z0-9][a-z0-9._-]{0,31}$/;
-const ACTIONS = Object.freeze(["withdraw"]);
+const ACTIONS = Object.freeze(["withdraw", "answer", "report"]);
 const text = (x, max) => (typeof x === "string" && x !== "" ? [...x].slice(0, max).join("") : undefined);
 /** One an asking: a question asked again under its id is another request, and the earlier run's page keeps its own line. */
 export const handledKey = (id, generation) => `${HANDLED_PREFIX}${id}:${generation}`;
@@ -40,6 +40,16 @@ export function makeHandledRequests({ redis, now = Date.now }) {
       const done = await multi.exec();
       const failed = (done ?? []).find(([error]) => error);
       if (failed) throw failed[0];
+    },
+    /** Take that of this very asking off its run's page and its item's list. An earlier asking's stays. */
+    async forget(id, generation, item = null) {
+      if (!askingOk(id, generation)) return;
+      await redis.del(handledKey(id, generation));
+      if (!itemOk(item)) return;
+      for (const raw of (await redis.lrange(itemKey(item), 0, HANDLED_ITEM_MAX - 1)) ?? []) {
+        const kept = handledOf(raw);
+        if (kept?.id === id && kept.generation === generation) await redis.lrem(itemKey(item), 0, raw);
+      }
     },
     /** That of the request `id` as it was asked then, or null. */
     async of(id, generation) {

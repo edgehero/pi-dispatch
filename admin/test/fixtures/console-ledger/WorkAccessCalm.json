@@ -1,7 +1,7 @@
 {
   "card": "WorkAccessCalm",
   "pr": 1722,
-  "words": "d698df17c10bf622e9cac02dcde784b29c7e9b7751f121d235f9e5db671be58b",
+  "words": "9c79936a252eaf525b2c2def175dd4b7667d40c8402af51e6203f9c4f64f8b0c",
   "elements": [
     {"el":"p-wacs-who","kind":"panel","status":"new","source":"admin/src/console/panels/devices.mjs#accessWho","golden":["panels/settings-access.operator"],"shows":["Who can get in","changes things","looks along","an agent"]},
     {"el":"p-wacs-may","kind":"panel","status":"new","source":"admin/src/console/panels/devices.mjs#accessMay","golden":["panels/settings-access.operator"],"shows":["What each may do","Answer and approve"]},
@@ -24,7 +24,7 @@
     {"el":"Access: each token with its role, and when its person last signed in","kind":"readme","status":"new","panel":"p-wacs-xwho","source":"admin/src/console/panels/devices.mjs#accessPeople","golden":["panels/settings-access.operator"],"shows":["ci-agent","Sign"]},
     {"el":"Add, renew and end a token: each its command on the console's machine, a viewer's link from here","kind":"readme","status":"new","panel":"p-wacs-xwho","source":"admin/src/console/panels/devices.mjs#accessPeople","golden":["panels/settings-access.operator"],"shows":["pi-dispatch-console token"],"reason":"A console token is made where the console runs, so its value never crosses a page; the card draws buttons."},
     {"el":"What agent tokens may do: the folders, the runs an hour, and writes with nobody there, a person's alone","kind":"readme","status":"new","panel":"p-wacs-xag","source":"admin/src/console/panels/devices.mjs#agentLimits","golden":["panels/settings-access.operator"],"shows":["Folders an agent may start a run in","Runs an agent may start an hour","nobody at it"]},
-    {"el":"An agent without a grant, one whose grant ended, and one this release can't read","kind":"readme","status":"new","panel":"p-wacs-req","source":"admin/src/console/panels/devices.mjs#accessRequests","golden":["panels/settings-access-grants.operator"],"shows":["may not read or change a request","ended on","It holds a grant that opens nothing"]},
+    {"el":"An agent without a grant, one whose grant ended, and one this release can't read","kind":"readme","status":"new","panel":"p-wacs-req","source":"admin/src/console/panels/devices.mjs#accessRequests","golden":["panels/settings-access-grants.operator"],"shows":["may not read or change a request","ended on","Its grant opens nothing"]},
     {"el":"Limits that could not be read are not known","kind":"readme","status":"new","panel":"p-wacs-xag","source":"admin/src/console/panels/devices.mjs#agentLimits","golden":["panels/settings-access-unread.operator"],"shows":["not known"]},
     {"el":"Card sample names, dates, amounts and counts","kind":"sample","status":"illustrative","reason":"the card draws the December story; the console draws its own fixture, whose facts the goldens show"}
   ]

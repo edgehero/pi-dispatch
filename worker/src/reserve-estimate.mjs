@@ -22,6 +22,7 @@ import { effectiveCostCapMicros } from "./money.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { modelSelectionProblem, namedPoolOf, splitModelEntry, subscriptionRoutes } from "./model-ref.mjs";
 import { resolveModelPool } from "./model-pools.mjs";
+import { roleEntriesFor, roleRefsOf } from "./model-roles.mjs";
 import { projectOf } from "./projects.mjs";
 import { zeroRatedVerdict } from "./model-endpoints.mjs";
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, allowedModelsFrom } from "./config.mjs";
@@ -203,6 +204,40 @@ function poolReserveOf(data, job, { notional, modelEndpoints, builtinModel }) {
 		candidates: sel.candidates.length,
 		...(name !== null ? { name } : {}),
 	};
+}
+
+/**
+ * Whether a run of `jobData` can bill nothing, whatever it calls (issue #1736): every model it may reach is on a subscription with no paid
+ * extra usage or is free, or its cap is 0. Stricter than the estimate, which says what a window holds: here count its model or the pool it draws
+ * from, its list, its fallbacks, its helpers and decision roles, and EVERY model of the deployment's role map and its project's, which the
+ * pickup adds to the list (`resolveModelRoles`) and picks from by what the machine then holds. A job with no list may call any model.
+ * `pools` is `poolReader`'s, whose answer has the role map (`modelRoles`). False wherever something can't be read or told.
+ */
+export function billsNothing(jobData, { overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, drawn = null, pools } = {}) {
+	try {
+		const { modelRoles, modelPools, projects } = pools();
+		if (modelRoles === undefined) return false;
+		const project = projectOf(jobData, projects);
+		const pooled = resolveModelPool(jobData, modelPools, project);
+		if (pooled.refused) return false;
+		const data = pooled.data, o = overlay ?? {};
+		if (effectiveCostCapMicros(data.maxCostUsd, o.maxCostUsd ?? envUsd(env.PI_MAX_COST_USD)) === 0) return true;
+		const draws = data.modelSelection !== undefined;
+		if (draws && drawn === null && modelSelectionProblem(data.modelSelection) !== null) return false;
+		const list = draws ? drawn !== null ? [`${drawn.provider}/${drawn.model}`] : data.modelSelection.candidates : data.models ?? allowedModelsFrom(env);
+		const model = data.model ?? o.model ?? env.PI_MODEL ?? DEFAULT_MODEL, asRole = !draws && model.startsWith("role:");
+		// A job that asks for a role and has no list gets one at the pickup: the models of the roles, and no other.
+		if (!asRole && (!Array.isArray(list) || list.length === 0)) return false;
+		const own = draws || asRole ? [] : [`${data.provider ?? o.provider ?? env.PI_PROVIDER ?? DEFAULT_PROVIDER}/${model}`];
+		const entries = roleEntriesFor(modelRoles, project);
+		if (asRole && !Object.hasOwn(entries, model.slice(5))) return false;
+		const roles = Object.values(entries).flatMap((entry) => [...roleRefsOf(entry), ...(entry?.fallbackModels ?? [])]);
+		const named = [...own, ...(list ?? []), ...(data.fallbackModels ?? []), ...(data.auxiliaryModels ?? []), ...roles].map(splitModelEntry).map((ref) => (ref === null ? null : { provider: ref.provider, id: ref.model }));
+		const free = (ref) => zeroRatedVerdict({ models: modelEndpoints?.models ?? null, endpoints: modelEndpoints?.endpoints ?? [], refs: [ref], builtinModel }).zeroRated;
+		return [...named, ...subscriptionRoutes({ watchDecisionModel: data.watchDecisionModel, questionGroupModel: data.questionGroupModel, answerDecisionModel: data.answerDecisionModel })].every((ref) => ref !== null && ((notional instanceof Set && notional.has(ref.provider)) || free(ref)));
+	} catch {
+		return false;
+	}
 }
 
 export function estimateReserve(jobData, { modelPools = {}, project = null, pools = null, ...options } = {}) {

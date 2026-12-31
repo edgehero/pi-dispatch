@@ -1540,11 +1540,17 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     const sealPins = m.sealPins ? m.sealPins.makeSealPins({ path: m.sealPins.sealPinsPath(tokensReal), fs, uid, platform: io.platform ?? process.platform, ...(random ? { random } : {}), log }) : new Map();
     const { makeAgentRequests } = await import("../agent-requests.mjs");
     const { makeHandledRequests } = await import("../handled-requests.mjs");
+    const { makeRequestLimits } = await import("../request-limits.mjs");
+    const { readRequestsToday } = await import("./requests-today.mjs");
+    const requestLimits = redis ? makeRequestLimits({ redis, now }) : null;
     const handledRequests = redis ? makeHandledRequests({ redis, now }) : null;
     pageDeps.handledRequests = handledRequests;
+    pageDeps.requestLimits = requestLimits;
+    // Issue #1736: what agents' sessions sent for a person today, for Home and for Settings > Access.
+    pageDeps.requestsToday = () => readRequestsToday({ people: pageDeps.people(), limits: requestLimits });
     actionDeps = {
       // Issue #1736: a person's grant for an agent's session, judged off the tokens file as it is at each call, and its two actions' store.
-      agentRequests: redis ? makeAgentRequests({ loadPageData: m.pages.loadPageData, pageDeps, readTokens, readOnly: () => Boolean(config.readOnly), handled: handledRequests, now, log }) : null,
+      agentRequests: redis ? makeAgentRequests({ loadPageData: m.pages.loadPageData, pageDeps, readTokens, readOnly: () => Boolean(config.readOnly), handled: handledRequests, limits: requestLimits, projects: grantProjects, now, log }) : null,
       requestGrants: {
         snapshot: () => m.tokens.readTokensSnapshot({ path: config.tokensPath, fs, uid }),
         projects: grantProjects,

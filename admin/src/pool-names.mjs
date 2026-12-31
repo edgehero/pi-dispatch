@@ -45,8 +45,9 @@ export function modelPoolShown(pool) {
  */
 export function poolReader({ triggersPath, projectsFile = null, fs = { readFileSync } }) {
   let facts = null;
+  const read = () => { const { modelPools, modelRoles } = parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath); return { modelPools: modelPools ?? {}, modelRoles: modelRoles ?? {} }; };
   return () => (facts ??= {
-    modelPools: parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath).modelPools ?? {},
+    ...read(),
     projects: projectsFile ? parseProjects(fs.readFileSync(projectsFile, "utf8"), projectsFile) : [],
   });
 }

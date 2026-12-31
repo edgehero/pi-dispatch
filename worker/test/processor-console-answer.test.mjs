@@ -182,6 +182,12 @@ test("enqueueForgeJob carries `console` as { by } and the question it answers, a
 	assert.deepEqual(added[2].data.console, { by: "alice", question });
 	for (const bad of [null, {}, { id: "x", generation: 2 }, { id: question.id }, { id: question.id, generation: 0 }, question.id]) await assert.rejects(enqueueForgeJob(queue, "github", { ...fields, console: { by: "alice", question: bad } }), /^TypeError: console-question-invalid$/, JSON.stringify(bad));
 	assert.equal(added.length, 3);
+	// Issue #1736: and whom an agent's session sent it for, which an older worker would drop, so the job waits for one that says it.
+	await enqueueForgeJob(queue, "github", { ...fields, console: { by: "mac", for: "alice", question, role: "dropped" } });
+	assert.deepEqual([added[3].data.console, added[3].data.dataVersion], [{ by: "mac", for: "alice", question }, 38]);
+	assert.equal(added[2].data.dataVersion === 38, false, "a person's own answer needs no newer worker");
+	for (const bad of [null, "", "@alice", "panel", 7]) await assert.rejects(enqueueForgeJob(queue, "github", { ...fields, console: { by: "mac", for: bad } }), /^TypeError: console-for-invalid$/, JSON.stringify(bad));
+	assert.equal(added.length, 4);
 });
 
 test("the answer bound: scrubbed first, refused when empty or above 8 KiB, never cut", () => {

@@ -60,7 +60,7 @@ export const PORTFOLIO_NO_ENVELOPE = "portfolio-no-envelope";
 import { DOLLAR_CAP_REASON, DOLLAR_KEY_PREFIX, deploymentWindowsOf, dollarLedgers, dollarSettlement, dollarsRecord, holdDeltas, holdPart, logSettledKeys, meteredMicros, modelDollarSettlement, notionalMicros, releaseDollars, reserveDollars, settleDollars } from "./dollar-budget.mjs";
 import { billedModelRows, callableModelRefs, notionalSnapshotProviders, reserveVerdict } from "./reserve-estimate.mjs";
 import { outputCapView } from "./output-cap.mjs";
-import { answerTrailComment, consoleAnswerBy, consoleDraftOf } from "./console-answer.mjs";
+import { answerTrailComment, consoleAnswerBy, consoleDraftOf, consoleForOf } from "./console-answer.mjs";
 import { replyFirstText } from "./approval-first.mjs";
 import { readDoneMeans } from "./finish-line.mjs";
 import { readMainVerdict, tokenAskOf } from "./main-check.mjs";
@@ -630,7 +630,7 @@ async function runJobInner(job, deps) {
 			// Issue #1470: a To do's says who reported it and what came of it, never the reference or the note, and stands alone:
 			// nobody replied on the item, so there is no reply to acknowledge.
 			const todo = isTodo(record);
-			const trail = todo ? todoTrailComment(by, record.answer?.report?.outcome) : by === null ? null : answerTrailComment(by, job.trigger?.comment?.body);
+			const trail = todo ? todoTrailComment(by, record.answer?.report?.outcome, consoleForOf(job.console)?.for) : by === null ? null : answerTrailComment(by, job.trigger?.comment?.body, null, consoleForOf(job.console)?.for);
 			if (trail !== null && deps.redis && (await claimConsoleTrail(deps.redis, job, deps.log ?? (() => {})))) await deps.comment?.(job, trail);
 			// Issue #1567: which run goes on with it, where the one that asked waits paused, or took it in the moment since.
 			const waits = !todo && ["live", "woken"].includes(await deps.questionPauses?.store.standing(record.id, record.generation));
@@ -3884,7 +3884,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		if (job.parkedReply === true && job.console !== undefined) {
 			const by = consoleAnswerBy(job.console);
 			if (by === null) log("console_answer_by_invalid", { kind: job.kind ?? null });
-			else if (await claimConsoleTrail(redis, job, log)) await comment(job, answerTrailComment(by, job.trigger?.comment?.body, job.console?.draftRunId));
+			else if (await claimConsoleTrail(redis, job, log)) await comment(job, answerTrailComment(by, job.trigger?.comment?.body, job.console?.draftRunId, consoleForOf(job.console)?.for));
 		}
 
 		// The user the gate above decided is the user that runs: one answer, never two call sites that agree.

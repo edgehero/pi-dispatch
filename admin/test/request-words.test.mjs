@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ACTION_AGENT_POLICIES, REQUEST_GRANT_POLICY, actionAgentPolicy, authorizeTransition } from "../src/action-policy.mjs";
-import { REQUEST_OUTSIDE_NOTE, makeAgentRequests, rowRefusal } from "../src/agent-requests.mjs";
+import { REQUEST_OUTSIDE_NOTE, bodyRefusal, makeAgentRequests, planRefusal, rowRefusal } from "../src/agent-requests.mjs";
 import { accessGrant, accessRequests } from "../src/console/panels/devices.mjs";
 import { auditOf } from "../src/console/grant-actions.mjs";
 import { handledHere, handledLine, handledPlace } from "../src/console/handled-part.mjs";
@@ -9,7 +9,9 @@ import { HANDLED_ITEM_MAX, HANDLED_KEEP_MS, handledKey, handledOf, makeHandledRe
 import { COUNCIL_STATES } from "@edgehero/pi-dispatch/council-record";
 import { councilHas } from "../src/council-view.mjs";
 import { escapeControls } from "@edgehero/pi-dispatch/projects";
+import { billsNothing } from "@edgehero/pi-dispatch/reserve-estimate";
 import { TOOL_ACTIONS } from "../src/tool-names.mjs";
+import { countedCost, makeRequestLimits } from "../src/request-limits.mjs";
 import { LINK_MAX, ON_WORD_OF_MAX, REQUEST_ACTS, REQUEST_GRANT_OF_ACTION, WHY_MAX, saidOfBody } from "../src/request-words.mjs";
 
 // What a session's call about a request says, what no grant opens, and what the pages keep of it (issue #1736, REQ-AGENT-REQUESTS).
@@ -20,7 +22,7 @@ const evidence = { action: "question-withdraw", by: "rob", until: "2027-01-30T00
 
 test("a session says on whose word and why; a person may leave both out", () => {
   assert.deepEqual(saidOfBody({ onWordOf: "yes, close it", why: "Done by hand", link: "acme/web#12" }, { session: true, act: "withdraw" }), { said: { onWordOf: "yes, close it", why: "Done by hand", link: "acme/web#12" } });
-  for (const onWordOf of [undefined, null, "", "   ", "\u200b\u202e"]) assert.match(saidOfBody({ onWordOf, why: "x" }, { session: true, act: "withdraw" }).refusal, /quote what they said/, JSON.stringify(onWordOf));
+  for (const onWordOf of [undefined, null, "", "   ", "\u200b\u202e", "\ufe0f\u034f", "\u{e0100}", "\u0301 \u0301"]) assert.match(saidOfBody({ onWordOf, why: "x" }, { session: true, act: "withdraw" }).refusal, /quote what they said/, JSON.stringify(onWordOf));
   for (const why of [undefined, "", " \n "]) assert.match(saidOfBody({ onWordOf: "yes", why }, { session: true, act: "withdraw" }).refusal, /Say why/, JSON.stringify(why));
   assert.deepEqual(saidOfBody({}), { said: {} });
   for (const key of ["onWordOf", "why", "link"]) for (const bad of [1, true, ["x"], { a: 1 }]) assert.match(saidOfBody({ [key]: bad }).refusal, /must be text/, `${key} ${JSON.stringify(bad)}`);
@@ -85,7 +87,7 @@ test("the policy takes a grant for the one action it was judged for, on the cons
     assert.deepEqual(authorizeTransition({ actor: agent, action: name, surface: "api", requestGrant: { ...evidence, action: name } }), without, `${name}, planted as the action`);
   }
   assert.deepEqual(Object.keys(REQUEST_GRANT_OF_ACTION).sort(), [...REQUEST_GRANT_POLICY].sort(), "the policy and the reader name the same actions");
-  assert.deepEqual(Object.values(REQUEST_GRANT_OF_ACTION).sort(), [...REQUEST_ACTS].sort());
+  assert.deepEqual([...new Set(Object.values(REQUEST_GRANT_OF_ACTION))].sort(), [...REQUEST_ACTS].sort());
 });
 
 test("giving, changing and stopping a grant is a person's alone: no tool, no card and no token has it", () => {
@@ -109,8 +111,9 @@ test("a session whose token, tokens file or list can't be read is let nothing", 
   assert.equal((await made(() => ({ file: file("d".repeat(64)) })).read(session)).status, 403, "a token made again under the name is another token");
   assert.equal((await made(() => ({ file: file() })).read(session)).status, 503, "a list that can't be read is no empty list");
   assert.equal((await made(() => ({ file: file() }), async () => ({ snapshot: { parked: [], parkedUnreachable: "ECONNREFUSED" } })).read(session)).status, 503);
-  assert.equal((await made(() => ({ file: file() })).judge(session, "question-withdraw", { questionId: ID, onWordOf: "yes", why: "x" })).status, 503);
-  assert.deepEqual(await made(() => ({ file: file() })).judge(session, "question-answer", { questionId: ID }), { none: true }, "an act no grant names is the policy's to refuse");
+  assert.equal((await made(() => ({ file: file() })).judge(session, "question-withdraw", { questionId: ID, generation: 1, onWordOf: "yes", why: "x" })).status, 503);
+  assert.deepEqual(await made(() => ({ file: file() })).judge(session, "todo-hold", { questionId: ID }), { none: true }, "an act no grant names is the policy's to refuse");
+  assert.match((await made(() => ({ file: file() })).judge(session, "question-answer", { questionId: ID, generation: 1, text: "x", onWordOf: "yes" })).refusal, /does not let it answer/);
   for (const role of ["viewer", "fleet-chat"]) assert.equal((await made(() => ({ file: file() })).read({ ...session, role })).status, 403, role);
 });
 
@@ -118,7 +121,7 @@ test("what became of a request is kept whole or not at all, and what a later rel
   const good = { v: 1, id: ID, action: "withdraw", by: "my-terminal", generation: 2, for: "rob", why: "Done", link: "acme/web#12", at: 5 };
   const { v, ...kept } = good;
   assert.deepEqual(handledOf(JSON.stringify(good)), kept);
-  for (const bad of [null, "", "{", "[]", "1", ...[{ v: 2 }, { id: "x" }, { action: "answer" }, { by: "<b>" }, { by: undefined }, { at: "5" }, { for: "Rob Boerman" }, { generation: 0 }, { generation: undefined }].map((x) => JSON.stringify({ ...good, ...x }))]) assert.equal(handledOf(bad), null, String(bad));
+  for (const bad of [null, "", "{", "[]", "1", ...[{ v: 2 }, { id: "x" }, { action: "merge" }, { by: "<b>" }, { by: undefined }, { at: "5" }, { for: "Rob Boerman" }, { generation: 0 }, { generation: undefined }].map((x) => JSON.stringify({ ...good, ...x }))]) assert.equal(handledOf(bad), null, String(bad));
   const calls = [];
   const chain = new Proxy({}, { get: (_, op) => (...args) => { calls.push([op, ...args]); return op === "exec" ? Promise.resolve([[null, "OK"]]) : chain; } });
   const store = makeHandledRequests({ redis: { multi: () => chain }, now: () => 5 });
@@ -178,6 +181,76 @@ test("an answer that joined the line while the page was read keeps its request, 
   assert.equal(told.note, REQUEST_OUTSIDE_NOTE);
   // What the console does not reach is said, never that there is none.
   const short = makeAgentRequests({ readTokens: () => ({ file }), now: () => Date.parse("2026-12-31T00:00:00Z"), loadPageData: async () => ({ snapshot: { parked: [row], parkedQuestionsMore: 43 } }), pageDeps: {} });
-  assert.match((await short.read(session, { id: "f".repeat(12) })).body.error, /43 older requests wait past what the console reads/);
-  assert.equal((await short.read(session, { project: "web" })).body.more, 43);
+  assert.match((await short.read(session, { id: "f".repeat(12) })).body.error, /More requests wait than the console reads at once/);
+  // How many wait in every project is a person's to know.
+  assert.equal((await short.read(session, { project: "web" })).body.more, true);
+  assert.doesNotMatch(JSON.stringify([await short.read(session, { id: "f".repeat(12) }), await short.read(session, {})]), /43/);
+  assert.equal((await short.read({ name: "rob", role: "operator" }, {})).body.more, 43);
+});
+
+test("a session sends the answer alone: every field that does more is refused by its name, and so is another way for a To do", () => {
+  const named = { questionId: ID, generation: 1, onWordOf: "yes" };
+  for (const [action, body] of [["question-answer", { text: "per key" }], ["question-answer", { decision: "choice", choice: "a" }], ["parked-answer", { jobId: "gh-1", answers: [] }], ["todo-report", { outcome: "done", reference: "A-1", date: "2027-01-02", note: "in" }], ["todo-report", { outcome: "cannot" }], ["todo-tick", { steps: 1, done: true }], ["question-withdraw", { why: "x", link: "acme/web#1" }]]) assert.equal(bodyRefusal(action, { ...named, ...body }), null, action);
+  for (const [action, field] of [["question-answer", "keep"], ["question-answer", "again"], ["question-answer", "fromFolder"], ["question-answer", "fromEarlier"], ["question-answer", "uncommitted"], ["parked-answer", "keep"], ["parked-answer", "draftRunId"], ["todo-report", "photo"], ["todo-report", "keep"], ["todo-report", "rule"], ["todo-report", "hosts"], ["todo-tick", "over"], ["question-withdraw", "text"]]) {
+    assert.match(bodyRefusal(action, { ...named, outcome: "done", [field]: true }) ?? "", new RegExp(`can't send (?:${field}|outcome)`), `${action} ${field}`);
+  }
+  for (const outcome of ["other", "yourself", "date", undefined, ["done"]]) assert.match(bodyRefusal("todo-report", { ...named, outcome }), /done or as cannot/);
+  for (const bad of [{ questionId: "x" }, { generation: undefined }, { generation: "1" }]) assert.match(bodyRefusal("question-answer", { ...named, ...bad }), /generation you read/);
+  assert.doesNotMatch(bodyRefusal("question-answer", { ...named, "<img>": 1 }), /img/);
+});
+
+test("a plan that approves, lets a merge go on or reaches an always-on automation is no session's to send", () => {
+  assert.equal(planRefusal({ kind: "question-answer" }), null);
+  for (const plan of [null, undefined, { approval: { decision: "approved" } }, { aboutMain: {} }, { reviewSays: "x" }, { resident: "ops" }, { kind: "question-answer", folder: true }]) assert.equal(typeof planRefusal(plan), "string", JSON.stringify(plan));
+});
+
+test("a run that can bill nothing counts no dollars, every other its most, and one that nobody can bound is refused", () => {
+  for (const reserve of [{ dollarsMicros: 0, unreserved: true }, { dollarsMicros: 0, zeroRated: true }, { dollarsMicros: null, capMicros: null }]) {
+    assert.deepEqual(countedCost({ ...reserve, billsNothing: true }), { micros: 0 }, JSON.stringify(reserve));
+    // What a window would hold says nothing of what a run may cost.
+    assert.match(countedCost(reserve).refusal, /may call a paid model and has no maximum cost/, JSON.stringify(reserve));
+    assert.deepEqual(countedCost({ ...reserve, capMicros: 5_000_000 }), { micros: 5_000_000 }, JSON.stringify(reserve));
+  }
+  assert.deepEqual(countedCost({ dollarsMicros: 2_000_000, capMicros: 2_000_000 }), { micros: 2_000_000 });
+  assert.deepEqual(countedCost({ dollarsMicros: 0, onCredit: "work", billsNothing: true, capMicros: 5 }), { micros: 5 }, "a login's credit is somebody's money");
+  for (const bad of [null, undefined, {}, { unknown: true, billsNothing: true }, { invalid: "x", capMicros: 1 }, { capMicros: null }, { capMicros: -1 }, { capMicros: 1.5 }, { onCredit: "work", capMicros: null }, { capMicros: 2_000_000, noLimit: true }]) assert.equal(typeof countedCost(bad).refusal, "string", JSON.stringify(bad));
+});
+
+test("a run bills nothing only where no model it may reach does: its list, its helpers, its pool and every role of the deployment", () => {
+  const modelEndpoints = { models: { providers: { ollama: { baseUrl: "http://host.docker.internal:11434/v1", api: "openai-completions", models: [{ id: "qwen3" }, { id: "qwen4" }] } } }, endpoints: [{ id: "ollama", host: "host.docker.internal", port: 11434, slots: 2 }] };
+  const projects = [{ id: "web", members: ["github:acme/web"] }], notional = new Set(["openai"]), PAID = "anthropic/claude-opus-5-5";
+  const read = (modelRoles, modelPools = {}) => () => ({ modelRoles, modelPools, projects });
+  const free = (job, { roles = {}, pools = read(roles), ...over } = {}) => billsNothing({ kind: "github", repo: "acme/web", ...job }, { modelEndpoints, notional, pools, ...over });
+  const local = { provider: "ollama", model: "qwen3", models: ["ollama/qwen3"] }, plan = { provider: "openai", model: "gpt-5.5", models: ["openai/gpt-5.5"] };
+  const pool = (candidates) => ({ modelSelection: { strategy: "random", candidates }, models: candidates });
+  for (const job of [local, plan, { ...local, models: ["ollama/qwen3", "openai/gpt-5.5"] }, pool(["ollama/qwen3", "ollama/qwen4"]), { provider: "anthropic", model: "x", maxCostUsd: 0 }]) assert.equal(free(job), true, JSON.stringify(job));
+  for (const job of [{ provider: "ollama", model: "qwen3" }, { provider: "openai", model: "gpt-5.5" }, { ...local, models: ["ollama/qwen3", PAID] }, { ...local, auxiliaryModels: [PAID] }, { ...local, auxiliaryModels: ["no slash"] }, { ...local, fallbackModels: [PAID] }, { ...local, watchDecisionModel: { provider: "anthropic", id: "x" } }, pool(["ollama/qwen3", PAID]), {}]) assert.equal(free(job), false, JSON.stringify(job));
+  // A role of the deployment, or of its project, joins what the run may call; another project's does not.
+  for (const entry of [PAID, { model: "ollama/qwen3", fallbackModels: [PAID] }, { candidates: ["ollama/qwen3", PAID] }]) for (const scope of ["default", "web"]) for (const job of [local, plan, pool(["ollama/qwen3", "ollama/qwen4"])]) assert.equal(free(job, { roles: { [scope]: { planner: entry } } }), false, JSON.stringify([scope, entry]));
+  assert.equal(free(local, { roles: { default: { planner: "openai/gpt-5.5" }, ops: { planner: PAID } } }), true);
+  assert.equal(free({ model: "role:planner" }, { roles: { default: { planner: "openai/gpt-5.5" } } }), true);
+  assert.equal(free({ model: "role:planner" }, { roles: { default: { planner: "openai/gpt-5.5", other: PAID } } }), false);
+  assert.equal(free({ model: "role:gone" }, { roles: {} }), false);
+  // A pool's drawn model goes on alone. What can't be read is never free.
+  assert.equal(free(pool(["ollama/qwen3", PAID]), { drawn: { provider: "ollama", model: "qwen3" } }), true);
+  for (const pools of [undefined, () => { throw new Error("no"); }, () => ({ modelPools: {}, projects })]) assert.equal(billsNothing({ kind: "github", repo: "acme/web", ...local }, { modelEndpoints, notional, pools }), false);
+  assert.equal(free(local, { modelEndpoints: null }), false);
+});
+
+test("a Stop pressed while a confirm runs is seen before anything is counted", async () => {
+  const at = "2026-12-30T00:00:00.000Z", grant = { ...GRANT, actions: ["answer"], answersADay: 1, usdADay: 1, at };
+  let given = grant; const took = [];
+  const service = makeAgentRequests({ readTokens: () => ({ file: { version: 1, tokens: [{ name: "rob", role: "operator", sha256: "r", createdAt: "2026-01-01T00:00:00.000Z" }, { name: "mac", role: "agent", sha256: "h", createdAt: "2026-01-01T00:00:00.000Z" }], carry: { extras: given === null ? {} : { mac: { requestGrant: given } } } } }), now: () => Date.parse("2026-12-31T00:00:00Z"), loadPageData: async () => ({}), pageDeps: {}, limits: { take: async (x) => { took.push(x.micros); return { ok: true, day: "d" }; } } });
+  const session = { name: "mac", role: "agent", tokenHash: "h" }, evidence = { act: "answer", by: "rob", at, project: "web" };
+  assert.equal((await service.take(session, evidence, 5)).taken.micros, 5);
+  for (const next of [null, { ...grant, at: "2026-12-30T00:00:01.000Z" }]) { given = next; assert.equal((await service.take(session, evidence, 5)).status, 403); }
+  assert.deepEqual(took, [5]);
+});
+
+test("a Valkey that does not answer lets no answer through, and a day it can't read is no empty day", async () => {
+  const dead = makeRequestLimits({ redis: { eval: async () => { throw new Error("no"); }, hmget: async () => { throw new Error("no"); } }, now: () => 0 });
+  assert.deepEqual(await dead.take({ name: "a", micros: 0, answersADay: 1, usdADay: 1 }), { unread: true });
+  assert.equal(await dead.today(["a"]), null);
+  await dead.giveBack({ name: "a", day: "2026-12-31", micros: 0 });
+  assert.equal(await makeRequestLimits({ redis: { hmget: async () => ["x", "1"] }, now: () => 0 }).today(["a"]), null);
 });

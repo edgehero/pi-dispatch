@@ -86,7 +86,8 @@ test("the shipped table names what an older worker would misread, and this build
 	// Issue #1778: a job held to some logins needs 35: an older worker would move it to another login when its own is full.
 	// Issue #1778: a pool that splits a model between its agents needs 36: an older worker would refuse the pool as one it cannot read.
 	// Issue #1697: a task or a draft with pictures needs 37, by value rules: an older worker would run it without them and say nothing of it.
-	assert.equal(JOB_DATA_VERSION, 37);
+	// Issue #1736: an answer an agent's session sent for a person needs 38, by a value rule: an older worker would name the session as if a person had answered.
+	assert.equal(JOB_DATA_VERSION, 38);
 	assert.equal(JOB_DATA_VERSION_FIELD, "dataVersion");
 });
 

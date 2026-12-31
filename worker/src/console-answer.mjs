@@ -37,6 +37,16 @@ export function consoleAnswerBy(meta) {
 	return typeof by === "string" && TOKEN_NAME_RE.test(by) ? by : null;
 }
 
+/**
+ * Whom an agent's session answered for (issue #1736), as `job.console.for` carries it beside `by`, its own name: the operator whose grant let
+ * it. Null where the job names nobody, which is a person's own answer, `{ invalid: true }` for what is no console name, or the panel's.
+ */
+export function consoleForOf(meta) {
+	if (!meta || !Object.hasOwn(meta, "for")) return null;
+	const name = consoleAnswerBy({ by: meta.for });
+	return name === null || name === PANEL_ANSWER_BY || consoleAnswerBy(meta) === null || meta.by === PANEL_ANSWER_BY ? { invalid: true } : { for: name };
+}
+
 /** The provenance is all-or-none. A model's free-text source label never reaches the trail or touch index. */
 export function consoleDraftOf(meta) {
 	const fields = ["draftRunId", "draftDigest", "draftSourceRunId"];
@@ -94,6 +104,15 @@ export function boundAnswerText(raw) {
 	return { text };
 }
 
+/** Who answered, in words: the name, or "the agent mac for rob" where an agent's session did for a person (issue #1736). */
+export const senderWords = (by, forPerson) => (consoleAnswerBy({ by: forPerson }) === null ? by : `the agent ${by} for ${forPerson}`);
+
+/** Who sent a job's answer, for a page: the name, with whom an agent's session sent it for behind it; null where no console did. */
+export const signerOf = (meta) => {
+	const by = consoleAnswerBy(meta), sentFor = consoleForOf(meta)?.for;
+	return by === null || sentFor === undefined ? by : `${by} for ${sentFor}`;
+};
+
 /**
  * The trail comment for an answer: the name, then the text as a markdown blockquote, one `> ` per line (an empty line
  * too, `> ` alone, so the quote never breaks and nothing below it reads as the deployment's own words).
@@ -109,9 +128,10 @@ export function boundAnswerText(raw) {
  * longer a mention, so an operator's answer cannot ping people or teams on the forge under the deployment's identity.
  * Chosen over wrapping in backticks, which a backtick in the text could close. U+200B is a format character, not a
  * control one, and the scrub above has already removed every control the text had. The name needs no neutralising:
- * its charset holds no `@`. The panel's reserved name (`PANEL_ANSWER_BY`) gets its own head line.
+ * its charset holds no `@`. The panel's reserved name (`PANEL_ANSWER_BY`) gets its own head line. `forPerson` is whom an agent's session
+ * answered for (issue #1736), so nobody who reads the item takes the session's name for a person's.
  */
-export function answerTrailComment(by, text, draftRunId = null) {
+export function answerTrailComment(by, text, draftRunId = null, forPerson = null) {
 	const quoted = scrubAnswerText(text)
 		.replace(/&/g, "&amp;")
 		.replace(/</g, "&lt;")
@@ -120,7 +140,7 @@ export function answerTrailComment(by, text, draftRunId = null) {
 		.split("\n")
 		.map((line) => `> ${line}`)
 		.join("\n");
-	const head = by === PANEL_ANSWER_BY ? "Answered from an operator's /dispatch panel" : `Answered from the operator console by ${by}`;
+	const head = by === PANEL_ANSWER_BY ? "Answered from an operator's /dispatch panel" : `Answered from the operator console by ${senderWords(by, forPerson)}`;
 	const draft = typeof draftRunId === "string" && /^[A-Za-z0-9._:-]{1,200}$/.test(draftRunId) ? `\n\nDrafted in run ${draftRunId}.` : "";
 	return `${head}:\n\n${quoted}${draft}`;
 }

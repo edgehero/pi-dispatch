@@ -7,10 +7,11 @@
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { usedTodayWords } from "../requests-today.mjs";
 import { wfCard } from "./automation-page.mjs";
 import { actForm, editor, field } from "./config-ui.mjs";
 import { DEFAULT_CONSOLE_COMMANDS } from "../access-words.mjs";
-import { GRANT_DAYS_DEFAULT, grantDay, grantSays } from "../grant-actions.mjs";
+import { GRANT_ANSWERS_DEFAULT, GRANT_DAYS_DEFAULT, GRANT_USD_DEFAULT, grantBrief, grantDay } from "../grant-actions.mjs";
 import { REQUEST_ACTS, REQUEST_ACT_WORDS } from "../../request-words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { canAct, clockHtml, plural, timeHtml } from "./common.mjs";
@@ -197,12 +198,13 @@ export function accessRows(view) {
   const known = knownSettings({ ...view, query: {} });
   const of = (key) => (known.env === null || known.unread.includes(key) ? undefined : known.env[key] ?? null);
   const roots = of("PI_DISPATCH_RUN_ROOTS"), hour = of("PI_DISPATCH_RUN_PER_HOUR");
+  const grants = agentsOf(view).map((p) => p.grant).filter((g) => g && g.ended !== true);
   const starts = roots === undefined || hour === undefined ? "not known" : !roots || !hour || hour === "0" ? false : `${hour} an hour`;
   return [
     ["See where work is", true, true, true],
-    // Issue #1736: of the requests alone, and only where a person let one.
-    ["Read titles and text", true, false, agentsOf(view).some((p) => p.grant && p.grant.ended !== true) ? "requests you let it" : false],
-    ["Answer and approve", true, false, false],
+    // Issue #1736: of the requests alone, and only where a person let one. An approval is never a session's.
+    ["Read titles and text", true, false, grants.length > 0 ? "requests you let it" : false],
+    ["Answer and approve", true, false, grants.some((g) => ["answer", "report"].some((act) => g.actions?.includes(act))) ? "answers you let it" : false],
     ["Start a task", true, false, starts],
     ["Change a setting", true, false, "you confirm"],
   ];
@@ -252,7 +254,7 @@ const agentsOf = (view) => {
 const namesOf = (list) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`);
 export const GRANT_WORDS = Object.freeze({
   title: "Handling requests for you",
-  unread: "It holds a grant that opens nothing: this release can't read it, or the token of who gave it was made anew",
+  unread: "Its grant opens nothing: this release can't read it, or who gave it has a new token",
   words: "It must quote what you said each time. pi-dispatch can't check that you said it.",
   reads: "It reads these requests in full. Their words may come from an issue or a page.",
   machine: "A session under your own account on the console's machine can open the tokens file itself. This grant limits its token, not that account.",
@@ -262,7 +264,7 @@ function grantLine(view, p) {
   if (g === null) return "may not read or change a request";
   if (g === false) return GRANT_WORDS.unread;
   const projects = g.projects.length > 3 ? plural(g.projects.length, "project") : namesOf(g.projects);
-  return g.ended ? html`its grant for ${projects} ended on ${grantDay(g.until)}` : html`may ${grantSays(g)} of ${projects} until ${grantDay(g.until)}, by ${g.by === view.name ? "you" : g.by}`;
+  return g.ended ? html`its grant for ${projects} ended on ${grantDay(g.until)}` : html`may ${grantBrief(g)} of ${projects} until ${grantDay(g.until)}, by ${g.by === view.name ? "you" : g.by}${usedTodayWords(view, p.name, g)}`;
 }
 /** `p-wacs-req`: which session may handle requests for a person, until when, and its stop. */
 export function accessRequests(view) {
@@ -285,6 +287,8 @@ export function accessGrant(view) {
     return actForm("agent-grant-set", { hidden: [["name", p.name]], label: g === null ? "Let it" : "Change it", fields: html`
       <fieldset class="field"><legend class="field__label">It reads the requests of</legend>${projects.map((id) => tick("projects", id, id, g?.projects.includes(id) === true))}<p class="field__err" data-field-error="projects" hidden></p></fieldset>
       <fieldset class="field"><legend class="field__label">And it may</legend>${REQUEST_ACTS.map((a) => tick("acts", a, REQUEST_ACT_WORDS[a], g?.actions.includes(a) === true))}${tick("ownerDecisions", null, "also for an owner's decision", g?.ownerDecisions === true, false)}<p class="field__err" data-field-error="acts" hidden></p></fieldset>
+      ${field("answersADay", "Answers and reports a day, at most", { type: "int", value: String(g?.answersADay ?? GRANT_ANSWERS_DEFAULT) })}
+      ${field("usdADay", "Dollars a day for the runs they start, at most", { value: String(g?.usdADay ?? GRANT_USD_DEFAULT), hint: "A run on a subscription counts as an answer alone. A paid run with no maximum stays yours. A review or a next task that such a run starts has its own limit and is not counted here." })}
       ${field("days", "It ends after", { type: "int", value: String(GRANT_DAYS_DEFAULT), options: [["7", "7 days"], ["30", "30 days"], ["90", "90 days"]].map(([value, label]) => ({ value, label })) })}` });
   };
   const body = view.readOnly ? note("This console is read-only, so nothing is given or stopped here.")

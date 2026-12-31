@@ -3003,7 +3003,7 @@ adversarial passes did.
   anyone it admits may start that trigger's work today. No per-trigger answerer list: the answer starts a new run of the
   asking trigger, which that same author could start, and with `approve-decline` only `/approve` or `/decline` binds.
   The console's answer is person-only and audited.
-  AMENDED 2026-12-31 (#1736): a session under a person's grant withdraws such a question only where that person ticked owner's decisions, and answers none yet.
+  AMENDED 2026-12-31 (#1736): a session under a person's grant withdraws such a question only where that person ticked owner's decisions, and answers it only there too (its second half).
 - **What closes it**: a per-trigger answerer list (forge ids, or a role the forge reports), checked at binding before any
   spend, or a decision that the author gate is the right bound.
 - **Traces**: `REQ-QUESTION-LIFECYCLE`, `CONST-TRIGGER-AUTHOR-GATE`, `INT-QUESTION-STATE-CONTRACT`.

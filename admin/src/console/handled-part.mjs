@@ -12,8 +12,9 @@ export function handledPlace(link) {
   if (!link.startsWith("https://")) return html`<span class="code">${link}</span>`;
   try { return ui.outLink({ href: link, label: new URL(link).host }); } catch { return html`<span class="code">${link}</span>`; }
 }
-/** Who withdrew it, in one sentence. */
-export const handledBy = (h) => `${h.by} withdrew what pi asked${h.for === undefined ? "" : ` for ${h.for}`}`;
+const DID = Object.freeze({ withdraw: ["withdrew what pi asked", "withdrew it"], answer: ["answered what pi asked", "answered it"], report: ["reported the To do", "reported it"] });
+/** Who handled it, in one sentence. */
+export const handledBy = (h) => `${h.by} ${DID[h.action][0]}${h.for === undefined ? "" : ` for ${h.for}`}`;
 /** Why and where, or null where neither was said. */
 export function handledWhy(h) {
   const place = handledPlace(h.link);
@@ -24,5 +25,5 @@ export const handledHere = (h, asked) => (h !== null && h !== undefined && h.id 
 /** The run page's line. */
 export function handledLine(h) {
   const why = handledWhy(h);
-  return html`<p class="note"><b>${h.by}</b> withdrew it${h.for === undefined ? null : html` for <b>${h.for}</b>`}, ${clockHtml(h.at)}${why === null ? null : html`: ${why}`}</p>`;
+  return html`<p class="note"><b>${h.by}</b> ${DID[h.action][1]}${h.for === undefined ? null : html` for <b>${h.for}</b>`}, ${clockHtml(h.at)}${why === null ? null : html`: ${why}`}</p>`;
 }

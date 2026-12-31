@@ -606,7 +606,7 @@ export function evaluateAgentAction(name, { before, after, plan = null, payload 
 }
 
 /** The actions a person's grant can open for a session (issue #1736); no grant opens another. */
-export const REQUEST_GRANT_POLICY = Object.freeze(["question-withdraw"]);
+export const REQUEST_GRANT_POLICY = Object.freeze(["question-answer", "parked-answer", "todo-report", "todo-tick", "question-withdraw"]);
 
 /**
  * Issue #1736: `requestGrant` is what `agent-requests.mjs` found of a person's grant for this one call: `{ action, by, until }`. It stands in

@@ -6947,34 +6947,55 @@ You can tell a session in your terminal "that one is done, close it", and let it
 the right in **Settings > Access**, under **Handling requests for you**. It is off until you do.
 
 1. Make a token for the session, as above, and give it a name you will know in the log: `my-terminal`.
-2. In **Settings > Access**, press **Let it** beside that name. Tick the projects, what it may do and when it ends (90 days at most), then confirm.
+2. In **Settings > Access**, press **Let it** beside that name. Tick the projects and what it may do, set the most it may send and spend in a day, and choose when it ends (90 days at most). Then confirm.
 3. Put the token in that session's shell as `PI_CONSOLE_TOKEN`.
 
-The session then has three commands:
+The session then has these commands:
 
 ```sh
 pi-dispatch requests list
 pi-dispatch requests show 3f9a1c0b7d2e
 pi-dispatch requests withdraw 3f9a1c0b7d2e --on-word-of "yes, close it, I did that yesterday" --reason "Done by hand" --link acme/web#12
+pi-dispatch requests answer 3f9a1c0b7d2e --choice per-account --on-word-of "do it per account"
+pi-dispatch requests report 81c04e7a92bb --outcome done --reference "PO 4417" --on-word-of "I ordered it, PO 4417"
+pi-dispatch requests tick 81c04e7a92bb --step 2 --on-word-of "the second one is done too"
 ```
+
+- `answer` takes one of `--choice`, `--text "<words>"`, `--approve` or `--decline`. A request with more than one question takes
+  `--pick <question>=<choice>` or `--say <question>="<words>"` once for each. `show` prints the names to use.
+- `report` says how a To do ended, `done` or `cannot`. It takes `--reference`, `--date` and `--note` where the To do asks for them.
+- `tick` marks one step of a To do. With `--undo` it takes the mark off again.
 
 `--preview` says what would happen and sends nothing. `--json` is for a program. An id may be cut to its first 8 characters or more.
 
 - **It sees only the projects you ticked.** A request of another project does not exist for it.
-- **It says on whose word.** It must quote what you said and give a reason. The [audit log](#the-audit-log) keeps both, with its own name and yours.
+- **It says on whose word.** It must quote what you said, and give a reason to withdraw one. The [audit log](#the-audit-log) keeps both, with its own name and yours.
   The run and the task say who withdrew it, for whom and why, to people who change things.
+- **It has a limit a day.** An answer and a report each count as one, and a tick counts as none. The form suggests 10 a day and $20 for the
+  runs they start. A run counts for the most it may cost. A run on a subscription costs you nothing extra, so it counts as an answer
+  alone. A paid run with no maximum, or one whose cost can't be told, stays yours. The day begins at 00:00 UTC.
+  A run counts as free only when every model it may call is, also those of your [model roles](model-roles.md).
+  A review that such a run gets, and a next task it starts, have limits of their own and are not counted here.
+- **Everybody can see who it was.** The comment on the issue says "Answered from the operator console by the agent my-terminal for rob". For a question it has the answer with it. The run and the task say it too.
+  A task on a folder has no issue to comment on, so there the run says who withdrew its question.
+- **You can take an answer back** until its run starts, with **Withdraw** on the task, as you can with your own. It still counts for that day.
+- **Home shows it.** Under **Today** stands how many answers each session sent, with the way to them in the audit log and a **Stop**.
 - **You stop it at once.** Press **Stop** on the same page. Its next call is refused, also one it had already previewed.
 - **It can't give itself more.** Only a person gives, changes or stops this, and never from a page or a card.
 
 Some requests stay yours, whatever you tick:
 
 - an approval, and a change to a protected file
+- a higher limit, a merge, a secret, a sign-in, a goal, an answer rule and who has access
+- opening a website for a job, how a task ends, and keeping an answer for the whole project
 - a question about a `main` branch that fails, since its answers let merges go on
+- the report of a To do that a review asked for, since a merge may follow it
+- the answer to a task on a folder, which also says from which files pi goes on
 - a request that a council still has
 - a question an always-on automation asks on its page, which belongs to no project
 - an owner's decision, unless you tick that too
 
-With your own operator token you read every request with these commands and withdraw a question or a To do, and each change asks
+With your own operator token you read every request with these commands, answer it, report it or withdraw it, and each change asks
 you yes or no in the terminal. An approval and a question of an always-on automation are handled on their page.
 
 If **Stop** is refused because the audit log can't be written, use `pi-dispatch-console token revoke --name my-terminal`: the token then
@@ -6983,6 +7004,9 @@ does nothing at all. A grant also ends when the token of the person who gave it 
 **What this cannot do.** pi-dispatch can't check that you really said the quoted words. A session that runs under your own account on
 the console's machine can also open the tokens file itself, whatever you ticked. The right limits the token, not that account.
 The words of a request come from a run, and through it from issues and pages, so the commands mark each line of them.
+A run goes on with whoever paid for the run that asked. Where a key paid for that one, or nobody wrote down who did, it counts as paid
+here, also when another machine has a subscription for it. One rare case is not seen: a run in a saved conversation that turned out too
+old begins anew, and a machine whose login is no longer its default may then use a key.
 
 #### What agents may do on a machine
 
