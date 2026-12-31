@@ -13,7 +13,7 @@ import { folderTaskFacts } from "@edgehero/pi-dispatch/folder-tasks";
 import { commentAutomationOf } from "@edgehero/pi-dispatch/new-task";
 import { makeFieldsOf, newItemRef } from "@edgehero/pi-dispatch/roadmap-asks";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
-import { SAME_TASKS_SHOWN, commonWordsOf, sameTasksOf, sameTitle, saysEnough, taskSaid } from "@edgehero/pi-dispatch/same-task";
+import { SAME_TASKS_SHOWN, commonWordsOf, oneName, sameTasksOf, sameTitle, saysEnough, standsOf, taskSaid } from "@edgehero/pi-dispatch/same-task";
 import { SAME_FORGES, SAME_NOT_MAX, SAME_REPOS_MAX, makeSameAsks } from "@edgehero/pi-dispatch/same-task-asks";
 import { redactAsRead } from "@edgehero/pi-dispatch/task-draft";
 import { TASK_PICTURES_MAX } from "@edgehero/pi-dispatch/task-pictures";
@@ -48,17 +48,6 @@ export function sameQuestionOf(body) {
   return { project, repository, title: title.slice(0, 1_024), body: text.slice(0, SAME_TEXT_MAX), not, forge, short, ...(one !== null && { back: one, used }), ...(goal && { goal }), ...(use !== undefined && { use }) };
 }
 
-/** What is known here of how a task stands, `{ state, at?, pr? }`, `state` null where it is not. A task on a folder says it itself (`folder`). */
-export function standsOf(facts) {
-  if (facts === null || facts === undefined) return { state: null };
-  if (facts.folder !== undefined) return facts.folder;
-  const { pr = null, itemState = null, closedAt = null, closedAs = null } = facts;
-  if (itemState === "open") return { state: "open" };
-  if (itemState !== "closed") return { state: null };
-  if (closedAs === "not-planned") return { state: "not-planned", at: closedAt };
-  return pr?.state === "merged" ? { state: "fixed", at: closedAt ?? pr.closedAt ?? null, pr: pr.number } : { state: "closed", at: closedAt };
-}
-
 /** A task pi-dispatch keeps itself, as it stands: applied to its folder, ended another way, or open. */
 const folderStands = (task) => { const { closed } = folderTaskFacts(task); return closed === null ? { state: "open" } : { state: closed.how === "applied" ? "applied" : "closed", at: closed.at }; };
 
@@ -78,9 +67,12 @@ export function makeSameTaskService({ redis, folderTasks, envOf = () => ({}), as
     const redact = redactor();
     const members = (Array.isArray(project?.members) ? project.members : []).filter((m) => memberRepo(m) !== null);
     const byName = new Map(members.map((m) => [m.toLowerCase(), m]));
-    const all = await readTitlesIn(redis, members, { ...(prefix !== undefined && { prefix }), redact });
+    // A work item of Azure DevOps belongs to its project, and one that pi-dispatch opened is kept under that name. Here it has the name of a repository of it, as every other one, and stands once.
+    const projects = new Map(members.map((m) => [repositoryOfItem(newItemRef(m, 1).toLowerCase()), m.toLowerCase()]).filter(([name]) => !byName.has(name)).reverse());
+    const read = (await readTitlesIn(redis, [...members, ...projects.keys()], { ...(prefix !== undefined && { prefix }), redact })).map((t) => { const at = projects.get(repositoryOfItem(t.item)); return { ...t, keptAs: t.item, item: at === undefined ? t.item : `${at}${t.item.slice(repositoryOfItem(t.item).length)}` }; });
+    const all = projects.size === 0 ? read : read.filter((t, i) => read.findIndex((one) => oneName(one.item) === oneName(t.item)) === i);
     const titles = all.filter(({ item }) => WORK_FORGE_ITEM_RE.test(item) && !item.includes("!"));
-    const facts = await known(titles.map(({ item }) => item));
+    const facts = await known(titles.map(({ keptAs }) => keptAs));
     // What its pull request was called, where that is kept too: what was changed, in one line.
     const changes = new Map(all.map(({ item, title }) => [item, title]));
     const changeOf = (item, n) => (Number.isSafeInteger(n) ? ["#", "!"].map((mark) => changes.get(`${repositoryOfItem(item)}${mark}${n}`)).find((title) => title !== undefined) ?? null : null);
@@ -143,8 +135,8 @@ export function makeSameTaskService({ redis, folderTasks, envOf = () => ({}), as
       const last = triedOf(one, redactor());
       const at = last === null ? null : memberIssueOf(last.ref, project) ?? localTaskOf(last.ref, project);
       if (at === null) return null;
-      const earlier = await backs.of(at.item);
-      return earlier.error ? { error: earlier.error } : { tried: triedWith(earlier.tried, { ...last, ref: at.ref }) };
+      const [earlier, other] = [await backs.of(at.item), at.ref.toLowerCase() === at.item ? null : await backs.of(at.ref.toLowerCase())];
+      return earlier.error ? { error: earlier.error } : { tried: triedWith(earlier.tried.length === 0 && other?.tried?.length > 0 ? other.tried : earlier.tried, { ...last, ref: at.ref }) };
     },
     /** `item`, a task that was made just now, came back from `tried`: "ok" or `{ error }`. A worker keeps it for one it opens on a forge. */
     noteCameBack: (item, tried) => backs.note(item, tried),
@@ -155,6 +147,7 @@ export function makeSameTaskService({ redis, folderTasks, envOf = () => ({}), as
 
 /** The most open tasks Create task's preview names as nearly the same. */
 export const SAME_NAMED_MAX = 3;
+export const NEARLY_SAME = "Nearly the same and open: ";
 const ISSUE_RE = /^(.{3,250})#([1-9][0-9]{0,9})$/;
 /**
  * An issue a form names, as `{ member, ref, item }` in the project's own spelling, or null for one of no repository of it. `ref` is how its forge finds it: a
@@ -178,7 +171,17 @@ export async function nearlySameLines(refs, project, ctx) {
   if (named.length === 0) return [];
   const known = await Promise.resolve().then(() => ctx.a.sameTasks?.named?.(project, named.map((at) => at.item)) ?? []).catch(() => []);
   const open = named.map((at) => ({ ...at, known: known.find((t) => t.item === at.item) ?? null })).filter(({ known: k }) => k === null || k.state === "open" || k.state === null);
-  return open.length === 0 ? [] : [`Nearly the same and open: ${open.map(({ ref, known: k }) => `${shortRef(ref)}${k === null ? "" : `, ${escapeInterpreted(k.title)}`}`).join("; ")}`];
+  return open.length === 0 ? [] : [`${NEARLY_SAME}${open.map(({ ref, known: k }) => `${shortRef(ref)}${k === null ? "" : `, ${escapeInterpreted(k.title)}`}`).join("; ")}`];
+}
+
+/**
+ * The open tasks that look the same as what is being made with no form that showed them (issue #1835): what the Assistant drafts, and a task made on the board. By the
+ * titles pi-dispatch keeps alone, so a preview waits for no forge, `[]` where nothing does or that could not be read. `tasks` is `[{ title, body, member }]`.
+ */
+export async function nearlySameRefs(tasks, project, ctx) {
+  if (typeof ctx.a.sameTasks?.look !== "function") return [];
+  const looks = await Promise.all(tasks.map(({ title, body, member }) => Promise.resolve().then(() => ctx.a.sameTasks.look({ project, repository: member, title, body: body ?? "" })).catch(() => null)));
+  return [...new Set(looks.flatMap((got) => (got?.rows ?? []).filter((t) => t.state === "open").map((t) => t.ref)))].slice(0, SAME_NAMED_MAX);
 }
 
 /** "Came back twice since 3 Oct", the day where it is known. */

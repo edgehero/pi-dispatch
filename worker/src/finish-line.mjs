@@ -202,7 +202,7 @@ export function doneWhenPlace(text) {
 function foundOf(e) {
 	if (!isObject(e) || typeof e.key !== "string" || !KEY_RE.test(e.key) || typeof e.line !== "string" || !fits(e.line) || typeof e.runId !== "string" || !RUN_ID_RE.test(e.runId)) return null;
 	if (!Number.isSafeInteger(e.at) || !FOUND_STATES.includes(e.state) || (e.state === "made") !== (typeof e.ref === "string" && REF_RE.test(e.ref))) return null;
-	return { key: e.key, line: e.line, runId: e.runId, at: e.at, state: e.state, ...(e.state === "made" ? { ref: e.ref } : {}), ...(Number.isSafeInteger(e.status) ? { status: e.status } : {}) };
+	return { key: e.key, line: e.line, runId: e.runId, at: e.at, state: e.state, ...(e.state === "made" ? { ref: e.ref, ...(e.joined === true ? { joined: true, ...(e.unsaid === true ? { unsaid: true } : {}) } : {}) } : {}), ...(Number.isSafeInteger(e.status) ? { status: e.status } : {}) };
 }
 
 /** How a line that is true is proved (issue #1699), and the most characters of what is said of it: the runner's own (merge-verdict.mjs), held equal by a test. */

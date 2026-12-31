@@ -13,8 +13,8 @@ import { goalSaid } from "../src/console/goal-said.mjs";
 import { GOAL_SAME_WORDS, goalBackAnswer, goalSameAnswer, goalUseAnswer } from "../src/console/panels/same-tasks.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { makeSameTaskService, sameQuestionOf } from "../src/same-task-view.mjs";
-import { GOAL_PROJECTS, GOAL_TRIGGERS, roadmapRead } from "./helpers/goal-goldens.mjs";
-import { drawNewTask } from "./helpers/new-task-goldens.mjs";
+import { GOAL_DRAW, GOAL_PROJECTS, GOAL_TRIGGERS, roadmapRead } from "./helpers/goal-goldens.mjs";
+import { drawNewTask, goalSameFound } from "./helpers/new-task-goldens.mjs";
 import { Event, fakeStorage, fakeTimers, runConsoleScript } from "./helpers/script-dom.mjs";
 import { TASKS_NOW } from "./helpers/task-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -384,4 +384,20 @@ test("a choice that is of another repository since goes by itself, and one that 
   await p.after(500);
   assert.equal(p.looks.filter((l) => l.use !== undefined).length, 2);
   assert.equal((await p.send()).use1, undefined);
+});
+
+test("issue #1838: the two recorded pages stay as they were recorded once their own script asks again, with what the width check's server answers", async () => {
+  for (const [state, lines] of [["plan-draft-same.operator", 2], ["plan-draft-same-chosen.operator", 2]]) {
+    const page = await GOAL_DRAW[state]();
+    const looks = [], timers = fakeTimers();
+    const fetchFn = async (path, init) => { const asked = JSON.parse(init.body); looks.push(asked); return { status: 200, ok: true, json: async () => (asked.goal === true ? goalSameFound(asked) : assert.fail(path)), headers: { get: () => null } }; };
+    const part = (d) => { const p = d.querySelector("[data-goal-same]"); return { lines: p.querySelectorAll("li").map((li) => [li.getAttribute("data-goal-of"), li.textContent]), title: p.querySelector("[data-goal-same-title]").textContent, note: p.querySelector("[data-goal-same-note]").textContent, not: p.querySelector("[data-goal-not]").hidden, hidden: p.hidden }; };
+    const { document } = runConsoleScript("", page, { url: "/tasks/new?goal=1&project=api" });
+    const recorded = part(document);
+    assert.equal(recorded.lines.length, lines, state);
+    const w = runConsoleScript(CONSOLE_SCRIPT, page, { url: "/tasks/new?goal=1&project=api", sessionStorage: fakeStorage(), timers, fetch: fetchFn });
+    for (let round = 0; round < 6; round += 1) { timers.tick(600); for (let i = 0; i < 24; i += 1) await settle(); }
+    assert.ok(looks.length >= 4, `${state}: its script asked again, ${looks.length} times`);
+    assert.deepEqual(part(w.document), recorded, state);
+  }
 });

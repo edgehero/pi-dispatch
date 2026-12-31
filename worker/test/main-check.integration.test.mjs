@@ -356,6 +356,14 @@ test("the task goes through New task, first in line, and a round is the automati
 	await fixes.again(state, triggers[0], { round: 2, fault: 1, words: "STILL" });
 	assert.equal(queued[1][1].trigger.deliveryId, "main-m-77-r2-f1", "the same round once more is another job");
 	assert.deepEqual(await make([]).open(state, triggers[0]), { not: "no-project" });
+	// Issue #1835: it was fixed before and fails again.
+	const back = [{ ref: "github:acme/web#61", title: "main does not work: Export @sam closes #3", at: Date.parse("2026-12-01T10:00:00Z"), pr: 62 }];
+	const looked = [];
+	const again = makeMainFixes({ tasks: { add: async (f) => (asked.push(f), { outcome: "added", ask: { id: "abd" } }) }, entriesNow: () => triggers, projects: () => [{ id: "shop", members: ["github:acme/web"] }], triedBefore: async (...a) => (looked.push(a), back) });
+	assert.deepEqual(await again.open(state, triggers[0]), { ask: "abd" });
+	assert.deepEqual(looked, [["github:acme/web", asked[0].title]]);
+	assert.deepEqual([asked[0].back, asked.at(-1).back, asked.at(-1).title], [undefined, back, asked[0].title]);
+	assert.ok(asked.at(-1).body.startsWith(asked[0].body) && /## It came back\n\n[^\n]+\n\n- #61, closed on 1 Dec 2026 with pull request #62$/.test(asked.at(-1).body), asked.at(-1).body);
 	assert.deepEqual(await make([{ id: "shop", members: ["github:acme/web"] }], [triggers[0]]).open(state, triggers[0]), { not: "no-automation" });
 	assert.deepEqual(mainAsk(state).choices.map((c) => c.key), ["take-4", "test-again", "one-more", "let-go"]);
 });

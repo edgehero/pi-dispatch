@@ -51,7 +51,7 @@ test("the question offers what can still be done, suggests by the worker's rule,
   assert.deepEqual(radios(same), ["last", "smaller*", "merge", "own"]);
   assert.equal(same.split("<em>suggested</em>").length, 2, "one suggestion");
   assert.ok(same.indexOf("Make it smaller") < same.indexOf("<em>suggested</em>"));
-  for (const words of ["pi gets one more run, for what is left and nothing else.", "One review then looks at them alone.", "Shows what stays and what goes before it changes anything", "pi-dispatch opens an issue for each finding.", "Merge it on GitHub. pi-dispatch merges nothing for this.", END_WORDS.ownDoes, END_WORDS.once]) assert.ok(text(same).includes(words), words);
+  for (const words of ["pi gets one more run, for what is left and nothing else.", "One review then looks at them alone.", "Shows what stays and what goes before it changes anything", "pi-dispatch opens an issue for each finding, or adds it where the same one is open.", "Merge it on GitHub. pi-dispatch merges nothing for this.", END_WORDS.ownDoes, END_WORDS.once]) assert.ok(text(same).includes(words), words);
   // Three rounds, each for something else: one last one is suggested, and one about security is advised against.
   const three = await askOf("task-end-rounds.operator");
   assert.match(text(three), /Round 1 2 failed checks went back to pi\. \$0\.31 Round 2 A conflict went back to pi\. \$0\.18 Round 3 3 findings went back to pi\. \$0\.42 Now 3 findings\. Nothing goes back by itself any more\./);
@@ -73,11 +73,11 @@ test("the question offers what can still be done, suggests by the worker's rule,
 });
 
 test("issue #1573: Merge it now says that a test only a person can do becomes an issue too", async () => {
-  assert.match(text(panel(await endTask({ verdict: { ...END_VERDICT, yours: 1 } }), "p-wkc-ask")), /, and one for the open test for a person\./);
+  assert.match(text(panel(await endTask({ verdict: { ...END_VERDICT, yours: 1 } }), "p-wkc-ask")), /\. The same for the open test for a person\./);
   const body = (over) => text(String(taskEndBody({ item: "github:acme/web#538", f: { word: "stopped", why: "follow-up-repeat", cause: "review", try: 2, of: 3 }, rounds: [], n: 1, red: false, conflict: false, spentMicros: null, limitText: null, forge: "GitHub", lead: "Stopped.", detail: null, fold: null, finish: null, acts: true, viewer: false, ...over })));
   assert.doesNotMatch(body({}), /for a person/);
-  assert.match(body({ yours: 1 }), /pi-dispatch opens an issue for the finding, and one for the open test for a person\./);
-  assert.match(body({ yours: 2, n: 2, red: true, f: { word: "stopped", why: "follow-up-cap", cause: "checks", try: 4, of: 3 } }), /Its failed checks stay failed until someone fixes them\. pi-dispatch opens an issue for each open test for a person\./);
+  assert.match(body({ yours: 1 }), /pi-dispatch opens an issue for the finding, or adds it where the same one is open\. The same for the open test for a person\./);
+  assert.match(body({ yours: 2, n: 2, red: true, f: { word: "stopped", why: "follow-up-cap", cause: "checks", try: 4, of: 3 } }), /Its failed checks stay failed until someone fixes them\. pi-dispatch opens an issue for each open test for a person, or adds it where the same one is open\./);
 });
 
 test("a viewer reads the rounds and that a person decides, and a console that takes no changes offers none", async () => {
@@ -99,7 +99,7 @@ test("after it nobody is asked: a round to come, one that left something, ready 
   const viewer = await askOf("task-end-left.viewer");
   assert.ok(text(viewer).includes("Its last round is over: 3 findings are left.") && !viewer.includes("data-action"));
   const merge = await END_DRAW["task-end-merge.operator"]();
-  assert.match(text(panel(merge, "p-wkc-states")), /A person ended this task It merges as it is\. What its last review left became issues of their own\./);
+  assert.match(text(panel(merge, "p-wkc-states")), /A person ended this task It merges as it is\. What its last review left stands in issues\./);
   assert.match(text(panel(merge, "p-wkc-done")), /You done: merge it as it is Merge waits for you: yours, on GitHub .*Merge on GitHub/);
   assert.match(text(panel(merge, "p-wkc-done")), /Done means .*Exports of an expired key count too: api#179 \./, "the issues, though nobody wrote a line");
   const close = await END_DRAW["task-end-close.operator"]();
@@ -144,12 +144,12 @@ test("a merge as it is and a close start no run and cost nothing: each says what
   const w = world(record);
   const merge = await w.preview({ choice: "merge" });
   assert.deepEqual([merge.free, merge.danger, merge.costNote], [true, undefined, undefined]);
-  assert.match(merge.summary.join("\n"), /^Merge web#538 as it is\nYou merge PR #540 on GitHub: pi-dispatch merges nothing for this\nA check failed on it, so pi-dispatch advises against it\nAt the next look pi-dispatch opens an issue for each of the 2 things its last review found, which anyone who reads the repository can read\. A security finding gets none/);
+  assert.match(merge.summary.join("\n"), /^Merge web#538 as it is\nYou merge PR #540 on GitHub: pi-dispatch merges nothing for this\nA check failed on it, so pi-dispatch advises against it\nAt the next look pi-dispatch opens an issue for each of the 2 things its last review found, or adds it as a comment where the same one is open\. Anyone who reads the repository can read that\. A security finding gets none/);
   // Issue #1573: a test only a person can do becomes one too, beside the findings or alone, whatever the verdict.
   const tests = async (over) => (await world(stopped({ verdicts: [{ head: HEAD, pr: 540, verdict: "reject", count: 2, at: NOW, ...over }] })).preview({ choice: "merge" })).summary;
   const one = "It opens an issue for the open test for a person";
-  assert.deepEqual([merge.summary.some((line) => line === null || /for a person/.test(line)), (await tests({ yours: 1 })).filter((line) => line === one).length], [false, 1]);
-  for (const alone of [{ count: 0, yours: 1 }, { verdict: "approve", count: 0, yours: 1 }]) assert.deepEqual((await tests(alone)).slice(3), [one, "Nothing goes back to pi and this task does not ask again"]);
+  assert.deepEqual([merge.summary.some((line) => line === null || /for a person/.test(line)), (await tests({ yours: 1 })).filter((line) => line === `${one} too, in the same way`).length], [false, 1]);
+  for (const alone of [{ count: 0, yours: 1 }, { verdict: "approve", count: 0, yours: 1 }]) assert.deepEqual((await tests(alone)).slice(3), [`${one}, or adds it as a comment where the same one is open`, "Nothing goes back to pi and this task does not ask again"]);
   assert.ok((await tests({ count: 0 })).includes("Its last review left nothing that becomes an issue"));
   assert.equal(w.action.confirmLabel(merge), "Merge it as it is");
   assert.equal((await w.confirm(merge)).ok, true);

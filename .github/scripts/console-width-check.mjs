@@ -232,7 +232,7 @@ export function coveredProblems(rows, { id = "" } = {}) {
 /** The pages that may be longer, each with what it may be: the List, whose content is a line for each task, and two whose words a test wrote as long as they can be. The fonts of GitHub's machine are wider than a Mac's, so each has room for some lines more. */
 export const CALM_MORE = Object.freeze({
 	"panels.tasks-list.operator": Object.freeze({ words: 420 }), "panels.tasks-todo-list.operator": Object.freeze({ words: 420 }),
-	"panels.task-finish-long.operator": Object.freeze({ words: 520, wide: 2700, phone: 3700 }), "panels.task-folder-long.operator": Object.freeze({ words: 380, phone: 3150 }),
+	"panels.task-finish-long.operator": Object.freeze({ words: 560, wide: 2850, phone: 3850 }), "panels.task-folder-long.operator": Object.freeze({ words: 380, phone: 3150 }),
 	// Defaults with a whole form open in it, and its preview under that.
 	"panels.confirm-preview-long-line.operator": Object.freeze({ wide: 2150 }), "panels.confirm-preview-widening.operator": Object.freeze({ wide: 2150 }), "panels.settings-defaults-limit.operator": Object.freeze({ wide: 2150 }),
 	// The preview of a plan names each of its tasks, on the page it is of (#1707).
@@ -240,7 +240,9 @@ export const CALM_MORE = Object.freeze({
 	// A draft with the preview of Add this to it open, which holds the whole comment that goes out (#1698).
 	"panels.task-draft-same-add.operator": Object.freeze({ phone: 3100 }),
 	// A goal's four tasks with their order, and under them the one that looks like one you have (#1698), in the runner's wider letters.
-	...Object.fromEntries(["done", "late", "marked", "same", "same-chosen"].map((state) => [`panels.plan-draft-${state}.operator`, Object.freeze({ phone: 3100 })])),
+	...Object.fromEntries(["done", "late", "same", "same-chosen"].map((state) => [`panels.plan-draft-${state}.operator`, Object.freeze({ phone: 3100 })])),
+	// The same, with a text in it that would close an issue: two warnings at once.
+	"panels.plan-draft-marked.operator": Object.freeze({ words: 370, phone: 3250 }),
 	// Every part of a product with what is wrong in it, and pi's guess of what works with each part it names (#1708).
 	...Object.fromEntries(["many", "proposal-known", "proposal-left", "proposal-lost", "proposal-running"].map((state) => [`panels.project-progress-${state}.operator`, Object.freeze({ phone: 3000 })])),
 	// One automation with a request open and a pool of four models, in the runner's wider letters.
@@ -2285,7 +2287,8 @@ export async function checkPageLane({ chrome, docs, shellDocs: sweep = [], contr
 			req.resume();
 		} else if (req.method === "POST" && path === "/api/same-tasks") {
 			// Issue #1698: a form of New task that holds words asks for the tasks that look the same, so each is measured with that part in it.
-			// A goal's form asks for each of its tasks.
+			// A goal's form asks for each of its tasks. A draft of the goldens gets the tasks its recorded page has (issue #1838), and so do the drafts recorded with none:
+			// a person's own console asks there too, so they are measured with what it may find.
 			let text = "";
 			req.on("data", (chunk) => { text += chunk; });
 			req.on("end", () => {

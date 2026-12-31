@@ -184,7 +184,7 @@ and that nothing waits, runs or asks on: also one whose pull request is red. Eac
 A review used to look at the whole change again each time and find something new, so the bar moved while the work went on. Since issue
 #1568 a task has a **finish line**, called **Done means**: a few lines that are true once it is done. Its runs work to them, a
 [review](triggers.md#a-review-after-the-checks) judges the change by them alone, and what a review finds beside them becomes an issue
-of its own.
+of its own, or a comment where [the same one is open](#one-that-is-there-already).
 
 **Who writes it.** The first of these that there is:
 
@@ -214,7 +214,7 @@ A run on the task's own pull request gets the issue's. Where there is none, both
 |---|---|
 | A line that is not true, or that it could not check | The change is rejected, and the page marks that line `not true yet` |
 | Something that works today and breaks, or that affects security or safety | The change is rejected, though no line asks for it. The review says which of the three it is, and the run's page and the board show that under the finding |
-| Anything else | An issue of its own in the same repository, linked under Done means. The change is not held back for it |
+| Anything else | An issue of its own in the same repository, linked under Done means, or a comment where [the same issue is open already](#one-that-is-there-already). The change is not held back for it |
 
 A verdict that does not follow from its findings is refused, and the review has to give another. So an approval holds nothing back, and a
 rejection always says for what.
@@ -229,6 +229,32 @@ as another account that may write to the repository, an automation on opened iss
 keeps at most 20 of them, and the next reviews are told which there are. Where the forge refuses one, or gives no answer, the page
 says so and nobody asks again: open it yourself, or look whether it is there. The review is told never to report anything about security this way, since an issue
 may be read by people who cannot read the code.
+
+### One that is there already
+
+Before that issue opens, pi-dispatch looks whether the same one is there: in the titles it keeps, then on the forge, by a few loose words. No model reads anything, and it costs nothing.
+
+| It finds | What happens |
+|---|---|
+| An open issue with the same title, or one that differs in small words alone, by somebody who may write there | No second issue. The finding goes on that one as a comment, and the task's page says `added to api#166, which was open already` |
+| One that a pull request fixed | The issue opens and says what was tried, with a test in its Done when |
+| Open ones that only look the same | The issue opens and asks: is this the same as #8 and #9? Keep one and close the other |
+| Nothing, because the forge did not answer | The issue opens and says that nobody could look. On Azure DevOps this is always so, and one whose title pi-dispatch keeps is named |
+
+A title is the same when every word, number and sign of it is: "Limit > 60" and "Limit < 60" are two, and so are "is not printed" and "notes are printed". Only small words such as "the" and the s of more than one may differ, in a word without a capital. A title that was cut at 120 characters is never the
+same as another.
+
+**It is only named, and the new issue opens**, where a comment could do harm or would be lost:
+
+- its words hold the phrase of an [automation on comments](triggers.md), any of them, so they may start it;
+- the issue waits for an answer, or pi works on it, so the next comment there may be taken for an answer;
+- somebody opened it who may not write to the repository, who can choose any title and close it again;
+- the forge refuses the comment.
+
+The same words go on one issue once in 35 days, whichever review finds them. Where the forge gives no answer to the comment, the page says to look there first.
+
+pi-dispatch opens issues by itself in three places: what a review finds, the task that repairs [a broken main](triggers.md#after-a-merge), and a [watch rule](watch.md). The repair says what its earlier ones tried. A watch rule already keeps one issue for each fault. What an
+always-on automation proposes, what a goal still needs and a next step in Needs you open nothing until you say so.
 
 **How long.** 35 days after the last run or review that read it, beside the work record. An operator signed in to the console reads the
 lines, a viewer reads how many there are and how many were true at the last review, and `/api/state`, an agent token, `dispatch_work`, the Assistant and a log line hold none of them.

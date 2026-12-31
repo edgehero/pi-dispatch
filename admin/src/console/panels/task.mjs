@@ -83,6 +83,7 @@ export const TASK_PAGE_WORDS = Object.freeze({
   took: "It took",
   foundOne: "Found later, a task of its own",
   foundMany: "Found later, tasks of their own",
+  foundJoined: "Found later, added to",
   unjudged: "No review looked at these lines.",
   stop: "Stop this task",
   unline: TASK_WORDS.unline,
@@ -91,7 +92,7 @@ export const TASK_PAGE_WORDS = Object.freeze({
   settledUnread: "What is settled on this task could not be read. Its runs read it for themselves.",
   settledViewer: "Its runs and reviews work by them. An operator reads what was asked and answered.",
   done: "Done means",
-  doneHelp: Object.freeze({ what: "Done means", body: "The lines that are true once this task is done. A review judges the change by them alone. Anything else it finds becomes an issue of its own, unless it breaks something that works, or affects security or safety. No run changes them: only a person does.", docs: "docs/work.md#when-a-task-is-done" }),
+  doneHelp: Object.freeze({ what: "Done means", body: "The lines that are true once this task is done. A review judges the change by them alone. Anything else it finds becomes an issue of its own, or a comment where the same issue is open already, unless it breaks something that works, or affects security or safety. No run changes them: only a person does.", docs: "docs/work.md#when-a-task-is-done" }),
   donePi: "pi wrote them from the issue.",
   doneIssue: "The issue's own list. Change it there, or here.",
   doneNone: "Nobody wrote yet when it is done. The next run that completes does, unless you do.",
@@ -573,7 +574,9 @@ function foundRow(f, view) {
   const state = f.state === "making" && view.now - f.at > FOUND_MAKING_MS ? "unknown" : f.state;
   const parts = state === "made" ? itemParts(f.ref) : null;
   const href = parts === null ? null : forgeLinkOf({ kind: parts.kind, target: f.ref.slice(parts.kind.length + 1) }, view.data?.env ?? view.env ?? {});
-  const where = state === "made" ? (href ? ui.outLink({ href, label: shortRef(f.ref) }) : shortRef(f.ref))
+  const link = state === "made" ? (href ? ui.outLink({ href, label: shortRef(f.ref) }) : shortRef(f.ref)) : null;
+  // Issue #1835: one that was there already got what was found as a comment, and no second issue.
+  const where = state === "made" ? (f.joined !== true ? link : f.unsaid ? html`${link} was open already, and whether it was added there is not known, so look there first` : html`added to ${link}, which was open already`)
     : state === "making" ? "its issue is being opened"
       : state === "refused" ? `the forge did not take its issue${f.status ? ` (${f.status})` : ""}, so open it yourself`
         : "whether its issue was opened is not known, so look on the forge first";
@@ -581,7 +584,7 @@ function foundRow(f, view) {
 }
 
 /** What reviews found that became issues, or tried to, or null for nothing. */
-const foundBeside = (found, view) => (found.length === 0 ? null : html`<div class="wq-why wq-why--wide"><h3>${found.some((f) => f.state !== "made") ? TASK_PAGE_WORDS.doneFoundLeft : found.length === 1 ? TASK_PAGE_WORDS.doneFound : TASK_PAGE_WORDS.doneFoundMany}</h3><ul>${found.map((f) => foundRow(f, view))}</ul></div>`);
+const foundBeside = (found, view) => (found.length === 0 ? null : html`<div class="wq-why wq-why--wide"><h3>${found.some((f) => f.state !== "made" || f.joined) ? TASK_PAGE_WORDS.doneFoundLeft : found.length === 1 ? TASK_PAGE_WORDS.doneFound : TASK_PAGE_WORDS.doneFoundMany}</h3><ul>${found.map((f) => foundRow(f, view))}</ul></div>`);
 
 /** What the last review made of the list, `judged` holding `open` as a number: "2 of 3 were true at its last review, 12m ago." */
 const doneJudged = (judged, count, view) => html`${judged.open === 0 ? (count === 1 ? "It was true" : `All ${count} were true`) : `${count - judged.open} of ${count} ${count - judged.open === 1 ? "was" : "were"} true`} at its last review, ${clockHtml(judged.at, view.now)}.`;
@@ -634,7 +637,7 @@ function doneParts(view, { over = false } = {}) {
   const rows = doneRows(lines, got.finish.judged ?? null, { over });
   if (over) {
     // What was made an issue of its own is a fact under the lines; what was not still asks something of a person.
-    const left = found.filter((f) => f.state !== "made"), says = judged === null ? TASK_PAGE_WORDS.unjudged : got.finish.judged.proof ? null : html`${doneJudged(judged, lines.length, view)}`;
+    const left = found.filter((f) => f.state !== "made" || f.unsaid), says = judged === null ? TASK_PAGE_WORDS.unjudged : got.finish.judged.proof ? null : html`${doneJudged(judged, lines.length, view)}`;
     return { sub, body: html`<ul class="dm">${rows}</ul>${says === null ? null : html`<p class="wf-sys__l">${says}</p>`}${foundBeside(left, view)}` };
   }
   const who = by === "pi" ? TASK_PAGE_WORDS.donePi : by === "issue" ? TASK_PAGE_WORDS.doneIssue : html`A person set them, ${clockHtml(at, view.now)}.`;
@@ -717,12 +720,18 @@ function overSaid(over, view, { item, card, record }) {
   return html`${lead}Merged${by}${at === null ? null : html` in ${at}`}${over.main ? ", and main works with it" : ""}.`;
 }
 
-/** The issues of their own its reviews left (issue #1699), as one fact with a link for each, or none. */
+/** The issues its reviews left (issue #1699), as one fact with a link for each: of their own, and apart from those the ones that were open already and got a comment (issue #1835). */
 function foundFact(view) {
-  const made = operatorOf(view) ? (view.data?.finishLine?.finish?.found ?? []).filter((f) => f.state === "made") : [];
+  const made = operatorOf(view) ? (view.data?.finishLine?.finish?.found ?? []).filter((f) => f.state === "made" && f.unsaid !== true) : [];
+  const own = made.filter((f) => f.joined !== true);
+  // Two findings on one issue are one link.
+  const joined = made.filter((f, i) => f.joined === true && made.findIndex((g) => g.joined === true && g.ref === f.ref) === i);
+  return [...foundLinks(own, own.length === 1 ? TASK_PAGE_WORDS.foundOne : TASK_PAGE_WORDS.foundMany, view), ...foundLinks(joined, TASK_PAGE_WORDS.foundJoined, view)];
+}
+function foundLinks(made, words, view) {
   if (made.length === 0) return [];
   const links = made.map((f, i) => { const parts = itemParts(f.ref), href = parts === null ? null : forgeLinkOf({ kind: parts.kind, target: f.ref.slice(parts.kind.length + 1) }, view.data?.env ?? view.env ?? {}); return html`${i === 0 ? null : ", "}${href ? ui.outLink({ href, label: shortRef(f.ref) }) : shortRef(f.ref)}`; });
-  return [[made.length === 1 ? TASK_PAGE_WORDS.foundOne : TASK_PAGE_WORDS.foundMany, html`<span>${links}</span>`]];
+  return [[words, html`<span>${links}</span>`]];
 }
 
 /** The part of a task that is done (`p-wkc-end`, issue #1699): it leads with the day and the time, then each line with its proof, and what it took. */

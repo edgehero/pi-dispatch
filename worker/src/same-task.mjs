@@ -145,6 +145,46 @@ export function sameTitle(said, title) {
 	return own.includes(" ") && own === plainly(title);
 }
 
+/** Words that a title may have or leave out and still say the same. No `not`, and no number: with one of those it says something else. */
+const SMALL = new Set("a an the is are was were be been being it its this that these those".split(" "));
+/** What stands around a word and says nothing of it: quotes and brackets on both sides, the marks of a sentence at its end. Every other sign is a part of it: `c++`, `<`, `!=`, `-5`, and so is one that stands alone. */
+const AROUND = /^["'\u2018\u201c\u00ab([`]+|[)"'\u2019\u201d\u00bb\]`.,;:?!]+$/gu;
+/** Whether a title was cut, by its last sign: nobody knows its rest. */
+const isCut = (text) => /(?:\u2026|\.{3})\s*$/u.test(text);
+/** The words of a title as they stand there, none looked away from, each `{ word, name }`: `name` for one with a capital inside the title, which may be a name, `Column A` or `Teams`. */
+const exactly = (text) => text.normalize("NFC").trim().split(/\s+/u).map((one, i) => { const word = one.replace(AROUND, "") || one; return { word: word.toLowerCase(), name: i > 0 && /^\p{Lu}/u.test(word) }; });
+/** A word without the s of more than one, `files` as `file`: that ending alone, and only where four letters stay. `past` and `paste`, `not` and `notes` stay two. */
+const single = (word) => (/^[a-z]{4,}(?<!s|u|i)s$/.test(word) ? word.slice(0, -1) : word);
+/** From how many letters on a title with no space in it, as Chinese and Japanese are written, is a sentence. */
+const SENTENCE_FROM = 8;
+/**
+ * Whether two titles SURELY say the same (issue #1835), for what is written with nobody looking on: the same words and signs in the same order, two words at
+ * least, or three where only small words (`SMALL`) and the s of more than one differ. Stricter than what New task compares by (`stemOf`), which a person reads:
+ * every sign counts, and so does every other ending. A title that was cut is never one. Everything short of it only looks the same (`bothSay`), and a person judges it.
+ */
+export function surelySame(title, other) {
+	if (isCut(title) || isCut(other)) return false;
+	const [a, b] = [title, other].map(exactly);
+	const same = (x, y) => x.length === y.length && x.every(({ word }, i) => word === y[i].word);
+	if (same(a, b)) return a.length >= 2 || [...a[0].word].length >= SENTENCE_FROM;
+	const [x, y] = [a, b].map((words) => words.filter(({ word, name }) => name || !SMALL.has(word)).map(({ word, name }) => ({ word: name ? word : single(word) })));
+	return x.length >= 3 && same(x, y);
+}
+
+/** An issue by one name, lower case: a work item of Azure DevOps belongs to its project, and a record names it by the repository the work is for. */
+export const oneName = (ref) => String(ref).toLowerCase().replace(/^(azure:[^/#!]+)\/[^#!]+(?=#)/, "$1");
+
+/** What is known here of how a task stands, by its lane facts (`workFactsOf`): `{ state, at?, pr? }`, `state` null where it is not. A task on a folder says it itself (`folder`). */
+export function standsOf(facts) {
+	if (facts === null || facts === undefined) return { state: null };
+	if (facts.folder !== undefined) return facts.folder;
+	const { pr = null, itemState = null, closedAt = null, closedAs = null } = facts;
+	if (itemState === "open") return { state: "open" };
+	if (itemState !== "closed") return { state: null };
+	if (closedAs === "not-planned") return { state: "not-planned", at: closedAt };
+	return pr?.state === "merged" ? { state: "fixed", at: closedAt ?? pr.closedAt ?? null, pr: pr.number } : { state: "closed", at: closedAt };
+}
+
 /** Whether there is enough to look for anything: a file, or two words. */
 export const saysEnough = (said) => said.files.size > 0 || said.words.size >= 2;
 

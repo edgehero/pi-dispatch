@@ -1,7 +1,7 @@
 {
   "card": "WorkGoals",
   "pr": 1674,
-  "words":"94fe02d51fca33366131ae27b84148039a4c40b2b050f1df8469531090a63630",
+  "words":"74e9314422385548fe3410af7598e24e3810703f4e336f16596b49c06d223e35",
   "elements": [
     {"el":"p-wgl-time","kind":"panel","status":"new","source":"admin/src/console/panels/goals-page.mjs#goalsTime","golden":["goals.operator","panels/goals.operator","panels/goals.viewer","panels/goals-none.operator"],"shows":"Over time"},
     {"el":"p-wgl-news","kind":"panel","status":"new","source":"admin/src/console/panels/goals-page.mjs#goalsNews","golden":["panels/goals.operator","panels/goals.viewer"],"shows":["What happened","Days moved","Went back"]},
@@ -36,7 +36,7 @@
     {"el":"Many goals, ended ones apart","kind":"state","status":"new","panel":"p-wgl-time","source":"admin/src/console/panels/goals-page.mjs#goalsTime","golden":["panels/goals-ended.operator"],"shows":"The old importer is gone"},
     {"el":"pi did something alone","kind":"state","status":"new","panel":"p-wgl-tips","source":"admin/src/console/panels/goals-pi.mjs#goalsPiTips","golden":["panels/goals-pi-did.operator"],"shows":["pi gave 1 task a goal","data-action=\"goals-undo\""]},
     {"el":"The goals changed in the meantime","kind":"state","status":"new","panel":"p-wgl-proposal","source":"admin/src/console/panels/goals-pi.mjs#goalsPiProposal","golden":["panels/goals-pi-old.operator"],"shows":["The proposal is out of date","Make it again"]},
-    {"el":"pi may do nothing","kind":"state","status":"new","panel":"p-wgl-may","source":"admin/src/console/panels/goals-pi.mjs#goalsPiMay","golden":["panels/goals-pi-off.operator"],"shows":"only when you ask"},
+    {"el":"pi may do nothing","kind":"state","status":"new","panel":"p-wgl-may","source":"admin/src/console/panels/goals-pi.mjs#goalsPiMay","golden":["panels/goals-pi-off.operator"],"shows":"only when you ask","reason":"where no look can start it says only that pi does nothing by itself (admin/test/console-goals.test.mjs)"},
     {"el":"pi looks at the goals","kind":"state","status":"new","panel":"p-wgl-tips","source":"admin/src/console/panels/goals-pi.mjs#goalsPiTips","golden":["panels/goals-pi-looks.operator"],"shows":["pi looks at the goals","Stop it"],"reason":"the card has no picture of a look under way"},
     {"el":"A look that failed","kind":"state","status":"new","panel":"p-wgl-tips","source":"admin/src/console/panels/goals-pi.mjs#goalsPiTips","golden":["panels/goals-pi-failed.operator"],"shows":["pi could not use the model","Ask again"],"reason":"the card has none; it says why, and what was spent"},
     {"el":"pi can not look with this model","kind":"state","status":"new","panel":"p-wgl-may","source":"admin/src/console/panels/goals-pi.mjs#goalsPiMay","golden":["panels/goals-pi-image.operator"],"shows":["pi can not look with this model","is too old for a look on a login of a plan","Open Fleet"]},

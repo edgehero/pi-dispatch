@@ -1,7 +1,7 @@
 {
   "card": "WorkTaskCalm",
   "pr": 1706,
-  "words": "3e872a0348e6617b4615759694b83efd3851275d845d940eebc43f3a34a518f4",
+  "words": "42cb4d3f6db92b88160262376f69259d37324df78ba233e594daae1a61ce7e14",
   "elements": [
     {"el":"p-wkc-ask","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskAsk","golden":["panels/task-question.operator"],"shows":"Needs you","reason":"For someone who looks along it says for whom it waits (panels/task-looks.viewer)."},
     {"el":"p-wkc-done","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskWhen","golden":["panels/task-question.operator","panels/task-question.viewer"],"shows":"When is it done?"},

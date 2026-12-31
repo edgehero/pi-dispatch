@@ -201,7 +201,7 @@ def goals_page():
         state_tile(None, "Asked in the chat", "Organise the goals for the launch: the Assistant answers with the same proposal, and you confirm it here.", ""),
         state_tile(None, "A new task", "New task fills in the goal that fits. You see it before you confirm, and can pick another.", ""),
         state_tile("fix", "The goals changed in the meantime", "The proposal is out of date. pi makes it again, and nothing of the old one is saved.", btn("Make it again", "", "rerun")),
-        state_tile(None, "pi may do nothing", "All switches are off. Organise with pi still works, and asks for everything.", ""),
+        state_tile(None, "pi may do nothing", "All switches are off. Organise with pi still works, and asks for everything. Where no look can start, the card says why and only that pi does nothing by itself.", ""),
         state_tile("fix", "A circle", "Billing launch already helps Checkout works, so Checkout works can&#39;t help it. Nothing was saved.", ""),
         state_tile("fix", "Too deep", "Goals go three levels deep. This would be the fourth.", ""),
         state_tile("fix", "A shared subgoal is late", "Exports are stable is 3 days late. Both goals it helps say so, with the same link.", ""),

@@ -359,6 +359,10 @@ test("what pi may do is a switch for each kind and none for completed, proven an
     const no = panel(await page("goals", "form=pi", pi([], { terms })), MAY);
     assert.match(said(no), words);
     assert.doesNotMatch(no, /data-action="goals-organise"/);
+    // With every switch off too, it does not say that the press still works right under why it does not.
+    const none = said(panel(await page("goals", "form=pi", pi([], { terms, on: { look: false, task: false } })), MAY));
+    assert.match(none, /pi does nothing by itself\.$/);
+    assert.doesNotMatch(none, /still works/);
   }
 });
 

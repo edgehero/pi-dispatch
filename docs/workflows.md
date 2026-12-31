@@ -427,8 +427,8 @@ are on the project's Roadmap.
 **The review stage.** A second agent reads each head of the pull request once its checks passed (on a repository with no
 checks, once the head stayed the same for two looks), so a red build buys no review. Its verdict, with at most 10 findings on a
 job image that declares `reviewFindings`, goes on the task's work record, where operators read it on the run page and the board;
-no comment is posted on the forge. Where the task has a finish line, [Done means](work.md#when-a-task-is-done), the review judges by that alone, and what it
-finds beside it becomes an issue of its own. A rejection with findings is the repair stage's too: one follow-up of the cause `review`,
+no comment is posted on the pull request. Where the task has a finish line, [Done means](work.md#when-a-task-is-done), the review judges by that alone, and what it
+finds beside it becomes an issue of its own, or a comment where [the same one is open](work.md#one-that-is-there-already). A rejection with findings is the repair stage's too: one follow-up of the cause `review`,
 counting toward the same rounds, and the same findings twice ask a person [how the task should end](follow-ups.md#how-a-task-ends). Under a merge grant the grant's review is this
 one, and its approval is one of the grant's conditions; an approval merges nothing by itself.
 

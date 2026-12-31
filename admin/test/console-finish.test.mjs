@@ -36,6 +36,10 @@ test("each finding beside the lines says where its issue is, and one whose worke
   const long = text(await doneOf("task-finish-long.operator"));
   assert.match(long, /17 of 20 were true/);
   assert.match(long, /Found later, beside these lines .*The help page still names the old limit: its issue is being opened\. The import has no limit at all: whether its issue was opened is not known, so look on the forge first\. Two tests share one key: the forge did not take its issue \(403\), so open it yourself\./);
+  // Issue #1835: one that was open already got it as a comment.
+  assert.match(long, /The export asks for a login twice: added to api#166 ?, which was open already\. The day in a file name is a day early: api#171 was open already, and whether it was added there is not known, so look there first\./);
+  const joined = { ...FINISH, found: [{ ...FINISH.found[0], joined: true }] };
+  assert.match(text(part(await drawTask(FINISH_ITEM, { fleet: reading(finishGot(joined)) }))), /Found later, beside these lines Exports of an expired key count too: added to api#179 ?, which was open already\./, "it is no issue of its own");
   assert.match(long, /The issue's own list\. Change it there, or here\./);
   const at = (ago) => reading(finishGot({ ...FINISH, found: [{ key: "a", line: "x", runId: "r", at: TASKS_NOW - ago, state: "making" }] }));
   for (const [ago, says] of [[FOUND_MAKING_MS, /being opened/], [FOUND_MAKING_MS + 1, /not known/]]) assert.match(text(part(await drawTask(FINISH_ITEM, { fleet: at(ago) }))), says);

@@ -297,6 +297,16 @@ test("the Assistant's dispatch_plan refuses more than 8 tasks, a need on a later
   assert.match((await draft({ project: "api", goal: "G", tasks: [t(1, [2]), t(2)] }, "c2")).error, /task 1 may need only tasks before it/);
   const ok = await draft({ project: "api", goal: "G", tasks: [t(1), t(2, [1])] }, "c3");
   assert.deepEqual([ok.ok, ok.value.bound, ok.value.body["needs2-1"]], [true, true, true]);
+  // Issue #1835: no form showed what looks the same, so the card says it, and the preview of its Confirm names it from the same body.
+  assert.equal(ok.value.body.same, undefined);
+  assert.deepEqual([ok.value.outside, kept.has("chat:meta:ops:conv-12345678")], [undefined, false], "a card with the person's own words alone marks nothing");
+  deps.fleet.sameTasks = { look: async ({ title }) => ({ rows: title === "T2" ? [{ ref: "github:acme/api#160", state: "open" }, { ref: "github:acme/api#150", state: "fixed" }] : [] }), named: async () => [{ item: "github:acme/api#160", title: "Second", state: "open" }] };
+  const near = await draft({ project: "api", goal: "G", tasks: [t(1), t(2, [1])] }, "c4");
+  assert.deepEqual(near.value.body.same, ["github:acme/api#160"]);
+  assert.match(near.value.card.rows.find(([k]) => k === "Opens and places")[1], /\. Nearly the same and open: api#160, Second$/);
+  // That title is words of whoever opened that issue: the conversation is marked before the card goes back to the model, and the answer says so.
+  assert.deepEqual([kept.has("chat:meta:ops:conv-12345678"), near.value.outside, typeof near.value.note], [true, true, "string"]);
+  assert.ok((await action("plan-create").preview(near.value.body, { ...w.ctx, a: { ...w.ctx.a, sameTasks: deps.fleet.sameTasks } })).summary.includes("Nearly the same and open: api#160, Second"));
   deps.readOnly = () => true;
   assert.match((await draft({ project: "api", goal: "G", tasks: [t(1)] }, "c4")).error, /takes no changes \(read-only\), so no plan can be confirmed here/);
 });

@@ -34,7 +34,7 @@ export const EDIT_WORDS = Object.freeze({
   startsStay: "What starts it stays as it is here: another kind, another label or another schedule is a new automation. Add that one, then delete this one under History.",
   // Issue #1568: how often a task may go back to pi, chosen as it is made; the rest of its follow-ups is on its Edit tab.
   roundsNew: `1 to ${FOLLOW_UP_TRIES_MAX}, for checks, conflicts and findings together. Then you say how the task ends`,
-  reviewAfter: "A review runs once a head's checks passed, or, with no checks, after two looks. It merges nothing. What it finds beside Done means becomes an issue of its own.",
+  reviewAfter: "A review runs once a head's checks passed, or, with no checks, after two looks. It merges nothing. What it finds beside Done means goes to an issue.",
   agent: "An agent may propose its skill, venue, model, turns, size and run options with dispatch_trigger_edit, and a person confirms each. Not shown: what no dispatch_* tool reads.",
   sentenceLead: "Draft this automation, as New automation's fields, and propose it: ",
   broken: "The worker refuses this triggers file as it stands. A change here is judged over the whole file, so it is refused unless it mends it; pi-dispatch doctor says why.",

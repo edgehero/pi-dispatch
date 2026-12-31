@@ -280,7 +280,8 @@ A grant may ask a second agent to read the change before the gate decides:
   line (up to 300 characters).
 - **Where what it found goes.** On the task's work record: the run page and the board's card show the verdict and the findings
   to operators, each line scrubbed of secrets and escaped; a viewer and an agent token read the word and how many. No comment is
-  posted on the forge. What it found beside the task's Done means becomes [an issue of its own](work.md#when-a-task-is-done), under a grant in shadow too, and is in
+  posted on the pull request. What it found beside the task's Done means becomes [an issue of its own](work.md#when-a-task-is-done), or a comment where
+  [the same one is open](work.md#one-that-is-there-already), under a grant in shadow too, and is in
   neither the verdict nor the findings. A rejection with findings goes back to the job as a [follow-up](follow-ups.md) of the cause `review`
   where the automation's follow-ups are on, and the same findings twice come to a person.
 - **What it decides.** One condition, never the only one and never a GitHub approval. `reject` leaves the pull request as

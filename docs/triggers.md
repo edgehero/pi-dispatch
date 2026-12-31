@@ -1223,9 +1223,10 @@ checks passed (issue #1310):
   from the run's end leave that head unreviewed; the next run's head is reviewed.
 - **What it gives.** `approve` or `reject` and, on a job image that declares `reviewFindings`, at most 10 findings, a key and
   one line each. They go on the task's work record: operators read them on the run page and the board's card, scrubbed and
-  escaped; a viewer and an agent token read the word and how many. No comment is posted on the forge, and an approval merges nothing.
+  escaped; a viewer and an agent token read the word and how many. No comment is posted on the pull request, and an approval merges nothing.
 - **What it judges by.** The task's [Done means](work.md#when-a-task-is-done) where it has one and the job image declares
-  `reviewFinishLine`: those lines and nothing else, whatever the review's skill asks beside them. What it finds beside them becomes an issue of its own and
+  `reviewFinishLine`: those lines and nothing else, whatever the review's skill asks beside them. What it finds beside them becomes an issue of its own, or a comment where
+  [the same one is open](work.md#one-that-is-there-already), and
   holds nothing back, unless it breaks something that works or affects security or safety. Without a list, or on an older image,
   the review judges the whole change by its skill, as before.
 - **A rejection.** Where follow-ups are on (a label trigger with `"resume": true`, or [without it](follow-ups.md#without-a-session) once you turn them on), a rejection with findings goes back to the job

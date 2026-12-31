@@ -1654,7 +1654,7 @@ def task_states(id_="p-wt-states"):
                    btn("Choose how it ends", "", "chev-r")),
         state_tile("todo", "A test for a person", "web#521: a test for a person, asked with a To do; the merge is yours, also once it is done. On a card: a test for a person, reported, or a test for a person, nobody asked.", ""),
         state_tile("decide", "Its last round is over", "web#521: 1 finding is left on PR #529. Merge it on GitHub, or close the task. Nothing goes back to pi, and it does not ask again.", btn("Close this task", "")),
-        state_tile("ready", "Merges as it is", "web#521: what its last review left became issues of their own. You merge it on GitHub.", ""),
+        state_tile("ready", "Merges as it is", "web#521: what its last review left stands in issues. You merge it on GitHub.", ""),
         state_tile(None, "Closing", "pi-dispatch closes its pull request and its issue at the next look, without merging, with one comment that says so.", ""),
         state_tile(None, "Follow-ups in shadow", "This task is on Azure DevOps, where follow-ups stay in shadow until its checks are measured (#1660). It would have asked the job to fix 2 failed checks.", ""),
         state_tile(None, "Ordered", "docs#93: Ordered by ops, 2h ago. It asks again on Sat 12 Dec: Did it arrive? Until then it waits in In line and holds no slot. Follow-ups on this task wait too, until it is reported. Note by ops: order BX-2207.", btn("It came early", "", "done") + btn("Another day", "", "clock") + btn("Take it back", "ghost")),

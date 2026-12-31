@@ -164,7 +164,7 @@ export function followUpLeftText(f, { pr = null, checks = null, findings = null,
 }
 /** What comes of a task a person ended, one sentence, where nothing of it is left to say here. */
 export function followUpEndText(end) {
-  if (end?.choice === "merge") return end.done === true ? "It merges as it is. What its last review left became issues of their own." : "It merges as it is. What its last review left becomes issues at the next look.";
+  if (end?.choice === "merge") return end.done === true ? "It merges as it is. What its last review left stands in issues." : "It merges as it is. What its last review left goes to issues at the next look.";
   if (end?.choice === "close") return end.done === true ? "pi-dispatch closed its pull request and its issue." : "pi-dispatch closes its pull request and its issue at the next look.";
   return "Its last round is over, and nothing goes back to pi any more.";
 }

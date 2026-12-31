@@ -282,7 +282,7 @@ merges or it closes, and nothing goes back to pi by itself any more, whatever fa
 | One last round | One paid follow-up for what is left and for nothing else. Where that is a review's findings, the review after it judges [those alone](#the-last-review) |
 | Make it smaller | One paid follow-up that takes what is left out of the change, so that the rest can merge. pi shows first what stays and what goes: it asks you where the automation lets it [ask](questions.md), and else writes it as a comment on the pull request |
 | Something else | Your lines become what the task [is done by](work.md#when-a-task-is-done), and one paid follow-up works to them |
-| Merge it now | No run. Each thing the last review found becomes an issue of its own, and so does each test only a person can do that nobody did yet, and the task is ready for you to merge on the forge. A finding about security becomes none: anyone who reads the repository could read it, so it stays on the task's page |
+| Merge it now | No run. Each thing the last review found becomes an issue of its own, or a comment where [the same one is open](work.md#one-that-is-there-already), and so does each test only a person can do that nobody did yet, and the task is ready for you to merge on the forge. A finding about security becomes none: anyone who reads the repository could read it, so it stays on the task's page |
 | Close this task | No run. At the next look pi-dispatch closes the pull request and its issue, without merging, with one comment that says so. The branch stays |
 
 - **One is suggested, by a plain rule:** a smaller change where the last round found the same again, else one last round. At the task's
@@ -301,7 +301,7 @@ merges or it closes, and nothing goes back to pi by itself any more, whatever fa
 ### The last review
 
 The review after One last round gets one line for each finding that round was sent for ("Fixed: ..."), in place of what the task is done by,
-and nothing else holds the change back. Anything more it finds becomes an issue of its own. A [test only a person can do](#a-test-nobody-ran) that is still open stays open. What the task is done by keeps the marks
+and nothing else holds the change back. Anything more it finds becomes an issue of its own, or a comment where [the same one is open](work.md#one-that-is-there-already). A [test only a person can do](#a-test-nobody-ran) that is still open stays open. What the task is done by keeps the marks
 its last whole review left. A run someone asks for after that is reviewed as every run is.
 
 ### The same change is reviewed once

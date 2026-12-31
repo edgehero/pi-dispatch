@@ -486,6 +486,11 @@ Look at the task's page where you think one of them is quoted.
 Where Google's agent Antigravity is on a machine and `PI_ANTIGRAVITY_BIN` is not set, Subscriptions and `pi-dispatch doctor` now name it and give [the line that shows its limits](subscription-auth.md#antigravity-on-a-machine).
 Nothing is started until you add that line. A path that names no program is a warning of `doctor`. An older console shows neither.
 
+### A review's finding may be a comment on an issue you have (#1835)
+
+What a review finds beside a task's lines opened an issue each time. Where the same issue is open already it is now [a comment on that one](work.md#one-that-is-there-already), written with the account that opens issues. So that account needs the right to comment
+in those repositories, which it has where [Add this to it](work.md#a-task-that-looks-like-one-you-have) works; without it an issue opens as before, and so it does where the worker can't read whether the issue's author may write there: on Forgejo only an administrator of the repository reads that of others, so there it is most often pi-dispatch's own issues that get the comment. Issues that opened before the upgrade stay as they are.
+
 ### Who pays for a model is named as it is (#1844)
 
 Models and an automation's page took any login of a provider for the payer. They now go by the worker's own rule, so **a name on them can change while nothing else did**: where they said Claude, they may say Anthropic API, or both. What
