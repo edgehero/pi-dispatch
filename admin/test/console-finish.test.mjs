@@ -23,7 +23,7 @@ test("an operator reads each line as the last review left it, who wrote them, wh
   const html = await doneOf("task-finish.operator");
   assert.match(text(html), /^Done means 2 of 3 true \? .*Anything else it finds becomes an issue of its own, .* A key gets 60 exports a minute .* Found later, now an issue of its own Exports of an expired key count too: api#179 \. 2 of 3 were true at its last review, .* pi wrote them from the issue/);
   const rows = [.../<ul class="dm">([^]*?)<\/ul>/.exec(html)[1].matchAll(/<li(?: class="dm--(\w+)")?>([^]*?)<\/li>/g)].map((m) => [m[1] ?? "to", text(m[2]).split(": ")[0]]);
-  assert.deepEqual(rows, [["yes", "true"], ["yes", "true"], ["to", "not yet"]], "the mark is said in words too");
+  assert.deepEqual(rows, [["yes", "true"], ["yes", "true"], ["to", "not true yet"]], "the mark is said in words too");
   assert.match(html, /<a class="link" href="https:\/\/github\.com\/acme\/api\/issues\/179"[^>]*>api#179<\/a>/);
   assert.deepEqual([/data-action="([^"]+)"/.exec(html)[1], /name="item" value="([^"]+)"/.exec(html)[1], /name="was" value="([^"]+)"/.exec(html)[1]], ["finish-set", FINISH_ITEM, finishDigest(FINISH)]);
   assert.equal(/<textarea[^>]*data-sends-empty>([^]*?)<\/textarea>/.exec(html)[1], FINISH.lines.join("\n"), "a line for each line, and an emptied box is sent as one");

@@ -4,7 +4,7 @@ import { rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-	MAIN_FAILED_LINE_MAX, MAIN_FAILED_MAX, MAIN_MERGES_MAX, MAIN_RETRY_MS, MAIN_ROUNDS_KEPT, MAIN_TRIES_MAX, MAIN_VERDICT_FILE, branchMoved, buildMainCheckPrompt, freshMain, holdsBack, inTested, mainTurn,
+	MAIN_FAILED_LINE_MAX, MAIN_FAILED_MAX, MAIN_MERGES_MAX, MAIN_PAST_MAX, MAIN_RETRY_MS, MAIN_ROUNDS_KEPT, MAIN_TRIES_MAX, MAIN_VERDICT_FILE, branchMoved, buildMainCheckPrompt, forgotOf, freshMain, holdsBack, inTested, mainTurn,
 	MAIN_PART_RESULTS, resultOf, readMainVerdict, roundUsed, suspectsOf, testBegan, testDue, testEnded, testQueued, tokenAskOf, touchesMain,
 } from "../src/main-check.mjs";
 import * as runner from "../../image/runner/src/main-verdict.mjs";
@@ -93,6 +93,57 @@ test("broke, still, mended, and a pass ends what a person let go", () => {
 	assert.deepEqual(suspectsOf(again).map((m) => m.number), [2, 1]);
 	const works = run(moved(again, A, 30, [merge(3)]), PASSED, { at: 31, jobId: "main-3" });
 	assert.deepEqual([mainTurn(again, works), works.letGo, mainTurn(works, works)], ["mended", false, null]);
+});
+
+test("issue #1699: a merge keeps when main first worked with it, whether it passed at once or was mended later, and no other test writes that over", () => {
+	const at = (s) => Object.fromEntries(s.merges.map((m) => [m.number, m.worksAt]));
+	let s = run(moved(start(), B, 5, [merge(1)]), PASSED, { at: 10 });
+	assert.deepEqual(at(s), { 1: 10 });
+	s = run(moved(s, C, 20, [merge(2)]), FAILED, { at: 21, jobId: "main-2" });
+	assert.deepEqual(at(s), { 1: 10, 2: undefined }, "main fails with it");
+	s = run(moved(s, A, 30, [merge(3)]), PASSED, { at: 31, jobId: "main-3" });
+	assert.deepEqual([at(s), s.merges.map((m) => m.test)], [{ 1: 10, 2: 31, 3: 31 }, ["passed", "mended", "passed"]]);
+	assert.deepEqual(at(resultOf(s, { sha: A, covers: [1], said: PASSED, at: 90 })), { 1: 10, 2: 31, 3: 31 }, "the first time stays, though a later test covered it again");
+	// A merge from before that was kept says that it passed and not when, and no later test makes one up.
+	const older = { ...s, merges: s.merges.map(({ worksAt: _, ...m }) => m) };
+	assert.deepEqual(at(run(moved(older, "4".repeat(40), 40, [merge(4)]), PASSED, { at: 41, jobId: "main-4" })), { 1: undefined, 2: undefined, 3: undefined, 4: 41 });
+});
+
+test("issue #1699: a merge that left the list keeps its word and its times, is mended there, and a state says what it knows nothing of", () => {
+	const sha = (n) => n.toString(16).padStart(40, "0"), past = (s) => (s.past ?? []).map((m) => [m.number, m.test, m.worksAt ?? null]);
+	const pushed = (s, from, n) => { for (let i = from; i < from + n; i++) s = moved(s, sha(i), i, [merge(i, ["docs/a.md"])]); return s; };
+	// A worker of the release before, beside this one, adds merges, drops others without a word, and keeps what it does not know as it was.
+	const beside = (state, n) => ({ ...state, seen: { sha: sha(200 + n), at: 200 + n }, merges: [...Array.from({ length: n }, (_, i) => ({ ...state.merges[0], number: 200 + n - i, at: 200 + n - i })), ...state.merges].slice(0, MAIN_MERGES_MAX) });
+	let s = run(moved(start(), sha(5), 5, [merge(5)]), PASSED, { at: 6 });
+	assert.deepEqual([s.past, forgotOf(s)], [[], null], "nothing left it");
+	s = run(moved(s, sha(7), 7, [merge(7)]), FAILED, { at: 8, jobId: "main-2" });
+	s = pushed(s, 10, MAIN_MERGES_MAX);
+	assert.deepEqual([s.merges.length, past(s), forgotOf(s)], [MAIN_MERGES_MAX, [[7, "failed", null], [5, "passed", 6]], null]);
+	assert.deepEqual(Object.keys(s.past[0]).sort(), ["at", "number", "test"], "no name, no title and no file of it");
+	assert.equal(moved(s, sha(98), 98, [merge(7)]).merges[0].number, 49, "one that left is no new merge");
+	const works = run(moved(s, sha(99), 99, [merge(99)]), PASSED, { at: 100, jobId: "main-3" });
+	assert.deepEqual(past(works).slice(-2), [[7, "mended", 100], [5, "passed", 6]]);
+	// One that was still waiting when it left is covered by the next test of main.
+	const waits = pushed(moved(start(), sha(5), 5, [merge(5)]), 10, MAIN_MERGES_MAX);
+	assert.deepEqual([past(waits), past(run(waits, PASSED, { at: 90 }))], [[[5, "waiting", null]], [[5, "passed", 90]]]);
+	// More than it holds: when the last one was made of which nothing is left.
+	const long = pushed(works, 100, MAIN_PAST_MAX + 3);
+	assert.deepEqual([long.past.length, forgotOf(long) > 100, long.past.some((m) => m.at <= forgotOf(long))], [MAIN_PAST_MAX, false, false]);
+	const longer = pushed(works, 100, MAIN_PAST_MAX + MAIN_MERGES_MAX);
+	assert.deepEqual([longer.past.length, forgotOf(longer)], [MAIN_PAST_MAX, longer.past.at(-1).at - 1], "one was made at each moment");
+	const full = beside(long, 3);
+	assert.equal(forgotOf(moved(full, sha(900), 900, [merge(900, ["docs/a.md"])])), full.merges.at(-1).at, "what was dropped beside it is later than what no longer fits");
+	// A full list of the release before: what it dropped is not known, and stays so.
+	const { past: _, ...older } = s;
+	assert.equal(forgotOf(older), older.merges.at(-1).at);
+	assert.equal(forgotOf(moved(older, sha(60), 60, [merge(60, ["docs/a.md"])])), older.merges.at(-1).at);
+	const gap = beside(s, 3);
+	assert.deepEqual([forgotOf(s), forgotOf(gap), gap.merges.at(-1).at], [null, 13, 13]);
+	assert.deepEqual([forgotOf(run(gap, PASSED, { at: 300 })), forgotOf(moved(gap, sha(301), 301, [merge(301, ["docs/a.md"])]))], [13, 13], "also after this one looked again");
+	const twice = beside(moved(gap, sha(301), 301, [merge(301, ["docs/a.md"])]), MAIN_MERGES_MAX);
+	assert.equal(forgotOf(twice), 201, "the later of the two");
+	const few = run(moved(start(), sha(5), 5, [merge(5)]), PASSED, { at: 6 });
+	assert.equal(forgotOf(beside(few, 3)), null, "a list with room dropped none");
 });
 
 test("what waits: the same files while main fails, never the fix, and nothing while a test merely runs", () => {

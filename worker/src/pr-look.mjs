@@ -89,24 +89,27 @@ export function mergeableSettled({ seen = null, head, tip, at }) {
 const CHECK_UNITS = Object.freeze({ github: "check", forgejo: "check", gitlab: "check", azure: "policy" });
 
 /**
- * One look at `record`'s item: `{ facts, join, rate, title, openedBy, labels, said }`. `facts` is what `applyLookFacts` writes; `join` the pull
+ * One look at `record`'s item: `{ facts, join, rate, title, openedBy, labels, said, merged }`. `facts` is what `applyLookFacts` writes; `join` the pull
  * request reference to join to the issue (`ours` held); `rate` the forge's budget the answers carried; `title` the item's
  * own title where this look read it (issue #1357; the issue's, or the pull request's for work that began on one), never a
  * fact, since the record holds no title, and null for an unchanged item or a forge whose look reads none; `openedBy` who opened
- * it, as `title` is; `said` when it was opened and what tells whether anybody wrote on it since (issue #1792). Throws on an
+ * it, as `title` is; `said` when it was opened and what tells whether anybody wrote on it since (issue #1792); `merged` who merged its pull
+ * request, `{ pr, by }`, null where this look read none (issue #1699). Throws on an
  * infrastructure failure, a spent budget carrying the budget it saw as `error.rate`; a 403 or 404 reads as unreadable
  * and is said so. The base branch is kept as a hash, never as the name: only whether it moved and whether it is the
  * default branch matter.
  */
 export async function lookAt({ record, forge, at }) {
 	const item = parseWorkItem(record.item);
-	if (item === null) return { facts: { unreadable: true }, join: null, rate: null, title: null, openedBy: null, labels: null, said: null };
+	if (item === null) return { facts: { unreadable: true }, join: null, rate: null, title: null, openedBy: null, labels: null, said: null, merged: null };
 	let title = null;
 	let openedBy = null;
 	// Issue #1572: the same item's labels, never a fact either: null where this look read none (a 304, or a forge whose look reads no label).
 	let labels = null;
 	// Issue #1792: null where this look did not read the item, or its forge counts no comments.
 	let said = null;
+	// Issue #1699: a name, so never a fact.
+	let merged = null;
 	const saidBy = (got) => (typeof got.said === "string" ? { openedAt: got.openedAt ?? null, stamp: got.said } : "unread");
 	const { repo, number } = item;
 	const rate = { remaining: null, resetAt: null };
@@ -156,6 +159,7 @@ export async function lookAt({ record, forge, at }) {
 			pr = { ...pr, state: got.state, draft: got.draft ?? pr.draft, head: got.head, baseHash: got.base !== null ? hashOf(got.base) : pr.baseHash, closedAt: got.closedAt ?? (got.state !== "open" ? pr.closedAt ?? at : null), ...lifeOf(got) };
 			facts.mergeable = got.mergeable;
 			facts.etags.pr = got.etag ?? undefined;
+			if (got.state === "merged") merged = { pr: pr.number, by: got.mergedBy ?? null };
 			if (record.type === "pull_request" && typeof got.title === "string") [title, openedBy] = [got.title, got.openedBy ?? null];
 			if (record.type === "pull_request") said = saidBy(got);
 			if (record.type === "pull_request") labels = got.labels ?? (read.measured === false ? null : []);
@@ -237,7 +241,7 @@ export async function lookAt({ record, forge, at }) {
 		}
 	}
 	const join = record.type !== "pull_request" && pr?.ours === true ? workItemOf(forge.kind, repo, { type: "pull_request", number: pr.number }) : null;
-	return { facts, join, rate: rate.remaining === null ? null : rate, title, openedBy, labels, said };
+	return { facts, join, rate: rate.remaining === null ? null : rate, title, openedBy, labels, said, merged };
 }
 
 /**
@@ -407,6 +411,10 @@ export function makeWorkLook({ store, forges, onLook = null, said = null, now = 
 		const at = parseWorkItem(item);
 		const told = said === null || at === null ? "ok" : await said.look({ item, kind, repo: at.repo, type: record.type, number: at.number, seen: result.said, etag: result.facts.etags?.[record.type === "pull_request" ? "pr" : "item"] ?? null, selfId: forges[kind].selfId?.() ?? null });
 		if (told?.error !== undefined) log("work_said_skipped", { forge: kind, reason: `valkey-${told.error}` });
+		// Issue #1699: who merged it, in a key of its own again. One that merged before this was kept is read in full once.
+		const merger = await store.noteMerger(item, result.merged);
+		if (merger?.error !== undefined) log("work_merger_skipped", { forge: kind, reason: `valkey-${merger.error}` });
+		if (merger === "none" && written?.pr?.state === "merged" && written.etags?.pr !== undefined) await store.update(item, (current) => ({ ...current, etags: { ...current.etags, pr: undefined } }));
 		// An unchanged item with no title kept is read in full the next time, rather than never for as long as nobody edits it. The same for its labels and its replies.
 		const etag = record.type === "pull_request" ? "pr" : "item";
 		if (titled === "none" || labelled === "none" || told === "none") await store.update(item, (current) => (current.etags?.[etag] === undefined ? current : { ...current, etags: { ...current.etags, [etag]: undefined } }));

@@ -23,7 +23,8 @@
  *   waits      what it waits for where nothing of it goes on until then, in a step's few words ("until 17:10"), or null (issue #1792)
  *   runs       how many runs it had, or null for not known
  *   pr, checks, verdict, forgeReview, mergeable, measured, itemState, closedAt, end   the record's or the lane facts' own
- *   gate       the merge gate's word, `{ mode, outcome, reason }`, or null; `grant` whether its automation merges by itself
+ *   gate       the merge gate's word, `{ mode, outcome, reason }`, or null; `grant` whether its automation merges by itself, and `granted` whether it
+ *              merged this pull request
  *   reviews    whether its automation has a review: true, false, or null for not known
  *   main       how its merge stands with main, `{ state, text }` (`mainStepOf`), or null where nothing tests main: there is no sixth step then
  *   viewer, forge   who reads it, and where a person merges it
@@ -118,7 +119,7 @@ const SETTLED = Object.freeze({
     return t.building || t.at === "test" ? step("later") : step("skip", "nothing to decide");
   },
   merge(t) {
-    if (t.pr?.state === "merged") return step("done", t.gate?.outcome === "merged" ? "by its merge grant" : "merged", { when: t.pr.closedAt ?? null });
+    if (t.pr?.state === "merged") return step("done", t.granted ? "by its merge grant" : "merged", { when: t.pr.closedAt ?? null });
     if (t.pr?.state === "closed" || t.lane === "done" || t.itemState === "closed" || t.end?.choice === "close") return step("skip", "not merged");
     if (t.pr === null && t.at === null) return step("skip", "no pull request");
     if (t.mergeable === "conflict") return step("back", "does not merge");

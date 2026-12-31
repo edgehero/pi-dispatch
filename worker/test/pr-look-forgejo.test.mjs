@@ -49,6 +49,11 @@ test("Forgejo measured: mergeable is clean or refused, never a conflict from one
 		assert.deepEqual([got.authorId, got.headRepo, got.base, got.branch], [2, repo, "main", call(label).answer.head.ref], label);
 	}
 	assert.equal((await forgejo.lookPullRequestOf({ ...lab("pr5 merged"), repo, number: 11 })).closedAt, Date.parse(call("pr5 merged").answer.merged_at));
+	// Issue #1699: who merged it, from the field Forgejo answered in the lab, whose recording has its login taken out.
+	const outcome = JSON.parse(readFileSync(new URL("./fixtures/outcome-lab/forgejo.json", import.meta.url), "utf8")).calls.find((c) => c.label === "merged-squash").answer;
+	assert.equal(typeof outcome.merged_by.id, "number");
+	const by = async (merged_by) => (await forgejo.lookPullRequestOf({ request: async () => ({ ...call("pr5 merged").answer, merged_by }), repo, number: 11 })).mergedBy;
+	assert.deepEqual([await by({ ...outcome.merged_by, login: "ops" }), await by(null), await by(undefined)], ["ops", null, null]);
 	const gone = lab("the pull request is gone");
 	assert.equal(await forgejo.lookPullRequestOf({ request: gone.request, repo, number: 999 }), null);
 	const fork = await forgejo.lookPullRequestOf({ ...lab("a fork's pull request on the same branch name"), repo, number: call("a fork's pull request on the same branch name").answer.number });

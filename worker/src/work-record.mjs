@@ -44,7 +44,7 @@ import { makeRedactor } from "./redact-secrets.mjs";
 import { reviewFindingsOf, reviewSignature } from "./review-stage.mjs";
 import { WORK_KEPT_MS } from "./retention.mjs";
 import { recordedAgent } from "./run-history.mjs";
-import { finishOf, finishText } from "./finish-line.mjs";
+import { FINISH_LINES_MAX, finishOf, finishText } from "./finish-line.mjs";
 import { personTestsOf, personTestsText, testsTogether } from "./person-tests.mjs";
 import { mergeSettled, projectEntries, projectSettledOf, replacedBy, SETTLED_VERSION, settledNewer, settledOf } from "./settled.mjs";
 
@@ -124,6 +124,12 @@ export const workLabelsKey = (item, prefix = WORK_PREFIX) => `${prefix}lb:${item
  */
 export const workSaidKey = (item, prefix = WORK_PREFIX) => `${prefix}sd:${item}`;
 /**
+ * Who merged an item's pull request (issue #1699): `{ v: 1, pr, by }` as a look read it, `by` null where its forge names nobody it can keep. A
+ * person's name, so like who opened the item it is in neither the record nor the lane facts, and an operator's page of that one task is the
+ * only reader.
+ */
+export const workMergerKey = (item, prefix = WORK_PREFIX) => `${prefix}mb:${item}`;
+/**
  * What the reviews of an item found (issue #1310): `{ v: 1, reviews: [{ runId, head, pr, at, findings }] }`, the newest
  * `WORK_FINDINGS_REVIEWS_KEPT`, each finding a key and one line as review-stage.mjs keeps them. The agent's own words, so like a
  * title they are in neither the record nor the lane facts, and only an operator's page and a follow-up read them.
@@ -163,7 +169,9 @@ export function workFindingsOf(raw) {
 		// Issue #1573: which of them are tests the pipeline can run, by key, and beside them what only a person can test.
 		const missing = Array.isArray(r.missing) ? findings.map((f) => f.key).filter((key) => r.missing.includes(key)) : [];
 		const yours = reviewFindingsOf(r.yours) ?? [];
-		return [{ runId: r.runId, head: r.head, pr: Number.isSafeInteger(r.pr) ? r.pr : null, at: r.at, findings, ...(Object.keys(holds).length > 0 ? { holds } : {}), ...(missing.length > 0 ? { missing } : {}), ...(yours.length > 0 ? { yours } : {}) }];
+		// Issue #1699: the lines it could name in no finding, for a later push that is the same change.
+		const bare = Array.isArray(r.bare) ? [...new Set(r.bare)].filter((n) => Number.isSafeInteger(n) && n >= 1 && n <= FINISH_LINES_MAX) : [];
+		return [{ runId: r.runId, head: r.head, pr: Number.isSafeInteger(r.pr) ? r.pr : null, at: r.at, findings, ...(Object.keys(holds).length > 0 ? { holds } : {}), ...(missing.length > 0 ? { missing } : {}), ...(yours.length > 0 ? { yours } : {}), ...(bare.length > 0 && { bare }) }];
 	});
 }
 
@@ -704,7 +712,7 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 				if (got === null || got.newer) return "unchanged";
 				const answer = await update(item, (current, at) => foldWorkRuns(current, got, at));
 				if (answer === "ok" || answer === "unchanged") {
-					await redis.del(workRecordKey(pullRequest, prefix), workFactsKey(pullRequest, prefix), workTitleKey(pullRequest, prefix), workLabelsKey(pullRequest, prefix), workSaidKey(pullRequest, prefix));
+					await redis.del(workRecordKey(pullRequest, prefix), workFactsKey(pullRequest, prefix), workTitleKey(pullRequest, prefix), workLabelsKey(pullRequest, prefix), workSaidKey(pullRequest, prefix), workMergerKey(pullRequest, prefix));
 					await redis.zrem(workDueKey(kind, prefix), workDueMember(pullRequest, got.project));
 					await redis.zrem(workOpenKey(isProjectId(got.project) ? got.project : null, prefix), pullRequest);
 				}
@@ -1010,6 +1018,31 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 				return { error: error?.code ?? "valkey" };
 			}
 		},
+		/**
+		 * Who merged the pull request a look read (issue #1699), `merged` `{ pr, by }`: "ok", or `{ error }`. `null`, for a look that read none (it did
+		 * not change, or it is not merged), keeps the one there is as long as the record: "ok", or "none" where there is none.
+		 */
+		async noteMerger(item, merged) {
+			if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return { error: "item-invalid" };
+			const key = workMergerKey(item, prefix);
+			try {
+				if (merged === null) return Number(await redis.pexpire(key, WORK_KEPT_MS)) === 1 ? "ok" : "none";
+				await redis.set(key, JSON.stringify({ v: 1, pr: merged.pr, by: workLoginOf(merged.by) }), "PX", WORK_KEPT_MS);
+				return "ok";
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/** The one kept, `{ pr, by }`, each judged again, null for none or a later release's, or `{ error }`. A pull request joined to its issue reads the issue's. */
+		async mergerOf(item) {
+			if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return null;
+			try {
+				const got = JSON.parse((await redis.get(workMergerKey((await aliasOf(item)) ?? item, prefix))) ?? "null");
+				return got?.v === 1 && Number.isSafeInteger(got.pr) ? { pr: got.pr, by: workLoginOf(got.by) } : null;
+			} catch (error) {
+				return error instanceof SyntaxError ? null : { error: error?.code ?? "valkey" };
+			}
+		},
 		/** A forge's budget as its last answer said: `remaining` calls until `resetAt` (ms), kept until then. */
 		async noteRate(kind, remaining, resetAt) {
 			if (!Number.isSafeInteger(remaining) || remaining < 0 || !Number.isSafeInteger(resetAt)) return "unchanged";
@@ -1044,7 +1077,7 @@ export function workFactsOf(record) {
 		review: record.review ?? null,
 		mergeable: record.mergeable ?? null,
 		measured: record.measured !== false,
-		gate: record.gate ? { outcome: record.gate.outcome ?? null, reason: record.gate.reason ?? null, mode: record.gate.mode ?? null, at: record.gate.at ?? null } : null,
+		gate: record.gate ? { outcome: record.gate.outcome ?? null, reason: record.gate.reason ?? null, mode: record.gate.mode ?? null, at: record.gate.at ?? null, ...(Number.isSafeInteger(record.gate.pr) && { pr: record.gate.pr }) } : null,
 		itemState: record.itemState ?? null,
 		closedAt: record.closedAt ?? null,
 		// Issue #1572: how an issue closed, where its forge says: `completed`, `not-planned`, or `closed` for one that keeps no reason.
@@ -1113,7 +1146,7 @@ function genOfRaw(raw) {
 }
 
 /**
- * What was reviewed of an item, newest first, `[{ head, verdict, findings?, holds?, missing?, yours? }]`, for a review that asks whether its change was
+ * What was reviewed of an item, newest first, `[{ head, verdict, findings?, holds?, missing?, yours?, bare? }]`, for a review that asks whether its change was
  * judged already (issue #1568, merge-review.mjs `sameChange`). `findings` only where they are known whole. Empty where nothing answered.
  */
 export function makeReviewedBefore({ store }) {
@@ -1127,7 +1160,7 @@ export function makeReviewedBefore({ store }) {
 			// Issue #1573: a verdict that names a person's tests without their words is one whose words are gone: it is asked again.
 			const yours = own?.yours ?? [];
 			if ((v.yours ?? 0) !== yours.length) return { head: v.head, verdict: v.verdict };
-			return { head: v.head, verdict: v.verdict, ...(findings !== undefined && { findings }), ...(own?.holds !== undefined && { holds: own.holds }), ...(own?.missing !== undefined && { missing: own.missing }), ...(yours.length > 0 && { yours }) };
+			return { head: v.head, verdict: v.verdict, ...(findings !== undefined && { findings }), ...(own?.holds !== undefined && { holds: own.holds }), ...(own?.missing !== undefined && { missing: own.missing }), ...(yours.length > 0 && { yours }), ...(own?.bare !== undefined && { bare: own.bare }) };
 		});
 	};
 }
@@ -1213,6 +1246,8 @@ export function makeWorkGateNote({ store, log = () => {} }) {
 				reason: typeof decision.reason === "string" && REASON_RE.test(decision.reason) ? decision.reason : null,
 				mode: decision.mode === "merge" || decision.mode === "shadow" ? decision.mode : null,
 				at: decision.at,
+				// Issue #1699: whose it is, since the word stays when a later pull request of the task is merged by somebody else.
+				...(Number.isSafeInteger(decision.pullRequest) && { pr: decision.pullRequest }),
 			};
 			const target = (await store.aliasOf(item)) ?? item;
 			// By when it was decided; at the same moment a merged decision is never replaced (the step that merges records
@@ -1249,7 +1284,7 @@ export function makeWorkReviewNote({ store, log = () => {} }) {
 			const missing = tests?.missing ?? [];
 			const yours = tests?.yours ?? [];
 			if (Array.isArray(findings) && findings.length + yours.length > 0 && own !== null) {
-				const answer = await store.noteFindings(target, { runId: own, head, pr: Number.isSafeInteger(pullRequest) ? pullRequest : null, at, findings, ...(judged !== null ? { holds: judged.holds } : {}), ...(missing.length > 0 ? { missing } : {}), ...(yours.length > 0 ? { yours } : {}) });
+				const answer = await store.noteFindings(target, { runId: own, head, pr: Number.isSafeInteger(pullRequest) ? pullRequest : null, at, findings, ...(judged !== null ? { holds: judged.holds, ...(judged.bare !== undefined && { bare: judged.bare }) } : {}), ...(missing.length > 0 ? { missing } : {}), ...(yours.length > 0 ? { yours } : {}) });
 				if (answer !== "ok") log("work_review_skipped", { reason: `findings-${answer?.error ?? "error"}` });
 			}
 			const entry = {

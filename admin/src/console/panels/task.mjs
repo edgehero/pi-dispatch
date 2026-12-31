@@ -36,7 +36,7 @@ import { goalLeft, goalMark, goalRow, isDone, stateOf, stateWord } from "../goal
 import { settledList } from "../settled-part.mjs";
 import { cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf } from "../task-board.mjs";
 import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
-import { RUN_ID_RE, aboutHtml, ageText, canAct, count, dayText, draftsUnread, durText, moneyHtml, plural, snapshotMissingText, clockHtml, nextHtml, withCreditHtml } from "./common.mjs";
+import { RUN_ID_RE, aboutHtml, ageText, canAct, count, dayText, doneHtml, draftsUnread, durText, moneyHtml, plural, snapshotMissingText, clockHtml, nextHtml, withCreditHtml } from "./common.mjs";
 import { END_WORDS, endChoiceText, endTagText, taskEndBody } from "../task-end-part.mjs";
 import { comesFirst, pauseAt, pauseHtml, pauseLineHtml } from "../pause-part.mjs";
 import { START_LANES, startBody } from "../task-start-part.mjs";
@@ -48,9 +48,9 @@ import { HOME_LANES, ptagHtml } from "./frame.mjs";
 import { allAnswerers, anyAnswerer } from "./looks-along.mjs";
 import { needHref, nextAskOf, rowTitle } from "./needs.mjs";
 import { hrefTo, needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
-import { chainInput, chainParts, waitHelp, waitHtml } from "./task-chain.mjs";
+import { chainInput, chainParts, doneOf, grantMerged, waitHelp, waitHtml } from "./task-chain.mjs";
 import { taskChain } from "../../task-chain.mjs";
-import { beyondForecast, toldText, turnOf, whenOf } from "../../when-done.mjs";
+import { beyondForecast, lengthText, toldText, turnOf, whenOf } from "../../when-done.mjs";
 import { awayTaskOf, cutTaskOf } from "../away-rows.mjs";
 import { awayWaitSaid, taskCut } from "./host-away.mjs";
 import { loginWaitSaid } from "./login-wait.mjs";
@@ -58,7 +58,7 @@ import { SET_WORDS, setParts, setSay, setSpent } from "../set-part.mjs";
 import { setOfItem } from "../../work-set-view.mjs";
 import { answeringJobOf, answersOf, approvalEndsHtml, draftStateOf, requestParts, withdrawQuestionHtml } from "./request.mjs";
 import { workBody } from "./run.mjs";
-import { FIX_MARK, NO_MARK, READY_MARK, TASK_WORDS, actsOf, activeRow, closedWhileWorking, doingWords, endedHtml, stepLead, factsOf, followActs, followUpOf, hoodOf, itemParts, laneTime, needOf, openedByOf, progressOf, ptagOf, sayOf, settledHere, stepsPart, storyOf, taskStepOf, titleOf, triggerWords, waitActs, waitLine } from "./tasks.mjs";
+import { FIX_MARK, NO_MARK, READY_MARK, TASK_WORDS, actsOf, activeRow, closedWhileWorking, doingWords, endedHtml, stepLead, factsOf, followActs, followUpOf, hoodOf, itemParts, laneTime, needOf, openedByOf, progressOf, ptagOf, pullRequestOf, sayOf, settledHere, stepsPart, storyOf, taskStepOf, titleOf, triggerWords, waitActs, waitLine } from "./tasks.mjs";
 
 /** The page's own words, the WorkTaskCalm card's, for the ledger and the tests. */
 export const TASK_PAGE_WORDS = Object.freeze({
@@ -80,6 +80,10 @@ export const TASK_PAGE_WORDS = Object.freeze({
   forecast: "Its forecast",
   most: "Most took",
   whenWhat: "About when",
+  took: "It took",
+  foundOne: "Found later, a task of its own",
+  foundMany: "Found later, tasks of their own",
+  unjudged: "No review looked at these lines.",
   stop: "Stop this task",
   unline: TASK_WORDS.unline,
   settled: "What is settled",
@@ -582,6 +586,21 @@ const foundBeside = (found, view) => (found.length === 0 ? null : html`<div clas
 /** What the last review made of the list, `judged` holding `open` as a number: "2 of 3 were true at its last review, 12m ago." */
 const doneJudged = (judged, count, view) => html`${judged.open === 0 ? (count === 1 ? "It was true" : `All ${count} were true`) : `${count - judged.open} of ${count} ${count - judged.open === 1 ? "was" : "were"} true`} at its last review, ${clockHtml(judged.at, view.now)}.`;
 
+/** What proves a line that is true, in the review's own words (issue #1699); `head` the commit it read, said once. */
+const proofSaid = (p, head) => `${p.how === "read" ? "the reviewer read it in " : ""}${p.what.replace(/[.\s]+$/u, "")}${head === null ? "" : `, at ${head.slice(0, 7)}`}`;
+
+/** The lines, each with its mark and under it what proves it (kept of a line that is true alone, `judgedOf`), or that it was not true; `over` on a task that is done. */
+function doneRows(lines, judged, { over = false } = {}) {
+  const open = new Set(judged?.open ?? []);
+  const proof = new Map((judged?.proof ?? []).map((p) => [p.line, p]));
+  const first = lines.findIndex((_, i) => proof.has(i + 1));
+  return lines.map((line, i) => {
+    const yes = judged !== null && !open.has(i + 1), no = over && judged !== null && !yes, p = proof.get(i + 1) ?? null;
+    const small = p !== null ? proofSaid(p, i === first ? judged.proofHead ?? judged.head : null) : no ? `not true at ${judged.head.slice(0, 7)}` : null;
+    return html`<li${yes ? html` class="dm--yes"` : no ? html` class="dm--no"` : null}><i aria-hidden="true">${yes || no ? ui.icon(yes ? "done" : "failed", { size: "sm" }) : null}</i><span><span class="sr">${yes ? "true" : judged === null ? "no review" : no ? "not true" : "not true yet"}: </span>${line}${small === null ? null : html`<small>${small}</small>`}</span></li>`;
+  });
+}
+
 /** The box that sets the lines, over the ones the page was drawn with. */
 function doneForm(got, view, title) {
   const lines = got.finish?.lines ?? [];
@@ -592,9 +611,9 @@ function doneForm(got, view, title) {
 /**
  * Done means: the lines this task is done by, each marked as the last review left it, who wrote them, what reviews found beside
  * them, and the box that changes them. A viewer reads how many. Where nobody wrote one, a task still in work says who will, to a person
- * who can. `{ sub, body }`, or null where there is nothing to say.
+ * who can. `over` on a task that is done (issue #1699), whose lines nobody changes any more. `{ sub, body }`, or null where there is nothing to say.
  */
-function doneParts(view) {
+function doneParts(view, { over = false } = {}) {
   const got = view.data?.finishLine ?? null;
   if (got === null) return null;
   if (got.unread) return { sub: null, body: html`<p class="wf-sys__l">${TASK_PAGE_WORDS.doneUnread}</p>` };
@@ -609,10 +628,15 @@ function doneParts(view) {
   }
   const { judged = null } = got;
   const sub = judged === null ? plural(got.count, "line") : `${count(got.count - judged.open)} of ${count(got.count)} true`;
+  if (!reads && over) return { sub, body: html`<p class="wf-sys__l">${judged === null ? `No review looked at its ${plural(got.count, "line")} of Done means.` : html`${count(got.count - judged.open)} of ${plural(got.count, "line")} of Done means ${got.count - judged.open === 1 ? "was" : "were"} true at its last review, ${clockHtml(judged.at, view.now)}.`} ${TASK_PAGE_WORDS.doneViewer}</p>` };
   if (!reads) return { sub, body: html`<p class="wf-sys__l">${judged === null ? null : html`${doneJudged(judged, got.count, view)} `}${TASK_PAGE_WORDS.doneViewer}</p>` };
   const { lines, by, at, found } = got.finish;
-  const open = new Set(got.finish.judged?.open ?? []);
-  const rows = lines.map((line, i) => { const yes = judged !== null && !open.has(i + 1); return html`<li${yes ? html` class="dm--yes"` : null}><i aria-hidden="true">${yes ? ui.icon("done", { size: "sm" }) : null}</i><span><span class="sr">${yes ? "true" : judged === null ? "no review looked yet" : "not yet"}: </span>${line}</span></li>`; });
+  const rows = doneRows(lines, got.finish.judged ?? null, { over });
+  if (over) {
+    // What was made an issue of its own is a fact under the lines; what was not still asks something of a person.
+    const left = found.filter((f) => f.state !== "made"), says = judged === null ? TASK_PAGE_WORDS.unjudged : got.finish.judged.proof ? null : html`${doneJudged(judged, lines.length, view)}`;
+    return { sub, body: html`<ul class="dm">${rows}</ul>${says === null ? null : html`<p class="wf-sys__l">${says}</p>`}${foundBeside(left, view)}` };
+  }
   const who = by === "pi" ? TASK_PAGE_WORDS.donePi : by === "issue" ? TASK_PAGE_WORDS.doneIssue : html`A person set them, ${clockHtml(at, view.now)}.`;
   return { sub, body: html`<ul class="dm">${rows}</ul>${foundBeside(found, view)}<p class="wf-sys__l">${judged === null ? null : html`${doneJudged(judged, lines.length, view)} `}${who}</p>${canAct(view) ? doneForm(got, view, TASK_PAGE_WORDS.doneChange) : null}` };
 }
@@ -668,6 +692,51 @@ const helpOf = (steps, of) => {
   return steps?.help ? { ...steps.help, body: `${steps.help.body} ${says}` } : { what: TASK_PAGE_WORDS.whenWhat, body: says, docs: "docs/work.md#about-when-a-task-is-done" };
 };
 
+/**
+ * The last answer a person gave on the task and whose it was, `[at, words]`, or null where it is not known. What is kept leaves some out (an approval on a pull request,
+ * a To do that was done), so an answer counts only where no run asked anything after it. Who answered on the forge is not kept: that is nobody's by name.
+ */
+function lastAnswer(view, record) {
+  const { last = null, lastBy = null } = view.data?.settled ?? {};
+  if (last === null || (Array.isArray(record?.runs) ? record.runs : []).some((r) => workAskedWord(r) !== null && r.endedAt > last)) return null;
+  return [last, !operatorOf(view) ? "a person's answer" : lastBy === "forge" ? "the last answer" : "your answer"];
+}
+
+/** How a task that is done got there, in one sentence or two (issue #1699): how long after its last answer, or after it was opened, and who merged what. */
+function overSaid(over, view, { item, card, record }) {
+  const operator = operatorOf(view);
+  const from = [lastAnswer(view, record), [view.data?.taskOpened, "it was opened"]].find((x) => x !== null && Number.isSafeInteger(x[0]) && x[0] > 0 && x[0] < over.at) ?? null;
+  const since = from === null ? null : `${lengthText(over.at - from[0])} after ${from[1]}`;
+  const lead = since === null ? "" : `${since[0].toUpperCase()}${since.slice(1)}. `;
+  if (over.pr === null) return html`${lead}Its issue was closed${over.closedAs === "completed" ? " as completed" : `, and ${FORGE_LABELS[itemParts(item)?.kind] ?? "its forge"} keeps no reason`}.`;
+  const pr = pullRequestOf({ item, type: card?.type ?? record?.type ?? null, pr: over.pr }, view);
+  const merger = view.data?.taskMerger ?? null;
+  // Its merge grant's own merge is pi's, whatever account it has on the forge.
+  const by = grantMerged(card?.gate ?? record?.gate, over.pr, record) ? " by its merge grant" : operator && merger?.pr === over.pr.number && merger.by ? ` by ${merger.by}` : "";
+  const label = pr?.label.replace(/^\S+ /, ""), at = !operator || pr === null ? null : pr.href === null ? label : ui.outLink({ href: pr.href, label });
+  return html`${lead}Merged${by}${at === null ? null : html` in ${at}`}${over.main ? ", and main works with it" : ""}.`;
+}
+
+/** The issues of their own its reviews left (issue #1699), as one fact with a link for each, or none. */
+function foundFact(view) {
+  const made = operatorOf(view) ? (view.data?.finishLine?.finish?.found ?? []).filter((f) => f.state === "made") : [];
+  if (made.length === 0) return [];
+  const links = made.map((f, i) => { const parts = itemParts(f.ref), href = parts === null ? null : forgeLinkOf({ kind: parts.kind, target: f.ref.slice(parts.kind.length + 1) }, view.data?.env ?? view.env ?? {}); return html`${i === 0 ? null : ", "}${href ? ui.outLink({ href, label: shortRef(f.ref) }) : shortRef(f.ref)}`; });
+  return [[made.length === 1 ? TASK_PAGE_WORDS.foundOne : TASK_PAGE_WORDS.foundMany, html`<span>${links}</span>`]];
+}
+
+/** The part of a task that is done (`p-wkc-end`, issue #1699): it leads with the day and the time, then each line with its proof, and what it took. */
+export function taskOver(over, steps, view, task) {
+  const done = doneParts(view, { over: true });
+  const facts = [
+    ...(steps?.facts ?? []).filter(([k]) => k === "Rounds"),
+    ...(steps !== null && (steps.micros > 0 || steps.credit > 0) ? [[TASK_PAGE_WORDS.took, html`<span>${withCreditHtml(steps.micros ?? 0, steps.credit)} at list price</span>`]] : []),
+    ...foundFact(view),
+  ];
+  const box = facts.length === 0 ? null : html`<div class="st-f">${facts.map(([k, v]) => html`<p>${k}<b>${v}</b></p>`)}</div>`;
+  return html`<div class="wf-card"><div class="wf-card__h"><h2>Done ${doneHtml(over.at, view.now)}</h2>${done === null ? null : ui.tip(TASK_PAGE_WORDS.doneHelp)}</div><p class="pg-say">${overSaid(over, view, task)}</p>${done?.body ?? null}${lineActs(view, task.card, task.requests)}${tellActs(view, task)}${nextAsk(view, task)}${box}${steps?.rounds ?? null}${itsGoal(view)}</div>`;
+}
+
 /** `p-wkc-done`: when it is done: its five steps with the sentence that says why it came back or what it waits for, what it is done by, and its rounds and its cost. How long pi keeps its place stands with the question (`pauseOf`), once. */
 export function taskWhen(view) {
   const task = taskOf(view);
@@ -677,6 +746,8 @@ export function taskWhen(view) {
   const cut = cutHere(task);
   const waits = cut === null ? waitSaid(view, task) : null;
   const steps = chainParts(task, view, { asksEnd, waits });
+  const over = requests.length > 0 || waits !== null ? null : doneOf(task, view);
+  if (over !== null) return taskOver(over, steps, view, task);
   const done = doneParts(view);
   // Issue #1699: about when, of what the last ones like it took. A folder task has no steps, so its lane says whose turn it is.
   const times = view.data?.taskTimes?.byItem?.[item] ?? null;

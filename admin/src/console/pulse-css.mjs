@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "d3e17afa8c696dcf129bba36cbc83bc6118d455b91ef11647276c57d53efd3cb";
+export const PULSE_CSS_SHA256 = "1743d1b64aced2bdd357806fef8699cc0e05f0f45baec05a2a7e64509b3364a6";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2633,6 +2633,7 @@ button.link { padding: 0; background: none; font-size: inherit; }
 .dm li { display: flex; gap: 12px; align-items: flex-start; }
 .dm i { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
 .dm--yes i { box-shadow: none; background: var(--ok); color: var(--surface); }
+.dm--no i { box-shadow: none; background: var(--failed-tint); color: var(--failed-ink); }
 .dm small, .dm-h small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .dm small { display: block; }
 .dm-h { margin: 0 0 10px; font-size: 15px; line-height: 21px; }

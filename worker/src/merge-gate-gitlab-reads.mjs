@@ -373,7 +373,7 @@ export async function lookPullRequestOf({ request, repo, number, wait = (ms) => 
 	} catch (error) {
 		if (!unreadable(error)) throw error;
 	}
-	return { etag: null, number: mr.iid, state, draft: isDraft(mr), head: mr.sha, branch: typeof mr.source_branch === "string" ? mr.source_branch : null, base: mr.target_branch ?? null, authorId: idOf(mr.author), headRepo: own ? String(repo).toLowerCase() : `project ${mr.source_project_id ?? "unknown"}`, mergeable, closedAt: state === "open" ? null : timeOf(mr.merged_at) ?? timeOf(mr.closed_at), title: typeof mr.title === "string" ? mr.title : null, openedBy: workLoginOf(mr.author?.username), labels: workLabelsOf(mr.labels), ...lifeOf(mr), pipeline: Number.isSafeInteger(run?.id) ? { id: run.id, status: run.status, source: run.source, ref: run.ref, web_url: run.web_url } : null };
+	return { etag: null, number: mr.iid, state, draft: isDraft(mr), head: mr.sha, branch: typeof mr.source_branch === "string" ? mr.source_branch : null, base: mr.target_branch ?? null, authorId: idOf(mr.author), headRepo: own ? String(repo).toLowerCase() : `project ${mr.source_project_id ?? "unknown"}`, mergeable, closedAt: state === "open" ? null : timeOf(mr.merged_at) ?? timeOf(mr.closed_at), title: typeof mr.title === "string" ? mr.title : null, openedBy: workLoginOf(mr.author?.username), labels: workLabelsOf(mr.labels), ...lifeOf(mr), ...(state === "merged" && { mergedBy: workLoginOf((mr.merge_user ?? mr.merged_by)?.username) }), pipeline: Number.isSafeInteger(run?.id) ? { id: run.id, status: run.status, source: run.source, ref: run.ref, web_url: run.web_url } : null };
 }
 
 /**

@@ -84,6 +84,7 @@ const READS = {
   "fleet.progressOfRuns": ["valkey", () => ({ "gh-7": { v: 1, turn: 2, steps: 3 } })],
   // Issue #1699: how long the runs like this one took, and how long each task is worked on.
   "fleet.runTimes": ["valkey", () => []],
+  "fleet.itemMerger": ["valkey", () => null],
   "taskTimes.of": ["valkey", () => ({ byItem: {} })],
   // Issue #1309: what a trigger's follow-ups did, one command over its items' records, bounded by itself.
   "fleet.followUpTotals": ["bound", () => ({ unread: true })],
@@ -405,6 +406,8 @@ const CASES = [
   { page: "tasks", qs: "open=github:acme/web%237", label: "a running task open", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), active: [{ jobId: "gh-7", kind: "github", target: "acme/web#7", startedAt: NOW }], work: { read: "whole", lanes: {}, items: [], cards: { line: [], work: [{ item: "github:acme/web#7", lane: "work", since: NOW, project: "web", jobs: ["gh-7"], waits: [], asks: [] }], you: [], review: [], merge: [], done: [] } } }) }, starts: { "answerer.read": [1], "fleet.runLiveFacts": [1] } },
   // Its own page: the same reads for that one task, then what its request needs, once the lanes name it.
   { page: "task", qs: "item=github:acme/web%237", label: "a task that asks", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), parked: [{ jobId: "gh-7", kind: "github", target: "acme/web#7", parkedAt: NOW, answered: false, pendingScan: { jobId: null }, question: { id: "e".repeat(64), state: "open", mode: "resume", options: "free-text", generation: 1 } }], work: { read: "whole", lanes: {}, items: [], cards: { line: [], work: [], you: [{ item: "github:acme/web#7", lane: "you", since: NOW, project: "web", jobs: [], waits: [], asks: ["gh-7"] }], review: [], merge: [], done: [] } } }) }, starts: { "fleet.runById": [1, 2], "answerer.read": [2], "fleet.answerBackCheck": [2] } },
+  // Issue #1699: one that is done, and who merged it.
+  { page: "task", qs: "item=github:acme/web%238", label: "a task that is done", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), work: { read: "whole", lanes: {}, items: [], cards: { line: [], work: [], you: [], review: [], merge: [], done: [{ item: "github:acme/web#8", lane: "done", since: NOW, project: "web", jobs: [], waits: [], asks: [], pr: { number: 9, state: "merged", draft: false, ours: true, closedAt: NOW } }] } } }) }, starts: { "fleet.runById": [1, 2], "answerer.read": [2] } },
   // Issue #1358: the same board behind New task, with its form, and with what became of one.
   { page: "task-new" }, { page: "task-new", qs: "ask=0123456789abcdef", label: "what became of one" },
   { page: "insights" }, { page: "insights-budget-split" }, { page: "insights-capacity" }, { page: "insights-breakdown" }, { page: "automation-map" },
@@ -798,7 +801,7 @@ const STARTS = {
   // Issue #1357: what the board reads for the tasks it draws, which the snapshot names.
   "fleet.workTitles": [1], "fleet.progressOfRuns": [1],
   // Issue #1699: the times of the tasks that are worked on, which the snapshot names; a run's, after what says it runs.
-  "taskTimes.of": [1], "fleet.runTimes": [3],
+  "taskTimes.of": [1], "fleet.runTimes": [3], "fleet.itemMerger": [1],
   // The live facts of a run with no record look the job up by its id, as the chat facts do: after them, so that the
   // one lookup answers both (issue #988).
   "fleet.runLiveFacts": [2],

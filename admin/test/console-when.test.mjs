@@ -9,7 +9,7 @@ import { html, page } from "../src/console/html.mjs";
 import { ageText } from "../src/console/panels/common.mjs";
 import { PULSE_CSS } from "../src/console/pulse-css.mjs";
 import { CONSOLE_SCRIPT, TIMES_EVERY_MS } from "../src/console/script.mjs";
-import { TIME_FORMS, clockHtml, dayText, exactTimeHtml, timeHtml, timeWords, utcText, waitHtml } from "../src/console/when.mjs";
+import { TIME_FORMS, clockHtml, dayText, doneHtml, exactTimeHtml, timeHtml, timeWords, utcText, waitHtml } from "../src/console/when.mjs";
 import { Event, runConsoleScript } from "./helpers/script-dom.mjs";
 
 const SEC = 1000, MIN = 60 * SEC, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -33,6 +33,13 @@ test("an instant to come is no age: it is written whole; up to a minute ahead is
   assert.equal(said(NOW + MIN), "now");
   assert.equal(said(NOW + MIN + 1), null);
   assert.equal(String(timeHtml(NOW + HOUR, NOW)), '<time datetime="2026-10-08T16:39:08.000Z">2026-10-08 16:39 UTC</time>');
+});
+
+test("issue #1699: when something was done is a day and a time after the word Done: today, yesterday, and any other day by its name and date", () => {
+  const done = (ms) => timeWords("done", ms, NOW, true);
+  for (const [back, want] of [[0, "today, at 15:39 UTC"], [15 * HOUR, "today, at 00:39 UTC"], [16 * HOUR, "yesterday, at 23:39 UTC"], [40 * HOUR, "on Tue 6 Oct, at 23:39 UTC"], [7 * DAY, "on Thu 1 Oct, at 15:39 UTC"], [300 * DAY, "on Fri 12 Dec 2025, at 15:39 UTC"]]) assert.equal(done(NOW - back), want, `${back / HOUR} hours back`);
+  assert.equal(done(NOW + 10 * HOUR), "on Fri 9 Oct, at 01:39 UTC", "a clock that is ahead still says the day it names");
+  assert.equal(String(doneHtml(NOW - 40 * HOUR, NOW)), '<time datetime="2026-10-06T23:39:08.000Z" data-time="done" title="2026-10-06 23:39 UTC">on Tue 6 Oct, at 23:39 UTC</time>');
 });
 
 test("the server's <time>: the instant in datetime, its words, and UTC on hover where they do not say it; without a clock the instant whole; unknown stays text", () => {

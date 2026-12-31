@@ -4256,7 +4256,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // Issue #1363: what the Projects list and a project's pages read of their own (`project-pages-load.mjs`).
   const projectPagesRead = async () => {
     if (name === "project-main") return; // Read before the others (below), which the question it names decides.
-    if (["overview", "task", "trigger", "project-roadmap"].includes(name)) await Promise.all([loadMainChecks(deps, { data, who, now, askedOr }), ...(name === "overview" ? [loadHomeHealth(deps, { data, askedOr })] : [])]);
+    if (["overview", "task", "trigger", "project-roadmap"].includes(name)) await Promise.all([loadMainChecks(deps, { data, who, now, askedOr, past: name === "task" }), ...(name === "overview" ? [loadHomeHealth(deps, { data, askedOr })] : [])]);
     else if (name === "goals") await loadGoalsPage(deps, { data, query: q, who, askedOr });
     else if (name === "goal") await Promise.all([loadGoalPage(deps, { data, query: q, who, now, askedOr }), loadMainChecks(deps, { data, who, now, askedOr })]);
     else if (name === "projects") await loadProjectsList(deps, { data, who, now, askedOr, within });
@@ -4324,11 +4324,14 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const last = job ?? card?.asks[0] ?? (name === "task" ? requestsOf(data.snapshot, open)[0]?.jobId : null) ?? card?.last?.runId ?? null;
     const project = card?.project ?? null;
     const planned = project !== null && (Array.isArray(data.snapshot?.projects?.projects) ? data.snapshot.projects.projects : []).some((p) => p?.id === project && p.roadmap && p.roadmap.mode !== "off");
-    const [work, run, place] = await Promise.all([
+    const [work, run, place, merger] = await Promise.all([
       deps.work ? askedOr(() => deps.work.ofItem(open), { unread: true }) : null,
       job !== null && typeof deps.fleet?.runLiveFacts === "function" ? askedOr(() => deps.fleet.runLiveFacts(job, lookup), null) : last !== null && typeof deps.fleet?.runById === "function" ? runByIdOf(last).then((got) => runFactsOf(got?.record)).catch(() => null) : null,
       planned && typeof deps.roadmap?.placeOf === "function" ? askedOr(() => deps.roadmap.placeOf(project, open), { unreadable: "timeout" }) : null,
+      // Issue #1699: who merged it, a name, so an operator's. With these, so a page that has none waits for nothing more.
+      name === "task" && data.snapshot && imagesLoad(who) && typeof deps.fleet?.itemMerger === "function" ? askedOr(() => deps.fleet.itemMerger(open), { unread: true }) : null,
     ]);
+    if (merger !== null) data.taskMerger = merger;
     data.task = { item: open, work: await withUnchangedWork(work), run: run ?? null, runId: job ?? last, roadmap: place !== null && place?.lane !== undefined ? { project, lane: place.lane, ...(place.lane !== null && place.forecast ? { forecast: place.forecast } : {}) } : null };
     // Issue #1568: what each review found that sent it back, for the rounds on its own page: an operator's, as on the board, and read
     // here where its newest review found nothing any more.
@@ -4338,7 +4341,12 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       if (at !== null && Number.isSafeInteger(at.number)) data.protectedChanges = await askedOr(() => deps.fleet.changesOn({ kind: at.kind, repo: at.repo, number: at.number }), { unreachable: true });
     }
     // Issue #1792: who opened it and who replied, in their own words: an operator's page alone, by the rule a title has.
-    if (name === "task" && imagesLoad(who) && typeof deps.fleet?.itemSaid === "function") data.taskSaid = await askedOr(() => deps.fleet.itemSaid(open), { unread: true });
+    // Issue #1699: when it was opened is no word of anybody's, so whoever reads the page is told how long after that it was done.
+    if (name === "task" && who?.chat !== true && who?.role !== "agent" && typeof deps.fleet?.itemSaid === "function") {
+      const said = await askedOr(() => deps.fleet.itemSaid(open), { unread: true });
+      data.taskOpened = said?.openedAt ?? null;
+      if (imagesLoad(who)) data.taskSaid = said;
+    }
     // Issue #1697: the pictures that came with it, an operator's; every other load holds how many there are and nothing of one.
     if (name === "task" && typeof deps.fleet?.taskPictures?.listOf === "function") {
       const came = await askedOr(() => deps.fleet.taskPictures.listOf(open), { error: "timeout" });
@@ -4390,7 +4398,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const settledRead = async () => {
     if (name !== "task" || who?.chat === true || who?.role === "agent" || typeof boardQuery?.open !== "string" || typeof deps.fleet?.settledAnswers?.read !== "function") return;
     const got = await askedOr(() => deps.fleet.settledAnswers.read(boardQuery.open), { unread: true });
-    data.settled = got.unread ? { unread: true } : { count: got.settled.length, ...(findingsLoad(who) ? { answers: got.settled } : {}) };
+    const last = got.unread ? null : got.settled.reduce((newest, e) => (Number.isSafeInteger(e.at) && e.at > (newest?.at ?? 0) ? e : newest), null);
+    data.settled = got.unread ? { unread: true } : { count: got.settled.length, ...(last === null ? {} : { last: last.at, lastBy: last.by }), ...(findingsLoad(who) ? { answers: got.settled } : {}) };
     // And how many more its project keeps for all its runs: those stand in the project's Settings.
     const project = projectOfItem(boardQuery.open, data.snapshot?.projects?.projects);
     const wide = project === null || typeof deps.fleet.settledAnswers.project !== "function" ? null : await askedOr(() => deps.fleet.settledAnswers.project(project), { unread: true });

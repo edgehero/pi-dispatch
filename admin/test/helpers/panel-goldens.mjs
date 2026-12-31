@@ -94,6 +94,7 @@ import { FINISH, FINISH_DRAW, FINISH_ITEM, finishGot } from "./finish-goldens.mj
 import { PAUSE_DRAW, PAUSE_Q, paused } from "./pause-goldens.mjs";
 import { END_DRAW } from "./end-goldens.mjs";
 import { CHAIN_DRAW } from "./chain-goldens.mjs";
+import { OVER_DRAW } from "./over-goldens.mjs";
 import { MAIN_DRAW } from "./main-check-goldens.mjs";
 import { WORK_SET_DRAW } from "./work-set-goldens.mjs";
 import { PROJECT_SETTLED, SETTLED, SETTLED_DRAW, SETTLED_ITEM } from "./settled-goldens.mjs";
@@ -2163,6 +2164,7 @@ const DRAW = {
   ...FINISH_DRAW,
   ...END_DRAW,
   ...CHAIN_DRAW,
+  ...OVER_DRAW,
   // Issue #1581: whether main works after a merge, on a project's page, on Home and on a task.
   ...MAIN_DRAW,
   ...WORK_SET_DRAW,

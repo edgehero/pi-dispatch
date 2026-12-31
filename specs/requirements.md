@@ -12935,6 +12935,8 @@ A task has one finish line, its runs work to it, and its reviews judge by it alo
   them. Each finding says what it holds the change back for: a line's number, `breaks`, `security`, `safety`, or `outside`. It rejects where at least one
   finding holds, a line it could not check among them, and approves where none does; the tool and the worker each refuse a verdict that does not
   follow. The findings that hold are the verdict's findings as before: for operators, for the follow-up and for its signature.
+- **What proves a line (NEW 2026-12-31, #1699)**: on an image that declares `reviewProof` a review shall say for every line that no finding holds what proves it: a test, a check, or where it read it, in at most 160 characters. The tool refuses a verdict that leaves a true
+  line without one or proves a line it holds the change back for, and the worker then has no verdict. A rejection with as many findings as there may be (10) can leave further lines out of both, and each counts as not true. It is the reviewer's word, shown beside the line with the commit it read; nothing acts on it. On an older image a line is true without a proof.
 - **What is outside** is in no verdict, no count, no signature and no follow-up. The worker opens an issue for it in the change's repository, once for each
   key of the task and at most 20 a task, with no label. It writes the finding down before it asks the forge, asks once, and says on the task's page which issue it became, that the
   forge refused it, or that it is not known. A finding about security is never to be put there: an issue may be read by more people than the change's review.
@@ -15855,9 +15857,24 @@ About when a task is done (issue #1699, NEW 2026-12-31). `DES-TASK-CLOCK`, `INT-
 - **Only work is measured.** A run that was refused before it began, and an automation that only stood in line, have no time and are in no list.
 - **The plan's day stays the plan's.** A roadmap item keeps its forecast; the page names both where the measured day and the plan's are more than one day apart, and the forecast alone never.
 - **Who reads it**: an operator and a viewer alike. No agent, no Assistant and no `/api/state` has it. The message has ids and closed words alone.
-- Not here: a time for a task the board has in In line because it waits for another, the goals' own days, and what one finished task took (#1699's second part).
+- Not here: a time for a task the board has in In line because it waits for another, and the goals' own days. What a finished task says is `REQ-TASK-DONE`.
 - Acceptance: `worker/test/task-times.test.mjs`, `worker/test/task-clock.test.mjs`, `admin/test/when-done.test.mjs`, `admin/test/task-times.test.mjs`, `admin/test/console-run-outcome.test.mjs`, the
   `task-when*`, `tasks-when*` and `run-live*` panel goldens, and the ledgers of WorkTaskCalm, WorkTasksCalm, WorkRunLiveCalm and WorkSettingsCalm.
+
+## REQ-TASK-DONE
+
+What the page of a task says once it is done (issue #1699, NEW 2026-12-31). `DES-TASK-DONE`, `INT-WORK-RECORD`.
+
+- **When.** The page shall lead with the day and the time the task was done, and with how long that was after the last answer, else after it was opened. An answer is the last one only where no run asked anything after it, since what is kept leaves some out (an approval on a pull request, a To do that was done). One given on the forge is called the last answer and nobody's.
+- **Done is**: its pull request merged; where an automation tests main after a merge (`REQ-MAIN-AFTER-MERGE`), the end of the first test in which main worked with it, or the merge where no test was needed; an issue that closed with no pull request and that its forge
+  calls completed, or for which its forge keeps no reason, which the page says. For a task on a folder it is the moment its change was applied. A task that was dropped, closed unmerged, or that closed and nobody read how, is not done. Neither is one whose issue is open, also after a merge, one that main has not worked with yet, or one whose moment nobody kept: each keeps its steps.
+- **Main's word that is not known is never a good one.** Where main was not read, or nobody could read which automations test it, where the test failed and the automation was then switched off, or where the merge is older than what the state of main still holds, the task keeps its steps.
+- **What proved it.** Each line of Done means stands with what the last review said proves it, and with the commit it read (`REQ-FINISH-LINE`). A line that review found not true stands as not true. Where no review looked, no line is drawn as true and the page says that none looked.
+- **Who merged it**: the forge's own word, or its merge grant where that merged this pull request and not an earlier one of the task. Where nobody read it, the page says that it is merged and names nobody.
+- **What it took**: its rounds, what its runs cost together at list price, and the issues its reviews opened for what they found beside it.
+- **Who reads it**: a viewer reads when it was done, how many lines were true, the rounds and the cost, and neither a line, its proof, who merged nor the issues that were opened. An agent, the fleet chat, `dispatch_work` and `/api/state` get none of it.
+- Acceptance: `admin/test/console-task-over.test.mjs`, `admin/test/console-when.test.mjs`, `admin/test/main-check-console.test.mjs`, `worker/test/pr-look.test.mjs`, `worker/test/work-record.test.mjs`, `worker/test/main-check.test.mjs`, `worker/test/merge-review.test.mjs`,
+  `image/runner/test/merge-verdict.test.mjs`, the `task-over*` panel goldens, and the ledger of WorkTaskCalm.
 
 ## REQ-TASK-STORY
 
@@ -18053,6 +18070,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-31 (#1699, a task that is done) | **NEW `REQ-TASK-DONE`**: when it was done, who merged it, what proved each line and what it took. **`REQ-FINISH-LINE` AMENDED**: a review says what proves each line that is true. **`REQ-TASK-WHEN` AMENDED**: what a finished task took is no longer left out. UNCHANGED, checked: `REQ-DELEGATED-MERGE`: a proof decides nothing. |
 | 2026-12-31 (#1699, about when a task is done) | **NEW `REQ-TASK-WHEN`**: about when a task or a run is done, measured on the last 20 of its automation, and one message for one that takes longer than all of them. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: that a run has no such time is no longer said. UNCHANGED, checked: `REQ-RUN-PROGRESS`, `REQ-GOALS`: a goal keeps the day a person gave it. |
 | 2026-12-30 (#1697, pictures with a new task) | **`REQ-NEW-TASK` AMENDED**, "Pictures": up to 4, for a task on a forge, on a folder and of a goal. **`REQ-TASK-DRAFT` AMENDED**, "With pictures": what its model sees of them, and $0.15. **`REQ-CONSOLE-SECURITY` AMENDED**: the routes that take, show and link one. UNCHANGED, checked: `REQ-FOLDER-TASK`, whose task has them on `REQ-NEW-TASK`'s terms. |
 | 2026-12-30 (#1778, the numbers of Antigravity) | **`REQ-AGENT-USE-SHOWN` AMENDED**: each limit is said with its group of models. |

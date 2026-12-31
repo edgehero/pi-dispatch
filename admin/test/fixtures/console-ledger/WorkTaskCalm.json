@@ -1,7 +1,7 @@
 {
   "card": "WorkTaskCalm",
   "pr": 1706,
-  "words": "30ff42cb77df3ffb44e7d0115dd10dd6f6bc59a2931062af055a8cd1306f7a4b",
+  "words": "3e872a0348e6617b4615759694b83efd3851275d845d940eebc43f3a34a518f4",
   "elements": [
     {"el":"p-wkc-ask","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskAsk","golden":["panels/task-question.operator"],"shows":"Needs you","reason":"For someone who looks along it says for whom it waits (panels/task-looks.viewer)."},
     {"el":"p-wkc-done","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskWhen","golden":["panels/task-question.operator","panels/task-question.viewer"],"shows":"When is it done?"},
@@ -9,7 +9,7 @@
     {"el":"p-wkc-pics","kind":"panel","status":"new","source":"admin/src/console/panels/task-pictures.mjs#taskCame","golden":["panels/task-pictures.operator","panels/task-pictures.viewer"],"shows":["Pictures that came with it"],"reason":"Only a task that came with pictures has it (issue #1697). Everybody but an operator reads how many there are."},
     {"el":"p-wkc-rest","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskRest","golden":["panels/task-question.operator","panels/task-question.viewer"],"shows":"The rest of it"},
     {"el":"p-wkc-goes","kind":"panel","status":"new","as":"p-wkc-done","source":"admin/src/console/panels/task.mjs#taskWhen","golden":["panels/task-finish-working.operator"],"shows":["now:","step 3 of 5"],"reason":"the same panel, while pi is at work"},
-    {"el":"p-wkc-end","kind":"panel","status":"new","as":"p-wkc-ask","source":"admin/src/console/panels/task.mjs#taskAsk","golden":["panels/task-end.operator"],"shows":["How should this task end?"],"reason":"the same panel: how it ends stands in the place of the request"},
+    {"el":"p-wkc-end","kind":"panel","status":"new","as":"p-wkc-done","source":"admin/src/console/panels/task.mjs#taskOver","golden":["panels/task-over.operator","panels/task-over.viewer"],"shows":["Done yesterday, at"],"reason":"the same panel, once it ended; its goal stands under the title, as on every page of a task"},
     {"el":"p-wkc-settled","kind":"panel","status":"new","as":"p-wkc-rest","source":"admin/src/console/settled-part.mjs#settledList","golden":["panels/task-settled.operator"],"shows":"What is settled","reason":"a line of The rest of it, closed"},
     {"el":"p-wkc-how","kind":"panel","status":"new","as":"p-wkc-rest","source":"admin/src/console/settled-part.mjs#settledList","golden":["panels/task-settled-project.operator"],"shows":"What is settled","reason":"the answers opened: each with when it was given and Let pi ask again"},
     {"el":"p-wkc-stop","kind":"panel","status":"new","as":"p-wt-head","source":"admin/src/console/panels/task.mjs#taskHeadEnd","golden":["panels/task-question.operator"],"shows":["What should happen to it?","Withdraw the question"],"reason":"a menu beside the title, so it is a panel of its own that a live page redraws"},
@@ -48,7 +48,9 @@
     {"el":"An approval","kind":"state","status":"new","panel":"p-wkc-ask","source":"admin/src/console/panels/request.mjs#requestParts","golden":["panels/task-approval.operator"],"shows":["Your decision","Decline","Ask a question back"]},
     {"el":"Pictures came with it","kind":"state","status":"new","panel":"p-wkc-pics","source":"admin/src/console/panels/task-pictures.mjs#taskCame","golden":["panels/task-pictures.operator"],"shows":["Pictures that came with it","Two files from one double click"]},
     {"el":"A draft of pi's","kind":"state","status":"new","panel":"p-wkc-ask","source":"admin/src/console/panels/request.mjs#requestParts","golden":["panels/task-draft.operator"],"shows":"Drafted for you"},
-    {"el":"Done","kind":"state","status":"new","panel":"p-wkc-done","source":"admin/src/console/panels/task.mjs#taskWhen","golden":["panels/task-done.operator"],"shows":["merged,","4h ago"]},
+    {"el":"Done","kind":"state","status":"new","panel":"p-wkc-done","source":"admin/src/console/panels/task.mjs#taskOver","golden":["panels/task-over.operator"],"shows":["3 hours after your answer. Merged by ops in","limits.test.ts, 4 tests, at 3fa91c2","Rounds","1 of 3","It took","$1.02 at list price","Found later, a task of its own"]},
+    {"el":"Done, where main is tested after a merge","kind":"state","status":"new","panel":"p-wkc-done","source":"admin/src/console/panels/task-chain.mjs#doneOf","golden":["panels/task-over-main.operator"],"shows":"and main works with it."},
+    {"el":"Done, and a line was not true, or no review looked","kind":"state","status":"new","panel":"p-wkc-done","source":"admin/src/console/panels/task.mjs#taskOver","golden":["panels/task-over-older-image.operator"],"shows":["not true at 3fa91c2","2 of 3 were true at its last review"]},
     {"el":"As a viewer: counts, and no word of a request","kind":"state","status":"new","panel":"p-wkc-ask","source":"admin/src/console/needs-you.mjs#needViewerText","golden":["panels/task-council-split.viewer"],"shows":["Only an operator sees the rest.","2 blocks, 2 choices, 3 details, 3 links"]},
     {"el":"The story is the task's own events, each in a sentence","kind":"provides","status":"new","source":"admin/src/console/panels/tasks.mjs#storyOf"},
     {"el":"The steps, Done means, the rounds and the settled answers are kept with the task's record","kind":"provides","status":"real","source":"admin/src/work-view.mjs#workRounds"},

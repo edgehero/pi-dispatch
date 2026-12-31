@@ -17,7 +17,7 @@ import { html, linesOf } from "../html.mjs";
 import { NEED_WHY } from "../needs-you.mjs";
 import * as ui from "../kit.mjs";
 import { turnsText } from "../../no-limit-words.mjs";
-import { canAct, plural } from "./common.mjs";
+import { canAct, doneHtml, plural } from "./common.mjs";
 import { hrefTo } from "./overview.mjs";
 import { draftShown, tile } from "./task-draft.mjs";
 import { NEW_TASK_WORDS, box, code, costsLine, footBar, goalLine, limitOf, taskCard, wcard, whenHtml, wordsCard } from "./new-task.mjs";
@@ -286,7 +286,8 @@ export function folderAsk(view, card) {
   const drop = act ? html`<div class="tk__acts" data-slot-here>${actForm("folder-task-drop", t, FOLDER_TASK_WORDS.drop, { kind: ["sm", "ghost"] })}</div>` : null;
   // What holds now comes first: its files went back, so the folder has nothing of it but what the person went on in.
   if (t.kept?.state === "back") return { title: "Done", sub: null, body: html`${keptHtmlOf(t, view)}<p class="wf-sys__l">It had been applied before that: ${plural(t.change.files, "file")}, by ${t.closed.by ?? "a person"}.</p>${piSays(t.said)}${leftHtml(t)}${copiesHtml(t)}` };
-  if (state === "closed") return { title: "Done", sub: null, body: html`<p class="wf-say"><b>${t.closed.how === "applied" ? `${plural(t.change.files, "file")} applied to the folder` : "Dropped"}</b>, by ${t.closed.by ?? "a person"}.${t.closed.how === "applied" ? " Nothing was committed: that is yours." : t.change?.undone?.why === "host-lost" ? null : " The folder is as it was."}</p>${t.closed.how === "applied" ? null : lostHtml(t)}${piSays(t.said)}${keptHtmlOf(t, view)}${leftHtml(t)}${copiesHtml(t)}` };
+  // Issue #1699: one that was applied leads with when, as every task that is done does.
+  if (state === "closed") return { title: t.closed.how === "applied" && Number.isSafeInteger(t.closed.at) ? html`Done ${doneHtml(t.closed.at, view.now)}` : "Done", sub: null, body: html`<p class="wf-say"><b>${t.closed.how === "applied" ? `${plural(t.change.files, "file")} applied to the folder` : "Dropped"}</b>, by ${t.closed.by ?? "a person"}.${t.closed.how === "applied" ? " Nothing was committed: that is yours." : t.change?.undone?.why === "host-lost" ? null : " The folder is as it was."}</p>${t.closed.how === "applied" ? null : lostHtml(t)}${piSays(t.said)}${keptHtmlOf(t, view)}${leftHtml(t)}${copiesHtml(t)}` };
   const end = folderRunEnd(t);
   const why = end === "unchanged" ? null : end === "unkept" ? `What it changed could not be kept on ${t.host ?? "its machine"}: look at its disk.` : endedWhy(t.run.why, t.run.reason) ?? `${FOLDER_END_WORDS[end]}.`;
   return {
