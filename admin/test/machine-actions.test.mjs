@@ -23,7 +23,7 @@ const PLANS = {
   "proxy-rules": { proxies: ["docker"], own: 2, added: 3, removed: 1, fresh: ["http_access deny blocked", "http_access allow CONNECT SSL_ports"], gone: ["http_access allow old"], yours: [], jobs: [{ id: "gh-1", ageSec: 90 }], jobsMore: 0 },
   "service-log": { service: "worker", source: "journal", shown: null },
   "venue-check": { venue: "podman", running: false, boundSec: 300, last: null },
-  "agent-try": { agent: "antigravity", version: "1.6.5", running: false, boundSec: 1500, last: null },
+  "agent-try": { agent: "antigravity", version: "1.6.7", running: false, boundSec: 1500, last: null },
   "metrics-timer": { before: { on: false, everyMin: null }, after: { on: true, everyMin: 5 }, manager: "systemd" },
   "settings-read": { shown: null }, "bundle-try": { bundle: "web-prod", shown: null }, "updates-look": { running: false }, "global-files": { shown: null },
   "global-write": { file: "persona", name: null, before: { bytes: 9 }, after: "written" },
@@ -108,7 +108,7 @@ test("no answer to an apply is not known, never nothing; one taken back is nothi
 
 test("the preview of a trial says that it costs nothing, reaches nothing and changes no job (issue #1320)", async () => {
   const out = await act("host-agent-try").preview(BODIES["host-agent-try"], world().ctx);
-  assert.match(out.summary.join("\n"), /^Try Antigravity 1\.6\.5 on mini1 now\n[^]*no network, no login, no token[^]*costs nothing[^]*every automation goes on with pi/);
+  assert.match(out.summary.join("\n"), /^Try Antigravity 1\.6\.7 on mini1 now\n[^]*no network, no login, no token[^]*costs nothing[^]*every automation goes on with pi/);
   const going = (plan, over = {}) => act("host-agent-try").preview(BODIES["host-agent-try"], world({ plan: () => ({ state: "planned", reason: "ready", digest: D, plan: { ...PLANS["agent-try"], ...plan }, ...over }) }).ctx);
   assert.match((await going({ running: true })).summary.join("\n"), /starts no second one/);
   assert.match((await going({ last: { at: 1_000, agent: "antigravity", state: "refused", reason: "image-older" } })).summary.join("\n"), /The last trial there, of Antigravity, was/);

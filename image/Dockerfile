@@ -294,6 +294,14 @@ COPY image/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh \
     && chmod -R a-w /opt/pi-dispatch /app/image/runner /app/node_modules
 
+# Where an agent that is not pi has its folders (issue #1842): the one place that is its own user's, 64321, a number with no name
+# (image/runner/src/agent-apart.mjs). Never a folder of /tmp. Such an agent also reads, and runs, what is kept for it in the folders above
+# its own, and /tmp is the job's to write. Every folder above this one is root's. 0711: the job's user passes through to the skills it was given
+# and sees no name. agent-holder.mjs looks at each of them again before it writes the sign-in.
+# After the line above, which takes the right to write from all of /opt/pi-dispatch: this one folder's user needs it.
+RUN install -d -o root -g root -m 0755 /opt/pi-dispatch/agents \
+    && install -d -o 64321 -g 64321 -m 0711 /opt/pi-dispatch/agents/run
+
 # The pi this image ships, declared where the WORKER can read it without starting a container
 # (REQ-RESUMABLE-SESSION, INT-CONTAINER-RUNTIME-CONTRACT). The image preflight already runs
 # `docker image inspect`, so this rides that call and costs no extra spawn.
@@ -580,8 +588,9 @@ LABEL dev.pi-dispatch.forges="github,gitlab,forgejo"
 # `mainParts` (issue #1668) tells the worker this runner reads PI_MAIN_PARTS, the parts of the project a test of main says a word of each, and that
 # main_verdict takes them. NOT a gate: on an older image the test says what it always said, and the project's page says why no part was
 # tested. verify-image.sh says one offline.
-# `agentTrial` (issue #1320) tells the worker this image has /app/image/runner/agent-trial.mjs, the probes of an agent that is not pi, for `pi-dispatch agent try`. It holds
-# no such agent itself: the worker adds one in an image of its own. NOT a gate: no job asks for it. verify-image.sh runs the program with no agent there, offline.
+# `agentApart` (issues #1320 and #1842) tells the worker this image has /app/image/runner/agent-trial.mjs, the probes of an agent that is not pi, for `pi-dispatch agent try`, and
+# agent-holder.mjs beside it, which the worker starts in the container as a user of its own. It holds no such agent itself: the worker adds one in an image of its own. It takes the place of
+# `agentTrial`, whose agent was the job's own user, so that a worker of either kind refuses the other's image. NOT a gate: no job asks for it. verify-image.sh runs both with no agent there, offline.
 # `taskDraftPictures` (issue #1697) tells the worker this runner reads version 2 of `/job/task-draft.json`, a draft whose task has pictures, and shows them to a model that
 # can look at them. NOT a gate: on an older image the draft is made from the words, and New task says so. verify-image.sh draws one draft offline.
 # `reviewProof` (issue #1699) tells the worker this runner's merge_verdict asks what proves each line of Done means that is true, when
@@ -590,7 +599,7 @@ LABEL dev.pi-dispatch.forges="github,gitlab,forgejo"
 # `loginAlone` (issue #1840) tells the worker this runner opens a job's subscription where no pi session does: a look, a draft, a council's votes or a pool check
 # asks its model on a login, and a Claude login's reviewed package loads alone, beside no other package. On an older runner each such call is refused before it is
 # sent, inside a started container, so the worker refuses the pairing pre-spend (job-image-login-alone-unsupported). verify-image.sh runs one offline.
-LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren,questions,resident,modelPoolCheck,decisionResponseId,fleetChat,mergeReview,taskDraft,residentSubscription,desk,dispatcherWorkflow,residentMessages,residentForgeRead,googleAiUltraAuth,runThinkingLevel,progressSteps,council,reviewFindings,councilLooks,councilSets,reviewFinishLine,reviewMissingTest,mergeVerdictPerson,mainVerdict,protectedChange,questionPause,mcpSignIn,notePropose,viewPropose,fixDraft,folderQuestions,dispatcherStarts,modelRelay,mainParts,partsDraft,goalsDraft,planDraft,stepsDraft,agentTrial,taskDraftPictures,reviewProof,loginAlone"
+LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren,questions,resident,modelPoolCheck,decisionResponseId,fleetChat,mergeReview,taskDraft,residentSubscription,desk,dispatcherWorkflow,residentMessages,residentForgeRead,googleAiUltraAuth,runThinkingLevel,progressSteps,council,reviewFindings,councilLooks,councilSets,reviewFinishLine,reviewMissingTest,mergeVerdictPerson,mainVerdict,protectedChange,questionPause,mcpSignIn,notePropose,viewPropose,fixDraft,folderQuestions,dispatcherStarts,modelRelay,mainParts,partsDraft,goalsDraft,planDraft,stepsDraft,agentApart,taskDraftPictures,reviewProof,loginAlone"
 
 # The binaries in this image that may need the network, at their real paths (issue #683). A venue whose egress policy
 # names binaries rather than hosts alone (OpenShell decides every connection per executable) needs the paths before it

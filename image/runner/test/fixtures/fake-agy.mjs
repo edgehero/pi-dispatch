@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// A stand-in for Antigravity's own program (issue #1778): the event lines, the tool server's client and the endings `antigravity.mjs` was measured against. FAKE is a JSON file with
-// `{ connect, steps, status, exit, stderr }`; a step is an event of its own, `{ call }` (one of pi-dispatch's tools), `{ response }`, or `{ sleep }`.
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+// A stand-in for Antigravity's own program (issue #1778): the event lines, the tool server's client and the endings `antigravity.mjs` was measured against. It calls each tool by the name the real one gives it. FAKE is a JSON file with
+// `{ connect, steps, status, exit, stderr, usage }`; a step is an event of its own, `{ call }` (one of pi-dispatch's tools), `{ response }`, `{ leave }` (it says goodbye to the tool server, and comes back where that is "back") or `{ sleep }`.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -17,14 +17,16 @@ const rpc = async (method, params) => {
 	session ??= res.headers.get("mcp-session-id");
 	return res.json();
 };
+const connect = async () => { await rpc("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "fake", version: "1" } }); await rpc("tools/list", {}); };
+const leave = async () => { await fetch(config.serverUrl, { method: "DELETE", headers: { ...config.headers, "mcp-session-id": session } }); session = null; };
 const step = (s) => out({ event: "step_update", step_update: { step_index: index, ...s } });
+// `say` is a file it was given whose text it hands on, and `keep` what it writes down of its talk.
+if (play.say) writeFileSync(join(process.env.FAKE, "..", "said"), existsSync(play.say) ? readFileSync(play.say, "utf8") : "");
+if (play.keep) { mkdirSync(join(home, ".gemini", "antigravity-cli", "conversations"), { recursive: true }); writeFileSync(join(home, ".gemini", "antigravity-cli", "conversations", "talk-1.db"), play.keep); }
 if (play.stderr) process.stderr.write(play.stderr);
 if (play.exitAtOnce !== undefined) process.exit(play.exitAtOnce);
 out({ event: "init", init: { tools: ["run_command"], cwd: process.cwd() } });
-if (start > (play.connectAfter ?? 0)) {
-	await rpc("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "fake", version: "1" } });
-	await rpc("tools/list", {});
-}
+if (start > (play.connectAfter ?? 0)) await connect();
 if (play.ignoreStop) process.on("SIGTERM", () => {});
 const lines = createInterface({ input: process.stdin });
 let turn = Promise.resolve();
@@ -39,16 +41,17 @@ lines.on("line", (line) => {
 			index += 1;
 			if (s.sleep) await new Promise((resolve) => setTimeout(resolve, s.sleep));
 			else if (s.endTurn) break;
+			else if (s.leave) { await leave(); if (s.leave === "back") await connect(); }
 			else if (s.response !== undefined) { text = s.response; step({ step_type: "agent_response", state: "DONE", usage: { input_tokens: 100, output_tokens: 10, thinking_tokens: 5, cache_read_tokens: 40 } }); }
 			else if (s.call) {
-				const info = { parameters: { ServerName: "pi-dispatch", ToolName: s.call.name, Arguments: s.call.args } };
-				step({ step_type: "tool", state: "ACTIVE", tool_name: "call_mcp_tool", tool_info: info });
+				const name = `mcp_pi-dispatch_${s.call.name}`, info = { parameters: s.call.args };
+				step({ step_type: "tool", state: "ACTIVE", tool_name: name, tool_info: info });
 				const answer = await rpc("tools/call", { name: s.call.name, arguments: s.call.args });
 				writeFileSync(join(process.env.FAKE, "..", "answer"), JSON.stringify(answer));
-				step({ step_type: "tool", state: "DONE", tool_name: "call_mcp_tool", tool_info: info });
+				step({ step_type: "tool", state: "DONE", tool_name: name, tool_info: info });
 			} else step(s);
 		}
-		out({ event: "result", result: { status: play.status ?? "SUCCESS", response: text, ...(play.error && { error: play.error }) } });
+		out({ event: "result", result: { status: play.status ?? "SUCCESS", response: text, ...(play.error && { error: play.error }), ...(play.usage && { usage: play.usage }) } });
 	});
 });
 lines.on("close", () => void turn.then(() => { if (!existsSync(join(home, "stay"))) process.exit(play.exit ?? 0); }));

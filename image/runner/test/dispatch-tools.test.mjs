@@ -160,6 +160,24 @@ test("the server has one client: the first to come, by a session it alone was to
 	assert.deepEqual([(await fetch(other.url, { method: "DELETE", headers: mine })).status, (await fetch(other.url, { method: "POST", headers: mine, body: '{"jsonrpc":"2.0","id":1,"method":"ping"}' })).status], [200, 404], "one that said goodbye is gone");
 });
 
+test("a client that ended its own session makes room for the next, and nobody else does (issue #1842)", async (t) => {
+	const served = await serveDispatchTools(hostTools(createReportProgress().factories));
+	t.after(() => served.close());
+	const post = (headers, body, method = "POST") => fetch(served.url, { method, headers, ...(method === "POST" && { body: JSON.stringify({ jsonrpc: "2.0", id: 1, ...body }) }) }), come = () => post(served.headers, { method: "initialize", params: {} });
+	const first = { ...served.headers, "mcp-session-id": (await come()).headers.get("mcp-session-id") };
+	assert.equal(served.held(), false, "it was not told the tools yet");
+	await (await post(first, { method: "tools/list" })).json();
+	assert.equal(served.held(), true);
+	assert.deepEqual([(await post(served.headers, null, "DELETE")).status, (await come()).status, served.held()], [404, 403, true], "a stranger can't end it, nor come beside it");
+	assert.equal((await post(first, null, "DELETE")).status, 200);
+	assert.equal(served.held(), false);
+	const next = { ...served.headers, "mcp-session-id": (await come()).headers.get("mcp-session-id") };
+	assert.notEqual(next["mcp-session-id"], first["mcp-session-id"]);
+	assert.deepEqual([(await post(first, { method: "tools/list" })).status, served.held()], [404, false], "the old session is no key to the new one");
+	await (await post(next, { method: "tools/list" })).json();
+	assert.deepEqual([served.held(), (await come()).status], [true, 403]);
+});
+
 test("an approval's result is the one the runner asks for, and one that is refused ends nothing", async (t) => {
 	const mine = createRequestApproval(["merge-main"]), own = hostTools(mine.factories);
 	const { call } = await connected(t, own);

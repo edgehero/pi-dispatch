@@ -11,7 +11,7 @@ An agent other than pi, on a task: who did what, and what of pi-dispatch changes
 - **pi-dispatch hands its own tools along** to each agent in the same way, over MCP: steps, questions, To dos, approvals, a task that follows, the verdict of a review.
 - **Some of it is pi, and stays pi**: Ask pi, always-on automations, the council, watching, drafts, pi extensions, and a message while it works. What of it uses gemini goes on drawing from pi's month.
 - **A run with it has no list price.** It says tokens and % of the plan, and is left out of the sum of list prices, which the page says.
-- **Its sign-in has to be solved first.** pi's sign-in never comes into the box of a job. Antigravity's would, so no job runs with it until the trial shows that a job can't read it.
+- **Its sign-in is closed to the job.** pi's sign-in never comes into the box of a job. Antigravity's does, and there it belongs to Antigravity's own user, which what a job runs can't read. The trial shows it for each version.
 
 **Panels.** `p-wat-story`, `p-wat-keeps`, `p-wat-over`, `p-wat-rest`, `p-wat-live`, `p-wat-where`, `p-wat-deliv`, `p-wat-box`, `p-wat-states`.
 

@@ -48,7 +48,7 @@ follows, a verdict, notes and views. They are the tools pi has, with the same wo
 
 ## Try another agent
 
-A trial shows what another agent really does, before any job depends on it. Today that is **Antigravity**, Google's own agent, at version 1.6.5.
+A trial shows what another agent really does, before any job depends on it. Today that is **Antigravity**, Google's own agent, at version 1.6.7.
 
 - **In the console**: Settings > Updates > **Try another agent**. Pick a machine and press **Try Antigravity**. Only an operator can.
 - **On a machine**: `pi-dispatch agent try antigravity`.
@@ -60,20 +60,26 @@ that image. After that a trial takes less than a minute.
 **What you get** is a word for each line of the table, with a sentence of what was seen. It stands on Fleet beside pi, and on Updates with what has to hold before a job may run with it. A trial says
 **yes, by itself** at most, since the agent was watched and not held. So a limit in dollars stays pi's.
 
-| Seen of Antigravity 1.6.5 | |
+| Seen of Antigravity 1.6.7 | |
 |---|---|
-| Holds by itself | tools you forbid, a question and its answer, going on after a crash or in a later run, showing live what it does, your rules, your skills, pi-dispatch's own tools, the thinking level |
-| Does not hold | a limit in dollars, a limit of turns or tokens, counting its helpers, model roles, a message while it works, saying what it loaded, keeping its sign-in from what it runs, pi extensions |
+| Holds by itself | a limit of turns or tokens, tools you forbid, a question and its answer, going on after a crash or in a later run, showing live what it does, running on a subscription, your rules, your skills, pi-dispatch's own tools, the thinking level |
+| Does not hold | a limit in dollars, counting helpers (it gets none), model roles, a message while it works, saying what it loaded, pi extensions |
 | Not tried | the MCP servers you allow |
 
-**No job runs with it**, for two reasons:
+**No job runs with it yet**, and no setting changes that. The trial does show that a job could be safe with it. This is how it works there:
 
-- **Its sign-in**: what Antigravity runs, a repository's own script too, can read it. Antigravity itself does run on a Google plan, with limits of its own beside the ones pi has there. That is why *run on a subscription* says no: a job would give the sign-in away.
-- **A second conversation**: a command it runs can use its model by itself, start another conversation with it, or start the program once more. None of that shows in what Antigravity reports, so no limit counts it and no page shows it.
+- **It is a user of its own, beside the job.** Your repository's scripts and commands run as the job's user, as always. Antigravity, its sign-in, its conversation and its memory belong to another one, in a folder that is closed, also for what Antigravity writes there while it works, such as a renewed sign-in. The
+  system itself keeps the two apart, on Docker and on rootless Podman. No process of a job can become that user: the worker starts it from outside.
+- **Nothing that a job leaves behind runs as Antigravity.** It runs hooks and servers that it finds in the folders above its own, so its folder stands where no job can write above it. Where a changed image makes that possible, it does not start.
+- **It has none of its own tools for commands and files.** They would run beside its sign-in. It gets pi-dispatch's instead, which run as the job's user: read, run a command, change a file, write a file.
+- **What it uses is counted**, what it reads from a cache and what it takes to shorten a long conversation too. A command can't start Antigravity and can't speak to it: it may find where it listens, and is refused there. So nothing is asked behind the count. Three gaps stay, and a run
+  with one of them says **at least**: it asks its model again as soon as a tool is done, so a run that is stopped, at a limit or at a question, may have paid for up to two answers that nothing tells of; it tells nothing of a long conversation that it tried to shorten and could not; and nothing of a try
+  that got no answer. One case can't be seen at all: a try that got no answer while it shortened a conversation, where the next one worked.
+- **A limit stops it** within two more answers, also where its answers are empty or another message waits for it. Where it is shortening a long conversation just then, it may ask up to five times for that first.
+- **With a sign-in it takes another way to its model** than with a key, and Google says there what its account may load. The trial plays that way too. Where Google leaves pi-dispatch's tools out, a run that tries one of them ends as not done, whatever
+  Antigravity says. A run that tries none, and one that was not given your rules, look like any other, so a job has to look for both by itself before it may run.
 
-Until both are solved, a real job with it is refused, and no setting changes that.
-
-A command can also change the conversation that Antigravity keeps, your own words too, before its next run reads it. pi's can be changed in the same way.
+What is still to come before a job may run: a sign-in for jobs that pi-dispatch keeps, and a check with a real account that it gets pi-dispatch's tools and your rules, stops when a limit is full, and does not go on with paid credits.
 
 An agent is tried for one version. When a release of pi-dispatch names a newer one, the page says that this one was not tried yet.
 
@@ -87,6 +93,7 @@ If a trial can't start:
 | This machine runs its jobs without Docker or Podman | Try it on a machine that has one |
 | Docker or Podman did not answer on this machine | Start it, then try again |
 | The trial took too long, or did not finish | Try again when the machine is less busy |
+| The agent could not be started as a user of its own | Try again. With an image of your own: `/opt/pi-dispatch`, what is in it and `/opt` have to stay root's, with no right to write for others |
 
 The console says the same when you press the button again: how the last trial there ended, and why.
 

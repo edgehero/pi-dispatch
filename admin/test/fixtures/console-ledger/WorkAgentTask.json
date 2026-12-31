@@ -1,7 +1,7 @@
 {
   "card": "WorkAgentTask",
   "pr": 1778,
-  "words": "19964cf038c8b346e96c9488e9b7819589b3dd63f6c97a77bd62315a57dd6687",
+  "words": "5ade709dbbadb74775fc24ac7624be97e1fd6e2ce716357850e8845b403fca59",
   "elements": [
     {"el": "p-wat-story", "kind": "panel", "status": "new", "as": "p-wkc-way", "source": "admin/src/console/panels/task.mjs#taskWay", "golden": ["panels/task-other-agent.operator", "panels/task-other-agent.viewer"], "shows": ["with Antigravity", "Antigravity worked"], "reason": "Who worked, and for how long. How much of each plan it used comes with real jobs."},
     {"el": "p-wat-keeps", "kind": "panel", "status": "illustrative", "reason": "The worker keeps it: worker/test/agent-of-a-task.test.mjs. The page says it where a person may let pi go on. No job runs with another agent than pi yet, so nothing waits for its limit or draws from it (#1778)."},
@@ -20,7 +20,7 @@
     {"el": "**pi-dispatch hands its own tools along** to each agent in the same way, over MCP", "kind": "readme", "status": "illustrative", "reason": "image/runner/src/dispatch-tools has them (#1778). No job runs with another agent than pi yet, so nothing waits for its limit or draws from it (#1778)."},
     {"el": "**Some of it is pi, and stays pi**", "kind": "readme", "status": "illustrative", "reason": "docs/agents.md names them, and worker/test/model-agents.test.mjs holds it."},
     {"el": "**A run with it has no list price.**", "kind": "readme", "status": "illustrative", "reason": "No job runs with another agent than pi yet, so nothing waits for its limit or draws from it (#1778)."},
-    {"el": "**Its sign-in has to be solved first.**", "kind": "readme", "status": "illustrative", "reason": "Settings, Updates says it (WorkUpdatesCalm, #1320)."},
+    {"el": "**Its sign-in is closed to the job.**", "kind": "readme", "status": "illustrative", "reason": "Settings, Updates says it (WorkUpdatesCalm, #1320)."},
     {"el": "As a viewer", "kind": "state", "status": "new", "panel": "p-wr-props", "source": "admin/src/console/panels/run-ended.mjs#runEndedProps", "golden": ["panels/run-ended-other-agent.viewer"], "shows": "Antigravity"},
     {"el": "It says done, but a tool was refused", "kind": "state", "status": "new", "panel": "p-wr-props", "source": "worker/src/run-history.mjs#parseExitRefusedTools", "golden": ["panels/run-ended-other-agent.operator"], "shows": "Tools it was refused"},
     {"el": "Two agents on one task, the talk is gone, its machine is off, you stop using it, a pool without it, a task that follows, Spend and a limit in dollars", "kind": "state", "status": "illustrative", "reason": "No job runs with another agent than pi yet, so nothing waits for its limit or draws from it (#1778)."},

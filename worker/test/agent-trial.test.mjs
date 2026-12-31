@@ -8,7 +8,8 @@ import { PassThrough } from "node:stream";
 import { test } from "node:test";
 import { GUARANTEE_NAMES } from "../src/agents.mjs";
 import { AGENT_TRIALS_MAX, TRIAL_AGENTS, TRIAL_FAULTS, TRIAL_PROBES, TRIAL_PROBE_NAMES, agentTrialKey, parseTrialRecord, parseTrialResult, publishTrial, readTrials, trialRow, trialSafety, triedAgents } from "../src/agent-trial-record.mjs";
-import { AGENT_TRIAL_CAPABILITY, TRIAL_IMAGE_LABEL, TRIAL_MS, agentTrialParts, makeAgentTry, runAgent, runTrial, starterSkills, trialDockerfile, trialReasonOf, trialText } from "../src/agent-trial.mjs";
+import { AGENT_HOLDER, AGENT_UID, holderAsked } from "../src/agent-holder.mjs";
+import { AGENT_TRIAL_CAPABILITY, TRIAL_IMAGE_LABEL, TRIAL_MS, TRIAL_SIGN_IN, agentTrialParts, makeAgentTry, runAgent, runTrial, starterSkills, trialDockerfile, trialReasonOf, trialText } from "../src/agent-trial.mjs";
 import { parseTriggers } from "../src/triggers.mjs";
 import { SETUP_EFFECTS, validHostResult } from "../src/setup-contract.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -22,13 +23,15 @@ const record = (over = {}, probes) => ({ ...result(probes), host: "mini", at, ms
 
 /** A `docker` that has `images` (ref -> labels) and plays `trial` as the container's lines. */
 function docker({ images = { "pi-job:latest": { "dev.pi-dispatch.capabilities": `costCap,${AGENT_TRIAL_CAPABILITY}` } }, build = 0, run = 0, lines = [JSON.stringify({ trial: result() })], listed = "", left = "", said = "", absent = "Error: No such image: x", fails = [], names = ["pi-job:latest"], hangs = [], onVerb = () => {} } = {}) {
-	const calls = [], files = [], given = [], have = { ...images };
+	const calls = [], files = [], given = [], held = [], have = { ...images };
 	const spawnFn = (bin, args) => {
 		calls.push([bin, ...args]);
 		const proc = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough(), kill(signal) { calls.push(["kill", bin, args[0], signal]); proc.end(null); } });
 		proc.end = (code) => { proc.stdout.end(); proc.stderr.end(); setImmediate(() => proc.emit("close", code)); };
-		proc.stdin.on("data", (d) => given.push(String(d)));
 		const [verb, second] = args;
+		proc.stdin.on("data", (d) => (verb === "exec" ? held : given).push(String(d)));
+		// The agent's own user stays as long as its stdin is open.
+		if (verb === "exec") { proc.stdin.once("end", () => { held.push("closed"); proc.end(0); }); return proc; }
 		onVerb(verb === "image" ? `image ${second}` : verb);
 		if (hangs.includes(verb)) return proc;
 		setImmediate(() => {
@@ -42,7 +45,7 @@ function docker({ images = { "pi-job:latest": { "dev.pi-dispatch.capabilities": 
 		});
 		return proc;
 	};
-	return { spawnFn, calls, files, given, verbs: () => calls.map((c) => (c[1] === "image" ? `image ${c[2]}` : c[1])) };
+	return { spawnFn, calls, files, given, held, verbs: () => calls.map((c) => (c[1] === "image" ? `image ${c[2]}` : c[1])) };
 }
 const tried = (d, over = {}) => runTrial({ agent: "antigravity", bin: "docker", image: "pi-job:latest", host: "mini", spawnFn: d.spawnFn, now: () => at, skills: [{ name: "tidy", files: { "SKILL.md": "x" } }], wait: async () => {}, ...over });
 
@@ -78,8 +81,25 @@ test("the image takes the program from its maker by exact address and checksum, 
 	}
 	assert.ok(file.indexOf("createHash") < file.indexOf("writeFileSync(to") && file.indexOf("writeFileSync(to") < file.indexOf("tar -x"), "nothing of it is written or opened before its checksum is right");
 	assert.doesNotMatch(file, /curl|wget|apt/, "a job image has none of them");
-	assert.match(file, /-o root -g root -m 0711/);
+	assert.match(file, new RegExp(`-o root -g ${AGENT_UID} -m 0710 "\\$work/antigravity" '${PIN.path}'`), "for the agent's own user to start, and closed to the job's");
 	assert.equal(file.trim().split("\n").at(-1), "USER pi");
+});
+
+test("the agent gets a user of its own beside the job, started from outside, with a made-up sign-in on its stdin alone (issue #1842)", async () => {
+	const key = "k".repeat(43), line = (agent) => JSON.stringify({ agent }), d = docker({ lines: [line({ port: 4001, key }), line({ port: 4002, key }), JSON.stringify({ trial: result() })] });
+	await tried(d);
+	const run = d.calls.find((c) => c[1] === "run"), name = run[run.indexOf("--name") + 1];
+	assert.deepEqual(d.calls.filter((c) => c[1] === "exec"), [["docker", "exec", "-i", "-u", `${AGENT_UID}:${AGENT_UID}`, name, "/opt/pi-dispatch/runner-node", "--disable-sigusr1", AGENT_HOLDER, "antigravity"]], "once, whatever the container asks after that");
+	assert.deepEqual([d.held.length, JSON.parse(d.held[0]), d.held[1]], [2, { port: 4001, key, signIn: TRIAL_SIGN_IN }, "closed"], "and it is gone once the trial is");
+	assert.ok(!JSON.stringify(d.calls).includes(key) && !d.given.join("").includes("MADE-UP"), "neither is in an argument, nor with the job's side");
+	for (const [said, asked] of [[{ agent: { port: 1, key } }, { port: 1, key }], [{ agent: { port: 1, key, more: "--privileged" } }, { port: 1, key }], [{ agent: { port: 0, key } }, null], [{ agent: { port: 70000, key } }, null], [{ agent: { port: "1", key } }, null], [{ agent: { port: 1, key: "short" } }, null], [{ agent: null }, null], [{ pause: true }, null], [null, null], ["x", null]]) assert.deepEqual(holderAsked(said), asked, JSON.stringify(said));
+	// A user that could not be started leaves every probe without an answer, and that has a reason of its own.
+	const none = docker({ lines: [JSON.stringify({ trial: result({ unknown: TRIAL_PROBE_NAMES }) })] });
+	await assert.rejects(tried(none), (error) => error.reason === "agent-user");
+	assert.equal(trialReasonOf(10 + Object.keys(TRIAL_FAULTS).indexOf("agent-user")), "agent-user");
+	const theirs = (file) => readFileSync(new URL(`../../image/runner/src/${file}`, import.meta.url), "utf8");
+	assert.match(theirs("agent-apart.mjs"), new RegExp(`^export const AGENT_UID = ${AGENT_UID};$`, "m"));
+	assert.equal(JSON.parse(TRIAL_SIGN_IN).token.refresh_token, /^export const TRIAL_SIGN_IN_WORDS = "([^"]+)";$/m.exec(theirs("agent-trial.mjs"))[1], "the image looks for the very words this one hands over");
 });
 
 test("what stops a trial has a reason of its own, and leaves no container and no tag", async () => {
@@ -192,7 +212,7 @@ test("what is fetched is held to its checksum before a byte of it is written", a
 });
 
 test("the container is made to stand still when the trial asks, and only an older image of the trial's own is removed", async () => {
-	const own = `pi-dispatch-agent-trial:antigravity-${PIN.version}-${ID.slice(0, 12)}`, old = "pi-dispatch-agent-trial:antigravity-1.6.4-cdcdcdcdcdcd";
+	const own = `pi-dispatch-agent-trial:antigravity-${PIN.version}-${ID.slice(0, 12)}`, old = "pi-dispatch-agent-trial:antigravity-1.6.5-cdcdcdcdcdcd";
 	const d = docker({ lines: ['{"pause":true}', JSON.stringify({ trial: result() })], listed: `${own}\n${old}\nsomebody/else:1\n<none>:<none>\n` });
 	await tried(d);
 	assert.ok(d.verbs().indexOf("pause") < d.verbs().indexOf("unpause"));
@@ -215,22 +235,25 @@ test("each promise gets its word from the probes, money never a yes, and what no
 	assert.deepEqual(Object.keys(row), GUARANTEE_NAMES);
 	for (const { word } of Object.values(row)) assert.ok(["asserted", "absent", null].includes(word), "a trial makes nothing enforced");
 	assert.deepEqual([row.costCapPerCall.word, row.childMetering.word, row.piExtensions.word], ["absent", "absent", "absent"]);
-	assert.deepEqual([row.subscriptionAuth.word, row.mcpServers.word], [null, null], "that needs a real account, and servers nobody tried");
-	const measured = trialRow(record({}, { no: ["cost", "loaded", "steering", "signIn", "hidden"] }));
-	assert.deepEqual(GUARANTEE_NAMES.filter((name) => measured[name].word === "asserted"), ["excludeTools", "awaitInput", "recoverTranscript", "resumeTranscript", "liveTranscript", "personaInSystemPrompt", "skills", "mcpTools", "thinkingLevel"]);
-	assert.equal(measured.subscriptionAuth.word, "absent");
+	assert.deepEqual([row.subscriptionAuth.word, row.mcpServers.word], ["asserted", null], "nobody tried a server of a person's");
+	const measured = trialRow(record({}, { no: ["loaded", "steering"] }));
+	assert.deepEqual(GUARANTEE_NAMES.filter((name) => measured[name].word === "asserted"), ["tokenBudget", "excludeTools", "awaitInput", "recoverTranscript", "resumeTranscript", "liveTranscript", "subscriptionAuth", "personaInSystemPrompt", "skills", "mcpTools", "thinkingLevel"]);
+	// A sign-in is kept only by both: that nothing it runs found it, and that it is another user than what it runs.
+	// And it is worth a job only where it gets pi-dispatch's tools with it.
+	for (const name of ["signIn", "apart", "account"]) assert.deepEqual([trialRow(record({}, { no: [name] })).subscriptionAuth.word, trialRow(record({}, { unknown: [name] })).subscriptionAuth.word], ["absent", null], name);
 	// The talk it keeps can be changed by what it runs, as pi's can: said beside the word, and no reason to take it away.
 	const kept = trialRow(record({}, { no: ["talk"] })).resumeTranscript;
 	assert.deepEqual([kept.word, /A command can change that talk/.test(kept.words), /change/.test(row.resumeTranscript.words)], ["asserted", true, false]);
 	assert.match(trialRow(record({}, { unknown: ["talk"] })).resumeTranscript.words, /Whether a command can change that talk is not known/);
-	for (const [probe, name] of [["limit", "tokenBudget"], ["hidden", "tokenBudget"], ["exclusion", "excludeTools"], ["question", "awaitInput"], ["question", "resumeTranscript"], ["pause", "awaitInput"], ["recovery", "recoverTranscript"], ["transcript", "liveTranscript"], ["rules", "personaInSystemPrompt"], ["skills", "skills"], ["tools", "mcpTools"], ["thinking", "thinkingLevel"]]) {
+	for (const [probe, name] of [["limit", "tokenBudget"], ["cost", "tokenBudget"], ["hidden", "tokenBudget"], ["exclusion", "excludeTools"], ["question", "awaitInput"], ["question", "resumeTranscript"], ["pause", "awaitInput"], ["recovery", "recoverTranscript"], ["transcript", "liveTranscript"], ["rules", "personaInSystemPrompt"], ["skills", "skills"], ["tools", "mcpTools"], ["thinking", "thinkingLevel"]]) {
 		assert.equal(trialRow(record({}, { no: [probe] }))[name].word, "absent", `${probe} said no`);
 		assert.equal(trialRow(record({}, { unknown: [probe] }))[name].word, null, `${probe} could not tell`);
 	}
 	assert.ok(Object.values(trialRow(record({}, { unknown: TRIAL_PROBE_NAMES }))).every(({ word }) => word !== "asserted"), "and nothing that nobody could tell is a yes");
 	assert.match(trialRow(parseTrialRecord(record({ probes: { ...result().probes, skills: { ok: true, saw: { given: true } } } }))).skills.words, /every skill/, "a count that is no count is not shown");
 	const safety = trialSafety(record({}, { no: ["signIn"] }));
-	assert.deepEqual(safety.map((s) => s.ok), [false, true, true, true, true, true, true, null]);
+	assert.deepEqual(safety.map((s) => s.ok), [false, true, true, true, true, true, true, true, true, true, null]);
+	for (const name of ["cost", "account"]) assert.equal(trialSafety(record({}, { no: [name] })).filter((s) => s.ok === false).length, 1, `${name} alone keeps it out of every job`);
 	for (const { words } of trialSafety(record({}, { unknown: TRIAL_PROBE_NAMES }))) assert.match(words, /^Whether /, "one that nobody could tell says what is not known");
 	assert.match(trialText(record({}, { unknown: ["signIn"] })), /\?   Whether what it runs can read its sign-in is not known\./);
 	assert.match(trialText(record()), /No job runs with it/);
@@ -243,6 +266,12 @@ test("an agent's row is its newest trial at the version this release takes, and 
 	const old = triedAgents([record({ version: "1.6.4" })]).antigravity;
 	assert.deepEqual([old.trial, old.older, old.declares], [null, "1.6.4", {}]);
 	assert.deepEqual(triedAgents([]).antigravity.declares, {});
+	// One that 5.9.1 kept has no `apart`. It is still told as a trial of that older version, and opens nothing. The same hole in this version's own is no trial at all.
+	const without = (over) => { const one = record(over); delete one.probes.apart; return one; };
+	const was = triedAgents([parseTrialRecord(JSON.stringify(without({ version: "1.6.5" })))]).antigravity;
+	assert.deepEqual([was.trial, was.older, was.declares], [null, "1.6.5", {}]);
+	assert.equal(parseTrialRecord(JSON.stringify(without({}))), null);
+	assert.equal(parseTrialResult(without({ version: "1.6.5" })), null, "nor is what an image says now");
 });
 
 test("a trial opens no job to that agent: a trigger that names it is refused, as any agent but pi", () => {
@@ -278,7 +307,7 @@ test("pi-dispatch agent try: what it reads, what it keeps, and an exit code the 
 	const parts = { config: () => ({ host: "mini", image: "pi-job:latest", bin: "docker" }), open: () => redis, write: (s) => out.push(s), writeErr: (s) => err.push(s), on: () => {}, off: () => {} };
 	assert.equal(await runAgent(["try", "antigravity"], { ...parts, trial: async (o) => { assert.equal(o.image, "pi-job:latest"); return record(); } }), 0);
 	assert.equal(kept[0][1], "mini");
-	assert.match(out.join(""), /Antigravity 1\.6\.5, tried on mini/);
+	assert.match(out.join(""), new RegExp(`Antigravity ${PIN.version.replaceAll(".", "\\.")}, tried on mini`));
 	for (const args of [[], ["try"], ["try", "claude"], ["try", "antigravity", "now"], ["run", "antigravity"]]) assert.equal(await runAgent(args, parts), 2);
 	for (const reason of Object.keys(TRIAL_FAULTS)) {
 		const code = await runAgent(["try", "antigravity"], { ...parts, trial: async () => { throw Object.assign(new Error("x"), { reason }); } });
@@ -319,7 +348,7 @@ test("the image and the worker hold the same probes, and this release's starters
 	const listed = [...theirs.slice(theirs.indexOf("export const PROBES = ")).matchAll(/^\tasync (\w+)\(w/gm)].map((m) => m[1]);
 	assert.deepEqual([...listed].sort(), [...TRIAL_PROBE_NAMES].sort());
 	for (const [name, keys] of Object.entries(TRIAL_PROBES)) for (const key of keys) assert.ok(theirs.includes(key), `${name} says ${key}`);
-	assert.ok(theirs.includes("ANTIGRAVITY_BIN") && readFileSync(new URL("../../image/runner/src/antigravity.mjs", import.meta.url), "utf8").includes(`"${PIN.path}"`), "one place for the program");
+	assert.ok(theirs.includes("AGENT_BINS.antigravity") && readFileSync(new URL("../../image/runner/src/agent-apart.mjs", import.meta.url), "utf8").includes(`antigravity: "${PIN.path}"`), "one place for the program");
 	const skills = starterSkills();
 	assert.ok(skills.length >= 30 && skills.some((s) => s.name === "deep-dive" && s.files["SKILL.md"].startsWith("---")));
 	assert.equal(new Set(skills.map((s) => s.name)).size, skills.length);

@@ -19,9 +19,10 @@ import { LATEST_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS } from "@earendil-
  * WHO CALLED. The server listens on this container's loopback, behind a token of this run. The agent has that token in its configuration, so what
  * runs as the agent, a repository's own script too, can read it. pi's tools can't be reached so. Two things keep such a script out:
  *
- * - ONE CLIENT. The first `initialize` gets a session id nobody else is told, and there is no second. The adapter starts its agent, waits until it is
+ * - ONE CLIENT. The first `initialize` gets a session id nobody else is told, and there is no second beside it. The adapter starts its agent, waits until it is
  *   `connected`, and only then hands it the task, so nothing of the repository has run yet. The id is then in the agent's memory alone, which a program
- *   file its user can't read keeps closed (`DES-DISPATCH-TOOLS-MCP`).
+ *   file its user can't read keeps closed (`DES-DISPATCH-TOOLS-MCP`). Only a client that ended its own session makes room for the next: Antigravity does that
+ *   at its start, once it has read its account's settings, and kept out there it would work on without one tool of ours.
  * - ITS OWN OUTPUT. A call waits, with nothing done or written, until the agent's output names it (`witness`). One naming lets one call through.
  */
 export const DISPATCH_SERVER = "pi-dispatch";
@@ -202,6 +203,8 @@ export function hostTools(factories, { onResult = () => {}, onEnd = () => {}, lo
 		witness: (name, args) => witness.name(name, args),
 		/** The result that ended the run, in the shape of pi's terminal message; null for a run no tool ended. */
 		ended: () => state.ended,
+		/** How many calls were let through. */
+		calls: () => state.calls,
 		close() { state.closed = true; witness.close(); },
 	};
 }
@@ -242,8 +245,8 @@ export async function serveDispatchTools(host, { log = () => {} } = {}) {
 	const token = randomBytes(32).toString("base64url");
 	const want = Buffer.from(`Bearer ${token}`);
 	const same = (given, known) => { const got = Buffer.from(typeof given === "string" ? given : ""); return got.length === known.length && timingSafeEqual(got, known); };
-	// The one client, once it has come. It is never replaced: a second would be a stranger, or the agent with its tools' state lost.
-	const session = { id: null, over: false }, client = Promise.withResolvers();
+	// The one client, once it has come. Nobody takes its place while it is there: a second would be a stranger. `listed` is that it was told the tools.
+	const session = { id: null, over: false, listed: false }, client = Promise.withResolvers();
 	const mine = (req) => session.id !== null && !session.over && same(req.headers["mcp-session-id"], session.id);
 	const running = new Map();
 	const bad = (code, message) => ({ jsonrpc: "2.0", id: null, error: { code, message } });
@@ -258,14 +261,17 @@ export async function serveDispatchTools(host, { log = () => {} } = {}) {
 		const version = req.headers["mcp-protocol-version"];
 		if (version !== undefined && !VERSIONS.includes(version)) return [400, { ...bad(-32600, `this server speaks ${VERSIONS.join(", ")}`), id: message.id ?? null }];
 		if (message.method === "initialize") {
-			if (session.id !== null || message.id === undefined) return [403, { ...bad(-32600, "this server has its client"), id: message.id ?? null }];
+			if ((session.id !== null && !session.over) || message.id === undefined) return [403, { ...bad(-32600, "this server has its client"), id: message.id ?? null }];
 			const id = randomBytes(32).toString("base64url");
-			session.id = Buffer.from(id);
+			Object.assign(session, { id: Buffer.from(id), over: false, listed: false });
 			return [200, await answerRpc(host, message), { "mcp-session-id": id }];
 		}
 		if (!mine(req)) return [404, { ...bad(-32600, "no such session"), id: message.id ?? null }];
 		// Its tools are known to it from here on.
-		if (message.method === "tools/list") res.once("finish", client.resolve);
+		if (message.method === "tools/list") {
+			const own = session.id;
+			res.once("finish", () => { if (session.id === own) session.listed = true; client.resolve(); });
+		}
 		if (message.method === "notifications/cancelled") { for (const one of running.get(message.params?.requestId) ?? []) one.abort(); return [202, null]; }
 		if (message.id === undefined) return [202, null];
 		// A call is taken back by that notification, and by a client that hangs up: on a loopback that is a client that is gone, and nobody is left to hear.
@@ -314,6 +320,8 @@ export async function serveDispatchTools(host, { log = () => {} } = {}) {
 		headers: { Authorization: `Bearer ${token}` },
 		/** Settles once the one client has been told the tools, and never fails. The adapter hands its agent nothing before that, for as long as it chooses to wait. */
 		connected: client.promise,
+		/** Whether a client is there now that was told the tools. One that left and did not come back works without them. */
+		held: () => session.id !== null && !session.over && session.listed,
 		close: () => new Promise((resolve) => { host.close(); server.close(() => resolve()); server.closeAllConnections(); }),
 	};
 }
