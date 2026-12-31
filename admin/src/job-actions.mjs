@@ -3521,7 +3521,7 @@ const PHOTO_KEEP_REFUSALS = Object.freeze({
   "question-photo-unasked": "This To do asks for no photo, so none was kept.",
   "question-photos-full": "The photos of all To dos together take the most that is kept. Report this one without a photo, or try again after others are gone.",
   "question-already-answered": "This To do is reported already, so the photo was not kept. Reload the page.",
-  "question-stale": "pi asked again since this page was drawn, so the photo was not kept. Reload the page.",
+  "question-stale": "It was asked again since this page was drawn, so the photo was not kept. Reload the page.",
 });
 
 /**
@@ -3598,10 +3598,10 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
     const got = await openTodo({ redis, id, generation, now, timeoutMs });
     if (got.refusal) return { refusal: got.refusal };
     const { record } = got;
-    // Issue #1462: a resident's To do is settled on its record alone: the report reaches its /inbox, and no job is queued.
-    if (record.mode === "page") return planResidentReport(record, { who, report, random });
     const photoNo = await photoRefusal(redis, record, report, { now, timeoutMs });
     if (photoNo !== null) return { refusal: photoNo };
+    // Issue #1462: a resident's To do is settled on its record alone: the report reaches its /inbox, and no job is queued.
+    if (record.mode === "page") return planResidentReport(record, { who, report, random });
     // Issue #1474: a folder's task: its record alone too, and its machine makes the run.
     if (record.kind === "local") {
       const leftOut = leftOutOf(record, report);
@@ -3767,6 +3767,8 @@ export async function answerResidentQuestion(plan, { url, redisFn = makeRedisCli
     if (out.ok) return { ok: true, jobIds: [] };
     if (out.silent) return out.silent;
     if (out.refused === "question-already-answered") return { invalid: "this question was answered already (on another console, or by an earlier confirm); nothing more was sent" };
+    // Issue #1653: it lapsed, or somebody added another, between the preview and this.
+    if (out.refused === "question-photo-missing") return { invalid: "the photo is not kept any more: one that is not reported goes after an hour, or somebody added another. Add it again. Nothing was sent" };
     return { invalid: "the question changed since the preview (asked again, or closed); reload it" };
   } finally {
     try {

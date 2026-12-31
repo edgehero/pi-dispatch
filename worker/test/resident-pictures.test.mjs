@@ -301,6 +301,21 @@ test("many copies in doubt are looked up in parts, as a store reads the first of
 	assert.deepEqual([w.kept().length, Math.max(...read) <= 200, read.reduce((a, b) => a + b, 0)], [450, true, 450]);
 });
 
+test("the sweep of many folders stops when it is told to, and counts what went before it stopped or before a read gave no answer (issue #1704)", async () => {
+	const swept = async ({ stopped, answers = () => true }) => {
+		const w = disk();
+		for (let i = 0; i < 450; i += 1) fs.mkdirSync(join(w.storeDir, ".asks", askPicturesIdOf(createHash("sha256").update(`q${i}`).digest("hex"), digestOf(`d${i}`))), { recursive: true });
+		w.clock.at += ASK_PICTURES_SETTLE_MS + 60_000;
+		let reads = 0;
+		const records = async () => { reads += 1; return answers(reads) ? { ok: true, records: new Map() } : { ok: false, error: "ECONNRESET" }; };
+		const { removed } = await w.pictures.sweep({ records, ...(stopped ? { stopped: () => stopped(reads) } : {}) });
+		return [removed, w.kept().length, reads];
+	};
+	assert.deepEqual(await swept({}), [450, 0, 3], "every part is counted");
+	assert.deepEqual(await swept({ stopped: (reads) => reads >= 1 }), [200, 250, 1], "told to stop after the first part");
+	assert.deepEqual(await swept({ answers: (read) => read < 3 }), [400, 50, 3], "the parts before a read without an answer went, and count");
+});
+
 const url = process.env.VALKEY_TEST_URL;
 if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("resident-pictures tests REQUIRE VALKEY_TEST_URL");
 const skip = url ? false : "VALKEY_TEST_URL not set; the question store and the lease need real Valkey";

@@ -72,7 +72,7 @@ def questions_part():
     after = wcard("After an answer", nexts([
         ("done", "web#537: a bug, or a question about setup?", "answered: a bug, by ops at 14:52 · in triage's inbox since 14:52"),
         ("clock", "Label issues with no steps as needs-repro?", "answered: approve, by lee just now · its worker writes it to its inbox within a few seconds"),
-        ("comment", "acme/api#140: fix it, or review it?", "answered: review it, by ops on the Assistant's card at 13:20 · triage took it off its page")]) +
+        ("comment", "acme/api#140: fix it, or review it?", "answered: review it, by ops on the Assistant's card at 13:20 · in triage's inbox since 13:20")]) +
         note("Answered today. An answer starts no run and spends nothing; a stopped triage finds it at its next start."), id_="p-wrs2-answered")
     return explain("Its other questions, each with its home on this page", cols2(todo, bare + after))
 

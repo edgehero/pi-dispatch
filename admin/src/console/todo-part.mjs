@@ -98,7 +98,7 @@ export const TODO_WORDS = Object.freeze({
   agent: "pi",
   // Issue #1475: the photo pi asked for. The console keeps the picture alone.
   photo: "a photo",
-  photoTakes: "JPEG, PNG or WebP, at most 2 MB. Its place, time and device are taken out. Only operators and pi see it.",
+  photoTakes: (whom) => `JPEG, PNG or WebP, at most 2 MB. Its place, time and device are taken out. Only operators and ${whom} see it.`,
   photoGone: "Take it off",
   photoSee: "See the photo",
   waits: "Until then it waits in In line and holds no slot. Follow-ups on this task wait too, until it is reported.",
@@ -412,7 +412,7 @@ export const photoHref = (question, digest) => `/api/todo-photo?id=${question.id
  * Issue #1475: the field that takes the photo pi asked for. The file itself has no name, so no form sends it: the script makes it smaller, the server
  * judges and keeps it, and what the report carries is the digest it answered with. `kept` that of a report that came back, which is still kept.
  */
-const photoCell = (id, question, label, kept) => html`<div class="field td-photo" data-photo="${question.id}" data-generation="${String(question.generation)}"><label for="${id}">${label}</label><input id="${id}" class="input" type="file" accept="image/*" data-photo-file data-answerer-control disabled><input type="hidden" name="photo" value="${kept ?? ""}"><p class="ny__s" data-photo-said role="status">${TODO_WORDS.photoTakes}</p><div class="td-photo__got" data-photo-got${kept === null ? html` hidden` : null}><img alt="The photo in your report"${kept === null ? null : html` src="${photoHref(question, kept)}"`}><button class="btn btn--sm btn--ghost" type="button" data-photo-off>${TODO_WORDS.photoGone}</button></div></div>`;
+const photoCell = (id, question, label, kept, whom) => html`<div class="field td-photo" data-photo="${question.id}" data-generation="${String(question.generation)}"><label for="${id}">${label}</label><input id="${id}" class="input" type="file" accept="image/*" data-photo-file data-answerer-control disabled><input type="hidden" name="photo" value="${kept ?? ""}"><p class="ny__s" data-photo-said role="status">${TODO_WORDS.photoTakes(whom)}</p><div class="td-photo__got" data-photo-got${kept === null ? html` hidden` : null}><img alt="The photo in your report"${kept === null ? null : html` src="${photoHref(question, kept)}"`}><button class="btn btn--sm btn--ghost" type="button" data-photo-off>${TODO_WORDS.photoGone}</button></div></div>`;
 /** The run a report starts, by what the planner's check says it may hold (`todoCheck`): "One more run, with a limit of $1.00". */
 const runText = (limits, lead) => html`${lead}${Number.isSafeInteger(limits?.limitMicros) ? html`, with a limit of ${moneyHtml(limits.limitMicros)}` : limits?.ok === true && limits.limitMicros === null ? ", with no dollar limit" : null}.`;
 
@@ -457,7 +457,7 @@ function reportForm(p, view, todo, { id, at, lands, limits, picked, days: open, 
   const fields = [
     ...(days === null ? [] : [{ with: "_wait", cells: [dayCell(TODO_WORDS.comes, { days, needed: true }), holdNoteCell("Note, if any", "Order number", orderNote(todo))] }]),
     ...(back.length === 0 ? [] : [{ with: "_done", cells: back }]),
-    ...(asks.photo ? [{ with: "_done", name: "photo", html: (cell) => photoCell(cell, q, named(asks.photo, TODO_WORDS.photo), ofDone.photo ?? null) }] : []),
+    ...(asks.photo ? [{ with: "_done", name: "photo", html: (cell) => photoCell(cell, q, named(asks.photo, TODO_WORDS.photo), ofDone.photo ?? null, whom) }] : []),
     // A note is always taken, named or not: a person may have done it another way than pi thought.
     { with: "_done", cells: [note(asks.note ? "Note" : "Note, if any", ofDone.note ?? "")] },
     // Issue #1474: where the run of a folder's task starts.

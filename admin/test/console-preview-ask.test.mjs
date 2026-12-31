@@ -21,6 +21,13 @@ test("every action of the console has words of its own, and no words are left of
   assert.throws(() => askOf("no-such-action"), /no-such-action has no words of its own/);
 });
 
+test("a report to an always-on automation names it, and says that the photo goes along (issue #1653)", () => {
+  const said = (report, more = [], plan = { resident: "triage" }) => askOf("todo-report", { out: { target: "b".repeat(64), free: true, payload: { plan: { ...plan, report } }, summary: ["Report the To do triage asked on its page as done, as ops", ...more] }, label: "Report it", undo: "Its own worker writes it into its inbox." }).lines.map((l) => l.words);
+  assert.deepEqual(said({ outcome: "done", photo: "a".repeat(64) }, ["1 of its 2 steps is ticked; triage reads which.", "2 of its 3 steps are ticked; triage reads which."]), ["triage goes on with your word", "Your photo goes with it", "It reads which steps you ticked", "No Undo"]);
+  assert.deepEqual(said({ outcome: "done" }, ["triage asked to have back: the meter. Your report has none, and goes as it is."]), ["triage goes on with your word", "triage asked for something you left empty", "No Undo"]);
+  assert.deepEqual(said({ outcome: "done" }, [], {}), ["pi goes on with your word", "No Undo"], "a task's is pi's, as it was");
+});
+
 test("the most it may pay is on the button as the action says it, and in a line", () => {
   const ask = (label, more = {}) => askOf("retry-failed", { out: { summary: ["Retry failed job gh-1 on pi-jobs"], ...more }, label, paid: true });
   for (const [label, go, line] of [

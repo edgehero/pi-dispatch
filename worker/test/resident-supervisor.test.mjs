@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { RESIDENT_BACKOFF_MAX_MS, RESIDENT_BACKOFF_MIN_MS, RESIDENT_REFUSAL_BACKOFF_MAX_MS, RESIDENT_EGRESS_CHECK_MS, RESIDENT_FENCE_GRACE_S, RESIDENT_HEALTHY_RESET_MS, RESIDENT_KILL_SWITCH_BOUND_MS, RESIDENT_QUESTIONS_RESYNC_MS, RESIDENT_SWEEP_SAY_MS, RESIDENT_TICK_MS, heartbeatState, makeResidentEntriesReader, makeResidentSupervisor, nextUtcMidnight, residentKillSwitch } from "../src/resident-supervisor.mjs";
+import { QUESTIONS_LOOK_MS, RESIDENT_BACKOFF_MAX_MS, RESIDENT_BACKOFF_MIN_MS, RESIDENT_REFUSAL_BACKOFF_MAX_MS, RESIDENT_EGRESS_CHECK_MS, RESIDENT_FENCE_GRACE_S, RESIDENT_HEALTHY_RESET_MS, RESIDENT_KILL_SWITCH_BOUND_MS, RESIDENT_QUESTIONS_RESYNC_MS, RESIDENT_SWEEP_SAY_MS, RESIDENT_TICK_MS, heartbeatState, makeResidentEntriesReader, makeResidentSupervisor, nextUtcMidnight, residentKillSwitch } from "../src/resident-supervisor.mjs";
 import { RESIDENT_LEASE_RENEW_MS, RESIDENT_LEASE_TTL_MS, RESIDENT_SELF_FENCE_MS } from "../src/resident-lease.mjs";
 import { residentStatusRow } from "../src/resident-state.mjs";
 import { makeResidentRunner } from "../src/resident-container.mjs";
@@ -219,6 +219,7 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 		},
 	};
 	const sup = makeResidentSupervisor({ ...(projectChoice && { projectChoice }),
+		now: () => h.t,
 		...(money ? moneySeams : {}),
 		// Issue #1218: a subscription runtime's seam, as the test hands it.
 		...(subscriptions ? { subscriptions: subscriptions(h) } : {}),
@@ -256,8 +257,8 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 				calls.push(["q-deliver", name, l === lease, held()]);
 				return { delivered: 0, removed: 0, failed: 0 };
 			},
-			async withdrawAll({ name, lease: l }) {
-				calls.push(["q-withdraw-all", name, l === lease]);
+			async withdrawAll({ name, lease: l, gone = false }) {
+				calls.push(["q-withdraw-all", name, l === lease, ...(gone ? ["gone"] : [])]);
 				return { withdrawn: 0, failed: 0 };
 			},
 		} } : {}),
@@ -279,7 +280,6 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 		} } : {}),
 		residentsDir,
 		maxTurns: 30,
-		now: () => h.t,
 		timers: { setInterval: () => null, clearInterval: () => {} },
 		monotonic: () => h.m ?? h.t,
 		log: (event, fields) => h.logs.push([event, fields]),
@@ -734,6 +734,12 @@ test("questions: an entry that stops asking withdraws them once behind the lease
 	await tickAt(60_000);
 	assert.deepEqual(of("page-refuse", from), [["page-refuse", "triage", "page-question-unsupported", true]], "read at the changed entry's stop, and said once");
 	assert.deepEqual([...of("q-sync", from), ...of("q-deliver", from)], [], "an entry that does not ask has nothing synced or delivered");
+	// Issue #1653: what is in its inbox goes with its question, so it is looked at once a day.
+	assert.equal(of("q-withdraw-all", from).length, 1);
+	await tickAt(QUESTIONS_LOOK_MS);
+	await tickAt(RESIDENT_TICK_MS);
+	assert.equal(of("q-withdraw-all", from).length, 2);
+	assert.deepEqual(of("q-withdraw-all", from).at(-1), ["q-withdraw-all", "triage", true], "and it is not removed");
 	from = h.calls.length;
 	h.entries = block({ heartbeat: false, pages: { questions: true } });
 	await tickAt(RESIDENT_TICK_MS);
@@ -742,7 +748,22 @@ test("questions: an entry that stops asking withdraws them once behind the lease
 	h.entries = {};
 	from = h.calls.length;
 	await tickAt(RESIDENT_TICK_MS);
-	assert.deepEqual(h.names(from).filter((n) => ["q-withdraw-all", "page-clear", "lease-release"].includes(n)), ["q-withdraw-all", "page-clear", "lease-release"]);
+	assert.deepEqual(h.calls.slice(from).filter(([n]) => ["q-withdraw-all", "page-clear", "lease-release"].includes(n)).map(([n, , , gone]) => [n, ...(gone === "gone" ? [gone] : [])]), [["q-withdraw-all", "gone"], ["page-clear"], ["lease-release"]], "and its answers, with their photos, end behind the lease before it is given up (issue #1653)");
+	// One that asked nothing any more has delivered answers there still, and they end with it too.
+	h.entries = block({ heartbeat: false, pages: {} });
+	await tickAt(RESIDENT_TICK_MS);
+	h.entries = {};
+	from = h.calls.length;
+	await tickAt(RESIDENT_TICK_MS);
+	assert.deepEqual(of("q-withdraw-all", from), [["q-withdraw-all", "triage", true, "gone"]]);
+	// A worker that does not hold the lease ends nothing and removes nothing: another may run it by now.
+	h.entries = block({ heartbeat: false, pages: { questions: true } });
+	h.leaseHeld = false;
+	await tickAt(RESIDENT_TICK_MS);
+	h.entries = {};
+	from = h.calls.length;
+	await tickAt(RESIDENT_TICK_MS);
+	assert.deepEqual(of("q-withdraw-all", from), []);
 });
 
 test("questions: an entry moved to another worker keeps its questions for the worker that runs it now; one removed withdraws them (#1166)", async () => {
@@ -752,7 +773,7 @@ test("questions: an entry moved to another worker keeps its questions for the wo
 	h.entries = block({ heartbeat: false, pages: { questions: true }, worker: "mini3" });
 	const from = h.calls.length;
 	await tickAt(RESIDENT_TICK_MS);
-	assert.deepEqual(h.names(from).filter((n) => ["q-withdraw-all", "page-clear", "lease-release"].includes(n)), ["page-clear", "lease-release"], "moved: its page goes with this worker's lease, its questions stay");
+	assert.deepEqual(h.names(from).filter((n) => ["q-withdraw-all", "page-clear", "lease-release"].includes(n)), ["page-clear", "lease-release"], "moved: its page goes with this worker's lease, its questions and the answers in its inbox stay");
 });
 
 test("a lease another process of this worker's name holds: each tick leaves the duplicate-name note, outside the fence, kept from when that holder was first seen; another host's holder, or its own lease, leaves none (#1153)", async () => {

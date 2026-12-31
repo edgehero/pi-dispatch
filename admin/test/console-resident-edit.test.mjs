@@ -7,7 +7,8 @@ import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { makeQuestionStore, publicQuestion, residentQuestionId } from "@edgehero/pi-dispatch/question-record";
 import { triggersFileText } from "@edgehero/pi-dispatch/triggers-file";
 import { notOfferedRefs } from "../src/held-models.mjs";
-import { answerResidentQuestion, changeTodo, planQuestionAnswer, planTodoChange, planTodoReport, RESIDENT_TODO_NO_ANSWER } from "../src/job-actions.mjs";
+import { answerResidentQuestion, changeTodo, keepTodoPhoto, planQuestionAnswer, planTodoChange, planTodoReport, RESIDENT_TODO_NO_ANSWER, todoPhotoOf } from "../src/job-actions.mjs";
+import { ACTIONS } from "../src/console/actions.mjs";
 import { parsePageQuery } from "../src/console/pages.mjs";
 import { RESIDENT_CHANGE_AT, RESIDENT_EDIT_GROUPS, RESIDENT_EDIT_WORDS, residentEditForm } from "../src/console/panels/resident-edit.mjs";
 import { residentNeeds, stateSentence } from "../src/console/panels/residents.mjs";
@@ -381,6 +382,53 @@ test("issue #1462: a resident's To do is ticked, held and reported on its record
   const { record } = await store.read(id);
   assert.deepEqual([record.state, record.answer.report, record.answer.text, record.answer.by], ["answered", { outcome: "done" }, "added it", "rob"]);
   assert.match((await planTodoReport({ url: valkeyUrl, id, generation: 1, outcome: "done", by: "rob", queueFn, now })).refusal, /reported already/);
+});
+
+test("issue #1653: a photo is kept for a resident's To do as for a task's, its report names it, and the preview says where it goes and never its digest", { skip }, async (t) => {
+  const url = new URL(BASE);
+  url.pathname = "/2";
+  const valkeyUrl = url.toString();
+  const redis = makeRedisClient(valkeyUrl);
+  redis.on("error", () => {});
+  const name = `r${randomBytes(5).toString("hex")}`;
+  const lease = `run:question-photo-edit-test:lease:${name}`;
+  await redis.set(lease, "1:mini2:u");
+  const fence = { key: lease, value: "1:mini2:u" };
+  const store = makeQuestionStore({ redis });
+  const ids = ["meter", "plain"].map((key) => residentQuestionId(name, key));
+  t.after(async () => {
+    for (const id of ids) await store.withdraw({ id, cause: "policy", fence }).catch(() => {});
+    await redis.del(lease);
+    await redis.quit();
+  });
+  for (const [i, key] of ["meter", "plain"].entries()) {
+    const opened = await store.publish({ resident: name, key, cue: "action", options: "todo", mode: "page", text: "Read the meter in the hall", runId: String(i + 1).repeat(64), at: Date.now(), worker: "mini2", request: { todo: { report: key === "meter" ? { photo: "The meter", note: true } : { note: true } } } }, { fence });
+    assert.equal(opened.role, "opened", JSON.stringify(opened));
+  }
+  const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAEXRFWHRBdXRob3IAU0VDUkVUVEVYVDbCnVUAAAAyZVhJZk1NACoAAAAIAAIBEAACAAAADAAAACYBEgADAAAAAQAGAAAAAAAAU0VDUkVUTU9ERUwAiNkGBQAAACFJREFUeJxjPCEnx4ANMIpEnYBzthwJQ0jg0sGEVZQsCQBbcQUWEbi2JAAAAABJRU5ErkJggg==", "base64");
+  const kept = await keepTodoPhoto({ url: valkeyUrl, id: ids[0], generation: 1, bytes: PNG, by: "rob" });
+  assert.equal(kept.photo?.type, "image/png", JSON.stringify(kept));
+  assert.match((await keepTodoPhoto({ url: valkeyUrl, id: ids[1], generation: 1, bytes: PNG, by: "rob" })).refusal, /asks for no photo/);
+  // It is the automation that asked again, not pi.
+  assert.equal((await keepTodoPhoto({ url: valkeyUrl, id: ids[0], generation: 7, bytes: PNG, by: "rob" })).refusal, "It was asked again since this page was drawn, so the photo was not kept. Reload the page.");
+  const { digest } = kept.photo;
+  const ctx = { session: { name: "rob", role: "operator" }, now: () => Date.now(), a: { env: {}, paths: { valkeyUrl }, rm: { planTodoReport } } };
+  const report = ACTIONS.find((a) => a.name === "todo-report");
+  const previewed = await report.preview({ questionId: ids[0], generation: "1", outcome: "done", photo: digest, note: "It reads 4711." }, ctx);
+  assert.equal(previewed.free, true, JSON.stringify(previewed));
+  assert.ok(previewed.summary.includes(`Your photo goes with it, as a file beside it in /inbox. It is removed there when the To do leaves ${name}'s page.`), previewed.summary.join("\n"));
+  assert.match(String(previewed.diff), /Photo: the one you added/);
+  assert.equal(JSON.stringify([previewed.summary, String(previewed.diff)]).includes(digest), false);
+  // One that takes none, and one that is not the photo kept for it, are refused before anything is written.
+  assert.match((await report.preview({ questionId: ids[1], generation: "1", outcome: "done", photo: digest }, ctx)).refusal, /asks for no photo/);
+  assert.match((await report.preview({ questionId: ids[0], generation: "1", outcome: "done", photo: "0".repeat(64) }, ctx)).refusal, /not kept any more/);
+  // One that lapsed after the preview is said as that, and nothing is reported.
+  await redis.del(`run:question:photo:${ids[0]}`);
+  assert.match((await answerResidentQuestion(previewed.payload.plan, { url: valkeyUrl, now: () => Date.now() })).invalid, /the photo is not kept any more.*Add it again\. Nothing was sent/);
+  assert.equal((await keepTodoPhoto({ url: valkeyUrl, id: ids[0], generation: 1, bytes: PNG, by: "rob" })).photo.digest, digest);
+  assert.deepEqual(await answerResidentQuestion(previewed.payload.plan, { url: valkeyUrl, now: () => Date.now() }), { ok: true, jobIds: [] });
+  assert.deepEqual((await store.read(ids[0])).record.answer.report, { outcome: "done", photo: digest });
+  assert.equal((await todoPhotoOf({ url: valkeyUrl, id: ids[0] })).photo.digest, digest);
 });
 
 test("issue #1462: Home's row and the board's card of a resident's To do lead to its form on its page, with the press named, and say no run starts", async () => {

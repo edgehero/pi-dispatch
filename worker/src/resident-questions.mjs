@@ -34,7 +34,9 @@
  * (`scrubAnswerText`) and at most `ANSWER_TEXT_MAX_BYTES` (8 KiB). Issue #1462: a To do's is its report, `{"report":
  * {"outcome", "reference"?, "date"?, "note"?}, "ticked": [<step>, ...], "ordered"?: {"day", "note"?}}`, `ticked` the steps a
  * person ticked (from 1, in order), `ordered` the day a person said it is ordered until and their note, where they said so
- * before reporting it: what a job's run reads of a To do, never a reminder's note. The runner's steer reader never reads it: a
+ * before reporting it: what a job's run reads of a To do, never a reminder's note. Issue #1653: where a page of version 5 asked for a
+ * photo and a person added one, `report.photo` is its path in the resident's own `/inbox`, `<seq:06d>-<id>.jpg` (or .png, .webp) beside the
+ * answer, read-only, written before it and removed after it; null where it is no longer kept. The runner's steer reader never reads it: a
  * resident's container refuses `PI_STEER`, and only the resident's own code reads its `/inbox`.
  *
  * Never throws for the store or the disk: a pass that fails is logged with a closed code and tried again on the next.
@@ -52,6 +54,7 @@ import { REDACTED } from "./redact-secrets.mjs";
 import { requestStepDo, requestStepPoints } from "./request-contract.mjs";
 import { isTodo, normalizeTodoReport, todoDayOf, todoHoldStands } from "./question-todo.mjs";
 import { residentPaths } from "./residents.mjs";
+import { TODO_PHOTO_TYPES } from "./todo-photo.mjs";
 
 /**
  * Issue #1495: a page's request as its question is stored, the parts a secret stood in held back. The page was cleaned of the
@@ -84,6 +87,10 @@ export function storedPageRequest(request, forge) {
 export const RESIDENT_ANSWERS_FULL_PASS_MS = 300_000;
 /** An answer's file name in a resident's `/inbox`: the job inbox's rule, a six-digit sequence and a 32-hex id. */
 export const RESIDENT_ANSWER_FILE_RE = /^(\d{6})-([0-9a-f]{32})\.json$/;
+/** The photo beside an answer (issue #1653): the answer's own name, with the end of what it is. */
+const RESIDENT_ANSWER_PHOTO_RE = new RegExp(`^(\\d{6}-[0-9a-f]{32})\\.(?:${Object.values(TODO_PHOTO_TYPES).join("|")})$`);
+/** Where a resident's container has its `/inbox` (resident-container.mjs mounts it there). */
+const INBOX_IN_CONTAINER = "/inbox";
 /** The file's own version, and the highest sequence its six digits hold. */
 export const RESIDENT_ANSWER_FILE_VERSION = 1;
 export const RESIDENT_ANSWER_SEQ_MAX = 999_999;
@@ -171,6 +178,8 @@ export function residentAnswerId(recordId, firstAskedAt, generation) {
 export function residentAnswerFileName(seq, id) {
 	return `${String(seq).padStart(6, "0")}-${id}.json`;
 }
+/** `<seq:06d>-<id>.<jpg, png or webp>`, the photo of that answer (issue #1653). */
+export const residentAnswerPhotoName = (seq, id, type) => `${String(seq).padStart(6, "0")}-${id}.${TODO_PHOTO_TYPES[type]}`;
 
 /**
  * The answer an answered record carries, as its file says it, or null where the record holds none this release writes:
@@ -221,9 +230,13 @@ function residentTodoAnswerOf(record, bounded) {
 	return { report, ticked, ...(over !== undefined ? { over } : {}), ...(steps !== null ? { steps } : {}), ...(ordered !== null ? { ordered } : {}) };
 }
 
-/** The file of an answered record: `{ id, text }` (its bytes, one JSON line), or null where `residentAnswerOf` has none. */
-export function residentAnswerFile(record) {
+/**
+ * The file of an answered record: `{ id, text }` (its bytes, one JSON line), or null where `residentAnswerOf` has none. A report that names a photo
+ * (issue #1653) says the path the resident opens it at, `photo`, or null where it is no longer kept: the digest it was kept by is nothing to a reader.
+ */
+export function residentAnswerFile(record, { photo = null } = {}) {
 	const answer = residentAnswerOf(record);
+	if (answer?.report?.photo !== undefined) answer.report = { ...answer.report, photo };
 	const id = answer === null ? null : residentAnswerId(record.id, record.firstAskedAt, record.generation);
 	if (id === null) return null;
 	return { id, text: `${JSON.stringify({ v: RESIDENT_ANSWER_FILE_VERSION, id, mode: "answer", source: "console", content: { key: record.key, generation: record.generation, answer } })}\n` };
@@ -249,17 +262,19 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 		try {
 			names = fs.readdirSync(dir);
 		} catch (error) {
-			if (error?.code === "ENOENT") return { files: new Map(), leftovers: [] };
+			if (error?.code === "ENOENT") return { files: new Map(), photos: [], leftovers: [] };
 			throw error;
 		}
 		const files = new Map();
+		const photos = [];
 		const leftovers = [];
 		for (const name of names) {
 			const m = RESIDENT_ANSWER_FILE_RE.exec(name);
 			if (m) files.set(m[2], { seq: Number(m[1]), name });
+			else if (RESIDENT_ANSWER_PHOTO_RE.test(name)) photos.push(name);
 			else if (name.startsWith(".") && name.endsWith(".tmp")) leftovers.push(name);
 		}
-		return { files, leftovers };
+		return { files, photos, leftovers };
 	};
 	/** The next sequence of the answers' folder (`residentInboxNextSeq` over `inbox.seq`). */
 	const nextSeq = (name, paths, files, records) => residentInboxNextSeq(paths.inboxSeq, files, { seqs, name, kind: "answers", delivered: records.map((r) => r.answer?.delivered?.seq), fs });
@@ -294,6 +309,19 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 		} catch (error) {
 			log("resident_answer_unremoved", { code: codeOf(error) });
 			return false;
+		}
+	};
+
+	/** The answers in the `/inbox` of `name` and their photos, but those whose id is in `keep`, and what a stop left half written. Never a throw. */
+	const clearInbox = (name, keep) => {
+		try {
+			const { inbox } = residentPaths(residentsDir, name);
+			const { files, photos, leftovers } = listInbox(inbox);
+			const over = (stem) => !keep.has(stem.slice(stem.indexOf("-") + 1));
+			// The answer first, so that none is left that names a photo which is gone.
+			for (const file of [...[...files.values()].map((f) => f.name).filter((file) => over(file.slice(0, -".json".length))), ...photos.filter((photo) => over(RESIDENT_ANSWER_PHOTO_RE.exec(photo)[1])), ...leftovers]) removeQuietly(join(inbox, file));
+		} catch (error) {
+			log("resident_inbox_unwritable", { name, code: codeOf(error) });
 		}
 	};
 
@@ -448,12 +476,24 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 				let seq = inbox.files.get(file.id)?.seq;
 				if (seq === undefined) {
 					if (!held()) return { ...counts, fenced: true };
+					// Issue #1653: its photo as it is kept now. One that is gone is said as gone; where the store does not say, the report waits.
+					const named = record.answer?.report?.photo;
+					const kept = named === undefined ? { ok: true, photo: null } : await store.photo(record.id);
+					if (!kept.ok) {
+						counts.failed++;
+						log("resident_answer_unwritable", { name, code: "photo-unread" });
+						continue;
+					}
+					const photo = kept.photo?.digest === named ? kept.photo : null;
 					try {
 						seq = await nextSeq(name, paths, inbox.files, listed.records);
 						// Valkey was asked in between: a lease that lapsed meanwhile writes no file, and costs a number no one sees.
 						if (!held()) return { ...counts, fenced: true };
 						const fileName = residentAnswerFileName(seq, file.id);
-						writeAnswer(paths, fileName, file.text);
+						// The photo first, so that no answer ever names a file that is not there.
+						const photoName = photo === null ? null : residentAnswerPhotoName(seq, file.id, photo.type);
+						if (photoName !== null) writeAnswer(paths, photoName, photo.bytes);
+						writeAnswer(paths, fileName, photoName === null ? file.text : residentAnswerFile(record, { photo: `${INBOX_IN_CONTAINER}/${photoName}` }).text);
 						inbox.files.set(file.id, { seq, name: fileName });
 					} catch (error) {
 						counts.failed++;
@@ -475,8 +515,14 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 			// A record this build could not read, or one past the read's bound, may own a file: nothing is removed on such a pass.
 			if (listed.unreadable === 0 && listed.complete !== false) {
 				for (const [id, f] of inbox.files) {
-					if (!keep.has(id) && removeQuietly(join(paths.inbox, f.name))) counts.removed++;
+					if (!keep.has(id) && removeQuietly(join(paths.inbox, f.name))) {
+						inbox.files.delete(id);
+						counts.removed++;
+					}
 				}
+				// A photo goes with its answer, after it; one whose answer was never written (a stop between the two) goes too.
+				const stems = new Set([...inbox.files.values()].map((f) => f.name.slice(0, -".json".length)));
+				for (const photo of inbox.photos) if (!stems.has(RESIDENT_ANSWER_PHOTO_RE.exec(photo)[1])) removeQuietly(join(paths.inbox, photo));
 			}
 			if (counts.delivered > 0) log("resident_answers_delivered", { name, count: counts.delivered });
 			// The `v` read BEFORE this pass: its own deliveries raised it, so the next tick reads once more and then rests, and
@@ -486,24 +532,36 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 			return counts;
 		},
 
-		/** `name`'s open and answered records, withdrawn with cause `policy`: its entry stopped asking, or went. */
-		async withdrawAll({ name, lease } = {}) {
+		/**
+		 * `name`'s open and answered records, withdrawn with cause `policy`: its entry stopped asking, or went. No pass of `deliver` follows for it, so
+		 * the files in its `/inbox` whose question is over go here (issue #1653), photos too. One already delivered stays with its question: the entry may ask again.
+		 *
+		 * `gone`, the automation itself was removed: a delivered question is closed as well, as when its block leaves the page, and its files go with it. So one that is
+		 * put back asks it again, where a report that was given and never read would otherwise be missed by everybody. What could not be ended keeps its files.
+		 */
+		async withdrawAll({ name, lease, gone = false } = {}) {
 			const fence = fenceOf(lease);
 			if (fence === null) return { fenced: true };
 			const listed = await store.onResident(name);
 			if (!listed.ok) return { failed: listed.error ?? listed.refused ?? "question-store-error" };
 			const counts = { withdrawn: 0, failed: 0 };
+			const keep = new Set(listed.records.filter((r) => r.state === "answered" || r.state === "claimed").map((r) => residentAnswerId(r.id, r.firstAskedAt, r.generation)));
 			for (const record of listed.records) {
-				if (record.state !== "open" && record.state !== "answered") continue;
-				const out = await store.withdraw({ id: record.id, cause: "policy", fence });
+				const delivered = record.state === "claimed";
+				if (record.state !== "open" && record.state !== "answered" && !(gone && delivered)) continue;
+				const out = delivered ? await store.close({ id: record.id, cause: "page", fence }) : await store.withdraw({ id: record.id, cause: "policy", fence });
 				if (out.refused === "question-fenced") return { ...counts, fenced: true };
 				// Issue #1462: a To do a person holds was ordered all the same: it goes once its day came, as a job's does.
 				if (out.refused === "question-held") counts.held = (counts.held ?? 0) + 1;
 				else if (out.ok) {
-					counts.withdrawn++;
+					if (delivered) counts.closed = (counts.closed ?? 0) + 1;
+					else counts.withdrawn++;
+					keep.delete(residentAnswerId(record.id, record.firstAskedAt, record.generation));
 					pictures?.drop(record.id);
 				} else counts.failed++;
 			}
+			if (listed.unreadable === 0 && listed.complete !== false) clearInbox(name, keep);
+			if (gone) passed.delete(name);
 			return counts;
 		},
 	};

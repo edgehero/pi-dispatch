@@ -459,7 +459,14 @@ nothing.
   (`PI_RESIDENT_PAGE_VERSION=4`). Only operators see the pictures.
 - **Does your automation keep a picture whose name begins with `ask-` as a page?** That name now means a picture for a question. Such a picture is no longer one of its pages, and its kept copy goes: give it another name.
 - **Upgrade the consoles before the workers** that run such an automation. An earlier console says that a newer release wrote its question, and nobody can answer it there.
-- **Going back to 5.9.0**: answer or withdraw the automations' questions with pictures first, on this release.
+- **Going back to 5.9.0 while such a question is open?** Take it off the automation's page first, on this release, and ask under another `key` after that: 5.9.0 leaves that one alone for up to 32 days.
+
+### A photo for an always-on automation (#1653)
+
+- **[Its To do](residents.md#a-to-do)** can ask for a photo, as a task's could. It is a file in the automation's `/inbox`, beside the answer that names it, and it is removed when the To do leaves the automation's page.
+- **Your automation has to write a page of version 5** for it, where its worker says that it reads one (`PI_RESIDENT_PAGE_VERSION=5`). An automation that asks for no photo changes nothing.
+- **Upgrade the consoles before the workers** here too: an earlier console shows such a To do as written by a newer release.
+- **Going back to 5.9.0 while such a To do is open?** Do as with a question that shows a picture, above.
 
 ### Two requests for one issue no longer run twice, and a resident's answers keep their numbers (#1737, #1761)
 
@@ -2541,6 +2548,14 @@ Release numbers come from the git tags.
 | Kept files (`PI_ARTIFACTS_DIR`) | NEW `.asks/<question>/`, the pictures of an always-on automation's open questions, laid out as a run's files. An earlier release never reads or removes them. After a rollback you can delete the folder. |
 | Job environment | NEW `PI_REQUEST_TABLES`, `1`, wherever `PI_REQUEST_FIELDS` is written. An earlier job image ignores it, and an earlier worker never writes it. |
 | Artifacts channel | A request may name `ask`. A machine of an earlier release does not know it, and the console says that it runs an earlier version. |
+
+#### A photo for an always-on automation (#1653)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `run:question:*` in Valkey | A To do of an always-on automation that asks for a photo is written at version 9. An earlier worker or console leaves it alone and says that a newer release wrote it. |
+| `page.json` of an always-on automation | NEW version 5, for `photo` in a To do's `report`. An earlier worker refuses such a page whole (`page-invalid`) and keeps the last good one. |
+| `/inbox` of an always-on automation | NEW beside an answer: its photo, `<number>-<id>.jpg`, `.png` or `.webp`. The answer's `report.photo` is its path. An earlier worker never writes one and leaves one that is there; delete it by hand after a rollback. |
 
 #### A wait's holder and a resident's numbers (#1737, #1761)
 

@@ -2547,7 +2547,7 @@ many, and nothing else of them. A run's own page leads to its task, which is whe
 
 What pi asks on such a task stands at the top of its page (issue #1474), as on an issue, with **What pi did so far** under it. **Where a new run starts**, folded under the answer, has the two choices
 for a run after its sandbox closed: from what pi changed so far, or from the folder as it is, with its uncommitted work if you want. **If pi asks** in New task's options says how long the sandbox waits.
-A To do's Done has a field for [a photo](questions.md#a-photo-in-the-report) where pi asked for one (issue #1475): it shows as you will send it, with **Take it off**, and an operator opens it later from the task's page and the run's page.
+A To do's Done has a field for [a photo](questions.md#a-photo-in-the-report) where pi asked for one (issue #1475): it shows as you will send it, with **Take it off**, and an operator opens it later from the task's page and the run's page. An always-on automation's To do has the same field on its page (issue #1653), where **Answered today** opens the photo that went along.
 
 #### A draft by pi
 

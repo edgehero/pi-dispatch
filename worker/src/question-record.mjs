@@ -35,7 +35,8 @@
  * normalized digest is the record's `askedRunId`, so the same block in any state changes nothing, a changed block asks
  * again with a new generation (an answer drawn on the older one is refused), and only a block that came back after it
  * left the page, or after its entry stopped asking, opens it again. Its writers: the holder (`publish`; `withdraw` and
- * `close` with cause `page` when the block leaves, an open record withdrawn and an answered or delivered one closed; and
+ * `close` with cause `page` when the block leaves, an open record withdrawn and an answered or delivered one closed, or a
+ * delivered one when its entry is removed; and
  * `deliver`, answered to claimed once the answer's file is in its `/inbox`), a person's console answer (`answer`, an
  * operator only, queuing nothing), and the policy (`withdraw` by `policy` when the entry goes or stops asking, by the
  * holder or the sweep). An operator's withdraw is refused: a resident's question goes when it leaves its page. The
@@ -85,7 +86,7 @@ import { WORKER_NAME_RE } from "./worker-name.mjs";
  * The highest record version this build reads (DES-STORE-VERSION-WHEN-NEEDED). A record is written at the LOWEST version
  * its content needs (`questionRecordVersionFor`), so a record of today's content stays at 1 and an older build reads it.
  */
-export const QUESTION_RECORD_VERSION = 8;
+export const QUESTION_RECORD_VERSION = 9;
 /**
  * The record version each answer option needs, beside 1 for the rest (issue #1165): an older build refuses an option it
  * does not know, and one unreadable record fails a console's whole read of the store, where a newer one is skipped.
@@ -154,11 +155,17 @@ const showsImages = (request) => requestDetailsOf(request).some((detail) => Arra
 /** Whether a To do's object, or an ask's request that holds one, wants a photo back (issue #1475). */
 const asksPhoto = (todo) => todo?.report?.photo !== undefined;
 
+/**
+ * The version of a resident's To do that asks for a photo (issue #1653): an earlier worker hands its report over with the photo's digest where the
+ * path belongs, and has then handed it over for good. It leaves this one alone, so the report waits for a worker that brings the photo along.
+ */
+export const QUESTION_RESIDENT_PHOTO_VERSION = 9;
+
 /** The version a record of these fields needs: the highest its item, its options, its cue, its subject, a resident's To do or pictures, a photo, a step that is an object, a returned answer and a kept job's lifted limit need, else 1. */
 export function questionRecordVersionFor({ kind, options, cue, resident, sends, continueJob, todo, request, closedSites, answer, returned } = {}) {
 	const of = (table, value) => (typeof value === "string" && Object.hasOwn(table, value) ? table[value] : 1);
 	const residentOf = resident !== undefined && resident !== null;
-	return Math.max(waysIn({ options, todo, request, closedSites, answer, returned }) ? QUESTION_WAYS_VERSION : 1, of(QUESTION_OPTION_VERSIONS, options), of(QUESTION_CUE_VERSIONS, cue), residentOf ? QUESTION_SUBJECT_VERSIONS.resident : 1, residentOf && options === QUESTION_TODO_OPTIONS ? QUESTION_RESIDENT_TODO_VERSION : 1, residentOf && showsImages(request) ? QUESTION_RESIDENT_IMAGES_VERSION : 1, sends !== undefined ? QUESTION_RETURNED_VERSION : 1, isNoLimit(continueJob?.maxTurns) || isNoLimit(continueJob?.maxCostUsd) ? QUESTION_LIFTED_VERSION : 1, kind === LOCAL_KIND ? QUESTION_FOLDER_TASK_VERSION : 1, options === QUESTION_TODO_OPTIONS && (asksPhoto(todo) || asksPhoto(request?.todo)) ? QUESTION_PHOTO_VERSION : 1, options === QUESTION_TODO_OPTIONS && (holdsSteps(todo) || holdsSteps(request?.todo)) ? QUESTION_STEPS_VERSION : 1);
+	return Math.max(waysIn({ options, todo, request, closedSites, answer, returned }) ? QUESTION_WAYS_VERSION : 1, of(QUESTION_OPTION_VERSIONS, options), of(QUESTION_CUE_VERSIONS, cue), residentOf ? QUESTION_SUBJECT_VERSIONS.resident : 1, residentOf && options === QUESTION_TODO_OPTIONS ? QUESTION_RESIDENT_TODO_VERSION : 1, residentOf && showsImages(request) ? QUESTION_RESIDENT_IMAGES_VERSION : 1, sends !== undefined ? QUESTION_RETURNED_VERSION : 1, isNoLimit(continueJob?.maxTurns) || isNoLimit(continueJob?.maxCostUsd) ? QUESTION_LIFTED_VERSION : 1, kind === LOCAL_KIND ? QUESTION_FOLDER_TASK_VERSION : 1, options === QUESTION_TODO_OPTIONS && (asksPhoto(todo) || asksPhoto(request?.todo)) ? (residentOf ? QUESTION_RESIDENT_PHOTO_VERSION : QUESTION_PHOTO_VERSION) : 1, options === QUESTION_TODO_OPTIONS && (holdsSteps(todo) || holdsSteps(request?.todo)) ? QUESTION_STEPS_VERSION : 1);
 }
 /**
  * The record-only ask mode of a resident's question (issue #1166): no run parks and no continuation runs, so it is none
@@ -582,6 +589,12 @@ local function photoOf(rec)
  local a = rec.answer
  return type(a) == 'table' and type(a.report) == 'table' and a.report.photo or nil
 end
+-- It stays for \`ms\` from now, and so does the index that says how much all photos take: one the index forgot would count for nothing.
+local function keepPhoto(id, ms)
+ local index = string.sub(photos, 1, -2) .. 's'
+ redis.call('PEXPIRE', photos .. id, ms)
+ if redis.call('PTTL', index) < ms then redis.call('PEXPIRE', index, ms) end
+end
 local function terminal(rec, state, cause, by)
  if rec.options == 'todo' and not photoOf(rec) then redis.call('DEL', photos .. rec.id) end
  rec.state = state; rec.closed = {cause = cause, at = at}
@@ -590,7 +603,7 @@ local function terminal(rec, state, cause, by)
 end
 local function save(key, rec, final)
  redis.call('SET', key, cjson.encode(rec))
- if final then redis.call('PEXPIRE', key, ttl); if photoOf(rec) then redis.call('PEXPIRE', photos .. rec.id, ttl) end end
+ if final then redis.call('PEXPIRE', key, ttl); if photoOf(rec) then keepPhoto(rec.id, ttl) end end
 end
 local function claimBy(rec)
  local a = rec.answer or {}
@@ -832,7 +845,7 @@ if op == 'answer' then
   local wants = type(r.todo) == 'table' and type(r.todo.report) == 'table' and r.todo.report.photo
   if p.report.photo and not wants then return {'refused', 'answer-invalid'} end
   if p.report.photo and redis.call('HGET', photos .. r.id, 'digest') ~= p.report.photo then return {'refused', 'question-photo-missing'} end
-  if p.report.photo then redis.call('PEXPIRE', photos .. r.id, expiry + ttl) else redis.call('DEL', photos .. r.id) end
+  if p.report.photo then keepPhoto(r.id, expiry + ttl) else redis.call('DEL', photos .. r.id) end
  end
  r.state = 'answered'; r.answer = {decisionId = p.decisionId, actor = p.actor, text = p.text, at = at, continuation = p.continuation, claimBy = at + expiry}
  if p.decision and p.decision ~= '' then r.answer.decision = p.decision end
@@ -879,7 +892,7 @@ elseif op == 'wake' then
   r.state = 'answered'; r.answer.continuation = p.continuation; r.answer.claimedAt = nil; r.answer.startedAt = nil
   redis.call('ZADD', KEYS[4], claimBy(r), r.id); redis.call('ZADD', KEYS[5], at + interval, r.id)
   save(KEYS[1], r, false); redis.call('PEXPIRE', KEYS[1], expiry + ttl)
-  if photoOf(r) then redis.call('PEXPIRE', photos .. r.id, expiry + ttl) end
+  if photoOf(r) then keepPhoto(r.id, expiry + ttl) end
   return {'ok', cjson.encode(r)}
  end
  if r.state ~= 'answered' then return {'refused', r.state == 'open' and 'question-not-answered' or 'question-closed'} end
@@ -957,7 +970,9 @@ elseif op == 'return' then
  if r.version < returnedVersion then r.version = returnedVersion end
  r.expiresAt = at + expiry
  if type(r.hold) == 'table' then r.expiresAt = math.max(r.expiresAt, tonumber(r.hold['until']) + expiry) end
- redis.call('PERSIST', KEYS[1]); redis.call('PERSIST', photos .. r.id)
+ -- Its photo has no end while it is open again; the index is kept for as long as that takes as it stands now. Put off after this it can take longer:
+ -- then it is counted for less than there is, until the next photo.
+ redis.call('PERSIST', KEYS[1]); keepPhoto(r.id, r.expiresAt - at + ttl); redis.call('PERSIST', photos .. r.id)
  redis.call('SADD', KEYS[2], r.id); redis.call('ZADD', KEYS[3], r.askedAt, r.id); redis.call('ZADD', KEYS[4], r.expiresAt, r.id); redis.call('ZADD', KEYS[5], at + interval, r.id)
  save(KEYS[1], r, false)
 elseif op == 'resumed' then
@@ -1048,7 +1063,8 @@ elseif op == 'photo' then
  -- One nobody reports goes by itself. A To do whose report came back names one already, so it stays as long as the question.
  local back = type(r.returned) == 'table' and type(r.returned.report) == 'table' and r.returned.report.photo
  if not back then redis.call('PEXPIRE', key, p.unreported) end
- redis.call('HSET', p.index, r.id, #ARGV[19]); redis.call('PEXPIRE', p.index, expiry + ttl)
+ redis.call('HSET', p.index, r.id, #ARGV[19])
+ if redis.call('PTTL', p.index) < expiry + ttl then redis.call('PEXPIRE', p.index, expiry + ttl) end
  return {'ok', cjson.encode(r)}
 elseif op == 'tick' then
  local why = todoRefused(r)
