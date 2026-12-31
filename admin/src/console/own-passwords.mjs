@@ -1,11 +1,11 @@
 /**
- * A release from before 5.10.0 does not know `valkey-machines.json` (issue #1762, `INT-VALKEY-MACHINES`), so after a restart of Valkey nobody puts
+ * A release from before 5.9.1 does not know `valkey-machines.json` (issue #1762, `INT-VALKEY-MACHINES`), so after a restart of Valkey nobody puts
  * the machines with a password of their own back, and they are shut out. Both ways back to an earlier release ask here: a machine of a fleet
  * upgrade, and the Undo of a single one.
  */
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
 
-const SINCE = "5.10.0";
+const SINCE = "5.9.1";
 const listed = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 /** What stands in the way of `host` going back to `to`: `{ refusal }`, `{ line }` for the preview where this console cannot look, or null. `rows` is the live machines, null where they were not read. */

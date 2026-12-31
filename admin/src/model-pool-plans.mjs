@@ -443,7 +443,7 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
       ...(queued.incomplete ? ["Not every job in line could be read, so more of them may use the new pool or stop."] : []),
       "What runs now keeps its model.",
       "A machine with its own copy of this file keeps what it has until that copy changes.",
-      ...((next.version ?? 1) < 27 && JSON.parse(nextText).version >= 27 && JSON.parse(nextText).version < 29 ? ["The file gets version 27: a worker or receiver from before 5.10.0 starts none of its jobs until it is upgraded."] : []),
+      ...((next.version ?? 1) < 27 && JSON.parse(nextText).version >= 27 && JSON.parse(nextText).version < 29 ? ["The file gets version 27: a worker or receiver from before 5.9.1 starts none of its jobs until it is upgraded."] : []),
       ...((next.version ?? 1) < 29 && JSON.parse(nextText).version >= 29 ? ["The file gets version 29: a worker or receiver of an older release starts none of its jobs until it is upgraded."] : []),
     ].filter((words) => words !== null);
     const effect = sha({ uses: usesAfter.map((use) => [key(use), use.name, use.cap, drawn(use)]), before: usesBefore.map((use) => [key(use), use.name, use.cap, drawn(use)]) });

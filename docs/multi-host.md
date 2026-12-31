@@ -278,7 +278,7 @@ no other machine notices. Use it for a line that somebody else used, or a machin
 [retire it](#rename-or-retire-a-machine): its password ends with that. pi-dispatch stays installed on it. To take it away there, or to let that
 machine join again with a new line, run `npx pi-dispatch service uninstall` in its folder and then remove the folder.
 
-A machine that joined before 5.10.0 or by hand uses the password that all share. **Give it its own** in its Settings makes one, sends it sealed and tries it there before
+A machine that joined before 5.9.1 or by hand uses the password that all share. **Give it its own** in its Settings makes one, sends it sealed and tries it there before
 anything is written. The machine starts again with it once its jobs are done. When every other machine has one, [the shared one can end](secrets.md#end-the-shared-password).
 
 ### Add a machine by hand
@@ -345,7 +345,7 @@ A minute after a machine's last beat its page says so, and System, Home and each
 - **A machine with nothing on it** stops being a problem on Home and System after a day. Its own page still says it.
 - **A worker you stopped by hand** does not answer either, and is said to be away as well.
 
-A machine is remembered for 30 days after its last beat. A worker from before 5.10.0 leaves no such record, so nothing is said of it.
+A machine is remembered for 30 days after its last beat. A worker from before 5.9.1 leaves no such record, so nothing is said of it.
 
 ## Rename or retire a machine
 

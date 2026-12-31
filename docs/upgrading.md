@@ -90,7 +90,8 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
 20. **Before 5.9.0, if you use GitLab, decide about paid jobs.** Its label triggers with `"resume": true` start follow-ups by
    themselves from then on, up to 3 for each merge request, also for ones that are red already ([how to turn them off
    first](#follow-ups-on-gitlab-start-paid-jobs-1443)).
-21. **Before 5.10.0**, run `pi-dispatch triggers check` with 5.10.0 on your triggers file. It refuses a `run.agent` other than `"pi"` and words close to it, which
+21. **Before 5.9.1**, decide about one thing that costs money by itself: pi looks at your goals, for up to $1.60 a day
+   ([what to do first](#591-goals-with-subgoals-the-tasks-you-have-already-pictures-with-a-task-and-when-it-is-done)). Then run `pi-dispatch triggers check` with 5.9.1 on your triggers file. It refuses a `run.agent` other than `"pi"` and words close to it, which
    earlier releases read past ([what is new](#what-each-agent-can-do-in-a-table-1320)).
 
 ## The order
@@ -260,6 +261,10 @@ for what an older receiver queued, and run those jobs again.
 | An older worker, receiver or console, a login that a person chose, or a second login | A project's `logins` needs `projects.json` version 5, an automation's `logins` needs `triggers.json` version 24, and a login's `name`, `plan` or `credit`, or a list of `next` logins, needs version 2 of that machine's connections file. An older release refuses each file. A running worker with such a connections file refuses every job it takes (`auth-policy-invalid`), and it holds every job while it reads such a triggers file. With such a projects file it keeps the projects it last read, so **that project's jobs run on the default login** | Upgrade every host before a second login is added or a login is chosen ([several logins](#several-logins-of-one-provider-1605)) |
 | An older worker, receiver, poller or console, a grant with `classes`, `together` or a mode for each class, `mergeFloor`, an After a merge automation, or `run.followUp` without `run.resume` | `triggers.json` needs version 25 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it. A test of main and a follow-up without a session are job data version 29, which an older worker holds (`newer-release`) | Upgrade every host, and the job image before an After a merge automation with a skill, before anyone writes one ([5.9.0](#merge-classes-main-after-a-merge-and-changes-in-several-repositories-1315-1581-1319-1569)) |
 | An older worker, receiver, poller or console, a project or an automation held to [only this login or a group](subscription-auth.md#only-this-login) | `onlyLogins` needs `projects.json` version 9 or `triggers.json` version 28, so an older release refuses the file rather than move the work to another login: a running worker keeps its last good projects and holds every job while it reads such a triggers file, and one that restarts does not start. A job of such an automation is job data version 35, which an older worker holds (`newer-release`). `loginGroups` alone needs no version | Upgrade every host before anyone ticks it. Before you go back, take each `onlyLogins` out |
+| An older worker, receiver, poller or console, a model or review that names a [shared pool](model-pools.md), or a pool whose models go to [another agent](agents.md) | `triggers.json` needs version 27 for a pool's name and version 29 for `modelAgents` or a pool's `agents`, so an older worker holds every job while it reads the file, and an older receiver or poller keeps the triggers it had. Their jobs are job data version 30 and 36, which an older worker holds (`newer-release`). The block `modelPools` alone needs no version | Upgrade every host before an automation names one |
+| An older worker, a new task or a draft [with pictures](work.md) | Its job is job data version 37, which an older worker holds (`newer-release`) until one of 5.9.1 takes it, spending nothing. An older job image drafts from the words alone, and New task says so | Upgrade every worker, then the consoles |
+| An older worker or console, a request with a [table, a picture](questions.md#a-table-in-a-request), a photo or steps you can do | It is a question record of version 6 to 9. An older worker or console leaves it alone and says that a newer release wrote it, so nobody can answer it there | Upgrade the workers and the consoles in one window, and an always-on automation's page only after that |
+| An older worker, pi's look at the goals, its draft of a goal's tasks or of a To do's steps, and an answer that sends pi another way | Job data version 31 to 34, which an older worker holds (`newer-release`) without spending. An older job image is refused before it spends, with a reason that ends in `-draft-unsupported` | Upgrade the job image with the workers |
 | An older worker or console, a project with [parts](progress.md) | `projects.json` needs version 8 for them, so an older worker keeps the projects it last read, or does not start on the file, and an older console refuses it. A week that an older worker closes has no parts and stays "not known" | Upgrade every worker and console before a part is named. The [test of main](progress.md) needs the new job image to say which part broke, and so does [Let pi propose them](progress.md#let-pi-propose-them) |
 | An older worker, receiver, poller or console, a schedule with `run.onlyWhenOff`, or a dispatcher with `starts`, `proposes` or `wake.sameFields` | `triggers.json` needs version 26 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it | Upgrade every host before anyone writes one |
 | A newer worker, the new proxy rules beside the old helper (files copied by hand) | The proxy refuses every request. The worker refuses every job before it spends (`egress-helper-outdated`); an older worker starts them, and they fail | `pi-dispatch up` on that host, or copy `deploy/egress-endpoint-grant` over `egress-private/endpoint-grant`, mode 0755 |
@@ -445,7 +450,70 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
-## 5.10.0
+## 5.9.1: goals with subgoals, the tasks you have already, pictures with a task, and when it is done
+
+5.9.1 ships everything since 5.9.0. First what to do and in which order, then what changes by itself and how to go back. Each new thing has a part of
+its own under that.
+
+**One thing starts paid work without a new setting**, so decide about it first: pi looks at your goals by itself, for at most $0.40 a look and
+$1.60 a day ([how to keep it off](#pi-looks-at-your-goals-by-itself-and-that-costs-money-1674)). It begins only where there is a goal.
+
+### What to do for 5.9.1, in this order
+
+**Before you upgrade**, look at two things. Your `PI_ON_NEEDS_PERSON` script, if it counts its arguments or names each event
+([what it gets now](#a-message-says-where-it-leads-and-a-finished-task-can-send-one-1724)). And your triggers file, with `pi-dispatch triggers check` of this
+release. Then back up.
+
+| | Step | What it gives | Until it is done |
+|---|---|---|---|
+| 1 | **Pause everything**, and wait until no job runs | Nothing is cut off | |
+| 2 | **The job image**, on every machine, and the images you made from ours | Tables in a question, steps a person can do, what proved each line, a draft that looks at your pictures, what pi organises and drafts | A job that needs it is refused before it spends anything, and every other job runs as before |
+| 3 | **Every worker**. A machine that was switched off: before its worker starts | Goals, times and messages, plans and sign-ins, one run for one issue | It leaves what it does not know in line for a newer one, or refuses a file that has it |
+| 4 | **The receivers and pollers** | They read the new fields of the triggers file | They refuse a file that uses one, and keep the rules they had |
+| 5 | **Every console and `/dispatch`** | The new pages | It cannot show a request with a picture, a table, a photo or steps |
+| 6 | **`pi-dispatch doctor` on every machine, then resume** | | |
+| 7 | **Only now use what is new**: a shared pool, `onlyLogins`, `loginGroups`, `modelAgents` and `agents` in the files, pictures with a task, Add this to it, It came back, a goal's tasks, and a version 3, 4 or 5 on the page of an always-on automation | | |
+
+**With all machines on 5.9.0**, [Fleet > Upgrade](#the-order) does steps 1 to 4 and the doctor, one machine at a time. By hand, on one machine, in its deployment folder:
+
+```bash
+pi-dispatch pause
+pi-dispatch status                    # again, until it shows no active job
+docker pull ghcr.io/edgehero/pi-job:<version>   # then set PI_JOB_IMAGE=ghcr.io/edgehero/pi-job:<version> in .env
+umask 022
+npm install --save-exact @edgehero/pi-dispatch@<version> @edgehero/pi-dispatch-receiver@<version> @edgehero/pi-dispatch-admin@<version>
+pi-dispatch triggers check            # the new release's own check: correct what it names before you restart
+pi-dispatch service restart
+pi-dispatch service restart --receiver   # leave out if you have no receiver
+pi-dispatch service restart --console
+pi-dispatch doctor
+pi install npm:@edgehero/pi-dispatch-admin@<version>   # then start pi again, for /dispatch
+pi-dispatch resume
+```
+
+On rootless Podman the pull is `podman pull`.
+
+### What 5.9.1 changes by itself
+
+- **pi looks at your goals**, gives a task the goal it is for, and proposes the rest ([below](#pi-looks-at-your-goals-by-itself-and-that-costs-money-1674)).
+- **A review has to prove each line of Done when**, and may send back a change that it would have passed before
+  ([below](#a-task-that-is-done-says-when-who-merged-it-and-what-proved-it-1699)).
+- **Messages you did not get before**: a sign-in that ends soon, a machine that does not answer, and a task that takes much longer than usual. Each kind has a
+  [switch](notifications.md#the-switches).
+- **The credit that comes with a plan goes first** for every automation with a limit in dollars, unless you set it up before.
+- **A roadmap reads 400 open items** of a project, where it read 200, so in a larger project its next run costs more.
+- **A job of more than 4 GB may have more processes** ([below](#a-job-with-more-memory-may-have-more-processes-1739)).
+
+### How to go back to 5.9.0
+
+1. **While 5.9.1 runs**, answer or withdraw each request that has a picture, a table, a photo or steps, and each To do that says what pi tried. 5.9.0 shows none of
+   them, and their runs wait.
+2. **Take out of `triggers.json`** each `modelAgents` block and each `agents` of a pool (version 29), each `onlyLogins` (28), and the name of each shared pool, for
+   which its automation gets one model or a pool of its own (27). Then lower its `version`. A login group's `prefer` and `hours` go too.
+3. **Take `onlyLogins` out of `projects.json`** (version 9), and lower its `version`.
+4. **Let the jobs in line that need 5.9.1 end, or cancel them.** 5.9.0 holds them as `newer-release` and spends nothing.
+5. **If machines have a password of their own**, give each the shared one again in its `.env` before you put back the machine that keeps Valkey.
+6. Then [the usual steps](#rolling-back). What 5.9.1 wrote and 5.9.0 does not know stays unread, and goes by itself. Your goals from `projects.json` are there again.
 
 ### The lifecycle feed says at once that a job was started again (#1780)
 
@@ -604,7 +672,7 @@ Every address and link still works, and one to a part of the old pages opens wha
 
 - **You may get a message you did not get before**: a [machine that has not answered for 10 minutes](multi-host.md#a-machine-that-does-not-answer) while work waits for it, and one when it is back, as the event
   `machine` of `PI_ON_NEEDS_PERSON`. It needs a second machine to send it. Switch it off on **Settings > Notifications**.
-- **It starts with the upgrade.** A machine is known from the first beat of a worker of 5.10.0 on. One that was off before that is not mentioned.
+- **It starts with the upgrade.** A machine is known from the first beat of a worker of 5.9.1 on. One that was off before that is not mentioned.
 - **A link that [invites someone to look along](console.md#invite-someone-to-look-along) works for a day**, where it was 60 seconds, and only its button uses it. The link of an operator still ends after 60 seconds.
 
 ### A goal is completed, and then proven (#1723)
@@ -2573,7 +2641,7 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
-### 5.10.0
+### 5.9.1
 
 #### A picture and a table with a question (#1704)
 
@@ -2669,8 +2737,6 @@ Release numbers come from the git tags.
 | `roadmap:<p>` in Valkey | NEW, only after a person moved an item that has a forecast: `shifts`, the forecasts of the newest 10 moves, for their Undo. An earlier release ignores it and keeps the roadmap as it reads it; the flow's next update writes one without it. |
 | `/outbox/roadmap.json` and the roadmap's log | NEW `forGoal` in an update, and `goal` beside a change of the log. A worker of an earlier release refuses an update that holds `forGoal` whole, so a flow writes it only where the snapshot has `goalList`. An earlier console ignores the log's. |
 
-
-### 5.10.0
 
 #### The calm Home, Tasks and a task (#1706)
 
@@ -2782,8 +2848,6 @@ Nothing changes until you give a group of logins `prefer` or `hours`. Upgrade ev
 | Job data, triggers file, `projects.json`, settings | Nothing. |
 | Rolling back | Nothing to do. Bookmarks of `/parked?pick=` and `/tasks?goal=` open the page without the request or the filter. |
 
-### 5.10.0
-
 #### Calmer project pages (#1708)
 
 | Stored state | What changes and how to move it |
@@ -2799,8 +2863,6 @@ Nothing changes until you give a group of logins `prefer` or `hours`. Upgrade ev
 | `roadmap:<p>` and `roadmap:<p>:items` in Valkey | Up to 400 items, it was 200. NEW `itemsWhole` on a repository of the last read that was cut by links alone. An earlier release ignores the field and reads the rest; its own next read keeps 200 items again. |
 | `/job/roadmap.json` | At most 256 KiB, it was 128. |
 | `/outbox/roadmap.json` | At most 128 KiB, it was 64, and at most 400 waits. A worker of an earlier release refuses a larger one whole, so upgrade the worker that keeps the roadmap first. The job image does not matter to this. |
-
-### 5.10.0
 
 #### Shared model pools (#1683)
 
@@ -6107,6 +6169,9 @@ refusal reasons are described [above](#533-trigger-merge-permission); no existin
      ([the council's notes](#a-council-that-decides-1241)), clear every goal and switch `into-now`, `out-of-now` and `drop` off
      ([a goal](#a-goal-with-a-day-and-two-more-things-a-roadmap-may-do-alone-1363)), and take out each project's `egress`
      ([lists](#allow-and-block-lists-and-refused-hosts-1416)). Then set it back to version 4;
+   - a triggers file of version 27, 28 or 29 is refused before 5.9.1: give each automation and review that names a shared pool one model or a pool of its own
+     (27), take out each `run.onlyLogins` (28), and each `modelAgents` and each `agents` of a pool (29);
+   - projects.json of version 9 is refused before 5.9.1: take each `onlyLogins` out;
    - whoever takes such a field out by hand also lowers `version` to what the rest of the file needs. A plain file that still says 24, or 5, is refused all the
      same. The console lowers it itself;
    - a console token of a role the older console does not know is kept and signs in nowhere (5.0.0 and later).

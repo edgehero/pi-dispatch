@@ -108,4 +108,4 @@ explains itself after the pool changed. A pool of the automation's own is record
 A file that names a pool needs `"version": 27`, and its jobs are job data version 30. An older receiver keeps the file it had, an
 older worker does not start on such a file, and one that runs holds such a job (`newer-release`) and spends nothing. A `modelPools`
 block that no automation names needs no version, unless a pool in it has `agents`: that needs `"version": 29`, and a job of a pool of an automation's own with `agents` is job data version 36. Update every worker, receiver and console before an automation names a pool
-([upgrading](upgrading.md#5100)).
+([upgrading](upgrading.md#591)).
