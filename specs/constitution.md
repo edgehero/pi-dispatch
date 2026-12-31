@@ -1169,8 +1169,9 @@ passing, on the record — issue #80.)
     it, never an item a person moved elsewhere, dropped or pinned, and never after a person closed the plan. **AMENDED
     2026-12-20 (#1310, the second review):** and once in the plan's life, where none of its open issues stands in Now (all
     placed in Next while Now was full), its first still in Next goes in with nothing closed, once Now has room; never a second
-    time, so a person who takes its issues out of Now again has the last word. Only an issue the plan itself placed in Next
-    moves. Its issues were opened by that person's confirm, are recorded as theirs, and are run, if drive runs them, by the
+    time, so a person who takes its issues out of Now again has the last word. **AMENDED 2026-12-31 (#1698):** an issue that was there before
+    the plan and takes the place of one of its tasks counts as none in Now while a task before it is still in Next where the plan put it. Only an
+    issue the plan itself placed in Next moves. Its issues were opened by that person's confirm, are recorded as theirs, and are run, if drive runs them, by the
     drive trigger's own job exactly as an item a person put in Now.
   - **The board is theirs too, the switch's bar is not.** Jobs and residents of the project move items (Now included),
     drop and restore them, pin and unpin them, and switch drive's real starts on or off for the project, judged as a
@@ -2280,6 +2281,7 @@ passing, on the record — issue #80.)
 
 | Date | Change |
 |---|---|
+| 2026-12-31 (#1698, it came back) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, Keep the goal moving: an issue that was there and takes a task's place holds up no task before it. UNCHANGED, checked: once in the plan's life, never past the Now limit, and never over what a person moved. |
 | 2026-12-31 (#1698, looks like one you have) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**: AN OPERATOR START gains ADD THIS TO IT, a person's own words as a comment on an open issue and the run its one automation of comments starts, on an operator's confirm alone. A comment pi-dispatch writes still starts nothing by itself. |
 | 2026-12-30 | Issue #1739. `CONST-ISOLATION-CONTAINER-PER-JOB` **AMENDED**: the process limit of a job follows its memory, 512 to 4096, where it was 512 for every size. Still on every argv: the builder refuses a spec without it. |
 | 2026-12-30 (#1320, try an agent) | **`CONST-PI-VERSION-PINNED` AMENDED**: the program of an agent that is not pi is pinned by version, address and checksum. `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: a trial calls no paid model and has no network, and no job runs with that agent. `CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked. |

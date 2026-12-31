@@ -1,7 +1,7 @@
 {
  "card": "WorkNewTaskCalm",
  "pr": 1707,
- "words": "05ada82b76cab1ccdecebe1d2f6c911b486efc7b6d0f651682fdb88c1003a4f0",
+ "words": "8317e1276a9dc597d2195865b9b3df6d0bbc9ec91754b811a611c803e12cd935",
  "elements": [
   {
    "el": "p-wntc-words",
@@ -210,8 +210,35 @@
   {
    "el": "p-wntc-back",
    "kind": "panel",
-   "status": "illustrative",
-   "reason": "#1698: It came back, on one that was fixed"
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/same-tasks.mjs#backAnswer",
+   "golden": [
+    "panels/task-draft-back.operator"
+   ],
+   "shows": [
+    "What was tried",
+    "What pi gets now",
+    "Use this",
+    "Make it without"
+   ],
+   "reason": "opens in the place of the part above it, by the browser script (admin/test/console-same-task.test.mjs)"
+  },
+  {
+   "el": "p-wntc-used",
+   "kind": "panel",
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/same-tasks.mjs#backAnswer",
+   "golden": [
+    "panels/task-draft-back-used.operator"
+   ],
+   "shows": [
+    "It came back",
+    "Came back twice since",
+    "Make it without"
+   ],
+   "reason": "the same place, once what was tried goes along"
   },
   {
    "el": "p-wntc-pics",

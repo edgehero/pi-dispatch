@@ -231,6 +231,12 @@ test("a draft that arrives opens by itself only where nothing was written meanwh
     assert.deepEqual([field(then, name).value, mine.hidden], [value, true]);
     assert.equal(field(open(await draw("done"), AT, { sessionStorage: tab }), name).value, value, "and stays put back");
   }
+  // The line of It came back is the console's own (issue #1698): with that alone nothing of theirs is put by.
+  const tab = fakeStorage();
+  const one = open(running, AT, { sessionStorage: tab });
+  typed(one, field(one, "doneWhen"), "A test fails without the fix and passes with it.");
+  await arrives(one);
+  assert.equal(open(await draw("done"), AT, { sessionStorage: tab }).document.querySelector("[data-nt-mine]").hidden, true);
   // While a preview is open the page stays too: a reload would take it away.
   const busy = open(running);
   busy.submit(form(busy));

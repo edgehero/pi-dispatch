@@ -18,13 +18,16 @@ import { PLAN_ENDED, PLAN_SAME_MS, askedPlan, endedPlan, isPlanId, planDigest, p
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 import { GOAL_FIELDS, GOAL_REFUSALS, clock, dateWords, forgeMembersOf, moneyWords, numbersWords, planCardOf, planGoal } from "../goal-view.mjs";
 import { FORGE_WORDS } from "../new-task-view.mjs";
-import { plural } from "../words.mjs";
+import { plural, shortRef } from "../words.mjs";
 import { textHtml } from "./confirm-view.mjs";
 import { html } from "./html.mjs";
 import { byOf, roleOf } from "./roadmap-actions.mjs";
 
 /** Its preview's diff: each task's text as it opens, under its number and title. */
-const textsHtml = (goal) => textHtml(goal.tasks.map((t) => `${t.n}. ${t.title} (${memberRepo(t.member).repo})${t.needs.length === 0 ? "" : `, after ${numbersWords(t.needs)}`}\n\n${t.text === "" ? "(no text)" : t.text}`).join("\n\n----\n\n"));
+const textsHtml = (goal) => textHtml(goal.tasks.map((t) => `${t.n}. ${t.title} (${t.use === undefined ? memberRepo(t.member).repo : `${shortRef(t.use)}, as a comment`})${t.needs.length === 0 ? "" : `, after ${numbersWords(t.needs)}`}\n\n${t.text === "" ? "(no text)" : t.text}`).join("\n\n----\n\n"));
+
+/** What a goal makes, in words: "3 issues", "3 issues and 1 comment" where an issue that is there takes the place of a task (issue #1698), "2 comments" where each does. */
+const makesWords = ({ n, uses = 0 }) => [...(n > uses ? [plural(n - uses, "issue")] : []), ...(uses > 0 ? [plural(uses, "comment")] : [])].join(" and ");
 
 /** A plan by its project and id, read for a preview: `{ row }` or `{ refusal, status? }`. */
 async function planRead(ctx, project, id) {
@@ -50,11 +53,13 @@ export const GOAL_ACTIONS = [
       if (planned.refusal) return planned;
       const { project, goal, lines, note, drive } = planned;
       const n = goal.tasks.length;
-      const head = drive ? `Create ${plural(n, "issue")} in ${project.id}, and let drive start ${n === 1 ? "it" : "them"}` : `Create ${plural(n, "issue")} in ${project.id}, and place ${n === 1 ? "it" : "them"}`;
+      const uses = goal.tasks.filter((t) => t.use !== undefined).length;
+      const makes = makesWords({ n, uses });
+      const head = `Create ${makes} in ${project.id}, and ${drive ? "let drive start" : "place"} ${n === 1 ? "it" : "them"}`;
       return {
         target: `roadmap:${project.id}:plans`,
         // Through which surface it was confirmed, for the plan's record and its audit row: the fleet chat's card, or New task.
-        payload: { project: project.id, plan: { goal: goal.goal, by: goal.by, tasks: goal.tasks, aim: goal.aim, helps: goal.helps }, n, most: planned.most, drive, via: typeof ctx.asked?.chat === "string" ? "chat" : "new-task" },
+        payload: { project: project.id, plan: { goal: goal.goal, by: goal.by, tasks: goal.tasks, aim: goal.aim, helps: goal.helps }, n, ...(uses > 0 && { uses }), most: planned.most, drive, via: typeof ctx.asked?.chat === "string" ? "chat" : "new-task" },
         free: !drive,
         reserve: null,
         summary: [head, `"${goal.goal}"`, ...lines, note],
@@ -136,13 +141,15 @@ export const GOAL_ACTIONS = [
       if (plan.state === "making") return { refusal: "the machine that keeps the roadmap is making this plan's issues now, so nothing is asked of it: try again once the page says what became of each" };
       const forge = FORGE_WORDS[memberRepo(task.member).kind];
       const lines = [
-        `Opens task ${n}, "${task.title}", on ${memberRepo(task.member).repo} with pi-dispatch's own ${forge} account, as your confirm of the plan said`,
+        task.use === undefined
+          ? `Opens task ${n}, "${task.title}", on ${memberRepo(task.member).repo} with pi-dispatch's own ${forge} account, as your confirm of the plan said`
+          : `Adds the words of task ${n}, "${task.title}", to ${shortRef(task.use)} as a comment with pi-dispatch's own ${forge} account, as your confirm of the plan said`,
         `${task.needs.length === 0 ? "It needs no task of the plan" : `It needs ${numbersWords(task.needs)}: linked where they were made, else said in its text`}`,
         "Placed in Next, or in Now where it has room and the tasks before it went there, as your move",
         "Starts nothing and adds no label",
         "Asked once: an answer that says nothing is never asked again",
       ];
-      return { target: `roadmap:${plan.project}:plans`, payload: { project: plan.project, plan: plan.id, task: n }, summary: [`Try task ${n} of the plan again`, ...lines], barLines: lines, diff: textHtml(task.text === "" ? "(no text)" : task.text) };
+      return { target: `roadmap:${plan.project}:plans`, payload: { project: plan.project, plan: plan.id, task: n, ...(task.use !== undefined && { uses: 1 }) }, summary: [`Try task ${n} of the plan again`, ...lines], barLines: lines, diff: textHtml(task.text === "" ? "(no text)" : task.text) };
     },
     async apply(entry, ctx) {
       const { project, plan: id, task: n } = entry.payload;
@@ -165,8 +172,8 @@ export const GOAL_WRITE_RULES = {
     danger: false,
     undo: () => "The issues stay open on their forge, since nothing is deleted there. Close plan stops what would still move by itself, and each issue can be taken off the roadmap.",
     inverse: () => null,
-    confirmLabel: (out) => (out.free ? `Create ${plural(out.payload.n, "issue")}` : out.payload.most === null ? `Create ${plural(out.payload.n, "issue")} and let drive start ${out.payload.n === 1 ? "it" : "them"}` : `Create ${plural(out.payload.n, "issue")}, for up to $${moneyWords(out.payload.most)}`),
-    done: (out) => `Asked the machine that keeps ${out.payload.project}'s roadmap to open ${plural(out.payload.n, "issue")} and place ${out.payload.n === 1 ? "it" : "them"}`,
+    confirmLabel: (out) => `Create ${makesWords(out.payload)}${out.free ? "" : out.payload.most === null ? `${out.payload.uses ? ", " : " and "}let drive start ${out.payload.n === 1 ? "it" : "them"}` : `, for up to $${moneyWords(out.payload.most)}`}`,
+    done: (out) => `Asked the machine that keeps ${out.payload.project}'s roadmap to ${out.payload.uses ? "make" : "open"} ${makesWords(out.payload)} and place ${out.payload.n === 1 ? "it" : "them"}`,
   },
   "plan-close": {
     fields: ["project", "plan"],
@@ -179,10 +186,10 @@ export const GOAL_WRITE_RULES = {
   "plan-task-again": {
     fields: ["project", "plan", "task"],
     danger: false,
-    undo: () => "Once it is made, the issue stays open on its forge.",
+    undo: (out) => (out.payload.uses ? "Once it is there, the comment stays on its forge." : "Once it is made, the issue stays open on its forge."),
     inverse: () => null,
-    confirmLabel: (out) => `Open task ${out.payload.task}`,
-    done: (out) => `Asked the machine that keeps ${out.payload.project}'s roadmap to open task ${out.payload.task} of a plan again`,
+    confirmLabel: (out) => (out.payload.uses ? `Add task ${out.payload.task}` : `Open task ${out.payload.task}`),
+    done: (out) => `Asked the machine that keeps ${out.payload.project}'s roadmap to ${out.payload.uses ? "add" : "open"} task ${out.payload.task} of a plan again`,
   },
 };
 

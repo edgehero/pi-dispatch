@@ -25,10 +25,11 @@ import { isGoalId } from "./goal-id.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { holdsTokenShape } from "./redact-secrets.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
+import { triedListOf } from "./came-back.mjs";
 import { picturesDigestParts, taskPicturesOf } from "./task-pictures.mjs";
 import { ROADMAP_REF_RE } from "./roadmap-plan.mjs";
 import { roadmapKeys } from "./roadmap-store.mjs";
-import { unseenIn } from "./roadmap-asks.mjs";
+import { newItemRef, unseenIn } from "./roadmap-asks.mjs";
 
 /** The most tasks one goal has (the owner's decision of 15 Dec). */
 export const PLAN_TASKS_MAX = 8;
@@ -64,8 +65,11 @@ export const PLAN_TASK_STATES = Object.freeze(["asked", "taken", "made", "unknow
  *   no-answer       the forge gave no answer that says whether it made the issue (`status` where it gave one)
  *   host-stopped    the host that took it stopped before it said
  *   unrecorded      the roadmap's audit file could not be written, so nothing was sent
+ *   not-open        the issue its words go to is closed, or a pull request (issue #1698, `use`): nothing was written
+ *   moved           its forge has that issue under another repository's name by now: nothing was written
+ *   unread          the forge did not say how that issue stands: nothing was written
  */
-export const PLAN_TASK_WHY = Object.freeze(["member-gone", "no-credential", "forge-refused", "no-answer", "host-stopped", "unrecorded"]);
+export const PLAN_TASK_WHY = Object.freeze(["member-gone", "no-credential", "forge-refused", "no-answer", "host-stopped", "unrecorded", "not-open", "moved", "unread"]);
 /** Who closed a plan by no person's press: it ran out of days. */
 export const PLAN_CLOSED_BY_ITSELF = "itself";
 /** Through which surface a person confirmed it: New task, or the fleet chat's card. */
@@ -137,10 +141,13 @@ export function goalWordsOf({ goal, by = null }) {
 }
 
 /**
- * A goal as a person wrote it, held to what a plan takes: `{ goal, by, tasks }` (each task `{ n, title, member, needs, text, pictures? }`,
+ * A goal as a person wrote it, held to what a plan takes: `{ goal, by, tasks }` (each task `{ n, title, member, needs, text, pictures?, use?, back? }`,
  * `needs` the earlier tasks' numbers, in order) or `{ refusal }`, a sentence that names the task and the field and never echoes
  * a word. `members` the project's repositories on a forge (a folder takes no issue). Its words hold no character nobody sees
  * and nothing that looks like a key, since every run on the issues reads them (issue #1242) and the forge keeps them.
+ *
+ * Issue #1698: `use` is an issue that is there and takes the place of this task, which gets its words as a comment, and `back` what the task was before
+ * (`triedListOf`), where it came back. Never both.
  */
 export function goalOf({ goal, by = null, tasks }, { members }) {
 	const said = goalWordsOf({ goal, by });
@@ -172,10 +179,17 @@ export function goalOf({ goal, by = null, tasks }, { members }) {
 		const pictures = t.pictures === undefined || (Array.isArray(t.pictures) && t.pictures.length === 0) ? null : taskPicturesOf(t.pictures);
 		if (t.pictures !== undefined && t.pictures.length !== 0 && pictures === null) return { refusal: `${name}'s pictures could not be read` };
 		if (pictures?.some((p) => p.says !== undefined && holdsTokenShape(p.says))) return { refusal: `what stands under a picture of ${name} holds what looks like a key, so nothing was made: take it out` };
-		out.push({ n, title, member: t.member, needs: [...needs].sort((a, b) => a - b), text, ...(pictures !== null && { pictures }) });
+		const back = t.back === undefined ? null : triedListOf(t.back);
+		if (t.back !== undefined && back === null) return { refusal: `what ${name} was before could not be read` };
+		if (t.use !== undefined && (!usable(t.use, t.member) || back !== null)) return { refusal: `the issue that takes the place of ${name} must be one of its repository` };
+		const twice = t.use === undefined ? undefined : out.find((o) => o.use?.toLowerCase() === t.use.toLowerCase());
+		if (twice !== undefined) return { refusal: `one issue takes the place of ${name} and of task ${twice.n}: use it for one of them` };
+		out.push({ n, title, member: t.member, needs: [...needs].sort((a, b) => a - b), text, ...(pictures !== null && { pictures }), ...(t.use !== undefined && { use: t.use }), ...(back !== null && { back }) });
 	}
 	return { goal: said.goal, by: said.by, tasks: out };
 }
+/** Whether `ref` is an issue of `member`, as the roadmap spells it: an Azure DevOps work item by its project. */
+const usable = (ref, member) => typeof ref === "string" && ref === newItemRef(member, Number(/#([1-9][0-9]*)$/.exec(ref)?.[1]));
 
 // ---- where each task goes, and what its text says ------------------------------------------------------------------------------
 
@@ -218,7 +232,8 @@ export function issueTextOf(task, tasks) {
 		if (need === undefined) continue;
 		if (linkable(task, need)) linked.push(n);
 		else if (need.state === "made") said.push(needName(task.member, need.ref));
-		else said.push(`task ${n} of this goal, "${need.title ?? "not known"}", whose issue is not known`);
+		// Not its title in a comment (issue #1698): the phrase that starts an automation could stand in it, and a comment is where that is read.
+		else said.push(task.use !== undefined ? `task ${n} of this goal, whose issue is not known` : `task ${n} of this goal, "${need.title ?? "not known"}", whose issue is not known`);
 	}
 	const line = said.length === 0 ? null : `Needs ${said.length === 1 ? said[0] : `${said.slice(0, -1).join(", ")} and ${said.at(-1)}`}`;
 	const text = [task.text ?? "", ...(line === null ? [] : [line])].filter((s) => s !== "").join("\n\n");
@@ -228,7 +243,7 @@ export function issueTextOf(task, tasks) {
 // ---- the record --------------------------------------------------------------------------------------------------------------
 
 /** What makes two goals the same plan: the project and the words of the goal and of every task, in order. */
-export const planDigest = ({ project, goal, by = null, tasks, aim = null, helps = null }) => createHash("sha256").update(JSON.stringify([project, goal, by ?? null, tasks.map((t) => [t.title, t.member, t.needs, t.text, ...(t.pictures === undefined ? [] : [picturesDigestParts(t.pictures)])]), ...(aim === null && helps === null ? [] : [aim, helps])])).digest("hex");
+export const planDigest = ({ project, goal, by = null, tasks, aim = null, helps = null }) => createHash("sha256").update(JSON.stringify([project, goal, by ?? null, tasks.map((t) => [t.title, t.member, t.needs, t.text, ...(t.pictures === undefined ? [] : [picturesDigestParts(t.pictures)]), ...(t.use === undefined ? [] : [{ use: t.use }])]), ...(aim === null && helps === null ? [] : [aim, helps])])).digest("hex");
 /**
  * A plan's id: its digest's, for each `PLAN_SAME_MS` that begins at `at`, so the same goal confirmed twice in that time (a second
  * tab, a form sent again) names the plan the first made and makes nothing again (`makePlans.add` finds it there).
@@ -246,12 +261,12 @@ export function askedPlan({ id, project, goal, by, tasks, who, at, digest = unde
 		v: 1, id, project, goal, by: by ?? null, ...(digest !== undefined && { digest }), ...(aim !== null ? { aim } : helps !== null && { helps }),
 		who: { by: who.by, via: who.via ?? "new-task" },
 		at: iso(at), until: iso(at + PLAN_MOVING_MS), state: "asked",
-		tasks: tasks.map((t) => ({ n: t.n, member: t.member, needs: t.needs, state: "asked", title: t.title, text: t.text, ...(t.pictures !== undefined && { pictures: t.pictures }) })),
+		tasks: tasks.map((t) => ({ n: t.n, member: t.member, needs: t.needs, state: "asked", title: t.title, text: t.text, ...(t.pictures !== undefined && { pictures: t.pictures }), ...(t.use !== undefined && { use: t.use }), ...(t.back !== undefined && { back: t.back }) })),
 		moved: [],
 	};
 }
 
-const TASK_KEYS = new Set(["n", "member", "needs", "state", "title", "text", "ref", "id", "actor", "lane", "placedAt", "closedAt", "why", "status", "linked", "unlinked", "texted", "madeAt", "again", "pictures"]);
+const TASK_KEYS = new Set(["n", "member", "needs", "state", "title", "text", "ref", "id", "actor", "lane", "placedAt", "closedAt", "why", "status", "linked", "unlinked", "texted", "madeAt", "again", "pictures", "use", "unsaid", "back"]);
 
 /**
  * Whether a stored task's words are ones `goalOf` would have taken (issue #1310): a record written straight into Valkey is acted on
@@ -278,6 +293,11 @@ function taskOf(t, i, ended) {
 	if (!wordsHold(t)) return null;
 	// Issue #1697: its pictures go with its words. An earlier release reads no plan that holds any, and leaves it to one that brings them along.
 	if (t.pictures !== undefined && (ended || taskPicturesOf(t.pictures) === null)) return null;
+	// Issue #1698: so does what it came back from. The issue that took its place stays, which is what the page says of it; `unsaid` that nobody knows whether its
+	// words are there.
+	if (t.back !== undefined && (ended || triedListOf(t.back) === null)) return null;
+	if (t.use !== undefined && (!usable(t.use, t.member) || t.back !== undefined || (t.ref !== undefined && t.ref !== t.use))) return null;
+	if (t.unsaid !== undefined && (t.unsaid !== true || t.use === undefined || t.state !== "made")) return null;
 	return t;
 }
 
@@ -302,7 +322,7 @@ export function planOf(text) {
 
 /** A task without the person's words: what is kept once its issue is made or not known. */
 export const wordlessTask = (t) => {
-	const { title, text, pictures, ...rest } = t;
+	const { title, text, pictures, back, ...rest } = t;
 	return rest;
 };
 

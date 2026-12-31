@@ -496,6 +496,8 @@ nothing.
 - **It fills up from here.** pi-dispatch lists a task's title from this release on, as the task moves. What the forge has is found from the first day, but for Azure DevOps.
 - **Add this to it** puts your words on an open issue as a comment and starts the automation that listens to comments there. **Upgrade every worker before you use it**: one of an earlier release leaves it alone, and with none New task says after 5 minutes that no machine took it.
 - **On GitLab** New task and Make a task on a roadmap no longer take a line that begins with a command, such as `/close`. GitLab carried it out, by pi-dispatch's account.
+- **It came back**, on one that was fixed, gives pi what was tried, and the third time the preview asks whether pi starts at all. It counts from here: a task that came back before the upgrade counts once.
+- **On a goal** an open issue can take the place of one of its tasks. **Upgrade the machine that keeps that roadmap first**: one of an earlier release reads no goal that uses an issue or has one that came back, and after 15 minutes the page says that no machine took it.
 - **A proxy in front of the console** has to let `POST /api/same-tasks` through. Without it the part is never there, and all the rest works.
 
 ### Two requests for one issue no longer run twice, and a resident's answers keep their numbers (#1737, #1761)
@@ -2623,7 +2625,10 @@ Release numbers come from the git tags.
 | Stored state | What changes and how to move it |
 |---|---|
 | Valkey keys | NEW `work:titles:<repository>`, which items have a title kept, 35 days after the last one, and `tasks:same*`, what a page asks a forge for, a minute at most, with what GitHub said is left of its budget, an hour at most. The first starts empty. An earlier release reads neither and writes no title into the list. |
-| `tasks:new` | An ask may have the mode `add`, words for an issue that is there, at the same version. An earlier worker or console leaves it alone. |
+| `tasks:new` | An ask may have the mode `add`, words for an issue that is there, at the same version. An earlier worker or console leaves it alone. An ask of a new task may have `back`, what was tried before, at the same version: an earlier worker makes that task all the same, whose text says it, and keeps nothing for the next time. |
+| Valkey keys | NEW `work:back:<item>`, what a task came back from, a year. It starts empty. An earlier release neither reads nor writes it. |
+| `tasks:folder` | Unchanged. What a task on a folder came back from is in its text and in `work:back:<item>`. |
+| `roadmap:<project>:plans` | A task of a goal may have `use`, the issue that takes its place, `back`, what was tried before, and `unsaid`, at the same version. An earlier release reads no goal that has one, so its page there says that it could not be read. It reads it again once this release is back. |
 | Audit log | NEW row `task-add`: who added words, and to which issue, never the words. |
 
 #### A wait's holder and a resident's numbers (#1737, #1761)

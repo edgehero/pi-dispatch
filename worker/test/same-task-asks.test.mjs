@@ -41,6 +41,7 @@ test("an answer is judged again as it is read: another repository's task, an unk
 	assert.equal(read([found(1), found(2), found(3), found(4)]), null, "more than are shown is no answer of this release");
 	const closed = read([found(1, { state: "not-planned", by: "Jan de Vries <jan@example.invalid>", why: `Too old.\u202e ghp_${"a".repeat(36)}`, pr: 7 })]).found[0];
 	assert.ok(!("by" in closed) && !("pr" in closed) && !closed.why.includes("ghp_") && !closed.why.includes("\u202e"));
+	assert.deepEqual([read([found(1, { state: "fixed", change: "no number" })]).found[0].change, read([found(1, { state: "fixed", pr: 7, change: "It waits" })]).found[0].change, read([found(1, { pr: 7, change: "It waits" })]).found[0].change], [undefined, "It waits", undefined], "what was changed stands with its pull request alone");
 	assert.deepEqual([read([found(1, { state: "fixed", pr: 7, by: "octo" })]).found[0].pr, read([found(1, { by: "octo", why: "x" })]).found[0].by], [7, undefined], "nobody closed an open one");
 	assert.deepEqual(sameAnswerOf(JSON.stringify({ v: 1, unread: "rate" }), "github:acme/web"), { unread: "rate" });
 	for (const bad of ["{", "null", JSON.stringify({ v: 1 }), JSON.stringify({ v: 1, unread: "because" }), JSON.stringify({ v: 2, found: [] })]) assert.equal(sameAnswerOf(bad, "github:acme/web"), null);
@@ -69,7 +70,7 @@ test("a console asks, one worker answers, and nothing of either stays: the title
 	const name = `${KEY}:a`;
 	const calls = [];
 	const answers = { "github:acme/web": [issue(1), issue(2, { state: "closed", at: 2_000 }), issue(3, { title: "Dark mode" }), issue(4, { state: "not-planned", by: "octo", why: "Too old." })], "github:acme/api": Object.assign(new Error("no"), { status: 502 }) };
-	const both = [worker({ name, answers, calls, tell: async (_r, n) => (n === 2 ? { state: "fixed", pr: 9, by: "octo" } : null) }), worker({ name, answers, calls })];
+	const both = [worker({ name, answers, calls, tell: async (_r, n) => (n === 2 ? { state: "fixed", pr: 9, change: "The button\u202e waits 1 second\nghp_" + "a".repeat(36), by: "octo" } : null) }), worker({ name, answers, calls })];
 	const raw = [];
 	const spy = { ...Object.fromEntries(["hgetall", "eval", "mget", "hdel", "del", "set"].map((m) => [m, (...a) => redis[m](...a)])), set: (...a) => { raw.push(a); return redis.set(...a); }, time: () => redis.time() };
 	const started = Date.now();

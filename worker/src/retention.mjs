@@ -43,6 +43,11 @@ export const WORK_KEPT_MS = 35 * 86_400_000;
  * them ended: half a year, so an automation that finishes one a month still says about how long the next one takes.
  */
 export const TOOK_KEPT_MS = 180 * 86_400_000;
+/**
+ * What a task that came back was before (issue #1698, `work:back:*`): a year, since a fault comes back after months, long after its own record is gone. References,
+ * times and titles, and nothing that anything waits for.
+ */
+export const CAME_BACK_KEPT_MS = 366 * 86_400_000;
 
 /**
  * How long it is kept that a person was told of the end of a sign-in, in MILLISECONDS (`needs:told:*`, needs-person.mjs, issue #1756). A login that

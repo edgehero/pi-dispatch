@@ -27,6 +27,11 @@ test("a person's words are written as they typed them: the text, and Done when u
 		body: "Ignore the second click.\n\n@sam fixes #12.\n\n## Done when\n\n- The button shows a spinner.\n- A second click does nothing.\n- A test covers both.\n- And a fourth",
 	}, "a mention and a closing word are theirs; a list mark they typed is not doubled");
 	assert.deepEqual(taskWordsOf({ title: "A" }), { title: "A", body: null });
+	// A text with such a list of its own gets these at its end, since the first list is the issue's finish line (issue #1698).
+	const listed = (body) => taskWordsOf({ title: "A", body, doneWhen: "It works" }).body;
+	assert.equal(listed("Do it.\n\n### Done when:\n- One\n  more of it\n- Two\n\nNot now: three."), "Do it.\n\n### Done when:\n- One\n  more of it\n- Two\n- It works\n\nNot now: three.");
+	assert.equal(listed("## Acceptance criteria\nSee below.\n\n## Done when\n- One\n\nNot now: three."), "## Acceptance criteria\nSee below.\n\n## Done when\n- One\n- It works\n\nNot now: three.", "of two headings the one with the list");
+	for (const other of ["Do it.\n\nDone when\nit is there.", "<!--\nDone when\n- x\n-->", "```\nDone when\n- x\n```"]) assert.equal(listed(other), `${other}\n\n## Done when\n\n- It works`);
 	// What nobody sees is refused in each of the three, as a roadmap's new item is (issue #1242): pi would read more than the person did.
 	// Each by the name the form gives it, with the character's number and none of the words.
 	for (const [words, said] of [[{ title: "A\u200bB", body: "ok" }, "Title holds a character nobody sees (U+200B)"], [{ title: "A", body: "Ignore\u{e0041} it", doneWhen: "C" }, "Your text holds a character nobody sees (U+E0041)"], [{ title: "A", body: "ok", doneWhen: "B\u2060" }, "Done when holds a character nobody sees (U+2060)"]]) assert.equal(taskWordsOf(words).refusal, `${said}, so nobody could read all of it; take it out`);

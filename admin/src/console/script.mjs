@@ -7,7 +7,10 @@ import { TASK_PICTURE_PATH, TASK_PICTURE_REFUSALS } from "../task-picture-view.m
 import { TIMELINE_ZOOMS } from "./timeline.mjs";
 import { historyBrowser, timelineLocalTime } from "./history-browser.mjs";
 import { VIEW_HEIGHT_EVERY_MS, VIEW_HEIGHT_MAX, VIEW_HEIGHT_MIN, VIEW_NUMBERS_EVERY_MS } from "./project-view-snapshot.mjs";
+import { CAME_BACK_DONE } from "@edgehero/pi-dispatch/came-back";
+import { DONE_WHEN_HEADING } from "@edgehero/pi-dispatch/finish-line";
 import { GOAL_UNTITLED, goalSaid } from "./goal-said.mjs";
+import { GOAL_SAME_WORDS } from "./panels/same-tasks.mjs";
 import { timeWords } from "./when.mjs";
 /**
  * The console's one browser script, served from `/static/console.js` (issue #640). A string module rather than a file
@@ -3952,6 +3955,10 @@ ${FIT_JS}
       }
       // The open tasks the form shows as nearly the same, and a word of the task for one of them that is added to (issue #1698).
       if (t === "nt-same") { if (newTaskSameOpen.length > 0) out[el.name] = newTaskSameOpen; continue; }
+      if (t === "goal-same") { if (goalSameOpen.length > 0) out[el.name] = goalSameOpen; continue; }
+      // What a task of a goal goes to, or came back from, as its row holds it.
+      if (t === "goal-use" || t === "goal-back") { var its = goalRead(Number(/[1-8]$/.exec(el.name)[0])); if (t === "goal-use" ? its.use !== "" : its.back !== null) out[el.name] = t === "goal-use" ? its.use : its.back; continue; }
+      if (t === "nt-back") { if (newTaskBack && newTaskBack.used) out[el.name] = newTaskBack.one; continue; }
       if (t === "nt-field") {
         var from = newTaskForm ? newTaskField(el.name) : null;
         if (from && from.value.trim() !== "") out[el.name] = from.value;
@@ -4859,6 +4866,7 @@ ${FIT_JS}
     newTaskLeft = null;
     newTaskAsked = null;
     newTaskNot = [];
+    newTaskBack = null;
     try { sessionStorage.removeItem(NEW_TASK_KEY); } catch (e) { /* nothing is kept where nothing can be */ }
   }
   function newTaskKept() {
@@ -4870,6 +4878,7 @@ ${FIT_JS}
         if (kept.left && typeof kept.left === "object") newTaskLeft = kept.left;
         if (typeof kept.asked === "string") newTaskAsked = kept.asked;
         if (Array.isArray(kept.not)) newTaskNot = kept.not.filter(function (ref) { return typeof ref === "string"; });
+        if (kept.back && kept.back.one && typeof kept.back.one === "object") newTaskBack = { one: kept.back.one, used: true, of: kept.back.of };
         return kept.fields;
       }
     } catch (e) { /* read as none */ }
@@ -4882,6 +4891,7 @@ ${FIT_JS}
     if (newTaskLeft) kept.left = newTaskLeft;
     if (newTaskAsked) kept.asked = newTaskAsked;
     if (newTaskNot.length > 0) kept.not = newTaskNot;
+    if (newTaskBack && newTaskBack.used) kept.back = { one: newTaskBack.one, of: newTaskBack.of };
     try { sessionStorage.setItem(NEW_TASK_KEY, JSON.stringify(kept)); return true; } catch (e) { return false; }
   }
   var newTaskLeft = null;
@@ -5018,7 +5028,7 @@ ${FIT_JS}
   function newTaskUntouched() {
     for (var name of ["title", "doneWhen"]) {
       var el = newTaskField(name);
-      if (el && el.value.trim() !== "") return false;
+      if (el && (name === "doneWhen" && newTaskBack ? newTaskBackLess(el.value) : el.value).trim() !== "") return false;
     }
     var now = new URLSearchParams(location.search);
     if (picsBusy(picsOf(newTaskForm)) > 0) return false;
@@ -5089,6 +5099,8 @@ ${FIT_JS}
   var newTaskSame = newTaskForm ? newTaskForm.querySelector("[data-nt-same]") : null;
   var newTaskSameOpen = [], newTaskSameShown = [], newTaskNot = [];
   var newTaskSameTimer = null, newTaskSameAsked = null, newTaskSameStop = null;
+  // The one that was fixed and came back: \`one\` as its row names it, \`used\` once the person takes what was tried along, and \`of\` the draft whose Done when has its line.
+  var newTaskBack = null;
   function newTaskSameWords() {
     var of = function (name) { var el = newTaskField(name); return el ? el.value : ""; };
     // With pi's draft in the form the person's own words stand apart from the fields, and both say what it is.
@@ -5099,33 +5111,48 @@ ${FIT_JS}
   }
   function newTaskSameDraw(got) {
     if (!newTaskSame || newTaskSame.innerHTML === got.html) return;
-    var at = document.activeElement, kept = at && at !== document.body && typeof at.getBoundingClientRect === "function" && !newTaskSame.contains(at) ? at : null;
+    samePut(newTaskSame, got.html, function () {
+      newTaskSame.hidden = got.html === "";
+      newTaskSameShown = got.refs;
+      newTaskSameOpen = got.open;
+    }, function () { return newTaskSame.querySelector("h2[tabindex], [data-nt-head]") || newTaskField("title"); });
+  }
+  // The lines of the part in their place, of either form, and what else changes with them (\`also\`). The field a person is in stays where it is on the screen.
+  // With the focus on one of its own buttons, that one keeps it. Where it went, the head of what one that came back opened gets it, else the title
+  // (\`other\`), and never another button: a key pressed then would do what nobody read.
+  function samePut(lines, html, also, other) {
+    var at = document.activeElement, kept = at && at !== document.body && typeof at.getBoundingClientRect === "function" && !lines.contains(at) ? at : null;
     var before = kept ? kept.getBoundingClientRect().top : 0;
-    // With the focus on one of its own buttons, that one keeps it. Where it went, the title gets it, and never another button: a key pressed then would do what nobody read.
-    var on = at && newTaskSame.contains(at) ? newTaskSameKey(at) : null;
+    var on = at && lines.contains(at) ? sameKey(at) : null;
     // What a person opened stays open. Beside an open preview only the task it is about stays, also where one answer left it out, and Cancel gives the focus to
     // its button as it is drawn now, else to the title.
-    var line = newTaskSame.querySelector("details"), opened = line !== null && line.open;
+    var line = lines.querySelector("details"), opened = line !== null && line.open;
     var asks = slotForm && slotForm.id === "wn-add" ? slotOpener : null;
-    newTaskSame.innerHTML = got.html;
-    if (opened && newTaskSame.querySelector("details")) newTaskSame.querySelector("details").open = true;
+    lines.innerHTML = html;
+    line = lines.querySelector("details");
     if (asks !== null) {
-      var same = newTaskSameFind(newTaskSameKey(asks));
+      var same = sameFind(lines, sameKey(asks));
       askedBy(same ? closestOf(same, "li") : null);
-      if (same) slotOpener = same;
+      if (same) { slotOpener = same; opened = true; }
       slotCardEl = same ? slotForm : newTaskField("title");
     }
-    newTaskSame.hidden = got.html === "";
-    newTaskSameShown = got.refs;
-    newTaskSameOpen = got.open;
+    if (opened && line) line.open = true;
+    also();
     var moved = kept ? kept.getBoundingClientRect().top - before : 0;
     if (moved !== 0 && typeof window.scrollBy === "function") window.scrollBy(0, moved);
-    if (on !== null) { var to = newTaskSameFind(on) || newTaskField("title"); if (to) to.focus({ preventScroll: true }); }
+    if (on === null) return;
+    var to = sameFind(lines, on) || other();
+    if (to) to.focus({ preventScroll: true });
   }
-  // What a button or a link of the part is: the task it adds to, where it leads, or Not the same.
-  function newTaskSameKey(el) { return [el.tagName, el.getAttribute("value"), el.getAttribute("href"), el.hasAttribute("data-nt-not")].join(" "); }
-  function newTaskSameFind(key) { return Array.prototype.filter.call(newTaskSame.querySelectorAll("button, a, summary"), function (el) { return newTaskSameKey(el) === key; })[0] || null; }
-  function newTaskSameAsk() {
+  // What a button or a link of the part is: the task it adds to or uses, where it leads, Not the same, or the one that came back, and of a goal the task it is about.
+  function sameKey(el) {
+    var li = el.closest("li");
+    return [el.tagName, li && li.getAttribute("data-goal-of"), el.hasAttribute("data-nt-not"), el.hasAttribute("data-nt-back-off")].concat(["value", "href", "data-nt-back", "data-goal-use", "data-goal-back"].map(function (name) { return el.getAttribute(name); })).join(" ");
+  }
+  function sameFind(lines, key) { return Array.prototype.filter.call(lines.querySelectorAll("button, a, summary"), function (el) { return sameKey(el) === key; })[0] || null; }
+  function newTaskSameAsk(leaves) {
+    // While one that came back is looked at, or goes along, that is what stands here.
+    if (newTaskBack) return newTaskBackAsk();
     var asked = newTaskSameWords(), key = JSON.stringify(asked);
     if (key === newTaskSameAsked) return;
     newTaskSameAsked = key;
@@ -5143,7 +5170,7 @@ ${FIT_JS}
     send(false).then(function (first) {
       if (first === null) return;
       // Where something stands already it stays until the forge has answered too: what only the forge knows would else go and come back.
-      if (newTaskSame.hidden) newTaskSameDraw(first);
+      if (newTaskSame.hidden || leaves === true) newTaskSameDraw(first);
       return send(true).then(function (whole) { if (key === newTaskSameAsked) newTaskSameDraw(whole || first); });
     });
   }
@@ -5152,8 +5179,52 @@ ${FIT_JS}
     if (newTaskSameTimer !== null) clearTimeout(newTaskSameTimer);
     newTaskSameTimer = setTimeout(function () { newTaskSameTimer = null; newTaskSameAsk(); }, ms);
   }
+  // It came back: what was tried of it, and once it is used the line that says so. One the project does not have any more goes, and so does its line.
+  function newTaskBackAsk() {
+    var asked = { project: newTaskField("project").value, back: newTaskBack.one, used: newTaskBack.used, short: newTaskSame.hasAttribute("data-nt-short") }, key = JSON.stringify(asked);
+    if (key === newTaskSameAsked) return;
+    newTaskSameAsked = key;
+    if (newTaskSameStop) newTaskSameStop.abort();
+    post("/api/same-tasks", asked, true).then(function (r) {
+      if (key !== newTaskSameAsked) return;
+      if (r.ok && r.body && typeof r.body.html === "string") return newTaskSameDraw({ html: r.body.html, refs: [], open: [] });
+      if (r.status === 400 || r.status === 403) return newTaskBackOff();
+      newTaskSameAsked = null;
+    }, function () { if (key === newTaskSameAsked) newTaskSameAsked = null; });
+  }
+  // Its line under Done when is the console's own, so it is no word of the person's.
+  var BACK_DONE = ${JSON.stringify(CAME_BACK_DONE)};
+  function newTaskBackLess(text) { return text.split("\\n").filter(function (line) { return line.trim() !== BACK_DONE; }).join("\\n"); }
+  // Its line under Done when, once for the words that stand there: a person may change it, and then it stays changed.
+  function newTaskBackLine() {
+    var el = newTaskField("doneWhen"), of = newTaskDraftId || "";
+    if (!el || newTaskBack.of === of) return;
+    newTaskBack.of = of;
+    if (el.value.split("\\n").some(function (line) { return line.trim() === BACK_DONE; })) return;
+    el.value = (el.value.trim() === "" ? "" : el.value.replace(/\\s+$/, "") + "\\n") + BACK_DONE;
+  }
+  function newTaskBackUse() {
+    newTaskBack = { one: newTaskBack.one, used: true };
+    newTaskBackLine();
+    newTaskKeep(newTaskAll(), newTaskDraftKept());
+    newTaskReadings();
+    newTaskMarks();
+    newTaskSameAsk();
+  }
+  function newTaskBackOff() {
+    var used = newTaskBack && newTaskBack.used, el = newTaskField("doneWhen"), third = newTaskField("third");
+    newTaskBack = null;
+    if (third) third.value = "";
+    if (used && el) el.value = newTaskBackLess(el.value);
+    newTaskKeep(newTaskAll(), newTaskDraftKept());
+    newTaskReadings();
+    newTaskMarks();
+    newTaskSameAsked = null;
+    newTaskSameAsk(true);
+  }
   // Not the same: those shown go and are not shown again for this task, and others may come in their place.
   function newTaskNotSame() {
+    newTaskBack = null;
     newTaskNot = newTaskNot.concat(newTaskSameShown).slice(-20);
     newTaskSameDraw({ html: "", refs: [], open: [] });
     newTaskKeep(newTaskAll(), newTaskDraftKept());
@@ -5180,6 +5251,8 @@ ${FIT_JS}
       } else {
         // Kept from before this draft came: what they wrote is put by, and what they set is set here too.
         var wrote = draft.draft ? draft.draft.mine : draft;
+        // The line It came back put under Done when is the console's own (issue #1698): with that alone they wrote nothing there.
+        if (wrote && typeof wrote.doneWhen === "string" && newTaskBackLess(wrote.doneWhen).trim() === "") wrote = Object.assign({}, wrote, { doneWhen: "" });
         var some = Boolean(wrote) && NEW_TASK_WORDS.some(function (name) { return (wrote[name] || "").trim() !== ""; });
         var other = some && Boolean(newTaskWords) && (wrote.body || "").trim() !== newTaskWords.value.trim();
         // Where they wrote other words than this draft was asked for with, the pictures here are of those, whoever asked for the draft.
@@ -5216,6 +5289,8 @@ ${FIT_JS}
       if (newTaskDraftId !== null) newTaskKeep(newTaskAll(), newTaskDraftKept());
     }
     if (!draft && picturesTheirs) { picsSet(picturesPart, picturesGiven); newTaskAsked = picturesOf; }
+    // pi's draft writes Done when anew: the line of one that came back goes under it too.
+    if (newTaskBack) { newTaskBackLine(); newTaskKeep(newTaskAll(), newTaskDraftKept()); }
     newTaskForm.addEventListener("input", function (ev) {
       // A title is one line, however it was pasted.
       var title = ev && ev.target && ev.target.name === "title" ? ev.target : null;
@@ -5294,7 +5369,7 @@ ${FIT_JS}
     var li = goalRows()[n - 1];
     var needs = [];
     for (var k = 1; k < n; k++) { var box = goalNamed(li, "needs" + n + "-" + k); if (box && box.checked) needs.push(k); }
-    return { title: goalNamed(li, "title" + n).value, repo: goalNamed(li, "repository" + n).value, text: goalNamed(li, "text" + n).value, needs: needs, days: Number(li.getAttribute("data-days")) || null, pictures: picsRead(picsOf(li)) };
+    return { title: goalNamed(li, "title" + n).value, repo: goalNamed(li, "repository" + n).value, text: goalNamed(li, "text" + n).value, needs: needs, days: Number(li.getAttribute("data-days")) || null, pictures: picsRead(picsOf(li)), use: li.getAttribute("data-use") || "", back: JSON.parse(li.getAttribute("data-back") || "null") };
   }
   function goalWrite(n, v) {
     var li = goalRows()[n - 1];
@@ -5305,6 +5380,12 @@ ${FIT_JS}
     for (var k = 1; k < n; k++) { var box = goalNamed(li, "needs" + n + "-" + k); if (box) box.checked = v.needs.indexOf(k) >= 0; }
     if (v.days) li.setAttribute("data-days", String(v.days)); else li.removeAttribute("data-days");
     picsSet(picsOf(li), v.pictures);
+    goalChoose(li, v.use, v.back);
+  }
+  // Issue #1698: the issue that takes a task's place, or the one it came back from. Its row holds it, so it moves with the task.
+  function goalChoose(li, use, back) {
+    if (use) li.setAttribute("data-use", use); else li.removeAttribute("data-use");
+    if (back && !use) li.setAttribute("data-back", JSON.stringify(back)); else li.removeAttribute("data-back");
   }
   // The pictures still on their way go with their task: \`to(n)\` where task n goes, or 0 where it goes away.
   function goalPics(to) {
@@ -5317,7 +5398,7 @@ ${FIT_JS}
     for (var i = 0; i < controls.length; i++) controls[i].disabled = !on;
   }
   function goalAll() { return goalShown().map(function (_, i) { return goalRead(i + 1); }); }
-  function goalBlank() { return { title: "", repo: "", text: "", needs: [], days: null, pictures: [] }; }
+  function goalBlank() { return { title: "", repo: "", text: "", needs: [], days: null, pictures: [], use: "", back: null }; }
   // The rows as \`tasks\` has them, one at least.
   function goalFill(tasks) {
     var rows = goalRows();
@@ -5325,7 +5406,7 @@ ${FIT_JS}
   }
   function goalKeptTask(one, i) {
     var v = one && typeof one === "object" ? one : {};
-    return { title: String(v.title || ""), repo: String(v.repo || ""), text: String(v.text || ""), needs: Array.isArray(v.needs) ? v.needs.filter(function (k) { return k >= 1 && k <= i; }) : [], days: Number(v.days) > 0 ? Number(v.days) : null, pictures: picsKept(v.pictures) };
+    return { title: String(v.title || ""), repo: String(v.repo || ""), text: String(v.text || ""), needs: Array.isArray(v.needs) ? v.needs.filter(function (k) { return k >= 1 && k <= i; }) : [], days: Number(v.days) > 0 ? Number(v.days) : null, pictures: picsKept(v.pictures), use: typeof v.use === "string" ? v.use : "", back: v.back && typeof v.back === "object" ? v.back : null };
   }
   function goalKeptTasks(list) { return Array.isArray(list) ? list.slice(0, goalRows().length).map(goalKeptTask) : null; }
   function goalWrote(tasks) { return Array.isArray(tasks) && tasks.some(function (t) { return t.title.trim() !== "" || t.text.trim() !== "" || t.pictures.length > 0; }); }
@@ -5333,7 +5414,7 @@ ${FIT_JS}
   function goalSay() {
     if (!goalForm) return;
     var rows = goalRows(), tasks = goalAll();
-    var said = goalSaid(goalFacts, tasks.map(function (t, i) { var repo = goalNamed(rows[i], "repository" + (i + 1)); return { title: t.title, repo: repo.options[repo.selectedIndex].textContent, needs: t.needs, days: t.days }; }), goalNamed(goalForm, "by").value);
+    var said = goalSaid(goalFacts, tasks.map(function (t, i) { var repo = goalNamed(rows[i], "repository" + (i + 1)); return { title: t.title, repo: repo.options[repo.selectedIndex].textContent, needs: t.needs, days: t.days, use: t.use.slice(t.use.lastIndexOf("/") + 1) }; }), goalNamed(goalForm, "by").value);
     var say = function (of, sel, words) { var el = of.querySelector(sel); if (el && el.textContent !== words) el.textContent = words; };
     rows.forEach(function (li, i) {
       if (i < tasks.length) {
@@ -5344,6 +5425,7 @@ ${FIT_JS}
       var off = { up: i === 0, down: i >= tasks.length - 1, out: tasks.length < 2 };
       for (var op in off) { var b = li.querySelector('[data-goal-op="' + op + '"]'); if (b) b.disabled = off[op]; }
     });
+    goalSameNames(tasks);
     say(goalForm, "[data-goal-count]", said.count);
     say(goalForm, '[data-goal-op="all"]', said.texts);
     say(goalForm, "[data-goal-create]", said.create);
@@ -5383,6 +5465,174 @@ ${FIT_JS}
       if (list) say(line, "[data-set-now]", list.options[list.selectedIndex].textContent);
     }
   }
+  // ---- Tasks of the goal that look like ones there are (issue #1698) ----
+  // Each task is looked at by itself, once for the words it has: first of what pi-dispatch keeps itself, all of them, and then with the forge of its own
+  // repository, one at a time. What was found is kept in this page by those words, so a task that moves asks nobody again. It never takes the focus.
+  var goalSame = goalForm ? goalForm.querySelector("[data-goal-same]") : null;
+  var GOAL_SAME = ${JSON.stringify(GOAL_SAME_WORDS)};
+  var goalFound = {}, goalStood = {}, goalFailed = {}, goalNot = [], goalSameShown = [], goalSameOpen = [], goalSameTimer = null, goalLook = null;
+  function goalQuestion(t) {
+    var asked = { project: goalNamed(goalForm, "project").value, repository: t.repo, goal: true };
+    if (t.use) asked.use = t.use;
+    else if (t.back) { asked.back = t.back; asked.used = true; }
+    else { asked.title = t.title.slice(0, 1000); asked.body = t.text.slice(0, 16000); }
+    return asked;
+  }
+  function goalKeyOf(t) { return JSON.stringify(goalQuestion(t)); }
+  function goalSays(t) { return t.use !== "" || t.back !== null || t.title.trim() !== "" || t.text.trim() !== ""; }
+  // What to ask next: what a chosen one is, then what is kept here of each, then the forge.
+  function goalSameNext() {
+    if (!goalSame || goalLook) return;
+    var open = goalAll().filter(goalSays).filter(function (t) { return !goalFailed[goalKeyOf(t)]; });
+    var of = function (test) { return open.filter(test)[0]; };
+    var t = of(function (one) { return (one.use || one.back) && !goalFound[goalKeyOf(one)]; }) || of(function (one) { return !goalFound[goalKeyOf(one)]; }) || of(function (one) { return goalFound[goalKeyOf(one)].half; });
+    if (!t) return;
+    var asked = goalQuestion(t), key = JSON.stringify(asked), chosen = Boolean(t.use || t.back), had = goalFound[key];
+    var look = goalLook = { key: key, stop: typeof AbortController === "function" ? new AbortController() : null };
+    var next = function () { if (goalLook === look) { goalLook = null; goalSameNext(); } };
+    post("/api/same-tasks", chosen ? asked : Object.assign({}, asked, { not: goalNot, forge: Boolean(had) }), true, look.stop ? look.stop.signal : null).then(function (r) {
+      if (goalLook !== look) return;
+      if (r.ok && r.body && Array.isArray(r.body.rows)) goalFound[key] = { rows: r.body.rows, note: typeof r.body.note === "string" ? r.body.note : "", half: !chosen && !had };
+      // Of another repository since, or of no project of this console: then the task is one of its own again.
+      else if (chosen && (r.status === 400 || r.status === 403)) goalAll().forEach(function (one, i) { if (goalKeyOf(one) === key) goalUnchoose(i + 1); });
+      // The forge did not answer: what is known here is what there is. Else it is asked again with the next word.
+      else if (had) had.half = false;
+      else goalFailed[key] = true;
+      goalSameDraw();
+      next();
+    }, function () { if (goalLook === look) { if (had) had.half = false; else goalFailed[key] = true; goalSameDraw(); next(); } });
+  }
+  function goalSameSoon(ms) {
+    if (!goalSame) return;
+    if (goalSameTimer !== null) clearTimeout(goalSameTimer);
+    goalSameTimer = setTimeout(function () {
+      goalSameTimer = null;
+      goalFailed = {};
+      // A look for words that no task has any more ends, since nobody waits for it.
+      if (goalLook && !goalAll().some(function (t) { return goalKeyOf(t) === goalLook.key; })) { var old = goalLook; goalLook = null; if (old.stop) old.stop.abort(); }
+      goalSameDraw();
+      goalSameNext();
+    }, ms);
+  }
+  // The number each line's task has now, and the title of one that something was chosen for.
+  function goalSameNames(tasks) {
+    if (!goalSame) return;
+    goalSame.querySelectorAll("li").forEach(function (li) {
+      var n = Number(li.getAttribute("data-goal-of")), no = li.querySelector("[data-goal-no]"), called = li.querySelector("[data-goal-called]");
+      var title = tasks[n - 1] ? tasks[n - 1].title.trim() || ${JSON.stringify(GOAL_UNTITLED)} : "";
+      if (no && no.textContent !== String(n)) no.textContent = String(n);
+      if (called && called.textContent !== title) called.textContent = title;
+    });
+  }
+  function goalSameDraw() {
+    if (!goalSame) return;
+    var all = goalAll(), chosen = [], found = [], notes = [];
+    all.forEach(function (t, i) {
+      var got = goalSays(t) ? goalFound[goalKeyOf(t)] : null;
+      if (t.use || t.back) { delete goalStood[i]; if (got && got.rows[0]) chosen.push({ n: i + 1, row: got.rows[0] }); return; }
+      // Where something stands already it stays until the forge has answered too: what only the forge knows would else go and come back.
+      if (!goalSays(t)) delete goalStood[i];
+      else if (got && !got.half) goalStood[i] = got;
+      else got = goalStood[i] || got;
+      if (!got) return;
+      // One that a person said is not the same, and one that a task goes to or came back from, is offered to no other.
+      var row = got.rows.filter(function (r) { return goalNot.indexOf(r.ref) < 0 && !all.some(function (o) { return o.use === r.ref || (o.back && o.back.ref === r.ref); }); })[0];
+      if (row) found.push({ n: i + 1, row: row });
+      if (got.note && notes.indexOf(got.note) < 0) notes.push(got.note);
+    });
+    // The three that are closest, each once, in the order of the tasks.
+    found.sort(function (a, b) { return b.row.score - a.row.score || a.n - b.n; });
+    found = found.filter(function (f, i) { return found.findIndex(function (o) { return o.row.ref === f.row.ref; }) === i; }).slice(0, 3).sort(function (a, b) { return a.n - b.n; });
+    goalSameShown = found.map(function (f) { return f.row.ref; });
+    goalSameOpen = found.filter(function (f) { return f.row.open; }).map(function (f) { return f.row.ref; });
+    var lines = goalSame.querySelector("[data-goal-same-rows]"), rows = chosen.concat(found);
+    var html = rows.map(function (r) { return r.row.html; }).join("");
+    var also = function () {
+      goalSame.hidden = rows.length === 0 && notes.length === 0;
+      lines.querySelectorAll("li").forEach(function (li, i) { li.setAttribute("data-goal-of", String(rows[i].n)); });
+      goalSameNames(all);
+      // Nothing found and a forge that did not answer: the note stands alone, since the title says that something looks the same.
+      goalSame.querySelector("[data-goal-same-head]").hidden = rows.length === 0;
+      goalSame.querySelector("[data-goal-same-title]").textContent = rows.length === 0 ? "" : found.length === 0 && chosen.length > 0 ? GOAL_SAME.chosen : all.length === 1 ? GOAL_SAME.alone : found.length < 2 ? GOAL_SAME.one : GOAL_SAME.some;
+      goalSame.querySelector("[data-goal-not]").hidden = found.length === 0;
+      var note = goalSame.querySelector("[data-goal-same-note]");
+      note.textContent = (html.indexOf("data-goal-use=") < 0 ? [] : [GOAL_SAME.used]).concat(notes).join(" ");
+      note.hidden = note.textContent === "";
+    };
+    if (goalSame.getAttribute("data-goal-drawn") === html) also();
+    else { goalSame.setAttribute("data-goal-drawn", html); samePut(lines, html, also, goalSameFocus); }
+  }
+  // Where the focus goes when what had it is gone: the part's own title, or the first task where there is none.
+  function goalSameFocus() { return goalSame.hidden || goalSame.querySelector("[data-goal-same-head]").hidden ? goalRows()[0].querySelector("summary") : goalSame.querySelector("[data-goal-same-title]"); }
+  // One that came back has the line that a test fails without the fix, under its text's Done when: the console's own, which a person may change. What stands
+  // there without list marks is a list no reader finds (issueLinesOf), and with this line under it that one would be the only one: so each line gets its mark,
+  // and one that goes on under an entry the room that says so.
+  var DONE_HEAD = new RegExp(${JSON.stringify(DONE_WHEN_HEADING.source)}, "iu");
+  function goalBackMore(text) {
+    var lines = goalBackLess(text).split("\\n"), entry = /^\\s*([-*+]|\\d{1,2}[.)])\\s/, at = -1, from = -1, fence = "";
+    // The first one with a list, else the first, and none in a code block: as the task's own finish line is found (finish-line.mjs).
+    for (var i = 0; i < lines.length && from < 0; i++) {
+      var mark = /^ {0,3}(\x60{3,}|~{3,})/.exec(lines[i]);
+      if (fence) { if (mark && mark[1].indexOf(fence) === 0) fence = ""; continue; }
+      if (mark) { fence = mark[1]; continue; }
+      if (!DONE_HEAD.test(lines[i])) continue;
+      var list = i + 1;
+      while (list < lines.length && !entry.test(lines[list]) && !/^ {0,3}#{1,6}\\s/.test(lines[list])) list++;
+      // A sentence may lead it: what stands before the first mark is one, where it ends in a colon with no empty line in it.
+      var lead = lines.slice(i + 1, list).join("\\n").trim(), led = list < lines.length && entry.test(lines[list]) && (lead === "" || (/:$/.test(lead) && !/\\n\\s*\\n/.test(lead)));
+      if (led) { at = i; from = list; } else if (at < 0) at = i;
+    }
+    if (at < 0) return (lines.join("\\n").replace(/\\s+$/, "") + "\\n\\nDone when\\n- " + BACK_DONE).replace(/^\\s+/, "");
+    var end = at, marked = from >= 0;
+    for (var k = marked ? from : at + 1; k < lines.length; k++) {
+      if (lines[k].trim() === "") { if (!marked && end > at) break; continue; }
+      if (/^ {0,3}#{1,6}\\s/.test(lines[k])) break;
+      if (!marked && !entry.test(lines[k])) lines[k] = "- " + lines[k].trim();
+      else if (!entry.test(lines[k]) && !/^\\s/.test(lines[k])) {
+        if (end !== k - 1) break;
+        lines[k] = "  " + lines[k];
+      }
+      end = k;
+    }
+    lines.splice(end + 1, 0, "- " + BACK_DONE);
+    return lines.join("\\n");
+  }
+  function goalBackLess(text) {
+    var lines = text.split("\\n"), left = lines.filter(function (line) { return line.replace(/^\\s*[-*+]\\s+/, "").trim() !== BACK_DONE; });
+    if (left.length === lines.length) return text;
+    var own = left.join("\\n").replace(/\\s+$/, ""), last = own.slice(own.lastIndexOf("\\n") + 1);
+    return DONE_HEAD.test(last) ? own.slice(0, own.length - last.length).replace(/\\s+$/, "") : own;
+  }
+  // The task is one of its own again, without what was chosen for it.
+  function goalUnchoose(n) {
+    var li = goalRows()[n - 1], text = goalNamed(li, "text" + n);
+    if (li.hasAttribute("data-back")) text.value = goalBackLess(text.value);
+    goalChoose(li, "", null);
+    goalSay();
+    goalKeep();
+  }
+  function goalSamePress(on) {
+    if (on.hasAttribute("data-goal-not")) {
+      goalNot = goalNot.concat(goalSameShown).slice(-20);
+      goalKeep();
+      goalSameDraw();
+      goalSameFocus().focus({ preventScroll: true });
+      return;
+    }
+    var n = Number(on.closest("li").getAttribute("data-goal-of")), li = goalRows()[n - 1];
+    if (on.hasAttribute("data-goal-new")) goalUnchoose(n);
+    else {
+      var use = on.getAttribute("data-goal-use"), text = goalNamed(li, "text" + n);
+      goalChoose(li, use, use ? null : JSON.parse(on.getAttribute("data-goal-back")));
+      if (!use) text.value = goalBackMore(text.value);
+      goalSay();
+      goalKeep();
+    }
+    // What was chosen is said by the server, and until then its line stays: at once where it said so before.
+    if (goalFound[goalKeyOf(goalRead(n))]) goalSameDraw();
+    if (goalLook) { var look = goalLook; goalLook = null; if (look.stop) look.stop.abort(); }
+    goalSameNext();
+  }
   // What a press did beside what was asked of it: in the row of the task it is about, since eight tasks reach past the page's foot.
   function goalTell(words, li) {
     var at = goalForm.querySelector("[data-goal-tell]");
@@ -5394,7 +5644,7 @@ ${FIT_JS}
   }
   function goalKeep(tasks) {
     if (!goalForm) return;
-    var kept = { person: pagePerson, goal: goalNamed(goalForm, "goal").value, by: goalNamed(goalForm, "by").value, tasks: tasks || goalAll() };
+    var kept = { person: pagePerson, goal: goalNamed(goalForm, "goal").value, by: goalNamed(goalForm, "by").value, tasks: tasks || goalAll(), not: goalNot };
     for (var name of GOAL_PICKS) { var el = goalNamed(goalForm, name); if (el) kept[name] = el.value; }
     if (goalDraftId !== null && !tasks) { kept.of = goalDraftId; kept.mine = goalMine; }
     try { sessionStorage.setItem(GOAL_KEY, JSON.stringify(kept)); } catch (e) { /* the words stay in this page */ }
@@ -5429,6 +5679,7 @@ ${FIT_JS}
           goalNamed(goalForm, "goal").value = String(kept.goal || "");
           goalNamed(goalForm, "by").value = String(kept.by || "");
           if (tasks && tasks.length > 0) goalFill(tasks);
+          if (Array.isArray(kept.not)) goalNot = kept.not.filter(function (ref) { return typeof ref === "string"; }).slice(-20);
         }
         for (var pickName of GOAL_PICKS) {
           var pick = goalNamed(goalForm, pickName);
@@ -5442,6 +5693,7 @@ ${FIT_JS}
     goalSay();
     if (goalDraftId !== null) goalKeep();
     goalDrafted(false);
+    goalSameSoon(0);
     var goalWords = goalNamed(goalForm, "goal");
     if (goalWords.value === "" && !landed) try { goalWords.focus({ preventScroll: true }); } catch (e) { /* the focus stays on the page */ }
     goalForm.addEventListener("click", function (ev) {
@@ -5490,6 +5742,14 @@ ${FIT_JS}
       }
       goalSay();
       goalKeep();
+      // What stood was by each row's place: the tasks may have others now.
+      goalStood = {};
+      goalSameDraw();
+      goalSameSoon(0);
+    });
+    if (goalSame) goalSame.addEventListener("click", function (ev) {
+      var on = ev.target && typeof ev.target.closest === "function" ? ev.target.closest("button") : null;
+      if (on) goalSamePress(on);
     });
     goalForm.addEventListener("input", function (ev) {
       // A title is one line, however it was pasted.
@@ -5497,6 +5757,7 @@ ${FIT_JS}
       if (title && /[\\r\\n]/.test(title.value)) title.value = title.value.replace(/\\s*[\\r\\n]+\\s*/g, " ");
       goalSay();
       goalKeep();
+      goalSameSoon(500);
     });
     goalForm.addEventListener("keydown", function (ev) {
       // Its field wraps, so Enter in a title does what it does in any field of one line.
@@ -5571,6 +5832,10 @@ ${FIT_JS}
       return;
     }
     if (t.closest("[data-nt-not]") && newTaskForm) { newTaskNotSame(); return; }
+    var came = newTaskForm ? t.closest("[data-nt-back]") : null;
+    if (came) { newTaskBack = { one: JSON.parse(came.getAttribute("data-nt-back")), used: false }; newTaskSameAsk(); return; }
+    if (t.closest("[data-nt-back-use]") && newTaskForm && newTaskBack) { newTaskBackUse(); return; }
+    if (t.closest("[data-nt-back-off]") && newTaskForm) { newTaskBackOff(); return; }
     var starts = t.closest("[data-nt-start]");
     if (starts && newTaskWords) {
       newTaskWords.value = starts.getAttribute("data-nt-start") + newTaskWords.value.trim();

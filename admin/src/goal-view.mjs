@@ -6,7 +6,8 @@
  * the host's to carry out (`@edgehero/pi-dispatch/goal-plan`, whose rules these are).
  */
 import { PLAN_ISSUE_MAX_BYTES, PLAN_LINK_FORGES, PLAN_MOVING_MS, PLAN_TASKS_MAX, goalOf, linkedBetween, planLanes } from "@edgehero/pi-dispatch/goal-plan";
-import { ITEM_MAKE_AZURE_UNTESTED } from "@edgehero/pi-dispatch/roadmap-asks";
+import { ITEM_COMMENT_AZURE_UNTESTED, ITEM_MAKE_AZURE_UNTESTED } from "@edgehero/pi-dispatch/roadmap-asks";
+import { ASKED_FIRST, timesText } from "@edgehero/pi-dispatch/came-back";
 import { followUpPolicyOf } from "@edgehero/pi-dispatch/follow-up";
 import { grantMerges } from "@edgehero/pi-dispatch/merge-grant";
 import { labelsThatStart, taskMergeOf } from "@edgehero/pi-dispatch/new-task";
@@ -18,17 +19,24 @@ import { formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { FORGE_WORDS, automationName, readTaskTriggers } from "./new-task-view.mjs";
 import { escapeInterpreted } from "./panel.mjs";
+import { cameBackFor, nearlySameLines, usedIssue } from "./same-task-view.mjs";
 import { PICTURES_ON_ISSUE, picturesOfForm } from "./task-picture-view.mjs";
+import { shortRef } from "./words.mjs";
 
 /** The form's fields, flat, so the console's one form reader sends them: the goal, its project and date, then each task's. */
 export const GOAL_TASK_FIELDS = Object.freeze(["title", "repository", "text"]);
 /** Issue #1697: the pictures of task n, `[{ id, says? }]`. A task of a picture alone is one without a title, and is refused as that. */
 const picturesField = (n) => `pictures${n}`;
+/** Issue #1698: the issue that takes the place of task n, by its reference, and the task n came back from, as its line names it (`triedOf`). Neither makes a task by itself. */
+const useField = (n) => `use${n}`;
+const backField = (n) => `back${n}`;
 export const GOAL_FIELDS = Object.freeze([
   "project", "goal", "by",
   // Issue #1707: the goal its tasks are for, where there is one already, or the one that this new goal helps.
   "aim", "helps",
-  ...Array.from({ length: PLAN_TASKS_MAX }, (_, i) => [...GOAL_TASK_FIELDS.map((f) => `${f}${i + 1}`), picturesField(i + 1)]).flat(),
+  // Issue #1698: the open tasks the form showed as nearly the same, which the preview names.
+  "same",
+  ...Array.from({ length: PLAN_TASKS_MAX }, (_, i) => [...GOAL_TASK_FIELDS.map((f) => `${f}${i + 1}`), picturesField(i + 1), useField(i + 1), backField(i + 1)]).flat(),
   // `needs3-1`: task 3 needs task 1. A box for each earlier task.
   ...Array.from({ length: PLAN_TASKS_MAX }, (_, i) => Array.from({ length: i }, (_, j) => `needs${i + 1}-${j + 1}`)).flat(),
 ]);
@@ -37,7 +45,7 @@ const given = (v) => typeof v === "string" && v.trim() !== "";
 
 /**
  * The tasks a form's body names, in order: task n is there where any of its fields is, and the tasks are numbered from 1 with
- * none left out between. `{ project, goal, by, tasks: [{ title, member, needs, text }] }` or `{ refusal }`.
+ * none left out between. `{ project, goal, by, tasks: [{ title, member, needs, text, pictures?, use?, back? }], same }` or `{ refusal }`.
  */
 export function goalBodyOf(body) {
   const b = body ?? {};
@@ -46,6 +54,8 @@ export function goalBodyOf(body) {
   for (let n = 1; n <= PLAN_TASKS_MAX; n += 1) {
     const shown = b[picturesField(n)];
     const pictured = shown !== undefined && shown !== null && !(Array.isArray(shown) && shown.length === 0);
+    const use = b[useField(n)];
+    const back = b[backField(n)];
     const there = pictured || GOAL_TASK_FIELDS.some((f) => given(b[`${f}${n}`]));
     if (!there) {
       gap = true;
@@ -54,9 +64,9 @@ export function goalBodyOf(body) {
     if (gap) return { refusal: `task ${n} comes after one that is empty: number the tasks from 1, with none left out` };
     const needs = [];
     for (let k = 1; k < n; k += 1) if (b[`needs${n}-${k}`] === true || b[`needs${n}-${k}`] === "on") needs.push(k);
-    tasks.push({ title: typeof b[`title${n}`] === "string" ? b[`title${n}`] : "", member: typeof b[`repository${n}`] === "string" ? b[`repository${n}`] : "", needs, text: typeof b[`text${n}`] === "string" ? b[`text${n}`] : "", ...(pictured && { pictures: shown }) });
+    tasks.push({ title: typeof b[`title${n}`] === "string" ? b[`title${n}`] : "", member: typeof b[`repository${n}`] === "string" ? b[`repository${n}`] : "", needs, text: typeof b[`text${n}`] === "string" ? b[`text${n}`] : "", ...(pictured && { pictures: shown }), ...(given(use) && { use }), ...(back !== undefined && back !== null && { back }) });
   }
-  return { project: typeof b.project === "string" ? b.project : null, goal: b.goal, by: typeof b.by === "string" && b.by !== "" ? b.by : null, tasks, ...(given(b.aim) && { aim: b.aim }), ...(given(b.helps) && b.helps !== "none" && { helps: b.helps }) };
+  return { project: typeof b.project === "string" ? b.project : null, goal: b.goal, by: typeof b.by === "string" && b.by !== "" ? b.by : null, tasks, ...(given(b.aim) && { aim: b.aim }), ...(given(b.helps) && b.helps !== "none" && { helps: b.helps }), same: b.same };
 }
 
 /** A plan's goal and tasks as the form's flat body: what the fleet chat's card binds and nothing else. */
@@ -277,6 +287,34 @@ async function goalsOfPlan({ aim = null, helps = null }, goal, entry, ctx) {
 }
 
 /**
+ * What a person chose for a task that looks like one they have (issue #1698): `{ goal, lines }`, the goal with `use`, the issue that takes the task's place, or `back`, what
+ * was tried of one that came back, on its tasks, and the preview's lines of them. Or a refusal, `{ refusal, status? }`.
+ */
+async function chosenOf(goal, parsed, project, ctx) {
+  const asked = goal.tasks.map((task, i) => ({ task, use: parsed.tasks[i].use, back: parsed.tasks[i].back }));
+  if (asked.every(({ use, back }) => use === undefined && back === undefined)) return { goal, lines: [] };
+  const entries = entriesOf(ctx) ?? [];
+  const tasks = [];
+  const lines = [];
+  for (const { task, use, back } of asked) {
+    if (use !== undefined && back !== undefined) return { refusal: `task ${task.n} goes to an issue you have or came back, not both; nothing was made` };
+    if (use !== undefined) {
+      const at = await usedIssue(use, { task, project, entries }, ctx);
+      if (at.refusal) return at;
+      tasks.push({ ...task, use: at.ref });
+      lines.push(`Task ${task.n} goes to ${shortRef(at.ref)}${at.title === null ? "" : `, ${escapeInterpreted(at.title)}`}, as a comment with pi-dispatch's own ${FORGE_WORDS[memberRepo(task.member).kind]} account: no issue opens for it, and nothing starts from the comment`);
+      continue;
+    }
+    const again = await cameBackFor(back, { title: task.title, body: task.text, member: task.member, project }, ctx);
+    if (again?.refusal) return { ...again, refusal: `Task ${task.n}: ${again.refusal}` };
+    tasks.push(again === null ? task : { ...task, text: again.body, back: again.tried });
+    if (again !== null) lines.push(`Task ${task.n} came${again.said.slice("Came".length)}`);
+  }
+  const held = goalOfProject({ goal: goal.goal, by: goal.by, tasks }, project);
+  return held.refusal ? { refusal: `${held.refusal.replace("'s text ", "'s text with what was tried ")}; nothing was made` } : { goal: held, lines };
+}
+
+/**
  * What a goal comes to, judged now (the preview and the fleet chat's card take the same): `{ project, entry, goal, automation,
  * lanes, now, drive, lines, note, most }` or `{ refusal, status? }`.
  */
@@ -295,8 +333,11 @@ export async function planGoal(body, ctx) {
     task.pictures = came.pictures;
   }
   if (new Set(parsed.tasks.flatMap((t) => (t.pictures ?? []).map((p) => p.id))).size !== parsed.tasks.reduce((n, t) => n + (t.pictures ?? []).length, 0)) return { refusal: "one picture stands with two tasks: add it to each; nothing was made" };
-  const goal = goalOfProject(parsed, entry);
-  if (goal.refusal) return { refusal: `${goal.refusal}; nothing was made` };
+  const plain = goalOfProject({ ...parsed, tasks: parsed.tasks.map(({ use, back, ...task }) => task) }, entry);
+  if (plain.refusal) return { refusal: `${plain.refusal}; nothing was made` };
+  const chosen = await chosenOf(plain, parsed, entry, ctx);
+  if (chosen.refusal) return chosen;
+  const { goal } = chosen;
   const linked_ = await goalsOfPlan(parsed, goal, entry, ctx);
   if (linked_.refusal) return linked_;
   const entries = entriesOf(ctx);
@@ -317,11 +358,13 @@ export async function planGoal(body, ctx) {
   const p = entry.id;
   const label = automation === null ? null : automation.labels.join(" or ");
   const kinds = new Set(goal.tasks.map((t) => memberRepo(t.member).kind));
+  const fresh = goal.tasks.filter((t) => t.use === undefined);
   const linked = linksWords(goal.tasks);
   const worded = textNeeds(goal.tasks);
   const most = drive ? goalTaskMostMicros(automation) : null;
   const lines = [
-    `Opens ${opensWords(goal.tasks)}, in this order, with ${accountWords(goal.tasks, ctx.a.env)}`,
+    ...(fresh.length === 0 ? ["Opens no issue: each task goes to one that is there"] : [`Opens ${opensWords(fresh)}, in this order, with ${accountWords(fresh, ctx.a.env)}`]),
+    ...chosen.lines,
     inNow.length === 0 ? `Puts every task into Next, in order, after what is there: Now is full (${now.count ?? "?"} of ${now.limit})` : `Puts ${tasksWord(inNow)} into Now, which then holds ${(now.count ?? 0) + inNow.length} of its ${now.limit}${inNext.length === 0 ? "" : `, and ${tasksWord(inNext)} into Next`}`,
     ...(linked === null ? [] : [worded.length === goal.tasks.filter((t) => t.needs.length > 0).length ? `Says what waits on what in the issues' own text, "Needs #12": ${linked}. ${linkWhy(kinds, goal.tasks)}`.trim() : `Links what waits on what: ${linked}${worded.length === 0 ? "" : `. For ${tasksWord(worded)} it stands in the issue's own text, "Needs #12". ${linkWhy(kinds, goal.tasks)}`}`.trim()]),
     ...(inNext.length === 0 ? [] : [drive ? `${upper(tasksWord(inNext))} ${inNext.length === 1 ? "goes" : "go"} into Now by ${inNext.length === 1 ? "itself" : "themselves"}, and drive starts each once what it needs has closed: until ${until} at the latest, or until you close the plan` : `${upper(tasksWord(inNext))} then ${inNext.length === 1 ? "goes" : "go"} into Now by ${inNext.length === 1 ? "itself" : "themselves"}, one each time an issue of the plan closes and Now has room: until ${until} at the latest, or until you close the plan`]),
@@ -333,7 +376,11 @@ export async function planGoal(body, ctx) {
     `${p}'s own goals, on its Roadmap, stay as they are`,
     "Audited as plan-create, one row an issue, with your name",
     `A machine that keeps ${p}'s roadmap takes it within 15 minutes, or nothing is made`,
-    ...(kinds.has("azure") ? [ITEM_MAKE_AZURE_UNTESTED] : []),
+    ...(fresh.some((t) => memberRepo(t.member).kind === "azure") ? [ITEM_MAKE_AZURE_UNTESTED] : []),
+    ...(goal.tasks.some((t) => t.use !== undefined && memberRepo(t.member).kind === "azure") ? [ITEM_COMMENT_AZURE_UNTESTED] : []),
+    // Issue #1698: what the form showed as nearly the same and open and nobody used, so that nobody makes a second one without having read of it.
+    ...(await nearlySameLines((Array.isArray(parsed.same) ? parsed.same : []).filter((ref) => !goal.tasks.some((t) => t.use !== undefined && typeof ref === "string" && t.use.toLowerCase() === ref.toLowerCase())), entry, ctx)),
+    ...(drive ? goal.tasks.filter((t) => (t.back?.length ?? 0) >= ASKED_FIRST).map((t) => `Task ${t.n} came back ${timesText(t.back)}, and drive starts it as the others: to have the issue alone, take it out and make it as one task`) : []),
   ];
   const each = automation?.capMicros ?? null;
   const note = !drive

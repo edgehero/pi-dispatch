@@ -81,6 +81,7 @@
            },
            "closer": {
             "number": 1827,
+            "title": "feat: a photo back to an always-on automation",
             "merged": true,
             "repository": {
              "nameWithOwner": "edgehero/pi-dispatch"
@@ -93,6 +94,7 @@
          "nodes": [
           {
            "number": 1827,
+           "title": "feat: a photo back to an always-on automation",
            "merged": true,
            "repository": {
             "nameWithOwner": "edgehero/pi-dispatch"
@@ -126,6 +128,7 @@
          "nodes": [
           {
            "number": 1187,
+           "title": "docs: residents in the READMEs, today's pictures, and doctor's line for a host with no worker yet (#1183 #1184 #1186)",
            "merged": true,
            "repository": {
             "nameWithOwner": "edgehero/pi-dispatch"
@@ -153,6 +156,7 @@
            },
            "closer": {
             "number": 1818,
+            "title": "feat: a picture and a table with a question, also from an always-on automation (#1704)",
             "merged": true,
             "repository": {
              "nameWithOwner": "edgehero/pi-dispatch"
@@ -165,6 +169,7 @@
          "nodes": [
           {
            "number": 1818,
+           "title": "feat: a picture and a table with a question, also from an always-on automation (#1704)",
            "merged": true,
            "repository": {
             "nameWithOwner": "edgehero/pi-dispatch"
@@ -192,6 +197,7 @@
            },
            "closer": {
             "number": 1379,
+            "title": "feat(console): Messages on a resident's page, to send it a message and read its thread (#1266)",
             "merged": true,
             "repository": {
              "nameWithOwner": "edgehero/pi-dispatch"
@@ -204,6 +210,7 @@
          "nodes": [
           {
            "number": 1379,
+           "title": "feat(console): Messages on a resident's page, to send it a message and read its thread (#1266)",
            "merged": true,
            "repository": {
             "nameWithOwner": "edgehero/pi-dispatch"
@@ -237,6 +244,7 @@
          "nodes": [
           {
            "number": 1174,
+           "title": "feat(console): a calmer Residents tab and resident page, and residents on Overview (#1160)",
            "merged": true,
            "repository": {
             "nameWithOwner": "edgehero/pi-dispatch"
@@ -264,6 +272,7 @@
            },
            "closer": {
             "number": 1174,
+            "title": "feat(console): a calmer Residents tab and resident page, and residents on Overview (#1160)",
             "merged": true,
             "repository": {
              "nameWithOwner": "edgehero/pi-dispatch"
@@ -276,6 +285,7 @@
          "nodes": [
           {
            "number": 1174,
+           "title": "feat(console): a calmer Residents tab and resident page, and residents on Overview (#1160)",
            "merged": true,
            "repository": {
             "nameWithOwner": "edgehero/pi-dispatch"
@@ -377,6 +387,7 @@
            },
            "closer": {
             "number": 1272,
+            "title": "Role choice on the run record, a fleet chat pause's words, doctor's merge identity, the ChatGPT Codex catalog, and the chat's form cards",
             "merged": true,
             "repository": {
              "nameWithOwner": "edgehero/pi-dispatch"
@@ -389,6 +400,7 @@
          "nodes": [
           {
            "number": 1272,
+           "title": "Role choice on the run record, a fleet chat pause's words, doctor's merge identity, the ChatGPT Codex catalog, and the chat's form cards",
            "merged": true,
            "repository": {
             "nameWithOwner": "edgehero/pi-dispatch"
@@ -483,6 +495,7 @@
            },
            "closer": {
             "number": 1273,
+            "title": "feat(console): the bar is the eight sections, with each section's tabs, Projects and Automation's All (#1259)",
             "merged": true,
             "repository": {
              "nameWithOwner": "edgehero/pi-dispatch"
@@ -495,6 +508,7 @@
          "nodes": [
           {
            "number": 1273,
+           "title": "feat(console): the bar is the eight sections, with each section's tabs, Projects and Automation's All (#1259)",
            "merged": true,
            "repository": {
             "nameWithOwner": "edgehero/pi-dispatch"
@@ -555,6 +569,7 @@
            },
            "closer": {
             "number": 1544,
+            "title": "feat(console,worker): starters that upgrade and roll back, pinned to their files' digest (#1324)",
             "merged": true,
             "repository": {
              "nameWithOwner": "edgehero/pi-dispatch"
@@ -567,6 +582,7 @@
          "nodes": [
           {
            "number": 1544,
+           "title": "feat(console,worker): starters that upgrade and roll back, pinned to their files' digest (#1324)",
            "merged": true,
            "repository": {
             "nameWithOwner": "edgehero/pi-dispatch"
@@ -634,6 +650,7 @@
            },
            "closer": {
             "number": 767,
+            "title": "feat(console): add Pulse configuration and trigger screens (#750)",
             "merged": true,
             "repository": {
              "nameWithOwner": "edgehero/pi-dispatch"
@@ -646,6 +663,7 @@
          "nodes": [
           {
            "number": 767,
+           "title": "feat(console): add Pulse configuration and trigger screens (#750)",
            "merged": true,
            "repository": {
             "nameWithOwner": "edgehero/pi-dispatch"
@@ -673,6 +691,7 @@
            },
            "closer": {
             "number": 1376,
+            "title": "feat(waits): Start now, Clear cooldown, and waits that say their numbers (#1336, #1337, #1338, #1339)",
             "merged": true,
             "repository": {
              "nameWithOwner": "edgehero/pi-dispatch"
@@ -685,6 +704,7 @@
          "nodes": [
           {
            "number": 1376,
+           "title": "feat(waits): Start now, Clear cooldown, and waits that say their numbers (#1336, #1337, #1338, #1339)",
            "merged": true,
            "repository": {
             "nameWithOwner": "edgehero/pi-dispatch"

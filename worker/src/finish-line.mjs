@@ -68,7 +68,8 @@ export function finishTyped(text) {
 	return { lines };
 }
 
-const HEADING = /^ {0,3}(?:#{1,6}[ \t]+)?(?:\*\*|__)?(?:done when|done means|definition of done|acceptance criteria)(?:\*\*|__)?[ \t]*:?(?:\*\*|__)?[ \t]*#*[ \t]*$/iu;
+/** The line a list stands under, in the four names. New task's own script finds it by the same rule. */
+export const DONE_WHEN_HEADING = /^ {0,3}(?:#{1,6}[ \t]+)?(?:\*\*|__)?(?:done when|done means|definition of done|acceptance criteria)(?:\*\*|__)?[ \t]*:?(?:\*\*|__)?[ \t]*#*[ \t]*$/iu;
 const ANY_HEADING = /^ {0,3}#{1,6}[ \t]/;
 /** Over what somebody added to an issue later (issue #1698), as its run gets it. A list under it is not the issue's own: it would take the place of the one the task works to. */
 export const ADDED_LATER = "## Added to it later";
@@ -81,7 +82,7 @@ export function issueLinesOf(body, redact = undefined) {
 	if (typeof body !== "string" || body.length > 256 * 1024) return null;
 	const text = body.replace(/\r\n?/g, "\n").replace(/<!--[\s\S]*?-->/g, "").split("\n");
 	for (let at = 0; at < text.length && text[at] !== ADDED_LATER; at++) {
-		if (!HEADING.test(text[at])) continue;
+		if (!DONE_WHEN_HEADING.test(text[at])) continue;
 		const lines = [];
 		for (const line of text.slice(at + 1)) {
 			if (ANY_HEADING.test(line)) break;
@@ -94,6 +95,36 @@ export function issueLinesOf(body, redact = undefined) {
 		if (lines.length > 0) return finishLinesOf(lines, { redact });
 	}
 	return null;
+}
+
+/**
+ * Where the text's own Done when stands, for who writes something beside it: `{ at, end }`, lines counted from 0, `at` its heading and `end` the last line of its
+ * list, null for a heading with none. Of several headings the first with a list, as `issueLinesOf` reads them, else the first. Null where the text has none outside
+ * a comment and a code block: what stands in those is no part of the text.
+ */
+export function doneWhenPlace(text) {
+	const lines = text.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, " ")).split("\n");
+	let fence = null;
+	const heads = [];
+	for (let i = 0; i < lines.length; i += 1) {
+		const mark = /^ {0,3}(`{3,}|~{3,})/.exec(lines[i])?.[1] ?? null;
+		if (fence !== null) {
+			if (mark !== null && mark[0] === fence[0] && mark.length >= fence.length) fence = null;
+		} else if (mark !== null) fence = mark;
+		else if (DONE_WHEN_HEADING.test(lines[i])) heads.push({ at: i, end: listEndOf(lines, i) });
+	}
+	return heads.find((head) => head.end !== null) ?? heads[0] ?? null;
+}
+/** The last line of the list under the heading at `at`, or null. */
+function listEndOf(lines, at) {
+	let end = null;
+	for (let i = at + 1; i < lines.length && !ANY_HEADING.test(lines[i]); i += 1) {
+		if (/^ {0,1}(?=[-*+\d])/.test(lines[i]) && MARK.test(lines[i].trimStart())) end = i;
+		else if (lines[i].trim() === "" || end === null) continue;
+		else if (/^(?: {2,}|\t)/.test(lines[i])) end = i;
+		else break;
+	}
+	return end;
 }
 
 function foundOf(e) {

@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "af9f6344352f0a4187acc9558565c538f3434e27ceb38e5741e0c0cf9f6250ac";
+export const PULSE_CSS_SHA256 = "fa58234c91efe0d769927f68c91f294fda88b745825d816c32302d13ef15fc6d";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -3073,6 +3073,8 @@ a.pn__n:hover { text-decoration: underline; }
 .sm-l:has(> .tk--asked) > li:not(.tk--asked), .sm-l:has(> .tk--asked) + .wf-sys__l { display: none; }  /* beside the preview of one, the others step aside */
 .sm-l > .tk--asked { outline: none; }  /* it stands alone then, and needs no ring */
 .sm-l small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.ew-k { display: grid; gap: 32px; }
+.ew-k--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }  /* two columns in one card: what was tried, and what pi gets now */
 .nt-pics { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0 4px; padding: 0; list-style: none; }
 .nt-pics li { position: relative; display: grid; gap: 6px; width: 176px; align-content: start; color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
 .nt-pics a { display: block; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
@@ -3142,6 +3144,7 @@ a.pn__n:hover { text-decoration: underline; }
 @media (max-width: 988px) {
   .nt-foot { padding: 14px 16px; }
   .nt-foot > span { width: 100%; }
+  .ew-k--2 { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .sm-l li { grid-template-columns: 28px minmax(0, 1fr); }
   .sm-l .btn { grid-column: 2; justify-self: start; }
   .nt-pics li { width: calc(50% - 6px); }

@@ -1,7 +1,7 @@
 /**
  * What each forge finds for the words of a task a person is writing (issue #1698, `DES-SAME-TASK`): its own issue search, open and closed, asked with this
  * host's credential, and for the few that look the same what became of each. `(request) => { find(repo, asked), tell(repo, number) }`: `find` answers
- * `[{ number, title, body, state, at, by?, pr?, why? }]`, `state` a word of `SAME_STATES`, and `tell` what a list does not say of a closed one, or null where
+ * `[{ number, title, body, state, at, by?, pr?, change?, why? }]`, `state` a word of `SAME_STATES`, and `tell` what a list does not say of a closed one, or null where
  * the list said it all. Both throw as the forge's request does. `left(remaining, resetAt)` is told what GitHub says is left of its budget, which no other answer of ours says.
  *
  * Measured on 31 December 2026 (`worker/test/fixtures/same-task-lab/`):
@@ -25,14 +25,17 @@ export const SAME_QUERY = `query($q: String!, $first: Int!) {
   search(query: $q, type: ISSUE_ADVANCED, first: $first) {
     nodes { ... on Issue {
       number title body state stateReason createdAt closedAt
-      timelineItems(last: 1, itemTypes: [CLOSED_EVENT]) { nodes { ... on ClosedEvent { actor { login } closer { ... on PullRequest { number merged repository { nameWithOwner } } } } } }
-      closedByPullRequestsReferences(first: 3, includeClosedPrs: true) { nodes { number merged repository { nameWithOwner } } }
+      timelineItems(last: 1, itemTypes: [CLOSED_EVENT]) { nodes { ... on ClosedEvent { actor { login } closer { ... on PullRequest { number title merged repository { nameWithOwner } } } } } }
+      closedByPullRequestsReferences(first: 3, includeClosedPrs: true) { nodes { number title merged repository { nameWithOwner } } }
       comments(last: 5) { nodes { author { login } createdAt bodyText } }
     } }
   }
 }`;
-/** A pull request's number goes by its repository, and another one's may have closed the issue: then it is fixed, and no number is said, since it would name another. */
-const fixedBy = (repo, of, number) => ({ state: "fixed", ...(typeof of === "string" && of.toLowerCase() === repo.toLowerCase() && Number.isSafeInteger(number) && { pr: number }) });
+/**
+ * A pull request's number goes by its repository, and another one's may have closed the issue: then it is fixed, and no number is said, since it would name another.
+ * `change` is its title, what was done about it in one line, which It came back shows a person.
+ */
+const fixedBy = (repo, of, { number, iid = number, title }) => ({ state: "fixed", ...(typeof of === "string" && of.toLowerCase() === repo.toLowerCase() && Number.isSafeInteger(iid) && { pr: iid, ...(typeof title === "string" && { change: title }) }) });
 /** How far from the close a comment of the one who closed it still says why. */
 const WHY_NEAR_MS = 10 * 60_000;
 
@@ -57,7 +60,7 @@ function githubSame({ request, left = async () => {} }) {
 					const why = list(n.comments?.nodes).filter((c) => c?.author?.login === by && by !== null && Math.abs((msOf(c.createdAt) ?? 0) - (at ?? 0)) <= WHY_NEAR_MS).at(-1)?.bodyText ?? null;
 					return { ...base, state: "not-planned", at, by, ...(why !== null && { why }) };
 				}
-				return { ...base, at, by, ...(pr === null ? { state: "closed" } : fixedBy(repo, pr.repository?.nameWithOwner, pr.number)) };
+				return { ...base, at, by, ...(pr === null ? { state: "closed" } : fixedBy(repo, pr.repository?.nameWithOwner, pr)) };
 			});
 		},
 		tell: async () => null,
@@ -80,7 +83,7 @@ function gitlabSame({ request }) {
 			.map((n) => ({ ...listed(n, n?.iid, n?.description), ...(typeof n?.closed_by?.username === "string" && { by: n.closed_by.username }) }))),
 		async tell(repo, number) {
 			const merged = list(await request("GET", `${at(repo)}/${number}/closed_by?per_page=20`)).filter((m) => m?.state === "merged" && Number.isSafeInteger(m.iid)).at(-1);
-			return merged === undefined ? null : fixedBy(repo, merged.references?.full?.split("!")[0], merged.iid);
+			return merged === undefined ? null : fixedBy(repo, merged.references?.full?.split("!")[0], { iid: merged.iid, title: merged.title });
 		},
 	};
 }
@@ -97,7 +100,7 @@ function forgejoSame({ request }) {
 			const by = events.filter((e) => e?.type === "close").at(-1)?.user?.login ?? null;
 			const pr = events.filter((e) => e?.type === "pull_ref" && e.ref_action === "closes" && e.ref_issue?.pull_request?.merged === true).at(-1)?.ref_issue ?? null;
 			// Its own address says which repository it is of, wherever this Forgejo stands.
-			return { ...(by !== null && { by }), ...(pr !== null && fixedBy(repo, /([^/]+\/[^/]+)\/pulls\/[0-9]+$/.exec(pr.html_url ?? "")?.[1], pr.number)) };
+			return { ...(by !== null && { by }), ...(pr !== null && fixedBy(repo, /([^/]+\/[^/]+)\/pulls\/[0-9]+$/.exec(pr.html_url ?? "")?.[1], pr)) };
 		},
 	};
 }

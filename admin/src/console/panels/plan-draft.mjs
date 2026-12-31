@@ -24,7 +24,7 @@ export const PLAN_DRAFT_WORDS = Object.freeze({
   off: "You write the tasks yourself, which is free. Drafts by pi are turned off here (PI_TASK_DRAFT_COST_USD is 0).",
   unset: "You write the tasks yourself, which is free. pi drafts none now: PI_TASK_DRAFT_COST_USD is no amount a draft can have.",
   kept: "Your goal is kept: write its tasks yourself, or ask again.",
-  mine: "You had written tasks of your own before this draft came.",
+  mine: "with all its tasks",
 });
 const W = PLAN_DRAFT_WORDS;
 
@@ -69,13 +69,13 @@ export function planDraftNotes(g) {
   const rows = d.tasks.flatMap((t, i) => {
     const { mentions, closing } = draftMarks({ title: t.title, body: t.text });
     return [
-      closing.length === 0 ? null : { mark: "attention", title: html`Task ${String(i + 1)} says <b>${listed(closing)}</b>`, small: "a pull request that repeats it would close that: take it out if you do not mean it" },
-      mentions.length === 0 ? null : { mark: "attention", title: html`Task ${String(i + 1)} names <b>${listed(mentions)}</b>`, small: `${FORGE_WORDS[memberRepo(t.member).kind]} tells an account that is named once the issue is made: take it out if you do not mean it` },
+      closing.length === 0 ? null : { mark: "attention", title: html`Task ${String(i + 1)} says <b>${listed(closing)}</b>`, small: "a pull request that repeats it would close that" },
+      mentions.length === 0 ? null : { mark: "attention", title: html`Task ${String(i + 1)} names <b>${listed(mentions)}</b>`, small: `${FORGE_WORDS[memberRepo(t.member).kind]} tells that account once the issue is made` },
     ];
   });
   const cost = Number.isSafeInteger(d.costMicros) ? html`It cost ${moneyHtml(d.costMicros)} of its ${moneyHtml(d.capMicros)} cap.` : html`It may have cost its whole cap, ${moneyHtml(d.capMicros)}.`;
   const mine = ui.lineList([{ mark: "edit", title: "What you wrote is kept", small: W.mine, button: html`<button class="btn btn--sm" type="button" data-goal-op="back">${TASK_DRAFT_WORDS.putBack}</button>` }], { say: true });
-  return html`${ui.lineList(rows, { say: true })}<div data-goal-mine hidden>${mine}</div><p class="wf-sys__l">pi drafted these from the folders and the README of ${listed(d.read.map((m) => memberRepo(m).repo))}, with ${d.provider}/${d.model}. ${cost}</p>`;
+  return html`${ui.lineList(rows, { say: true })}${rows.every((row) => row === null) ? null : html`<p class="wf-sys__l">Take out what you do not mean.</p>`}<div data-goal-mine hidden>${mine}</div><p class="wf-sys__l">pi drafted these from the folders and the README of ${listed(d.read.map((m) => memberRepo(m).repo))}, with ${d.provider}/${d.model}. ${cost}</p>`;
 }
 
 /** Why one failed, and what that means for the person: the closed words of `PLAN_DRAFT_WHY`. */

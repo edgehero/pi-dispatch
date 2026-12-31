@@ -2473,8 +2473,8 @@ console that takes changes.
 - **Up to 4 pictures** under your words (issue #1697): paste, drop or pick them, and say what each shows. Only operators see them, and pi gets them as files
   ([how](work.md#pictures-with-a-task)). They stay with the form as your words do. Once there is one, the Draft button says up to $0.15.
 - **Looks like one you have** (issue #1698) comes under your words while you write, only when a task of the project says the same: at most 3, each with what became of it and which words
-  both have. An open one offers **Add this to it**, any other **Open it**, and **Not the same** takes them away ([how](work.md#a-task-that-looks-like-one-you-have)).
-  On a folder, and where pi's draft has more to tell, it is one line that you open.
+  both have. An open one offers **Add this to it**, one that was fixed **It came back**, any other **Open it**, and **Not the same** takes them away ([how](work.md#a-task-that-looks-like-one-you-have)).
+  On a folder, and where pi's draft has more to tell, it is one line that you open, and so is one that goes along.
 - **The task**: a title, and Done when, one line for each thing that is then true. A title is enough.
 - **What happens**, step by step: the issue with its label, which automation starts and when, as the machines are now, the pull request, and who
   merges it, which is you unless the automation lets pi, or pi-dispatch by a [merge grant](merge-grant.md), do it. The steps follow the form: with
@@ -2516,12 +2516,14 @@ read them before you make anything. **Up** and **Down** on the line and **Take o
 - **Draft its tasks, up to $0.05** lets pi write them, as [a small job with a cap of its own](work.md#let-pi-draft-a-goals-tasks). They come together, into this form, for you
   to change. **Write them yourself** is free. The [Assistant](fleet-chat.md) can make the same plan too: its card has a Confirm of its own, bound to the very plan on the card.
 - **For the goal**: these tasks can be for a [goal](goals.md) you have already, and then belong to it. Otherwise this is a goal of its own, and you may say which other one it helps.
+- **Some of them look like tasks you have** (issue #1698) comes under the tasks, only when one does: at most 3, each with the task it is about. **Use api#142** lets an open issue of the same repository
+  take the place of that task, **It came back** takes along what was tried, and **Not the same** takes them away ([how](work.md#a-task-that-looks-like-one-you-have)). What you chose stands there with a way back.
 - **What happens**: the issues opened and linked, placed as your own moves, and the later ones going into Now
   by themselves as others close; that nothing starts by itself where the project's drive is in shadow or off, or that drive starts
   each where its real starts are on; and the automation that works on them, with its review, its follow-ups and who merges, which
   are its own and have no switch here.
 
-**Create N issues** shows a preview: how many issues in which repositories, opened by which account, the places, the links, which
+**Create N issues** shows a preview: how many issues in which repositories, opened by which account, which task goes to an issue you have as a comment, the places, the links, which
 tasks go into Now by themselves and until when, what starts, that the project's own goals stay, and each task's text. Where drive's
 real starts are on it is the yellow one, and names the most the tasks may cost. There is no undo: an issue is never deleted on a
 forge. It is refused where the project has no roadmap, where no machine keeps its roadmap, where a text holds what looks like a key,
