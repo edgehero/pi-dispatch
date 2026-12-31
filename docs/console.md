@@ -2910,7 +2910,7 @@ From an empty folder, one command does all of it (Mac and Linux):
 
 ```bash
 mkdir my-dispatch && cd my-dispatch
-npx --yes --ignore-scripts @edgehero/pi-dispatch@5.9.0 up --console
+npx --yes --ignore-scripts @edgehero/pi-dispatch@5.9.1 up --console
 ```
 
 [`install.sh`](../install.sh), a file of each release, does the same in `~/pi-dispatch` and brings Node.js along where it is missing ([README](../README.md#install)).
@@ -2929,7 +2929,7 @@ The same thing by hand, for a folder you want to control yourself:
 ```bash
 umask 022    # Debian and Ubuntu give 002, and setup refuses files your group could change
 npm init -y
-npm install --save-exact @edgehero/pi-dispatch@5.9.0 @edgehero/pi-dispatch-admin@5.9.0 @earendil-works/pi-coding-agent@1.12.0 --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
+npm install --save-exact @edgehero/pi-dispatch@5.9.1 @edgehero/pi-dispatch-admin@5.9.1 @earendil-works/pi-coding-agent@1.12.0 --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
 ./node_modules/.bin/pi-dispatch up --console
 ```
 
@@ -5502,7 +5502,7 @@ Then, in order:
 - **Just made**, in the place of Last 30 days for an automation somebody added in this console: what starts it, the most its first run
   may cost in dollars paid, the way to start it, **Check an event**, and **Undo**, which takes it out again behind its preview. After its
   first run the same place says what that came to: how long it took, what it cost and how its task stands. From 10 runs on Last 30 days
-  takes the place. One that came from the file, or that was added before 5.10.0, has Last 30 days from the start.
+  takes the place. One that came from the file, or that was added before 5.9.1, has Last 30 days from the start.
 - **After a change**, in the place of Last 30 days once a person changed its models, limits or instructions: what a run paid, how many were merged and how many
   were right the first time, before beside since, each with its number of runs, and **Put it back**. Runs that no machine followed count too, with what they delivered not known. Under 10 runs since it draws no
   conclusion; from there on Last 30 days is back, with the change as one line in it. Until then **In full** has its numbers. Where

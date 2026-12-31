@@ -12263,7 +12263,7 @@ test("host-upgrade over its routes: every package and version, the pi pin, what 
 
 test("host-upgrade: Undo does not put Valkey's machine back to a release that shuts out a machine with a password of its own (#1762)", async () => {
   const { paths } = deployment();
-  const rows = [{ name: "mini1", version: "5.10.0" }, { name: "mini2", version: "5.10.0", valkeyUser: "machine-0a1b2c3d" }], undo = { host: "mini1", version: "5.6.0", undo: true };
+  const rows = [{ name: "mini1", version: "5.9.1" }, { name: "mini2", version: "5.9.1", valkeyUser: "machine-0a1b2c3d" }], undo = { host: "mini1", version: "5.6.0", undo: true };
   const ask = async (needs, body = undo) => (await start({ paths, a: { hostRequests: upgradeFake(), upgradeFacts, fleetUpgrade: { rows: async () => rows }, joinLines: { needs: () => needs } } })).act("host-upgrade", body);
   const no = await ask({ names: ["mini2"] });
   assert.equal(no.status, 409);

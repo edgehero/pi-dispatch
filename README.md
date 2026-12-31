@@ -48,7 +48,7 @@ what to expect.
 That last command is yours to run: it asks before it starts anything on your machine, and it signs you in to the web page, which
 should stay out of the chat. Claude Code only does the installing: your jobs run on pi, with your own key or subscription.
 
-**In one line**, on a Mac or Linux (from release 5.10.0 on):
+**In one line**, on a Mac or Linux (from release 5.9.1 on):
 
 ```bash
 curl -fsSL https://github.com/edgehero/pi-dispatch/releases/latest/download/install.sh | sh
@@ -61,7 +61,7 @@ you like: its checksum is in the notes of each release.
 
 ```bash
 mkdir my-dispatch && cd my-dispatch
-npx --yes --ignore-scripts @edgehero/pi-dispatch@5.9.0 up --console
+npx --yes --ignore-scripts @edgehero/pi-dispatch@5.9.1 up --console
 ```
 
 **By hand**, install into a folder that will stay there:
@@ -69,7 +69,7 @@ npx --yes --ignore-scripts @edgehero/pi-dispatch@5.9.0 up --console
 ```bash
 umask 022    # Debian and Ubuntu give 002, and setup refuses files your group could change
 mkdir my-dispatch && cd my-dispatch && npm init -y
-npm install --save-exact @edgehero/pi-dispatch@5.9.0 @edgehero/pi-dispatch-admin@5.9.0 @earendil-works/pi-coding-agent@1.12.0 --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
+npm install --save-exact @edgehero/pi-dispatch@5.9.1 @edgehero/pi-dispatch-admin@5.9.1 @earendil-works/pi-coding-agent@1.12.0 --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
 ./node_modules/.bin/pi-dispatch up --console
 ```
 

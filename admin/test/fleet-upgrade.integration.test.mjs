@@ -300,7 +300,7 @@ test("Put it back asks whose password each machine uses off the machines' own ro
   let clock = 1_800_000_000_000;
   const worker = (name) => makeHostRegistry({ redis, name, now: () => clock }), a = worker(names[0]), b = worker(names[1]), again = worker(names[1]);
   const service = makeFleetUpgradeService({
-    redis, dir: tempDir("pd-fleet-own-c-"), version: "5.10.0", self: () => null, doctorOf: async () => null, consoleRestart: { managed: () => true },
+    redis, dir: tempDir("pd-fleet-own-c-"), version: "5.9.1", self: () => null, doctorOf: async () => null, consoleRestart: { managed: () => true },
     hostRequests: { askHost: async () => ({ state: "planned", plan: { undo: true, stores: { triggers: 1, settings: 1, pauseWindows: 1, projects: 1 } } }) },
     fleet: { snapshot: async () => ({ queueCounts: [{ queue: "pi-jobs", paused: false, counts: { active: 0 } }] }) },
     readRows: async () => hostRowsOf((await readHosts({ url, prune: false, now: () => clock })).hosts), timers: { setTimer: () => ({ unref() {} }), clearTimer() {} },
@@ -310,8 +310,8 @@ test("Put it back asks whose password each machine uses off the machines' own ro
   const back = (place) => act("fleet-upgrade-back").preview({ host: names[0] }, { ...ctxOf(service), a: { ...ctxOf(service).a, joinLines: linesAt(place) } });
   const here = { here: true, local: true, self: names[0] }, elsewhere = { here: false, local: false, self: "another" };
   try {
-    await a.start({ version: "5.10.0", valkeyUser: "" });
-    await b.start({ version: "5.10.0", valkeyUser: USER });
+    await a.start({ version: "5.9.1", valkeyUser: "" });
+    await b.start({ version: "5.9.1", valkeyUser: USER });
     writeFileSync(path, JSON.stringify({ v: 1, machines: [{ user: USER, hash: "1".repeat(64), name: names[1], at: clock, until: null, line: null }] }), { mode: 0o600 });
     const record = { ...upgrade({ machines: names.map((name) => ({ name, from: "5.9.0" })) }), phase: "machines", state: "stopped", reason: "asked" };
     await redis.set(FLEET_UPGRADE_KEY, JSON.stringify({ ...record, machines: [{ ...record.machines[0], state: "done", step: "doctor" }, record.machines[1]] }));
@@ -320,7 +320,7 @@ test("Put it back asks whose password each machine uses off the machines' own ro
     // It started again on the shared one, as the refusal asks.
     clock += 60_000;
     await b.close();
-    await again.start({ version: "5.10.0", valkeyUser: "" });
+    await again.start({ version: "5.9.1", valkeyUser: "" });
     const now = await back(here);
     assert.ok(now.summary, now.refusal);
     assert.doesNotMatch((await back(elsewhere)).summary.join("\n"), /password/);
