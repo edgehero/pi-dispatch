@@ -2628,6 +2628,23 @@ test("issue #1136: cancel-held, cancel-all-held and cancel-queued hand the remov
   assert.equal((await c.both("cancel-all-held", {})).confirm.status, 200);
   assert.equal((await c.both("cancel-queued", { jobId: "gh-q1" })).confirm.status, 200);
   assert.deepEqual(asked.map(([what, args]) => [what, args.lifecycleFeed === lifecycleFeed]), [["held", true], ["held", true], ["queued", true]]);
+  // Issue #1780: so are the ones that start a job again.
+  const again = [];
+  const starts = Object.fromEntries(["retryFailedJob", "retryFailedJobs", "enqueueRunFork"].map((key) => [key, async (...args) => (again.push([key, args.at(-1).lifecycleFeed === lifecycleFeed]), { ok: true, results: [] })]));
+  const ctx = { a: { rm: { ...rm, ...starts }, lifecycleFeed, paths, env: {} }, now: () => 1 };
+  await actionNamed("retry-failed").apply({ payload: { jobId: "gh-f1" }, expect: {} }, ctx);
+  await actionNamed("retry-all-failed").apply({ payload: { jobs: [] }, targets: [], expect: {} }, ctx);
+  await actionNamed("run-fork").apply({ payload: { plan: {} } }, ctx);
+  assert.deepEqual(again, [["retryFailedJob", true], ["retryFailedJobs", true], ["enqueueRunFork", true]]);
+  const plan = { kind: "forge", forge: "github", jobId: "gh-r", queue: "pi-jobs", deliveryId: "console-0123456789abcdef", leaves: { jobId: "gh-r.r1", queue: "pi-jobs@build3", kept: true }, job: { kind: "github", repo: "acme/web", flow: "fix", target: { type: "issue", number: 12 } }, runFields: { flow: "fix" }, reserve: null };
+  const got = async (key, body, action, over = {}) => {
+    const seen = [];
+    const s = await start({ paths, a: { lifecycleFeed, fleet, rm: { ...rm, planRerun: async () => ({ plan: { ...plan, ...over } }), [key]: async (p, opts) => (seen.push(opts.lifecycleFeed === lifecycleFeed), { ok: true, jobId: "gh-new", queue: "pi-jobs" }) } } });
+    assert.equal((await s.both(action, body)).confirm.status, 200, action);
+    return seen;
+  };
+  assert.deepEqual(await got("enqueueRerun", { jobId: "gh-r" }, "rerun", { leaves: undefined }), [true]);
+  assert.deepEqual(await got("startElsewhere", { jobId: "gh-r", host: "build3" }, "start-elsewhere"), [true]);
   // A surface with no feed hands none: the args are exactly as before.
   const bare = [];
   const plain = await start({ paths, a: { fleet, rm: { ...rm, cancelHeldJob: async (args) => (bare.push(args), { ok: true, jobId: args.jobId, attemptsMade: 0 }) } } });

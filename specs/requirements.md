@@ -16999,7 +16999,7 @@ says so in its own words.
     before it ran has no `started` and ends `removed`; a recovery's lines name the run they continue, whose last line
     is the recovery's `ended`; and a receiver's lines, or a console's removal, are on their own host's feed. Not met,
     and listed in `INT-JOB-LIFECYCLE-FEED`: a delivery sent again after its job ended writes a second `admitted` that
-    no line follows, a console retry of a failed job goes on after its `ended`, and an infrastructure retry lost to a
+    no line follows, a console retry of a failed job goes on after its `ended` (since #1780 with a `deferred` line at once), and an infrastructure retry lost to a
     stall writes no `ended`.)
   - Given a resident name that contains `pi-`, the loader refuses it; given a resident on an OpenShell venue, the
     loader refuses it by name.

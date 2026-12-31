@@ -37,7 +37,7 @@ Every line starts with the same five keys:
 | `v` | 1 |
 | `ts` | When the line was written, an ISO time in UTC |
 | `event` | One of the events below |
-| `writer` | `worker`, `receiver` (the webhook receiver), `poller` (its GitHub poller), or, for a job removed before it ran, `cli` (`pi-dispatch cancel`), `console` or `panel` (the `/dispatch` panel and its tools) |
+| `writer` | `worker`, `receiver` (the webhook receiver), `poller` (its GitHub poller), `cli` (`pi-dispatch cancel`), `console` or `panel` (the `/dispatch` panel and its tools). The last three write about a job they removed before it ran; `console` and `panel` also about one they started again |
 | `host` | The writing process's host name, as `PI_WORKER_NAME` names it (or the default name a worker on that host takes) |
 
 Then the event's own keys. A value that cannot be stated as its closed code is written as `null`, never as text.
@@ -47,9 +47,11 @@ Then the event's own keys. A value that cannot be stated as its closed code is w
 | `admitted` | receiver, poller | right after it queued the job | `jobId`, `kind`, `trigger`, `target` |
 | `admitted` | worker | at the job's first pickup, for every job the receiver did not queue | `jobId`, `kind`, `trigger`, `target` |
 | `admitted` | cli, console, panel, worker | it removed a job that no worker had picked up and the receiver had not queued | `jobId`, `kind`, `trigger`, `target` |
+| `admitted` | console, panel | it queued a re-run or a fork of a run, before any worker has it | `jobId`, `kind`, `trigger`, `target` |
 | `deduplicated` | receiver, poller | a delivery folded into a job already queued on the same item and flow | `survivingJobId`, `windowEndsAt`, `trigger`, `target` |
 | `dropped` | receiver, poller | a delivery whose signature verified and that queued nothing | `reason`, `forge`, `target` |
 | `deferred` | worker | a job put back to wait | `jobId`, `recoveryOf`, `until`, `why`, `lock`, `holder`, `trigger`, `target`; `lock` and `holder` (the job holding it) only on a `lock-busy` wait ([named locks](locks.md)), else null |
+| `deferred` | console, panel | a person or a tool retried a failed job: it waits for a worker | the same keys, `why` `retry`, `until` null |
 | `started` | worker | an attempt took its slot on this host | `jobId`, `recoveryOf`, `venue`, `attempt`, `trigger`, `target` |
 | `parked` | worker | a job stopped to wait for an answer | `jobId`, `recoveryOf`, `trigger`, `target` |
 | `receipt` | worker | optional mirror of an original GitHub poll label job after the terminal queue transition | `jobId`, `finishedAt`, `end`, `reason`, `target` |
@@ -88,6 +90,23 @@ The last two say nothing of a job's own course. A reader that does not know them
 A retry confirmed by the queue writes `deferred` with `why` set to `retry` under the same job id.
 The time in `until` estimates when a known backoff ends. It is null for an immediate or unknown delay.
 Keep the job outstanding until it ends, and count it as running only after another `started` line.
+
+### A job that is started again
+
+A retry in the console goes on under the same job id, and a re-run is a new job with an id of its own. Both can wait long
+where every slot is taken, so the console, or the panel, says so as soon as the queue took it:
+
+- A retry writes `deferred`, `why` `retry`, `until` null, after the job's earlier `ended` line. A new `started` and `ended`
+  follow, and no second `admitted`. So `ended` is the last word on a job until such a line comes after it.
+- A re-run, and a fork of a run, writes `admitted` for the new job. The worker that takes it writes that line once more, with
+  the same id: count jobs by `jobId`, never by line.
+
+The line is left out in three cases, and a reader then learns of the job at the worker's first line for it: the queue gave no
+answer, so whether it took the job is not known; a worker on this host took the job so fast that its own line is there
+already; or the feed could not be read to see that.
+
+The line is in the feed of the host the console runs on. Where the job runs on another host, its `started` and `ended` are in
+that host's feed, as with a receiver on another host. A console from before this release writes neither line.
 
 ### Compare scheduling receipts
 
@@ -136,8 +155,10 @@ What the rule does not cover:
 
 - A delivery sent again while its job is still queued writes the same `admitted` line again, with the same job id. One
   sent again within the job retention after its job ended does too, after that job's `ended` line, and no other line
-  follows. A reader keys on `jobId` and treats `ended` as final.
-- A failed job the console retries goes on after its `ended` line: a new `started` and `ended`, and no second `admitted`.
+  follows. A reader keys on `jobId` and treats `ended` as final, unless a `deferred` or `started` line follows it.
+- A failed job that the console or the panel retries goes on after its `ended` line: `deferred`, unless it was left out
+  ([above](#a-job-that-is-started-again)), then a new `started` and `ended`, and no second `admitted`. A re-run has two
+  `admitted` lines with one id.
 - A watch job's `admitted` line names its rule with a null target; once the watch resolves it into a local run, its
   later lines carry that run's folder.
 - An attempt whose infrastructure failure the queue would have retried, and whose retry was then lost to a stall, has

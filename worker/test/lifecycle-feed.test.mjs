@@ -140,6 +140,59 @@ test("a write never throws: an fs that throws on every call, a clock that throws
 	assert.equal(feed.write("admitted", null), false, "null fields still reach the failing fs and say so, never throw");
 });
 
+test("issue #1780: a line written through a mark is left out where a line of the same job was added since, and never where only another job's was", () => {
+	const logsDir = tempDir("pi-lifecycle-mark-");
+	let at = T0;
+	const worker = makeLifecycleFeed({ logsDir, writer: "worker", host: "mini2", now: () => at });
+	const console_ = makeLifecycleFeed({ logsDir, writer: "console", host: "mini2", now: () => at });
+	const events = () => readLifecycleFeed({ logsDir, now: () => at }).lines.map((l) => `${l.writer} ${l.event} ${l.jobId}`);
+	assert.equal(console_.mark()("admitted", { jobId: "gh-1", kind: "github" }), true, "no file yet");
+	worker.write("ended", { jobId: "gh-1", outcome: "failed" });
+	const before = console_.mark();
+	worker.write("started", { jobId: "gh-11", attempt: 1 });
+	worker.write("deduplicated", { survivingJobId: "gh-1" });
+	assert.equal(before("deferred", { jobId: "gh-1", why: "retry", until: null }), true, "an older line of the job, another job and a delivery folded into it are no pickup");
+	const late = console_.mark();
+	worker.write("started", { jobId: "gh-1", attempt: 1 });
+	worker.write("ended", { jobId: "gh-1", outcome: "completed" });
+	assert.equal(late("deferred", { jobId: "gh-1", why: "retry", until: null }), false);
+	// The pickup may be on either side of midnight.
+	at = Date.UTC(2026, 10, 29, 23, 59, 59, 900);
+	const [dusk, dawn, quiet] = [console_.mark(), console_.mark(), console_.mark()];
+	worker.write("started", { jobId: "gh-2", attempt: 1 });
+	at += 200;
+	worker.write("started", { jobId: "gh-3", attempt: 1 });
+	assert.equal(dusk("admitted", { jobId: "gh-2", kind: "github" }), false);
+	assert.equal(dawn("admitted", { jobId: "gh-3", kind: "github" }), false);
+	assert.equal(quiet("admitted", { jobId: "gh-4", kind: "github" }), true);
+	assert.deepEqual(events().filter((line) => line.startsWith("console")), ["console admitted gh-1", "console deferred gh-1"], "the first day; the next one is read once it ended");
+});
+
+test("issue #1780: a mark whose look fails writes nothing and never throws; a feed that is off marks nothing", () => {
+	const real = { mkdirSync, appendFileSync, statSync };
+	const wrote = [];
+	const spy = { ...real, mkdirSync: () => {}, appendFileSync: (path) => wrote.push(path) };
+	const failing = (fs, now = () => T0) => makeLifecycleFeed({ logsDir: "/logs", writer: "console", host: "mini2", fs, now });
+	const line = ["deferred", { jobId: "gh-1", why: "retry", until: null }];
+	assert.equal(failing({ ...spy, statSync: () => { throw errno("EACCES"); } }).mark()(...line), false);
+	let sizes = [0, 40];
+	assert.equal(failing({ ...spy, statSync: () => ({ size: sizes.shift() }), openSync: () => { throw errno("EACCES"); } }).mark()(...line), false, "grown, and not to be read");
+	sizes = [0, LIFECYCLE_READ_BYTES_MAX + 1];
+	assert.equal(failing({ ...spy, statSync: () => ({ size: sizes.shift() }) }).mark()(...line), false, "more than one look takes");
+	sizes = [0, 40];
+	assert.equal(failing({ ...spy, statSync: () => ({ size: sizes.shift() }), openSync: () => 3, readSync: () => 12, closeSync: () => {} }).mark()(...line), false, "read in part");
+	assert.equal(failing(spy, () => { throw new Error("clock"); }).mark()(...line), false);
+	assert.equal(makeLifecycleFeed({ logsDir: "/logs", writer: "console", enabled: false, fs: spy, now: () => T0 }).mark()(...line), false);
+	assert.deepEqual(wrote, []);
+	// The look comes last: whatever stood between it and the append would be time for another process's line.
+	const done = [];
+	const told = Object.fromEntries(["mkdirSync", "statSync", "appendFileSync"].map((op) => [op, () => (done.push(op), { size: 0 })]));
+	const say = failing(told).mark();
+	done.length = 0;
+	assert.equal(say(...line), true);
+	assert.deepEqual(done.slice(-2), ["statSync", "appendFileSync"], done.join(" "));
+});
+
 test("lifecycle_feed_unwritable is said at most once an hour, with the error's code alone", () => {
 	let at = T0;
 	const lines = [];

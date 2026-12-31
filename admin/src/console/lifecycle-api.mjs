@@ -5,10 +5,10 @@ import { agentReadProjection } from "../agent-read.mjs";
 /**
  * The job lifecycle feed an operator surface writes into (issue #1136): the console (`writer` `console`) and the
  * `/dispatch` panel and its tools (`panel`) write only the lines of a job they remove before it ran (`cancelQueuedJob`,
- * `cancelHeldJob`), into `logsDir`, this host's logs folder, under the name a worker on this host takes
+ * `cancelHeldJob`) and of one they start again (issue #1780: `retryFailedJob`, `enqueueRerun`), into `logsDir`, this host's logs folder, under the name a worker on this host takes
  * (`workerName(env)`). That is the host the console or panel runs on, which may not be the host the job was queued for.
  * Null, so nothing is written and the removal goes on, when the feed is off (PI_LIFECYCLE_FEED=0) or `env` holds a
- * name or a switch the worker would refuse: a removal never fails over its feed.
+ * name or a switch the worker would refuse: neither fails over its feed.
  */
 export function operatorLifecycleFeed({ logsDir, env, writer, now = Date.now } = {}) {
   try {

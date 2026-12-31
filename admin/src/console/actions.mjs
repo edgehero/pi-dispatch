@@ -4626,10 +4626,12 @@ function withRules(a) {
     const interventionOrigin = ctx.interventionOrigin === "agent" || ctx.session?.role === "agent" ? "agent" : "human";
     const rm = { ...ctx.a.rm };
     // Issue #1136: a job the two cancels remove before it ran ends in the job lifecycle feed of the surface that removed it
-    // (`operatorLifecycleFeed`: the console's, or the panel's for a tool), when the surface has one.
+    // (`operatorLifecycleFeed`: the console's, or the panel's for a tool), when the surface has one. Issue #1780: and a job a person
+    // or a tool starts again says so there, before any worker has it.
     const feed = ctx.a.lifecycleFeed ? { lifecycleFeed: ctx.a.lifecycleFeed } : {};
-    for (const key of ["cancelHeldJob", "cancelQueuedJob", "retryFailedJob", "retryFailedJobs"]) if (typeof rm[key] === "function") rm[key] = (args) => ctx.a.rm[key]({ ...args, interventionOrigin, ...(key.startsWith("cancel") ? feed : {}) });
-    if (typeof rm.enqueueRerun === "function") rm.enqueueRerun = (plan, opts) => ctx.a.rm.enqueueRerun(plan, { ...opts, interventionOrigin });
+    for (const key of ["cancelHeldJob", "cancelQueuedJob", "retryFailedJob", "retryFailedJobs"]) if (typeof rm[key] === "function") rm[key] = (args) => ctx.a.rm[key]({ ...args, interventionOrigin, ...feed });
+    if (typeof rm.enqueueRerun === "function") rm.enqueueRerun = (plan, opts) => ctx.a.rm.enqueueRerun(plan, { ...opts, interventionOrigin, ...feed });
+    for (const key of ["enqueueRunFork", "startElsewhere"]) if (typeof rm[key] === "function") rm[key] = (plan, opts) => ctx.a.rm[key](plan, { ...opts, ...feed });
     // Issue #1456: a run an agent starts with no person's confirm keeps a number of turns, so the job says who started it.
     if (typeof rm.enqueueTriggerFire === "function") rm.enqueueTriggerFire = (plan, opts) => ctx.a.rm.enqueueTriggerFire(plan, { ...opts, interventionOrigin });
     if (typeof rm.enqueueDispatchRun === "function") rm.enqueueDispatchRun = (args) => ctx.a.rm.enqueueDispatchRun({ ...args, interventionOrigin });
