@@ -96,7 +96,7 @@ test("a session reads and withdraws nothing without a grant, and a person's form
   // Nobody but a person gives, widens or stops one.
   const form = { name: "the-agent", projects: ["web"], acts: ["withdraw"], days: 7 };
   for (const role of ["agent", "viewer"]) for (const [name, body] of [["agent-grant-set", form], ["agent-grant-stop", { name: "the-agent" }]]) assert.equal((await c.preview(name, body, { cookie: c.cookies[role] })).status, 403, `${role} ${name}`);
-  for (const [bad, field] of [[{ projects: [] }, "projects"], [{ projects: ["nowhere"] }, "projects"], [{ acts: ["withdraw", "answer"] }, "acts"], [{ days: 91 }, "days"], [{ days: 0 }, "days"], [{ ownerDecisions: "yes" }, "ownerDecisions"]]) {
+  for (const [bad, field] of [[{ projects: [] }, "projects"], [{ projects: ["nowhere"] }, "projects"], [{ acts: ["withdraw", "merge"] }, "acts"], [{ acts: ["answer"], answersADay: 0 }, "answersADay"], [{ acts: ["answer"], answersADay: 201 }, "answersADay"], [{ acts: ["answer"], usdADay: "-1" }, "usdADay"], [{ acts: ["answer"], usdADay: "lots" }, "usdADay"], [{ days: 91 }, "days"], [{ days: 0 }, "days"], [{ ownerDecisions: "yes" }, "ownerDecisions"]]) {
     const no = await c.preview("agent-grant-set", { ...form, ...bad });
     assert.ok(no.status >= 400, JSON.stringify(bad));
     assert.equal(no.json.field, field, no.text);
@@ -272,7 +272,7 @@ test("Settings > Access says who may handle requests and until when, to an opera
   give(grantOf());
   const page = wordsOf((await c.ask("/settings/access", { cookie: c.cookies.operator })).text);
   assert.match(page, /Handling requests for you/);
-  assert.match(page, /the-agent may read the requests and withdraw a request of web until/);
+  assert.match(page, /the-agent may read and withdraw requests of web until/);
   assert.ok(!/Handling requests for you/.test(wordsOf((await c.ask("/settings/access", { cookie: c.cookies.viewer })).text)));
   const stop = await c.preview("agent-grant-stop", { name: "the-agent" });
   assert.equal(stop.status, 200, stop.text);

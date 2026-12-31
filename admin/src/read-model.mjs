@@ -108,7 +108,7 @@ import { relayOfRecord } from "@edgehero/pi-dispatch/model-relay-record";
 import { recordedAgent, recordedAgentLacks, recordedRefusedTools, lacksOfRecord, needsOfRecord, questionRecordOf, requestRecordOf, modelRolesTelemetryOf, recordedLogins, roleChoiceOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
 import { LOADED_BASE_SHA_RE } from "@edgehero/pi-dispatch/loaded-record";
 import { pendingFactsOf, QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
-import { consoleAnswerBy } from "@edgehero/pi-dispatch/console-answer";
+import { signerOf } from "@edgehero/pi-dispatch/console-answer";
 import { FORGE_MCP_SERVER_NAME, MCP_DESCRIPTION_MAX_CHARS, MCP_SERVER_NAME_RE, mcpServerWhere, readOverlayMcp } from "@edgehero/pi-dispatch/mcp-config";
 import { mcpSignInsField, parseMcpSignIns } from "@edgehero/pi-dispatch/mcp-sign-in-view";
 import { dayKey, weekKey, monthKey, tokenDayKey } from "@edgehero/pi-dispatch/budget";
@@ -11827,7 +11827,7 @@ export async function readApprovalDeadlines(redis, limit = PARKED_APPROVALS_MAX)
 export function questionViewOf(record, asked = null) {
   if (record && record.newer !== true && typeof record.id === "string") {
     // Issue #1166: a resident's question names its resident, and no item or run.
-    return { id: record.id, state: asked ? questionStateForRun(record, asked) : record.state, ...(typeof record.resident === "string" ? { resident: record.resident } : {}), runs: Array.isArray(record.runs) ? [...record.runs] : [], mode: record.mode, cue: record.cue, cueWords: questionCueWords(record.cue), options: record.options, ...(Array.isArray(record.choiceKeys) ? { choiceKeys: [...record.choiceKeys] } : {}), ...(record.todo ? { todo: { ...record.todo } } : {}), askCount: record.askCount, generation: record.generation, askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, ...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}), expiresAt: record.expiresAt, ...(record.returned ? { returned: { ...record.returned } } : {}), ...(record.unsaved === true ? { unsaved: true } : {}), ...(typeof record.main === "string" ? { main: record.main } : {}), ...(record.answer ? { answer: { ...record.answer } } : {}), ...(record.closed ? { closed: { ...record.closed } } : {}) };
+    return { id: record.id, state: asked ? questionStateForRun(record, asked) : record.state, ...(typeof record.resident === "string" ? { resident: record.resident } : {}), runs: Array.isArray(record.runs) ? [...record.runs] : [], mode: record.mode, cue: record.cue, cueWords: questionCueWords(record.cue), options: record.options, ...(Array.isArray(record.choiceKeys) ? { choiceKeys: [...record.choiceKeys] } : {}), ...(record.todo ? { todo: { ...record.todo } } : {}), askCount: record.askCount, generation: record.generation, askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, ...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}), expiresAt: record.expiresAt, ...(record.returned ? { returned: { ...record.returned } } : {}), ...(record.unsaved === true ? { unsaved: true } : {}), ...(typeof record.main === "string" ? { main: record.main } : {}), ...(record.review === true ? { review: true } : {}), ...(record.answer ? { answer: { ...record.answer } } : {}), ...(record.closed ? { closed: { ...record.closed } } : {}) };
   }
   const state = record?.newer === true ? "newer" : asked?.state ?? "unknown";
   return { id: asked?.id ?? record?.id ?? null, state, mode: asked?.mode ?? null, cue: asked?.cue ?? null, cueWords: questionCueWords(asked?.cue) };
@@ -13486,7 +13486,7 @@ export async function readPendingOnTargets({ queues, targets, questions = [], bu
       if (data === null || typeof data !== "object") return;
       if (data.purpose === "answer-draft" || data.answerDraft) return;
       const asked = data.questionAnswer?.id;
-      if (asks.has(asked) && !byQuestion.has(asked) && askStands(asks.get(asked), data.questionAnswer.generation) && typeof id === "string" && RUN_ID_RE.test(id)) byQuestion.set(asked, { jobId: id, by: consoleAnswerBy(data.console) });
+      if (asks.has(asked) && !byQuestion.has(asked) && askStands(asks.get(asked), data.questionAnswer.generation) && typeof id === "string" && RUN_ID_RE.test(id)) byQuestion.set(asked, { jobId: id, by: signerOf(data.console) });
       let target = null;
       try {
         target = targetFor(data.kind, data);

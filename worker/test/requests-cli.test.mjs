@@ -126,3 +126,27 @@ test("a list or a request that was cut says so and what to do, and never that th
 	assert.equal(word, "");
 	assert.match((await run(["show", ID], { list: {}, one: {}, whole: { cut: true } })).err, /Its words are too long for this/);
 });
+
+test("answer, report and tick send what the options say about the request as it was read, and no guess", async () => {
+	const words = ["--on-word-of", "do that"];
+	const body = async (argv, more = {}) => { const got = await run([argv[0], ID, ...argv.slice(1), ...words], { requests: [{ ...request, ...more }] }); assert.equal(got.code, 0, got.err); return got.log.filter((l) => Array.isArray(l))[0]; };
+	const send = { action: "question-answer", questionId: ID, generation: 3 }, to = { questionId: ID, generation: 3 }, said = { onWordOf: "do that" };
+	assert.deepEqual(await body(["answer", "--choice", "a"], { send }), ["question-answer", { ...to, choice: "a", ...said }]);
+	assert.deepEqual(await body(["answer", "--text", "per account"], { send }), ["question-answer", { ...to, text: "per account", ...said }]);
+	assert.deepEqual(await body(["answer", "--approve"], { send }), ["question-answer", { ...to, decision: "approve", ...said }]);
+	assert.deepEqual(await body(["answer", "--decline", "--text", "not now"], { send }), ["question-answer", { ...to, decision: "decline", text: "not now", ...said }]);
+	assert.deepEqual(await body(["answer", "--pick", "Q1=a", "--say", "Q2=x=y"], { send }), ["question-answer", { ...to, answers: [{ key: "Q1", choice: "a" }, { key: "Q2", words: "x=y" }], ...said }]);
+	// A question in a saved conversation goes the way its request names.
+	assert.deepEqual(await body(["answer", "--text", "yes"], { send: { ...send, action: "parked-answer", jobId: "gh-1" } }), ["parked-answer", { jobId: "gh-1", ...to, text: "yes", ...said }]);
+	const todo = { kind: "todo" };
+	assert.deepEqual(await body(["report", "--outcome", "done", "--reference", "PO 4417", "--date", "2026-12-30"], todo), ["todo-report", { ...to, outcome: "done", reference: "PO 4417", date: "2026-12-30", ...said }]);
+	assert.deepEqual(await body(["tick", "--step", "2"], todo), ["todo-tick", { ...to, steps: 2, done: true, ...said }]);
+	assert.deepEqual(await body(["tick", "--step", "2", "--undo"], todo), ["todo-tick", { ...to, steps: 2, done: false, ...said }]);
+
+	const refused = async (argv, more = {}) => { const got = await run([argv[0], ID, ...argv.slice(1), ...words], { requests: [{ ...request, ...more }] }); assert.equal(got.code, 1, argv.join(" ")); assert.ok(!got.log.some((l) => Array.isArray(l)), argv.join(" ")); return got.err; };
+	for (const argv of [["answer"], ["answer", "--choice", "a", "--text", "b"], ["answer", "--approve", "--decline"], ["answer", "--pick", "a"], ["answer", "--say", "=b"], ["answer", "--choice", "a", "--pick", "Q1=a"], ["tick"], ["tick", "--step", "two"], ["report"], ["answer", "--choice", "a", "--outcome", "done"]]) await refused(argv, argv[0] === "answer" ? { send } : todo);
+	assert.match(await refused(["answer", "--text", "x"], todo), /this is a To do: report it/);
+	assert.match(await refused(["tick", "--step", "1"], { send }), /this is a question and no To do/);
+	assert.match(await refused(["answer", "--text", "x"], { cannot: "A person approves this." }), /A person approves this\./, "one nobody may answer from here says why");
+	assert.ok((await run(["answer", ID, "--choice", "a"], { role: "operator", yes: false, requests: [{ ...request, send }] })).log.some((l) => l[0] === "ask"), "a person is asked");
+});

@@ -282,6 +282,7 @@ const KEY_FAMILIES = new Map([
 	// Issue #1292: each answer card the console drafted, and who answered through the fleet chat (the run page's).
 	["chat:card:*", [["admin/src/chat-service.mjs", 'CHAT_CARD_PREFIX = "chat:card:"']]],
 	["requests:handled:*", [["admin/src/handled-requests.mjs", 'HANDLED_PREFIX = "requests:handled:"']]],
+	["requests:day:*", [["admin/src/request-limits.mjs", 'GRANT_DAY_PREFIX = "requests:day:"']]],
 	["chat:answered:*", [["admin/src/chat-service.mjs", 'CHAT_ANSWERED_PREFIX = "chat:answered:"']]],
 	// Issue #1164: a resident's living page, read again from its /pages folder once a minute.
 	["resident:page:*", [["worker/src/resident-state.mjs", 'RESIDENT_PAGE_PREFIX = "resident:page:"']]],

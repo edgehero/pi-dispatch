@@ -977,7 +977,7 @@ export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = []
     if (c.person !== null) add(c.person.at, `A person said no to ${c.project}'s council: they ${saidNoText(c)}`, "cancel");
   }
   // Issue #1736: what a session, or a person with a reason, took away here. An operator's: it holds names and somebody's words.
-  if (operatorOf(view)) for (const h of Array.isArray(view.data?.taskHandled) ? view.data.taskHandled : []) add(h.at, handledBy(h), "cancel", handledWhy(h));
+  if (operatorOf(view)) for (const h of Array.isArray(view.data?.taskHandled) ? view.data.taskHandled : []) add(h.at, handledBy(h), h.action === "withdraw" ? "cancel" : "comment", handledWhy(h));
   const inLine = new Set(card?.waits ?? []);
   // Issue #1470: a report in line in the words its card and its panel say it in, wherever the story is drawn.
   const reported = reportedOf(card, view);

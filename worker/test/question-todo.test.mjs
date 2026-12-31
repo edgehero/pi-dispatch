@@ -153,6 +153,9 @@ test("a To do is High from one day before its day, read against the clock it is 
 });
 
 test("the comment on the item names who reported and what came of it, and nothing they wrote", () => {
+	assert.match(todoTrailComment("mac", "done", "rob"), /^Reported done by the agent mac for rob, from the operator console\. /);
+	assert.match(todoTrailComment("mac", "leave", "rob"), /^The agent mac for rob chose another way/);
+	assert.match(todoTrailComment("mac", "cannot", "rob"), /^Reported by the agent mac for rob as something/);
 	assert.equal(todoTrailComment("rob", "done"), "Reported done by rob, from the operator console. What they reported with it goes to pi and is not shown here.");
 	assert.equal(todoTrailComment("rob", "cannot"), "Reported by rob as something that cannot be done, from the operator console. What they reported with it goes to pi and is not shown here.");
 	for (const [by, outcome] of [["@rob", "done"], ["rob", "ordered"], [null, "done"]]) assert.equal(todoTrailComment(by, outcome), null);

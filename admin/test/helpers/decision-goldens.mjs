@@ -70,13 +70,13 @@ export async function decisionWorld({ records = { billing: recordOf() }, over = 
 
 const SESSIONS = Object.freeze({ operator: { name: "ops", role: "operator" }, viewer: { name: "watcher", role: "viewer" }, agent: { name: "agent-1", role: "agent" } });
 /** Any page over such a world, whole, as a load for `role` (or a live load) reads it: `{ html, data }`. */
-export async function drawDecisions({ page = "overview", query = "", role = "operator", readOnly = false, live = false, chat = false, world = null, checks, ...opts } = {}) {
+export async function drawDecisions({ page = "overview", query = "", role = "operator", readOnly = false, live = false, chat = false, world = null, checks, requestsToday = null, ...opts } = {}) {
   const w = world ?? (await decisionWorld(opts));
   const parsed = parsePageQuery(page, new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   const base = needsFleet(w.snapshot, checks === undefined ? {} : { checks });
   const fleet = { ...base, settledAnswers: w.settledAnswers, workTitles: async (refs) => ({ titles: { ...(await base.workTitles(refs)).titles, ...Object.fromEntries(refs.filter((r) => TITLES[r]).map((r) => [r, TITLES[r]])) }, openedBy: {} }) };
-  const loaded = await loadPageData(page, parsed.query, { fleet, roadmap: w.roadmap, now: () => NEEDS_NOW, deployment: { folder: "pi-dispatch" } }, live ? { live: true, readOnly } : { role, readOnly, ...(chat ? { chat: true } : {}) });
+  const loaded = await loadPageData(page, parsed.query, { fleet, roadmap: w.roadmap, now: () => NEEDS_NOW, deployment: { folder: "pi-dispatch" }, ...(requestsToday === null ? {} : { requestsToday: async () => requestsToday }) }, live ? { live: true, readOnly } : { role, readOnly, ...(chat ? { chat: true } : {}) });
   const ctx = { query: parsed.query, session: SESSIONS[role], data: role === "agent" ? agentReadProjection(loaded) : loaded, readOnly, theme: null, flash: null, maxStreams: 4 };
   const drawn = await renderPage(page, ctx);
   assert.equal(drawn.status, 200);
@@ -94,6 +94,8 @@ const longList = () => [{ id: "A-decision-id-of-24-char", question: "W".repeat(2
 export const DECISIONS_DRAW = Object.freeze({
   "overview-decisions.operator": () => draw({}),
   "overview-decisions.viewer": () => draw({ role: "viewer" }),
+  // Issue #1736: what agents' sessions sent for a person today, one with its Stop and one whose grant ended.
+  "overview-sessions.operator": () => draw({ requestsToday: { rows: [{ name: "my-terminal", stops: true, answers: 3, micros: 4_200_000 }, { name: "old-laptop", stops: false, answers: 1, micros: 0 }] } }),
   // Issue #1706: they are answered in Needs you, where the goal is a line that opens them all.
   "needs-decisions.operator": () => draw(inNeeds()),
   "needs-decisions.viewer": () => draw({ ...inNeeds(), role: "viewer" }),

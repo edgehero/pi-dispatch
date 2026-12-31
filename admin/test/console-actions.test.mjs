@@ -1,5 +1,6 @@
 import { ageText, machineWords, utcText } from "../src/console/panels/common.mjs";
 import { loginGroupDigest } from "../src/login-group-plans.mjs";
+import { REQUEST_GRANT_OF_ACTION, REQUEST_SAID_FIELDS } from "../src/request-words.mjs";
 import { LIMIT_ROWS } from "../src/console/panels/settings.mjs";
 import { SETUP_ACTION_NAMES } from "../src/setup-actions.mjs";
 import { MANAGER_FIELDS } from "../src/portfolio-manager.mjs";
@@ -658,10 +659,10 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "run-fork": ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
     "trigger-fire": ["index", "after", "pageDigest"],
     "package-canary": ["index", "name", "version"], "package-adopt": ["name", "version"], "package-undo": ["name"],
-    rerun: ["jobId", "after", "agent"], "parked-answer": ["jobId", "text", "decision", "choice", "answers", "draftRunId", "draftDigest", "keep"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
-    "question-answer": ["questionId", "generation", "text", "decision", "choice", "answers", "keep", "again", "fromFolder", "fromEarlier", "uncommitted"], "question-withdraw": ["questionId", "generation", "onWordOf", "why", "link"], "request-pass": ["id", "to"],
+    rerun: ["jobId", "after", "agent"], "parked-answer": ["jobId", "questionId", "generation", "text", "decision", "choice", "answers", "draftRunId", "draftDigest", "keep", "onWordOf", "why", "link"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
+    "question-answer": ["questionId", "generation", "text", "decision", "choice", "answers", "keep", "again", "fromFolder", "fromEarlier", "uncommitted", "onWordOf", "why", "link"], "question-withdraw": ["questionId", "generation", "onWordOf", "why", "link"], "request-pass": ["id", "to"],
     "change-approve": ["requestId", "digest"], "change-take-back": ["kind", "repo", "branch", "requestId", "commit"],
-    "todo-report": ["questionId", "generation", "outcome", "reference", "date", "note", "photo", "keep", "rule", "fromFolder", "fromEarlier", "uncommitted"], "todo-tick": ["questionId", "generation", "steps", "done", "over"], "todo-hold": ["questionId", "generation", "hold", "day", "until", "note"], "todo-release": ["questionId", "generation"], "approval-end": ["requestId"], "council-take-over": ["council"], "council-decide-on": ["project"], "council-decide-off": ["project"], "answer-withdraw": ["jobId", "queue"],
+    "todo-report": ["questionId", "generation", "outcome", "reference", "date", "note", "photo", "keep", "rule", "fromFolder", "fromEarlier", "uncommitted", "onWordOf", "why", "link"], "todo-tick": ["questionId", "generation", "steps", "done", "over", "onWordOf", "why", "link"], "todo-hold": ["questionId", "generation", "hold", "day", "until", "note"], "todo-release": ["questionId", "generation"], "approval-end": ["requestId"], "council-take-over": ["council"], "council-decide-on": ["project"], "council-decide-off": ["project"], "answer-withdraw": ["jobId", "queue"],
     "fleet-pause": [], "fleet-resume": [], "fleet-resume-deployment": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
     "resident-pause": ["name"], "resident-resume": ["name"], "resident-restart": ["name"], "resident-message": ["name", "text"], "resident-message-withdraw": ["name", "id"],
     "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
@@ -678,7 +679,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "merge-gate-stop": [], "merge-gate-resume": [],
     "fault-try": ["fault"], "fault-go-on": ["fault"],
     "notify-off": ["kind"], "notify-on": ["kind"],
-    "agent-grant-set": ["name", "projects", "acts", "ownerDecisions", "days"], "agent-grant-stop": ["name"],
+    "agent-grant-set": ["name", "projects", "acts", "ownerDecisions", "days", "answersADay", "usdADay"], "agent-grant-stop": ["name"],
     "goals-organise": ["words"], "goals-organise-stop": ["draft"], "goals-keep": ["draft", "keep"], "goals-leave": ["draft"], "goals-undo": ["draft", "of"], "goals-may": ["what", "on"],
     "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places", "back"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
     "roadmap-settings": ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later", "alone-now", "alone-drop"],
@@ -1414,7 +1415,9 @@ test("every action's fields are exactly the body keys its preview reads, through
     } catch {
       // A preview stops where it needs a real dependency; the body keys it read before that are what is counted.
     }
-    assert.deepEqual([...reads].sort(), [...a.fields].sort(), `${a.name}: the preview reads exactly its fields`);
+    // Issue #1736: what a person said is read once, before any action's own preview (`previewAction`), wherever a call is about a request.
+    const own = Object.hasOwn(REQUEST_GRANT_OF_ACTION, a.name) ? a.fields.filter((f) => !REQUEST_SAID_FIELDS.includes(f)) : a.fields;
+    assert.deepEqual([...reads].sort(), [...own].sort(), `${a.name}: the preview reads exactly its fields`);
   }
 });
 
@@ -4601,6 +4604,39 @@ test("issue #917: question-answer previews the asking trigger's cap and the answ
   assert.equal((await c.act("question-answer", { questionId: qid, generation: 2, decision: "maybe" })).json().error, "a decision is approve, decline or choice; nothing was queued");
 });
 
+test("issue #1736: what a session's answer took from its day is given back wherever nothing was sent, and stays taken where it may have been", async () => {
+  const { paths } = deployment();
+  const qid = "c".repeat(64), told = [], evidence = { action: "question-answer", act: "answer", by: "alice", at: "2026-12-31T00:00:00.000Z", until: "2027-01-30T00:00:00.000Z", questionId: qid, item: "github:acme/web#1360" };
+  let send;
+  const plan = { kind: "question-answer", id: qid, generation: 2, forge: "github", queue: "pi-jobs", cue: "decision", options: "free-text", target: "acme/web#1360", askedRunId: "gh-ask", job: { questionAnswer: { id: qid, generation: 2 }, trigger: { comment: { body: "x" } } }, reserve: { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false } };
+  const agentRequests = {
+    judge: async () => ({ evidence, said: { onWordOf: "yes" } }), weigh: async () => ({ micros: 1_500_000, lines: [] }), take: async (_s, _e, micros) => (told.push("take"), { taken: { name: "agent", day: "2026-12-31", micros } }),
+    giveBack: async (taken) => told.push(["back", taken.micros]), keep: async () => told.push("keep"), forget: async () => told.push("forget"),
+  };
+  const c = await start({ paths, a: { agentRequests, rm: { ...RM, planQuestionAnswer: async () => ({ plan }), enqueueQuestionAnswer: async () => send() } } });
+  const cookie = await c.cookieFor(AGENT_TOKEN), back = ["take", ["back", 1_500_000]];
+  const goes = { ok: true, jobIds: ["gh-console-0123456789abcdef"], queue: "pi-jobs" };
+  for (const [what, how, want, { failNext = 0 } = {}] of [
+    ["sent", () => goes, ["take", "keep"]],
+    ["refused before it was sent", () => ({ invalid: "the question changed since the preview" }), back],
+    ["Valkey did not answer before it", () => ({ unreachable: "timed out" }), back],
+    ["Valkey was not reached", () => { throw Object.assign(new Error("closed"), { valkeyNotSent: true }); }, back],
+    ["its row could not be written", () => assert.fail("nothing is sent without its row"), back, { failNext: 1 }],
+    ["it may have been sent", () => ({ invalid: "the answer may or may not have been queued", partial: true }), ["take"]],
+    ["it broke halfway", () => { throw new Error("odd"); }, ["take"]],
+  ]) {
+    const p = await c.post("/api/act/question-answer/preview", { questionId: qid, generation: 2, text: "x", onWordOf: "yes" }, { cookie });
+    assert.equal(p.status, 200, `${what}: ${p.text}`);
+    told.length = 0;
+    send = how;
+    c.audit.failNext = failNext;
+    const got = await c.confirm("question-answer", p.json().ticket, cookie);
+    c.audit.failNext = 0;
+    assert.equal(got.status === 200, what === "sent", `${what}: ${got.text}`);
+    assert.deepEqual(told, want, what);
+  }
+});
+
 // Issue #1166: question-answer stays a paid action (the pin above), and a preview may say `free` only because it opts in:
 // a skill's question still previews its asking trigger's cap in a paid confirm; a resident's queues nothing and spends
 // nothing, so its confirm is plain and its button says what it does.
@@ -6636,7 +6672,7 @@ test("parked-answer on Valkey: the queued job is the plan's, by the session's to
     // A body naming its own author is refused by name (issue #737): `by` is the session's, never the body's.
     const claimed = await c.act("parked-answer", { jobId, text: `${ANSWER}\n<b>bold</b>`, by: "mallory" });
     assert.equal(claimed.status, 400);
-    assert.equal(claimed.json().error, "parked-answer takes jobId, text, decision, choice, answers, draftRunId, draftDigest, keep only; by is not one of them, so nothing was changed");
+    assert.equal(claimed.json().error, "parked-answer takes jobId, questionId, generation, text, decision, choice, answers, draftRunId, draftDigest, keep, onWordOf, why, link only; by is not one of them, so nothing was changed");
     const p = await c.act("parked-answer", { jobId, text: `${ANSWER}\n<b>bold</b>` });
     assert.equal(p.status, 200, p.text);
     const pj = p.json();

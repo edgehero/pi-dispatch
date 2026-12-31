@@ -111,9 +111,12 @@ export async function readLoginPin(redis, runId, { queuedAt = null } = {}) {
  */
 export async function creditLoginOf(redis, runId, { queuedAt = null } = {}) {
 	const pin = await readLoginPin(redis, runId, { queuedAt });
-	if (pin === null) return null;
-	if (pin.newer || pin.invalid) return { unread: true };
-	const provider = Object.keys(pin.payers ?? {}).find((one) => pin.payers[one] === "credit");
+	return pin?.newer || pin?.invalid ? { unread: true } : creditLoginIn(pin);
+}
+
+/** The same of a pin that was read, or of none. */
+export function creditLoginIn(pin) {
+	const provider = Object.keys(pin?.payers ?? {}).find((one) => pin.payers[one] === "credit");
 	return provider === undefined || typeof pin.logins[provider] !== "string" ? null : { login: pin.logins[provider] };
 }
 

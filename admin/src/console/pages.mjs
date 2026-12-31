@@ -4500,6 +4500,11 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     await together(rows.filter((p) => !isTodo(p.question) && typeof data.parkedChecks?.[p.jobId]?.refusal === "string").map((p) => async () => { data.requestTails[p.jobId] = await askedOr(() => deps.fleet.transcriptTail(p.jobId), null); }));
   };
   // Issue #1674: every goal, for the pages that draw one. Their names are an operator's to read; the fleet chat's and a viewer's copy holds days, states and references.
+  // Issue #1736: what agents' sessions sent for a person today, an operator's alone to read.
+  const requestsTodayRead = async () => {
+    if (!["overview", "devices"].includes(name) || typeof deps.requestsToday !== "function" || who?.chat === true || !(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
+    try { data.requestsToday = await deps.requestsToday(); } catch { data.requestsToday = { unread: true }; }
+  };
   const goalsRead = async () => {
     if (!reads.includes("goals") || typeof deps.goals?.shown !== "function") return;
     const operator = (who?.role === "operator" || (who?.live === true && who?.role === undefined)) && who?.chat !== true;
@@ -4508,7 +4513,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (name === "overview" && typeof deps.goals.news === "function") data.goalNews = await askedOr(() => deps.goals.news({ operator, n: 200 }), { unreadable: "timeout" });
   };
   const snapshotReads = async () => {
-    await Promise.all([snapshotRead(), goalsRead()]);
+    await Promise.all([snapshotRead(), goalsRead(), requestsTodayRead()]);
     // Issue #1674: what waits for a person is ordered by the goals it holds up, wherever it is listed.
     if (data.snapshot && data.goals?.held) data.snapshot = { ...data.snapshot, goalsHeld: data.goals.held };
     if (name === "tasks") boardQuery.goals = data.goals ?? null;

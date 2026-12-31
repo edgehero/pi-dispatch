@@ -37,6 +37,7 @@ import { wfCard } from "./automation-page.mjs";
 import { note } from "./fleet-parts.mjs";
 import { ageText, hourHtml, msOf, exactTimeHtml, plural, usdText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { REQUEST_GRANT_OF_ACTION } from "../../request-words.mjs";
 
 /** What a role that is not an operator reads in the log's panel (the belt; see the header). */
 export const AUDIT_OPERATORS_ONLY = "The audit log is shown to operators only.";
@@ -609,7 +610,7 @@ function calmLine(r, a, query, now) {
   const said = message && r.state !== "damaged" && e.kind === "resident-message" && e.outcome === "ok" ? auditDoubt(html`sent <a class="link" href="${messageHref(query, message[2])}">${message[1]} a message</a>`, r.outcome ?? null) : words;
   const doubt = r.state === "ok" ? null : r.state === "unchecked" ? null : html`. <span class="tone-failed tinted">This line can't be trusted.</span>`;
   const glyph = e.action === "serve-started" ? ui.icon("rerun", { size: "sm" }) : e.actor?.role === "agent" ? bolt : anonymous ? ui.icon("shield", { size: "sm" }) : initialsOf(name);
-  return line(msOf(e.at), glyph, html`<b>${who}</b> ${said}${e.kind === "question-withdraw" && typeof e.for === "string" ? `, for ${e.for}` : null}${doubt}`, bad || doubt !== null);
+  return line(msOf(e.at), glyph, html`<b>${who}</b> ${said}${Object.hasOwn(REQUEST_GRANT_OF_ACTION, e.kind) && typeof e.for === "string" ? `, for ${e.for}` : null}${doubt}`, bad || doubt !== null);
 }
 
 /** The filters as one line: whose rows, a search, and the other filters one press away. */

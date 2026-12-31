@@ -163,7 +163,7 @@ export function invitedByOf(file, name) {
 /** What a grant may let an agent token do with a request, beside reading it (issue #1736). */
 export const REQUEST_GRANT_ACTIONS = Object.freeze(["withdraw", "answer", "report", "tick"]);
 /** Those of them that may start a run, or say something to one: they take the two limits a day. */
-export const REQUEST_GRANT_SENDS = Object.freeze(["answer", "report", "tick"]);
+export const REQUEST_GRANT_SENDS = Object.freeze(["answer", "report"]);
 /** The longest a grant lasts, in days, and the most projects and answers a day it holds. */
 export const REQUEST_GRANT_DAYS_MAX = 90;
 export const REQUEST_GRANT_PROJECTS_MAX = 50;

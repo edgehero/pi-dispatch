@@ -270,7 +270,8 @@ def seg_hours():
 def home_calm():
     you = wcard("Needs you", ask_first("<span>Holds up two goals</span><span>2 pictures</span>") + ask_lines(["raise", "ups"]) + '<a class="cl-more" href="#">All 10 on Tasks</a>', id_="p-whc-you")
     chart = run_summary().split('<p class="rsum__sum">')[0]
-    today = wcard("Today", chart, id_="p-whc-today", help_="Today", end=seg_hours() + '<a class="link" href="#">What pi did</a><a class="link" href="#">Timeline</a>')
+    sent = rows_([(sm("bolt"), "my-terminal sent 3 answers today, for runs of $4.20 at most<small>See each in the audit log</small>", btn("Stop", "", "cancel"))])  # Issue #1736: a session that answers for a person
+    today = wcard("Today", chart + sent, id_="p-whc-today", help_="Today", end=seg_hours() + '<a class="link" href="#">What pi did</a><a class="link" href="#">Timeline</a>')
     first, *rest = SUGGEST
     tips = wcard("pi suggests", f'<div class="ask1"><p class="ask1__s">{first[1]}</p><p class="ask1__t">{first[2]}</p><div class="tk__acts">{btn(first[4])}{btn("Not now", "ghost")}<a class="cl-more on-phone" href="#">{len(rest)} more</a></div></div>' + lines([(sm(i), t, "", "") for i, t, *_ in rest]), id_="p-whc-tips")
     week = wcard("Last 7 days", f'<p class="wk__tot"><span><b>{sum(m for _, _, m in DAYS)}</b> merged</span><span><b>${sum(v for _, v, _ in DAYS):.2f}</b> paid</span></p>{week_svg(DAYS)}', id_="p-whc-week", end='<a class="link" href="#">The week</a>')
@@ -446,7 +447,7 @@ README24 = {
                        "- **Needs you**: the first request, to answer here: what it is about, what pi suggests and why, the choices and your own words. What it holds up stands above it. Details opens it whole. Two more are lines that say what they are about, the rest a number.\n"
                        "- **Goals**: each with its day, the projects that work toward it, its slack, a mark for each subgoal and how many are proven. Under them the two subgoals whose day comes first, with their project, and a goal that was completed and is not proven yet.\n"
                        "- **Where the work is**: the six lanes as numbers. Needs you is the number of the sidebar, everything that waits for a person, so there are never two.\n"
-                       "- **Today**: what ran and what is next, as bars. The ? says what each colour is. What pi did opens the same as a list. In the morning it opens on the night: from when you were last here, at least 3 hours and at most 24, with what was merged, what failed, and a goal that was completed or proven (#1724).\n"
+                       "- **Today**: what ran and what is next, as bars. The ? says what each colour is. What pi did opens the same as a list. In the morning it opens on the night: from when you were last here, at least 3 hours and at most 24, with what was merged, what failed, and a goal that was completed or proven (#1724). Under it, what a session answered for you today, with the way to each and Stop (#1736).\n"
                        "- **Pinned**: each pinned page or file as a small picture with its name, the first three on a phone. Who pinned it, how long it stays and Unpin are on hover, and on All kept pages. One that is gone says so.\n"
                        "- **pi suggests**: the first one with its reason, to try here, and the others as lines. On a phone those are a number.\n"
                        "- **Last 7 days**: what was merged each day, and what was paid.\n"

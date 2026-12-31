@@ -19,7 +19,7 @@ import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 import { neededVersion, valueNeededVersion } from "./store-version.mjs";
 
 /** The highest job data version this build reads. */
-export const JOB_DATA_VERSION = 37;
+export const JOB_DATA_VERSION = 38;
 
 /** What makes a job the recovery of a lost run (recovery-queue.mjs `recoveryDataOf`). A job made of a run's data for anything else is no recovery. */
 export const RECOVERY_FIELDS = Object.freeze(["recoveryOf", "recovery", "recoverBy", "recoveryOfCreatedAt"]);
@@ -139,6 +139,9 @@ export const JOB_DATA_VALUE_VERSIONS = Object.freeze({
 	// And every run of a task on a folder that has some: an older worker reads no such task (its record is one version up) and would end the run as
 	// one the task has gone on from.
 	folderTask: (task) => (task !== null && typeof task === "object" && task.pictures !== undefined ? 37 : 1),
+	// Issue #1736: an answer an agent's session sent for a person, at 38. An older worker drops whom it was for, so the comment on the issue
+	// names the session as if a person had answered, and it takes such an answer for one that may decide an approval.
+	console: (meta) => (meta !== null && typeof meta === "object" && meta.for !== undefined ? 38 : 1),
 	// Issue #1456: a job with no turn limit, or whose trigger lifted its own dollar cap, at 26. An older worker hands its
 	// container the word where a number belongs, which ends the run `2` after the container started, and reads the lifted
 	// cap as a malformed one, a cap of 0 that refuses the first paid call. Stamped, the job waits for a worker that reads it.

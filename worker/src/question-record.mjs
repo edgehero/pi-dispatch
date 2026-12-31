@@ -270,6 +270,10 @@ const ID = /^[a-f0-9]{64}$/;
 const RUN_ID = /^[A-Za-z0-9._:-]{1,200}$/;
 // A console token's name, `consoleAnswerBy`'s rule (TOKEN_NAME_RE): who answered a resident's question, an operator's read.
 const BY = /^[a-z0-9._-]{1,32}$/;
+/** For whom an agent's session did it (issue #1736): a token's name, or null where a person did it. */
+const forOk = (name) => name === null || (typeof name === "string" && BY.test(name));
+/** Who ticked or reported, for a page: the name, with whom a session did it for behind it (`signerOf`'s words). One this can't read is left out. */
+const whoOf = (x) => (typeof x.for === "string" && BY.test(x.for) ? `${x.by} for ${x.for}` : x.by);
 // A resident page's item (`residentPageItemOf`'s shape, resident-page.mjs), kept on a resident's question as written.
 const PAGE_ITEM = /^[a-z]{2,16}:[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+#[1-9][0-9]{0,9}$/;
 const word = (v, max = 256) => typeof v === "string" && v.length > 0 && v.length <= max && !/[\u0000-\u001f\u007f]/u.test(v);
@@ -850,7 +854,7 @@ if op == 'answer' then
  r.state = 'answered'; r.answer = {decisionId = p.decisionId, actor = p.actor, text = p.text, at = at, continuation = p.continuation, claimBy = at + expiry}
  if p.decision and p.decision ~= '' then r.answer.decision = p.decision end
  if chosen then r.answer.choice = chosen end
- if r.mode == 'page' or r.options == 'todo' or r.kind == 'local' then r.answer.by = p.by end
+ if r.mode == 'page' or r.options == 'todo' or r.kind == 'local' then r.answer.by = p.by; r.answer['for'] = p.forPerson end
  if r.kind == 'local' then r.answer.base = p.base end
  if r.options == 'todo' then r.answer.report = p.report end
  if p.needed and r.version < p.needed then r.version = p.needed end
@@ -961,7 +965,7 @@ elseif op == 'return' then
  redis.call('DEL', p.wokenKey)
  r.returned = {at = at, reason = reason, continuation = p.jobId}
  if council then r.returned.council = true end
- if r.options == 'todo' then r.returned.report = a.report; r.returned.by = a.by; r.returned.text = a.text; r.returned.reportedAt = a.at end
+ if r.options == 'todo' then r.returned.report = a.report; r.returned.by = a.by; r.returned['for'] = a['for']; r.returned.text = a.text; r.returned.reportedAt = a.at end
  -- Issue #1474: a folder task's answer was given nowhere else, so its words are kept beside the question, to be sent again.
  if r.kind == 'local' and r.options ~= 'todo' then r.returned.said = {text = a.text, decision = a.decision, choice = a.choice}; r.returned.by = a.by; r.returned.reportedAt = a.at end
  -- And where it was to go on from, for a To do's report too: it is sent again as it was.
@@ -1081,9 +1085,9 @@ elseif op == 'tick' then
    -- Issue #1743: a step that was not over after all brings the steps after it back with it.
    if marks[s] and marks[s].skip == s then for k = s + 1, count do if marks[k] and marks[k].skip == s then table.insert(changed, k); marks[k] = nil end end end
    if marks[s] then table.insert(changed, s) end; marks[s] = nil
-  elseif not marks[s] then marks[s] = {step = s, at = at, by = p.by, skip = p.over and s or nil}; table.insert(changed, s) end
+  elseif not marks[s] then marks[s] = {step = s, at = at, by = p.by, ['for'] = p.forPerson, skip = p.over and s or nil}; table.insert(changed, s) end
   -- It is over already: nobody has to do what comes after it, and a step somebody did stays theirs.
-  if p.done == true and p.over then for k = s + 1, count do if not marks[k] then marks[k] = {step = k, at = at, by = p.by, skip = s}; table.insert(changed, k) end end end
+  if p.done == true and p.over then for k = s + 1, count do if not marks[k] then marks[k] = {step = k, at = at, by = p.by, ['for'] = p.forPerson, skip = s}; table.insert(changed, k) end end end
  end
  local kept = {}
  for s = 1, count do if marks[s] then table.insert(kept, marks[s]) end end
@@ -1384,7 +1388,7 @@ export function questionTodoOf(record) {
 	return {
 		// Issue #1743: what a step's links are built from. Not one a reader follows as it stands: each link is judged where it is drawn.
 		...(steps.length > 0 && stands !== null ? { stands } : {}),
-		steps: steps.map((text, i) => { const t = ticks.get(i + 1); return { ...todoStepOf(text), done: t !== undefined, ...(t ? { by: t.by, at: t.at, ...(t.skip !== undefined ? { skip: t.skip } : {}) } : {}) }; }),
+		steps: steps.map((text, i) => { const t = ticks.get(i + 1); return { ...todoStepOf(text), done: t !== undefined, ...(t ? { by: whoOf(t), at: t.at, ...(t.skip !== undefined ? { skip: t.skip } : {}) } : {}) }; }),
 		// In one order whoever draws them: the script's codec keeps none.
 		...asked, report: Object.fromEntries(REQUEST_TODO_REPORT.filter((part) => report[part] !== undefined).map((part) => [part, report[part]])),
 		...(record.closedSites !== undefined ? { closedSites: structuredClone(record.closedSites) } : {}),
@@ -1393,8 +1397,8 @@ export function questionTodoOf(record) {
 		// Also once it was reported: that it was ordered, by whom and for when, stays true.
 		...(isObject(record.hold) ? { hold: { ...record.hold } } : {}),
 		...(record.sessionUntil !== undefined ? { sessionUntil: record.sessionUntil } : {}),
-		...(a ? { reported: { ...a.report, ...(typeof a.text === "string" && a.text !== "" ? { note: a.text } : {}), by: a.by, at: a.at } } : {}),
-		...(record.state === "open" && record.returned?.report ? { returned: { ...record.returned.report, ...(typeof record.returned.text === "string" && record.returned.text !== "" ? { note: record.returned.text } : {}), by: record.returned.by, at: record.returned.at, ...(instant(record.returned.reportedAt) ? { reportedAt: record.returned.reportedAt } : {}), reason: record.returned.reason, ...startOf(record.returned) } } : {}),
+		...(a ? { reported: { ...a.report, ...(typeof a.text === "string" && a.text !== "" ? { note: a.text } : {}), by: whoOf(a), at: a.at } } : {}),
+		...(record.state === "open" && record.returned?.report ? { returned: { ...record.returned.report, ...(typeof record.returned.text === "string" && record.returned.text !== "" ? { note: record.returned.text } : {}), by: whoOf(record.returned), at: record.returned.at, ...(instant(record.returned.reportedAt) ? { reportedAt: record.returned.reportedAt } : {}), reason: record.returned.reason, ...startOf(record.returned) } } : {}),
 	};
 }
 
@@ -1543,16 +1547,16 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		 * person's own words in `text` with no `choice` (issue #1566), a `report` on a To do
 		 * (issue #1470, an operator's with `by` alone; its note is kept as the answer's text), else text alone.
 		 */
-		answer: ({ id, generation, decisionId, actor, decision = null, choice = null, text = "", report = null, continuation = null, by = null, base = null } = {}) => {
+		answer: ({ id, generation, decisionId, actor, decision = null, choice = null, text = "", report = null, continuation = null, by = null, forPerson = null, base = null } = {}) => {
 			const reported = report === null ? null : normalizeTodoReport(report);
 			// A job's report starts its run (`continuation`, which the script requires of it); a resident's (issue #1462) starts none.
 			if (report !== null && (reported === null || decision !== null || choice !== null || text !== "")) return Promise.resolve({ refused: "answer-invalid" });
 			const { note = "", ...closed } = reported ?? {};
 			if (reported !== null) text = note;
-			if (!Number.isSafeInteger(generation) || !RUN_ID.test(decisionId ?? "") || (continuation !== null && !RUN_ID.test(continuation)) || (by !== null && (typeof by !== "string" || !BY.test(by))) || !["forge", "operator", "panel"].includes(actor?.kind) || !word(actor?.id, 200) || (decision !== null && !["approved", "declined"].includes(decision)) || (choice !== null && (typeof choice !== "string" || !QUESTION_CHOICE_KEY_RE.test(choice))) || (decision !== null && choice !== null) || typeof text !== "string" || Buffer.byteLength(text) > ANSWER_TEXT_MAX_BYTES || (typeof text.isWellFormed === "function" && !text.isWellFormed())) return Promise.resolve({ refused: "answer-invalid" });
+			if (!Number.isSafeInteger(generation) || !RUN_ID.test(decisionId ?? "") || (continuation !== null && !RUN_ID.test(continuation)) || (by !== null && (typeof by !== "string" || !BY.test(by))) || !forOk(forPerson) || !["forge", "operator", "panel"].includes(actor?.kind) || !word(actor?.id, 200) || (decision !== null && !["approved", "declined"].includes(decision)) || (choice !== null && (typeof choice !== "string" || !QUESTION_CHOICE_KEY_RE.test(choice))) || (decision !== null && choice !== null) || typeof text !== "string" || Buffer.byteLength(text) > ANSWER_TEXT_MAX_BYTES || (typeof text.isWellFormed === "function" && !text.isWellFormed())) return Promise.resolve({ refused: "answer-invalid" });
 			// Issue #1166: a resident's question takes `by` (the console token's name) and no continuation, and queues
 			// nothing; the script refuses a fresh record without a continuation and a resident's from anyone but an operator.
-			return move("answer", id, { generation, decisionId, actor: { kind: actor.kind, id: actor.id }, decision: decision ?? "", choice: choice ?? "", text: scrubAnswerText(text), ...(reported !== null ? { report: closed, ...(todoWay(closed.outcome) ? { needed: QUESTION_WAYS_VERSION } : {}) } : {}), ...(continuation !== null ? { continuation, decisionKey: keys.decision(decisionId) } : {}), ...(by !== null ? { by } : {}), ...(base !== null ? { base: normalizedAnswerBase(base) } : {}) });
+			return move("answer", id, { generation, decisionId, actor: { kind: actor.kind, id: actor.id }, decision: decision ?? "", choice: choice ?? "", text: scrubAnswerText(text), ...(reported !== null ? { report: closed, ...(todoWay(closed.outcome) ? { needed: QUESTION_WAYS_VERSION } : {}) } : {}), ...(continuation !== null ? { continuation, decisionKey: keys.decision(decisionId) } : {}), ...(by !== null ? { by } : {}), ...(forPerson !== null ? { forPerson } : {}), ...(base !== null ? { base: normalizedAnswerBase(base) } : {}) });
 		},
 		/**
 		 * Issue #1743: `steps` in place of an open To do's own, as steps-draft-runtime.mjs made and cleaned them, `from` the number each had
@@ -1587,10 +1591,10 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		 * for one it does not have. `over` (issue #1743), with one step, says that it is over already, which marks the steps after it
 		 * that nobody ticked too (`skip`, the step it was said at). `question-already-answered` once it was reported, `question-stale` for an older generation.
 		 */
-		tick: ({ id, generation, steps, done = true, over = false, by } = {}) => {
+		tick: ({ id, generation, steps, done = true, over = false, by, forPerson = null } = {}) => {
 			const listed = Array.isArray(steps) && steps.length >= 1 && steps.length <= REQUEST_TODO_STEPS_MAX && steps.every((s) => Number.isSafeInteger(s) && s >= 1 && s <= REQUEST_TODO_STEPS_MAX);
-			if (!Number.isSafeInteger(generation) || !listed || typeof done !== "boolean" || typeof over !== "boolean" || (over && (!done || steps.length !== 1)) || typeof by !== "string" || !BY.test(by)) return Promise.resolve({ refused: "tick-invalid" });
-			return move("tick", id, { generation, steps: [...new Set(steps)], done, over, by });
+			if (!Number.isSafeInteger(generation) || !listed || typeof done !== "boolean" || typeof over !== "boolean" || (over && (!done || steps.length !== 1)) || typeof by !== "string" || !BY.test(by) || !forOk(forPerson)) return Promise.resolve({ refused: "tick-invalid" });
+			return move("tick", id, { generation, steps: [...new Set(steps)], done, over, by, ...(forPerson === null ? {} : { forPerson }) });
 		},
 		/**
 		 * Issue #1470: a person holds an open To do until a day: `kind` `ordered` (it is on its way) or `remind`, `until` the

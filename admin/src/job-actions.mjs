@@ -66,8 +66,8 @@ import { mergeRuns, readMirroredRuns } from "@edgehero/pi-dispatch/run-mirror";
 import { CHANGES_NOT_KNOWN, gitDirty, localRepoProblem } from "@edgehero/pi-dispatch/git-dirty";
 import { folderTaskOfJob, localItemOfRecord, localShort } from "@edgehero/pi-dispatch/local-item";
 import { canonicalJson } from "@edgehero/pi-dispatch/priorities";
-import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
-import { boundAnswerText, consoleAnswerBy, consoleDraftOf, consoleQuestionOf, PANEL_ANSWER_BY } from "@edgehero/pi-dispatch/console-answer";
+import { billsNothing, estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
+import { boundAnswerText, consoleAnswerBy, consoleDraftOf, consoleForOf, consoleQuestionOf, PANEL_ANSWER_BY, signerOf } from "@edgehero/pi-dispatch/console-answer";
 import { giveAway, givenAwayKey, recoveryClaimKey, runIdOf } from "@edgehero/pi-dispatch/recovery-queue";
 import * as steerInbox from "@edgehero/pi-dispatch/steer-inbox";
 import { parkedVerdictOf, QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
@@ -98,7 +98,7 @@ import { FILE_WORDS, fileCaseOfError, fileErrnoOf } from "./file-case.mjs";
 import { neverInContainer } from "./loaded-words.mjs";
 import { askedLogins, loginsAskedOf } from "@edgehero/pi-dispatch/login-choice";
 import { askedOnlyLogins, onlyLoginsAskedOf } from "@edgehero/pi-dispatch/login-limits";
-import { creditLoginOf, keepLoginPin } from "@edgehero/pi-dispatch/login-pins";
+import { creditLoginIn, keepLoginPin, readLoginPin } from "@edgehero/pi-dispatch/login-pins";
 
 /** The most jobs one bulk action names, and so the most one preview lists (issue #642). */
 export const BULK_MAX = 100;
@@ -223,9 +223,16 @@ function failedFingerprint(job) {
  * What a job that goes on with the run `runId` holds (issue #1606): that run's own login and payer (login-pins.mjs), so one that ran on an
  * included credit holds nothing in the dollar windows. A pin that could not be read leaves it unknown.
  */
-async function continuedReserve(redis, runId, job, { timeoutMs, ...inputs }) {
-  const paid = runId === null ? null : await within(creditLoginOf(redis, runId), timeoutMs, () => ({ unread: true })).catch(() => ({ unread: true }));
-  return paid?.unread ? { unknown: true } : estimateReserve(job, { ...inputs, ...(paid === null ? {} : { onCredit: paid.login }) });
+async function continuedReserve(redis, runId, job, { timeoutMs, forge = null, ...inputs }) {
+  const pin = runId === null ? null : await within(readLoginPin(redis, runId), timeoutMs, () => ({ invalid: true })).catch(() => ({ invalid: true }));
+  if (pin?.newer || pin?.invalid) return { unknown: true };
+  const paid = creditLoginIn(pin);
+  const held = estimateReserve(job, { ...inputs, ...(paid === null ? {} : { onCredit: paid.login }) });
+  // Issue #1736: with no limit at all a subscription's run and a paid one hold the same nothing, so which it is is said beside it. What this
+  // run is held to decides it: the machines together may have a login that this one, whose key paid, never goes on. A login no container of it was
+  // asked for on (`payers` leaves it out) is undecided: the next run may take its credit.
+  const plan = new Set([...(inputs.notional ?? [])].filter((provider) => typeof pin?.logins[provider] === "string" && (pin.payers === undefined || pin.payers[provider] === "plan") && !(pin.extra ?? []).includes(provider)));
+  return paid === null && billsNothing({ ...job, kind: job?.kind ?? forge ?? "local" }, { ...inputs, notional: plan }) ? { ...held, billsNothing: true } : held;
 }
 
 /** `targetFor` that never throws (a hand-built queue entry with no kind has none). */
@@ -2947,7 +2954,9 @@ export async function planParkedAnswer({
   text,
   choice = null,
   answers = null,
+  asked: seen = null,
   by,
+  forPerson = null,
   draftRunId = null,
   draftDigest = null,
   answerStoreFn = makeAnswerDraftStore,
@@ -2971,6 +2980,8 @@ export async function planParkedAnswer({
 } = {}) {
   const who = from === "panel" ? PANEL_ANSWER_BY : consoleAnswerBy({ by });
   if (who === null) return { refusal: "the answer needs the console token's name (lowercase letters, digits, . _ -)" };
+  const sentFor = sentForOf(who, forPerson);
+  if (sentFor === null) return { refusal: SENT_FOR_NOBODY };
   if (from !== "panel" && who === PANEL_ANSWER_BY) return { refusal: `this console token is named "${PANEL_ANSWER_BY}", the name the /dispatch panel's answers are signed with, so the forge would say the panel answered; answer with a token of another name` };
   if (choice !== null && (typeof choice !== "string" || !QUESTION_CHOICE_KEY_RE.test(choice))) return { refusal: "a choice is named by one of the question's or the approval's keys; nothing was queued" };
   if (choice !== null && String(text ?? "") !== "") return { refusal: "a choice is answered alone, with no decision or text; nothing was queued" };
@@ -3014,6 +3025,8 @@ export async function planParkedAnswer({
       if (state === "asked-again") return { refusal: `${jobId} was already answered: ${current.record.askedRunId} continued it and asked again, and that run is the one waiting for an answer` };
       if (state !== "open") return { refusal: `${jobId} was already answered or its question closed (${current.record ? current.record.state : "its record is gone"})` };
       if (isTodo(current.record)) return { refusal: TODO_NO_ANSWER };
+      // Issue #1736: an answer that names what it read is for that asking alone.
+      if (seen !== null && (current.record.id !== seen.questionId || current.record.generation !== seen.generation)) return { refusal: `${jobId}'s question was asked again since it was read; read it again. Nothing was queued` };
       choices = questionChoicesOf(current.record);
       question = current.record;
       ask = askOf(current.record);
@@ -3115,7 +3128,7 @@ export async function planParkedAnswer({
       parkedReply: !(approval && data.target.type !== "issue"),
       ...(rule.run.modelSelection !== undefined ? { replyReceivedAt: now() } : {}),
       ...(approval ? { approvalRequestId: record.approval.requestId } : {}),
-      console: { by: who, ...(draftBinding ?? {}), ...(asked === null ? {} : { question: { id: asked.id, generation: asked.generation } }) },
+      console: { by: who, ...sentFor, ...(draftBinding ?? {}), ...(asked === null ? {} : { question: { id: asked.id, generation: asked.generation } }) },
       trigger: {
         event: delivery.event,
         action: delivery.action,
@@ -3126,7 +3139,7 @@ export async function planParkedAnswer({
       },
     };
     const drawn = rule.run.modelSelection !== undefined && typeof record.provider === "string" && typeof record.model === "string" ? { provider: record.provider, model: record.model } : null;
-    return { ask, settles: settlesOf(question, { words: bounded.text, choice: picked, at: now() }), plan: { kind: "parked-answer", jobId, forge: kind, target: record.target ?? targetOf(data), said: answerSaid({ what: approval ? "approval" : "answer", data: job }, approvalKept), deliveryId, queue: approvalQueue ?? forgeQueueName(kind, job, fleet.hosts), job, runFields: runFieldsSummary(job), ...(approval ? { approval: { requestId: record.approval.requestId, action: record.approval.action, decision: approvalDecision, cap: rule.run.gateBudgetRaiseUsd ?? null, ...(approvalChoice ? { choice: { key: approvalChoice.key, label: approvalChoice.label } } : {}) } } : {}), reserve: await continuedReserve(redis, jobId, approval && record.approval.action === "budget-raise" && approvalDecision === "approved" ? { ...job, maxCostUsd: rule.run.gateBudgetRaiseUsd } : job, { overlay, env, modelEndpoints, builtinModel, notional, pools, drawn, timeoutMs }) } };
+    return { ask, settles: settlesOf(question, { words: bounded.text, choice: picked, at: now() }), plan: { kind: "parked-answer", jobId, forge: kind, target: record.target ?? targetOf(data), said: answerSaid({ what: approval ? "approval" : "answer", data: job }, approvalKept), deliveryId, queue: approvalQueue ?? forgeQueueName(kind, job, fleet.hosts), job, runFields: runFieldsSummary(job), ...(approval ? { approval: { requestId: record.approval.requestId, action: record.approval.action, decision: approvalDecision, cap: rule.run.gateBudgetRaiseUsd ?? null, ...(approvalChoice ? { choice: { key: approvalChoice.key, label: approvalChoice.label } } : {}) } } : {}), reserve: await continuedReserve(redis, jobId, approval && record.approval.action === "budget-raise" && approvalDecision === "approved" ? { ...job, maxCostUsd: rule.run.gateBudgetRaiseUsd } : job, { overlay, env, modelEndpoints, builtinModel, notional, pools, drawn, timeoutMs, forge: kind }) } };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the parked run or its job (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued`, unread: true }));
@@ -3137,6 +3150,13 @@ export async function planParkedAnswer({
     work.then(release, release);
   }
 }
+
+/** Issue #1736: whom an agent's session answers for, as the job's `console` carries it: `{ for }`, nothing for a person's own, or null for no console name. */
+const sentForOf = (by, forPerson) => {
+  const named = forPerson === null ? {} : consoleForOf({ by, for: forPerson });
+  return named.invalid === true ? null : named;
+};
+const SENT_FOR_NOBODY = "whom this is sent for is no name of this console; nothing was queued";
 
 /** Issue #1566: a set's answers sent beside another kind of answer, which would leave open which of the two counts. */
 export const SET_ALONE = "the answers to a set of questions are sent alone, with no other choice, decision, text or draft; nothing was queued";
@@ -3247,9 +3267,11 @@ async function folderPlan(record, { redis, who, folder, now, timeoutMs, random, 
  * Issue #1474: a task on a folder has no forge and no automation, so its answer queues nothing: it is judged here as any other and written on its
  * record at Confirm (folder-question.mjs), with where pi goes on, which came with it (`folder`). `again` sends one that came back as it was.
  */
-export async function planQuestionAnswer({ url, id, generation, text = "", decision = null, choice = null, answers = null, again = false, folder = null, by, overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, pools = null, triggersPath = null, redisFn = makeRedisClient, random = randomBytes, now = () => Date.now(), timeoutMs = 2500, planTimeoutMs = PAID_PLAN_TIMEOUT_MS } = {}) {
+export async function planQuestionAnswer({ url, id, generation, text = "", decision = null, choice = null, answers = null, again = false, folder = null, by, forPerson = null, overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, pools = null, triggersPath = null, redisFn = makeRedisClient, random = randomBytes, now = () => Date.now(), timeoutMs = 2500, planTimeoutMs = PAID_PLAN_TIMEOUT_MS } = {}) {
   const who = consoleAnswerBy({ by });
   if (who === null || who === PANEL_ANSWER_BY) return { refusal: "the answer needs a console token's name (lowercase letters, digits, . _ -) other than the panel's" };
+  const sentFor = sentForOf(who, forPerson);
+  if (sentFor === null) return { refusal: SENT_FOR_NOBODY };
   if (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id) || !Number.isSafeInteger(generation) || generation < 1) return { refusal: "a question is named by its record's id and the generation the page showed" };
   if (answers !== null && (decision !== null || choice !== null || String(text ?? "") !== "")) return { refusal: SET_ALONE };
   if (decision !== null && !["approve", "decline", "choice"].includes(decision)) return { refusal: "a decision is approve, decline or choice; nothing was queued" };
@@ -3307,10 +3329,10 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
       target: { type: record.target.type, number: record.target.number, title: "", body: "" },
       flow: record.flow,
       questionAnswer: { id: record.id, generation: record.generation },
-      console: { by: who },
+      console: { by: who, ...sentFor },
       trigger: { event: "issue_comment", action: "created", deliveryId, sender: { id: null }, comment: { body: bounded.text } },
     };
-    return { ask: askOf(record), settles: settlesOf(record, { words: bounded.text, choice: chosen, at: now() }), plan: { kind: "question-answer", id: record.id, generation: record.generation, said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), ...(record.asker?.main !== undefined ? { aboutMain: record.asker.main } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(pause?.live === true && pause.generation === record.generation ? { waits: true } : {}), ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: await continuedReserve(redis, goesOnFrom(record), next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional, pools, timeoutMs }) } };
+    return { ask: askOf(record), settles: settlesOf(record, { words: bounded.text, choice: chosen, at: now() }), plan: { kind: "question-answer", id: record.id, generation: record.generation, said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), ...(record.asker?.main !== undefined ? { aboutMain: record.asker.main } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(pause?.live === true && pause.generation === record.generation ? { waits: true } : {}), ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: await continuedReserve(redis, goesOnFrom(record), next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional, pools, timeoutMs, forge: record.kind }) } };
   })();
   try {
     // Issue #1474: a folder's machine is asked how the folder stands, by bounds of its own: one that is away is said in the preview, and refuses no answer.
@@ -3573,9 +3595,11 @@ const sessionEndRefusal = (record) => `pi goes on in the conversation it saved, 
  * `plan.leftOut` names what pi asked to have back and the report does not hold, by what pi calls it where it named it, for the
  * preview to say: the person may not have it, so it is never refused for that.
  */
-export async function planTodoReport({ url, id, generation, outcome, reference, date, note, photo, hosts, folder = null, by, overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, pools = null, triggersPath = null, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, random = randomBytes, now = () => Date.now(), timeoutMs = 2500 } = {}) {
+export async function planTodoReport({ url, id, generation, outcome, reference, date, note, photo, hosts, folder = null, by, forPerson = null, overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, pools = null, triggersPath = null, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, random = randomBytes, now = () => Date.now(), timeoutMs = 2500 } = {}) {
   const who = consoleAnswerBy({ by });
   if (who === null || who === PANEL_ANSWER_BY) return { refusal: "the report needs a console token's name (lowercase letters, digits, . _ -) other than the panel's" };
+  const sentFor = sentForOf(who, forPerson);
+  if (sentFor === null) return { refusal: SENT_FOR_NOBODY };
   const unseen = todoUnseen({ reference, note });
   if (unseen !== null) return { refusal: `the ${unseen.field} holds ${unseen.why}. Nothing was queued` };
   const given = (text) => typeof text === "string" && text.trim() !== "";
@@ -3613,14 +3637,14 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
       flow: record.flow,
       questionAnswer: { id: record.id, generation: record.generation },
       todoReport: report,
-      console: { by: who },
+      console: { by: who, ...sentFor },
       trigger: { event: "issue_comment", action: "created", deliveryId, sender: { id: null }, comment: { body: reportShown(report) } },
     };
     const leftOut = leftOutOf(record, report);
     const steps = record.todo?.steps?.length ?? 0;
     // Issue #1573: what a report does for the merge, in pi-dispatch's own words, where a review asked.
     const reviewSays = questionAskerOf(record)?.review === true ? questionTodoOf(record).effects?.[report.outcome] : undefined;
-    return { ask: record.text, settles: todoSettles(record), plan: { kind: "question-answer", todo: true, id: record.id, generation: record.generation, ...(record.same ? { same: record.same } : {}), said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, report, leftOut, steps, ticked: record.ticks?.length ?? 0, ...(reviewSays !== undefined ? { reviewSays } : {}), ...(inLine.unread ? { lineUnread: true } : {}), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: await continuedReserve(redis, goesOnFrom(record), next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional, pools, timeoutMs }) } };
+    return { ask: record.text, settles: todoSettles(record), plan: { kind: "question-answer", todo: true, id: record.id, generation: record.generation, ...(record.same ? { same: record.same } : {}), said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, report, leftOut, steps, ticked: record.ticks?.length ?? 0, ...(reviewSays !== undefined ? { reviewSays } : {}), ...(inLine.unread ? { lineUnread: true } : {}), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: await continuedReserve(redis, goesOnFrom(record), next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional, pools, timeoutMs, forge: record.kind }) } };
   } catch (err) {
     return { refusal: `could not read the To do (${boundedText(err?.message ?? String(err))}); nothing was queued` };
   } finally {
@@ -3714,7 +3738,7 @@ export async function planTodoChange({ url, id, generation, change, steps = null
  * To do as an operator now reads it (`todo`), so that a page can draw its steps without being read again; `{ invalid }` where the To do
  * moved since the preview (reported, asked again, closed, or its day came too near), and `storeWrite`'s two for no answer.
  */
-export async function changeTodo(plan, { url, by, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, now = () => Date.now(), timeoutMs = 2500 } = {}) {
+export async function changeTodo(plan, { url, by, forPerson = null, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, now = () => Date.now(), timeoutMs = 2500 } = {}) {
   const who = consoleAnswerBy({ by });
   if (who === null || !["tick", "hold", "release"].includes(plan?.change) || plan.kind !== `todo-${plan.change}`) return { refusal: "not a change of a To do" };
   const redis = boundedClient(redisFn, url);
@@ -3732,7 +3756,7 @@ export async function changeTodo(plan, { url, by, redisFn = makeRedisClient, que
     const at = { id: plan.id, generation: plan.generation, by: who };
     const out = await storeWrite(redis, timeoutMs, { what: "The To do", done: "changed", asked: "the change", next: "Look at it again before you change it once more." }, (client) => {
       const store = makeQuestionStore({ redis: client, now });
-      return plan.change === "tick" ? store.tick({ ...at, steps: plan.steps, done: plan.done, ...(plan.over === true ? { over: true } : {}) }) : plan.change === "hold" ? store.hold({ ...at, kind: plan.holdKind, until: plan.until, note: plan.note }) : store.release(at);
+      return plan.change === "tick" ? store.tick({ ...at, forPerson, steps: plan.steps, done: plan.done, ...(plan.over === true ? { over: true } : {}) }) : plan.change === "hold" ? store.hold({ ...at, kind: plan.holdKind, until: plan.until, note: plan.note }) : store.release(at);
     });
     if (out.ok) return { ok: true, ...(plan.change === "tick" ? { changed: out.changed ?? [], todo: questionTodoOf(out.record) } : {}) };
     if (out.silent) return out.silent;
@@ -4177,7 +4201,7 @@ export async function planAnswerWithdraw({ url, jobId, queue = null, redisFn = m
     if (answer === null) return { refusal: ANSWER_WITHDRAW_REFUSALS.notAnswer, status: 409 };
     redis = boundedClient(redisFn, url);
     const taken = await answerTaken(answer, jobId, { redis, now, timeoutMs });
-    const named = { what: answer.what, by: consoleAnswerBy(answer.data.console), target: targetOf(answer.data), at: Number.isSafeInteger(found.job.timestamp) ? found.job.timestamp : null, said: answerSaid(answer, taken.kept), ...(answer.data.todoReport !== undefined ? { todo: true, report: answer.data.todoReport, ...(taken.waits === true && todoRecordHeld(taken.kept, now()) !== null ? { heldUntil: taken.kept.hold.until } : {}) } : {}) };
+    const named = { what: answer.what, by: signerOf(answer.data.console), target: targetOf(answer.data), at: Number.isSafeInteger(found.job.timestamp) ? found.job.timestamp : null, said: answerSaid(answer, taken.kept), ...(answer.data.todoReport !== undefined ? { todo: true, report: answer.data.todoReport, ...(taken.waits === true && todoRecordHeld(taken.kept, now()) !== null ? { heldUntil: taken.kept.hold.until } : {}) } : {}) };
     const refused = (why) => ({ refusal: ANSWER_WITHDRAW_REFUSALS[why], status: 409, why, answer: named });
     const planned = await planCancelQueued({ url, jobId, queue: found.queue, redisFn, queueFn, parseConnectionFn, timeoutMs });
     // Running, ended or waiting to try again: a worker took it, unless what it answers says it decided nothing. One that ended
@@ -4189,7 +4213,7 @@ export async function planAnswerWithdraw({ url, jobId, queue = null, redisFn = m
     const draft = consoleDraftOf(answer.data.console);
     const { queue: at, attemptsMade, stalledCounter } = planned.plan;
     const asked = answer.what === "answer" ? consoleQuestionOf(answer.data.console) : answer;
-    return { plan: { kind: "answer-withdraw", jobId, queue: at, attemptsMade, stalledCounter, ...named, requestId: answer.requestId ?? null, questionId: answer.id ?? null, generation: answer.generation ?? null, settles: answer.what !== "approval" && typeof asked?.id === "string" && typeof answer.data.repo === "string" ? { kind: answer.data.kind ?? null, repo: answer.data.repo, id: asked.id, generation: asked.generation } : null, drafted: draft?.draftSourceRunId ? draft : null, waits: taken.waits } };
+    return { plan: { kind: "answer-withdraw", jobId, queue: at, attemptsMade, stalledCounter, ...named, requestId: answer.requestId ?? null, questionId: answer.id ?? null, generation: answer.generation ?? null, asked: typeof asked?.id === "string" ? { id: asked.id, generation: asked.generation, forge: answer.data.kind ?? null } : null, settles: answer.what !== "approval" && typeof asked?.id === "string" && typeof answer.data.repo === "string" ? { kind: answer.data.kind ?? null, repo: answer.data.repo, id: asked.id, generation: asked.generation } : null, drafted: draft?.draftSourceRunId ? draft : null, waits: taken.waits } };
   })();
   try {
     return await within(work, timeoutMs, () => ({ unreachable: "timed out reaching the queue" }));

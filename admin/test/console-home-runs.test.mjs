@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HOME_RUNS_ZOOM, HOME_RUNS_ZOOMS, HOME_WORDS, homeRuns } from "../src/console/panels/home.mjs";
+import { readRequestsToday, usedTodayWords } from "../src/console/requests-today.mjs";
 import { UNREAD } from "../src/console/panels/overview.mjs";
 import { PULSE_CSS } from "../src/console/pulse-css.mjs";
 import { parsePageQuery, pageQueryString } from "../src/console/pages.mjs";
@@ -140,4 +141,29 @@ test("a long name stays in the card: a project id is cut in its tag with the who
   assert.match(PULSE_CSS, /\.rsum__name \{[^}]*text-overflow: ellipsis;/);
   assert.match(PULSE_CSS, /\.rsum__note \{ overflow-wrap: anywhere; \}/);
   assert.match(PULSE_CSS, /\.rsum__lbl \{[^}]*min-width: 72px; max-width: 160px;/, "the column grows to its longest tag, up to a cap");
+});
+
+test("what a session answered for a person today is a line of Today, with the way to it and its Stop, and an operator's alone (#1736)", async () => {
+  const GRANT = { projects: ["web"], actions: ["answer"], answersADay: 10, usdADay: 20, until: "2027-01-08T00:00:00.000Z", by: "ops", ended: false };
+  const agent = (name, grant = null) => ({ name, role: "agent", known: true, grant });
+  const people = { people: [{ name: "ops", role: "operator", known: true }, agent("mac", GRANT), agent("old", { ...GRANT, ended: true }), agent("quiet", GRANT)] };
+  const day = new Map([["mac", { answers: 3, micros: 4_200_000 }], ["old", { answers: 1, micros: 0 }], ["quiet", { answers: 0, micros: 0 }]]);
+  const got = await readRequestsToday({ people, limits: { today: async () => day } });
+  assert.deepEqual(got, { rows: [{ name: "mac", stops: true, answers: 3, micros: 4_200_000 }, { name: "old", stops: false, answers: 1, micros: 0 }] });
+  const on = (role, requestsToday, more = {}) => String(homeRuns({ ...view(role), ...more, data: { snapshot: snapshot(), requestsToday } }));
+  const h = on("operator", got);
+  assert.match(text(h), /mac sent 3 answers today, for runs of \$4\.20 at most See each in the audit log Stop mac/);
+  assert.match(text(h), /old sent 1 answer today See each/, "a run that bills nothing names no amount");
+  assert.equal((h.match(/agent-grant-stop/g) ?? []).length, 1, "one that ended has no Stop");
+  assert.match(h, /href="[^"]*audit[^"]*who=mac"/);
+  assert.doesNotMatch(on("viewer", got), /mac/);
+  assert.doesNotMatch(on("operator", got, { readOnly: true }), /agent-grant-stop/);
+  assert.equal(await readRequestsToday({ people, limits: { today: async () => new Map([...day.keys()].map((n) => [n, { answers: 0, micros: 0 }])) } }), null, "a day with none has no line");
+  // Not read is said where a grant stands, and never as none.
+  const unread = await readRequestsToday({ people, limits: { today: async () => null } });
+  assert.deepEqual(unread, { unread: true });
+  assert.match(on("operator", unread), /What your sessions answered today could not be read\./);
+  assert.equal(usedTodayWords({ data: { requestsToday: unread } }, "mac", GRANT), "; how much of today it used could not be read");
+  assert.equal(usedTodayWords({ data: { requestsToday: got } }, "mac", GRANT), "; today 3 of 10 answers and $4.20 of $20");
+  assert.equal(usedTodayWords({ data: { requestsToday: null } }, "quiet", GRANT), "; today 0 of 10 answers and $0.00 of $20");
 });

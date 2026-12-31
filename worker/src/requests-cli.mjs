@@ -1,5 +1,5 @@
 /**
- * `pi-dispatch requests list | show <id> | withdraw <id>` (issue #1736, REQ-AGENT-REQUESTS): the requests that wait for a person, read and
+ * `pi-dispatch requests list | show | answer | report | tick | withdraw` (issue #1736, REQ-AGENT-REQUESTS): the requests that wait for a person, read and
  * handled from a terminal session, through the operator console and its own rules (`console-client.mjs`, as `pi-dispatch chat`).
  *
  * WHO MAY. An operator's token reads and does all of it, and is asked yes or no before anything is sent, on this terminal alone: no flag
@@ -15,8 +15,23 @@ import { askHidden, askYesNo, consoleAddressOf, consoleToken, dotenvTrustRefusal
 export const REQUESTS_USAGE = Object.freeze([
 	"pi-dispatch requests list [--project <id>] [--json]",
 	"pi-dispatch requests show <request> [--json]",
+	'pi-dispatch requests answer <request> --choice <key> | --text "<words>" | --approve | --decline  --on-word-of "<what the person said>" [--preview] [--json]',
+	'pi-dispatch requests answer <request> --pick <question>=<choice> --say <question>="<words>" --on-word-of "<...>"   (a request with more than one question: one for each)',
+	'pi-dispatch requests report <request> --outcome done|cannot [--reference <text>] [--date YYYY-MM-DD] [--note "<text>"] --on-word-of "<...>" [--preview] [--json]',
+	'pi-dispatch requests tick <request> --step <number> [--undo] --on-word-of "<...>" [--preview] [--json]',
 	'pi-dispatch requests withdraw <request> --on-word-of "<what the person said>" --reason "<why>" [--link <url>] [--preview] [--json]',
 ]);
+/** The flags each verb that changes something takes, beside `COMMON_FLAGS`. */
+const VERB_FLAGS = Object.freeze({
+	answer: ["choice", "text", "approve", "decline", "pick", "say"],
+	report: ["outcome", "reference", "date", "note"],
+	tick: ["step", "undo"],
+	withdraw: [],
+});
+const COMMON_FLAGS = Object.freeze(["on-word-of", "reason", "link", "preview"]);
+const VERBS = Object.freeze(["list", "show", ...Object.keys(VERB_FLAGS)]);
+const ASK_WORDS = Object.freeze({ answer: "Send it? [y/N] ", report: "Send it? [y/N] ", tick: "Do it? [y/N] ", withdraw: "Withdraw it? [y/N] " });
+const DONE_WORDS = Object.freeze({ answer: "Answered.", report: "Reported.", tick: "Done.", withdraw: "Withdrawn." });
 /** The fewest characters of an id that name a request. */
 export const REQUEST_ID_MIN = 8;
 const ID_RE = /^[a-f0-9]{8,64}$/;
@@ -51,6 +66,33 @@ export function rowsOf(line, width) {
 	return rows;
 }
 
+/** `key=value` of `--pick` and `--say`, or null. */
+const pairOf = (text) => { const at = text.indexOf("="); return at < 1 || at === text.length - 1 ? null : [text.slice(0, at).trim(), text.slice(at + 1)]; };
+
+/** What `verb` sends about the request `r`, `{ action, body }`, or `{ usage }`. The console judges every value; this decides only which one is meant. */
+export function sendOf(verb, r, values) {
+	const named = { questionId: r.id, generation: r.generation };
+	if (verb === "withdraw") return { action: "question-withdraw", body: named };
+	if (verb === "tick") {
+		const step = /^\d{1,3}$/.test(values.step ?? "") ? Number(values.step) : null;
+		return step === null ? { usage: "tick takes --step with the step's number" } : { action: "todo-tick", body: { ...named, steps: step, done: values.undo !== true } };
+	}
+	if (verb === "report") {
+		if (values.outcome === undefined) return { usage: "report takes --outcome done or cannot" };
+		return { action: "todo-report", body: { ...named, outcome: values.outcome, ...Object.fromEntries(["reference", "date", "note"].filter((k) => values[k] !== undefined).map((k) => [k, values[k]])) } };
+	}
+	const { action = "question-answer", ...to } = r.send ?? named;
+	const set = [...(values.pick ?? []).map((v) => ["choice", v]), ...(values.say ?? []).map((v) => ["words", v])];
+	const ways = [values.choice !== undefined, values.text !== undefined && values.decline !== true, values.approve === true, values.decline === true, set.length > 0].filter(Boolean).length;
+	if (ways !== 1) return { usage: "answer takes one of --choice, --text, --approve or --decline, or --pick and --say for a request with more than one question. --decline may have a --text with it" };
+	if (set.length > 0) {
+		const answers = set.map(([way, v]) => { const pair = pairOf(v); return pair === null ? null : { key: pair[0], [way]: pair[1] }; });
+		return answers.includes(null) ? { usage: "--pick takes <question>=<choice>, and --say takes <question>=<words>" } : { action, body: { ...to, answers } };
+	}
+	if (values.choice !== undefined) return { action, body: { ...to, choice: values.choice } };
+	return { action, body: { ...to, ...(values.approve ? { decision: "approve" } : values.decline ? { decision: "decline" } : {}), ...(values.text === undefined ? {} : { text: values.text }) } };
+}
+
 /** Every string in `value` with where it stands, for words whose shape is the console's to change. */
 function* lines(value, name = "") {
 	if (typeof value === "string") { if (value !== "") yield [name, value]; return; }
@@ -66,15 +108,22 @@ export async function runRequests(argv, { env = process.env, out = (l) => proces
 		parsed = parseArgs({ args: argv, allowPositionals: true, options: {
 			project: { type: "string" }, json: { type: "boolean", default: false }, preview: { type: "boolean", default: false }, console: { type: "string" }, yes: { type: "boolean", default: false },
 			"on-word-of": { type: "string" }, reason: { type: "string" }, link: { type: "string" },
+			choice: { type: "string" }, text: { type: "string" }, approve: { type: "boolean" }, decline: { type: "boolean" }, pick: { type: "string", multiple: true }, say: { type: "string", multiple: true },
+			outcome: { type: "string" }, reference: { type: "string" }, date: { type: "string" }, note: { type: "string" }, step: { type: "string" }, undo: { type: "boolean" },
 		} });
 	} catch (e) { return usage(e.message); }
 	const { values, positionals } = parsed;
 	const [verb, ref, ...more] = positionals;
-	if (!["list", "show", "withdraw"].includes(verb)) return usage(verb === undefined ? "say what to do: list, show or withdraw" : "requests takes list, show or withdraw");
+	if (!VERBS.includes(verb)) return usage(`${verb === undefined ? "say what to do:" : "requests takes"} ${VERBS.slice(0, -1).join(", ")} or ${VERBS.at(-1)}`);
 	if (more.length > 0 || (verb === "list" && ref !== undefined)) return usage(`requests ${verb} takes ${verb === "list" ? "no request" : "one request"}`);
 	if (verb !== "list" && !ID_RE.test(ref ?? "")) return usage(`name a request by its id, at least ${REQUEST_ID_MIN} of its characters, as pi-dispatch requests list prints it`);
 	if (values.project !== undefined && (verb !== "list" || !PROJECT_RE.test(values.project))) return usage("--project takes a project's id, with list");
-	if (verb !== "withdraw" && (values.preview || values.link !== undefined || values.reason !== undefined || values["on-word-of"] !== undefined)) return usage(`requests ${verb} changes nothing, so it takes no --preview, --on-word-of, --reason or --link`);
+	const changes = Object.hasOwn(VERB_FLAGS, verb);
+	const strange = [...COMMON_FLAGS, ...Object.values(VERB_FLAGS).flat()].find((flag) => values[flag] !== undefined && values[flag] !== false && !(changes && (COMMON_FLAGS.includes(flag) || VERB_FLAGS[verb].includes(flag))));
+	if (strange !== undefined) return usage(changes ? `requests ${verb} takes no --${strange}` : `requests ${verb} changes nothing, so it takes no --${strange}`);
+	// Said before anything is asked of the console: what is wrong with the flags themselves.
+	const early = changes ? sendOf(verb, { id: ref }, values) : {};
+	if (early.usage) return usage(early.usage);
 
 	const where = consoleAddressOf({ flag: values.console ?? null, env, deployment: () => (typeof deploymentEnv === "function" ? deploymentEnv(env, ["PI_CONSOLE_LISTEN"], { cwd }) : { env }), envTrust: deps.envTrust ?? (() => dotenvTrustRefusal({ dir: cwd })) });
 	if (where.refusal) return fail(where.refusal);
@@ -102,15 +151,16 @@ export async function runRequests(argv, { env = process.env, out = (l) => proces
 			if (!Array.isArray(got.body.requests)) return fail("the console's answer has no list of requests");
 			const { requests } = got.body;
 			if (values.json) { out(jsonForTerminal(got.body)); return 0; }
-			if (requests.length === 0) out(got.body.more > 0 || got.body.cut === true ? "None of the requests this list could read." : values.project === undefined ? "No request waits." : `No request of ${values.project} waits.`);
+			if (requests.length === 0) out(got.body.more || got.body.cut === true ? "None of the requests this list could read." : values.project === undefined ? "No request waits." : `No request of ${values.project} waits.`);
 			for (const r of requests) {
 				out(`${plain(r.id).slice(0, 12)}  ${KIND_WORDS[r.kind] ?? "request"}, ${plain(r.cue)}  ${plain(r.item)}${r.project ? `  in ${plain(r.project)}` : ""}${r.waitsSince ? `  since ${plain(r.waitsSince).slice(0, 16).replace("T", " ")} UTC` : ""}`);
 				if (typeof r.asks === "string") out(quoted(r.asks));
 				else if (r.wordsUnread === true) out("    What it asks is not here: read it on its page.");
 				out(`    ${Array.isArray(r.can) && r.can.length > 0 ? `You can: ${r.can.map(plain).join(", ")}` : `Not from here: ${plain(r.cannot) || "a person handles it in the console"}`}`);
 			}
-			if (got.body.cut === true) err(`The answer was too long, so some of it is left out: ${plain(String(got.body.count))} ${got.body.more > 0 ? "were read" : "wait in all"}. ${values.project === undefined ? "Name one project with --project, or show" : "Show"} one request by its id.`);
+			if (got.body.cut === true) err(`The answer was too long, so some of it is left out: ${plain(String(got.body.count))} ${got.body.more ? "were read" : "wait in all"}. ${values.project === undefined ? "Name one project with --project, or show" : "Show"} one request by its id.`);
 			if (Number.isSafeInteger(got.body.more)) out(`${got.body.more} more wait than this list reads.`);
+			else if (got.body.more === true) out("More requests wait than this list reads.");
 			return 0;
 		}
 
@@ -133,17 +183,21 @@ export async function runRequests(argv, { env = process.env, out = (l) => proces
 			return 0;
 		}
 
-		// A withdrawal. The console judges the grant and every word; an operator is asked here, whatever the flags.
-		if (r.generation === undefined) return fail(r.cannot ?? "this request cannot be withdrawn from here");
+		// The console judges the grant and every word; an operator is asked here, whatever the flags.
+		if (r.generation === undefined) return fail(r.cannot ?? "this request cannot be handled from here");
+		if (verb === "answer" && (r.kind === "todo" || r.send === undefined)) return fail(r.kind === "todo" ? "this is a To do: report it, with pi-dispatch requests report" : r.cannot ?? "this request cannot be answered from here");
+		if ((verb === "report" || verb === "tick") && r.kind !== "todo") return fail("this is a question and no To do: answer it, with pi-dispatch requests answer");
+		const { action, body } = sendOf(verb, r, values);
 		// `whoami()` names no agent, since a chat needs only to know who may act: here the token's own role decides who is asked.
 		const who = values.preview ? null : (await client.getJson("/api/whoami")).json;
-		const done = await client.act("question-withdraw", {
-			questionId: r.id, generation: r.generation,
+		const done = await client.act(action, {
+			...body,
 			...(values["on-word-of"] === undefined ? {} : { onWordOf: values["on-word-of"] }), ...(values.reason === undefined ? {} : { why: values.reason }), ...(values.link === undefined ? {} : { link: values.link }),
-		}, { print: (l) => (values.json ? err : out)(plain(l)), confirm: async () => (values.preview ? false : who?.role === "agent" ? true : await ask("Withdraw it? [y/N] ")) });
+		}, { print: (l) => (values.json ? err : out)(plain(l)), confirm: async () => (values.preview ? false : who?.role === "agent" ? true : await ask(ASK_WORDS[verb])) });
 		if (done.refusal) return fail(done.refusal);
+		if (done.unchanged) { out(values.json ? jsonForTerminal({ sent: false, id: r.id, unchanged: true }) : "It stands like that already: nothing was sent."); return 0; }
 		if (done.declined) { if (values.json) out(jsonForTerminal({ sent: false, id: r.id })); else out(values.preview ? "Only a preview: nothing was sent." : "Nothing was sent."); return 0; }
-		if (values.json) out(jsonForTerminal({ sent: true, id: r.id, act: "withdraw", state: plain(done.result?.state) || "done" })); else out("Withdrawn.");
+		if (values.json) out(jsonForTerminal({ sent: true, id: r.id, act: verb, state: plain(done.result?.state) || "done", ...(Array.isArray(done.result?.jobIds) && done.result.jobIds.length > 0 ? { run: plain(done.result.jobIds[0]) } : {}) })); else out(DONE_WORDS[verb]);
 		return 0;
 	} catch (e) {
 		return fail(e?.name === "ConsoleError" ? e.message : `the console could not be asked (${typeof e?.code === "string" ? e.code : e?.message ?? "error"})`);

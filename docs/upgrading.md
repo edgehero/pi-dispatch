@@ -501,16 +501,19 @@ your jobs use is the same as before. Look at it once: an automation you took to 
 - With no triggers file, jobs held to a group of logins wait. The pages called them refused.
 - `dispatch_models` GAINS `payers`, and `refused` on a pool's candidate.
 
-### A session can read and withdraw requests for you (#1736)
+### A session can handle requests for you (#1736)
 
-Nothing changes until you let one. Under **Settings > Access > Handling requests for you** you let one agent token read the open requests of the projects you tick, and withdraw them on your words, for 90 days at most. [What it may and may not
-do](console.md#a-session-that-handles-your-requests) says what it can never do. The new command is `pi-dispatch requests list | show | withdraw`.
+Nothing changes until you let one. Under **Settings > Access > Handling requests for you** you let one agent token read the open requests of the projects you tick, and answer, report, tick or withdraw them on your words, for 90 days at most. You say how many answers a day it
+may send and how many dollars their runs may cost. [What it may and may not
+do](console.md#a-session-that-handles-your-requests) says what it can never do. The new command is `pi-dispatch requests list | show | answer | report | tick | withdraw`.
 
 | What is new | What it means for you |
 |---|---|
 | `requestGrant` on an agent's entry in the console's tokens file | An older console keeps the field, and its sessions can do nothing with it. A console of this version that comes back takes the grant up again until its last day, so stop it first if you go back for good |
 | `for`, `onWordOf`, `why` and `link` in the audit log | What reads the log as JSON meets more fields: `for` on the rows of such a session, and the other three on any withdrawal that gave them |
-| `requests:handled:*` in Valkey | For whom a request was withdrawn, for its pages. [Kept and backed up](backup.md) with the rest |
+| Job data version 38 | The job that takes an answer that a session sent says for whom. An older worker holds that job (`newer-release`) until one of this version takes it, spending nothing. An answer you give yourself is not such a job. Upgrade every worker before you let a session answer |
+| `requests:handled:*` in Valkey | Who handled a request for whom, for its pages. [Kept and backed up](backup.md) with the rest |
+| `requests:day:*` in Valkey | What each session sent today. Lost, its limits begin again for that day |
 | A new token for an operator | Ends the grants that operator gave before it, so give them again |
 
 **A right token no longer uses up the sign-in limit.** The console takes a number of sign-ins a minute, for everybody together. Until now a right token counted too, so a script that signed in for each command could shut everybody out. The first 60 right ones a minute no longer count. A wrong one counts as before.

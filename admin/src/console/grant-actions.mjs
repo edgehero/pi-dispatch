@@ -10,16 +10,21 @@
  * name in between gets nothing. Neither starts or spends anything.
  */
 import { createHash } from "node:crypto";
-import { REQUEST_GRANT_DAYS_MAX, REQUEST_GRANT_PROJECTS_MAX, TOKEN_NAME_RE, requestGrantOf } from "@edgehero/pi-dispatch/console-tokens";
-import { REQUEST_ACTS, REQUEST_ACT_WORDS } from "../request-words.mjs";
+import { REQUEST_GRANT_ANSWERS_MAX, REQUEST_GRANT_DAYS_MAX, REQUEST_GRANT_PROJECTS_MAX, REQUEST_GRANT_USD_MAX, TOKEN_NAME_RE, requestGrantOf } from "@edgehero/pi-dispatch/console-tokens";
+import { REQUEST_ACTS, REQUEST_ACT_WORDS, REQUEST_COUNTED } from "../request-words.mjs";
 
 export const GRANT_ACTION_NAMES = Object.freeze(["agent-grant-set", "agent-grant-stop"]);
 export const GRANT_DAYS_DEFAULT = 30;
+/** What the form suggests for a day. */
+export const GRANT_ANSWERS_DEFAULT = 10;
+export const GRANT_USD_DEFAULT = 20;
 const refuse = (refusal, status = 409, field = null) => ({ refusal, status, ...(field === null ? {} : { field }) });
 const UNREAD = "The tokens file could not be read, so nothing was changed. Run pi-dispatch doctor on this console's machine.";
 const listed = (words) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
 const digest = (grant) => (grant === null ? null : createHash("sha256").update(JSON.stringify(grant)).digest("hex").slice(0, 16));
 export const grantDay = (iso) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(iso));
+/** The same in the fewest words, for a page that has a line for each session: "read, answer and withdraw requests". */
+export const grantBrief = (grant) => `${listed(["read", ...REQUEST_ACTS.filter((a) => grant.actions.includes(a))])} requests`;
 /** What a grant lets its session do, in the middle of a sentence. */
 export const grantSays = (grant) => (grant.actions.length === 0 ? "read the requests" : `read the requests and ${listed(REQUEST_ACTS.filter((a) => grant.actions.includes(a)).map((a) => REQUEST_ACT_WORDS[a]))}`);
 
@@ -35,7 +40,7 @@ function agentOf(name, ctx) {
 /** One line of the audit log holds `AUDIT_NOTE_MAX` characters: the projects that don't fit are counted, never cut in silence. */
 const AUDIT_NOTE_MAX = 200;
 export function auditOf(grant) {
-  const head = `may ${grantSays(grant)} until ${grant.until.slice(0, 10)}${grant.ownerDecisions ? ", owner decisions too" : ""}, in `;
+  const head = `may ${grantSays(grant)} until ${grant.until.slice(0, 10)}${grant.ownerDecisions ? ", owner decisions too" : ""}${grant.answersADay === null ? "" : `, ${grant.answersADay} ${grant.answersADay === 1 ? "answer" : "answers"} and $${grant.usdADay.toFixed(2)} a day`}, in `;
   for (let n = grant.projects.length; n > 0; n -= 1) {
     const left = grant.projects.length - n, line = `${head}${grant.projects.slice(0, n).join(", ")}${left > 0 ? ` and ${left} more` : ""}`;
     if (line.length <= AUDIT_NOTE_MAX) return line;
@@ -57,7 +62,7 @@ const payloadOf = ({ entry, text }, grant) => ({ name: entry.name, identity: { s
 export const GRANT_ACTIONS = Object.freeze([{
   name: "agent-grant-set", kind: "agent-grant-set", paid: false, bulk: false, needs: ["requestGrants"],
   preview(body, ctx) {
-    const { name: asked, projects: of, acts: may, ownerDecisions, days: lasts } = body;
+    const { name: asked, projects: of, acts: may, ownerDecisions, days: lasts, answersADay: many, usdADay: much } = body;
     const agent = agentOf(asked, ctx);
     if (agent.refusal) return agent;
     const known = ctx.a.requestGrants.projects();
@@ -71,9 +76,15 @@ export const GRANT_ACTIONS = Object.freeze([{
     if (ownerDecisions !== undefined && typeof ownerDecisions !== "boolean") return refuse("ownerDecisions must be a tick", 400, "ownerDecisions");
     const days = lasts === undefined ? GRANT_DAYS_DEFAULT : lasts;
     if (!Number.isSafeInteger(days) || days < 1 || days > REQUEST_GRANT_DAYS_MAX) return refuse(`A grant lasts 1 to ${REQUEST_GRANT_DAYS_MAX} days.`, 400, "days");
+    // Only an act that makes pi go on is counted, so the others carry no limit and none is judged.
+    const sends = acts.some((a) => REQUEST_COUNTED.includes(a));
+    const answers = many === undefined ? GRANT_ANSWERS_DEFAULT : many;
+    const usd = much === undefined ? GRANT_USD_DEFAULT : typeof much === "string" && /^\d{1,6}(?:\.\d{1,2})?$/.test(much.trim()) ? Number(much) : much;
+    if (sends && (!Number.isSafeInteger(answers) || answers < 1 || answers > REQUEST_GRANT_ANSWERS_MAX)) return refuse(`1 to ${REQUEST_GRANT_ANSWERS_MAX} answers a day.`, 400, "answersADay");
+    if (sends && !(typeof usd === "number" && Number.isFinite(usd) && usd >= 0 && usd <= REQUEST_GRANT_USD_MAX)) return refuse(`0 to ${REQUEST_GRANT_USD_MAX} dollars a day, such as 20 or 2.50.`, 400, "usdADay");
     const at = ctx.now();
     const grant = {
-      projects: known.filter((id) => projects.includes(id)), actions: REQUEST_ACTS.filter((a) => acts.includes(a)), answersADay: null, usdADay: null, ownerDecisions: ownerDecisions === true,
+      projects: known.filter((id) => projects.includes(id)), actions: REQUEST_ACTS.filter((a) => acts.includes(a)), answersADay: sends ? answers : null, usdADay: sends ? usd : null, ownerDecisions: ownerDecisions === true,
       until: new Date(at + days * 86_400_000).toISOString(), by: ctx.session.name, at: new Date(at).toISOString(),
     };
     const { name } = agent.entry;
@@ -82,6 +93,7 @@ export const GRANT_ACTIONS = Object.freeze([{
       summary: [
         `Let ${name} ${grantSays(grant)} for you`,
         `It reads every open request of ${listed(grant.projects)}, in full. Those words may come from an issue or a page.`,
+        ...(sends ? [`At most ${answers} ${answers === 1 ? "answer" : "answers"} a day, and the runs they start may cost $${usd.toFixed(2)} a day in all. A run on a subscription counts as an answer alone. A review or a next task that such a run starts has its own limit and is not counted.`, "A paid run with no maximum stays yours, and so do approvals, merges and limits."] : []),
         ...(grant.actions.length > 0 ? ["It must quote what you said each time. pi-dispatch can't check that you said it."] : []),
         ...(grant.actions.length > 0 ? [grant.ownerDecisions ? "Owner decisions are in it." : "Owner decisions stay yours."] : []),
         `It ends on ${grantDay(grant.until)}, and you can stop it before.`,
@@ -105,7 +117,7 @@ export const GRANT_ACTIONS = Object.freeze([{
 
 export const GRANT_WRITE_RULES = Object.freeze({
   "agent-grant-set": {
-    fields: ["name", "projects", "acts", "ownerDecisions", "days"], danger: false,
+    fields: ["name", "projects", "acts", "ownerDecisions", "days", "answersADay", "usdADay"], danger: false,
     undo: () => "Stop it on Settings > Access",
     inverse: (out) => ({ action: "agent-grant-stop", body: { name: out.payload.name } }),
     confirmLabel: () => "Let it", done: (out) => `${out.payload.name} may ${grantSays(out.payload.grant)} until ${grantDay(out.payload.grant.until)}`,

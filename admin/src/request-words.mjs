@@ -5,9 +5,25 @@
 import { makeRedactor } from "@edgehero/pi-dispatch/redact-secrets";
 
 /** The console's action behind each act of a grant, and the grant's word for it. */
-export const REQUEST_GRANT_OF_ACTION = Object.freeze({ "question-withdraw": "withdraw" });
+export const REQUEST_GRANT_OF_ACTION = Object.freeze({ "question-answer": "answer", "parked-answer": "answer", "todo-report": "report", "todo-tick": "tick", "question-withdraw": "withdraw" });
 /** The acts a grant can name on this console, in the order its form shows them. */
-export const REQUEST_ACTS = Object.freeze(["withdraw"]);
+export const REQUEST_ACTS = Object.freeze(["answer", "report", "tick", "withdraw"]);
+/** The acts that make pi go on, and so count toward the day's answers and dollars. */
+export const REQUEST_COUNTED = Object.freeze(["answer", "report"]);
+/**
+ * What a session may send with each action, beside the words of `REQUEST_SAID_FIELDS`. Every other field of the action does more than the act
+ * it was let: keeps an answer for the project, opens a site, sends pi another way, or picks where a folder's task goes on.
+ */
+export const REQUEST_SESSION_FIELDS = Object.freeze({
+  "question-answer": ["questionId", "generation", "text", "decision", "choice", "answers"],
+  "parked-answer": ["jobId", "questionId", "generation", "text", "decision", "choice", "answers"],
+  "todo-report": ["questionId", "generation", "outcome", "reference", "date", "note"],
+  "todo-tick": ["questionId", "generation", "steps", "done"],
+  "question-withdraw": ["questionId", "generation"],
+});
+/** The two reports that say what became of a To do. The others send pi another way, which a person picks. */
+export const REQUEST_SESSION_OUTCOMES = Object.freeze(["done", "cannot"]);
+export const utcDay = (at) => new Date(at).toISOString().slice(0, 10);
 export const REQUEST_ACT_WORDS = Object.freeze({ withdraw: "withdraw a request", answer: "answer a question", report: "report a To do", tick: "tick its steps" });
 export const ON_WORD_OF_MAX = 500;
 export const WHY_MAX = 300;
@@ -39,7 +55,8 @@ export function saidOfBody(body, { session = false, act = null } = {}) {
     if (raw === undefined || raw === null || raw === "") continue;
     if (typeof raw !== "string") return { refusal: `${name} must be text. Nothing was changed.` };
     const text = redact(raw).replace(HIDDEN, " ").replace(/ {2,}/g, " ").trim();
-    if (text === "") continue;
+    // Nothing a reader would see is nothing said.
+    if (text.replace(/[\p{M}\p{DI}\s]/gu, "") === "") continue;
     // An address is kept as it is asked for, which can be longer than it was typed.
     const kept = key === "link" ? linkOf(text) : text;
     if (kept === null) return { refusal: "The link is an https address, or an issue or pull request like acme/api#12. Nothing was changed." };

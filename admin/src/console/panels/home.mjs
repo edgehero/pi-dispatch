@@ -17,6 +17,7 @@ import { artifactFileHref, artifactFrameHref, artifactPageHref } from "../../art
 import { ASK_FIRST_WORDS } from "../ask-first-words.mjs";
 import { AWAY_LINES, failedSince, SINCE_MOST_MS, SINCE_QUERY } from "../../last-here.mjs";
 import { shortItem } from "../../words.mjs";
+import { requestsTodayLines } from "../requests-today.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { faultOverLines } from "./fault.mjs";
 import { homeHealthLine } from "./home-health.mjs";
@@ -508,5 +509,5 @@ export const homeRuns = homePanel(HOME_WORDS.runsTitle, (s, view) => {
   const key = html`${`Since ${sinceWords(model.start, view.now)}, and ${nextWords(model.end - view.now)}. `}<span class="keyrow">${RUNS_KEY.map(([cls, word]) => html`<span><i class="lg ${cls}"></i>${word}</span>`)}</span>`;
   const help = { what: HOME_WORDS.runsTitle, body: key, docs: "docs/console.md#home" };
   const none = quiet ? html`<p class="wf-sys__l">${HOME_WORDS.runsQuiet}</p>` : null;
-  return wfCard({ title: HOME_WORDS.runsTitle, ...(away !== null && { sub: away.sub }), help, end, body: html`${away?.body ?? null}${rows.length > 0 ? html`<div class="rsum">${rows}${runsAxisSvg(model)}</div>` : none}${wrong.length === 0 ? null : html`<p class="wf-sys__l rsum__note">Last 24 hours: ${wrong}.</p>`}${notes.map((n) => html`<p class="wf-sys__l rsum__note">${n}</p>`)}` });
+  return wfCard({ title: HOME_WORDS.runsTitle, ...(away !== null && { sub: away.sub }), help, end, body: html`${away?.body ?? null}${rows.length > 0 ? html`<div class="rsum">${rows}${runsAxisSvg(model)}</div>` : none}${wrong.length === 0 ? null : html`<p class="wf-sys__l rsum__note">Last 24 hours: ${wrong}.</p>`}${notes.map((n) => html`<p class="wf-sys__l rsum__note">${n}</p>`)}${requestsTodayLines(view)}` });
 });

@@ -12,7 +12,7 @@
  * THE REPORT IS THE PERSON'S WORD. pi-dispatch cannot check the act. A reference and a note go to pi and to an operator's read
  * of the record; the comment on the item says who reported and what came of it, and neither of those two.
  */
-import { consoleAnswerBy, scrubAnswerText } from "./console-answer.mjs";
+import { consoleAnswerBy, senderWords, scrubAnswerText } from "./console-answer.mjs";
 import { QUESTION_TODO_OPTIONS } from "./question-contract.mjs";
 import { egressNameProblem } from "./egress-names.mjs";
 import { REQUEST_EGRESS_HOSTS_MAX, REQUEST_PRIORITIES, requestDayValid, requestStepDo } from "./request-contract.mjs";
@@ -242,12 +242,13 @@ export function todoPriority(question, priority, now) {
  * one that is to go on meets every limit and gate first, and one that is refused puts the To do back (`returned`). Null for a
  * name no console token has.
  */
-export function todoTrailComment(by, outcome) {
+export function todoTrailComment(by, outcome, forPerson = null) {
 	const who = consoleAnswerBy({ by });
 	if (who === null || !TODO_OUTCOMES.includes(outcome)) return null;
+	const sender = senderWords(who, forPerson);
 	// Issue #1745: which way, and which site, is for pi and for operators: the item may be public.
-	if (todoWay(outcome)) return `${who} chose another way for this To do, from the operator console: pi goes on without a person's work. What they said with it goes to pi and is not shown here.`;
-	return `${outcome === "done" ? `Reported done by ${who}` : `Reported by ${who} as something that cannot be done`}, from the operator console. What they reported with it goes to pi and is not shown here.`;
+	if (todoWay(outcome)) return `${sender === who ? who : `The${sender.slice(3)}`} chose another way for this To do, from the operator console: pi goes on without a person's work. What they said with it goes to pi and is not shown here.`;
+	return `${outcome === "done" ? `Reported done by ${sender}` : `Reported by ${sender} as something that cannot be done`}, from the operator console. What they reported with it goes to pi and is not shown here.`;
 }
 
 /** What `pi-dispatch chat` takes for a To do, one line each, as its screen says them. */
