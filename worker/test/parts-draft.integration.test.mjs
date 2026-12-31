@@ -237,8 +237,10 @@ test("a README that is a link, or that is no text, is none, and one is cut betwe
 	commit("binary", { "README.md": Buffer.from([1, 0, 2]), "a/x": "x" });
 	commit("long", { "README.md": `x${"é".repeat(8192)}`, "a/x": "x" });
 	const at = await forge();
-	const [link, binary, long, none] = await Promise.all(["link", "binary", "long", "absent"].map((name) => readApart({ remoteUrl: at.url(name), token: TOKEN })));
+	const all = await Promise.all(["link", "binary", "long", "absent"].map((name) => readApart({ remoteUrl: at.url(name), token: TOKEN })));
+	// Said first, with the reason: a read that did not finish has no README to look at (issue #1812).
+	assert.deepEqual(all.map(({ state, why = null }) => [state, why]), [["read", null], ["read", null], ["read", null], ["unread", "not-found"]]);
+	const [link, binary, long] = all;
 	assert.deepEqual([link.readme, link.folders, binary.readme], [null, ["a/ (1 file)"], null]);
 	assert.ok(long.readme.isWellFormed() && !long.readme.includes("\ufffd") && Buffer.byteLength(long.readme) === 8191);
-	assert.equal(none.state, "unread");
 });

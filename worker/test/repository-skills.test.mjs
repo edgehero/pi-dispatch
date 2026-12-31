@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { listedSkills } from "../src/skill-listing.mjs";
-import { boundedGit, fetchFault, readRepositorySkills, REPOSITORY_SKILLS_LIMITS } from "../src/repository-skills.mjs";
+import { askXcrun, boundedGit, fetchFault, makeGitProgram, readRepositorySkills, REPOSITORY_SKILLS_LIMITS } from "../src/repository-skills.mjs";
 import { REPOSITORY_SKILLS_WHY } from "../src/skill-asks.mjs";
 import { serveGit } from "./helpers/git-http.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -60,6 +60,60 @@ test("a repository's skills are read at its default branch's tip, with their ste
 	});
 	assert.deepEqual(listedSkills(JSON.parse(JSON.stringify(got))).skills, got.skills, "what it answers is what a key gives back");
 	assert.deepEqual(await readRepositorySkills({ remoteUrl: server.url("web"), token: "s3cret", known: commit, now: () => AT }), { state: "same", commit, branch: "trunk" }, "a commit already read is not fetched again");
+});
+
+test("issue #1812: the limit on what git writes is on git alone, not on Apple's xcrun, which finds it and writes a list of its own", async () => {
+	const home = tempDir("rskills-mac-");
+	// From a home folder it has not seen, xcrun writes that list again, whole; one block is less than any list it has. Elsewhere this is plain git.
+	const env = { PATH: "/usr/bin:/bin", HOME: home, GIT_CONFIG_NOSYSTEM: "1" };
+	assert.match(await boundedGit(home, ["--version"], { env, timeout: 60_000, fileBytes: 512 }), /^git version /);
+	await boundedGit(home, ["init", "-q", "--bare", "r.git"], { env, timeout: 60_000 });
+	writeFileSync(join(home, "big"), randomBytes(4096));
+	const over = await boundedGit(home, ["--git-dir=r.git", "hash-object", "-w", "big"], { env, timeout: 60_000, fileBytes: 512 }).then(() => null, fetchFault);
+	assert.equal(over, "too-large", "and git itself is still held to it");
+});
+
+test("issue #1812: xcrun is asked once, where Apple's git would run, and never for another git or on another system", async () => {
+	const [apple, own, xcode] = ["apple", "own", "xcode"].map((name) => tempDir(`rskills-${name}-`));
+	for (const dir of [apple, own, xcode]) writeFileSync(join(dir, "git"), `#!/bin/sh\necho ${dir === xcode ? "real" : "wrapper"} "$1"\n`, { mode: 0o755 });
+	const apples = join(apple, "git"), real = join(xcode, "git");
+	let asked = 0, says = real;
+	const find = (over = {}) => makeGitProgram({ platform: "darwin", apples, ask: async () => ((asked += 1), await new Promise(setImmediate), says), ...over });
+	assert.equal(await find({ platform: "linux" })(apple), "git");
+	assert.equal(await find({ platform: "win32" })(apple), "git");
+	assert.equal(await find()(`${own}:${apple}`), "git", "a git of the operator's own comes first");
+	assert.equal(asked, 0);
+	const git = find();
+	assert.deepEqual(new Set(await Promise.all(Array.from({ length: 24 }, () => git(`/nowhere:${apple}`)))), new Set([real]));
+	assert.equal(await git(apple), real);
+	assert.equal(asked, 1, "once, by all that start together and those after them");
+	// What it said is what runs, with the limit and without.
+	for (const fileBytes of [undefined, 512]) assert.equal(await boundedGit(own, ["--version"], { env: { PATH: `${apple}:/usr/bin:/bin` }, timeout: 60_000, fileBytes, program: git }), "real --version\n");
+	// It is gone, as with an Xcode that moved: asked again, and again where there is no answer.
+	rmSync(real);
+	says = "";
+	assert.deepEqual([await git(apple), await git(apple), asked], ["git", "git", 3]);
+	for (says of [apples, "xcode/git", join(xcode, "gone")]) assert.equal(await git(apple), "git", says);
+	says = join(own, "git");
+	assert.deepEqual([await git(apple), await git(apple), asked], [says, says, 7]);
+});
+
+test("issue #1812: xcrun is asked from the worker's own home, and a stop while it is asked starts nothing", async () => {
+	const calls = [];
+	const run = (file, args, { env }, done) => (calls.push([file, args, env]), done(null, "/x/git\n"));
+	assert.equal(await askXcrun({ run, home: "/Users/w" }), "/x/git");
+	assert.deepEqual(calls, [["/usr/bin/xcrun", ["--find", "git"], { PATH: "/usr/bin:/bin", HOME: "/Users/w" }]]);
+	assert.equal(await askXcrun({ run: (file, args, given, done) => done(new Error("none"), "") }), "");
+	const cwd = tempDir("rskills-stop-"), stop = new AbortController();
+	const never = boundedGit(cwd, ["init", "-q", "made"], { env: { PATH: process.env.PATH, HOME: cwd }, timeout: 60_000, signal: stop.signal, program: () => new Promise(() => {}) });
+	stop.abort();
+	await assert.rejects(never, { name: "AbortError" });
+	let asked = 0;
+	await assert.rejects(boundedGit(cwd, ["init", "-q", "made"], { env: { PATH: process.env.PATH, HOME: cwd }, timeout: 60_000, signal: stop.signal, program: async () => { asked += 1; throw new Error("nobody would hear this"); } }), { name: "AbortError" });
+	assert.equal(asked, 0, "stopped before it began: not asked at all");
+	const late = new AbortController();
+	await assert.rejects(boundedGit(cwd, ["init", "-q", "made"], { env: { PATH: process.env.PATH, HOME: cwd }, timeout: 60_000, signal: late.signal, program: async () => (late.abort(), "git") }), { name: "AbortError" });
+	assert.deepEqual(readdirSync(cwd), []);
 });
 
 test("only the skills' files are asked for, of a server that knows how and of one that does not", async () => {

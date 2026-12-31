@@ -1182,6 +1182,46 @@ const isVisit = (c) => c.name === "EVAL" && c.script === VISIT && JSON.stringify
  */
 const WIRE_START = Object.freeze([`SET week:zone ${Intl.DateTimeFormat().resolvedOptions().timeZone}`]);
 
+/**
+ * The kind of every key that lasts, but for `but`. A key can run out between the list and the look at it: its life is then -2 and its kind
+ * `none`, which is no key (issue #1805), and only -1 is one with no end.
+ */
+async function lastingKeys(r, scanAll, but = []) {
+  const kinds = {};
+  for (const key of await scanAll()) {
+    if (but.includes(key) || (await r.pttl(key)) !== -1) continue;
+    const kind = await r.type(key);
+    if (kind !== "none") kinds[key] = kind;
+  }
+  return kinds;
+}
+
+test("issue #1805: a key that runs out between the list and the look counts as none; one that lasts and was made or removed is seen", { skip: LIVE ? false : "needs VALKEY_TEST_URL" }, async () => {
+  const { default: IORedis } = await import("ioredis");
+  const r = new IORedis(LIVE, { maxRetriesPerRequest: 1 });
+  const [stays, short, made] = ["stays", "short", "made"].map((name) => `t1805:${process.pid}:${name}`);
+  const listed = [stays, short, made];
+  try {
+    await r.hset(stays, "a", "1");
+    await r.set(short, "1", "PX", 60_000);
+    const before = await lastingKeys(r, async () => listed);
+    assert.deepEqual(before, { [stays]: "hash" }, "one with an end is not counted, nor one that is not there");
+    // Listed while it was there, and gone before the look.
+    assert.deepEqual(await lastingKeys(r, async () => { await r.del(short); return listed; }), before);
+    // Gone between its two looks.
+    const goes = { pttl: async (key) => { const life = await r.pttl(key); if (key === made) await r.del(made); return life; }, type: (key) => r.type(key) };
+    await r.set(made, "1");
+    assert.deepEqual(await lastingKeys(goes, async () => listed), before);
+    await r.set(made, "1");
+    assert.deepEqual(await lastingKeys(r, async () => listed), { ...before, [made]: "string" }, "one that was made");
+    await r.del(made, stays);
+    assert.deepEqual(await lastingKeys(r, async () => listed), {}, "one that was removed");
+  } finally {
+    await r.del(...listed);
+    r.disconnect();
+  }
+});
+
 test("on the wire, every page of the console, its state document and streams, and every action's preview send reads only, on an empty Valkey and on a seeded fleet (#1036)", { timeout: 300_000, skip: LIVE ? false : "needs VALKEY_TEST_URL" }, async () => {
   const named = await namedReadScripts();
   const { default: IORedis } = await import("ioredis");
@@ -1327,11 +1367,7 @@ test("on the wire, every page of the console, its state document and streams, an
     const planted = async () => ({ host: await r.sismember(HOST_SET, "gone-wire"), held: await r.sismember(HELD_SET, "gone-held"), run: (await r.zscore("runs:index", "gone-run")) !== null ? 1 : 0 });
     // Every key but the audit log's, which the second sign-in adds its row to, and one with an expiry, which goes by
     // itself (the lock the worker above took for its stalled check).
-    const census = async () => {
-      const kinds = {};
-      for (const key of await scanAll()) if (key !== "console:audit" && (await r.pttl(key)) < 0) kinds[key] = await r.type(key);
-      return kinds;
-    };
+    const census = () => lastingKeys(r, scanAll, ["console:audit"]);
     const before = await census();
     const seeded = await withConsole(async (call) => {
       // The trigger page's own digest, which its edit form sends back, so the edit's preview reaches its version gate.
