@@ -123,7 +123,7 @@ export const AGENT_SIGNED_OUT = "It said that nobody is signed in to it there.";
 export const AGENT_OVERAGE_WORDS = Object.freeze({
 	on: "When a limit is full it goes on with Google AI credits.",
 	off: "When a limit is full it stops: Google AI credits are off.",
-	unknown: "Whether it goes on with Google AI credits when a limit is full is not known.",
+	unknown: "Whether it uses Google AI credits once it is full is not known.",
 });
 
 /** Since when a plan is full, until when and when it was last: `{ from, until, to }`, `to` null while it is. */

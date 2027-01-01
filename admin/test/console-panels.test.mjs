@@ -1423,10 +1423,11 @@ test("the spend screen makes zero external requests: every reference is this con
   }
   assert.ok(!/url\(|@import/.test(CONSOLE_CSS), "the stylesheet loads nothing");
   // The script's absolute URLs are the SVG namespace the label fitter creates a title in, which is never fetched, and
-  // (issues #1397, #1264 and #1762) a sign-in notice's fixed link, Google's terms or this project's own pages on Claude and on making a client,
+  // (issues #1397, #1264, #1762 and #1870) a sign-in notice's fixed link, Google's terms or this project's own pages on Claude, on Antigravity and on making a client,
   // which a person opens in a new tab and the page never asks for.
   const notices = Object.values(LOGIN_NOTICES).map((notice) => notice.url);
-  assert.deepEqual(notices.map((url) => new URL(url).origin), ["https://ai.google.dev", "https://github.com", "https://github.com"]);
+  assert.deepEqual(notices.map((url) => new URL(url).origin), ["https://ai.google.dev", "https://github.com", "https://github.com", "https://github.com"]);
+  for (const url of notices.filter((at) => new URL(at).hostname === "github.com")) assert.match(url, /^https:\/\/github\.com\/edgehero\/pi-dispatch\//, "this project's own page");
   // The return address a person gives their own client: words in a notice, linked nowhere.
   const said = Object.values(LOGIN_NOTICES).flatMap((notice) => notice.text.match(/https?:\/\/[^"'\s)]+/g) ?? []);
   assert.deepEqual(said, ["http://127.0.0.1:47264/callback,"]);

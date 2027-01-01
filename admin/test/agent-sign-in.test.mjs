@@ -20,14 +20,14 @@ const card = async (options) => part(await drawLogins(options), "p-wlgc-agent");
 
 test("Subscriptions says of each machine who signed in for its jobs, with the one button that changes it, also where nobody has the program", async () => {
   const own = part(await LOGINS_DRAW["connections-agent-jobs.operator"](), "p-wlgc-agent");
-  assert.match(text(own), /Antigravity .*For jobs mini1 tries it out before the first job Signed in since .*Sign out of Antigravity on mini1 Nobody signed in for the jobs of mini2 Needed once you give it a model Sign in to Antigravity for the jobs of mini2/);
-  assert.match(text(own), /An agy that you use there yourself has another one/);
+  assert.match(text(own), /Antigravity .*mini1 tries it out before the first job Signed in since .*Sign out of Antigravity on mini1 Nobody signed in for the jobs of mini2 Needed once you give it a model Sign in to Antigravity for the jobs of mini2/);
+  assert.match(text(own), /an agy that you use there yourself keeps its own/); assert.doesNotMatch(text(own), /the month that pi draws from/, "no limits shown, so nothing is said of them");
   assert.ok(own.includes(`href="${STEPS}"`)); assert.match(own, /data-action="host-agent-logout"[^>]*>.*?name="host" value="mini1".*?name="agent" value="antigravity"/s);
   assert.equal((own.match(/data-action=/g) ?? []).length, 1, "one signed in, so one to sign out");
   // Beside the limits of the program on the machine, said once.
   const both = text(part(await LOGINS_DRAW["connections-plans-agent.operator"](), "p-wlgc-agent"));
-  assert.match(both, /For jobs mini1 runs jobs with it Signed in since/); assert.match(both, /They never use credits/); assert.doesNotMatch(both, /Jobs sign in apart/);
-  assert.equal(await card({}), part(await drawLogins({}), "p-wlgc-agent")); assert.equal(text(await card({})).includes("For jobs"), false, "a machine that says nothing of it is not said to lack anything");
+  assert.match(both, /mini1 runs jobs with it Signed in since/); assert.match(both, /Its limits are apart from the month that pi draws from\. Jobs have a sign-in of their own.*Jobs never use Google AI credits\./); assert.doesNotMatch(both, /Jobs sign in apart/);
+  assert.equal(await card({}), part(await drawLogins({}), "p-wlgc-agent")); assert.equal(/for jobs|runs jobs/i.test(text(await card({}))), false, "a machine that says nothing of it is not said to lack anything");
 });
 
 test("each way a machine stands has its own words, and a button only where a press can help", async () => {

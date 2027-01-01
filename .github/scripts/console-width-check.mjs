@@ -256,6 +256,8 @@ export const CALM_MORE = Object.freeze({
 	"panels.chat-council.operator": Object.freeze({ words: 360, phone: 3100 }), "panels.chat-council-read-only.operator": Object.freeze({ words: 360, phone: 3100 }),
 	// Every row of a view, which a person asked for: fifty cards in twelve lanes (#1720).
 	"panels.project-views-busy-all.operator": Object.freeze({ words: 700, wide: 5200, phone: 10500 }),
+	// Antigravity on three machines, each in another state, with who signed in for the jobs of two: taller where the page has one column beside its menu (761 to 800 px) (#1870).
+	"panels.connections-plans-agent.operator": Object.freeze({ wide: 3000 }),
 	// Every MCP server of a deployment that has many, a line each (#1717).
 	"panels.connections-mcp-many.operator": Object.freeze({ phone: 3650 }),
 	// A council with every name as long as one can be, which is taller yet where the page has one column (761 to 1101 px) and on the narrowest phone (#1792).

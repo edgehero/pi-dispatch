@@ -97,7 +97,8 @@ export function loginsAgent(view) {
   const m = loginsOf(view), agents = m.agent ? [] : m.auth.agents ?? [], off = m.agent ? [] : m.auth.agentsOff ?? [];
   const jobs = m.agent ? null : agentJobLines(view, "antigravity"), limits = agents.length + off.length > 0;
   if (!limits && jobs === null) return html``;
-  return wfCard({ title: "Antigravity", sub: "Google's own agent, on limits of its own", body: html`${limits ? html`<ul class="plu">${agents.map((at) => agentItem(at, m.now, { mends: agentMends(view, at), jobs: jobs === null }))}${off.map((at) => agentOff(view, at))}</ul>` : null}${agents.length === 0 ? null : note("They are apart from the month that pi draws from.")}${jobs === null ? null : html`<h3 class="wf-h4">For jobs</h3>${jobs}${note(agents.length === 0 ? LOGIN_AGENT_WORDS.jobs : LOGIN_AGENT_WORDS.both)}`}` });
+  const about = [agents.length > 0 ? LOGIN_AGENT_WORDS.limits : null, jobs === null ? null : LOGIN_AGENT_WORDS.jobs].filter((words) => words !== null).join(" ");
+  return wfCard({ title: "Antigravity", help: about === "" ? null : { what: "Antigravity", body: about, docs: jobs === null ? "docs/agents.md#how-full-antigravity-is" : "docs/agents.md#run-jobs-with-antigravity" }, sub: "Google's own agent, on limits of its own", body: html`${limits ? html`<ul class="plu">${agents.map((at) => agentItem(at, m.now, { mends: agentMends(view, at), jobs: jobs === null }))}${off.map((at) => agentOff(view, at))}</ul>` : null}${jobs}` });
 }
 /** Where the program is on its machine, as that machine said it: an operator's alone (`readSubscriptionStatus`, `text`), and null for anybody else or where it was not read. */
 const agentPath = (view, at, field = "path") => (view.role === "operator" ? view.data?.loginText?.agentUse?.[at.host]?.[at.agent]?.[field] ?? null : null);
@@ -124,8 +125,8 @@ function agentMends(view, at) {
 }
 
 const LOGIN_AGENT_WORDS = Object.freeze({
-  jobs: "Jobs need a sign-in of their own. An agy that you use there yourself has another one.",
-  both: "Jobs have a sign-in of their own, apart from agy above. On the same account they share its limits. They never use credits.",
+  limits: "Its limits are apart from the month that pi draws from.",
+  jobs: "Jobs have a sign-in of their own on each machine, and an agy that you use there yourself keeps its own. On the same account both use the same limits. Jobs never use Google AI credits.",
 });
 
 const ROWS = 4;

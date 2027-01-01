@@ -126,7 +126,7 @@ export const agentTitle = (at) => `Antigravity on ${at.host}`;
 /** `mends` is what a person can do about one that gave no answer, where a page has room for it. `jobs` is false on a page that says how it stands for jobs by itself. */
 export function agentItem(at, now, { mends = null, jobs = true } = {}) {
   const use = agentUseOf(at, now), off = at.away ? ", its machine is off" : "";
-  const said = at.state === "signed-out" ? AGENT_SIGNED_OUT : at.why !== undefined ? AGENT_FAILED_WORDS[at.why] : use.at !== null && use.limits.length === 0 || use.at === null && at.state === "signed-in" ? "It gave no number that could be read, so how much is used is not known." : null;
+  const said = at.state === "signed-out" ? AGENT_SIGNED_OUT : at.why !== undefined ? AGENT_FAILED_WORDS[at.why] : use.at !== null && use.limits.length === 0 || use.at === null && at.state === "signed-in" ? "It gave no number, so how much is used is not known." : null;
   // Of a machine that is off `planRead` says so beside a number, and this one has none for now.
   const read = at.state === "signed-out" ? html`asked ${clockHtml(at.askedAt, now)}${off}` : use.at === null ? html`${at.askedAt === null ? PLAN_USE_WORDS.neverRead : planRead(use, now)}${off}` : planRead(use, now);
   return html`<li><div class="plu-h"><b>${agentTitle(at)}</b><small>${read}</small></div>${planLines(use, now, { who: agentTitle(at) })}${said === null ? null : html`<p class="plu-q">${said}</p>`}${mends}<p class="plu-q">${AGENT_OVERAGE_WORDS[at.overage]}${jobs ? ` ${agentJobsWords(at.jobs)}` : null}</p></li>`;
