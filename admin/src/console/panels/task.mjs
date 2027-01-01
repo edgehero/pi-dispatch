@@ -57,7 +57,7 @@ import { awayWaitSaid, taskCut } from "./host-away.mjs";
 import { loginWaitSaid } from "./login-wait.mjs";
 import { SET_WORDS, setParts, setSay, setSpent } from "../set-part.mjs";
 import { setOfItem } from "../../work-set-view.mjs";
-import { answeringJobOf, answersOf, approvalEndsHtml, draftStateOf, requestParts, withdrawQuestionHtml } from "./request.mjs";
+import { answeringJobOf, answersOf, approvalEndsHtml, draftStateOf, requestParts, residentTodoParts, withdrawQuestionHtml } from "./request.mjs";
 import { workBody } from "./run.mjs";
 import { FIX_MARK, NO_MARK, READY_MARK, TASK_WORDS, actsOf, activeRow, closedWhileWorking, doingWords, endedHtml, stepLead, factsOf, followActs, followUpOf, hoodOf, itemParts, laneTime, needOf, openedByOf, progressOf, ptagOf, pullRequestOf, sayOf, settledHere, stepsPart, storyOf, taskStepOf, titleOf, triggerWords, waitActs, waitLine } from "./tasks.mjs";
 
@@ -401,8 +401,20 @@ export function taskAsk(view) {
 /** Over what a task asks: Needs you, or for whom it waits to who looks along (issue #1734). */
 const needsWords = (view) => (operatorOf(view) ? TASK_PAGE_WORDS.needs : `Waits for ${anyAnswerer(view)}`);
 
+/**
+ * Which To do the choice in this page's address is about (issue #1872), and where the links of To do `id` lead: they name it, also where it stands alone,
+ * since another may have come by the time one is pressed. An address of before names none: that is the one that stands alone, and none of several.
+ */
+const todoChosen = (view, id, at, alone) => ({ at: (over) => at({ ...over, ...(over.do && id ? { question: id } : {}) }), mine: (view.query?.question ?? (alone ? id : null)) === id });
+/** An always-on automation's request on this task in full, `i` its place among them: a To do with its form, since here it is done with too (issue #1872). */
+function residentAsk(it, view, { item, i, alone, ...opts }) {
+  const { at, mine } = todoChosen(view, it.request?.question?.id, (over) => hrefTo(view, "task", { item, ...over }), alone);
+  const own = residentTodoParts(it, view, { id: `ans-r${i + 1}`, address: at, stays: view.query?.do === undefined, mine });
+  return needCalmHtml(own.item, { now: view.now, viewer: !operatorOf(view), readers: allAnswerers(view), ...opts, parts: own.parts });
+}
+
 /** Request `p` as the calm drawing takes it, with what its run spent and what waits behind it. What its pull request has stands over it (`taskStates`). */
-const partsOf = (p, view, { at, title = null, behind = null, run = null, i = 0 }) => requestParts(p, view, { id: `ans-${i + 1}`, at, facts: { title, beside: null, who: whoAsked(view, p), behind, spentMicros: run?.settledMicros ?? null, creditMicros: run?.creditMicros ?? null } });
+const partsOf = (p, view, { at, title = null, behind = null, run = null, i = 0, alone = true }) => requestParts(p, view, { id: `ans-${i + 1}`, ...todoChosen(view, p.question?.id, at, alone), facts: { title, beside: null, who: whoAsked(view, p), behind, spentMicros: run?.settledMicros ?? null, creditMicros: run?.creditMicros ?? null } });
 
 /** Who asks, in its request's head: its automation's own name where it has one, else pi. */
 export function askerOf(view, p) {
@@ -489,12 +501,12 @@ function askCard(view) {
     const change = loneChange(view);
     const lines = change === null ? [] : storyLines(view);
     const parts = requests.map((p, i) => {
-      const got = partsOf(p, view, { at, title, behind, run: runOf(p.jobId), i });
+      const got = partsOf(p, view, { at, title, behind, run: runOf(p.jobId), i, alone: requests.length + cardQuestions(card).length <= 1 });
       return needCalmHtml(blocksNamed(got.item, view, item), { now: view.now, viewer: !operator, readers: allAnswerers(view), heading: !one || taskAsks(view) === null, parts: got.parts, who: askerOf(view, p), out: forgeOut(view, item), goals: goalsHeldHtml(view, holdIdOf(p)), holdsLeft: true, story: change === null || lines.length === 0 ? null : storyHtml(lines.slice(-CHANGE_STORY_SHOWN), view), under: html`${approvalEndsHtml(p, view)}${pauseOf(p, view)}`, id: one ? null : `ask-${p.jobId}` });
     });
     // Issue #1461: and an always-on automation's question on it, answered on its page, as Needs you draws it.
     const asked = cardQuestions(card);
-    if (asked.length > 0) parts.push(...wholeWithin(needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s)).filter((it) => it.kind === "resident-question" && asked.includes(residentQuestionIdOf(it.request)))).map((it) => needCalmHtml(onItsTask(it), { now: view.now, viewer: !operator, readers: allAnswerers(view) })));
+    if (asked.length > 0) parts.push(...wholeWithin(needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s)).filter((it) => it.kind === "resident-question" && asked.includes(residentQuestionIdOf(it.request)))).map((it, i) => residentAsk(onItsTask(it), view, { item, i, alone: false })));
     // Issue #1470: a task whose only open request is a To do held until a day needs nobody: it is in line.
     const held = requests.some((p) => todoHeld(p.question, view.now) !== null);
     const soFar = localShort(item) === null ? null : folderSoFar(view);
@@ -528,12 +540,12 @@ function askCard(view) {
     if (need.said !== undefined) return wfCard(needsWords(view), null, line(need.said));
     if (need.item.kind === "task-end") return endCard(view, card, record, need.item);
     // Issue #1495: an always-on automation's item names the automation that asked as its reference (`onItsTask`): the task is this page.
-    const drawn = (it) => needCalmHtml(onItsTask({ ...it, project: card.project, slot: projectSlot(card.project, s), ref: it.linkedRef ? it.ref : shortRef(item), refTitle: it.linkedRef ? it.refTitle : wholeRef(item), refHref: null, at: it.at ?? card.since, title: null }), { now: view.now, viewer: !operator, readers: allAnswerers(view), heading: it.kind === "resident-question", out: it.linkedRef ? null : forgeOut(view, item), goals: goalsHeldHtml(view, taskHoldId(item)) });
+    const drawn = (it, i) => residentAsk(onItsTask({ ...it, project: card.project, slot: projectSlot(card.project, s), ref: it.linkedRef ? it.ref : shortRef(item), refTitle: it.linkedRef ? it.refTitle : wholeRef(item), refHref: null, at: it.at ?? card.since, title: null }), view, { item, i, alone: cardQuestions(card).length <= 1, heading: it.kind === "resident-question", out: it.linkedRef ? null : forgeOut(view, item), goals: goalsHeldHtml(view, taskHoldId(item)) });
     // Issue #1495: a task whose open requests are always-on automations' questions draws every one of them, as the board's open
     // task does, their words and requests within the panel's share (`wholeWithin`); it drew the first alone.
     const asked = need.item.kind === "resident-question" ? wholeWithin(items.filter((it) => it.kind === "resident-question" && cardQuestions(card).includes(residentQuestionIdOf(it.request)))) : [];
     if (asked.length > 1) return needsGround(needsWords(view), asked.map(drawn), { tone: "parked", n: asked.length });
-    return needsGround(needsWords(view), [drawn(need.item)], { tone: "parked", n: 1 });
+    return needsGround(needsWords(view), [drawn(need.item, 0)], { tone: "parked", n: 1 });
   }
   // Issue #1734: what it waits for is said before what its last step was, which may be hours old. Its steps say it, where it has them.
   const waits = waitSaid(view, taskOf(view));

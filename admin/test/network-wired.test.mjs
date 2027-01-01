@@ -8,6 +8,7 @@ import { randomInt } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
+import { requestKeyOf } from "@edgehero/pi-dispatch/request-address";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { makeRefusalStore } from "@edgehero/pi-dispatch/egress-refusals";
 import { askerRunDigest } from "@edgehero/pi-dispatch/pickup-file-gates";
@@ -461,6 +462,26 @@ test("of an always-on automation's To do the site opens for the automation that 
   const { record } = await makeQuestionStore({ redis: w.direct, now: () => NOW }).read(at.questionId);
   assert.deepEqual([record.answer.report, record.answer.text], [{ outcome: "lookup", hosts: [SITE] }, "Look at page 2"]);
   assert.deepEqual(await answersOf(w), [], "and no run starts: it reads its inbox");
+});
+
+test("where the automation that works on the issue is not known, the site opens for the project or for everyone, and Needs you says what is open by now (#1872)", live, async (t) => {
+  const w = await world(t);
+  const at = await residentTodo(w, [[SITE, null]]);
+  const seen = JSON.parse((await press(w.one, "todo-site", "preview", { ...at, sites: [SITE] })).text);
+  assert.match(seen.html, /aria-pressed="true" data-put="level" data-put-value="project"[^]*data-put-value="everyone"/);
+  assert.doesNotMatch(seen.html, /data-put-value="automation"/);
+  const needs = async () => w.one.page(`/tasks?pick=${requestKeyOf(at.questionId)}&do=no`);
+  const said = async () => text(await needs(), "p-wtc-you");
+  assert.match(await said(), /keeper[^]*parcels\.example\.com closed to it/);
+  // Another hand opens it for the project: the To do that stands there still says so at once.
+  const was = readFileSync(w.files.projects, "utf8"), doc = JSON.parse(was);
+  doc.projects[0].egress = { allow: [SITE] };
+  writeFileSync(w.files.projects, JSON.stringify({ ...doc, version: Math.max(5, doc.version) }));
+  assert.match(await said(), /parcels\.example\.com open now/);
+  writeFileSync(w.files.projects, was);
+  assert.equal((await press(w.one, "todo-site", "confirm", { ticket: seen.ticket })).status, 200);
+  assert.deepEqual(JSON.parse(readFileSync(w.files.projects, "utf8")).projects[0].egress, { allow: [SITE] });
+  assert.deepEqual(await answersOf(w), [], "and no run starts");
 });
 
 test("the two halves of one press: an answer that is refused shuts the site again, one that may have gone leaves it, and nothing opens while the line can't be read (#1745)", live, async (t) => {

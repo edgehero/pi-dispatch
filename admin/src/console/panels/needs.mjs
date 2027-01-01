@@ -42,7 +42,7 @@ import { fileTrouble } from "./config.mjs";
 import { decisionsInFull, decisionsRoadmap, decisionsWait, DECISION_WORDS, goalWaitsText, goalsWaiting } from "./goal-decisions.mjs";
 import { ptagHtml } from "./frame.mjs";
 import { askHref, askItemOf, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectsByJob, waitingTail } from "./overview.mjs";
-import { answeringJobOf, answersOf, approvalEndsHtml, draftReady, draftStateOf, requestParts } from "./request.mjs";
+import { answeringJobOf, answersOf, approvalEndsHtml, draftReady, draftStateOf, requestParts, residentTodoParts } from "./request.mjs";
 import { askerOf, blocksNamed, forgeOut, goalsHeldHtml, pauseOf, storyHtml } from "./task.mjs";
 import { ptagOf, storyOf, titleOf } from "./tasks.mjs";
 
@@ -501,9 +501,16 @@ export function needInFull(view, it) {
     const acts = operator ? html`${canAct(view) ? decideNowForm(it.council) : null}${at === null ? null : ui.btn({ href: at, kind: ["sm", "ghost"], icon: "chev-r", label: "See its votes" })}` : null;
     return needCalmHtml({ ...it, answer: null, residentAnswer: null, acts, after: null, detail: said, why: null, suggest: null }, common);
   }
-  if (!run) return needCalmHtml(it, common);
-  const at = (over) => hrefTo(view, "task", { item, ...over });
-  const got = requestParts(p, view, { id: "ans-1", at: item === null ? (over) => askHref(view, p, over) : at });
+  // Which request the choice in the address is about: the one it picks, and of an address that picks none the open one.
+  const pick = needKeyOf(it), q = view.query ?? {}, mine = (q.pick ?? pick) === pick;
+  if (!run) {
+    // Issue #1872: an always-on automation's To do is done with here too. Tasks takes the choice a person presses in its own address, and is where the
+    // other pages that draw it lead; the one it was pressed on is the one the address picks.
+    const here = view.page === "tasks" ? { ...q, do: null } : {};
+    const own = residentTodoParts(it, view, { id: "ans-1", address: (over) => hrefTo(view, "tasks", { ...here, pick, ...over }), stays: q.do === undefined, mine });
+    return needCalmHtml(own.item, { ...common, parts: own.parts });
+  }
+  const got = requestParts(p, view, { id: "ans-1", at: (over) => askHref(view, p, over), mine });
   // Why no draft stands for it, or that one is on its way, as its task's own page says it at its top.
   const draft = draftStateOf(p, view), pause = pauseOf(p, view);
   const drafted = draft === null ? null : html`<p class="ny__s">${draft.text.startsWith(draft.title) ? null : html`${draft.title}. `}${draft.text}${draft.href ? html` <a class="link" href="${draft.href}">${draft.label}</a>` : null}</p>`;

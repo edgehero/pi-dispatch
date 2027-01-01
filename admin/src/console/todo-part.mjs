@@ -589,8 +589,10 @@ const itemText = (p) => (typeof p.target === "string" ? p.target.replace(/^[^/#]
  * `id` is the fields' id, `address(over)` its page's address with `{ do }` in it, `stays` that the page it is on is no address of the form
  * (the run's), which is then read again as it is once something was made; `limits` the planner's check of the run a report starts
  * (`todoCheck`), `solid` whether its button may be the solid one. A console that takes no change draws the state and no control.
+ * `mine` is whether the choice in the address is about this one (issue #1872): a page can hold more than one To do, and a press on
+ * one of them opens no form of another. Where it is not given, an address that names a question says it, and one that names none is this one's.
  */
-export function todoWays(p, view, todo, { id, address, stays = false, limits = null, solid = true, bare = false }) {
+export function todoWays(p, view, todo, { id, address, stays = false, limits = null, solid = true, bare = false, mine = (view.query?.question ?? p.question.id) === p.question.id }) {
   const q = p.question;
   const unread = canAct(view) && (todo === null || todo === undefined);
   const act = canAct(view) && !unread;
@@ -599,7 +601,7 @@ export function todoWays(p, view, todo, { id, address, stays = false, limits = n
   const lands = stays ? null : address({});
   const returned = q.returned ? returnedTile(p, todo, { now: view.now, lands, act, at }) : null;
   const hold = todoHeld(q, view.now);
-  const wanted = act && TODO_DO.includes(view.query?.do) ? view.query.do : null;
+  const wanted = act && mine && TODO_DO.includes(view.query?.do) ? view.query.do : null;
   const held = hold === null ? null : html`<div data-slot-here>${heldTile(p, todo, hold, { now: view.now, at, lands, act })}</div>`;
   if (!act) return html`${returned}${held}${unread ? html`<p class="ny__s">${TODO_WORDS.unread}</p>` : null}`;
   if (typeof limits?.refusal === "string") return html`${returned}${held}${refusedTile(limits.refusal)}`;

@@ -959,8 +959,8 @@ const PAGE_PARAMS = Object.freeze({
   tasks: ["view", "project", "goal", "who", "q", "all", "open", "pick", "do"],
   // The task, whether its draft fills the answer (`open`) or the person writes their own (`own`), whether what pi changed is shown, and
   // (issue #1470) what a person pressed of a To do on the way here, on the board too: the choice its form opens with (`TODO_DO`).
-  // Issue #1571: `lines` all, for every line of a proposed change.
-  task: ["item", "draft", "change", "do", "lines"],
+  // Issue #1571: `lines` all, for every line of a proposed change. Issue #1872: `question`, the To do that choice is about.
+  task: ["item", "draft", "change", "do", "lines", "question"],
   // Issue #1358: what the form is for, or the ask whose outcome the page shows. `options`: the automation the person's options were
   // set for, which they did not pick.
   "task-new": ["project", "repository", "folder", "automation", "options", "goal", "of", "ask", "draft", "plan", "tasks", "todo"],
@@ -1805,7 +1805,10 @@ export function parsePageQuery(name, searchParams) {
       if (lines !== null && lines !== "all") return { refusal: "lines must be all, or left out" };
       const act = todoDoOf(one("do"));
       if (act?.refusal) return act;
-      return { query: Object.freeze({ item, ...(lines === null ? {} : { lines }), ...(draft === null ? {} : { draft }), ...(change === null ? {} : { change: true }), ...act }) };
+      // Issue #1872: which To do a choice is about, where more than one stands on the task.
+      const question = one("question");
+      if (question !== null && !/^[a-f0-9]{64}$/.test(question)) return { refusal: "question must be a To do's id (64 of 0-9 and a-f), as its links on the page have it" };
+      return { query: Object.freeze({ item, ...(lines === null ? {} : { lines }), ...(draft === null ? {} : { draft }), ...(change === null ? {} : { change: true }), ...act, ...(question === null ? {} : { question }) }) };
     }
     case "task-new": {
       // Issue #1358: a project id, a member as projects.json spells one, a trigger's row as its page numbers it, the goal tab

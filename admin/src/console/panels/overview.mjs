@@ -837,7 +837,9 @@ export const TASK_OPEN_ANCHOR = "task-open";
  */
 export function askHref(view, p, over = {}) {
   const item = askItemOf(view, p);
-  return (item === null ? null : hrefTo(view, "task", { item, ...over })) ?? runHref(view, p?.jobId);
+  // Issue #1872: a choice says which To do it is about, also where one alone asks now: its task's page draws the ones that are held or being answered too.
+  const which = over.do && p.question?.id ? { question: p.question.id } : {};
+  return (item === null ? null : hrefTo(view, "task", { item, ...over, ...which })) ?? runHref(view, p?.jobId);
 }
 
 /** The task a request is on: the card that names its run, or (issue #1470) that waits in line for its day; else the item its run names. */

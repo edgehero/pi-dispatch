@@ -29,7 +29,7 @@ import { questionSetForm } from "../question-set-part.mjs";
 import { CHANGE_WORDS, changeWays, declinedSays } from "../protected-change-part.mjs";
 import { isProtectedChange } from "../../protected-change-view.mjs";
 import { keepBox } from "../project-keep.mjs";
-import { TODO_WORDS, returnedHtml, todoReportFacts, todoClock, todoReportedText, todoUntilText, todoWays, todoWordsOf } from "../todo-part.mjs";
+import { TODO_WORDS, returnedHtml, todoReportFacts, todoClock, todoPlace, todoReportedText, todoUntilText, todoWays, todoWordsOf } from "../todo-part.mjs";
 import { TODO_WAY_WORDS, todoReportDone } from "../todo-ways.mjs";
 import { forgeLinkOf, questionOpenSince } from "../../read-model.mjs";
 import { askedAgainAt, waitingSinceOf, workItemOfRun } from "../../work-view.mjs";
@@ -615,12 +615,25 @@ export function requestFull(p, view, { id, at, stays = false, facts = {}, top = 
 }
 
 /**
+ * The To do of an always-on automation `it` as every page that draws it whole takes it (issue #1872), with its form as a job's has: the item with
+ * what it offered in a list left out, and `parts` for `needCalmHtml`. `address(over)` is the page's address with a choice in it and `mine` whether the one
+ * it has is about this To do (`todoWays`). Its report starts no run, so no approval has to come before it. A question, a To do that is answered and a console that takes no change keep what they had.
+ */
+export function residentTodoParts(it, view, { id, address, stays = false, mine = undefined }) {
+  const p = it.request;
+  if (typeof p?.resident !== "string" || !isTodo(p.question) || p.question.state !== "open" || !it.todoOf || it.answered === true || !canAct(view)) return { item: it, parts: {} };
+  const ways = todoWays(p, view, it.todoOf.words, { id, address, stays, bare: true, mine });
+  // Another day, beside the moments of a day, opens this form and not the automation's own page.
+  return { item: { ...it, acts: null, after: null, answerHref: null, todoOf: { ...it.todoOf, href: (what) => todoPlace(address, p.question.id, what) } }, parts: { ways } };
+}
+
+/**
  * The same request for the calm drawing (issue #1706, `needs-calm.mjs` `needCalmHtml`): `{ item, parts, checked, folds }`. `item` is Needs
  * you's own, `parts` what only a request's page has of it, `checked` what pi-dispatch itself knows (`[[term, value]]`) and `folds` what a
  * task keeps behind a line of its own: what an approval cannot do, how a draft was decided, answering from a person's own pi. `facts`,
  * `id`, `at` and `stays` as `requestFull` takes them; a fold is a row of `kit.ways`. Every answer is the same action, off the same form.
  */
-export function requestParts(p, view, { id, at, stays = false, facts = {} } = {}) {
+export function requestParts(p, view, { id, at, stays = false, mine = undefined, facts = {} } = {}) {
   const operator = operatorOf(view);
   const guarded = isProtectedChange(p);
   const approval = p.reason === "awaiting-approval";
@@ -638,7 +651,7 @@ export function requestParts(p, view, { id, at, stays = false, facts = {} } = {}
   const act = canAct(view);
   // A To do behind an approval on its task says what comes first, whatever the check of its report came back with.
   const first = comesFirst(p, view);
-  if (isTodo(p.question)) parts.ways = todoWays(p, view, todoWordsOf(view, p.question.id), { id, address: at, stays, limits: first === null ? limits : { refusal: answerFirstText(first, { report: true }) }, bare: true });
+  if (isTodo(p.question)) parts.ways = todoWays(p, view, todoWordsOf(view, p.question.id), { id, address: at, stays, limits: first === null ? limits : { refusal: answerFirstText(first, { report: true }) }, bare: true, mine });
   else {
     const [opens, ways] = [hostsHtml(p, item, view), waysOf(p, item, view, { id, at, drew })];
     parts.ways = opens === null ? ways : html`${opens}${ways}`;

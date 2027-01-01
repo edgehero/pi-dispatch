@@ -8838,6 +8838,7 @@ export function createFleetReader(
         if (!got?.ok) return { unreachable: true };
         const choices = {};
         const words = {};
+        let files;
         for (const [id, record] of got.records) {
           const listed = questionChoicesOf(record);
           if (listed !== null) choices[id] = listed;
@@ -8846,6 +8847,8 @@ export function createFleetReader(
           const request = resident !== null ? questionRequestOf(record) : null;
           // Issue #1462: and a To do's steps, day, cost, ticks, hold and report, an operator's as a job's To do's are (`questionTodoOf`).
           const todo = resident !== null ? questionTodoOf(record) : null;
+          // Issue #1872: and which of the sites that were closed to it are open by now, as a job's To do says it.
+          if (todo?.closedSites !== undefined) todo.closedSites = closedSitesNow(record, { ...(files ??= egressFiles()), triggersPath: paths.triggersPath, fs });
           if (resident !== null) words[id] = { text: resident.text, item: resident.item, ...(request !== null ? { request } : {}), ...(todo !== null ? { todo } : {}) };
         }
         return { choices, words };
