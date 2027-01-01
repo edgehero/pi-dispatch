@@ -1016,6 +1016,12 @@ HOME_REVIEWS = [("api", "14:22", "14:29", "gh-1f0c", "a review of api#118"), ("w
                 ("billing", "14:50", "14:57", "gh-c418", "a review of billing#259")]
 
 
+# The colour of a review (#1884), on the cards that draw one until the build adds `review` and `on-review` to tokens.json and to the console's copy of it.
+REVIEW_CSS = """
+:root, [data-theme="light"] { --review: #006d77; --on-review: #ffffff; } [data-theme="dark"] { --review: #5fd8d8; --on-review: #06292b; }
+"""
+
+
 def run_summary(runs=HOME_RUNS, reviews=(), more=None):
     """The run timeline as a summary (#1476): one row per project, each run a thin bar on its lane, no words on the bars.
     Left of now what ran, right of now what is in line, dashed. A bar is a link to its run, and says what it was on hover
@@ -1034,7 +1040,7 @@ def run_summary(runs=HOME_RUNS, reviews=(), more=None):
         marks = []
         for _, a, b, rid, what in looks:
             tip = f"{rid}: {what}" + ("" if b else ", at work")
-            marks.append(f'<a href="#" aria-label="{tip}"><rect class="{'tp--ok' if b else 'tp--run'}" x="{pc(a):.2f}%" y="{h - 15}" width="{max((pc(b) if b else now) - pc(a), 0.6):.2f}%" height="6" rx="3"><title>{tip}</title></rect></a>')
+            marks.append(f'<a href="#" aria-label="{tip}"><rect class="rsum-rv" x="{pc(a):.2f}%" y="{h - 15}" width="{max((pc(b) if b else now) - pc(a), 0.6):.2f}%" height="6" rx="3"><title>{tip}</title></rect></a>')
         for _, lane, kind, a, b, rid, what in mine:
             y = 6 + off + lane * pitch
             tip = f"{rid}, in line: {what}" if kind == "next" else f"{rid}: {what}"

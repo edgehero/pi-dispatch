@@ -4,7 +4,7 @@ Home > Timeline, calm: what has been worked on, and what comes next?
 
 **How a person uses it.**
 - **The chart** has a line for each run, by project or by machine, each with its title and never with its id alone. Left of now it ran, right of now it is in line.
-- **Reviews** stand on a line of their own under the other runs of their project, with that word above it and the title of what was reviewed (#1884). The bar you pick says what the review found.
+- **Reviews** stand on a line of their own under the other runs of their project, in teal, with that word above it and the title of what was reviewed (#1884). The bar you pick says what the review found.
 - **The bar you picked** opens under it, with its steps.
 - **Why the next ones wait**: one line each.
 - Earlier, Later and Now move it. A person who wants a list has Runs as a list.

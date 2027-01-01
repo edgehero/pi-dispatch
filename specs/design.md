@@ -21261,9 +21261,14 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     **AMENDED 2027-01-01 (#1884): a review can be seen on Today and on the Timeline, and Home counts what has no room.** Both drew a
     review as any other run, since a day's run row carries neither its flow nor its purpose. With 3 runs at work and 2 requests that
     wait, Home left out 6 of 11 finished runs and never drew `row.more`. Reviews get a line of their own under the other runs of
-    their project, at most two rows of bars, beside the four the project has; the requests that wait share one; and Home says
+    their project, at most two rows of bars, beside the four the project has, and a colour of their own, teal; the requests that wait share one; and Home says
     "3 more". Done is drawn in `--line-strong`, in the key too. Not built yet.
-    - *Rejected:* a colour for a review. Amber is Held on these charts, and a review that failed has to be red.
+    The colour is for a review that is done or at work. One that failed stays red and one that waits for a person violet. `review` is
+    `#006d77` in light and `#5fd8d8` in dark: at least 9 (OKLab x 100) from every other mark of these charts, also with protanopia,
+    deuteranopia and tritanopia, and 6.1 and 10.5 to 1 against the page. It joins `tokens.json` and the console's copy with the build.
+    - *Rejected:* amber, which the lane In review has. It is Held on these charts.
+    - *Rejected:* pink, magenta and a lighter teal. With deuteranopia each comes within 2 to 8 of the grey of a finished run.
+    - *Rejected:* the colour without the line. A person who does not see it would be where he is today, and a busy project would drop them.
     - *Rejected:* knowing a review by its title or by a name of a label. An operator names both, so a page would guess.
     - *Rejected:* a switch that shows reviews. The owner asked to see them, and a switch is one more thing to find.
     **AMENDED 2026-12-30 (#1792): a task's story begins with the people.** The worker reads the comments on the look it makes

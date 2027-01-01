@@ -18,9 +18,9 @@ def rows_(items):
 # ---------------------------------------------------------------- Home > Timeline
 H0, H1, HN = 13.25, 16.75, 15.65
 REV = lambda bars: ("reviews", bars)  # the reviews of a project, on a line of their own with that word (#1884)
-HL = [("web", [[(13.65, 13.95, "ok", ""), (14.35, 14.6, "ok", ""), (14.85, 15.2, "ok", ""), (15.68, 16.75, "to", "New checkout tests")], [(13.8, 14.15, "ok", ""), (14.97, HN, "run", "Date format for exports"), (15.82, 16.75, "to", "Cache the export list, in 9m")], [(14.05, 14.5, "ok", ""), (15.1, 15.17, "bad", ""), (15.25, 15.5, "ok", "")], REV([(14.45, 14.57, "ok", "Product images"), (15.5, HN, "run", "Faster page load")])]),
+HL = [("web", [[(13.65, 13.95, "ok", ""), (14.35, 14.6, "ok", ""), (14.85, 15.2, "ok", ""), (15.68, 16.75, "to", "New checkout tests")], [(13.8, 14.15, "ok", ""), (14.97, HN, "run", "Date format for exports"), (15.82, 16.75, "to", "Cache the export list, in 9m")], [(14.05, 14.5, "ok", ""), (15.1, 15.17, "bad", ""), (15.25, 15.5, "ok", "")], REV([(14.45, 14.57, "rv", "Product images"), (15.5, HN, "rv", "Faster page load")])]),
       ("api", [[(14.87, 15.22, "you", "Export limit"), (15.72, 16.75, "to", "Rate limit docs page")], [(15.6, HN, "run", "Clear error for expired keys")]]),
-      ("billing", [[(13.6, 13.85, "ok", ""), (14.36, 14.83, "ok", "Round refunds")], [(14.3, HN, "run", "Usage metering"), (15.68, 16.75, "to", "Invoices as PDF, needs a slot")], REV([(14.85, 14.97, "ok", "Round refunds")])]),
+      ("billing", [[(13.6, 13.85, "ok", ""), (14.36, 14.83, "ok", "Round refunds")], [(14.3, HN, "run", "Usage metering"), (15.68, 16.75, "to", "Invoices as PDF, needs a slot")], REV([(14.85, 14.97, "rv", "Round refunds")])]),
       ("ops", [[(15.55, HN, "run", "Tidy the site folder")]])]
 
 
@@ -29,7 +29,7 @@ def hours_calm():
     def bar(bs, a, b, k, t):
         x, w = pc(a), pc(b) - pc(a)
         wide = w > 17 or k == "to"
-        lab = "" if not t else f'<text class="hrl-in hrl-in--{k}" x="{x:.2f}%" dx="10" y="18">{t}</text>' if wide else f'<text class="hrl-t{" hrl-d" if k == "ok" else ""}" x="{x:.2f}%" dx="-8" y="18" text-anchor="end">{t}</text>'
+        lab = "" if not t else f'<text class="hrl-in hrl-in--{k}" x="{x:.2f}%" dx="10" y="18">{t}</text>' if wide else f'<text class="hrl-t{" hrl-d" if k in ("ok", "rv") and b < HN else ""}" x="{x:.2f}%" dx="-8" y="18" text-anchor="end">{t}</text>'
         over = any(pc(o[1]) > x - (len(t) * 7 + 8) / 3.25 and o[0] < a for o in bs)  # on a phone a title stands only where no other bar is behind it
         if over and not wide:
             lab = lab.replace('class="hrl-t"', 'class="hrl-t hrl-d"')
@@ -45,7 +45,7 @@ def hours_calm():
     body = "".join(f'<div class="hrl-r"><h3><a href="#">{ptag(p)}</a></h3><ul>{"".join(lane(x) for x in ls)}</ul></div>' for p, ls in HL)
     chart = wcard("What ran, what runs, and what is next", f'<div class="hrl-c">{seg_(["Project", "Machine"], 0, "A line for each")}{seg_(["1h", "3h", "24h", "7 days"], 1, "How long")}<span>{btn("Earlier", "ghost")}{btn("Now", "")}{btn("Later", "ghost")}</span></div>'
                   f'<div class="hrl"><svg class="tl9-grid" aria-hidden="true">{grid}</svg>{body}</div><svg class="hrl-x" height="18" width="100%" aria-hidden="true">{axis}</svg>'
-                  '<p class="sl-k"><span><i class="hrl-k hrl-k--ok"></i>done</span><span><i class="hrl-k hrl-k--run"></i>at work</span><span><i class="hrl-k hrl-k--you"></i>needs you</span><span><i class="hrl-k hrl-k--bad"></i>failed</span><span><i class="hrl-k hrl-k--to"></i>in line</span></p>', id_="p-wrtc-chart", end='<a class="link" href="#">Runs as a list</a>')
+                  '<p class="sl-k"><span><i class="hrl-k hrl-k--ok"></i>done</span><span><i class="hrl-k hrl-k--run"></i>at work</span><span><i class="hrl-k hrl-k--rv"></i>review</span><span><i class="hrl-k hrl-k--you"></i>needs you</span><span><i class="hrl-k hrl-k--bad"></i>failed</span><span><i class="hrl-k hrl-k--to"></i>in line</span></p>', id_="p-wrtc-chart", end='<a class="link" href="#">Runs as a list</a>')
     one = wcard("Date format for exports", f'<p class="ask1__w">{ptag("web")}at work for 41 minutes, on mini1</p>' + steps_([("done", "Read", ""), ("done", "Reproduce", ""), ("now", "Change", "14m"), ("to", "Test", ""), ("to", "Open", "")]) + acts(btn("Open the task", "", "chev-r"), btn("Open run", "ghost")), id_="p-wrtc-one", sub="the bar you picked")
     look = wcard("Review of Round refunds", f'<p class="ask1__w">{ptag("billing")}done in 7 minutes, on build3</p><p class="pg-say">It asked for 2 changes, and pi made them.</p>' + acts(btn("Open the task", "", "chev-r"), btn("Open the review", "ghost"), btn("Open run", "ghost")), id_="p-wrtc-rv", sub="a review you picked")
     wait = wcard("Why the next ones wait", say_l([("clock", "New checkout tests", "until 07:00, and until its checks are green"), ("rerun", "Cache the export list", "tries again in 9 minutes"), ("chain", "Rate limit docs page", "until Export limit is answered"), ("fleet", "Invoices as PDF", "needs a slot on build3")]), id_="p-wrtc-wait")
@@ -186,7 +186,8 @@ def confirm_calm():
 
 CONFIRM_PARTS = [(i, "Every detail opens this" if k == 0 else "") for k, i in enumerate(re.findall(r'id="([\w-]+)"[^>]*data-panel', (home("WorkConfirm") / "preview.html").read_text()))]
 
-HRL_CSS = """
+HRL_CSS = REVIEW_CSS + """
+.hrl-b--rv { fill: var(--review); } .hrl-k--rv { background: var(--review); } .hrl-in--rv { fill: var(--on-review); }
 @media (max-width: 620px) { .hrl-d { display: none; } } .hrl .hrl-rv { margin-top: 4px; } .hrl-b--ok { fill: var(--line-strong); } .hrl-k--ok { background: var(--line-strong); } .hrl-rv small { display: block; color: var(--ink-muted); font-size: 12.5px; line-height: 16px; }
 """
 CSS40 = """
@@ -233,7 +234,7 @@ BUILT40 = {
 }
 G40 = lambda n, q, how, today, why, old, built=None: rd(q, how + END9, panels_of(n), today, why + "\n\n" + (BUILT_BOUND if built or n in BUILT40 else BOUND), built or BUILT40.get(n) or (BCD(old, 1713) if old in ("WorkKeptPages", "WorkKeptPage") else PCD(old)))
 GUIDES40 = lambda: {n: G40(n, *r) for n, r in {
-    'WorkRunTimelineCalm': ("Home > Timeline, calm: what has been worked on, and what comes next?", "- **The chart** has a line for each run, by project or by machine, each with its title and never with its id alone. Left of now it ran, right of now it is in line.\n- **Reviews** stand on a line of their own under the other runs of their project, with that word above it and the title of what was reviewed (#1884). The bar you pick says what the review found.\n- **The bar you picked** opens under it, with its steps.\n- **Why the next ones wait**: one line each.\n- Earlier, Later and Now move it. A person who wants a list has Runs as a list.", "The day's runs, what runs, waits and asks from the snapshot, and older runs from each machine's history for a day or 7 (`timeline-window.mjs`).", "It had 20 controls above the chart, and its bars named runs by their id.", "WorkRunTimeline"),
+    'WorkRunTimelineCalm': ("Home > Timeline, calm: what has been worked on, and what comes next?", "- **The chart** has a line for each run, by project or by machine, each with its title and never with its id alone. Left of now it ran, right of now it is in line.\n- **Reviews** stand on a line of their own under the other runs of their project, in teal, with that word above it and the title of what was reviewed (#1884). The bar you pick says what the review found.\n- **The bar you picked** opens under it, with its steps.\n- **Why the next ones wait**: one line each.\n- Earlier, Later and Now move it. A person who wants a list has Runs as a list.", "The day's runs, what runs, waits and asks from the snapshot, and older runs from each machine's history for a day or 7 (`timeline-window.mjs`).", "It had 20 controls above the chart, and its bars named runs by their id.", "WorkRunTimeline"),
     'WorkDiskCalm': ("A machine's disk, calm: will it get full, and what can go?", "- **What can go** leads, as the name of the first panel, with Free space now.\n- **One bar** for the whole disk, and one for each thing: dark stays, grey can go. Under each name stands why the rest stays. Purple is not used here.\n- **What it does by itself** is a scale with the free space on it: green, yellow, red.", "As before: each machine's free space where pi-dispatch writes and where Docker does, the split by kind with what may go, and whether it holds new jobs back (#1422).", "It was a table of four columns, and its bar was purple while nothing needed a person.", "WorkDisk",
                      BCD("WorkDisk", 1715, "It is a page of its own now, at `/fleet/host/disk`, behind What fills it on the machine's page.").replace("WorkDisk, on the same address.", "WorkDisk.")),
     'WorkKeptPagesCalm': ("Runs > Kept pages, calm: what did pi make, and where is it?", "- **Each file** has a small picture of itself, who made it, and until when it is kept. An image shows itself. A page shows its first screen without its scripts.\n- **Not in this list**: a machine that did not answer. The list never says that it is whole when it is not.\n- **The rest of it**: how long files are kept, what is pinned on Home, and who sees what.", "As before: every file a run or an always-on automation kept, read from each machine that is up (#1271). New here: the small pictures.", "It was a table of seven columns, and a person had to open a file to know which one it is.", "WorkKeptPages"),

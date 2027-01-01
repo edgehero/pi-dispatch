@@ -274,7 +274,8 @@ BUSY = [("web", l, k, a, b, f"gh-{i:02d}aa", w) for i, (l, k, a, b, w) in enumer
 BUSY_REVIEWS = [("web", a, b, f"gh-{i}r0c", f"a review of web#{n}") for i, (a, b, n) in enumerate([("13:46", "13:52", 498), ("14:08", "14:14", 499), ("14:30", "14:36", 502), ("14:54", "15:01", 509), ("15:22", "15:28", 511), ("15:33", None, 516)])]
 
 
-RSUM_CSS = """
+RSUM_CSS = REVIEW_CSS + """
+.rsum-rv { fill: var(--review); }
 .rsum__lbl--rv { flex-direction: column; align-items: flex-start; justify-content: space-between; box-sizing: border-box; padding: 4px 0; } .rsum__lbl--rv > span { display: flex; align-items: center; max-width: 100%; } .rsum__lbl--rv small { color: var(--ink-muted); font-size: 12.5px; line-height: 16px; }
 .rsum-m { flex: none; margin-left: 8px; color: var(--ink-muted); font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; }
 .rsum .tp--ok { fill: var(--line-strong); }
@@ -463,7 +464,7 @@ README24 = {
                        "- **Needs you**: the first request, to answer here: what it is about, what pi suggests and why, the choices and your own words. What it holds up stands above it. Details opens it whole. Two more are lines that say what they are about, the rest a number.\n"
                        "- **Goals**: each with its day, the projects that work toward it, its slack, a mark for each subgoal and how many are proven. Under them the two subgoals whose day comes first, with their project, and a goal that was completed and is not proven yet.\n"
                        "- **Where the work is**: the six lanes as numbers. Needs you is the number of the sidebar, everything that waits for a person, so there are never two.\n"
-                       "- **Today**: what ran and what is next, as bars. **The reviews of a project** have a line of their own under its other runs, with that word beside it (#1884). The colours say there what they say everywhere: at work, done, failed. Every run at work has a line, the questions that wait share one, and what has no room is a number beside the project, such as 3 more, which opens them. The ? says what each colour is. What pi did opens the same as a list. In the morning it opens on the night: from when you were last here, at least 3 hours and at most 24, with what was merged, what failed, and a goal that was completed or proven (#1724). Under it, what a session answered for you today, with the way to each and Stop (#1736).\n"
+                       "- **Today**: what ran and what is next, as bars. **The reviews of a project** have a line of their own under its other runs, with that word beside it, and in teal, a colour that nothing else has (#1884). One at work reaches the line of now, and one that failed is red. Every run at work has a line, the questions that wait share one, and what has no room is a number beside the project, such as 3 more, which opens them. The ? says what each colour is. What pi did opens the same as a list. In the morning it opens on the night: from when you were last here, at least 3 hours and at most 24, with what was merged, what failed, and a goal that was completed or proven (#1724). Under it, what a session answered for you today, with the way to each and Stop (#1736).\n"
                        "- **Pinned**: each pinned page or file as a small picture with its name, the first three on a phone. Who pinned it, how long it stays and Unpin are on hover, and on All kept pages. One that is gone says so.\n"
                        "- **pi suggests**: the first one with its reason, to try here, and the others as lines. On a phone those are a number.\n"
                        "- **Last 7 days**: what was merged each day, and what was paid.\n"
