@@ -144,6 +144,7 @@
         "panels/task-settled-read-only",
         "panels/task-todo-read-only",
         "panels/task-todo-steps-read-only",
+        "panels/task-todo-tasks-read-only",
         "panels/tasks-read-only",
         "panels/trigger-gets-read-only",
         "panels/updates-readonly",
