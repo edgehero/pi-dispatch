@@ -26,8 +26,8 @@ async function machine({ refs, bindings = { anthropic: "claude-a" }, choice = nu
 	s.look = async (attemptsMade = 0, own = {}) => {
 		const from = s.ran.length, out = await w.pickup("anthropic", { attemptsMade, attempts: attemptsMade + 1, id: own.id ?? "gh-1", data: { provider, model, models: refs, ...(refs.length > 1 ? { fallbackModels: refs.slice(1) } : {}), ...data, ...own.data }, deps: {
 			agentRuntime, approvalRuntime: { before: async () => ({ ok: true }), finish: async () => {}, after: async () => ({ ok: true }) },
-			// pi has no key for Google here.
-			checkFailoverCandidate: async (one) => (one.provider === "google-ai-ultra" && s.noGoogle ? "provider-unconfigured" : null),
+			// The provider that pi has no key for here.
+			checkFailoverCandidate: async (one) => (s.without === one.provider ? "provider-unconfigured" : null),
 			imagePreflight: async () => ({ ok: true, capabilities: ["exitAuth", "modelPolicy", "modelRoles", "modelFailover", "subscriptionAuth", "costCap"] }),
 			runContainer: async ({ job, subscriptionAuth }) => { s.ran.push(`${job.provider}/${job.model} ${job.agent ?? "pi"} ${(subscriptionAuth ?? []).map((one) => one.connectionId).join() || "key"}`); return s.results.shift() ?? DONE; }, ...deps, ...own.deps,
 		}, options: { hostName: "h", overlayModels: () => s.overlay?.() ?? null, readModelAgents: () => s.choice ?? {}, findAgent: (one) => one?.agent, previousRecord: async () => s.records.at(-1) ?? null, recordRun: (one) => s.records.push(buildRecord({ host: "h", ...one, startedAt: new Date(NOW + 1000).toISOString(), endedAt: new Date(NOW + 2000).toISOString() })) } });
@@ -46,7 +46,7 @@ test("an answer to work that a plan paid for goes on with no key, also where its
 	for (const back of [false, true]) {
 		for (const [name, results, before, want] of [["Claude's plan is full", [DONE], (s) => s.claudeFull(), WAITS], ["Claude does not answer", [DONE, BUSY], null, { ran: [], end: "model-failover-no-candidate", why: undefined }]]) {
 			const s = await machine({ refs: [NEON, CLAUDE, KEY], choice: AGY }), what = `${name}, ${back ? "given back" : "nothing changed"}`;
-			Object.assign(s, { full: true, noGoogle: true, results: [...results] });
+			Object.assign(s, { full: true, without: "google-ai-ultra", results: [...results] });
 			assert.deepEqual(await s.look(), on(ON_CLAUDE), what);
 			if (back) s.choice = null;
 			s.records.length = 0;
@@ -57,10 +57,16 @@ test("an answer to work that a plan paid for goes on with no key, also where its
 	}
 	// A key that paid before the answer pays after it.
 	const keyed = await machine({ refs: [NEON, KEY], bindings: {} });
-	keyed.noGoogle = true;
+	keyed.without = "google-ai-ultra";
 	assert.deepEqual(await keyed.look(), on(`${KEY} pi key`));
 	keyed.records.length = 0;
 	assert.deepEqual(await keyed.look(0, ANSWER), on(`${KEY} pi key`));
+	// And a list that names a key's model first does so on purpose, also where a plan paid before the answer.
+	const named = await machine({ refs: [KEY, CLAUDE] });
+	named.without = "mistral";
+	assert.deepEqual(await named.look(), on(ON_CLAUDE));
+	named.without = null; named.records.length = 0;
+	assert.deepEqual(await named.look(0, ANSWER), on(`${KEY} pi key`));
 });
 
 test("a try that did nothing opens no other model to work that an earlier one may have done (issue #1869)", async () => {
