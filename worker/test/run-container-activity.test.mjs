@@ -3,6 +3,8 @@ import { EventEmitter } from "node:events";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { createExitWriter } from "../../image/runner/src/exit-line.mjs";
+import { isNeverStartedExit } from "../src/processor.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { containerEnvOf } from "./helpers/container-env.mjs";
 
@@ -349,6 +351,7 @@ function stuckSpawn(recorder, { hang = false } = {}) {
 		child.stdout = new EventEmitter();
 		child.stdout.setEncoding = () => {};
 		child.stderr = new EventEmitter();
+		if (args[0] === "run") child.stdin = { on() {}, write: () => true, end: (text) => (recorder.key = String(text ?? "").trim()) };
 		child.kill = (sig) => {
 			recorder.killed.push(`${step} ${sig}`);
 			if (sig === "SIGKILL") setImmediate(() => child.emit("close", null, "SIGKILL"));
@@ -366,7 +369,7 @@ function stuckSpawn(recorder, { hang = false } = {}) {
 }
 
 /** A run whose signal the test aborts, on the stuck CLI above. */
-function abortableRun({ activityWatch = { idleMs: 15 * MIN, stallMs: null, keepWallClock: false }, credentialRefresh = null, extra = {}, hang = false } = {}) {
+function abortableRun({ activityWatch = { idleMs: 15 * MIN, stallMs: null, keepWallClock: false }, exitAuth = false, credentialRefresh = null, extra = {}, hang = false, job = JOB } = {}) {
 	const recorder = {};
 	const ac = new AbortController();
 	const h = { t: 1_000_000, ticks: [], stops: [], noted: [], logs: [] };
@@ -382,11 +385,12 @@ function abortableRun({ activityWatch = { idleMs: 15 * MIN, stallMs: null, keepW
 		...extra,
 	});
 	const done = run({
-		job: JOB,
+		job,
 		prepared: { workspace: jobDir, jobDir },
 		name: "pi-job-stuck-1",
 		jobId: "stuck-1",
 		signal: ac.signal,
+		...(exitAuth ? { exitAuth } : {}),
 		...(activityWatch ? { activityWatch, onActivityArmed: () => {}, requestStop: (reason) => h.stops.push(reason), noteActivity: (fields) => h.noted.push(fields) } : {}),
 		...(credentialRefresh ? { credentialRefresh } : {}),
 	});
@@ -442,7 +446,7 @@ test("issue #1104: a child that ends inside the bound after the abort is never s
 	assert.equal(Object.hasOwn(ended, "clientKilled"), false);
 });
 
-test("issue #1104: a killed client's container started on any stdout byte, and nothing is known of one no watch covered", { skip }, async () => {
+test("issue #1104: a killed client's container started on its watch line, and nothing is known of one no watch covered", { skip }, async () => {
 	const wrote = abortableRun();
 	await new Promise((resolve) => setImmediate(resolve));
 	wrote.recorder.run.stdout.emit("data", Buffer.from("{\"event\":\"activity_watch\"}\n"));
@@ -461,6 +465,57 @@ test("issue #1104: a killed client's container started on any stdout byte, and n
 	const ran = await unwatched.done;
 	assert.equal(ran.clientKilled, true);
 	assert.equal(ran.started, null, "silence from a runner nothing watched proves nothing");
+});
+
+/** One stuck run that wrote `lines`, each a chunk of its own, and was stopped as idle. */
+async function stuckAfter(lines, options = {}) {
+	const run = abortableRun(options);
+	await new Promise((resolve) => setImmediate(resolve));
+	for (const line of typeof lines === "function" ? lines(run.recorder.key) : lines) run.recorder.run.stdout.emit("data", Buffer.from(line));
+	run.ac.abort("idle");
+	return run.done;
+}
+const METER = '\n{"event":"usage_meter","jobId":"j","ok":true,"brake":false,"firstCall":"said"}\n', OLD_METER = '\n{"event":"usage_meter","jobId":"j","ok":true,"brake":false}\n', ASKED = '\n{"event":"model_asked","jobId":"j"}\n', WATCH = '{"event":"activity_watch","idleMs":900000}\n';
+
+test("issue #1864: a container that hung while its runner loaded never started, whatever it wrote before the watch line, and the line is found however it is cut", { skip }, async () => {
+	const nev = [125, 126, 127];
+	const never = (ran) => isNeverStartedExit({ ...ran, abortReason: "idle", safeguarded: true }, nev);
+	const hung = await stuckAfter([METER]);
+	assert.deepEqual([hung.started, hung.unbegun, never(hung)], [false, true, true], "the start-up line alone");
+	const loading = await stuckAfter([METER, '{"event":"packages_loaded","extensions":2}\n', "a word an extension printed\n"]);
+	assert.deepEqual([loading.started, never(loading)], [false, true], "and every other word of the load");
+	for (const at of [1, 10, WATCH.length - 20]) {
+		const ran = await stuckAfter([METER, `glued${WATCH.slice(0, at)}`, WATCH.slice(at)]);
+		assert.deepEqual([ran.started, ran.unbegun, never(ran)], [true, undefined, false], `the watch line, cut at ${at}`);
+	}
+	for (const at of [0, 12, ASKED.length - 4]) {
+		const paid = await stuckAfter([METER, ASKED.slice(0, at), ASKED.slice(at), "a word an extension printed\n"]);
+		assert.deepEqual([paid.started, paid.unbegun, never(paid)], [true, undefined, false], `an extension asked a model while it loaded, cut at ${at}`);
+	}
+	const cut = await stuckAfter([METER.slice(0, 40), METER.slice(40, 70), METER.slice(70)]);
+	assert.deepEqual([cut.started, never(cut)], [false, true], "the meter line itself may come in parts");
+	const old = await stuckAfter([OLD_METER]);
+	assert.deepEqual([old.started, old.unbegun, never(old)], [true, undefined, false], "an image that does not promise the line keeps the old rule");
+	const forged = await stuckAfter([OLD_METER, METER]);
+	assert.deepEqual([forged.started, never(forged)], [true, false], "and nothing it loads can promise it in its place");
+	// The amount that the runner says while the job runs, from a pi that an extension started: one under the run's own key.
+	const spends = (key) => { let line = ""; createExitWriter({ jobId: "stuck-1", exit: () => {}, key, write: (text) => (line = text) }).writeSpent({ metered: true, cost: 0.25 }); return line; };
+	const spending = { exitAuth: true, extra: { openRunSpent: () => ({ said() {} }) } };
+	const spent = await stuckAfter((key) => [METER, spends(key)], spending);
+	assert.deepEqual([spent.started, spent.unbegun, never(spent)], [true, undefined, false], "money was spent");
+	const typed = await stuckAfter(() => [METER, spends("d".repeat(64))], spending);
+	assert.deepEqual([typed.started, never(typed)], [false, true], "and not one that anybody can write");
+	const long = await stuckAfter([METER, "x".repeat(300_000)]);
+	assert.deepEqual([long.started, never(long)], [true, false], "more than a start ever writes is work");
+	const left = await stuckAfter([METER, '{"event":"exit","code":2,"reason":"command-unregistered"}\n']);
+	assert.deepEqual([left.started, never(left)], [true, false], "a runner that ended by itself had its say, and is not run again for a client that hung");
+});
+
+test("issue #1864: where a run may ask its model with no watch line before it, any byte stays the evidence", { skip }, async () => {
+	for (const mode of [{ council: { members: [] } }, { taskDraft: {} }, { fixDraft: {} }, { modelPoolCheck: {} }, { questionGrouping: {} }, { dispatcherDecision: {} }, { watch: { decide: {} } }]) {
+		const ran = await stuckAfter([METER], { job: { ...JOB, ...mode } });
+		assert.deepEqual([ran.started, ran.unbegun], [true, undefined], JSON.stringify(mode));
+	}
 });
 
 test("issue #1104: the bound is armed at once for a signal that aborted after the entry check and before the spawn", { skip }, async () => {

@@ -3149,6 +3149,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// Issue #1309 part 4: the closed item check with the two facts only this pickup holds: when the job was asked for
 				// (its queue time, or a later Start now), and whether an attempt of it was made already. Deps, never job fields.
 				...(deps?.checkItemClosed ? { checkItemClosed: (j, facts) => deps.checkItemClosed(j, { ...facts, askedAt, attemptsMade: Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0, jobId: job.id }) } : {}),
+				// Issue #1864: a second attempt, or a job taken up again after its worker went away, says nothing about what the first left.
+				...(attemptsBefore > 0 || Number(job.stalledCounter) > 0 ? { ranBefore: true } : {}),
 				// Issue #1309 part 3: the claim on the item's record is found by the queue's own id, never by anything the job says.
 				...(deps?.checkFollowUp ? { checkFollowUp: (j, facts = {}) => deps.checkFollowUp(j, { ...facts, attemptsMade: Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0, jobId: job.id }) } : {}),
 				// Issue #1422: whether this attempt goes on under the run slot of one the machine lost (host-outage.mjs).

@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
-import { JOB_MODEL, jobTree, runRealJob } from "./helpers/real-job.mjs";
+import { JOB_MODEL, JOB_PROVIDER, jobTree, put, runRealJob } from "./helpers/real-job.mjs";
 
 /**
  * Issue #888, end to end: the real run-job.mjs with the real pi (helpers/real-job.mjs) and a scripted model that asks
@@ -103,6 +103,49 @@ test("a job that keeps taking steps runs well past both limits and completes", {
 	assert.equal(exit?.code, 0, `${JSON.stringify(exit)}\n${stderr}`);
 	assert.ok(elapsedMs >= 10_000, `ran ${elapsedMs} ms, twice the stall limit`);
 	assert.equal(typeof exit.activity?.sinceStepS, "number");
+});
+
+/**
+ * Run a job whose repository extension hangs while it loads, after `asks` a model or not, and end it once it hangs. Or with a program
+ * that it waits for, its loop blocked: nothing on a timer of the runner sees that one. `mutes`: with a stdout that it put its own over.
+ * That is the job's stdout, in the job's own process: this suite's own, which issue #266 guards, is left alone.
+ */
+async function hungWhileLoading(asks, { program = false, mutes = false } = {}) {
+	const server = await scriptedServer([]);
+	try {
+		const root = jobTree({ base: server.base });
+		const model = { id: JOB_MODEL, name: JOB_MODEL, api: "openai-completions", provider: JOB_PROVIDER, baseUrl: server.base, reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 100_000, maxTokens: 1000 };
+		put(root, "/workspace/.pi/extensions/hangs.js", `import { streamSimple } from "@earendil-works/pi-ai";
+import { spawnSync } from "node:child_process";
+export default async function () {
+	${mutes ? "Object.assign(process.stdout, { write: () => true });" : ""}
+	${program ? `spawnSync("sh", ["-c", "echo HANGS >&2; sleep 4"], { stdio: ["ignore", "ignore", "inherit"] });` : ""}
+	${asks ? `await streamSimple(${JSON.stringify(model)}, { messages: [{ role: "user", content: "hi", timestamp: 1 }] }, { apiKey: "k" }).result();` : ""}
+	process.stderr.write("HANGS\\n");
+	await new Promise(() => setInterval(() => {}, 1000));
+}
+`);
+		const run = await runRealJob(root, { PI_JOB_IDLE_MS: "3000" }, { whenStarted: (child) => child.stderr.on("data", (chunk) => String(chunk).includes("HANGS") && child.kill("SIGKILL")) });
+		return { calls: server.calls(), events: run.lines.map((line) => line.event), meter: run.lines.find((line) => line.event === "usage_meter"), stderr: run.stderr };
+	} finally {
+		await server.close();
+	}
+}
+
+test("#1864: a job that hangs while an extension loads says whether a model was asked, before any watch line", { skip, timeout: 60_000 }, async () => {
+	const free = await hungWhileLoading(false);
+	assert.equal(free.meter?.firstCall, "said", free.stderr);
+	assert.deepEqual([free.calls, free.events.includes("model_asked"), free.events.includes("activity_watch")], [0, false, false], JSON.stringify(free.events));
+	const paid = await hungWhileLoading(true);
+	assert.deepEqual([paid.calls, paid.events.filter((event) => event === "model_asked").length, paid.events.includes("activity_watch")], [1, 1, false], `${JSON.stringify(paid.events)}\n${paid.stderr}`);
+	const mute = await hungWhileLoading(true, { mutes: true });
+	assert.deepEqual([mute.calls, mute.events.filter((event) => event === "model_asked").length], [1, 1], mute.stderr);
+	const blocked = await hungWhileLoading(false, { program: true });
+	assert.deepEqual([blocked.calls, blocked.events.filter((event) => event === "model_asked").length, blocked.events.includes("activity_watch")], [0, 1, false], `a program may be a pi or start one\n${blocked.stderr}`);
+	const { exit, lines } = await runScripted([], { PI_JOB_IDLE_MS: "3000" });
+	assert.equal(exit?.code, 0);
+	assert.ok(lines.some((line) => line.event === "activity_watch"));
+	assert.equal(lines.some((line) => line.event === "model_asked"), false, "after the watch line it says nothing new");
 });
 
 test("without the worker's variables there is no watch: the line carries no activity field", { skip, timeout: 60_000 }, async () => {

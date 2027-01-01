@@ -45,6 +45,9 @@ import { QUESTION_TODO_OPTIONS } from "./question-contract.mjs";
 export const THINKING_LEVEL_INVALID_COMMENT = "Refused: this job asks for a thinking level that is not one of off, minimal, low, medium, high, xhigh or max, so no container was started and nothing was spent. Check the trigger's `run.thinkingLevel` and re-run it. Not run.";
 export const MODEL_AGENTS_INVALID_COMMENT = "Refused: the base commit's agent definitions are invalid. Fix their frontmatter and retry. Not run.";
 
+/** An idle stop of a run whose runner never got as far as its session (issue #1864): there is no work that could be partial. */
+export const IDLE_BEFORE_WORK_COMMENT = "Stopped: this run was still starting when its idle limit was reached, so it was ended. It had not begun to work, so there is no partial work. Not retried.";
+
 export const TERMINAL_COMMENTS = {
 	"model-pool-check-refused": "Stopped: the model pool check's model or input could not be used in the job image, before any call. Not retried.",
 	// Issue #1240. Two refusals before any call, so each says that nothing was spent.

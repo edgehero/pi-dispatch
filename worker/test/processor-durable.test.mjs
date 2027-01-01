@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { forgeDeliveryJobId } from "../src/job-id.mjs";
 import { InfraRetry, NewerReleaseHold, RECOVERY_CAP, RECOVERY_COMMENTS, RECOVERY_ENQUEUED, RECOVERY_RETRY_WAIT_MS, RecoveryWaitHold, runJob } from "../src/processor.mjs";
 import { makeRunningJobs } from "../src/index.mjs";
-import { FAILED_COMMENT_BY_REASON, SUBSCRIPTION_LIMIT_AFTER_TOOLS } from "../src/comment-tables.mjs";
+import { FAILED_COMMENT_BY_REASON, SUBSCRIPTION_LIMIT_AFTER_TOOLS, TERMINAL_COMMENTS } from "../src/comment-tables.mjs";
 import { buildRecord } from "../src/run-history.mjs";
 import { dollarWindowPlan } from "../src/dollar-budget.mjs";
 import { RUN_BUDGET_MAX_KEYS, makeRunBudgetLedger } from "../src/run-budget-ledger.mjs";
@@ -243,6 +243,12 @@ test("every new refusal comes before the mint, the claim and every reserve", asy
 		assert.ok(!ledger.calls.some((c) => c[0] === "claimSlot" || c[0] === "nextSeq"), `${reason}: no claim`);
 		assert.ok(calls.some((c) => c[0] === "comment" && c[1] === RECOVERY_COMMENTS[reason]), `${reason}: its fixed comment`);
 	}
+});
+
+test("a recovery stopped as idle before it began never says that there is no partial work: the run before it may have left some (#1864)", async () => {
+	const { deps: d, calls } = deps({ runContainer: async () => ({ code: 137, aborted: true, abortReason: "idle", unbegun: true }) });
+	assert.equal((await runJob(recoveryJob(1), d)).reason, "idle");
+	assert.deepEqual(calls.filter((c) => c[0] === "comment").map((c) => c[1]), [TERMINAL_COMMENTS.idle]);
 });
 
 test("a superseded recovery (its run's pointer AND store are gone) is refused silently, before the mint, and cleans up nothing", async () => {

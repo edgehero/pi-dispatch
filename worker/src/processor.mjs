@@ -7,7 +7,7 @@ import { storedBilling } from "./billing-class.mjs";
 import { makeCreditSpend } from "./plan-credit-start.mjs";
 import { apiKeyVariable } from "./provider-key.mjs";
 import { mergePolicyJobProblem } from "./merge-policy.mjs";
-import { COUNCIL_LATE_COMMENT, MERGE_POLICY_COMMENTS, EGRESS_LISTS_COMMENTS, PRIVATE_ENDPOINT_COMMENTS, THINKING_LEVEL_INVALID_COMMENT } from "./comment-tables.mjs";
+import { COUNCIL_LATE_COMMENT, MERGE_POLICY_COMMENTS, EGRESS_LISTS_COMMENTS, PRIVATE_ENDPOINT_COMMENTS, IDLE_BEFORE_WORK_COMMENT, THINKING_LEVEL_INVALID_COMMENT } from "./comment-tables.mjs";
 import { readQuestionContext } from "./question-context.mjs";
 import { stageModelRoleInputs } from "./agent-snapshot.mjs";
 import { OBJECT_ALTERED } from "./git-hardening.mjs";
@@ -1297,6 +1297,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// | { refused }` (follow-up-start.mjs `checkPickup`, the queue's own facts bound by index.mjs); a throw is a read that did
 		// not answer. Unwired, no follow-up starts: nobody asked for one by itself.
 		checkFollowUp = async () => ({ refused: FOLLOW_UP_STALE_REASON }),
+		// Issue #1864: whether an earlier attempt of this job ran, or may have. What that one left is not this attempt's to speak for.
+		ranBefore = false,
 		// Issue #1309 part 3: `noteFollowUpStart(job)` writes that a follow-up's container is about to start, on its claim.
 		noteFollowUpStart = async () => {},
 		// Issue #504 part B: the project decided at pickup on the folder as named, and a function giving the project of a
@@ -4215,7 +4217,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			if (!(await settledWithin(deps.working.add, deps.workingLabelBoundMs))) log("working_label_slow", { jobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, step: "on" });
 		}
 		containerAsked = true;
-		const { canaryLoad: canaryLoadOfRun = null, agentTalk = null, refusedTools = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, cutShort = false, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, mainVerdictDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, providerFailure = null, providerRefusal = null, refusedCalls = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, pauseClosed = false, pauseSkipped = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => (pauseAsk === null ? startContainer(containerArgs()) : runWithPauses({ ...deps.questionPause.run, start: startPausing, ask: pauseAsk, touch: () => (keepJobDirYoung(prepared.jobDir), stillAsks()) }).finally(() => asks(false))), credentialFacts);
+		const { canaryLoad: canaryLoadOfRun = null, agentTalk = null, refusedTools = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, cutShort = false, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, mainVerdictDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, providerFailure = null, providerRefusal = null, refusedCalls = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, pauseClosed = false, pauseSkipped = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, unbegun = false, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => (pauseAsk === null ? startContainer(containerArgs()) : runWithPauses({ ...deps.questionPause.run, start: startPausing, ask: pauseAsk, touch: () => (keepJobDirYoung(prepared.jobDir), stillAsks()) }).finally(() => asks(false))), credentialFacts);
 		// Issue #1470: stopped while the runtime had not been asked for a container yet (a cancel, the job's time), so the answer this
 		// run took is given back with the refusal. One stopped later may have run, and keeps it.
 		if (questionStartedAt !== null && aborted === true && clientKilled !== true && started === false) {
@@ -4444,7 +4446,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// `abortReason` itself never reaches the record -- buildRecord copies named fields only.
 		// exitCode/turns/tokens carry the container's own exit, turn count, and usage totals; budgetReserved true post-reserve.
 		if (aborted) {
-			// Issue #1104: a time limit stopped a container that never wrote a line, on a runtime that did not answer the stop,
+			// Issue #1104: a time limit stopped a container that never wrote a line (issue #1864: or no line past its runner's own
+			// loading, where the run says when its session stands), on a runtime that did not answer the stop,
 			// so its CLI client had to be killed (`isNeverStartedExit` holds the whole rule). Its runner never reached a model
 			// call, so it is refunded as never-started: retried while the job has attempts left (a forge job's or a queued local
 			// run's), failed when it has none (a scheduled tick), and any later attempt on that container's name or folder waits
@@ -4461,7 +4464,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			const reason = Object.hasOwn(ABORT_RECORD_REASONS, abortReason ?? "") ? ABORT_RECORD_REASONS[abortReason] : "worker-abort";
 			// Awaited bare like every determinate refusal above: the adapter never throws by contract, and
 			// the one swallowed comment in this file (the catch's) justifies itself by its position.
-			await comment(job, TERMINAL_COMMENTS[reason]);
+			// Issue #1864: an idle stop before the run began to work left nothing partial, and says so. Not where an earlier attempt, or
+			// the run this one goes on for, may have left something.
+			const nothingBegun = reason === "idle" && unbegun === true && !ranBefore && !isRecovery;
+			await comment(job, nothingBegun ? IDLE_BEFORE_WORK_COMMENT : TERMINAL_COMMENTS[reason]);
 			return { outcome: "policy", reason, exitCode: code, turns, tokens, provider: job.provider ?? null, model: job.model ?? null, session: mergeSession(prepared, session), budgetReserved: true, ...(dollars ? { dollars } : {}), ...(resources ? { resources } : {}), ...(progress ? { progress } : {}) };
 		}
 

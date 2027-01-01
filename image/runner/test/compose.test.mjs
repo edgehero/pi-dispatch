@@ -311,7 +311,7 @@ test("run-job refuses an unenforceable cost cap or model list after the meter in
 	assert.match(src, /notionalProviders: subscriptionEntries\.length > 0 \? notional : null,/, "the meter writes costNotional only for a job with subscription entries");
 	assert.ok(src.indexOf("const notional =") < src.indexOf("const meter = createUsageMeter("), "the set exists before the meter");
 	assert.ok(src.indexOf("const policyGuard =") < install, "the guard exists before the install that hands it to both halves");
-	assert.match(src, /installProcessUsageMeter\(\{ ModelRuntime, runtime: modelRuntime, meter, log, guard: policyGuard, children: childWatch \}\)/);
+	assert.match(src, /installProcessUsageMeter\(\{ ModelRuntime, runtime: modelRuntime, meter, log, guard: policyGuard, children: childWatch, saysFirstCall: true \}\)/);
 	assert.match(src, /\{ \.\.\.meter\.snapshot\(\), \.\.\.\(policyGuard \? childWatch\.guardFields\(policyGuard\.snapshot\(\)\) : \{\}\), \.\.\.charged, \.\.\.limitWarnedFields\(\), \.\.\.\(keylessRefusals \? \{ keylessRefused: keylessRefusals\.count\(\) \} : \{\}\) \}/, "the policy fields ride the exit line only when a policy is set, the children's counters added, and last a keyless resident's count (issue #1136)");
 	// Issue #985: after them, and only under a cap, what the cap charged (the children's added) and whether it warned.
 	assert.match(src, /const charged = policyGuard\?\.cost \? \{ \.\.\.childWatch\.chargeFields\(policyGuard\.charges\(\)\), costWarned: costWarnings\?\.warned\(COST_CAP\) === true \? 1 : 0 \} : \{\};/, "the cap's charge keys ride only under a cap");
@@ -346,7 +346,7 @@ test("run-job hands the meter the children hook on the ledger directory, and the
 	const ledger = src.indexOf("const childLedger = openChildLedger(");
 	const meter = src.indexOf("const meter = createUsageMeter({");
 	// Issue #1098: and the job's notional set, only for a job with subscription entries.
-	const watch = src.indexOf("childWatch = createChildWatch({ dir: childLedger.dir ?? null, meter, guard: () => policyGuard, log, notional: subscriptionEntries.length > 0 ? notional : null });");
+	const watch = src.indexOf("childWatch = createChildWatch({ dir: childLedger.dir ?? null, meter, guard: () => policyGuard, log, onChild: noteAsked, notional: subscriptionEntries.length > 0 ? notional : null });");
 	const guard = src.indexOf("const policyGuard = createPolicyGuard(");
 	const install = src.indexOf("await installProcessUsageMeter(");
 	assert.ok(ledger > 0 && meter > ledger && watch > meter && guard > watch && install > guard, "the ledger, the meter, the hook (which sets the empty fold, so the three keys are on every exit line), the guard, the install");
