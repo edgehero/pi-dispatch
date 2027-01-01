@@ -21288,6 +21288,20 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
       The key, the place, and the name of each bar on hover and for a screen reader say it without the colour.
     - *Rejected:* knowing a review by its title or by a name of a label. An operator names both, so a page would guess.
     - *Rejected:* a switch that shows reviews. The owner asked to see them, and a switch is one more thing to find.
+    **AMENDED 2027-01-01 (#1895): a To do that asks for a mail ends when the mail is sent, and the task keeps a place for the answer.**
+    The card drew sending and answering as one To do with one Done. A person sent the mail and pressed it, so nothing asked for the
+    answer when it came. Now I sent it ends the To do. The task waits for that somebody until a day, out of the count of Needs you
+    and without a slot, as a To do that is ordered does, and its page has the place for the answer open (WorkAnswerCalm): words,
+    pictures and any file, from whom, and when it came. It starts one run or is only kept. Its text reaches pi between marks that say
+    whose words they are, and only operators and pi read it unless the person puts it on the issue. Message pi takes the same on
+    any task that is not finished. Not built yet; the bounds that the card names (20,000 characters, 10 MB a file, 25 MB together)
+    are a proposal, since these files stand beside the pictures of tasks, which share 100 MB.
+    - *Rejected:* the To do stays open until the answer is there. It would stand in Needs you for days while nobody can do anything.
+    - *Rejected:* a button on Home, such as I got an answer. New task stands on every page, and a mail pasted there finds its task by
+      the address of its sender. The wait itself has the button in each list.
+    - *Rejected:* the answer as a comment on the issue, as Add this to it does. The repository may be public, and a mail holds names.
+    - *Rejected:* pi reads the person's mailbox, or has an address of its own. Either lets a stranger start a run.
+    - *Rejected:* all answers before pi goes on. Two suppliers answer weeks apart, and one is often enough to begin.
     **AMENDED 2026-12-30 (#1792): a task's story begins with the people.** The worker reads the comments on the look it makes
     anyway, and only where the item changed, so a page still never asks a forge (`REQ-TASK-STORY`).
     - *Rejected:* reading them as the page opens. A page would wait on a forge, and each view would spend the budget the jobs use.
@@ -30980,3 +30994,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2027-01-01 (#1870, a button for an agent's sign-in) | **`DES-AGENT-JOB` AMENDED**: the button starts the same command, what of the program's text is read, and when a machine says who is signed in. |
 | 2027-01-01 (#1860, a To do names its task) | **`DES-LOOK-FIRST` AMENDED**, two NEW bullets: why the tasks of a To do have a key of their own that the maker of the task writes, and why what a person was writing is put by. |
 | 2027-01-01 (#1865 #1867 #1868 #1869) | **`DES-MODEL-FAILOVER` AMENDED**, NEW bullet: a job that began on a plan goes on with no key. **`DES-LOGIN-LIMITS` AMENDED**, two NEW bullets: a payer that nobody knows, and one answer to which repository an automation is in. **`DES-IMAGE-DECLARES-ITS-FORGES` AMENDED**, NEW bullet: each download is asked for again. `DES-AGENT-JOB` points to the first. |
+| 2027-01-01 (#1895, an answer from somebody outside) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": a To do that asks for a mail ends when it is sent, and the task keeps the place for the answer, with its files. The design alone: no page of the console changes, `DES-LOOK-FIRST` and the holds of a To do are UNCHANGED, checked. |

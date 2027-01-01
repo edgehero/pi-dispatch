@@ -9,7 +9,7 @@ them from there. So the button stands on the line that says what was closed (#18
 from gen_work43 import *
 from gen_work38 import own, PCD
 
-TDC = "**Built by #1745**, part of #1675, wherever a To do stands: on its task, in Needs you, on the page of an always-on automation and in the terminal. Not built: the state that names a rule that keeps a right from pi. pi-dispatch counts the sites that were refused and no rights, so a To do names one only in the words of the agent. Do this every time is not ticked by itself, as the issue says. **Not built yet: #1872**, that a To do ends with one button under its steps, with the other answers beside them, and that a closed site has its button on its line: today all of them are one form, and a To do of an always-on automation has that form on its own page alone."
+TDC = "**Built by #1745**, part of #1675, wherever a To do stands: on its task, in Needs you, on the page of an always-on automation and in the terminal. Not built: the state that names a rule that keeps a right from pi. pi-dispatch counts the sites that were refused and no rights, so a To do names one only in the words of the agent. Do this every time is not ticked by itself, as the issue says. **Not built yet: #1872**, that a To do ends with one button under its steps, with the other answers beside them, and that a closed site has its button on its line. **Not built yet: #1895**, that a mail ends with I sent it and the task then waits for the answer: today all of them are one form, and a To do of an always-on automation has that form on its own page alone."
 
 
 def pick(rows, on=0, name="answer"):
@@ -69,7 +69,7 @@ README44 = {
                        "- **A name that somebody else may have written** has Check this site. Its preview says first who wrote the name, or that it is not known.\n"
                        "- **Once it is open** the line says so, and lets pi look again, also for the other To dos that met the same site.\n"
                        "- **The message is ready**: to whom, its subject, all of its text and its files. It opens in the person's own mail. pi never sends one.\n"
-                       "- **Done, tell pi** stands under the step, with a place for what the carrier writes (#1872). The other answers stand beside it, and each opens its own form.\n"
+                       "- **I sent it** stands under the mail, where another To do has Done, tell pi (#1872, #1895). The mail is all a person can do that day, so it ends the To do, and the task waits for the carrier with the place for their answer open (WorkAnswerCalm). **I have their answer** opens that place at once. The other answers stand beside it, and each opens its own form.\n"
                        "- **I don't agree** is an answer of every To do, and each of its reasons leads somewhere: a site that opens, a run that tries it itself, another way in your words, or on without it. I can't do it is one of them.\n"
                        "- **The preview** says where pi has the site from, for whom it opens, what that lets out, what the next run may cost, and that the To do ends. The project is picked (#1875), since its next automation would meet the same site. Any site, for that project, is the last choice (#1876).\n"
                        "- **Do this every time** keeps the answer as a rule of the project, so the next run looks before it asks.\n"

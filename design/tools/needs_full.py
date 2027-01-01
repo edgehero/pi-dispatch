@@ -43,15 +43,16 @@ def do_(steps, count=True):
 END = "<!--end-->"  # where the end of a To do stands, when something follows its steps
 
 
-def do_end(to, does, n=1, ticked=0, when="", fields="", first=True, note_=True):
+def do_end(to, does, n=1, ticked=0, when="", fields="", first=True, note_=True, press="", also=""):
     """The end of a To do, right under its last step (#1872). The owner on 1 Jan: he did what was asked and ticked it, and the queue never heard
     it, because the answer stood somewhere else, or nowhere. A tick tells nobody, so the button that does stands where the last step ends.
-    to: who asks. does: what comes of it, with the most it may cost. n: its steps. first: nothing that takes no work stands before it."""
+    to: who asks. does: what comes of it, with the most it may cost. n: its steps. first: nothing that takes no work stands before it.
+    press: its words where the work ends before its result is there, such as a mail that is sent (#1895); also: the button for who has that already."""
     many = "both" if n == 2 else f"all {n}"
     head_ = f"{many[0].upper()}{many[1:]} are ticked, and {to} doesn&#39;t know it yet" if n > 1 and ticked == n else when or (f"When {many} are done" if n > 1 else "When it is done")
     ready = first and (n == 1 or ticked == n)
     return (f'<div class="do-e{" do-e--now" if n > 1 and ticked == n else ""}"><p class="do-e__h">{head_}</p><p class="do-e__w">{does}</p>{fields}'
-            f'<div class="tk__acts">{btn(f"Done, tell {to}", "answer" if ready else "", "done", sm=False)}{btn("Add a note", "ghost", "edit", sm=False) if note_ else ""}</div></div>')
+            f'<div class="tk__acts">{btn(press or f"Done, tell {to}", "answer" if ready else "", "done", sm=False)}{btn("Add a note", "ghost", "edit", sm=False) if note_ else ""}{btn(also, "ghost", sm=False) if also else ""}</div></div>')
 
 
 def mail_(to, subject, text, files=()):
@@ -92,8 +93,8 @@ FULL = {
     "carrier": dict(who="Show when a parcel arrives", ref="acme/web#556", about="The order page will say on which day a parcel arrives. For that pi needs the days on which the carrier delivers in each country.",
         tried=[("refused", "It could not open parcels.example", "It is on no list. 4 times, in 2 runs", "no work for you", btn("Let pi read it", "answer", "globe")), ("search", "It searched the web", "The newest list it found is from 2024", "", "")],
         pic=None, found=("What it asks you to do", do_([step_("Send this mail", ("comment", "From your own mail"), CARRIER_MAIL, "They answer within 2 days as a rule.", tick=False)]), None),
-        end=dict(when="When you have their answer", fields='<textarea class="textarea" rows="2" aria-label="What they write" placeholder="Paste what they write"></textarea>', first=False, note_=False),
-        choices=[("Done", "pi goes on with what you paste.", ""), ("I don&#39;t agree", "pi can do it itself, there is another way, or it is not needed. Also when you can&#39;t.", "")],
+        end=dict(when="When you sent it", press="I sent it", also="I have their answer", first=False, note_=False),
+        choices=[("Done", "It leaves this list. On Mon 14 Dec it asks you if they wrote back.", ""), ("I don&#39;t agree", "pi can do it itself, there is another way, or it is not needed. Also when you can&#39;t.", "")],
         links=[], send="Tell pi", keep=False, why="Without the days the order page can only say 2 to 5 days, as it does now.", votes=None, tally="Why it matters",
         holds=[], goals=False,
         story=[("14:35", "bolt", "Fix frontend issues picked it up", ""), ("14:41", "refused", "parcels.example was closed to it", "pi-dispatch counted that, not pi."), ("15:18", "refused", "The same in a second run", ""), ("15:21", "you", "pi asked you for a mail", "")]),
@@ -284,7 +285,7 @@ def queue(big, small, on=0, yet=True):
     li = lambda k, i: f'<li><a class="qi{" qi--on" if i == on else ""}" href="#"{" aria-current=true" if i == on else ""}>{mark(ASKS[k][0])}<span><b>{ASKS[k][3]}</b><small>{ptag(ASKS[k][1]) if ASKS[k][1] else ""}{ASKS[k][2]}{f", {holds[k]}" if k in holds else ""}{shows(k)}</small></span></a></li>'
     one = lambda k: f'<li class="qi-1"><a class="qi" href="#">{mark(ASKS[k][0])}<span><b>{ASKS[k][3]}</b></span></a>{btn(ASKS[k][6][0][0], "", ASKS[k][6][0][1])}</li>'
     n = len(big) + len(small)
-    waits = f'<p class="qu-h">Not yours yet</p><ul><li><a class="qi" href="#">{sm("shield")}<span><b>Date format for exports</b><small>{ptag("web")}the council votes</small></span></a></li></ul>'
+    waits = f'<p class="qu-h">Not yours yet</p><ul><li><a class="qi" href="#">{sm("shield")}<span><b>Date format for exports</b><small>{ptag("web")}the council votes</small></span></a></li><li class="qi-1"><a class="qi" href="#">{sm("hourglass")}<span><b>Compare two label printers</b><small>{ptag("docs")}waits for Labelco</small></span></a>{btn("Add their answer", "", "plus")}</li></ul>'
     return (f'<nav class="qu" aria-label="What needs you"><p class="tln__h tone-parked">{sm("comment")}Needs you<b>{n}</b></p><p class="qu-h">Your attention</p><ul>{"".join(li(k, i) for i, k in enumerate(big))}</ul>'
             f'<p class="qu-h">One press</p><ul>{"".join(one(k) for k in small)}</ul>{waits if yet else ""}</nav>')
 

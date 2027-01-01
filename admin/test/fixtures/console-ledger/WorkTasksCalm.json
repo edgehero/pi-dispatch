@@ -1,7 +1,7 @@
 {
   "card": "WorkTasksCalm",
   "pr": 1706,
-  "words": "6237b8c2d29403a6bce7a70a0d488cc8ab98618880d587e5a5073cfbd52fcaaa",
+  "words": "5741e05a117076e6f34577cfb2720ece231119db25242ca5a0314f9e9cf1e9f0",
   "elements": [
     {"el":"p-wtc-you","kind":"panel","status":"new","source":"admin/src/console/panels/needs.mjs#needsPanel","golden":["tasks.operator","tasks.viewer","parked.operator","parked.viewer"],"shows":"docs/console.md"},
     {"el":"p-wtc-board","kind":"panel","status":"new","source":"admin/src/console/panels/tasks-calm.mjs#calmBoard","golden":["tasks.operator","tasks.viewer"],"shows":["The board","In line","Ready to merge"]},
@@ -17,6 +17,7 @@
     {"el":"That a request shows pictures is a number on its line (#1704)","kind":"provides","status":"new","panel":"p-wtc-you","source":"admin/src/console/panels/needs.mjs#picturesText","golden":["panels/needs-images.operator"],"shows":[", 1 picture"]},
     {"el":"One press: what one button settles, with that button","kind":"readme","status":"new","panel":"p-wtc-you","source":"admin/src/console/panels/needs.mjs#PRESS_KINDS","golden":["panels/tasks-council-advised.operator"],"shows":["One press","gh-7c21 stopped after 2 attempts","Retry","Resume"]},
     {"el":"Not yours yet: what the council still votes on, not in the count","kind":"readme","status":"new","panel":"p-wtc-all","source":"admin/src/console/panels/needs.mjs#needsRest","golden":["panels/needs-council.operator"],"shows":["With the council","Round 1: 2 of 3 voted, 40s of 5m","Decide now"]},
+    {"el":"Not yours yet: a task that waits for somebody outside, with Add their answer (#1895)","kind":"readme","status":"illustrative","reason":"#1895 builds it. Today a task that waits for an answer has no line in Needs you, and nothing takes that answer."},
     {"el":"A request in full: what it is about, every picture, what pi found, the choices, why pi suggests one, what it holds up and what happened","kind":"readme","status":"new","panel":"p-wtc-you","source":"admin/src/console/needs-calm.mjs#needCalmHtml","golden":["panels/needs-images.operator"],"shows":["Open issue-131.png full size, in a new tab","What the issue says","Your answer","Why pi suggests Per API key","It holds up"]},
     {"el":"An approval has the same: what came out so far, what more is asked, and what a no leaves you with","kind":"readme","status":"new","panel":"p-wtc-you","source":"admin/src/console/needs-calm.mjs#needCalmHtml","golden":["panels/needs-change.operator"],"shows":["The 5 lines it adds, to 1 file","No new secret, no new permission","Ask for something else"]},
     {"el":"Something to do has the steps, what to buy and what it costs, and by when","kind":"readme","status":"new","panel":"p-wtc-you","source":"admin/src/console/todo-part.mjs#todoFacts","golden":["panels/tasks-todo-open.operator"],"shows":["What to do","Needed by","Costs outside"]},

@@ -1,7 +1,7 @@
 {
  "card": "WorkNewTaskCalm",
  "pr": 1707,
- "words": "3059a553e23bad516cc4ed5b802b88817c68c2b4b5577116bba8d667713fb0ed",
+ "words": "5e9770d3c42f50f856cc80618ebe27428f5320900fa0c4067131a37f7466204f",
  "elements": [
   {
    "el": "p-wntc-words",
@@ -515,6 +515,12 @@
     "Add this to it"
    ],
    "reason": "a fixed one says Open it until It came back is built"
+  },
+  {
+   "el": "An answer you wait for: words from somebody a task waits for, by the address of the sender, with Add it there (#1895)",
+   "kind": "readme",
+   "status": "illustrative",
+   "reason": "#1895 builds it. Today New task looks only at the words of both."
   },
   {
    "el": "Looks like one you have is one line that opens where the page says more already, and beside the preview of Add this to it only that task stays",

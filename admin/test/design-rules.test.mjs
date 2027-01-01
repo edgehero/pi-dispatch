@@ -54,6 +54,7 @@ const DESIGN_RULES = Object.freeze({
     "What a button opens stands under its line, with room",
     "A bound that gets in the way has a switch, which says what it lets out",
     "What a chart leaves out, it counts, and each kind of work has its place",
+    "What waits for somebody else is not yours, and it keeps the place for what comes",
   ],
 });
 

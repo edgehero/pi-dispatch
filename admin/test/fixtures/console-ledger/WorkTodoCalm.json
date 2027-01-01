@@ -1,9 +1,9 @@
 {
   "card": "WorkTodoCalm",
   "pr": 1745,
-  "words": "3d18dfafd31cae4569d6cf7cc27f258db8518c15488b28029317a6d156572418",
+  "words": "5ad5e19ba072a2d5151261b02e4d852517e7bddce798b276f127ab16f613f8fb",
   "elements": [
-    {"el":"p-wtdc-ask","kind":"panel","status":"new","as":"p-wkc-ask","source":"admin/src/console/todo-part.mjs#TODO_WORDS","golden":["panels/task-todo-site.operator"],"shows":["What pi tried first","It could not open parcels.example","Let pi read parcels.example","no work for you","I don't agree"],"reason":"Done under the step, with the place for the carrier's words, comes with #1872. Today it is a choice in the form with the other answers."},
+    {"el":"p-wtdc-ask","kind":"panel","status":"new","as":"p-wkc-ask","source":"admin/src/console/todo-part.mjs#TODO_WORDS","golden":["panels/task-todo-site.operator"],"shows":["What pi tried first","It could not open parcels.example","Let pi read parcels.example","no work for you","I don't agree"],"reason":"One button under the step comes with #1872, and for a mail it is I sent it, after which the task waits with the place for the answer open (#1895). Today it is a choice in the form with the other answers."},
     {"el": "p-wtdc-done", "kind": "panel", "status": "new", "as": "p-wkc-done", "source": "admin/src/console/panels/task.mjs#taskWhen", "golden": ["panels/task-todo-site.operator"], "shows": "When is it done?"},
     {"el": "p-wtdc-rest", "kind": "panel", "status": "new", "as": "p-wkc-rest", "source": "admin/src/console/panels/task.mjs#taskRest", "golden": ["panels/task-todo-site.operator"], "shows": ["What was closed to pi", "1 site, 4 times"]},
     {"el":"p-wtdc-tried","kind":"panel","status":"illustrative","reason":"A button on each line of What pi tried first, pi's own search named as that, and Let pi look again once a site is open: #1872 builds it. Today the lines stand there without a button (todoTriedHtml), and the sites are in the form."},
