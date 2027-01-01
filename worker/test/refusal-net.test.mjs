@@ -15,7 +15,7 @@ const refused = (reason, over = {}) => ({ outcome: "policy", reason, exitCode: n
 
 test("the refusal #969 reported gets the sentence the issue asked for, word for word", () => {
 	assert.deepEqual(refusalNetText({ data: forge(), result: refused("auth-mixed-billing") }), {
-		text: "Stopped before starting: this job's finite model routes mix a bound subscription connection with an unbound API billing route. No container was started and nothing was spent.",
+		text: "Stopped before starting: this job's finite model routes mix a bound subscription connection with an unbound API billing route. A list whose job began on a plan ends here too, where somebody changed since what runs its models and only an API key is left for it. No container was started and nothing was spent.",
 		unexplained: false,
 	});
 	// The pickup's refusal of the same reason the processor already posts a fixed comment for gets that same comment.

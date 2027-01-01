@@ -252,6 +252,10 @@ test("issue #1869: a try says whether a plan was to pay for it, and a later one 
 	assert.deepEqual(await readModelAttempt(redis, "queue:j"), { ref: primary, safe: false, failure: null, modelWhy: "primary", onPlan: true });
 	for (const subscriptionCheck of [keys, null]) assert.deepEqual(await select(redis, { retry: true, subscriptionCheck }), { refused: "auth-mixed-billing" });
 	assert.equal((await select(redis, { retry: true, subscriptionCheck: plan })).ref, primary);
+	// That may have done some of the work, so a try after it that never began changes nothing of it.
+	assert.equal((await readModelAttempt(redis, "queue:j")).worked, true);
+	for (const subscriptionCheck of [keys, null]) assert.deepEqual(await select(redis, { retry: true, retryNeverStarted: true, subscriptionCheck }), { refused: "auth-mixed-billing" });
+	await writeModelAttempt(redis, "queue:j", { ref: primary, modelWhy: "primary", onPlan: true });
 	// Nothing of it ran, and every model is a key's since: it is a new job, and its next try is a key's.
 	for (const subscriptionCheck of [keys, null]) { const got = await select(redis, { retry: true, retryNeverStarted: true, subscriptionCheck }); assert.deepEqual([got.ref, "onPlan" in got], [primary, false]); }
 	// One that an older worker wrote says nothing, and is read as before.

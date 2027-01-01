@@ -336,7 +336,8 @@ test("a job held to no agent's name is refused also where its model is named, an
 test("a job that is answered or approved follows the choice while a plan can go on with it, and else keeps pi for its first model", async () => {
 	const key = "openai/a", plan = "anthropic/claude-sonnet-5-5", paid = async (ref) => ref !== key;
 	for (const [refs, closed] of [[[NEON], []], [[NEON, key], []], [[NEON, plan], [NEON]], [[plan, NEON], [NEON]], [[NEON, "google-ai-ultra/gemini-4-argon"], ["google-ai-ultra/gemini-4-argon"]]]) assert.deepEqual(await closedOnGoing({}, refs, { choice: CHOICE, onPlan: paid, allowed: piAlone }), closed, `${refs}`);
-	assert.deepEqual(await closedOnGoing({}, [NEON, key], { choice: CHOICE, allowed: piAlone }), [NEON], "where no plan pays for the first, a key goes on with it");
+	assert.deepEqual(await closedOnGoing({}, [NEON, key], { choice: CHOICE, onPlan: async () => false, allowed: piAlone }), [], "and the same where this machine has keys alone");
+	assert.deepEqual(await closedOnGoing({}, [NEON, key], { choice: CHOICE, allowed: piAlone }), [NEON], "where nothing can tell, it follows the choice");
 	assert.deepEqual(await closedOnGoing({ agent: "antigravity" }, [NEON], { choice: CHOICE, onPlan: paid, allowed: piAlone }), [NEON]);
 	assert.deepEqual(await closedOnGoing({ agent: "antigravity" }, [NEON, key], { choice: CHOICE, onPlan: paid }), [], "one that Antigravity began goes on with it where it runs");
 	assert.deepEqual(await planPaysHere({}, async () => ({ ok: false, managed: ["google-ai-ultra"] }))(NEON), true, "a login that is signed out still pays");

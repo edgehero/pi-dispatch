@@ -1982,7 +1982,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		let failoverSnapshot = null;
 		let chosenModel = null;
 		// Issue #1869: whether a plan is to pay for this try of a list, which each later try of the job keeps to.
-		let chosenOnPlan = false;
+		let chosenOnPlan = false, chosenWorked = false;
 		// Issue #1580: the fault that kept a candidate of a pool or a fallback list out, for a job it left none.
 		let faultOfPool = null;
 		// Issue #1030: the failover walk's primary as `provider/model`, for the processor to keep its declared key out of a
@@ -2090,7 +2090,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					const list = [`${effective.provider}/${effective.model}`, ...(effective.fallbackModels ?? [])];
 					const ran = agentJobRetried(job) && Object.keys(agentChoice).length > 0 && recordReadable(priorAttemptRecord) ? modelOfTry(priorAttemptRecord) : null;
 					// A recovery goes on with the model of its checkpoint alone, which pi ran.
-					closed = effective.recover === true && effective.recoveryOf ? [] : goesOn ? await closedOnGoing(effective, list, { choice: agentChoice, ran, allowed: runs, onPlan: deps?.subscriptionRuntime ? planPaysHere(effective, (candidate) => deps.subscriptionRuntime.check(candidate)) : null }) : closedModels(effective, list, { choice: agentChoice, allowed, ran });
+					closed = effective.recover === true && effective.recoveryOf ? [] : goesOn ? await closedOnGoing(effective, list, { choice: agentChoice, ran, allowed: runs, onPlan: checksStart ? planPaysHere(effective, mayStart) : null }) : closedModels(effective, list, { choice: agentChoice, allowed, ran });
 					const open = list.filter((ref) => !closed.includes(ref));
 					if (closed.includes(list[0]) && open.length > 0) placeable = { ...effective, ...splitModelEntry(open[0]), fallbackModels: open.slice(1) };
 					if (open.length === 0) { deps?.log?.("refused_agent_not_allowed", { jobId: job.id, agent: agentOfJob(effective, effective.provider, { choice: agentChoice }) }); const error = new Error("this worker runs no job with the agent of its model"); error.modelSelectionReason = AGENT_NOT_ALLOWED; throw error; }
@@ -2237,6 +2237,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					selectedEffective = selection.job ?? null;
 					chosenModel = selection.ref ?? null;
 					chosenOnPlan = selection.onPlan === true;
+					chosenWorked = selection.worked === true;
 					randomSelection = selection.selection ?? null;
 					if (selection.newer) priorRecordNewer = true;
 					// Issue #1843: a later try is noted right before its container (below) and not as it is picked: one that then has to wait has run nothing, and would be held to that model from there on, whatever else of its list has room.
@@ -3238,7 +3239,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						if (!armed.ok) throw new InfraRetry("the selected model could not be armed", { reason: "container-never-started" });
 						randomSelection = armed.state;
 					} else if (chosenModel && !goesOn) {
-						try { await writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy, onPlan: chosenOnPlan }); }
+						try { await writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy, onPlan: chosenOnPlan, worked: chosenWorked }); }
 						catch (cause) { throw new InfraRetry("the model attempt could not be recorded", { cause, reason: "container-never-started" }); }
 					}
 					// `jobId` (issue #643) names the live transcript stream. Since issue #645 it is the RUN id (`runIdOf`): a recovery
@@ -3315,7 +3316,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 								}
 							};
 							try {
-								if (chosenModel && !randomSelection) await step(() => writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy, onPlan: chosenOnPlan, safe: r.toolsStarted === false && r.replaySafe === true && !!r.providerFailure, failure: r.providerFailure }));
+								if (chosenModel && !randomSelection) await step(() => writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy, onPlan: chosenOnPlan, worked: chosenWorked, safe: r.toolsStarted === false && r.replaySafe === true && !!r.providerFailure, failure: r.providerFailure }));
 								// A reading that throws is one of a connection the attempt ran on, so its limit is not ruled out.
 								// Another agent's own provider said it, on a signed line, and what its limits show runs behind that. So it stands (issue #1843).
 								const full = others && SUBSCRIPTION_LIMIT_KINDS.includes(r.providerFailure?.kind);

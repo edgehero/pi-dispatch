@@ -53,13 +53,16 @@ export async function readModelAttempt(redis, id) {
 	let row;
 	try { row = JSON.parse(raw); } catch { throw new Error("invalid model attempt"); }
 	if (!splitModelEntry(row?.ref) || typeof row.safe !== "boolean" || (row.safe && !providerFailureOf(row.failure))) throw new Error("invalid model attempt");
-	return { ref: row.ref, safe: row.safe && providerFailureOf(row.failure) !== null, failure: providerFailureOf(row.failure), ...(MODEL_WHY.includes(row.modelWhy) ? { modelWhy: row.modelWhy } : {}), ...(row.onPlan === true ? { onPlan: true } : {}) };
+	return { ref: row.ref, safe: row.safe && providerFailureOf(row.failure) !== null, failure: providerFailureOf(row.failure), ...(MODEL_WHY.includes(row.modelWhy) ? { modelWhy: row.modelWhy } : {}), ...(row.onPlan === true ? { onPlan: true } : {}), ...(row.worked === true ? { worked: true } : {}) };
 }
 
-/** `onPlan` (issue #1869): a plan was to pay for this try, whichever model of its list it took, so no later try of the job is a key's. */
-export async function writeModelAttempt(redis, id, { ref, safe = false, failure = null, modelWhy = null, onPlan = false }) {
+/**
+ * `onPlan` (issue #1869): a plan was to pay for this try, whichever model of its list it took, so no later try of the job is a key's. `worked`: a try before the last one may have
+ * done some of the work, which the record of the last one alone can't say.
+ */
+export async function writeModelAttempt(redis, id, { ref, safe = false, failure = null, modelWhy = null, onPlan = false, worked = false }) {
 	if (!splitModelEntry(ref)) throw new Error("invalid model attempt ref");
-	await redis.set(modelAttemptKey(id), JSON.stringify({ ref, safe: safe === true, failure: providerFailureOf(failure), ...(MODEL_WHY.includes(modelWhy) ? { modelWhy } : {}), ...(onPlan === true ? { onPlan: true } : {}) }));
+	await redis.set(modelAttemptKey(id), JSON.stringify({ ref, safe: safe === true, failure: providerFailureOf(failure), ...(MODEL_WHY.includes(modelWhy) ? { modelWhy } : {}), ...(onPlan === true ? { onPlan: true } : {}), ...(worked === true ? { worked: true } : {}) }));
 }
 
 export async function checkFailoverCandidate(job, { models = null, endpoints = [], credential, egress = false, allowlist = [], lookup = builtinModel } = {}) {
@@ -129,13 +132,18 @@ async function walkList(job, { redis, id, closed = [], agentOf = () => undefined
 	const primaryAuth = subscriptionCheck ? await subscriptionCheck({ ...job, agent: agentOf(primary), models: [...new Set([primary, ...(job.auxiliaryModels ?? [])])] }) : null;
 	// Changing models cannot make a local mount stop exposing the host's refresh store.
 	if (primaryAuth?.reason === LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH) return { refused: LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH };
-	let subscriptionPrimary = planned(primaryAuth);
+	// Issue #1869: a first model that is closed was given to another agent, and a plan is all that pays for those. So none of the others is a key's, also where the job goes on after an answer
+	// or an approval and its work is pi's (`closedOnGoing`).
+	let subscriptionPrimary = planned(primaryAuth) || closed.includes(primary);
 	// Issue #1869: a job whose last try a plan was to pay for stays on a plan, also where somebody changed since what runs or pays for its first model. Who pays for that one now says nothing of it.
 	const toPlan = planLeft && previous?.onPlan === true && !subscriptionPrimary;
 	if (toPlan) subscriptionPrimary = true;
-	// Issue #1778: a retry whose try started no container (`retryIdle`) is not held to a model that is in `closed` now, and takes the list's next. One of which nobody knows what it did stays on its model,
+	// The record of the last try says nothing of the one before it, which may have done half the work. So that is written down here, where the next try reads it.
+	const worked = previous !== null && (previous.worked === true || previous.safe !== true && !retryIdle), idle = retryIdle && !worked;
+	if (worked && previous.worked !== true) await writeModelAttempt(redis, id, { ...previous, worked });
+	// Issue #1778: a retry of a job of which no container started (`idle`) is not held to a model that is in `closed` now, and takes the list's next. One of which nobody knows what it did stays on its model,
 	// and is refused where that is closed: another model would do its work a second time. Nor is one held to a model that is a key's since, where a plan was to pay (issue #1869).
-	const at = previous?.ref ?? primary, locked = recoveryModel ?? (retry && previous?.safe !== true && !(retryIdle && (toPlan || closed.includes(at))) ? at : null);
+	const at = previous?.ref ?? primary, locked = recoveryModel ?? (retry && previous?.safe !== true && !(idle && (toPlan || closed.includes(at))) ? at : null);
 	const needsLarger = !locked && previous?.failure?.kind === "context-overflow";
 	const largerThan = needsLarger ? modelView(previous.ref)?.contextWindow : null;
 	let why = previous?.failure?.kind === "context-overflow" ? "fallback-context" : "fallback-unavailable";
@@ -207,9 +215,9 @@ async function walkList(job, { redis, id, closed = [], agentOf = () => undefined
 		if (modelDollarRows(limits, [ref]).length > 0 && !Number.isSafeInteger(reservationJob.maxCostMicros)) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: "model-cost-cap-missing" }); continue; }
 		if (!(await modelWindowHasRoom(redis, ref, reservationJob, limits, now()))) { if (ref === primary) why = "fallback-window"; wait ??= "model-window"; held(ref, "window"); log("model_candidate_skipped", { model: ref, reason: "model-window" }); continue; }
 		if (!(await acquireEndpoints(candidate))) { wait ??= "endpoint"; held(ref, "endpoint"); log("model_candidate_skipped", { model: ref, reason: "endpoint-busy" }); continue; }
-		return { job: { ...candidate, modelWhy: ref === primary ? "primary" : locked ? previous?.modelWhy ?? "fallback-unavailable" : why }, ref, ...(subscriptionPrimary ? { onPlan: true } : {}) };
+		return { job: { ...candidate, modelWhy: ref === primary ? "primary" : locked ? previous?.modelWhy ?? "fallback-unavailable" : why }, ref, ...(subscriptionPrimary ? { onPlan: true } : {}), ...(worked ? { worked } : {}) };
 	}
-	if (toPlan && retryIdle && !plans) return { noPlanLeft: true };
+	if (toPlan && idle && !plans) return { noPlanLeft: true };
 	// This one can go now, and no other can before long.
 	if (again !== null && !(wait && soon)) return { again };
 	return wait ? { wait, until: now() + MODEL_RECHECK_MS, ...(resets.length ? { resetAt: Math.min(...resets) } : {}), strategy: "failover", models: states, ...(typeof connection === "string" ? { connection } : {}), ...(credit === undefined ? {} : { credit }) } : { refused: (locked && closed.includes(locked)) || closed.includes(primary) && subscriptionPrimary && !otherWhy ? AGENT_NOT_ALLOWED : toPlan && keyLeft ? "auth-mixed-billing" : "model-failover-no-candidate" };

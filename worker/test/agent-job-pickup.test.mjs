@@ -366,7 +366,7 @@ test("a list that began on a plan goes on with no key where who runs or pays for
 	// A third try knows it too. It is written as the model is chosen, as its container starts and as that fails, since a worker can stop after each.
 	let now = failed;
 	const d = pickup({ run: list(NEON, SONNET, KEY), check: full, result: () => now, deps: { subscriptionRuntime: plans("anthropic") } }), written = [], { set } = d.redis;
-	d.redis.set = function (key, value, ...more) { if (key === modelAttemptKey("github:j1")) written.push(JSON.parse(value).onPlan); return set.call(this, key, value, ...more); };
+	d.redis.set = function (key, value, ...more) { if (key === modelAttemptKey("github:j1")) written.push([JSON.parse(value).onPlan, JSON.parse(value).worked === true]); return set.call(this, key, value, ...more); };
 	await assert.rejects(d.go("j1", {}, { opts: { attempts: 4 } }), { name: "InfraRetry" });
 	d.write(null);
 	now = safe;
@@ -374,7 +374,52 @@ test("a list that began on a plan goes on with no key where who runs or pays for
 	cold(d); now = { code: 0, aborted: false };
 	await d.go("j1", {}, { attemptsMade: 2, opts: { attempts: 4 } });
 	assert.deepEqual(work(d), Array(3).fill(`${SONNET} pi`));
-	assert.deepEqual(written, Array(6).fill(true));
+	// And from the second try on, that an earlier one may have done some of the work.
+	assert.deepEqual(written, [...Array(3).fill([true, false]), ...Array(4).fill([true, true])]);
+});
+
+test("a job that goes on after an answer or an approval goes from a plan to no key either, where Antigravity has its first model (issue #1869)", async () => {
+	const KEY = "openai/gpt-5", said = { before: async () => ({ ok: true }), finish: async () => {}, after: async () => ({}), afterRun: async () => ({}) };
+	const safe = { code: 1, exitLineCode: 1, exitAuth: "verified", aborted: false, toolsStarted: false, replaySafe: true, providerFailure: { kind: "quota-exhausted" } };
+	const busy = { ok: false, managed: [{ provider: "anthropic" }], rootManaged: true, wait: "subscription-quota", status: { state: "exhausted", until: NOW + 90 * HOUR, bindingValid: true }, binding: "b".repeat(64) };
+	const plan = { ...plans("anthropic"), observe: async () => ({ quotaExhausted: true }) }, full = { ...plan, check: async (job) => (job.provider === "anthropic" ? busy : plans().check(job)) };
+	for (const [name, data, more] of [["approved", { approvalRequestId: "r1" }, { approvalRuntime: said }], ["answered", { questionContinuation: { id: "a".repeat(64), generation: 1 } }, { questionRuntime: { before: async () => ({ ok: true }), after: async () => ({}), afterRun: async () => ({}), finish: async () => {}, giveBack: async () => ({}), store: { read: async () => null } } }]]) {
+		// pi has no sign-in with Google here. Nobody changes anything: Claude's plan is full by the second try, or before the first.
+		let logins = plan, now = safe;
+		const d = pickup({ run: list(NEON, SONNET, KEY), result: () => now, deps: { ...more, subscriptionRuntime: { ...plan, check: (job) => logins.check(job) } } });
+		await assert.rejects(d.go("j1", data, { opts: { attempts: 3 } }), { name: "InfraRetry" }, name);
+		assert.deepEqual([work(d), JSON.parse(await d.redis.get(modelAttemptKey("github:j1"))).onPlan], [[`${SONNET} pi`], true], name);
+		now = { code: 0, aborted: false }; logins = full;
+		for (const key of [...d.redis.store.keys()].filter((key) => /cooldown/i.test(key))) d.redis.store.delete(key);
+		await assert.rejects(d.go("j1", data, { attemptsMade: 1, opts: { attempts: 3 } }), DelayedError, name);
+		const first = pickup({ run: list(NEON, SONNET, KEY), deps: { ...more, subscriptionRuntime: full } });
+		await assert.rejects(first.go("j1", data), DelayedError, name);
+		assert.deepEqual([work(d).length, work(first)], [1, []], name);
+	}
+});
+
+test("what an earlier try may have done is not done again by another model after a try that never began (issue #1869)", async () => {
+	const GPT = "openai/gpt-5", failed = { code: 1, exitLineCode: 1, exitAuth: "verified", aborted: false, toolsStarted: true };
+	const busy = { ok: false, managed: [{ provider: "anthropic" }], rootManaged: true, wait: "subscription-quota", status: { state: "exhausted", until: NOW + 90 * HOUR, bindingValid: true }, binding: "b".repeat(64) };
+	const record = (attempt, more) => ({ schemaVersion: 1, jobId: "j1", attempt, startedAt: new Date(NOW).toISOString(), endedAt: new Date(NOW).toISOString(), outcome: "failed", ...more });
+	const never = (attempt) => record(attempt, { reason: "container-never-started", budgetReserved: false, exitCode: null });
+	for (const first of ["worked", "never began"]) {
+		let logins = plans("anthropic", "openai"), prior = null, now = failed;
+		const d = pickup({ run: list(NEON, SONNET, GPT), check: () => no({ wait: "agent-limit", until: NOW + 60_000, resetAt: NOW + HOUR }), result: () => { if (typeof now === "function") now(); return now; }, processor: { previousRecord: async () => prior }, deps: { subscriptionRuntime: { ...logins, check: (job) => logins.check(job) } } });
+		if (first !== "worked") now = () => { throw new Error("docker is down"); };
+		await assert.rejects(d.go("j1", {}, { opts: { attempts: 5 } }), first);
+		prior = first === "worked" ? record(1, { reason: "exit-1", budgetReserved: true, exitCode: 1 }) : never(1);
+		now = () => { throw new Error("docker is down"); };
+		await assert.rejects(d.go("j1", {}, { attemptsMade: 1, opts: { attempts: 5 } }), first);
+		prior = never(2); now = { code: 0, aborted: false };
+		const before = d.starts.length;
+		// Neon is given back to pi, which has only a key for it, and Claude's plan is full.
+		d.write(null);
+		logins = { ...logins, check: async (job) => (job.provider === "anthropic" ? busy : plans("openai").check(job)) };
+		const third = d.go("j1", {}, { attemptsMade: 2, opts: { attempts: 5 } });
+		if (first === "worked") await assert.rejects(third, DelayedError); else await third;
+		assert.deepEqual(work(d).slice(before), first === "worked" ? [] : [`${GPT} pi`], first);
+	}
 });
 
 test("a list that names a key's model on purpose goes on with it, and so does one whose try never began and that has no plan left (issue #1869)", async () => {
@@ -395,6 +440,13 @@ test("a list that names a key's model on purpose goes on with it, and so does on
 		await idle.go("j1", {}, { attemptsMade: 1, opts: { attempts: 3 } });
 		assert.deepEqual(work(idle), [next], next);
 	}
+	// Where a plan of its list is only full, it waits for that one.
+	const never = { schemaVersion: 1, jobId: "j1", attempt: 1, startedAt: new Date(NOW).toISOString(), endedAt: new Date(NOW).toISOString(), outcome: "failed", reason: "container-never-started", budgetReserved: false, exitCode: null };
+	const busy = { ok: false, managed: [{ provider: "anthropic" }], rootManaged: true, wait: "subscription-quota", status: { state: "exhausted", until: NOW + 90 * HOUR, bindingValid: true }, binding: "b".repeat(64) };
+	const idle = pickup({ run: list(NEON, SONNET, KEY), modelAgents: null, processor: { previousRecord: async () => never }, deps: { subscriptionRuntime: { ...plans(), check: async (job) => (job.provider === "anthropic" ? busy : plans().check(job)) } } });
+	await idle.redis.set(modelAttemptKey("github:j1"), JSON.stringify({ ref: NEON, safe: false, failure: null, modelWhy: "primary", onPlan: true }));
+	await assert.rejects(idle.go("j1", {}, { attemptsMade: 1, opts: { attempts: 3 } }), DelayedError);
+	assert.deepEqual(work(idle), []);
 });
 
 test("work that Antigravity began goes on with pi where its automation has a model since that Antigravity can't run (issue #1843)", async () => {
