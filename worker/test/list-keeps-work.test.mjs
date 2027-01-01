@@ -69,6 +69,57 @@ test("an answer to work that a plan paid for goes on with no key, also where its
 	assert.deepEqual(await named.look(0, ANSWER), on(`${KEY} pi key`));
 });
 
+test("a job that was never held to its plans goes on with a key after an answer or an approval, as a new one does (issue #1869)", async () => {
+	// pi has no login for its first model, and never had: nobody gave it to another agent. So its list was never kept to its plans.
+	const start = async (refs, more = {}) => { const s = await machine({ refs, ...more }); s.without = "google-ai-ultra"; return s; }, LIST = [NEON, CLAUDE, KEY];
+	for (const [name, before, want] of [["Claude's plan is full", (s) => s.claudeFull(), on(`${KEY} pi key`)], ["Claude does not answer", null, on(`${KEY} pi key`)]]) {
+		const s = await start(LIST);
+		s.results = [DONE, ...(before ? [] : [BUSY])];
+		assert.deepEqual(await s.look(), on(ON_CLAUDE), name);
+		s.records.length = 0;
+		if (before) before(s); else assert.deepEqual(await s.look(0, ANSWER), again(ON_CLAUDE), name);
+		assert.deepEqual(await s.looks(before ? 0 : 1, ANSWER), want, name);
+	}
+	for (const data of [{}, { approvalRequestId: "r1" }]) {
+		const s = await start(LIST, { data });
+		s.results = [BUSY];
+		assert.deepEqual(await s.look(0), again(ON_CLAUDE));
+		assert.deepEqual(await s.look(1), on(`${KEY} pi key`));
+	}
+	// An approval of which no container began says nothing of its list once Neon is pi's again.
+	const idle = await start(LIST, { data: { approvalRequestId: "r1" }, choice: AGY });
+	idle.full = true; idle.results = [{ code: 125, aborted: false }];
+	assert.deepEqual([await idle.look(0), idle.mark().worked], [{ ...again(ON_CLAUDE) }, false]);
+	idle.choice = null; idle.claudeFull();
+	assert.deepEqual(await idle.looks(1), WAITS, "its own try keeps it on a plan, as its mark says");
+});
+
+test("a container that could not start did no work, whatever its exit says (issue #1869)", async () => {
+	const NEVER = { code: 125, aborted: false };
+	const s = await machine({ refs: [CLAUDE, GPT], bindings: BOTH });
+	s.results = [NEVER, BUSY];
+	assert.deepEqual([await s.look(0), s.mark().worked], [again(ON_CLAUDE), false]);
+	assert.deepEqual([await s.look(1), s.mark().worked, s.mark().safe], [again(ON_CLAUDE), false, true]);
+	assert.deepEqual(await s.look(2), on(`${GPT} pi chatgpt-a`));
+	// Its model was given to Antigravity since, which this worker can't run: the next one takes it.
+	const neon = await machine({ refs: [NEON, CLAUDE], deps: { agentRuntime: null } });
+	neon.results = [NEVER];
+	assert.deepEqual(await neon.look(0), again(`${NEON} pi key`));
+	neon.choice = AGY;
+	assert.deepEqual(await neon.look(1), on(ON_CLAUDE));
+});
+
+test("a mark that can't be written starts nothing, and one that can't be taken back keeps the job with its model (issue #1869)", async () => {
+	const s = await machine({ refs: [CLAUDE, GPT], bindings: BOTH }), { set } = s.w.redis, key = modelAttemptKey("github:gh-1");
+	let refuses = (row) => row.worked === true;
+	s.w.redis.set = async (at, value, ...more) => { if (at === key && refuses(JSON.parse(value))) throw new Error("Valkey is away"); return set(at, value, ...more); };
+	assert.deepEqual([await s.look(0), s.mark().worked], [again(), false]);
+	refuses = (row) => row.worked !== true; s.results = [{ code: 125, aborted: false }];
+	assert.deepEqual([await s.look(1), s.mark().worked], [again(ON_CLAUDE), true]);
+	refuses = () => false; s.claudeFull();
+	assert.deepEqual(await s.looks(2), WAITS);
+});
+
 test("a try that did nothing opens no other model to work that an earlier one may have done (issue #1869)", async () => {
 	for (const [bindings, refs, one] of [[BOTH, [CLAUDE, GPT], ON_CLAUDE], [{}, [CLAUDE, KEY], `${CLAUDE} pi key`]]) {
 		const busy = refs[1] === KEY ? { ...BUSY, providerFailure: { kind: "overloaded" } } : BUSY, s = await machine({ refs, bindings });

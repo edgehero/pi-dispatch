@@ -2200,7 +2200,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						lockedModel: recoveryModel ?? continuation?.ref ?? null,
 						randomInt: deps?.randomInt,
 						...(random && loginSource?.turnsAt !== undefined ? { loginTurns: true } : {}),
-						...(random ? { agentChoice, goesOn, agentAllowed: allowed, agentRoom: deps?.agentRuntime ? poolAgentRoom(leftOut, (candidate) => deps.agentRuntime.check(candidate, { attemptId: subscriptionAttemptId })) : null } : { closed, agentOf, goesOnPlan: goesOn && Object.keys(loginSource?.payers ?? {}).length > 0 }),
+						...(random ? { agentChoice, goesOn, agentAllowed: allowed, agentRoom: deps?.agentRuntime ? poolAgentRoom(leftOut, (candidate) => deps.agentRuntime.check(candidate, { attemptId: subscriptionAttemptId })) : null } : { closed, agentOf, goesOnPlan: goesOn && loginSource?.onPlan === true }),
 						subscriptionPolicyCheck: deps?.subscriptionRuntime?.inspectPolicy ? (candidate) => deps.subscriptionRuntime.inspectPolicy(candidate) : null,
 						releaseEndpoints: async () => { await releaseAllHolds({ candidateEndpoints: endpointHolds.splice(0) }); failoverSnapshot.set = []; },
 						// Read from a record this build can read only (issue #761): a newer one's `reason`, `budgetReserved` and
@@ -2249,11 +2249,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					selectedEffective = selection.job ?? null;
 					chosenModel = selection.ref ?? null;
 					chosenOnPlan = selection.onPlan === true;
-					chosenWorked = random ? retry && (await readModelAttempt(redis, modelAttemptId))?.worked === true : selection.worked === true;
 					randomSelection = selection.selection ?? null;
+					// A pool's own choice says it where a worker of an older release had that try, which wrote no mark.
+					chosenWorked = random ? retry && ((await readModelAttempt(redis, modelAttemptId))?.worked ?? randomSelection?.phase === "execution-possible") : selection.worked === true;
 					if (selection.newer) priorRecordNewer = true;
 					// Issue #1843: a later try is noted right before its container (below) and not as it is picked: one that then has to wait has run nothing, and would be held to that model from there on, whatever else of its list has room.
-					if (chosenModel && !random && !retry) await writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy, onPlan: chosenOnPlan });
+					if (chosenModel && !retry) await writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy, onPlan: chosenOnPlan });
 					selectionRefused = selection.refused ?? null;
 					selectionWait = selection.wait ? selection : null;
 				}
@@ -3235,7 +3236,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						const payers = { ...loginSource.payers, ...selectedEffective?.payers };
 						payerWritten = JSON.stringify(payers) !== JSON.stringify(loginSource.payers ?? {});
 						ranWritten = Object.values(payers).includes("credit") && !hasNoTools(effectiveJob);
-						try { await deps.writeLoginPin(job, { ...loginSource, logins: started, payers, extra: onExtraUsage, ran: ranWritten, fresh: false }); freshWritten = isNewWork(loginSource); }
+						try { await deps.writeLoginPin(job, { ...loginSource, logins: started, payers, onPlan: chosenOnPlan, extra: onExtraUsage, ran: ranWritten, fresh: false }); freshWritten = isNewWork(loginSource); }
 						catch (cause) { throw new InfraRetry("the run's logins could not be written down", { cause, reason: "container-never-started", budgetReserved: false }); }
 						loginsRan = recordedLoginsOf(selectedEffective ?? job.data, { ...loginSource, logins: selectedEffective?.logins ?? loginSource.logins });
 					}
@@ -3304,7 +3305,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						// Issue #1606: a run on the credit that may have used its tools is not started again on it, whatever it failed of.
 						if (ctx.planCredit) {
 							creditAfterTools = !noToolRan(effectiveJob, r);
-							if (!creditAfterTools && ranWritten && r?.code !== 0) await pinWithout({ payers: { ...loginSource.payers, ...selectedEffective?.payers } });
+							if (!creditAfterTools && ranWritten && r?.code !== 0) await pinWithout({ payers: { ...loginSource.payers, ...selectedEffective?.payers }, onPlan: chosenOnPlan });
 						}
 						if (r?.exitAuth === "verified" && r?.exitLineCode === r?.code && r?.aborted !== true && typeof r.providerMessage === "string" && r.providerMessage !== "") {
 							providerMessageRan = r.providerMessage;

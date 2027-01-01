@@ -53,17 +53,18 @@ export async function readModelAttempt(redis, id) {
 	let row;
 	try { row = JSON.parse(raw); } catch { throw new Error("invalid model attempt"); }
 	if (!splitModelEntry(row?.ref) || typeof row.safe !== "boolean" || (row.safe && !providerFailureOf(row.failure))) throw new Error("invalid model attempt");
-	return { ref: row.ref, safe: row.safe && providerFailureOf(row.failure) !== null, failure: providerFailureOf(row.failure), ...(MODEL_WHY.includes(row.modelWhy) ? { modelWhy: row.modelWhy } : {}), ...(row.onPlan === true ? { onPlan: true } : {}), ...(row.worked === true ? { worked: true } : {}) };
+	return { ref: row.ref, safe: row.safe && providerFailureOf(row.failure) !== null, failure: providerFailureOf(row.failure), ...(MODEL_WHY.includes(row.modelWhy) ? { modelWhy: row.modelWhy } : {}), ...(row.onPlan === true ? { onPlan: true } : {}), ...(typeof row.worked === "boolean" ? { worked: row.worked } : {}) };
 }
 
 /**
  * `onPlan` (issue #1869): a plan was to pay for this try, whichever model of its list it took, so no later try of the job is a key's. `worked`: a container of this job, in this try or one before it,
  * may have done some of the work. It is written as that container is asked for and taken back where none started or the try surely did nothing, so a try that fails before its model is looked at loses nothing of it.
+ * `false` is a word too: no container of this job did any. A mark of a release before this one has none, and is judged by the record of its try.
  * A pool's job has it too, for its next draw, and so has one of a single model that another agent can run, for who had its work.
  */
 export async function writeModelAttempt(redis, id, { ref, safe = false, failure = null, modelWhy = null, onPlan = false, worked = false }) {
 	if (!splitModelEntry(ref)) throw new Error("invalid model attempt ref");
-	await redis.set(modelAttemptKey(id), JSON.stringify({ ref, safe: safe === true, failure: providerFailureOf(failure), ...(MODEL_WHY.includes(modelWhy) ? { modelWhy } : {}), ...(onPlan === true ? { onPlan: true } : {}), ...(worked === true ? { worked: true } : {}) }));
+	await redis.set(modelAttemptKey(id), JSON.stringify({ ref, safe: safe === true, failure: providerFailureOf(failure), ...(MODEL_WHY.includes(modelWhy) ? { modelWhy } : {}), ...(onPlan === true ? { onPlan: true } : {}), worked: worked === true }));
 }
 
 export async function checkFailoverCandidate(job, { models = null, endpoints = [], credential, egress = false, allowlist = [], lookup = builtinModel } = {}) {
@@ -134,13 +135,13 @@ async function walkList(job, { redis, id, closed = [], agentOf = () => undefined
 	// Changing models cannot make a local mount stop exposing the host's refresh store.
 	if (primaryAuth?.reason === LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH) return { refused: LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH };
 	// Issue #1869: a first model that is closed was given to another agent, and a plan is all that pays for those. So none of the others is a key's, also where the job goes on after an answer
-	// or an approval and its work is pi's (`closedOnGoing`). Nor where a plan paid before the answer (`goesOnPlan`) and the first model is one that no key can pay for: it was given back to pi since, without a login.
+	// or an approval and its work is pi's (`closedOnGoing`). Nor where that work was kept to its plans before the answer (`goesOnPlan`) and the first model is one that no key can pay for: it was given back to pi since, without a login.
 	let subscriptionPrimary = planned(primaryAuth) || closed.includes(primary) || goesOnPlan && onlyPlanPays(job.provider);
 	// Issue #1869: a job whose last try a plan was to pay for stays on a plan, also where somebody changed since what runs or pays for its first model. Who pays for that one now says nothing of it.
 	const toPlan = planLeft && previous?.onPlan === true && !subscriptionPrimary;
 	if (toPlan) subscriptionPrimary = true;
-	// What a try before the last one may have done, which the record of the last one says nothing of. One that an older worker wrote, or that stopped before its container was asked for, has no word of it: that is written down here.
-	const worked = previous !== null && (previous.worked === true || previous.safe !== true && !retryIdle), idle = retryIdle && !worked;
+	// What a try of this job may have done, by its mark. One that an older worker wrote has no word of it, and the record of the last try knows nothing of the one before: what it says is written down here.
+	const worked = previous !== null && (previous.worked ?? (previous.safe !== true && !retryIdle)), idle = !worked && (retryIdle || previous?.worked === false && previous.safe !== true);
 	if (worked && previous.worked !== true) await writeModelAttempt(redis, id, { ...previous, worked });
 	// Issue #1778: a retry of a job of which no container started (`idle`) is not held to a model that is in `closed` now, and takes the list's next. One of which nobody knows what it did stays on its model,
 	// and is refused where that is closed: another model would do its work a second time, also where the last try did nothing and one before it may have (issue #1869). Nor is one held to a model that is a

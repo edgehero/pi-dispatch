@@ -22,6 +22,7 @@
  *     it is undecided: no container of this run started yet. Without the field, a run of the plan, as all were before there was one;
  *   - `extra`: the providers whose container was asked for on paid extra usage of that login (issue #1751). A run that is not in it began inside its
  *     plan and waits for that. A release before this one does not read it;
+ *   - `onPlan: true`: the list of models of this run was kept to its plans (issue #1869), so what goes on with it after an answer or an approval is too. A release before this one does not read it;
  *   - `ran: true`: a container of this very job was asked for on a credit, and nothing says since that no tool of it ran. It is not started
  *     again on that credit then (issue #1606);
  *   - `fresh: true`: new work of which no container ran yet, so a limit a person sets since is obeyed (issue #1778). An earlier release keeps to the pin.
@@ -86,10 +87,11 @@ export function parseLoginPin(raw) {
 		|| !(row.how === undefined || mapOf(row.how, (one) => parseHow(one) !== null))
 		|| !(row.payers === undefined || mapOf(row.payers, (payer) => PAYERS.includes(payer)))
 		|| !(row.ran === undefined || row.ran === true)
+		|| !(row.onPlan === undefined || row.onPlan === true)
 		|| !(row.extra === undefined || (Array.isArray(row.extra) && row.extra.length <= 16 && row.extra.every((provider) => typeof provider === "string" && PROVIDER.test(provider))))
 		|| !(row.fresh === undefined || row.fresh === true)
 		|| !(row.host === null || (typeof row.host === "string" && HOST.test(row.host)))) return { invalid: true };
-	return { runId: row.runId, queuedAt: row.queuedAt, logins: row.logins, why: row.why, chosen: row.chosen, allowed: row.allowed ?? {}, prefer: row.prefer ?? {}, how: row.how ?? {}, host: row.host, moved: row.moved !== undefined && Object.keys(row.moved).length > 0 ? row.moved : null, ...(row.payers === undefined ? {} : { payers: row.payers }), ...(row.fresh === true ? { fresh: true } : {}), ...(row.ran === true ? { ran: true } : {}), ...(row.extra?.length > 0 ? { extra: row.extra } : {}) };
+	return { runId: row.runId, queuedAt: row.queuedAt, logins: row.logins, why: row.why, chosen: row.chosen, allowed: row.allowed ?? {}, prefer: row.prefer ?? {}, how: row.how ?? {}, host: row.host, moved: row.moved !== undefined && Object.keys(row.moved).length > 0 ? row.moved : null, ...(row.payers === undefined ? {} : { payers: row.payers }), ...(row.fresh === true ? { fresh: true } : {}), ...(row.onPlan === true ? { onPlan: true } : {}), ...(row.ran === true ? { ran: true } : {}), ...(row.extra?.length > 0 ? { extra: row.extra } : {}) };
 }
 
 /**
@@ -121,8 +123,8 @@ export function creditLoginIn(pin) {
 }
 
 /** Write `runId`'s pin, for its whole life again. Rejects as the client does: the caller starts no container then. */
-export async function writeLoginPin(redis, { runId, queuedAt, logins, why = {}, chosen = {}, allowed = {}, prefer = {}, how = {}, host = null, moved = null, payers = null, ran = false, fresh = false, extra = [] }) {
-	const raw = JSON.stringify({ v: Object.keys(allowed).length > 0 ? 2 : 1, runId: String(runId), queuedAt, logins, why, chosen, ...(Object.keys(allowed).length > 0 ? { allowed } : {}), ...(Object.keys(prefer).length > 0 ? { prefer } : {}), ...(Object.keys(how).length > 0 ? { how } : {}), host, ...(moved === null ? {} : { moved }), ...(payers === null ? {} : { payers }), ...(ran === true ? { ran: true } : {}), ...(fresh === true ? { fresh: true } : {}), ...(extra.length > 0 ? { extra } : {}) });
+export async function writeLoginPin(redis, { runId, queuedAt, logins, why = {}, chosen = {}, allowed = {}, prefer = {}, how = {}, host = null, moved = null, payers = null, onPlan = false, ran = false, fresh = false, extra = [] }) {
+	const raw = JSON.stringify({ v: Object.keys(allowed).length > 0 ? 2 : 1, runId: String(runId), queuedAt, logins, why, chosen, ...(Object.keys(allowed).length > 0 ? { allowed } : {}), ...(Object.keys(prefer).length > 0 ? { prefer } : {}), ...(Object.keys(how).length > 0 ? { how } : {}), host, ...(moved === null ? {} : { moved }), ...(payers === null ? {} : { payers }), ...(onPlan === true ? { onPlan } : {}), ...(ran === true ? { ran: true } : {}), ...(fresh === true ? { fresh: true } : {}), ...(extra.length > 0 ? { extra } : {}) });
 	if (parseLoginPin(raw).invalid) throw new Error("invalid login pin");
 	await redis.set(loginPinKey(runId), raw, "PX", LOGIN_PIN_TTL_MS);
 }

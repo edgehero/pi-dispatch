@@ -65,7 +65,7 @@ export function makeLoginSource({ redis, findLogins, projects = () => [], source
 		const pin = await readLoginPin(redis, runId, options);
 		return pin?.newer ? { newer: true } : pin?.invalid ? { refused: "login-pin-missing" } : pin;
 	};
-	const held = (pin, more = {}) => ({ logins: { ...pin.logins }, why: { ...pin.why }, chosen: { ...pin.chosen }, allowed: { ...pin.allowed }, prefer: { ...pin.prefer }, how: { ...pin.how }, payers: pin.payers === undefined ? onPlans() : { ...pin.payers }, extra: pin.extra ?? [], pinned: true, from: null, host: pin.host, ...more });
+	const held = (pin, more = {}) => ({ logins: { ...pin.logins }, why: { ...pin.why }, chosen: { ...pin.chosen }, allowed: { ...pin.allowed }, prefer: { ...pin.prefer }, how: { ...pin.how }, payers: pin.payers === undefined ? onPlans() : { ...pin.payers }, ...(pin.onPlan === true ? { onPlan: true } : {}), extra: pin.extra ?? [], pinned: true, from: null, host: pin.host, ...more });
 
 	// A connections file the worker refuses whole refuses the job by the file's own reason, as its check would, and costs no attempt.
 	return async function loginsOf(job, options) {
@@ -217,7 +217,7 @@ export function makeSettleLogins({ redis, loginsOf, host = null }) {
 }
 
 /** The pin of `job` on what its pickup decided. */
-export const pinOfSource = (job, source, host = null, { moved = null } = {}) => ({ runId: job.id, queuedAt: job.timestamp, logins: source.logins, why: source.why ?? {}, chosen: source.chosen ?? {}, allowed: source.allowed ?? {}, prefer: source.prefer ?? {}, how: source.how ?? {}, host, moved, ...(source.payers === undefined || source.payers === null ? {} : { payers: source.payers }), ...(source.ran === true ? { ran: true } : {}), ...(source.fresh === true ? { fresh: true } : {}), ...(source.extra?.length > 0 ? { extra: source.extra } : {}) });
+export const pinOfSource = (job, source, host = null, { moved = null } = {}) => ({ runId: job.id, queuedAt: job.timestamp, logins: source.logins, why: source.why ?? {}, chosen: source.chosen ?? {}, allowed: source.allowed ?? {}, prefer: source.prefer ?? {}, how: source.how ?? {}, host, moved, ...(source.payers === undefined || source.payers === null ? {} : { payers: source.payers }), ...(source.onPlan === true ? { onPlan: true } : {}), ...(source.ran === true ? { ran: true } : {}), ...(source.fresh === true ? { fresh: true } : {}), ...(source.extra?.length > 0 ? { extra: source.extra } : {}) });
 
 /**
  * The providers on whose plan a run began, and not on paid extra usage: it waits for that plan (issue #1751). None for new work, for which

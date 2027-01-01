@@ -179,7 +179,7 @@ const SEAL_KEY = await (async () => {
 	return { privateKey, publicRaw, sealKey: publicRaw.toString("base64url"), keyId: createHash("sha256").update(publicRaw).digest("hex").slice(0, 16) };
 })();
 
-async function runStart({ env = {}, agentSignIns, makeResidentAuditCopy, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, makeSignInWatch, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, readStepsKey, makeCpuReserve, makeDiskKeeping, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeReceiptPoster: makeReceiptPosterOpt, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, startFinishedJobSweep, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, startHostRequestsWorker, makeHostLogins, makeResidentForgeReader, residentForgeFetch, makeCouncilRuntime, consumerSupervisor, durable = {} } = {}) {
+async function runStart({ env = {}, agentSignIns, makeResidentAuditCopy, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, makeSignInWatch, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, readStepsKey, makeCpuReserve, makeDiskKeeping, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeReceiptPoster: makeReceiptPosterOpt, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, finishModelSelection, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, startFinishedJobSweep, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, startHostRequestsWorker, makeHostLogins, makeResidentForgeReader, residentForgeFetch, makeCouncilRuntime, consumerSupervisor, durable = {} } = {}) {
 	// Every real socket in this helper must use the injected test service, including callers that only override other settings.
 	env = { VALKEY_URL, ...env };
 	const secretsResolverCalls = [];
@@ -412,6 +412,7 @@ async function runStart({ env = {}, agentSignIns, makeResidentAuditCopy, whileRu
 			...(readProgressKey ? { readProgressKey } : {}),
 			...(readStepsKey ? { readStepsKey } : {}),
 			...(finishModelAttempt ? { finishModelAttempt } : {}),
+			...(finishModelSelection ? { finishModelSelection } : {}),
 			...(makeRunMirror ? { makeRunMirror } : {}),
 			...(makePortfolioSnapshot ? { makePortfolioSnapshot } : {}),
 			// Issue #645: the durable-run seams (makeWorkspaceCheckpointer, loadRunCheckpoint, makeRunBudgetLedger,
@@ -4544,13 +4545,14 @@ async function lostLockBoot({ env = {}, readMirroredRecord, makeDiskKeeping } = 
 test("a finished job's model attempt key gets its expiry in the listeners: completed, failed with finishedOn and the stall, never a retried failure (#812)", { skip }, async () => {
 	const logsDir = tempDir("pi-model-attempt-");
 	writeFileSync(join(logsDir, "gh-41.json"), `${JSON.stringify(lostLockRecord("gh-41"))}\n`);
-	const finished = [];
+	const finished = [], choices = [];
 	let refuse = false;
 	const makeAuth = async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" });
 	const { handlers } = await runStart({
 		env: { PI_LOGS_DIR: logsDir },
 		makeAuth,
 		makeHost: () => fakeHost(),
+		finishModelSelection: async (_redis, _id, end) => void choices.push(end),
 		finishModelAttempt: async (redis, id) => {
 			assert.equal(typeof redis?.pexpire, "function", "the worker's own client");
 			finished.push(id);
@@ -4576,6 +4578,9 @@ test("a finished job's model attempt key gets its expiry in the listeners: compl
 	// A job that draws from a pool has such a mark beside its choice (issue #1869), also where no choice was made.
 	await drive(() => handlers.completed({ id: "j5", queueName, data: { ...data, modelSelection: { strategy: "random", candidates: ["openai/a", "openai/b"] } } }, { outcome: "completed" }));
 	assert.deepEqual(finished, ["pi-jobs@mini1:j5"], "a pool's job");
+	const { MODEL_SELECTION_FINISH } = await import("../src/model-selection-record.mjs");
+	await drive(() => handlers.completed({ id: "j6", queueName, data: { ...data, modelSelection: { strategy: "random", candidates: ["openai/a", "openai/b"] } }, [MODEL_SELECTION_FINISH]: { attempt: 2, revision: 5 } }, { outcome: "completed" }));
+	assert.deepEqual([finished, choices], [["pi-jobs@mini1:j6"], [{ attempt: 2, expectedRevision: 5 }]], "and its choice ends with it");
 	// A failure the queue will retry keeps its key without expiry: the retry reads it.
 	await drive(() => handlers.failed({ id: "j2", queueName, data, attemptsMade: 1 }, new Error("flake")));
 	assert.deepEqual(finished, [], "a retried attempt");
@@ -8308,6 +8313,16 @@ test("issue #1422: a job that waits for its machine is not said to have ended; o
 	await settleDurable();
 	assert.deepEqual(parseLines(bootLines.slice(from)).filter((l) => ["job_failed", "on_failure"].includes(l.event)).map((l) => l.event).sort(), ["job_failed", "on_failure"]);
 	assert.match(posted.splice(0).join(), /^Failed: the machine this job ran on was not well again within a day/);
+	// One that goes back in line keeps the mark of its last try, and its pool's choice, for as long as it waits (issue #1869).
+	const { modelAttemptIdOf, modelAttemptKey } = await import("../src/model-attempts.mjs"), { identityForModelSelection, modelSelectionKey } = await import("../src/model-selection-state.mjs");
+	const back = { id: "gh-5", queueName: "pi-jobs", timestamp: 1, data: { kind: "github", repo: "o/r", modelSelection: { strategy: "random", candidates: ["openai/a", "openai/b"] }, modelSelectionGeneration: "12345678-1234-4234-8234-123456789abc" } };
+	const { persist, get } = captured.redis, looked = [];
+	captured.redis.persist = async (key) => void looked.push(key);
+	captured.redis.get = async (key) => (looked.push(key), null);
+	await keeping.afterRetry(back);
+	Object.assign(captured.redis, { persist, get });
+	assert.ok(looked.includes(modelAttemptKey(modelAttemptIdOf("pi-jobs", "gh-5"))), "its mark");
+	assert.ok(looked.includes(modelSelectionKey(identityForModelSelection(back, { queueName: "pi-jobs" }))), "its choice");
 	// A stall with no record, and an infrastructure failure of this attempt whose lock was lost: both are asked.
 	await drive(lostLockJob("gh-2"), await stalledError());
 	writeFileSync(join(logsDir, "gh-3.json"), `${JSON.stringify(lostLockRecord("gh-3", { outcome: "failed", reason: "container-exit-unknown", hostWait: "disk-full" }))}\n`);
