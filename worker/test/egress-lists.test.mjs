@@ -12,9 +12,10 @@ import { GRANTS_TARGET } from "../src/egress-proxy-state.mjs";
 import { makeEgressWiring } from "../src/egress-wiring.mjs";
 import { makeEgressPreflight } from "../src/egress.mjs";
 import { changeGrant, grantOnAttach, grantText, wantedGrant } from "../src/endpoint-grants.mjs";
+import { refusalAutomation, refusalSuggestions } from "../src/egress-refusals.mjs";
 import { heldField, parseHeldField } from "../src/host-registry.mjs";
 import { parseProjects, projectsFingerprint, projectsVersionFor } from "../src/projects.mjs";
-import { automationMark } from "../src/trigger-identity.mjs";
+import { automationMark, queuedByOf } from "../src/trigger-identity.mjs";
 import { parseTriggers } from "../src/triggers.mjs";
 import { makeTriggerEgress } from "../src/triggers-file.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -165,6 +166,41 @@ test("the automation's hosts come from the live file by the trigger's identity, 
 	assert.deepEqual(egressOf(job), { ok: true, allow: [] }, "its row is gone");
 	writeFileSync(path, "{ half");
 	assert.deepEqual(egressOf(job), { ok: false, allow: [] });
+});
+
+test("a run that a review started has its automation and that one's hosts alone, by what the job says queued it (#1875)", () => {
+	const path = join(tempDir("egress-queued-"), "triggers.json");
+	const pr = (label, run = {}, name) => ({ ...(name ? { name } : {}), on: { type: "pull_request", action: ["review_submitted", "labeled"], reviewState: ["changes_requested"], any: [label] }, run: { kind: "github", flow: "deliver", packages: false, ...run } });
+	const open = (host) => ({ egress: { allow: [host] } });
+	const write = (rows) => { writeFileSync(path, JSON.stringify({ version: 24, triggers: rows })); return parseTriggers(readFileSync(path, "utf8"), path); };
+	const jobOf = (rows, index) => ({ kind: "github", flow: "deliver", repo: "acme/api", target: { type: "pull_request", number: 7 }, trigger: { type: "pull_request", matched: { type: "pull_request", index, action: "review_submitted" } }, queuedBy: queuedByOf(rows[index]) });
+	const read = (job) => makeTriggerEgress({ triggersPath: path })(job);
+	for (const names of [["Repair api", "Repair docs"], [undefined, undefined]]) {
+		const api = pr("pi:deliver", open("api.example"), names[0]), docs = pr("pi:docs", open("docs.example"), names[1]), other = pr("pi:x", { flow: "x" });
+		const rows = write([api, docs]), job = jobOf(rows, 0), second = jobOf(rows, 1);
+		assert.deepEqual(read(job), { ok: true, allow: ["api.example"], mark: automationMark(api) });
+		assert.deepEqual(read(second), { ok: true, allow: ["docs.example"], mark: automationMark(docs) });
+		const { queuedBy: _q, ...older } = job;
+		// After three runs the site is proposed for it, as for any automation; of an older job it is not known whose list that would be.
+		const missed = (of) => refusalSuggestions([{ host: "new.example", reason: "unlisted", project: "web", runs: 3, last: 1, automation: refusalAutomation(of, read(of).mark) }]).length;
+		assert.deepEqual([missed(job), missed(older)], [1, 0]);
+		assert.deepEqual(read(older), { ok: true, allow: ["api.example"], mark: null }, "an older job does not say, so nothing changes for it");
+		write([other, docs, api]);
+		assert.deepEqual(read(job), { ok: true, allow: ["api.example"], mark: automationMark(api) }, "its row moved");
+		write([docs]);
+		assert.deepEqual(read(job), { ok: true, allow: ["docs.example"], mark: null }, "gone, or changed into what stands on its row by now: that one's hosts, as ever, and never said to be it");
+		// A host allowed while it runs changes the entry, and not which one it is.
+		const wider = { ...api, run: { ...api.run, egress: { allow: ["api.example", "new.example"] } } };
+		write([wider, docs]);
+		assert.deepEqual(read(job), { ok: true, allow: ["api.example", "new.example"], mark: automationMark(wider) });
+		write([{ ...wider, run: { ...wider.run, flow: "another" } }, docs]);
+		const changed = read(job);
+		assert.ok(!changed.allow.includes("new.example"), "what it runs by now is not this job's");
+		assert.equal(changed.mark, null);
+	}
+	// Two that differ in nothing are one to the job, and their list is the same.
+	const twin = pr("pi:deliver", open("api.example")), rows = write([twin, twin]);
+	assert.deepEqual(read(jobOf(rows, 1)).allow, ["api.example"]);
 });
 
 test("a refusal keeps its automation's own mark, which a moved row, a cap and a list leave as it is, and none where two rows could be the job's (#1416)", () => {

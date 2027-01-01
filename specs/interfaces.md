@@ -5495,6 +5495,10 @@ contract governs the argv of one container, this governs the estate that argv jo
     the job's, or two could be, the row keeps `{ index, type, flow }` instead, as every row from before this did. The console says of such a row, and
     of a mark two entries have, that which automation it was is not known, and offers no Allow for an automation and no proposal on it. A mark no
     entry has is an automation that is no longer there, or was given another name or event.
+    AMENDED 2027-01-01 (#1875): where two entries fit the run, the one its job names as what queued it (`queuedBy`, #1542) is the job's, as for a run that a
+    review started with two automations of one skill in the file. A job with no `queuedBy` keeps the
+    rule above. One whose `queuedBy` names no entry for certain, since the file changed meanwhile, is held to the hosts of the row it matched as before, and its
+    row in this index keeps no mark: which automation it was is then not known.
   - `n:<id>` is its count, `j:<id>` how many runs, `f:<id>` and `l:<id>` its first and last instant, `i:<id>` the last run, and
     `m:<id>:<machine>` when that machine's proxy refused it last, one field a machine.
   - `egress:refused:run:<job id>`, one hash a run on the same seven days: `<id>` and when it was refused last, for each listed row the
@@ -25966,6 +25970,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 
 | Date | Change |
 |---|---|
+| 2027-01-01 (#1875, the automation of a refusal) | **`INT-EGRESS-REFUSALS-KEY` AMENDED**, `mark`: where two automations fit a run, the one that queued its job is the one it was refused for. |
 | 2026-12-29 (#1746, how full each plan is) | **NEW `INT-PLAN-USE-KEY`**: `dispatch:plan-use`, `dispatch:plan-use-looked` and Google's answer. **`INT-CONSOLE-STATE-API` AMENDED**: `GET /api/plans`. **`INT-SUBSCRIPTION-QUOTA-KEY` AMENDED**: a scoped window's `name`, for display alone; an older worker leaves it out. **`INT-HOST-REQUESTS` AMENDED**: the answer of `auth-usage` has the window `monthly`. |
 | 2027-01-01 (#1852, #1864) | **`INT-WEBHOOK-PAYLOAD-SUBSET` AMENDED**: `label.name` picks the rule of a `labeled` delivery. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**, "A CLI child that outlives the abort": the evidence of a start, and `unbegun`. |
 | 2026-12-28 (#1716, Spend and Change models, calm) | **`INT-DOCTOR-RESULTS-KEY` AMENDED**: `retires`, the day of a retirement. `INT-CONSOLE-STATE-API` UNCHANGED, checked: `/api/spend` gives what it gave. |
