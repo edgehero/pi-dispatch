@@ -33,7 +33,7 @@ ARG AZURE_CLI_VERSION=2.77.0-1~bookworm
 ARG AZURE_DEVOPS_EXT_VERSION=1.0.2
 RUN set -eu; \
     install -m 0755 -d /etc/apt/keyrings; \
-    curl -fsSL https://packages.microsoft.com/keys/microsoft.asc \
+    curl -fsSL --retry 5 --retry-connrefused --connect-timeout 60 https://packages.microsoft.com/keys/microsoft.asc \
       | gpg --dearmor -o /etc/apt/keyrings/microsoft.gpg; \
     chmod go+r /etc/apt/keyrings/microsoft.gpg; \
     echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/microsoft.gpg] https://packages.microsoft.com/repos/azure-cli/ bookworm main" \
