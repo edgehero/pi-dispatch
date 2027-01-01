@@ -704,9 +704,18 @@ end
 -- KEYS[6] on (takerKeys): its own on each of its p.queues queues, then each recovery's claim and its jobs. The last of them that there is decides, since a
 -- crashed run goes on under the next. One that failed may yet be recovered by whoever finds it stalled, so it is over only a while later: the second
 -- value is when. A claim whose job is on no queue that is known here is over where that very job says so (p.ended), or once the claim lapsed.
+-- And one whose job completed as anything but a refusal, with no container and so no start: an answer about main is carried out by the worker itself.
+local function ranWith(key)
+ local read, value = pcall(cjson.decode, redis.call('HGET', key, '${JOB_FIELD.result}') or '')
+ if not read or type(value) ~= 'table' or type(value.outcome) ~= 'string' or value.reason == 'question-answered' then return false, nil end
+ return value.outcome ~= 'policy' or (value.startOnRecord ~= true and (value.budgetReserved == true or type(value.exitCode) == 'number')), value.reason
+end
 local function used(rec)
  local a = rec.answer
- return type(a) == 'table' and (a.startedAt ~= nil or (type(a.actor) == 'table' and a.actor.kind == 'resume'))
+ if type(a) ~= 'table' then return false end
+ if a.startedAt ~= nil or (type(a.actor) == 'table' and a.actor.kind == 'resume') then return true end
+ for i = 6, 5 + p.queues do if redis.call('HGET', KEYS[i], '${JOB_FIELD.finished}') and ranWith(KEYS[i]) then return true end end
+ return false
 end
 local function runOver(rec)
  local q = p.queues
@@ -1032,12 +1041,10 @@ elseif op == 'return' then
   for i = 6, #KEYS - p.recovered do if redis.call('EXISTS', KEYS[i]) == 1 then
    found = true
    if not redis.call('HGET', KEYS[i], '${JOB_FIELD.finished}') then return {'refused', 'question-run-waits'} end
-   local read, value = pcall(cjson.decode, redis.call('HGET', KEYS[i], '${JOB_FIELD.result}') or '')
    -- Issue #1567: one that ended since a paused run had the answer (question-answered) took nothing itself.
-   if read and type(value) == 'table' and type(value.outcome) == 'string' and value.reason ~= 'question-answered' then
-    if value.outcome ~= 'policy' or (value.startOnRecord ~= true and (value.budgetReserved == true or type(value.exitCode) == 'number')) then return {'refused', 'question-started'} end
-    if type(value.reason) == 'string' and #value.reason <= 64 and string.match(value.reason, '^[a-z0-9][a-z0-9-]*$') then reason = value.reason end
-   end
+   local ran, why = ranWith(KEYS[i])
+   if ran then return {'refused', 'question-started'} end
+   if type(why) == 'string' and #why <= 64 and string.match(why, '^[a-z0-9][a-z0-9-]*$') then reason = why end
   end end
   if not found and r.state == 'answered' then return {'refused', 'question-run-missing'} end
  end
@@ -1532,6 +1539,8 @@ export function fenceOf(fence) {
 	return fence && typeof fence.key === "string" && fence.key !== "" && fence.key.length <= 200 && typeof fence.value === "string" && fence.value !== "" && fence.value.length <= 200 ? { key: fence.key, value: fence.value } : null;
 }
 
+const recoverClaimKey = (jobId, n) => `run:recover:claim:${jobId}:${n}`;
+
 /**
  * What says that the run `jobId` crashed and goes on as a recovery (issue #645): the claim of each, which names no queue, since a
  * recovery goes to the queue of the host with the checkpoint and the record knows no host; and each one's BullMQ hash on `queues`,
@@ -1540,12 +1549,15 @@ export function fenceOf(fence) {
  */
 export const recoveredKeys = (jobId, queues) => Array.from({ length: RECOVERIES }, (_, i) => i + 1).flatMap((n) => {
 	const recovery = `${jobId}.r${n}`;
-	return [`run:recover:claim:${jobId}:${n}`, ...queues.map((queue) => queueKey(queue, recovery))];
+	return [recoverClaimKey(jobId, n), ...queues.map((queue) => queueKey(queue, recovery))];
 });
 
-/** Where an answered question's new run is while it exists: its BullMQ hash, on the queue the record names or the shared one, where a name nobody runs goes; then its recoveries', `recovered` of them. */
-const takerKeys = (record) => {
-	const queues = [...new Set([record.queue ?? "pi-jobs", "pi-jobs"])];
+/**
+ * Where an answered question's new run is while it exists: its BullMQ hash, on the queue the record names or the shared one, where a name nobody runs goes; then its
+ * recoveries', `recovered` of them. `hosts` are the machines those went to, whose own queues the record does not name either (issue #1857).
+ */
+const takerKeys = (record, hosts = []) => {
+	const queues = [...new Set([record.queue ?? "pi-jobs", "pi-jobs", ...hosts.map((host) => `pi-jobs@${host}`)])];
 	const recovered = recoveredKeys(record.answer?.continuation, queues);
 	return { all: [...queues.map((queue) => queueKey(queue, record.answer?.continuation)), ...recovered], recovered: recovered.length, queues: queues.length };
 };
@@ -1603,6 +1615,12 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 	const besideOf = (list) => list.map(({ key, was, next }) => ({ key, was: sha1(was), ...(typeof next === "string" ? { next } : {}) }));
 	// Each move reads the record first, so the item set key comes from the record itself, never from the caller.
 	// `job` (issue #1357), a question's taker: KEYS[6] on are then its continuation's job, which the script asks for.
+	/** `takerKeys` with the machines its recoveries went to, each named by its own claim. */
+	const takerOf = async (record) => {
+		const jobId = record.answer?.continuation;
+		const hosts = typeof jobId === "string" ? await redis.mget(...Array.from({ length: RECOVERIES }, (_, i) => recoverClaimKey(jobId, i + 1))) : [];
+		return takerKeys(record, [...new Set(hosts)].filter((host) => typeof host === "string" && RUN_ID.test(host)));
+	};
 	const move = (op, id, payload, fence = null, { job = false, beside = null, bytes = null } = {}) => safe(async () => {
 		const got = await read(id);
 		if (!got.ok) return got;
@@ -1641,7 +1659,7 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 			// run has it by the time the script looks.
 			for (let tries = 0; ; tries += 1) {
 				const got = await read(id);
-				const taker = got.ok && got.record?.state === "claimed" ? takerKeys(got.record) : null;
+				const taker = got.ok && got.record?.state === "claimed" ? await takerOf(got.record) : null;
 				const out = publishedOf(await run("publish", id, fields, { ...fields, id, ...(taker === null ? {} : { taker: got.record.answer.continuation, queues: taker.queues, recovered: taker.recovered }) }, null, taker?.all ?? null));
 				if (out.refused !== "question-moved" || tries === 2) return out;
 			}
@@ -1657,7 +1675,7 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 			if (!got.record) return { refused: "question-missing" };
 			if (clock() === null) return { refused: "clock-invalid" };
 			if (got.record.next !== true) return { refused: "question-none-next" };
-			const taker = takerKeys(got.record);
+			const taker = await takerOf(got.record);
 			return publishedOf(await run("next", id, got.record, { generation, taker: got.record.answer?.continuation ?? null, queues: taker.queues, recovered: taker.recovered, ...(RUN_ID.test(ended ?? "") ? { ended } : {}) }, null, taker.all));
 		}),
 		/**

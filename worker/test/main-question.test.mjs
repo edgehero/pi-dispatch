@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
+import { queueKey } from "../src/bullmq-internals.mjs";
 import { councilRequestOf } from "../src/council-request.mjs";
 import { makeMainAsk, makeMainFixes } from "../src/main-check-fix.mjs";
 import { openedNeedOf } from "../src/needs-person-events.mjs";
@@ -15,9 +16,10 @@ const url = process.env.VALKEY_TEST_URL;
 if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("the question about main REQUIRES VALKEY_TEST_URL");
 const PREFIX = `run:question-test-${randomBytes(6).toString("hex")}:`;
 let redis;
+const jobs = [];
 test.after(async () => {
 	if (!redis) return;
-	const keys = await redis.keys(`${PREFIX}*`);
+	const keys = [...await redis.keys(`${PREFIX}*`), ...jobs];
 	if (keys.length > 0) await redis.del(...keys);
 	await redis.quit();
 });
@@ -68,6 +70,9 @@ test("the question stands on the task, its words are said there, and its answer 
 	});
 	const result = await pickUp(true);
 	assert.deepEqual([result.outcome, result.reason, result.budgetReserved, asked, ran], ["completed", "main-answered", false, [{ id: "works", choice: "take-4", since: 900, jobId }], []]);
+	// As its queue keeps it: no container of it started.
+	jobs.push(queueKey("pi-jobs", jobId));
+	await redis.hset(jobs[0], { data: "{}", finishedOn: String(at), returnvalue: JSON.stringify(result) });
 	await pickUp(false).catch(() => {});
 	assert.equal(asked.length, 2, "one more round is a run like any other, which goes on past here");
 	// Its answer is at work, or came to nothing; then a person takes it back, or closes the task.

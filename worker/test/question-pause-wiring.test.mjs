@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { queueKey } from "../src/bullmq-internals.mjs";
+import { makeQuestionStore } from "../src/question-record.mjs";
+import { makeQuestionRuntime, questionContinuationJobId } from "../src/question-runtime.mjs";
 import { makeInFlight } from "../src/scoped-limits.mjs";
-import { pickup, skip, until } from "./helpers/pause-pickup.mjs";
+import { pickup, questionsOf, skip, until, valkey } from "./helpers/pause-pickup.mjs";
 
 /** Issue #1567 (DES-QUESTION-PAUSE) through the real pickup, processor and host budget: what the worker's own wiring does with a job whose sandbox waits. */
 
@@ -122,4 +126,27 @@ test("BY SHAPE: a stop waits for the jobs that gave their slot back, each worker
 	const body = src.slice(src.indexOf("export function createWorker("));
 	assert.match(body, /slots = detachableJobs\(worker, [^;]*;\s*detachable\.push\(slots\);/);
 	assert.match(body, /w\.cancelAllJobs\?\.\("shutdown"\)[^;]*;\s*await Promise\.all\(detachable\.map\(\(slots\) => slots\.idle\(\)\)\);\s*for \(const w of workers\) await w\.close\(\)/);
+});
+
+test("issue #1857: a run that may wait finds an answer another run works on: it waits for nothing, ends, and its question stands behind that answer", { skip }, async () => {
+	for (const started of [false, true]) {
+		const id = `gh-${randomBytes(6).toString("hex")}`, repo = `org/wiring-${randomBytes(6).toString("hex")}`, enqueued = [];
+		const store = makeQuestionStore({ redis: valkey, prefix: questionsOf(id) });
+		const runtime = makeQuestionRuntime({ store, host: "h", checkPolicy: () => ({ ok: true }), comment: async () => {}, enqueueContinuation: async (record, fields) => (enqueued.push({ ...fields, id: questionContinuationJobId(record) }), {}) });
+		const job = { kind: "github", repo, target: { type: "issue", number: 7, title: "t", body: "b" }, flow: "review", provider: "anthropic", model: "m", awaitInput: true, trigger: { event: "issues", action: "labeled", deliveryId: "d0", sender: { id: 7 }, matched: { index: 0, type: "label", label: "pi:review" } } };
+		await runtime.afterRun({ job, runId: "run-1", startedAt: Date.now() - 60_000, handoff: { ask: { key: "way", cue: "decision", options: "free-text", question: "An earlier question?" }, withdraw: [] }, parked: true });
+		const { answered } = await runtime.before({ ...job, id: "gh-c-1", flow: "fix", trigger: { deliveryId: "c", sender: { id: 42 }, matched: { type: "comment", phrase: "@pi" }, comment: { body: "@pi yes" } } }, { queuedAt: Date.now() });
+		const key = queueKey("pi-jobs", answered.continuation);
+		try {
+			await valkey.hset(key, { data: "{}" });
+			if (started) await runtime.started((await runtime.before(enqueued[0])).continuation);
+			await new Promise((resolve) => setTimeout(resolve, 30));
+			const w = await pickup({ id, repo });
+			const out = await w.result;
+			const record = await w.record();
+			assert.deepEqual([out.outcome, out.question.generation, record.state, record.text, record.next], ["completed", 2, started ? "claimed" : "answered", "An earlier question?", true]);
+		} finally {
+			await valkey.del(key);
+		}
+	}
 });

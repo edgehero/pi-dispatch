@@ -866,7 +866,7 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 					...(job.projectId !== undefined ? { projectId: job.projectId } : {}),
 					...(job.azure !== undefined ? { azure: job.azure } : {}),
 					flow: job.flow, key: ask.key, cue: ask.cue, options: ask.options, mode, runId, at: now(),
-					// Issue #1857: not for a run that would wait paused: behind another question nobody can answer it yet, so it ends, and asks then. Nor for one that
+					// Issue #1857: not for a run that would wait paused: behind another question nobody can answer it yet, so its sandbox closes (`kept`), and it asks as it ends. Nor for one that
 					// keeps its conversation: its own comment asked its person already, and a reply goes to that conversation. A To do has no such comment.
 					...(Number.isSafeInteger(startedAt) && !waits && item.kind !== "local" && (mode === "fresh" || todo) ? { startedAt } : {}),
 					...(Array.isArray(ask.choices) ? { choices: ask.choices } : {}),
@@ -890,6 +890,7 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 					const behind = published.role === "next";
 					out.question = { id: published.record.id, generation: behind ? published.generation : published.record.generation, role: "ask", mode, cue: behind ? ask.cue : published.record.cue };
 					if (published.role === "opened" || published.role === "reopened") out.opened = published.record;
+					if (published.role === "kept") out.kept = true;
 					out.superseded = published.superseded;
 				}
 			}

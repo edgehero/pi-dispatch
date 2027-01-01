@@ -4099,7 +4099,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				}
 				if (handoff.ask.request) handoff.ask.request = settleRequestImages(handoff.ask.request, { kept: prepared.keptFiles ?? null, host: hostName });
 				const facted = await deps.questionRuntime.afterRun({ job, rawJob: deps.rawApprovalJob ?? job, runId: sourceRunId, startedAt: now.getTime(), handoff, parked: true, verified: true, waits: true, queue: deps.queueName ?? null }).catch(() => null);
-				if (!facted?.question || facted.failed) return { why: "failed" };
+				// Issue #1857: kept out by an answer another run works on, so this one waits for nothing and asks once more as it ends, where it is put behind that answer.
+				if (!facted?.question || facted.failed || facted.kept) return { why: "failed" };
 				waited = { digest: facts.askDigest, facts: facted, request: handoff.ask.request ? requestCounts(handoff.ask.request, { choices: Array.isArray(handoff.ask.choices) ? handoff.ask.choices.length : 0 }) : null };
 				// The steps a run that ends on a fresh question takes, in their order: the window first, so that whatever its person does next is a job of its own.
 				// Under a trigger that keeps its conversation, the marker as well, since a reply without the phrase answers there, and what was

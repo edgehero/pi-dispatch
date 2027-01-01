@@ -810,6 +810,31 @@ test("issue #1857: no asker takes an answer from the run that works on it, a con
 	}
 });
 
+test("issue #1857: an answer that is over holds no later question back: carried out with no container, or by a recovery on a machine's own queue, which the record does not name", { skip }, async () => {
+	for (const over of ["main", "recovery"]) {
+		const w = await behindAnAnswer();
+		const taken = (await w.runtime.before({ ...w.enqueued[0].fields, id: w.jobId })).continuation;
+		const ended = { data: "{}", finishedOn: String(AT + 30_000), returnvalue: JSON.stringify({ outcome: "completed", ...(over === "main" ? { reason: "main-answered" } : {}) }) };
+		const keys = [queueKey("pi-jobs", w.jobId), ...(over === "main" ? [] : [`run:recover:claim:${w.jobId}:1`, queueKey("pi-jobs@mini1", `${w.jobId}.r1`)])];
+		try {
+			await redis.hset(keys[0], ended);
+			if (over === "recovery") {
+				await w.runtime.started(taken);
+				await redis.set(keys[1], "mini1", "PX", 60_000);
+				await redis.hset(keys[2], { data: "{}" });
+				await w.ask({ startedAt: undefined });
+				assert.equal((await w.record()).state, "claimed", "that recovery still works on it");
+				await redis.hset(keys[2], ended);
+			}
+			w.clock.set(AT + 60_000);
+			await w.ask({ startedAt: undefined, runId: "run-3" });
+			assert.deepEqual([(await w.record()).state, (await w.record()).generation], ["open", 2], over);
+		} finally {
+			await redis.del(...keys);
+		}
+	}
+});
+
 test("issue #1857: a run that would wait paused is not kept waiting behind an answer: it ends, and asks then", { skip }, async () => {
 	const w = await behindAnAnswer();
 	const waits = await w.ask({ waits: true });
