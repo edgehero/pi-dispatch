@@ -135,7 +135,7 @@ test("issue #1857: a run that may wait finds an answer another run works on: it 
 		const runtime = makeQuestionRuntime({ store, host: "h", checkPolicy: () => ({ ok: true }), comment: async () => {}, enqueueContinuation: async (record, fields) => (enqueued.push({ ...fields, id: questionContinuationJobId(record) }), {}) });
 		const job = { kind: "github", repo, target: { type: "issue", number: 7, title: "t", body: "b" }, flow: "review", provider: "anthropic", model: "m", awaitInput: true, trigger: { event: "issues", action: "labeled", deliveryId: "d0", sender: { id: 7 }, matched: { index: 0, type: "label", label: "pi:review" } } };
 		await runtime.afterRun({ job, runId: "run-1", startedAt: Date.now() - 60_000, handoff: { ask: { key: "way", cue: "decision", options: "free-text", question: "An earlier question?" }, withdraw: [] }, parked: true });
-		const { answered } = await runtime.before({ ...job, id: "gh-c-1", flow: "fix", trigger: { deliveryId: "c", sender: { id: 42 }, matched: { type: "comment", phrase: "@pi" }, comment: { body: "@pi yes" } } }, { queuedAt: Date.now() });
+		const { answered } = await runtime.before({ ...job, id: "gh-c-1", flow: "fix", trigger: { deliveryId: "c", sender: { id: 42 }, matched: { type: "comment", phrase: "@pi" }, comment: { body: "@pi yes" } } }, { queuedAt: Date.now() + 1_000 }); // Later than the ask for sure: one written in the same millisecond answers nothing.
 		const key = queueKey("pi-jobs", answered.continuation);
 		try {
 			await valkey.hset(key, { data: "{}" });
