@@ -74,17 +74,21 @@ export function todoWords({ text, todo }) {
   return { title, body: [title === line || title === line.replace(/\.$/, "") ? "" : whole, steps.join("\n")].filter((part) => part !== "").join("\n\n") };
 }
 
+const itemOf = (row, words) => { const item = typeof row.resident === "string" ? words?.item : workItemOfRun(row); return typeof item === "string" ? item : null; };
+const waits = (row) => row !== null && row !== undefined && isTodo(row.question) && row.question.state === "open" && typeof row.project === "string";
+
+/** Where a To do is and no word of it, `{ place: true, project, item }`, for a part of the page that is drawn again by itself; null where it waits no more. */
+export const todoPlace = (row, words = null) => (waits(row) ? { place: true, project: row.project, item: itemOf(row, words) } : null);
+
 /**
  * What New task has of the To do its address names: `{ id, generation, project, item, title, body }`, `item` the task it is on, or null. `{ gone: true }` where no such
  * To do waits now, and `{ unread: true }` where that was not read. `row` is the request as every list has it, and `words` its own, as an operator reads them.
  */
 export function todoForForm(row, words) {
-  if (row === null || row === undefined || !isTodo(row.question) || row.question.state !== "open") return { gone: true };
-  const from = todoFromOf({ id: row.question.id, generation: row.question.generation });
-  if (from === null || typeof row.project !== "string") return { gone: true };
+  const from = waits(row) ? todoFromOf({ id: row.question.id, generation: row.question.generation }) : null;
+  if (from === null) return { gone: true };
   if (words === null || words === undefined || words.todo === undefined || words.todo === null) return { unread: true };
-  const item = typeof row.resident === "string" ? words.item ?? null : workItemOfRun(row);
-  return { ...from, project: row.project, item: typeof item === "string" ? item : null, ...todoWords(words) };
+  return { ...from, project: row.project, item: itemOf(row, words), ...todoWords(words) };
 }
 
 // ---- in a preview ------------------------------------------------------------------------------------------------------------

@@ -66,7 +66,7 @@ import { WEEK_NOW, weekShown } from "../week-view.mjs";
  * every screen now uses the same kit (#750).
  */
 import { triggerOn, triggerRun, triggerEdit, triggerAdd, triggerKindHelp, triggerForgeWords, triggerRefusals } from "./panels/trigger.mjs";
-import { todoForForm } from "../todo-task-view.mjs";
+import { todoForForm, todoPlace } from "../todo-task-view.mjs";
 import { workItemOfRun } from "../work-view.mjs";
 import { workItemOf } from "@edgehero/pi-dispatch/work-record";
 import { OUTCOME_KINDS, OUTCOME_REPO_RE } from "@edgehero/pi-dispatch/outcome-record";
@@ -4727,16 +4727,20 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const got = await askedOr(() => Promise.resolve().then(() => chat.conversation(person, conv)).catch(() => null), null);
     data.draftFromCard = draftCardHolds(got, call, q.draft);
   };
-  // Issue #1860: the To do New task's form is filled from, as an operator reads it on its own page. A live load draws no form, and the chat's model reads no words of one.
+  // Issue #1860: the To do New task's form is filled from, as an operator reads it on its own page; the chat's model reads no words of one. A live load names no role and
+  // draws no form: it gets where the To do is and none of its words, so that the steps it draws again stay the same repository's.
   let snapshotOf = null;
   const snapshotOnce = () => (snapshotOf ??= snapshotReads());
   const todoForTask = async (id) => {
-    if (who?.role !== "operator" || who?.chat === true || who?.readOnly === true) return null;
+    const live = who?.role === undefined;
+    if ((!live && who.role !== "operator") || who?.chat === true || who?.readOnly === true) return null;
     await snapshotOnce();
     if (!data.snapshot) return { unread: true };
     const row = (Array.isArray(data.snapshot.parked) ? data.snapshot.parked : []).find((p) => p?.question?.id === id) ?? null;
+    if (live && typeof row?.resident !== "string") return todoPlace(row);
     const got = row === null ? null : await askedOr(() => Promise.resolve().then(() => (typeof row.resident === "string" ? deps.fleet.questionChoices([id]) : deps.fleet.requestTexts({ questions: [id] }))).catch(() => null), null);
-    return todoForForm(row, (typeof row?.resident === "string" ? got?.words : got?.texts)?.[id] ?? null);
+    const words = (typeof row?.resident === "string" ? got?.words : got?.texts)?.[id] ?? null;
+    return live ? todoPlace(row, words) : todoForForm(row, words);
   };
   // Issue #1860: which tasks were made from the To dos this page draws in full, for an operator's page alone. References, in a read of its own: a session that reads
   // requests for a person gets their words and not this.
@@ -4772,10 +4776,10 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       const here = !away && folder === null && (picked ? query.repository : d?.member) === d?.member;
       // Issue #1860: and the To do a person makes it of: its words, on its own project. Another project they picked keeps the To do, and takes no word of it from here.
       const todo = typeof query?.todo === "string" ? await todoForTask(query.todo) : null;
-      const ofTodo = todo?.id === undefined ? {} : { todoOf: { project: todo.project, item: todo.item }, ...(query?.project === undefined && d === null && { project: todo.project }) };
+      const ofTodo = typeof todo?.project !== "string" ? {} : { todoOf: { project: todo.project, item: todo.item }, ...(query?.project === undefined && d === null && { project: todo.project }) };
       const places = await Promise.resolve().then(() => deps.newTask?.(d === null ? { ...query, ...ofTodo } : { ...query, ...own, ...(folder !== null && { draftOf: { project: d.project, folder } }), ...(here && d.automation ? { suggested: d.automation } : {}), ...(here && d.state === "drafted" ? { placed: false } : {}) }) ?? null).catch(() => null);
       data.newTask = places === null || drafted === null ? places : { ...places, drafted: folder === null ? drafted : { draft: draftOnFolder(d, places.draftOf ?? null) } };
-      if (todo !== null && data.newTask !== null) data.newTask = { ...data.newTask, todo: todo.id === undefined || todo.project === data.newTask.project?.id ? todo : { ...todo, title: "", body: "" } };
+      if (todo !== null && todo.place !== true && data.newTask !== null) data.newTask = { ...data.newTask, todo: todo.id === undefined || todo.project === data.newTask.project?.id ? todo : { ...todo, title: "", body: "" } };
     }
   };
   /**

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { renderPage, loadPageData, parsePageQuery } from "../src/console/pages.mjs";
+import { renderPage, loadPageData, pagePanels, parsePageQuery } from "../src/console/pages.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { TODO_TITLE_MAX, makeTodoTaskService, todoFieldOf, todoForForm, todoTaskFor, todoWords } from "../src/todo-task-view.mjs";
@@ -122,6 +122,20 @@ test("a To do of an always-on automation has the way too, and names what came of
   const q = { resident: "inbox-desk", question: { id: TODO_ID, generation: 3, state: "open", options: "todo", mode: "page" }, project: "web" };
   assert.deepEqual(todoForForm(q, { text: "Buy two batteries.", item: "github:acme/web#7", todo: {} }), { id: TODO_ID, generation: 3, project: "web", item: "github:acme/web#7", title: "Buy two batteries", body: "" });
   assert.equal(todoForForm(q, { text: "Buy two batteries.", todo: {} }).item, null, "one that is about no task names none");
+});
+
+test("the parts that are drawn again while the form is open stay the To do's own repository's, and that read takes no word of it", async () => {
+  const fix = [{ on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix" } }], projects = [{ id: "web", members: ["github:acme/web", "github:acme/api"] }];
+  const record = { ...FORM_TODO, repo: "acme/api", kind: "github" };
+  const forge = { row: todoRow(record, { kind: "github", project: "web" }), fleet: { requestTexts: async () => assert.fail("a live read asks for no words") } };
+  const always = { row: { resident: "inbox-desk", project: "web", question: { ...todoRow(record).question, mode: "page" } }, fleet: { questionChoices: async () => ({ words: { [TODO_ID]: { text: "Buy two batteries.", item: "github:acme/api#12", todo: {} } } }) } };
+  for (const [what, { row, fleet }] of Object.entries({ forge, always })) {
+    const { query, data } = await newTaskData({ query: `todo=${TODO_ID}`, triggers: fix, projects, snapshot: { parked: [row] }, fleet, who: {} });
+    assert.equal(data.newTask.repository.member, "github:acme/api", what);
+    assert.ok(data.newTask.todo === undefined && !/batter/i.test(JSON.stringify({ ...data, snapshot: null })), what);
+    const steps = (await pagePanels("task-new", { query, session: { name: "ops", role: "operator" }, data, readOnly: false, theme: null, flash: null, maxStreams: 4 })).find(({ id }) => id === "p-wntc-steps");
+    assert.ok(/An issue in acme\/api/.test(steps.html) && !/An issue in acme\/web/.test(steps.html), what);
+  }
 });
 
 test("pi's draft stands over the To do's words, its links keep the To do, and what became of the task leads back to the same form", async () => {
