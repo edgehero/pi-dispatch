@@ -1,14 +1,14 @@
 {
   "card": "WorkPoolMix",
   "pr": 1683,
-  "words": "3044edeec91fbe35a81c007d5deb5ba2ff7d9c3ecee94e20db687e17ef9b558a",
+  "words": "27e52d7c2cbbe50c715450830d6ad9419b444860b11efa30010f205b08c3b351",
   "elements": [
     {"el":"p-wpm-full","kind":"panel","status":"new","as":"p-wpl-mix","source":"admin/src/console/panels/pool.mjs#poolMix","golden":["panels/pool-page.operator"],"shows":["Set","Now","Plans","OpenRouter"],"reason":"the mix in full, on the page of its pool"},
     {"el":"p-wpm-change","kind":"panel","status":"new","as":"p-wpl-change","source":"admin/src/console/panels/pool.mjs#poolChange","golden":["panels/pool-change-weights.operator"],"shows":["Today","After"],"reason":"the mix while a weight changes, in the form that changes it"},
     {"el":"p-wpm-small","kind":"panel","status":"new","as":"p-waec-model","source":"admin/src/console/panels/automation-edit-calm.mjs#editModel","golden":["panels/automation-edit-draws.operator"],"shows":"4 models, 86% on plans","reason":"the mix in one line, where a pool is only named"},
     {"el":"p-wpm-fine","kind":"panel","status":"new","as":"p-wpls-pools","source":"admin/src/console/panels/pools.mjs#poolsList","golden":["panels/pools-populated.operator"],"shows":"Reviewers","reason":"all of a pool's models can run: Now is what a person set"},
     {"el":"p-wpm-paid","kind":"panel","status":"new","as":"p-wpl-mix","source":"admin/src/console/panels/pool.mjs#poolMix","golden":["panels/pool-page.operator"],"shows":"OpenRouter 25%","reason":"what is left on a key now, in the key under the bars"},
-    {"el":"p-wpm-states","kind":"panel","status":"illustrative","reason":"the drawing's other states, each in admin/test/pool-mix.test.mjs: none can run, more than 6 models, a very small share, who can run is not known, and what a screen reader is told"},
+    {"el":"p-wpm-states","kind":"panel","status":"illustrative","reason":"the drawing's other states, each in admin/test/pool-mix.test.mjs: none can run, more than 6 models, a very small share, who can run is not known, who pays is not known, and what a screen reader is told"},
     {"el":"Colour says who pays, never which model; the order is the pool's own.","kind":"readme","status":"new","panel":"p-wpl-mix","source":"admin/src/console/pool-mix.mjs#mixFull","golden":["panels/pool-page.operator"],"shows":["claude-sonnet-5-5","Left out"]},
     {"el":"Four sizes: in full, while its weights change, in one line, and on a run with the model it drew.","kind":"readme","status":"new","source":"admin/src/console/pool-mix.mjs#mixDrawn","golden":["panels/pool-run-ended.operator"],"shows":"Strong"},
     {"el":"The December story: Strong, Light and Reviewers over api, web and billing.","kind":"sample","status":"illustrative","reason":"the cards' shared sample data; the console draws its own deployment"}

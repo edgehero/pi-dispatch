@@ -46,7 +46,7 @@ import { editLineIds } from "./automation-edit-calm.mjs";
 import { cameTo, cameToShort, mergingSmall } from "./history-calm.mjs";
 import { noHours, quietOver, quietUntil, quietUntilHtml, weekStartOf, windowText } from "./hours.mjs";
 import { askedOfLogins } from "./automation-login.mjs";
-import { modelsOf, noneRuns, runsRefused, stopOf } from "./models.mjs";
+import { modelsOf, noneRuns, payerStop, runsRefused, stopOf } from "./models.mjs";
 import { agentStops } from "./model-agents.mjs";
 import { pageMarks } from "./overview.mjs";
 import { poolWeights } from "./pool.mjs";
@@ -247,7 +247,7 @@ const shortStop = (stop) => (/sign/i.test(stop) ? "sign in again" : `${stop.char
 function modelRows(view, parts, candidates) {
   const least = view.data?.triggerDetail?.historyIncomplete === true ? "\u2265" : "";
   const rows = parts.map((p, i) => {
-    const c = candidates[i] ?? null, stop = c === null ? null : stopOf(c), runs = weekRuns(view, p.ref);
+    const c = candidates[i] ?? null, stop = c === null ? null : stopOf(c) ?? payerStop(c), runs = weekRuns(view, p.ref);
     const now = html`<span class="mr__d">${stop === null ? null : html`<b>${shortStop(stop)}</b>`}<small>${runs === null ? "runs not known" : `${least}${plural(runs, "run")}`}</small></span>`;
     return html`<li><a href="${`${hrefOf("models-all")}#p-wm2-compare`}">${stop === null ? icon(p.now === null ? "info" : "done") : ui.mark("fix")}<span class="mr__n"><b><span class="mx-l" aria-hidden="true">${p.letter}</span>${p.name}</b><small>${p.on}</small></span>${now}${mergedHtml(view, p.ref)}${costHtml(view, p.ref)}</a></li>`;
   });

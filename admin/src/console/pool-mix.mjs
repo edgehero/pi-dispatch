@@ -2,7 +2,7 @@
  * The mix of a model pool, drawn (issue #1683, the WorkPoolMix card): the share a person gave each model, and who draws now. One drawing for
  * every page that shows a pool, in four sizes: in full, while its weights change, in one line, and on a run.
  *
- * COLOUR SAYS WHO PAYS: blue runs on a plan, ink costs dollars, a dashed outline is left out now. No colour stands for a model: its name
+ * COLOUR SAYS WHO PAYS: blue runs on a plan, ink costs dollars, grey is one of which nobody knows it (issue #1868), a dashed outline is left out now. No colour stands for a model: its name
  * does, and its letter where the name has no room. The order is the pool's own and never changes.
  */
 import { MODEL_AGENT_NAMES, agentLabel } from "@edgehero/pi-dispatch/model-agents";
@@ -35,8 +35,8 @@ export function mixParts(pool, { known = true } = {}) {
   const weights = poolTotals(pool), rows = list(pool.candidates), refs = rows.map((c) => c.ref), name = shortOf(refs);
   const shares = refs.length === 0 ? new Map() : new Map(modelSelectionShares({ strategy: "random", candidates: refs, ...(weights === null || weights === undefined ? {} : { weights }) }).map((row) => [row.ref, row.share]));
   // An agent's copy says only whether a model runs on a plan (`onPlan`): the plan's own name follows from it.
-  const on = (c) => c.planOrKey ?? providerPlanOrKey(c.ref.split("/")[0], { subscription: c.onPlan === true });
-  return rows.map((c, i) => ({ letter: letterOf(i), ref: c.ref, name: name(c.ref), on: on(c), kind: c.onExtraUsage ? "paid" : planKind(c.ref, on(c)), set: least(Number.isFinite(c.share) ? c.share : shares.get(c.ref) ?? 0), now: known && Number.isFinite(c.shareNow) ? (leftOut(c) ? 0 : least(c.shareNow)) : null, stop: c.stoppedBy ?? null }));
+  const on = (c) => c.payerUnread === true ? "who pays is not known" : c.planOrKey ?? providerPlanOrKey(c.ref.split("/")[0], { subscription: c.onPlan === true });
+  return rows.map((c, i) => ({ letter: letterOf(i), ref: c.ref, name: name(c.ref), on: on(c), kind: c.payerUnread === true ? "rest" : c.onExtraUsage ? "paid" : planKind(c.ref, on(c)), set: least(Number.isFinite(c.share) ? c.share : shares.get(c.ref) ?? 0), now: known && Number.isFinite(c.shareNow) ? (leftOut(c) ? 0 : least(c.shareNow)) : null, stop: c.stoppedBy ?? null, ...(c.payerUnread === true ? { payerUnread: true } : {}) }));
 }
 /** The same of a pool nobody read the state of: a run's record, a proposal. */
 export const mixOfRefs = (candidates, weights = null) => mixParts({ candidates: candidates.map((ref) => ({ ref, planOrKey: providerPlanOrKey(ref.split("/")[0], { subscription: false }) })), weights });
@@ -79,13 +79,14 @@ function bands(top, low, px = 1030) {
   return html`<svg class="mx__j" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true">${paths}</svg>`;
 }
 const spoken = (parts) => parts.filter((p) => p.share > 0).map((p) => `${p.name} ${pctText(p.share)}`).join(", ") || "no model";
-/** How much of a mix runs on plans and how much costs dollars, in whole percent that add up to 100, and who takes the dollars. */
+/** How much of a mix runs on plans, how much costs dollars and of how much nobody knows it, in whole percent that add up to 100, and who takes the dollars. */
 export function splitOf(parts, key = "now") {
   const total = parts.reduce((n, p) => n + (p[key] ?? 0), 0);
   const plan = total === 0 ? 0 : Math.round((100 * parts.filter((p) => p.kind === "plan").reduce((n, p) => n + (p[key] ?? 0), 0)) / total);
   // Where both draw, neither is said to draw nothing.
   const both = new Set(parts.filter((p) => (p[key] ?? 0) > 0).map((p) => p.kind === "plan")).size > 1, said = both ? Math.min(99, Math.max(1, plan)) : plan;
-  return { none: total === 0, plan: said, paid: total === 0 ? 0 : 100 - said, payer: payerOf(parts) };
+  const unread = total === 0 ? 0 : Math.round((100 * parts.filter((p) => p.kind === "rest").reduce((n, p) => n + (p[key] ?? 0), 0)) / total), paid = total === 0 ? 0 : 100 - said - unread;
+  return { none: total === 0, plan: said, paid: Math.max(0, paid), unread: unread + Math.min(0, paid), payer: payerOf(parts) };
 }
 export const payerOf = (parts) => { const names = [...new Set(parts.filter((p) => p.kind === "paid").map((p) => p.on))]; return names.length === 0 ? "API keys" : names.length > 2 ? "API keys" : joinNames(names); };
 const shareAt = (parts, key, kind = (p) => p.kind) => parts.map((p) => ({ letter: p.letter, name: p.name, share: p[key] ?? 0, kind: kind(p) }));
@@ -96,9 +97,9 @@ export function mixFull(parts, title, { px = 1030, most = null } = {}) {
   const known = parts.every((p) => p.now !== null), gone = parts.filter((p) => p.now === 0);
   const top = shareAt(parts, "set", (p) => (known && p.now === 0 ? "out" : p.kind)), low = shareAt(parts, "now");
   const set = bar(top, { h: 46, names: "over", label: `${title}, as you set it: ${spoken(top)}`, px });
-  const { plan, paid, payer } = splitOf(parts, known ? "now" : "set");
+  const { plan, paid, unread, payer } = splitOf(parts, known ? "now" : "set");
   const hasPlan = parts.some((p) => p.kind === "plan"), hasPaid = parts.some((p) => p.kind === "paid");
-  const key = keyRow([hasPlan ? ["plan", html`Plans <b>${plan}%</b>${most?.plan ? `, ${most.plan}` : null}`] : null, hasPaid ? ["paid", html`${payer} <b>${paid}%</b>${most?.paid ? `, ${most.paid}` : null}`] : null, known && gone.length > 0 ? ["out", "Left out"] : null]);
+  const key = keyRow([hasPlan ? ["plan", html`Plans <b>${plan}%</b>${most?.plan ? `, ${most.plan}` : null}`] : null, hasPaid ? ["paid", html`${payer} <b>${paid}%</b>${most?.paid ? `, ${most.paid}` : null}`] : null, parts.some((p) => p.kind === "rest") ? ["rest", html`Who pays is not known <b>${unread}%</b>`] : null, known && gone.length > 0 ? ["out", "Left out"] : null]);
   if (!known) return html`<div class="mx"><span class="mx__l">Set</span>${set}</div>${key}`;
   return html`<div class="mx"><span class="mx__l">Set</span>${set}<span></span>${bands(top, low)}<span class="mx__l">Now</span>${bar(low, { h: 34, label: `${title}, who draws now: ${spoken(low)}${gone.length > 0 ? `. Left out: ${gone.map((p) => p.name).join(", ")}` : ""}` })}</div>${key}`;
 }
@@ -124,8 +125,8 @@ export function mixNow(parts, title) {
 }
 /** In one line, where a pool is only named: a thin bar, how many models, and how much of it runs on plans. */
 export function mixLine(parts, key = "set") {
-  const shown = shareAt(parts, key), { plan, none } = splitOf(parts, key);
-  return html`<span class="mx1">${bar(shown, { h: 10, label: spoken(shown), px: 150 })}<small>${parts.length} model${parts.length === 1 ? "" : "s"}, ${none ? "none can run" : `${plan}% on plans`}</small></span>`;
+  const shown = shareAt(parts, key), { plan, none, unread } = splitOf(parts, key);
+  return html`<span class="mx1">${bar(shown, { h: 10, label: spoken(shown), px: 150 })}<small>${parts.length} model${parts.length === 1 ? "" : "s"}, ${none ? "none can run" : `${plan}% on plans${unread > 0 ? `, ${unread}% not known` : ""}`}</small></span>`;
 }
 /** The thin bar alone, beside a pool's own name. */
 export const mixBar = (parts, key = "set") => bar(shareAt(parts, key), { h: 10, label: spoken(shareAt(parts, key)), px: 90 });

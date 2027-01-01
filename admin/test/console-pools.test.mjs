@@ -15,7 +15,7 @@ import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import { parsePageQuery } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { cardText } from "./helpers/card-structure.mjs";
-import { DEEPSEEK, GEMINI, HAIKU, OPUS, POOLS_DRAW, POOLS_ENTRIES, POOLS_FILE, POOLS_PANEL_STATES, POOL_RUN_DRAW, QWEN, SOL, SONNET, drawPoolAutomation, drawPools, poolsSnapshot, poolsView } from "./helpers/pools-goldens.mjs";
+import { DEEPSEEK, GEMINI, HAIKU, OPUS, POOLS_DRAW, POOLS_ENTRIES, POOLS_FILE, POOLS_PANEL_STATES, POOL_RUN_DRAW, QWEN, SOL, SONNET, drawPoolAutomation, drawPools, payerUnread, poolsSnapshot, poolsView } from "./helpers/pools-goldens.mjs";
 import { Event, runConsoleScript } from "./helpers/script-dom.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -340,6 +340,26 @@ test("beside a login that stops a pool, a spare one that is out and one that end
   const both = await stops(["out", "reauth-required"]);
   assert.match(both, /href="\/settings\/connections\/subscriptions\/sign-in"/); assert.doesNotMatch(both, /#p-wsia-steps/, "two are out: the page with every login");
   assert.doesNotMatch(await stops(["out"], { role: "viewer" }), /#p-wsia-steps/, "a viewer has no steps");
+});
+
+test("issue #1868: where the groups of logins can't be read, each page says that nobody knows who pays for the model, names the groups, and names no plan and no key in their place", async () => {
+  const at = payerUnread(), list = await drawPools("models", at), own = await drawPools("model-pool", { ...at, query: { name: "strong" } }), full = await drawPools("models-all", at);
+  assert.match(said(list, "p-wpls-pools"), /43% on plans, 14% on OpenRouter\. Who pays for claude-sonnet-5-5 is not known, since the groups of logins could not be read\./);
+  assert.match(said(list, "p-wpls-look"), /The groups of logins could not be read Who pays is not known for some of Strong and Light\. Put the groups right in the triggers file\./);
+  assert.match(panel(list, "p-wpls-look"), /href="\/settings\/connections\/subscriptions#p-wlgc-groups"/);
+  assert.match(said(own, "p-wpl-mix"), /Plans 43% OpenRouter 14% Who pays is not known 43%/);
+  assert.match(said(own, "p-wpl-models"), /claude-sonnet-5-5 who pays is not known, 43% the groups of logins could not be read/);
+  assert.match(said(full, "p-wm2-pools"), /claude-sonnet-5-5 who pays is not known 43% you gave it 43% The groups of logins could not be read They say which logins may pay for it\. Put them right in the triggers file\./);
+  for (const page of [said(list, "p-wpls-pools"), said(own, "p-wpl-models"), said(full, "p-wm2-pools")]) assert.doesNotMatch(page, /claude-sonnet-5-5,? (Claude|Anthropic)\b/);
+  const copy = modelsForAgent(at.view), agent = await drawPools("models", { ...at, role: "agent" });
+  assert.deepEqual(copy.sharedPools.find((p) => p.name === "strong").candidates.map((c) => c.payerUnread ?? false), [true, false, false, false]);
+  assert.match(said(agent, "p-wpls-pools"), /Who pays for claude-sonnet-5-5 is not known/);
+  // Where they can be read nothing of it is said: a group that is there, and one that is not, whose jobs are refused.
+  for (const [groups, stop] of [[{ team: { provider: "anthropic", logins: ["claude-work"] } }, null], [{}, "Its jobs are refused: there is no such group of Claude logins"]]) {
+    const read = payerUnread(groups), [claude] = read.view.sharedPools.find((p) => p.name === "strong").candidates;
+    assert.deepEqual([claude.stoppedBy, "payerUnread" in claude], [stop, false]);
+    for (const page of [await drawPools("models", read), await drawPools("model-pool", { ...read, query: { name: "strong" } }), await drawPools("models-all", read)]) assert.doesNotMatch(cardText(page), /groups of logins could not be read|[Ww]ho pays (for [^.]* )?is not known/);
+  }
 });
 
 test("an agent reads a very small share as one that is drawn, and a stopped model as left out", async () => {

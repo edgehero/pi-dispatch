@@ -68,6 +68,7 @@ def mix_page():
         state_tile(None, "More than 6 models", "The smallest stand together as 3 more, at the end. Open it for each.", ""),
         state_tile(None, "A very small share", "It is never thinner than 4 px, and its name is in the rows under the bar.", ""),
         state_tile("fix", "Who can run is not known", "Set stands alone, and Now says that it could not be read.", btn("Reload", "")),
+        state_tile("fix", "Who pays is not known", "The groups of logins could not be read. That model is grey, and its row says so.", ""),
         state_tile(None, "On a phone", "Each segment has its letter, and the rows under it start with the same one.", ""),
         state_tile(None, "To a screen reader", "Each bar is one sentence with every name and share. The rows say the same.", ""),
         state_tile(None, "As a viewer", "The same drawing, without Change its weights.", "")), id_="p-wpm-states")
@@ -81,7 +82,7 @@ CSS27 = """
 README27 = {
     "WorkPoolMix": rd("The mix of a model pool, drawn: the share you gave each model, who draws now, and how much of it runs on plans and on OpenRouter.",
                       "- **Two bars**: Set is the share a person gave each model, Now is who draws at this moment. The bands between them show who takes the share of a model that is left out.\n"
-                      "- **Colour says who pays**, never which model: blue runs on a plan, ink costs dollars on OpenRouter, and a dashed outline is left out now. A model is its name, or its letter where the name has no room.\n"
+                      "- **Colour says who pays**, never which model: blue runs on a plan, ink costs dollars on OpenRouter, grey is one of which nobody knows who pays, and a dashed outline is left out now. A model is its name, or its letter where the name has no room.\n"
                       "- **The key is the sum**: how much goes to plans and to OpenRouter now, and what one run may cost there.\n"
                       "- **The order** is the pool's own and never changes, so a model keeps its place in both bars and in the rows under them.\n"
                       "- **Four sizes**: in full on Models; while its weights change, today above and after the change under it; in one line where a pool is only named; and on a run, with the model it drew.\n"

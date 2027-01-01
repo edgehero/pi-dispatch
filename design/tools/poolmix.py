@@ -1,6 +1,6 @@
 """The mix of a model pool, drawn (WorkPoolMix, #1675): the share a person gave each model, and who draws now. One drawing for every
 page that shows a pool, in four sizes: in full, while its weights change, in one line, and on a run.
-A segment's colour says who pays: blue runs on a plan, ink costs dollars on OpenRouter. An outline is left out now. No colour stands for
+A segment's colour says who pays: blue runs on a plan, ink costs dollars on OpenRouter, grey is not known. An outline is left out now. No colour stands for
 a model (charts by model use one hue with labels, design/system/README.md): its name does, and its letter where the name has no room."""
 
 #        letter, model, plan or key, kind, share set, share now, runs in 7 days

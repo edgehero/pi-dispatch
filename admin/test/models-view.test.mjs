@@ -532,6 +532,10 @@ test("#1605 two automations with one pool, each on its own login: each is judged
   // Held to a group that is not there (issue #1778): its jobs are refused, and no key pays for them.
   const shut = claudeOf({ connections: free, runs: [{ onlyLogins: { anthropic: "nobody" } }] })[0];
   assert.deepEqual([...says(shut), shut.stoppedBy], ["available", "login-group-unknown", null, "Claude", [], "Its jobs are refused: there is no such group of Claude logins"]);
+  // While the groups could not be read nobody knows whether that is so (issue #1868): it is no stop, and no plan or key is said to pay. A choice that asks for no group is not in doubt.
+  const unread = claudeOf({ connections: free, runs: [{ onlyLogins: { anthropic: "nobody" } }, {}], triggers: { ...snapshot.triggers, loginGroupsUnread: true } });
+  assert.deepEqual(unread.map((c) => [c.stoppedCode ?? null, c.payerUnread ?? false]), [[null, true], [null, false]]);
+  assert.equal("payerUnread" in shut, false);
   const unsure = claudeOf({ connections: free, runs: [gone], partial: true })[0];
   assert.deepEqual([unsure.stoppedCode ?? null, unsure.loginsUnsure], [null, true]);
 });

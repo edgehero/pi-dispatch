@@ -48,8 +48,14 @@ export function splitWords(parts) {
   if (none) return null;
   return html`${plan > 0 ? html`<b>${plan}%</b> on plans` : null}${plan > 0 && paid > 0 ? ", " : null}${paid > 0 ? html`<b>${paid}%</b> on ${payerOf(parts)}` : null}`;
 }
+/** Which of a pool's models nobody knows the payer of, since the groups of logins could not be read: its jobs may be refused for it. */
+const payerWords = (parts) => { const names = parts.filter((p) => p.payerUnread).map((p) => p.name); return names.length === 0 ? null : `Who pays for ${commasText(names)} is not known, since the groups of logins could not be read.`; };
 /** Which models are left out now, or when the first is back where all are. */
 function outWords(m, pool, parts) {
+  const unread = payerWords(parts), out = leftWords(m, pool, parts);
+  return unread === null ? out : out === null ? unread : html`${out} ${unread}`;
+}
+function leftWords(m, pool, parts) {
   if (parts.some((p) => p.now === null)) return "Who draws now is not known, since the cooldowns could not be read.";
   const gone = parts.filter((p) => p.now === 0);
   if (gone.length === 0) return null;
@@ -134,6 +140,9 @@ export function poolsLook(view) {
     }
     if (["catalog-unavailable", "cooldowns-unavailable", "radius-cost-cap"].includes(b.kind)) items.push({ glyph: ui.mark("fix"), title: b.kind === "catalog-unavailable" ? "The model list does not load" : b.kind === "cooldowns-unavailable" ? "Cooldowns could not be read" : "A run with a limit on a provider without prices", words: b.kind === "catalog-unavailable" ? "Which models have a price is not known." : b.kind === "cooldowns-unavailable" ? "Who draws now is not known." : "Nothing can hold it to its dollars, so it does not start.", href: `${hrefOf("models-all")}#p-wm2-states` });
   }
+  // Issue #1868: the groups hold which logins may pay. Until they can be read, nobody knows it of a model that a pool's work may only use some logins for.
+  const unpaid = pools.filter((pool) => list(pool.candidates).some((c) => c.payerUnread === true));
+  if (unpaid.length > 0) items.push({ glyph: ui.mark("fix"), title: "The groups of logins could not be read", words: `Who pays is not known for some of ${commasText(unpaid.length > 3 ? [...unpaid.slice(0, 2).map(title), `${unpaid.length - 2} more`] : unpaid.map(title))}. Put the groups right in the triggers file.`, href: `${hrefOf("connections-subscriptions")}#p-wlgc-groups` });
   for (const row of [...stops.values()].sort((a, b) => b.pools.size - a.pools.size)) {
     const login = SIGN_IN.test(row.stop);
     items.push({ glyph: login ? ui.mark("fix") : ui.icon("clock", { size: "sm" }), title: html`${stopText(row)}${Number.isSafeInteger(row.until) ? html` until ${clockHtml(row.until, m.now ?? null)}` : null}`, words: `${names(row)} ${row.pools.size === 1 ? "leaves" : "each leave"} ${row.on ? "a model" : "it"} out${waiting}.`, href: login ? signInOf(row) : `${hrefOf("models-all")}#p-wm2-cool`, button: login && can ? { label: "Sign in" } : null });
