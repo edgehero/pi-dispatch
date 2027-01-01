@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
+import { lastingNodePath } from "./node-path.mjs";
 import { parseSandboxOpenUrl } from "./opener-protocol.mjs";
 import { readSandboxHosts, sandboxCommand } from "./sandbox-hosts.mjs";
 import { spawnTerminal, terminalLaunch, windowsPowerShellEnv } from "./opener-terminal.mjs";
@@ -66,7 +67,7 @@ export async function promptSandboxCommand(command, { input = process.stdin, out
 
 export async function runOpener(argv = [], { env = process.env, deps = {} } = {}) {
 	// env-internal HOME, USERPROFILE: the current account's home, for current-user native protocol registration.
-	const { fs = nodeFs, platform = process.platform, home = env.HOME || env.USERPROFILE || homedir(), nodePath = process.execPath, cliPath = fileURLToPath(new URL("./cli.mjs", import.meta.url)), out = (s) => process.stdout.write(s), err = (s) => process.stderr.write(s), execFile = promisify(nodeExecFile), terminal = null, showTerminal = spawnTerminal, prompt = promptSandboxCommand, uid = process.geteuid?.() } = deps;
+	const { fs = nodeFs, platform = process.platform, home = env.HOME || env.USERPROFILE || homedir(), nodePath = lastingNodePath(), cliPath = fileURLToPath(new URL("./cli.mjs", import.meta.url)), out = (s) => process.stdout.write(s), err = (s) => process.stderr.write(s), execFile = promisify(nodeExecFile), terminal = null, showTerminal = spawnTerminal, prompt = promptSandboxCommand, uid = process.geteuid?.() } = deps;
 	const directory = openerDirectory(env);
 	const configPath = join(directory, "hosts.json");
 	try {

@@ -5,7 +5,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONSOLE_PACKAGE, findOnPath, installedConsoleUnitPath, installedUnitPaths, readConsoleOperators, readUnitSeam, readUnitUser, resolveConsoleEntry, runService, TEMPLATE_PINS, LAUNCHD_STOP_WAIT_MS, launchdPrintRuns } from "../src/service.mjs";
+import { CONSOLE_PACKAGE, findOnPath, installedConsoleUnitPath, installedUnitPaths, readConsoleOperators, readUnitNode, readUnitSeam, readUnitUser, resolveConsoleEntry, runService, TEMPLATE_PINS, LAUNCHD_STOP_WAIT_MS, launchdPrintRuns } from "../src/service.mjs";
 import { CONSUMER_SHUTDOWN_MS } from "../src/consumer-supervision.mjs";
 import { addToken } from "../src/console-tokens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -395,6 +395,33 @@ test("render linux --env-setup: systemd itself parses the composed unit", { skip
 // reader, so changing what composeEnvSetupExec or renderPlist emits without changing ENV_SETUP_READERS
 // turns this file red rather than making doctor quietly blind.
 // ---------------------------------------------------------------------------------------------------
+
+// Issue #1849.
+const CELLAR_NODE = "/opt/homebrew/Cellar/node/26.12.0/bin/node", BREW_LINK = "/opt/homebrew/opt/node/bin/node";
+const brewed = { execPath: CELLAR_NODE, realpath: (path) => (path === BREW_LINK ? CELLAR_NODE : path) };
+test("a unit rendered with Homebrew's Node holds no version: its program and its PATH go by the link (#1849)", async () => {
+	for (const [platform, which] of [["darwin", []], ["darwin", ["--receiver"]], ["linux", []], ["linux", ["--receiver"]]]) for (const setup of [[], ["--env-setup", ENV_SETUP]]) {
+		const h = harness({ platform, argv: ["render", ...which, ...setup], files: ENV_SETUP_FILES, extra: brewed });
+		await h.run();
+		assert.ok(h.text().includes(BREW_LINK), `${platform} ${which} ${setup}`);
+		assert.doesNotMatch(h.text(), /Cellar|26\.12\.0/, `${platform} ${which} ${setup}`);
+		assert.equal(readUnitNode(h.text(), platform), BREW_LINK, "and is read back");
+	}
+});
+
+test("readUnitNode reads the program of every render, and says nothing of a line it does not know (#1849)", async () => {
+	for (const platform of ["linux", "darwin"]) for (const setup of [[], ["--env-setup", ENV_SETUP]]) {
+		const h = harness({ platform, argv: ["render", ...setup], files: ENV_SETUP_FILES });
+		await h.run();
+		assert.equal(readUnitNode(h.text(), platform), "/fake/node/bin/node", `${platform} ${setup}`);
+	}
+	assert.equal(readUnitNode(`[Service]\nExecStart="/srv/a b/100%%/node" /x/cli.mjs worker\n`, "linux"), "/srv/a b/100%/node");
+	assert.equal(readUnitNode(`[Service]\nExecStart=/bin/sh -c 'set -a; . "/s.sh" || exit 1; set +a; exec "$$@"' sh "/srv/a b/node" /x/cli.mjs console\n`, "linux"), "/srv/a b/node");
+	for (const line of ["ExecStart=/usr/bin/env node x", "ExecStart=/bin/sh -c 'run me'", "ExecStart=", "nothing"]) assert.equal(readUnitNode(`[Service]\n${line}\n`, "linux"), null, line);
+	assert.equal(readUnitNode("<dict></dict>", "darwin"), null);
+	assert.equal(readUnitNode("anything", "win32"), null);
+	assert.equal(readUnitNode(null, "linux"), null);
+});
 
 test("round-trip: what the render writes is exactly what readUnitSeam reads back, on every platform", async () => {
 	for (const platform of ["linux", "darwin"]) {

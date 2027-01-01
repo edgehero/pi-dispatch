@@ -21,12 +21,13 @@
 import { createHash, randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { dirname, join } from "node:path";
+import { lastingNodePath } from "./node-path.mjs";
 import { envDigestInputs, planEnvChange, writeEnvChange } from "./host-env-ops.mjs";
 import { OFFICIAL_REPOSITORY, isOfficialRef, readImageRecord } from "./image-record.mjs";
 import { runWithInput } from "./endpoint-grants.mjs";
 import { redactText } from "./doctor-results.mjs";
 import { MACHINE_LIMITS } from "./machine-contract.mjs";
-import { systemdWord } from "./service.mjs";
+import { readUnitNode, systemdWord } from "./service.mjs";
 import { compareVersions } from "./updates.mjs";
 
 const hash = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
@@ -320,8 +321,18 @@ export function metricsTimerNow({ platform, home, fs = nodeFs }) {
 	return { on: true, everyMin: every === null ? null : Number(every) };
 }
 
+/** The Node program the timer that stands here starts (issue #1849), or null where none is ours or it cannot be read. */
+export function metricsTimerNode({ platform, home, fs = nodeFs }) {
+	try {
+		const text = fs.readFileSync(metricsTimerPaths({ platform, home })[0], "utf8");
+		return text.includes(MARKER) ? readUnitNode(text, platform) : null;
+	} catch {
+		return null;
+	}
+}
+
 /** `run(bin, args)` answers `{ code }`; `ready()` whether this release has the `metrics` command. */
-export function makeMetricsTimer({ host, dir, home, platform = process.platform, uid = process.geteuid?.(), fs = nodeFs, execPath = process.execPath, cliPath, ready = () => true, managed = false, run = (bin, args) => runWithInput(undefined, bin, args, "", { timeoutMs: 20_000 }), lock = () => ({ release() {} }), log = () => {} }) {
+export function makeMetricsTimer({ host, dir, home, platform = process.platform, uid = process.geteuid?.(), fs = nodeFs, execPath = lastingNodePath(), cliPath, ready = () => true, managed = false, run = (bin, args) => runWithInput(undefined, bin, args, "", { timeoutMs: 20_000 }), lock = () => ({ release() {} }), log = () => {} }) {
 	const manager = platform === "linux" ? "systemd" : platform === "darwin" ? "launchd" : null;
 	const world = { platform, home, dir, execPath, cliPath };
 	const domain = `gui/${uid}`;
@@ -333,7 +344,9 @@ export function makeMetricsTimer({ host, dir, home, platform = process.platform,
 		if (before.foreign) return refused("foreign-service");
 		const after = { on: input.on, everyMin: input.on ? input.everyMin : null };
 		const plan = { before, after, manager };
-		if (before.on === after.on && before.everyMin === after.everyMin) return { state: "unchanged", reason: "ready", plan };
+		// Issue #1849: the same timer is written again where it starts another Node than this worker, as after an update of Homebrew's.
+		const node = before.on && after.on ? metricsTimerNode({ platform, home, fs }) : null;
+		if (before.on === after.on && before.everyMin === after.everyMin && (node === null || node === execPath)) return { state: "unchanged", reason: "ready", plan };
 		return { plan, digest: hash({ op: "metrics-timer", host, before, after }) };
 	}
 	const off = async () => {

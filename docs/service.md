@@ -30,6 +30,11 @@ On Windows, `service render` prints the nssm commands it would run, so you can c
 Two limits. On macOS and Windows the service runs only while you are logged in, because Docker Desktop does too. A policy refusal (exit 2)
 never restarts the service, on any OS, so no supervisor keeps retrying against a paid provider.
 
+**After an update of Node, run `pi-dispatch service install --force` again** (with `--receiver` or `--console` for those). A service
+names the Node it was installed with by its full path, and nvm, fnm and the like keep each version in a folder of its own. With
+Homebrew's Node it is not needed: the service names Homebrew's own link, which an update keeps. A service installed by 5.9.1 or
+before still names the version's folder, so install it once more. `pi-dispatch doctor` names a service whose Node is gone.
+
 Every unit `install` writes sets the umask of what its service writes to 022 (issue #1371): systemd's `UMask=0022` in the worker's,
 the receiver's and the console's units, launchd's `Umask` key (18, which is 022 in decimal) in the LaunchAgents. Debian 13 gives a user
 with a group of their own a umask of 002 through `pam_umask`, and a systemd user manager takes its umask from the same PAM stack, so a
