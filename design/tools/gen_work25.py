@@ -136,7 +136,7 @@ def tasks_calm():
         state_tile("fix", "A lane could not be read", "It says so. It never shows 0.", ""),
         state_tile(None, "As a viewer", "The lanes with their counts and projects. No title, no question.", "")), id_="p-wtc-states")
     return calm("Tasks", "Tasks", "", filters() + needs + board_ + by, tabs=views(["Board", "Needs you", "List", "Timeline"], "Board", "Task views"), search="Search tasks, by number or title",
-                below=big("raise", "An approval, in full", "p-wtc-approval") + big("ups", "Something to do, in full", "p-wtc-todo") + one + settled + states)
+                below=big("raise", "An approval, in full", "p-wtc-approval") + big("ups", "Something to do, in full", "p-wtc-todo") + big("access", "When an always-on automation asks", "p-wtc-always") + one + settled + states)
 
 
 # ---------------------------------------------------------------- a task
@@ -205,8 +205,8 @@ def task_calm():
         (sm("pr"), "Merge it now<small>The findings go to issues.</small>", btn("Merge it now", "")), (sm("edit"), "Set the finish line yourself<small>Your words become Done means.</small>", btn("Write it", ""))]) + note("It asks this once. After it the task merges or closes.") + acts(btn("Close this task", "ghost", "cancel")), id_="p-wkc-how")
     kept = wcard("What is settled opens this", says_([("done", "Do exports of an expired key count?", "No. Answered by ops on 6 Oct")]) + note("No run and no review of this task can ask it again, unless it names what changed.") + acts(btn("Let pi ask again", "")), id_="p-wkc-settled")
     todo = f'<section class="wf-card" id="p-wkc-todo" data-panel><div class="wf-card__h"><h2>When you have to do something</h2></div>{request("secrets")}</section>'
-    ticked = wcard("Once both steps are ticked", do_([S_CMD("ops, 15:41"), S_PAGE("ops, 15:42")]) + '<ul class="ops do-o"><li><label class="op op--on"><span class="op__r" aria-hidden="true"></span><span><b>Done</b><small>pi looks if both names are there, never the values, and starts the test. At most $1.00.</small></span></label></li></ul>' + acts(btn("Tell pi", "answer", "comment", sm=False)), id_="p-wkc-ticked", sub="Done is picked by itself")
-    looked = wcard("pi looks, and goes on", steps_([("done", "You did it", "15:42"), ("done", "Both names are there", "pi looked"), ("now", "The night test runs", "4 minutes"), ("to", "The task is done", "")]) + acts(btn("Tell me when it is done", "", "comment")) +
+    ticked = wcard("Once both steps are ticked", do_([S_CMD("ops, 15:41"), S_PAGE("ops, 15:42")]) + do_end("pi", "pi looks if both names are there, never the values, and starts the test. At most $1.00.", 2, 2), id_="p-wkc-ticked", sub="one button is left")
+    looked = wcard("pi looks, and goes on", steps_([("done", "You did it", "15:42"), ("done", "Both names are there", "pi looked"), ("now", "The night test runs", "4 minutes"), ("to", "Test the shop before each release", "it waited for this")]) + acts(btn("Tell me when it is done", "", "comment")) +
                    '<p class="ask1__t"><b>If one is not there,</b> pi asks once more, with the step for that one alone.</p>', id_="p-wkc-looked")
     protect = f'<section class="wf-card" id="p-wkc-change" data-panel><div class="wf-card__h"><h2>When it asks to change a protected file</h2></div>{request("ci")}</section>'
     states = wcard("In every state", tile_row(
@@ -222,6 +222,7 @@ def task_calm():
         state_tile("decide", "An approval", "The choices are Approve $8.00 and Decline, with what each run may cost under them.", ""),
         state_tile("todo", "Something to do", "Also something to buy, with what it costs, or to do by hand. A photo can go with it.", btn("Done…", "", "done") + btn("Remind me on another day", "ghost", "clock")),
         state_tile("fix", "It failed", "One sentence why, and the one button that helps.", btn("Try again", "", "rerun")),
+        state_tile("todo", "An always-on automation asks about this task", "Its request stands here in full, as in Needs you, with Done, tell triage under its steps.", ""),
         state_tile("ready", "It waits for a merge", "The pull request leads, with its checks and its review.", btn("Merge on GitHub", "", "pr")),
         state_tile("ready", "Done", "What changed, when it was merged, what it cost.", ""),
         state_tile(None, "Several questions", "One after the other, with 1 of 3 above the choices.", ""),
@@ -393,9 +394,9 @@ button.chip { border: 0; cursor: pointer; font-family: inherit; }
 }
 """
 BTSC = ("**Built (#1706), by the rules of #1675**, at `/tasks` and `/parked`. It took the place of WorkBoard and WorkRequests. "
-        "As built, the picked request is in the address, so a link opens it. A goal that waits for decisions is a line of the list, and its decisions open in full there. The list says Show for what a protected change needs first.")
+        "As built, the picked request is in the address, so a link opens it. A goal that waits for decisions is a line of the list, and its decisions open in full there. The list says Show for what a protected change needs first. **Not built yet: #1872**, that a To do ends with one button under its steps, and that one of an always-on automation can be answered here: today it has no answer on this page.")
 BTKC = ("**Built (#1706), by the rules of #1675**, at `/tasks/<item>`, **with Start it, Tell me when it is done and the next request after Send (#1724)**, and with what a task says that waits for its plan, a sign-in or its machine (#1734), and says it in its own line of steps (#1792), with the time it takes from here and how it ended (#1699). It took the place of WorkTask. "
-        "As built, How should this end? and a protected change stand in the place of the request, each with its own buttons, and the answer rule has its own page at `/parked/rules`. Once it ended, its goal stands under the title, a line that was not true has a cross, and one that no review looked at an empty circle.")
+        "As built, How should this end? and a protected change stand in the place of the request, each with its own buttons, and the answer rule has its own page at `/parked/rules`. Once it ended, its goal stands under the title, a line that was not true has a cross, and one that no review looked at an empty circle. **Not built yet: #1872**, that a To do ends with one button under its steps: today Done is a choice in the form beside them. One that an always-on automation asked has no answer here at all.")
 PCD = lambda old: PCLM.format(old=old)
 # a calm card whose page is built: the issue that built it, and what the page does otherwise than the card draws
 BCD = lambda old, issue, note="": f"**Built (#{issue}, part of {CALM_NO}).** It took the place of {old}, on the same address.{' ' + note if note else ''}"
@@ -417,9 +418,9 @@ README25 = {
                         "- **On the board, by goal**: one bar for each goal in the colours of the lanes.\n"
                         "- **One row of tabs**: Board, Needs you, List, Timeline. Today there are two rows, and both have a Board.\n"
                         "- **A task opens beside the board** with its steps and its three buttons, and Open the task for the rest.\n"
-                        "- **Something to do** has its steps with the place, the page of the shop and the small steps of the work by hand (#1743, WorkTodo).\n"
+                        "- **Something to do** has its steps with the place, the page of the shop and the small steps of the work by hand (#1743, WorkTodo). **Done, tell pi** stands right under them, and any other answer beside them (#1872). One of an always-on automation is the same, with its name on the button.\n"
                        "- **Its other states** stand under the page on this card, never on it.",
-                        ["p-wtc-you", "p-wtc-board", "p-wtc-goals", "p-wtc-all", "p-wtc-one", "p-wtc-states"], "What Tasks has today, with each task's goal (#1674).",
+                        ["p-wtc-you", "p-wtc-board", "p-wtc-goals", "p-wtc-todo", "p-wtc-always", "p-wtc-all", "p-wtc-one", "p-wtc-states"], "What Tasks has today, with each task's goal (#1674).",
                         "The lane Needs you was over four times as high as Working, so most of the page was one lane. Its cards also said the kind twice, the evidence, the run, the cost and what an answer does. The first calm drawing took the lane away and left bare questions. The owner found that too little to decide by: he asked for the lane and for its text. Then a request had two sentences here and the rest on its task, and he missed the details, the images and the story where something is important: when it needs his full attention, more text is right. So one request stands in full, and small ones are a button.\n\n"
                         "**What left the page**: what the council settled is a line in the tab Needs you that opens the council's page. How a request reaches you is behind the ?.\n\n" + BUILT_BOUND, BTSC),
     "WorkTaskCalm": rd("A task, calm: what it asks you, in full, and everything that happened until now.",
@@ -435,7 +436,7 @@ README25 = {
                        "- **So far** beside it: how long pi worked, how long it waited for you, and what pi read, with what it found there. Transcript opens the run.\n"
                        "- **The rest of it** is a line each: its automation, its runs, everything that happened, what was checked, its cost with the model and the machine, the answers pi may draft (`/parked/rules`), answering from your own pi, and passing it to someone. Everything that happened has each event with its source, for who looks for a fault.\n"
                        "- **When it waits for something that is not you (#1734)** **When is it done?** leads, its first step waits, and under it stand one headline and one sentence: for a plan, when it goes on by itself; for a sign-in, with the button for it; for its machine, from when it goes on. No other part is added and none says it again. That waiting costs nothing, and that the task ends after 7 days, stand behind the ?. Another model and another machine each open a preview: for this task alone, the most it may cost, and that a new start drops what was kept.\n"
-                       "- **When you have to do something (#1743)** each step can be done from where it stands: where it is, the whole command with Copy or the button that opens the page, and what you see then (WorkTodo). Once all are ticked Done is picked. pi looks if it is there, says so, and goes on.\n"
+                       "- **When you have to do something (#1743)** each step can be done from where it stands: where it is, the whole command with Copy or the button that opens the page, and what you see then (WorkTodo). Under the last one stands Done, tell pi (#1872): a tick alone tells pi nothing. pi looks if it is there, says so, and goes on, and so does the task that waited for this one.\n"
                        "- **Its other states** stand under the page on this card: a change to a protected file (#1571), a fault it waits for (#1580), an automation that went (#1542), at work, an approval, something to do, a draft of pi's, how it ends, with the council, failed, waits for a merge, done.",
                        ["p-wkc-ask", "p-wkc-done", "p-wkc-way", "p-wkc-pics", "p-wkc-rest", "p-wkc-goes", "p-wkc-end", "p-wkc-settled", "p-wkc-how", "p-wkc-stop", "p-wkc-after", "p-wkc-change", "p-wkc-states"], "What a task's page has today, with its goal and what the goal helps (#1674). The story is the task's own events, each in a sentence. The steps, Done means, the rounds and the settled answers are kept with the task's record today. New is the time from here (#1699).",
                        "About 200 words stood before the first choice, and the question came back in most of them. A person needs what it is about, the choices, what waits, why pi suggests one, and what people said. Each stands here once, in full sentences. The first calm drawing folded the pictures and kept the story behind a line. The owner missed both: on the page of one task there is room for them.\n\n" + BUILT_BOUND, BTKC),
@@ -488,7 +489,7 @@ CARDS25 = [
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS25:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + CSS24 + (POOL_CSS + HOURS_CSS if "Automation" in name else REQ_CSS + (OWN_CSS if name == "WorkTaskCalm" else "") if "Task" in name else "") + CSS25 + (PHM_CSS + DO_CSS if name == "WorkTaskCalm" else DO_CSS if name == "WorkTasksCalm" else ""))
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + CSS24 + (POOL_CSS + HOURS_CSS if "Automation" in name else REQ_CSS + (OWN_CSS if name == "WorkTaskCalm" else "") if "Task" in name else "") + CSS25 + (PHM_CSS + DO_CSS + END_CSS if name == "WorkTaskCalm" else DO_CSS + END_CSS if name == "WorkTasksCalm" else ""))
         if name in README25:
             readme(name, README25[name])
     print("work first, the pages of every day, calm, written")

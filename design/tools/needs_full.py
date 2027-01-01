@@ -40,11 +40,31 @@ def do_(steps, count=True):
     return f'<ol class="do">{"".join(steps)}</ol>' + (f'<p class="do-p">{n} of {len(steps)} done</p>' if count and len(steps) > 1 else "")
 
 
+END = "<!--end-->"  # where the end of a To do stands, when something follows its steps
+
+
+def do_end(to, does, n=1, ticked=0, when="", fields="", first=True, note_=True):
+    """The end of a To do, right under its last step (#1872). The owner on 1 Jan: he did what was asked and ticked it, and the queue never heard
+    it, because the answer stood somewhere else, or nowhere. A tick tells nobody, so the button that does stands where the last step ends.
+    to: who asks. does: what comes of it, with the most it may cost. n: its steps. first: nothing that takes no work stands before it."""
+    many = "both" if n == 2 else f"all {n}"
+    head_ = f"{many[0].upper()}{many[1:]} are ticked, and {to} doesn&#39;t know it yet" if n > 1 and ticked == n else when or (f"When {many} are done" if n > 1 else "When it is done")
+    ready = first and (n == 1 or ticked == n)
+    return (f'<div class="do-e{" do-e--now" if n > 1 and ticked == n else ""}"><p class="do-e__h">{head_}</p><p class="do-e__w">{does}</p>{fields}'
+            f'<div class="tk__acts">{btn(f"Done, tell {to}", "answer" if ready else "", "done", sm=False)}{btn("Add a note", "ghost", "edit", sm=False) if note_ else ""}</div></div>')
+
+
 def mail_(to, subject, text, files=()):
     """A message, ready to send: to whom, its subject, all of its text and its files. It opens in the person's own mail, and pi never sends one."""
     row = lambda k, v: f"<div><dt>{k}</dt><dd>{v}</dd></div>"
     return (f'<div class="do-m"><dl>{row("To", to)}{row("Subject", subject)}</dl><p>{text}</p>{"".join(f"<a class=link href=#>{sm('box')}{n}</a>" for n in files)}'
             f'<div class="tk__acts">{btn("Open in your mail", "", "comment")}{btn("Copy the text", "", "layers")}</div></div>')
+
+
+def tried_(rows):
+    """What pi tried first, each with how it ended, and beside it the button that takes away what stopped it (#1872). The owner on 1 Jan, with a To do
+    that named two closed sites: the true fix is to give pi those pages, and I see no way to do that here. rows: icon, what, its words, a chip, a button."""
+    return '<ul class="do-tr">' + "".join(f'<li>{sm(i)}<span><b>{a}</b>{f"<span class=chip>{c}</span>" if c else ""}<small>{b}</small></span>{f}</li>' for i, a, b, c, f in rows) + "</ul>"
 
 
 def value_(label, value=""):
@@ -70,17 +90,18 @@ CARRIER_MAIL = mail_("service@parcels.example", "On which days do you deliver?",
 
 FULL = {
     "carrier": dict(who="Show when a parcel arrives", ref="acme/web#556", about="The order page will say on which day a parcel arrives. For that pi needs the days on which the carrier delivers in each country.",
-        tried=[("refused", "It could not open parcels.example", "It is on no list. 4 times, in 2 runs"), ("search", "It searched the web", "The newest list it found is from 2024")],
-        pic=None, found=("What it asks you to do", do_([step_("Send this mail", ("comment", "From your own mail"), CARRIER_MAIL, "They answer within 2 days as a rule. Paste what they write with Done.")]), None),
-        choices=[("Let pi read parcels.example", "It looks up the days itself, and you send nothing.", "One run, at most $1.00."), ("Done", "The mail is sent. pi goes on with what you paste.", ""), ("I don&#39;t agree", "pi can do it itself, there is another way, or it is not needed. Also when you can&#39;t.", "")],
-        chip="no work for you", links=[], send="Tell pi", keep=False, why="Without the days the order page can only say 2 to 5 days, as it does now.", votes=None, tally="Why it matters",
+        tried=[("refused", "It could not open parcels.example", "It is on no list. 4 times, in 2 runs", "no work for you", btn("Let pi read it", "answer", "globe")), ("search", "It searched the web", "The newest list it found is from 2024", "", "")],
+        pic=None, found=("What it asks you to do", do_([step_("Send this mail", ("comment", "From your own mail"), CARRIER_MAIL, "They answer within 2 days as a rule.", tick=False)]), None),
+        end=dict(when="When you have their answer", fields='<textarea class="textarea" rows="2" aria-label="What they write" placeholder="Paste what they write"></textarea>', first=False, note_=False),
+        choices=[("Done", "pi goes on with what you paste.", ""), ("I don&#39;t agree", "pi can do it itself, there is another way, or it is not needed. Also when you can&#39;t.", "")],
+        links=[], send="Tell pi", keep=False, why="Without the days the order page can only say 2 to 5 days, as it does now.", votes=None, tally="Why it matters",
         holds=[], goals=False,
         story=[("14:35", "bolt", "Fix frontend issues picked it up", ""), ("14:41", "refused", "parcels.example was closed to it", "pi-dispatch counted that, not pi."), ("15:18", "refused", "The same in a second run", ""), ("15:21", "you", "pi asked you for a mail", "")]),
     "secrets": dict(who="Test the live shop every night", ref="acme/web#552", about="Every night a test opens the shop and buys something. To sign in it needs a name and a password, and GitHub has neither yet. They are in your 1Password, and pi may not read them.",
         pic=None, found=("What to do", do_([S_CMD(), S_PAGE()]), None),
         choices=[("Done", "pi looks if both names are there, never the values, and starts the test.", "At most $1.00."), ("I don&#39;t agree", "pi can do it itself, there is another way, or it is not needed. Also when you can&#39;t.", "")],
         links=[], send="Tell pi", keep=False, why="Until then nobody sees it when paying breaks at night.", votes=None, tally="Why it matters",
-        holds=[("Test the shop before each release", "web")], goals=False,
+        holds=[("Test the shop before each release", "web")], goals=False, end=dict(),
         story=[("13:20", "pr", "The night test was merged", "As web#553."), ("14:48", "attention", "Its first run could not sign in", "GitHub has no SHOP_TEST_EMAIL."), ("15:06", "you", "pi asked you", "Only you may read these values.")]),
     "export": dict(who="Triage new api issues", ref="acme/api#131", about="Customers run into the export limit: some with one key, some with several. The issue asks for a limit per key and for one per account, and only one can be the rule. pi can build either in this run.",
         pic=("issue", "lee asks it on 30 Nov. sam replies: per account, because their team shares keys."),
@@ -107,9 +128,9 @@ FULL = {
         story=[("4 Dec", "issue", "web#512 went to web", "It was fixed in api the next day."), ("Mon", "issue", "web#524 went to web", "sam moved it to api."), ("09:12", "issue", "web#531 went to web", "Fixed in api at 13:05."), ("15:19", "you", "triage asked you", "It goes on with the other issues while it waits.")]),
     "access": dict(who="triage", ref="", about="triage sorts the issues of acme/web, and labeler puts the labels on. Its GitHub App cannot see acme/web, so 3 labels wait. Only an owner of acme can change that.",
         pic=("repos", "Where you choose it. acme/web has no tick yet."),
-        found=("What to do", do_([step_("Let acme-labeler use acme/web", ("globe", "On github.com, as an owner of acme"), f'<div class="tk__acts">{btn("Open its repositories", "", "globe")}</div>', "Choose acme/web in that list, and press Save. The page then says 3 repositories.")]) + '<h3 class="do-h">The labels that wait</h3>' + WAIT3, None),
+        found=("What to do", do_([step_("Let acme-labeler use acme/web", ("globe", "On github.com, as an owner of acme"), f'<div class="tk__acts">{btn("Open its repositories", "", "globe")}</div>', "Choose acme/web in that list, and press Save. The page then says 3 repositories.", tick=False)]) + END + '<h3 class="do-h">The labels that wait</h3>' + WAIT3, None),
         choices=[("Done", "triage asks labeler for the 3 labels again.", "It takes your word for it."), ("I don&#39;t agree", "triage can do it itself, there is another way, or it is not needed. Also when you can&#39;t.", "")],
-        links=[], send="Tell triage", keep=False, suggests=False, why="3 issues wait for a label. Needed by Thu 10 Dec, by anyone who owns acme.", votes=None, tally="Why it matters",
+        links=[], send="Tell triage", keep=False, suggests=False, why="3 issues wait for a label. Needed by Thu 10 Dec, by anyone who owns acme.", votes=None, tally="Why it matters", end=dict(),
         holds=[], goals=False,
         story=[("11:02", "attention", "labeler could not label web#533", "Its App has no access to acme/web."), ("14:36", "comment", "labeler told triage", "The same for 2 more issues."), ("14:40", "you", "triage asked you", "It goes on with api and api-docs.")]),
     "ups": dict(who="Find out why the UPS beeps", ref="acme/docs#93", about="The UPS has said RB, replace battery, since 09:40. Its test held mini1 for 4 minutes. When it was new it held 20. The batteries are from March 2022.",
@@ -117,6 +138,7 @@ FULL = {
         found=("What to do", do_([step_("Buy 2 batteries, 12 V 7 Ah, F2", PAGE_("batteries.example"), f'<div class="tk__acts">{btn("Open this battery", "", "globe")}</div>', "About €38 for both. You pay them."), step_("Swap them", ("box", "At the UPS, beside mini1"), '<ol class="rq-ol"><li>Leave the UPS on and plugged in.</li><li>Open the front panel: one screw at the bottom.</li><li>Pull the battery tray out by its tab.</li><li>Take the black lead off first, then the red one.</li><li>Put the new ones in the same way round, red lead first.</li></ol><p class="do-f"><a class="link" href="#" target="_blank" rel="noopener">The UPS manual, page 14</a></p>', hand=True), step_("Press its test button, and note the minutes", ("box", "At the UPS"), "", "It should hold for about 20.", hand=True)]), None),
         choices=[("Ordered, not in yet", "It leaves this list until the day you give, and then asks: did it arrive?", ""), ("Done", "pi writes the new date and your minutes on mini1&#39;s page.", "It takes your word for it."), ("I don&#39;t agree", "pi can do it itself, there is another way, or it is not needed. Also when you can&#39;t.", "")],
         links=[], send="Tell pi", keep=False, why="Until then a power cut stops mini1 after 4 minutes, with what runs on it. Needed by Mon 14 Dec.", votes=None, tally="Why it matters",
+        end=dict(fields='<label class="field do-v"><span class="field__label">It held, in minutes</span><input class="input" type="text" inputmode="numeric" value=""></label>'),
         holds=[], goals=False,
         story=[("09:40", "attention", "The UPS began to beep", "RB: replace battery."), ("11:20", "issue", "sam opened docs#93", "Find out why it beeps."), ("14:05", "comment", "sam pasted what it says", "240 seconds left, batteries of March 2022."), ("14:32", "you", "pi asked for new batteries", "It read the manual, and found the type: 12 V 7 Ah, F2.")]),
     "limits": dict(who="Triage new api issues", asks="asks 3 questions", ref="acme/api#131", about="The issue asks for 60 exports a minute, once per key and once per account. pi can build either.",
@@ -233,15 +255,21 @@ def request(k, title=True, story=True, wide=False, short=False):
     """A request in full. Read at the left, decide at the right. On a phone the answers follow what it is about."""
     m, p, since, q, *_ = ASKS[k]
     r = FULL[k]
-    waits = m == "todo" or not r.get("pick", True)  # a To do, and a question where pi suggests nothing: nothing is picked at first, and its button waits for a choice
+    waits = not r.get("pick", True)  # a question where pi suggests nothing: nothing is picked at first, and its button waits for a choice
+    if m == "todo":   # its Done is the button under the last step, and its other answers are a press each (#1872)
+        to, found_, end = r["send"].removeprefix("Tell "), r["found"][1], r["end"]
+        done_ = do_end(to, " ".join(x for x in next(c for c in r["choices"] if c[0] == "Done")[1:] if x), n=found_.count('<li class="do-s'), **end)
+        found_ = found_.replace(END, done_) if END in found_ else found_ + done_
+        r = {**r, "found": (r["found"][0], found_, r["found"][2]), "choices": [c for c in r["choices"] if c[0] != "Done"] + [("Remind me on another day", "It leaves this list until then.", "")]}
     opts = "".join(f'<li><label class="op{" op--on" if i == 0 and not waits else ""}"><span class="op__r" aria-hidden="true"></span><span><b>{n}</b>{f"<span class=chip>{r.get('chip', 'pi suggests')}</span>" if i == 0 and (r["votes"] or r.get("suggests") or r.get("chip")) else ""}<small>{does}{f" {takes}" if takes else ""}</small></span></label></li>' for i, (n, does, takes) in enumerate(r["choices"]))
     head_ = f'<header class="rq-h">{mark(m)}{ptag(p) if p else f'<span class="rq-at">{ic("fleet", "ic ic--sm")}{r["at"]}</span>'}<span>{r["who"]} {r.get("asks", "asks")}</span>{f'<a class="link" href="#">{r["ref"]}, on GitHub</a>' if r["ref"] else ""}<span class="rq-w">{since}</span></header>' + steps_of(r) + (f'<h2 class="rq-q">{q}</h2>' if title else "")
-    tried = '<h3>What pi tried first</h3><ul class="do-tr">' + "".join(f"<li>{sm(i)}<span><b>{a}</b><small>{b}</small></span></li>" for i, a, b in r["tried"]) + "</ul>" if r.get("tried") else ""
+    tried = '<h3>What pi tried first</h3>' + tried_(r["tried"]) if r.get("tried") else ""
     about = f'<section class="rq-1"><p>{r["about"]}</p>{fig(r["pic"])}{tried}</section>'
     found_text = r["found"][1] if r["found"][1].startswith("<") else f'<p>{r["found"][1]}</p>'
     found = f'<section class="rq-3"><h3>{r["found"][0]}</h3>{found_text}{fig(r["found"][2])}{f"""<p class="rq-k">{"".join(f"<a class=link href=# target=_blank rel=noopener>{t}</a>" for t in r["links"])}</p>""" if r["links"] else ""}</section>'
     keep = '<label class="field__check ak-keep"><input type="checkbox">Keep this answer for next time</label>' if r["keep"] else ""
-    answer = f'<section class="rq-2"><h3>Your answer</h3><ul class="ops">{opts}</ul><textarea class="textarea" rows="2" aria-label="Your words to pi" placeholder="Add your own words"></textarea>{keep}{acts(f'<button class="btn" type="button" disabled>{r["send"]}</button>' + (btn("Remind me…", "ghost", "clock", sm=False) if m == "todo" else "") if waits else btn(r["send"], "answer", "comment", sm=False) + (btn(r["also"], "", sm=False) if r.get("also") else ""))}</section>'
+    other = "".join(f'<li><button type="button" class="op"><span><b>{n}</b>{f"<span class=chip>{r['chip']}</span>" if i == 0 and r.get("chip") else ""}<small>{does}{f" {takes}" if takes else ""}</small></span>{ic("chev-r", "ic ic--sm")}</button></li>' for i, (n, does, takes) in enumerate(r["choices"]))
+    answer = f'<section class="rq-2"><h3>Other answers</h3><ul class="ops">{other}</ul></section>' if m == "todo" else f'<section class="rq-2"><h3>Your answer</h3><ul class="ops">{opts}</ul><textarea class="textarea" rows="2" aria-label="Your words to pi" placeholder="Add your own words"></textarea>{keep}{acts(f'<button class="btn" type="button" disabled>{r["send"]}</button>' if waits else btn(r["send"], "answer", "comment", sm=False) + (btn(r["also"], "", sm=False) if r.get("also") else ""))}</section>'
     why = f'<section class="rq-4"><h3>{r["tally"]}</h3><p>{r["why"]}</p>{votes_(r["votes"]) if r["votes"] else ""}</section>'
     holds = f'<section class="rq-5"><h3>It holds up</h3>' + lines([(gmark("line"), n, ptag(pp), "") for n, pp in r["holds"]]) + (f'<ul class="gl-rows">{"".join(goal_row(g) for g in TOP)}</ul>' if r["goals"] else "") + "</section>" if r["holds"] else ""
     told = f'<section class="rq-6"><h3>What happened</h3>{story_(r["story"])}</section>' if story else ""
@@ -295,3 +323,14 @@ REQ_CSS = """
 """
 # a step's styles are bundle.css's since #1743 built it; the name stays for the cards that add it
 DO_CSS = ""
+# the end of a To do is not built yet (#1872), so its styles stand on the cards that draw it
+END_CSS = """
+.do-e { display: grid; gap: 4px; margin-top: 4px; padding: 16px 0 4px; border-top: 1px solid var(--line); } .do-p + .do-e { margin-top: 14px; }
+.do-e .do-e__h { margin: 0; font-size: 15.5px; line-height: 22px; font-weight: 750; } .do-e .do-e__w { margin: 0; color: var(--ink-muted); font-size: 13.5px; line-height: 20px; }
+.do-e .tk__acts { margin-top: 10px; } .do-e .textarea { width: 100%; margin-top: 8px; } .do-e .do-v { margin-top: 8px; }
+.do-e--now { padding: 16px 18px 18px; border: 0; border-radius: 16px; background: var(--parked-tint); } .do-e--now .do-e__w { color: var(--ink); } .do-p:has(+ .do-e--now) { border-top: 0; padding-top: 4px; }
+.rq-2 button.op { justify-content: space-between; } .rq-2 button.op .ic { flex: none; margin-top: 3px; color: var(--ink-muted); } .rq-2 button.op .chip { margin-left: 8px; }
+.rq-2 button.op:hover { background: var(--surface-2); }
+.do-tr li:has(> .btn) { grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; } .do-tr li > .ic { align-self: start; } .do-tr .btn .ic { margin-top: 0; color: inherit; } .do-tr .chip { margin-left: 8px; }
+@media (max-width: 560px) { .do-tr li:has(> .btn) { grid-template-columns: 20px minmax(0, 1fr); } .do-tr li > .btn { grid-column: 2; justify-self: start; margin-bottom: 4px; } .do-tr .chip { display: table; margin: 3px 0; } }
+"""

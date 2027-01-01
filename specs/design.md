@@ -21223,6 +21223,17 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     with a part of it open, a preview or a fault has a limit of its own (`CALM_OPEN`), where it had none.
     - *Rejected:* a limit of fewer words for the whole page. A page that asks for a decision needs its text, and a page
       with eight short parts is calm at 300 words.
+    **AMENDED 2027-01-01 (#1872): a To do ends where its last step ends.** A person did the steps, ticked them and left, and no
+    run heard of it: the answer stood in a form beside the steps, and for a To do of an always-on automation on no page but its
+    own. The design now has one button right under the last step, the same on every page, and a list says that a To do is ticked
+    and was not sent. `design/tools/check.py` fails on a To do in full without that button. The console does not have it yet.
+    - *Rejected:* the last tick sends it. Done starts a run that may cost money, and a wrong tick would start one too.
+    - *Rejected:* one press without a preview, with an Undo, as a move on the board has. A move costs nothing.
+    - *Rejected:* a message to the person who ticked all and left. The list has it as one press already.
+    - **A closed site has its button on the line that says it was closed**, on every page. The console draws it in the form beside the
+      steps today, so a To do of an always-on automation names the site in Needs you and has no way to open it there. A name that a
+      stranger may have written gets Check this site, which opens the preview that says who wrote it. That amends "under I don't agree
+      alone" (#1745) once it is built; no such name has words that invite, as before.
     **AMENDED 2026-12-30 (#1792): a task's story begins with the people.** The worker reads the comments on the look it makes
     anyway, and only where the item changed, so a page still never asks a forge (`REQ-TASK-STORY`).
     - *Rejected:* reading them as the page opens. A page would wait on a forge, and each view would spend the budget the jobs use.
@@ -30885,3 +30896,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-31 (#1736, a session that handles requests, its first half) | **NEW `DES-AGENT-REQUESTS`**: the grant on the token's own entry, one module that judges it twice, and what the policy takes in place of a person. `DES-OPERATOR-CONSOLE` AMENDED there: a right token uses up none of the sign-in limit. |
 | 2026-12-31 (#1842, the agent as a user of its own) | **NEW `DES-AGENT-APART`**: why two users and who starts the second, why the agent has none of its own tools, why a hook is no lock, and what was rejected. **`DES-AGENT-TRIAL` AMENDED**: 1.6.7, the new probes, what 1.6.5 did as the job's own user, how what it used is counted, when a limit stops it, and its other way to its model with a sign-in. **`DES-DISPATCH-TOOLS-MCP` AMENDED**: four of pi's own tools behind the same server, and a client that ended its own session makes room for the next. UNCHANGED, checked: `DES-CONTAINER-BACKEND-REGISTRY` and the flags of a job, `DES-AGENT-TABLE` (pi is its only row), `DES-AGENT-OF-A-MODEL` (no job runs with it). |
 | 2027-01-01 (#1843, jobs with Antigravity) | **NEW `DES-AGENT-JOB`**: pi's job with another program in the middle, whose session file it writes, whose own talk goes round the job, how its limits are asked, its three addresses, and what was rejected. **`DES-AGENT-TABLE`, `DES-AGENT-OF-A-MODEL`, `DES-DISPATCH-TOOLS-MCP`, `DES-AGENT-TRIAL` AMENDED**. |
+| 2027-01-01 (#1872, a To do ends where its last step ends) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": one button right under the steps on every page that shows a To do, and why neither a tick nor a press without a preview sends it; and a closed site has its button on its own line. The design and its check alone: no page of the console changes. |

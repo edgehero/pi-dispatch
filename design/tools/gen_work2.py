@@ -640,6 +640,7 @@ ISSUES = [
     (1756, "See when a sign-in ends, and sign in again before it does, with a button", "WorkSignInAgain, WorkLoginsCalm, WorkSystemCalm"),
     (1751, "A full limit stops only its own models, and the credit that comes with the plan is used first", "WorkPlanUse, WorkLoginsCalm, WorkPlanCredit, WorkAutomationEditCalm, WorkTaskCalm"),
     (1746, "Calmer pages 21: how full each plan is, for Claude, ChatGPT and Google, and only what is known", "WorkPlanUse, WorkLoginsCalm, WorkConnectionsCalm, WorkPools, WorkModelsEditCalm, WorkSpendCalm"),
+    (1872, "A To do has its buttons where you need them, on every page: Done under its last step, and Let pi read it beside a closed site", "WorkTodo, WorkTodoCalm, WorkTaskCalm, WorkTasksCalm, WorkResidentCalm"),
     (1745, "Calmer pages 20: don't agree with a To do, and let pi read the site that was closed to it", "WorkTodoCalm, WorkTodo, WorkTaskCalm, WorkTasksCalm, WorkResidentCalm"),
     (1743, "Calmer pages 19: a To do you can do from where it stands, with the command, the page and the place in each step", "WorkTodo, WorkTodoCalm, WorkTaskCalm, WorkTasksCalm, WorkResidentCalm, WorkHostCalm"),
     (1734, "Calmer pages 18: when it goes less well, from setting up to someone who looks along", "WorkSetupCalm, WorkFirstRunCalm, WorkHostCalm, WorkSystemCalm, WorkTaskCalm, WorkLoginsCalm, WorkApproveChangeCalm, WorkAccessCalm, WorkViewerCalm"),
