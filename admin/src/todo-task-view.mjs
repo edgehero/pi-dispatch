@@ -96,19 +96,21 @@ export function todoProjectOf(row, snapshot, words = null) {
 }
 
 /**
- * What New task has of the To do its address names: `{ id, generation, project, item, title, body }`, `item` the task it is on, or null, and `folder` where it is a folder's. `{ gone: true }` where no such
- * To do waits now, and `{ unread: true }` where that was not read. `row` is the request as every list has it, and `words` its own, as an operator reads them.
+ * What New task has of the To do its address names: `{ id, generation, project, item, title, body }`, `item` the task it is on, or null, and `folder` where it is a folder's, and `since` the first asking that asked the same. `{ gone: true }` where no such
+ * To do waits now, or it asks something else than at `asked` (the draft in the form was made of that), and `{ unread: true }` where that was not read. `row` is the request as every list has it, and `words` its own, as an operator reads them.
  */
-export function todoForForm(row, words, snapshot = null) {
+export function todoForForm(row, words, snapshot = null, asked = null) {
   const from = isTodo(row?.question) && row.question.state === "open" ? todoFromOf({ id: row.question.id, generation: row.question.generation }) : null;
   if (from === null) return { gone: true };
+  const since = row.question.sameFrom ?? from.generation;
+  if (asked !== null && (asked < since || asked > from.generation)) return { gone: true };
   const resident = typeof row.resident === "string";
   if (words === null || words === undefined || words.todo === undefined || words.todo === null) return { unread: true };
   const project = todoProjectOf(row, snapshot, words);
   if (project === null) return { gone: true };
   const item = resident ? words.item : workItemOfRun(row);
   // A run in a folder itself is on no task; then the folder is all that is known of where.
-  return { ...from, project, item: typeof item === "string" ? item : null, ...(row.kind === "local" && { folder: typeof row.target === "string" ? row.target : null }), ...todoWords(words) };
+  return { ...from, since, project, item: typeof item === "string" ? item : null, ...(row.kind === "local" && { folder: typeof row.target === "string" ? row.target : null }), ...todoWords(words) };
 }
 
 // ---- in a preview ------------------------------------------------------------------------------------------------------------

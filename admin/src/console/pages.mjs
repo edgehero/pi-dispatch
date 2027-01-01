@@ -66,7 +66,7 @@ import { WEEK_NOW, weekShown } from "../week-view.mjs";
  * every screen now uses the same kit (#750).
  */
 import { triggerOn, triggerRun, triggerEdit, triggerAdd, triggerKindHelp, triggerForgeWords, triggerRefusals } from "./panels/trigger.mjs";
-import { todoForForm } from "../todo-task-view.mjs";
+import { todoFieldOf, todoForForm } from "../todo-task-view.mjs";
 import { workItemOfRun } from "../work-view.mjs";
 import { workItemOf } from "@edgehero/pi-dispatch/work-record";
 import { OUTCOME_KINDS, OUTCOME_REPO_RE } from "@edgehero/pi-dispatch/outcome-record";
@@ -1836,7 +1836,7 @@ export function parsePageQuery(name, searchParams) {
       if (tasks !== null && !/^[1-8]$/.test(tasks)) return { refusal: "tasks must be how many tasks the form shows, 1 to 8" };
       // Issue #1860: the To do a person makes a task of, by its id and no word of it.
       const todo = one("todo");
-      if (todo !== null && (!/^[a-f0-9]{64}$/.test(todo) || goal !== null)) return { refusal: "todo must be a To do's id (64 of 0-9 and a-f), without goal" };
+      if (todo !== null && (!/^[a-f0-9]{64}$/.test(todo) && todoFieldOf(todo) === null || goal !== null)) return { refusal: "todo must be a To do's id (64 of 0-9 and a-f), or that, a colon and the number it was asked at, without goal" };
       return { query: Object.freeze({ ...(todo === null ? {} : { todo }), ...(plan === null ? {} : { plan }), ...(of === null ? {} : { of }), ...(tasks === null ? {} : { tasks: Number(tasks) }), ...(project === null ? {} : { project }), ...(repository === null ? {} : { repository }), ...(folder === null ? {} : { folder: Number(folder) - 1 }), ...(automation === null ? {} : { automation: Number(automation) - 1 }), ...(options === null ? {} : { options: Number(options) - 1 }), ...(goal === null ? {} : { goal: true }), ...(ask === null ? {} : { ask }), ...(draft === null ? {} : { draft }) }) };
     }
     case "parked": {
@@ -4731,13 +4731,14 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // draws no form, so it asks for none: where the form went is in its address (`drawnFor`).
   let snapshotOf = null;
   const snapshotOnce = () => (snapshotOf ??= snapshotReads());
-  const todoForTask = async (id) => {
+  const todoForTask = async (named) => {
+    const id = named.slice(0, 64), asked = todoFieldOf(named)?.generation ?? null;
     if (who?.role !== "operator" || who?.chat === true || who?.readOnly === true) return null;
     await snapshotOnce();
     if (!data.snapshot) return { unread: true };
     const row = (Array.isArray(data.snapshot.parked) ? data.snapshot.parked : []).find((p) => p?.question?.id === id) ?? null;
     const got = row === null ? null : await askedOr(() => Promise.resolve().then(() => (typeof row.resident === "string" ? deps.fleet.questionChoices([id]) : deps.fleet.requestTexts({ questions: [id] }))).catch(() => null), null);
-    return todoForForm(row, (typeof row?.resident === "string" ? got?.words : got?.texts)?.[id] ?? null, data.snapshot);
+    return todoForForm(row, (typeof row?.resident === "string" ? got?.words : got?.texts)?.[id] ?? null, data.snapshot, asked);
   };
   // Issue #1860: which tasks were made from the To dos this page draws in full, for an operator's page alone. References, in a read of its own: a session that reads
   // requests for a person gets their words and not this.

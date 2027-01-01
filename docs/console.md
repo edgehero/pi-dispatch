@@ -2499,7 +2499,7 @@ signing out drop it, what was put by for a To do too, and another person who sig
 
 An automation edited or removed after the page was drawn refuses the preview, and one edited after the confirm starts
 nothing: the worker holds the automation to the one you saw. `?project=<id>`, `?repository=<forge:owner/name>` and `?automation=<row>` choose what the
-form starts with, `?todo=<id>` fills it from a [To do](questions.md#make-a-task-of-it), and `?ask=<id>` shows what became of one, for a day.
+form starts with, `?todo=<id>` fills it from a [To do](questions.md#make-a-task-of-it) (`<id>:<number>` only while it still asks what it asked then), and `?ask=<id>` shows what became of one, for a day.
 
 #### A goal, as several tasks
 

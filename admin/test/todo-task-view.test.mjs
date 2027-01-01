@@ -128,7 +128,7 @@ test("a To do of an always-on automation, which names no project itself, is in i
   assert.equal(row.project, null);
   const words = { text: "Buy two batteries.", item: "github:acme/web#7", todo: {} };
   const snapshot = (project) => ({ projects: { projects }, residents: { rows: [{ name: "inbox-desk", entry: { project } }] } });
-  const filled = { id: TODO_ID, generation: 3, item: "github:acme/web#7", title: "Buy two batteries", body: "" };
+  const filled = { id: TODO_ID, generation: 3, since: 3, item: "github:acme/web#7", title: "Buy two batteries", body: "" };
   assert.deepEqual(todoForForm(row, words, snapshot("ops")), { ...filled, project: "ops" });
   assert.deepEqual(todoForForm(row, words, snapshot(null)), { ...filled, project: "web" });
   assert.deepEqual(todoForForm(row, { ...words, item: undefined }, snapshot(null)), { gone: true });
@@ -183,7 +183,7 @@ test("pi's draft stands over the To do's words, its links keep the To do, and wh
 // ---- the tab -----------------------------------------------------------------------------------------------------------------
 
 const KEY = "pd-new-task";
-const open = (markup, url, sessionStorage) => runConsoleScript(CONSOLE_SCRIPT, markup, { url, sessionStorage });
+const open = (markup, url, sessionStorage, opts = {}) => runConsoleScript(CONSOLE_SCRIPT, markup, { url, sessionStorage, ...opts });
 const field = (w, name) => w.document.querySelector(`form[data-new-task] [name="${name}"]`);
 const type = (w, name, value) => { w.type(field(w, name), value); field(w, name).dispatchEvent(new Event("input", { bubbles: true })); };
 const TODO_URL = `/tasks/new?todo=${TODO_ID}`, PLAIN_URL = "/tasks/new?project=web";
@@ -202,7 +202,8 @@ test("what the person was writing is put by for a To do's form, said there, and 
   assert.equal(field(form(tab), "title").value, "Two new batteries for mini1", "what was changed in it stands, on a reload too");
   // Once it is made: the page that says so puts the person's own words back, and reading that page again does not take them.
   const done = await drawNewTask({ query: "ask=0123456789abcdef", asked: { ...ASK, state: "started", ref: "github:acme/web#530", settledAt: ASK.at, jobId: "gh-console-task-0123456789abcdef", todo: { id: TODO_ID, generation: 1 } } });
-  for (let i = 0; i < 2; i += 1) open(done, "/tasks/new?ask=0123456789abcdef", tab);
+  await creates(filled, TODO_URL, tab, SENT);
+  for (let i = 0; i < 2; i += 1) open(done, ASKED_AT(SENT), tab);
   const again = open(plain, PLAIN_URL, tab);
   assert.deepEqual([field(again, "title").value, field(again, "body").value], ["Mine", "My own words"]);
   // The button puts them back at once.
@@ -217,6 +218,126 @@ test("what the person was writing is put by for a To do's form, said there, and 
   left.document.querySelector("[data-new-task-drop]").click();
   const back = open(plain, PLAIN_URL, third);
   assert.deepEqual([field(back, "title").value, field(back, "body").value], ["Mine", "My own words"]);
+});
+
+const [SENT, LATER] = ["0123456789abcdef", "1123456789abcdef"];
+const ASKED_AT = (id) => `/tasks/new?ask=${id}`;
+const madePage = (id) => drawNewTask({ query: `ask=${id}`, asked: { ...ASK, id, state: "started", ref: "github:acme/web#530", settledAt: ASK.at, jobId: `gh-console-task-${id}` } });
+/** Create task and its Confirm pressed on `page`, whose ask is then `id`. */
+async function creates(page, url, tab, id) {
+  let body = { ticket: "t".repeat(43), html: '<div class="confirm"><button type="button" data-confirm>Create task</button></div>', confirmLabel: "Create task" };
+  const w = open(page, url, tab, { fetch: () => Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve(body), headers: { get: () => null } }) });
+  const turns = async () => { for (let i = 0; i < 4; i += 1) await new Promise((done) => setImmediate(done)); };
+  w.submit(w.document.querySelector("form[data-new-task]"));
+  await turns();
+  body = { ok: true, taskAsk: id, html: "", change: { summary: "x" } };
+  w.document.querySelector("[data-confirm]").click();
+  await turns();
+  assert.deepEqual(w.location.assigned, [ASKED_AT(id)]);
+}
+
+test("only the words that were sent as a task go once that task is there: what the person wrote meanwhile, and what was put by, stay", async () => {
+  const plain = await drawNewTask({ query: "project=web" }), filled = await drawNewTask(fromTodo()), [first, second] = [await madePage(SENT), await madePage(LATER)];
+  const other = filled.replaceAll(TODO_ID, "e".repeat(64)), OTHER_URL = `/tasks/new?todo=${"e".repeat(64)}`;
+  const mine = () => { const tab = fakeStorage(); type(open(plain, PLAIN_URL, tab), "title", "Mine"); return tab; };
+  const titled = (tab, page = plain, url = PLAIN_URL) => field(open(page, url, tab), "title").value;
+  // The ask waits for a machine, and New task is opened meanwhile.
+  const waits = mine();
+  await creates(filled, TODO_URL, waits, SENT);
+  assert.equal(titled(waits), "Mine");
+  open(first, ASKED_AT(SENT), waits);
+  assert.equal(titled(waits), "Mine");
+  // Another To do is half-written when the first one's task is there.
+  const two = mine();
+  await creates(filled, TODO_URL, two, SENT);
+  type(open(other, OTHER_URL, two), "title", "The second, changed");
+  open(first, ASKED_AT(SENT), two);
+  assert.equal(titled(two, other, OTHER_URL), "The second, changed");
+  // Both made, and each page read again, in any order.
+  await creates(other, OTHER_URL, two, LATER);
+  for (const [page, id] of [[second, LATER], [first, SENT], [second, LATER]]) open(page, ASKED_AT(id), two);
+  assert.equal(titled(two), "Mine");
+  // Changed after it was sent: what stands now was not sent.
+  const on = mine();
+  await creates(plain, PLAIN_URL, on, SENT);
+  type(open(plain, PLAIN_URL, on), "title", "Mine, the next one");
+  open(first, ASKED_AT(SENT), on);
+  assert.equal(titled(on), "Mine, the next one");
+  // The same words again: the preview leads to the ask there is, and these are that one's.
+  const twice = mine(), w = open(plain, PLAIN_URL, twice), slot = w.document.querySelector("#confirm-slot");
+  slot.innerHTML = `<p>You asked for this same task a moment ago: <a class="link" href="${ASKED_AT(SENT)}">see it</a></p>`;
+  slot.querySelector("a").click();
+  open(first, ASKED_AT(SENT), twice);
+  assert.equal(twice.getItem(KEY), null);
+  // Unchanged, they are gone with it, from under a To do's too.
+  const under = mine();
+  await creates(plain, PLAIN_URL, under, SENT);
+  type(open(filled, TODO_URL, under), "title", "Two new batteries");
+  open(first, ASKED_AT(SENT), under);
+  assert.equal(JSON.parse(under.getItem(KEY)).aside, undefined);
+  assert.equal(titled(under, filled, TODO_URL), "Two new batteries");
+});
+
+test("another draft of pi's opened, Home's own sentence and the way back each keep what the person changed of a To do's words, also where nothing is typed", async () => {
+  const plain = await drawNewTask({ query: "project=web" }), filled = await drawNewTask(fromTodo()), draft = await drawNewTask(DRAFTED.draft);
+  const start = () => { const tab = fakeStorage(); type(open(plain, PLAIN_URL, tab), "title", "Mine"); type(open(filled, TODO_URL, tab), "title", "Two new batteries"); return tab; };
+  const title = (tab) => field(open(filled, TODO_URL, tab), "title").value;
+  const cancelled = start();
+  const d = open(draft, DRAFTED.url, cancelled);
+  assert.equal(d.document.querySelector("[data-nt-aside]").hidden, false, "it says so there");
+  d.document.querySelector("[data-new-task-drop]").click();
+  assert.equal(title(cancelled), "Two new batteries");
+  const made = start();
+  await creates(draft, DRAFTED.url, made, SENT);
+  open(await madePage(SENT), ASKED_AT(SENT), made);
+  assert.equal(title(made), "Two new batteries");
+  // Home: the sentence is New task's, and the words under it wait.
+  const home = start(), w = open(await onHome(todoRecord()), "/", home);
+  w.document.querySelector("form[data-new-task-from] [data-nt-said]").value = "Fix the button";
+  w.submit(w.document.querySelector("form[data-new-task-from]"));
+  const next = open(plain, PLAIN_URL, home);
+  assert.deepEqual([field(next, "body").value, next.document.querySelector("[data-nt-aside]").hidden], ["Fix the button", false]);
+  // The way back and forth loses neither.
+  next.document.querySelector("[data-nt-aside-back]").click();
+  assert.equal(title(home), "Two new batteries");
+  open(filled, TODO_URL, home).document.querySelector("[data-nt-aside-back]").click();
+  assert.equal(field(open(plain, PLAIN_URL, home), "title").value, "Mine");
+  const kept = [];
+  for (let at = JSON.parse(home.getItem(KEY)); at; at = at.aside) kept.push(at.fields.title ?? at.fields.body);
+  assert.deepEqual(kept.toSorted(), ["Fix the button", "Mine", "Two new batteries"]);
+});
+
+test("picking in a list changes no word, and the address of another To do, which is over, leaves the words with their own", async () => {
+  const filled = await drawNewTask(fromTodo()), plain = await drawNewTask({ query: "project=web" });
+  const tab = fakeStorage(), w = open(filled, TODO_URL, tab);
+  w.document.querySelector("[data-new-task-go]").dispatchEvent(new Event("input", { bubbles: true }));
+  assert.equal(field(open(plain, PLAIN_URL, tab), "title").value, "");
+  const other = fakeStorage();
+  type(open(filled, TODO_URL, other), "title", "Two new batteries");
+  const gone = `project=web&todo=${"e".repeat(64)}`;
+  const g = open(await drawNewTask({ query: gone }), `/tasks/new?${gone}`, other);
+  assert.deepEqual(g.location.replaced, [`/tasks/new?todo=${TODO_ID}`]);
+  assert.equal(field(open(filled, TODO_URL, other), "title").value, "Two new batteries");
+});
+
+test("asked the same again is the same asking, and a draft pi made of what a To do asked before goes to none once it asks something else", async () => {
+  const at = (generation, same) => fromTodo(todoRecord({ ...FORM_TODO, generation, ...(same === undefined ? {} : { same: { from: same, to: generation } }) }));
+  const first = await drawNewTask(at(1)), again = await drawNewTask(at(3, 1)), anew = await drawNewTask(at(3));
+  const tab = fakeStorage();
+  type(open(first, TODO_URL, tab), "title", "Two new batteries");
+  const w = open(again, TODO_URL, tab);
+  assert.deepEqual([field(w, "title").value, field(w, "todo").value], ["Two new batteries", `${TODO_ID}:3`]);
+  assert.equal(field(open(anew, TODO_URL, tab), "title").value, TITLE);
+  // The draft's address says which asking it was made of.
+  const drafted = (base, asked) => drawNewTask({ ...base, ...DRAFTED.draft, query: `${DRAFTED.draft.query}&todo=${TODO_ID}:${asked}` });
+  const sends = (page) => /name="todo" value="([^"]*)"/.exec(page)?.[1] ?? null;
+  assert.equal(sends(await drafted(at(1), 1)), `${TODO_ID}:1`);
+  assert.equal(sends(await drafted(at(3, 1), 1)), `${TODO_ID}:3`);
+  const late = await drafted(at(3), 1);
+  assert.equal(sends(late), null);
+  assert.match(late, /is not open any more/);
+  assert.ok(CONSOLE_SCRIPT.includes(`"&todo=" + newTaskAsking()`));
+  for (const bad of [`${TODO_ID}:0`, `${TODO_ID}:x`, `${TODO_ID}:`, "x:1"]) assert.ok(parsePageQuery("task-new", new URLSearchParams({ todo: bad })).refusal, bad);
 });
 
 test("a To do nobody changed a word of leaves nothing behind in the tab, and its changed words lead back to it and to no other task", async () => {
@@ -246,7 +367,7 @@ test("signing out leaves no word in the tab, and a person who empties a field of
 
 test("unchanged words are the To do's as it is now, changed ones stand for the asking they were read at, and for another they are put by", async () => {
   const filled = await drawNewTask(fromTodo());
-  const later = filled.replaceAll(`data-nt-todo-at="1"`, `data-nt-todo-at="2"`).replaceAll(TITLE, "Another thing entirely");
+  const later = filled.replaceAll(`data-nt-todo-at="1"`, `data-nt-todo-at="2"`).replaceAll(`data-nt-todo-from="1"`, `data-nt-todo-from="2"`).replaceAll(TITLE, "Another thing entirely");
   assert.notEqual(later, filled);
   const untouched = fakeStorage();
   open(filled, TODO_URL, untouched);
@@ -262,7 +383,7 @@ test("unchanged words are the To do's as it is now, changed ones stand for the a
   assert.deepEqual([field(back, "title").value, back.location.replaced?.length ?? 0], ["Two new batteries", 0], "an ordinary task's from then on");
 });
 
-test("another draft of pi's is no task of the To do, a read that failed gives up nothing, and words that were put by outlive Home's own sentence and a look back", async () => {
+test("another draft of pi's is no task of the To do, a read that failed gives up nothing, and what was put by is said where the To do is over", async () => {
   const plain = await drawNewTask({ query: "project=web" }), filled = await drawNewTask(fromTodo()), draft = await drawNewTask(DRAFTED.draft);
   const start = () => { const tab = fakeStorage(); type(open(plain, PLAIN_URL, tab), "title", "Mine"); type(open(filled, TODO_URL, tab), "title", "Two new batteries"); return tab; };
   const tab = start();
@@ -279,13 +400,6 @@ test("another draft of pi's is no task of the To do, a read that failed gives up
   const gone = await drawNewTask({ query: `project=web&todo=${TODO_ID}` });
   const g = open(gone, `/tasks/new?project=web&todo=${TODO_ID}`, tab);
   assert.deepEqual([field(g, "title").value, g.document.querySelector("[data-nt-aside]").hidden], ["Two new batteries", false]);
-  // The page of the made task, read again after the person went on with their own.
-  const made = await drawNewTask({ query: "ask=0123456789abcdef", asked: { ...ASK, state: "started", ref: "github:acme/web#530", settledAt: ASK.at, jobId: "gh-console-task-0123456789abcdef" } });
-  const mine = start();
-  open(made, "/tasks/new?ask=0123456789abcdef", mine);
-  type(open(plain, PLAIN_URL, mine), "title", "Mine, and more");
-  open(made, "/tasks/new?ask=0123456789abcdef", mine);
-  assert.equal(field(open(plain, PLAIN_URL, mine), "title").value, "Mine, and more");
 });
 
 test("no short word with a dot ends a To do's title", () => {

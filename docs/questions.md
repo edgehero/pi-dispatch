@@ -687,7 +687,7 @@ You change what you like, and make the task or add it to one that is there, as a
 
 - **The To do stays open.** It waits for your report as before. Report it, or take it away, once the task has done its work.
 - **It names the task** from then on, with a link: "Made into api#171", or "Added to api#166" where you added it to a task that was there. It says so once the issue or the comment is really there, and it names the newest 5.
-- **What you were writing in New task is kept.** It comes back when you press Cancel, or once this task is made. What you changed in a To do's words is kept for what it asks now: does it ask something else by then, its new words stand there and yours are put by.
+- **What you were writing in New task is kept.** It comes back when you press Cancel, or once this task is made. What you changed in a To do's words is kept for what it asks now: if it asks something else by then, its new words stand there and yours are put by. **Go back to it** under the words opens what was put by, and puts by what stands there.
 - **Asked again**: pi asking for the same thing again keeps the links. Another To do in its place starts without them.
 
 Only an operator has it, for a To do of a [project](projects.md), on a console that takes changes.

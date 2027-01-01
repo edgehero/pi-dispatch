@@ -122,7 +122,8 @@ test("the words are kept in the tab while they are written, drawn back on the ne
   assert.equal(valueOf(open(form), "title"), "");
   for (const [state, kept] of [["refused", true], ["unknown", true], ["expired", true], ["pending", true], ["started", false], ["opened", false], ["unstarted", false]]) {
     const t = fakeStorage();
-    t.setItem("pd-new-task", tab.getItem("pd-new-task"));
+    // As the Confirm leaves them: with the ask they were sent as (issue #1860).
+    t.setItem("pd-new-task", JSON.stringify({ ...JSON.parse(tab.getItem("pd-new-task")), ask: "0123456789abcdef" }));
     open(await drawNewTask({ query: "ask=0123456789abcdef", asked: { ...ASK, state, ref: "github:acme/web#530", why: "no-answer", at: new Date(Date.parse(ASK.at)).toISOString(), settledAt: ASK.at } }), "/tasks/new?ask=0123456789abcdef", { sessionStorage: t });
     assert.equal(t.getItem("pd-new-task") !== null, kept, state);
   }
