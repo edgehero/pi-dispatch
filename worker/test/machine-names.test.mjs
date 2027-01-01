@@ -123,8 +123,9 @@ test("every field of a file that a machine compares with its own name is in the 
 test("whoever puts a job on one machine's queue is known here: a new one asks whether its work is bound to the machine", () => {
 	const senders = src.filter(([file, text]) => !file.startsWith("machine-") && file !== "queue.mjs" && /hostQueueName\(|pi-jobs@\$\{/.test(text.replace(/^import .*$/gm, ""))).map(([file]) => file).sort();
 	// login-runs.mjs sends nothing either: it asks whether a name has a queue at all, so whether anything still goes by it (issue #1605).
+	// question-record.mjs sends nothing either: it asks whether the run that took an answer is over, wherever that went (issue #1857).
 	// index.mjs sends nothing: it asks whether a job is on a machine's own queue, which bounds its next login (issue #1605).
-	assert.deepEqual(senders, ["approval-state.mjs", "backup.mjs", "cli.mjs", "consumer-status.mjs", "index.mjs", "job-placement.mjs", "login-runs.mjs", "model-pool-check-cli.mjs", "recovery-queue.mjs", "route.mjs", "service.mjs", "start.mjs"]);
+	assert.deepEqual(senders, ["approval-state.mjs", "backup.mjs", "cli.mjs", "consumer-status.mjs", "index.mjs", "job-placement.mjs", "login-runs.mjs", "model-pool-check-cli.mjs", "question-record.mjs", "recovery-queue.mjs", "route.mjs", "service.mjs", "start.mjs"]);
 });
 
 test("what is bound in two places is said once, with the larger count, in the plan's order", () => {

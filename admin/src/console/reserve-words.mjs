@@ -33,7 +33,8 @@ function rolesText(r) {
   return own.length > 0 ? `${itself} It may also call ${named}, ${paid}` : ` Its own model costs nothing extra, and it ${r.mayBill ? "may also call" : "may call"} ${named}, ${paid}`;
 }
 
-function held(r) {
+/** What it holds itself, before what its roles make of it. */
+export function held(r) {
   if (!r) return null;
   // Issue #1293 (PR 6c): a model canary's replays, one at a time, each its share; the cap is what they hold together.
   if (r.canary) return `It runs ${plural(r.runs, "replay")}, one at a time, each holding 1 job slot and at most $${formatMicros(r.shareMicros)} in each dollar window that applies; together at most $${formatMicros(r.dollarsMicros)}.`;
