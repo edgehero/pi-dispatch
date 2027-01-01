@@ -177,7 +177,7 @@ import { COUNCIL_DECIDE_ACTION_NAMES, COUNCIL_DECIDE_WRITE_RULES, councilDecideA
 import { residentsSwitchLines } from "../residents-view.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
 import { blindToSwitch, takesIn } from "@edgehero/pi-dispatch/receiver-status";
-import { notionalBoundProviders } from "../subscription-auth-view.mjs";
+import { notionalBoundProviders, planProvidersOf } from "../subscription-auth-view.mjs";
 import { modelsOfPools, poolReader, poolTitleOf } from "../pool-names.mjs";
 import { poolsNamedBy } from "@edgehero/pi-dispatch/model-pools";
 import { drawnPaidLabel, drawnReserveText, poolPaidLabel, poolReserveText } from "../pool-cost-words.mjs";
@@ -534,7 +534,9 @@ export async function reserveInputsLive(ctx) {
     });
     const status = await Promise.race([Promise.resolve().then(() => read()), late]);
     const notional = notionalBoundProviders(status, { now: typeof ctx.now === "function" ? ctx.now() : Date.now() });
-    return notional.size > 0 ? { ...inputs, notional } : inputs;
+    // Issue #1859: and which providers a login pays for at all, read with the role map: beside a model on a plan no role takes an API key.
+    const planned = planProvidersOf(status, { now: typeof ctx.now === "function" ? ctx.now() : Date.now() });
+    return notional.size > 0 ? { ...inputs, notional, pools: () => ({ ...inputs.pools(), planned }) } : inputs;
   } catch {
     return inputs;
   } finally {

@@ -241,15 +241,18 @@ export function billsNothing(jobData, { overlay = {}, env = {}, modelEndpoints =
 }
 
 /**
- * What the roles of the deployment and of the job's project do to an estimate (issue #1859). The pickup adds every model of the role map to
+ * What the roles of the deployment and of the job's project do to an estimate (issue #1859). The pickup adds the models of the role map to
  * what the job may call (`resolveModelRoles`), and the reserve is judged on that list, so the estimate is too. `base` is the estimate of the
- * job as it is written, `read` is `{ modelRoles, project, projects }`, or null where the map could not be read. It answers `base`, or:
+ * job as it is written, `read` is `{ modelRoles, project, planned }`, or null where the map could not be read. It answers `base`, or:
  *
  *   - `byRole: [{ role, model }]`, at most three: the job's own models bill nothing, and these, which a role adds, do. It holds its cap.
- *   - `mayBill: true` beside it: whether they join turns on what only the pickup knows, the machine that takes the job (a role with
- *     `candidates`) or a project this job's data does not name. It holds its cap or nothing, and the larger one is said.
+ *     `own: true` on the one that is the role the job itself runs as.
+ *   - `mayBill: true` beside it: whether they join turns on what only the pickup knows, the machine that takes the job (a map with
+ *     `candidates`), or (`byProject: true`) on a project this job's data does not name. It holds its cap or nothing, and the larger is said.
  *   - `rolesUnread: true`: nobody could look, so a job that seemed to bill nothing holds its cap here.
  *
+ * In a map with `candidates` every role stays in the billing class of the job's own model (`resolveRoleCandidates`): beside a model on a plan
+ * none takes an API key. `planned` are the providers a login pays for on any machine; null where nobody can say, and then any may be one.
  * A job the role step refuses starts nothing and keeps `base`.
  */
 function withRoleModels(base, data, read, { overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null } = {}) {
@@ -267,33 +270,50 @@ function withRoleModels(base, data, read, { overlay = {}, env = {}, modelEndpoin
 	if (read === null) return own ? base : { ...bare(base), dollarsMicros: base.capMicros, rolesUnread: true };
 	const requested = job.model.startsWith("role:") ? job.model.slice(5) : null;
 	const splits = (entry) => Array.isArray(entry?.candidates);
+	const providerOf = (ref) => splitModelEntry(ref)?.provider;
+	const billed = (ref) => { const at = splitModelEntry(ref); return at === null || bills({ provider: at.provider, model: at.model, models: [ref] }); };
+	const resolve = (roles, scope = null) => resolveModelRoles(job, roles, scope, { authoredProvider: data.provider });
+	const paidOf = (entries) => Object.entries(entries).flatMap(([role, entry]) => [...roleRefsOf(entry), ...(entry?.fallbackModels ?? [])].filter(billed).slice(0, 1).map((model) => ({ role, model, ...(role === requested && { own: true }) })));
 	const outcomes = [];
 	for (const scope of read.project === undefined ? [null, ...Object.keys(read.modelRoles).filter((id) => id !== "default")] : [read.project]) {
 		const entries = roleEntriesFor(read.modelRoles, scope);
-		if (Object.keys(entries).length === 0) { outcomes.push({ job, sure: own, may: own, roles: [] }); continue; }
+		if (Object.keys(entries).length === 0) { outcomes.push({ refs: [], sure: own, may: own, roles: [] }); continue; }
 		try {
-			// Every model a role may bring, and then what it brings on every machine.
-			const all = resolveModelRoles(job, read.modelRoles, scope, { authoredProvider: data.provider });
-			const picks = Object.values(entries).filter(splits).flatMap(roleRefsOf);
-			const widest = { ...all, models: [...new Set([...all.models, ...picks])] };
-			const fixed = { default: Object.fromEntries(Object.entries(entries).filter(([role, entry]) => role === requested || !splits(entry))) };
-			const mains = requested !== null && splits(entries[requested]) ? roleRefsOf(entries[requested]) : [null];
-			const sure = mains.every((main) => bills(resolveModelRoles(job, main === null ? fixed : { default: { ...fixed.default, [requested]: main } }, null, { authoredProvider: data.provider })));
-			const billed = (ref) => { const at = splitModelEntry(ref); return at === null || bills({ provider: at.provider, model: at.model, models: [ref] }); };
-			outcomes.push({ job: widest, sure, may: bills(widest), roles: Object.entries(entries).flatMap(([role, entry]) => [...roleRefsOf(entry), ...(entry?.fallbackModels ?? [])].filter(billed).slice(0, 1).map((model) => ({ role, model }))) });
+			if (!Object.values(entries).some(splits)) {
+				const all = resolve(read.modelRoles, scope);
+				outcomes.push({ job: all, sure: bills(all), may: bills(all), roles: paidOf(entries) });
+				continue;
+			}
+			// The models a machine may give the job itself: its own, or each candidate of the role it runs as.
+			const mains = requested === null ? [null] : roleRefsOf(entries[requested] ?? []);
+			if (mains.length === 0) return base;
+			// The next models of every role join on every machine, of one that takes no model there too.
+			const always = Object.values(entries).flatMap((entry) => entry?.fallbackModels ?? []);
+			const ways = mains.map((main) => {
+				const alone = main === null ? job : resolve({ default: { [requested]: main } });
+				const onPlan = notional?.has(alone.provider) === true;
+				const fits = (ref) => !onPlan || !billed(ref) || read.planned === null || read.planned === undefined || read.planned.has(providerOf(ref));
+				const roles = Object.fromEntries(Object.entries(entries).map(([role, entry]) => [role, { fallbackModels: entry?.fallbackModels, candidates: role === requested ? [main] : roleRefsOf(entry).filter(fits) }]));
+				const refs = [...Object.values(roles).flatMap((entry) => entry.candidates), ...always];
+				return { refs, sure: bills(alone) || always.some(billed), may: bills(alone) || refs.some(billed), roles: paidOf(roles) };
+			});
+			outcomes.push({ refs: ways.flatMap((way) => way.refs), sure: ways.every((way) => way.sure), may: ways.some((way) => way.may), roles: ways.flatMap((way) => way.roles), machine: true });
 		} catch {
 			return base;
 		}
 	}
 	if (!outcomes.some((x) => x.may)) {
 		if (base.capMicros === null) return base;
-		return outcomes.every((x) => verdict(x.job).zeroRated) ? { ...bare(base), dollarsMicros: 0, zeroRated: true } : { ...bare(base), dollarsMicros: 0, unreserved: true };
+		const free = (ref) => { const at = splitModelEntry(ref); return at !== null && verdict({ provider: at.provider, model: at.model, models: [ref] }).zeroRated === true; };
+		const ownFree = requested === null ? verdict(job).zeroRated === true : (job.models ?? []).every(free);
+		const zero = (x) => (x.job === undefined ? ownFree && x.refs.every(free) : verdict(x.job).zeroRated === true);
+		return outcomes.every(zero) ? { ...bare(base), dollarsMicros: 0, zeroRated: true } : { ...bare(base), dollarsMicros: 0, unreserved: true };
 	}
 	const sure = outcomes.every((x) => x.sure);
 	// Its own model bills already, so the roles change nothing a person has to know.
 	if (own && sure) return base;
 	const byRole = [...new Map(outcomes.flatMap((x) => x.roles).map((row) => [`${row.role} ${row.model}`, row])).values()].slice(0, 3);
-	return { ...bare(base), dollarsMicros: base.capMicros, ...(byRole.length > 0 && { byRole }), ...(!sure && { mayBill: true }) };
+	return { ...bare(base), dollarsMicros: base.capMicros, ...(byRole.length > 0 && { byRole }), ...(!sure && { mayBill: true, ...(!outcomes.some((x) => x.machine && x.may && !x.sure) && { byProject: true }) }) };
 }
 /** An estimate without what it says of a job that bills nothing. */
 const bare = ({ unreserved: _unreserved, ...rest }) => ({ ...rest, zeroRated: false });
@@ -312,7 +332,7 @@ export function estimateReserve(jobData, { modelPools = {}, project = null, pool
 			// A folder's job may come without its kind, and an Azure automation's `repository` names no whole scope: nobody can say its project then.
 			const local = at.kind === undefined && typeof at.folder === "string" ? { ...at, kind: "local" } : at;
 			const whole = typeof memberScopeOf(local) === "string" && !(local.kind === "azure" && typeof jobData.repo !== "string");
-			roles = { modelRoles: read.modelRoles ?? {}, project: projectOf(local, read.projects) ?? (whole ? null : undefined) };
+			roles = { modelRoles: read.modelRoles ?? {}, planned: read.planned ?? null, project: projectOf(local, read.projects) ?? (whole ? null : undefined) };
 		} catch {
 			if (named) return { unknown: true };
 			roles = null;

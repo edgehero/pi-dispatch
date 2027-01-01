@@ -24,9 +24,13 @@ export function reserveText(r) {
 function rolesText(r) {
   if (r.rolesUnread) return " The model roles of this deployment could not be read, so whether one of them adds a paid model is not known.";
   if (!Array.isArray(r.byRole) || r.byRole.length === 0) return "";
-  const rows = r.byRole.map(({ role, model }) => `${model} for the role ${role}`);
-  const named = rows.length === 1 ? rows[0] : `${rows.slice(0, -1).join(", ")} and ${rows.at(-1)}`;
-  return ` Its own model costs nothing extra, and it ${r.mayBill ? "may also call" : "may call"} ${named}, which ${rows.length === 1 ? "is" : "are"} paid.`;
+  const list = (rows) => (rows.length === 1 ? rows[0] : `${rows.slice(0, -1).join(", ")} and ${rows.at(-1)}`);
+  const own = r.byRole.filter((row) => row.own === true), others = r.byRole.filter((row) => row.own !== true);
+  // A job that runs as a role has no other model of its own to say anything of.
+  const itself = own.length === 0 ? "" : ` It runs as the role ${own[0].role}, which ${r.mayBill ? "may be" : "may call"} ${list(own.map((row) => row.model))}, and that is paid.`;
+  if (others.length === 0) return itself;
+  const named = list(others.map(({ role, model }) => `${model} for the role ${role}`)), paid = `which ${others.length === 1 ? "is" : "are"} paid.`;
+  return own.length > 0 ? `${itself} It may also call ${named}, ${paid}` : ` Its own model costs nothing extra, and it ${r.mayBill ? "may also call" : "may call"} ${named}, ${paid}`;
 }
 
 function held(r) {
@@ -48,7 +52,7 @@ function held(r) {
   if (r.zeroRated) return "It holds 1 job slot and $0.00: every model it may call is zero-rated.";
   if (r.unreserved) return `It holds 1 job slot and $0.00 in the dollar windows: every model it may call runs on a subscription with no paid extra usage, which bills nothing (as the machines publish their connections now). Its ${Number.isSafeInteger(r.capMicros) ? `$${formatMicros(r.capMicros)} ` : ""}job cap still applies to any call that could be billed.`;
   // Issue #1859: a role takes the model its machine has, so nobody can say yet whether this run bills.
-  if (r.mayBill && Number.isSafeInteger(r.dollarsMicros)) return `It holds 1 job slot and may cost up to $${formatMicros(r.dollarsMicros)} (${r.noLimit ? "this deployment's cap, PI_MAX_COST_USD" : "the per-job cap"}): which model its roles take is known once a machine takes it, and it holds that or nothing in each dollar window that applies.`;
+  if (r.mayBill && Number.isSafeInteger(r.dollarsMicros)) return `It holds 1 job slot and may cost up to $${formatMicros(r.dollarsMicros)} (${r.noLimit ? "this deployment's cap, PI_MAX_COST_USD" : "the per-job cap"}): ${r.byProject ? "which model roles it has turns on its project, which is not known here" : "which model its roles take is known once a machine takes it"}, and it holds that or nothing in each dollar window that applies.`;
   // Issue #1456 (the WorkConfirmCalm card's No limit): its automation lifted its own dollar cap, and what still stops it is said.
   if (r.noLimit && !Number.isSafeInteger(r.dollarsMicros)) return `It holds 1 job slot. ${NO_LIMIT_CONFIRM.noCap}`;
   if (r.noLimit) return `It holds 1 job slot and $${formatMicros(r.dollarsMicros)} (this deployment's cap, PI_MAX_COST_USD) in each dollar window that applies, until it settles. ${NO_LIMIT_CONFIRM.lifts} What can still stop it: that $${formatMicros(r.dollarsMicros)}, ${NO_LIMIT_CONFIRM.rest}`;
