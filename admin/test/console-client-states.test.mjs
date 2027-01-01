@@ -2406,8 +2406,8 @@ test("the script's closed lists are written in from their one source each, never
     // Issue #1364: Sidebar or Overlay on the Assistant's page goes back to the page it was opened from, this console's own alone.
     'location.assign(from && from.origin === location.origin && from.pathname !== "/chat" && from.pathname !== "/login" ? from.pathname + from.search : "/");',
     // Issue #1358: New task's, each to its own page with a choice of the page's own lists or an ask's checked id, and the two
-    // links the server drew (Close's, and the sidebar's that N follows).
-    'location.assign("/tasks/new?" + to.toString());', 'location.assign("/tasks/new" + (of && of.value !== "" ? "?project=" + encodeURIComponent(of.value) : ""));', 'location.assign(link.getAttribute("href"));',
+    // links the server drew (Close's, and the sidebar's that N follows). Issue #1860: and New task as it opens by itself, for the words that were put by.
+    'location.assign("/tasks/new?" + to.toString());', 'location.assign("/tasks/new" + (of && of.value !== "" ? "?project=" + encodeURIComponent(of.value) : ""));', 'location.assign("/tasks/new");', 'location.assign(link.getAttribute("href"));',
     // Issue #1710: the project pick of the Automations list, one of the addresses the server drew on it, read only as a path of this console.
     'location.assign(pick.value);',
     // Issue #1762: a sign-in on Set up that is done, to Set up again, which draws it as signed in.
@@ -2418,7 +2418,7 @@ test("the script's closed lists are written in from their one source each, never
     'location.assign("/tasks/new?goal=1&project=" + encodeURIComponent(list.value) + (at === null ? "" : "&draft=" + encodeURIComponent(at)) + (list.getAttribute("data-goal-of") ? "&of=" + encodeURIComponent(list.getAttribute("data-goal-of")) : ""));'].toSorted((a, b) => CONSOLE_SCRIPT.indexOf(a) - CONSOLE_SCRIPT.indexOf(b)));
   // `to` is the own page of a change that has one, an ask's checked id in it (`reloadDone`, issue #1358), or the address the server
   // drew on the form (`landsOn`, issue #1470), read only as a path of this console (`console-todo-acts.test.mjs`).
-  assert.deepEqual(CONSOLE_SCRIPT.match(/reloadDone\([^)].*?\);/g), ['reloadDone("/tasks/new?ask=" + b.taskAsk);', 'reloadDone("/tasks/" + encodeURIComponent(b.folderTask));', 'reloadDone("/tasks/new?goal=1&project=" + b.planDraft.project + "&draft=" + b.planDraft.id);', 'reloadDone("/tasks/new?draft=" + b.taskDraft + newTaskSet("&"));', 'reloadDone("/runs/sandboxes?request=" + encodeURIComponent(b.requestId) + "&host=" + encodeURIComponent(b.host));', "reloadDone(landsOn(slotForm));",
+  assert.deepEqual(CONSOLE_SCRIPT.match(/reloadDone\([^)].*?\);/g), ['reloadDone("/tasks/new?ask=" + b.taskAsk);', 'reloadDone("/tasks/" + encodeURIComponent(b.folderTask));', 'reloadDone("/tasks/new?goal=1&project=" + b.planDraft.project + "&draft=" + b.planDraft.id);', 'reloadDone("/tasks/new?draft=" + b.taskDraft + (newTaskTodo ? "&todo=" + newTaskTodo : "") + newTaskSet("&"));', 'reloadDone("/runs/sandboxes?request=" + encodeURIComponent(b.requestId) + "&host=" + encodeURIComponent(b.host));', "reloadDone(landsOn(slotForm));",
     // Issue #1724: a goal that was made, at its own page, which says how to begin; taken out again it has none.
     'reloadDone("/goals/" + b.goalMade);', 'reloadDone("/goals");', 'reloadDone("/automation/triggers/" + b.automationRow);', 'reloadDone("/automation");',
     // Issue #1310: a goal's plan at its own address, its project and its id as the confirm answered them, checked in shape first.

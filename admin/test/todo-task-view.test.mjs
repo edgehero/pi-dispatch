@@ -111,6 +111,19 @@ test("the address names it by its id alone, and the form is its own project's, o
   }
 });
 
+test("a To do of a project of one folder fills in the form of a task on that folder", async () => {
+  const on = { snapshot: { parked: [todoRow(FORM_TODO, { project: "ops" })] }, fleet: { requestTexts: async () => ({ texts: todoTexts(FORM_TODO, null) }) } };
+  const page = await drawNewTask({ query: `project=ops&todo=${TODO_ID}`, ...on });
+  const form = /<form [^>]*data-action="folder-task-create"[^]*?<\/form>/.exec(page)[0];
+  assert.ok(/UPS battery is worn out/.test(form) && form.includes(`name="todo" value="${TODO_ID}:1"`), form.slice(0, 400));
+});
+
+test("a To do of an always-on automation has the way too, and names what came of it on its own page", async () => {
+  const q = { resident: "inbox-desk", question: { id: TODO_ID, generation: 3, state: "open", options: "todo", mode: "page" }, project: "web" };
+  assert.deepEqual(todoForForm(q, { text: "Buy two batteries.", item: "github:acme/web#7", todo: {} }), { id: TODO_ID, generation: 3, project: "web", item: "github:acme/web#7", title: "Buy two batteries", body: "" });
+  assert.equal(todoForForm(q, { text: "Buy two batteries.", todo: {} }).item, null, "one that is about no task names none");
+});
+
 test("pi's draft stands over the To do's words, its links keep the To do, and what became of the task leads back to the same form", async () => {
   const page = await drawNewTask(fromTodo());
   const form = /<form [^>]*data-new-task[^]*?<\/form>/.exec(page)[0];
@@ -154,6 +167,12 @@ test("what the person was writing is put by for a To do's form, said there, and 
   at.document.querySelector("[data-nt-aside-back]").click();
   assert.equal(JSON.parse(second.getItem(KEY)).fields.title, "Mine");
   assert.ok(at.location.assigned.length === 1 && !at.location.assigned[0].includes("todo="), JSON.stringify(at.location.assigned));
+  // And so does Cancel, whose link leaves the page.
+  const third = started(fakeStorage());
+  const left = form(third);
+  left.document.querySelector("[data-new-task-drop]").click();
+  const back = open(plain, PLAIN_URL, third);
+  assert.deepEqual([field(back, "title").value, field(back, "body").value], ["Mine", "My own words"]);
 });
 
 test("a To do nobody changed a word of leaves nothing behind in the tab, and its changed words lead back to it and to no other task", async () => {
