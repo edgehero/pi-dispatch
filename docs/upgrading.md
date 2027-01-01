@@ -543,6 +543,15 @@ do](console.md#a-session-that-handles-your-requests) says what it can never do. 
 
 **A right token no longer uses up the sign-in limit.** The console takes a number of sign-ins a minute, for everybody together. Until now a right token counted too, so a script that signed in for each command could shut everybody out. The first 60 right ones a minute no longer count. A wrong one counts as before.
 
+### Two requests that got lost, and a preview that was too low (#1857, #1856, #1859)
+
+- **A question asked while your last answer still waited for its run was dropped.** It now [opens once that run is under way](questions.md#asking-again-and-the-caps).
+- **A change to a protected file that you approved and that came back sent no message.** It [sends one](notifications.md#pi_on_needs_person-when-something-waits-for-you) now, and its row says since when it waits this time.
+- **A preview said that a run costs nothing where a [model role](model-roles.md) could still pick a paid model.** It now names the cap, as "may cost up to" where the role picks. What a run really costs or reserves did not change.
+
+**Update every worker.** A question that waits behind an answer makes that record version 10. An older worker leaves the record alone, and the answer with it, until a worker of this version takes it. An older console says that a newer release wrote it. To go back, answer what is open first and let
+those runs start.
+
 ## 5.9.1: goals with subgoals, the tasks you have already, pictures with a task, and when it is done
 
 5.9.1 ships everything since 5.9.0. First what to do and in which order, then what changes by itself and how to go back. Each new thing has a part of

@@ -217,7 +217,8 @@ The worker runs this script once each time something starts to wait for a person
 - **The message of a machine comes from another one**, so with one machine there is none. Switch it off on **Settings > Notifications**, under When it tells you.
 - **Ids and fixed words only.** No question, title or answer is ever an argument. Your message says that something waits, and the
   [Needs you page](console.md#needs-you) says what.
-- **Once for each request**, also with several machines. A set of questions is one. A run that asks again later is a new one.
+- **Once for each request**, also with several machines. A set of questions is one. A run that asks again later is a new one. So is a change to a protected
+  file that you approved and that comes back, because the branch moved before the worker could apply it, for example. Nothing is sent when it comes back while you press Approve.
 - **With a council that may answer first**, the script runs only when the council leaves the question to you, or can no longer be asked.
 - **A task that takes long is told once**, whatever comes after: another run, or a task that is opened again. One that became late more than a day ago, while no machine had a script, is not told any more.
 - **An end of a sign-in is told once.** Who heard that it ends does not hear again that it ended, unless the login was signed in to in between, or for ChatGPT renewed. Two that end on one morning are one message, with the id of one of them. A login you signed out yourself is not told.
