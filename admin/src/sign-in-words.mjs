@@ -11,7 +11,7 @@ export const LOGIN_ENDED_WORDS = Object.freeze({
   "agent-auth-image-missing": "The job image is not on that machine. Pull it there first, on Updates",
   "agent-auth-image-older": "The job image there is older than its worker. Pull the newer one first, on Updates",
   "agent-auth-moved": "The settings of that machine name another place for the sign-in than its worker uses. Restart the worker, then sign in",
-  "agent-auth-no-question": "It stopped before it asked for a code. See that the machine reaches Google and has room on its disk, then try again",
+  "agent-auth-no-code": "It stopped before it had a code. See that the machine reaches Google and has room on its disk, then try again",
   "agent-auth-no-runtime": "Docker or Podman is not there",
   "agent-auth-refused": "Google did not take the code. Start again for a new one",
   "agent-auth-runtime-away": "Docker or Podman did not answer. Try again",

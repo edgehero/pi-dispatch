@@ -158,7 +158,7 @@ export function parseLoginRecord(raw, { host, session } = {}) {
 /** How long a stopping worker waits for a killed sign-in child to be reaped (issue #1293 PR 6c), the bound on that wait. */
 const CLOSE_REAP_MS = 2_000;
 
-export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath = process.execPath, spawn = nodeSpawn, publish = async () => {}, mcpChanged = async () => {}, agentChanged = async () => {}, now = Date.now, random = randomBytes, setTimer = setTimeout, clearTimer = clearTimeout, boundMs = HOST_LIMITS.loginBoundMs, agentBoundMs = HOST_LIMITS.agentLoginBoundMs, keepMs = HOST_LIMITS.loginKeepMs, killGraceMs = 2000, platform = process.platform, killGroup = (pid, sig) => process.kill(-pid, sig), log = () => {} } = {}) {
+export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath = process.execPath, spawn = nodeSpawn, publish = async () => {}, mcpChanged = async () => {}, agentChanged = async () => {}, agentEnded = () => {}, now = Date.now, random = randomBytes, setTimer = setTimeout, clearTimer = clearTimeout, boundMs = HOST_LIMITS.loginBoundMs, agentBoundMs = HOST_LIMITS.agentLoginBoundMs, keepMs = HOST_LIMITS.loginKeepMs, killGraceMs = 2000, platform = process.platform, killGroup = (pid, sig) => process.kill(-pid, sig), log = () => {} } = {}) {
 	let current = null;
 	// Set by `close()` (the worker stopping): no sign-in starts after it, since a child started then would outlive the worker
 	// (security review of #1293 PR 6b: a start waiting in its status read while the closers ran spawned after them).
@@ -190,6 +190,7 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 		s.endedAt = Number(now());
 		clearTimer(s.timer);
 		log("host_login_ended", { session: s.id, connection: s.connection, state: s.state, code: outcome.t === "failed" ? outcome.code : null });
+		if (s.op === "agent-login") agentEnded();
 		const changed = { "mcp-login": mcpChanged, "agent-login": agentChanged }[s.op];
 		if (changed !== undefined && s.state === "done") void Promise.resolve().then(changed).catch(() => {}).then(() => push(s));
 		else push(s);

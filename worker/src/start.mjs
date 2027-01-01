@@ -6350,7 +6350,7 @@ export async function startWorker(
 			/** What its row says of an agent, asked again at once, for the page that is told to look. */
 			const agentChanged = async () => { await agentStandings.again(); await registry.publish(); };
 			const hostLogins = subscriptions || mcpAuth || agentSignedIn
-				? makeHostLoginsFn({ host: config.workerName, cliPath: fileURLToPath(new URL("./cli.mjs", import.meta.url)), cwd: deployDir, env, publish: (key, value, ttlMs) => Promise.race([redis.set(key, value, "PX", ttlMs), new Promise((_, reject) => setTimeout(reject, 3_000, new Error("login publish did not answer")).unref?.())]), mcpChanged: () => registry.publish(), agentChanged, log })
+				? makeHostLoginsFn({ host: config.workerName, cliPath: fileURLToPath(new URL("./cli.mjs", import.meta.url)), cwd: deployDir, env, publish: (key, value, ttlMs) => Promise.race([redis.set(key, value, "PX", ttlMs), new Promise((_, reject) => setTimeout(reject, 3_000, new Error("login publish did not answer")).unref?.())]), mcpChanged: () => registry.publish(), agentChanged, agentEnded: () => agentSignedIn?.tidy(), log })
 				: null;
 			if (hostLogins) void clearLeftLogin(redis, config.workerName);
 			if (hostLogins) extraClosers.push({ close: () => hostLogins.close() });

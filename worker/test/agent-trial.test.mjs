@@ -22,7 +22,7 @@ const result = ({ no = [], unknown = [] } = {}) => ({ v: 1, agent: "antigravity"
 const record = (over = {}, probes) => ({ ...result(probes), host: "mini", at, ms: 12_000, image: ID.slice(0, 12), ...over });
 
 /** A `docker` that has `images` (ref -> labels) and plays `trial` as the container's lines. */
-function docker({ images = { "pi-job:latest": { "dev.pi-dispatch.capabilities": `costCap,${AGENT_TRIAL_CAPABILITY}` } }, build = 0, run = 0, lines = [JSON.stringify({ trial: result() })], listed = "", left = "", said = "", absent = "Error: No such image: x", fails = [], names = ["pi-job:latest"], hangs = [], onVerb = () => {} } = {}) {
+function docker({ images = { "pi-job:latest": { "dev.pi-dispatch.capabilities": `costCap,${AGENT_TRIAL_CAPABILITY}` } }, build = 0, run = 0, lines = [JSON.stringify({ trial: result() })], listed = "", left = "", created = "", said = "", absent = "Error: No such image: x", fails = [], names = ["pi-job:latest"], hangs = [], onVerb = () => {} } = {}) {
 	const calls = [], files = [], given = [], held = [], have = { ...images };
 	const spawnFn = (bin, args) => {
 		calls.push([bin, ...args]);
@@ -38,7 +38,7 @@ function docker({ images = { "pi-job:latest": { "dev.pi-dispatch.capabilities": 
 			let code = fails.includes(verb) ? 1 : 0;
 			if (verb === "image" && second === "inspect") { const ref = args.at(-1); if (Object.hasOwn(have, ref)) proc.stdout.write(JSON.stringify({ Id: `sha256:${ID}`, RepoTags: names, Config: { Labels: have[ref] } })); else { code = 1; proc.stderr.write(absent); } }
 			else if (verb === "image" && second === "ls") proc.stdout.write(listed);
-			else if (verb === "ps") proc.stdout.write(left);
+			else if (verb === "ps") proc.stdout.write(args.includes("status=created") ? created : left);
 			else if (verb === "build") { proc.stderr.write(said); files.push(readFileSync(args[args.indexOf("-f") + 1], "utf8")); code = build; if (code === 0) have[args[args.indexOf("-t") + 1]] = { [TRIAL_IMAGE_LABEL]: `antigravity@${PIN.version}` }; }
 			else if (verb === "run") { for (const line of lines) proc.stdout.write(`${line}\n`); code = run; }
 			proc.end(code);
@@ -54,7 +54,7 @@ test("a trial builds its image from this machine's job image, runs it with nothi
 	const said = [];
 	const got = await tried(d, { say: (line) => said.push(line) });
 	assert.deepEqual(got, record({ ms: 0 }));
-	assert.deepEqual(d.verbs(), ["image inspect", "image inspect", "tag", "build", "image rm", "ps", "image ls", "run", "image ls"]);
+	assert.deepEqual(d.verbs(), ["image inspect", "image inspect", "tag", "build", "image rm", "ps", "ps", "image ls", "run", "image ls"]);
 	const run = d.calls.find((c) => c[1] === "run");
 	assert.equal(run[run.indexOf("--network") + 1], "none");
 	assert.equal(run[run.indexOf("--cap-drop") + 1], "ALL");
@@ -146,7 +146,12 @@ test("a container that nobody ends any more is taken away by the next trial, and
 	const d = docker({ left: [old, young, "somebody-else", "pi-dispatch-agent-trial-x", ""].join("\n") });
 	await tried(d);
 	assert.deepEqual(d.calls.filter((c) => c[1] === "rm").map((c) => c.at(-1)), [old]);
-	assert.ok(d.calls.find((c) => c[1] === "ps").includes("label=pi.dispatch.helper=agent-trial"));
+	const asked = d.calls.filter((c) => c[1] === "ps");
+	assert.deepEqual(asked.map((c) => [c.includes("label=pi.dispatch.helper=agent-trial"), c.includes("status=created")]), [[true, false], [true, true]]);
+	// One that was made and never started is at no work, so a minute is enough.
+	const late = name(61_000), next = docker({ created: [late, young].join("\n") });
+	await tried(next);
+	assert.deepEqual(next.calls.filter((c) => c[1] === "rm").map((c) => c.at(-1)), [late]);
 });
 
 test("a container's age is counted from its own start, and not from before the build of its image", async () => {

@@ -35,7 +35,7 @@ function world({ containers = {}, more = {}, runtimeCode = 0 } = {}) {
 	w.logins = makeHostLogins({
 		host: "mini2", cliPath: "/opt/pd/cli.mjs", cwd: "/srv/pd", env: {}, execPath: "/usr/bin/node", now: () => at, killGroup: () => {}, clearTimer: () => {}, setTimer: (_fn, ms) => { w.timers.push(ms); return {}; },
 		spawn: (_bin, args) => { const c = Object.assign(new EventEmitter(), { pid: 7, stdout: new EventEmitter(), stdin: { lines: [], write(line) { this.lines.push(line); return true; }, on() {} } }); c.say = (frame) => c.stdout.emit("data", `${JSON.stringify(frame)}\n`); w.spawned.push({ args, child: c }); return c; },
-		publish: async (key, value) => { if (!key.startsWith("host:login:")) return; w.published.push(value); w.order.push(JSON.parse(value).state); }, agentChanged: async () => { w.order.push("row"); },
+		publish: async (key, value) => { if (!key.startsWith("host:login:")) return; w.published.push(value); w.order.push(JSON.parse(value).state); }, agentChanged: async () => { w.order.push("row"); }, agentEnded: () => { w.order.push("tidy"); },
 	});
 	w.ops = makeAuthOperations({ host: "mini2", agents: w.agents, agentChanged: async () => { w.order.push("row"); throw new Error("Valkey is away"); }, logins: w.logins, seal: hostSealOpener(w.seal), now: () => at });
 	return w;
@@ -71,7 +71,7 @@ test("issue #1870: the button starts this machine's own sign-in command, its cod
 	w.order.length = 0;
 	child.say({ t: "done", state: "connected" });
 	for (let i = 0; i < 4; i++) await flush();
-	assert.deepEqual(w.order, ["row", "done"]);
+	assert.deepEqual(w.order, ["tidy", "row", "done"]);
 });
 
 test("issue #1870: nobody is signed in while something runs that could read it, and the answer names it", async () => {
@@ -215,8 +215,11 @@ test("issue #1870: Cancel in the last look, when the program was done, keeps the
 test("issue #1870: one that ended before it asked for a code is not said to be Google's no", async () => {
 	for (const text of ["", "Error: could not reach accounts.google.com\n"]) {
 		const one = program(), spawnFn = (bin, args) => { if (args[0] !== "run") return one.spawnFn(bin, args); const c = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough(), kill() {} }); setImmediate(() => { c.stderr.end(text); c.stdout.end(); setImmediate(() => setImmediate(() => c.emit("close", 125))); }); return c; };
-		assert.deepEqual((await pressed({ ...one, spawnFn }, () => {})).frames, [{ t: "failed", code: "agent-auth-no-question" }]);
+		assert.deepEqual((await pressed({ ...one, spawnFn }, () => {})).frames, [{ t: "failed", code: "agent-auth-no-code" }]);
 	}
+	// It had asked, and ended while the person looked for the code.
+	const one = program(), spawnFn = (bin, args) => { const c = one.spawnFn(bin, args); if (args[0] === "run") one.end = () => { c.stdout.end(); c.stderr.end(); setImmediate(() => c.emit("close", 1)); }; return c; };
+	assert.deepEqual((await pressed({ ...one, spawnFn }, (frame) => { if (frame.t === "ask") one.end(); })).frames.at(-1), { t: "failed", code: "agent-auth-no-code" });
 });
 
 test("issue #1870: a list of plans that can't be read is no choice, and a plan is shown without an account", async () => {
@@ -234,6 +237,7 @@ test("issue #1870: a list of plans that can't be read is no choice, and a plan i
 test("issue #1870: a container that was being made as it was stopped is taken away once it is there, and one of long ago with it", async () => {
 	const ac = new AbortController(), removed = [], config = configOf(tempDir("agent-made-")), auth = makeAgentAuth({ dir: agentAuthDir(config), now: () => at });
 	const old = `pi-dispatch-agent-ask-${(Date.now() - 31 * 60_000).toString(36)}-0123abcd`, young = `pi-dispatch-agent-ask-${(Date.now() - 20 * 60_000).toString(36)}-0123abcd`;
+	const made = `pi-dispatch-agent-ask-${(Date.now() - 62_000).toString(36)}-0123abcd`, fresh = `pi-dispatch-agent-ask-${(Date.now() - 50_000).toString(36)}-0123abcd`;
 	let name = null, looks = 0;
 	const spawnFn = (_bin, args) => {
 		const c = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough() }), end = (out, code) => { c.stdout.end(out); c.stderr.end(); setImmediate(() => setImmediate(() => c.emit("close", code))); };
@@ -242,11 +246,23 @@ test("issue #1870: a container that was being made as it was stopped is taken aw
 		if (args[0] === "run") { name = args[args.indexOf("--name") + 1]; setImmediate(() => ac.abort()); return c; }
 		if (args[0] === "rm") removed.push([args.at(-1), looks]);
 		const filter = args.find((arg) => /^(?:name|label)=/.test(arg));
+		if (args.includes("status=created")) return setImmediate(() => end(`${made}\n${fresh}\n`, 0)), c;
 		setImmediate(() => end(filter?.startsWith("label=") ? `${old}\n${young}\nother\n` : filter !== undefined && ++looks === 2 ? `${name}\n` : "", 0));
 		return c;
 	};
 	await assert.rejects(signInAgent("antigravity", { config, bin: "docker", write() {}, interaction: { notify: async () => {}, prompt: () => new Promise(() => {}) }, signal: ac.signal, spawnFn, imageReady: async () => ({ tag: "agent:1" }), auth, wait: async () => {} }), { code: "auth-login-cancelled" });
-	assert.deepEqual(removed, [[old, 0], [name, 0], [name, 2]]);
+	assert.deepEqual(removed, [[old, 0], [made, 0], [name, 0], [name, 2]]);
+	// The worker looks once more, a minute after the command ended: a busy runtime may make it after the last look.
+	const late = [], w = world();
+	removed.length = 0;
+	agentSignIns({ config, spawnFn, setTimer: (fn, ms) => { late.push([fn, ms]); } }).tidy();
+	assert.deepEqual([removed, late[0][1]], [[], 70_000]);
+	await late[0][0]();
+	assert.deepEqual(removed.map(([one]) => one), [old, made]);
+	const plan = await w.ops.plan("agent-login", START);
+	await w.ops.apply("agent-login", START, plan.digest);
+	w.spawned[0].child.say({ t: "failed", code: "auth-login-cancelled" });
+	assert.deepEqual(w.order.at(-1), "tidy");
 });
 
 test("issue #1870: a command whose worker is gone ends by itself, and its own limit comes before the worker's", async () => {

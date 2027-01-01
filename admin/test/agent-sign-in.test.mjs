@@ -144,5 +144,5 @@ test("a machine that says nothing of its agents is asked nothing, and every end 
   const row = { name: "mini2", hostRequests: 1, sealKey: "k", sealKeyId: KEY, version: "5.9.1" }, way = (op, more, input = { connection: "antigravity", step: "start" }) => hostTransport({ host: "mini2", op, input, row: { ...row, ...more } });
   assert.deepEqual(way("agent-login", { agentJobs: null }), { refused: "host-older-for-agents", version: "5.9.1" }); assert.deepEqual(way("agent-logout", {}), { refused: "host-older-for-agents", version: "5.9.1" });
   assert.deepEqual(way("agent-login", { agentJobs: {} }), { transport: "queue" }); assert.deepEqual(way("agent-login", { agentJobs: {}, sealKeyId: null }), { refused: "no-seal-key" });
-  for (const code of ["at-work", "busy", "elsewhere", "exposed", "no-runtime", "refused", "runtime-away", "unavailable", "image-missing", "image-older", "build-failed"]) assert.ok(Object.hasOwn(LOGIN_ENDED_WORDS, `agent-auth-${code}`), code);
+  for (const code of ["at-work", "busy", "elsewhere", "exposed", "no-runtime", "refused", "runtime-away", "unavailable", "image-missing", "image-older", "build-failed", "moved", "no-code"]) assert.ok(Object.hasOwn(LOGIN_ENDED_WORDS, `agent-auth-${code}`), code);
 });

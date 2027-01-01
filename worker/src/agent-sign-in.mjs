@@ -11,7 +11,7 @@
 import { spawn as nodeSpawn } from "node:child_process";
 import { agentAuthDir, agentAuthPlace, makeAgentAuth, signInShaped } from "./agent-auth.mjs";
 import { TRIAL_AGENTS, TRIAL_FAULTS } from "./agent-trial-record.mjs";
-import { agentImageReady, endLeftovers } from "./agent-trial.mjs";
+import { NEVER_STARTED_MS, agentImageReady, endLeftovers } from "./agent-trial.mjs";
 import { AGENT_ASK_PREFIX, agentAskArgs, agentAskName, agentAuthExposed } from "./agent-wiring.mjs";
 import { AGENT_VENUE_BINS } from "./agents.mjs";
 import { JOB_NAME_PREFIX, RESIDENT_NAME_PREFIX } from "./container-names.mjs";
@@ -106,7 +106,7 @@ export async function signInAgent(agent, { config, bin, write, place = null, int
 		const began = Date.now();
 		await nobodyAbove();
 		const exec = makeDockerExec({ spawn: spawnFn, bin, env });
-		await endLeftovers(exec, { label: "agent-ask", prefix: AGENT_ASK_PREFIX, olderMs: SIGN_IN_MS, now: began });
+		await endAsks(exec, began);
 		const { tag } = await imageReady({ agent, bin, image: config.jobImage, spawnFn, env, signal, say: (line) => (interaction === null ? write(`${line}\n`) : void interaction.notify({ type: "notice", id: "agent-image" })) });
 		write(`Sign in with the account whose plan this machine's jobs use. ${pin.label} prints an address: open it in any browser, and type the code you get here. Then it asks which plan to use: type its number.\n\n`);
 		const name = agentAskName(), parts = [];
@@ -126,7 +126,7 @@ export async function signInAgent(agent, { config, bin, write, place = null, int
 			const child = spawnFn(bin, agentAskArgs({ agent, bin, image: tag, name, verb: "sign-in" }), { stdio: interaction === null ? ["inherit", "pipe", "inherit"] : ["pipe", "pipe", "pipe"], ...(env === undefined ? {} : { env }) });
 			const stop = () => child.kill("SIGTERM"), late = setTimeout(() => { tooLate = true; stop(); }, Math.max(1000, timeoutMs - (Date.now() - began)));
 			// Only an address is the program's own word: the runtime's client writes on the same stream, also as it is stopped.
-			if (interaction !== null) talkOver(child, { notify: (said) => { heard = true; return interaction.notify(said); }, prompt: (asked) => { heard = coded = true; return interaction.prompt(asked); } }).catch((error) => { fault ??= error; stop(); });
+			if (interaction !== null) talkOver(child, { notify: (said) => { heard = true; return interaction.notify(said); }, prompt: async (asked) => { heard = true; const said = await interaction.prompt(asked); coded = true; return said; } }).catch((error) => { fault ??= error; stop(); });
 			signal?.addEventListener("abort", stop, { once: true });
 			child.once("error", () => { clearTimeout(late); resolve(null); });
 			child.stdout.on("data", (part) => { size += part.length; if (size <= ANSWER_MAX) parts.push(part); });
@@ -137,7 +137,7 @@ export async function signInAgent(agent, { config, bin, write, place = null, int
 		try { if (code === 0 && size <= ANSWER_MAX) ({ signIn: kept, elsewhere } = JSON.parse(Buffer.concat(parts).toString("utf8"))); } catch { /* Said below. */ }
 		if (elsewhere === true) throw refused(`${pin.label} says that you are signed in, but it kept that where this release of pi-dispatch does not look. So no job here can use it. End its access at ${GOOGLE_ACCESS}, and report this with the version: ${pin.version}.`, "agent-auth-elsewhere");
 		if (fault !== null) throw fault;
-		if (signal?.aborted || tooLate || !signInShaped(kept)) throw refused(`Nobody was signed in, and nothing was changed. ${signal?.aborted ? "It was stopped." : `Ask again: ${pin.label} gives a new address each time.`}`, signal?.aborted ? "auth-login-cancelled" : tooLate ? "auth-login-timeout" : coded ? "agent-auth-refused" : "agent-auth-no-question");
+		if (signal?.aborted || tooLate || !signInShaped(kept)) throw refused(`Nobody was signed in, and nothing was changed. ${signal?.aborted ? "It was stopped." : `Ask again: ${pin.label} gives a new address each time.`}`, signal?.aborted ? "auth-login-cancelled" : tooLate ? "auth-login-timeout" : coded ? "agent-auth-refused" : "agent-auth-no-code");
 		await nobodyAbove();
 		if (signal?.aborted) throw refused("Nobody was signed in, and nothing was changed. It was stopped.", "auth-login-cancelled");
 		auth.keep(agent, kept);
@@ -145,9 +145,10 @@ export async function signInAgent(agent, { config, bin, write, place = null, int
 	}
 }
 
+const endAsks = (exec, now) => endLeftovers(exec, { label: "agent-ask", prefix: AGENT_ASK_PREFIX, olderMs: SIGN_IN_MS, now });
 const runtimesOf = (config, bin = null) => [...new Set([bin, ...(config.backends ?? []).map((venue) => AGENT_VENUE_BINS[venue])].filter((one) => one !== undefined && one !== null))];
-/** The same for the worker of this machine (`host-auth.mjs`), or null where it runs no job in Docker or Podman. `since` throws where the sign-in there can't be read, and `above` where a runtime does not say what runs. */
-export function agentSignIns({ config, spawnFn = nodeSpawn, env, now = Date.now, auth = makeAgentAuth({ dir: agentAuthDir(config), now }) }) {
+/** The same for the worker of this machine (`host-auth.mjs`), or null where it runs no job in Docker or Podman. `since` throws where the sign-in there can't be read, and `above` where a runtime does not say what runs. `tidy` takes away, a minute later, a container that a busy runtime made after its sign-in was stopped. */
+export function agentSignIns({ config, spawnFn = nodeSpawn, env, now = Date.now, auth = makeAgentAuth({ dir: agentAuthDir(config), now }), setTimer = setTimeout }) {
 	const bins = runtimesOf(config);
 	if (bins.length === 0) return null;
 	return {
@@ -157,6 +158,7 @@ export function agentSignIns({ config, spawnFn = nodeSpawn, env, now = Date.now,
 		place: () => agentAuthPlace(config),
 		above: () => atWorkAbove(auth.dir, { bins, spawnFn, env }),
 		drop: (agent) => auth.drop(agent),
+		tidy: () => { setTimer(async () => { for (const bin of bins) await endAsks(makeDockerExec({ spawn: spawnFn, bin, env }), Number(now())).catch(() => {}); }, NEVER_STARTED_MS + 10_000)?.unref?.(); },
 	};
 }
 

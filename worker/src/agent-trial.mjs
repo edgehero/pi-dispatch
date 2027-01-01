@@ -50,6 +50,8 @@ const OUTPUT_MAX = 256 * 1024;
 const SETTLE_MS = 1_000;
 /** How long past its bound a container of a trial that nobody ends any more is left alone: its command was killed, or its machine slept. */
 const LEFTOVER_MS = 10 * 60_000;
+/** A container is started right after it is made. */
+export const NEVER_STARTED_MS = 60_000;
 /**
  * The runtime's own client can hand a container what this machine is set up with: Docker's copies the proxies of its config.json, a password in them too, unless the
  * variable is there already; Podman's copies the proxies and can copy its whole environment.
@@ -162,18 +164,23 @@ export async function agentImageReady({ agent, bin, image, spawnFn = nodeSpawn, 
 }
 
 /**
- * The trial itself. `bin` is the runtime of this machine's jobs, `image` their image. `say` hears a line for a person at each step, `signal` ends it.
- * Resolves with the record; throws an error with a `reason` of `TRIAL_FAULTS`.
+ * Takes away what was left of `label` by a command that nobody ends any more: when each began is in its name, after `prefix`. One that was never started is nobody's after a minute: its command was stopped
+ * while the runtime still made it.
  */
-/** Takes away what was left of `label` by a command that nobody ends any more: when each began is in its name, after `prefix`. */
 export async function endLeftovers(exec, { label, prefix, olderMs, now }) {
-	const left = await exec(["ps", "-a", "--filter", `label=${HELPER_LABEL_KEY}=${label}`, "--format", "{{.Names}}"]);
-	for (const one of left.code === 0 ? left.stdout.split("\n").map((l) => l.trim()) : []) {
-		const at = Number.parseInt(new RegExp(`^${prefix}-([0-9a-z]{6,10})-[0-9a-f]{8}$`).exec(one)?.[1] ?? "", 36);
-		if (Number.isSafeInteger(at) && now - at > olderMs + LEFTOVER_MS) await exec(["rm", "-f", one]);
+	for (const [only, ms] of [[[], olderMs + LEFTOVER_MS], [["--filter", "status=created"], NEVER_STARTED_MS]]) {
+		const left = await exec(["ps", "-a", "--filter", `label=${HELPER_LABEL_KEY}=${label}`, ...only, "--format", "{{.Names}}"]);
+		for (const one of left.code === 0 ? left.stdout.split("\n").map((l) => l.trim()) : []) {
+			const at = Number.parseInt(new RegExp(`^${prefix}-([0-9a-z]{6,10})-[0-9a-f]{8}$`).exec(one)?.[1] ?? "", 36);
+			if (Number.isSafeInteger(at) && now - at > ms) await exec(["rm", "-f", one]);
+		}
 	}
 }
 
+/**
+ * The trial itself. `bin` is the runtime of this machine's jobs, `image` their image. `say` hears a line for a person at each step, `signal` ends it.
+ * Resolves with the record; throws an error with a `reason` of `TRIAL_FAULTS`.
+ */
 export async function runTrial({ agent, bin, image, host, spawnFn = nodeSpawn, env, fs = nodeFs, now = Date.now, say = () => {}, signal = null, runMs = TRIAL_RUN_MS, skills = starterSkills({ fs }), wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
 	const pin = TRIAL_AGENTS[agent], exec = makeDockerExec({ spawn: spawnFn, bin, env }), began = Number(now()), mark = randomBytes(4).toString("hex");
 	// Asked before each step, since a stop that came before it was listened for is heard by nobody.
