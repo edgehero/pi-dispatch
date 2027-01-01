@@ -197,3 +197,60 @@ test("what a machine said is read back through closed words alone, and answers a
 	assert.equal(agentAnswerOf({}, "antigravity", "local"), null);
 	assert.equal(agentAnswerOf(null, "antigravity", "local"), null);
 });
+
+test("a page learns how full the limits are by the sign-in of the jobs, and it starts no trial and counts nobody as at work (issue #1896)", async () => {
+	const { runtime, asked, started, log } = machine({ answers: [{ signedIn: true, windows: [row("five-hour", 10, T + HOUR)], signIn: null }] }), order = [];
+	assert.deepEqual(runtime.known("antigravity"), { since: 1, heard: null }, "nobody asked yet");
+	assert.deepEqual(await runtime.limits("antigravity", { before: async () => { order.push(asked.length); } }), { state: "signed-in", windows: [row("five-hour", 10, T + HOUR)] });
+	assert.deepEqual([order, asked.map(({ bin, image, signIn }) => [bin, image, signIn])], [[0], [["docker", `pi-dispatch-agent-trial:antigravity-${VERSION}-${ID.slice(0, 12)}`, '{"token":"A"}']]], "it says that it asks before it asks");
+	assert.deepEqual(runtime.known("antigravity"), { since: 1, heard: { at: T, windows: [row("five-hour", 10, T + HOUR)] } });
+	assert.equal((await runtime.prepare(job(), { attemptId: "one" })).ok, true, "the sign-in is free again");
+	assert.deepEqual([started, log], [[], []]);
+});
+
+test("a page's question and a job never use the sign-in at one moment (issue #1896)", async () => {
+	let answer;
+	const { runtime, asked } = machine({ answers: [() => new Promise((resolve) => { answer = () => resolve({ signedIn: true, windows: [row("five-hour", 10, T + HOUR)], signIn: '{"token":"B"}' }); }), undefined] });
+	const page = runtime.limits("antigravity");
+	while (answer === undefined) await new Promise(setImmediate);
+	let over = false;
+	const start = runtime.prepare(job(), { attemptId: "one" }).then((got) => { over = true; return got; });
+	for (let i = 0; i < 20; i += 1) await new Promise(setImmediate);
+	assert.deepEqual([over, asked.length], [false, 1], "the job waits for the answer, and is not put off");
+	assert.deepEqual((await runtime.limits("antigravity")).state, "busy", "and a second page asks nothing beside it");
+	answer();
+	assert.equal((await page).state, "signed-in");
+	assert.equal((await start).ok, true);
+	assert.deepEqual(asked.map((one) => one.signIn), ['{"token":"A"}', '{"token":"B"}'], "the job has the sign-in that the question renewed");
+	let sure = 0;
+	assert.deepEqual([(await runtime.limits("antigravity", { before: async () => { sure += 1; } })).state, asked.length, sure], ["busy", 2, 0], "while a job has it no page asks, nor says that it did");
+	runtime.release("one");
+	assert.equal((await runtime.limits("antigravity")).state, "signed-in");
+});
+
+test("where no number can come a page is told why, and nothing is asked (issue #1896)", async () => {
+	const said = async (with_) => { const at = machine(with_); let sure = 0; const got = await at.runtime.limits("antigravity", { before: async () => { sure += 1; } }); return [got.state, got.windows, at.asked.length, at.started.length, sure]; };
+	assert.deepEqual(await said({ trialVenue: null }), ["closed", null, 0, 0, 0]);
+	assert.deepEqual(await said({ blockedOf: () => ["oauth2.googleapis.com"] }), ["closed", null, 0, 0, 0]);
+	assert.deepEqual(await said({ record: record({ cost: { ok: false } }) }), ["closed", null, 0, 0, 0]);
+	assert.deepEqual(await said({ images: { job: null, agent: true } }), ["not-tried", null, 0, 0, 0]);
+	assert.deepEqual(await said({ images: { job: ID, agent: false } }), ["not-tried", null, 0, 0, 0]);
+	assert.deepEqual(await said({ record: null }), ["signed-in", [row("five-hour", 10, T + HOUR)], 1, 0, 1], "the image is there since somebody signed in with it, so it need not wait for the first job");
+	assert.deepEqual((await said({ signIn: null }))[0], "gone");
+	assert.deepEqual((await said({ answers: [{ signedIn: false, windows: null, signIn: null }] }))[0], "signed-out");
+	for (const answer of [null, { signedIn: null, windows: null, signIn: null }, () => { throw new Error("no"); }]) assert.deepEqual((await said({ answers: [answer === null ? () => null : answer] })).slice(0, 2), ["failed", null]);
+	assert.deepEqual([machine({ signIn: null }).runtime.known("antigravity"), machine({ signIn: new Error("read by another") }).runtime.known("antigravity")], [null, null]);
+});
+
+test("a page's number takes no refusal away, and one of another sign-in is not said of this one (issue #1896)", async () => {
+	const { runtime, person } = machine();
+	await runtime.prepare(job(), { attemptId: "one" });
+	runtime.refused("one");
+	runtime.release("one");
+	assert.equal((await runtime.check(job())).wait, "agent-limit");
+	assert.equal((await runtime.limits("antigravity")).state, "signed-in");
+	assert.equal((await runtime.check(job())).wait, "agent-limit", "the numbers run behind the refusal");
+	person('{"token":"Z"}');
+	assert.equal(runtime.known("antigravity").heard, null);
+	assert.equal((await runtime.check(job())).ok, true);
+});

@@ -58,3 +58,17 @@ export const agentsUsed = ({ states = true, unused = false } = {}) => (s, tools)
     mini1: said({ overage: "off", reading: { observedAt: now - 4 * MINUTE, windows, models: [] } }), mini2: said({ overage: "on", failedAt: now - 4 * MINUTE }), mini9: said({ state: "signed-out", askedAt: now - 2 * DAY }),
   };
 };
+
+/**
+ * The sign-in of a machine's jobs (issue #1896): read on mini1, whose own program nobody turned on, and being asked on mini2. `own` is a machine whose program answers for its own sign-in beside it, and
+ * `state` one machine alone that stands so.
+ */
+export const agentJobsUsed = ({ own = false, state = null } = {}) => (s, tools) => {
+  agentsUsed()(s, tools);
+  const { now } = tools, said = (more) => ({ state: "signed-in", since: now - HOUR, reading: null, askedAt: now - 4 * MINUTE, failedAt: null, ...more });
+  const reading = { observedAt: now - 4 * MINUTE, windows: [["five-hour", 12, now + 2 * HOUR], ["seven-day", 4, now + 3 * DAY]].map(([window, usedPercent, resetAt]) => limit(window, usedPercent, resetAt, { scope: "scoped", name: "Gemini Models" })), models: [] };
+  const off = { state: "off", overage: "unknown", reading: null, askedAt: null, failedAt: null, path: "/Users/me/.local/bin/agy" };
+  s.agentUse = state !== null ? { mini1: { antigravityJobs: said({ reading, ...state }) } } : own ? { mini1: { antigravity: s.agentUse.mini1.antigravity, antigravityJobs: said({ reading }) } } : {
+    mini1: { antigravity: off, antigravityJobs: said({ reading }) }, mini2: { antigravityJobs: said({ askedAt: null }) },
+  };
+};

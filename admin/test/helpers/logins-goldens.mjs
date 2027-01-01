@@ -7,7 +7,7 @@ import { loadPageData, parsePageQuery, renderPage } from "../../src/console/page
 import { creditFixture, endsIn, loginsFixture, loginsWork } from "./logins-fixture.mjs";
 import { DAY, faultSnapshot } from "./fault-goldens.mjs";
 import { NOW as DAY_NOW } from "./overview-snapshot.mjs";
-import { agentsOff, agentsUsed, chatgptFull, plansStates, plansUsed } from "./plan-use-fixture.mjs";
+import { agentJobsUsed, agentsOff, agentsUsed, chatgptFull, plansStates, plansUsed } from "./plan-use-fixture.mjs";
 import { normalizeClaudeQuota } from "@edgehero/pi-dispatch/subscription-quota";
 
 const NOW = Date.UTC(2026, 6, 18, 15, 50);
@@ -171,6 +171,9 @@ export const LOGINS_DRAW = Object.freeze({
   "connections-plans-agent-off.operator": () => drawLogins({ logins: agentsOff() }),
   "connections-plans-agent-silent.operator": () => drawLogins({ logins: agentsOff({ silent: true }) }),
   "connections-plans-agent-off.viewer": () => drawLogins({ role: "viewer", logins: agentsOff({ only: true }) }),
+  "connections-plans-agent-jobs.operator": () => drawLogins({ logins: agentJobsUsed(), work: (s) => agentsReady(s, { mini1: "ready", mini2: "ready" }) }),
+  "connections-plans-agent-jobs-own.operator": () => drawLogins({ logins: agentJobsUsed({ own: true }), work: (s) => agentsReady(s, { mini1: "ready" }) }),
+  "connections-plans-agent-jobs-first.operator": () => drawLogins({ logins: agentsOff({ only: true }), work: (s) => agentsReady(s, { mini1: "signed-out" }) }),
   "connections-plans-agent-today.operator": () => drawLogins({ logins: agentsUsed({ states: false }) }),
   "connections-plans-agent-unused.operator": () => drawLogins({ logins: agentsUsed({ unused: true }), work: (s) => agentsReady(s, { mini1: "trial-needed" }) }),
   // Issue #1870: no machine has the program, and each says who signed in for its jobs.

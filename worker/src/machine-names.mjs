@@ -21,7 +21,7 @@ import { HOST_RETRY_HOSTS_KEY, faultKey, hostRetryKey } from "./host-lost.mjs";
 import { HOST_SET, hostKey, readLiveHosts } from "./host-registry.mjs";
 import { SEEN_SET, seenKey } from "./host-seen.mjs";
 import { onlyThere, placeAway, placeJob } from "./job-placement.mjs";
-import { AGENT_USE_KEY } from "./agent-use.mjs";
+import { AGENT_USE_KEY, agentJobsUseField } from "./agent-use.mjs";
 import { moveLooks } from "./knowledge-looks.mjs";
 import { markAuditCopyGone } from "./resident-audit-copy.mjs";
 import { moveClaims } from "./machine-claims.mjs";
@@ -361,7 +361,7 @@ export async function clearNameKeys(redis, host, { to = null } = {}) {
 	let removed = 0;
 	await markAuditCopyGone(redis, host);
 	if (to !== null) await moveLooks(redis, host, to);
-	await redis.hdel(AGENT_USE_KEY, host);
+	await redis.hdel(AGENT_USE_KEY, host, agentJobsUseField(host));
 	for (const { of, set, fate } of NAME_KEYS) {
 		if (typeof of !== "function") continue;
 		const key = of(host);

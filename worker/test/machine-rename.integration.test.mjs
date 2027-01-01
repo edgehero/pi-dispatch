@@ -3,7 +3,7 @@ import { after, test } from "node:test";
 import * as fs from "node:fs";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { AGENT_USE_KEY } from "../src/agent-use.mjs";
+import { AGENT_USE_KEY, agentJobsUseField } from "../src/agent-use.mjs";
 import { makeRedisClient, parseConnection } from "../src/connection.mjs";
 import { diskHeldKey } from "../src/disk-guard.mjs";
 import { hostRetryKey } from "../src/host-lost.mjs";
@@ -75,7 +75,7 @@ test("a rename: planned, applied, restarted, and nothing goes by the old name; a
 	const m = await machine();
 	const own = open(hostQueueName(m.from));
 	await own.pause();
-	await redis.hset(AGENT_USE_KEY, m.from, "{}");
+	await redis.hset(AGENT_USE_KEY, m.from, "{}", agentJobsUseField(m.from), "{}");
 	const { op, scheduled } = renameOf(m);
 	const plan = await op.plan({ to: m.to });
 	assert.equal(validHostResult({ version: 1, id: "a".repeat(32), op: "rename", phase: "plan", ...plan }), true, JSON.stringify(plan));
@@ -100,6 +100,7 @@ test("a rename: planned, applied, restarted, and nothing goes by the old name; a
 	await nothingLeft(m);
 	assert.deepEqual(told, [m.to]);
 	assert.equal(await redis.hexists(AGENT_USE_KEY, m.from), 0, "what an agent there said stands under one name (issue #1778)");
+	assert.equal(await redis.hexists(AGENT_USE_KEY, agentJobsUseField(m.from)), 0, "and so does what the sign-in of its jobs said (issue #1896)");
 	// The page of the name it had says which it has now, until a machine takes that name.
 	assert.equal((await readRenamed(redis, m.from)).to, m.to);
 	assert.equal(await redis.ttl(hostRenamedKey(m.from)), -1);

@@ -99,6 +99,8 @@ export const agentUseView = (row, now, { away = false } = {}) => planUseView({ p
 export const AGENT_OVERAGES = Object.freeze(["on", "off", "unknown"]);
 /** What came of asking: signed in with an answer, signed out, or no answer. `off` is of one that nobody asks: the program is on the machine, and its `.env` does not name it (issue #1841). */
 export const AGENT_USE_STATES = Object.freeze(["signed-in", "signed-out", "failed", "off"]);
+/** The same of the sign-in of a machine's jobs (issue #1896): `not-tried` where its image is not there yet, so nothing can be asked. */
+export const AGENT_JOBS_USE_STATES = Object.freeze(["signed-in", "signed-out", "failed", "not-tried"]);
 /** Why there was no answer: no program is where the `.env` says, or the program there could not be run or was too slow. */
 export const AGENT_FAILED = Object.freeze(["not-there", "no-answer"]);
 export const AGENT_FAILED_WORDS = Object.freeze({
@@ -119,6 +121,15 @@ const AGENT_JOBS_WORDS = Object.freeze({
 });
 /** What came of asking a program that says nobody is signed in: its own word, and of then, since a machine without a network may say the same. */
 export const AGENT_SIGNED_OUT = "It said that nobody is signed in to it there.";
+/** What is said of the sign-in of a machine's jobs (issue #1896), beside its numbers or in their place. A job is told to take no credits, whatever its person's own program does. */
+export const AGENT_JOBS_USE_WORDS = Object.freeze({
+	about: "Jobs never use Google AI credits.",
+	asking: "being asked now, reload in a moment",
+	again: "asked again now, reload in a moment",
+	"signed-out": "Google says this sign-in has ended. Sign in again.",
+	failed: "It gave no answer. It is asked again by itself.",
+	"not-tried": "Shown once it was tried out there, before the first job.",
+});
 /** What it does once a limit is full, by its own setting: said always, since it can cost money. */
 export const AGENT_OVERAGE_WORDS = Object.freeze({
 	on: "When a limit is full it goes on with Google AI credits.",

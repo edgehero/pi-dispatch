@@ -509,12 +509,17 @@ reading. A number is one that the provider gave, with the time it was read. pi-d
 
 Antigravity is Google's own agent. On a Google AI plan it has limits of its own, apart from the month that pi draws from on Google AI Ultra: five hours and a week on Pro and Ultra, and
 a week alone on the free plan and Plus ([Google's plans](https://antigravity.google/docs/plans/)). If it is
-installed on a machine that runs a worker, and signed in there, Subscriptions, Models, Spend and `/plans` show how full those limits are. That starts no job. For jobs it has [a sign-in of its own](agents.md#run-jobs-with-antigravity).
+signed in for a machine's jobs, Subscriptions, Models, Spend and `/plans` show how full those limits are.
+
+**The way without a terminal:** [sign in for the jobs](agents.md#run-jobs-with-antigravity) on Subscriptions. Its limits stand there as "Antigravity on <machine>, for jobs" soon after, with no file to change and no program to install. The machine asks that sign-in at most once in five minutes, while
+somebody has a page with a plan open, and never while a job uses it: then you see what that job's own questions brought. When you sign out the numbers go too.
+
+**For an `agy` of your own** on a machine that runs a worker there is a second way. It shows the limits of whoever is signed in to that program, which can be another account, so it is a row of its own:
 
 1. Install Antigravity's command-line program on the machine and sign in with it, as the account that runs the worker.
 2. Set where it is in that machine's `.env`, as a whole path: `PI_ANTIGRAVITY_BIN=/home/me/.local/bin/agy`. Start the worker again.
 
-You need not look the path up. Where the program is on a machine and the setting is not there, Subscriptions says so and gives an operator this line with the path in it, and so does `pi-dispatch doctor` on that machine.
+You need not look the path up: `pi-dispatch doctor` on that machine gives this line with the path in it. Subscriptions gives it to an operator too, where no job of that machine can have a sign-in of its own.
 
 - **Until you set it nothing is started.** The worker only looks whether the program is there: in `~/.local/bin` of its own account, then on its search path. You add the line on the machine itself. The console can't, since
   the setting names a program that the machine runs.

@@ -91,10 +91,10 @@ export function loginsEach(view) {
 
 /**
  * `p-wlgc-agent` (issue #1778): Google's own agent on each machine that has it, with its own limits, and who signed in where for its jobs, with the button (issue #1870). A person's: it says who is signed in where.
- * The two are apart: the limits are read with the sign-in of the program on the machine, and the jobs have one of their own, which needs no such program.
+ * The two are apart: a machine's own program answers for its own sign-in, and that of the jobs, which needs no such program, is asked by itself (issue #1896).
  */
 export function loginsAgent(view) {
-  const m = loginsOf(view), agents = m.agent ? [] : m.auth.agents ?? [], off = m.agent ? [] : m.auth.agentsOff ?? [];
+  const m = loginsOf(view), agents = m.agent ? [] : m.auth.agents ?? [], off = m.agent ? [] : (m.auth.agentsOff ?? []).filter((at) => !agents.some((other) => other.forJobs === true && other.host === at.host));
   const jobs = m.agent ? null : agentJobLines(view, "antigravity"), limits = agents.length + off.length > 0;
   if (!limits && jobs === null) return html``;
   const about = [agents.length > 0 ? LOGIN_AGENT_WORDS.limits : null, jobs === null ? null : LOGIN_AGENT_WORDS.jobs].filter((words) => words !== null).join(" ");
@@ -108,11 +108,20 @@ function agentLine(path) {
 }
 /** The one place on a page that holds a path of a machine for this, so the check of every page can hold it to an operator's Subscriptions. */
 const pathPart = (what) => html`<aside data-agent-path>${what}</aside>`;
+/** Where the sign-in of its jobs will show the limits, which needs no file (issue #1896): that it is asked now, or that a person signs in first. Null where that machine can have none. */
+function jobsSignIn(view, at) {
+  const jobs = hostRowOf(view, at.host)?.agentJobs?.[at.agent] ?? null;
+  if (!["ready", "trial-needed", "signed-out"].includes(jobs?.state)) return null;
+  if (jobs.state !== "signed-out") return "Its limits are being asked now. Reload in a moment.";
+  return view.role === "operator" ? "Sign in for its jobs, and its limits are shown here." : "Its limits are shown once an operator signs in for its jobs.";
+}
 /** One that is on a machine, and whose limits nobody asked for yet (issue #1841). */
 function agentOff(view, at) {
+  const head = html`<div class="plu-h"><b>Antigravity is on ${at.host}</b></div>`, way = jobsSignIn(view, at);
+  if (way !== null) return html`<li>${head}<p class="plu-q">${way}</p></li>`;
   const line = agentLine(agentPath(view, at));
   const how = view.role !== "operator" ? "An operator can turn that on." : line === null ? html`Set ${code("PI_ANTIGRAVITY_BIN")} in the ${code(".env")} of ${at.host} to where it is, and start its worker again.` : html`Put this line in the ${code(".env")} of ${at.host} and start its worker again.`;
-  return html`<li><div class="plu-h"><b>Antigravity is on ${at.host}</b></div><p class="plu-q">Its limits are not shown yet. ${how}</p>${line === null ? null : pathPart(line)}${line === null ? null : html`<p class="plu-q">The worker then asks it how full it is, while a page like this one is open.</p>`}</li>`;
+  return html`<li>${head}<p class="plu-q">Its limits are not shown yet. ${how}</p>${line === null ? null : pathPart(line)}${line === null ? null : html`<p class="plu-q">The worker then asks it how full it is, while a page like this one is open.</p>`}</li>`;
 }
 /** What an operator can do about one that gave no answer: the line with the right path, or the question to ask it by hand. */
 function agentMends(view, at) {
