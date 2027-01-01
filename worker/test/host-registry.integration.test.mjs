@@ -98,7 +98,30 @@ test("a writer whose clock is two minutes behind reads back skewed by about +120
 	assert.equal(fast.staleMs, 0, "staleMs is unchanged: clamped for a clock ahead");
 });
 
-test("through a real Valkey whose connection holds every row's read, the registry read ends within its one bound and says it is not whole (#1062)", { skip, timeout: 20_000 }, async (t) => {
+test("a proxy that holds the read of a host's row lets every other hash through, such as a schedule another suite left on the shared queue (#1890)", { skip, timeout: 20_000 }, async (t) => {
+	const w = await world(t);
+	const { name, reg } = w.host("held-alone");
+	await reg.start({ routes: "true" });
+	const { freezingProxy } = await import("./helpers/freezing-proxy.mjs");
+	const { makeRedisClient } = await import("../src/connection.mjs");
+	const proxy = await freezingProxy(url, { holdFrom: "HGETALL", holdKey: "host:h:" });
+	const via = makeRedisClient(proxy.url, { disconnectTimeoutMs: 0 });
+	via.on("error", () => {});
+	t.after(() => {
+		via.disconnect();
+		proxy.close();
+	});
+	const other = `t1890:${name}`;
+	await w.redis.hset(other, "a", "1");
+	await w.redis.pexpire(other, 60_000);
+	assert.deepEqual(await via.hgetall(other), { a: "1" });
+	const row = via.hgetall(`host:h:${name}`);
+	assert.equal(await Promise.race([row.then(() => "answered"), new Promise((resolve) => setTimeout(resolve, 300, "held"))]), "held");
+	proxy.thaw();
+	assert.equal((await row).name, name);
+});
+
+test("through a real Valkey whose connection holds every row's read,the registry read ends within its one bound and says it is not whole (#1062)", { skip, timeout: 20_000 }, async (t) => {
 	const w = await world(t);
 	const mine = ["held-a", "held-b", "held-c"].map((what) => w.host(what));
 	for (const { reg } of mine) await reg.start({ routes: "true" });
