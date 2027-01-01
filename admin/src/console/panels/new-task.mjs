@@ -81,7 +81,7 @@ export const NEW_TASK_WORDS = Object.freeze({
   triggersUnreadTitle: "Not known which automation takes it",
   // Issue #1860: a form that is filled from a To do.
   fromTodo: "the To do stays open, and names this task once it is there.",
-  todoGone: "That To do is not open any more, so no To do names this task.",
+  todoGone: "That To do does not ask this any more, so no To do names this task.",
   todoUnread: "That To do could not be read, so no To do names this task. Reload to try again.",
   asideTitle: "What you were writing is kept", asideText: "It comes back once this task is made, or when you press Cancel.", asideBack: "Go back to it",
   composer: "What should pi do next?",

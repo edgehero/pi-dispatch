@@ -5081,8 +5081,8 @@ ${FIT_JS}
   var newTaskTodo = newTaskForm ? newTaskForm.getAttribute("data-nt-todo") : null;
   // The To do as the form reads it, <id>:<number>. An earlier number stands too while the same was asked at it.
   function newTaskAsking() { return newTaskTodo === null ? null : newTaskTodo + ":" + newTaskForm.getAttribute("data-nt-todo-at"); }
-  function newTaskStands() {
-    var of = (newTaskOf || "").split(":"), since = Number(newTaskForm.getAttribute("data-nt-todo-from")), at = Number(newTaskForm.getAttribute("data-nt-todo-at"));
+  function newTaskStands(named) {
+    var of = (named || "").split(":"), since = Number(newTaskForm.getAttribute("data-nt-todo-from")), at = Number(newTaskForm.getAttribute("data-nt-todo-at"));
     return of[0] === newTaskTodo && Number(of[1]) >= since && Number(of[1]) <= at;
   }
   // The words as they are kept for this form. Of a To do the first time: what was kept before is put by, and the To do's own stand, kept at once so that a
@@ -5119,8 +5119,17 @@ ${FIT_JS}
     }
     // The words the person changed stand for the asking they read. Unchanged ones are the To do's own, as it has them now: a step may be done since.
     var drawn = NEW_TASK_WORDS.some(function (name) { var el = newTaskField(name); return el && el.value !== ""; });
-    if (fields !== null && newTaskStands() && (!newTaskFresh || !drawn || newTaskDraftId !== null)) return fields;
+    if (fields !== null && newTaskStands(newTaskOf) && (!newTaskFresh || !drawn || newTaskDraftId !== null)) return fields;
     var raw = newTaskOwned(newTaskRaw());
+    // What they changed for this very To do may be put by under another's: it stands here again, and the others wait under it.
+    for (var at = raw; at && at.aside; at = at.aside) {
+      var own = at.aside;
+      if (own.fresh === true || !newTaskStands(own.of)) continue;
+      at.aside = own.aside;
+      own.aside = newTaskOwned(raw);
+      newTaskStore(own);
+      return newTaskKept();
+    }
     // Words for what this To do asked before are for nothing it asks now, and lead to no To do any more.
     if (raw && typeof raw.of === "string" && raw.of.split(":")[0] === newTaskTodo) delete raw.of;
     putBy(raw);
@@ -5912,9 +5921,9 @@ ${FIT_JS}
     ev.preventDefault();
     var words = from.querySelector("[data-nt-said]");
     var of = from.querySelector('select[name="project"]');
-    // But what they changed of a To do's words, and what was put by for one, is the person's own and comes back after this one.
-    var before = newTaskOwned(newTaskRaw());
-    if (before) newTaskAside = typeof before.of === "string" ? before : newTaskOwned(before.aside);
+    // That is the words of an ordinary task that stood there, and no others: what they changed of a To do's, and what was put by, comes back after this one.
+    var top = newTaskRaw(), before = newTaskOwned(top);
+    newTaskAside = before && before === top && typeof before.of !== "string" ? newTaskOwned(before.aside) : before;
     if (words && words.value.trim() !== "" && !newTaskKeep({ body: words.value.trim() })) {
       words.setCustomValidity("This browser keeps nothing for this tab, so the sentence cannot go along. Open New task and write it there.");
       words.reportValidity();

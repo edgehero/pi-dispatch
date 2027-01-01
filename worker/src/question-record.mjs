@@ -1393,6 +1393,8 @@ export function publicQuestion(record) {
 			// Issue #1462: of a To do its counts, its day and its hold, as a job's (`todoFactsOf`); none of its words.
 			...(todoFactsOf(record) !== null ? { todo: todoFactsOf(record) } : {}),
 			generation: record.generation, askCount: record.askCount, askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, expiresAt: record.expiresAt, runs: [],
+			// Issue #1860: the askings that asked the same, as a job's has them. Of a To do alone: a question of its page that is asked anew is another.
+			...(isObject(record.same) ? { same: { from: record.same.from, to: record.same.to } } : {}),
 			// Issue #1461: when it opened under its key, which a resident rewording it leaves as it was, so the console says how long it
 			// has waited rather than when it was last reworded. A time, never a word.
 			...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}),

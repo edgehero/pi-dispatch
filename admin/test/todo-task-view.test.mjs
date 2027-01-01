@@ -106,7 +106,7 @@ test("the address names it by its id alone, and the form is its own project's, o
   assert.ok(!/UPS battery/.test(form) && form.includes(`name="todo" value="${TODO_ID}:1"`) && form.includes('name="project" value="web"'));
   // Gone, not read, and for anybody who may not read its words.
   const none = await drawNewTask({ query: `project=web&todo=${TODO_ID}` });
-  assert.ok(/That To do is not open any more/.test(none) && !/name="todo"/.test(none));
+  assert.ok(/That To do does not ask this any more/.test(none) && !/name="todo"/.test(none));
   assert.ok(/That To do could not be read/.test(await drawNewTask({ ...fromTodo(FORM_TODO, { texts: {} }), query: `project=web&todo=${TODO_ID}` })));
   for (const who of [{ role: "viewer" }, { role: "agent" }, { role: "operator", readOnly: true }, { role: "operator", chat: true }]) {
     const { data } = await newTaskData({ ...fromTodo(), who: { readOnly: false, ...who }, fleet: { requestTexts: async () => assert.fail("nobody reads its words for them") } });
@@ -307,6 +307,31 @@ test("another draft of pi's opened, Home's own sentence and the way back each ke
   assert.deepEqual(kept.toSorted(), ["Fix the button", "Mine", "Two new batteries"]);
 });
 
+test("Home's sentence takes the place of an ordinary task's words alone: what was put by for a To do nobody changed stays", async () => {
+  const plain = await drawNewTask({ query: "project=web" }), filled = await drawNewTask(fromTodo()), page = await onHome(todoRecord());
+  const says = (tab) => { const w = open(page, "/", tab); w.document.querySelector("form[data-new-task-from] [data-nt-said]").value = "Fix the button"; w.submit(w.document.querySelector("form[data-new-task-from]")); return JSON.parse(tab.getItem(KEY)); };
+  const tab = fakeStorage();
+  type(open(plain, PLAIN_URL, tab), "title", "Mine");
+  open(filled, TODO_URL, tab);
+  assert.deepEqual([says(tab).fields, says(tab).aside.fields.title], [{ body: "Fix the button" }, "Mine"], "twice: the first sentence made room for the second");
+  const own = fakeStorage();
+  type(open(plain, PLAIN_URL, own), "title", "Mine");
+  assert.equal(says(own).aside, undefined);
+});
+
+test("two To dos written in turn each have their own changed words, once, however often the person goes from one to the other", async () => {
+  const filled = await drawNewTask(fromTodo()), other = filled.replaceAll(TODO_ID, "e".repeat(64)), OTHER_URL = `/tasks/new?todo=${"e".repeat(64)}`, tab = fakeStorage();
+  type(open(await drawNewTask({ query: "project=web" }), PLAIN_URL, tab), "title", "Mine");
+  for (let i = 0; i < 4; i += 1) for (const [page, url, name] of [[filled, TODO_URL, "first"], [other, OTHER_URL, "second"]]) {
+    const w = open(page, url, tab);
+    if (i > 0) assert.equal(field(w, "title").value, `The ${name}, ${i - 1}`);
+    type(w, "title", `The ${name}, ${i}`);
+  }
+  const kept = [];
+  for (let at = JSON.parse(tab.getItem(KEY)); at; at = at.aside) kept.push(at.fields.title);
+  assert.deepEqual(kept, ["The second, 3", "The first, 3", "Mine"]);
+});
+
 test("picking in a list changes no word, and the address of another To do, which is over, leaves the words with their own", async () => {
   const filled = await drawNewTask(fromTodo()), plain = await drawNewTask({ query: "project=web" });
   const tab = fakeStorage(), w = open(filled, TODO_URL, tab);
@@ -335,7 +360,7 @@ test("asked the same again is the same asking, and a draft pi made of what a To 
   assert.equal(sends(await drafted(at(3, 1), 1)), `${TODO_ID}:3`);
   const late = await drafted(at(3), 1);
   assert.equal(sends(late), null);
-  assert.match(late, /is not open any more/);
+  assert.match(late, /That To do does not ask this any more/);
   assert.ok(CONSOLE_SCRIPT.includes(`"&todo=" + newTaskAsking()`));
   for (const bad of [`${TODO_ID}:0`, `${TODO_ID}:x`, `${TODO_ID}:`, "x:1"]) assert.ok(parsePageQuery("task-new", new URLSearchParams({ todo: bad })).refusal, bad);
 });
