@@ -13,9 +13,11 @@ import { PAGE_ASKABLE_ACTIONS, PAGE_UNASKABLE } from "../src/console/actions.mjs
 import { modelsForAgent } from "../src/models-view.mjs";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import { parsePageQuery } from "../src/console/pages.mjs";
+import { splitOf } from "../src/console/pool-mix.mjs";
+import { namedParts, poolNamedRows } from "../src/console/pool-named.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { cardText } from "./helpers/card-structure.mjs";
-import { DEEPSEEK, GEMINI, HAIKU, OPUS, POOLS_DRAW, POOLS_ENTRIES, POOLS_FILE, POOLS_PANEL_STATES, POOL_RUN_DRAW, QWEN, SOL, SONNET, drawPoolAutomation, drawPools, poolsSnapshot, poolsView } from "./helpers/pools-goldens.mjs";
+import { DEEPSEEK, GEMINI, HAIKU, OPUS, POOLS_DRAW, POOLS_ENTRIES, POOLS_FILE, POOLS_PANEL_STATES, POOL_RUN_DRAW, QWEN, SOL, SONNET, drawPoolAutomation, drawPools, payerUnread, poolsSnapshot, poolsView } from "./helpers/pools-goldens.mjs";
 import { Event, runConsoleScript } from "./helpers/script-dom.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -340,6 +342,89 @@ test("beside a login that stops a pool, a spare one that is out and one that end
   const both = await stops(["out", "reauth-required"]);
   assert.match(both, /href="\/settings\/connections\/subscriptions\/sign-in"/); assert.doesNotMatch(both, /#p-wsia-steps/, "two are out: the page with every login");
   assert.doesNotMatch(await stops(["out"], { role: "viewer" }), /#p-wsia-steps/, "a viewer has no steps");
+});
+
+test("issue #1868: where the groups of logins can't be read, each page says that nobody knows who pays for the model, names the groups, and names no plan and no key in their place", async () => {
+  const at = payerUnread(), list = await drawPools("models", at), own = await drawPools("model-pool", { ...at, query: { name: "strong" } }), full = await drawPools("models-all", at);
+  assert.match(said(list, "p-wpls-pools"), /43% on plans, 14% on OpenRouter\. Who pays for claude-sonnet-5-5 is not known, since the groups of logins could not be read\./);
+  assert.match(said(list, "p-wpls-look"), /The groups of logins could not be read Who pays is not known for some of Strong and Light\./);
+  assert.match(panel(list, "p-wpls-look"), /href="\/settings\/connections\/subscriptions#p-wlgc-groups"/);
+  assert.match(said(own, "p-wpl-mix"), /Plans 43% OpenRouter 14% Who pays is not known 43%/);
+  assert.match(said(own, "p-wpl-models"), /claude-sonnet-5-5 who pays is not known, 43% the groups of logins could not be read/);
+  assert.match(said(full, "p-wm2-pools"), /claude-sonnet-5-5 who pays is not known 43% you gave it 43% The groups of logins could not be read They say which logins may pay for it\./);
+  for (const page of [said(list, "p-wpls-pools"), said(own, "p-wpl-models"), said(full, "p-wm2-pools")]) assert.doesNotMatch(page, /claude-sonnet-5-5,? (Claude|Anthropic)\b/);
+  const copy = modelsForAgent(at.view), agent = await drawPools("models", { ...at, role: "agent" });
+  assert.deepEqual(copy.sharedPools.find((p) => p.name === "strong").candidates.map((c) => c.payerUnread ?? false), [true, false, false, false]);
+  assert.match(said(agent, "p-wpls-pools"), /Who pays for claude-sonnet-5-5 is not known/);
+  // Where they can be read nothing of it is said: a group that is there, and one that is not, whose jobs are refused.
+  for (const [groups, stop] of [[{ team: { provider: "anthropic", logins: ["claude-work"] } }, null], [{}, "Its jobs are refused: there is no such group of Claude logins"]]) {
+    const read = payerUnread(groups), [claude] = read.view.sharedPools.find((p) => p.name === "strong").candidates;
+    assert.deepEqual([claude.stoppedBy, "payerUnread" in claude], [stop, false]);
+    for (const page of [await drawPools("models", read), await drawPools("model-pool", { ...read, query: { name: "strong" } }), await drawPools("models-all", read)]) assert.doesNotMatch(cardText(page), /groups of logins could not be read|[Ww]ho pays (for [^.]* )?is not known/);
+  }
+});
+
+test("issue #1868: an automation that is held to a group of logins says the same on each of its tabs, where the groups can't be read", async () => {
+  const held = (onlyLogins, over = {}) => drawPoolAutomation({ query: "", groupsUnread: true, ...over, file: { groups: { team: { provider: "anthropic" } }, run: { modelSelection: NAMED, provider: undefined, model: undefined, models: undefined, maxCostUsd: "2.00", maxSubscriptionUsd: "20.00", onlyLogins, ...over.run } } });
+  for (const role of ["operator", "viewer"]) {
+    const draw = held({ anthropic: "team" }, { role }), [tab, page] = [said(await draw("trigger-edit"), "p-waec-model"), said(await draw("trigger"), "p-wa1c-models")];
+    assert.match(tab, /43% on plans/, `${role}: ${tab}`); assert.match(page, /Plans 43% .*OpenRouter 14% .*Who pays is not known 43%/, `${role}: ${page}`);
+    assert.match(page, /[Tt]he groups of logins could not be read/);
+  }
+  // One that is held to none says what it said, and so does a page that could not read the pools, by what the automation asks for itself.
+  assert.match(said(await held({})("trigger-edit"), "p-waec-model"), /86% on plans/);
+  const mix = (view, t) => namedParts({ now: 0, data: { snapshot: { triggers: { loginGroupsUnread: true } }, ...view } }, { candidates: [SONNET, GEMINI, QWEN] }, { plans: new Set(["anthropic"]), of: t }).map((p) => [p.kind, p.payerUnread ?? false, p.loginUnread ?? false]);
+  assert.deepEqual(mix({}, { index: 0, onlyLogins: { anthropic: "team", "google-ai-ultra": "team" } }), [["rest", true, false], ["plan", false, true], ["paid", false, false]]);
+  assert.deepEqual(mix({}, { index: 0, onlyLogins: { anthropic: true } }), [["plan", false, false], ["plan", false, false], ["paid", false, false]], "its own login, which no group says");
+  // The pool's own read knows of a project's choice too.
+  assert.deepEqual(mix({ models: { randomPools: [{ index: 0, part: "work", candidates: [{ ref: SONNET, payerUnread: true }] }] } }, { index: 0 })[0], ["rest", true, false]);
+});
+
+test("issue #1868: one automation of a pool whose groups can't be read differs from the others, and no cap is named for a model whose payer nobody knows", async () => {
+  const held = { anthropic: "team" }, { entries } = payerUnread("unread", held), first = (change) => entries.map((entry, i) => change(entry, i === 0));
+  const one = payerUnread("unread", held, first((entry, at) => (at ? entry : { ...entry, run: { ...entry.run, onlyLogins: undefined } })));
+  assert.equal(one.view.sharedPools.find((p) => p.name === "strong").differs, "logins");
+  assert.match(said(await drawPools("models-all", one), "p-wlg-pool"), /claude-sonnet-5-5 43% of the draws who pays is not known whether it can run is not known Claude can run Claude can run/);
+  // The same of a model that only a plan can pay for.
+  const neon = { "google-ai-ultra": "team" }, plan = payerUnread("unread", neon).entries.map((entry, i) => (i === 0 ? { ...entry, run: { ...entry.run, onlyLogins: undefined } } : entry));
+  assert.equal(payerUnread("unread", neon, plan).view.sharedPools.find((p) => p.name === "strong").differs, "logins");
+  // Its own pool of two models, and nobody knows who pays for either: neither the cap of plans nor that of a key is theirs to say.
+  const caps = async (loginGroups) => said(await drawPools("models-all", payerUnread(loginGroups, held, first((entry, at) => (at ? { ...entry, run: { ...entry.run, modelSelection: { strategy: "random", candidates: [SONNET, HAIKU] }, models: [SONNET, HAIKU] } } : entry)))), "p-wm2-pools").match(/Fix api issues (No model .*?) Change its weights/)?.[1];
+  assert.equal(await caps("unread"), "No model is left out now.");
+  assert.match(await caps({ team: { provider: "anthropic", logins: ["claude-work"] } }), /^No model is left out now\. Plans up to \$20\.00 at list price\.$/);
+});
+
+test("issue #1868: every page that names an automation's pool asks for that automation, and its review's pool for the review", () => {
+  const pages = nodeFs.readdirSync(new URL("../src/console/panels/", import.meta.url)).filter((name) => name.endsWith(".mjs")).map((name) => nodeFs.readFileSync(new URL(`../src/console/panels/${name}`, import.meta.url), "utf8")).join("\n");
+  const calls = [...`${pages}\n${nodeFs.readFileSync(new URL("../src/console/pool-named.mjs", import.meta.url), "utf8")}`.matchAll(/namedParts\(view, t\.modelSelection(.*?)\)/g)].map(([, more]) => more);
+  assert.ok(calls.length >= 6, `${calls.length}`);
+  assert.deepEqual(calls.filter((more) => more !== ", { of: t }"), []);
+  // Its work is held to a group nobody could read, and its review is not: each line says its own.
+  const pool = { name: "strong", scope: "default", candidates: [SONNET, QWEN] }, drawn = (part, more) => ({ index: 0, part, candidates: [{ ref: SONNET, ...more }] });
+  const lines = (work, review) => poolNamedRows({ now: 0, data: { snapshot: { triggers: { loginGroupsUnread: true, sharedPools: [pool] } }, models: { randomPools: [drawn("work", work), drawn("review", review)] } } }, { index: 0, modelPool: { name: "strong", scope: "default" }, modelSelection: pool, review: { flow: "look", pool: "strong" } });
+  const unread = { payerUnread: true }, kinds = (...args) => String(lines(...args));
+  assert.notEqual(kinds(unread, {}), kinds(unread, unread)); assert.notEqual(kinds(unread, {}), kinds({}, {}));
+});
+
+test("issue #1868: a model that only a plan can pay for names that plan, and says that nobody knows whether a login may run it", async () => {
+  const google = payerUnread("unread", { "google-ai-ultra": "team" }), list = await drawPools("models", google), own = await drawPools("model-pool", { ...google, query: { name: "strong" } }), full = await drawPools("models-all", google);
+  assert.match(said(list, "p-wpls-pools"), /86% on plans, 14% on OpenRouter\. Whether gemini-4-neon can run is not known, since the groups of logins could not be read\./);
+  assert.match(said(list, "p-wpls-look"), /The groups of logins could not be read Whether a login may run them is not known of some of Strong\b/);
+  assert.match(said(own, "p-wpl-models"), /gemini-4-neon Google AI Ultra, 14% the groups of logins could not be read/);
+  assert.match(said(full, "p-wm2-pools"), /gemini-4-neon Google AI Ultra 14% you gave it 14% The groups of logins could not be read/);
+  for (const page of [list, own, full]) assert.doesNotMatch(cardText(page), /[Ww]ho pays (for [^.]* )?is not known/);
+  const both = said(await drawPools("models", payerUnread("unread", { "google-ai-ultra": "team", anthropic: "team" })), "p-wpls-pools");
+  assert.match(both, /Who pays for claude-sonnet-5-5, and whether gemini-4-neon can run is not known, since the groups of logins could not be read\./);
+});
+
+test("issue #1868: shares of which nobody knows who pays add up to the whole with the others, however they round", () => {
+  const parts = (...rows) => rows.map(([kind, now]) => ({ kind, now, on: "OpenRouter" })), sum = ({ plan, paid, unread }) => plan + paid + unread;
+  assert.deepEqual([splitOf(parts(["plan", 1], ["rest", 1], ["paid", 1]))].map(({ plan, paid, unread }) => [plan, paid, unread]), [[33, 34, 33]]);
+  assert.deepEqual([splitOf(parts(["plan", 1], ["rest", 1]))].map(({ plan, paid, unread }) => [plan, paid, unread]), [[50, 0, 50]]);
+  for (let plan = 0; plan <= 24; plan += 1) for (let rest = 0; rest <= 24; rest += 1) for (const paid of [0, 1, 7]) if (plan + rest + paid > 0) {
+    const got = splitOf(parts(["plan", plan], ["rest", rest], ["paid", paid]));
+    assert.equal(sum(got), 100, `${plan} ${rest} ${paid}`); assert.ok(got.paid >= 0 && got.unread >= 0 && (paid > 0 || got.paid === 0), `${plan} ${rest} ${paid}: ${JSON.stringify(got)}`);
+  }
 });
 
 test("an agent reads a very small share as one that is drawn, and a stopped model as left out", async () => {

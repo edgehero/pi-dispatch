@@ -37,7 +37,7 @@ import { moneyOf } from "../spend-view.mjs";
 import { fromNewerRelease } from "../newer-release.mjs";
 import { OUTCOME_AFTER_WORDS, OUTCOME_CHANGE_WORDS, OUTCOME_DELIVERY_WORDS, outcomeRowsOf } from "../project-outcomes.mjs";
 import { residentPageView } from "../residents-view.mjs";
-import { namesRepository } from "../skills-view.mjs";
+import { namesRepository, onlyRepositoryOf } from "../skills-view.mjs";
 import { runMatches, runVenueOf, triggerFilterValueOf } from "../run-filter.mjs";
 import { FORGE_LABELS, OUTCOME_KEYS, OUTCOME_KEY_WORDS, outcomeKey, shortRef, wholeRef } from "../words.mjs";
 import { agentWorkLanes } from "../work-view.mjs";
@@ -271,7 +271,8 @@ export async function readProjectViews(deps, { project, specs, named = specs, wh
 function servesMembers(t, members) {
   if (typeof t?.folder === "string") return members.includes(memberScopeOf({ kind: "local", folder: t.folder }));
   if (typeof t?.forge !== "string") return false;
-  return members.some((m) => m.startsWith(`${t.forge}:`) && (typeof t.repository !== "string" || namesRepository(t.forge, t.repository, m.slice(t.forge.length + 1))));
+  const only = onlyRepositoryOf(t);
+  return members.some((m) => m.startsWith(`${t.forge}:`) && (only === undefined || namesRepository(t.forge, only, m.slice(t.forge.length + 1))));
 }
 
 /**

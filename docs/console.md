@@ -7082,7 +7082,8 @@ Open **Spend → Models**. The page is not live and says when it was drawn; Relo
 | The rest of it | The ways to the pools of one automation, every model, the comparison in full, a canary, the paid check, what cools down and the models that retire. |
 
 In every bar, **blue is a plan and black is an API key**. A dashed segment is a model that is left out now, such as one whose
-login is signed out: the others share its part until it is back. The order of the models never changes.
+login is signed out: the others share its part until it is back. A grey one is a model of which nobody knows who pays: its work
+may use only some of your logins, and the [groups](subscription-auth.md#only-this-login) that say which could not be read from `triggers.json`. Put them right there. The order of the models never changes.
 
 What could not be read is said as not known. It is never drawn as nothing or as zero.
 

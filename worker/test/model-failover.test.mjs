@@ -10,7 +10,7 @@ import { modelAttemptIdOf } from "../src/model-attempts.mjs";
 import { authError } from "../src/auth-store.mjs";
 import { test } from "node:test";
 import { failoverListUsable } from "../src/model-ref.mjs";
-import { FAILOVER_PRICED_APIS, MODEL_COOLDOWN_MAX_MS, checkFailoverCandidate, failoverEgressRequired, failoverModelView, markModelCooldown, modelCooldownKey, readModelAttempt, readModelCooldown, readModelCooldowns, selectFailoverJob, writeModelAttempt } from "../src/model-failover.mjs";
+import { FAILOVER_PRICED_APIS, MODEL_COOLDOWN_MAX_MS, checkFailoverCandidate, failoverEgressRequired, failoverModelView, markModelCooldown, modelAttemptKey, modelCooldownKey, readModelAttempt, readModelCooldown, readModelCooldowns, selectFailoverJob, writeModelAttempt } from "../src/model-failover.mjs";
 import { makeProcessor } from "../src/index.mjs";
 import { InfraRetry } from "../src/processor.mjs";
 import { parseExitProviderFailure, parseExitReplaySafe, parseExitToolsStarted, buildRecord, makeLogSink } from "../src/run-history.mjs";
@@ -242,7 +242,33 @@ test("retries switch only with persisted safe provider failure; crashes and tool
 	assert.equal((await select(redis, { retry: true, now: () => NOW + 90 * 24 * 3600_000 })).ref, fallback, "a pause longer than retention never permits unsafe cross-model replay");
 	await writeModelAttempt(redis, "queue:j", { ref: primary, safe: true, failure: { kind: "rate-limited" } });
 	assert.equal((await select(redis, { retry: true })).ref, fallback);
+	assert.equal((await readModelAttempt(redis, "queue:j")).worked ?? false, false, "a failure that is safe did none of the work, so a later try stays free too");
 	assert.equal((await select(redis, { retry: true, recoveryModel: primary })).ref, primary, "checkpoint model outranks cooldown and safe retry");
+});
+
+test("issue #1869: a try says whether a plan was to pay for it, and a later one keeps to that, also on a machine that has keys alone", async () => {
+	const redis = fakeRedis(), plan = async (candidate) => ({ ok: true, managed: candidate.provider === "openai" ? [{ id: "chatgpt", provider: "openai" }] : [] }), keys = async () => ({ ok: true, managed: [] });
+	assert.deepEqual([(await select(redis, { subscriptionCheck: plan })).onPlan, "onPlan" in (await select(redis, { subscriptionCheck: keys })), "onPlan" in (await select(redis))], [true, false, false]);
+	await writeModelAttempt(redis, "queue:j", { ref: primary, modelWhy: "primary", onPlan: true, worked: true });
+	assert.deepEqual(await readModelAttempt(redis, "queue:j"), { ref: primary, safe: false, failure: null, modelWhy: "primary", onPlan: true, worked: true });
+	for (const subscriptionCheck of [keys, null]) assert.deepEqual(await select(redis, { retry: true, subscriptionCheck }), { refused: "auth-mixed-billing" });
+	assert.equal((await select(redis, { retry: true, subscriptionCheck: plan })).ref, primary);
+	// That may have done some of the work, so a try after it that never began changes nothing of it.
+	assert.equal((await readModelAttempt(redis, "queue:j")).worked, true);
+	for (const subscriptionCheck of [keys, null]) assert.deepEqual(await select(redis, { retry: true, retryNeverStarted: true, subscriptionCheck }), { refused: "auth-mixed-billing" });
+	await writeModelAttempt(redis, "queue:j", { ref: primary, modelWhy: "primary", onPlan: true });
+	assert.equal((await readModelAttempt(redis, "queue:j")).worked, false, "a mark says that nothing was done where nobody says otherwise");
+	// Nothing of it ran, and every model is a key's since: it is a new job, and its next try is a key's.
+	for (const subscriptionCheck of [keys, null]) { const got = await select(redis, { retry: true, retryNeverStarted: true, subscriptionCheck }); assert.deepEqual([got.ref, "onPlan" in got], [primary, false]); }
+	// One that an older worker wrote says nothing, and is read as before.
+	const older = () => redis.set(modelAttemptKey("queue:j"), JSON.stringify({ ref: primary, safe: false, failure: null, modelWhy: "primary" }));
+	await older();
+	assert.deepEqual(await readModelAttempt(redis, "queue:j"), { ref: primary, safe: false, failure: null, modelWhy: "primary" });
+	assert.equal((await select(redis, { retry: true, subscriptionCheck: keys })).ref, primary);
+	assert.equal((await readModelAttempt(redis, "queue:j")).worked, true, "it may have done some of the work, which is written down from here on");
+	await older();
+	assert.equal((await select(redis, { retry: true, retryNeverStarted: true, subscriptionCheck: keys })).ref, primary);
+	assert.equal((await readModelAttempt(redis, "queue:j")).worked !== true, true, "its record says that no container of it began");
 });
 
 test("context overflow requires strictly larger known context, never a global cooldown", async () => {
@@ -709,7 +735,7 @@ test("a signed ChatGPT usage-limit exit takes the existing road: a safe attempt,
 	const fixture = pickupFixture({ extraDeps: { subscriptionRuntime: runtime }, container: async () => ++attempt === 1 ? { code: 1, exitLineCode: 1, exitAuth: "verified", aborted: false, providerFailure: failure, toolsStarted: false, replaySafe: true } : { code: 0, aborted: false } });
 	await assert.rejects(fixture.run, { name: "InfraRetry", reason: "container-infra-exit" });
 	assert.deepEqual(observed, [failure], "the connection's quota state is written from the signed code");
-	assert.deepEqual(await readModelAttempt(fixture.redis, modelAttemptIdOf("pi-jobs", "j")), { ref: primary, safe: true, failure, modelWhy: "primary" });
+	assert.deepEqual(await readModelAttempt(fixture.redis, modelAttemptIdOf("pi-jobs", "j")), { ref: primary, safe: true, failure, modelWhy: "primary", onPlan: true, worked: false });
 	assert.deepEqual(await readModelCooldown(fixture.redis, primary, { now: () => NOW }), { ref: primary, kind: "quota-exhausted", until: NOW + MODEL_COOLDOWN_MAX_MS });
 	assert.deepEqual(fixture.records[0].error.providerFailure, failure);
 	fixture.queueJob.attemptsMade = 1;

@@ -6,6 +6,7 @@ import { makeProcessor } from "../src/index.mjs";
 import { makeLastValidTriggers, makeReadModelPools } from "../src/model-pools-file.mjs";
 import { makeCheckModelSelectionPolicy } from "../src/model-selection-policy.mjs";
 import { allowModelSelectionQuotaReselection, armModelSelection, commitModelSelection, identityForModelSelection, readModelSelection } from "../src/model-selection-state.mjs";
+import { modelAttemptKey, writeModelAttempt } from "../src/model-failover.mjs";
 import { InfraRetry } from "../src/processor.mjs";
 import { modelSelectionRedis } from "./helpers/model-selection-redis.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -206,6 +207,27 @@ test("a job a container ran for stays with what paid for it, however its pool ch
 	const next = await commitModelSelection(d.redis, id, { expected: await readModelSelection(d.redis, id), ref: "openai/b", candidates: ["openai/a", "openai/b"], pool: "strong", modelWhy: "random-subscription-limit", previous: drew.ref, attempt: 2, billing: "subscription", binding: "a".repeat(64), now: () => NOW });
 	assert.deepEqual([next.ok, next.state.ran], [true, true]);
 	assert.equal((await commitModelSelection(d.redis, id, { expected: next.state, fresh: true, ref: "openrouter/x", candidates: ["openrouter/x"], pool: "strong", attempt: 2, billing: "api", now: () => NOW })).ok, false);
+});
+
+test("a pool gives work that an earlier try may have done to no other of its models (issue #1869)", async () => {
+	const quota = { code: 1, exitLineCode: 1, exitAuth: "verified", aborted: false, toolsStarted: false, replaySafe: true, providerFailure: { kind: "quota-exhausted", subscriptionProvider: "openai" } }, tools = { code: 1, exitLineCode: 1, exitAuth: "verified", aborted: false, toolsStarted: true }, away = { ...quota, providerFailure: { kind: "overloaded", subscriptionProvider: "openai" } };
+	// An older worker that had the try with the tools wrote no mark, and one of an older job with this id says nothing of this one.
+	for (const left of [null, "older worker", "older job"]) for (const [name, tries, worked] of [["a full plan", [tools, quota], true], ["Docker", [tools, { code: 125, aborted: false }], true], ["a full plan, and nothing before it", [quota], false], ["Docker, and nothing before it", [{ code: 125, aborted: false }], false], ["a full plan, after one that did not answer", [away, quota], false], ["a full plan, after Docker was away", ["down", quota], false]]) {
+		let full = false;
+		const results = [...tries], ran = [], d = deployment({ pools: { default: { strong: { candidates: ["openai/a", "openai/b"] } } }, deps: {
+			subscriptionRuntime: { ...plan(() => false), check: async (job) => plan(() => full && `${job.provider}/${job.model}` === ran[0]).check(job), observe: async () => ({ quotaExhausted: true }) },
+			imagePreflight: async () => { if (results[0] === "down") { results.shift(); throw new InfraRetry("docker is not there", { reason: "container-never-started" }); } return { ok: true, capabilities: ["exitAuth", "modelPolicy", "modelFailover", "subscriptionAuth", "costCap"] }; },
+			runContainer: async ({ job }) => { ran.push(`${job.provider}/${job.model}`); return results.shift() ?? { code: 0, aborted: false }; },
+		} });
+		const job = d.queue("j1", 0), id = identityForModelSelection(job);
+		if (left === "older job") await writeModelAttempt(d.redis, "github:j1", { ref: "openai/a", worked: true });
+		for (const at of tries.keys()) { if (left === "older worker" && at === 1 && worked) await d.redis.del(modelAttemptKey("github:j1")); job.attemptsMade = at; await assert.rejects(d.run(job), { name: "InfraRetry" }, name); }
+		assert.equal((await readModelSelection(d.redis, id)).phase, worked ? "execution-possible" : tries.at(-1) === quota ? "quota-reselectable" : "selected", name);
+		job.attemptsMade = tries.length; full = true;
+		const ended = await d.run(job).catch((error) => error), others = ran.filter((ref) => ref !== ran[0]);
+		if (worked) assert.deepEqual([ended.name, others], ["DelayedError", []], name);
+		else assert.deepEqual([ended.outcome ?? (await d.run(job)).outcome, ran.filter((ref) => ref !== ran[0]).length], ["completed", 1], name);
+	}
 });
 
 test("plans and keys in one pool need a limit of the automation's own, and only the jobs of one without it are refused", async () => {

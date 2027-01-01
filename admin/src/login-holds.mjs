@@ -11,15 +11,15 @@ import { chooseLogins } from "@edgehero/pi-dispatch/login-limits";
 import { automationScope } from "@edgehero/pi-dispatch/never-takes-effect";
 import { projectOf } from "@edgehero/pi-dispatch/projects";
 import { sourceForgeOf } from "@edgehero/pi-dispatch/triggers";
-import { triggerMembers } from "./skills-view.mjs";
+import { onlyRepositoryOf, triggerMembers } from "./skills-view.mjs";
 
 const own = (map, provider) => (map !== null && typeof map === "object" && Object.hasOwn(map, provider) ? { [provider]: map[provider] } : undefined);
 /** What one level says of `provider` alone, so that a fault of another provider is not read as this one's. */
 export const levelAt = (level, provider) => (level === null || level === undefined ? null : { logins: own(level.logins, provider), onlyLogins: own(level.onlyLogins, provider) });
 const says = (level, provider) => { const at = levelAt(level, provider); return at !== null && (at.logins !== undefined || at.onlyLogins !== undefined); };
 
-/** The repository every job of an automation is in, where it names one. A comment rule of Azure DevOps names it for a work item alone: a pull request brings its own. */
-const repositoryOf = (entry) => (entry?.run?.kind === "azure" && entry.on?.type === "comment" ? undefined : entry?.on?.repository ?? entry?.run?.repository);
+/** The repository every job of an automation is in, where it names one. */
+const repositoryOf = (entry) => onlyRepositoryOf({ type: entry?.on?.type, forge: entry?.run?.kind, repository: entry?.on?.repository ?? entry?.run?.repository });
 
 /** The projects an automation's jobs can be in, `entry` as the file has it: the one it names, or every one it reaches. Null among them for a job of none, also where it names a repository:
  * two projects of Azure DevOps can each have one of that name, and a file says no more than the name. */

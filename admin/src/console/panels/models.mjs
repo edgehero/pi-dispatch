@@ -86,6 +86,8 @@ const CHECK_SAYS = Object.freeze({ "can-run": "Can run, by its key's budget", "l
 const CHECK_STOPS = Object.freeze({ "budget-spent": "Its key's budget is spent", "key-refused": "Its key is refused by its provider", "call-failed": "Its last check's call failed" });
 /** What stops a candidate now, or null: the read's own words, and for an agent's copy, which holds none, what its state and its share say. */
 export const stopOf = (c) => c.stoppedBy ?? STATE_STOPS[c.state] ?? CHECK_STOPS[c.check?.text ? null : c.check?.state] ?? (c.stoppedBy === undefined && c.shareNow === 0 && (c.leftOut ?? c.share !== 0) ? "It cannot run now; an operator reads why" : null);
+/** What has to be put right before anybody knows who pays for a candidate, or on which login it runs (issue #1868), or null. It may still be drawn, so it is no stop of it. */
+export const payerStop = (c) => (c.payerUnread === true || c.loginUnread === true ? "The groups of logins could not be read" : null);
 /** What becomes of a run whose pool can run none of its models: refused where all of them are an agent's that takes no jobs (issue #1778), and waiting for the rest. */
 export const noneRuns = (candidates, differs = null) => (list(candidates).length > 0 && list(candidates).every((c) => c.agentShut === true) ? `so its runs are refused${differs === "agents" ? ", but not those of an automation that stays with pi" : ""}` : runsRefused(candidates) ? "so its runs are refused" : "so its runs wait");
 /** Whether every job of it is refused for its logins (issue #1844): a login that is left out for one provider stops them all, beside a model whose agent takes no jobs. */
@@ -98,6 +100,8 @@ export const differsWhy = (pool) => (pool.differs === "agents" ? "since some sta
  */
 export function onOf(all, c) {
   const provider = String(c.ref).split("/")[0], logins = list(c.logins);
+  // Issue #1868: no plan and no key is named where nobody knows which of them pays.
+  if (c.payerUnread === true) return "who pays is not known";
   if (logins.length === 0 || list(all.providers.find((p) => p.provider === provider)?.logins).length < 2) return c.planOrKey ?? NOT_KNOWN;
   const name = (at) => { const login = all.logins.find((l) => l.provider === provider && l.id === at.id && l.host === at.host); return login === undefined ? at.id : planOf(all, login); };
   const [first, next] = [logins.filter((at) => at.next !== true), logins.filter((at) => at.next === true)].map((rows) => rows.map(name).join(" or "));
@@ -124,6 +128,7 @@ export function canRun(c, m = {}, all = null) {
   if (c.onCredit) return said(html`On its plan's included credit<small class="wt-n">The plan is full${Number.isSafeInteger(c.planUntil) ? html` until ${wholeTime(c.planUntil)}` : null}, and the model stays in the draw.</small>`);
   const credit = creditWhy(c, m.now);
   if (stop !== null) return said(html`${ui.mark("fix")} ${stop}${Number.isSafeInteger(until) ? html` until ${wholeTime(until)}` : null}${credit === null ? null : html`<small class="wt-n">${credit}</small>`}${c.check?.how && stop === c.check.text ? html`<small class="wt-n">${c.check.how}</small>` : null}`);
+  if (payerStop(c) !== null) return said(small(html`${ui.mark("fix")} ${payerStop(c)}`, "They say which logins may pay for it."));
   const from = all === null ? null : paidFrom(all, c, m);
   if (c.check?.state === "worked" && Number.isSafeInteger(c.check.at)) return said(from === null ? html`Worked ${timeHtml(c.check.at, m.now)}` : small(html`Worked ${timeHtml(c.check.at, m.now)}`, from));
   if (c.check?.state === "run-failed" && Number.isSafeInteger(c.check.at)) return said(small(html`${ui.mark("fix")} Its provider failed its last run, ${timeHtml(c.check.at, m.now)}`, c.check.how));
@@ -138,8 +143,8 @@ export function canRun(c, m = {}, all = null) {
 function poolLine(m, pool) {
   const refs = list(pool.candidates);
   const out = refs.filter((c) => stopOf(c) !== null).length;
-  const onPlan = (c) => isPlanName(String(c.ref).split("/")[0], c.planOrKey);
-  const keys = joinNames(refs.filter((c) => !onPlan(c)).map((c) => c.planOrKey));
+  const onPlan = (c) => c.payerUnread !== true && isPlanName(String(c.ref).split("/")[0], c.planOrKey);
+  const keys = joinNames(refs.filter((c) => !onPlan(c) && c.payerUnread !== true).map((c) => c.planOrKey));
   const now = m.cooldownsUnread === true ? "Which are left out now is not known, since the cooldowns could not be read."
     : out === 0 ? "No model is left out now." : out === refs.length ? (runsRefused(refs) ? "Every model is left out now, so its runs are refused." : "Every model is left out now, so a new run waits for the first that frees.") : `${out} of ${refs.length} ${out === 1 ? "is" : "are"} left out now; the others keep their shares.`;
   const money = [
@@ -197,7 +202,7 @@ export function modelsPoolLogins(view) {
     if (c.onCredit) return html`full${until(c.planUntil)}, on its included credit`;
     const stop = stopOf(c);
     if (stop !== null) return html`${c.stoppedCode === "plan-window-full" ? "full" : midSentence(stop)}${until(c.stoppedUntil)}, left out`;
-    return m.cooldownsUnread === true ? "whether it can run is not known" : isPlanName(String(c.ref).split("/")[0], c.planOrKey) ? "can run" : "paid, as in any pool";
+    return m.cooldownsUnread === true || payerStop(c) !== null ? "whether it can run is not known" : isPlanName(String(c.ref).split("/")[0], c.planOrKey) ? "can run" : "paid, as in any pool";
   };
   const tables = apart.map((pools) => {
     const shown = pools.slice(0, COLUMNS), refs = shown[0].candidates.map((c) => c.ref), name = shortNames(refs), shares = poolShares(shown[0]);

@@ -11638,6 +11638,16 @@ test("a project's choice of a login names the automations that change, the ones 
   writeFileSync(paths.triggersPath, JSON.stringify({ version: 24, watchSources: { prod: { verify: "hmac-sha256", secretEnv: "WATCH_PROD_SECRET" } }, triggers: [watch("looks", { folder: "/srv/web", flow: "triage", task: "Investigate", ...model, maxCostUsd: "1" })] }));
   const watchedGot = await ask(), watched = watchedGot.json().summary ?? [watchedGot.text];
   assert.ok(watched.includes("1 automation changes: looks"), watched.join("\n"));
+  // Issue #1865: a comment automation of Azure DevOps takes the comments of every repository there, whatever one it names for its work items. Who changes, and who is left out, are found alike.
+  withFolder.projects.find((p) => p.id === "web").members.push("azure:shop/site");
+  const azure = (name, type) => ({ name, on: { type, ...(type === "comment" ? { phrase: "@pi" } : { any: ["fix"] }) }, run: { kind: "azure", flow: "fix", repository: "elsewhere", ...model } }), two = [azure("Azure comments", "comment"), azure("Azure labels", "label")];
+  writeFileSync(paths.projectsFile, JSON.stringify(withFolder));
+  write(two);
+  const onAzure = (await ask()).json().summary;
+  assert.ok(onAzure.includes("1 automation changes: Azure comments") && onAzure.includes("It takes the events of every repository: only the jobs for web change"), onAzure.join("\n"));
+  const [{ projectsOfEntry }, { projectStartsOf }] = await Promise.all([import("../src/login-holds.mjs"), import("../src/skills-view.mjs")]), now = JSON.parse(read(paths.projectsFile)).projects;
+  const starts = projectStartsOf({ triggers: RM.readTriggers({ triggersPath: paths.triggersPath }), projects: { projects: now } }, "web");
+  assert.deepEqual([starts.here, starts.anywhere, two.map((entry) => projectsOfEntry(entry, now).some((p) => p?.id === "web"))], [[0], [0], [true, false]]);
   writeFileSync(paths.projectsFile, projectsWere);
   write([rows[0]]);
   assert.ok((await ask()).json().summary.includes("It takes the events of every repository: only the jobs for web change"));

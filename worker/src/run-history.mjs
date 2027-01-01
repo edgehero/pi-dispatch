@@ -1739,7 +1739,7 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		...(modelRolesTelemetryOf(source.modelRoles) ? { modelRoles: modelRolesTelemetryOf(source.modelRoles) } : {}),
 		// Issue #1233: which candidate each role took on this host, the class it settled on and the roles left out.
 		...(roleChoiceOf(source.roleChoice) ? { roleChoice: roleChoiceOf(source.roleChoice) } : {}),
-		...(recordedLogins(source.logins) ? { logins: recordedLogins(source.logins) } : {}),
+		...(recordedLogins(source.logins) ? { logins: recordedLogins(source.logins), ...(source.loginsIdle === true ? { loginsIdle: true } : {}) } : {}),
 		// Issue #1843: beside the agent it was, which no record of pi's has.
 		...(recordedPlanUsed(source.planUsed) && (agent !== null || recordedAgent(source.planUsedBy) !== null) ? { planUsed: recordedPlanUsed(source.planUsed), ...(agent === null ? { planUsedBy: recordedAgent(source.planUsedBy) } : {}) } : {}),
 		budgetReserved: source.budgetReserved ?? null,

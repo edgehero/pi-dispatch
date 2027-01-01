@@ -503,7 +503,9 @@ your jobs use is the same as before. Look at it once: an automation you took to 
 
 - A pool whose jobs are all refused, since its choices leave no login for one of its providers, now says so of each of its models.
 - With no triggers file, jobs held to a group of logins wait. The pages called them refused.
-- `dispatch_models` GAINS `payers`, and `refused` on a pool's candidate.
+- Where the groups of logins can't be read, a pool says of such a model that nobody knows who pays, and names the groups (#1868). It named the plan.
+- A project's login names the comment automations of Azure DevOps too, since they take the comments of every repository there (#1865).
+- `dispatch_models` GAINS `payers`, and `refused`, `payerUnread` and `loginUnread` on a pool's candidate. One with `payerUnread` has no `onPlan`.
 
 ### Jobs can run with Antigravity (#1843)
 
@@ -522,6 +524,12 @@ Google's own agent can run jobs on the models of a Google AI Ultra plan, from th
 - **The sign-in is a button** (#1870): Settings > Connections > Subscriptions, under Antigravity. Each machine has its line there. A worker of an older release has none, and says so.
 - **Audit log**: two new actions, `host-agent-login` and `host-agent-logout`. Neither holds an account's name or a code.
 - **To go back**: let pi run the models again on Models, and let the jobs of Antigravity end. Then press **Sign out** for each machine, or run `pi-dispatch agent sign-out antigravity` on it. An older release reads neither `agent-auth/` nor what these runs used.
+
+### A list that began on a plan never goes on with a key (#1869)
+
+Each try of a job with a list of models now says whether a plan was to pay for it (`onPlan` in `dispatch:model-attempt:*`), and a later try keeps to that. Before, a job could go on with an API key after somebody changed what runs one of its
+models between two tries, and a job that went on after an answer or an approval could do so where Antigravity has the first model of its list. It now waits for a plan of its list. With none left it ends, as [`auth-mixed-billing`](reasons.md#auth-mixed-billing), [`auth-connection-missing`](reasons.md#auth-connection-missing) or [`model-failover-no-candidate`](reasons.md#model-failover-no-candidate). A worker of an older release neither writes nor reads the word, so this holds once every worker is updated, and for a question that was asked after that.
+A job whose earlier try may have done some of the work also stays with its model and its agent, in a list and in a pool, whatever its last try did. Before, a later try that did nothing could let another model do all of it again. So such a job waits for its own model, and no longer goes to one with more room for text.
 
 ### Antigravity is a user of its own (#1842)
 

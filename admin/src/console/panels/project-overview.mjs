@@ -70,6 +70,8 @@ export const PROJECT_OVERVIEW_WORDS = Object.freeze({
   chainsStart: "New automation",
   chainsUnread: "The triggers file could not be read, so what starts work here is not known.",
   chainsAny: "An automation that names no repository starts work in any repository its forge sends events from, so it stands here too.",
+  // Issue #1865: the repository such a rule names is for its work items alone.
+  chainsComments: "An automation for comments on Azure DevOps takes those of every repository there, whatever one it names, so it stands here too.",
   chainsFoot: "The boxes are each automation's own fields.",
   deliveredTitle: "Delivered",
   deliveredSub: plural(DELIVERED_DAYS, "day"),
@@ -286,7 +288,7 @@ function chainsWay(view) {
   const m = roadmapModel(view);
   const starts = startsOf(view);
   const keeper = (list ?? []).find((t) => t.index === starts?.roadmap) ?? null;
-  const mine = (list ?? []).filter((t) => t !== keeper && starts?.here.includes(t.index));
+  const mine = (list ?? []).filter((t) => t !== keeper && starts?.here.includes(t.index)), wide = mine.filter((t) => starts.anywhere?.includes(t.index));
   const council = p?.council && councilOn(p.council);
   const road = m.settings !== null && m.settings.mode !== "off" && keeper !== null;
   const rows = mine.slice(0, CHAINS_SHOWN).map((t) => {
@@ -298,7 +300,7 @@ function chainsWay(view) {
   const unread = starts === null ? line(list === null ? W.chainsUnread : W.unread) : null;
   const over = mine.length > CHAINS_SHOWN ? line(html`And ${mine.length - CHAINS_SHOWN} more, on ${link(hrefOf("automation"), "Automations")}.`) : null;
   if (rows.length === 0) return way(unread !== null ? "could not be read" : "nothing starts work yet", unread !== null ? unread : html`${line(W.chainsNone)}${changesOffered(view) ? start(hrefOf("trigger-add"), W.chainsStart, "plus") : null}`);
-  return way(unread !== null ? "could not be read" : listed([mine.length > 0 ? plural(mine.length, "automation") : null, council ? "a council" : null, road ? "a roadmap" : null].filter((w) => w !== null)), html`${unread}<ul class="cr">${rows}</ul>${over}${mine.some((t) => starts.anywhere?.includes(t.index)) ? line(W.chainsAny) : null}${line(W.chainsFoot)}`);
+  return way(unread !== null ? "could not be read" : listed([mine.length > 0 ? plural(mine.length, "automation") : null, council ? "a council" : null, road ? "a roadmap" : null].filter((w) => w !== null)), html`${unread}<ul class="cr">${rows}</ul>${over}${wide.some((t) => typeof t.repository !== "string") ? line(W.chainsAny) : null}${wide.some((t) => typeof t.repository === "string") ? line(W.chainsComments) : null}${line(W.chainsFoot)}`);
 }
 
 // ---- what was delivered -------------------------------------------------------------------------------------------------------

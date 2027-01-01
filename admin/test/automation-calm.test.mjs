@@ -68,6 +68,15 @@ test("a rule on every repository is quiet where its runs were, and says so; one 
   // The list judges a rule by its runs as its own page does, and by a window that is over none of them not at all.
   const listed = (runs) => heldUntil({ now: MONDAY + 22 * HOUR, data: { snapshot: file } }, { t, recent: runs });
   assert.deepEqual([listed([run("acme/web#1")]), listed([run("acme/api#1")]), listed([])], [MONDAY + 28 * HOUR, null, null]);
+  // Issue #1865: a comment rule of Azure DevOps takes those of every repository, whichever it names for a work item. Any other rule there names it by its last part, and a job has its project's name before it.
+  const comments = { type: "comment", forge: "azure", repository: "widgets" }, tags = { ...comments, type: "label" }, timer = { type: "cron", forge: "azure", repository: "Shop/widgets" };
+  const over = (scope, rule, ...targets) => { const q = quietOver({ pauseWindows: { windows: windows({ ...NIGHT, scope }) } }, rule, targets.map((target) => run(target, "azure"))); return [q.windows.length, q.some]; };
+  for (const [scope, rule, targets, want] of [
+    ["Shop/gadgets", comments, [], [0, true]], ["azure:Shop/widgets", comments, [], [0, true]], ["Shop/gadgets", comments, ["Shop/gadgets!7"], [1, false]], ["github:Shop/gadgets", comments, [], [0, false]],
+    ["Shop/gadgets", tags, [], [0, false]], ["Shop/widgets", tags, [], [0, true]], ["azure:Shop/widgets", tags, ["Shop/widgets#7"], [1, false]], ["Shop/gadgets", tags, ["Shop/widgets#7"], [0, false]],
+    ["Shop/widgets", timer, [], [1, false]], ["Shop/gadgets", timer, [], [0, false]],
+  ]) assert.deepEqual(over(scope, rule, ...targets), want, `${scope}, ${rule.type} ${targets}`);
+  assert.equal(listed([]), null);
   // A folder's quiet hours are nothing to a rule that works in repositories.
   assert.equal(quietOver({ pauseWindows: { windows: windows({ ...NIGHT, scope: "/srv/site" }) } }, t, []).some, false);
 });

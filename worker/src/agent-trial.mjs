@@ -62,15 +62,21 @@ const NOTHING_OF_THIS_MACHINE = Object.freeze({ docker: Object.freeze(PROXY_NAME
 /** The steps that build the image. Every value is this file's or the table's own; `base` is a tag this run made. */
 /**
  * What fetches the program while the image is built, in Node since a job image has nothing else that can: over https alone, whole in memory and held to its
- * checksum before a byte of it is written. Its arguments are the file to write, then `<architecture> <url> <sha512>` for each.
+ * checksum before a byte of it is written. Its arguments are the file to write, then `<architecture> <url> <sha512>` for each. It asks five times where the line or the server fails
+ * (issue #1867), and once where the answer is no or another program came.
  */
 const FETCH = [
 	'const { createHash } = await import("node:crypto"), { writeFileSync } = await import("node:fs");',
 	"const [to, ...rows] = process.argv.slice(1), at = rows.indexOf(process.arch === \"x64\" ? \"amd64\" : process.arch);",
 	'if (at < 0) throw new Error("the agent has no program for this kind of machine");',
-	"const res = await fetch(rows[at + 1], { signal: AbortSignal.timeout(600000) });",
-	'if (!res.ok || !res.url.startsWith("https://")) throw new Error("its maker answered " + res.status);',
-	"const body = Buffer.from(await res.arrayBuffer());",
+	"let body, fault;",
+	"for (let n = 1; n <= 5 && body === undefined; n++) {",
+	"if (n > 1) await new Promise((done) => setTimeout(done, 2000 * n));",
+	"let res;",
+	"try { res = await fetch(rows[at + 1], { signal: AbortSignal.timeout(600000) }); if (res.ok) body = Buffer.from(await res.arrayBuffer()); } catch (error) { fault = error; body = undefined; continue; }",
+	'if (!res.url.startsWith("https://") || !res.ok) { body = undefined; fault = new Error("its maker answered " + res.status); if (res.status < 500 && res.status !== 429) throw fault; }',
+	"}",
+	"if (body === undefined) throw fault;",
 	'if (createHash("sha512").update(body).digest("hex") !== rows[at + 2]) throw new Error("what came is not the version pi-dispatch knows: its checksum differs");',
 	"writeFileSync(to, body);",
 ].join(" ");

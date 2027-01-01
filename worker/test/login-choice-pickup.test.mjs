@@ -12,7 +12,7 @@ import { LOGIN_SIGN_IN_MAX_MS, LOGIN_SIGN_IN_STEP_MS, signInHold } from "../src/
 import { makeFindTriggerSize } from "../src/triggers-file.mjs";
 import { parseTriggers } from "../src/triggers.mjs";
 import { continuationFields } from "../src/question-runtime.mjs";
-import { recordedLogins } from "../src/run-history.mjs";
+import { buildRecord, recordedLogins } from "../src/run-history.mjs";
 import { at, boom, delivery, done, entry, host, inProject, older, refusedBy, signedOut, waits } from "./helpers/login-host.mjs";
 import { CHATGPT, DEFAULTS, NOW, ROWS, TWO, refOf } from "./helpers/login-world.mjs";
 
@@ -448,8 +448,29 @@ test("a held login that is gone or signed out ends or holds the job by its own n
 	const prior = async () => ({ jobId: "gh-1", logins: [{ provider: "openai", id: "chatgpt-b", why: "project" }] });
 	const { loginSource } = makeLoginDeps({ redis: lost.redis, host: "h", auth: lost.auth, triggersPath: lost.triggersPath, projects: () => [], log: () => {} });
 	assert.deepEqual(await loginSource({ id: "gh-1", timestamp: NOW, data: {} }, { priorRecord: await prior() }), { refused: "login-pin-missing" }, "its record says it ran on one, and the note is gone");
+	// It says too where no container of it had begun on that login: then nothing is gone.
+	assert.equal((await loginSource({ id: "gh-1", timestamp: NOW, data: {} }, { priorRecord: { ...(await prior()), loginsIdle: true } })).logins.openai, "chatgpt-a");
 	lost.redis.get = async () => { throw new Error("away"); };
 	await assert.rejects(loginSource({ id: "gh-1", timestamp: NOW, data: {} }), /away/, "an unread note is tried again");
+});
+
+test("issue #1888: an approved job that found no Docker goes on at its next try, on the login of the run that asked", async () => {
+	const w = await host({ approvals: { modelSelectionContext: async () => ({ sourceRunId: "first" }) } }), records = [];
+	await w.pin("first", { openai: "chatgpt-b" });
+	const approved = (attemptsMade, deps = {}) => w.pickup("openai", { attemptsMade, attempts: attemptsMade + 1, data: { approvalRequestId: "r1" }, deps: { approvalRuntime: { before: async () => ({ ok: true }), finish: async () => {}, after: async () => ({ ok: true }) }, ...deps },
+		options: { hostName: "h", previousRecord: async () => records.at(-1) ?? null, recordRun: (one) => records.push(buildRecord({ host: "h", ...one, startedAt: new Date(NOW + 1000).toISOString(), endedAt: new Date(NOW + 2000).toISOString() })) } });
+	const down = { imagePreflight: async () => { throw new InfraRetry("docker is not there", { reason: "container-never-started" }); } };
+	for (const attempt of [0, 1]) {
+		assert.equal((await approved(attempt, down)).end?.reason, "container-never-started");
+		assert.deepEqual([records.at(-1).logins.map((one) => one.id), records.at(-1).loginsIdle], [["chatgpt-b"], true]);
+	}
+	assert.deepEqual((await approved(2)).logins, [["chatgpt-b"]]);
+	assert.equal(records.at(-1).loginsIdle, undefined, "a container began on it");
+	// And it is held to it from then on, also by a try that found no Docker again: with its note gone it starts nothing.
+	assert.equal((await approved(3, down)).end?.reason, "container-never-started");
+	assert.deepEqual([records.at(-1).logins.map((one) => one.id), records.at(-1).loginsIdle], [["chatgpt-b"], undefined]);
+	w.redis.store.delete(loginPinKey("gh-1"));
+	refusedBy(await approved(4), "login-pin-missing");
 });
 
 test("nothing starts where the note cannot be written, and an id used again is not that run", async () => {

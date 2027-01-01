@@ -123,7 +123,7 @@ test("every name a filter may hold is an operator's to read unless the project h
 test("a name another project's automation has is an operator's to read, as one nobody has is: a project has the names of the automations that can start its work", async () => {
   const projects = { projects: [{ id: "web", members: ["github:acme/web", "azure:acme/shop/Store", "/srv/web"] }, { id: "deal", members: ["gitlab:acme/deal", "/srv/deal"] }] };
   const rows = [
-    ["own-folder", { type: "cron", folder: "/srv/web/" }], ["own-repository", { type: "cron", forge: "github", repository: "Acme/Web" }], ["own-forge", { type: "label", any: ["pi"], forge: "github" }], ["own-azure", { type: "label", any: ["pi"], forge: "azure", repository: "store" }],
+    ["own-folder", { type: "cron", folder: "/srv/web/" }], ["own-repository", { type: "cron", forge: "github", repository: "Acme/Web" }], ["own-forge", { type: "label", any: ["pi"], forge: "github" }], ["own-azure", { type: "label", any: ["pi"], forge: "azure", repository: "store" }], ["own-azure-comments", { type: "comment", phrase: "/pi", forge: "azure", repository: "deal" }],
     ["their-folder", { type: "cron", folder: "/srv/deal" }], ["their-repository", { type: "cron", forge: "github", repository: "acme/deal" }], ["their-forge", { type: "label", any: ["pi"], forge: "gitlab" }], ["their-azure", { type: "label", any: ["pi"], forge: "azure", repository: "deal" }], ["no-place", { type: "watch" }],
   ];
   const triggers = { triggers: rows.map(([name, t], index) => ({ ...t, index, id: `${name}-id`, name: `${name}-name`, flow: `${name}-flow`, model: `${name}-model` })) };

@@ -76,6 +76,9 @@ export function agentsNamedIn(document) {
 	return AGENT_NAMES.filter((agent) => agent !== DEFAULT_AGENT && named.includes(agent));
 }
 
+/** Whether a plan is all that can pay for a provider's models: pi has no key variable for it, as for Google AI Ultra. */
+export const onlyPlanPays = (provider) => SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) && subscriptionRoute(provider).keyEnv.length === 0;
+
 /** Whether a job goes on after an answer, an approval or a crash, or goes back to a change it made. One that another agent began names it (`agent`, written at its start), so of every other one pi had it. `data` is the job's own. */
 export const agentJobGoesOn = (data) => Boolean(data?.recoveryOf || data?.followUp || data?.parkedReply || data?.approvalRequestId || data?.questionContinuation);
 /** Whether a queued job was tried before. That says nothing of what the try came to: one may have failed before its model was chosen. */
@@ -93,13 +96,13 @@ export const closedModels = (job, refs, { choice = {}, ran = null, allowed = age
 /**
  * The same of a job that goes on after an answer or an approval. Which of its models it worked on before is not known here, so it follows the choice too, as long as that leaves a model it
  * can go on with. Where it leaves none, the job worked on its first with pi, and pi keeps that one: an answer is no reason to lose it. `onPlan(ref)` says whether a plan pays for a
- * model here, null where this machine has no plans: a list that begins on a plan never goes on to a key.
+ * model here, null where nothing on this machine can tell. A list whose first model was given to another agent begins on a plan, for no key pays for that agent, so it never goes on to one (issue #1869).
  */
 export async function closedOnGoing(job, refs, { choice = {}, ran = null, onPlan = null, allowed = agentOpen } = {}) {
 	const closed = closedModels(job, refs, { choice, ran, allowed }), open = refs.filter((ref) => !closed.includes(ref));
 	if (!closed.includes(refs[0]) || job?.agent !== undefined) return closed;
-	const plans = onPlan === null || open.length === 0 || !(await onPlan(refs[0])) ? null : await Promise.all(open.map(onPlan));
-	return (plans === null ? open : open.filter((_ref, at) => plans[at])).length > 0 ? closed : closed.slice(1);
+	const goOn = onPlan === null ? open : (await Promise.all(open.map(onPlan))).filter(Boolean);
+	return goOn.length > 0 ? closed : closed.slice(1);
 }
 
 /** Whether a job is another agent's whose jobs do not run (`JOB_AGENTS`). A name that is no agent at all is the later check's, which says so. */

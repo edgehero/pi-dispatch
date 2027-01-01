@@ -75,7 +75,7 @@ export function poolsView({ entries = POOLS_ENTRIES, pools = POOLS_FILE, signedO
   });
   const projects = parseProjects(JSON.stringify({ version: projectRows === null ? 1 : projectsVersionFor(projectRows), projects: projectRows ?? PROJECTS.map(({ id, members }) => ({ id, members })) }), "/projects.json");
   const input = { entries, modelRoles: roles, modelPools: pools, projects, deployment: { provider: "anthropic", model: "claude-sonnet-5-5" }, envList: null };
-  const view = modelsViewOf({ ...input, modelAgents, trials, cooldowns, subscriptionAuth, records, now: NOW, snapshot: { subscriptionAuth: published, waiting: { rows: waiting }, doctor: { hosts: [] }, ...(budgets === null && trials === null ? {} : { hostBudgets: budgets ?? jobsOn(jobs) }), ...(loginGroups === null ? {} : { triggers: { loginGroups } }) }, status: () => ({ known: true, priced: true, reason: null, api: "openai" }) });
+  const view = modelsViewOf({ ...input, modelAgents, trials, cooldowns, subscriptionAuth, records, now: NOW, snapshot: { subscriptionAuth: published, waiting: { rows: waiting }, doctor: { hosts: [] }, ...(budgets === null && trials === null ? {} : { hostBudgets: budgets ?? jobsOn(jobs) }), ...(loginGroups === null ? {} : { triggers: loginGroups === "unread" ? { loginGroupsUnread: true } : { loginGroups } }) }, status: () => ({ known: true, priced: true, reason: null, api: "openai" }) });
   view.comparison = comparison ? compareModels({ records, report: { ...computeOutcomes({ outcomes, records, nowMs: NOW, windowDays: 90, coverage: { fromMs: NOW - 90 * DAY, touchFromMs: NOW - 90 * DAY } }), state: "ready" }, pools: comparedPools(entries, collectModelPolicies(input).runs), roles: [], join: Object.fromEntries(records.map((r) => [r.jobId, { index: r.triggerIndex }])), now: NOW, days }) : { unreadRuns: true, groups: [], advice: [], state: "ready", days };
   view.subscriptionAuth = subscriptionAuth;
   STANDS.set(view, trials === null ? [] : budgets ?? jobsOn(jobs));
@@ -97,10 +97,10 @@ export async function drawPools(name, { role = "operator", readOnly = false, que
   return (await renderPage(name, { session: { name: role === "operator" ? "ops" : "watcher", role }, data: all, query, readOnly })).html;
 }
 
-/** An automation of the story on its own pages, with the pools of this file and a published ChatGPT and Google login: `run` is what its entry adds. `sawFile` is handed the file it was drawn from. */
+/** An automation of the story on its own pages, with the pools of this file and a published ChatGPT and Google login: `run` is what its entry adds. `sawFile` is handed the file it was drawn from, and `groupsUnread` is a file whose groups of logins don't read (issue #1868). */
 export const drawPoolAutomation = (over = {}) => (page) => drawAutomation({
   page, logins: (status) => { status.connections = poolsView().subscriptionAuth.connections; }, ...over, file: { pools: POOLS_FILE, roles: { default: { planner: OPUS } }, ...over.file },
-  models: (doc) => { over.sawFile?.(doc); return poolsView({ entries: doc.triggers, pools: doc.modelPools, roles: doc.modelRoles, drawn: [], comparison: false, ...(over.modelAgents ? { modelAgents: over.modelAgents } : {}), ...(over.tried ? { trials: [agentTrial({ at: NOW - DAY })] } : {}) }); },
+  models: (doc) => { over.sawFile?.(doc); return poolsView({ entries: doc.triggers, pools: doc.modelPools, roles: doc.modelRoles, drawn: [], comparison: false, ...(over.modelAgents ? { modelAgents: over.modelAgents } : {}), ...(over.tried ? { trials: [agentTrial({ at: NOW - DAY })] } : {}), ...(over.groupsUnread ? { loginGroups: "unread", hosts: ON_MINI1, signedOut: false } : {}) }); },
   state: { ...over.state },
 });
 
@@ -134,6 +134,9 @@ const fixedTo = (worker) => AGENT_ENTRIES.map((entry) => (entry.name === "Fix bi
 const HELD_BILLING = Object.freeze({ projectRows: PROJECTS.map(({ id, members }) => ({ id, members, ...(id === "billing" ? { logins: { anthropic: "claude-work" }, onlyLogins: { anthropic: true } } : {}) })) });
 const REFUSED_ENTRIES = Object.freeze(AGENT_ENTRIES.map((entry) => (entry.name === "Fix billing issues" ? { on: { type: "cron", id: "billing", pattern: "0 6 * * 2" }, name: entry.name, run: { ...entry.run, repository: "acme/billing", task: "Fix the oldest billing issue.", modelSelection: { strategy: "random", candidates: [SONNET, SOL] }, models: [SONNET, SOL], logins: { anthropic: "claude-other" }, onlyLogins: { anthropic: true } } } : entry)));
 const bothPay = () => tried({ entries: fixedTo("mini2"), hosts: ON_MINI1 }), refusedPool = () => ({ view: poolsView({ signedOut: false, entries: REFUSED_ENTRIES, hosts: ON_MINI1, drawn: DRAWN.slice(0, 2), ...HELD_BILLING }), entries: REFUSED_ENTRIES });
+const inAGroup = (onlyLogins) => AGENT_ENTRIES.map((entry) => (entry.run.modelSelection === undefined ? entry : { ...entry, run: { ...entry.run, onlyLogins } }));
+const IN_A_GROUP = Object.freeze(inAGroup({ anthropic: "team" }));
+export const payerUnread = (loginGroups = "unread", held = null, entries = held === null ? IN_A_GROUP : inAGroup(held)) => ({ entries, view: poolsView({ signedOut: false, entries, hosts: ON_MINI1, loginGroups }) });
 const agentEdit = (view, more = {}) => drawPools("models-edit", { ...view, query: { agent: "google-ai-ultra" }, ...more, data: { modelChecks: null } });
 const longAutomation = drawPoolAutomation({ query: "", file: { pools: { default: { ...POOLS_FILE.default, [LONG]: LONG_POOL } }, run: { ...SHARED, modelSelection: { strategy: "random", pool: LONG }, mergeGrant: { ...GRANT, review: { ...GRANT.review, pool: LONG } } } } });
 const edit = (query, run, over = {}, page = "trigger-edit") => drawPoolAutomation({ query, ...over, file: { ...over.file, run } })(page);
@@ -170,6 +173,11 @@ export const POOLS_DRAW = Object.freeze({
   "pools-both-pay-agent.viewer": () => models({ role: "agent", ...bothPay() }),
   "pools-refused.operator": () => models(refusedPool()),
   "pools-refused.viewer": () => models({ role: "viewer", ...refusedPool() }),
+  // Issue #1868: work that may use only some Claude logins, while the groups that say which could not be read.
+  "pools-payer-unread.operator": () => models(payerUnread()),
+  "pools-payer-unread-agent.viewer": () => models({ role: "agent", ...payerUnread() }),
+  "pool-payer-unread.operator": () => pool({}, payerUnread()),
+  "models-all-payer-unread.operator": () => drawPools("models-all", payerUnread()),
   // Issue #1843: a machine that runs jobs with it, with what is asked for and it can't do, and one where nobody signed in beside it.
   "pools-agents-ready.operator": () => models(tried({ modelAgents: CHOSEN, jobs: "ready" })),
   "pools-agents-ready.viewer": () => models({ role: "viewer", ...tried({ modelAgents: CHOSEN, jobs: "ready" }) }),

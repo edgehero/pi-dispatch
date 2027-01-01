@@ -153,7 +153,7 @@ A **group of logins** is for work that may use a few of them and no other. It ha
   Without such a list it stays on the group's first login and waits for it.
 - **An automation can narrow its project, and not widen it.** Where the project is held to some logins, its automations use fewer of them and no other. An automation that chose a login
   its project leaves out has its jobs refused ([`login-not-allowed`](reasons.md#login-not-allowed)), and both pages say so before that.
-- **An automation that takes the events of every repository** is judged for each job, by that repository's project. A project that leaves its choice out has only its own jobs refused, and the preview names it.
+- **An automation that takes the events of every repository** is judged for each job, by that repository's project. One for comments on Azure DevOps is such a one, whatever repository it names. A project that leaves its choice out has only its own jobs refused, and the preview names it.
 - **Always-on automations** have no such choice of their own. One that belongs to a project is held to what the project is. A login that the project leaves out can't be chosen for it.
 - **Everything the work starts** is held too: its roles and helper models, a pool, a chained automation, a merge review, a try again and an included credit. A
   decision or a step of a [learning automation](dispatchers.md) is the exception: it belongs to no project, so it uses the machine's default login.

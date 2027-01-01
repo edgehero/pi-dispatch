@@ -40,13 +40,20 @@ export function namesRepository(forge, named, repo) {
   return a === b || (forge === "azure" && !a.includes("/") && b.split("/").at(-1) === a);
 }
 
+/**
+ * The repository all jobs of a trigger are in, where it names one. A comment rule of Azure DevOps names it for a work item alone, which belongs to none there: it takes the comments of every
+ * repository, and a pull request brings its own (issue #1865).
+ */
+export const onlyRepositoryOf = ({ type, forge, repository }) => (typeof repository === "string" && !(forge === "azure" && type === "comment") ? repository : undefined);
+
 /** The members a trigger's jobs run in: a folder's own, the repository it names, or every one of its forge, whose events it takes. */
 export function triggerMembers(trigger, members) {
   if (trigger === null || typeof trigger !== "object" || trigger.type === "watch") return [];
   if (trigger.forge === undefined || trigger.forge === null || trigger.runKind === "local") return typeof trigger.folder === "string" ? members.filter((m) => isFolder(m) && m === trigger.folder.replace(/(?<=.)\/+$/, "")) : [];
+  const only = onlyRepositoryOf(trigger);
   return members.filter((m) => {
     const asked = askedRepository(m);
-    return asked?.kind === trigger.forge && (typeof trigger.repository !== "string" || namesRepository(trigger.forge, trigger.repository, asked.repo));
+    return asked?.kind === trigger.forge && (only === undefined || namesRepository(trigger.forge, only, asked.repo));
   });
 }
 
@@ -60,7 +67,7 @@ export function projectStartsOf(snapshot, id) {
   const project = (Array.isArray(snapshot?.projects?.projects) ? snapshot.projects.projects : []).find((p) => p?.id === id) ?? null;
   if (project === null || !Array.isArray(list?.triggers) || list.invalid || list.unreadable) return null;
   const here = list.triggers.filter((t) => triggerMembers(t, project.members ?? []).length > 0);
-  return { here: here.map((t) => t.index), anywhere: here.filter((t) => typeof t.forge === "string" && t.runKind !== "local" && typeof t.repository !== "string").map((t) => t.index), roadmap: list.triggers.find((t) => t.roadmap === id)?.index ?? null };
+  return { here: here.map((t) => t.index), anywhere: here.filter((t) => typeof t.forge === "string" && t.runKind !== "local" && onlyRepositoryOf(t) === undefined).map((t) => t.index), roadmap: list.triggers.find((t) => t.roadmap === id)?.index ?? null };
 }
 
 /** Where a repository's read stands, for the page: its own answer, or what became of the ask. */

@@ -38,9 +38,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && fc-cache -f \
     && rm -rf /var/lib/apt/lists/*
 
+# How often a download below is tried (issue #1867). Without it wget takes a server's 502 as the answer, and one bad moment of one of these sites stopped the whole build. A checksum
+# that differs is no fault of the line, and still ends the build at once. An ARG, so it is there for this build and never in a job.
+ARG WGET_TRIES="--tries=8 --waitretry=10 --timeout=60 --retry-connrefused --retry-on-host-error --retry-on-http-error=429,500,502,503,504"
+
 # gh CLI, per cli/cli/docs/install_linux.md. No sudo: build stage is already root.
 RUN mkdir -p -m 755 /etc/apt/keyrings \
-    && wget -nv -O /etc/apt/keyrings/githubcli-archive-keyring.gpg https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+    && wget $WGET_TRIES -nv -O /etc/apt/keyrings/githubcli-archive-keyring.gpg https://cli.github.com/packages/githubcli-archive-keyring.gpg \
     && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
     && mkdir -p -m 755 /etc/apt/sources.list.d \
     && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
@@ -66,7 +70,7 @@ RUN set -eu; \
       arm64) sha="$GLAB_SHA256_ARM64" ;; \
       *) echo "glab: unsupported architecture $arch" >&2; exit 1 ;; \
     esac; \
-    wget -nv -O /tmp/glab.tgz "https://gitlab.com/gitlab-org/cli/-/releases/v${GLAB_VERSION}/downloads/glab_${GLAB_VERSION}_linux_${arch}.tar.gz"; \
+    wget $WGET_TRIES -nv -O /tmp/glab.tgz "https://gitlab.com/gitlab-org/cli/-/releases/v${GLAB_VERSION}/downloads/glab_${GLAB_VERSION}_linux_${arch}.tar.gz"; \
     echo "${sha}  /tmp/glab.tgz" | sha256sum -c -; \
     tar -xzf /tmp/glab.tgz -C /tmp bin/glab; \
     install -m 0755 /tmp/bin/glab /usr/local/bin/glab; \
@@ -99,7 +103,7 @@ RUN set -eu; \
       arm64) sha="$TEA_SHA256_ARM64" ;; \
       *) echo "tea: unsupported architecture $arch" >&2; exit 1 ;; \
     esac; \
-    wget -nv -O /tmp/tea "https://gitea.com/gitea/tea/releases/download/v${TEA_VERSION}/tea-${TEA_VERSION}-linux-${arch}"; \
+    wget $WGET_TRIES -nv -O /tmp/tea "https://gitea.com/gitea/tea/releases/download/v${TEA_VERSION}/tea-${TEA_VERSION}-linux-${arch}"; \
     echo "${sha}  /tmp/tea" | sha256sum -c -; \
     install -m 0755 /tmp/tea /usr/local/bin/tea; \
     rm -f /tmp/tea; \
@@ -172,7 +176,7 @@ RUN set -eu; \
       arm64) asset=arm64; sha="$GITHUB_MCP_SERVER_SHA256_ARM64" ;; \
       *) echo "github-mcp-server: unsupported architecture $arch" >&2; exit 1 ;; \
     esac; \
-    wget -nv -O /tmp/github-mcp-server.tgz "https://github.com/github/github-mcp-server/releases/download/v${GITHUB_MCP_SERVER_VERSION}/github-mcp-server_Linux_${asset}.tar.gz"; \
+    wget $WGET_TRIES -nv -O /tmp/github-mcp-server.tgz "https://github.com/github/github-mcp-server/releases/download/v${GITHUB_MCP_SERVER_VERSION}/github-mcp-server_Linux_${asset}.tar.gz"; \
     echo "${sha}  /tmp/github-mcp-server.tgz" | sha256sum -c -; \
     mkdir /tmp/github-mcp-server; \
     tar -xzf /tmp/github-mcp-server.tgz -C /tmp/github-mcp-server github-mcp-server; \

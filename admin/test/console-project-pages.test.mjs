@@ -421,6 +421,10 @@ test("an Azure DevOps rule names its repository by the last part, and starts wor
   assert.match(chains, /How work runs in api 1 automation /);
   assert.ok(!chains.includes(PROJECT_OVERVIEW_WORDS.chainsAny));
   assert.deepEqual([["widgets", true], ["Shop/Widgets", true], ["gadgets", false], ["Other/widgets", false]].map(([repository, is]) => triggerMembers(rule({ repository }), members).length === 1 === is), [true, true, true, true]);
+  // Issue #1865: one for comments takes those of every repository there, and says so in words of its own.
+  const comments = await page([rule({ type: "comment", repository: "gadgets", any: undefined, phrase: "@pi" })]);
+  assert.match(comments, /How work runs in api 1 automation /);
+  assert.deepEqual([comments.includes(PROJECT_OVERVIEW_WORDS.chainsComments), comments.includes(PROJECT_OVERVIEW_WORDS.chainsAny), chains.includes(PROJECT_OVERVIEW_WORDS.chainsComments)], [true, false, false]);
   // No other forge's rule means a repository by its last part.
   assert.deepEqual(triggerMembers({ type: "label", forge: "gitlab", repository: "widgets" }, ["gitlab:shop/widgets"]), []);
 });

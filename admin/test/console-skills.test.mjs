@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../src/console/pages.mjs";
-import { chosenSkill, projectSkillsView, SKILL_FOLDERS_MAX, SKILL_ROWS_MAX, skillMembersOf, skillsForAgent, triggerMembers } from "../src/skills-view.mjs";
+import { chosenSkill, projectSkillsView, projectStartsOf, SKILL_FOLDERS_MAX, SKILL_ROWS_MAX, skillMembersOf, skillsForAgent, triggerMembers } from "../src/skills-view.mjs";
 import { TRIGGER_STEPS_PLACES } from "../src/console/panels/skills.mjs";
 import { REPOSITORY_SKILLS_WHY } from "@edgehero/pi-dispatch/skill-asks";
 import { answer, drawSkills, keptOf, listOf, NOW, skillMd, TRIGGERS, WEB, WEB_FILES } from "./helpers/skills-goldens.mjs";
@@ -99,6 +99,11 @@ test("the places a trigger's jobs run in: its folder, its repository, or every o
   assert.deepEqual(triggerMembers({ type: "cron", forge: "github", repository: "acme/api" }, members), ["github:Acme/Api"]);
   assert.deepEqual(triggerMembers({ type: "cron", folder: "/srv/site/" }, members), ["/srv/site"]);
   assert.deepEqual(triggerMembers({ type: "pull_request", forge: "github", runKind: "local", folder: "/srv/site" }, members), ["/srv/site"]);
+  // Issue #1865: a comment rule of Azure DevOps names the repository of its work items alone, so it takes the comments of every one. Its other rules work in the one they name.
+  const azure = ["azure:Shop/widgets", "azure:Shop/gadgets", "github:acme/web"], rule = (over) => ({ type: "comment", forge: "azure", repository: "widgets", ...over });
+  assert.deepEqual([rule(), rule({ repository: undefined }), rule({ type: "label" }), rule({ type: "pull_request" })].map((one) => triggerMembers(one, azure)), [azure.slice(0, 2), azure.slice(0, 2), azure.slice(0, 1), azure.slice(0, 1)]);
+  assert.deepEqual(triggerMembers({ type: "comment", forge: "github", repository: "acme/web" }, [...members, "github:acme/api"]).length, 1, "a comment rule of another forge that names one is in that one");
+  assert.deepEqual([rule(), rule({ type: "label" })].map((one) => projectStartsOf({ triggers: { triggers: [{ index: 4, ...one }] }, projects: { projects: [{ id: "shop", members: [azure[1]] }] } }, "shop")), [{ here: [4], anywhere: [4], roadmap: null }, { here: [], anywhere: [], roadmap: null }]);
   for (const odd of [null, { type: "watch", folder: "/srv/site" }, { type: "cron" }, { type: "label", forge: "forgejo" }]) assert.deepEqual(triggerMembers(odd, members), []);
 });
 

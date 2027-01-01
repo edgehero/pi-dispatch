@@ -50,6 +50,7 @@ import { LOCK_WAIT_MAX_DEFAULT_MS, lockQueueKey, makeLockKeeper } from "./named-
 import { makePausedHolds } from "./question-pause-holds.mjs";
 import { detachableJobs, jobBeside } from "./bullmq-internals.mjs";
 import { mainModelEndpoints } from "./model-endpoints.mjs";
+import { agentsOfProvider } from "./model-agent-names.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
 import { dollarWindowCaps, valkeyEndpointTag } from "./dollar-budget.mjs";
 import { concurrencyFor, dollarCapsFor, makeInFlight, modelDollarRows, projectDollarCapsFor, projectRowFor, rowScopeFor, scopedLedgers } from "./scoped-limits.mjs";
@@ -490,6 +491,8 @@ function confirmedAtOf(job) {
 	return Number.isSafeInteger(job.timestamp) ? job.timestamp : null;
 }
 
+/** The model of a job that has one alone, where another agent can run it too, or null: who had its work is marked (issue #1869), as it is for a list and a pool. */
+const sharedModelOf = (job) => { const ref = `${job?.provider}/${job?.model}`; return agentsOfProvider(job?.provider).length > 1 && typeof job.model === "string" && splitModelEntry(ref) !== null ? ref : null; };
 /** Whether a try's record, one this build can read, says that no container of it started and nothing was held for it. */
 const triedInVain = (record) => recordReadable(record) && record.reason === "container-never-started" && record.budgetReserved === false && record.exitCode === null;
 
@@ -798,6 +801,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// Issue #1605: what the run record says of the job's logins, once a container starts on them or where an earlier attempt did.
 		// Up here because `carryLiveSkip` reads it at every end, one before any login was looked at too.
 		let loginsRan = null;
+		// Whether this job's own pin was written by this attempt: its record then no longer says that the logins it names are only those it would have used.
+		let loginsPinned = false;
 		// Issue #1843: what the run took from each limit of another agent's plan, in percent, where both answers could be had.
 		let planUsedRan = null;
 		const carryLiveSkip = (target) => {
@@ -815,6 +820,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				if (selectedEffective?.modelSelectionInfo) target.modelSelectionInfo = selectedEffective.modelSelectionInfo;
 				if (randomSelection) job[MODEL_SELECTION_FINISH] = { attempt: randomSelection.attempt, revision: randomSelection.revision };
 				if (loginsRan?.length) target.logins = loginsRan;
+				if (loginsRan?.length && loginSource?.own !== true && !loginsPinned) target.loginsIdle = true;
 				if (providerFailureRan) target.providerFailure = providerFailureRan;
 				if (providerMessageRan) target.providerMessage = providerMessageRan;
 				if (modelRolesRan) target.modelRoles = modelRolesRan;
@@ -1981,6 +1987,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		};
 		let failoverSnapshot = null;
 		let chosenModel = null;
+		// Issue #1869: whether a plan is to pay for this try of a list, which each later try of the job keeps to.
+		let chosenOnPlan = false;
+		// And whether a try before this one may have done some of the work. `attemptMark` is the model this try's container was asked for with, null before that.
+		let chosenWorked = false, attemptMark = null;
+		// Issue #1869: a recovery begins on the model of its checkpoint, which says nothing of the list. Whether that was kept to its plans is what the run before it says.
+		const keptToPlans = () => (job.data?.recoveryOf ? loginSource?.onPlan === true : chosenOnPlan);
+		const writeAttempt = (more) => writeModelAttempt(redis, modelAttemptId, { ref: attemptMark, modelWhy: selectedEffective?.modelWhy, onPlan: chosenOnPlan, ...more });
 		// Issue #1580: the fault that kept a candidate of a pool or a fallback list out, for a job it left none.
 		let faultOfPool = null;
 		// Issue #1030: the failover walk's primary as `provider/model`, for the processor to keep its declared key out of a
@@ -2086,9 +2099,15 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				let closed = [], placeable = effective, agentOf = () => effective.agent;
 				if (effective.modelSelection === undefined) {
 					const list = [`${effective.provider}/${effective.model}`, ...(effective.fallbackModels ?? [])];
-					const ran = agentJobRetried(job) && Object.keys(agentChoice).length > 0 && recordReadable(priorAttemptRecord) ? modelOfTry(priorAttemptRecord) : null;
+					// Its last try's record says which model that was, and its mark where that one never began (issue #1869). pi had it: work of another agent names that agent.
+					let ran = null;
+					if (agentJobRetried(job) && Object.keys(agentChoice).length > 0) {
+						ran = recordReadable(priorAttemptRecord) ? modelOfTry(priorAttemptRecord) : null;
+						const mark = ran === null && job.data?.agent === undefined ? await readModelAttempt(redis, modelAttemptId) : null;
+						if (mark?.worked === true) ran = mark.ref;
+					}
 					// A recovery goes on with the model of its checkpoint alone, which pi ran.
-					closed = effective.recover === true && effective.recoveryOf ? [] : goesOn ? await closedOnGoing(effective, list, { choice: agentChoice, ran, allowed: runs, onPlan: deps?.subscriptionRuntime ? planPaysHere(effective, (candidate) => deps.subscriptionRuntime.check(candidate)) : null }) : closedModels(effective, list, { choice: agentChoice, allowed, ran });
+					closed = effective.recover === true && effective.recoveryOf ? [] : goesOn ? await closedOnGoing(effective, list, { choice: agentChoice, ran, allowed: runs, onPlan: checksStart ? planPaysHere(effective, mayStart) : null }) : closedModels(effective, list, { choice: agentChoice, allowed, ran });
 					const open = list.filter((ref) => !closed.includes(ref));
 					if (closed.includes(list[0]) && open.length > 0) placeable = { ...effective, ...splitModelEntry(open[0]), fallbackModels: open.slice(1) };
 					if (open.length === 0) { deps?.log?.("refused_agent_not_allowed", { jobId: job.id, agent: agentOfJob(effective, effective.provider, { choice: agentChoice }) }); const error = new Error("this worker runs no job with the agent of its model"); error.modelSelectionReason = AGENT_NOT_ALLOWED; throw error; }
@@ -2186,7 +2205,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						lockedModel: recoveryModel ?? continuation?.ref ?? null,
 						randomInt: deps?.randomInt,
 						...(random && loginSource?.turnsAt !== undefined ? { loginTurns: true } : {}),
-						...(random ? { agentChoice, goesOn, agentAllowed: allowed, agentRoom: deps?.agentRuntime ? poolAgentRoom(leftOut, (candidate) => deps.agentRuntime.check(candidate, { attemptId: subscriptionAttemptId })) : null } : { closed, agentOf }),
+						...(random ? { agentChoice, goesOn, agentAllowed: allowed, agentRoom: deps?.agentRuntime ? poolAgentRoom(leftOut, (candidate) => deps.agentRuntime.check(candidate, { attemptId: subscriptionAttemptId })) : null } : { closed, agentOf, goesOnPlan: goesOn && loginSource?.onPlan === true }),
 						subscriptionPolicyCheck: deps?.subscriptionRuntime?.inspectPolicy ? (candidate) => deps.subscriptionRuntime.inspectPolicy(candidate) : null,
 						releaseEndpoints: async () => { await releaseAllHolds({ candidateEndpoints: endpointHolds.splice(0) }); failoverSnapshot.set = []; },
 						// Read from a record this build can read only (issue #761): a newer one's `reason`, `budgetReserved` and
@@ -2234,10 +2253,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					}), checksStart ? (candidate) => mayStart(candidate) : null);
 					selectedEffective = selection.job ?? null;
 					chosenModel = selection.ref ?? null;
+					chosenOnPlan = selection.onPlan === true;
 					randomSelection = selection.selection ?? null;
+					// A pool's own choice says it where a worker of an older release had that try, which wrote no mark.
+					chosenWorked = random ? retry && ((await readModelAttempt(redis, modelAttemptId))?.worked ?? randomSelection?.phase === "execution-possible") : selection.worked === true;
 					if (selection.newer) priorRecordNewer = true;
 					// Issue #1843: a later try is noted right before its container (below) and not as it is picked: one that then has to wait has run nothing, and would be held to that model from there on, whatever else of its list has room.
-					if (chosenModel && !random && !retry) await writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy });
+					if (chosenModel && !retry) await writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy, onPlan: chosenOnPlan });
 					selectionRefused = selection.refused ?? null;
 					selectionWait = selection.wait ? selection : null;
 				}
@@ -3146,7 +3168,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				} : {}),
 				// Issue #1605: whether the logins above are still the right ones now that the conversation this run resumes is known, which a
 				// pull request's is only after the mint. Else they are written down as they should be and the job is taken up again.
-				...(loginSource !== null && deps?.settleLogins ? { settleLogins: (session) => deps.settleLogins(job, { ...loginSource, payers: selectedEffective?.payers ?? loginSource.payers, extra: onExtraUsage }, session, { project: loginProject }) } : {}),
+				...(loginSource !== null && deps?.settleLogins ? { settleLogins: (session) => deps.settleLogins(job, { ...loginSource, payers: selectedEffective?.payers ?? loginSource.payers, onPlan: keptToPlans(), extra: onExtraUsage }, session, { project: loginProject }) } : {}),
 				...(Object.keys(loginSource?.chosen ?? {}).length > 0 ? { chosenLogins: loginSource.chosen, heldProviders: Object.keys(loginSource.allowed ?? {}) } : {}),
 				// Issue #1309 part 4: the closed item check with the two facts only this pickup holds: when the job was asked for
 				// (its queue time, or a later Start now), and whether an attempt of it was made already. Deps, never job fields.
@@ -3219,7 +3241,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						const payers = { ...loginSource.payers, ...selectedEffective?.payers };
 						payerWritten = JSON.stringify(payers) !== JSON.stringify(loginSource.payers ?? {});
 						ranWritten = Object.values(payers).includes("credit") && !hasNoTools(effectiveJob);
-						try { await deps.writeLoginPin(job, { ...loginSource, logins: started, payers, extra: onExtraUsage, ran: ranWritten, fresh: false }); freshWritten = isNewWork(loginSource); }
+						try { await deps.writeLoginPin(job, { ...loginSource, logins: started, payers, onPlan: keptToPlans(), extra: onExtraUsage, ran: ranWritten, fresh: false }); freshWritten = isNewWork(loginSource); loginsPinned = true; }
 						catch (cause) { throw new InfraRetry("the run's logins could not be written down", { cause, reason: "container-never-started", budgetReserved: false }); }
 						loginsRan = recordedLoginsOf(selectedEffective ?? job.data, { ...loginSource, logins: selectedEffective?.logins ?? loginSource.logins });
 					}
@@ -3234,8 +3256,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						const armed = await armModelSelection(redis, randomSelectionId, randomSelection, { attempt: attemptsBefore + 1, billing: storedBilling(selectedEffective?.modelSelectionBilling ?? randomSelection.billing, payerOf(selectedEffective, selectedEffective?.provider)) });
 						if (!armed.ok) throw new InfraRetry("the selected model could not be armed", { reason: "container-never-started" });
 						randomSelection = armed.state;
-					} else if (chosenModel && !goesOn) {
-						try { await writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy }); }
+					}
+					// A run that wakes worked before it slept, which its new container knows nothing of.
+					if (goesOn) chosenWorked = true;
+					else attemptMark = chosenModel ?? sharedModelOf(effectiveJob);
+					if (attemptMark !== null && !goesOn) {
+						try { await writeAttempt({ worked: true }); }
 						catch (cause) { throw new InfraRetry("the model attempt could not be recorded", { cause, reason: "container-never-started" }); }
 					}
 					// `jobId` (issue #643) names the live transcript stream. Since issue #645 it is the RUN id (`runIdOf`): a recovery
@@ -3284,7 +3310,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						// Issue #1606: a run on the credit that may have used its tools is not started again on it, whatever it failed of.
 						if (ctx.planCredit) {
 							creditAfterTools = !noToolRan(effectiveJob, r);
-							if (!creditAfterTools && ranWritten && r?.code !== 0) await pinWithout({ payers: { ...loginSource.payers, ...selectedEffective?.payers } });
+							if (!creditAfterTools && ranWritten && r?.code !== 0) await pinWithout({ payers: { ...loginSource.payers, ...selectedEffective?.payers }, onPlan: keptToPlans() });
 						}
 						if (r?.exitAuth === "verified" && r?.exitLineCode === r?.code && r?.aborted !== true && typeof r.providerMessage === "string" && r.providerMessage !== "") {
 							providerMessageRan = r.providerMessage;
@@ -3312,7 +3338,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 								}
 							};
 							try {
-								if (chosenModel && !randomSelection) await step(() => writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy, safe: r.toolsStarted === false && r.replaySafe === true && !!r.providerFailure, failure: r.providerFailure }));
+								const safe = r.toolsStarted === false && r.replaySafe === true && !!r.providerFailure;
+								if (attemptMark !== null) await step(() => writeAttempt({ worked: chosenWorked || !safe, safe, failure: r.providerFailure }));
 								// A reading that throws is one of a connection the attempt ran on, so its limit is not ruled out.
 								// Another agent's own provider said it, on a signed line, and what its limits show runs behind that. So it stands (issue #1843).
 								const full = others && SUBSCRIPTION_LIMIT_KINDS.includes(r.providerFailure?.kind);
@@ -3323,7 +3350,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 								// Issue #1845: nor does a plan's reading that shows room undo what the tools did, so it is not asked here. An API key's limit
 								// passes by itself, and stays a fault that is retried.
 								limitAfterTools = mayRepeat && (Boolean(ctx.planCredit) || others || limitOfSubscription(effectiveJob, r.providerFailure, ctx.subscriptionAuth ?? []));
-								if (randomSelection && observed?.quotaExhausted === true) {
+								// Issue #1869: nor does a pool give the work of an earlier try to another model. It waits for its own.
+								if (randomSelection && !chosenWorked && observed?.quotaExhausted === true) {
 									const allowed = await step(() => allowModelSelectionQuotaReselection(redis, randomSelectionId, randomSelection, { result: r, quotaConfirmed: true, now }));
 									if (allowed?.ok) {
 										randomSelection = allowed.state;
@@ -3582,7 +3610,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			await stopCancelPoll();
 			const retryable = error instanceof InfraRetry;
 			const lastTry = attemptsBefore + 1 >= (Number(job.opts?.attempts) || 1);
-			if (randomSelection && retryable && error.reason === "container-never-started") {
+			if (attemptMark !== null && !chosenWorked && retryable && error.reason === "container-never-started") await writeAttempt({}).catch(() => deps?.log?.("model_attempt_unrecorded", { jobId: job.id }));
+			if (randomSelection && !chosenWorked && retryable && error.reason === "container-never-started") {
 				// This reason is the runtime's or the processor's never-started verdict: an exit or a spawn fault, a pre-start
 				// gate, or (issue #1104) a killed client whose watched runner never wrote its first line, which an image that
 				// honours the watch writes before its first model call. Never mere silence from a runner nothing watched.

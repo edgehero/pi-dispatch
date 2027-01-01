@@ -34,7 +34,7 @@ export const POOL_CSS = `
 ${MIX_BAR_CSS}.mx__b text { font-size: 13px; font-weight: 700; }
 .mx__g--plan text { fill: var(--on-running); }
 .mx__g--paid text { fill: var(--surface); }
-.mx__g--out text { fill: var(--ink); }
+.mx__g--out text, .mx__g--rest text { fill: var(--ink); }
 .mx__b .mx__v { font-size: 12.5px; font-weight: 600; }
 .mx__b .mx__v--one { font-size: 13px; font-weight: 700; }
 .mx__c.mx__c { display: none; font-size: 12px; }
@@ -42,13 +42,14 @@ ${MIX_BAR_CSS}.mx__b text { font-size: 13px; font-weight: 700; }
 .mx__j { display: block; width: 100%; height: 20px; }
 .mx__w--plan { fill: var(--running); opacity: .22; }
 .mx__w--paid { fill: var(--ink); opacity: .18; }
-.mx__w--out { fill: var(--surface-3); }
+.mx__w--out, .mx__w--rest { fill: var(--surface-3); }
 .mx__k { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 12px 0 0 48px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .mx__k > span { display: inline-flex; align-items: center; gap: 7px; }
 .mx__k b { color: var(--ink); }
 .mx__k i { flex: none; width: 13px; height: 13px; border-radius: 4px; }
 .mx__i--plan { background: var(--running); }
 .mx__i--paid { background: var(--ink); }
+.mx__i--rest { background: var(--surface-3); }
 .mx__i--out { background: var(--surface-2); outline: 1.5px dashed var(--line-strong); outline-offset: -1.5px; }
 .mx1 { display: inline-grid; grid-template-columns: 150px auto; gap: 12px; align-items: center; }
 .mx1 small { color: var(--ink-muted); font-size: 13px; line-height: 18px; white-space: nowrap; }

@@ -33,6 +33,24 @@ test("github-mcp-server: exactly 2.0.2, from GitHub's release tarball, checked a
 	assert.ok(run.includes('github-mcp-server --version | grep -qxF "Version: ${GITHUB_MCP_SERVER_VERSION}"'), "a binary without the release stamp fails the build");
 });
 
+test("issue #1867: each download of the job image is asked for again where the line or the server fails, with its checksum behind it", () => {
+	// A line of the file that goes on with a backslash is one command; what a comment says is none.
+	const commands = (file) => read(file).split("\n").filter((line) => !line.startsWith("#")).join("\n").replaceAll("\\\n", " ").split(/;|&&|\n/).map((one) => one.trim());
+	const wgets = commands("image/Dockerfile").filter((one) => /\bwget /.test(one) && !/\bapt-get\b/.test(one));
+	assert.equal(wgets.length, 4);
+	for (const one of wgets) assert.ok(one.startsWith("wget $WGET_TRIES -nv -O "), one);
+	const tries = /^ARG WGET_TRIES="(.*)"$/m.exec(dockerfile)[1].split(" ");
+	assert.ok(Number(tries.find((one) => one.startsWith("--tries=")).slice(8)) >= 3);
+	assert.ok(tries.includes("--retry-connrefused") && tries.some((one) => one.startsWith("--timeout=")), tries.join(" "));
+	const again = tries.find((one) => one.startsWith("--retry-on-http-error=")).split("=")[1].split(",");
+	assert.deepEqual(["429", "502", "503", "504", "404", "403"].map((code) => again.includes(code)), [true, true, true, true, false, false]);
+	// Of this stage, above its first use: one of another stage would be empty here, and wget would try as it always did.
+	assert.ok(dockerfile.lastIndexOf("\nFROM ") < dockerfile.indexOf("\nARG WGET_TRIES=") && dockerfile.indexOf("\nARG WGET_TRIES=") < dockerfile.indexOf("wget $WGET_TRIES"));
+	for (const file of ["/tmp/glab.tgz", "/tmp/tea", "/tmp/github-mcp-server.tgz"]) assert.ok(dockerfile.indexOf(`-O ${file} `) < dockerfile.indexOf(`echo "\${sha}  ${file}" | sha256sum -c -`), file);
+	const curls = commands("image/Dockerfile.azure").filter((one) => one.startsWith("curl "));
+	assert.deepEqual([curls.length, curls.every((one) => / --retry [3-9] --retry-connrefused /.test(one))], [1, true]);
+});
+
 test("mcp-gitlab: exactly 2.1.67, from a committed lockfile of registry packages with integrity and no install script, outside the workspaces", () => {
 	const pkg = JSON.parse(read(`${GITLAB_DIR}/package.json`));
 	assert.deepEqual(pkg.dependencies, { "@zereight/mcp-gitlab": "2.1.67" }, "one dependency, an exact version");

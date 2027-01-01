@@ -18,6 +18,7 @@ import { allowedModelsFrom, modelFrom, providerFrom } from "@edgehero/pi-dispatc
 import { effectiveJobOf } from "@edgehero/pi-dispatch/effective-job";
 import { chooseLogins } from "@edgehero/pi-dispatch/login-limits";
 import { creditCouldPay, heldToItsMachine, mayTakeNext, modelsAsked } from "@edgehero/pi-dispatch/login-next";
+import { onlyPlanPays } from "@edgehero/pi-dispatch/model-agents";
 import { subscriptionRoutes } from "@edgehero/pi-dispatch/model-ref";
 import { CREDIT_PROVIDERS, creditOpenTo, creditSaid, saidVerdict } from "@edgehero/pi-dispatch/plan-credit";
 import { effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/money";
@@ -263,13 +264,14 @@ export function loginsOfWork({ status, on, run, projects, deployment = null, gro
   return { logins: [...out.values()], unsure, lost, refused, shut, bare, free };
 }
 
+export { onlyPlanPays };
+
 /**
  * What pays for the calls of `{ on, run }` to `provider` (issue #1844): `["plan"]`, `["key"]`, or both, where one of its projects has a login and another has none, or where one machine that takes it has a default and
  * another signs in with its key. Null where that is not known. `hosts` are the machines that are there, as they say which keys they hold (`credProviders`).
  */
 export function payersOfWork({ status, on, run, projects, deployment = null, groups = null, hosts = null }, provider) {
-  // A plan that pi has no key variable for, as Google AI Ultra, is all that can pay for its models.
-  if (SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) && subscriptionRoute(provider).keyEnv.length === 0) return ["plan"];
+  if (onlyPlanPays(provider)) return ["plan"];
   const work = loginsOfWork({ status, on, run, projects, deployment, groups }, provider);
   if (work === null) return null;
   // With no login of it anywhere a key pays, whatever a file that was not read would say.

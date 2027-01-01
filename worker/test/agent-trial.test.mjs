@@ -216,6 +216,22 @@ test("what is fetched is held to its checksum before a byte of it is written", a
 	assert.deepEqual(fetches(good, { kind: "riscv" }).slice(0, 2), [1, false]);
 });
 
+test("issue #1867: what is fetched is asked for again where the line or the server fails, a few times, and once where the answer is no or another program came", () => {
+	const good = createHash("sha512").update("the program").digest("hex"), dir = tempDir("fetch-again-"), arch = process.arch === "x64" ? "amd64" : process.arch;
+	const node = /-e '(.*?)' "\$work\/a\.tar\.gz"/.exec(trialDockerfile({ base: "x:y", agent: "antigravity", pin: PIN }))[1];
+	const asked = (answers, sha = good) => {
+		const to = join(dir, `${Math.random()}`), fake = `let n = 0; const answers = ${JSON.stringify(answers)}; globalThis.setTimeout = (done) => { queueMicrotask(done); }; process.on("exit", () => console.log(n));
+			globalThis.fetch = async (url) => { const a = answers[Math.min(n++, answers.length - 1)]; if (a === "line") throw new TypeError("fetch failed"); return { ok: a === 200 || a === "cut", status: a === "cut" ? 200 : a, url, arrayBuffer: async () => { if (a === "cut") throw new TypeError("terminated"); return new TextEncoder().encode("the program"); } }; };`;
+		const ran = spawnSync(process.execPath, ["--input-type=module", "-e", fake + node, to, arch, "https://maker.example/a", sha], { encoding: "utf8" });
+		return [ran.status, nodeFs.existsSync(to), Number(ran.stdout), /Error: (.*)/.exec(ran.stderr)?.[1] ?? null];
+	};
+	assert.deepEqual(asked([502, 503, 200]), [0, true, 3, null]);
+	assert.deepEqual(asked(["line", "cut", 429, 200]), [0, true, 4, null]);
+	assert.deepEqual(asked([502]), [1, false, 5, "its maker answered 502"]);
+	assert.deepEqual(asked(["line"]), [1, false, 5, "fetch failed"]);
+	assert.deepEqual([asked([404]), asked([200], "0".repeat(128))].map(([code, kept, times]) => [code, kept, times]), [[1, false, 1], [1, false, 1]]);
+});
+
 test("the container is made to stand still when the trial asks, and only an older image of the trial's own is removed", async () => {
 	const own = `pi-dispatch-agent-trial:antigravity-${PIN.version}-${ID.slice(0, 12)}`, old = "pi-dispatch-agent-trial:antigravity-1.6.5-cdcdcdcdcdcd";
 	const d = docker({ lines: ['{"pause":true}', JSON.stringify({ trial: result() })], listed: `${own}\n${old}\nsomebody/else:1\n<none>:<none>\n` });

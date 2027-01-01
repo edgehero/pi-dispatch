@@ -532,6 +532,17 @@ test("#1605 two automations with one pool, each on its own login: each is judged
   // Held to a group that is not there (issue #1778): its jobs are refused, and no key pays for them.
   const shut = claudeOf({ connections: free, runs: [{ onlyLogins: { anthropic: "nobody" } }] })[0];
   assert.deepEqual([...says(shut), shut.stoppedBy], ["available", "login-group-unknown", null, "Claude", [], "Its jobs are refused: there is no such group of Claude logins"]);
+  // While the groups could not be read nobody knows whether that is so (issue #1868): it is no stop, and no plan or key is said to pay. A choice that asks for no group is not in doubt.
+  const unread = claudeOf({ connections: free, runs: [{ onlyLogins: { anthropic: "nobody" } }, {}], triggers: { ...snapshot.triggers, loginGroupsUnread: true } });
+  assert.deepEqual(unread.map((c) => [c.stoppedCode ?? null, c.payerUnread ?? false]), [[null, true], [null, false]]);
+  assert.equal("payerUnread" in shut, false);
+  // A machine with no login at all has a key that pays, and no group changes that.
+  const [keyed] = claudeOf({ connections: [], runs: [{}], triggers: { ...snapshot.triggers, loginGroupsUnread: true } });
+  assert.equal("payerUnread" in keyed || "loginUnread" in keyed, false);
+  // A model that no key can pay for is a plan's all the same: what nobody knows is whether a login may run it. And an agent is told one thing of each.
+  const google = view({ entries: [{ on: { type: "cron", pattern: "0 6 * * *" }, run: { kind: "github", repository: "acme/web", flow: "fix", modelSelection: { strategy: "random", candidates: ["google-ai-ultra/gemini-4-neon", "anthropic/claude-haiku-4-5"] }, onlyLogins: { "google-ai-ultra": "team", anthropic: "team" } } }], snapshot: { ...snapshot, triggers: { ...snapshot.triggers, loginGroupsUnread: true }, subscriptionAuth: { state: "ready", partial: false, hosts: {}, connections: free } } });
+  assert.deepEqual(google.randomPools[0].candidates.map((c) => [c.payerUnread ?? false, c.loginUnread ?? false]), [[false, true], [true, false]]);
+  assert.deepEqual(modelsForAgent(google).randomPools[0].candidates.map((c) => [c.onPlan ?? null, c.payerUnread ?? false, c.loginUnread ?? false]), [[true, false, true], [null, true, false]]);
   const unsure = claudeOf({ connections: free, runs: [gone], partial: true })[0];
   assert.deepEqual([unsure.stoppedCode ?? null, unsure.loginsUnsure], [null, true]);
 });

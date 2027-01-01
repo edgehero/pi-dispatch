@@ -10,7 +10,7 @@ import { samePoolDraw, validateModelPools } from "../src/model-pools.mjs";
 import { makeLastValidTriggers, makeReadModelAgents, makeReadModelPools } from "../src/model-pools-file.mjs";
 import { copyModelSelection, modelSelectionProblem, modelSelectionWeight, authoredSelectionProblem } from "../src/model-ref.mjs";
 import { modelAgentNoteText, modelAgentNotes } from "../src/model-pool-notes.mjs";
-import { planPaysHere } from "../src/model-failover.mjs";
+import { modelAttemptKey, planPaysHere } from "../src/model-failover.mjs";
 import { InfraRetry } from "../src/processor.mjs";
 import { selectRandomModelJob } from "../src/model-selection.mjs";
 import { recordedModelSelection } from "../src/model-selection-record.mjs";
@@ -336,7 +336,8 @@ test("a job held to no agent's name is refused also where its model is named, an
 test("a job that is answered or approved follows the choice while a plan can go on with it, and else keeps pi for its first model", async () => {
 	const key = "openai/a", plan = "anthropic/claude-sonnet-5-5", paid = async (ref) => ref !== key;
 	for (const [refs, closed] of [[[NEON], []], [[NEON, key], []], [[NEON, plan], [NEON]], [[plan, NEON], [NEON]], [[NEON, "google-ai-ultra/gemini-4-argon"], ["google-ai-ultra/gemini-4-argon"]]]) assert.deepEqual(await closedOnGoing({}, refs, { choice: CHOICE, onPlan: paid, allowed: piAlone }), closed, `${refs}`);
-	assert.deepEqual(await closedOnGoing({}, [NEON, key], { choice: CHOICE, allowed: piAlone }), [NEON], "where no plan pays for the first, a key goes on with it");
+	assert.deepEqual(await closedOnGoing({}, [NEON, key], { choice: CHOICE, onPlan: async () => false, allowed: piAlone }), [], "and the same where this machine has keys alone");
+	assert.deepEqual(await closedOnGoing({}, [NEON, key], { choice: CHOICE, allowed: piAlone }), [NEON], "where nothing can tell, it follows the choice");
 	assert.deepEqual(await closedOnGoing({ agent: "antigravity" }, [NEON], { choice: CHOICE, onPlan: paid, allowed: piAlone }), [NEON]);
 	assert.deepEqual(await closedOnGoing({ agent: "antigravity" }, [NEON, key], { choice: CHOICE, onPlan: paid }), [], "one that Antigravity began goes on with it where it runs");
 	assert.deepEqual(await planPaysHere({}, async () => ({ ok: false, managed: ["google-ai-ultra"] }))(NEON), true, "a login that is signed out still pays");
@@ -365,6 +366,11 @@ test("a list whose try did nothing goes on with its next model, and one of which
 	const list = { provider: "google-ai-ultra", model: "gemini-4-neon", fallbackModels: [plan], models: [NEON, plan] };
 	await d.go("j1", list, { opts: { attempts: 3 } }).catch(() => {});
 	d.write(CHOICE);
-	const got = await d.go("j1", list, { attemptsMade: 1, opts: { attempts: 3 } });
-	assert.deepEqual([d.ran.length, got?.reason], [1, AGENT_NOT_ALLOWED]);
+	// What pi began stays pi's, which its mark says where no record of the try is left (issue #1869).
+	await d.go("j1", list, { attemptsMade: 1, opts: { attempts: 3 } }).catch(() => {});
+	assert.deepEqual(d.ran.map((job) => `${job.provider}/${job.model} ${job.agent ?? "pi"}`), Array(2).fill(`${NEON} pi`));
+	// One that an older worker wrote doesn't say so, and is not given to another model either.
+	const old = deployment({ modelAgents: CHOICE, processor: { previousRecord: async () => null } });
+	await old.redis.set(modelAttemptKey("github:j1"), JSON.stringify({ ref: NEON, safe: false, failure: null, modelWhy: "primary" }));
+	assert.deepEqual([(await old.go("j1", list, { attemptsMade: 1, opts: { attempts: 3 } }))?.reason, old.ran.length], [AGENT_NOT_ALLOWED, 0]);
 });

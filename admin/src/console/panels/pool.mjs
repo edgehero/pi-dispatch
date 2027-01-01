@@ -18,7 +18,7 @@ import { nowhereText } from "../../agent-places.mjs";
 import { agentBoxes, agentLines, agentsDrawNone } from "./model-agents.mjs";
 import { ptagHtml } from "./frame.mjs";
 import { clockHtml } from "../when.mjs";
-import { MODELS_WORDS, comparisonDays, differsWhy, editOffered, list, modelsOf, noneRuns, poolName, stopOf } from "./models.mjs";
+import { MODELS_WORDS, comparisonDays, differsWhy, editOffered, list, modelsOf, noneRuns, payerStop, poolName, stopOf } from "./models.mjs";
 import { noChangeHere, partsOf, poolHref, poolTips, poolsOf, tipLines, usersOf } from "./pools.mjs";
 import { acts, box, card, field, fold, note, pick, say, usd, wholeTime } from "./spend-parts.mjs";
 
@@ -105,7 +105,7 @@ export function poolModels(view) {
   const runs = (ref) => (!m.comparison || m.comparison.unreadRuns === true ? null : groups.reduce((n, g) => n + g.rows.reduce((m, r) => m + (r.ref === ref ? r.runs : 0), 0), 0));
   const full = `${hrefOf("models-all")}#p-wm2-pools`;
   const lines = partsOf(m, pool).map((p, i) => {
-    const c = pool.candidates[i], stop = stopOf(c), n = runs(p.ref);
+    const c = pool.candidates[i], stop = stopOf(c) ?? payerStop(c), n = runs(p.ref);
     const short = stop === null ? null : /sign/i.test(stop) ? "sign in again" : midSentence(stop);
     return html`<li><a href="${full}">${stop === null ? ui.icon(p.now === null ? "info" : "done", { size: "sm" }) : ui.mark("fix")}<span class="mr__n"><b><span class="mx-l" aria-hidden="true">${p.letter}</span>${p.name}</b><small>${p.on}, ${modelShareText(p.set)}${agentShares(c)}${c.onExtraUsage ? ", on paid extra usage" : c.onCredit ? ", on its included credit" : null}</small></span><span class="mr__d">${short === null ? null : html`<b>${short}</b>`}${Number.isSafeInteger(c.stoppedUntil) ? html`<small>until ${clockHtml(c.stoppedUntil, m.now ?? null)}</small>` : null}${n === null ? null : html`<small>${plural(n, "run")}</small>`}</span></a></li>`;
   });
