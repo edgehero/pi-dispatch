@@ -469,7 +469,7 @@ test("issue #1470: an open To do is drawn with its steps and takes its own comma
 		screen.editor.setText("");
 	}
 	await send("/tick 2");
-	assert.match(text(), /It is still open: report it once it is done/);
+	assert.match(text(), /All of it is ticked, and pi doesn't know it yet\. Type \/done with what pi asked for\./, "a tick tells pi nothing, and pi asked for a number and a day");
 	assert.match(text(), /2\. \[x\] Swap them \(rob\)/, "the To do as it now is");
 	await send("/ordered 2026-12-22 second try");
 	await send("/now");
@@ -488,6 +488,34 @@ test("issue #1470: an open To do is drawn with its steps and takes its own comma
 	assert.deepEqual(parseTodoInput("/done", { id: QID, generation: 2 }).body, { ...at, outcome: "done" });
 });
 
+test("issue #1872: after its last tick the terminal asks at once whether pi may know it, a no leaves the To do open, and one step has no box", async () => {
+	const todo = { text: "Put both in?", steps: [{ text: "Copy them", done: true, by: "ada", at: 1 }, { text: "Put them in", done: false }], report: {} };
+	const question = { id: "c".repeat(64), mode: "resume", state: "open", options: "todo", generation: 2, cue: "action" };
+	for (const yes of [true, false]) {
+		const acts = [], asked = [];
+		const client = { ...fakeClient({ act: async (name, body, { print, confirm }) => { asked.push(name); if (name === "todo-report") print("Tell pi that both are done?"); if (!(await confirm())) return { declined: true }; acts.push([name, body]); return { ok: true, result: { jobIds: ["gh-console-1"], change: { summary: "Ticked step 2" } } }; } }), run: async () => ({ status: 200, json: { todo: { ...todo, steps: todo.steps.map((step) => ({ ...step, done: true, by: "rob" })) } } }) };
+		let screen;
+		const terminal = new FakeTerminal(200, 60);
+		const view = runReplyView({ proc: fakeProc(), client, info: { run: { jobId: "j1" }, state: "finished", mode: "reply", question, todo }, who: { role: "operator" }, question: null, pi, terminal, theme: plain, onScreen: (s) => (screen = s) });
+		screen.editor.setText("/tick 2");
+		terminal.type("\r");
+		await tick();
+		terminal.type("y");
+		for (let i = 0; i < 4; i++) await tick();
+		assert.deepEqual(asked, ["todo-tick", "todo-report"], "with nothing typed for it");
+		terminal.type(yes ? "y" : "n");
+		for (let i = 0; i < 3; i++) await tick();
+		const at = { questionId: question.id, generation: 2 };
+		assert.deepEqual(acts, [["todo-tick", { ...at, steps: [2], done: true }], ...(yes ? [["todo-report", { ...at, outcome: "done" }]] : [])]);
+		if (yes) assert.equal((await view).answered, true);
+		else assert.match(drawn(screen, 200).join("\n"), /All of it is ticked, and pi doesn't know it yet\. \/done tells it\./);
+	}
+	const one = todoLines({ text: "Ask them?", steps: [{ text: "Ask the carrier", done: false, over: "It is there already" }], report: {} });
+	assert.ok(/Ask the carrier/.test(one) && !/\[ \]|\/over/.test(one), one);
+	const open = todoLines({ steps: [], closedSites: [{ host: "parcels.example", count: 2, runs: 1, at: 1, reason: "unlisted", from: { kind: "file", path: "a.md", line: 1 }, open: { level: "project", project: "web" } }] });
+	assert.match(open, /- parcels\.example is open now, and pi has not looked since\. \/open parcels\.example lets it look again/);
+});
+
 test("issue #1745: what pi tried is shown, with the site that was closed to it, and /open is the page's own act on it", async () => {
 	const { parseTodoInput } = await import("../src/question-todo.mjs");
 	const site = { host: "parcels.example", count: 4, runs: 2, at: 1, reason: "unlisted", from: { kind: "file", path: "docs/delivery.md", line: 3 } };
@@ -499,13 +527,17 @@ test("issue #1745: what pi tried is shown, with the site that was closed to it, 
 		assert.match(strange, /may come from somebody who may not start a job, so look at it yourself before you type \/open parcels\.example/);
 		assert.ok(!strange.includes("lets pi read it"), "and it is not offered as it stands");
 	}
+	// Issue #1872: pi's own search is named as that, and no stranger wrote its name.
+	const search = todoLines({ steps: [], closedSites: [{ ...site, host: "mcp.exa.ai", from: null, tool: { does: "search the web", label: "Let pi search", package: "pi-web-access" } }] });
+	assert.match(search, /- It could not search the web, which needs mcp\.exa\.ai: it is on no list\. 4 times, in 2 runs\. \/open mcp\.exa\.ai lets pi search/);
 	const at = { questionId: "c".repeat(64), generation: 2 };
 	const typed = (text) => parseTodoInput(text, { id: at.questionId, generation: 2 });
 	assert.deepEqual(typed("/open parcels.example"), { action: "todo-site", body: { ...at, site: "parcels.example" } });
 	assert.deepEqual(typed("/open parcels.example for project look at page 2").body, { ...at, site: "parcels.example", level: "project", note: "look at page 2" });
 	assert.deepEqual(typed("/open parcels.example for everyone").body, { ...at, site: "parcels.example", level: "everyone" });
 	assert.deepEqual(typed("/open parcels.example for projects we have").body, { ...at, site: "parcels.example", note: "for projects we have" });
-	assert.match(typed("/open").refusal, /takes one site by its name/);
+	assert.deepEqual(typed("/open parcels.example for automation").body, { ...at, site: "parcels.example", level: "automation" });
+	assert.match(typed("/open").refusal, /takes one site by its name.*for the project of this task, unless you say for automation or for everyone/);
 	assert.match(parseTodoInput("/again", { id: at.questionId, generation: 2, last: { outcome: "lookup", hosts: ["parcels.example"] } }).refusal, /\/open sends it again/);
 });
 

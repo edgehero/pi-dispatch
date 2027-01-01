@@ -227,6 +227,8 @@ function residentTodoAnswerOf(record, bounded) {
 	// Issue #1743: the step a person said was over already, where one was; those after it were ticked by nobody.
 	const over = marks.find((t) => Number.isSafeInteger(t?.skip))?.skip;
 	const ticked = marks.filter((t) => t?.skip === undefined).map((t) => t?.step).filter((step) => Number.isSafeInteger(step)).sort((x, y) => x - y);
+	// Issue #1872: one step has no box, so that it is done is what the report itself says.
+	if (report.outcome === "done" && record.todo?.steps?.length === 1 && marks.length === 0) ticked.push(1);
 	const hold = record.hold;
 	const ordered = hold && hold.kind === "ordered" && todoHoldStands(record) && Number.isSafeInteger(hold.until) ? { day: todoDayOf(hold.until), ...(typeof hold.note === "string" && hold.note !== "" ? { note: hold.note } : {}) } : null;
 	// Issue #1743: steps pi wrote anew are not the page's own, and the numbers are of these. What each says to do, never its command: the resident wrote none of it.
