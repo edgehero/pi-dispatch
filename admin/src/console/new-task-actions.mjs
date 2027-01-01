@@ -117,7 +117,7 @@ export const NEW_TASK_ACTIONS = [
       if (same?.id) return { refusal: ALREADY(same.id), refusalHtml: html`You asked for this same task a moment ago, so it is not made again: <a class="link" href="${`/tasks/new?ask=${same.id}`}">see what became of it</a>, or change its words.` };
       const forGoal = await goalNamed(ask.goal, ctx);
       if (forGoal?.refusal) return forGoal;
-      const reserve = starts ? ctx.a.rm.estimateReserve?.({ ...plan.entry.run, kind: place.kind }, ctx.reserveInputs()) ?? null : null;
+      const reserve = starts ? ctx.a.rm.estimateReserve?.({ ...plan.entry.run, kind: place.kind, repo: place.repo }, ctx.reserveInputs()) ?? null : null;
       if (reserve?.invalid) return { refusal: `${reserve.invalid}. Nothing was made` };
       const own = Object.keys(plan.options).length > 0;
       const marks = draftMarks({ title: words.title, body: words.body ?? "" });

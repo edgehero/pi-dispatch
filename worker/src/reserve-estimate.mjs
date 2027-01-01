@@ -22,8 +22,8 @@ import { effectiveCostCapMicros } from "./money.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { modelSelectionProblem, namedPoolOf, splitModelEntry, subscriptionRoutes } from "./model-ref.mjs";
 import { resolveModelPool } from "./model-pools.mjs";
-import { roleEntriesFor, roleRefsOf } from "./model-roles.mjs";
-import { projectOf } from "./projects.mjs";
+import { resolveModelRoles, roleEntriesFor, roleModelsJoin, roleRefsOf } from "./model-roles.mjs";
+import { memberScopeOf, projectOf } from "./projects.mjs";
 import { zeroRatedVerdict } from "./model-endpoints.mjs";
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, allowedModelsFrom } from "./config.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
@@ -240,21 +240,88 @@ export function billsNothing(jobData, { overlay = {}, env = {}, modelEndpoints =
 	}
 }
 
+/**
+ * What the roles of the deployment and of the job's project do to an estimate (issue #1859). The pickup adds every model of the role map to
+ * what the job may call (`resolveModelRoles`), and the reserve is judged on that list, so the estimate is too. `base` is the estimate of the
+ * job as it is written, `read` is `{ modelRoles, project, projects }`, or null where the map could not be read. It answers `base`, or:
+ *
+ *   - `byRole: [{ role, model }]`, at most three: the job's own models bill nothing, and these, which a role adds, do. It holds its cap.
+ *   - `mayBill: true` beside it: whether they join turns on what only the pickup knows, the machine that takes the job (a role with
+ *     `candidates`) or a project this job's data does not name. It holds its cap or nothing, and the larger one is said.
+ *   - `rolesUnread: true`: nobody could look, so a job that seemed to bill nothing holds its cap here.
+ *
+ * A job the role step refuses starts nothing and keeps `base`.
+ */
+function withRoleModels(base, data, read, { overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null } = {}) {
+	// A cap of 0 lets no call through, whoever asks for it; and a pool's draw, a drawn model and an included credit are judged as the worker does.
+	if (base.invalid || base.pool || base.drawn || base.onCredit || base.capMicros === 0) return base;
+	let allowed = null;
+	try { allowed = allowedModelsFrom(env ?? {}); } catch { return base; }
+	const o = overlay ?? {};
+	const job = { ...data, provider: data.provider ?? o.provider ?? env?.PI_PROVIDER ?? DEFAULT_PROVIDER, model: data.model ?? o.model ?? env?.PI_MODEL ?? DEFAULT_MODEL, ...((data.models ?? allowed) === null ? {} : { models: data.models ?? allowed }) };
+	// Judged as if there were a cap: with none set nothing is held, and a person is told all the same that the run may bill.
+	const how = { notional, modelEndpoints, builtinModel };
+	const verdict = (j) => reserveVerdict({ ...j, maxCostMicros: base.capMicros ?? 1 }, how);
+	const bills = (j) => verdict(j).reserve === "cap";
+	const own = bills(job);
+	if (read === null) return own ? base : { ...bare(base), dollarsMicros: base.capMicros, rolesUnread: true };
+	const requested = job.model.startsWith("role:") ? job.model.slice(5) : null;
+	const splits = (entry) => Array.isArray(entry?.candidates);
+	const outcomes = [];
+	for (const scope of read.project === undefined ? [null, ...Object.keys(read.modelRoles).filter((id) => id !== "default")] : [read.project]) {
+		const entries = roleEntriesFor(read.modelRoles, scope);
+		if (Object.keys(entries).length === 0) { outcomes.push({ job, sure: own, may: own, roles: [] }); continue; }
+		try {
+			// Every model a role may bring, and then what it brings on every machine.
+			const all = resolveModelRoles(job, read.modelRoles, scope, { authoredProvider: data.provider });
+			const picks = Object.values(entries).filter(splits).flatMap(roleRefsOf);
+			const widest = { ...all, models: [...new Set([...all.models, ...picks])] };
+			const fixed = { default: Object.fromEntries(Object.entries(entries).filter(([role, entry]) => role === requested || !splits(entry))) };
+			const mains = requested !== null && splits(entries[requested]) ? roleRefsOf(entries[requested]) : [null];
+			const sure = mains.every((main) => bills(resolveModelRoles(job, main === null ? fixed : { default: { ...fixed.default, [requested]: main } }, null, { authoredProvider: data.provider })));
+			const billed = (ref) => { const at = splitModelEntry(ref); return at === null || bills({ provider: at.provider, model: at.model, models: [ref] }); };
+			outcomes.push({ job: widest, sure, may: bills(widest), roles: Object.entries(entries).flatMap(([role, entry]) => [...roleRefsOf(entry), ...(entry?.fallbackModels ?? [])].filter(billed).slice(0, 1).map((model) => ({ role, model }))) });
+		} catch {
+			return base;
+		}
+	}
+	if (!outcomes.some((x) => x.may)) {
+		if (base.capMicros === null) return base;
+		return outcomes.every((x) => verdict(x.job).zeroRated) ? { ...bare(base), dollarsMicros: 0, zeroRated: true } : { ...bare(base), dollarsMicros: 0, unreserved: true };
+	}
+	const sure = outcomes.every((x) => x.sure);
+	// Its own model bills already, so the roles change nothing a person has to know.
+	if (own && sure) return base;
+	const byRole = [...new Map(outcomes.flatMap((x) => x.roles).map((row) => [`${row.role} ${row.model}`, row])).values()].slice(0, 3);
+	return { ...bare(base), dollarsMicros: base.capMicros, ...(byRole.length > 0 && { byRole }), ...(!sure && { mayBill: true }) };
+}
+/** An estimate without what it says of a job that bills nothing. */
+const bare = ({ unreserved: _unreserved, ...rest }) => ({ ...rest, zeroRated: false });
+
 export function estimateReserve(jobData, { modelPools = {}, project = null, pools = null, ...options } = {}) {
 	// Issue #1683: a job that draws from a shared pool holds what that pool, as it stands in its project, asks for. No pool of the name
 	// is no figure: such a job is refused at pickup and holds nothing.
-	let known = { modelPools, project };
-	if (typeof pools === "function" && namedPoolOf(jobData?.modelSelection) !== null) {
+	let known = { modelPools, project }, roles;
+	const named = namedPoolOf(jobData?.modelSelection) !== null;
+	// Issue #1859: and the role map with them, for every job the pickup adds its models to.
+	if (typeof pools === "function" && (named || (jobData?.modelSelection === undefined && roleModelsJoin(jobData ?? {})))) {
 		try {
 			const read = pools();
-			known = { modelPools: read.modelPools, project: projectOf(typeof jobData.repo !== "string" && typeof jobData.repository === "string" ? { ...jobData, repo: jobData.repository } : jobData, read.projects) };
+			const at = typeof jobData.repo !== "string" && typeof jobData.repository === "string" ? { ...jobData, repo: jobData.repository } : jobData;
+			known = { modelPools: read.modelPools, project: projectOf(at, read.projects) };
+			// A folder's job may come without its kind, and an Azure automation's `repository` names no whole scope: nobody can say its project then.
+			const local = at.kind === undefined && typeof at.folder === "string" ? { ...at, kind: "local" } : at;
+			const whole = typeof memberScopeOf(local) === "string" && !(local.kind === "azure" && typeof jobData.repo !== "string");
+			roles = { modelRoles: read.modelRoles ?? {}, project: projectOf(local, read.projects) ?? (whole ? null : undefined) };
 		} catch {
-			return { unknown: true };
+			if (named) return { unknown: true };
+			roles = null;
 		}
 	}
 	const pooled = resolveModelPool(jobData ?? {}, known.modelPools, known.project);
 	if (pooled.refused) return { unknown: true };
-	const r = estimateReserveOf(pooled.data, options);
+	const written = estimateReserveOf(pooled.data, options);
+	const r = roles === undefined ? written : withRoleModels(written, pooled.data, roles, options);
 	// Issue #1456: a job whose automation says No limit for dollars holds the deployment's cap, or nothing where none is set, and
 	// a Confirm says so in its own words (the WorkConfirmCalm card's No limit), so the estimate carries that it is lifted.
 	return isNoLimit(jobData?.maxCostUsd) && r && !r.invalid ? { ...r, noLimit: true } : r;

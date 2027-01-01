@@ -75,7 +75,7 @@ export const makeSameTaskActions = ({ snapshotOf }) => Object.freeze([{
     const same = await ctx.a.newTask.sameAs(ask);
     if (same?.unreadable) return { ...refuse("the deployment's Valkey did not answer, so whether this was added already is not known", 503), state: "valkey" };
     if (same?.id) return { ...refuse(`you added these same words a moment ago: see what became of it at /tasks/new?ask=${same.id}`), refusalHtml: html`You added these same words a moment ago: <a class="link" href="${`/tasks/new?ask=${same.id}`}">see what became of it</a>.` };
-    const reserve = why === null ? ctx.a.rm.estimateReserve?.({ ...run, kind }, ctx.reserveInputs()) ?? null : null;
+    const reserve = why === null ? ctx.a.rm.estimateReserve?.({ ...run, kind, repo }, ctx.reserveInputs()) ?? null : null;
     if (reserve?.invalid) return refuse(reserve.invalid);
     const name = why === null ? automationName(heard) : null;
     const { mentions } = draftMarks({ title: "", body: words.body });

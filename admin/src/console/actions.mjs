@@ -632,7 +632,7 @@ async function dollarsLeftOf(ctx, out) {
 }
 
 /** One job's reserve as a summary line's tail. */
-const reserveTail = (r) => (!r || r.unknown || r.invalid ? ", reserve unknown" : r.onCredit ? `, reserve ${creditHeld(r)} of ${r.onCredit}` : r.pool ? `, ${poolReserveText(r)}` : r.drawn ? `, ${drawnReserveText(r)}` : r.zeroRated ? ", reserve $0.00 (zero-rated)" : r.unreserved ? ", reserve $0.00 (subscription)" : Number.isSafeInteger(r.dollarsMicros) ? `, reserve $${formatMicros(r.dollarsMicros)}` : ", reserve 1 slot (no dollar cap)");
+const reserveTail = (r) => (!r || r.unknown || r.invalid ? ", reserve unknown" : r.onCredit ? `, reserve ${creditHeld(r)} of ${r.onCredit}` : r.pool ? `, ${poolReserveText(r)}` : r.drawn ? `, ${drawnReserveText(r)}` : r.zeroRated ? ", reserve $0.00 (zero-rated)" : r.unreserved ? ", reserve $0.00 (subscription)" : Number.isSafeInteger(r.dollarsMicros) ? `, reserve ${r.mayBill ? "up to " : ""}$${formatMicros(r.dollarsMicros)}` : ", reserve 1 slot (no dollar cap)");
 
 /** The reserve's micro-dollars for the audit row, or null. */
 function reserveMicros(r) {
@@ -3938,7 +3938,7 @@ function paidLabel(verb, r) {
   if (r.zeroRated) return `${verb} (zero-rated)`;
   if (r.unreserved) return `${verb}, no dollar reserve (subscription)`;
   if (!Number.isSafeInteger(r.dollarsMicros)) return `${verb}, 1 job slot`;
-  return `${verb} for up to $${formatMicros(r.dollarsMicros)}`;
+  return `${verb}${r.mayBill ? ", may cost" : " for"} up to $${formatMicros(r.dollarsMicros)}`;
 }
 
 /**

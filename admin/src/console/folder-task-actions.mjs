@@ -59,10 +59,10 @@ export function runLines(fields, ctx) {
 }
 
 /** The price and the reserve of a run with these options, or its refusal. */
-function costOf(fields, ctx) {
+function costOf(fields, folder, ctx) {
   const own = fields.options ?? {};
   if (own.model !== undefined && modelKnown(ctx, own.provider, own.model) === false) return { refusal: `no price is known here for ${own.provider}/${own.model}, and a run needs one: pick a model on Models, or leave it to the deployment. Nothing was made` };
-  const reserve = ctx.a.rm.estimateReserve?.({ ...own, kind: "local", flow: fields.flow }, ctx.reserveInputs()) ?? null;
+  const reserve = ctx.a.rm.estimateReserve?.({ ...own, kind: "local", folder, flow: fields.flow }, ctx.reserveInputs()) ?? null;
   return reserve?.invalid ? { refusal: `${reserve.invalid}. Nothing was made` } : { reserve };
 }
 
@@ -146,7 +146,7 @@ export const FOLDER_TASK_ACTIONS = [
       if (no !== null) return { refusal: `${no}. Nothing was made` };
       const stays = fields.uncommitted === true ? folderWorkRefusal(look) : null;
       if (stays !== null) return { refusal: `${stays}. Nothing was made` };
-      const cost = costOf(fields, ctx);
+      const cost = costOf(fields, folder.folder, ctx);
       if (cost.refusal) return cost;
       const forGoal = await goalNamed(goal, ctx);
       if (forGoal?.refusal) return forGoal;
@@ -193,7 +193,7 @@ export const FOLDER_TASK_ACTIONS = [
     needs: NEEDS,
     preview: planned(async (body, ctx) => {
       const { task, look, fields } = await planAgain(body, ctx.a.folderTasks);
-      const cost = costOf(task, ctx);
+      const cost = costOf(task, task.folder, ctx);
       if (cost.refusal) return cost;
       const lines = [
         line(fields.note === null ? "Nothing more is said to pi than the task" : `pi gets what you say below, ${bytes(fields.note)} bytes`),

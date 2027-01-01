@@ -72,7 +72,7 @@ const organise = {
     if (held) return held;
     const needs = ctx.a.draftNeeds?.(terms, goalsDraftWeighed(words)) ?? null;
     if (draftShort(terms, needs) && draftShort(terms, needs, (await ctx.reserveInputsLive()).notional)) return { refusal: `${draftShortSaid(terms, needs).join(" ")} Nothing was asked` };
-    const reserve = ctx.a.rm.estimateReserve?.({ kind: "local", provider: fields.provider, model: fields.model, models: [model], maxCostUsd: formatMicros(fields.capMicros) }, ctx.reserveInputs()) ?? null;
+    const reserve = ctx.a.rm.estimateReserve?.({ kind: "local", taskDraft: {}, provider: fields.provider, model: fields.model, models: [model], maxCostUsd: formatMicros(fields.capMicros) }, ctx.reserveInputs()) ?? null;
     if (reserve?.invalid) return { refusal: `${reserve.invalid}. Nothing was asked` };
     const lines = [
       `Model: ${model}`,
