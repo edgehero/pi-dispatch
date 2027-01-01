@@ -768,6 +768,48 @@ test("issue #1857: a run that keeps its conversation asked its person by its own
 	assert.deepEqual([(await w.record()).next, todo.question.generation], [true, 2]);
 });
 
+test("issue #1857: a conversation that went on with its person's reply is never given back by the sweep, whatever waits behind it, and that opens once its run is over", { skip }, async () => {
+	for (const state of ["runs", "ended"]) {
+		const w = await world();
+		const first = await w.runtime.afterRun({ job: asker(w.repo, { resume: true }), runId: "run-1", startedAt: AT - 60_000, handoff: handoff(), parked: true, verified: true, sessionKey: "s", saved: true });
+		const runId = `gh-talk-${w.repo.slice(-16)}`, key = queueKey("pi-jobs", runId);
+		w.clock.set(AT + 10_000);
+		await w.runtime.resumed({ job: asker(w.repo), askedRunId: "run-1", runId });
+		try {
+			await redis.hset(key, { data: "{}" });
+			w.clock.set(AT + 20_000);
+			const other = await w.runtime.afterRun({ job: asker(w.repo), runId: "run-2", startedAt: AT + 11_000, handoff: handoff({ question: "And delete the old one?" }), parked: true });
+			assert.equal(other.question.generation, 2);
+			const told = w.comments.length;
+			if (state === "ended") await redis.hset(key, { finishedOn: String(AT + 30_000), returnvalue: "{}" });
+			w.clock.set(AT + 40 * 60_000);
+			await w.runtime.sweep();
+			const { record } = await w.store.read(first.question.id);
+			assert.deepEqual([record.state, record.generation, w.comments.length - told, w.opened.length], state === "runs" ? ["claimed", 1, 0, 0] : ["open", 2, 1, 1], state);
+		} finally {
+			await redis.del(key);
+		}
+	}
+});
+
+test("issue #1857: no asker takes an answer from the run that works on it, a conversation or one that would wait paused neither", { skip }, async () => {
+	for (const more of [{ job: { resume: true }, over: { verified: true, sessionKey: "s", saved: true } }, { job: {}, over: { waits: true } }]) {
+		const w = await behindAnAnswer();
+		const key = queueKey("pi-jobs", w.jobId);
+		try {
+			await redis.hset(key, { data: "{}" });
+			const job = { ...w.enqueued[0].fields, id: w.jobId };
+			const taken = (await w.runtime.before(job)).continuation;
+			await w.ask({ job: asker(w.repo, more.job), ...more.over });
+			await w.runtime.started(taken);
+			await w.ask({ job: asker(w.repo, more.job), ...more.over, runId: "run-3" });
+			assert.equal((await w.runtime.before(job)).continuation?.record.answer.decision, "approved", JSON.stringify(more));
+		} finally {
+			await redis.del(key);
+		}
+	}
+});
+
 test("issue #1857: a run that would wait paused is not kept waiting behind an answer: it ends, and asks then", { skip }, async () => {
 	const w = await behindAnAnswer();
 	const waits = await w.ask({ waits: true });

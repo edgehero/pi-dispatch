@@ -182,13 +182,32 @@ test("the first answer wins; a second answer and a stale generation are refused;
 	assert.equal((await store.claim({ id: record.id, generation: 1, jobId: "cont-job-1" })).record.state, "claimed", "a claim retried by the same job is the same claim");
 	const ttl = await redis.pttl(keys.record(record.id));
 	assert.ok(ttl > FORGE_JOB_RETENTION_MS && ttl <= QUESTION_FINISHED_TTL_MS, `a claimed record lives the forge retention plus a day (${ttl})`);
-	// A re-ask after the continuation started reopens the record under a new generation, and that is a new question.
+	// Before its container started, nobody has used the answer, and no other ask takes its place.
+	assert.equal((await store.publish(ask(repo, { runId: "run-8" }))).role, "kept");
+	assert.equal((await store.claim({ id: record.id, generation: 1, jobId: "cont-job-1", started: true })).wrote, true);
+	// A re-ask after the continuation started, and is over, reopens the record under a new generation, and that is a new question.
 	const reopened = await store.publish(ask(repo, { runId: "run-9" }));
 	assert.equal(reopened.role, "reopened");
 	assert.equal(reopened.record.generation, 2);
 	assert.equal(reopened.record.askCount, 1);
 	assert.equal(reopened.record.answer, undefined);
 	assert.equal(await redis.pttl(keys.record(record.id)), -1, "reopened, it no longer expires as a key");
+});
+
+test("issue #1857: an answer that is taken while another ask is written is not lost, and one that an early release took holds no later ask back", { skip }, async () => {
+	const { store, clock, repo } = await setup();
+	const { record } = await store.publish(ask(repo));
+	await store.answer({ id: record.id, generation: 1, decisionId: "job-1", actor: { kind: "forge", id: "h1" }, text: "yes", continuation: "cont-1" });
+	// Taken between the read and the write: the write sees another holder than it read, and looks again.
+	let raced = false;
+	const racing = makeQuestionStore({ now: clock.now, prefix: PREFIX, redis: new Proxy(redis, { get: (on, name) => name === "eval" && !raced
+		? async (...args) => { raced = true; await store.claim({ id: record.id, generation: 1, jobId: "cont-1" }); return on.eval(...args); }
+		: typeof on[name] === "function" ? on[name].bind(on) : on[name] }) });
+	const got = await racing.publish(ask(repo, { runId: "run-2", text: "Another thing?" }));
+	assert.deepEqual([raced, got.role, got.record.state], [true, "kept", "claimed"]);
+	// No start, and on no list of the sweep.
+	await redis.zrem(keys.check, record.id);
+	assert.equal((await store.publish(ask(repo, { runId: "run-3", text: "Another thing?" }))).role, "reopened");
 });
 
 test("a re-ask while an answer waits for its continuation keeps the answer", { skip }, async () => {

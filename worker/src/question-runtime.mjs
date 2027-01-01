@@ -1084,6 +1084,11 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 				}
 				// Issue #1474: a folder task's next run is its folder's host's to make and to give the answer back for; here only its task is asked after.
 				if (record.kind === "local" && record.state !== "open") continue;
+				// Issue #1857: one that a run which went on with the conversation closed is no answer to give back: that run read the reply itself, and wrote no start.
+				if (record.state === "claimed" && record.answer.actor?.kind === "resume") {
+					await (record.next === true ? openNext(record) : store.checked(id));
+					continue;
+				}
 				// Issue #1470: an answer taken by a run that ended and never gave it back, since the store did not answer then, or nobody
 				// was there to say it: judged by its job, in the store's own step, and never while that job waits or runs.
 				if (record.state === "answered" || record.state === "claimed") {

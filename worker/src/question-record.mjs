@@ -755,10 +755,11 @@ if op == 'publish' then
   for n = 1, ${RECOVERIES} do own = own or p.runId == r.answer.continuation .. '.r' .. n end
  end
  local working = false
- if r and not opens and not page and not own and p.startedAt and r.state == 'claimed' then
+ if r and not opens and not page and not own and r.state == 'claimed' then
   if r.answer.continuation ~= p.taker then return {'refused', 'question-moved'} end
-  -- One whose run has not started is not used, whatever became of its job: the sweep gives it back, and it is asked again first.
-  working = not used(r) or not runOver(r)
+  -- One whose run has not started is not used, whatever became of its job: the sweep gives it back, and it is asked again first. One that no sweep looks
+  -- at was taken by a worker that wrote no start, so there its job alone says it.
+  working = (not used(r) and redis.call('ZSCORE', KEYS[5], r.id) ~= false) or not runOver(r)
  end
  if page and r then
   -- Issue #1166: the same block in any state changes nothing, so the page read every minute writes nothing; only a
@@ -1625,7 +1626,7 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		/**
 		 * Publish an ask: `{ ok, record, role, superseded }`, role one of opened, reopened, re-asked, unchanged, kept, and next (issue #1857):
 		 * asked by a run that began (`startedAt`) after the answer whose run is not over, and kept behind it until `openNext`, `generation` the one it will
-		 * have. A question whose asker names no `startedAt` takes the place of an answer that is being worked on, as ever. A
+		 * have. One whose asker names no `startedAt` is dropped (`kept`) while that run goes on. A
 		 * resident's ask (issue #1166, mode `page`) comes from its holder with its lease's `fence`, and is refused without one.
 		 */
 		publish: (ask, { fence = null } = {}) => safe(async () => {
@@ -1635,7 +1636,7 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 			if (page && fenceOf(fence) === null) return { refused: "question-fenced" };
 			const id = page ? residentQuestionId(fields.resident, fields.key) : questionId(fields);
 			if (clock() === null) return { refused: "clock-invalid" };
-			if (fields.startedAt === undefined || page) return publishedOf(await run("publish", id, fields, { ...fields, id }, page ? fenceOf(fence) : null));
+			if (page) return publishedOf(await run("publish", id, fields, { ...fields, id }, fenceOf(fence)));
 			// Issue #1857: whether the run that took an answer under this key still goes on is its jobs' to say, so they are named first. Asked again where another
 			// run has it by the time the script looks.
 			for (let tries = 0; ; tries += 1) {

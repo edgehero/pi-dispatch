@@ -729,7 +729,7 @@ opens. An item holds at most three open questions per flow (a fourth key replace
 only a run that keeps its conversation (`resume`) tells anybody.
 
 **A question asked while your last answer still waits for its run** opens once that run is over, with its own row and message. Until then your answer is that run's, also when it crashes and is tried again. It has to come from a run that began after your answer, and to ask something else. What an
-earlier run asks is dropped, because it could not know that you answered. Nothing opens if its automation changed or its item was closed meanwhile.
+earlier run asks is dropped, because it could not know that you answered. So is what a run asks that keeps its conversation, but for a To do. Nothing opens if its automation changed or its item was closed meanwhile.
 
 **Ask only where a person has to decide.** Asking under a key that was answered is a new question: a new row on Needs you and a new
 message. So a flow that only waits for a check, a nightly run or another piece of evidence says that in its report and ends without a
