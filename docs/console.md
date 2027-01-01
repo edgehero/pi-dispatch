@@ -2363,29 +2363,49 @@ grey and says "saving", and leaving the page asks first. A tick that could not b
 the steps; press the box again to try once more. Where somebody else pressed the step meanwhile, the steps show as they now
 stand. It costs nothing and starts nothing.
 
-**What pi tried first** stands above the steps, at most 3 lines, with the sites pi-dispatch itself saw closed to the task's runs
-([what is counted](questions.md#what-pi-tried-first)). A site that was closed to it is the first answer, **Let pi read** that site, with **no work for you**, unless
-a stranger may have named it. Its press opens the preview of what opens, and for whom.
+A To do of one step has no box, since **Done** says it all.
 
-**Its form** has three choices, nothing picked before you are, and each shows its own fields:
+**What pi tried first** stands above the steps, at most 3 lines, with the sites pi-dispatch itself saw closed to the task's runs
+([what is counted](questions.md#what-pi-tried-first)). Each site has its own button, so the work may not be yours at all:
+
+| The line says | Its button | What it does |
+|---|---|---|
+| A site is on no list, **no work for you** | **Let pi read it** | Opens the preview of what opens, and for whom. The site opens and pi goes on |
+| pi could not search the web, **no work for you** | **Let pi search** | The same, for the site its search uses |
+| A site whose name a stranger may have written, or nobody knows who did | **Check this site** | The same preview, which says first where the name comes from |
+| You block a site | **Open that list** | Leads to that list on Network. Nothing opens from here |
+| A site is open now, since when and by whom | **Let pi look again** | pi goes on with that site. No list changes. Where more To dos met the site, one press is for all of them, at most 20. Its preview names each |
+
+Who opened a site is kept for 30 days, for this page alone. Where that is not known, the line says on which list the site is.
+
+**How it ends** stands right under the last step, in Needs you, on Tasks, on the task's page and on the page of an automation that is always on:
+**When both are done**, what pi does next, the most its run may cost, what pi asked to have back under the name pi gave it (the order number, a
+date, a photo), and one button, **Done, tell pi**. It names the automation where one that is always on asked. Nothing of what pi asked is required: the preview says what is missing.
+**Add a note** opens a box for anything pi should know. Where a step was a message to somebody and pi wants to hear what came of it, the box stands open: **Paste what they write**.
+
+**The button is never grey.** Press it with a step open, and the preview asks about that step by its words: "Step 2 has no tick yet, is it done as well?" **Yes, tell pi** sends it, and **Not yet** leaves it.
+**Once the last step is ticked** the part turns purple and says "Both are ticked, and pi doesn't know it yet", since a tick tells pi nothing. Every list then has the same press: Home, Needs you, the board and the list say "both
+ticked, pi doesn't know it yet" with **Done, tell pi**. Until then a list has **Open the To do**.
+
+The preview says what pi gets, which run starts and what it may cost, and that the reference and the note go to pi and to operators, never
+into the comment on the issue or pull request. After Confirm the banner says what became of it.
+
+**Other answers** stand beside the steps, each with its own form. Done stays where it is while one of them is open:
 
 | You pick | It asks for | What it does |
 |---|---|---|
-| **Ordered, not in yet** | The day it comes on, and a note | The To do leaves Needs you until that day. Free |
-| **Done** | What pi asked to have back, under the name pi gave it (the order number, a date), and a note. Nothing of it is required, and the preview says what is missing | pi goes on with your report in one more run |
-| **I don't agree** | What pi should do in its place, on a form of its own | The To do ends, and pi goes on another way in one more run |
+| **Ordered, not in yet** | The day it comes on, and a note. Only where pi says that it costs something outside pi-dispatch | The To do leaves Needs you until that day. Free |
+| **I don't agree** | What pi should do in its place | The To do ends, and pi goes on another way in one more run |
+| **Remind me on another day** | The day it asks you again | The To do leaves Needs you until that day. Free |
 
-**What should pi do?** is that form, with **Back**. pi looks it up itself on the sites you tick there, does it itself, does it another way in your words, or leaves it
+For an order the button names the day, "Wait until Sat 12 Dec", since pi is told nothing until the To do is reported.
+
+**What should pi do?** is what I don't agree asks, with **Back**. pi looks it up itself on the sites you tick there, does it itself, does it another way in your words, or leaves it
 out; and **I can't do it**, which was **Can't do this** and a choice of its own before, is its last one: what stops you goes to pi, which plans again. [What pi is told with
 each](questions.md#when-you-dont-agree). Where a site was closed to pi, the first is picked. **Do this every time** keeps it as a rule of the project, and is never ticked for you.
 **See what happens** opens the preview.
 
-Beside Done stands what pi said it does next, and the limit of the run. **Tell pi** opens a preview:
-what pi gets, which run starts and what it may cost, and that the reference and the note go to pi and to operators, never
-into the comment on the issue or pull request. For an order the button names the day, "Wait until Sat 12 Dec", since pi is
-told nothing until the To do is reported. After Confirm the banner says what became of it.
-
-**Once it is reported** the To do is off every list that asks a person: Home and Needs you say under their items that it was
+**Once it is reported** its task says what comes next: you did it, pi looks and goes on, and which tasks waited for this. If something is not there, pi asks once more. The To do is off every list that asks a person: Home and Needs you say under their items that it was
 reported, its card waits in In line, and its task and the page of the run that asked show what was sent, with **Withdraw**,
 which takes it back while its run has not started. Where you opened a site with it, **Close the site again** stands there too. One report waits at a time: a second one, from another tab, another person
 or the Assistant's card, is refused with who sent the first, and so is another day. A report of what pi asked before, still in
@@ -2393,15 +2413,17 @@ line when pi asks for something else, stops neither. A choice that cannot be sen
 since a worker took the report meanwhile or pi asked again, is refused with that reason, and nothing starts. A report that is
 withdrawn while the To do was held leaves it held.
 
-**Remind me…** asks for a day, with one suggested: the last working day before the day it is needed by, else tomorrow. It
+**Remind me…** in a list and **Remind me on another day** ask for a day, with one suggested: the last working day before the day it is needed by, else tomorrow. It
 says the bounds, which are the day after today and 60 days, or the last day pi's saved conversation can be resumed where
 that is sooner. On that last day there is no later day to give, and the page says so.
 
 **While it waits for its day** the task is In line, in no count of what needs you, and its page says who ordered it, when it
 asks again, their note and that the task's follow-ups wait too. It has **It came early** (which opens Done), **Another
-day** and **Take it back**; a reminder has **Done…**, **Another day** and **Show it now**. Another day keeps the note and who
-ordered it, and says who moved it. On its day it is in Needs you again and asks "Did it arrive?", with **Done** and **Not
+day** and **Take it back**; a reminder has **Done**, **Another day** and **Show it now**. Another day keeps the note and who
+ordered it, and says who moved it. On its day it is in Needs you again and asks "Did it arrive?", with **Yes, it arrived** in the lists and **Not
 yet, another day**.
+
+**A task that waits for a To do** of another task says so on its page, with a link to it.
 
 **Where the run of a report did not start** the To do asks again. Its card, its row and its task say so first, with who reported it,
 and the task says why with what was reported. **Send it again** there sends the same report once that is settled. Where the automation that asked changed or is gone from the triggers file, nothing would
@@ -2644,7 +2666,7 @@ it was not scrubbed. All of the agent's text is scrubbed of the job's secrets an
 and drawn as plain text, never as instructions. Where its words could not be read the item says so under who asked.
 
 A [To do](#a-to-do-on-its-task) says in place of **pi suggests** and **Blocks** its steps, the day it is needed by and why,
-and what it costs outside pi-dispatch, each only where pi wrote it. Its buttons, **Done…** and **Remind me…**, open its form on its task, where **I don't agree** stands too,
+and what it costs outside pi-dispatch, each only where pi wrote it. Its buttons, **Open the To do**, **Remind me…** and **I don't agree**, lead to where it stands in full. Once every step is ticked **Done, tell pi** takes the place of the first and settles it there,
 and **Send it again…** stands before them where the run of a report did not start.
 
 A question an [automation that is always on](residents.md#its-questions) asked on its page is in Home and Needs you too
@@ -4152,9 +4174,10 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | A task's page, after an answer | Withdraw | `answer-withdraw`: takes back an answer, a decline, a question back or an approval whose run has not started ([below](#answering-a-parked-run)). Free. A person's action, which no tool reaches. |
 | The Assistant | Review and confirm, on an answer card | The Assistant's draft of an answer to a parked question, or a decision on an approval (`parked-answer`, `question-answer`), or of what you told it of a To do (`todo-report`, `todo-hold`): the same preview as on the question's task, of exactly the answer the card shows, which only you confirm, in your session; recorded as yours, given through the Assistant ([Assistant](fleet-chat.md#answering-for-you)). A card sends one answer. |
 | A task | Answer a question, Withdraw the question | Answers a question a skill asked without a saved conversation, or withdraws any open question ([below](#answering-a-question-a-skill-asked)), and on the run page one whose new run never went on. An answer costs money: it starts the asking flow's new run. An answer to a question a resident asked is given on its page, costs nothing and starts no run, and that question has no Withdraw. |
-| A task's page, the run page, beside the board | Tell pi, Send it again | What a person says of [a To do](questions.md#a-to-do) ([above](#a-to-do-on-its-task)): done, that it cannot be done, or what pi should do in its place, through `todo-report`. With a site to open it is `todo-site`, which puts the site on the list you pick and sends the answer in one Confirm, and which no tool, card or comment reaches. It costs money, since it starts the asking flow's new run, and its preview says that run's model and limit first. Its banner offers Withdraw. |
+| A task's page, the run page, beside the board, Home | Done, tell pi, Send it again | What a person says of [a To do](questions.md#a-to-do) ([above](#a-to-do-on-its-task)): done, that it cannot be done, or what pi should do in its place, through `todo-report`. With a site to open it is `todo-site`, which puts the site on the list you pick and sends the answer in one Confirm, and which no tool, card or comment reaches. It costs money, since it starts the asking flow's new run, and its preview says that run's model and limit first. Its banner offers Withdraw. |
+| A task's page, Needs you | Let pi look again for all | `todo-look`: for a site that is open by now, sends the answer of each To do that met it, at most 20 in one Confirm. No list changes. It costs money, since each starts its own run, and each can be taken back by itself. No tool, card or comment reaches it. |
 | The same places | Ordered, Remind me, Not yet, another day, Another day, Take it back, Show it now | `todo-hold` keeps a To do out of Needs you until a day, and `todo-release` takes that back. Free, each after a Confirm, and nothing starts. |
-| A task's page, the run page, beside the board, Home | A To do's steps | `todo-tick`: ticks a step, or takes a tick back. Free, and it applies at once. No tool reaches any of these four. The Assistant may draft a report or a day on its card (above), never a tick. |
+| A task's page, the run page, beside the board, Home | A To do's steps | `todo-tick`: ticks a step, or takes a tick back. Free, and it applies at once. No tool reaches any of these. The Assistant may draft a report or a day on its card (above), never a tick. |
 | Run | Run again | Runs the same thing again ([below](#re-running-a-run)). Costs money. Its banner's Undo cancels the new run before it starts. |
 | After a re-run | Cancel a queued job | Takes the job the re-run queued out of its queue before it starts ([below](#cancelling-a-queued-job)). |
 | Run | Steer, Follow up, Withdraw | Sends a message to a running, steer-armed job, or takes one back ([below](#steering-a-running-job)). Spends from the run's own reservation. |

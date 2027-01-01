@@ -1,7 +1,7 @@
 {
   "card": "WorkTodo",
   "pr": 1743,
-  "words": "9ab1e9e26437de7cac12cd579d84d4e1773d61bbd179d94f262b8aca25a12efa",
+  "words": "5d9cf557355825bcef69ff0a5eb673ca22770521ba31c79acb6092fd81fdae2a",
   "elements": [
     {"el": "p-wtd-kinds", "kind": "panel", "status": "new", "as": "p-wkc-ask", "source": "admin/src/console/todo-steps.mjs#todoStepsInner", "golden": ["panels/task-todo-steps.operator"], "shows": ["On your computer, in Terminal", "From your own mail", "On github.com", "At the UPS, beside mini1"], "reason": "The steps stand in the request itself, on its task's page."},
     {"el": "p-wtd-end", "kind": "panel", "status": "new", "reason": "What pi asked to have back stands above the button by pi's name for it, and Add a note is a press where pi asked for no words.", "as": "p-wkc-ask", "source": "admin/src/console/todo-part.mjs#todoWays", "golden": ["panels/task-todo.operator", "panels/task-todo-ticked.operator"], "shows": ["data-todo-end", "Done, tell p", "Other answers"]},

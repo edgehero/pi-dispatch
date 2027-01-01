@@ -1,7 +1,7 @@
 {
   "card": "WorkResidentCalm",
   "pr": 1712,
-  "words": "aebdd3783bf64687cf6c4850bb667ca272dec3e81853322df854004c40aeca7e",
+  "words": "d5d36910f85788275ff82c0432c8440ddb9c59507a24f4ee68d7b38423558991",
   "elements": [
     {"el":"p-wrsc-ask","kind":"panel","status":"new","source":"admin/src/console/panels/resident-calm.mjs#residentAsk","golden":["panels/resident-page.operator"],"shows":["Needs you","triage asks"],"reason":"Add files beside the words comes with #1895: today this answer takes words alone."},
     {"el":"p-wrsc-flow","kind":"panel","status":"new","source":"admin/src/console/panels/resident-calm.mjs#residentFlow","golden":["panels/resident-page.operator"],"shows":["What it does today","It hears","It sets in motion"]},

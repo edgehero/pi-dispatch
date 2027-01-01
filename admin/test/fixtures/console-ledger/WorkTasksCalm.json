@@ -1,7 +1,7 @@
 {
   "card": "WorkTasksCalm",
   "pr": 1706,
-  "words": "255be5870dc5b26e3bdc0794c773cc728d3857f26515d9a866e8ecd14fc41758",
+  "words": "b49a8aa70dda49384b6a3d63fb0e006991cf29089267491bcaf6d518ff8c8ac5",
   "elements": [
     {"el":"p-wtc-you","kind":"panel","status":"new","source":"admin/src/console/panels/needs.mjs#needsPanel","golden":["tasks.operator","tasks.viewer","parked.operator","parked.viewer"],"shows":"docs/console.md","reason":"Add files beside the words comes with #1895: today this answer takes words alone."},
     {"el":"p-wtc-board","kind":"panel","status":"new","source":"admin/src/console/panels/tasks-calm.mjs#calmBoard","golden":["tasks.operator","tasks.viewer"],"shows":["The board","In line","Ready to merge"]},

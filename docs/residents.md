@@ -674,12 +674,12 @@ project or everyone. The resident's own `egress` stays as its entry says. A bloc
 On a page of version 3 the `request` of a To do may also say `tried` (in `todo`), `changed`, and, with an `item`, `egressHosts`, each [as a job's](questions.md#what-pi-tried-first).
 
 **On its page.** The To do is drawn in Needs you as a task's is, its home being its page: its steps to tick, the day it is
-needed by and when it becomes High, whom it is for, and one form with **Ordered, not in yet** (a day it waits for, at most
-60 days away; it then asks nobody until that day, when it asks "Did it arrive?"), **Done** with what it asked to have back,
-and **I don't agree**, which asks what it should do in its place, **I can't do it** with why among it; **Remind me…** asks again on a day. Each tick applies at once and is undone by the same
+needed by and when it becomes High, whom it is for, and right under the last step **Done, tell triage** (its own name) with what it asked to have back.
+Beside them stand **Ordered, not in yet** where it costs something outside (a day it waits for, at most
+60 days away; it then asks nobody until that day, when it asks "Did it arrive?"), **I don't agree**, which asks what it should do in its place, **I can't do it** with why among it, and **Remind me on another day**. Each tick applies at once and is undone by the same
 box; a day and a report preview first. A report is free: it starts no run and spends nothing, so its confirm is not a paid
 one, and nothing is posted anywhere. A person reports it, on a console; no tool does, and the Assistant may draft it as a
-card the person confirms. Home and the board draw it as a row and a card whose buttons lead to its form on this page.
+card the person confirms. Needs you, Tasks and the page of the task it is about have the same form, and a list has its one press once every step is ticked.
 
 **Its report in `/inbox`.** The worker writes the report as it writes an answer, once, the `answer` holding what came of it,
 the steps a person ticked and the order they said stands:

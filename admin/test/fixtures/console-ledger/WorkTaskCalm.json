@@ -1,7 +1,7 @@
 {
   "card": "WorkTaskCalm",
   "pr": 1706,
-  "words": "a49bf892de2a6930112a7499a0532c27658674b8e6f487d86ca7cdd1856421f9",
+  "words": "454dc1722f1cf41a58bc82927872ffb80e4173b38910b7967c5caae55fd9bc2e",
   "elements": [
     {"el":"p-wkc-ask","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskAsk","golden":["panels/task-question.operator"],"shows":"Needs you","reason":"For someone who looks along it says for whom it waits (panels/task-looks.viewer). Add files beside the words comes with #1895: today this answer takes words alone."},
     {"el":"p-wkc-done","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskWhen","golden":["panels/task-question.operator","panels/task-question.viewer"],"shows":"When is it done?"},

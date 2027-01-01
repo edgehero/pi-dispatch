@@ -179,14 +179,17 @@ any newer run on it. It takes commands, each with its preview and your `y`:
 | `/ordered 2026-12-20 two parcels` | says that it arrives on that day: the To do waits until then. The note may be left out, and for one that is ordered already it then stays as it was, as does who ordered it. Operators read it, and pi reads it with the day once the To do is reported |
 | `/remind 2026-12-20` | asks you again on that day, with a note if you want one, which only operators read |
 | `/now` | takes a hold off, so that it asks again now |
-| `/done Left at the back door.` | reports it done, with a note if you want one. On lines of their own (Shift+Enter), `reference: AB-1234` and `date: 2026-12-19` are sent as those |
+| `/done Left at the back door.` | tells pi that it is done, with a note if you want one. On lines of their own (Shift+Enter), `reference: AB-1234` and `date: 2026-12-19` are sent as those |
 | `/cannot The shop stopped selling them` | reports that it cannot be done, with why |
-| `/open parcels.example Page 2 has them` | lets pi read a site that was closed to it, and tells it to look there itself. `for project` or `for everyone` behind the site opens it wider than for the automation that works on this. The preview says what opens |
+| `/open parcels.example Page 2 has them` | lets pi read a site that was closed to it, and tells it to look there itself. It opens for the task's project; `for automation` behind the site opens it only for the automation that works on this, and `for everyone` for all. One that is open already opens no wider. The preview says what opens |
 | `/lookup It is in last week's mail` | says that it is [no work for a person](questions.md#when-you-dont-agree) and tells pi to look it up itself, with a note if you want one |
 | `/self` | tells pi to do it itself, with a note if you want one |
 | `/leave` | tells pi to leave it out, with a note if you want one |
 | `/another Take the days from last year's orders` | tells pi to do it another way, in your words |
 | `/again` | sends the last report once more, where its run did not start |
+
+A tick tells pi nothing. So once the last step is ticked, chat asks at once whether it may tell pi, with the same preview as `/done`. Say `n` and the To do stays as it is. Where pi
+wants something back, chat asks you to type `/done` with it. A To do of one step has no number and no box: `/done` says it all.
 
 Under the steps stands **What pi tried first**, with the sites that were closed to it. Keeping an answer as a rule of the project is done in the console. An answer that opened
 a site is sent again with `/open`, which looks at the site once more. On a task on a folder no site opens: `/open` is refused with that reason.

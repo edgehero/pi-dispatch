@@ -1,7 +1,7 @@
 {
   "card": "WorkTodoCalm",
   "pr": 1745,
-  "words": "3baa8484dbb76903b70c7b5bc53df80aab2540f995e9dc4a1d6bc8492dc8ce58",
+  "words": "89b790c308f6e7cc020f6e13aabf0b5f849d33cb773c404f9ab48ada3744cea9",
   "elements": [
     {"el": "p-wtdc-ask", "kind": "panel", "status": "new", "as": "p-wkc-ask", "source": "admin/src/console/todo-part.mjs#TODO_WORDS", "golden": ["panels/task-todo-site.operator"], "shows": ["What pi tried first", "It could not open parcels.example", "Let pi read it", "no work for you", "I don't agree", "Done, tell pi"], "reason": "For a mail the button is I sent it, after which the task waits with the box for the answer open: #1895 builds that."},
     {"el": "p-wtdc-done", "kind": "panel", "status": "new", "as": "p-wkc-done", "source": "admin/src/console/panels/task.mjs#taskWhen", "golden": ["panels/task-todo-site.operator"], "shows": "When is it done?"},
