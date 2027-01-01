@@ -679,34 +679,49 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 		return { reopened: true };
 	};
 
+	/** What the item of `record` is on its forge now: `{ state }`, `{ state: "gone" }`, or `{}` where nobody can say; `unread` what the log says of that. */
+	const itemNow = async (record) => {
+		if (typeof readItem !== "function" || record.kind === "local" || (record.kind === "azure" && record.target.type === "issue")) return { unasked: true };
+		try {
+			return { state: (await readItem(itemJob(record)))?.state ?? null };
+		} catch (error) {
+			if (ITEM_GONE_STATUSES.includes(error?.status)) return { state: "gone" };
+			log("question_item_unread", { status: Number.isSafeInteger(error?.status) ? error.status : null });
+			return { unread: true };
+		}
+	};
+	const ITEM_ENDED = ["merged", "closed", "gone"];
+
 	/**
-	 * Issue #1857: the question that waits behind `record`, whose answer went on or which ended, is its person's now: its item and its person hear of
-	 * it as of any that opens. True where it opened here. What refused it is asked again by the sweep.
+	 * Issue #1857: the question that waits behind `record`, whose answer's run is over or which ended, is its person's now: its item and its person hear
+	 * of it as of any that opens. One that is nobody's to answer any more, since its automation changed or its item ended meanwhile, ends here unsaid:
+	 * nobody had seen it. What refused the opening is looked at again by the sweep. `ended` is a job that is known to be over.
 	 */
-	const openNext = async ({ id, generation }) => {
-		const opened = await store.openNext({ id, generation });
+	const openNext = async ({ id, generation }, ended = null) => {
+		const opened = await store.openNext({ id, generation, ended });
 		if (!opened.ok) {
 			if (opened.error) log("question_next_failed", { code: opened.error });
-			return false;
+			return;
 		}
 		const { record } = opened;
+		const over = (await policyOf(checkPolicy, record)).refused === "question-policy-changed" ? await store.withdraw({ id, cause: "policy", generation: record.generation }) : await itemNow(record).then(({ state }) => (ITEM_ENDED.includes(state) ? store.close({ id, cause: state }) : null));
+		if (over?.ok === true) return void log("question_next_ended", { id, cause: over.record.closed.cause });
 		log("question_next_opened", { id });
 		try { onOpened(record); } catch { /* telling a person decides nothing here */ }
-		// One that keeps its conversation had its comment as its run parked.
-		if (record.mode === "fresh" || isTodo(record)) await Promise.resolve(comment(itemJob(record), questionOpenComment(record.options, { unsaved: questionAskerOf(record)?.unsaved === true, set: (record.request?.questions?.length ?? 0) > 1, where: todoPlaceOf(record)?.where }))).catch(() => {});
-		return true;
+		await Promise.resolve(comment(itemJob(record), questionOpenComment(record.options, { unsaved: questionAskerOf(record)?.unsaved === true, set: (record.request?.questions?.length ?? 0) > 1, where: todoPlaceOf(record)?.where }))).catch(() => {});
 	};
 
 	return {
 		store,
 		/**
-		 * Issue #1857: the run `data` is the job of has output, or ended, so the answer it took is used and nothing gives it back: what was asked behind
-		 * it opens. For every run that goes on from an answer; it does nothing where nothing waits, and never throws.
+		 * Issue #1857: the queue job `jobId`, whose data is `data`, is over in its queue: what was asked behind the answer it went on with opens, where no
+		 * recovery goes on with it. `result` is what it returned: a run that waited paused and read its own answer names its question there. For every
+		 * job that ends; it reads nothing for one that took no answer, and never throws.
 		 */
-		async wentOn(data) {
-			const { id, generation } = data?.questionContinuation ?? {};
-			if (typeof id !== "string" || !Number.isSafeInteger(generation)) return false;
-			try { return await openNext({ id, generation }); } catch { return false; }
+		async over(data, jobId, result = null) {
+			const { id, generation } = data?.questionContinuation ?? result?.question ?? {};
+			if (typeof id !== "string" || !Number.isSafeInteger(generation)) return;
+			try { await openNext({ id, generation }, jobId); } catch { /* the sweep looks again */ }
 		},
 		/** Issue #1567: `reopenLost` for the worker that finds a lost run's job (question-pause-ends.mjs). */
 		reopenLost,
@@ -748,10 +763,7 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 				// Of the ask this run was queued for alone: one asked again since is another's, and this run's own refusal says so.
 				const older = { woken: { woken: true }, lost: { woken: true }, live: { busy: true }, unread: { error: "question-state-unavailable" } };
 				const left = record?.id === id && record.generation === generation ? await settlePaused(record) : older[await pauses.standing(id, generation)] ?? {};
-				if (left.woken === true) {
-					if (record?.next === true) await openNext(record);
-					return { woken: true, record };
-				}
+				if (left.woken === true) return { woken: true, record };
 				if (left.reopened === true) return { reopened: true, record };
 				if (left.error !== undefined) return { error: left.error };
 				if (left.busy === true || left.back === true) return { busy: true };
@@ -812,6 +824,8 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 			const given = await this.giveBack(data, jobId, "container-never-started");
 			if (given.error) log("question_give_back_failed", { jobId });
 			if (given.ok && given.say !== null) await comment(itemJob(given.record), given.say);
+			// Issue #1857: a container of it did start, so its answer is used: what was asked behind it opens once nobody can recover it any more.
+			if (given.kept) await openNext(data.questionContinuation);
 		},
 
 		/**
@@ -852,8 +866,9 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 					...(job.projectId !== undefined ? { projectId: job.projectId } : {}),
 					...(job.azure !== undefined ? { azure: job.azure } : {}),
 					flow: job.flow, key: ask.key, cue: ask.cue, options: ask.options, mode, runId, at: now(),
-					// Issue #1857: not for a run that would wait paused: behind another question nobody can answer it yet, so it ends, and asks then.
-					...(Number.isSafeInteger(startedAt) && !waits && item.kind !== "local" ? { startedAt } : {}),
+					// Issue #1857: not for a run that would wait paused: behind another question nobody can answer it yet, so it ends, and asks then. Nor for one that
+					// keeps its conversation: its own comment asked its person already, and a reply goes to that conversation. A To do has no such comment.
+					...(Number.isSafeInteger(startedAt) && !waits && item.kind !== "local" && (mode === "fresh" || todo) ? { startedAt } : {}),
 					...(Array.isArray(ask.choices) ? { choices: ask.choices } : {}),
 					...(typeof ask.question === "string" ? { text: ask.question } : {}),
 					// Issue #1238: the ask's request fields, scrubbed by readQuestionHandoff; absent clears an earlier ask's.
@@ -873,7 +888,7 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 					if (item.kind === "local") await Promise.resolve(onAsked({ job, record: published.record })).catch(() => log("question_task_untold", { id: published.record.id }));
 					// One that waits behind an answer opens under the generation after it.
 					const behind = published.role === "next";
-					out.question = { id: published.record.id, generation: published.record.generation + (behind ? 1 : 0), role: "ask", mode, cue: behind ? ask.cue : published.record.cue };
+					out.question = { id: published.record.id, generation: behind ? published.generation : published.record.generation, role: "ask", mode, cue: behind ? ask.cue : published.record.cue };
 					if (published.role === "opened" || published.role === "reopened") out.opened = published.record;
 					out.superseded = published.superseded;
 				}
@@ -1064,7 +1079,7 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 					if (left.error !== undefined) counts.failures++;
 					if (left.reopened === true || left.back === true) counts.returned++;
 					// It read it, so there is nothing left to look at.
-					if (left.woken === true && !(record.next === true && await openNext(record))) await store.checked(id);
+					if (left.woken === true) await (record.next === true ? openNext(record) : store.checked(id));
 					continue;
 				}
 				// Issue #1474: a folder task's next run is its folder's host's to make and to give the answer back for; here only its task is asked after.
@@ -1079,7 +1094,7 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 						if (given.say !== null) await Promise.resolve(comment(itemJob(given.record), given.say)).catch(() => {});
 					}
 					// A container of it did start, so there is nothing left to look at.
-					if (given.why === "question-started" && !(record.next === true && await openNext(record))) await store.checked(id);
+					if (given.why === "question-started") await (record.next === true ? openNext(record) : store.checked(id));
 					if (given.ok || given.error || record.state === "claimed") continue;
 				}
 				if (record.state !== "open" && record.state !== "answered") {
@@ -1113,19 +1128,10 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 					}
 					continue;
 				}
-				if (typeof readItem !== "function" || record.kind === "local" || (record.kind === "azure" && record.target.type === "issue")) continue;
-				let state = null;
-				try {
-					state = (await readItem(itemJob(record)))?.state ?? null;
-				} catch (error) {
-					if (ITEM_GONE_STATUSES.includes(error?.status)) state = "gone";
-					else {
-						log("question_item_unread", { status: Number.isSafeInteger(error?.status) ? error.status : null });
-						continue;
-					}
-				}
+				const { state, unasked, unread } = await itemNow(record);
+				if (unasked || unread) continue;
 				counts.checked++;
-				if (state === "merged" || state === "closed" || state === "gone") {
+				if (ITEM_ENDED.includes(state)) {
 					const done = await store.close({ id, cause: state });
 					if (done.ok) counts.closed++;
 				} else await store.checked(id);

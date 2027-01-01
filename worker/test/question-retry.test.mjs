@@ -251,6 +251,7 @@ test("a reopened question takes its own open time: a reply queued before it reop
 	w.clock.set(AT + 60_000);
 	const bound = await w.runtime.before(reply(w.repo, "@pi /approve", "gh-c-1"), { queuedAt: AT + 30_000 });
 	await w.store.claim({ id: asked.question.id, generation: 1, jobId: bound.answered.continuation });
+	await w.store.claim({ id: asked.question.id, generation: 1, jobId: bound.answered.continuation, started: true });
 	w.clock.set(AT + 3_600_000);
 	const again = await ask(w, "run-2");
 	assert.equal(again.opened?.openedAt, AT + 3_600_000, "reopened now");

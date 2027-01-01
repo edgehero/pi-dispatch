@@ -994,22 +994,19 @@ test("issue #1470: a container that never started uses no answer: both attempts,
 	}
 });
 
-test("issue #1857: what was asked behind an answer opens when its run ran, and not when no container of it came", { skip }, async () => {
-	for (const [what, run, opens] of [
-		["it ended well", async () => ({ code: 0, aborted: false, exitAuth: "verified" }), true],
-		["it stopped at its cap", async () => ({ code: 2, aborted: false, exitAuth: "verified", exitReason: "cost-cap" }), true],
-		["it crashed", async () => ({ code: 1, aborted: false, exitAuth: "verified" }), true],
-		["exit 125", async () => ({ code: 125, aborted: false }), false],
-		["stopped before the runtime was asked", async () => ({ code: 137, aborted: true, started: false }), false],
-	]) {
-		const w = await answeredAsk("a question");
-		const { version: _v, ...had } = (await w.d.store.read(w.id)).record;
-		const behind = await w.d.store.publish({ kind: had.kind, repo: had.repo, target: had.target, flow: had.flow, key: had.key, cue: had.cue, options: "free-text", mode: "fresh", text: "And the old exports?", runId: "run-behind", at: had.answer.at + 2, startedAt: had.answer.at + 1, continueJob: had.continueJob });
-		assert.equal(behind.role, "next", what);
-		await pickUp(w, { neverStartedExits: () => [125, 126, 127], runContainer: run }).catch((error) => assert.ok(error instanceof InfraRetry, String(error)));
-		const { record } = await w.d.store.read(w.id);
-		assert.deepEqual([record.text === "And the old exports?", record.next], opens ? [true, undefined] : [false, true], what);
-	}
+test("issue #1857: a run that crashed with an answer is tried again with it, whatever was asked behind it meanwhile, and only its end opens that", { skip }, async () => {
+	const w = await answeredAsk("a question");
+	const { version: _v, ...had } = (await w.d.store.read(w.id)).record;
+	const behind = await w.d.store.publish({ kind: had.kind, repo: had.repo, target: had.target, flow: had.flow, key: had.key, cue: had.cue, options: "free-text", mode: "fresh", text: "And the old exports?", runId: "run-behind", at: had.answer.at + 2, startedAt: had.answer.at + 1, continueJob: had.continueJob });
+	assert.equal(behind.role, "next");
+	let runs = 0;
+	const ends = (code) => ({ runContainer: async () => (runs++, { code, aborted: false, exitAuth: "verified" }) });
+	await pickUp(w, ends(1)).catch((error) => assert.ok(error instanceof InfraRetry, String(error)));
+	assert.deepEqual([runs, (await w.d.store.read(w.id)).record.state], [1, "claimed"]);
+	assert.equal((await pickUp(w, { ...ends(0), attemptsMade: 1 })).outcome, "completed", "the second attempt goes on with the answer");
+	assert.equal(runs, 2);
+	await w.d.runtime.over(w.fields, w.jobId);
+	assert.equal((await w.d.store.read(w.id)).record.text, "And the old exports?");
 });
 
 test("issue #1470: an answer's run that started keeps the answer, whatever came of it, and one whose start cannot be written down does not start", { skip }, async () => {

@@ -168,9 +168,9 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 
 	/**
 	 * A person's approval, `by` their name on the console and `digest` what they looked at. The request is taken first, in one step that
-	 * refuses anything but that very change still waiting, and only then is anything written. Safe to ask twice.
+	 * refuses anything but that very change still waiting, and only then is anything written. Safe to ask twice. `watched` as `carry` has it.
 	 */
-	async function apply({ requestId, digest, by }) {
+	async function apply({ requestId, digest, by, watched = false }) {
 		if (!DIGEST.test(digest ?? "") || !BY.test(by ?? "")) return { refused: "invalid" };
 		const read = await approvals.read(requestId);
 		if (read.error) throw new Error("the approval could not be read");
@@ -193,7 +193,7 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 			// The deadline came first: the store wrote its own decline.
 			if (changeOf(request)?.step !== "applying") return { refused: "answered" };
 		} else if (request.state !== "decided" || had.digest !== digest || had.by !== by || !["applying", "applied", "going"].includes(had.step)) return { refused: "answered" };
-		return carry(request, { watched: true });
+		return carry(request, { watched });
 	}
 
 	/**

@@ -4313,8 +4313,6 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// (nothing ran, and today's retry is cheaper). The container is dead, so nothing is paused. B1's handle is read
 		// defensively: absent, or without `exit`, means no exit checkpoint, never a failure. Neither call may throw out of here.
 		const neverStartedExit = isNeverStartedExit({ code, aborted, detached, clientKilled, started, abortReason, safeguarded: killedClientSafeguard, cancelRequested, workerShuttingDown }, neverStartedExits(job));
-		// Issue #1857: it ran, so what was asked while its answer waited is a person's now, where that was not seen as it began.
-		if (deps.questionTaken && !neverStartedExit) await deps.questionRuntime.wentOn?.(deps.rawApprovalJob ?? job);
 		const recoverable = armed && !aborted && !oomKilled && code !== EXIT_COMPLETED && code !== EXIT_POLICY && !neverStartedExit;
 		// Issue #686 part 3, review round 2 of #714: a venue whose box was not confirmed gone after the run (`lingering`,
 		// `openshell-bind`) takes NO exit checkpoint: the host tree may still be written, so a snapshot of it is not a state

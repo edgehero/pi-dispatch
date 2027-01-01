@@ -13180,7 +13180,8 @@ When a request comes back to Needs you, and what would have to change for it to 
 - **Advice 4, the worker: do not lose a question asked while an answer waits** (#1857, BUILT 2027-01-01 by the first of the two tests below, for a question that is not the answered one again). The store cannot tell a run that could not know of the answer from one that asks something else. A question whose run began after the answer, or whose digest is another one,
   could be kept beside it and opened once the answer is taken. The second test has a price: a run that could not know of the answer and asks the same in other words would then ask a person who
   answered already. The first has none in these histories, and leaves lost what a run that began before the answer asks of something else. So a flow still gives a new decision its own key.
-  It opens when the answer's run is under way and not before, since it takes the record of that answer, which a run that never started gives back. REJECTED: a record of its own beside the answered one, since a flow, its caps, its withdrawals and every reader go by one record for a key.
+  It opens when the answer's run is over and not before, since it takes the record of that answer: a run that never started gives it back, and one that crashed is tried again or recovered with it. REJECTED: opening as that run has output, since its retry then found its answer gone. A question of a run
+  that keeps its conversation is not kept: that run's own comment asked its person already. One whose automation changed or whose item ended by then ends unsaid. REJECTED: a record of its own beside the answered one, since a flow, its caps, its withdrawals and every reader go by one record for a key.
   A council is not asked about it: its run is over by then, so it is its person's. Two runs that ask something else each leave the newest, as an open question's own next ask takes its place.
 - REJECTED: one row for two questions of one issue, or for two that read alike. The person would answer one and believe that both are settled. #1649 studies answering similar ones together, which is a person's own choice.
 - **Traces to**: `REQ-QUESTION-LIFECYCLE`, `REQ-PROTECTED-CHANGE`, `INT-ON-NEEDS-PERSON-HOOK-CONTRACT`, `DES-QUESTION-RECORD-IS-THE-TRUTH`
@@ -20648,8 +20649,9 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   estimate judges a job not zero-rated, so it can name a larger figure than the worker holds and never a smaller one.
   **The models its roles add (AMENDED 2027-01-01, #1859)**: a run may also call the models that the
   [roles](../docs/model-roles.md) of its deployment and its project name, so the estimate counts them by the worker's own rule
-  (`resolveModelRoles`, `roleModelsJoin`): a job whose own model is free and whose role's is paid names its cap. Where a role picks between
-  models, or where the roles or the job's project cannot be read, nobody knows before the run which one it calls, so the page says "may cost up
+  (`resolveModelRoles`, `roleModelsJoin`): a job whose own model is free and whose role's is paid names its cap. In a map with a role that picks
+  between models every role stays in the billing class of the job's own (`resolveRoleCandidates`), so beside a model on a plan one that only a key
+  can pay counts for nothing, where every machine's logins could be read. Where a role may still pick a paid one, or where the roles or the job's project cannot be read, nobody knows before the run which one it calls, so the page says "may cost up
   to" and never that it is free. REJECTED: naming $0 until the run picked, which is what #1859 was.
   `CONST-BUDGET-BEFORE-TOKENS` is unchanged: the worker still reserves at pickup, after every free gate, and the
   page only says beforehand what that reserve will be. A retry also runs a job again, through every pre-spend gate, so

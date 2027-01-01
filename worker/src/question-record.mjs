@@ -260,6 +260,10 @@ export const QUESTION_RESIDENT_DROPPED_TTL_MS = 86_400_000;
 export const QUESTION_RESIDENT_CHECK_INTERVAL_MS = 2 * 3_600_000;
 /** How often the sweep reads one open question's item state, and the most reads one tick makes. */
 export const QUESTION_CHECK_INTERVAL_MS = 30 * 60_000;
+/** Issue #1857: how long a failed run may still be recovered by whoever finds it stalled; only then does what was asked behind its answer open. */
+export const QUESTION_NEXT_SETTLE_MS = 5 * 60_000;
+/** The recoveries a run may have, `RECOVERY_CAP` of recovery-queue.mjs (see `recoveredKeys`). */
+const RECOVERIES = 2;
 export const QUESTION_CHECKS_PER_TICK = 20;
 /** The asking job's data a fresh-mode record keeps, in bytes, and the run ids it remembers. */
 export const QUESTION_CONTINUE_JOB_MAX_BYTES = 128 * 1024;
@@ -696,23 +700,66 @@ end
 local function writeBeside()
  for _, b in ipairs(p.beside) do if type(b.next) == 'string' then redis.call('SET', b.key, b.next, 'KEEPTTL') end end
 end
+-- Issue #1857: whether the run that took this record's answer is over, so that its answer is used and nobody goes on with it any more. Its jobs are
+-- KEYS[6] on (takerKeys): its own on each of its p.queues queues, then each recovery's claim and its jobs. The last of them that there is decides, since a
+-- crashed run goes on under the next. One that failed may yet be recovered by whoever finds it stalled, so it is over only a while later: the second
+-- value is when. A claim whose job is on no queue that is known here is over where that very job says so (p.ended), or once the claim lapsed.
+local function used(rec)
+ local a = rec.answer
+ return type(a) == 'table' and (a.startedAt ~= nil or (type(a.actor) == 'table' and a.actor.kind == 'resume'))
+end
+local function runOver(rec)
+ local q = p.queues
+ for n = ${RECOVERIES}, 0, -1 do
+  local first = n == 0 and 6 or 7 + q + (n - 1) * (q + 1)
+  local seen = false
+  for i = first, first + q - 1 do if redis.call('EXISTS', KEYS[i]) == 1 then
+   seen = true
+   local ended = tonumber(redis.call('HGET', KEYS[i], '${JOB_FIELD.finished}') or '')
+   if not ended then return false end
+   if not redis.call('HGET', KEYS[i], '${JOB_FIELD.result}') and at < ended + ${QUESTION_NEXT_SETTLE_MS} then return false, ended + ${QUESTION_NEXT_SETTLE_MS} end
+  end end
+  if seen then return true end
+  if n > 0 and redis.call('EXISTS', KEYS[first - 1]) == 1 then return p.ended == rec.answer.continuation .. '.r' .. n end
+ end
+ return true
+end
 local r, bad = decode(redis.call('GET', KEYS[1]))
 if bad then return {'refused', bad} end
 -- Issue #1166: a write a resident's lease holder makes runs behind that lease (KEYS[6], its value in p.lease), as the
 -- holder's other writes do: a holder that lost its lease changes nothing, however late its write arrives.
 if p.lease ~= nil and redis.call('GET', KEYS[6]) ~= p.lease then return {'refused', 'question-fenced'} end
--- Issue #1857: the question another run asked while this one's answer waited opens once the run that took the answer is under way, or once
--- this one ended without one. From here on it is published as any ask is, under the next generation, and waits since now.
+-- Issue #1857: the question another run asked while this one's answer waited or was worked on opens once that run is over, or once this one ended
+-- without one: opened sooner it would take the answer from a run that is tried again. From here on it is published as any ask is, under the
+-- generation that was kept for it.
+local opens = nil
 if op == 'next' then
  if not r then return {'refused', 'question-missing'} end
  if type(r.next) ~= 'table' then return {'refused', 'question-none-next'} end
  if r.generation ~= p.generation then return {'refused', 'question-stale'} end
- if r.state ~= 'withdrawn' and r.state ~= 'expired' and not (r.state == 'claimed' and type(r.answer) == 'table' and r.answer.startedAt) then return {'refused', 'question-not-started'} end
- p = r.next; r.next = nil; op = 'publish'
+ if r.state ~= 'withdrawn' and r.state ~= 'expired' then
+  if r.state ~= 'claimed' or not used(r) then return {'refused', 'question-run-waits'} end
+  if r.answer.continuation ~= p.taker then return {'refused', 'question-moved'} end
+  local over, when = runOver(r)
+  if not over then redis.call('ZADD', KEYS[5], when or at + interval, r.id); return {'refused', 'question-run-waits'} end
+ end
+ opens = r.next; p = opens; r.next = nil; op = 'publish'
 end
 if op == 'publish' then
  local role
  local page = p.mode == 'page' and resident
+ -- Issue #1857: the answer's own run may ask again as it ends, and so may a recovery of it.
+ local own = false
+ if r and type(r.answer) == 'table' and type(r.answer.continuation) == 'string' then
+  own = r.answer.continuation == p.runId
+  for n = 1, ${RECOVERIES} do own = own or p.runId == r.answer.continuation .. '.r' .. n end
+ end
+ local working = false
+ if r and not opens and not page and not own and p.startedAt and r.state == 'claimed' then
+  if r.answer.continuation ~= p.taker then return {'refused', 'question-moved'} end
+  -- One whose run has not started is not used, whatever became of its job: the sweep gives it back, and it is asked again first.
+  working = not used(r) or not runOver(r)
+ end
  if page and r then
   -- Issue #1166: the same block in any state changes nothing, so the page read every minute writes nothing; only a
   -- block that left the page (or whose entry stopped asking) and came back opens it again. A changed block asks again.
@@ -729,15 +776,16 @@ if op == 'publish' then
  elseif r and r.state == 'open' then
   if r.askedRunId == p.runId then return {'ok', cjson.encode(r), 'unchanged', '[]'} end
   role = 're-asked'
- elseif r and r.state == 'answered' and at < claimBy(r) then
+ elseif working or (r and not opens and r.state == 'answered' and at < claimBy(r)) then
   -- Issue #1857: a run that began after the answer knew of it, or could have, so what else it asks is a question of its own. It is kept
-  -- here until the answer's run is under way: opened now it would take the place of an answer nobody used yet. The newest one alone, as an
-  -- open question's own next ask takes its place.
+  -- here until the answer's run is over: opened now it would take the place of an answer that is not used yet. The newest one alone, as an
+  -- open question's own next ask takes its place. Its generation is its own from here on, so no other ask gets it and its run names no other.
   if p.startedAt and p.startedAt > r.answer.at and not sameAsk(r, p) then
-   p.at = at; r.next = p
+   p.at = at; p.generation = (type(r.next) == 'table' and r.next.generation or r.generation) + 1; p.taker = nil; p.queues = nil; p.recovered = nil; r.next = p
    if r.version < ${QUESTION_NEXT_VERSION} then r.version = ${QUESTION_NEXT_VERSION} end
    redis.call('SET', KEYS[1], cjson.encode(r), 'KEEPTTL')
-   return {'ok', cjson.encode(r), 'next', '[]'}
+   if r.state == 'claimed' then redis.call('ZADD', KEYS[5], at + interval, r.id) end
+   return {'ok', cjson.encode(r), 'next', '[]', p.generation}
   end
   return {'ok', cjson.encode(r), 'kept', '[]'}
  elseif r then role = 'reopened'
@@ -751,12 +799,14 @@ if op == 'publish' then
   if opened >= opensMax then return {'refused', 'question-rate'} end
   redis.call('HSET', KEYS[7], 'since', since, 'opened', opened + 1)
  end
- -- Issue #1857: a run that asks what waits behind this one asks it here, so it is not asked a second time.
- if type(r) == 'table' and type(r.next) == 'table' and (role == 'reopened' or sameAsk(r.next, p)) then r.next = nil end
+ -- Issue #1857: what waits behind this one is asked here by a run that asks the same, and any later one takes its place where nothing is asked now. The
+ -- answer's own run puts its question before it: a person sees that first.
+ local before, kept = type(r) == 'table' and r.generation or 0, type(r) == 'table' and type(r.next) == 'table' and r.next.generation or 0
+ if kept > 0 and ((role == 'reopened' and not own) or sameAsk(r.next, p)) then r.next = nil end
  if role == 're-asked' then
-  r.generation = r.generation + 1; r.askCount = r.askCount + 1
+  r.generation = math.max(before, kept) + 1; r.askCount = r.askCount + 1
  elseif role == 'reopened' then
-  r.generation = r.generation + 1; r.askCount = 1; r.answer = nil; r.closed = nil; r.state = 'open'; r.openedAt = at
+  r.generation = opens and opens.generation > before and opens.generation or math.max(before, kept) + 1; r.askCount = 1; r.answer = nil; r.closed = nil; r.state = 'open'; r.openedAt = at
   redis.call('PERSIST', KEYS[1])
  else
   r = {version = 1, id = p.id, state = 'open', generation = 1, askCount = 1, runs = {}, firstAskedAt = at, openedAt = at}
@@ -767,10 +817,13 @@ if op == 'publish' then
  local same = role == 're-asked' and (not page or r.options == 'todo') and sameAsk(r, p)
  if r.version < needed then r.version = needed end
  for _, f in ipairs({'kind', 'repo', 'target', 'projectId', 'azure', 'flow', 'key', 'cue', 'options', 'choices', 'mode', 'text', 'commentId', 'triggerIndex', 'configDigest', 'sessionKey', 'host', 'continueJobJson', 'queue', 'resident', 'item', 'worker', 'request', 'todo', 'sessionUntil', 'asker', 'closedSites'}) do r[f] = p[f] end
- r.askedRunId = p.runId; r.askedAt = at; r.expiresAt = at + expiry
+ local askedAt = at
+ -- Issue #1857: a person was asked now, but a run that began after the question was kept knew of it, so that run may take it back.
+ r.keptAt = opens and opens.at or nil
+ r.askedRunId = p.runId; r.askedAt = askedAt; r.expiresAt = at + expiry
  if not same then r.ticks = nil; r.hold = nil; r.returned = nil; r.same = nil; r.restepped = nil; redis.call('DEL', photos .. r.id)
  else
-  local from = type(r.same) == 'table' and r.same.to == r.generation - 1 and r.same.from or r.generation - 1
+  local from = type(r.same) == 'table' and r.same.to == before and r.same.from or before
   r.same = {from = from, to = r.generation}
  end
  if type(r.hold) == 'table' then r.expiresAt = math.max(r.expiresAt, tonumber(r.hold['until']) + expiry) end
@@ -820,7 +873,7 @@ if op == 'publish' then
    if page then redis.call('PEXPIRE', prefix .. o.id, droppedTtl) end
   end
  end
- redis.call('SADD', KEYS[2], r.id); redis.call('ZADD', KEYS[3], at, r.id); redis.call('ZADD', KEYS[4], r.expiresAt, r.id)
+ redis.call('SADD', KEYS[2], r.id); redis.call('ZADD', KEYS[3], askedAt, r.id); redis.call('ZADD', KEYS[4], r.expiresAt, r.id)
  if page then redis.call('ZADD', KEYS[8], at, r.id) end
  if role ~= 're-asked' then redis.call('ZADD', KEYS[5], page and residentCheckAt(r.id, true) or at + interval, r.id) end
  save(KEYS[1], r, false)
@@ -1017,6 +1070,7 @@ elseif op == 'resumed' then
  if r.askedRunId ~= p.askedRunId then return {'refused', 'question-stale'} end
  r.state = 'claimed'; r.answer = {decisionId = p.runId, actor = {kind = 'resume', id = 'resume'}, text = '', at = at, continuation = p.runId, claimedAt = at}
  unindex(r.id); save(KEYS[1], r, true)
+ if type(r.next) == 'table' then redis.call('ZADD', KEYS[5], at + interval, r.id) end
 elseif op == 'withdraw' then
  if r.state == 'withdrawn' and r.closed and r.closed.cause == p.cause and (r.closed.by or '') == (p.by or '') then return {'ok', cjson.encode(r)} end
  -- Issue #1166: a resident's question goes when its block leaves the page (page) or its entry stops asking
@@ -1040,7 +1094,7 @@ elseif op == 'withdraw' then
  end
  -- Issue #1474: a person who drops a task on a folder withdraws its question, never an answer somebody gave to it meanwhile.
  if p.open and r.state ~= 'open' then return {'refused', 'question-already-answered'} end
- if p.cause == 'flow' and (r.flow ~= p.flow or not (p.startedAt > r.askedAt)) then return {'refused', 'question-withdraw-stale'} end
+ if p.cause == 'flow' and (r.flow ~= p.flow or not (p.startedAt > (r.keptAt or r.askedAt))) then return {'refused', 'question-withdraw-stale'} end
  -- The policy's generation is exact: a run that asked again since, whatever it asked, asked under the trigger as it is now.
  if p.generation and (p.cause == 'policy' and p.generation ~= r.generation or not stands(r, p.generation)) then return {'refused', 'question-stale'} end
  -- Issue #1567: an answer of the kind p.actor alone. A question that opened again keeps its generation, so what stands there now may be another's.
@@ -1483,7 +1537,7 @@ export function fenceOf(fence) {
  * for a claim that ran out. Spelled here, since `recovery-queue.mjs` brings the whole queue with it, and this module is a leaf the
  * console's pages read: held to its `RECOVERY_CAP`, `recoveryClaimKey` and `recoveryJobId` by worker/test/question-enqueue.test.mjs.
  */
-export const recoveredKeys = (jobId, queues) => [1, 2].flatMap((n) => {
+export const recoveredKeys = (jobId, queues) => Array.from({ length: RECOVERIES }, (_, i) => i + 1).flatMap((n) => {
 	const recovery = `${jobId}.r${n}`;
 	return [`run:recover:claim:${jobId}:${n}`, ...queues.map((queue) => queueKey(queue, recovery))];
 });
@@ -1492,7 +1546,7 @@ export const recoveredKeys = (jobId, queues) => [1, 2].flatMap((n) => {
 const takerKeys = (record) => {
 	const queues = [...new Set([record.queue ?? "pi-jobs", "pi-jobs"])];
 	const recovered = recoveredKeys(record.answer?.continuation, queues);
-	return { all: [...queues.map((queue) => queueKey(queue, record.answer?.continuation)), ...recovered], recovered: recovered.length };
+	return { all: [...queues.map((queue) => queueKey(queue, record.answer?.continuation)), ...recovered], recovered: recovered.length, queues: queues.length };
 };
 
 /** Methods return `{ ok, ... }`, `{ refused }` or `{ error }` (a code only, never a value). */
@@ -1543,7 +1597,7 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		try {
 			superseded = JSON.parse(result[3]);
 		} catch {}
-		return { ...out, role: result[2], superseded: Array.isArray(superseded) ? superseded.filter((x) => ID.test(x)) : [] };
+		return { ...out, role: result[2], ...(result[2] === "next" ? { generation: Number(result[4]) } : {}), superseded: Array.isArray(superseded) ? superseded.filter((x) => ID.test(x)) : [] };
 	};
 	const besideOf = (list) => list.map(({ key, was, next }) => ({ key, was: sha1(was), ...(typeof next === "string" ? { next } : {}) }));
 	// Each move reads the record first, so the item set key comes from the record itself, never from the caller.
@@ -1570,7 +1624,8 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		taken: (record) => safe(async () => ({ ok: true, gone: record?.state === "claimed" && startsJob(record) && (await redis.exists(...takerKeys(record).all)) === 0 })),
 		/**
 		 * Publish an ask: `{ ok, record, role, superseded }`, role one of opened, reopened, re-asked, unchanged, kept, and next (issue #1857):
-		 * asked by a run that began (`startedAt`) after the answer that still waits for its run, and kept behind it until `openNext`. A
+		 * asked by a run that began (`startedAt`) after the answer whose run is not over, and kept behind it until `openNext`, `generation` the one it will
+		 * have. A question whose asker names no `startedAt` takes the place of an answer that is being worked on, as ever. A
 		 * resident's ask (issue #1166, mode `page`) comes from its holder with its lease's `fence`, and is refused without one.
 		 */
 		publish: (ask, { fence = null } = {}) => safe(async () => {
@@ -1580,18 +1635,29 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 			if (page && fenceOf(fence) === null) return { refused: "question-fenced" };
 			const id = page ? residentQuestionId(fields.resident, fields.key) : questionId(fields);
 			if (clock() === null) return { refused: "clock-invalid" };
-			return publishedOf(await run("publish", id, fields, { ...fields, id }, page ? fenceOf(fence) : null));
+			if (fields.startedAt === undefined || page) return publishedOf(await run("publish", id, fields, { ...fields, id }, page ? fenceOf(fence) : null));
+			// Issue #1857: whether the run that took an answer under this key still goes on is its jobs' to say, so they are named first. Asked again where another
+			// run has it by the time the script looks.
+			for (let tries = 0; ; tries += 1) {
+				const got = await read(id);
+				const taker = got.ok && got.record?.state === "claimed" ? takerKeys(got.record) : null;
+				const out = publishedOf(await run("publish", id, fields, { ...fields, id, ...(taker === null ? {} : { taker: got.record.answer.continuation, queues: taker.queues, recovered: taker.recovered }) }, null, taker?.all ?? null));
+				if (out.refused !== "question-moved" || tries === 2) return out;
+			}
 		}),
 		/**
-		 * Issue #1857: open the question that waits behind `id` at `generation`, now that the run which took the answer is under way, or the one before
-		 * it ended: as `publish` answers, `reopened`. Refused `question-not-started` before that, and `question-none-next` where there is none.
+		 * Issue #1857: open the question that waits behind `id` at `generation`, now that the run which took the answer is over, or the question before
+		 * it ended: as `publish` answers, `reopened`. Refused `question-run-waits` before that, looked at again by the sweep when it may be, and
+		 * `question-none-next` where there is none. `ended` is a job that is known to be over, for a recovery on a queue this record does not name.
 		 */
-		openNext: ({ id, generation } = {}) => safe(async () => {
+		openNext: ({ id, generation, ended = null } = {}) => safe(async () => {
 			const got = await read(id);
 			if (!got.ok || got.newer) return got.newer ? { refused: "question-newer" } : got;
 			if (!got.record) return { refused: "question-missing" };
 			if (clock() === null) return { refused: "clock-invalid" };
-			return publishedOf(await run("next", id, got.record, { generation }));
+			if (got.record.next !== true) return { refused: "question-none-next" };
+			const taker = takerKeys(got.record);
+			return publishedOf(await run("next", id, got.record, { generation, taker: got.record.answer?.continuation ?? null, queues: taker.queues, recovered: taker.recovered, ...(RUN_ID.test(ended ?? "") ? { ended } : {}) }, null, taker.all));
 		}),
 		/**
 		 * Bind an answer: a decision (`approved`, `declined`) on an approve-decline question, a `choice` key on a choice one

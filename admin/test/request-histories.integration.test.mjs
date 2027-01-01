@@ -68,7 +68,7 @@ const SILENT = new Proxy({}, { get: (_, name) => (name === "then" ? undefined : 
 
 /** One deployment: its stores, its run history and its operator's script, `at` minutes after nine. */
 function world(name) {
-  let at = T0, under = null;
+  let at = T0, under = null, answers = null;
   const now = () => at, prefix = `${PREFIX}${sha(name).slice(0, 8)}:`, repo = `acme/${sha(name).slice(0, 8)}-${tail}`;
   const store = makeQuestionStore({ redis, now, prefix });
   // `means` is which decision a text is about, for what a row shows. The console has no such thing: only this test knows.
@@ -76,8 +76,8 @@ function world(name) {
   const w = { store, repo, requests, means, down: false, told, minute: (m) => { at = T0 + m * MIN; } };
   // The real "once a request", on a client that remembers what it claimed, so that this test can take it away again.
   const needs = makeNeedsPerson({ redis: { set: (...args) => (claims.push(args[0]), redis.set(...args)) }, fire: (f) => told.push(f.jobId), now });
-  const saying = [];
-  const runtime = makeQuestionRuntime({ store, now, onOpened: (record) => saying.push(needs.say(openedNeedOf(record))), host: "mini1", checkPolicy: () => ({ ok: true }), enqueueContinuation: async (record) => ({ jobId: questionContinuationJobId(record) }) });
+  const asides = [];
+  const runtime = makeQuestionRuntime({ store, now, onOpened: (record) => asides.push(needs.say(openedNeedOf(record))), host: "mini1", checkPolicy: () => ({ ok: true }), enqueueContinuation: async (record) => ({ jobId: questionContinuationJobId(record) }) });
   const jobOf = (n, over = {}) => ({ kind: "github", repo, target: { type: "issue", number: n, title: "t", body: "b" }, flow: "fix", provider: "anthropic", model: "m", maxTurns: 20, awaitInput: true, trigger: { deliveryId: `d-${n}`, sender: { id: 7 }, matched: { index: 0, type: "label", label: "pi:new" } }, ...over });
   const ran = (id, n, over = {}) => runs.splice(0, runs.length, { v: 1, jobId: id, kind: "github", target: `${repo}#${n}`, project: "web", outcome: "completed", reason: null, startedAt: new Date(at - 5 * MIN).toISOString(), endedAt: new Date(at).toISOString(), ...over }, ...runs.filter((r) => r.jobId !== id));
   /** One run of a job, start to end, by the processor. Its container leaves what pi asked or took back, and its last line is signed. */
@@ -102,7 +102,10 @@ function world(name) {
     await Promise.all(saying);
     assert.equal(out.outcome, "completed", out.reason);
     ran(id, n, { reason: out.reason ?? null, ...(out.question ? { question: out.question } : {}) });
-    under = null;
+    // The run that took an answer is over, which the worker says as its queue has it finished (`over`).
+    if (answers !== null) await runtime.over(answers, under);
+    await Promise.all(asides.splice(0));
+    under = answers = null;
     return out;
   };
   /** A run that ends on a question about the decision `is`. */
@@ -118,10 +121,8 @@ function world(name) {
     const { record } = await store.read(idOf(n, key));
     under = questionContinuationJobId(record);
     assert.equal((await store.claim({ id: record.id, generation: record.generation, jobId: under })).ok, true);
-    // Its container starts, and has output: what the worker says then (`wentOn`).
     assert.equal((await runtime.started({ record, jobId: under })).ok, true);
-    await runtime.wentOn({ questionContinuation: { id: record.id, generation: record.generation } });
-    await Promise.all(saying.splice(0));
+    answers = { questionContinuation: { id: record.id, generation: record.generation } };
   };
   w.forgets = async (n, key = "limit") => {
     const keys = (await redis.keys(`${prefix}*`)).filter((k) => k.endsWith(idOf(n, key)));

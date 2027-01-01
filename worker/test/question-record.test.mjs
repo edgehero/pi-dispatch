@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
-import {
+import { queueKey } from "../src/bullmq-internals.mjs";
+import { QUESTION_NEXT_SETTLE_MS,
 	exposedQuestion,
 	makeQuestionStore,
 	publicQuestion,
@@ -200,37 +201,120 @@ test("a re-ask while an answer waits for its continuation keeps the answer", { s
 	assert.equal(kept.record.generation, 1);
 });
 
-/** An answered question whose run waits for a slot, and what another run asks under its key. */
+/** An answered question whose run waits for a slot, and what another run asks under its key. `job` is that run's in its queue: waiting, or over with `finished`. */
 async function answeredAt10() {
 	const all = await setup();
 	const { store, clock, repo } = all;
+	const cont = `cont-${randomBytes(6).toString("hex")}`;
 	const { record } = await store.publish(ask(repo));
 	clock.set(AT + 10);
-	await store.answer({ id: record.id, generation: 1, decisionId: "job-1", actor: { kind: "forge", id: "h1" }, text: "yes", continuation: "cont-1" });
+	await store.answer({ id: record.id, generation: 1, decisionId: `job-${cont}`, actor: { kind: "forge", id: "h1" }, text: "yes", continuation: cont });
 	clock.set(AT + 20);
 	const other = (over = {}) => store.publish(ask(repo, { runId: "run-2", text: "Delete the old exports?", startedAt: AT + 11, ...over }));
-	return { ...all, id: record.id, other, raw: async () => JSON.parse(await redis.get(keys.record(record.id))) };
+	const made = [];
+	const job = async (fields = {}, name = cont) => { made.push(queueKey("pi-jobs", name)); await redis.hset(made.at(-1), { data: "{}", ...fields }); };
+	const over = (result = true, name = cont) => job({ finishedOn: String(AT + 30), ...(result ? { returnvalue: "{}" } : {}) }, name);
+	const starts = async () => { await store.claim({ id: record.id, generation: 1, jobId: cont }); return store.claim({ id: record.id, generation: 1, jobId: cont, started: true }); };
+	const clean = async () => { if (made.length > 0) await redis.del(...made); };
+	return { ...all, id: record.id, cont, other, job, over, starts, clean, made, raw: async () => JSON.parse(await redis.get(keys.record(record.id))) };
 }
+const WAITS = { refused: "question-run-waits" };
 
-test("issue #1857: another question of a run that began after the answer waits behind it, and opens once the run that took the answer started", { skip }, async () => {
-	const { store, clock, id, other, raw } = await answeredAt10();
+test("issue #1857: another question of a run that began after the answer waits behind it, and opens once the run that took the answer is over", { skip }, async (t) => {
+	const { store, clock, id, cont, other, job, over, clean, raw } = await answeredAt10();
+	t.after(clean);
 	const held = await other();
-	assert.deepEqual([held.role, held.record.state, held.record.generation, held.record.text, held.record.next], ["next", "answered", 1, ask("r").text, true]);
+	assert.deepEqual([held.role, held.generation, held.record.state, held.record.generation, held.record.text, held.record.next], ["next", 2, "answered", 1, ask("r").text, true]);
 	assert.equal((await raw()).version, 10, "an older build leaves it alone");
 	assert.equal(JSON.stringify(held.record).includes("Delete the old exports?"), false, "its words are nobody's to read yet");
 	assert.ok(await redis.pttl(keys.record(id)) > 0, "the answer's own time still runs");
-	assert.deepEqual(await store.openNext({ id, generation: 1 }), { refused: "question-not-started" }, "the answer's run waits");
-	await store.claim({ id, generation: 1, jobId: "cont-1" });
-	assert.deepEqual(await store.openNext({ id, generation: 1 }), { refused: "question-not-started" }, "taken, and its container may still not start");
+	assert.deepEqual(await store.openNext({ id, generation: 1 }), WAITS, "the answer's run waits");
+	await job();
+	await store.claim({ id, generation: 1, jobId: cont });
+	assert.deepEqual(await store.openNext({ id, generation: 1 }), WAITS, "taken, and its container may still not start");
 	clock.set(AT + 30);
-	await store.claim({ id, generation: 1, jobId: "cont-1", started: true });
+	await store.claim({ id, generation: 1, jobId: cont, started: true });
 	assert.ok(await redis.zscore(keys.check, id), "the sweep looks at it, should nobody else open it");
+	assert.deepEqual(await store.openNext({ id, generation: 1 }), WAITS, "at work, or to be tried again: the answer is that run's");
+	await over();
 	assert.deepEqual(await store.openNext({ id, generation: 2 }), { refused: "question-stale" });
 	clock.set(AT + 40);
 	const { role, record } = await store.openNext({ id, generation: 1 });
-	assert.deepEqual([role, record.state, record.generation, record.askCount, record.text, record.askedRunId, record.askedAt, record.openedAt, record.answer, record.next], ["reopened", "open", 2, 1, "Delete the old exports?", "run-2", AT + 40, AT + 40, undefined, undefined]);
+	assert.deepEqual([role, record.state, record.generation, record.askCount, record.text, record.askedRunId, record.askedAt, record.openedAt, record.answer, record.next], ["reopened", "open", 2, 1, "Delete the old exports?", "run-2", AT + 40, AT + 40, undefined, undefined], "a person is asked now");
 	assert.deepEqual([await redis.zscore(keys.open, id), await redis.pttl(keys.record(id))], [String(AT + 40), -1]);
 	assert.deepEqual(await store.openNext({ id, generation: 2 }), { refused: "question-none-next" }, "once");
+	assert.equal(await redis.exists(`run:recover:claim:${cont}:1`, `run:recover:claim:${cont}:2`), 0, "and it wrote nothing in a recovery's place");
+	// A run that began after it was asked takes it back, though it began before it opened.
+	assert.equal((await store.withdraw({ id, cause: "flow", flow: "review", startedAt: AT + 21, by: "run-3" })).record.state, "withdrawn");
+});
+
+test("issue #1857: an answer's run that crashed keeps its answer: nothing opens while it is tried again, recovered, or may yet be", { skip }, async (t) => {
+	const w = await answeredAt10();
+	t.after(w.clean);
+	const next = (ended) => w.store.openNext({ id: w.id, generation: 1, ended });
+	await w.other();
+	await w.starts();
+	// It failed for good: whoever finds it stalled queues its recovery after that.
+	await w.over(false);
+	assert.deepEqual(await next(), WAITS);
+	assert.equal(await redis.zscore(keys.check, w.id), String(AT + 30 + QUESTION_NEXT_SETTLE_MS), "looked at again when nobody can recover it any more");
+	const claim = `run:recover:claim:${w.cont}:1`;
+	w.made.push(claim);
+	await redis.set(claim, "host-1");
+	w.clock.set(AT + 30 + QUESTION_NEXT_SETTLE_MS);
+	assert.deepEqual(await next(), WAITS, "its recovery is on its way");
+	await w.job({}, `${w.cont}.r1`);
+	assert.deepEqual(await next(), WAITS);
+	assert.equal((await w.store.claim({ id: w.id, generation: 1, jobId: w.cont })).ok, true, "and has the answer");
+	await w.store.claim({ id: w.id, generation: 1, jobId: w.cont, started: true });
+	await w.over(true, `${w.cont}.r1`);
+	assert.equal((await next()).record.text, "Delete the old exports?");
+	// A recovery on another machine's own queue, which the record does not name: that job says so itself.
+	const far = await answeredAt10();
+	t.after(far.clean);
+	await far.other();
+	await far.starts();
+	await far.over();
+	far.made.push(`run:recover:claim:${far.cont}:1`);
+	await redis.set(far.made.at(-1), "host-2");
+	assert.deepEqual(await far.store.openNext({ id: far.id, generation: 1 }), WAITS);
+	assert.deepEqual(await far.store.openNext({ id: far.id, generation: 1, ended: far.cont }), WAITS, "the run it goes on for says nothing of it");
+	assert.equal((await far.store.openNext({ id: far.id, generation: 1, ended: `${far.cont}.r1` })).ok, true);
+});
+
+test("issue #1857: an answer that is taken and not used yet is not replaced either, by another question or by the same one", { skip }, async (t) => {
+	const w = await answeredAt10();
+	t.after(w.clean);
+	await w.job();
+	await w.store.claim({ id: w.id, generation: 1, jobId: w.cont });
+	assert.equal((await w.other({ startedAt: AT + 9, text: ask("r").text })).role, "kept", "asked by a run that could not know of the answer");
+	assert.equal((await w.other({ text: ask("r").text })).role, "kept");
+	assert.equal((await w.other()).role, "next");
+	assert.equal((await w.store.claim({ id: w.id, generation: 1, jobId: w.cont, started: true })).wrote, true, "its run has it still");
+	// Nor where its job is gone before it started: the sweep gives the answer back.
+	const lost = await answeredAt10();
+	await lost.store.claim({ id: lost.id, generation: 1, jobId: lost.cont });
+	assert.equal((await lost.other()).role, "next");
+	// That run ends with a question of its own: it comes first, and the other one stays behind it.
+	const own = await w.other({ runId: w.cont, text: "Keep the index?", startedAt: AT + 20 });
+	assert.deepEqual([own.role, own.record.text, own.record.generation, own.record.next], ["reopened", "Keep the index?", 3, true]);
+	// Once it is over, a later question under the key is a person's at once.
+	const done = await answeredAt10();
+	t.after(done.clean);
+	await done.starts();
+	await done.over();
+	assert.equal((await done.other()).role, "reopened");
+	const gone = await answeredAt10();
+	await gone.starts();
+	assert.equal((await gone.other()).role, "reopened", "and where the queue has let go of its job");
+});
+
+test("issue #1857: a question that waits keeps the generation its run was told, and no other question gets it", { skip }, async () => {
+	const w = await answeredAt10();
+	assert.deepEqual([(await w.other()).generation, (await w.other({ runId: "run-3", text: "And the newest?" })).generation], [2, 3]);
+	await w.store.giveBack({ id: w.id, jobId: w.cont, reason: "budget" });
+	const again = await w.other({ runId: "run-4", text: ask("r").text, startedAt: AT + 15 });
+	assert.deepEqual([again.role, again.record.generation, again.record.next, again.record.same], ["re-asked", 4, true, { from: 1, to: 4 }]);
 });
 
 test("issue #1857: what a run that could not know of the answer asks is dropped as before, and so is the same question again", { skip }, async () => {
@@ -243,28 +327,28 @@ test("issue #1857: what a run that could not know of the answer asks is dropped 
 });
 
 test("issue #1857: an answer that is given back comes first, and what waits behind it stays there", { skip }, async () => {
-	const { store, id, other } = await answeredAt10();
+	const { store, id, cont, other } = await answeredAt10();
 	await other();
-	await store.claim({ id, generation: 1, jobId: "cont-1" });
-	const back = await store.giveBack({ id, jobId: "cont-1", reason: "budget" });
+	await store.claim({ id, generation: 1, jobId: cont });
+	const back = await store.giveBack({ id, jobId: cont, reason: "budget" });
 	assert.deepEqual([back.record.state, back.record.generation, back.record.text, back.record.next], ["open", 1, ask("r").text, true]);
-	assert.deepEqual(await store.openNext({ id, generation: 1 }), { refused: "question-not-started" }, "a person is asked the first one again");
+	assert.deepEqual(await store.openNext({ id, generation: 1 }), WAITS, "a person is asked the first one again");
 	// A later run asks the one that waits: it is asked now, and not once more later.
 	const asked = await other({ runId: "run-3", startedAt: AT + 19 });
 	assert.deepEqual([asked.role, asked.record.text, asked.record.next], ["re-asked", "Delete the old exports?", undefined]);
 });
 
 test("issue #1857: it opens where the answer ended without a run, and goes with the item, with its place, and where a flow takes it back", { skip }, async () => {
-	for (const end of [(s, id) => s.withdraw({ id, cause: "operator", by: "ops" }), (s, id) => s.cancel({ id, jobId: "cont-1" })]) {
-		const { store, clock, id, other } = await answeredAt10();
+	for (const end of [(s, id) => s.withdraw({ id, cause: "operator", by: "ops" }), (s, id, cont) => s.cancel({ id, jobId: cont })]) {
+		const { store, clock, id, cont, other } = await answeredAt10();
 		await other();
-		assert.equal((await end(store, id)).record.state, "withdrawn");
+		assert.equal((await end(store, id, cont)).record.state, "withdrawn");
 		assert.equal(await redis.zscore(keys.check, id), String(clock.now?.() ?? AT + 20), "the sweep's at once");
 		assert.equal((await store.openNext({ id, generation: 1 })).record.text, "Delete the old exports?");
 	}
 	const closed = await answeredAt10();
 	await closed.other();
-	await closed.store.giveBack({ id: closed.id, jobId: "cont-1", reason: "item-closed" });
+	await closed.store.giveBack({ id: closed.id, jobId: closed.cont, reason: "item-closed" });
 	assert.equal((await closed.store.close({ id: closed.id, cause: "merged" })).record.next, undefined);
 	assert.equal(await redis.zscore(keys.check, closed.id), null);
 	const taken = await answeredAt10();

@@ -6605,6 +6605,8 @@ export async function startWorker(
 			// Issue #1136: a job that returned without a record of its own (an answer draft with no runtime) ends here, with
 			// its returned outcome; one whose record ended it already has its line.
 			endUnrecorded(job, { outcome: result?.outcome ?? null, reason: result?.reason ?? null });
+			// Issue #1857: the run that took an answer is over, so a question that was asked behind it opens.
+			void questionRuntime.over(job?.data, String(job?.id), result);
 			// A zero-artifact run needs the same scheduling evidence as one that kept files. Only this event proves the
 			// queue accepted completion; recordRun is earlier and cannot attest it. A failed post is tried again (issue #1522,
 			// `postReceipt` above) while the job stays completed.

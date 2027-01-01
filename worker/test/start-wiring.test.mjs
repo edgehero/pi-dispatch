@@ -4997,8 +4997,39 @@ test("issue #1856: a proposed change that the worker's own try gives back to its
 				await new Promise((r) => setTimeout(r, 150));
 				assert.deepEqual(read(), [`${request.runId} approval change back-1856`]);
 			} finally {
+				// The worker's own try keeps its branch on the list every worker shares, and the next boot here looks at it.
+				await captured.redis.zrem("run:protected:open", JSON.stringify([w.at.kind, w.at.repo, w.at.branch]));
 				if (request !== null) await captured.redis.del(NEEDS_TOLD_PREFIX + createHash("sha256").update(JSON.stringify(["approval", request.requestId, 1])).digest("hex"));
 				await w.close();
+			}
+		},
+	});
+});
+
+test("issue #1857: a job that completed in its queue opens what was asked behind the answer it took, and its person is told", { skip }, async () => {
+	const { makeQuestionStore } = await import("../src/question-record.mjs");
+	const asked = { kind: "github", repo: `acme/behind-${process.pid}-${Date.now()}`, target: { type: "issue", number: 3 }, flow: "fix", key: "limit", cue: "decision", options: "free-text", mode: "fresh", continueJob: { kind: "github" } };
+	await runStart({
+		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }), makeHost: () => fakeHost(),
+		whileRunning: async ({ captured, handlers }) => {
+			const at = Date.now();
+			let now = at - 60_000;
+			const store = makeQuestionStore({ redis: captured.redis, now: () => now });
+			const { record } = await store.publish({ ...asked, text: "How many rows?", runId: "behind-1", at: now });
+			const jobId = `behind-${at}-answer`, data = { questionContinuation: { id: record.id, generation: 1 } };
+			try {
+				now += 10_000;
+				assert.equal((await store.answer({ id: record.id, generation: 1, decisionId: `behind-${at}-c`, actor: { kind: "forge", id: "h" }, text: "a thousand", continuation: jobId })).ok, true);
+				now += 10_000;
+				assert.equal((await store.publish({ ...asked, text: "Delete the old exports?", runId: "behind-2", at: now, startedAt: now - 5_000 })).role, "next");
+				await store.claim({ id: record.id, generation: 1, jobId });
+				await store.claim({ id: record.id, generation: 1, jobId, started: true });
+				handlers.completed({ id: jobId, data }, { outcome: "completed" });
+				const text = async () => (await store.read(record.id)).record;
+				for (const deadline = Date.now() + 10_000; (await text()).state !== "open" && Date.now() < deadline;) await new Promise((r) => setTimeout(r, 20));
+				assert.deepEqual([(await text()).text, (await text()).generation], ["Delete the old exports?", 2]);
+			} finally {
+				await store.withdraw({ id: record.id, cause: "operator", by: "ops" });
 			}
 		},
 	});

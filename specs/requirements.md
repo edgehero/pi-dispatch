@@ -8041,7 +8041,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     under its cap (`unreserved`), as the worker's `reserveVerdict` holds it; a status that cannot be read shows the cap.
     A fork and the reserve shown when a trigger is added keep the cap, the larger figure. AMENDED 2027-01-01 (#1859): given a job whose own
     models are free and a model role of its deployment or its project that is paid, every preview names the cap, and "may cost up to" it where the
-    role picks between models or could not be read. Tests: `worker/test/reserve-estimate-roles.test.mjs`, `admin/test/console-reserve-roles.test.mjs`,
+    role may pick a paid one or its project is not known. A map that could not be read is said. Tests: `worker/test/reserve-estimate-roles.test.mjs`, `admin/test/console-reserve-roles.test.mjs`,
     `worker/test/processor-console-answer.test.mjs` (`estimateReserve equals what the worker holds`),
     `worker/test/reserve-estimate.test.mjs`, `admin/test/console-actions.test.mjs`.
   - (h) **Fleet.** Given a resume while the shell's and the deployment's Valkeys disagree, it is refused on the
@@ -12579,9 +12579,9 @@ Everything that follows a park is UNCHANGED, checked.
   since its program reads a key. A choice question's
   record is version 2, so an older console skips it rather than failing its whole read.
 - **One asked while an answer waits for its run (AMENDED 2027-01-01, issue #1857)**: a question under a key whose answer still waits is kept behind it where its run began after that answer and it asks something else. It opens, with its own row, message and comment, once
-  the run that took the answer is under way, or once the answered question ended without one. An answer whose run never started comes back first. The same question again, and any question of a run that began before the answer, is dropped as before: that run could not know of it. Given a
-  different question after the answer, when the answer's run starts, a person is asked it once. Given the item closed meanwhile, or a later run that takes it back, nobody is. Tests: `worker/test/question-record.test.mjs`, `worker/test/question-runtime.test.mjs`,
-  `worker/test/processor-question.test.mjs`, `worker/test/wiring.test.mjs`, `admin/test/request-histories.integration.test.mjs`.
+  the run that took the answer is over, or once the answered question ended without one. An answer whose run never started comes back first, and one whose run crashed goes to its next try. The same question again, and any question of a run that began before the answer, is dropped as before: that run could not know of it. Given a
+  different question after the answer, when the answer's run is over, a person is asked it once. Given a run that crashed with the answer, its next try and its recovery still have it. Given the item closed or the automation changed meanwhile, or a later run that takes it back, nobody is asked. Tests: `worker/test/question-record.test.mjs`, `worker/test/question-runtime.test.mjs`,
+  `worker/test/processor-question.test.mjs`, `worker/test/start-wiring.test.mjs`, `admin/test/request-histories.integration.test.mjs`.
 - **A set of questions (AMENDED 2026-12-22, issue #1566)**: with options `free-text`, in either mode, one ask may hold `questions`, 1
   to 5 that a person answers together, so that a run which needs three decisions costs one wait and one next run, not three. Each has
   a `key`, a `name` and the question in one line, and may have a text, details with images, up to 4 choices (what tells each from the

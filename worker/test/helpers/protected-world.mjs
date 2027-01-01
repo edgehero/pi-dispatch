@@ -61,7 +61,8 @@ export async function protectedWorld(redis, { site: siteOptions = {}, gateTimeou
 		},
 		request: async (id) => (await approvals.read(id)).request,
 		change: async (id) => changeOf((await approvals.read(id)).request),
-		approve: async (id, by = "ops") => changes.apply({ requestId: id, digest: changeOf((await approvals.read(id)).request)?.digest, by }),
+		/** A press on Approve, by somebody who looks at what comes of it, or by the queue trying that press again. */
+		approve: async (id, by = "ops", watched = true) => changes.apply({ requestId: id, digest: changeOf((await approvals.read(id)).request)?.digest, by, watched }),
 		async close() {
 			for (const id of [...asked].filter(Boolean)) {
 				await redis.del(`run:approval:request:${id}`);
