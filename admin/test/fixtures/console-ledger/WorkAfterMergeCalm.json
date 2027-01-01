@@ -1,9 +1,9 @@
 {
   "card": "WorkAfterMergeCalm",
   "pr": 1719,
-  "words": "ea59269a9e99367c7d80bb7578844d2bf528e3078c09d1176a4abb31953355cf",
+  "words": "288962256ae41b0c076f4c517ec308564c60ec8383466c7e502fbe8fe48e0947",
   "elements": [
-    {"el":"p-wamc-ask","kind":"panel","status":"new","source":"admin/src/console/panels/project-main.mjs#mainAsk","golden":["panels/main-asks.operator","panels/main-asks.viewer"],"shows":"main still fails after 3 rounds. What now?","reason":"No picture: a test of main keeps none. pi-dispatch asks and not a flow, since the question is its own."},
+    {"el":"p-wamc-ask","kind":"panel","status":"new","source":"admin/src/console/panels/project-main.mjs#mainAsk","golden":["panels/main-asks.operator","panels/main-asks.viewer"],"shows":"main still fails after 3 rounds. What now?","reason":"No picture: a test of main keeps none. pi-dispatch asks and not a flow, since the question is its own. Add files beside the words comes with #1895: today this answer takes words alone."},
     {"el":"p-wamc-merged","kind":"panel","status":"new","source":"admin/src/console/panels/project-main.mjs#mainMerged","golden":["panels/main-asks.operator","panels/main-asks.viewer","panels/main-fails.operator"],"shows":["What was merged today","oldest first","#518 and #519","needs no test"]},
     {"el":"p-wamc-how","kind":"panel","status":"new","source":"admin/src/console/panels/project-main.mjs#mainHow","golden":["panels/main-asks.operator"],"shows":["How pi checks main","That changes","With the skill","One at a time with","$2.00 a run","Change"]},
     {"el":"p-wamc-while","kind":"panel","status":"new","source":"admin/src/console/panels/project-main.mjs#mainWhile","golden":["panels/main-asks.operator"],"shows":["While main fails","Hold merges of those files","Let pi fix it first","Say it on open pull requests","data-action=\"main-set\""]},

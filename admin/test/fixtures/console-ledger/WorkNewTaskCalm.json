@@ -1,7 +1,7 @@
 {
  "card": "WorkNewTaskCalm",
  "pr": 1707,
- "words": "3059a553e23bad516cc4ed5b802b88817c68c2b4b5577116bba8d667713fb0ed",
+ "words": "99a8f99358bffe250fa40ec5a912a51618977a127ec99a52f02c111b0f1cfc63",
  "elements": [
   {
    "el": "p-wntc-words",
@@ -17,7 +17,7 @@
     "id=\"p-wntc-words\"",
     "name=\"body\""
    ],
-   "reason": "drawn once with the page, so that a live update never takes a field a person is writing in; the page's one live panel for its steps (p-wntc-steps) stands beside it"
+   "reason": "drawn once with the page, so that a live update never takes a field a person is writing in; the page's one live panel for its steps (p-wntc-steps) stands beside it. Any file comes with #1895: today it takes pictures alone."
   },
   {
    "el": "p-wntc-draft",
@@ -255,7 +255,7 @@
     "What does it show?",
     "Only operators see them"
    ],
-   "reason": "a part of the words' card and not a panel of its own: drawn once with the page and shown by the browser script, which adds, shows and takes away a picture (admin/test/console-task-pictures.test.mjs)"
+   "reason": "a part of the words' card and not a panel of its own: drawn once with the page and shown by the browser script, which adds, shows and takes away a picture (admin/test/console-task-pictures.test.mjs). Any file beside a picture comes with #1895."
   },
   {
    "el": "p-wntc-states",
@@ -515,6 +515,12 @@
     "Add this to it"
    ],
    "reason": "a fixed one says Open it until It came back is built"
+  },
+  {
+   "el": "Any file, and words from somebody a task waits for, asked about first with Where does this belong (#1895)",
+   "kind": "readme",
+   "status": "illustrative",
+   "reason": "#1895 builds it. Today New task takes pictures alone, and looks only at the words of both."
   },
   {
    "el": "Looks like one you have is one line that opens where the page says more already, and beside the preview of Add this to it only that task stays",

@@ -20,6 +20,7 @@ const OUTSIDE_LEDGERS = Object.freeze({
   SandboxGatewayStates: "#754 standalone gateway states, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
   WorkIssues: "Planned by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
   WorkQuietHours: "Planned by #1693, in the one layout of #1352: quiet hours for one automation or a project, and a pause until a time.",
+  WorkGiveCalm: "Planned by #1895, part of #1675: one box for whatever a person gives pi, and one kind of wait for what is still to come; its ledger arrives when it is built.",
   WorkModelsCalm: "Proposed by #1675, in the one layout of #1352: a panel for each pool, from before a pool had a name. WorkPools (#1683) is what Models became.",
 });
 

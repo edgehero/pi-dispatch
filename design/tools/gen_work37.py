@@ -51,7 +51,7 @@ def resident_calm():
     page = wcard("Its page", '<p class="pg-say">12 issues sorted today. 3 labels for acme/web wait for labeler.</p><ul class="nm">' + num(12, "sorted") + num(5, "labelled pi:fix") + num(11, "sent to labeler") + num(3, "not taken yet") + "</ul>" +
                  '<ul class="cl cl--say">' + "".join(f'<li><a href="#">{sm("issue")}<span>{r}: {a}<small>{w}</small></span><small>{t}</small></a></li>' for r, a, w, t in rows) + "</ul>", id_="p-wrsc-page", sub="written 24s ago", end='<a class="link" href="#">All of it</a>')
     msgs = wcard("Messages", '<ul class="mg"><li class="mg--you"><small>ops, 8m ago</small><p>Skip api-docs issues until Monday: the docs team is away.</p><small>not answered yet</small></li></ul>'
-                 '<div class="mg-b"><textarea class="textarea" rows="1" aria-label="A message to triage" placeholder="Message triage"></textarea>' + btn("Preview", "") + "</div>", id_="p-wrsc-msg", end='<a class="link" href="#">All 8</a>')
+                 '<div class="mg-b"><textarea class="textarea" rows="1" aria-label="A message to triage" placeholder="Message triage"></textarea>' + btn("Add files", "ghost", "plus") + btn("Preview", "") + "</div>", id_="p-wrsc-msg", end='<a class="link" href="#">All 8</a>')
     gets = wcard("What it gets", sets([("Runs on", "mini2, 1 GiB", 1), ("A day at most", "$3.00", 1), ("Models", "2, on their own keys", 1), ("Reaches", "2 hosts", 1), ("Writes to GitHub", "nothing", 0), ("Works with", "labeler, ops-desk", 1)]), id_="p-wrsc-gets", end='<a class="link" href="#">Edit</a>')
     week = wcard("Its week", '<div class="rwk-2"><div>' + week_pic() + "</div>" + story_([("15:19", "you", "It asked you", ""), ("14:52", "rerun", "It restarted", "ops asked for it"), ("Tue", "attention", "It crashed at 18:48", "What it had reserved counts as spent. So it ran without its models until midnight."), ("Tue", "pause", "It was paused for 74 minutes", "by ops")]) + "</div>", id_="p-wrsc-week", sub="$6.13 in 7 days", end='<a class="link" href="#">History</a>')
     rest = ways("p-wrsc-rest", [("layers", "Pages it keeps", "2, 1 on Home"), ("clock", "Pause until a time", "an hour, a day or a date"), ("done", "Answered today", "3"), ("info", "What its page may hold", "page.json")])
@@ -82,7 +82,7 @@ def messages_calm():
     you = lambda who, t, w, b="": f'<li class="mg--you"><small>{who}</small><p>{t}</p><small>{w}</small>{b}</li>'
     talk = wcard("With people", '<ul class="mg">' + you("ops, 8m ago", "Skip api-docs issues until Monday: the docs team is away.", "delivered, not answered yet", acts(btn("Withdraw", "ghost"))) +
                  '<li class="mg--you"><small>ops, 1h ago</small><p>Why did api#170 get pi:fix and not pi:refactor?</p></li><li><small>triage, 14:31</small><p>It names one failing endpoint and no change of design, so I asked labeler for pi:fix.</p></li></ul>'
-                 '<div class="mg-b"><textarea class="textarea" rows="2" aria-label="A message to triage" placeholder="Message triage"></textarea>' + btn("Preview", "primary") + "</div>" + note("It may answer once, from its own $3.00 day."), id_="p-wrmc-talk", end='<a class="link" href="#">All 8</a>')
+                 '<div class="mg-b"><textarea class="textarea" rows="2" aria-label="A message to triage" placeholder="Message triage"></textarea>' + btn("Add files", "ghost", "plus") + btn("Preview", "primary") + "</div>" + note("It may answer once, from its own $3.00 day."), id_="p-wrmc-talk", end='<a class="link" href="#">All 8</a>')
     other = wcard("With other automations", lines_act([(mark("fix"), "ops-desk did not get one<small>&ldquo;mini1&#39;s disk alert also came in as an issue. Is it yours?&rdquo; ops-desk is stopped, so it waits.</small>", btn("Open ops-desk", ""))]) +
                   say_l([("comment", "To labeler: api#174 may repeat api#160", "delivered at 15:24"), ("comment", "From labeler: api#168 had pi:fix from a person", "delivered at 14:21. It left it as it was")]), id_="p-wrmc-other")
     read = wcard("What it read", meterrow("This hour", "", 4 / 30, "4", "30", hold=None) + say_l([("eye", "api#171", "title, body and 2 comments, its secrets taken out", "6m"), ("eye", "web#537", "title and body", "1h")]) + lines_act([(mark("fix"), "billing#270 was refused<small>It may not read acme/billing.</small>", btn("Let it read", ""))]), id_="p-wrmc-read", sub="from outside, so it is data and never an order", end='<a class="link" href="#">The texts</a>')
@@ -142,7 +142,7 @@ GUIDES37 = lambda: {
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS37:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), ALL_CSS + CSS33 + CSS34 + CSS35 + CSS36 + CSS37 + (DO_CSS + END_CSS if name == "WorkResidentCalm" else ""))
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), ALL_CSS + CSS33 + CSS34 + CSS35 + CSS36 + CSS37 + (ADD_CSS if name in ("WorkResidentCalm", "WorkResidentMessagesCalm") else "") + (DO_CSS + END_CSS if name == "WorkResidentCalm" else ""))
     for name, text in GUIDES37().items():
         readme(name, text)
     print("work first, an always-on automation, calm, written")

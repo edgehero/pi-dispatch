@@ -1,9 +1,9 @@
 {
   "card": "WorkResidentMessagesCalm",
   "pr": 1712,
-  "words": "2f824e4146f7ba708cac0e05b009ab11d71ed31909a5d994c3b7c7dd543fb2b0",
+  "words": "9189c856e98e34e1c3f641ab4c5fa63cf6f9e1a802bec020c600a4a2e7e9c7f7",
   "elements": [
-    {"el":"p-wrmc-talk","kind":"panel","status":"new","source":"admin/src/console/panels/resident-calm.mjs#messagesTalk","golden":["panels/resident-messages.operator","panels/resident-messages-paused.operator"],"shows":"Messages"},
+    {"el":"p-wrmc-talk","kind":"panel","status":"new","source":"admin/src/console/panels/resident-calm.mjs#messagesTalk","golden":["panels/resident-messages.operator","panels/resident-messages-paused.operator"],"shows":"Messages","reason":"Add files beside the words comes with #1895: today a message is words alone."},
     {"el":"p-wrmc-other","kind":"panel","status":"new","source":"admin/src/console/panels/resident-calm.mjs#messagesOthers","golden":["panels/resident-messages.operator"],"shows":"With other automations"},
     {"el":"p-wrmc-not","kind":"panel","status":"new","source":"admin/src/console/panels/resident-calm.mjs#messagesNot","golden":["panels/resident-messages.operator"],"shows":"Not delivered"},
     {"el":"p-wrmc-read","kind":"panel","status":"new","source":"admin/src/console/panels/resident-calm.mjs#messagesRead","golden":["panels/resident-reads.operator","panels/resident-reads.viewer"],"shows":"What it read"},

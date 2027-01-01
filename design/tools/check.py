@@ -53,7 +53,7 @@ STEP_JS = """() => [...document.querySelectorAll('.do-s')].map((s) => ({ what: s
   .concat([...document.querySelectorAll('[data-calm] .rq .mk--todo, .offpage .rq .mk--todo')].filter((m) => m.closest('.rq-h') && !m.closest('.rq').querySelector('.do')).map(() => ({ what: 'a To do without steps', where: true, has: false })))"""
 # Where a To do ends (#1872, the owner on 1 Jan: he did it, and then did not send it): each To do in full has its button right under its steps, and a To do
 # with one step has no box to tick beside it.
-END_JS = """() => [...document.querySelectorAll('.rq--do')].map((r) => { const s = r.querySelectorAll('.do-s'), e = r.querySelector('.do')?.parentElement.querySelector('.do ~ .do-e .btn'); return {
+END_JS = """() => [...document.querySelectorAll('.rq--do')].map((r) => { const s = r.querySelectorAll('.do-s'), e = r.querySelector('.do')?.parentElement.querySelector('.do ~ .do-e .btn'); return { mail: !!r.querySelector('.do-m'),
   what: (r.querySelector('.rq-q') || document.querySelector('h1')).innerText.trim(), end: e ? e.innerText.trim() : '', one: s.length === 1 && !!s[0].querySelector('input[type=checkbox]') }; })"""
 # What opens from a line has room (#1875, the owner on 1 Jan, of a menu of 114 px in the column of its button): the choices a page offers, and a menu that is open.
 ROOM = 260
@@ -68,7 +68,8 @@ def steps(pg):
         if not s["has"]: out.append(f"a step without its command or its page: {s['what'][:40]!r}")
         if FILE.search(s["what"]): out.append(f"a step that points to another place: {s['what'][:40]!r}")
     for r in pg.evaluate(END_JS):
-        if not r["end"].startswith("Done, tell "): out.append(f"a To do without its Done under its steps: {r['what'][:40]!r}")
+        if not (r["end"].startswith("Done, tell ") or r["mail"] and r["end"] == "I sent it"):  # a mail to somebody else ends when it is sent (#1895)
+            out.append(f"a To do without its Done under its steps: {r['what'][:40]!r}")
         if r["one"]: out.append(f"a To do of one step with a box to tick: {r['what'][:40]!r}")
     return out
 

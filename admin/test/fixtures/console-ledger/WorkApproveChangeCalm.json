@@ -1,9 +1,9 @@
 {
   "card": "WorkApproveChangeCalm",
   "pr": 1719,
-  "words": "f798f1bb0d7fee5c86167a1d150f2e6398a06f66fea04442ee5e93a82568e941",
+  "words": "e5036a7cb8381b0324e804e6841f1bf0e87b35682388c49647f66cf07d215886",
   "elements": [
-    {"el":"p-wacc-ask","kind":"panel","status":"new","as":"p-wkc-ask","source":"admin/src/console/protected-change-part.mjs#changeWays","golden":["panels/task-change.operator"],"shows":["The 5 lines it adds, to 1 file","Approve and apply","Ask for something else","Decline","What it can reach"]},
+    {"el":"p-wacc-ask","kind":"panel","status":"new","as":"p-wkc-ask","source":"admin/src/console/protected-change-part.mjs#changeWays","golden":["panels/task-change.operator"],"shows":["The 5 lines it adds, to 1 file","Approve and apply","Ask for something else","Decline","What it can reach"],"reason":"Add files beside the words comes with #1895: today this answer takes words alone."},
     {"el":"p-wacc-done","kind":"panel","status":"new","as":"p-wkc-done","source":"admin/src/console/panels/task.mjs#taskWhen","golden":["panels/task-change.operator"],"shows":["When is it done?","a protected file"]},
     {"el":"p-wacc-then","kind":"panel","status":"new","as":"p-wkc-then","source":"admin/src/console/panels/task.mjs#taskThen","golden":["panels/task-change.operator"],"shows":["After you approve","One commit","Its checks run","pi goes on"]},
     {"el":"p-wacc-rest","kind":"panel","status":"new","as":"p-wkc-rest","source":"admin/src/console/panels/task.mjs#taskRest","golden":["panels/task-change.operator"],"shows":["The rest of it","How it travels","how each kind of line is read"]},

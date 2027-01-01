@@ -103,7 +103,7 @@ def outcomes_calm():
 def pics_(rows, add=True):
     """The pictures of a task being written: each with a line on what it shows, and the way to add one, which is one line while there is none."""
     li = "".join(f'<li><a href="#" target="_blank" rel="noopener noreferrer" aria-label="Open this picture in full size">{pic(k)}</a><input class="nt-say" type="text" value="{says}" aria-label="What this picture shows"><button type="button" class="nt-x" aria-label="Take this picture away">{ic("failed", "ic ic--sm")}</button></li>' for k, says in rows)
-    return f'<ul class="nt-pics">{li}' + (f'<li class="nt-add"><button type="button">{ic("plus", "ic ic--sm")}<b>Add a picture</b><small>paste, drop or pick</small></button></li>' if add else "") + "</ul>"
+    return f'<ul class="nt-pics">{li}' + (f'<li class="nt-add"><button type="button">{ic("plus", "ic ic--sm")}<b>Add files</b><small>pictures, PDF, anything</small></button></li>' if add else "") + "</ul>"
 
 
 def same_(rows):
@@ -212,6 +212,7 @@ README31 = {
                           "- **What should pi do?** One field, in your own words, with the project beside it. **Draft it** lets pi write the task, **Write it yourself** opens the same fields empty. A draft costs up to $0.05, and the button says so.\n"
                           "- **Pictures** (#1697): paste, drop or pick up to 4, with a line under each on what it shows. pi gets them as files, and they stand on the task's page for operators. The forge's issue says only how many there are. A draft that looks at them costs up to $0.15.\n"
                           "- **Looks like one you have** (#1698) stands under your words while you write, and only when there is one: at most 3, each with what became of it and which words both have. An open one offers Add this to it. A fixed one offers It came back, which gives pi what was tried and asks for a test that fails without the fix. From the second time on pi looks for the cause first, and the third time the preview asks you whether it does. It never stops you, and no model reads them.\n"
+                          "- **Any file** (#1895): a PDF, a sheet or a drawing goes along too, in the box that every place has (WorkGiveCalm). Where the words come from somebody a task waits for, New task asks first where they belong.\n"
                           "- **pi's draft**: a title, what, and done when. They are fields: a person goes on from them. The words he wrote stay above.\n"
                           "- **What happens** says it in four steps: the issue, who starts on it and when, the pull request with its review, and who merges. Without a forge, or with Let pi start right away off, the steps change with it.\n"
                           "- **Under the steps** a line for each thing that holds for this task: who does it, the goal it is for (#1674, pi fills in the one that fits), what it costs at most and what is left today, the model, turns, skill, image. A line opens, for this task alone. Grey is the automation's own.\n"

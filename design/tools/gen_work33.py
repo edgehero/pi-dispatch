@@ -49,7 +49,7 @@ def live_calm():
     now = ('<section class="wf-card" id="p-wrlc-now" data-panel><div class="wf-card__h"><h2>Done in about 1 hour</h2><span class="wf-card__sub">most like it took 40 to 75 minutes</span></div>' +
            steps_([("done", "Read", "2m"), ("done", "Reproduce", "4m"), ("now", "Change", "8m"), ("to", "Test", ""), ("to", "Open", "a pull request")]) + "</section>")
     live = wcard("What pi does now", story_([("14:02", "eye", "Read the formatter and its test", "src/export/format.ts"), ("14:04", "terminal", "Ran the export tests", "2 failed, as the issue says"), ("14:07", "comment", "The formatter uses the browser&#39;s locale", "The issue asks for one format in every export."), ("14:11", "edit", "Changed the formatter", "12 lines added, 4 taken out"), ("14:15", "running", "Runs the export tests again", "34 seconds so far")]) +
-                 '<div class="mg-b"><textarea class="textarea" rows="1" aria-label="A message to pi" placeholder="Message pi"></textarea>' + btn("Send", "answer", "comment") + "</div>", id_="p-wrlc-live", end=seg_(["Follow", "Hold"], 0, "The live view") + '<a class="link" href="#">Transcript</a>')
+                 '<div class="mg-b"><textarea class="textarea" rows="1" aria-label="A message to pi" placeholder="Message pi"></textarea>' + btn("Add files", "ghost", "plus") + btn("Send", "answer", "comment") + "</div>", id_="p-wrlc-live", end=seg_(["Follow", "Hold"], 0, "The live view") + '<a class="link" href="#">Transcript</a>')
     diff = '<pre class="lvd"><span class="lvd-h">src/export/format.ts</span><span class="lvd-m">- return d.toLocaleDateString();</span><span class="lvd-p">+ return d.toISOString().slice(0, 10);</span></pre>'
     made = wcard("Changed so far", diff + '<p class="rn-p"><b>1</b> file, <b>12</b> lines added, <b>4</b> taken out</p>', id_="p-wrlc-made", end='<a class="link" href="#">All of it</a>')
     use = wcard("What it uses", meterrow("Turns", "", 18 / 120, "18", "120", hold=None) + meterrow("Cost", "at list price", .38 / 20, "$0.38", "$20.00", hold=None) + sets([("Model", "gpt-6.2-sol", 0), ("Runs on", "mini1, local", 0), ("Tool calls", "31, 1 failed", 0)]), id_="p-wrlc-use")
@@ -169,6 +169,10 @@ def watch_calm():
     return calm("Automations", "Watch", "", came + f'<div class="nt"><div class="nt-l">{found}{rules}</div><div class="nt-l">{sug}{disp}</div></div>' + rest, crumbs=("Automations",), below="".join(part(W, "p-wwl-" + i, "p-wwc-o-" + i, NAMES.get(i, "")) for i in parts))
 
 
+ADD_CSS = """
+.mg-b:has(.btn + .btn) { grid-template-columns: minmax(0, 1fr) auto auto; }
+@media (max-width: 760px) { .mg-b .btn--ghost { padding: 0 10px; gap: 0; font-size: 0; } }
+"""  # Add files beside the button of a message field (#1895): one row, and on a phone its icon, with the words for a screen reader
 CSS33 = """
 .bc { display: flex; gap: 6px; } .bc a { display: grid; grid-template-columns: auto 1fr; gap: 8px 7px; align-items: baseline; min-width: 92px; color: var(--ink); font-size: 14px; line-height: 20px; text-decoration: none; } .bc svg { grid-column: 1 / -1; display: block; } .bc b { font-size: 20px; line-height: 24px; } .bc span { color: var(--ink-muted); } .bc--ok { flex: 24; } .bc--you { flex: 3; } .bc--bad { flex: 3; } .bc--no { flex: 3; } .bc--run { flex: 3; } .bc--ok rect { fill: var(--ok); } .bc--you rect { fill: var(--parked); } .bc--bad rect { fill: var(--failed); } .bc--run rect { fill: var(--running); } .bc--no rect { fill: color-mix(in srgb, var(--ink) 22%, var(--surface)); }
 #p-wahc-day .bc--ok { flex: 12; } .rn-p { margin: 12px 0 0; color: var(--ink-muted); font-size: 14px; } .wf-card__h .rn-p { margin: 0; } .rn-p b { color: var(--ink); } .rn-f { margin-bottom: 8px; }
@@ -243,7 +247,7 @@ GUIDES33 = lambda: {
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS33:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), ALL_CSS + CSS33 + (NET_CSS if name == "WorkNetworkCalm" else ""))
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), ALL_CSS + CSS33 + (NET_CSS if name == "WorkNetworkCalm" else "") + (ADD_CSS if name == "WorkRunLiveCalm" else ""))
     for name, text in GUIDES33().items():
         readme(name, text)
     print("work first, the other pages that were left, calm, written")

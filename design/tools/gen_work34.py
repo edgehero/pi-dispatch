@@ -86,7 +86,7 @@ def assistant_calm():
     lst = f'<nav class="as-l" id="p-wapc-list" data-panel aria-label="Conversations">{btn("New conversation", "", "plus")}<ul>' + li("why is api#131 waiting?", "15:38, 1 waits for you", 1) + li("make triage cheaper", "14:02") + li("a nightly docs check for web", "11:47, 1 waits for you") + li("set up pi-dispatch", "Mon") + "</ul></nav>"
     chat = ('<section class="wf-card as-m" id="p-wapc-chat" data-panel aria-label="The conversation"><ul class="mg"><li class="mg--you"><small>ops, 15:32</small><p>why is api#131 waiting?</p></li><li><small>pi</small><p>It asks you something. The issue asks for an export limit, and names two ways to count it: per API key, which pi suggests, or per account. It holds up two tasks of the billing launch.</p></li>'
             '<li class="as-p"><small>pi proposes</small><div class="as-k" data-ask><b>Answer api#131: Per API key</b><p>pi goes on in the same session. On a plan it costs nothing.</p>' + acts(btn("Answer api#131", "answer", "comment"), btn("Draft an answer for me", ""), btn("Not now", "ghost")) + '</div></li></ul><p class="as-r">It read api#131 and 3 more, for $0.013</p>'
-            '<div class="mg-b"><textarea class="textarea" rows="1" aria-label="Ask pi" placeholder="Ask pi"></textarea>' + btn("Send", "primary", "comment") + "</div></section>")
+            '<div class="mg-b"><textarea class="textarea" rows="1" aria-label="Ask pi" placeholder="Ask pi"></textarea>' + btn("Add files", "ghost", "plus") + btn("Send", "primary", "comment") + "</div>" + "</section>")
     about = wcard("The Assistant", meterrow("Today", "", .42 / 3, "$0.42", "$3.00", hold=None) + sets([("Answers with", "claude-sonnet-5-5", 0), ("Runs on", "mini1", 0), ("Shown as", "a page", 0)]) + note("It changes nothing by itself. Each change waits for you."), id_="p-wapc-about", end='<a class="link" href="#">Its settings</a>')
     return calm("Ask pi", "Ask pi", "", f'<div class="asp">{lst}{chat}<div>{about}</div></div>',
                 below=below("WorkAssistantPage", "p-wap-", [("chat", "whole", "A conversation with everything in it"), ("overlay", "over"), ("rail", "rail"), ("about", "conv"), ("state", "state"), ("never", "never"), ("who", "who"), ("on", "on"), ("setting", "setting"), ("states", "states"), ("built", "built"), ("list", "lists")], "p-wapc-"))
@@ -183,7 +183,7 @@ GUIDES34 = lambda: {
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS34:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), ALL_CSS + CSS33 + CSS34 + (NEAR_CSS if name == "WorkConnectionsCalm" else ""))
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), ALL_CSS + CSS33 + CSS34 + (NEAR_CSS if name == "WorkConnectionsCalm" else "") + (ADD_CSS if name == "WorkAssistantCalm" else ""))
     for name, text in GUIDES34().items():
         readme(name, text)
     print("work first, the pages behind Fleet, Runs and Settings, calm, written")
