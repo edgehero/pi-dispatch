@@ -55,7 +55,7 @@ function heldTo(job, login, said) {
 }
 
 test("the image's proof: a look on a ChatGPT login, and a login's package that loads alone", { skip, timeout: 120_000 }, async () => {
-	await smoke.verifyLoginAlone();
+	await smoke.verifyLoginAlone({ ownProcesses: true });
 	const docker = readFileSync(new URL("../../Dockerfile", import.meta.url), "utf8");
 	const script = readFileSync(new URL("../../verify-image.sh", import.meta.url), "utf8");
 	assert.match(docker, /LABEL dev\.pi-dispatch\.capabilities="[^"\n]*\bloginAlone\b/);
@@ -68,7 +68,7 @@ for (const [name, loginOf] of LOGINS) {
 			const root = tempDir(`login-alone-${kind}-`);
 			const login = await loginOf(root);
 			const run = kind === "task" ? module.draftJob : module[`${kind}DraftJob`];
-			const job = await run({ root, provider: login.provider, model: login.model, env: login.env() });
+			const job = await run({ root, ownProcesses: true, provider: login.provider, model: login.model, env: login.env() });
 			assert.deepEqual([job.code, job.signed, job.draft !== null, job.line.answerDraftDigest], [0, true, true, job.digest], `${kind}: ${job.out}`);
 			heldTo(job, login, `${kind}: ${job.out}`);
 		}
@@ -84,7 +84,7 @@ for (const [name, loginOf] of LOGINS) {
 			const root = tempDir(`login-alone-${mode}-`);
 			const login = await loginOf(root);
 			const { draftJob } = await import("./fixtures/task-draft-smoke.mjs");
-			const job = await draftJob({ root, mode, provider: login.provider, model: login.model, input: inputOf({ provider: login.provider, id: login.model }), look: [], answers: [vote], capMicros: 1_000_000, env: login.env() });
+			const job = await draftJob({ root, ownProcesses: true, mode, provider: login.provider, model: login.model, input: inputOf({ provider: login.provider, id: login.model }), look: [], answers: [vote], capMicros: 1_000_000, env: login.env() });
 			assert.equal(job.code, 0, `${mode}: ${job.out}`);
 			heldTo(job, login, `${mode}: ${job.out}`);
 		}
@@ -99,7 +99,7 @@ test("a watch rule's agent runs on a Claude login with that package and no other
 	for (const name of ["HARD_RULES.md", "OUTBOX_PROTOCOL.md", "PORTFOLIO_PROTOCOL.md", "ARTIFACTS_PROTOCOL.md"]) writeFileSync(join(root, "opt/pi-dispatch", name), "GUARDRAILS-SENTINEL\n");
 	writeFileSync(join(root, "job/watch.json"), JSON.stringify({ version: 1, mode: "investigate" }));
 	const { draftJob } = await import("./fixtures/task-draft-smoke.mjs");
-	const job = await draftJob({ root, mode: "unused", provider: login.provider, model: login.model, answers: ["Nothing is wrong."], prompt: "Look at what fired.\n", capMicros: 50_000_000, env: { ...login.env(), PI_GLOBAL_ALLOW_EXTENSIONS: "0" } });
+	const job = await draftJob({ root, ownProcesses: true, mode: "unused", provider: login.provider, model: login.model, answers: ["Nothing is wrong."], prompt: "Look at what fired.\n", capMicros: 50_000_000, env: { ...login.env(), PI_GLOBAL_ALLOW_EXTENSIONS: "0" } });
 	assert.equal(job.code, 0, job.out);
 	assert.deepEqual(job.requests.map((request) => request.bearer), [CLAUDE_TOKEN], job.out);
 	assert.ok(!/EXECUTED/.test(job.out), "the other staged package, the overlay's extension and the repository's stayed out");
@@ -112,7 +112,7 @@ test("a Claude login whose package is not the approved one, or is not there, end
 	for (const over of [{ digest: "b".repeat(64) }, { root: "/opt/pi-global/packages/not-there" }]) {
 		const root = tempDir("login-alone-wrong-");
 		const login = await claudeLogin(root);
-		const job = await goalsDraftJob({ root, provider: login.provider, model: login.model, env: login.env(over) });
+		const job = await goalsDraftJob({ root, ownProcesses: true, provider: login.provider, model: login.model, env: login.env(over) });
 		assert.notEqual(job.code, 0, job.out);
 		assert.deepEqual([job.requests, job.draft, existsSync(join(root, "outbox/goals-draft.json"))], [[], null, false], job.out);
 	}
