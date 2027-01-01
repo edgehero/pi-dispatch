@@ -46,7 +46,8 @@
  * acts only where every listener is its own. Standing aside for it left both waiting, and the file ran on
  * and passed, so its listeners are counted out by the count it keeps itself.
  *
- * A RUN WHOSE READER IS GONE ends a third way (issue #1669, measured on Node 22.19.0). `node --test` that is stopped ends at once, and
+ * A RUN WHOSE READER IS GONE ends a third way (issue #1669, measured on Node 22.19.0; on 24.24.0 and 26.15.1 it ends with 1 and
+ * does fire `exit`, issue #1851). `node --test` that is stopped ends at once, and
  * a file that is just then writing a result to it gets `EPIPE`: Node ends that file with exit code 7, which runs no signal handler, no
  * hook and no `exit`. The monitor below runs before that error is handled, removes them, and changes nothing of how the file ends.
  *
