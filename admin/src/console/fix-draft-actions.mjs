@@ -45,7 +45,7 @@ export const FIX_DRAFT_ACTIONS = [
       if (modelKnown(ctx, provider, model) === false) return { refusal: `no price is known here for ${picked.ref}, and a draft needs one: choose another model under Questions and drafts. Nothing was asked` };
       const held = await draftLoginLive(ctx, { provider });
       if (held) return held;
-      const reserve = ctx.a.rm.estimateReserve?.({ kind: "local", provider, model, models: [picked.ref], maxCostUsd: formatMicros(fields.capMicros) }, ctx.reserveInputs()) ?? null;
+      const reserve = ctx.a.rm.estimateReserve?.({ kind: "local", fixDraft: {}, provider, model, models: [picked.ref], maxCostUsd: formatMicros(fields.capMicros) }, ctx.reserveInputs()) ?? null;
       if (reserve?.invalid) return { refusal: `${reserve.invalid}. Nothing was asked` };
       const n = fields.runs.length;
       const called = name ?? "this group of questions";

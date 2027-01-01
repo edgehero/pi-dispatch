@@ -34,7 +34,7 @@ import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { approvalActor } from "./approval-policy.mjs";
-import { COUNCIL_GIVEN_BACK_COMMENT, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, REVIEW_TODO_COMMENT, mainAskComment, QUESTION_LOST_COMMENT, TODO_GIVEN_BACK_COMMENT } from "./comment-tables.mjs";
+import { COUNCIL_GIVEN_BACK_COMMENT, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, REVIEW_TODO_COMMENT, mainAskComment, QUESTION_LOST_COMMENT, questionOpenComment, TODO_GIVEN_BACK_COMMENT } from "./comment-tables.mjs";
 import { ANSWER_TEXT_MAX_BYTES, consoleAnswerBy, consoleForOf, consoleQuestionOf, scrubAnswerText } from "./console-answer.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { askDigestOf, parseQuestionFile, QUESTION_DEFAULT_CUE, QUESTION_DEFAULT_KEY, QUESTION_DEFAULT_OPTIONS, QUESTION_FILE, QUESTION_FILE_MAX_BYTES, questionChoiceLabel } from "./question-contract.mjs";
@@ -44,6 +44,7 @@ import { RECOVERY_FIELDS } from "./job-data-version.mjs";
 import { folderTaskJobId, localItemOfRecord, runOfFolderJob } from "./local-item.mjs";
 import { laneFlowOf } from "./new-task-job.mjs";
 import { isNoLimit } from "./no-limit.mjs";
+import { todoPlaceOf } from "./needs-person-events.mjs";
 import { askStands, QUESTION_CHECKS_PER_TICK, QUESTION_PAGE_MODE, questionAskerOf, questionId, questionItemOf, questionTaskOf } from "./question-record.mjs";
 import { ownWordsIn } from "./question-set.mjs";
 import { isTodo, normalizeTodoReport, todoDayOf, todoRecordHeld, todoReportText, todoStepOf } from "./question-todo.mjs";
@@ -678,8 +679,50 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 		return { reopened: true };
 	};
 
+	/** What the item of `record` is on its forge now: `{ state }`, `{ state: "gone" }`, or `{}` where nobody can say; `unread` what the log says of that. */
+	const itemNow = async (record) => {
+		if (typeof readItem !== "function" || record.kind === "local" || (record.kind === "azure" && record.target.type === "issue")) return { unasked: true };
+		try {
+			return { state: (await readItem(itemJob(record)))?.state ?? null };
+		} catch (error) {
+			if (ITEM_GONE_STATUSES.includes(error?.status)) return { state: "gone" };
+			log("question_item_unread", { status: Number.isSafeInteger(error?.status) ? error.status : null });
+			return { unread: true };
+		}
+	};
+	const ITEM_ENDED = ["merged", "closed", "gone"];
+
+	/**
+	 * Issue #1857: the question that waits behind `record`, whose answer's run is over or which ended, is its person's now: its item and its person hear
+	 * of it as of any that opens. One that is nobody's to answer any more, since its automation changed or its item ended meanwhile, ends here unsaid:
+	 * nobody had seen it. What refused the opening is looked at again by the sweep. `ended` is a job that is known to be over.
+	 */
+	const openNext = async ({ id, generation }, ended = null) => {
+		const opened = await store.openNext({ id, generation, ended });
+		if (!opened.ok) {
+			if (opened.error) log("question_next_failed", { code: opened.error });
+			return;
+		}
+		const { record } = opened;
+		const over = (await policyOf(checkPolicy, record)).refused === "question-policy-changed" ? await store.withdraw({ id, cause: "policy", generation: record.generation }) : await itemNow(record).then(({ state }) => (ITEM_ENDED.includes(state) ? store.close({ id, cause: state }) : null));
+		if (over?.ok === true) return void log("question_next_ended", { id, cause: over.record.closed.cause });
+		log("question_next_opened", { id });
+		try { onOpened(record); } catch { /* telling a person decides nothing here */ }
+		await Promise.resolve(comment(itemJob(record), questionOpenComment(record.options, { unsaved: questionAskerOf(record)?.unsaved === true, set: (record.request?.questions?.length ?? 0) > 1, where: todoPlaceOf(record)?.where }))).catch(() => {});
+	};
+
 	return {
 		store,
+		/**
+		 * Issue #1857: the queue job `jobId`, whose data is `data`, is over in its queue: what was asked behind the answer it went on with opens, where no
+		 * recovery goes on with it. `result` is what it returned: a run that waited paused and read its own answer names its question there. For every
+		 * job that ends; it reads nothing for one that took no answer, and never throws.
+		 */
+		async over(data, jobId, result = null) {
+			const { id, generation } = data?.questionContinuation ?? result?.question ?? {};
+			if (typeof id !== "string" || !Number.isSafeInteger(generation)) return;
+			try { await openNext({ id, generation }, jobId); } catch { /* the sweep looks again */ }
+		},
 		/** Issue #1567: `reopenLost` for the worker that finds a lost run's job (question-pause-ends.mjs). */
 		reopenLost,
 		/**
@@ -781,6 +824,8 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 			const given = await this.giveBack(data, jobId, "container-never-started");
 			if (given.error) log("question_give_back_failed", { jobId });
 			if (given.ok && given.say !== null) await comment(itemJob(given.record), given.say);
+			// Issue #1857: a container of it did start, so its answer is used: what was asked behind it opens once nobody can recover it any more.
+			if (given.kept) await openNext(data.questionContinuation);
 		},
 
 		/**
@@ -821,6 +866,9 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 					...(job.projectId !== undefined ? { projectId: job.projectId } : {}),
 					...(job.azure !== undefined ? { azure: job.azure } : {}),
 					flow: job.flow, key: ask.key, cue: ask.cue, options: ask.options, mode, runId, at: now(),
+					// Issue #1857: not for a run that would wait paused: behind another question nobody can answer it yet, so its sandbox closes (`kept`), and it asks as it ends. Nor for one that
+					// keeps its conversation: its own comment asked its person already, and a reply goes to that conversation. A To do has no such comment.
+					...(Number.isSafeInteger(startedAt) && !waits && item.kind !== "local" && (mode === "fresh" || todo) ? { startedAt } : {}),
 					...(Array.isArray(ask.choices) ? { choices: ask.choices } : {}),
 					...(typeof ask.question === "string" ? { text: ask.question } : {}),
 					// Issue #1238: the ask's request fields, scrubbed by readQuestionHandoff; absent clears an earlier ask's.
@@ -838,8 +886,12 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 					out.failed = "question-state-unavailable";
 				} else {
 					if (item.kind === "local") await Promise.resolve(onAsked({ job, record: published.record })).catch(() => log("question_task_untold", { id: published.record.id }));
-					out.question = { id: published.record.id, generation: published.record.generation, role: "ask", mode, cue: published.record.cue };
+					// One that waits behind an answer opens under the generation after it.
+					const behind = published.role === "next";
+					out.question = { id: published.record.id, generation: behind ? published.generation : published.record.generation, role: "ask", mode, cue: behind ? ask.cue : published.record.cue };
 					if (published.role === "opened" || published.role === "reopened") out.opened = published.record;
+					// The record is another run's still, whose sandbox may wait on it.
+					if (behind || published.role === "kept") out.kept = true;
 					out.superseded = published.superseded;
 				}
 			}
@@ -1029,11 +1081,16 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 					if (left.error !== undefined) counts.failures++;
 					if (left.reopened === true || left.back === true) counts.returned++;
 					// It read it, so there is nothing left to look at.
-					if (left.woken === true) await store.checked(id);
+					if (left.woken === true) await (record.next === true ? openNext(record) : store.checked(id));
 					continue;
 				}
 				// Issue #1474: a folder task's next run is its folder's host's to make and to give the answer back for; here only its task is asked after.
 				if (record.kind === "local" && record.state !== "open") continue;
+				// Issue #1857: one that a run which went on with the conversation closed is no answer to give back: that run read the reply itself, and wrote no start.
+				if (record.state === "claimed" && record.answer.actor?.kind === "resume") {
+					await (record.next === true ? openNext(record) : store.checked(id));
+					continue;
+				}
 				// Issue #1470: an answer taken by a run that ended and never gave it back, since the store did not answer then, or nobody
 				// was there to say it: judged by its job, in the store's own step, and never while that job waits or runs.
 				if (record.state === "answered" || record.state === "claimed") {
@@ -1044,10 +1101,14 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 						if (given.say !== null) await Promise.resolve(comment(itemJob(given.record), given.say)).catch(() => {});
 					}
 					// A container of it did start, so there is nothing left to look at.
-					if (given.why === "question-started") await store.checked(id);
+					if (given.why === "question-started") await (record.next === true ? openNext(record) : store.checked(id));
 					if (given.ok || given.error || record.state === "claimed") continue;
 				}
-				if (record.state !== "open" && record.state !== "answered") continue;
+				if (record.state !== "open" && record.state !== "answered") {
+					// Issue #1857: it ended with another one behind it, which is opened here whoever ended it: a console tells nobody.
+					if (record.next === true) await openNext(record);
+					continue;
+				}
 				const policy = await policyOf(checkPolicy, record);
 				if (record.state === "answered") {
 					// A file that cannot be read now, or one a newer release wrote, says nothing of the trigger: the next check asks again.
@@ -1074,19 +1135,10 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 					}
 					continue;
 				}
-				if (typeof readItem !== "function" || record.kind === "local" || (record.kind === "azure" && record.target.type === "issue")) continue;
-				let state = null;
-				try {
-					state = (await readItem(itemJob(record)))?.state ?? null;
-				} catch (error) {
-					if (ITEM_GONE_STATUSES.includes(error?.status)) state = "gone";
-					else {
-						log("question_item_unread", { status: Number.isSafeInteger(error?.status) ? error.status : null });
-						continue;
-					}
-				}
+				const { state, unasked, unread } = await itemNow(record);
+				if (unasked || unread) continue;
 				counts.checked++;
-				if (state === "merged" || state === "closed" || state === "gone") {
+				if (ITEM_ENDED.includes(state)) {
 					const done = await store.close({ id, cause: state });
 					if (done.ok) counts.closed++;
 				} else await store.checked(id);

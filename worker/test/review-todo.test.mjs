@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
+import { queueKey } from "../src/bullmq-internals.mjs";
 import { LOGIN_PIN_FINISHED_TTL_MS, finishLoginPin, keepLoginPin, loginPinKey, writeLoginPin } from "../src/login-pins.mjs";
 import { REVIEW_TODO_COMMENT } from "../src/comment-tables.mjs";
 import { makeQuestionStore, publicQuestion, QUESTION_CHECK_INTERVAL_MS } from "../src/question-record.mjs";
@@ -116,6 +117,9 @@ test("the record stands without the automation asking questions, its report star
 	assert.deepEqual([fields.flow, fields.resume, fields.target.number, fields.questionContinuation], ["fix", true, 12, { id: record.id, generation: record.generation }]);
 	const taken = await runtime.before({ ...fields, id: jobId }, {});
 	assert.deepEqual([taken.continuation.question.report, taken.continuation.question.todo.steps.length], [{ outcome: "done", note: "It went green." }, 2]);
+	// That run is over.
+	pins.push(queueKey("pi-jobs", jobId));
+	await redis.hset(pins.at(-1), { data: "{}", finishedOn: String(at), returnvalue: JSON.stringify({ outcome: "completed" }) });
 	// Asked again after its report, and then the automation's review is taken away.
 	assert.equal(await ask(seenOf(repo, { at: at + 1, subject: subjectOf(repo, { runId: "gh-third" }) })), true);
 	assert.equal(comments.length, 2, "opened anew, so said again");

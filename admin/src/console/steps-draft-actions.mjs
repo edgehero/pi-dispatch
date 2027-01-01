@@ -51,7 +51,7 @@ export const STEPS_DRAFT_ACTIONS = [
       if (held) return held;
       const needs = ctx.a.draftNeeds?.(fields, plan.weighed) ?? null;
       if (draftShort(fields, needs) && draftShort(fields, needs, (await ctx.reserveInputsLive()).notional)) return { refusal: `${draftShortSaid(terms, needs).join(" ")} Nothing was asked` };
-      const reserve = ctx.a.rm.estimateReserve?.({ kind: "local", provider: fields.provider, model: fields.model, models: [model], maxCostUsd: formatMicros(fields.capMicros) }, ctx.reserveInputs()) ?? null;
+      const reserve = ctx.a.rm.estimateReserve?.({ kind: "local", taskDraft: {}, provider: fields.provider, model: fields.model, models: [model], maxCostUsd: formatMicros(fields.capMicros) }, ctx.reserveInputs()) ?? null;
       if (reserve?.invalid) return { refusal: `${reserve.invalid}. Nothing was asked` };
       const [kind, repo] = [fields.member.slice(0, fields.member.indexOf(":")), fields.member.slice(fields.member.indexOf(":") + 1)];
       const lines = [

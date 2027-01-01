@@ -81,7 +81,7 @@ export const TASK_DRAFT_ACTIONS = [
       if (held) return held;
       const short = await shortFor({ ...plan, look }, ctx);
       if (short !== null) return { refusal: short };
-      const reserve = ctx.a.rm.estimateReserve?.({ kind: "local", provider: fields.provider, model: fields.model, models: [model], maxCostUsd: formatMicros(fields.capMicros) }, ctx.reserveInputs()) ?? null;
+      const reserve = ctx.a.rm.estimateReserve?.({ kind: "local", taskDraft: {}, provider: fields.provider, model: fields.model, models: [model], maxCostUsd: formatMicros(fields.capMicros) }, ctx.reserveInputs()) ?? null;
       if (reserve?.invalid) return { refusal: `${reserve.invalid}. Nothing was asked` };
       const name = place.repo ?? `the folder ${place.name}`;
       const lines = [

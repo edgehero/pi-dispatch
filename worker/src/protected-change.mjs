@@ -20,7 +20,7 @@
  * does that each minute for every push whose end no step saw.
  */
 import { createHash } from "node:crypto";
-import { changeOf } from "./approval-state.mjs";
+import { againOf, changeOf } from "./approval-state.mjs";
 import { GONE_LOOK_DEPTH, JOB_BRANCH_RE, applyMessage, branchTip, commitsUnder, pushCommit, takeBackMessage, takeBackTree } from "./protected-apply.mjs";
 import { protectedChangeOff } from "./protected-change-forges.mjs";
 import { PROTECTED_TRIES_MAX, TAKE_BACK_TRY_MS, backAskedFor, isOpen, isOwnCommit, seenByAPerson } from "./protected-change-store.mjs";
@@ -67,8 +67,9 @@ export const sentBackText = (say) => `Your patch was not shown to a person, and 
  * names the person, the file and the commit. `stands(request)` is the approval gate's own look at the triggers file, asked before an approval is
  * taken, so a gate that was switched off or changed since approves nothing. `off(kind)` is why a forge does none of this. `scratch` takes the tests' git, and
  * `floor()` answers the deployment's own protected paths as the triggers file has them now (issue #1315); a throw is a look tried again.
+ * `askedAgain({ runId, requestId, n })` tells its person that a change is back with them, where the worker tried by itself (issue #1856).
  */
-export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands = async () => ({ ok: true }), off = protectedChangeOff, audit = () => {}, now = () => Date.now(), log = () => {}, scratch = withScratchRepo, floor = () => [] }) {
+export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands = async () => ({ ok: true }), off = protectedChangeOff, audit = () => {}, now = () => Date.now(), log = () => {}, scratch = withScratchRepo, floor = () => [], askedAgain = () => {} }) {
 	const forgeOf = (kind) => (Object.hasOwn(forges, kind) && off(kind) === null ? forges[kind] : null);
 
 	const inWorkflows = (files) => files.some((x) => x.path.startsWith(WORKFLOW_DIR));
@@ -150,19 +151,26 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 	}
 
 	const note = (request, to) => approvals.noteChange({ requestId: request.requestId, to });
-	/** Ask the person again, with the change as it stands and why. */
-	const askAgain = async (request, change, last) => {
+	/**
+	 * Ask the person again, with the change as it stands and why. Each asking has its number and its time, `again: { n, at }` (issue #1856): the
+	 * change itself may be a new one by now, so they are read from the one that is kept. Where no person is at the other end of this try
+	 * (`watched`), they are told, once for each asking: the first message about this request was its number 0.
+	 */
+	const askAgain = async (request, change, last, watched) => {
 		const { by: _by, approvedAt: _at, commit: _commit, tried: _tried, ...asked } = change;
-		const out = await note(request, (now_) => (now_?.step === "applying" ? { change: { ...asked, step: "ask", last: { word: last, at: now() } }, reopen: true } : null));
-		if (out.ok) log("protected_change_asked_again", { why: last });
+		const out = await note(request, (now_) => (now_?.step === "applying" ? { change: { ...asked, step: "ask", last: { word: last, at: now() }, again: { n: (againOf(now_)?.n ?? 0) + 1, at: now() } }, reopen: true } : null));
+		if (out.ok) {
+			log("protected_change_asked_again", { why: last });
+			if (!watched) try { await askedAgain({ runId: request.runId, requestId: request.requestId, n: againOf(changeOf(out.request)).n }); } catch (error) { log("protected_change_untold", { code: error?.code ?? "error" }); }
+		}
 		return { step: "ask", last };
 	};
 
 	/**
 	 * A person's approval, `by` their name on the console and `digest` what they looked at. The request is taken first, in one step that
-	 * refuses anything but that very change still waiting, and only then is anything written. Safe to ask twice.
+	 * refuses anything but that very change still waiting, and only then is anything written. Safe to ask twice. `watched` as `carry` has it.
 	 */
-	async function apply({ requestId, digest, by }) {
+	async function apply({ requestId, digest, by, watched = false }) {
 		if (!DIGEST.test(digest ?? "") || !BY.test(by ?? "")) return { refused: "invalid" };
 		const read = await approvals.read(requestId);
 		if (read.error) throw new Error("the approval could not be read");
@@ -185,14 +193,17 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 			// The deadline came first: the store wrote its own decline.
 			if (changeOf(request)?.step !== "applying") return { refused: "answered" };
 		} else if (request.state !== "decided" || had.digest !== digest || had.by !== by || !["applying", "applied", "going"].includes(had.step)) return { refused: "answered" };
-		return carry(request);
+		return carry(request, { watched });
 	}
 
-	/** Take an approved change on from where it stands. Answers `{ step }`; a throw leaves the step as it was, for the next minute. */
-	async function carry(request) {
+	/**
+	 * Take an approved change on from where it stands. Answers `{ step }`; a throw leaves the step as it was, for the next minute. `watched` where a
+	 * person is waiting for this very answer, and so sees what came of it.
+	 */
+	async function carry(request, { watched = false } = {}) {
 		const change = changeOf(request);
 		if (change === null || request.state !== "decided") return { step: null };
-		if (change.step === "applying") return push(request, change);
+		if (change.step === "applying") return push(request, change, watched);
 		if (change.step === "applied") return await watch(request, change);
 		if (change.step === "going" || change.step === "sent-back") { await goOn(request); return { step: change.step, queued: true }; }
 		return { step: change.step };
@@ -244,7 +255,7 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 	/** Take out the tries of `requestId` that can land no more: a push names the commit the branch must be at, and it is not at that one. */
 	const forget = (at, requestId, tip, held) => ledger.edit(at, (list) => list.filter((c) => c.requestId !== requestId || c.state !== "applying" || c.parent === tip), held);
 
-	async function push(request, change) {
+	async function push(request, change, watched) {
 		const at = { kind: change.kind, repo: change.repo, branch: change.branch };
 		const held = await ledger.hold(at);
 		if (held === null) return { step: "applying", busy: true };
@@ -254,13 +265,13 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 			if (read.error) throw new Error("the approval could not be read");
 			const is = changeOf(read.request);
 			if (read.request?.state !== "decided" || is?.step !== "applying" || is.approvedAt !== change.approvedAt) return { step: is?.step ?? null };
-			return await pushHeld(read.request, is, at, held);
+			return await pushHeld(read.request, is, at, held, watched);
 		} finally {
 			await held.release();
 		}
 	}
 
-	async function pushHeld(request, change, at, held) {
+	async function pushHeld(request, change, at, held, watched) {
 		const { repo, branch } = change;
 		// A forge that is off for this now is still read: what was pushed before stands there.
 		const forge = Object.hasOwn(forges, change.kind) ? forges[change.kind] : null;
@@ -283,18 +294,18 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 			const there = await before(await tried());
 			if (there !== null) return await stood(there);
 			const f = forgeOf(change.kind);
-			if (f === null) return await askAgain(request, change, "identity");
+			if (f === null) return await askAgain(request, change, "identity", watched);
 			// A gate that was switched off since the person's press stops it too. What nobody could judge is tried again.
 			const live = await stands(request);
 			if (live?.ok !== true) {
-				if (live?.refused === "approval-policy-changed") return await askAgain(request, change, "policy");
+				if (live?.refused === "approval-policy-changed") return await askAgain(request, change, "policy", watched);
 				throw new Error("the triggers file could not be judged");
 			}
 			const reads = await f.reads(repo);
 			const pr = await pullOf(f, { repo, target: change.target, branch, number: change.pr }, reads.request);
-			if (pr.no) return await askAgain(request, change, "closed");
+			if (pr.no) return await askAgain(request, change, "closed", watched);
 			const token = await f.mint(repo, { workflows: inWorkflows(change.files) });
-			if (token === null) return await askAgain(request, change, (await lacksOf(f, change)) ?? "identity");
+			if (token === null) return await askAgain(request, change, (await lacksOf(f, change)) ?? "identity", watched);
 			const entry = { requestId: request.requestId, runId: request.runId, pr: change.pr, parent: change.head, digest: change.digest, at: change.approvedAt, by: change.by, state: "applying", files: same(change.files), added: change.added, removed: change.removed };
 			const out = await scratch({ remoteUrl: f.remoteUrl(repo), token }, async (git) => {
 				const tip = await branchTip(git, branch);
@@ -311,9 +322,9 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 			if (out.applied === true) return await stood({ ...entry, commit: out.commit });
 			// The branch was read after the push, or none was tried: this one is not there and never will be.
 			await ledger.edit(at, (list) => list.filter((c) => !isIt(entry)(c)), held);
-			if (out.refused) return await askAgain(request, change, out.refused);
+			if (out.refused) return await askAgain(request, change, out.refused, watched);
 			await forget(at, request.requestId, out.moved, held);
-			return await shownAgain(request, change, f, reads);
+			return await shownAgain(request, change, f, reads, watched);
 		} catch (error) {
 			log("protected_change_push_failed", { code: error?.code ?? "error" });
 			if (now() - change.approvedAt < APPLY_TRY_MS) throw error;
@@ -325,16 +336,16 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 				if (there !== null) return await stood(there);
 			} catch { word = "unread"; }
 			await ledger.edit(at, (list) => (list.some((c) => c.requestId === request.requestId && c.state === "applying") ? list.map((c) => (c.requestId === request.requestId && c.state === "applying" ? { ...c, last: { word, at: now() } } : c)) : null), held);
-			return askAgain(request, change, word);
+			return askAgain(request, change, word, watched);
 		}
 	}
 
 	/** The branch moved before the change was on it: nothing was applied, and its person sees what it would do now, or pi makes it again. */
-	async function shownAgain(request, change, f, reads) {
+	async function shownAgain(request, change, f, reads, watched) {
 		const pr = await pullOf(f, { repo: change.repo, target: change.target, branch: change.branch, number: change.pr }, reads.request);
-		if (pr.no) return askAgain(request, change, "closed");
+		if (pr.no) return askAgain(request, change, "closed", watched);
 		try {
-			return await askAgain(request, await judge(f, { ...change, pr, token: reads.token }), "moved");
+			return await askAgain(request, await judge(f, { ...change, pr, token: reads.token }), "moved", watched);
 		} catch (error) {
 			if (!(error instanceof PatchRefusal)) throw error;
 			const out = await note(request, (is) => (is?.step === "applying" ? { change: { ...is, step: "sent-back", why: error.word }, sentBack: movedBackText(error.say) } : null));

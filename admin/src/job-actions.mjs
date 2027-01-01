@@ -227,7 +227,7 @@ async function continuedReserve(redis, runId, job, { timeoutMs, forge = null, ..
   const pin = runId === null ? null : await within(readLoginPin(redis, runId), timeoutMs, () => ({ invalid: true })).catch(() => ({ invalid: true }));
   if (pin?.newer || pin?.invalid) return { unknown: true };
   const paid = creditLoginIn(pin);
-  const held = estimateReserve(job, { ...inputs, ...(paid === null ? {} : { onCredit: paid.login }) });
+  const held = estimateReserve({ ...job, kind: job?.kind ?? forge ?? "local" }, { ...inputs, ...(paid === null ? {} : { onCredit: paid.login }) });
   // Issue #1736: with no limit at all a subscription's run and a paid one hold the same nothing, so which it is is said beside it. What this
   // run is held to decides it: the machines together may have a login that this one, whose key paid, never goes on. A login no container of it was
   // asked for on (`payers` leaves it out) is undecided: the next run may take its credit.

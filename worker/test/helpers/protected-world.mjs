@@ -23,7 +23,7 @@ export async function protectedWorld(redis, { site: siteOptions = {}, gateTimeou
 	const clock = { at: 1_790_200_000_000 };
 	const now = () => clock.at;
 	const pr = { number: 9, authorId: SELF, state: "open", merged: false, headRepo: repo };
-	const world = { site, repo, clock, pr, checks: { state: "pending", names: [] }, jobs: new Map(), audit: [], minted: [], identity: site.token, git: undefined, stands: { ok: true }, off: null };
+	const world = { site, repo, clock, pr, checks: { state: "pending", names: [] }, jobs: new Map(), audit: [], back: [], minted: [], identity: site.token, git: undefined, stands: { ok: true }, off: null };
 	const read = {
 		findJobPullRequest: async ({ branch }) => (pr.state !== "open" ? null : pr.ambiguous ? { ambiguous: true } : { number: pr.number, head: world.named ?? site.tip(), base: "main", authorId: pr.authorId, draft: false, branch }),
 		lookPullRequestOf: async ({ number }) => ({ number, state: pr.state, head: world.named ?? site.tip(), branch: pr.branch ?? site.branch, authorId: pr.authorId, headRepo: pr.headRepo }),
@@ -42,7 +42,7 @@ export async function protectedWorld(redis, { site: siteOptions = {}, gateTimeou
 	const forges = { [kind]: { reads: async () => ({ request: null, token: site.token }), read, selfId: () => SELF, remoteUrl: () => site.remoteUrl, mint: async (_, ask) => { world.minted.push(ask); return world.identity; } } };
 	/** A worker of its own beside the first: the same Valkey, forge and clock, and a git of its own (`over.git`). */
 	const workerOf = (over = {}) => makeProtectedChanges({
-		approvals, ledger: over.ledger ?? ledger, forges, now, stands: async () => world.stands, off: () => world.off, audit: (row) => world.audit.push(row),
+		approvals, ledger: over.ledger ?? ledger, forges, now, stands: async () => world.stands, off: () => world.off, askedAgain: (back) => { world.back.push(back); return world.tell?.(back); }, audit: (row) => world.audit.push(row),
 		goOn: async (request) => { const id = approvalChangeJobId(request); if (!world.jobs.has(id)) world.jobs.set(id, { id, ...changeApprovalFields(request) }); },
 		scratch: (at, use) => withScratchRepo({ ...at, ...(over.git ?? world.git ? { git: over.git ?? world.git } : {}) }, use),
 	});
@@ -61,7 +61,8 @@ export async function protectedWorld(redis, { site: siteOptions = {}, gateTimeou
 		},
 		request: async (id) => (await approvals.read(id)).request,
 		change: async (id) => changeOf((await approvals.read(id)).request),
-		approve: async (id, by = "ops") => changes.apply({ requestId: id, digest: changeOf((await approvals.read(id)).request)?.digest, by }),
+		/** A press on Approve, by somebody who looks at what comes of it, or by the queue trying that press again. */
+		approve: async (id, by = "ops", watched = true) => changes.apply({ requestId: id, digest: changeOf((await approvals.read(id)).request)?.digest, by, watched }),
 		async close() {
 			for (const id of [...asked].filter(Boolean)) {
 				await redis.del(`run:approval:request:${id}`);

@@ -4192,7 +4192,8 @@ worker will hold for it before it runs: one job from the job count, and in dolla
 `maxCostUsd` or the deployment's, whichever is smaller), $0 for a job that can only call free local models, $0 "in the
 dollar windows" for a job whose every model is bound to a subscription connection without paid extra usage, as the
 hosts publish their connections at that moment (issue #1008; a fork and the reserve shown when a trigger is added
-still name the cap, the larger figure), or "no cap" when neither is set. It is the worker's own rule, so the figure is what the worker will hold, and the worker
+still name the cap, the larger figure), or "no cap" when neither is set. The models that your [model roles](model-roles.md) add count too: where one is
+paid, a job whose own model is free names its cap, and "may cost up to" it where the role picks between models and could take a paid one. Beside a model on a subscription, such a role never takes an API key, so that changes nothing. It is the worker's own rule, so the figure is what the worker will hold, and the worker
 still checks every cap when it picks the job up: a job the budget does not admit is refused then, as any job is. A
 bulk retry shows each job's reserve and the sum, and "reserve unknown" for a job whose data cannot be read, never $0.
 Resuming the fleet or a queue shows how many jobs are waiting to start, each of which reserves up to its own cap. A

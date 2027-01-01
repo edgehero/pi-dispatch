@@ -56,7 +56,7 @@ export const TASK_START_ACTIONS = Object.freeze([{
     if (works.some((work) => workedOn(work?.record))) return refuse(`a run worked on ${shortRef(item)} already: what goes on with it is on its page`);
     if (last?.unreadable || works.some((work) => work?.unread || work?.error || work?.newer)) return { ...refuse("the deployment's Valkey did not answer", 503), state: "valkey" };
     if (["pending", "taken", "made"].includes(last?.ask?.state)) return refuse(`${last.ask.by} started it a moment ago`);
-    const reserve = ctx.a.rm.estimateReserve?.({ ...run, kind }, ctx.reserveInputs()) ?? null;
+    const reserve = ctx.a.rm.estimateReserve?.({ ...run, kind, repo }, ctx.reserveInputs()) ?? null;
     if (reserve?.invalid) return refuse(reserve.invalid);
     const name = automationName(automation), models = startModels(run, ctx.a.env, null, { roles: triggers.modelRoles, project: got.project });
     return {

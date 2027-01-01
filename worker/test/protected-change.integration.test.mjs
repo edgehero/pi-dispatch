@@ -322,3 +322,47 @@ test("a task's page finds its changes by its issue and by its pull request, and 
 	await w.runtime.sweep();
 	assert.equal((await on(9))[0].went, w.clock.at);
 }));
+
+test("a change that comes back after the worker's own try tells its person once, and one that comes back while they press tells nobody", { skip }, withWorld(async (w) => {
+	const { requestId } = await w.park(patch(w));
+	// They press Approve and the branch had moved: they see it, and nobody is told.
+	pushOn(w, { "README.md": "first\n" });
+	assert.deepEqual(await w.approve(requestId), { step: "ask", last: "moved" });
+	assert.deepEqual([w.back, (await w.change(requestId)).again], [[], { n: 1, at: w.clock.at }]);
+	// They press again, the forge takes no push, and the worker tries by itself a minute later. By then the branch moved once more.
+	w.clock.at += 60_000;
+	w.git = async (cwd, args, options) => { if (args.includes("push")) throw new Error("no answer"); return bytesGit(cwd, args, options); };
+	await assert.rejects(w.approve(requestId));
+	w.git = undefined;
+	pushOn(w, { "README.md": "second\n" });
+	w.clock.at += 60_000;
+	await w.runtime.sweep();
+	const request = await w.request(requestId);
+	assert.deepEqual([request.state, (await w.change(requestId)).again], ["pending", { n: 2, at: w.clock.at }], "its second way back, whatever became of the patch");
+	assert.deepEqual(w.back, [{ runId: request.runId, requestId, n: 2 }]);
+	await w.runtime.sweep();
+	assert.equal(w.back.length, 1, "once, however often the worker looks");
+}));
+
+test("each reason for which the worker's own try asks again tells its person: no right, a gate that is off, a closed pull request", { skip }, async () => {
+	for (const [word, change] of [["identity", (w) => { w.identity = null; }], ["policy", (w) => { w.stands = { refused: "approval-policy-changed" }; }], ["closed", (w) => { w.pr.state = "closed"; }]]) await withWorld(async (w) => {
+		const { requestId } = await w.park(patch(w));
+		w.git = async (cwd, args, options) => { if (args.includes("push")) throw new Error("no answer"); return bytesGit(cwd, args, options); };
+		await assert.rejects(w.approve(requestId));
+		w.git = undefined;
+		change(w);
+		await w.runtime.sweep();
+		assert.deepEqual([(await w.change(requestId)).last.word, w.back.map(({ n }) => n)], [word, [1]], word);
+	})();
+});
+
+test("a message that could not be sent takes nothing back: the change waits for its person all the same", { skip }, withWorld(async (w) => {
+	const { requestId } = await w.park(patch(w));
+	w.git = async (cwd, args, options) => { if (args.includes("push")) throw new Error("no answer"); return bytesGit(cwd, args, options); };
+	await assert.rejects(w.approve(requestId));
+	w.git = undefined;
+	w.identity = null;
+	w.tell = () => { throw new Error("no script"); };
+	await w.runtime.sweep();
+	assert.equal((await w.request(requestId)).state, "pending");
+}));

@@ -4099,7 +4099,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				}
 				if (handoff.ask.request) handoff.ask.request = settleRequestImages(handoff.ask.request, { kept: prepared.keptFiles ?? null, host: hostName });
 				const facted = await deps.questionRuntime.afterRun({ job, rawJob: deps.rawApprovalJob ?? job, runId: sourceRunId, startedAt: now.getTime(), handoff, parked: true, verified: true, waits: true, queue: deps.queueName ?? null }).catch(() => null);
-				if (!facted?.question || facted.failed) return { why: "failed" };
+				// Issue #1857: kept out by an answer another run works on, so this one waits for nothing and asks once more as it ends, where it is put behind that answer.
+				if (!facted?.question || facted.failed || facted.kept) return { why: "failed" };
 				waited = { digest: facts.askDigest, facts: facted, request: handoff.ask.request ? requestCounts(handoff.ask.request, { choices: Array.isArray(handoff.ask.choices) ? handoff.ask.choices.length : 0 }) : null };
 				// The steps a run that ends on a fresh question takes, in their order: the window first, so that whatever its person does next is a job of its own.
 				// Under a trigger that keeps its conversation, the marker as well, since a reply without the phrase answers there, and what was
@@ -4749,8 +4750,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				} else if (parked) await comment(job, changeAsked === "asked" ? PROTECTED_CHANGE_COMMENT : approvalParked ? (approvalChoices ? APPROVAL_CHOICE_COMMENT : APPROVAL_COMMENTS["awaiting-approval"]) : taken?.taken === "here" || taken?.taken === "other" || Number(taken?.resumed) > 0 ? HELD_TAKEN_COMMENT : parkedComment(job.target, { set: askedSet }));
 				// Issue #1136: the park's `parked` line in the job lifecycle feed, once the park sequence is done, under the queue
 				// job's id (this `job` is its data). The feed never throws.
-				// Issue #1567: why a question that might have waited paused did not, for the line under it.
-				if (pausePlan !== null && !wasWaiting && questionFacts?.question && exitReason === "awaiting-input") await pausePlan.noPause(questionFacts.question, asksTodo ? "todo" : pauseWhy ?? pauseSkipped ?? "failed");
+				// Issue #1567: why a question that might have waited paused did not, for the line under it. Not where it stands behind another run's (issue #1857): that line is that run's.
+				if (pausePlan !== null && !wasWaiting && questionFacts?.question && !questionFacts.kept && exitReason === "awaiting-input") await pausePlan.noPause(questionFacts.question, asksTodo ? "todo" : pauseWhy ?? pauseSkipped ?? "failed");
 				if (parked) deps.lifecycleFeed?.write("parked", { jobId: deps.queueJobId ?? sourceRunId, ...lifecycleJobFields(job) });
 				return {
 					outcome: "completed",

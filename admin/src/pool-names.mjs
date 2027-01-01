@@ -45,7 +45,13 @@ export function modelPoolShown(pool) {
  */
 export function poolReader({ triggersPath, projectsFile = null, fs = { readFileSync } }) {
   let facts = null;
-  const read = () => { const { modelPools, modelRoles } = parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath); return { modelPools: modelPools ?? {}, modelRoles: modelRoles ?? {} }; };
+  const read = () => {
+    let text;
+    // No triggers file yet is no pools and no roles, as the worker reads it. One that is there and does not read throws.
+    try { text = triggersPath ? fs.readFileSync(triggersPath, "utf8") : null; } catch (error) { if (error?.code !== "ENOENT") throw error; text = null; }
+    const { modelPools, modelRoles } = text === null ? {} : parseTriggersDocument(text, triggersPath);
+    return { modelPools: modelPools ?? {}, modelRoles: modelRoles ?? {} };
+  };
   return () => (facts ??= {
     ...read(),
     projects: projectsFile ? parseProjects(fs.readFileSync(projectsFile, "utf8"), projectsFile) : [],

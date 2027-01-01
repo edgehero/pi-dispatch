@@ -309,6 +309,8 @@ export const ABORT_GRACE_MS = 25_000;
  * bound this function exists for.
  */
 const GIVE_UP_FINISH_MS = 10_000;
+/** Issue #1856: how long somebody who pressed Approve on a proposed change is taken to look at what comes of it. */
+const CHANGE_WATCHED_MS = 60_000;
 /** The waits for a plan with nothing left to give: what is said of the other logins, and when its group's hours turn, goes with these (issue #1778). */
 const LOGIN_FULL_WAITS = Object.freeze(["subscription-quota", "subscription-reserve"]);
 
@@ -3936,9 +3938,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// carried on by the asking host's own minute, off the store.
 		if (job.data?.kind === "protected-change") {
 			const { step, ...reference } = job.data.protectedChange ?? {};
+			// Issue #1856: the person who pressed looks at it for the first try, where it comes at once. A later one is the worker's own.
+			const watched = !(job.attemptsMade > 0) && now() - job.timestamp < CHANGE_WATCHED_MS;
 			let answer;
 			try {
-				answer = !deps.protectedChanges ? { refused: "unavailable" } : step === "apply" ? await deps.protectedChanges.apply(reference) : step === "take-back" ? await deps.protectedChanges.takeBack(reference) : { refused: "invalid" };
+				answer = !deps.protectedChanges ? { refused: "unavailable" } : step === "apply" ? await deps.protectedChanges.apply({ ...reference, watched }) : step === "take-back" ? await deps.protectedChanges.takeBack(reference) : { refused: "invalid" };
 			} catch (error) {
 				// An approval is carried on off the store; a take back is this job's alone, so its page hears when the last try is over.
 				const attempts = Number.isSafeInteger(job.opts?.attempts) ? job.opts.attempts : 1;

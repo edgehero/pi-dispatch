@@ -256,6 +256,12 @@ export function modelPickedLater(job) {
 const takesNoRoles = (data) => Boolean(data.watch || data.answerDraft || data.workflowStep || data.council || data.modelPoolCheck || data.questionGrouping || data.dispatcherDecision);
 
 /**
+ * Whether the pickup adds the models of the role map to what this job may call (issue #1859). A draft pi writes reads no map, and a drafted fix
+ * stays on its one model (`onOneModel`). The estimate a person confirms asks this, so both count the same models.
+ */
+export const roleModelsJoin = (data) => !(takesNoRoles(data) || data.taskDraft || data.fixDraft);
+
+/**
  * A drafted fix (issue #1314) may be made by a role, and takes that role's one model and no more: its runner starts nobody and
  * refuses a map, and its cap is told to a person for the model named beside it.
  */

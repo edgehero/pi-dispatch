@@ -455,8 +455,13 @@ test("issue #1309: a re-run, a retry and an approval's decision start on a close
 	for (const [step, attemptsMade] of [["take-back", 4], ["apply", 5], ["take-back", 5]]) await assert.rejects(starts(queued({ kind: "protected-change", protectedChange: { step, requestId: "r", commit: `${step}-${attemptsMade}`, by: "ops" } }, { attemptsMade, opts: { attempts: 6 } }), { protectedChanges: failing }), /away/);
 	assert.deepEqual(gave, ["take-back-5"]);
 	assert.deepEqual(await change({ step: "apply", requestId: "c", digest: "d", by: "ops" }, { protectedChanges, canaryBusy: async () => true }), ["applied", false, 0], "a canary has the machine to itself, and this starts no container on it");
-	assert.deepEqual(steps.splice(2), [["apply", { requestId: "c", digest: "d", by: "ops" }]]);
-	assert.deepEqual(steps, [["apply", { requestId: "r", digest: "d", by: "ops" }], ["take-back", { requestId: "r", commit: "c", by: "ops" }]]);
+	assert.deepEqual(steps.splice(2), [["apply", { requestId: "c", digest: "d", by: "ops", watched: false }]]);
+	assert.deepEqual(steps, [["apply", { requestId: "r", digest: "d", by: "ops", watched: false }], ["take-back", { requestId: "r", commit: "c", by: "ops" }]]);
+	// Issue #1856: the person who pressed sees what its first try, right after the press, came to. A later try, or a press that waited, tells them.
+	for (const [timestamp, attemptsMade, watched] of [[NOW, 0, true], [NOW - 59_000, 0, true], [NOW - 60_000, 0, false], [NOW, 1, false]]) {
+		await starts(queued({ kind: "protected-change", protectedChange: { step: "apply", requestId: "w", digest: "d", by: "ops" } }, { timestamp, attemptsMade }), { protectedChanges });
+		assert.equal(steps.at(-1)[1].watched, watched, `${timestamp - NOW} ${attemptsMade}`);
+	}
 });
 
 // ---- a request that joined another job (INT-ASK-TIME-KEY) ----------------------------------------------------------------

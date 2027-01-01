@@ -4965,6 +4965,76 @@ test("issue #1326: with PI_ON_NEEDS_PERSON set the worker runs that script once 
 	assert.deepEqual(read().sort(), [`11 gh-1326 question decision needs-1326 high    0 /parked?pick=${requestKeyOf(asked.id)}#need `, `11 gh-1327 question decision needs-1326     0 /parked?pick=${requestKeyOf(other.id)}#need `], "eleven arguments, the empty ones in their place");
 });
 
+test("issue #1856: a proposed change that the worker's own try gives back to its person runs PI_ON_NEEDS_PERSON once, as an approval of a change", { skip }, async (t) => {
+	// The worker looks at the pull request on its own forge, which is not there.
+	t.mock.method(globalThis, "fetch", async () => new Response("{}", { status: 404, headers: { "content-type": "application/json" } }));
+	const { writeFileSync, chmodSync, readFileSync, existsSync } = await import("node:fs");
+	const { join } = await import("node:path");
+	const { createHash } = await import("node:crypto");
+	const { NEEDS_TOLD_PREFIX } = await import("../src/needs-person.mjs");
+	const { bytesGit } = await import("../src/protected-patch.mjs");
+	const { protectedWorld } = await import("./helpers/protected-world.mjs");
+	const { WORKFLOW } = await import("./helpers/protected-site.mjs");
+	const dir = tempDir("change-back-"), script = join(dir, "notify.sh"), out = join(dir, "args.txt");
+	writeFileSync(script, `#!/bin/sh\necho "$1 $2 $3 $4" >> "${out}"\n`);
+	chmodSync(script, 0o755);
+	const read = () => (existsSync(out) ? readFileSync(out, "utf8").split("\n").slice(0, -1) : []);
+	await runStart({
+		env: { PI_ON_NEEDS_PERSON: script, PI_WORKER_NAME: "back-1856" }, makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }), makeHost: () => fakeHost(),
+		whileRunning: async ({ deps, captured }) => {
+			const w = await protectedWorld(captured.redis);
+			let request = null;
+			try {
+				const { requestId } = await w.park(w.site.patchOf({ ".github/workflows/test.yml": WORKFLOW.replace("npm test", "npm run all") }));
+				w.git = async (cwd, args, options) => { if (args.includes("push")) throw new Error("no answer"); return bytesGit(cwd, args, options); };
+				await assert.rejects(w.approve(requestId));
+				request = await w.request(requestId);
+				// No trigger of this worker holds that gate, so its own try asks the person again.
+				assert.equal((await deps.protectedChanges.carry(request)).step, "ask");
+				await deps.protectedChanges.carry(await w.request(requestId));
+				const deadline = Date.now() + 10_000;
+				while (read().length < 1 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+				await new Promise((r) => setTimeout(r, 150));
+				assert.deepEqual(read(), [`${request.runId} approval change back-1856`]);
+			} finally {
+				// The worker's own try keeps its branch on the list every worker shares, and the next boot here looks at it.
+				await captured.redis.zrem("run:protected:open", JSON.stringify([w.at.kind, w.at.repo, w.at.branch]));
+				if (request !== null) await captured.redis.del(NEEDS_TOLD_PREFIX + createHash("sha256").update(JSON.stringify(["approval", request.requestId, 1])).digest("hex"));
+				await w.close();
+			}
+		},
+	});
+});
+
+test("issue #1857: a job that completed in its queue opens what was asked behind the answer it took, and its person is told", { skip }, async () => {
+	const { makeQuestionStore } = await import("../src/question-record.mjs");
+	const asked = { kind: "github", repo: `acme/behind-${process.pid}-${Date.now()}`, target: { type: "issue", number: 3 }, flow: "fix", key: "limit", cue: "decision", options: "free-text", mode: "fresh", continueJob: { kind: "github" } };
+	await runStart({
+		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }), makeHost: () => fakeHost(),
+		whileRunning: async ({ captured, handlers }) => {
+			const at = Date.now();
+			let now = at - 60_000;
+			const store = makeQuestionStore({ redis: captured.redis, now: () => now });
+			const { record } = await store.publish({ ...asked, text: "How many rows?", runId: "behind-1", at: now });
+			const jobId = `behind-${at}-answer`, data = { questionContinuation: { id: record.id, generation: 1 } };
+			try {
+				now += 10_000;
+				assert.equal((await store.answer({ id: record.id, generation: 1, decisionId: `behind-${at}-c`, actor: { kind: "forge", id: "h" }, text: "a thousand", continuation: jobId })).ok, true);
+				now += 10_000;
+				assert.equal((await store.publish({ ...asked, text: "Delete the old exports?", runId: "behind-2", at: now, startedAt: now - 5_000 })).role, "next");
+				await store.claim({ id: record.id, generation: 1, jobId });
+				await store.claim({ id: record.id, generation: 1, jobId, started: true });
+				handlers.completed({ id: jobId, data }, { outcome: "completed" });
+				const text = async () => (await store.read(record.id)).record;
+				for (const deadline = Date.now() + 10_000; (await text()).state !== "open" && Date.now() < deadline;) await new Promise((r) => setTimeout(r, 20));
+				assert.deepEqual([(await text()).text, (await text()).generation], ["Delete the old exports?", 2]);
+			} finally {
+				await store.withdraw({ id: record.id, cause: "operator", by: "ops" });
+			}
+		},
+	});
+});
+
 test("issue #1734: each beat keeps when this machine was last seen, and the look at the others is started and counts what they left in the shared line", { skip }, async () => {
 	const { seenKey, SEEN_SET, HEARD_KEY } = await import("../src/host-seen.mjs");
 	const { makeQueue } = await import("../src/queue.mjs");

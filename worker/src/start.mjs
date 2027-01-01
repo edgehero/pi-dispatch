@@ -3178,7 +3178,10 @@ export async function startWorker(
 			},
 		}),
 	};
+	// Issue #1856: a change that came back to its person while nobody was looking, told with the number of its asking. Built below with the script.
+	let changeBack = null;
 	const protectedChanges = makeProtectedChanges({
+		askedAgain: (back) => changeBack?.(back),
 		approvals: { read: (id) => approvalStore.read(id), approveChange: (ask) => approvalStore.approveChange(ask), noteChange: (ask) => approvalStore.noteChange(ask) },
 		ledger: makeProtectedChangeStore({ redis, now }),
 		floor: mergeFloorNow,
@@ -4975,6 +4978,7 @@ export async function startWorker(
 	// And pi's own look at them, which costs money: once a day and after new tasks, and never where a person turned it off (goals-draft-clock.mjs).
 	extraClosers.push(makeGoalsLookClock({ ...goalsRound, terms: () => { const { provider, model } = getSettings(); return { provider, model }; }, enqueue: (id) => enqueueGoalsDraftJob(runtimeQueue, { id }) }).start());
 	needsOpened = needsPerson === null ? null : (record) => needsPerson.tell(openedNeedOf(record));
+	changeBack = needsPerson === null ? null : ({ runId, requestId, n }) => needsPerson.tell({ event: "approval", cue: "change", jobId: runId, id: requestId, generation: n });
 	mainNeeds = needsPerson === null ? null : (id, pullRequest) => needsPerson.tell({ event: "main", cue: "take-out", jobId: id, id: `take-out:${id}`, generation: pullRequest });
 	// Which POLICY reasons page the operator. Paid terminals only: worker-abort, runner-policy and every
 	// named runner reason cost a container and ended wrong. The runner's named reasons are SPREAD from
@@ -6601,6 +6605,8 @@ export async function startWorker(
 			// Issue #1136: a job that returned without a record of its own (an answer draft with no runtime) ends here, with
 			// its returned outcome; one whose record ended it already has its line.
 			endUnrecorded(job, { outcome: result?.outcome ?? null, reason: result?.reason ?? null });
+			// Issue #1857: the run that took an answer is over, so a question that was asked behind it opens.
+			void questionRuntime.over(job?.data, String(job?.id), result);
 			// A zero-artifact run needs the same scheduling evidence as one that kept files. Only this event proves the
 			// queue accepted completion; recordRun is earlier and cannot attest it. A failed post is tried again (issue #1522,
 			// `postReceipt` above) while the job stays completed.

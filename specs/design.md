@@ -13132,7 +13132,7 @@ How the pictures of a new task reach pi (issue #1697, 2026-12-30, `REQ-NEW-TASK`
 
 ## DES-REQUEST-HISTORIES
 
-When a request comes back to Needs you, and what would have to change for it to come back less (issue #1728, 2026-12-31). A study: nothing in the console changes with it.
+When a request comes back to Needs you, and what would have to change for it to come back less (issue #1728, 2026-12-31). A study: nothing in the console changes with it. Its two advices to the worker are built (AMENDED 2027-01-01, #1856 and #1857).
 
 - **How it was measured**: eighteen made-up histories, replayed step by step (`admin/test/request-histories.integration.test.mjs`). Each job runs through the processor with a stand-in for its
   container, on the real question store, approval store and notification claim, with a protected change on a real git server, and is read back by the console's own rules. Each step pins the rows, since when each
@@ -13153,7 +13153,8 @@ When a request comes back to Needs you, and what would have to change for it to 
 
   | | A message for nothing new | A new decision nobody was told of | An open decision no row shows |
   |---|---|---|---|
-  | Today | 3 | 3 | 4 |
+  | Before #1856 and #1857 | 3 | 3 | 4 |
+  | Today | 3 | 1 | 3 |
   | The timeline, with what the console can prove | 3 | 2 | 2 |
   | The timeline, with the asker's two facts | 1 | 3 | 3 |
 
@@ -13161,24 +13162,27 @@ When a request comes back to Needs you, and what would have to change for it to 
   record, so the lost one below counts against today alone; a real one would be a record as well.
   - **A message for nothing new, today**: a run that asks under an answered key while it only waits for evidence; an automation that asks what a run asked already; and an open question edited by a run that keeps its
     conversation (`resume`), which the processor says at each park. An edit by a fresh run, or by an automation, keeps its row and its first time and says nothing.
-  - **A new decision nobody was told of, today**: one a fresh run asks under a key that is still open, which takes the old one's row and waiting time (a run that keeps its conversation says it); one asked while the answer to the last one waits for its run, which the
+  - **A new decision nobody was told of, before the two repairs** (only the first is left): one a fresh run asks under a key that is still open, which takes the old one's row and waiting time (a run that keeps its conversation says it); one asked while the answer to the last one waits for its run, which the
     store drops (`kept`), so that no row ever shows it; and an approved change to a protected file that the worker could not push at first while somebody else pushed. That one's row is back and counted, but no
     message goes out, and it says that it waits since the first ask.
-  - **An open decision no row shows, today**: the first one under a shared key, whichever kind of run asks the second; the one that is dropped; and a question whose record is lost. Its run still names it, but nobody can say whether it was answered, and nothing is made up.
+  - **An open decision no row shows, before them**: the first one under a shared key, whichever kind of run asks the second; the one that was dropped; and a question whose record is lost. Its run still names it, but nobody can say whether it was answered, and nothing is made up.
   - **Where the timelines do worse**: a run that began before the answer asks the same again, in other words. Today that is dropped, rightly. A timeline that goes by the order of events asks the person twice. And an automation that
     names an answered request beside a new decision hides it from the timeline that believes it.
 - **What held in all**: an older run, a reply from before the ask and a run that is handled twice change nothing. Where Valkey does not answer, the badge has no number, and never 0. A yes to one commit is no yes to the next.
   Two issues with the same words stay two decisions.
 - **Advice 1, the console: no change.** What a timeline in it can prove ends one of the three needless messages, the edited conversation's, and brings a new one. It would also tell of two more decisions, the dropped one and the approval that comes back,
-  and those are the worker's to repair (advice 3 and 4): a record the console keeps beside the worker's would be a second truth. A **seen** mark settles nothing either: the request still waits for its answer.
+  and those were the worker's to repair (advice 3 and 4, both built): a record the console keeps beside the worker's would be a second truth. A **seen** mark settles nothing either: the request still waits for its answer.
 - **Advice 2, the flow that asks: one key for one decision, and no question where nobody has to decide.** A run that waits for a check says so in its report and ends without a question (replayed: no row, no message). What is still to be
   seen then stands in that report alone, and nobody is reminded of it. An automation whose issue has an open question writes a line about it on its page, and no question of its own (argued, not replayed). `docs/questions.md` says so. Two new
   fields for it, which request this is a part of and that it waits for evidence, are REJECTED: a flow that can fill them in can also not ask, and a wrong one hides a decision.
-- **Advice 3, the worker: tell of an approval that comes back** (#1856). `askAgain` (`protected-change.mjs`) writes a log line and has nothing to tell anybody with. The smallest change is that it says `approval`, `change` once more, when the
-  try was the worker's own and no person was looking. The first message claimed the request's id with generation 0, so the next needs a whole number of its own, a count of its asks: any other generation is read as 0, and dropped (pinned).
-- **Advice 4, the worker: do not lose a question asked while an answer waits** (#1857). The store cannot tell a run that could not know of the answer from one that asks something else. A question whose run began after the answer, or whose digest is another one,
+- **Advice 3, the worker: tell of an approval that comes back** (#1856, BUILT 2027-01-01). `askAgain` (`protected-change.mjs`) wrote a log line and had nothing to tell anybody with. It says `approval`, `change` once more now, when the
+  try was the worker's own and no person was looking. The first message claimed the request's id with generation 0, so the next has a whole number of its own, a count of its asks: any other generation is read as 0, and dropped (pinned).
+- **Advice 4, the worker: do not lose a question asked while an answer waits** (#1857, BUILT 2027-01-01 by the first of the two tests below, for a question that is not the answered one again). The store cannot tell a run that could not know of the answer from one that asks something else. A question whose run began after the answer, or whose digest is another one,
   could be kept beside it and opened once the answer is taken. The second test has a price: a run that could not know of the answer and asks the same in other words would then ask a person who
-  answered already. The first has none in these histories, and leaves lost what a run that began before the answer asks of something else. Until then a flow gives a new decision its own key.
+  answered already. The first has none in these histories, and leaves lost what a run that began before the answer asks of something else. So a flow still gives a new decision its own key.
+  It opens when the answer's run is over and not before, since it takes the record of that answer: a run that never started gives it back, and one that crashed is tried again or recovered with it. REJECTED: opening as that run has output, since its retry then found its answer gone. A question of a run
+  that keeps its conversation is not kept: that run's own comment asked its person already. One whose automation changed or whose item ended by then ends unsaid. REJECTED: a record of its own beside the answered one, since a flow, its caps, its withdrawals and every reader go by one record for a key.
+  A council is not asked about it: its run is over by then, so it is its person's. Two runs that ask something else each leave the newest, as an open question's own next ask takes its place.
 - REJECTED: one row for two questions of one issue, or for two that read alike. The person would answer one and believe that both are settled. #1649 studies answering similar ones together, which is a person's own choice.
 - **Traces to**: `REQ-QUESTION-LIFECYCLE`, `REQ-PROTECTED-CHANGE`, `INT-ON-NEEDS-PERSON-HOOK-CONTRACT`, `DES-QUESTION-RECORD-IS-THE-TRUTH`
 
@@ -20643,6 +20647,12 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   for a job that cannot spend (`zeroRatedFor`, the processor's own zero-rated test, moved beside it so the estimate
   and the reserve judge one rule), or "no cap" when neither is set. Without the worker's endpoint snapshot the
   estimate judges a job not zero-rated, so it can name a larger figure than the worker holds and never a smaller one.
+  **The models its roles add (AMENDED 2027-01-01, #1859)**: a run may also call the models that the
+  [roles](../docs/model-roles.md) of its deployment and its project name, so the estimate counts them by the worker's own rule
+  (`resolveModelRoles`, `roleModelsJoin`): a job whose own model is free and whose role's is paid names its cap. In a map with a role that picks
+  between models every role stays in the billing class of the job's own (`resolveRoleCandidates`), so beside a model on a plan one that only a key
+  can pay counts for nothing, where every machine's logins could be read. Where a role may still pick a paid one, or where the roles or the job's project cannot be read, nobody knows before the run which one it calls, so the page says "may cost up
+  to" and never that it is free. REJECTED: naming $0 until the run picked, which is what #1859 was.
   `CONST-BUDGET-BEFORE-TOKENS` is unchanged: the worker still reserves at pickup, after every free gate, and the
   page only says beforehand what that reserve will be. A retry also runs a job again, through every pre-spend gate, so
   it is paid too: its preview reads the failed job's data and shows the same estimate, and a bulk retry shows each
@@ -30912,3 +30922,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2027-01-01 (#1843, jobs with Antigravity) | **NEW `DES-AGENT-JOB`**: pi's job with another program in the middle, whose session file it writes, whose own talk goes round the job, how its limits are asked, its three addresses, and what was rejected. **`DES-AGENT-TABLE`, `DES-AGENT-OF-A-MODEL`, `DES-DISPATCH-TOOLS-MCP`, `DES-AGENT-TRIAL` AMENDED**. |
 | 2027-01-01 (#1872, a To do ends where its last step ends) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": one button right under the steps on every page that shows a To do, and why neither a tick nor a press without a preview sends it; and a closed site has its button on its own line. The design and its check alone: no page of the console changes. |
 | 2027-01-01 (#1875 and #1876, a site that is closed to pi) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": what a button opens stands under its line and has at least 260 px, a list of what went wrong has what is still wrong, and a project can have one switch for any site. The design and its check alone: no page of the console changes, and no list of the proxy does. |
+| 2027-01-01 (#1857, #1856, #1859, two requests that were lost and a preview that was too low) | **`DES-REQUEST-HISTORIES` AMENDED**: its advices 3 and 4 are built, and what the replay counts since. **`DES-OPERATOR-CONSOLE` AMENDED**, Paid actions and the reserve: the models a job's roles add. |

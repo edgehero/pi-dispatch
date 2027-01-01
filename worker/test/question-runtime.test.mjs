@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { questionOpenComment } from "../src/comment-tables.mjs";
 import { randomBytes } from "node:crypto";
 import { symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -7,6 +8,7 @@ import { jobDataVersionFor } from "../src/job-data-version.mjs";
 import { turnLimitOf } from "../src/no-limit.mjs";
 import { withQuestion } from "../src/prompt-fence.mjs";
 import { askDigestOf, questionFileText } from "../src/question-contract.mjs";
+import { queueKey } from "../src/bullmq-internals.mjs";
 import { makeQuestionStore, QUESTION_CHECK_INTERVAL_MS, QUESTION_EXPIRY_MS, QUESTION_RESIDENT_CHECK_INTERVAL_MS, questionId } from "../src/question-record.mjs";
 import { askerEntryOf,
 	askerRunDigest,
@@ -272,8 +274,9 @@ async function world({ policy = () => ({ ok: true }), readItem = null, residentP
 	const enqueued = [];
 	const comments = [];
 	const checked = [];
+	const opened = [];
 	const runtime = makeQuestionRuntime({
-		store, now: clock.now, host: "host-1",
+		store, now: clock.now, host: "host-1", onOpened: (record) => opened.push(record),
 		checkPolicy: (ref) => (checked.push(ref), policy(ref)),
 		...(residentPolicy ? { checkResidentPolicy: residentPolicy } : {}),
 		...(pauses ? { pauses } : {}),
@@ -281,7 +284,7 @@ async function world({ policy = () => ({ ok: true }), readItem = null, residentP
 		readItem,
 		comment: async (job, text) => comments.push([job, text]),
 	});
-	return { store, runtime, clock, repo, enqueued, comments, checked, prefix };
+	return { store, runtime, clock, repo, enqueued, comments, checked, opened, prefix };
 }
 test.after(async () => {
 	if (!redis) return;
@@ -680,4 +683,161 @@ test("issue #1567: a run may wake under its own automation as it was, alone; an 
 	assert.equal(await goes("bull:q:run-1"), false, "and nothing may run with it now");
 	const cont = { ...w.enqueued[0].fields, id: w.enqueued[0].jobId };
 	assert.equal((await w.runtime.before(cont, {})).continuation.record.state, "claimed");
+});
+
+/** A question a person answered at +10 and whose run waits, and what another run, begun at +11, asks under its key at +20. */
+async function behindAnAnswer(over = {}) {
+	const w = await world(over);
+	const first = await w.runtime.afterRun({ job: asker(w.repo), runId: "run-1", startedAt: AT - 60_000, handoff: handoff(), parked: true });
+	w.clock.set(AT + 10_000);
+	const { answered } = await w.runtime.before(reply(w.repo, "@pi /approve"), { queuedAt: AT + 9_000 });
+	w.clock.set(AT + 20_000);
+	const data = { questionContinuation: { id: first.question.id, generation: 1 } };
+	const ask = (more = {}) => w.runtime.afterRun({ job: asker(w.repo), runId: "run-2", startedAt: AT + 11_000, handoff: handoff({ question: "And delete the old one?" }), parked: true, ...more });
+	return { ...w, id: first.question.id, jobId: answered.continuation, data, ask, record: async () => (await w.store.read(first.question.id)).record };
+}
+
+test("issue #1857: a question asked behind an answer says nothing until that answer's run is over, and is then a person's as any other", { skip }, async () => {
+	const w = await behindAnAnswer();
+	const out = await w.ask();
+	assert.deepEqual([out.question, out.opened, out.failed, w.comments.length], [{ id: w.id, generation: 2, role: "ask", mode: "fresh", cue: "owner-decision" }, null, null, 0]);
+	await w.runtime.over(w.data, w.jobId);
+	const job = { ...w.enqueued[0].fields, id: w.jobId };
+	const taken = (await w.runtime.before(job)).continuation;
+	assert.equal(taken.record.text, "Merge the owner-only change?", "that run gets the question it answers");
+	await w.runtime.over(w.data, w.jobId);
+	w.clock.set(AT + 30_000);
+	assert.equal((await w.runtime.started(taken)).ok, true);
+	// Its container ran and crashed: its next attempt and its recovery go on with the answer.
+	assert.equal((await w.runtime.before(job)).continuation.record.answer.decision, "approved");
+	assert.equal((await w.runtime.before({ ...job, id: `${w.jobId}.r1`, recoveryOf: w.jobId, recover: true })).continuation.record.answer.decision, "approved");
+	assert.deepEqual([(await w.record()).state, w.comments.length, w.opened.length], ["claimed", 0, 0]);
+	await w.runtime.over(w.data, w.jobId);
+	const record = await w.record();
+	assert.deepEqual([record.state, record.generation, record.text, record.askedRunId], ["open", out.question.generation, "And delete the old one?", "run-2"]);
+	const told = () => [w.opened.map((r) => [r.id, r.generation]), w.comments.map(([on, text]) => [on.target.number, text])];
+	const once = [[[w.id, 2]], [[1360, questionOpenComment("approve-decline")]]];
+	assert.deepEqual(told(), once);
+	for (const [data, result] of [[w.data, null], [{}, null], [undefined, null], [{}, { question: { id: w.id, generation: 2 } }]]) await w.runtime.over(data, w.jobId, result);
+	assert.deepEqual(told(), once, "once, and a run that answers nothing opens nothing");
+	// And it is answered as any other.
+	w.clock.set(AT + 40_000);
+	assert.equal((await w.runtime.before(reply(w.repo, "@pi /decline"), { queuedAt: AT + 35_000 })).answered.record.answer.decision, "declined");
+});
+
+test("issue #1857: the sweep opens it where nobody else did: once the answer's run is over, and where a person withdrew the answered one", { skip }, async () => {
+	const ran = await behindAnAnswer();
+	await ran.ask();
+	await ran.runtime.started((await ran.runtime.before({ ...ran.enqueued[0].fields, id: ran.jobId })).continuation);
+	const key = queueKey("pi-jobs", ran.jobId);
+	await redis.hset(key, { data: "{}" });
+	ran.clock.set(AT + 20_000 + 31 * 60_000);
+	await ran.runtime.sweep();
+	assert.deepEqual([(await ran.record()).state, ran.opened.length], ["claimed", 0], "still at work, and still looked at");
+	await redis.del(key);
+	const ended = await behindAnAnswer();
+	await ended.ask();
+	await ended.store.withdraw({ id: ended.id, cause: "operator", by: "ops" });
+	for (const [w, later] of [[ran, 62 * 60_000], [ended, 60_000]]) {
+		w.clock.set(AT + 20_000 + later);
+		await w.runtime.sweep();
+		assert.deepEqual([(await w.record()).state, (await w.record()).text, w.opened.length, w.comments.length], ["open", "And delete the old one?", 1, 1]);
+	}
+});
+
+test("issue #1857: one that is nobody's to answer any more ends as it would open, and its item and its person hear nothing", { skip }, async () => {
+	let policy = { ok: true }, item = { state: "open" };
+	for (const [cause, change] of [["policy", () => (policy = { refused: "question-policy-changed" })], ["merged", () => (item = { state: "merged" })], ["gone", () => (item = Object.assign(new Error("x"), { status: 404 }))], [null, () => (item = new Error("no answer"))]]) {
+		policy = { ok: true }; item = { state: "open" };
+		const w = await behindAnAnswer({ policy: () => policy, readItem: async () => { if (item instanceof Error) throw item; return item; } });
+		await w.ask();
+		await w.runtime.started((await w.runtime.before({ ...w.enqueued[0].fields, id: w.jobId })).continuation);
+		change();
+		await w.runtime.over(w.data, w.jobId);
+		const record = await w.record();
+		assert.deepEqual([record.state, record.closed?.cause, w.opened.length, w.comments.length], cause === null ? ["open", undefined, 1, 1] : [cause === "policy" ? "withdrawn" : "closed", cause, 0, 0], String(cause));
+	}
+});
+
+test("issue #1857: a run that keeps its conversation asked its person by its own comment, so its question is not kept to be asked a second time; its To do is", { skip }, async () => {
+	const w = await behindAnAnswer();
+	const talks = { job: asker(w.repo, { resume: true }), verified: true, sessionKey: "s", saved: true };
+	await w.ask(talks);
+	assert.equal((await w.record()).next, undefined);
+	const todo = await w.ask({ ...talks, handoff: { ask: { key: handoff().ask.key, cue: "action", options: "todo", question: "Rotate the key" }, withdraw: [] } });
+	assert.deepEqual([(await w.record()).next, todo.question.generation], [true, 2]);
+});
+
+test("issue #1857: a conversation that went on with its person's reply is never given back by the sweep, whatever waits behind it, and that opens once its run is over", { skip }, async () => {
+	for (const state of ["runs", "ended"]) {
+		const w = await world();
+		const first = await w.runtime.afterRun({ job: asker(w.repo, { resume: true }), runId: "run-1", startedAt: AT - 60_000, handoff: handoff(), parked: true, verified: true, sessionKey: "s", saved: true });
+		const runId = `gh-talk-${w.repo.slice(-16)}`, key = queueKey("pi-jobs", runId);
+		w.clock.set(AT + 10_000);
+		await w.runtime.resumed({ job: asker(w.repo), askedRunId: "run-1", runId });
+		try {
+			await redis.hset(key, { data: "{}" });
+			w.clock.set(AT + 20_000);
+			const other = await w.runtime.afterRun({ job: asker(w.repo), runId: "run-2", startedAt: AT + 11_000, handoff: handoff({ question: "And delete the old one?" }), parked: true });
+			assert.equal(other.question.generation, 2);
+			const told = w.comments.length;
+			if (state === "ended") await redis.hset(key, { finishedOn: String(AT + 30_000), returnvalue: "{}" });
+			w.clock.set(AT + 40 * 60_000);
+			await w.runtime.sweep();
+			const { record } = await w.store.read(first.question.id);
+			assert.deepEqual([record.state, record.generation, w.comments.length - told, w.opened.length], state === "runs" ? ["claimed", 1, 0, 0] : ["open", 2, 1, 1], state);
+		} finally {
+			await redis.del(key);
+		}
+	}
+});
+
+test("issue #1857: no asker takes an answer from the run that works on it, a conversation or one that would wait paused neither", { skip }, async () => {
+	for (const more of [{ job: { resume: true }, over: { verified: true, sessionKey: "s", saved: true } }, { job: {}, over: { waits: true } }]) {
+		const w = await behindAnAnswer();
+		const key = queueKey("pi-jobs", w.jobId);
+		try {
+			await redis.hset(key, { data: "{}" });
+			const job = { ...w.enqueued[0].fields, id: w.jobId };
+			const taken = (await w.runtime.before(job)).continuation;
+			await w.ask({ job: asker(w.repo, more.job), ...more.over });
+			await w.runtime.started(taken);
+			await w.ask({ job: asker(w.repo, more.job), ...more.over, runId: "run-3" });
+			assert.equal((await w.runtime.before(job)).continuation?.record.answer.decision, "approved", JSON.stringify(more));
+		} finally {
+			await redis.del(key);
+		}
+	}
+});
+
+test("issue #1857: an answer that is over holds no later question back: carried out with no container, or by a recovery on a machine's own queue, which the record does not name", { skip }, async () => {
+	for (const over of ["main", "recovery"]) {
+		const w = await behindAnAnswer();
+		const taken = (await w.runtime.before({ ...w.enqueued[0].fields, id: w.jobId })).continuation;
+		const ended = { data: "{}", finishedOn: String(AT + 30_000), returnvalue: JSON.stringify({ outcome: "completed", ...(over === "main" ? { reason: "main-answered" } : {}) }) };
+		const keys = [queueKey("pi-jobs", w.jobId), ...(over === "main" ? [] : [`run:recover:claim:${w.jobId}:1`, queueKey("pi-jobs@mini1", `${w.jobId}.r1`)])];
+		try {
+			await redis.hset(keys[0], ended);
+			if (over === "recovery") {
+				await w.runtime.started(taken);
+				await redis.set(keys[1], "mini1", "PX", 60_000);
+				await redis.hset(keys[2], { data: "{}" });
+				await w.ask({ startedAt: undefined });
+				assert.equal((await w.record()).state, "claimed", "that recovery still works on it");
+				await redis.hset(keys[2], ended);
+			}
+			w.clock.set(AT + 60_000);
+			await w.ask({ startedAt: undefined, runId: "run-3" });
+			assert.deepEqual([(await w.record()).state, (await w.record()).generation], ["open", 2], over);
+		} finally {
+			await redis.del(...keys);
+		}
+	}
+});
+
+test("issue #1857: a run that would wait paused is not kept waiting behind an answer: it ends, and asks then", { skip }, async () => {
+	const w = await behindAnAnswer();
+	const waits = await w.ask({ waits: true });
+	assert.deepEqual([waits.question.generation, (await w.record()).next], [1, undefined]);
+	assert.equal((await w.ask()).question.generation, 2);
 });
