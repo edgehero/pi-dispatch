@@ -363,9 +363,10 @@ test("a list that began on a plan goes on with no key where who runs or pays for
 		if (ends === "waits") await assert.rejects(again, DelayedError, name); else assert.equal((await again).reason ?? null, ends, name);
 		assert.deepEqual(work(d).slice(1), next, name);
 	}
-	// A third try knows it too.
+	// A third try knows it too. It is written as the model is chosen, as its container starts and as that fails, since a worker can stop after each.
 	let now = failed;
-	const d = pickup({ run: list(NEON, SONNET, KEY), check: full, result: () => now, deps: { subscriptionRuntime: plans("anthropic") } });
+	const d = pickup({ run: list(NEON, SONNET, KEY), check: full, result: () => now, deps: { subscriptionRuntime: plans("anthropic") } }), written = [], { set } = d.redis;
+	d.redis.set = function (key, value, ...more) { if (key === modelAttemptKey("github:j1")) written.push(JSON.parse(value).onPlan); return set.call(this, key, value, ...more); };
 	await assert.rejects(d.go("j1", {}, { opts: { attempts: 4 } }), { name: "InfraRetry" });
 	d.write(null);
 	now = safe;
@@ -373,6 +374,7 @@ test("a list that began on a plan goes on with no key where who runs or pays for
 	cold(d); now = { code: 0, aborted: false };
 	await d.go("j1", {}, { attemptsMade: 2, opts: { attempts: 4 } });
 	assert.deepEqual(work(d), Array(3).fill(`${SONNET} pi`));
+	assert.deepEqual(written, Array(6).fill(true));
 });
 
 test("a list that names a key's model on purpose goes on with it, and so does one whose try never began and that has no plan left (issue #1869)", async () => {
