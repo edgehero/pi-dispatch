@@ -983,8 +983,9 @@ test("no registered tool's result carries a bundle variable name or an operator-
 });
 
 test("dispatch_status and dispatch_capacity say a host registry read in part as a yes the agent keeps (#1062, VALKEY_TEST_URL)", { skip: process.env.VALKEY_TEST_URL ? false : "needs VALKEY_TEST_URL", timeout: 60_000 }, async () => {
-  // A real Valkey behind a proxy that holds each connection's HGETALL and what follows it: the registry's index answers
-  // and no row does, so the scheduler read is over a host registry read in part.
+  // A real Valkey behind a proxy that holds each connection's read of a host's row and what follows it: the registry's
+  // index answers and no row does, so the scheduler read is over a host registry read in part. A host's row alone: the
+  // shared queue may hold another suite's schedule, whose read is an HGETALL too, and that list has to answer (#1890).
   const { freezingProxy } = await import("../../worker/test/helpers/freezing-proxy.mjs");
   const { makeRedisClient } = await import("@edgehero/pi-dispatch/connection");
   const url = process.env.VALKEY_TEST_URL;
@@ -994,7 +995,7 @@ test("dispatch_status and dispatch_capacity say a host registry read in part as 
   await direct.hset(`host:h:${name}`, "name", name, "routes", "true", "beatAt", String(Date.now()));
   await direct.pexpire(`host:h:${name}`, 60_000);
   await direct.sadd("host:live", name);
-  const proxy = await freezingProxy(url, { holdFrom: "HGETALL" });
+  const proxy = await freezingProxy(url, { holdFrom: "HGETALL", holdKey: "host:h:" });
   const saved = { VALKEY_URL: process.env.VALKEY_URL };
   process.env.VALKEY_URL = proxy.url;
   try {
