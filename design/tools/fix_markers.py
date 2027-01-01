@@ -83,7 +83,7 @@ STATUS = {
     "WorkKeptPagesCalm": (BUILT, "Built by #1713, part of #1675. Runs, Kept pages: each file with a small picture of itself, who made it and until when."),
     "WorkKeptPageCalm": (BUILT, "Built by #1713, part of #1675. One kept page: the page itself, whose it is, and what is kept with it."),
     "WorkSecretsCalm": (BUILT, "Built by #1722, part of #1675. Settings, Secrets: what can't be read, who uses which, and where a value is."),
-    "WorkTodoCalm": (BUILT, "Built by #1745, part of #1675. A To do on its task, and what you can do when you don't agree: let pi read a site, another way, or not at all. Done goes under its steps with #1872."),
+    "WorkTodoCalm": (BUILT, "Built by #1745, part of #1675. A To do on its task, and what you can do when you don't agree: let pi read a site, another way, or not at all. Done under its steps, and a button on the line of a closed site, come with #1872."),
     "WorkOnlyLogin": (BUILT, "Built by #1778. Which logins may pay for some work and that no other does: only this login, groups of logins, and what is said where they leave nothing."),
     "WorkSignInAgain": (BUILT, "Built by #1756, part of #1675. When each sign-in ends, and signing in again before it does, with a button and without a terminal."),
     "WorkPlanUse": (BUILT, "Built by #1746 and #1751: how full each plan is, by the number its provider gave with its time, words for ChatGPT, which gives none, and what pays for the next job when one limit is full."),

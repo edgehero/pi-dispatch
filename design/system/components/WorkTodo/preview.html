@@ -648,6 +648,8 @@ button.chip { border: 0; cursor: pointer; font-family: inherit; }
 .do-e--now { padding: 16px 18px 18px; border: 0; border-radius: 16px; background: var(--parked-tint); } .do-e--now .do-e__w { color: var(--ink); } .do-p:has(+ .do-e--now) { border-top: 0; padding-top: 4px; }
 .rq-2 button.op { justify-content: space-between; } .rq-2 button.op .ic { flex: none; margin-top: 3px; color: var(--ink-muted); } .rq-2 button.op .chip { margin-left: 8px; }
 .rq-2 button.op:hover { background: var(--surface-2); }
+.do-tr li:has(> .btn) { grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; } .do-tr li > .ic { align-self: start; } .do-tr .btn .ic { margin-top: 0; color: inherit; } .do-tr .chip { margin-left: 8px; }
+@media (max-width: 560px) { .do-tr li:has(> .btn) { grid-template-columns: 20px minmax(0, 1fr); } .do-tr li > .btn { grid-column: 2; justify-self: start; margin-bottom: 4px; } .do-tr .chip { display: table; margin: 3px 0; } }
 
 .td-3 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 30px 36px; align-items: start; }
 .td-q { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; } .td-q li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 12px; } .td-q i { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--surface-3); font-size: 13px; font-style: normal; font-weight: 700; } .td-q b { font-size: 15px; line-height: 22px; } .td-q small { display: block; color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }

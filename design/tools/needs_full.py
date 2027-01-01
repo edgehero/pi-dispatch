@@ -61,6 +61,12 @@ def mail_(to, subject, text, files=()):
             f'<div class="tk__acts">{btn("Open in your mail", "", "comment")}{btn("Copy the text", "", "layers")}</div></div>')
 
 
+def tried_(rows):
+    """What pi tried first, each with how it ended, and beside it the button that takes away what stopped it (#1872). The owner on 1 Jan, with a To do
+    that named two closed sites: the true fix is to give pi those pages, and I see no way to do that here. rows: icon, what, its words, a chip, a button."""
+    return '<ul class="do-tr">' + "".join(f'<li>{sm(i)}<span><b>{a}</b>{f"<span class=chip>{c}</span>" if c else ""}<small>{b}</small></span>{f}</li>' for i, a, b, c, f in rows) + "</ul>"
+
+
 def value_(label, value=""):
     """What a step shows and a later one needs. It is filled in there, so nobody types it into a command."""
     return f'<label class="field do-v"><span class="field__label">{label}</span><input class="input" type="text" value="{value}"></label>'
@@ -84,11 +90,11 @@ CARRIER_MAIL = mail_("service@parcels.example", "On which days do you deliver?",
 
 FULL = {
     "carrier": dict(who="Show when a parcel arrives", ref="acme/web#556", about="The order page will say on which day a parcel arrives. For that pi needs the days on which the carrier delivers in each country.",
-        tried=[("refused", "It could not open parcels.example", "It is on no list. 4 times, in 2 runs"), ("search", "It searched the web", "The newest list it found is from 2024")],
+        tried=[("refused", "It could not open parcels.example", "It is on no list. 4 times, in 2 runs", "no work for you", btn("Let pi read it", "answer", "globe")), ("search", "It searched the web", "The newest list it found is from 2024", "", "")],
         pic=None, found=("What it asks you to do", do_([step_("Send this mail", ("comment", "From your own mail"), CARRIER_MAIL, "They answer within 2 days as a rule.", tick=False)]), None),
         end=dict(when="When you have their answer", fields='<textarea class="textarea" rows="2" aria-label="What they write" placeholder="Paste what they write"></textarea>', first=False, note_=False),
-        choices=[("Let pi read parcels.example", "It looks up the days itself, and you send nothing.", "One run, at most $1.00."), ("Done", "pi goes on with what you paste.", ""), ("I don&#39;t agree", "pi can do it itself, there is another way, or it is not needed. Also when you can&#39;t.", "")],
-        chip="no work for you", links=[], send="Tell pi", keep=False, why="Without the days the order page can only say 2 to 5 days, as it does now.", votes=None, tally="Why it matters",
+        choices=[("Done", "pi goes on with what you paste.", ""), ("I don&#39;t agree", "pi can do it itself, there is another way, or it is not needed. Also when you can&#39;t.", "")],
+        links=[], send="Tell pi", keep=False, why="Without the days the order page can only say 2 to 5 days, as it does now.", votes=None, tally="Why it matters",
         holds=[], goals=False,
         story=[("14:35", "bolt", "Fix frontend issues picked it up", ""), ("14:41", "refused", "parcels.example was closed to it", "pi-dispatch counted that, not pi."), ("15:18", "refused", "The same in a second run", ""), ("15:21", "you", "pi asked you for a mail", "")]),
     "secrets": dict(who="Test the live shop every night", ref="acme/web#552", about="Every night a test opens the shop and buys something. To sign in it needs a name and a password, and GitHub has neither yet. They are in your 1Password, and pi may not read them.",
@@ -257,7 +263,7 @@ def request(k, title=True, story=True, wide=False, short=False):
         r = {**r, "found": (r["found"][0], found_, r["found"][2]), "choices": [c for c in r["choices"] if c[0] != "Done"] + [("Remind me on another day", "It leaves this list until then.", "")]}
     opts = "".join(f'<li><label class="op{" op--on" if i == 0 and not waits else ""}"><span class="op__r" aria-hidden="true"></span><span><b>{n}</b>{f"<span class=chip>{r.get('chip', 'pi suggests')}</span>" if i == 0 and (r["votes"] or r.get("suggests") or r.get("chip")) else ""}<small>{does}{f" {takes}" if takes else ""}</small></span></label></li>' for i, (n, does, takes) in enumerate(r["choices"]))
     head_ = f'<header class="rq-h">{mark(m)}{ptag(p) if p else f'<span class="rq-at">{ic("fleet", "ic ic--sm")}{r["at"]}</span>'}<span>{r["who"]} {r.get("asks", "asks")}</span>{f'<a class="link" href="#">{r["ref"]}, on GitHub</a>' if r["ref"] else ""}<span class="rq-w">{since}</span></header>' + steps_of(r) + (f'<h2 class="rq-q">{q}</h2>' if title else "")
-    tried = '<h3>What pi tried first</h3><ul class="do-tr">' + "".join(f"<li>{sm(i)}<span><b>{a}</b><small>{b}</small></span></li>" for i, a, b in r["tried"]) + "</ul>" if r.get("tried") else ""
+    tried = '<h3>What pi tried first</h3>' + tried_(r["tried"]) if r.get("tried") else ""
     about = f'<section class="rq-1"><p>{r["about"]}</p>{fig(r["pic"])}{tried}</section>'
     found_text = r["found"][1] if r["found"][1].startswith("<") else f'<p>{r["found"][1]}</p>'
     found = f'<section class="rq-3"><h3>{r["found"][0]}</h3>{found_text}{fig(r["found"][2])}{f"""<p class="rq-k">{"".join(f"<a class=link href=# target=_blank rel=noopener>{t}</a>" for t in r["links"])}</p>""" if r["links"] else ""}</section>'
@@ -325,4 +331,6 @@ END_CSS = """
 .do-e--now { padding: 16px 18px 18px; border: 0; border-radius: 16px; background: var(--parked-tint); } .do-e--now .do-e__w { color: var(--ink); } .do-p:has(+ .do-e--now) { border-top: 0; padding-top: 4px; }
 .rq-2 button.op { justify-content: space-between; } .rq-2 button.op .ic { flex: none; margin-top: 3px; color: var(--ink-muted); } .rq-2 button.op .chip { margin-left: 8px; }
 .rq-2 button.op:hover { background: var(--surface-2); }
+.do-tr li:has(> .btn) { grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; } .do-tr li > .ic { align-self: start; } .do-tr .btn .ic { margin-top: 0; color: inherit; } .do-tr .chip { margin-left: 8px; }
+@media (max-width: 560px) { .do-tr li:has(> .btn) { grid-template-columns: 20px minmax(0, 1fr); } .do-tr li > .btn { grid-column: 2; justify-self: start; margin-bottom: 4px; } .do-tr .chip { display: table; margin: 3px 0; } }
 """

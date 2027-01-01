@@ -120,7 +120,7 @@ ROUTES = {
         ("pi looks if it is there, and goes on, and so does the task that waited for this", "WorkTaskCalm", PART, r"pi looks, and goes on.*both names are there.*test the shop before each release.*it waited for this", "Tell me when it is done"),
     ],
     "I don't agree with what pi asks, until it does it itself": [
-        ("What pi tried, the site that was closed to it, and the mail that is ready", "WorkTodoCalm", PAGE, r"could not open parcels\.example.*let pi read parcels\.example.*i don.t agree", "Open in your mail"),
+        ("What pi tried, the site that was closed to it, and the mail that is ready", "WorkTodoCalm", PAGE, r"could not open parcels\.example.*no work for you.*let pi read it.*i don.t agree", "Let pi read it"),
         ("What pi should do instead, and where each reason leads", "WorkTodoCalm", PART, r"what should pi do\?.*look it up itself.*leave it out", "See what happens"),
         ("What opens, for whom, and what the next run may cost", "WorkTodoCalm", PART, r"let pi read parcels\.example\?.*for whom.*at most \$1\.00", "Allow it, and let pi go on"),
         ("pi goes on, and I sent nothing", "WorkTodoCalm", PART, r"then pi goes on, without you.*it found the days", "Tell me when it is done"),

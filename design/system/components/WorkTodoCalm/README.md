@@ -1,10 +1,13 @@
 A To do on its task, calm: do I have to do this, or is there a better way?
 
-**Built by #1745**, part of #1675, wherever a To do stands: on its task, in Needs you, on the page of an always-on automation and in the terminal. Not built: the state that names a rule that keeps a right from pi. pi-dispatch counts the sites that were refused and no rights, so a To do names one only in the words of the agent. Do this every time is not ticked by itself, as the issue says. **Not built yet: #1872**, that a To do ends with one button under its steps, with the other answers beside them: today all of them are one form.
+**Built by #1745**, part of #1675, wherever a To do stands: on its task, in Needs you, on the page of an always-on automation and in the terminal. Not built: the state that names a rule that keeps a right from pi. pi-dispatch counts the sites that were refused and no rights, so a To do names one only in the words of the agent. Do this every time is not ticked by itself, as the issue says. **Not built yet: #1872**, that a To do ends with one button under its steps, with the other answers beside them, and that a closed site has its button on its line: today all of them are one form, and a To do of an always-on automation has that form on its own page alone.
 
 **How a person uses it.**
 - **What pi tried first** stands under what it is about: what it did itself, and where it was stopped. pi-dispatch counts the sites that were closed to its runs, so this is there also when pi leaves it out.
-- **A site that was closed to it is the first answer**, with the words no work for you. One press opens its preview.
+- **A site that was closed to it has its button on that line (#1872)**: Let pi read it, with the words no work for you. It stands above the steps, so a person sees it before they begin. One press opens its preview. It is there on every page, also for a To do of an always-on automation.
+- **The search of pi is such a site**, and the line says it in words: it could not search the web. Opening that one helps every task, so its preview has the project picked.
+- **A name that somebody else may have written** has Check this site. Its preview says first who wrote the name, or that it is not known.
+- **Once it is open** the line says so, and lets pi look again, also for the other To dos that met the same site.
 - **The message is ready**: to whom, its subject, all of its text and its files. It opens in the person's own mail. pi never sends one.
 - **Done, tell pi** stands under the step, with a place for what the carrier writes (#1872). The other answers stand beside it, and each opens its own form.
 - **I don't agree** is an answer of every To do, and each of its reasons leads somewhere: a site that opens, a run that tries it itself, another way in your words, or on without it. I can't do it is one of them.
@@ -12,11 +15,11 @@ A To do on its task, calm: do I have to do this, or is there a better way?
 - **Do this every time** keeps the answer as a rule of the project, so the next run looks before it asks.
 - **Then pi goes on**, and the page says so. When the site did not have it, pi names what it read before it asks for the work again.
 
-**Panels.** `p-wtdc-ask`, `p-wtdc-done`, `p-wtdc-rest`, `p-wtdc-no`, `p-wtdc-sure`, `p-wtdc-on`, `p-wtdc-rule`, `p-wtdc-states`.
+**Panels.** `p-wtdc-ask`, `p-wtdc-done`, `p-wtdc-rest`, `p-wtdc-tried`, `p-wtdc-no`, `p-wtdc-sure`, `p-wtdc-on`, `p-wtdc-rule`, `p-wtdc-states`.
 
-**The server provides.** What the agent tried (`tried`), the sites that were refused to the runs of the task with where each name comes from, the five answers, the preview with its level, and the rule of the project (`docs/questions.md`, When you don't agree).
+**The server provides.** What the agent tried (`tried`), the sites that were refused to the runs of the task with where each name comes from, which host is the search of a package that jobs load (new), which other To dos met the same site (new), the five answers, the preview with its level, and the rule of the project (`docs/questions.md`, When you don't agree).
 
-**Why it works this way.** The owner, 29 Dec: there should be a way to disagree, because most of the time it can't see docs and asks me to email them.
+**Why it works this way.** The owner, 29 Dec: there should be a way to disagree, because most of the time it can't see docs and asks me to email them. And on 1 Jan: the true fix is to give pi those pages, and there is no option for it here.
 
 It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
 

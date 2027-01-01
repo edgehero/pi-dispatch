@@ -625,6 +625,8 @@ button.chip { border: 0; cursor: pointer; font-family: inherit; }
 .do-e--now { padding: 16px 18px 18px; border: 0; border-radius: 16px; background: var(--parked-tint); } .do-e--now .do-e__w { color: var(--ink); } .do-p:has(+ .do-e--now) { border-top: 0; padding-top: 4px; }
 .rq-2 button.op { justify-content: space-between; } .rq-2 button.op .ic { flex: none; margin-top: 3px; color: var(--ink-muted); } .rq-2 button.op .chip { margin-left: 8px; }
 .rq-2 button.op:hover { background: var(--surface-2); }
+.do-tr li:has(> .btn) { grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; } .do-tr li > .ic { align-self: start; } .do-tr .btn .ic { margin-top: 0; color: inherit; } .do-tr .chip { margin-left: 8px; }
+@media (max-width: 560px) { .do-tr li:has(> .btn) { grid-template-columns: 20px minmax(0, 1fr); } .do-tr li > .btn { grid-column: 2; justify-self: start; margin-bottom: 4px; } .do-tr .chip { display: table; margin: 3px 0; } }
 </style>
 <style data-ds-status>
 .ds-status { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin: var(--space-4) var(--space-6) 0; padding: 8px 14px; border-radius: var(--radius-md); border: 1.5px dashed var(--tone); background: var(--tone-tint); font-size: 13px; line-height: 18px; color: var(--ink); }
