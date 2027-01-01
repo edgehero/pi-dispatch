@@ -296,6 +296,9 @@ export function changeOf(request) {
 	} catch { return null; }
 }
 
+/** How often a proposed change came back to its person, and when it last did: `{ n, at }` (issue #1856), or null for one that never did. */
+export const againOf = (change) => (Number.isSafeInteger(change?.again?.n) && change.again.n > 0 && Number.isSafeInteger(change.again.at) ? { n: change.again.n, at: change.again.at } : null);
+
 /** Methods return {ok, request}, {refused}, or {error}; missing read/find returns request:null. */
 export function makeApprovalStore({ redis, now = () => Date.now() } = {}) {
 	if (!redis || typeof redis.eval !== "function") throw new TypeError("makeApprovalStore needs redis.eval");

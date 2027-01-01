@@ -188,7 +188,7 @@ import { askerEntryOf, isTriggersJob, makeParkedApprovalJudge, makePickupFileGat
 import { APPROVAL_END_PREFIX } from "@edgehero/pi-dispatch/approval-runtime";
 import { answerStartsChecked, approvalFirstOf, changeUndone } from "@edgehero/pi-dispatch/approval-first";
 import { makeProtectedChangeStore } from "@edgehero/pi-dispatch/protected-change-store";
-import { APPROVAL_DUE_KEY, APPROVAL_OPEN_SINCE, approvalCarried, approvalChoicesOf, approvalTargetKey, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
+import { APPROVAL_DUE_KEY, APPROVAL_OPEN_SINCE, againOf, approvalCarried, approvalChoicesOf, approvalTargetKey, changeOf, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
 import { expectRefusal } from "@edgehero/pi-dispatch/file-expect";
 import { modelFrom, outcomesEnabled, providerFrom, jobImageFrom, allowedModelsFrom, githubServedByServe, githubTriggerTransports, maxTurnsFrom } from "@edgehero/pi-dispatch/config";
 import { parseSandboxes, parseBudgetFrom, parseCpuReserve } from "@edgehero/pi-dispatch/host-telemetry";
@@ -11862,7 +11862,7 @@ export async function readApprovalStandings({ redis, ids: asked, timeoutMs = FLE
     const at = (r) => [r.endedAt, r.decision?.at].find(Number.isSafeInteger) ?? null;
     // Issue #1571: which items an approval holds, and where it stands, for the questions whose answer it has to go before.
     const holds = new Map(got.flatMap((read) => { const first = read?.ok && read.request ? approvalFirstOf(read.request, { lost: read.taken.gone === true, undone: read.undone }) : null; return first === null ? [] : [[approvalTargetKey(read.request), first]]; }));
-    return { holds, standings: new Map(got.flatMap((read, i) => (read?.ok && read.request ? [[ids[i], { state: read.request.state, at: at(read.request), person: read.request.state === "finished" && String(read.request.jobId ?? "").startsWith(APPROVAL_END_PREFIX), ...(approvalCarried(read.request) ? { carried: true } : {}), ...(Number.isSafeInteger(read.request.endedAt) ? { released: true } : {}), ...(read.taken.gone === true ? { lost: true } : {}) }]] : []))), open: got.flatMap((read, i) => (read?.ok && read.request && (read.request.state === "pending" || read.taken?.gone === true) ? [openApprovalOf(ids[i], read.request)] : [])), more: listed.more };
+    return { holds, standings: new Map(got.flatMap((read, i) => (read?.ok && read.request ? [[ids[i], { state: read.request.state, at: at(read.request), person: read.request.state === "finished" && String(read.request.jobId ?? "").startsWith(APPROVAL_END_PREFIX), ...(approvalCarried(read.request) ? { carried: true } : {}), ...backSince(read.request), ...(Number.isSafeInteger(read.request.endedAt) ? { released: true } : {}), ...(read.taken.gone === true ? { lost: true } : {}) }]] : []))), open: got.flatMap((read, i) => (read?.ok && read.request && (read.request.state === "pending" || read.taken?.gone === true) ? [openApprovalOf(ids[i], read.request)] : [])), more: listed.more };
   } catch {
     return { unreachable: "the approval requests could not be read" };
   }
@@ -11881,8 +11881,11 @@ export async function firstOfQuestions({ redis, questions, approvals, timeoutMs 
   return new Map((await withTimeout(asked, timeoutMs, []).catch(() => [])).flat());
 }
 
+/** Issue #1856: since when a change that came back waits for its person this time, `{ backAt }`, or nothing for a request that never did. */
+const backSince = (request) => { const again = request.state === "pending" ? againOf(changeOf(request)) : null; return again === null ? {} : { backAt: again.at }; };
+
 /** What a page may know of an open request by its own record: identifiers, its action and an instant, none of its words. */
-const openApprovalOf = (requestId, r) => ({ requestId, jobId: r.runId, kind: r.kind, repo: r.repo, target: r.target, action: r.action, askedAt: r.createdAt });
+const openApprovalOf = (requestId, r) => ({ requestId, jobId: r.runId, kind: r.kind, repo: r.repo, target: r.target, action: r.action, askedAt: r.createdAt, ...backSince(r) });
 
 /** The parked approvals of `runs` whose request a person ended (issue #1357), `[{ jobId, kind, target, at, released? }]`. */
 export function endedApprovalsOf(runs, approvals) {
@@ -11964,7 +11967,8 @@ export function residentAsksOf(questions, projects = null) {
  * `waitingSince`. Its `parkedAt` stays its run's, the time its asking run parked or asked, since what checks the run itself
  * reads that: the lookup of a run gone from the history (`askingRunOf`, through `parkedAnswerCheck`'s `endedAt`) finds the
  * run by when it asked, and a resume park is its own run's. Needs you's order, its Asked time, a lane's time and a
- * roadmap's read `waitingSinceOf`. An approval waits since its run parked and has no `waitingSince`.
+ * roadmap's read `waitingSinceOf`. An approval waits since its run parked and has no `waitingSince`, but for a proposed change that
+ * came back to its person (issue #1856): that waits since it did.
  *
  * ISSUE #1309, EVERY REQUEST THAT WAITS HAS A ROW. The run that asked leaves the run history long before its request ends, and the
  * request goes on holding its item; so an open question or approval no run of `runs` gave a row is one of its own, off its own
@@ -11992,7 +11996,7 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
     let answered;
     let question = null;
     // Issue #1461: when the record this read holds says its question opened, where it still waits on this run.
-    let opened = null;
+    let opened = null, backAt = null;
     if (asked !== null) {
       const record = storeRead ? questions.records.get(asked.id) : undefined;
       if (!storeRead) {
@@ -12022,11 +12026,13 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
       // Issue #1571: an approved change is put on its branch and waits for its checks, with no job and nobody to ask.
       else if (standing?.state === "finished" || standing?.carried === true) answered = true;
       else if (answered && requestId !== null && approvals?.unreachable) answered = null;
+      backAt = standing?.backAt ?? null;
     }
     if (answered === true && unansweredOnly) continue;
     // A question waits since it opened, never after its own run parked: a run that asks what its item already has open is the
     // newest asker, and `at` stays its time. Where no record was read, its run's time is all there is.
-    const since = Number.isFinite(opened) && Number.isFinite(at) ? Math.min(opened, at) : null;
+    // A change that came back waits since then (issue #1856): its person had answered, and it was not theirs in between.
+    const since = backAt ?? (Number.isFinite(opened) && Number.isFinite(at) ? Math.min(opened, at) : null);
     out.push({
       target: typeof r.target === "string" ? r.target : null,
       kind: typeof r.kind === "string" ? r.kind : null,
@@ -12086,7 +12092,7 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
     parkedAt: askedAt, ageMs: Number.isFinite(nowMs) ? Math.max(0, nowMs - since) : null, answered: false, unlisted: true, ...over, chainCount: null,
   });
   if (storeRead) for (const record of Array.isArray(questions.open) ? questions.open : []) if (record.mode !== "page" && !waits.questions.has(record.id)) { const since = questionOpenSince(record); gone(record, record.askedAt, record.askedRunId, { waitingSince: since, question: questionViewOf(record) }, since); }
-  for (const r of Array.isArray(approvals?.open) ? approvals.open : []) if (!waits.approvals.has(r.requestId)) gone(r, r.askedAt, r.jobId, { reason: "awaiting-approval", approval: approvalRecordOf({ requestId: r.requestId, action: r.action }) });
+  for (const r of Array.isArray(approvals?.open) ? approvals.open : []) if (!waits.approvals.has(r.requestId)) gone(r, r.askedAt, r.jobId, { ...(Number.isSafeInteger(r.backAt) ? { waitingSince: r.backAt } : {}), reason: "awaiting-approval", approval: approvalRecordOf({ requestId: r.requestId, action: r.action }) }, r.backAt ?? r.askedAt);
   out.sort((a, b) => (b.parkedAt ?? -Infinity) - (a.parkedAt ?? -Infinity));
   return out;
 }
