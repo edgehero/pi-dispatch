@@ -24,7 +24,7 @@ BRMP = ("**Built (#1674), by the rules of #1675**, at `/projects/<id>/roadmap`, 
         "where no task of the project has a goal yet, a goal counts all of Now and Next, and its row says so.")
 BUILT_BOUND = "It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went."
 BHMC = ("**Built (#1706, #1724, #1734), by the rules of #1675**, at `/`. It took the place of WorkHome. "
-        "As built, a goal's slack and subgoals are as Goals draws them today, a machine that does not answer has its button on System, and Home before the first task has the one line of WorkFirstRunCalm.")
+        "As built, a goal's slack and subgoals are as Goals draws them today, a machine that does not answer has its button on System, and Home before the first task has the one line of WorkFirstRunCalm. **Not built yet (#1884)**: on Today, the line of reviews, one line for the requests that wait, and the number of runs that had no room.")
 BPJS = ("**Built (#1708), by the rules of #1675**, at `/projects`, **and a goal that is completed with the day it is proven (#1723)**. It took the place of WorkProjects. "
         "As built, a line keeps the days a goal has, New project is a page at `/projects/new`, and one more panel, The rest of it, stands there only when there is any: a change over several repositories, what is of no project, a machine that is gone.")
 BPJC = ("**Built (#1708), by the rules of #1675**, at `/projects/<id>`, **and a goal that is completed or proven (#1723)**. It took the place of WorkProject. "
@@ -267,10 +267,26 @@ def seg_hours():
     return '<div class="seg seg--sm" role="group" aria-label="Range">' + "".join(f'<button type="button" aria-pressed="{"true" if h == "3h" else "false"}">{h}</button>' for h in ("1h", "3h", "24h")) + "</div>"
 
 
+# A project with more than its lines hold (#1884): each run at work has a line, the questions share one, the reviews have their own, and the rest is a number.
+BUSY = [("web", l, k, a, b, f"gh-{i:02d}aa", w) for i, (l, k, a, b, w) in enumerate([
+    (0, "done", "13:18", "13:36", "web#498"), (0, "run", "13:38", None, "web#507, running on mini1"), (1, "done", "13:40", "13:56", "web#499"), (1, "run", "13:58", None, "web#520, running on mini2"),
+    (2, "done", "14:02", "14:24", "web#502"), (2, "done", "14:26", "14:42", "web#509"), (2, "run", "14:44", None, "web#521, running on build3"), (3, "parked", "13:15", "13:16", "web#415 asked you at 13:16"), (3, "parked", "13:42", "14:00", "web#433 asked you at 14:00")])]
+BUSY_REVIEWS = [("web", a, b, f"gh-{i}r0c", f"a review of web#{n}") for i, (a, b, n) in enumerate([("13:46", "13:52", 498), ("14:08", "14:14", 499), ("14:30", "14:36", 502), ("14:54", "15:01", 509), ("15:22", "15:28", 511), ("15:33", None, 516)])]
+
+
+RSUM_CSS = REVIEW_CSS + """
+.rsum-rv { fill: var(--review); }
+.rsum-m { flex: none; margin-left: 8px; color: var(--ink-muted); font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; }
+.rsum .tp--ok { fill: var(--line-strong); }
+@media (max-width: 620px) { .rsum-m { margin-left: 2px; } }
+"""
+
+
 def home_calm():
     you = wcard("Needs you", ask_first("<span>Holds up two goals</span><span>2 pictures</span>") + ask_lines(["raise", "ups"]) + '<a class="cl-more" href="#">All 10 on Tasks</a>', id_="p-whc-you")
-    chart = run_summary().split('<p class="rsum__sum">')[0]
-    sent = rows_([(sm("bolt"), "my-terminal sent 3 answers today, for runs of $4.20 at most<small>See each in the audit log</small>", btn("Stop", "", "cancel"))])  # Issue #1736: a session that answers for a person
+    chart = run_summary(reviews=HOME_REVIEWS).split('<p class="rsum__sum">')[0]
+    full = wcard("A busy project, and what has no room", run_summary(BUSY, BUSY_REVIEWS, {"web": 3}).split('<p class="rsum__sum">')[0], id_="p-whc-busy", sub="18 in 3 hours, 6 of them reviews")
+    sent = rows_([(sm("bolt"), "my-terminal sent 3 answers today, for runs of $4.20 at most <small>See each in the audit log</small>", btn("Stop", "", "cancel"))])  # Issue #1736: a session that answers for a person
     today = wcard("Today", chart + sent, id_="p-whc-today", help_="Today", end=seg_hours() + '<a class="link" href="#">What pi did</a><a class="link" href="#">Timeline</a>')
     first, *rest = SUGGEST
     tips = wcard("pi suggests", f'<div class="ask1"><p class="ask1__s">{first[1]}</p><p class="ask1__t">{first[2]}</p><div class="tk__acts">{btn(first[4])}{btn("Not now", "ghost")}<a class="cl-more on-phone" href="#">{len(rest)} more</a></div></div>' + lines([(sm(i), t, "", "") for i, t, *_ in rest]), id_="p-whc-tips")
@@ -291,7 +307,7 @@ def home_calm():
         state_tile(None, "Nothing ran today", "Today is one line: nothing ran, and what is next.", ""),
         state_tile(None, "As a viewer", "Counts and states, with no question, no answer and no goal&#39;s name. The line to type in is not there.", ""),
         state_tile(None, "Before the first task", "One line stands here (WorkFirstRunCalm).", "")), id_="p-whc-states")
-    return calm("Home", "Good afternoon, ops", "The billing launch is on time. One answer from you keeps it that way.", next_line() + cols2_(you, goals_card("p-whc-goals")) + strip("p-whc-work") + today + pins_calm("p-whc-pins") + cols2_(tips, week), below=morning + cols2_(first_words, menu) + states)
+    return calm("Home", "Good afternoon, ops", "The billing launch is on time. One answer from you keeps it that way.", next_line() + cols2_(you, goals_card("p-whc-goals")) + strip("p-whc-work") + today + pins_calm("p-whc-pins") + cols2_(tips, week), below=morning + full + cols2_(first_words, menu) + states)
 
 
 def projects_calm():
@@ -447,13 +463,13 @@ README24 = {
                        "- **Needs you**: the first request, to answer here: what it is about, what pi suggests and why, the choices and your own words. What it holds up stands above it. Details opens it whole. Two more are lines that say what they are about, the rest a number.\n"
                        "- **Goals**: each with its day, the projects that work toward it, its slack, a mark for each subgoal and how many are proven. Under them the two subgoals whose day comes first, with their project, and a goal that was completed and is not proven yet.\n"
                        "- **Where the work is**: the six lanes as numbers. Needs you is the number of the sidebar, everything that waits for a person, so there are never two.\n"
-                       "- **Today**: what ran and what is next, as bars. The ? says what each colour is. What pi did opens the same as a list. In the morning it opens on the night: from when you were last here, at least 3 hours and at most 24, with what was merged, what failed, and a goal that was completed or proven (#1724). Under it, what a session answered for you today, with the way to each and Stop (#1736).\n"
+                       "- **Today**: what ran and what is next, as bars. **The reviews of a project** are teal, a colour that nothing else has, and always its last line (#1884). No word stands beside them. One at work reaches the line of now, and one that failed is red. Every run at work has a line, the questions that wait share one, and what has no room is a number beside the project, such as 3 more, which opens them. The ? says what each colour is. What pi did opens the same as a list. In the morning it opens on the night: from when you were last here, at least 3 hours and at most 24, with what was merged, what failed, and a goal that was completed or proven (#1724). Under it, what a session answered for you today, with the way to each and Stop (#1736).\n"
                        "- **Pinned**: each pinned page or file as a small picture with its name, the first three on a phone. Who pinned it, how long it stays and Unpin are on hover, and on All kept pages. One that is gone says so.\n"
                        "- **pi suggests**: the first one with its reason, to try here, and the others as lines. On a phone those are a number.\n"
                        "- **Last 7 days**: what was merged each day, and what was paid.\n"
                        "- **All that is fine says nothing.** The problems stand beside System in the sidebar.\n"
                        "- **Its other states** stand under the page on this card, never on it.",
-                       ["p-whc-you", "p-whc-goals", "p-whc-work", "p-whc-today", "p-whc-pins", "p-whc-tips", "p-whc-week", "p-whc-states"],
+                       ["p-whc-you", "p-whc-goals", "p-whc-work", "p-whc-today", "p-whc-pins", "p-whc-tips", "p-whc-week", "p-whc-busy", "p-whc-states"],
                        "What Home has today. The order of Needs you by how many goals a request holds up (#1674).",
                        "Home had 12 panels and 1,650 words over five screens, and said six times what needs a person. The first drawing had three panels, and the owner found it too clean. So what came back is what a person reads at a glance: numbers, bars and pictures. #1675 names where each panel goes, so nothing is lost.\n\n" + BUILT_BOUND, BHMC),
     "WorkProjectsCalm": rd("Projects, calm: one line for each project.",
@@ -498,7 +514,7 @@ README24 = {
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS24:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + (TIME_CSS if name.startswith("WorkGoal") else "") + (ENDS_CSS if name.startswith("WorkGoal") or name == "WorkRoadmapCalm" else "") + (HOVER_CSS if name == "WorkRoadmapCalm" else "") + CSS24)
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + (TIME_CSS if name.startswith("WorkGoal") else "") + (ENDS_CSS if name.startswith("WorkGoal") or name == "WorkRoadmapCalm" else "") + (HOVER_CSS if name == "WorkRoadmapCalm" else "") + CSS24 + (RSUM_CSS if name == "WorkHomeCalm" else ""))
         if name in README24:
             readme(name, README24[name])
     print("work first, goals and calmer pages, written")

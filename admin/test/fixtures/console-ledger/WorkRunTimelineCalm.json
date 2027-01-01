@@ -1,10 +1,11 @@
 {
   "card": "WorkRunTimelineCalm",
   "pr": 1721,
-  "words": "00f46422d058f44c1074beab210706580951ecbe6996e9bce38c5e60956603a4",
+  "words": "79d6f769ffdb8dc830f0a3c5bf9c7e1314e464cd8593978bcb62d21016cf599f",
   "elements": [
-    {"el":"p-wrtc-chart","kind":"panel","status":"new","source":"admin/src/console/panels/timeline-hours.mjs#hoursChart","golden":["panels/hours-titles.operator","panels/hours-titles.viewer","panels/hours-many.operator","panels/hours-week.operator"],"shows":"What ran, what runs, and what is next"},
+    {"el":"p-wrtc-chart","kind":"panel","status":"new","source":"admin/src/console/panels/timeline-hours.mjs#hoursChart","golden":["panels/hours-titles.operator","panels/hours-titles.viewer","panels/hours-many.operator","panels/hours-week.operator"],"shows":"What ran, what runs, and what is next","reason":"The line of reviews and its colour come with #1884. Today a review is drawn as any other run."},
     {"el":"p-wrtc-one","kind":"panel","status":"new","source":"admin/src/console/panels/timeline-hours.mjs#hoursOne","golden":["panels/hours-titles.operator","panels/hours-titles.viewer"],"shows":"the bar you picked"},
+    {"el":"p-wrtc-rv","kind":"panel","status":"illustrative","reason":"The review you picked, with what it found: #1884 builds it. Today a picked review opens as any other run."},
     {"el":"p-wrtc-wait","kind":"panel","status":"new","source":"admin/src/console/panels/timeline-hours.mjs#hoursWait","golden":["panels/hours-titles.operator","panels/hours-titles.viewer"],"shows":"Why the next ones wait"},
     {"el":"p-wrtc-rest","kind":"panel","status":"new","source":"admin/src/console/panels/timeline-hours.mjs#hoursRest","golden":["panels/hours-titles.operator","panels/hours-titles.viewer"],"shows":"The rest of it"},
     {"el":"p-wrtc-xall","kind":"panel","status":"new","as":"p-wrtc-rest","source":"admin/src/console/panels/timeline-hours.mjs#hoursRest","golden":["panels/hours-titles.operator"],"shows":["id=\"hr-own\"","data-rt-action=\"retry\"","Zoom in"],"reason":"Every control of the old timeline, behind A time of your own."},
