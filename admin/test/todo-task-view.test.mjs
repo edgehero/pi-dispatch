@@ -330,6 +330,15 @@ test("two To dos written in turn each have their own changed words, once, howeve
   const kept = [];
   for (let at = JSON.parse(tab.getItem(KEY)); at; at = at.aside) kept.push(at.fields.title);
   assert.deepEqual(kept, ["The second, 3", "The first, 3", "Mine"]);
+  // What was set beside the words of the one (It came back, Not the same, pi's draft of it) is not the other's.
+  const top = JSON.parse(tab.getItem(KEY)), marks = { back: { one: "github:acme/web#498", of: "" }, not: ["github:acme/web#499"], asked: "0123456789abcdef", left: { fields: { title: "x" } } };
+  tab.setItem(KEY, JSON.stringify({ ...top, ...marks }));
+  const first = open(filled, TODO_URL, tab);
+  assert.equal(field(first, "doneWhen").value, "");
+  type(first, "title", "The first, 4");
+  const now = JSON.parse(tab.getItem(KEY));
+  assert.deepEqual(Object.keys(marks).filter((name) => name in now), []);
+  assert.deepEqual(Object.keys(marks).filter((name) => name in now.aside), Object.keys(marks), "and the other keeps them");
 });
 
 test("picking in a list changes no word, and the address of another To do, which is over, leaves the words with their own", async () => {

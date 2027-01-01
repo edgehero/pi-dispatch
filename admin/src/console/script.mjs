@@ -4877,8 +4877,8 @@ ${FIT_JS}
   }
   // Everything, what was put by too: the person is gone.
   function newTaskDrop() { try { sessionStorage.removeItem(NEW_TASK_KEY); } catch (e) { /* nothing was kept */ } }
-  function newTaskForget() {
-    var raw = newTaskRaw(), by = raw && raw.aside && typeof raw.aside === "object" ? raw.aside : null;
+  // What this page read of the words on top is not the next ones'.
+  function newTaskClear() {
     newTaskLeft = null;
     newTaskAsked = null;
     newTaskNot = [];
@@ -4887,6 +4887,10 @@ ${FIT_JS}
     newTaskOf = null;
     newTaskFresh = false;
     newTaskSent = null;
+  }
+  function newTaskForget() {
+    var raw = newTaskRaw(), by = raw && raw.aside && typeof raw.aside === "object" ? raw.aside : null;
+    newTaskClear();
     newTaskStore(by);
   }
   function newTaskStore(raw) {
@@ -5090,14 +5094,10 @@ ${FIT_JS}
   function newTaskOpen() {
     var fields = newTaskKept(), asking = newTaskAsking();
     var putBy = function (raw) {
-      newTaskLeft = null;
-      newTaskAsked = null;
-      newTaskNot = [];
-      newTaskBack = null;
+      newTaskClear();
       newTaskAside = raw;
       newTaskOf = asking;
       newTaskFresh = asking !== null;
-      newTaskSent = null;
     };
     if (newTaskTodo === null) {
       if (fields === null || newTaskOf === null) return fields;
@@ -5128,6 +5128,7 @@ ${FIT_JS}
       at.aside = own.aside;
       own.aside = newTaskOwned(raw);
       newTaskStore(own);
+      newTaskClear();
       return newTaskKept();
     }
     // Words for what this To do asked before are for nothing it asks now, and lead to no To do any more.
