@@ -19,6 +19,7 @@ Last, reach.py asks whether every function of a page that is replaced has a way 
 built in the two weeks to 28 Dec is still in sight or one press away. routes.py walks the things a person does, step by step.
 
 A step of a To do says where it is done and holds its command or its page (#1743). Right under its last step stands the button that ends it (#1872).
+What opens from a line has room: a choice is at least 260 px wide, on a phone too (#1875).
 
 A part of a calm page, and a part with a headline that takes its place in another state, has at most 25 words in sentences (#1792). A page
 could stay under its 330 words with 60 of them in one paragraph, and the states of a page were not measured at all: the middle one of 344 parts
@@ -54,6 +55,9 @@ STEP_JS = """() => [...document.querySelectorAll('.do-s')].map((s) => ({ what: s
 # with one step has no box to tick beside it.
 END_JS = """() => [...document.querySelectorAll('.rq--do')].map((r) => { const s = r.querySelectorAll('.do-s'), e = r.querySelector('.do')?.parentElement.querySelector('.do ~ .do-e .btn'); return {
   what: (r.querySelector('.rq-q') || document.querySelector('h1')).innerText.trim(), end: e ? e.innerText.trim() : '', one: s.length === 1 && !!s[0].querySelector('input[type=checkbox]') }; })"""
+# What opens from a line has room (#1875, the owner on 1 Jan, of a menu of 114 px in the column of its button): the choices a page offers, and a menu that is open.
+ROOM = 260
+ROOM_JS = """() => [...document.querySelectorAll('.ops, details[open] > .wnet-menu')].filter((e) => e.getClientRects().length).map((e) => ({ id: e.closest('[id]')?.id || '', w: Math.round(e.getBoundingClientRect().width) }))"""
 FILE = re.compile(r"[\w-]+/[\w./-]+\.\w{1,5}\b|\b[\w-]+\.(md|ts|js|mjs|json|ya?ml|sh|py|env)\b|\b(this|the) (issue|ticket|comment|readme|docs|documentation)\b", re.I)
 
 
@@ -67,6 +71,10 @@ def steps(pg):
         if not r["end"].startswith("Done, tell "): out.append(f"a To do without its Done under its steps: {r['what'][:40]!r}")
         if r["one"]: out.append(f"a To do of one step with a box to tick: {r['what'][:40]!r}")
     return out
+
+
+def room(pg):
+    return [f"{r['id']}: a choice of {r['w']} px, under {ROOM}" for r in pg.evaluate(ROOM_JS) if r["w"] < ROOM]
 
 
 PLAN_JS = """() => [...document.querySelectorAll('[data-plan]')].map((l) => ({ who: l.dataset.plan, text: l.innerText.replace(/\\s+/g, ' '), around: (l.closest('[data-panel]') || l).innerText,
@@ -149,6 +157,7 @@ def main():
                     sh = pg.evaluate("Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)")
                     calm = pg.evaluate(CALM_JS)
                     asks_ = asks(pg, titles) + steps(pg) + plans(pg) + signins(pg) + says(pg)
+                    room_ = room(pg)
                     pg.close()
                     if calm and theme == "light":
                         one, words, panels, end = calm
@@ -158,6 +167,7 @@ def main():
                         if panels > bound["panels"]: flags.append(f"calm {w}: {panels} panels")
                         if end > most: flags.append(f"calm {w}: ends at {end} of {most}")
                     if theme == "light" and w == W: flags += asks_
+                    if theme == "light": flags += [f"{w}: {r}" for r in room_]
                     if sw > w: flags.append(f"{theme} {w}: {sw} wide")
                     if errs: flags.append(f"{theme} {w}: {len(errs)} console errors")
                     if theme == "dark" and w == W and H and abs(sh - H) > 60: flags.append(f"height {H} vs {sh}")

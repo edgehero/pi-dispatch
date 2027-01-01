@@ -21234,6 +21234,20 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
       steps today, so a To do of an always-on automation names the site in Needs you and has no way to open it there. A name that a
       stranger may have written gets Check this site, which opens the preview that says who wrote it. That amends "under I don't agree
       alone" (#1745) once it is built; no such name has words that invite, as before.
+    **AMENDED 2027-01-01 (#1875): what a button opens stands under its line, with room.** Network's Allow opened a menu inside the
+    92 px column of its button, and its line grew from 59 to 615 px. The card had drawn what it opens as a part of its own, so a
+    build had to guess where. It is drawn under its line now, and `design/tools/check.py` fails on a choice in less than 260 px.
+    The same list has only what is still closed, can be searched, and puts first what something waits for. The project is picked
+    in Allow and in a To do's preview, where the automation was: its next automation meets the same site. Not built yet.
+    - *Rejected:* a menu that floats over the page. It covers the lines beside it, and on a phone it has no place to go.
+    - *Rejected:* one press that allows a site without a preview. It lets more out, and that always says what first.
+    - *Rejected:* leaving out the sites that only a page loads, such as its fonts. The proxy reads a name and not what asked for it.
+    **AMENDED 2027-01-01 (#1876): a project can have one switch that opens every public site.** It is drawn with the project's other
+    switches and as the last choice of Allow, off from the start, with a preview that names what its jobs hold and what stays shut.
+    It is a design: what the proxy has to refuse then, and what is kept of it, is that issue's, and `REQ-EGRESS-ALLOWLIST` is unchanged.
+    - *Rejected:* the same switch for everyone. One press would take the bound from each project that holds something.
+    - *Rejected:* any site, only to read. The proxy does not see inside an encrypted connection, so it could not keep that promise.
+    - *Rejected:* that pi proposes it. What pi reads could then ask for it.
     **AMENDED 2026-12-30 (#1792): a task's story begins with the people.** The worker reads the comments on the look it makes
     anyway, and only where the item changed, so a page still never asks a forge (`REQ-TASK-STORY`).
     - *Rejected:* reading them as the page opens. A page would wait on a forge, and each view would spend the budget the jobs use.
@@ -30897,3 +30911,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-31 (#1842, the agent as a user of its own) | **NEW `DES-AGENT-APART`**: why two users and who starts the second, why the agent has none of its own tools, why a hook is no lock, and what was rejected. **`DES-AGENT-TRIAL` AMENDED**: 1.6.7, the new probes, what 1.6.5 did as the job's own user, how what it used is counted, when a limit stops it, and its other way to its model with a sign-in. **`DES-DISPATCH-TOOLS-MCP` AMENDED**: four of pi's own tools behind the same server, and a client that ended its own session makes room for the next. UNCHANGED, checked: `DES-CONTAINER-BACKEND-REGISTRY` and the flags of a job, `DES-AGENT-TABLE` (pi is its only row), `DES-AGENT-OF-A-MODEL` (no job runs with it). |
 | 2027-01-01 (#1843, jobs with Antigravity) | **NEW `DES-AGENT-JOB`**: pi's job with another program in the middle, whose session file it writes, whose own talk goes round the job, how its limits are asked, its three addresses, and what was rejected. **`DES-AGENT-TABLE`, `DES-AGENT-OF-A-MODEL`, `DES-DISPATCH-TOOLS-MCP`, `DES-AGENT-TRIAL` AMENDED**. |
 | 2027-01-01 (#1872, a To do ends where its last step ends) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": one button right under the steps on every page that shows a To do, and why neither a tick nor a press without a preview sends it; and a closed site has its button on its own line. The design and its check alone: no page of the console changes. |
+| 2027-01-01 (#1875 and #1876, a site that is closed to pi) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": what a button opens stands under its line and has at least 260 px, a list of what went wrong has what is still wrong, and a project can have one switch for any site. The design and its check alone: no page of the console changes, and no list of the proxy does. |

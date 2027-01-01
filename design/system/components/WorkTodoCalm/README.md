@@ -11,7 +11,7 @@ A To do on its task, calm: do I have to do this, or is there a better way?
 - **The message is ready**: to whom, its subject, all of its text and its files. It opens in the person's own mail. pi never sends one.
 - **Done, tell pi** stands under the step, with a place for what the carrier writes (#1872). The other answers stand beside it, and each opens its own form.
 - **I don't agree** is an answer of every To do, and each of its reasons leads somewhere: a site that opens, a run that tries it itself, another way in your words, or on without it. I can't do it is one of them.
-- **The preview** says where pi has the site from, for whom it opens, what that lets out, what the next run may cost, and that the To do ends.
+- **The preview** says where pi has the site from, for whom it opens, what that lets out, what the next run may cost, and that the To do ends. The project is picked (#1875), since its next automation would meet the same site. Any site, for that project, is the last choice (#1876).
 - **Do this every time** keeps the answer as a rule of the project, so the next run looks before it asks.
 - **Then pi goes on**, and the page says so. When the site did not have it, pi names what it read before it asks for the work again.
 
