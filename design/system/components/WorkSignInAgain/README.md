@@ -8,6 +8,7 @@ Signing in to a subscription again: when does each end, and can I do it before i
 - **Before it ends** Home, System and Models say so, and a message goes out in the morning, once for each end. A login that is out says so at once, also when no task waits for it.
 - **The old sign-in stays until the new one works.** The machine checks that it is the same account, and swaps them then. Cancel, a wrong code, another account or too long a wait change nothing.
 - **No terminal.** Each step is a button or a box on this page. The command stands there only for a machine that takes no sign-in from the console, with Copy.
+- **An agent for jobs** is signed in to on this page too (#1870), for one machine at a time. It may take 15 minutes, since the first time the machine makes an image.
 - **The last page that does not open**: ChatGPT and Google come back to an address of the machine itself. With the browser on another computer or a phone the page says that this is right, and what to copy. In a browser on the machine itself this step is not there: it goes on by itself.
 - **ChatGPT renews itself.** The machine renews it in time, also a login that nothing used, so nobody has to.
 - **A day is never made up.** Where a provider does not say it, the page says that it expects one, or that it does not know.

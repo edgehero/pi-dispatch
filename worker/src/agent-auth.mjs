@@ -9,12 +9,14 @@
  * processes.
  */
 import * as realFs from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 /** Beside the plans' logins where those have a place of their own, else beside the settings file. */
 export const agentAuthDir = ({ authStoreDir = null, settingsFile }) => resolve(dirname(authStoreDir ?? settingsFile), "agent-auth");
+/** That folder as one word, so that a worker and the command it starts can tell whether they mean the same one: the command reads the settings again. */
+export const agentAuthPlace = (config) => createHash("sha256").update(agentAuthDir(config)).digest("hex");
 export const AGENT_SIGN_IN_MAX = 64 * 1024;
 const NAME = /^[a-z][a-z0-9-]{0,31}$/, FILE_MAX = 256 * 1024;
 /** A lock is held for one small write, and a place for as long as a person takes to sign in. What is older than this, by any clock, was left behind, whoever its name says. */
@@ -33,9 +35,11 @@ export function signInShaped(text) {
 }
 
 /** Whether what `was` held is still held in `next`, field by field. What the fields say is nobody's business here. */
-const kept = (was, next) => (typeof was === "string" ? was === "" || (typeof next === "string" && next !== "") : was === null || typeof was !== "object" || Object.keys(was).length === 0 || (next !== null && typeof next === "object" && Object.keys(was).every((key) => kept(was[key], next[key]))));
+const kept = (was, next) => (typeof was === "string" ? was === "" || (typeof next === "string" && next !== "") : was === true ? next === true : was === null || typeof was !== "object" || Object.keys(was).length === 0 || (next !== null && typeof next === "object" && Object.keys(was).every((key) => kept(was[key], next[key]))));
+/** What a sign-in says for a person to read. Its program leaves it out of a renewal (measured with Antigravity 1.6.7, issue #1871), and asks for it again. */
+const FOR_PEOPLE = ["tier_display_name", "id_token_email"];
 /** Whether `next` can be what its program made of `was`: each field that held something still does. An error, or a file that was emptied in part, renews nothing. */
-const renews = (was, next) => kept(JSON.parse(was), JSON.parse(next));
+const renews = (was, next) => kept(Object.fromEntries(Object.entries(JSON.parse(was)).filter(([name]) => !FOR_PEOPLE.includes(name))), JSON.parse(next));
 
 const lives = (pid) => { try { process.kill(pid, 0); return true; } catch (error) { return error?.code !== "ESRCH"; } };
 /** Whether the process that wrote `text` in such a file left it behind, `ageMs` ago. One of another machine is known by its age alone, and one that was cut off while it wrote its name too. */

@@ -120,6 +120,7 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
                            that agent can and can't do (docs/agents.md)
   pi-dispatch agent sign-in antigravity
                            sign in to it for this machine's jobs, with a code from any browser; sign-out takes it away.
+                           In the console that is a button, on Connections, Subscriptions.
                            Jobs use it for the models you give to it on Models, and for no other
 
   pi-dispatch worker       drain the queue (run this in another terminal, or as a service)

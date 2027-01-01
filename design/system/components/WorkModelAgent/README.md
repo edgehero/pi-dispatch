@@ -10,7 +10,7 @@ Which agent runs a model: what do I gain, what does it lose, and who decides?
 - **What an automation needs** comes from its settings and its skills: a pi extension, messages while it works, an amount in dollars, tools that are left out. It is compared with what a job gets from the agent, which its trial has to show on each machine, and never with what its maker says.
 - **Nothing changes agent by itself.** Another agent draws from another limit, so a full or a failing one waits, or its pool draws another line. A job that needs what an agent can't do is refused before it starts, by name.
 - **A run says with which agent, from which limit, why this one, and what happens at the limit.** A task that waits says the same, with Run it once with pi.
-- **A machine runs it once a person signed in there and its trial passed.** Each machine says how it stands, with the command where one is missing. Where none can, the page says so before anything is pressed, and names who starts nothing until then.
+- **A machine runs it once a person signed in there and its trial passed.** Each machine says how it stands, with the button where a sign-in is missing. Where none can, the page says so before anything is pressed, and names who starts nothing until then.
 - **What is around the agent stays the same** for each: the box, the network list, the token and the merge rule.
 - **An agent is tried first**, on a stand-in model that costs nothing, and stays at its version until a newer one is tried too.
 

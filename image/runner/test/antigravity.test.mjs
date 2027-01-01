@@ -66,9 +66,14 @@ test("its folder holds the rules, its agent, the skills and the one server, and 
 });
 
 test("it has its sign-in where it looks for one, and none where it runs without", async (t) => {
+	assert.equal(SIGN_IN_AT, "home/.gemini/antigravity-cli/antigravity-oauth-token-unified", "where the real program keeps one, measured with 1.6.7 (issue #1871)");
 	for (const [signedIn, there] of [[true, "MADE-UP"], [false, ""]]) {
 		const run = await played(t, { say: `../${SIGN_IN_AT}`, steps: [{ response: "Done." }] }, { signedIn });
 		assert.deepEqual([run.end, run.heard, readFileSync(run.at("said"), "utf8")], ["done", ["Do it."], there]);
+		// It reads that one only where an empty file of this name stands beside it.
+		const files = [], apart = { start: (make) => { files.push(...make("/run/1").files); throw new Error("seen"); } };
+		await runAntigravity({ apart, work: "/w", rules: "", messages: ["x"], signedIn }).catch(() => {});
+		assert.deepEqual(files.filter((file) => file.at.includes("oauth-token")), signedIn ? [{ at: `${SIGN_IN_AT}-session`, text: "" }] : []);
 	}
 });
 

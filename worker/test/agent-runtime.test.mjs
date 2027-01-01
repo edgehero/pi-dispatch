@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { TRIAL_AGENTS, TRIAL_PROBES, trialProven } from "../src/agent-trial-record.mjs";
-import { agentAnswerOf, agentBinding, agentJobsField, parseAgentJobs } from "../src/agents.mjs";
+import { agentAnswerOf, agentBinding, agentJobsField, agentJobsOf, parseAgentJobs } from "../src/agents.mjs";
 import { limitsOfModel, makeAgentRuntime, usedBetween } from "../src/agent-runtime.mjs";
 
 const HOUR = 3_600_000, T = 1_798_700_000_000, ID = "a".repeat(64), VERSION = TRIAL_AGENTS.antigravity.version;
@@ -50,6 +50,8 @@ test("without a trial of this version on this image one is started, and the job 
 		const { runtime, started } = machine(state), got = await runtime.check(job());
 		assert.deepEqual([got.wait, got.until, started], ["agent-trial", T + 60_000, ["antigravity"]], JSON.stringify(state).slice(0, 60));
 	}
+	const out = machine({ record: null, signIn: null });
+	assert.deepEqual([(await out.runtime.check(job())).reason, out.started], ["agent-signed-out", []], "none where nobody is signed in: the job could not go on after it (issue #1870)");
 	const { runtime } = machine({ record: null, trialEnds: { running: false, reason: "build-failed" } });
 	assert.deepEqual([(await runtime.check(job())).wait, (await runtime.check(job())).until], ["agent-trial", T + 600_000], "one that could not be made is tried again later, and not each minute");
 	for (const reason of ["image-older", "no-runtime", "in-vain"]) assert.equal((await machine({ record: null, trialEnds: { running: false, reason } }).runtime.check(job())).reason, "agent-trial-failed", `no wait ends ${reason}`);
@@ -173,12 +175,17 @@ test("what a run used is the difference of two answers, in shares of the plan (i
 
 test("a machine says how it stands with an agent in closed words, and to say so starts no trial and asks the program nothing (issue #1843)", async () => {
 	const stands = async (with_) => { const { runtime, asked, started } = machine(with_), said = await runtime.standing("antigravity"); assert.deepEqual([asked, started], [[], []]); return said; };
-	assert.deepEqual(await stands({}), { state: "ready", venue: "local" });
-	for (const [with_, state] of [[{ record: null }, "trial-needed"], [{ images: { job: ID, agent: false } }, "trial-needed"], [{ images: { job: null } }, "trial-needed"], [{ record: record({ cost: { ok: false } }) }, "trial-failed"], [{ signIn: null }, "signed-out"], [{ signIn: Object.assign(new Error("x"), { code: "agent-auth-invalid" }) }, "signed-out"], [{ blockedOf: () => ["a.example"] }, "address-blocked"]]) assert.deepEqual(await stands(with_), { state, venue: "local" }, state);
+	assert.deepEqual(await stands({}), { state: "ready", venue: "local", since: 1 });
+	for (const [with_, state] of [[{ record: null }, "trial-needed"], [{ images: { job: ID, agent: false } }, "trial-needed"], [{ images: { job: null } }, "trial-needed"], [{ record: record({ cost: { ok: false } }) }, "trial-failed"], [{ signIn: null }, "signed-out"], [{ signIn: Object.assign(new Error("x"), { code: "agent-auth-invalid" }) }, "signed-out"], [{ blockedOf: () => ["a.example"] }, "address-blocked"]]) assert.deepEqual(await stands(with_), { state, venue: "local", ...(state === "signed-out" ? {} : { since: 1 }) }, state);
+	// Issue #1870: a person has to sign in, and a trial comes by itself, so that is said first. One that failed is no reason to sign in.
+	assert.equal((await stands({ record: null, signIn: null })).state, "signed-out");
+	assert.deepEqual(await stands({ record: record({ cost: { ok: false } }), signIn: null }), { state: "trial-failed", venue: "local" });
 	assert.deepEqual(await stands({ trialVenue: null }), { state: "no-venue", venue: null });
 });
 
 test("what a machine said is read back through closed words alone, and answers a job as its runtime would (issue #1843)", async () => {
+	for (const since of [0, 1_800_000_000_000]) assert.deepEqual(parseAgentJobs(agentJobsField({ antigravity: { state: "ready", venue: "local", since } })).antigravity, { state: "ready", venue: "local", since });
+	for (const since of [-1, 1.5, "1", null, 9e15]) assert.deepEqual(agentJobsOf({ antigravity: { state: "ready", venue: "local", since } }).antigravity, { state: "ready", venue: "local" });
 	const field = agentJobsField({ antigravity: { state: "ready", venue: "podman", account: "me@example.com" }, pi: { state: "ready" }, other: { state: "ready" } });
 	assert.equal(field, '{"antigravity":{"state":"ready","venue":"podman"}}');
 	assert.deepEqual(parseAgentJobs(field), { antigravity: { state: "ready", venue: "podman" } });

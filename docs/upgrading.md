@@ -515,7 +515,9 @@ Google's own agent can run jobs on the models of a Google AI Ultra plan, from th
 - **Reasons**, new: `agent-signed-out`, `agent-trial-failed`, `agent-venue-unsupported`, `agent-address-blocked`, `agent-did-nothing`, `agent-stopped`, `agent-tools-lost`, `agent-model-unknown`. A job that waits says `agent-limit`, `agent-busy` or `agent-trial`.
 - **pi packages, and extensions in your overlay folder,** keep an automation from Antigravity, unless it has `"packages": false`. `import-pi` may have put yours there.
 - `/api/spend` GAINS `agentUse` and `agentRuns`: what was used of Antigravity's limits, as shares. Such a run has no list price.
-- **To go back**: let pi run the models again on Models, and let the jobs of Antigravity end. Then `pi-dispatch agent sign-out antigravity` on each machine. An older release reads neither `agent-auth/` nor what these runs used.
+- **The sign-in is a button** (#1870): Settings > Connections > Subscriptions, under Antigravity. Each machine has its line there. A worker of an older release has none, and says so.
+- **Audit log**: two new actions, `host-agent-login` and `host-agent-logout`. Neither holds an account's name or a code.
+- **To go back**: let pi run the models again on Models, and let the jobs of Antigravity end. Then press **Sign out** for each machine, or run `pi-dispatch agent sign-out antigravity` on it. An older release reads neither `agent-auth/` nor what these runs used.
 
 ### Antigravity is a user of its own (#1842)
 

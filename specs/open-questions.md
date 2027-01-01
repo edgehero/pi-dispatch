@@ -3455,6 +3455,8 @@ adversarial passes did.
     **Measured on a live account whose month was used up (2026-12-30, #1778)**: a token of pi's own sign-in is accepted there, and the answer has these three fields and no other: `remainingPercentage` 0, sent and not left out,
     `resetTime` 1 January 08:00 UTC, and `modelUsages` with one model at 100. pi's question right after was refused with status 429 as the monthly allowance, before any token was counted. Antigravity, signed in for the same
     test, had 99% of its five hours left, so the month is a limit of its own. **Still not measured**: a month that is partly used, so whether a small share is a fraction, and whether each model's part adds up.
+    **Measured on the same account as its next month began (2027-01-01, #1778, #1874)**: a minute after its reset `remainingPercentage` was 100, with `resetTime` 1 February 08:00 UTC and no `modelUsages`. One question with pi was answered (611 tokens, `gemini-4-neon`, no price on it). Five and twenty-five seconds later the answer had not
+    changed. Seven minutes later `modelUsages` had that model at 100, and `remainingPercentage` was still 100. So the part of a model is a part of what was used, not of the month, and use shows some minutes late. No key was there, so nothing else could pay. **Still not measured**: a number between 1 and 99, so how fine it is and whether a small share is a fraction.
   - **No account subject is kept.** The ID token's `sub` is checked as pi checks it and dropped (since #1756 with a mark of it that only that login's row can compare). So two connections
     signed in to one Google account are two accounts here: each keeps its own quota record and its own allowance, while
     Google counts one. Whether that matters depends on how Google counts the allowance, which only a live account shows.
@@ -3725,3 +3727,4 @@ adversarial passes did.
 | 2026-12-31 (#1736) | **`OQ-059` AMENDED**, still an ACCEPTED RISK: a session under a person's grant takes an owner's question away only where they ticked it. |
 | 2026-12-31 (#1842, the agent as a user of its own) | **`OQ-066` RESOLVED** with a made-up sign-in: two users, and pi-dispatch's own tools. A real account still has to show a renewal and a full limit. |
 | 2027-01-01 (#1843, jobs with Antigravity) | **`OQ-066` AMENDED**: which addresses a sign-in needs, what `login --status` says while Google is away, and that jobs run before a real account showed the last two things. |
+| 2027-01-01 (#1778, #1874, pi's month on a live account) | **`OQ-064` AMENDED**, still open: the month as it begins again, one question of pi, and that a model's number is its part of what was used. |

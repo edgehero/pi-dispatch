@@ -29,11 +29,12 @@ export const AGENT_UID = 64321;
 /** Each such agent's program: owned by root, and to be started by the agent's group alone (0710). Here and not in its adapter, so that the holder, which has the sign-in, loads this file and Node and nothing else. */
 export const AGENT_BINS = Object.freeze({ antigravity: "/opt/pi-dispatch/agents/antigravity/agy" });
 /**
- * Where each keeps its sign-in on a machine without a keyring, which a container is, below the folder of a run; and what stands there before it is asked anything: that it takes no paid credits (`useG1Credits`), written down because it may
+ * Where each keeps its sign-in on a machine without a keyring, which a container is, below the folder of a run; what has to stand beside it, empty, or it is not read; and what stands there before it is asked anything: that it takes no paid credits (`useG1Credits`), written down because it may
  * inherit another value. Beside its program for the same reason as that one: who has the sign-in loads this file alone.
  */
 export const AGENT_KEEPS = Object.freeze({ antigravity: Object.freeze({
-	signInAt: "home/.gemini/antigravity-cli/antigravity-oauth-token", settingsAt: "home/.gemini/antigravity-cli/settings.json", settings: Object.freeze({ useG1Credits: false, sharedServer: "off" }),
+	// Measured with 1.6.7 (issue #1871): `login` keeps it here, and a renewal goes here too. An older name without `-unified` is still read, but never written by it.
+	signInAt: "home/.gemini/antigravity-cli/antigravity-oauth-token-unified", signInBeside: Object.freeze(["home/.gemini/antigravity-cli/antigravity-oauth-token-unified-session"]), settingsAt: "home/.gemini/antigravity-cli/settings.json", settings: Object.freeze({ useG1Credits: false, sharedServer: "off" }),
 	signIn: Object.freeze(["login", "--no-browser"]), status: Object.freeze(["login", "--status"]), use: Object.freeze(["usage", "--json"]),
 }) });
 /** Where the folders of its runs stand (`image/Dockerfile`): this user's own, and not one folder above it is the job's to write. */

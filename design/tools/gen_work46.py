@@ -50,6 +50,7 @@ def sign_page():
         state_tile("fix", "It ended sooner", "You changed your password, or signed out at the provider. It says since when.", btn("Sign in", "", "plug")),
         state_tile(None, "Two end on one day", "One line and one message, with a button for each.", ""),
         state_tile("ready", "You signed in yourself, on the machine", "The page takes the new day over, and the warning goes.", ""),
+        state_tile("fix", "Nobody signed in to Antigravity for jobs", "The same steps, for one machine: sign in at Google, and bring back the code. It asks for the plan where there are more. Your own agy there stays as it is.", btn("Sign in", "", "plug")),
         state_tile(None, "As a viewer", "Each day, and no button. No message is sent to a viewer.", "")), id_="p-wsia-states")
     body = when + cols2_(before + steps, msg + paste) + cols2_(done_, how) + states
     return f'<a class="skip" href="#main">Skip to content</a><main id="main" class="wf-comp">{body}</main>'
@@ -69,6 +70,7 @@ README46 = {
                           "- **Before it ends** Home, System and Models say so, and a message goes out in the morning, once for each end. A login that is out says so at once, also when no task waits for it.\n"
                           "- **The old sign-in stays until the new one works.** The machine checks that it is the same account, and swaps them then. Cancel, a wrong code, another account or too long a wait change nothing.\n"
                           "- **No terminal.** Each step is a button or a box on this page. The command stands there only for a machine that takes no sign-in from the console, with Copy.\n"
+                          "- **An agent for jobs** is signed in to on this page too (#1870), for one machine at a time. It may take 15 minutes, since the first time the machine makes an image.\n"
                           "- **The last page that does not open**: ChatGPT and Google come back to an address of the machine itself. With the browser on another computer or a phone the page says that this is right, and what to copy. In a browser on the machine itself this step is not there: it goes on by itself.\n"
                           "- **ChatGPT renews itself.** The machine renews it in time, also a login that nothing used, so nobody has to.\n"
                           "- **A day is never made up.** Where a provider does not say it, the page says that it expects one, or that it does not know.",

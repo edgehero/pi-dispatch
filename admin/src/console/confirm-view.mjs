@@ -323,6 +323,9 @@ function hiddenInput(name, value) {
   return html`<input type="hidden" name="${name}" value="${JSON.stringify(value ?? null)}" data-type="json">`;
 }
 
+/** Where a person ends what Google still lets in (issue #1870). The one address a banner's `todo` shows as a link: it stands in this file, and no answer brings it. */
+export const GOOGLE_ACCESS_URL = "https://myaccount.google.com/connections";
+const withLink = (words) => (words.endsWith(` ${GOOGLE_ACCESS_URL}`) ? html`${words.slice(0, -GOOGLE_ACCESS_URL.length)}${ui.outLink({ href: GOOGLE_ACCESS_URL, label: GOOGLE_ACCESS_URL.slice("https://".length) })}.` : stopped(words));
 /** The Undo button's word where the act has one of its own: an answer is withdrawn (issue #1357). */
 const UNDO_BUTTONS = Object.freeze({ "answer-withdraw": "Withdraw" });
 
@@ -352,7 +355,7 @@ export function doneBannerHtml(change) {
   const undo = c.undo ? (inverse || c.undoElsewhere === true ? html` <b>Undo:</b> ${onClock(stopped(String(c.undo)), c.clock)}` : html` No undo: ${onClock(stopped(String(c.undo)), c.clock)}`) : null;
   const did = (Array.isArray(c.lines) ? c.lines : []).map((line) => html`${stopped(capitalised(String(line)))} `);
   const todo = typeof c.todo === "string" && c.todo !== "" ? c.todo : null;
-  const body = html`${todo === null ? null : html`<b>${stopped(todo)}</b> `}${did}Changed by ${String(c.by ?? "an operator")}. ${auditRowsHtml(c.auditSeq, c.count)}.${typeof c.says === "string" && c.says !== "" ? html` ${stopped(c.says)}` : null}${undo}`;
+  const body = html`${todo === null ? null : html`<b>${withLink(todo)}</b> `}${did}Changed by ${String(c.by ?? "an operator")}. ${auditRowsHtml(c.auditSeq, c.count)}.${typeof c.says === "string" && c.says !== "" ? html` ${stopped(c.says)}` : null}${undo}`;
   const form = inverse
     ? html`<form data-action="${inverse.action}" class="undo" autocomplete="off">${Object.entries(inverse.body ?? {}).map(([k, v]) => hiddenInput(k, v))}<button class="btn btn--sm btn--ghost" type="submit">${UNDO_BUTTONS[inverse.action] ?? "Undo"}</button></form>`
     : null;

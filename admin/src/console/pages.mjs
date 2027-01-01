@@ -143,6 +143,7 @@ import { envelopeJobCap, gitPageTime, readSettingsView, readTriggerEditor, readT
 import { noChangeText, canAct, changesOffered, hostDescriptionOf, hostsUnread, registryReadInPart } from "./panels/common.mjs";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { BACKUP_ID_RE } from "@edgehero/pi-dispatch/setup-contract";
+import { DEFAULT_AGENT, agentOpen } from "@edgehero/pi-dispatch/agents";
 import { connectionName, machineName } from "@edgehero/pi-dispatch/setup-contract";
 import { ARTIFACT_NAME_RE } from "@edgehero/pi-dispatch/artifacts-record";
 import { artifactAbout, artifactAlso, artifactAsk, artifactPanel, artifactRest, artifactSide, artifactStates, artifactTitleEnd } from "./panels/artifact.mjs";
@@ -1005,8 +1006,8 @@ const PAGE_PARAMS = Object.freeze({
   // Issue #1293 (PR 4): the host whose settings the Deployment environment card changes (this console's own by default).
   connections: ["host", "forge", "endpoint", "file"],
   "connections-subscriptions": [],
-  // Issue #1756: the login whose steps it opens, by its machine and id.
-  "connections-sign-in": ["host", "connection"],
+  // Issue #1756: the login whose steps it opens, by its machine and id, or an agent's for its jobs (issue #1870).
+  "connections-sign-in": ["host", "connection", "agent"],
   "connections-mcp": [],
   updates: [],
   devices: [],
@@ -1302,8 +1303,14 @@ export function parsePageQuery(name, searchParams) {
       return { query: Object.freeze({ name: value }) };
     }
     case "connections-sign-in": {
-      const host = one("host"), connection = one("connection");
-      if (host === null && connection === null) return { query: Object.freeze({}) };
+      const host = one("host"), connection = one("connection"), agent = one("agent");
+      if (host === null && connection === null && agent === null) return { query: Object.freeze({}) };
+      if (agent !== null) {
+        if (host === null || connection !== null) return { refusal: "the sign-in page names an agent by its host and its name, and no login beside it" };
+        if (!WORKER_NAME_RE.test(host)) return { refusal: "host must be a worker name" };
+        if (agent === DEFAULT_AGENT || !agentOpen(agent)) return { refusal: "agent must be one that is not pi and that runs jobs" };
+        return { query: Object.freeze({ host, agent }) };
+      }
       if (host === null || connection === null) return { refusal: "the sign-in page names a login by its host and its connection, both" };
       if (!WORKER_NAME_RE.test(host)) return { refusal: "host must be a worker name" };
       if (!connectionName(connection)) return { refusal: "connection must be a login's id" };

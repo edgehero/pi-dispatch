@@ -11,6 +11,7 @@ import { listed } from "./words.mjs";
 
 /** The states no wait ends: a person has to do something. */
 const STUCK = Object.freeze(["signed-out", "trial-failed", "address-blocked", "no-venue"]);
+/** What does the same at a terminal, for a machine that takes no sign-in from the console. */
 export const signInCommand = (agent) => `pi-dispatch agent sign-in ${agent}`;
 
 /** `hosts` are the machines' rows, or null where they were not read. */
@@ -66,13 +67,13 @@ export const shutText = (places, agent, run, facts) => (!agentOpen(agent) ? `No 
 /** The same as a sentence of its own. */
 export const nowhereText = (agent, stands) => { const why = whyNowhere(stands); return `No machine can run a job with ${agentLabel(agent)} now${why === "" ? "" : `: ${why}`}.`; };
 
-/** How each machine stands with it, one line a state, for the page where it is chosen: `[{ mark, title, small }]`. */
+/** How each machine stands with it, one line a state, for the page where it is chosen: `[{ mark, title, small, state, hosts }]`. */
 export function placeLines(agent, stands) {
-  const line = (state, mark, title, small = null) => { const hosts = at(stands, state), one = hosts.length === 1; return hosts.length === 0 ? null : { mark, title: title(listed(hosts), one), small: typeof small === "function" ? small(one) : small }; };
+  const line = (state, mark, title, small = null) => { const hosts = at(stands, state), one = hosts.length === 1; return hosts.length === 0 ? null : { state, hosts, mark, title: title(listed(hosts), one), small: typeof small === "function" ? small(one) : small }; };
   return [
     line("ready", "done", (names, one) => `${names} ${one ? "runs" : "run"} jobs with it`, "A job waits while a limit of its plan is full"),
     line("trial-needed", "clock", (names, one) => `${names} ${one ? "tries" : "try"} it out before the first job`, "It costs nothing, and the job waits for it"),
-    line("signed-out", "plug", (names) => `Nobody signed in to it on ${names}`, `Run ${signInCommand(agent)} there. Until then a job with it is refused there`),
+    line("signed-out", "plug", (names) => `Nobody signed in to it on ${names}`, "Sign in on Subscriptions. Until then a job with it is refused there"),
     line("trial-failed", "refused", (names) => `It did not pass its trial on ${names}`, "A job with it is refused there"),
     line("address-blocked", "refused", (names) => `A blocklist closes an address it needs on ${names}`, "A job with it is refused there. Fleet, Network has the list"),
     line("no-venue", "minus", (names, one) => `${names} ${one ? "runs" : "run"} no job in Docker or Podman`, "It needs one of them, so a job with it is refused there"),

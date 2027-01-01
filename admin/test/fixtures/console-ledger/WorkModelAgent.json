@@ -1,7 +1,7 @@
 {
   "card": "WorkModelAgent",
   "pr": 1778,
-  "words": "486e6bcb1cb03c1a0ec168c24db43359b644b69eefcdc18b87e841dfe2396f9c",
+  "words": "697f678ba555b7017b2c944b12aef437c3728d1ad13a9eb319cf14f91cec69f1",
   "elements": [
     {"el": "p-wag-who", "kind": "panel", "status": "new", "as": "p-wpls-agents", "source": "admin/src/console/panels/model-agents.mjs#modelsAgents", "golden": ["panels/pools-agents.operator", "panels/pools-agents.viewer"], "shows": ["What runs each model", "Draws from", "only pi so far", "You choose it here once. Automations and pools go on naming models."]},
     {"el": "p-wag-change", "kind": "panel", "status": "new", "as": "p-wmec-agent", "source": "admin/src/console/panels/model-agents.mjs#modelsAgentChange", "golden": ["panels/models-edit-agent.operator", "panels/models-edit-agent-ready.operator"], "shows": ["What runs the models of Google AI Ultra?", "Where it can run", "Keep pi for those", "Leave these models out of them"]},

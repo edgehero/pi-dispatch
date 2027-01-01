@@ -65,12 +65,19 @@ export function makeAgentRuntime({ host, trialVenue, defaultBackend = "local", i
 		if (mine !== null && !trialProven(mine, agents)) return { image, state: "trial-failed" };
 		return { image, state: mine !== null && (await agentImageThere(bin, image)) ? "ready" : "trial-needed" };
 	}
+	/** The sign-in of this machine's jobs, or the answer that there is none to use. */
+	function signedIn(agent) {
+		try { return auth.read(agent) ?? no(agent, { reason: "agent-signed-out" }); } catch (error) { return no(agent, { reason: "agent-signed-out", ...(error?.code === "agent-auth-invalid" ? {} : { unavailable: true }) }); }
+	}
 	/** Whether the image is proven, `{ image }` with its name, or the answer that keeps the job. */
 	async function ready(agent, bin) {
 		const { image, state } = await trialled(agent, bin);
 		// The start refuses a machine without its job image by name, before it comes to `prepare`.
 		if (state === null || state === "ready") return { image };
 		if (state === "trial-failed") return no(agent, { reason: "agent-trial-failed" });
+		// No job waits for a trial that it could not go on after (issue #1870).
+		const have = signedIn(agent);
+		if (have.ok === false) return have;
 		const trial = await startTrial(agent, image);
 		// No wait ends these: the image is one that can't be tried, this machine has nothing to try it with, or its trials end well and leave nothing a job can go by.
 		if (["image-older", "no-runtime", "in-vain"].includes(trial?.reason)) return no(agent, { reason: "agent-trial-failed" });
@@ -94,9 +101,8 @@ export function makeAgentRuntime({ host, trialVenue, defaultBackend = "local", i
 		if (blockedOf(job).length > 0) return no(agent, { reason: "agent-address-blocked" });
 		const proven = await ready(agent, bin);
 		if (proven.ok === false) return proven;
-		let have;
-		try { have = auth.read(agent); } catch (error) { return no(agent, { reason: "agent-signed-out", ...(error?.code === "agent-auth-invalid" ? {} : { unavailable: true }) }); }
-		if (have === null) return no(agent, { reason: "agent-signed-out" });
+		const have = signedIn(agent);
+		if (have.ok === false) return have;
 		const other = held.get(agent);
 		if (other !== undefined && other.attemptId !== attemptId) return wait(agent, "agent-busy", at() + BUSY_MS);
 		// What was said of one sign-in says nothing of another that a person made since.
@@ -130,11 +136,14 @@ export function makeAgentRuntime({ host, trialVenue, defaultBackend = "local", i
 		/** How this machine stands with `agent`, for its row (`AGENT_STANDINGS`). It starts no trial and asks the program nothing. */
 		async standing(agent) {
 			if (trialVenue === null) return { state: "no-venue", venue: null };
-			const said = (word) => ({ state: word, venue: trialVenue });
+			let since = null;
+			try { since = auth.read(agent)?.at ?? null; } catch { /* One that can't be used counts as none. */ }
+			const said = (word) => ({ state: word, venue: trialVenue, ...(since === null ? {} : { since }) });
 			if (blockedOf({ agent }).length > 0) return said("address-blocked");
 			const { state } = await trialled(agent, AGENT_VENUE_BINS[trialVenue]);
-			if (state !== "ready") return said(state ?? "trial-needed");
-			try { return said(auth.read(agent) === null ? "signed-out" : "ready"); } catch { return said("signed-out"); }
+			if (state === "trial-failed") return said(state);
+			// Before a trial that is still to come: that one comes by itself, and a person has to do this.
+			return said(since === null ? "signed-out" : state ?? "trial-needed");
 		},
 		async check(job, { attemptId = null } = {}) {
 			const got = await look(job, attemptId);

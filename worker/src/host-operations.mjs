@@ -39,6 +39,8 @@
  *   auth-trial        auth store; nothing of them is in a plan, a result or a log line.
  *   mcp-login         (issue #1264) this host's sign-in to an MCP server its mcp.json names it for, and its end: the same
  *   mcp-logout        session and sealing, `host-auth.mjs`'s too.
+ *   agent-login       (issue #1870) this host's sign-in to an agent that is not pi, for its jobs, and its end: the same again.
+ *   agent-logout
  *   pi-update         (issue #1293 PR 6c) `pi update --all` for the pi the worker's account runs as its own (on its PATH,
  *                     never pi-dispatch's copy), as the worker's bounded child: no shell, the small environment a
  *                     service's npm gets, the account's home as its folder, ten minutes at most, one at a time, under the
@@ -94,7 +96,7 @@
  * own setup child never act at once.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { DISK_OPERATIONS, ELSEWHERE_OPERATIONS, HOST_AUTH_OPERATIONS, HOST_ENV_OPERATIONS, HOST_LIMITS, HOST_LOGIN_OPERATIONS, HOST_MCP_OPERATIONS, HOST_OPERATIONS, HOST_OVERLAY_OPERATIONS, HOST_SECRET_MODES, MACHINE_LIMITS, MACHINE_LOOKS, MACHINE_OPERATIONS, leftoverName } from "./setup-contract.mjs";
+import { DISK_OPERATIONS, ELSEWHERE_OPERATIONS, HOST_ENV_OPERATIONS, HOST_LIMITS, HOST_LOGIN_OPERATIONS, HOST_OPERATIONS, HOST_OVERLAY_OPERATIONS, HOST_SECRET_MODES, MACHINE_LIMITS, MACHINE_LOOKS, MACHINE_OPERATIONS, SIGN_IN_OPERATIONS, leftoverName } from "./setup-contract.mjs";
 import { envDigestInputs, envFacts, planEnvChange, planOverlayChange, writeEnvChange, writeOverlayChange } from "./host-env-ops.mjs";
 import { creditSlotOf } from "./env-registry.mjs";
 import { EXIT_WORKER_RESTART } from "./exit-code.mjs";
@@ -448,7 +450,7 @@ export function makeHostOperations({
 		return { plan, digest: hash({ op: "canary", host, args: canaryArgs(input), boundMs }) };
 	}
 
-	const planOf = { "auth-login": authPlan("auth-login"), "auth-logout": authPlan("auth-logout"), "auth-usage": authPlan("auth-usage"), "auth-trial": authPlan("auth-trial"), "mcp-login": authPlan("mcp-login"), "mcp-logout": authPlan("mcp-logout"), doctor: async () => doctorPlan(), "worker-restart": async (input) => restartPlan(input), "receiver-restart": receiverPlan, "egress-start": egressPlan, "env-set": (input) => envPlan("env-set", input), "env-unset": (input) => envPlan("env-unset", input), "overlay-set": (input) => overlayPlan("overlay-set", input), "overlay-unset": (input) => overlayPlan("overlay-unset", input), "leftover-remove": leftoverPlan, "import-pi": async () => importPlan(), "pi-update": async () => piUpdatePlan(), canary: canaryPlan };
+	const planOf = { "auth-login": authPlan("auth-login"), "auth-logout": authPlan("auth-logout"), "auth-usage": authPlan("auth-usage"), "auth-trial": authPlan("auth-trial"), "mcp-login": authPlan("mcp-login"), "mcp-logout": authPlan("mcp-logout"), "agent-login": authPlan("agent-login"), "agent-logout": authPlan("agent-logout"), doctor: async () => doctorPlan(), "worker-restart": async (input) => restartPlan(input), "receiver-restart": receiverPlan, "egress-start": egressPlan, "env-set": (input) => envPlan("env-set", input), "env-unset": (input) => envPlan("env-unset", input), "overlay-set": (input) => overlayPlan("overlay-set", input), "overlay-unset": (input) => overlayPlan("overlay-unset", input), "leftover-remove": leftoverPlan, "import-pi": async () => importPlan(), "pi-update": async () => piUpdatePlan(), canary: canaryPlan };
 
 	/**
 	 * Remove exactly the planned leftovers, in turn. Right before each, whether a running job took the name since the plan
@@ -536,7 +538,7 @@ export function makeHostOperations({
 			if (HOST_LOGIN_OPERATIONS.includes(op)) return hostLogins ? hostLogins.plan(op, input) : refused("unsupported");
 			if (op === "egress-lists") return everyoneLists ? everyoneLists.plan(input) : refused("unsupported");
 			if (DISK_OPERATIONS.includes(op)) return disk?.[op] ? disk[op].plan(input) : refused("unsupported");
-			if (HOST_AUTH_OPERATIONS.includes(op) || HOST_MCP_OPERATIONS.includes(op)) return planOf[op](input);
+			if (SIGN_IN_OPERATIONS.includes(op)) return planOf[op](input);
 			if (op === "upgrade") return upgrader ? upgrader.plan(input) : refused("unsupported");
 			if ((op === "worker-restart" || op === "import-pi" || op === "pi-update" || op === "canary") && upgrading()) return refused("upgrading");
 			const got = await planOf[op](input);
@@ -565,7 +567,7 @@ export function makeHostOperations({
 			if (HOST_LOGIN_OPERATIONS.includes(op)) return hostLogins ? hostLogins.apply(op, input, expected) : refused("unsupported");
 			if (op === "egress-lists") return everyoneLists ? everyoneLists.apply(input, expected) : refused("unsupported");
 			if (DISK_OPERATIONS.includes(op)) return disk?.[op] ? disk[op].apply(input, expected) : refused("unsupported");
-			if (HOST_AUTH_OPERATIONS.includes(op) || HOST_MCP_OPERATIONS.includes(op)) return auth ? auth.apply(op, input, expected, meta) : refused("unsupported");
+			if (SIGN_IN_OPERATIONS.includes(op)) return auth ? auth.apply(op, input, expected, meta) : refused("unsupported");
 			if (op === "upgrade") return upgrader ? upgrader.apply(input, expected, { lock }) : refused("unsupported");
 			if ((op === "worker-restart" || op === "import-pi" || op === "pi-update" || op === "canary") && upgrading()) return refused("upgrading");
 			if (op === "pi-update") return applyPiUpdate(expected);

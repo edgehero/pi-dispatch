@@ -62,7 +62,7 @@ test("Updates offers the trial to an operator alone, says what it saw, and how e
   const lineOf = (trials) => text(updatesRest(view("viewer", trials)));
   assert.match(lineOf([]), /Try another agent Antigravity: not tried/);
   assert.match(lineOf([trial()]), /Try another agent Antigravity: tried(?!,)/, "no machine says anything");
-  for (const [state, line, words] of [["ready", "runs jobs on mini1", /Where it can run a job mini1 runs jobs with it/], ["signed-out", "tried, no machine can run a job with it now", /Nobody signed in to it on mini1 Run pi-dispatch agent sign-in antigravity there/], ["trial-needed", "tried", /mini1 tries it out before the first job It costs nothing/]]) {
+  for (const [state, line, words] of [["ready", "runs jobs on mini1", /Where it can run a job mini1 runs jobs with it/], ["signed-out", "tried, no machine can run a job with it now", /Nobody signed in to it on mini1 Sign in on Subscriptions\. Until then a job with it is refused there/], ["trial-needed", "tried", /mini1 tries it out before the first job It costs nothing/]]) {
     const at = view("viewer", [trial()]); at.data.snapshot.hostBudgets = jobsOn(state);
     assert.ok(text(updatesRest(at)).includes(`Try another agent Antigravity: ${line}`), state);
     assert.match(text(updatesAgent(at)), words);

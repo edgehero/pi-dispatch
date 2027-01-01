@@ -32,12 +32,12 @@
  * session started (`seal-key-changed` otherwise, nothing sent): a key that changed mid-session is not one the person saw.
  *
  * AN MCP SERVER'S SIGN-IN (issue #1264, `host-mcp.mjs`) is the same session under `op: "mcp-login"`, whose `connection` is
- * the server's name. Its links go to a vendor no list here holds, so the person's preview names the one site they may go to,
+ * the server's name. An agent's, for a machine's jobs (issue #1870, `host-agents.mjs`), is one under `op: "agent-login"` with the agent's name, and may take longer. An MCP server's links go to a vendor no list here holds, so the person's preview names the one site they may go to,
  * and a record that names another, or a subscription's that names any, is not read: whoever could write Valkey could
  * otherwise put a sign-in page of their own behind this page's link.
  */
 import { createHash } from "node:crypto";
-import { HOST_LIMITS, INSTANT_MAX_MS, loginOp } from "@edgehero/pi-dispatch/setup-contract";
+import { HOST_LIMITS, INSTANT_MAX_MS, loginBoundMsOf, loginOp } from "@edgehero/pi-dispatch/setup-contract";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
 import { auditedWrite } from "../audited-write.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
@@ -53,8 +53,8 @@ const CONNECTION_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const SESSION_RE = /^[a-f0-9]{32}$/;
 const sha = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const STATE_WORDS = Object.freeze({ connected: "connected", disconnected: "disconnected", "reauth-required": "waiting for a sign-in", "refresh-uncertain": "of an uncertain refresh", "adapter-unavailable": "without a working adapter", unknown: "of a state not known" });
-/** How long the console keeps a session it started (the host's bound and the record's keep), and how many. */
-export const HOST_LOGINS_KEEP_MS = HOST_LIMITS.loginBoundMs + HOST_LIMITS.loginKeepMs;
+/** How long the console keeps a session it started (the host's bound for its kind and the record's keep), and how many. */
+export const loginKeepMsOf = (op) => loginBoundMsOf(op) + HOST_LIMITS.loginKeepMs;
 export const HOST_LOGINS_MAX = 32;
 
 /** What a refusal of an auth operation says, by its closed reason; a host request's own words for the rest. */
@@ -67,7 +67,7 @@ export function authReasonWords(reason, { host = "the host", connection = "this 
     "auth-usage-unsupported": `${connection}'s adapter reads no usage, so its quota is known only from refusals and the automatic retest.`,
     "usage-unavailable": `${host} could not read ${connection}'s usage just now: it may need a sign-in, or its provider did not answer. Nothing was recorded; try again later.`,
     "trial-not-needed": `${connection}'s quota is not exhausted with an unknown reset, or a trial already waits for it, so no trial is needed. Nothing was changed.`,
-    "login-busy": `A sign-in is already under way on ${host}; it ends when it finishes, when it is cancelled, or at ${plural(Math.round(HOST_LIMITS.loginBoundMs / 60_000), "minute")}. Nothing was started.`,
+    "login-busy": `A sign-in is already under way on ${host}; it ends when it finishes, when it is cancelled, or when its time is up. Nothing was started.`,
     "login-gone": `That sign-in is no longer running on ${host}: it finished, was cancelled, or reached its bound. Start another if it is still needed.`,
     "login-not-asking": `The sign-in on ${host} is not asking that now, so nothing was sent. Read what it shows and answer the question it asks.`,
     "worker-stopping": `${host}'s worker is stopping, so no sign-in was started: it would outlive the worker. Start it again once the worker is back.`,
@@ -143,15 +143,15 @@ export function usageLine(host, connection, plan) {
 
 /**
  * The console's side of sign-in sessions: which person started which session on which host (this process, at most 32,
- * each kept the host's bound plus its record's keep), and the session's read, answer and cancel. `hostRequests` is the
+ * each kept the host's bound for its kind plus its record's keep), and the session's read, answer and cancel. `hostRequests` is the
  * host request client; `pins` the seal key ids seen per host (`seal-pins.mjs`, kept on disk and shared with
  * `host-secrets.mjs`, so a key changed since either saw it, before or after a restart, is said on its own line).
  */
-export function makeHostAuth({ hostRequests, now = Date.now, pins = new Map(), keepMs = HOST_LOGINS_KEEP_MS, max = HOST_LOGINS_MAX } = {}) {
+export function makeHostAuth({ hostRequests, now = Date.now, pins = new Map(), keepMsOf = loginKeepMsOf, max = HOST_LOGINS_MAX } = {}) {
   const sessions = new Map();
   const prune = () => {
     const at = Number(now());
-    for (const [id, s] of sessions) if (at - s.at > keepMs) sessions.delete(id);
+    for (const [id, s] of sessions) if (at - s.at > keepMsOf(s.op)) sessions.delete(id);
     while (sessions.size > max) sessions.delete(sessions.keys().next().value);
   };
   /** The pin's line for a key id read now, or null where it is the one this console saw (or the first it ever sees). */
@@ -230,10 +230,10 @@ export function makeHostAuth({ hostRequests, now = Date.now, pins = new Map(), k
     read,
     answer,
     cancel,
-    /** The sign-in this console started last on a machine that says one is under way, while its five minutes run. */
+    /** The sign-in this console started last on a machine that says one is under way, while its time runs. */
     busyOn(host) {
-      const last = [...sessions.values()].filter((s) => s.host === host).at(-1);
-      return last === undefined || last.at + HOST_LIMITS.loginBoundMs <= Number(now()) ? null : { person: last.person, connection: last.connection, until: last.at + HOST_LIMITS.loginBoundMs };
+      const last = [...sessions.values()].filter((s) => s.host === host).at(-1), until = last === undefined ? 0 : last.at + loginBoundMsOf(last.op);
+      return until <= Number(now()) ? null : { person: last.person, connection: last.connection, until };
     },
     size: () => (prune(), sessions.size),
   };
@@ -247,7 +247,7 @@ async function keepsSignIn(ctx, { host, connection }) {
   } catch { return false; }
 }
 /** One sign-in at a time on a machine: who is at it and until when at most, where this console started it. */
-function busyWords(ctx, host) {
+export function busyWords(ctx, host) {
   const busy = ctx.a.hostAuth.busyOn?.(host) ?? null;
   if (busy === null) return authReasonWords("login-busy", { host });
   return `${busy.person === ctx.session?.name ? "You are" : `${busy.person} is`} signing in to ${busy.connection} on ${host}, until ${new Date(busy.until).toISOString().slice(11, 16)} UTC at most. One at a time on a machine, so nothing was started.`;

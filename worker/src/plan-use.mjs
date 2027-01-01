@@ -57,7 +57,8 @@ const tidy = (value) => Math.round(value * 100) / 100;
  * missing `remainingPercentage` is nothing left; without one it says nothing, as `{}` does. A share outside 0 to 100, or of another
  * type, is another shape than this one and gives no number at all. So is an answer without one that has a field nobody here knows, which may hold
  * the number, and one above 0 and up to 1, which may be a fraction of 1: nobody could ask which (`OQ-064`), and a plan at 99% that is "not known" does less
- * harm than an empty one that is full. `models` is each model's part of the use, as Google counts it, and no limit.
+ * harm than an empty one that is full. `models` is each model's part of what was used, 100 together, and never how full a model is: on 2026-12-30 a full month and on 2027-01-01 one with 0% used, after one question, both had 100 for
+ * their one model (issue #1874). The question itself showed in the answer some minutes later.
  */
 const GOOGLE_FIELDS = ["remainingPercentage", "resetTime", "modelUsages"];
 export function normalizeGoogleUse(raw, { observedAt }) {

@@ -29,7 +29,7 @@
  * ten minutes (`recent()`), so a page can say a doctor run was asked until its result is published.
  */
 import { randomBytes } from "node:crypto";
-import { BACKUP_LIMITS, ELSEWHERE_OPERATIONS, HOST_CHILD_OPERATIONS, HOST_LIMITS, HOST_MCP_OPERATIONS, HOST_OPERATIONS, HOST_PHASES, UPGRADE_LIMITS, VALKEY_OWN_SEAL_KEY, forgeSealKey, hostInputOf, loginOp } from "@edgehero/pi-dispatch/setup-contract";
+import { BACKUP_LIMITS, ELSEWHERE_OPERATIONS, HOST_AGENT_OPERATIONS, HOST_CHILD_OPERATIONS, HOST_LIMITS, HOST_MCP_OPERATIONS, HOST_OPERATIONS, HOST_PHASES, UPGRADE_LIMITS, VALKEY_OWN_SEAL_KEY, forgeSealKey, hostInputOf, loginOp } from "@edgehero/pi-dispatch/setup-contract";
 import { enqueueHostRequest, keptApart, listHostRequests, readHostRequest, waitHostRequest } from "@edgehero/pi-dispatch/host-requests";
 import { envKeyOf } from "@edgehero/pi-dispatch/env-registry";
 import { sealForHost, sealedShape } from "@edgehero/pi-dispatch/host-seal";
@@ -96,6 +96,8 @@ export function rowOfRead(read, host) {
 export function hostTransport({ host, op, input = {}, row, rowUnread = false, selfHost = null, childGranted = false, childOperations = [], local = false, script = false }) {
   // Issue #1264: a worker that publishes no sign-ins to MCP servers knows neither operation, so it is asked nothing.
   if (HOST_MCP_OPERATIONS.includes(op) && rowUnread !== true && row && !Array.isArray(row.mcpSignIns)) return { refused: "host-older-for-mcp", version: typeof row.version === "string" && /^[0-9A-Za-z.+-]{1,32}$/.test(row.version) ? row.version : null };
+  // Issue #1870: the same of one that says nothing of its agents. A worker that was just started says it some seconds later.
+  if (HOST_AGENT_OPERATIONS.includes(op) && rowUnread !== true && row && (row.agentJobs === null || typeof row.agentJobs !== "object")) return { refused: "host-older-for-agents", version: typeof row.version === "string" && /^[0-9A-Za-z.+-]{1,32}$/.test(row.version) ? row.version : null };
   // A secret's set: the queue alone, where the row says its worker answers and publishes its seal key; never the child.
   // A sign-in too (issue #1293 PR 6b), every step: what the provider asks is answered sealed, so a host that publishes no
   // seal key is refused before its session starts rather than at its first question.

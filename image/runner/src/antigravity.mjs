@@ -190,7 +190,8 @@ async function startOnce({
 		if (level !== null) args.push("--effort", level);
 		if (conversation !== null) args.push("--conversation", conversation);
 		child = apart.start((dir) => ({
-			files: homeFiles({ dir, work, rules, skills, names: host.names(), server, settings, talk: talk ?? [] }), ...(byHolder && conversation !== null ? { goOn: true } : {}), args, env: { ...env, AGY_CLI_DISABLE_AUTO_UPDATE: "1" },
+			// What its sign-in is not read without stands there with the rest: it is empty, and holds nothing of it.
+			files: [...homeFiles({ dir, work, rules, skills, names: host.names(), server, settings, talk: talk ?? [] }), ...(signedIn ? AGENT_KEEPS.antigravity.signInBeside.map((at) => ({ at, text: "" })) : [])], ...(byHolder && conversation !== null ? { goOn: true } : {}), args, env: { ...env, AGY_CLI_DISABLE_AUTO_UPDATE: "1" },
 			...(cwd === null ? {} : { cwd }), ...(signedIn ? { signInAt: SIGN_IN_AT } : {}),
 		}), { onLine: (line) => hear(line), onError: (part) => { error = `${error}${part}`.slice(-4000); } });
 		onStart(child);
