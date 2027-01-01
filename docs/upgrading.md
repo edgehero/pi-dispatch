@@ -503,9 +503,9 @@ your jobs use is the same as before. Look at it once: an automation you took to 
 
 - A pool whose jobs are all refused, since its choices leave no login for one of its providers, now says so of each of its models.
 - With no triggers file, jobs held to a group of logins wait. The pages called them refused.
-- Where the groups of logins can't be read, a pool says of such a model that nobody knows who pays, and names the groups (#1868). It named the API key.
+- Where the groups of logins can't be read, a pool says of such a model that nobody knows who pays, and names the groups (#1868). It named the plan.
 - A project's login names the comment automations of Azure DevOps too, since they take the comments of every repository there (#1865).
-- `dispatch_models` GAINS `payers`, and `refused` and `payerUnread` on a pool's candidate.
+- `dispatch_models` GAINS `payers`, and `refused`, `payerUnread` and `loginUnread` on a pool's candidate. One with `payerUnread` has no `onPlan`.
 
 ### Jobs can run with Antigravity (#1843)
 
@@ -528,7 +528,8 @@ Google's own agent can run jobs on the models of a Google AI Ultra plan, from th
 ### A list that began on a plan never goes on with a key (#1869)
 
 Each try of a job with a list of models now says whether a plan was to pay for it (`onPlan` in `dispatch:model-attempt:*`), and a later try keeps to that. Before, a job could go on with an API key after somebody changed what runs one of its
-models between two tries. It now waits for a plan of its list, or ends as [`auth-mixed-billing`](reasons.md#auth-mixed-billing). A worker of an older release doesn't read the word, so this holds once every worker is updated.
+models between two tries, and a job that went on after an answer or an approval could do so where Antigravity has the first model of its list. It now waits for a plan of its list, or ends as [`auth-mixed-billing`](reasons.md#auth-mixed-billing). A worker of an older release doesn't read the word, so this holds once every worker is updated.
+A job whose earlier try may have done some of the work also stays with its model after a try that never began.
 
 ### Antigravity is a user of its own (#1842)
 

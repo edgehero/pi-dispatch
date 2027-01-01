@@ -3382,7 +3382,7 @@ What to do: Refresh usage on the connection's owning host before retrying. A pro
 
 ### auth-mixed-billing
 
-Stopped before starting: this job's finite model routes mix a bound subscription connection with an unbound API billing route. A list whose job began on a plan ends here too, where somebody changed since what runs its models or who pays for them and only an API key is left for it. No container was started and nothing was spent.
+Stopped before starting: this job's finite model routes mix a bound subscription connection with an unbound API billing route. A list whose job began on a plan ends here too, where somebody changed since what runs its models and only an API key is left for it. No container was started and nothing was spent.
 
 What to do: Keep a fixed model, its fallback routes and its decision roles within one billing class, or use a separate job with only unbound API routes. A subscription fallback cannot spend an API key. A random pool may mix the two classes under a positive `run.maxCostUsd` on its trigger, or [`"none"`](triggers.md#no-limit) there, each draw billing its own candidate's class ([random pools](triggers.md#choosing-randomly-from-a-reviewed-pool)); a worker from before that refuses such a pool with this reason, so upgrade it. Where a list began on a plan, start the job again: a new job goes by the choices as they are now.
 
