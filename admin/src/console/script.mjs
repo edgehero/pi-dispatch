@@ -857,7 +857,7 @@ export const CONSOLE_SCRIPT = `"use strict";
     outTimer = later(unconfirmed, SIGN_OUT_TIMEOUT_MS);
     post("/logout", {}).then(function (r) {
       // Any press's 200 is the sign-out, whichever press it answers.
-      if (r.status === 200) { newTaskForget(); goalForget(); tickDrop(); }
+      if (r.status === 200) { newTaskDrop(); goalForget(); tickDrop(); }
       if (r.status === 200) location.assign(r.body && r.body.device === "unerased" ? "/login?ended=device-kept" : "/login");
       else unconfirmed();
     }, unconfirmed);
@@ -4866,14 +4866,16 @@ ${FIT_JS}
   // a draft's fields as the person left them, for when they come back to it.
   var NEW_TASK_OPTIONS = ["model", "maxTurns", "flow", "image"];
   // Issue #1860: a form that is filled from a To do has words of its own, so what the person was writing before is put by whole (\`aside\`), and is back
-  // once that task is made or given up. \`of\` is the To do the kept words are for, and \`fresh\` that nothing of them was changed yet.
-  var newTaskAside = null, newTaskOf = null, newTaskFresh = false;
+  // once that task is made or given up. \`of\` is the To do the kept words are for, by its id and the asking they were read at (<id>:<number>), and \`fresh\` that nothing of them was changed yet.
+  var newTaskAside = null, newTaskOf = null, newTaskFresh = false, newTaskAfter = null;
   function newTaskRaw() {
     try {
       var raw = JSON.parse(sessionStorage.getItem(NEW_TASK_KEY) || "null");
       return raw && raw.person === pagePerson && raw.fields && typeof raw.fields === "object" ? raw : null;
     } catch (e) { return null; }
   }
+  // Everything, what was put by too: the person is gone.
+  function newTaskDrop() { try { sessionStorage.removeItem(NEW_TASK_KEY); } catch (e) { /* nothing was kept */ } }
   function newTaskForget() {
     var raw = newTaskRaw(), by = raw && raw.aside && typeof raw.aside === "object" ? raw.aside : null;
     newTaskLeft = null;
@@ -4883,6 +4885,7 @@ ${FIT_JS}
     newTaskAside = null;
     newTaskOf = null;
     newTaskFresh = false;
+    newTaskAfter = null;
     // The page of a task that is made is read more than once, and what came back there is another task's.
     if (by) by.after = location.search;
     try { if (by) sessionStorage.setItem(NEW_TASK_KEY, JSON.stringify(by)); else sessionStorage.removeItem(NEW_TASK_KEY); } catch (e) { /* nothing is kept where nothing can be */ }
@@ -4900,6 +4903,7 @@ ${FIT_JS}
         if (kept.aside && typeof kept.aside === "object") newTaskAside = kept.aside;
         newTaskOf = typeof kept.of === "string" ? kept.of : null;
         newTaskFresh = kept.fresh === true;
+        newTaskAfter = typeof kept.after === "string" ? kept.after : null;
         return kept.fields;
       }
     } catch (e) { /* read as none */ }
@@ -4916,6 +4920,7 @@ ${FIT_JS}
     if (newTaskOf) kept.of = newTaskOf;
     if (newTaskAside) kept.aside = newTaskAside;
     if (newTaskFresh) kept.fresh = true;
+    if (newTaskAfter) kept.after = newTaskAfter;
     try { sessionStorage.setItem(NEW_TASK_KEY, JSON.stringify(kept)); return true; } catch (e) { return false; }
   }
   var newTaskLeft = null;
@@ -4939,8 +4944,8 @@ ${FIT_JS}
   }
   function newTaskFields(form, names) {
     var out = {};
-    // Of pi's draft an emptied field is an edit too: left out, the next load would fill it with the draft's again.
-    var drafted = form.getAttribute("data-nt-draft") !== null;
+    // Of pi's draft, and of a To do's words, an emptied field is an edit too: left out, the next load would fill it again.
+    var drafted = form.getAttribute("data-nt-draft") !== null || form.getAttribute("data-nt-todo") !== null;
     for (var i = 0; i < names.length; i++) {
       var el = form.querySelector('[name="' + names[i] + '"]');
       if (el && names[i] === "flow" && !newTaskChose(el)) continue;
@@ -5054,28 +5059,40 @@ ${FIT_JS}
   // The words as they are kept for this form. Of a To do the first time: what was kept before is put by, and the To do's own stand, kept at once so that a
   // draft of pi's or another project finds them. The words of a To do on a form of no To do lead back to it, unless nobody changed them.
   function newTaskOpen() {
-    var fields = newTaskKept();
+    var fields = newTaskKept(), asking = newTaskTodo === null ? null : newTaskTodo + ":" + newTaskForm.getAttribute("data-nt-todo-at");
+    var putBy = function (raw) {
+      newTaskLeft = null;
+      newTaskAsked = null;
+      newTaskNot = [];
+      newTaskBack = null;
+      newTaskAside = raw;
+      newTaskOf = asking;
+      newTaskFresh = asking !== null;
+      newTaskAfter = null;
+    };
     if (newTaskTodo === null) {
       if (fields === null || newTaskOf === null) return fields;
-      if (newTaskFresh) { newTaskForget(); return newTaskOpen(); }
       var now = new URLSearchParams(location.search);
+      // Nobody knows now whether it still waits, so its words stay its own.
+      if (newTaskForm.getAttribute("data-nt-todo-unread") !== null) return fields;
+      if (newTaskFresh) { newTaskForget(); return newTaskOpen(); }
       // That To do is over: the words go on as any other's.
       if (now.get("todo") !== null) { newTaskOf = null; newTaskKeep(fields, fields.draft); return fields; }
-      now.set("todo", newTaskOf);
+      // A draft of pi's that was not asked for from it is another task: the To do's words wait until that one is made or given up.
+      if (now.get("draft") !== null && now.get("draft") !== newTaskAsked) { putBy(newTaskRaw()); return null; }
+      now.set("todo", newTaskOf.split(":")[0]);
       location.replace("/tasks/new?" + now.toString());
       return fields;
     }
-    if (fields !== null && newTaskOf === newTaskTodo) return fields;
+    // The words the person changed stand for the asking they read. Unchanged ones are the To do's own, as it has them now: a step may be done since.
+    var drawn = NEW_TASK_WORDS.some(function (name) { var el = newTaskField(name); return el && el.value !== ""; });
+    if (fields !== null && newTaskOf === asking && (!newTaskFresh || !drawn || newTaskDraftId !== null)) return fields;
     var raw = newTaskRaw();
-    // Of another To do that nobody changed a word of, only what was put by for it is a person's.
+    // Where nobody changed a word, only what was put by is a person's.
     if (raw && raw.fresh === true) raw = raw.aside && typeof raw.aside === "object" ? raw.aside : null;
-    newTaskLeft = null;
-    newTaskAsked = null;
-    newTaskNot = [];
-    newTaskBack = null;
-    newTaskAside = raw;
-    newTaskOf = newTaskTodo;
-    newTaskFresh = true;
+    // Words for what this To do asked before are for nothing it asks now, and lead to no To do any more.
+    if (raw && typeof raw.of === "string" && raw.of.split(":")[0] === newTaskTodo) delete raw.of;
+    putBy(raw);
     newTaskKeep(newTaskFields(newTaskForm, NEW_TASK_WORDS), null);
     return newTaskKept();
   }
@@ -5397,7 +5414,9 @@ ${FIT_JS}
     var to = new URLSearchParams();
     if (stays) to.set("draft", named);
     // The To do it is made from goes along to another project or repository, as its words do.
-    if (newTaskTodo !== null) to.set("todo", newTaskTodo);
+    // Where nothing was picked yet there is no form to say it.
+    var of = newTaskForm ? newTaskTodo : now.get("todo");
+    if (of !== null) to.set("todo", of);
     if (go !== "project" && now.get("project")) to.set("project", now.get("project"));
     var project = newTaskForm ? newTaskField("project") : null;
     if (go !== "project" && project) to.set("project", project.value);
@@ -5860,6 +5879,9 @@ ${FIT_JS}
     ev.preventDefault();
     var words = from.querySelector("[data-nt-said]");
     var of = from.querySelector('select[name="project"]');
+    // But what was put by for a To do is the person's own, and comes back after this one.
+    var before = newTaskRaw();
+    if (before && before.aside && typeof before.aside === "object") newTaskAside = before.aside;
     if (words && words.value.trim() !== "" && !newTaskKeep({ body: words.value.trim() })) {
       words.setCustomValidity("This browser keeps nothing for this tab, so the sentence cannot go along. Open New task and write it there.");
       words.reportValidity();

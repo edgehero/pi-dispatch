@@ -19399,7 +19399,7 @@ test("issue #1860: a task that is made of a To do says so before anything is mad
   assert.ok(!JSON.stringify(c.audit.rows).includes(TODO_FROM.id), "the audit log says what was made, as ever");
   stands = false;
   const late = (await c.act("task-create", body({ title: "Late", todo: TODO_FIELD }))).json();
-  assert.match(late.summary.join("\n"), /is not open any more, so it does not name this task/);
+  assert.match(late.summary.join("\n"), /does not ask this any more, so it does not name this task/);
   assert.equal((await c.confirm("task-create", late.ticket)).status, 200);
   assert.deepEqual((await asks()).find((a) => a.title === "Late").todo, undefined);
   assert.ok(!/To do/.test((await c.act("task-create", body({ title: "Plain" }))).json().summary.join("\n")), "one that comes from none says nothing of one");

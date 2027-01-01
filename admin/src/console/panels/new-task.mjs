@@ -81,8 +81,8 @@ export const NEW_TASK_WORDS = Object.freeze({
   triggersUnreadTitle: "Not known which automation takes it",
   // Issue #1860: a form that is filled from a To do.
   fromTodo: "the To do stays open, and names this task once it is there.",
-  todoGone: "That To do is not open any more, so nothing is filled in and no To do names this task.",
-  todoUnread: "That To do could not be read, so nothing is filled in and no To do names this task. Reload to try again.",
+  todoGone: "That To do is not open any more, so no To do names this task.",
+  todoUnread: "That To do could not be read, so no To do names this task. Reload to try again.",
   asideTitle: "What you were writing is kept", asideText: "It comes back once this task is made, or when you press Cancel.", asideBack: "Go back to it",
   composer: "What should pi do next?",
   composerFor: "Describe a task in a sentence",
@@ -110,16 +110,17 @@ function newTaskHref(view, over = {}) {
 /** The To do the form is filled from (issue #1860), or null. Its words are its own project's: where the person picked another they stay in the tab and are not drawn from here. */
 export const todoOn = (nt) => (typeof nt?.todo?.id === "string" ? nt.todo : null);
 /** What a form says of it to the browser script, and what it sends. */
-export const todoMark = (nt) => (todoOn(nt) === null ? null : html` data-nt-todo="${nt.todo.id}"`);
+export const todoMark = (nt) => (todoOn(nt) !== null ? html` data-nt-todo="${nt.todo.id}" data-nt-todo-at="${String(nt.todo.generation)}"` : nt?.todo?.unread === true ? html` data-nt-todo-unread` : null);
 export const todoInput = (nt) => (todoOn(nt) === null ? null : html`<input type="hidden" name="todo" value="${todoField(nt.todo)}">`);
 /** Under the words: which To do they are from and what becomes of it, and what the person was writing before, which the browser script shows. */
 function todoNote(nt, view) {
   const t = nt.todo ?? null;
   if (t === null) return null;
   const said = (text) => html`<p class="wf-sys__l">${text}</p>`;
-  if (todoOn(nt) === null) return said(t.gone === true ? NEW_TASK_WORDS.todoGone : NEW_TASK_WORDS.todoUnread);
+  const aside = html`<div data-nt-aside hidden>${ui.lineList([{ mark: "edit", title: NEW_TASK_WORDS.asideTitle, small: NEW_TASK_WORDS.asideText, button: html`<button class="btn btn--sm" type="button" data-nt-aside-back>${NEW_TASK_WORDS.asideBack}</button>` }], { say: true })}</div>`;
+  if (todoOn(nt) === null) return html`${said(t.gone === true ? NEW_TASK_WORDS.todoGone : NEW_TASK_WORDS.todoUnread)}${aside}`;
   const at = t.item === null ? null : hrefTo(view, "task", { item: t.item });
-  return html`${said(html`From ${at === null ? "a To do" : html`<a class="link" href="${at}">${shortRef(t.item)}</a>`}: ${NEW_TASK_WORDS.fromTodo}`)}<div data-nt-aside hidden>${ui.lineList([{ mark: "edit", title: NEW_TASK_WORDS.asideTitle, small: NEW_TASK_WORDS.asideText, button: html`<button class="btn btn--sm" type="button" data-nt-aside-back>${NEW_TASK_WORDS.asideBack}</button>` }], { say: true })}</div>`;
+  return html`${said(html`From ${at === null ? "a To do" : html`<a class="link" href="${at}">${shortRef(t.item)}</a>`}: ${NEW_TASK_WORDS.fromTodo}`)}${aside}`;
 }
 export const closeHref = (view) => hrefTo(view, "tasks") ?? "/tasks";
 

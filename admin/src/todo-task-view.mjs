@@ -11,6 +11,7 @@
 import { askStands, makeQuestionStore } from "@edgehero/pi-dispatch/question-record";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { makeTodoTasks, todoFromOf } from "@edgehero/pi-dispatch/todo-tasks";
+import { projectOfItem } from "./console/project-keep.mjs";
 import { workItemOfRun } from "./work-view.mjs";
 
 /** The most tasks a To do's page names; past it, it says how many more there are. */
@@ -58,6 +59,14 @@ export function makeTodoTaskService({ redis, notes = makeTodoTasks({ redis }), q
 
 // ---- what the form is filled with --------------------------------------------------------------------------------------------
 
+// A dot after one of these, after a single letter or in a word with a dot of its own ("e.g.") ends no sentence.
+const SHORTENED = /(?:^|[\s(])(?:\p{L}|\S*\.\S*\p{L}|abb|approx|bijv|bv|ca|dr|etc|fig|incl|jr|mr|mrs|ms|nr|no|prof|resp|sr|st|vs)\.$/iu;
+/** The first sentence of a line, or the whole line. */
+function firstSentence(line) {
+  for (const { index } of line.matchAll(/[.!?](?=\s)/g)) if (index >= 3 && !SHORTENED.test(line.slice(0, index + 1))) return line.slice(0, index + 1);
+  return line;
+}
+
 const oneLine = (text) => String(text).replace(/\s+/g, " ").trim();
 
 /**
@@ -67,28 +76,39 @@ const oneLine = (text) => String(text).replace(/\s+/g, " ").trim();
 export function todoWords({ text, todo }) {
   const whole = typeof text === "string" ? text.trim() : "";
   const line = oneLine(whole);
-  const first = /^.{3,}?[.!?](?=\s)/.exec(line)?.[0] ?? line;
+  const first = firstSentence(line);
   const chars = [...first.replace(/\.$/, "")];
   const title = chars.length <= TODO_TITLE_MAX ? chars.join("") : `${chars.slice(0, TODO_TITLE_MAX - 1).join("").replace(/\s+\S*$/, "").trimEnd()}…`;
   const steps = (Array.isArray(todo?.steps) ? todo.steps : []).filter((step) => step?.done !== true && typeof step?.text === "string" && step.text.trim() !== "").map((step) => `- ${oneLine(step.text)}`);
   return { title, body: [title === line || title === line.replace(/\.$/, "") ? "" : whole, steps.join("\n")].filter((part) => part !== "").join("\n\n") };
 }
 
-const itemOf = (row, words) => { const item = typeof row.resident === "string" ? words?.item : workItemOfRun(row); return typeof item === "string" ? item : null; };
-const waits = (row) => row !== null && row !== undefined && isTodo(row.question) && row.question.state === "open" && typeof row.project === "string";
-
-/** Where a To do is and no word of it, `{ place: true, project, item }`, for a part of the page that is drawn again by itself; null where it waits no more. */
-export const todoPlace = (row, words = null) => (waits(row) ? { place: true, project: row.project, item: itemOf(row, words) } : null);
+const isProject = (v) => typeof v === "string" && v !== "";
+/**
+ * The project a To do is in, or null. An always-on automation's request names none itself: it is in its automation's project, as the snapshot read its entry, or, where that
+ * names none either, in the one that has the task it asks about (`words.item`, which an operator's page alone has).
+ */
+export function todoProjectOf(row, snapshot, words = null) {
+  if (typeof row?.resident !== "string") return isProject(row?.project) ? row.project : null;
+  const own = (Array.isArray(snapshot?.residents?.rows) ? snapshot.residents.rows : []).find((r) => r?.name === row.resident);
+  const project = own?.entry?.project ?? own?.project ?? null;
+  return isProject(project) ? project : typeof words?.item === "string" ? projectOfItem(words.item, snapshot?.projects?.projects) : null;
+}
 
 /**
- * What New task has of the To do its address names: `{ id, generation, project, item, title, body }`, `item` the task it is on, or null. `{ gone: true }` where no such
+ * What New task has of the To do its address names: `{ id, generation, project, item, title, body }`, `item` the task it is on, or null, and `folder` where it is a folder's. `{ gone: true }` where no such
  * To do waits now, and `{ unread: true }` where that was not read. `row` is the request as every list has it, and `words` its own, as an operator reads them.
  */
-export function todoForForm(row, words) {
-  const from = waits(row) ? todoFromOf({ id: row.question.id, generation: row.question.generation }) : null;
+export function todoForForm(row, words, snapshot = null) {
+  const from = isTodo(row?.question) && row.question.state === "open" ? todoFromOf({ id: row.question.id, generation: row.question.generation }) : null;
   if (from === null) return { gone: true };
+  const resident = typeof row.resident === "string";
   if (words === null || words === undefined || words.todo === undefined || words.todo === null) return { unread: true };
-  return { ...from, project: row.project, item: itemOf(row, words), ...todoWords(words) };
+  const project = todoProjectOf(row, snapshot, words);
+  if (project === null) return { gone: true };
+  const item = resident ? words.item : workItemOfRun(row);
+  // A run in a folder itself is on no task; then the folder is all that is known of where.
+  return { ...from, project, item: typeof item === "string" ? item : null, ...(row.kind === "local" && { folder: typeof row.target === "string" ? row.target : null }), ...todoWords(words) };
 }
 
 // ---- in a preview ------------------------------------------------------------------------------------------------------------
@@ -102,7 +122,7 @@ export const todoField = ({ id, generation }) => `${id}:${generation}`;
 
 /** What a To do's page says once the task is there, before it is made. */
 export const TODO_TASK_LINE = "The To do it comes from stays open, and names this task once it is there";
-export const TODO_TASK_GONE = "The To do it comes from is not open any more, so it does not name this task";
+export const TODO_TASK_GONE = "The To do it comes from does not ask this any more, so it does not name this task";
 
 /**
  * What a form's `todo` is to a preview: null where it names none, `{ refusal }` for one that is none or could not be asked after, else `{ from, said }`, `from` null where the To do does not ask this any

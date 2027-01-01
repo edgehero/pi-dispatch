@@ -4,7 +4,10 @@ import { renderPage, loadPageData, pagePanels, parsePageQuery } from "../src/con
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { TODO_TITLE_MAX, makeTodoTaskService, todoFieldOf, todoForForm, todoTaskFor, todoWords } from "../src/todo-task-view.mjs";
-import { ASK, FORM_TODO, NEW_TASK_MANY, drawNewTask, fromTodo, newTaskData } from "./helpers/new-task-goldens.mjs";
+import { readParkedRuns } from "../src/read-model.mjs";
+import { ASK, DRAFTED, FORM_TODO, NEW_TASK_MANY, drawNewTask, fromTodo, newTaskData } from "./helpers/new-task-goldens.mjs";
+import { drawResidentTodo } from "./helpers/residents-goldens.mjs";
+import { tasksData } from "./helpers/task-goldens.mjs";
 import { needsData } from "./helpers/needs-goldens.mjs";
 import { DOCS93, MADE_TASKS, TODO_ID, drawTodo, inList, onBoard, onHome, todoFleet, todoRecord, todoRow, todoSnapshot, todoTexts } from "./helpers/todo-acts-goldens.mjs";
 import { Event, fakeStorage, runConsoleScript } from "./helpers/script-dom.mjs";
@@ -118,24 +121,51 @@ test("a To do of a project of one folder fills in the form of a task on that fol
   assert.ok(/UPS battery is worn out/.test(form) && form.includes(`name="todo" value="${TODO_ID}:1"`), form.slice(0, 400));
 });
 
-test("a To do of an always-on automation has the way too, and names what came of it on its own page", async () => {
-  const q = { resident: "inbox-desk", question: { id: TODO_ID, generation: 3, state: "open", options: "todo", mode: "page" }, project: "web" };
-  assert.deepEqual(todoForForm(q, { text: "Buy two batteries.", item: "github:acme/web#7", todo: {} }), { id: TODO_ID, generation: 3, project: "web", item: "github:acme/web#7", title: "Buy two batteries", body: "" });
-  assert.equal(todoForForm(q, { text: "Buy two batteries.", todo: {} }).item, null, "one that is about no task names none");
+test("a To do of an always-on automation, which names no project itself, is in its automation's, or in that of the task it asks about", async () => {
+  const record = { id: TODO_ID, state: "open", mode: "page", resident: "inbox-desk", cue: "action", options: "todo", generation: 3, askCount: 1, askedRunId: "d".repeat(64), askedAt: 1, text: "Buy", todo: {} };
+  const projects = [{ id: "web", members: ["github:acme/web"] }, { id: "ops", members: ["github:acme/ops"] }];
+  const [row] = readParkedRuns({ runs: [], now: 2, unansweredOnly: true, questions: { unreachable: null, records: new Map([[TODO_ID, record]]), open: [record], more: 0 }, projects: { projects } });
+  assert.equal(row.project, null);
+  const words = { text: "Buy two batteries.", item: "github:acme/web#7", todo: {} };
+  const snapshot = (project) => ({ projects: { projects }, residents: { rows: [{ name: "inbox-desk", entry: { project } }] } });
+  const filled = { id: TODO_ID, generation: 3, item: "github:acme/web#7", title: "Buy two batteries", body: "" };
+  assert.deepEqual(todoForForm(row, words, snapshot("ops")), { ...filled, project: "ops" });
+  assert.deepEqual(todoForForm(row, words, snapshot(null)), { ...filled, project: "web" });
+  assert.deepEqual(todoForForm(row, { ...words, item: undefined }, snapshot(null)), { gone: true });
+  // Its page and Needs you, drawn from such a row: the way, and what came of it.
+  for (const page of ["resident", "parked"]) {
+    const html = await drawResidentTodo({ page });
+    assert.ok(WAY.test(html) && /Made into <a [^>]*>web#171<\/a>/.test(html), page);
+  }
 });
 
-test("the parts that are drawn again while the form is open stay the To do's own repository's, and that read takes no word of it", async () => {
+test("the page's stream asks for the place the form was drawn for, so its steps stay there when the To do is reported meanwhile, and no read of it asks for a word", async () => {
   const fix = [{ on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix" } }], projects = [{ id: "web", members: ["github:acme/web", "github:acme/api"] }];
   const record = { ...FORM_TODO, repo: "acme/api", kind: "github" };
-  const forge = { row: todoRow(record, { kind: "github", project: "web" }), fleet: { requestTexts: async () => assert.fail("a live read asks for no words") } };
-  const always = { row: { resident: "inbox-desk", project: "web", question: { ...todoRow(record).question, mode: "page" } }, fleet: { questionChoices: async () => ({ words: { [TODO_ID]: { text: "Buy two batteries.", item: "github:acme/api#12", todo: {} } } }) } };
-  for (const [what, { row, fleet }] of Object.entries({ forge, always })) {
-    const { query, data } = await newTaskData({ query: `todo=${TODO_ID}`, triggers: fix, projects, snapshot: { parked: [row] }, fleet, who: {} });
-    assert.equal(data.newTask.repository.member, "github:acme/api", what);
-    assert.ok(data.newTask.todo === undefined && !/batter/i.test(JSON.stringify({ ...data, snapshot: null })), what);
-    const steps = (await pagePanels("task-new", { query, session: { name: "ops", role: "operator" }, data, readOnly: false, theme: null, flash: null, maxStreams: 4 })).find(({ id }) => id === "p-wntc-steps");
-    assert.ok(/An issue in acme\/api/.test(steps.html) && !/An issue in acme\/web/.test(steps.html), what);
-  }
+  const on = { triggers: fix, projects, snapshot: { parked: [todoRow(record, { kind: "github", project: "web" })] }, fleet: { requestTexts: async () => ({ texts: todoTexts(record, null) }) } };
+  const asks = (page) => /data-query="([^"]*)"/.exec(page)[1].replaceAll("&amp;", "&");
+  const query = asks(await drawNewTask({ query: `todo=${TODO_ID}`, ...on }));
+  assert.match(query, /repository=github%3Aacme%2Fapi/);
+  const silent = { requestTexts: async () => assert.fail("a live read asks for no words") };
+  const live = async (over) => {
+    const got = await newTaskData({ ...on, query, fleet: silent, who: {}, ...over });
+    return (await pagePanels("task-new", { query: got.query, session: { name: "ops", role: "operator" }, data: got.data, readOnly: false, theme: null, flash: null, maxStreams: 4 })).find(({ id }) => id === "p-wntc-steps").html;
+  };
+  for (const over of [{}, { snapshot: { parked: [] } }]) assert.deepEqual([...new Set((await live(over)).match(/An issue in [^<]+/g))], ["An issue in acme/api"]);
+  // Where the person picks the place still, there are no steps yet.
+  assert.equal(await live({ query: `todo=${TODO_ID}` }), "");
+});
+
+test("a folder's To do stays on its folder, and where it is not known which, the person picks and no repository on a forge stands there", async () => {
+  const both = { id: "web", members: ["github:acme/web", "/srv/site"] };
+  const at = async (members, target) => {
+    const row = { ...todoRow(FORM_TODO), kind: "local", project: "web", target };
+    const nt = (await newTaskData({ query: `todo=${TODO_ID}`, projects: [{ id: "web", members }], snapshot: { parked: [row] }, fleet: { requestTexts: async () => ({ texts: todoTexts(FORM_TODO, null) }) } })).data.newTask;
+    return [nt.folder?.name ?? null, nt.repository?.member ?? null];
+  };
+  assert.deepEqual(await at(both.members, "local:web#3"), ["site", null]);
+  assert.deepEqual(await at(["/srv/a", "/srv/site"], "/srv/site"), ["site", null]);
+  assert.deepEqual(await at(["/srv/a", "/srv/site", "github:acme/web"], "local:web#3"), [null, null]);
 });
 
 test("pi's draft stands over the To do's words, its links keep the To do, and what became of the task leads back to the same form", async () => {
@@ -200,4 +230,72 @@ test("a To do nobody changed a word of leaves nothing behind in the tab, and its
   type(open(filled, TODO_URL, changed), "title", "Two new batteries");
   const back = open(plain, PLAIN_URL, changed);
   assert.match(String(back.location.replaced?.at(-1) ?? back.location.assigned.at(-1)), new RegExp(`todo=${TODO_ID}`));
+});
+
+test("signing out leaves no word in the tab, and a person who empties a field of a To do's finds it empty after a reload", async () => {
+  const plain = await drawNewTask({ query: "project=web" }), filled = await drawNewTask(fromTodo());
+  const tab = fakeStorage();
+  type(open(plain, PLAIN_URL, tab), "body", "My own words");
+  const w = open(filled, TODO_URL, tab);
+  type(w, "body", "");
+  assert.equal(field(open(filled, TODO_URL, tab), "body").value, "");
+  w.document.querySelector("#logout").click();
+  await w.fetch.open("/logout").answer(200, { ok: true });
+  assert.equal(tab.getItem(KEY), null);
+});
+
+test("unchanged words are the To do's as it is now, changed ones stand for the asking they were read at, and for another they are put by", async () => {
+  const filled = await drawNewTask(fromTodo());
+  const later = filled.replaceAll(`data-nt-todo-at="1"`, `data-nt-todo-at="2"`).replaceAll(TITLE, "Another thing entirely");
+  assert.notEqual(later, filled);
+  const untouched = fakeStorage();
+  open(filled, TODO_URL, untouched);
+  assert.equal(field(open(later, TODO_URL, untouched), "title").value, "Another thing entirely");
+  const ticked = filled.replaceAll(TITLE, "The same, one step further");
+  assert.equal(field(open(ticked, TODO_URL, untouched), "title").value, "The same, one step further");
+  const changed = fakeStorage();
+  type(open(filled, TODO_URL, changed), "title", "Two new batteries");
+  const w = open(later, TODO_URL, changed);
+  assert.deepEqual([field(w, "title").value, w.document.querySelector("[data-nt-aside]").hidden], ["Another thing entirely", false]);
+  w.document.querySelector("[data-new-task-drop]").click();
+  const back = open(await drawNewTask({ query: "project=web" }), PLAIN_URL, changed);
+  assert.deepEqual([field(back, "title").value, back.location.replaced?.length ?? 0], ["Two new batteries", 0], "an ordinary task's from then on");
+});
+
+test("another draft of pi's is no task of the To do, a read that failed gives up nothing, and words that were put by outlive Home's own sentence and a look back", async () => {
+  const plain = await drawNewTask({ query: "project=web" }), filled = await drawNewTask(fromTodo()), draft = await drawNewTask(DRAFTED.draft);
+  const start = () => { const tab = fakeStorage(); type(open(plain, PLAIN_URL, tab), "title", "Mine"); type(open(filled, TODO_URL, tab), "title", "Two new batteries"); return tab; };
+  const tab = start();
+  const d = open(draft, DRAFTED.url, tab);
+  assert.equal(d.location.replaced?.length ?? 0, 0);
+  type(d, "title", "pi's, changed");
+  d.document.querySelector("[data-new-task-drop]").click();
+  assert.equal(field(open(filled, TODO_URL, tab), "title").value, "Two new batteries", "it waited");
+  // Not read: the words stay the To do's, and the next reload finds them in its form.
+  const unread = await drawNewTask({ ...fromTodo(FORM_TODO, { texts: {} }), query: `project=web&todo=${TODO_ID}` });
+  assert.equal(field(open(unread, `/tasks/new?project=web&todo=${TODO_ID}`, tab), "title").value, "Two new batteries");
+  assert.equal(field(open(filled, TODO_URL, tab), "title").value, "Two new batteries");
+  // Over: its words go on as any other's, and what was put by is still said.
+  const gone = await drawNewTask({ query: `project=web&todo=${TODO_ID}` });
+  const g = open(gone, `/tasks/new?project=web&todo=${TODO_ID}`, tab);
+  assert.deepEqual([field(g, "title").value, g.document.querySelector("[data-nt-aside]").hidden], ["Two new batteries", false]);
+  // The page of the made task, read again after the person went on with their own.
+  const made = await drawNewTask({ query: "ask=0123456789abcdef", asked: { ...ASK, state: "started", ref: "github:acme/web#530", settledAt: ASK.at, jobId: "gh-console-task-0123456789abcdef" } });
+  const mine = start();
+  open(made, "/tasks/new?ask=0123456789abcdef", mine);
+  type(open(plain, PLAIN_URL, mine), "title", "Mine, and more");
+  open(made, "/tasks/new?ask=0123456789abcdef", mine);
+  assert.equal(field(open(plain, PLAIN_URL, mine), "title").value, "Mine, and more");
+});
+
+test("no short word with a dot ends a To do's title", () => {
+  for (const title of ["Ask Dr. Smith to sign the form", "Renew the cert, e.g. with certbot, before Monday", "Move J. de Vries to room 12", "Read the page of the host"]) assert.equal(todoWords({ text: `${title}. It waits.`, todo: {} }).title, title);
+});
+
+test("a task's page asks what came of its own To dos, and of no other task's", async () => {
+  const other = todoRecord({ id: "e".repeat(64), target: { type: "issue", number: 94 }, askedRunId: "gh-5b3f", key: "other" }), read = [];
+  const snapshot = await todoSnapshot(todoRecord(), { also: [other] });
+  const fleet = todoFleet(snapshot, todoRecord(), [other], { todoTasks: { of: async (ids) => (read.push(ids), {}) } });
+  for (const item of [DOCS93, "github:acme/docs#94"]) await tasksData({ page: "task", query: `item=${encodeURIComponent(item)}`, snapshot, fleet });
+  assert.deepEqual(read, [[TODO_ID], [other.id]]);
 });
