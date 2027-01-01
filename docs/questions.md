@@ -479,6 +479,7 @@ A job that the [egress proxy](egress.md) refused a host it cannot go on without 
 `options: "free-text"` takes `egressHosts`, one to four host names (or `.example.com` for a domain and all under it). No address, port, path or `*`.
 
 - **Asking opens nothing.** The request lists the names, and nothing else changes.
+- **A project that reaches [any site](egress.md#any-site-for-one-project) asks for none**: its jobs are not offered it, and its To dos name no closed site but one you block.
 - **A person opens them with one press.** **Allow and answer** previews who it reaches, then puts the hosts on the list of the
   automation whose job goes on and answers the question. The machine takes the list within 30 seconds.
 - **The host stays open after that job**, for every job of that automation, until you take it off on Fleet's
@@ -594,7 +595,7 @@ each answer ends the To do and starts one run, which reads it:
 | **I can't do it** | What Can't do this said before: plan again from what stops you |
 
 **The site comes first.** Where a site was closed to pi, its line under What pi tried first has the button **Let pi read it**, with **no work for you**. It and Look it up
-itself open the same preview: where pi has the site from, for whom it opens (the project, which is picked, the automation that works on this, or everyone), that what
+itself open the same preview: where pi has the site from, for whom it opens (the project, which is picked, the automation that works on this, everyone, or [any site](egress.md#any-site-for-one-project) for the project), that what
 those jobs hold can then be sent there, what the run may cost, and that the To do ends. **Allow it, and let pi go on** opens the site and sends the answer. One
 to four sites go in one press, and you can type one pi did not name.
 

@@ -1313,6 +1313,10 @@ OpenShell, whose refusals this release does not read, each have their own senten
 A refusal stays with its automation when others in the triggers file are moved or deleted. Where **which automation is not known**, because two fit
 the run or the row is from before this was kept, there is no Allow for the automation, only for its project or everyone.
 
+**Any site** is the last choice under Allow, and the last one in the preview of a To do that waits for a site: every public site opens to that project, with a
+preview of its own first ([any site](egress.md#any-site-for-one-project)). The lists then say "any site, since" with the day, and that project's line opens who turned it on, what its runs
+reached in the last 7 days, new ones first, each with a **Block**, and which machines can't do it yet. While one can't, a To do is not answered with it, since its job may land there. Those sites are an operator's to read. No site is proposed for such a project.
+
 **Worth a look** proposes a host no list has that three runs of one automation were refused at. It opens nothing by itself.
 
 **What a job may reach** draws the sum: everyone's hosts, with its project's and its automation's, without what is blocked. A job's project is its
@@ -3119,6 +3123,8 @@ change, each with its audit row:
   lists and its proxy reads them once. The preview names each host that cannot take it and says what stays as it was. A
   project's and an automation's lists are the same three actions, written to projects.json and triggers.json ([allow and
   block a host](egress.md#allow-and-block-a-host)). A person's alone, on Fleet's [Network](#network).
+- **Open any site to a project, or close it again** (`project-any-site`), in the project's Settings and on Network. Before it opens, up to three machines are asked who may write an issue in its
+  repositories (`issue-writers`). That reads the repository with the machine's own forge access and writes nothing. A person's alone.
 - **Reload the rules** and **Take the new rules** (`host-proxy-reload`, `host-proxy-rules`), on the machine's Settings under Network proxy: the
   proxy reads the lists again and keeps its connections, or takes the rules of this release and restarts, which cuts the
   tunnels of the jobs that run. Your own lines stay.
@@ -6601,9 +6607,10 @@ read says **not known**, the others stay, and nothing is shown as zero, as met o
   [follow-ups](follow-ups.md) (issue #1309), its [drafted fixes](zero-touch.md#let-pi-draft-the-fix) (issue #1314), its **custom views** (issue #1329: whether a [page somebody drew](project-views.md#a-page-of-your-own) may show as a view
   here, with this project's numbers), **merging back to shadow** (issue #1315: whether the Assistant and other agents may put a merge grant of
   this project back in shadow) and the **model relay** (issue #1311: whether its jobs hold a token of their own or the model key
-  itself). A switch that is turned off applies at once and has an Undo; one that is turned on opens a preview first, which for follow-ups
+  itself). **Any site** (issue #1876) is the sixth, and off until a person turns it on: whether its jobs reach [every public site that nobody
+  blocks](egress.md#any-site-for-one-project). Its preview says what those jobs hold and whether anyone may write an issue there. A switch that is turned off applies at once and has an Undo; one that is turned on opens a preview first, which for follow-ups
   says which automations send them and what each may cost. The model relay is the other way round and always previewed: off puts the key in the
-  project's jobs. The switches are kept in projects.json (`followUps: false`, and the words of `optOut`), and a fleet whose hosts keep their own copies
+  project's jobs. The switches are kept in projects.json (`followUps: false`, `anySite`, and the words of `optOut`), and a fleet whose hosts keep their own copies
   needs them on each. Taking a repository out of such a project, or deleting the project, ends that for it: the preview says so, and only
   a person can do it. A viewer reads their state.
 - **What it may spend**: what was paid this week of its share, then a day, jobs at once, jobs a day and what one job gets. **Change** opens Money

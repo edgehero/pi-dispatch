@@ -1608,6 +1608,8 @@ adversarial passes did.
   the running policy -- which needs a place for a flow to declare them that is not the serviced repo (a
   repo naming where the agent may send the operator's credentials is `DES-AI-TRIGGER-FLOW-GATE`'s refusal,
   one layer over). Until then, an operator reading their own deny log is the mechanism.
+- **AMENDED 2027-01-01 (#1876)**: for a project whose hosts nobody can list beforehand a person can open every public site (`REQ-EGRESS-ANY-SITE`). It does not close this row: it gives up the list for that project, by a person's decision, and keeps
+  only the blocks and the bound on this host's network.
 - **What would REOPEN `OQ-004` rather than this row**: a documented exfiltration the allowlist would have
   stopped and the credential bound did not.
 - **Raised by**: issue #202, on closing `OQ-004`.
@@ -3352,6 +3354,7 @@ adversarial passes did.
   - `venue-check`: a small container started and removed, one at a time.
   - `agent-try` (ADDED 2026-12-30, #1320): about 400 MB of disk, one fetch of a fixed file from its maker, and a container without a network that ends within ten minutes, one at a time. It may
     write a trial's record itself as well: that opens no job, for nothing reads one to decide.
+  - `issue-writers` (ADDED 2027-01-01, #1876): whether a repository is public, for at most 16 of its choosing at a time, as the machine's own forge access sees it. So it can learn that a private repository of that forge exists, and nothing in it.
   - `metrics-timer`: a timer that runs one fixed command and writes one fixed file, or none.
   - `settings-read`, `global-files` (AMENDED 2026-12-25, #1362): how a machine is set up and what its jobs are told, no secret among them. `bundle-try`: the names of a
     project's secrets, and one call of the resolver. `updates-look`: one look at the npm registry.
@@ -3512,6 +3515,7 @@ adversarial passes did.
 
 | Date | Change |
 |---|---|
+| 2027-01-01 (#1876, any site for one project) | **`OQ-026` AMENDED**: the switch gives up the list for one project and closes nothing. What a writer to Valkey can ask of a machine has one look more, `issue-writers` |
 | 2026-12-29 (#1746, how full each plan is) | **`OQ-064` AMENDED**, one item more: the address and the answer that say how much of a Google AI Ultra plan's month is used. It stays open. |
 | 2026-12-22 (#1563, pi 1.11.0) | `OQ-005` gains its pi 1.11.0 re-check bullet. No status changes. |
 | 2026-12-12 (#1403, pi 1.10.0) | `OQ-005` records review of 1.9.1 and 1.10.0 against their published artifacts. `OQ-018` UNCHANGED, checked: the package-path and enablement mirrors still match the pinned artifact. |

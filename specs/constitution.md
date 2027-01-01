@@ -2283,6 +2283,7 @@ passing, on the record — issue #80.)
 
 | Date | Change |
 |---|---|
+| 2027-01-01 (#1876, any site for one project) | No term changed. **`CONST-EGRESS-POLICY-IN-THE-ARGV` UNCHANGED, checked**: the job's network and proxy stay in the argv, the switch travels in the same grant the worker writes and reads back before the job starts, and a proxy that cannot hold it gives the job its lists, so the policy is never wider than the worker can name. `CONST-TOKEN-SCOPED-PER-JOB` UNCHANGED, checked: what a job holds is the same. `CONST-VENUE-EGRESS-LAYER` UNCHANGED, checked: the OpenShell venues keep to the lists |
 | 2026-12-31 (#1698, it came back) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, Keep the goal moving: an issue that was there and takes a task's place holds up no task before it. UNCHANGED, checked: once in the plan's life, never past the Now limit, and never over what a person moved. |
 | 2027-01-01 (#1845, a limit after the tools ran, whatever the plan shows) | **`CONST-RETRY-INFRA-ONLY` AMENDED**, the Why and the Acceptance: a fresh reading that shows room no longer starts a job again whose tools ran, and another session than the root counts. |
 | 2026-12-31 (#1698, looks like one you have) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**: AN OPERATOR START gains ADD THIS TO IT, a person's own words as a comment on an open issue and the run its one automation of comments starts, on an operator's confirm alone. A comment pi-dispatch writes still starts nothing by itself. |

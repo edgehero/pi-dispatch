@@ -267,6 +267,8 @@ for what an older receiver queued, and run those jobs again.
 | An older worker, pi's look at the goals, its draft of a goal's tasks or of a To do's steps, and an answer that sends pi another way | Job data version 31 to 34, which an older worker holds (`newer-release`) without spending. An older job image is refused before it spends, with a reason that ends in `-draft-unsupported` | Upgrade the job image with the workers |
 | An older worker or console, a project with [parts](progress.md) | `projects.json` needs version 8 for them, so an older worker keeps the projects it last read, or does not start on the file, and an older console refuses it. A week that an older worker closes has no parts and stays "not known" | Upgrade every worker and console before a part is named. The [test of main](progress.md) needs the new job image to say which part broke, and so does [Let pi propose them](progress.md#let-pi-propose-them) |
 | An older worker, receiver, poller or console, a schedule with `run.onlyWhenOff`, or a dispatcher with `starts`, `proposes` or `wake.sameFields` | `triggers.json` needs version 26 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it | Upgrade every host before anyone writes one |
+| An older worker, receiver, poller or console, a project with [any site](egress.md#any-site-for-one-project) on | `anySite` needs `projects.json` version 10, so an older release refuses the file rather than drop the switch: a running worker keeps its last good projects, and one that restarts does not start | Upgrade every host before anyone turns it on |
+| A newer worker, an egress proxy from before any site | The lists hold as they did, and a job of a project with any site on keeps to them there | `pi-dispatch up` on that host, which recreates the proxy once |
 | A newer worker, the new proxy rules beside the old helper (files copied by hand) | The proxy refuses every request. The worker refuses every job before it spends (`egress-helper-outdated`); an older worker starts them, and they fail | `pi-dispatch up` on that host, or copy `deploy/egress-endpoint-grant` over `egress-private/endpoint-grant`, mode 0755 |
 | A newer worker, an egress proxy from before the lists | Refusals are not recorded there. A job with a list of its own, and every job once everyone's blocklist names a host, is refused before it spends (`egress-lists-unenforced`); every other job runs as before | `pi-dispatch up` on that host, which recreates the proxy once |
 | An older worker, a newer egress proxy | The proxy enforces everyone's allowlist and blocklist. The older worker writes no job's lists and reads no refusals | Upgrade the worker |
@@ -453,6 +455,19 @@ nothing.
 ## 5.10.0
 
 **One thing starts to use a plan without a new setting**, so look at it first: [automations with `"packages": false` on a Claude login](#automations-without-packages-and-pis-small-jobs-run-on-a-login-1840).
+
+### One project can reach any site (#1876)
+
+A switch in a project's Settings opens every public site to its jobs, apart from what you block ([any site](egress.md#any-site-for-one-project)). It is off for every project,
+and nothing changes until a person turns it on.
+
+- **Each machine's proxy is made again once.** Run `pi-dispatch up` and say yes to the new rules and the replacement; on rootless Podman with Quadlet units,
+  `pi-dispatch service install --force`, which does not ask. Pause everything first: it cuts what running jobs have open. If you run compose yourself, copy `deploy/egress-proxy.conf` and, as
+  `egress-private/endpoint-grant` with mode 0755, `deploy/egress-endpoint-grant`, both, before you recreate it.
+- **Until then your lists hold as they did.** A job of a project with the switch on keeps to the lists on that machine. Network and doctor name the machine.
+- **Upgrade every worker and console before anyone turns it on.** `projects.json` then says version 10, which an earlier release refuses: a worker that runs keeps the projects it read last, and one
+  that starts does not start. To go back, take each `anySite` out and lower the version.
+- `egress:reached:*` in Valkey is new: which sites such a project reached, one hash a day for seven days ([backup](backup.md)). Nothing older reads it.
 
 ### Automations without packages, and pi's small jobs, run on a login (#1840)
 

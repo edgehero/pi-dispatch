@@ -11,6 +11,8 @@
 #   <address> <host> host           OK when it does, and a `host` line names the host
 #   <address> <host> pass           ERR when a `block` line names the host, and OK otherwise
 #   <address> <host> jobhost        OK when the grant carries `job lists` and a `host` line names the host (two words, so it is never an id)
+#   <address> <host> anysite        OK when the grant carries `any site` and the destination is a name (issue #1876): with a dot, and a last
+#                                   label that begins with a letter, since 1.2.3.4, 0x7f.1 and 2130706433 are all one address to a resolver
 #
 # The grant is a file the worker writes, `/etc/pi-dispatch/grants/<address>`, after it attaches the proxy to the job's
 # network and before the job starts, and deletes before it detaches the proxy. The folder is mounted read-only here.
@@ -93,6 +95,7 @@ while IFS= read -r line; do
 					listed block || answer=OK
 				fi
 				;;
+			anysite) [[ $plain == 1 && "$destination" == *.* && "${destination##*.}" == [A-Za-z]* && "$text" == *"${nl}any site${nl}"* ]] && answer=OK ;;
 			jobhost) [[ $plain == 1 && "$text" == *"${nl}job lists${nl}"* ]] && listed host && answer=OK ;;
 			esac
 		fi

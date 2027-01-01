@@ -4921,6 +4921,18 @@ a sandbox not confirmed gone marks the run's result `lingering`, its exit code u
 
 ## INT-EGRESS-POLICY-CONTRACT
 
+**AMENDED 2027-01-01 (#1876): any site, for the jobs of one project** (`REQ-EGRESS-ANY-SITE`). Everything below stands for every other job, with this:
+
+- **The helper's sixth question**, `<address> <host> anysite`, OK where the grant carries the line `any site` and the destination is a name: with a dot, and a last label that begins with a letter, since `1.2.3.4`, `0x7f.1` and
+  `2130706433` are all one address to a resolver. ERR for everything else, as an older helper answers it.
+- **A grant file may also hold** the line `any site`, its last, so that where it is read every `block` line before it is read too (Docker Desktop shows a file that grew cut at its old length for under a second, measured). A grant with that line alone is one with lists.
+- **The order**: after everyone's allows, `deny !job_host !job_any` in the place of `deny !job_host`, before any rule that resolves a name; then `deny to_host_local` as it was; then `deny !job_host mark_any own_network`, right before the two allows. `own_network`
+  is every range that is not public, IPv4 and IPv6. A name with one such address among its answers matches, so it is refused whole.
+- **The connection is held to it as well**: `tcp_outgoing_address` gives a request marked `any_site` the proxy's own loopback to leave from where the address it connects to is in `own_network`, and where squid no longer knows the address. From there nothing is
+  reached. Measured on squid 6.13 with names that changed their answer: without these lines connections passed the check and ended at a private address; with the first alone 18 of 9,000 did; with both none.
+- **The second log** is `/var/log/pi-egress/reached.log`, on the same tmpfs, one line for each request marked `any_site`, in the refusal log's own format, and read by the same command from a place of its own. The line of a tunnel comes when it closes.
+- **The proof** says also whether the proxy can hold any site (`anySite: true`): its rules hold these lines, its second log is there, so squid runs them, and its helper knows the question. A proxy without them holds the lists as before.
+
 **AMENDED 2026-12-23 (#1416): the blocklist, a job's own hosts, and the refusal log.** The rules below stand, with this:
 
 - **The order**, each line's place measured to matter: everyone's blocks (`http_access deny blocked`); the job's own blocks
@@ -5518,6 +5530,9 @@ contract governs the argv of one container, this governs the estate that argv jo
     AMENDED 2026-12-29 (#1745): and `n:<id>`, how often that run was refused it, at the same one a minute. A hash of before has none, and counts one.
   - `rows` is how many rows the day holds, at most 500; `more` counts requests past them, and past the 100 different hosts
     listed of one run; `untied` counts requests that were not certainly one job's, whose hosts are nowhere.
+- **AMENDED 2027-01-01 (#1876): what was reached**, one hash a day under `egress:reached:<YYYY-MM-DD>` with the same fields, the same bounds and the same seven days, for the hosts no list names that a job of a project with any site on
+  reached. `reason` is `any-site`. No hash a run is kept of it. It is read while such a job runs or has just ended. A line counts where the host answered, never one the proxy refused or a name that is not there. And `not-public` is a seventh
+  reason of a refusal: a job that may reach any site asked for a plain address or for a name that leads to one that is not public.
 - **Counting**: one run is counted once a minute for one host and reason, whatever it repeats. Every write is one atomic
   command on one field, so two workers never overwrite each other.
 - **Whose a line is.** A line is a job's when the whole span its time can be, by this worker's clock, lies from one second after the
@@ -14881,6 +14896,9 @@ Valkey keys that keep it to one per recovery number, bound its wait and say that
 **operator → worker (and, from part C of issue #499, the admin extension).** A project is a named group of repos and
 folders. A job whose scope is a member belongs to that project, and its run record carries the project's id.
 
+- **AMENDED 2027-01-01 (#1876)**: a project may hold `anySite`, `{ since?, by? }`: its jobs reach every public site nobody blocks (`REQ-EGRESS-ANY-SITE`). `since` is a UTC instant and `by` 1 to 128 characters, both what the console writes and nothing decides on.
+  `true`, `false`, another key and a near miss of the name refuse the file: off is the field left out. `PROJECTS_VERSION` is 10 and `PROJECTS_FIELD_VERSIONS.anySite` is 10, since an older admin would drop it on its next write; a file without it keeps the version it
+  has. Its writer is `project-any-site`, a person's alone; an edit of the name keeps it, and a change of members into or out of such a project is a person's too. The host's digest of its projects says that it is on, and not who turned it on.
 - **AMENDED 2026-12-26 (#1315)**: a project may hold `optOut`, a list of different words of `PROJECT_OPT_OUTS`: `merge-shadow`, no
   agent and no tool puts a merge grant that serves this project back in shadow (`REQ-DELEGATED-MERGE`), and absent, one may. An unknown word, one
   written twice and a near miss of the key refuse the file; an empty list is the same as none. `PROJECTS_VERSION` is 6 and `PROJECTS_FIELD_VERSIONS.optOut` is 6, since an older admin would
@@ -17755,6 +17773,8 @@ admin reads them for the live hosts' names beside the index's, so a lost index e
   `held`, `rules`, `not-loaded`, `helper`, `blocklist`, `stale`, `unreadable` (the worker cannot read everyone's blocklist) and `unread`;
   `openshell=held` or `openshell=unreadable` for a host that runs jobs there alone and has no proxy; `off` with no egress policy; "" before the first answer. Read back as
   `[{ runtime, word }]`, `[]` for `off`, null for anything else, an older worker's row included.
+- **`egressAnySite` (AMENDED 2027-01-01, #1876)**: whether each egress proxy of the host can hold a job with any site on to the public internet, `docker=yes,podman=no`, `off` with no egress policy, "" before the first answer. Read back as
+  `[{ runtime, able }]`, `[]` for `off`, null for anything else, an older worker's row included, which is then said as not known. A display: each job's own proxy is asked as it starts.
 
 ## INT-CANCEL-CHANNEL-CONTRACT
 
@@ -19932,6 +19952,9 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
       value is with `forge/<forge>` as its key. Plan `{ forge, url: { before, after }, token, hook, receiver, managed, account }`, `token` and `hook` whether each was set,
       `account` the token's own name, in the answer alone. Reasons `forge-refused`, `forge-scope`, `forge-bot-id`, `forge-unreachable`, and a secret's. Effects `write-env`,
       `restart-receiver`, `restart-scheduled`.
+    - **AMENDED 2027-01-01 (#1876)**: `issue-writers` `{ repos }`, 1 to 16 different `<kind>:<name>`; a look, so there is no apply. Plan `{ rows }`, one `{ repo, who }` each, `who` one of `anyone` (it is public), `accounts` (every account of
+      that server: GitLab's "internal", a Forgejo owner only its users see), `members` and `unread` (the forge did not say, which is never read as `members`). The worker reads the repository itself once, with the access its jobs' tokens come from,
+      and no issue, name or text. Azure DevOps lets members alone write, so it is asked nothing.
     - **AMENDED 2026-12-25 (#1323)**: `mcp-servers` `{ set, remove }`: entries by name (at most 4, 24 KiB) put in that machine's `mcp.integrations.json`
       (`INT-OVERLAY-MCP-CONFIG`) and at most 4 names taken out, merged there with what the file holds. Plan `{ added, changed, removed, before }`, `before` the entries it
       replaces or takes out. Judged by the overlay's own rules. `unchanged` where it is so already. Reasons `no-overlay-dir`, `mcp-name-taken` (the machine's `mcp.json`
@@ -25985,6 +26008,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 
 | Date | Change |
 |---|---|
+| 2027-01-01 (#1876, any site for one project) | **`INT-EGRESS-POLICY-CONTRACT` AMENDED**: the helper's question `anysite`, the grant's line, the order, the connection's own bound, the second log and the proof. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `anySite`, version 10. **`INT-EGRESS-REFUSALS-KEY` AMENDED**: what was reached, and the reason `not-public`. **`INT-HOST-REQUESTS` AMENDED**: `issue-writers`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `egressAnySite` |
 | 2027-01-01 (#1872, Done under the steps) | **NEW `INT-SITES-OPENED-KEY`**: `egress:opened`, who opened a site and when. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: a row of `todo-site` for each To do of a `todo-look`. UNCHANGED, checked: `INT-QUESTION-STATE-CONTRACT` and the job's data, whose versions stay. |
 | 2027-01-01 (#1875, the automation of a refusal) | **`INT-EGRESS-REFUSALS-KEY` AMENDED**, `mark`: where two automations fit a run, the one that queued its job is the one it was refused for. |
 | 2026-12-29 (#1746, how full each plan is) | **NEW `INT-PLAN-USE-KEY`**: `dispatch:plan-use`, `dispatch:plan-use-looked` and Google's answer. **`INT-CONSOLE-STATE-API` AMENDED**: `GET /api/plans`. **`INT-SUBSCRIPTION-QUOTA-KEY` AMENDED**: a scoped window's `name`, for display alone; an older worker leaves it out. **`INT-HOST-REQUESTS` AMENDED**: the answer of `auth-usage` has the window `monthly`. |

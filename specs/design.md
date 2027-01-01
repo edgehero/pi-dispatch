@@ -14472,6 +14472,23 @@ A run that asked a person waits in its own frozen container, and goes on there w
 - **Rejected**: a squid per job (its memory, and a second place for the policy); cutting open tunnels on a block (squid closes them all
   or none); a list in job data (a change would not reach what runs, and what waits would carry yesterday's list).
 
+## DES-ANY-SITE-AT-THE-PROXY
+
+- **Decision** (issue #1876, 2027-01-01): any site is a line in the job's own grant, asked by squid as one question more, and squid itself judges where a name leads. The worker and the helper never look a name up.
+- **Why in the grant**: what opens more for one job already travels there (`DES-EGRESS-LISTS-IN-THE-GRANT`), it changes under a running job by a rename, and it goes with the job.
+- **Why squid judges the address**: a helper that looked the name up would judge another answer than the one squid connects to. A name's owner decides each answer, so a check apart from the connection is a check of nothing.
+- **Why the connection is held to it a second time**: squid looks at a name's addresses for the rule and may look again to connect. With names that changed between the two, connections passed the rule and ended at a private address (measured). squid has no rule that runs on the
+  address it connects to, but it picks the address it leaves from by it (`tcp_outgoing_address`), and from its own loopback nothing is reached. Where squid no longer knows the address, that line matched nothing and 18 of 9,000 got through, so not known is held to loopback too, and then none did.
+- **Why no plain address**: every block is by name. A job that may dial an address walks around all of them, and squid never learns what it reached.
+- **Why a second log**: what is reached is no refusal, and the first log is proof of the lists (`egress-held.mjs`). Its line comes when a tunnel closes, so a job's is read for a while after its end.
+- **Why an older proxy is no refusal**: a list that does not hold opens or shuts something a person asked for, so its job is refused. Any site that does not hold opens less than asked, and the lists still do. Refusing would stop every job of that project until each
+  machine's proxy is made again.
+- **Why the switch is not in `optOut`**: that is a list of what a project turns off, where absent is on. This is off when absent, and an older console that dropped it would also drop who turned it on.
+- **Why the preview asks a machine who may write**: the console holds no forge credential, and a stale answer is the dangerous one: a repository made public last week. So it is asked as the preview opens, and one that could not be read is said as if anyone may.
+- **Rejected**: the switch for everyone or for one automation (the judgement is about a project's secrets and who writes to it); a list that holds `*` (every reader of a list would need to know it, and an older one would read it as a name); a switch a job or an agent can ask for; and
+  OpenShell with a wildcard for everything, whose policy cannot keep a name that leads to this host's network out.
+- **Traces to**: `REQ-EGRESS-ANY-SITE`, `INT-EGRESS-POLICY-CONTRACT`, `DES-EGRESS-LISTS-IN-THE-GRANT`.
+
 ## DES-REPLICA-INDEX-REACHES-THE-BRANCH
 
 - **Decision**: Implement replica runs (`REQ-REPLICA-RUNS`) by threading a single host-assigned integer —
@@ -29901,6 +29918,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2027-01-01 (#1876, any site for one project) | **`DES-ANY-SITE-AT-THE-PROXY` NEW**: a line in the grant, squid judging the address twice, no plain address, a log of its own, and why an older proxy stops no job. `DES-EGRESS-LISTS-IN-THE-GRANT` UNCHANGED, checked: a job without the switch has the same grant file, byte for byte |
 | 2026-12-28 (#1723, a goal is completed, and then proven) | **`DES-GOALS` AMENDED**, NEW bullets: why two steps, from which day the 7 count, why time alone proves nothing, a task that comes later, where the question stands, and how the Roadmap shows whose task it is. |
 | 2027-01-01 (#1845, #1846, limits of a subscription) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, the bullet "A limit after the tools ran": the three answers of `observe` no longer decide about a second start, and a refusal in words becomes the coded one. **`DES-CONTAINER-BACKEND-REGISTRY` AMENDED** (#1864): what `started` is read from. |
 | 2026-12-29 (#1746, how full each plan is) | **NEW `DES-PLAN-USE-SHOWN`**: a store apart from the quota evidence, one function and one part for every page, a read that a page asks for, and why Google's number holds no job. **The random pool's check line AMENDED**: a run is a check. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` and `DES-MODEL-FAILOVER` UNCHANGED, checked**: Google's refusals alone still close its plan. |
