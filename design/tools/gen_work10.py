@@ -65,7 +65,7 @@ def net_page():
             act = btn("Open the blocklist", "ghost", "edit") + open_run
         else:
             hostcell = code(host)
-            act = (allow_for(auto, project, i == 0) if auto else pick("Allow", "plus", [(f"For project {project}", f"every automation and task of {project}"), ("For everyone", "every job of every project")])) + block_for(project) + open_run
+            act = (allow_for(auto, project) if auto else pick("Allow", "plus", [(f"For project {project}", f"every automation and task of {project}"), ("For everyone", "every job of every project")])) + block_for(project) + open_run
         rows.append([hostcell, why, from_cell(auto, project, machines), f"{n}", f"{runs}", last + ('<small class="wnet-flag wnet-first">first 1d ago</small>' if i < 2 else ""), f'<div class="wnet-acts">{act}</div>'])
     blocked = wcard("Refused in the last 7 days", net_rows([("Host", False), ("Why", False), ("From", False), ("Refused", True), ("Runs", True), ("Last", False), ("", False)], rows) +
                     note("A run that asks the same host again and again counts once a minute. Allow and Block ask for whom, and each opens a preview first.") + note("Secrets are taken out of a host before it is stored, and only operators read one.") +

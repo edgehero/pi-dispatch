@@ -1,10 +1,11 @@
 A project's Settings, calm: what needs a look, what pi may do here, what it may spend, and what it does not ask again.
 
-**Built (#1709), by the rules of #1675**, at `/projects/<id>/settings`, with a page for each section: `/council`, `/answers`, `/health`, `/money`, `/kinds`, `/secrets` and `/repositories` under it. It took the place of the card of #1363, whose anchors still open what took their part. Where the console differs: a size is suggested for memory and for CPUs, so its button names both; an answer keeps the choice's key behind its words, as pi is given it; the form of a section stands under its own button, and every preview opens under what asked; the logins of a project (WorkLogins) stand on Money and size.
+**Built (#1709), by the rules of #1675**, at `/projects/<id>/settings`, with a page for each section: `/council`, `/answers`, `/health`, `/money`, `/kinds`, `/secrets` and `/repositories` under it. It took the place of the card of #1363, whose anchors still open what took their part. Where the console differs: a size is suggested for memory and for CPUs, so its button names both; an answer keeps the choice's key behind its words, as pi is given it; the form of a section stands under its own button, and every preview opens under what asked; the logins of a project (WorkLogins) stand on Money and size. **Not built yet: #1876**, the switch Any site.
 
 **How a person uses it.**
 - **Needs a look** leads: what a setting could do better or what went wrong, each with its reason and one button. It is not there when all is well.
-- **What pi may do here**: five switches, each with what it does. Off applies at once with an Undo; one that lets pi do more opens a preview.
+- **What pi may do here**: six switches, each with what it does. Off applies at once with an Undo; one that lets pi do more opens a preview.
+- **Any site (#1876)** is the last of them, and off from the start. Its preview is drawn on WorkNetworkCalm: what opens, what its jobs hold, what stays shut. Only a person turns it on, and pi never asks for it.
 - **What it may spend**: what was paid this week of its share, then a day, jobs at once, jobs a day and the size of a job. Change opens Money and size.
 - **What pi does not ask again**: the answers kept for the whole project (#1568), each with its question.
 - **The other settings**: Council, Health targets, Kinds of work, Secrets and network, Repositories. Each line says what it is for and how it stands, and opens its section.

@@ -108,17 +108,49 @@ def zero_calm():
 
 
 # ---------------------------------------------------------------- Network
+FIND_SITE = '<input class="wf-box wf-box--sm" type="search" aria-label="Find a site" placeholder="Find a site">'
+
+
+def site_line(host, who, runs, act, under="", most=12):
+    """A site that was closed: who missed it, in how many runs, and its button. What the button opens stands under the line, as wide as the part (#1875)."""
+    return (f'<li><a href="#"><span class="bz-n">{host}<small>{who}</small></span><svg height="10" width="100%" aria-hidden="true"><rect class="bz-t" width="100%" height="10" rx="5"/><rect class="bz-f" width="{runs / most * 100:.0f}%" height="10" rx="5"/></svg><b>{runs}</b></a>{act}'
+            f'{f"<div class={chr(34)}bz-o{chr(34)}>{under}</div>" if under else ""}</li>')
+
+
+def whom(rows, on=0):
+    """For whom a site opens: each a choice, the usual one picked."""
+    return '<ul class="ops ops--2">' + "".join(f'<li><label class="op{" op--on" if i == on else ""}"><span class="op__r" aria-hidden="true"></span><span><b>{n}</b><small>{w}</small></span></label></li>' for i, (n, w) in enumerate(rows)) + "</ul>"
+
+
+def only_says(rows):
+    """Lines that open nothing, so they have no arrow. rows: icon, what, its words"""
+    return '<ul class="cl cl--say pln">' + "".join(f"<li><span>{sm(i)}<span>{t}<small>{w}</small></span></span></li>" for i, t, w in rows) + "</ul>"
+
+
 def network_calm():
-    row = lambda h, w, n, a: f'<li><a href="#"><span class="bz-n">{h}<small>{w}</small></span><svg height="10" width="100%" aria-hidden="true"><rect class="bz-t" width="100%" height="10" rx="5"/><rect class="bz-f" width="{n / 31 * 100:.0f}%" height="10" rx="5"/></svg><b>{n}</b></a>{a}</li>'
-    ref = wcard("Refused in the last 7 days", '<ul class="bz bz--a">' + row("fonts.googleapis.com", "Check the pages, 12 runs", 31, btn("Allow…", "")) + row("registry.yarnpkg.com", "Fix frontend issues, 6 runs", 14, btn("Allow…", "")) + row("hooks.slack.com", "billing blocks it, 3 runs", 9, btn("Its list", "ghost")) + row("pypi.org", "started by hand in docs", 4, btn("Allow…", "")) + "</ul>" + '<a class="cl-more" href="#">2 more</a>', id_="p-wnc-ref", sub="61 requests", end=seg_(["All", "By project", "By automation"], 0, "Group by"))
+    ref = wcard("Refused in the last 7 days", '<ul class="bz bz--a">' + site_line("parcels.example", "Show when a parcel arrives waits for it", 2, btn("Allow…", "")) + site_line("fonts.googleapis.com", "Check the pages", 12, btn("Allow…", "")) +
+                site_line("registry.yarnpkg.com", "Fix frontend issues", 6, btn("Allow…", "")) + site_line("pypi.org", "started by hand in docs", 2, btn("Allow…", "")) + "</ul>" +
+                '<div class="flt"><a class="cl-more" href="#">2 more</a><a class="cl-more" href="#">3 are open by now, 2 you block</a></div>', id_="p-wnc-ref", sub="by how many runs missed it", end=FIND_SITE + seg_(["All", "By project", "By automation"], 0, "Group by"))
     box = lambda n, t, w, k="": f'<li class="{k}"><a href="#"><b>{n}</b><span>{t}<small>{w}</small></span></a></li>'
     reach = wcard("What a job may reach", '<ol class="rch">' + box("12", "for everyone", "models, GitHub and 10 more") + box("2", "for web", "jsdelivr, unpkg") + box("1", "for Fix frontend issues", "storybook.js.org") + box("1", "blocked", "gist.github.com", "rch--no") + "</ol>", id_="p-wnc-reach", sub="a job of Fix frontend issues", end='<a class="link" href="#">Another automation</a>')
-    lists_ = wcard("The lists", '<ul class="cl cl--say">' + "".join(f'<li><a href="#">{sm(i)}<span>{n}<small>{w}</small></span></a></li>' for i, n, w in [("globe", "Everyone", "12 allowed, 1 blocked"), ("folder", "web", "2 allowed"), ("folder", "billing", "1 blocked"), ("bolt", "Fix frontend issues", "1 allowed"), ("bolt", "billing&#39;s fix", "1 allowed")]) + "</ul>" + acts(btn("Give another its own list", "", "plus")), id_="p-wnc-lists")
+    lists_ = wcard("The lists", '<ul class="cl cl--say">' + "".join(f'<li><a href="#">{sm(i)}<span>{n}<small>{w}</small></span></a></li>' for i, n, w in [("globe", "Everyone", "12 allowed, 1 blocked"), ("folder", "docs", "any site, since 9 Dec"), ("folder", "web", "2 allowed"), ("folder", "billing", "1 blocked"), ("bolt", "Fix frontend issues", "1 allowed")]) + "</ul>" + acts(btn("Give another its own list", "", "plus")), id_="p-wnc-lists")
     safe = wcard("From outside", '<p class="pg-say">Nothing can connect to a job.</p>' + note("No port is published. Each machine checks this with doctor."), id_="p-wnc-in", end='<a class="link" href="#">How</a>')
-    allow = wcard("Allow… opens this", '<ul class="ops">' + "".join(f'<li><label class="op{" op--on" if i == 0 else ""}"><span class="op__r" aria-hidden="true"></span><span><b>{n}</b><small>{w}</small></span></label></li>' for i, (n, w) in enumerate([("For Fix frontend issues", "its jobs only"), ("For project web", "every automation and task of web"), ("For everyone", "every job of every project")])) + "</ul>" + note("What its jobs hold can then be sent to registry.yarnpkg.com. Jobs at work have it within 30 seconds.") + acts(btn("Allow it", "primary"), btn("Block it instead", "ghost"), btn("Open the run", "ghost")), id_="p-wnc-allow")
+    ask = ('<p class="pg-say">Allow registry.yarnpkg.com?</p>' + whom([("For project web", "every automation and task of web"), ("For Fix frontend issues", "its jobs only"), ("For everyone", "every job of every project"), ("Any site, for project web", "pi never asks web for a site again")]) +
+           note("What its jobs hold can then be sent there. It opens within 30 seconds, and you can close it again.") + acts(btn("Allow it", "primary"), btn("Block it instead", "ghost"), btn("Open the run", "ghost"), btn("Cancel", "ghost")))
+    allow = wcard("Allow… opens this, under its line", '<ul class="bz bz--a">' + site_line("registry.yarnpkg.com", "Fix frontend issues", 6, btn("Allow…", ""), ask) + site_line("pypi.org", "started by hand in docs", 2, btn("Allow…", "")) + "</ul>", id_="p-wnc-allow")
+    any_ = wcard("Any site, before it is on", '<p class="pg-say">Let web reach any site?</p>' + only_says([
+        ("globe", "Every public site opens, within 30 seconds", "pi never asks web for a site again"), ("key", "What its jobs hold can be sent anywhere", "the GitHub access of acme/web, API_TEST_KEY and DB_URL. Anyone may write an issue there, and pi reads it"),
+        ("shield", "These stay shut", "your own network, this machine, and what you block"), ("rerun", "Switch it off at any time", "web&#39;s list is kept, and holds again")]) + acts(btn("Let web reach any site", "primary"), btn("Cancel", "ghost")), id_="p-wnc-any")
+    open_ = wcard("docs reaches any site", '<ul class="setl">' + swrow("Any site", "its jobs reach every public site, and pi never asks for one") + '</ul><ol class="rch rch--2">' + box("Any site", "for docs", "on port 443 and 80") + box("1", "blocked", "gist.github.com, and your own network", "rch--no") + "</ol>" +
+                  '<h3 class="wf-h3">Reached in 7 days <small class="muted">41 sites, 3 new today</small></h3><ul class="bz bz--a">' + site_line("docs.example.org", "new today", 1, btn("Block…", "ghost"), most=9) + site_line("registry.npmjs.org", "since 9 Dec", 9, btn("Block…", "ghost"), most=9) + '</ul><a class="cl-more" href="#">39 more</a>', id_="p-wnc-open", sub="since 9 Dec, by ops")
+    states = wcard("Any site, in every state", tile_row(
+        state_tile("fix", "A machine can&#39;t do it yet", "Its proxy is from before this. Jobs of docs keep to the lists there, and the line says so.", btn("Update mini2&#39;s proxy", "")),
+        state_tile(None, "An always-on automation", "It has its own list, and this switch does not count for it.", ""),
+        state_tile(None, "A name that points into your network", "It stays shut, also with any site on. The refusal says so.", ""),
+        state_tile(None, "As a viewer", "That docs reaches any site, and since when. No sites and no switch.", "")), id_="p-wnc-any-states")
     N = "WorkNetwork"
     return calm("Fleet", "Network", "", ref + reach + f'<div class="nt"><div class="nt-l">{lists_}</div><div class="nt-l">{safe}</div></div>', crumbs=("System", "Fleet"), tabs=views(["Machines", "Jobs", "Locks", "Network", "Venues"], "Network", "Fleet views"),
-                below=allow + "".join(part(N, "p-wnet-" + i, "p-wnc-" + n) for i, n in [("refused", "all"), ("suggest", "suggest"), ("lists", "listall"), ("edit", "edit"), ("reach", "rule"), ("inbound", "inbound"), ("run", "run"), ("ask", "ask"), ("states", "states")]))
+                below=allow + cols2_(any_, open_) + states + "".join(part(N, "p-wnet-" + i, "p-wnc-" + n) for i, n in [("refused", "all"), ("suggest", "suggest"), ("lists", "listall"), ("edit", "edit"), ("reach", "rule"), ("inbound", "inbound"), ("run", "run"), ("ask", "ask"), ("states", "states")]))
 
 
 # ---------------------------------------------------------------- Watch
@@ -148,6 +180,13 @@ CSS33 = """
 .fx { display: inline-flex; align-items: center; gap: 6px; } .fx i { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 10px; background: var(--surface-3); color: var(--ink); font-style: normal; font-weight: 700; font-size: 14px; } .fx .fx--ok { background: var(--ok); color: var(--surface); } .fx .fx--no { background: var(--attention-tint); color: var(--attention-ink); } .spk.spk--1 a { grid-template-columns: 96px minmax(0, 1fr) 104px; }
 .rch { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 30px; margin: 2px 0 0; padding: 0; list-style: none; } .rch li { position: relative; } .rch a { display: grid; gap: 4px; height: 100%; padding: 14px 16px; border-radius: 16px; background: var(--running-tint); color: var(--ink); font-size: 14.5px; line-height: 20px; text-decoration: none; } .rch b { font-size: 26px; line-height: 30px; font-weight: 800; } .rch small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; } .rch li:not(:last-child)::after { content: "+"; position: absolute; right: -21px; top: 50%; margin-top: -12px; color: var(--ink-muted); font-size: 18px; line-height: 24px; font-weight: 700; } .rch li:nth-last-child(2)::after { content: "\\2212"; } .rch .rch--no a { background: var(--surface-3); } .rch--4 li:not(:last-child)::after, .rch--4 li:nth-last-child(2)::after { content: "\\203A"; font-size: 22px; }
 @media (max-width: 760px) { .bc { flex-wrap: wrap; } .bc a { min-width: 0; flex: 1 1 28%; } .bc .bc--ok { flex: 1 1 100%; } .rn a { grid-template-columns: 26px minmax(0, 1fr) auto; } .rn-c { display: none; } .bz a:not(.btn) { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 34px; gap: 12px; } .bz--s a:not(.btn) { grid-template-columns: 150px minmax(0, 1fr) 40px; } .bz--a li { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 10px; } .bz--a .btn { justify-self: start; } .knw { grid-template-columns: minmax(0, 1fr); } .rch { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .rch li::after { display: none; } .rn-f .seg { max-width: 100%; overflow-x: auto; } }
+"""
+# Network alone (#1875, #1876): what opens under a line, the search, and the project that reaches any site.
+NET_CSS = """
+.bz--a .bz-o { grid-column: 1 / -1; margin: 4px 0 16px; padding: 18px 20px; border-radius: 18px; background: var(--surface-2); } .bz-o .pg-say { margin-bottom: 14px; } .bz-o .btn { justify-self: auto; } .bz-o .ops li { display: block; margin: 0; padding: 0; border: 0; } .bz-o .tk__acts { margin-top: 12px; } .bz-o .op { background: var(--surface); } #p-wnc-ref .wf-card__end { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } #p-wnc-ref .wf-box[type=search] { width: 190px; }
+.ops--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; } .ops--2 .op { height: 100%; } .ops--2 .op--on.op--on { box-shadow: inset 0 0 0 2px var(--ink); } .ops--2 .op--on .op__r { box-shadow: inset 0 0 0 5.5px var(--ink); } #p-wnc-open .setl { margin-bottom: 14px; } #p-wnc-open .rch { margin-bottom: 18px; } .rch.rch--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rch--2 b { white-space: nowrap; }
+#p-wnc-any .pln li > span { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; padding: 10px 0; } #p-wnc-any .pln li > span > .ic { justify-self: center; margin-top: 3px; } #p-wnc-any .pln li > span > span { font-size: 14.5px; line-height: 20px; font-weight: 600; } #p-wnc-any .pln small { display: block; font-weight: 450; } #p-wnc-any .tk__acts { margin-top: 14px; }
+@media (max-width: 760px) { .bz--a .bz-o { padding: 16px; } .ops--2 { grid-template-columns: minmax(0, 1fr); } #p-wnc-ref .wf-card__end { flex: 1 1 100%; margin: 0; } #p-wnc-ref .wf-box[type=search] { width: 100%; } }
 """
 CARDS33 = [("WorkRunsCalm", 3400, 1440, "Runs, calm: what became of them, and each run on a line", "Runs, calm", runs_calm),
            ("WorkRunLiveCalm", 6400, 1440, "A run at work, calm: when it is done, what pi does now, and what it changed", "A run at work, calm", live_calm),
@@ -185,9 +224,17 @@ GUIDES33 = lambda: {
        panels_of('WorkZeroTouchCalm'), 'As before: the runs that needed a person, why, the goal, and each fix with the times it was asked before and after.',
        'Eight numbers stood before the one thing to do.' + '\n\n' + BOUND, BCD("WorkZeroTouch", 1713, "There is no Not now: nothing keeps that a question was put off.")),
     'WorkNetworkCalm': rd('Network, calm: what did pi try to reach and could not, and what may it reach?',
-       "- **Refused in the last 7 days**: a line for each host, who asked, how often as a bar, and Allow, which asks for whom: this automation, its project or everyone.\n- **What a job may reach** is a sum: everyone's hosts, and its project's, and its automation's, without what is blocked.\n- **The lists**, each with how many it allows and blocks.\n- **From outside** says that nothing can connect to a job.\n- **Its other states** stand under the page on this card, never on it.",
-       panels_of('WorkNetworkCalm'), 'As before: what each machine\'s proxy refused, tied to a run and counted for 7 days, and the lists of everyone, each project and each automation.',
-       'Each refused host had six buttons open. They are one now, and the choice opens.' + '\n\n' + BOUND, BCD('WorkNetwork', 1714, "The hosts one run was refused stand on that run's page, and the hosts pi asks to reach stand in its request.")),
+       "- **Refused in the last 7 days** has only what is still closed: a line for each site, whoever asked for it. First what a task or a To do waits for, then the one that most runs missed. Requests are not counted here, since one page asks for the same site every minute.\n"
+       "- **What is open by now, and what you block**, is a count at the foot. It opens the full list.\n"
+       "- **Find a site** searches every site of the 7 days, by any part of its name.\n"
+       "- **Allow…** opens right under its line, as wide as the part, and the line stays as it is (#1875). It asks for whom, with the project picked: the next automation of it would meet the same site. Then one button. In the full list it opens the same way, under its row.\n"
+       "- **The automation** is the one that queued the run, also when a review started it.\n"
+       "- **Any site, for a project (#1876)**, is the last choice there, and a switch in the project's Settings. Its preview names what the project's jobs hold, whether anyone may write its issues, and what stays shut.\n"
+       "- **While it is on**, the list of that project says any site and since when. It opens the switch, what stays shut, and which sites its runs reached, the new ones first, each with Block.\n"
+       "- **What a job may reach** is a sum: everyone's hosts, and its project's, and its automation's, without what is blocked.\n"
+       "- **The lists**, each with how many it allows and blocks.\n- **From outside** says that nothing can connect to a job.\n- **Its other states** stand under the page on this card, never on it.",
+       panels_of('WorkNetworkCalm'), "As before: what each machine's proxy refused, tied to a run and counted for 7 days, and the lists of everyone, each project and each automation. New: the sites that a project with any site reached, by name and day, and that a name which points into a private network is refused.",
+       'Each refused host had six buttons open. They are one now, and the choice opens. The owner, 1 Jan, who came for two sites: bad design here. The menu stood in the column of its button, three sites that were open led the list, and the two he looked for were among 551 more. The same day: everything has to be really easy, and any site should be allowed for some projects.' + '\n\n' + BOUND, BCD('WorkNetwork', 1714, "The hosts one run was refused stand on that run's page, and the hosts pi asks to reach stand in its request. **Not built yet: #1875**, a list of what is still closed, its search, and Allow under its line; and **#1876**, any site for a project.")),
     'WorkWatchCalm': rd('Watch, calm: what came in, and what did pi do with it?',
        '- **Today** is a line of four numbers: sources that send, what was held back, what was found, and what became of it.\n- **What was found**: the findings of one rule, each with its events and what came of it.\n- **The rules**: from which source, what it starts, and how much of its day is used.\n- **Who decides** (#1268): each dispatcher with what it did, Pause, and what it paid.\n- **pi suggests** an automation when it sees a reason, at most one.\n- **The rest of it**: the models that decide, workflows, what it may start, the issue a finding keeps, its day, how it decides.\n- **Its other states** stand under the page on this card, never on it.',
        panels_of('WorkWatchCalm'), "The watch store's sources, rules, findings and boards (#1359), and the dispatchers' counts, journal, workflows and starts (#776, #1097, #1268).",
@@ -196,7 +243,7 @@ GUIDES33 = lambda: {
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS33:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), ALL_CSS + CSS33)
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), ALL_CSS + CSS33 + (NET_CSS if name == "WorkNetworkCalm" else ""))
     for name, text in GUIDES33().items():
         readme(name, text)
     print("work first, the other pages that were left, calm, written")

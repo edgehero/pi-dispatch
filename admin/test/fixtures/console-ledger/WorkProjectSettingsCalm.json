@@ -1,7 +1,7 @@
 {
   "card": "WorkProjectSettingsCalm",
   "pr": 1709,
-  "words": "a11681657a95f0d9600be25c02a7de4515d165ea284807a7beb0e006e35e7dc1",
+  "words": "0788e97f48fd0781e2d3477a97d85589cc364e8b9cbf2cd8d5f685bb5e2d384a",
   "elements": [
     {
       "el": "p-wpsc-look",
@@ -28,7 +28,8 @@
       ],
       "shows": [
         "What pi may do here"
-      ]
+      ],
+      "reason": "The switch Any site comes with #1876."
     },
     {
       "el": "p-wpsc-spend",

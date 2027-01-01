@@ -51,6 +51,8 @@ const DESIGN_RULES = Object.freeze({
     "A model brings its agent",
     "A part has a headline and at most 25 words",
     "A To do ends where its last step ends",
+    "What a button opens stands under its line, with room",
+    "A bound that gets in the way has a switch, which says what it lets out",
   ],
 });
 
