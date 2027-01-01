@@ -3,8 +3,8 @@ import { EventEmitter } from "node:events";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { test } from "node:test";
-import { agentAuthDir, makeAgentAuth } from "../src/agent-auth.mjs";
+import { mock, test } from "node:test";
+import { agentAuthDir, agentAuthPlace, makeAgentAuth } from "../src/agent-auth.mjs";
 import { agentSignIns, signInAgent, signInCode, signInFault, talkOver } from "../src/agent-sign-in.mjs";
 import { runAgent } from "../src/agent-trial.mjs";
 import { LOGIN_NOTICES } from "../src/auth-login-frames.mjs";
@@ -48,7 +48,7 @@ test("issue #1870: the button starts this machine's own sign-in command, its cod
 	assert.deepEqual(plan.plan, { step: "start", connection: "antigravity", since: null, boundSec: 900, busy: false });
 	const got = await w.ops.apply("agent-login", START, plan.digest);
 	assert.ok(valid("agent-login", "apply", got));
-	assert.deepEqual(w.spawned[0].args, ["/opt/pd/cli.mjs", "agent", "sign-in", "antigravity", "--frames"]);
+	assert.deepEqual(w.spawned[0].args, ["/opt/pd/cli.mjs", "agent", "sign-in", "antigravity", "--frames", "--expect", agentAuthPlace(w.config)]);
 	assert.ok(w.timers.includes(HOST_LIMITS.agentLoginBoundMs), "the first one on a machine makes an image, so it may take longer than another sign-in");
 	const { child } = w.spawned[0], { session } = got.plan;
 	child.say({ t: "notice", id: "agent-image" });
@@ -133,12 +133,12 @@ function program({ plans = ["Ultra"], image = true, code = 0, elsewhere = false,
 	return { did, spawnFn, imageReady: async ({ say }) => { if (!image) say("Building"); return { tag: "agent:1" }; } };
 }
 /** The command as the worker starts it, with the person's side in `reply(frame, say)`. */
-async function pressed(one, reply, { root = tempDir("agent-frames-"), exits = [] } = {}) {
+async function pressed(one, reply, { root = tempDir("agent-frames-"), exits = [], place = null, given: more = {} } = {}) {
 	const input = new PassThrough(), frames = [], errors = [], config = configOf(root), auth = makeAgentAuth({ dir: agentAuthDir(config), now: () => at });
 	const say = (what) => input.write(`${JSON.stringify(what)}\n`);
-	const code = await runAgent(["sign-in", "antigravity", "--frames"], { config: () => ({ bin: "docker" }), settings: () => config, input, exitProcess: (status) => exits.push(status), on() {}, off() {}, writeErr: (text) => errors.push(text), env: {},
+	const code = await runAgent(["sign-in", "antigravity", "--frames", "--expect", place ?? agentAuthPlace(config)], { config: () => ({ bin: "docker" }), settings: () => config, input, exitProcess: (status) => exits.push(status), on() {}, off() {}, writeErr: (text) => errors.push(text), env: {},
 		write: (line) => { const frame = JSON.parse(line); frames.push(frame); reply(frame, say, input); },
-		signIn: { signInCode, signInFault, signInAgent: (agent, given) => signInAgent(agent, { ...given, spawnFn: one.spawnFn, imageReady: one.imageReady, auth }) } });
+		signIn: { signInCode, signInFault, signInAgent: (agent, given) => { one.timeoutMs = given.timeoutMs; return signInAgent(agent, { ...given, spawnFn: one.spawnFn, imageReady: one.imageReady, auth, ...more }); } } });
 	return { code, frames, errors, kept: auth.read("antigravity")?.signIn ?? null, auth };
 }
 const answers = (...given) => (frame, say) => { if (frame.t === "ask") say({ answer: given.shift() }); };
@@ -186,6 +186,82 @@ test("issue #1870: one that was done just as it was stopped, or as its time was 
 	child.stderr.write(`See https://antigravity.google/terms and https://accounts.google.com.evil.example/o and ${LINK}\n`);
 	for (let i = 0; i < 4; i++) await flush();
 	assert.deepEqual(links, [LINK]);
+});
+
+test("issue #1870: a start is for the sign-in and the key a person saw", async () => {
+	const w = world(), plan = await w.ops.plan("agent-login", START);
+	w.auth.keep("antigravity", SIGN_IN);
+	assert.equal((await w.ops.apply("agent-login", START, plan.digest)).reason, "plan-stale", "somebody signed in since");
+	const now = await w.ops.plan("agent-login", START), other = makeAuthOperations({ host: "mini2", agents: w.agents, logins: w.logins, seal: hostSealOpener(loadHostSealKey({ dir: tempDir("agent-key-") }).key), now: () => at });
+	assert.equal((await other.apply("agent-login", START, now.digest)).reason, "plan-stale", "what a person pastes would be sealed to another key");
+	assert.deepEqual(w.spawned, []);
+});
+
+test("issue #1870: a command whose settings name another place than the worker's keeps nothing, and asks nobody", async () => {
+	const one = program(), got = await pressed(one, answers("4/the-code"), { place: agentAuthPlace(configOf("/elsewhere")) });
+	assert.deepEqual([got.code, got.frames, got.kept, one.did.args], [1, [{ t: "failed", code: "agent-auth-moved" }], null, null]);
+	for (const more of [["--frames"], ["--frames", "--expect"], ["--expect", "x", "--frames"]]) assert.equal(await runAgent(["sign-in", "antigravity", ...more], { writeErr() {}, write() {} }), 2, more.join(" "));
+});
+
+test("issue #1870: Cancel in the last look, when the program was done, keeps the sign-in in use", async () => {
+	const root = tempDir("agent-last-"), old = '{"token":"OLD"}', one = program();
+	makeAgentAuth({ dir: agentAuthDir(configOf(root)), now: () => at }).keep("antigravity", old);
+	let say = null, looks = 0;
+	const spawnFn = (bin, args) => { if (args[0] === "ps" && !args.includes("-a") && ++looks === 2) say({ cancel: true }); return one.spawnFn(bin, args); };
+	const got = await pressed({ ...one, spawnFn }, (frame, tell) => { say = tell; if (frame.t === "ask") tell({ answer: "4/the-code" }); }, { root });
+	assert.deepEqual([looks, got.code, got.frames.at(-1), got.kept], [2, 1, { t: "failed", code: "auth-login-cancelled" }, old]);
+});
+
+test("issue #1870: one that ended before it asked for a code is not said to be Google's no", async () => {
+	for (const text of ["", "Error: could not reach accounts.google.com\n"]) {
+		const one = program(), spawnFn = (bin, args) => { if (args[0] !== "run") return one.spawnFn(bin, args); const c = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough(), kill() {} }); setImmediate(() => { c.stderr.end(text); c.stdout.end(); setImmediate(() => setImmediate(() => c.emit("close", 125))); }); return c; };
+		assert.deepEqual((await pressed({ ...one, spawnFn }, () => {})).frames, [{ t: "failed", code: "agent-auth-no-question" }]);
+	}
+});
+
+test("issue #1870: a list of plans that can't be read is no choice, and a plan is shown without an account", async () => {
+	for (const list of [Array.from({ length: 9 }, (_, i) => [i + 1, `Plan ${i + 1}`]), [[2, "A"], [3, "B"]], [[1, "A"], [3, "B"]]]) {
+		const child = { stderr: new PassThrough(), stdin: new PassThrough() }, asked = [], end = talkOver(child, { notify: async () => {}, prompt: async (what) => { asked.push(what); return "1"; } });
+		child.stderr.write(`${list.map(([n, name]) => `  ${n}. ${name}\n`).join("")}Enter plan number (1-9, or q to cancel): `);
+		await assert.rejects(end, { code: "agent-auth-elsewhere" });
+		assert.deepEqual(asked, []);
+	}
+	const got = await pressed(program({ plans: ["Workspace (lab@example.com)", "Ultra of lab@example.com", "lab@example.com"] }), answers("4/the-code", "3"));
+	assert.deepEqual(got.frames.find((frame) => frame.kind === "select").options, [{ n: 1, label: "Workspace" }, { n: 2, label: "Ultra of" }, { n: 3, label: "Plan 3" }]);
+	assert.equal(got.kept, SIGN_IN);
+});
+
+test("issue #1870: a container that was being made as it was stopped is taken away once it is there, and one of long ago with it", async () => {
+	const ac = new AbortController(), removed = [], config = configOf(tempDir("agent-made-")), auth = makeAgentAuth({ dir: agentAuthDir(config), now: () => at });
+	const old = `pi-dispatch-agent-ask-${(Date.now() - 31 * 60_000).toString(36)}-0123abcd`, young = `pi-dispatch-agent-ask-${(Date.now() - 20 * 60_000).toString(36)}-0123abcd`;
+	let name = null, looks = 0;
+	const spawnFn = (_bin, args) => {
+		const c = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough() }), end = (out, code) => { c.stdout.end(out); c.stderr.end(); setImmediate(() => setImmediate(() => c.emit("close", code))); };
+		// Docker's own client says something as it is stopped, which is not the program.
+		c.kill = () => { c.stderr.write("docker: context canceled\n"); end("", 143); };
+		if (args[0] === "run") { name = args[args.indexOf("--name") + 1]; setImmediate(() => ac.abort()); return c; }
+		if (args[0] === "rm") removed.push([args.at(-1), looks]);
+		const filter = args.find((arg) => /^(?:name|label)=/.test(arg));
+		setImmediate(() => end(filter?.startsWith("label=") ? `${old}\n${young}\nother\n` : filter !== undefined && ++looks === 2 ? `${name}\n` : "", 0));
+		return c;
+	};
+	await assert.rejects(signInAgent("antigravity", { config, bin: "docker", write() {}, interaction: { notify: async () => {}, prompt: () => new Promise(() => {}) }, signal: ac.signal, spawnFn, imageReady: async () => ({ tag: "agent:1" }), auth, wait: async () => {} }), { code: "auth-login-cancelled" });
+	assert.deepEqual(removed, [[old, 0], [name, 0], [name, 2]]);
+});
+
+test("issue #1870: a command whose worker is gone ends by itself, and its own limit comes before the worker's", async () => {
+	mock.timers.enable({ apis: ["setTimeout"] });
+	try {
+		const exits = [], one = program(), hangs = { ...one, spawnFn: (bin, args) => { const c = one.spawnFn(bin, args); if (args[0] === "run") c.kill = () => {}; return c; } };
+		let gone = false;
+		void pressed(hangs, (frame, _say, input) => { if (frame.t === "ask") { input.end(); gone = true; } }, { exits });
+		for (let i = 0; i < 200 && !gone; i++) await flush();
+		for (let i = 0; i < 5; i++) await flush();
+		mock.timers.tick(9_999);
+		assert.deepEqual([gone, exits], [true, []]);
+		mock.timers.tick(1);
+		assert.deepEqual([exits, hangs.timeoutMs], [[1], HOST_LIMITS.agentLoginBoundMs - 10_000]);
+	} finally { mock.timers.reset(); }
 });
 
 test("issue #1870: a sign-in that is in use stays until the new one is there", async () => {

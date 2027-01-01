@@ -198,8 +198,8 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 		later?.unref?.();
 	}
 
-	/** `mcp` (issue #1264): `{ site, expect }` where `connection` is an MCP server's name, null for a subscription's. `agent` (issue #1870): `connection` is an agent's name. */
-	function start(connection, { mcp = null, agent = false } = {}) {
+	/** `mcp` (issue #1264): `{ site, expect }` where `connection` is an MCP server's name, null for a subscription's. `agent` (issue #1870): `{ expect }` where it is an agent's, the place its sign-in is to be kept. */
+	function start(connection, { mcp = null, agent = null } = {}) {
 		if (!connectionName(connection)) return { refusal: "invalid-request" };
 		if (closed) return { refusal: "worker-stopping" };
 		if (current?.state === "running") return { refusal: "login-busy" };
@@ -207,7 +207,7 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 		const id = random(16).toString("hex");
 		let child;
 		try {
-			child = spawn(execPath, [cliPath, ...(agent ? ["agent", "sign-in", connection, "--frames"] : mcp ? ["mcp", "login", connection, "--frames", "--expect", mcp.expect] : ["auth", "login", connection, "--frames"])], { cwd, env, stdio: ["pipe", "pipe", "ignore"], ...(grouped ? { detached: true } : {}) });
+			child = spawn(execPath, [cliPath, ...(agent ? ["agent", "sign-in", connection, "--frames", "--expect", agent.expect] : mcp ? ["mcp", "login", connection, "--frames", "--expect", mcp.expect] : ["auth", "login", connection, "--frames"])], { cwd, env, stdio: ["pipe", "pipe", "ignore"], ...(grouped ? { detached: true } : {}) });
 		} catch {
 			return { refusal: "process-failed" };
 		}
@@ -542,7 +542,7 @@ export function makeAuthOperations({ host, auth = null, mcp = null, mcpChanged =
 					if (done.refusal) return refused(done.refusal);
 					return done.unchanged ? { state: "unchanged", reason: "ready" } : { state: "applied", reason: "ready", effects: ["stop-login"] };
 				}
-				const started = logins.start(input.connection, got.mcp ? { mcp: got.mcp } : op === "agent-login" ? { agent: true } : {});
+				const started = logins.start(input.connection, got.mcp ? { mcp: got.mcp } : op === "agent-login" ? { agent: { expect: agents.place() } } : {});
 				if (started.refusal) return refused(started.refusal, started.refusal === "login-busy" ? { plan: { ...got.plan, busy: true } } : {});
 				return { state: "applied", reason: "ready", effects: ["start-login"], plan: { ...got.plan, session: started.session } };
 			}

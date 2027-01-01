@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import { AGENT_STANDINGS } from "@edgehero/pi-dispatch/agents";
 import { drawLogins, LOGINS_DRAW, agentsReady } from "./helpers/logins-goldens.mjs";
 import { jobsOn } from "./helpers/pools-goldens.mjs";
+import { PAGE_ASKABLE_ACTIONS, PAGE_UNASKABLE } from "../src/console/actions.mjs";
 import { parsePageQuery } from "../src/console/pages.mjs";
-import { HOST_AGENT_ACTIONS, agentPlanLines, agentReasonWords } from "../src/console/host-agents.mjs";
+import { HOST_AGENT_ACTIONS, HOST_AGENT_ACTION_NAMES, agentPlanLines, agentReasonWords } from "../src/console/host-agents.mjs";
 import { makeHostAuth } from "../src/console/host-auth.mjs";
 import { hostTransport } from "../src/host-requests-client.mjs";
 import { LOGIN_ENDED_WORDS } from "../src/sign-in-words.mjs";
@@ -36,6 +37,15 @@ test("each way a machine stands has its own words, and a button only where a pre
   assert.match(said["trial-failed"][0], /It did not pass its trial on mini1/); assert.match(said["address-blocked"][0], /A blocklist closes an address it needs on mini1/); assert.match(said["no-venue"][0], /mini1 runs no job in Docker or Podman It needs one of them/);
 });
 
+test("a trial that failed or an address that is shut is said with who is signed in, and nobody is asked to sign in for it", async () => {
+  for (const [state, why, href] of [["trial-failed", /Antigravity did not pass its trial on mini2, so no job runs with it there\. What its trial saw/, "#p-wupc-xagent"], ["address-blocked", /A blocklist closes an address that Antigravity needs on mini2, so no job runs with it there\. Open Network/, 'href="/fleet/network"']]) {
+    const work = (s) => { agentsReady(s, { mini2: state }); delete s.hostBudgets[1].agentJobs.antigravity.since; }, html = await card({ work });
+    assert.match(text(html), /on mini2 Nobody signed in(?! for)/, state); assert.doesNotMatch(html, /data-action=|p-wsia-steps/, state);
+    const steps = await drawLogins({ page: "connections-sign-in", query: "host=mini2&agent=antigravity", work });
+    assert.match(text(part(steps, "p-wsia-steps")), why); assert.ok(part(steps, "p-wsia-steps").includes(href)); assert.doesNotMatch(steps, /data-host-login-box|can run jobs with/);
+  }
+});
+
 test("many machines are folded after four, each with its button", async () => {
   const work = (s) => { const [one] = s.hostBudgets; s.hostBudgets = [...s.hostBudgets, ...Array.from({ length: 7 }, (_, i) => ({ ...one, name: `box${i + 1}` }))]; agentsReady(s, Object.fromEntries(s.hostBudgets.map((h) => [h.name, "signed-out"]))); };
   const html = await card({ work });
@@ -60,7 +70,7 @@ test("its steps say whose account, that an own agy is left alone, and what a wro
   assert.match(text(steps), /Sign in to Antigravity for the jobs of mini2 Nobody signed in to it for jobs on mini2 Take the Google account whose plan these jobs may use\. An agy of your own on mini2 has another sign-in, and keeps it\. Sign in at Google .*Start .*Bring back the code it shows .*choose the plan.*mini2 checks it.*It stops after 15 minutes\. The first time, mini2 makes an image/);
   assert.match(steps, /data-action="host-agent-login" data-at-once[^>]*><input type="hidden" name="host" value="mini2"><input type="hidden" name="agent" value="antigravity">/);
   assert.equal(html.match(/data-host-login-box/g).length, 1); assert.doesNotMatch(steps, / data-keeps/);
-  assert.match(text(part(html, "p-wsia-done")), /Once it is done mini2 can run jobs with Antigravity It tries it out before the first job That costs nothing.*A job it refused for this stays refused.*Choose which models it runs/);
+  assert.match(text(part(html, "p-wsia-done")), /Once it is done mini2 can run jobs with Antigravity If it was not tried out here yet, the first job waits for that It costs nothing.*A job it refused for this stays refused.*Choose which models it runs/);
   for (const id of ["p-wsia-before", "p-wsia-msg", "p-wsia-how", "p-wsia-paste"]) assert.match(html, new RegExp(`id="${id}"[^>]*></(?:section|div)>`), `${id} is empty`);
   const again = await LOGINS_DRAW["connections-sign-in-antigravity-again.operator"]();
   assert.match(text(part(again, "p-wsia-steps")), /The sign-in in use goes on while you do this.*Cancel or a wrong code changes nothing/); assert.match(part(again, "p-wsia-steps"), / data-keeps/);
@@ -106,6 +116,11 @@ test("the preview says whose plan is used and where it is kept, and a sign-out w
   assert.match(await lines("host-agent-login", { since: NOW - 1 }), /The sign-in in use stays until the new one works\./);
   assert.match(await lines("host-agent-logout"), /A job at work goes on with it until it ends\.\nGoogle still lists it\. End its access there too: https:\/\/myaccount\.google\.com\/connections$/);
   assert.equal(agentPlanLines("host-agent-login", { host: "mini2", agent: "antigravity", plan: { since: null, boundSec: 900 } }).length, 5);
+});
+
+test("no page that a job wrote, no agent and no Assistant asks for either", () => {
+  assert.equal(HOST_AGENT_ACTION_NAMES.length, 2);
+  for (const name of HOST_AGENT_ACTION_NAMES) assert.ok(PAGE_UNASKABLE.includes(name) && !PAGE_ASKABLE_ACTIONS.includes(name), name);
 });
 
 test("a seal key that changed is read before it starts, and else the press starts it", async () => {

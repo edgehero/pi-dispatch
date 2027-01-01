@@ -9,12 +9,14 @@
  * processes.
  */
 import * as realFs from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 /** Beside the plans' logins where those have a place of their own, else beside the settings file. */
 export const agentAuthDir = ({ authStoreDir = null, settingsFile }) => resolve(dirname(authStoreDir ?? settingsFile), "agent-auth");
+/** That folder as one word, so that a worker and the command it starts can tell whether they mean the same one: the command reads the settings again. */
+export const agentAuthPlace = (config) => createHash("sha256").update(agentAuthDir(config)).digest("hex");
 export const AGENT_SIGN_IN_MAX = 64 * 1024;
 const NAME = /^[a-z][a-z0-9-]{0,31}$/, FILE_MAX = 256 * 1024;
 /** A lock is held for one small write, and a place for as long as a person takes to sign in. What is older than this, by any clock, was left behind, whoever its name says. */

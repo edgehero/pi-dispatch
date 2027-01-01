@@ -222,4 +222,14 @@ test("issue #1843: a machine's word for its row is the last one it had, looked a
 	from = { standing: async () => ({ state: "signed-out", venue: "local" }) };
 	await said.again();
 	assert.deepEqual(said(), { antigravity: { state: "signed-out", venue: "local" } }, "asked again at once where a person signed in or out (issue #1870)");
+	const ends = [];
+	at = 200_000;
+	from = { standing: () => new Promise((resolve) => ends.push(resolve)) };
+	said();
+	const again = said.again();
+	ends[1]({ state: "ready", venue: "local" });
+	await again;
+	ends[0]({ state: "signed-out", venue: "local" });
+	await settle();
+	assert.deepEqual(said(), { antigravity: { state: "ready", venue: "local" } }, "a look that began before the sign-in says nothing over it");
 });

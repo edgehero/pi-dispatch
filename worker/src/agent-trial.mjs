@@ -165,6 +165,15 @@ export async function agentImageReady({ agent, bin, image, spawnFn = nodeSpawn, 
  * The trial itself. `bin` is the runtime of this machine's jobs, `image` their image. `say` hears a line for a person at each step, `signal` ends it.
  * Resolves with the record; throws an error with a `reason` of `TRIAL_FAULTS`.
  */
+/** Takes away what was left of `label` by a command that nobody ends any more: when each began is in its name, after `prefix`. */
+export async function endLeftovers(exec, { label, prefix, olderMs, now }) {
+	const left = await exec(["ps", "-a", "--filter", `label=${HELPER_LABEL_KEY}=${label}`, "--format", "{{.Names}}"]);
+	for (const one of left.code === 0 ? left.stdout.split("\n").map((l) => l.trim()) : []) {
+		const at = Number.parseInt(new RegExp(`^${prefix}-([0-9a-z]{6,10})-[0-9a-f]{8}$`).exec(one)?.[1] ?? "", 36);
+		if (Number.isSafeInteger(at) && now - at > olderMs + LEFTOVER_MS) await exec(["rm", "-f", one]);
+	}
+}
+
 export async function runTrial({ agent, bin, image, host, spawnFn = nodeSpawn, env, fs = nodeFs, now = Date.now, say = () => {}, signal = null, runMs = TRIAL_RUN_MS, skills = starterSkills({ fs }), wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
 	const pin = TRIAL_AGENTS[agent], exec = makeDockerExec({ spawn: spawnFn, bin, env }), began = Number(now()), mark = randomBytes(4).toString("hex");
 	// Asked before each step, since a stop that came before it was listened for is heard by nobody.
@@ -174,11 +183,7 @@ export async function runTrial({ agent, bin, image, host, spawnFn = nodeSpawn, e
 	// When it starts is in its name, so one that nobody ends any more can be told from one at work. That is now, and not before a build that took a quarter of an hour.
 	const started = Number(now()), name = `${TRIAL_REPOSITORY}-${started.toString(36)}-${mark}`;
 	const gone = () => exec(["rm", "-f", name]);
-	const left = await exec(["ps", "-a", "--filter", `label=${HELPER_LABEL_KEY}=agent-trial`, "--format", "{{.Names}}"]);
-	for (const one of left.code === 0 ? left.stdout.split("\n").map((l) => l.trim()) : []) {
-		const at = Number.parseInt(new RegExp(`^${TRIAL_REPOSITORY}-([0-9a-z]{6,10})-[0-9a-f]{8}$`).exec(one)?.[1] ?? "", 36);
-		if (Number.isSafeInteger(at) && started - at > TRIAL_RUN_MS + LEFTOVER_MS) await exec(["rm", "-f", one]);
-	}
+	await endLeftovers(exec, { label: "agent-trial", prefix: TRIAL_REPOSITORY, olderMs: TRIAL_RUN_MS, now: started });
 	// And the tag of a build whose command was killed: it would keep a job image of some gigabytes that nobody uses any more.
 	const tags = await exec(["image", "ls", "--format", "{{.Repository}}:{{.Tag}}"]);
 	for (const ref of tags.code === 0 ? tags.stdout.split("\n").map((l) => l.trim()) : []) {
@@ -235,7 +240,7 @@ export function trialText(record) {
 const LEFT_MS = 10_000;
 /** The command. `open` gives a connection to Valkey, `config` what this deployment's worker reads: its name, its image and its runtimes. */
 export async function runAgent(args, { config, open, settings = null, signIn = null, write = (s) => process.stdout.write(s), writeErr = (s) => process.stderr.write(s), trial = runTrial, env, on = (name, fn) => process.on(name, fn), off = (name, fn) => process.off(name, fn), input = process.stdin, exitProcess = (code) => process.exit(code) } = {}) {
-	const [verb, agent, ...more] = args, frames = verb === "sign-in" && more.length === 1 && more[0] === "--frames";
+	const [verb, agent, ...more] = args, frames = verb === "sign-in" && more.length === 3 && more[0] === "--frames" && more[1] === "--expect";
 	if (!["try", "sign-in", "sign-out"].includes(verb) || !TRIAL_AGENT_NAMES.includes(agent) || (more.length > 0 && !frames)) {
 		writeErr(`usage: pi-dispatch agent <try|sign-in|sign-out> <${TRIAL_AGENT_NAMES.join("|")}>\n`);
 		return 2;
@@ -255,7 +260,7 @@ export async function runAgent(args, { config, open, settings = null, signIn = n
 			if (verb === "sign-out") { signOutAgent(agent, { config: mine, write }); return 0; }
 			const { bin } = config();
 			if (bin === null) throw failed("no-runtime");
-			await signInAgent(agent, { config: mine, bin, write: frames ? () => {} : write, env, signal: stopped.signal, ...(frames ? { interaction: framesInteraction({ send, answers, select: authSelectAnswer }), timeoutMs: HOST_LIMITS.agentLoginBoundMs - LEFT_MS } : {}) });
+			await signInAgent(agent, { config: mine, bin, write: frames ? () => {} : write, env, signal: stopped.signal, ...(frames ? { place: more[2], interaction: framesInteraction({ send, answers, select: authSelectAnswer }), timeoutMs: HOST_LIMITS.agentLoginBoundMs - LEFT_MS } : {}) });
 			if (frames) send({ t: "done", state: "connected" });
 			return 0;
 		} catch (error) {
