@@ -118,6 +118,27 @@ test("a full ChatGPT plan that says so in words alone rests its model, and the j
 	}
 });
 
+test("words of a full plan at a later try draw another model only where no try before it may have worked (issues #1846, #1869)", async () => {
+	for (const [name, first, want] of [["its tools ran", { toolsStarted: true, replaySafe: false }, null], ["it did nothing", {}, "b"]]) {
+		const answers = [{ ...signedQuota, providerFailure: { kind: "overloaded", subscriptionProvider: "openai" }, ...first }, inWords()], drawn = [];
+		const f = fixture({ container: async ({ job }) => { drawn.push(job.model); return answers.shift() ?? { code: 0, aborted: false }; }, runtime: runtime({ prepare: async (job) => ({ ok: true, managed: true, snapshots: job.provider === "openai" ? [plan] : [] }), knownReset: async () => null, observe: async (_job, r) => (r.providerFailure?.kind === "quota-exhausted" ? { quotaExhausted: true } : undefined) }) });
+		await assert.rejects(f.run, { name: "InfraRetry" }, name);
+		f.queued.attemptsMade = 1;
+		// Its rest after the first try is over.
+		for (const key of [...f.redis.store.keys()].filter((one) => one.startsWith("dispatch:model-cooldown:"))) f.redis.store.delete(key);
+		if (want === null) {
+			await assert.rejects(f.run, { name: "InfraRetry" }, name);
+			assert.equal((await readModelSelection(f.redis, f.id)).phase, "execution-possible", "the pool gives its work to no other model");
+			f.queued.attemptsMade = 2;
+			await assert.rejects(f.run, { name: "DelayedError" }, "it waits for its own");
+			assert.deepEqual(drawn, ["a", "a"]);
+		} else {
+			await assert.rejects(f.run, { name: "DelayedError" }, name);
+			assert.deepEqual([(await f.run()).model, drawn], [want, ["a", "a", want]], "the same attempt");
+		}
+	}
+});
+
 test("words that are not that sentence, or that prove less, change nothing (issue #1846)", async () => {
 	const apiKey = { snapshots: [] };
 	for (const [name, patch, setup] of [["a character more", { providerMessage: `${SAID} ` }], ["a character less", { providerMessage: SAID.slice(0, -1) }], ["another case", { providerMessage: SAID.toLowerCase() }], ["an unsigned line", { exitAuth: "unverified" }], ["another exit", { exitLineCode: 2 }], ["an API key", {}, apiKey]]) {
