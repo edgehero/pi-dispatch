@@ -1,7 +1,7 @@
 {
   "card": "WorkAgentTask",
   "pr": 1778,
-  "words": "9de4591d4b5c05f564b64b4aea4dfebb6430e56d7d840df88e8c95632f8a5f15",
+  "words": "b351dafca518a848401a2ce87d20351e4da84e4b5b455b74e7c78baf095b7324",
   "elements": [
     {"el": "p-wat-story", "kind": "panel", "status": "new", "as": "p-wkc-way", "source": "admin/src/console/panels/task.mjs#taskWay", "golden": ["panels/task-other-agent.operator", "panels/task-other-agent.viewer"], "shows": ["with Antigravity", "Antigravity worked", "Antigravity, its week", "at least 3%"], "reason": "Who worked, for how long, and what of its plan."},
     {"el": "p-wat-keeps", "kind": "panel", "status": "new", "as": "p-wkc-done", "source": "worker/src/model-agents.mjs#agentJobGoesOn", "golden": ["panels/task-waits-agent.operator"], "shows": "On the full plan of Antigravity until", "reason": "The worker keeps the agent (worker/test/agent-of-a-task.test.mjs), and the page says what the task waits for."},

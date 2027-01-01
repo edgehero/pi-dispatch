@@ -23,8 +23,9 @@ def task_page():
     keeps = wcard("A task keeps its agent", '<p class="pg-say">One agent can&#39;t read what another said and thought</p>' + plain([
         ("comment", "Your answer, a failed check and your comment", "They go on with the same agent, in the same talk"), ("shield", "A review is a run of its own", "It draws from its own pool. So another agent can look at the work"),
         ("clock", "When its limit is full, the task waits", "Until Thu 09:00, or until you let pi go on with it")]), id_="p-wat-keeps")
-    over = wcard("Let pi go on opens this", '<p class="pg-say">Let pi go on with this task?</p><p class="ask1__t">pi gets the task with its comments, and its branch as it is now. It gets no talk of Antigravity, so it reads the code again.</p>' + limit_("Month", "resets 1 Jan", GOOGLE_MONTH) +
-                 acts(btn("Let pi go on", "primary", "play"), btn("Cancel", "ghost")) + note("It draws from the month Google gives apps such as pi. Its follow-ups stay with pi."), id_="p-wat-over", sub="gemini-4-neon")
+    over = wcard("Let pi go on opens this", '<p class="pg-say">Let pi go on with this task?</p><p class="ask1__t">pi gets the task with its comments and its branch. It gets no talk of Antigravity, so it reads the code again.</p>' + limit_("Month", "resets 1 Jan", GOOGLE_MONTH) +
+                 plain([("bolt", "It draws from the month for apps such as pi", "Its follow-ups stay with pi")]) +
+                 acts(btn("Let pi go on", "primary", "play"), btn("Cancel", "ghost")), id_="p-wat-over", sub="gemini-4-neon")
     live = wcard("While it runs", plain_wt([("On the page of a run", 0), ("pi", 0), ("Antigravity", 0)], [[t, says(a, ""), says(b, "", s)] for t, a, b, s in [
         ("Follow what it does", 1, 1, ""), ("Its steps, and Done means", 1, 1, ""), ("Cancel", 1, 1, "its files are kept"), ("Message it", 1, 0, "write a comment: it reads that once it is done"),
         ("What it uses", 1, 1, "in tokens and in % of the plan, without a list price"), ("Pictures, files and its sandbox after", 1, 1, "")]]), id_="p-wat-live")
@@ -40,8 +41,8 @@ def task_page():
     deliv = wcard("What each delivered", plain_wt([("On Keep the docs true", 0), ("Merged", 0), ("Rounds", 0), ("Took", 0)], [
         [cell("gemini-4-neon", "with Antigravity"), "12 of 15", "1.3", "41 min"], [cell("gemini-4-neon", "with pi"), "14 of 18", "1.6", "52 min"], [cell("claude-sonnet-5-5", "with pi"), "31 of 34", "1.2", "38 min"]]) +
         note("The same model with another agent is a line of its own. That shows whether changing it helped."), id_="p-wat-deliv", sub="on Outcomes and Models")
-    box = wcard("Where its sign-in is", '<p class="pg-say">With Antigravity, beside the job, and closed to it</p><p class="ask1__t">Antigravity is a user of its own there. Commands and files go through pi-dispatch, as the user of the job. With pi the sign-in stays on mini1, and the job gets a key that ends soon.</p>' +
-                plain([("shield", "The trial shows that a job can&#39;t read it", "It tries, with a sign-in made up for that"), ("fleet", "It runs on mini1 alone", "The machine that is signed in to it")]), id_="p-wat-box")
+    box = wcard("Where its sign-in is", '<p class="pg-say">With Antigravity, beside the job, and closed to it</p><p class="ask1__t">Antigravity is a user of its own there. Commands and files go through pi-dispatch, as the user of the job.</p>' +
+                plain([("shield", "The trial shows that a job can&#39;t read it", "It tries, with a sign-in made up for that"), ("fleet", "It runs on mini1 alone", "The machine that is signed in to it"), ("plug", "With pi the sign-in stays on mini1", "The job gets a key that ends soon")]), id_="p-wat-box")
     states = wcard("In every state", tile_row(
         state_tile(None, "Two agents on one task", "An urgent task can start twice, once with each. You get two pull requests, and take one.", ""),
         state_tile(None, "A job that holds a secret", "No talk is kept, with any agent. Your answer starts a new run, with the question and the answer.", ""),
