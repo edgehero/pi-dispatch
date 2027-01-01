@@ -54,7 +54,7 @@ export function mountTimeline({ panel, person, personHeader, onAuth }) {
         node.append(symbol, element("span", r.jobId, "rt-run-label"));
       }
       node.type = "button"; node.dataset.run = data.id; node.tabIndex = data.id === selected ? 0 : -1;
-      node.setAttribute("aria-label", r.aggregate ? r.word + ". Expand this group." : [r.jobId, r.project ?? "No project", r.word, local(r.startedAt), r.endedAt == null ? null : "to " + local(r.endedAt)].filter(Boolean).join(". "));
+      node.setAttribute("aria-label", r.aggregate ? r.word + ". Expand this group." : [r.jobId, r.review ? "a review" + (r.target ? " of " + r.target : "") : null, r.project ?? "No project", r.word, local(r.startedAt), r.endedAt == null ? null : "to " + local(r.endedAt)].filter(Boolean).join(". "));
       return node;
     },
     groupTemplate: (data) => {
@@ -170,7 +170,7 @@ export function mountTimeline({ panel, person, personHeader, onAuth }) {
         if (!expandedGroup && (lane >= 3 || draw.length > 600)) { overflow.push(r); continue; }
         lanes[lane] = Math.max(r.end ?? r.start,r.start+minWidth);
         visible.set(r.id,r);
-        draw.push({id:r.id,group:name,subgroup:lane, start:r.start,end:Math.max(r.end ?? r.start,r.start+1),type:"range",className:"rt-item rt-"+r.kind,run:r});
+        draw.push({id:r.id,group:name,subgroup:lane, start:r.start,end:Math.max(r.end ?? r.start,r.start+1),type:"range",className:"rt-item rt-"+r.kind+(r.review&&(r.kind==="ok"||r.kind==="run")?" rt-review":""),run:r});
       }
       if (overflow.length) {
         const r={id:"group:"+name,aggregate:true,group:name,start:Math.min(...overflow.map(r=>r.start)),end:Math.max(...overflow.map(r=>r.end??r.start)),word:"+"+overflow.length+(overflow.length===1?" run":" runs")+" · Expand"};
@@ -243,7 +243,7 @@ export function mountTimeline({ panel, person, personHeader, onAuth }) {
     const box=$("[data-rt-preview]"), value=JSON.stringify(r);
     if (value!==previewValue || box.hidden) {
     previewValue=value;box.replaceChildren();box.hidden=false;
-    box.append(element("strong",r.jobId),element("p",(r.project??"No project")+", "+(r.host?"on "+r.host:"machine not recorded")),element("p",r.target),element("p",(symbols[r.kind]??"·")+" "+r.word,"rt-outcome"));
+    box.append(element("strong",r.jobId),element("p",(r.project??"No project")+", "+(r.host?"on "+r.host:"machine not recorded")),element("p",(r.review?"A review"+(r.target?" of ":""):"")+(r.target??"")),element("p",(symbols[r.kind]??"·")+" "+r.word,"rt-outcome"));
     const dl=element("dl");
     const fields=[[r.kind==="wait"?"Due, or its next check":"Started",r.kind==="wait"?local(r.start):local(r.startedAt)],["Ended",local(r.endedAt)]];
     // Issue #1356: a duration as the console's ageText words one: 45s, 12m, 1h 20m, 1d 2h.

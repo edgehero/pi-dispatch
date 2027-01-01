@@ -352,11 +352,13 @@ export const homeWeek = homePanel(HOME_WORDS.weekTitle, (s, view) => {
 /** How the run summary draws each kind of item: a class of the design's (`.tp--*`), and a refusal as a dot. */
 const RUNS_CLASS = Object.freeze({ ok: "tp--ok", run: "tp--run", parked: "tp--parked", failed: "tp--failed", held: "tp--held", wait: "tp--wait", refused: "rsum-ref" });
 /** What each colour is, behind the ? of Today. */
-const RUNS_KEY = Object.freeze([["lg--ok", "Done"], ["lg--run", "Running"], ["lg--parked", "Waits for you"], ["lg--failed", "Failed"], ["lg--ref", "Refused"], ["lg--hold", "Held"], ["lg--wait", "In line"]]);
+const RUNS_KEY = Object.freeze([["lg--done", "Done"], ["lg--run", "Running"], ["lg--rv", "Review"], ["lg--parked", "Waits for you"], ["lg--failed", "Failed"], ["lg--ref", "Refused"], ["lg--hold", "Held"], ["lg--wait", "In line"]]);
 /** A lane's height and where its bars sit in it (the card's rows: 6 px bars, 9 px apart, 6 from the top). */
 const RUNS_LANE_PX = 9;
-/** A job in line is a short dashed mark at its place right of now, as the card draws it, never a bar to the window's end. */
-const RUNS_WAIT_PCT = 6;
+/** How much further the reviews of a project stand from its other runs (issue #1884). */
+const RUNS_REVIEW_GAP_PX = 5;
+/** A review's colour is its own where it is done or at work; a failed one is red, and one that waits for a person violet. */
+const runsClass = (it) => (it.review === true && (it.kind === "ok" || it.kind === "run") ? "rsum-rv" : RUNS_CLASS[it.kind] ?? "tp--ok");
 
 const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -371,37 +373,39 @@ const runHrefOf = (view, id) => hrefTo(view, "run", { id });
  * a refusal a dot, a park with its dotted tail to now, and a job in line a short mark at when it is due. An operator's bar
  * opens its run, its link named by the run's id alone (`RUN_ID_RE`), and says what it was in its `<title>`, shown on hover;
  * anyone else's draws the same bar with no words and no link. A park from before the window has no pill (the model's
- * `pill`), so its tail carries its title and its link, as the Timeline page draws it.
+ * `pill`), so its tail carries its title and its link, as the Timeline page draws it. Its reviews are the last lines, a little lower
+ * (issue #1884), and the drawing's own name says how many there are, for every role.
  */
 function runsRowSvg(row, model, view, operator) {
   const lanes = Array.isArray(row.lanes) ? row.lanes : [];
-  const height = RUNS_LANE_PX * Math.max(1, lanes.length) + RUNS_LANE_PX;
+  const own = lanes.length - (row.reviewLanes ?? 0);
+  const topOf = (k) => 6 + RUNS_LANE_PX * k + (own > 0 && k >= own ? RUNS_REVIEW_GAP_PX : 0);
+  const height = topOf(Math.max(1, lanes.length) - 1) + 12;
   const grid = model.axis.map((t) => html`<line class="tg" x1="${t.x}%" x2="${t.x}%" y1="0" y2="100%"/>`);
   const bars = lanes.flatMap((lane, k) => lane.map((it) => {
-    const y = 6 + RUNS_LANE_PX * k;
-    const cls = RUNS_CLASS[it.kind] ?? "tp--ok";
+    const y = topOf(k);
+    const cls = runsClass(it);
     const said = operator && typeof it.title === "string" ? it.title : null;
     const titled = said === null ? null : html`<title>${said}</title>`;
-    // A job in line sits at when it is due (its `startAt`, now for one due already): the model pulls a waiting pill left so
-    // its label fits, and Home draws no label. Every other bar is where and as wide as the model makes it, a pill never
-    // narrower than one can hover (`PILL_MIN_PCT`).
-    const x = it.kind === "wait" && Number.isFinite(it.startAt) ? Math.min(100 - RUNS_WAIT_PCT, Math.max(0, ((it.startAt - model.start) / (model.end - model.start)) * 100)).toFixed(2) : it.x;
-    const w = it.kind === "wait" ? Math.min(Number(it.w), RUNS_WAIT_PCT) : Number(it.w);
-    const tailed = it.kind === "parked" && it.tailX !== null && Number(it.tailX) < Number(model.nowX);
+    // Every bar is where and as wide as the model makes it, which packs them with no room for a label (`titles: false`): a job in line
+    // a short mark at when it is due, and a bar never narrower than one can hover (`PILL_MIN_PCT`).
+    const x = it.x, w = Number(it.w), tailEnd = it.tailEnd ?? model.nowX;
+    const tailed = it.kind === "parked" && it.tailX !== null && Number(it.tailX) < Number(tailEnd);
     const pill = it.kind !== "parked" || it.pill !== false;
     const shape = it.kind === "refused"
       ? html`<circle class="${cls}" cx="${x}%" cy="${y + 3}" r="4">${titled}</circle>`
       : pill ? html`<rect class="${cls}" x="${x}%" y="${y}" width="${w.toFixed(2)}%" height="6" rx="3">${titled}</rect>` : null;
-    const tail = tailed ? html`<line class="tail" x1="${it.tailX}%" x2="${model.nowX}%" y1="${y + 3}" y2="${y + 3}">${pill ? null : titled}</line>` : null;
+    const tail = tailed ? html`<line class="tail" x1="${it.tailX}%" x2="${tailEnd}%" y1="${y + 3}" y2="${y + 3}">${pill ? null : titled}</line>` : null;
     const href = operator && typeof it.jobId === "string" && RUN_ID_RE.test(it.jobId) ? runHrefOf(view, it.jobId) : null;
     if (shape === null && tail === null) return null;
-    return href === null ? html`${shape}${tail}` : html`<a href="${href}" aria-label="Open ${it.jobId}">${shape}${tail}</a>`;
+    return href === null ? html`${shape}${tail}` : html`<a href="${href}" aria-label="Open ${it.jobId}${it.review === true ? `, a review${it.target ? ` of ${it.target}` : ""}` : ""}">${shape}${tail}</a>`;
   }));
   const future = model.current ? html`<rect class="tl-future" x="${model.nowX}%" y="0" width="${(100 - Number(model.nowX)).toFixed(2)}%" height="100%"/>` : null;
   const now = model.current ? html`<line class="tnow" x1="${model.nowX}%" x2="${model.nowX}%" y1="0" y2="100%"/>` : null;
   // A row whose bars open runs is a group of links, which `img` would hide from a screen reader (the Timeline's rule).
   const role = operator ? "group" : "img";
-  return html`<svg class="rsum__r" height="${height}" role="${role}" aria-label="${row.key === null ? "No project" : row.label} runs">${future}${grid}${now}${bars}</svg>`;
+  const looks = lanes.flat().filter((it) => it.review === true).length;
+  return html`<svg class="rsum__r" height="${height}" role="${role}" aria-label="${row.key === null ? "No project" : row.label} runs${looks === 0 ? "" : `, ${looks} of them ${looks === 1 ? "a review" : "reviews"}`}">${future}${grid}${now}${bars}</svg>`;
 }
 
 /**
@@ -480,7 +484,7 @@ export const homeRuns = homePanel(HOME_WORDS.runsTitle, (s, view) => {
   const zoom = typeof view.query?.window === "string" && HOME_RUNS_ZOOMS.includes(view.query.window) ? view.query.window : away === null ? HOME_RUNS_ZOOM : "24h";
   const projects = projectsByJob(s);
   const parked = (Array.isArray(s.parked) ? s.parked : []).map((p) => ({ ...p, project: typeof p?.project === "string" ? p.project : projects.get(p?.jobId) ?? null }));
-  const model = timelineModel({ now: view.now, zoom, rows: "project", runs: s.runsDay ?? [], active: Array.isArray(s.active) ? s.active : [], hostJobs: hostsOf(s), waiting: s.waiting ?? null, parked });
+  const model = timelineModel({ now: view.now, zoom, rows: "project", runs: s.runsDay ?? [], active: Array.isArray(s.active) ? s.active : [], hostJobs: hostsOf(s), waiting: s.waiting ?? null, parked, titles: false });
   // The Timeline page's read rule (`hours.mjs`): each read that was not whole says so, and the quiet line only over a
   // run history, a waiting read and the running jobs all read whole.
   const runsRead = s.runsDay !== null && typeof s.runsDay === "object" && Array.isArray(s.runsDay.runs);
@@ -505,7 +509,14 @@ export const homeRuns = homePanel(HOME_WORDS.runsTitle, (s, view) => {
   // A project id is up to 32 characters: its column grows to the longest tag up to a cap, and an id past the cap is cut with
   // an ellipsis inside its tag (the whole id in its title and in the row's aria-label), so it never runs over the bars. A tag
   // that wrapped instead would turn an id of 11 characters into a column of letters.
-  const rows = model.rows.map((row) => html`<span class="rsum__lbl">${row.key === null ? html`<span class="wf-sys__l">no project</span>` : ptagHtml(row.label, s, { cut: true })}</span>${runsRowSvg(row, model, view, operator)}`);
+  // What has no room is a number beside its project, which opens those runs on the Timeline, each on its line, over the same hours.
+  // The Timeline has no filter for runs of no project, so theirs opens the list of runs.
+  const moreOf = (row) => {
+    if (row.more === 0) return null;
+    const href = row.key === null ? list : hrefTo(view, "timeline", { project: row.key, zoom: zoom === TIMELINE_DEFAULTS.zoom ? null : zoom, every: "1" });
+    return href === null ? html`<span class="rsum-m">${count(row.more)} more</span>` : html`<a class="rsum-m" href="${href}">${count(row.more)} more</a>`;
+  };
+  const rows = model.rows.map((row) => html`<span class="rsum__lbl">${row.key === null ? html`<span class="wf-sys__l">no project</span>` : ptagHtml(row.label, s, { cut: true })}${moreOf(row)}</span>${runsRowSvg(row, model, view, operator)}`);
   const key = html`${`Since ${sinceWords(model.start, view.now)}, and ${nextWords(model.end - view.now)}. `}<span class="keyrow">${RUNS_KEY.map(([cls, word]) => html`<span><i class="lg ${cls}"></i>${word}</span>`)}</span>`;
   const help = { what: HOME_WORDS.runsTitle, body: key, docs: "docs/console.md#home" };
   const none = quiet ? html`<p class="wf-sys__l">${HOME_WORDS.runsQuiet}</p>` : null;

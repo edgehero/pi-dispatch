@@ -177,7 +177,7 @@ import { HEADLINE_ID, NAV_PANEL_IDS, crumbsInner, navPanels, quietHtml, shellHtm
 import { askItemOf, marksOf, overviewHeadline, needsCountOf, needsForAgent, needsOf, needsReadFailed, sideOf } from "./panels/overview.mjs";
 import { TIMELINE_ROWS } from "./timeline.mjs";
 import { HOURS_ZOOMS } from "./hours.mjs";
-import { HOURS_PANELS, hoursItems, hoursWindow } from "./panels/timeline-hours.mjs";
+import { HOURS_PANELS, hoursItems, hoursReviewed, hoursWindow } from "./panels/timeline-hours.mjs";
 import { windowReaderOf } from "./timeline-window.mjs";
 import { auditAbout, auditChain, auditDamage, auditDays, auditFilter, auditMessage, auditRest, auditWhole } from "./panels/audit.mjs";
 import { AUDIT_PARAMS, auditQueryString, parseAuditQuery } from "./audit-view.mjs";
@@ -4323,8 +4323,14 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const got = read === null ? { unread: true } : await askedOr(() => read(at), { unread: true });
     data.hoursWindow = got.unread ? got : { ...got, runs: await withUnchanged(got.runs, DAY_MARK_MAX) };
   };
+  // Issue #1884: what the picked review found, from its pull request's work record. The same for every role: it holds no text.
+  const hoursWorkRead = async () => {
+    const of = name === "timeline" && typeof q.run === "string" && deps.work ? hoursReviewed(data, q.run) : null;
+    if (of !== null) data.hoursWork = await askedOr(() => deps.work.ofRun(of), { unread: true });
+  };
   const workTitlesRead = async () => {
     await hoursWindowRead();
+    await hoursWorkRead();
     if (who?.chat === true || name === "runs" || !reads.includes("workTitles") || !data.snapshot || typeof deps.fleet?.workTitles !== "function") return;
     if (!(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
     // A project's Overview names the tasks of what waits (`needsHere`); its roadmap's have a read of their own.

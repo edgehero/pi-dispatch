@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "d07438526cd943f255d58cf83f2842f9a3d243c18c4aa2440ddba6ed21e74980";
+export const PULSE_CSS_SHA256 = "1a167ec8f193e560bf33ec98fe7342e8ca9c528374a87cfae02d1378e0f6ef1d";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -252,7 +252,7 @@ time:not([data-time="exact"]), time > span { white-space: nowrap; }
 .keyrow > span { display: inline-flex; align-items: center; gap: 6px; }
 .k { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--tone); }
 .lg { display: inline-block; width: 18px; height: 10px; border-radius: 5px; }
-.lg--ok { background: var(--surface-3); } .lg--run { background: var(--running); } .lg--parked { background: var(--parked); } .lg--failed { background: var(--failed); }
+.lg--ok { background: var(--surface-3); } .lg--done { background: var(--line-strong); } .lg--rv { background: var(--review); } .lg--run { background: var(--running); } .lg--parked { background: var(--parked); } .lg--failed { background: var(--failed); }
 .lg--ref { width: 10px; background: var(--refused); } .lg--hold { background: var(--attention-tint); box-shadow: inset 0 0 0 1.5px var(--attention); }
 .lg--wait { box-shadow: inset 0 0 0 1.5px var(--line-strong); }
 
@@ -284,13 +284,14 @@ time:not([data-time="exact"]), time > span { white-space: nowrap; }
 .tg { stroke: var(--line); stroke-dasharray: 3 4; }
 .tnow { stroke: var(--running); stroke-width: 2; }
 .tp--ok { fill: var(--surface-3); }
+.tp--rv { fill: var(--review); }
 .tp--run { fill: var(--running); }
 .tp--parked { fill: var(--parked); }
 .tp--failed { fill: var(--failed); }
 .tp--held { fill: var(--attention-tint); stroke: var(--attention); stroke-width: 1.5; stroke-dasharray: 5 3; }
 .tp--wait { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1.5; stroke-dasharray: 5 4; }
 .tp-l { font-family: var(--font-mono); font-size: 12px; font-weight: 600; fill: var(--ink); }
-.tp-l--run { fill: var(--on-running); } .tp-l--parked { fill: var(--on-parked); } .tp-l--hold { fill: var(--attention-ink); }
+.tp-l--run { fill: var(--on-running); } .tp-l--rv { fill: var(--on-review); } .tp-l--parked { fill: var(--on-parked); } .tp-l--hold { fill: var(--attention-ink); }
 .tp-l--out-run { fill: var(--running-ink); } .tp-l--out-failed { fill: var(--failed-ink); }
 .tp-l--ref { fill: var(--refused-ink); font-family: var(--font-sans); font-weight: 650; }
 .tp-sub { font-family: var(--font-sans); font-weight: 500; fill-opacity: .85; }
@@ -1403,11 +1404,16 @@ input.cst-n { width: 76px; }
 .rsum__r--axis { border-top: 1px solid var(--line); }
 .rsum__r a:hover rect, .rsum__r a:focus-visible rect, .rsum__r a:hover circle, .rsum__r a:focus-visible circle { stroke: var(--ink); stroke-width: 1.5; }
 .rsum-ref { fill: var(--refused); }
+.rsum .tp--ok { fill: var(--line-strong); }  /* a finished run is a bar of its own, so it needs 3 to 1 against the card */
+.rsum-rv { fill: var(--review); }
+.rsum-m { flex: none; margin-left: 8px; color: var(--ink-muted); font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; }
+span.rsum-m { text-decoration: none; }
 .rsum__note { overflow-wrap: anywhere; }  /* what comes next and a note may name a host or a queue of 64 letters or more: it wraps in the card */
 @media (max-width: 760px) {
   .rsum { column-gap: 8px; }
   .rsum__lbl { min-width: 64px; max-width: 112px; }
   .rsum .tax--wide { display: none; }
+  .rsum-m { margin-left: 2px; }
 }
 
 /* ============ a project's roadmap (WorkRoadmapCalm, WorkTimelineCalm, WorkRoadmapItemCalm, #1363): Now, Next and Later, and the timeline ============ */
@@ -3620,7 +3626,9 @@ button.op.op--on { background: var(--parked-tint); }
 .hrl li svg { display: block; overflow: visible; }
 .hrl-x { display: block; margin-top: 4px; overflow: visible; fill: var(--ink-muted); font-size: 12.5px; }
 .hrl-x .hrl-now { fill: var(--ink); font-weight: 700; }
-.hrl-b--ok { fill: var(--surface-3); }
+.hrl-b--ok { fill: var(--line-strong); }
+.hrl-b--rv { fill: var(--review); }
+.hrl .hrl-rv { margin-top: 9px; }
 .hrl-b--run { fill: var(--running); }
 .hrl-b--you { fill: var(--parked); }
 .hrl-b--bad { fill: var(--failed); }
@@ -3635,6 +3643,7 @@ button.op.op--on { background: var(--parked-tint); }
 .hrl-w { stroke: var(--parked); stroke-width: 2; stroke-dasharray: 3 4; }
 .hrl-in, .hrl-t { font-size: 13px; fill: var(--ink); }
 .hrl-in--run { fill: var(--on-running); font-weight: 600; }
+.hrl-in--rv { fill: var(--on-review); }
 .hrl-in--to { fill: var(--ink-muted); }
 .hrl-in--bad { fill: var(--on-failed); }
 .hrl-in--you { fill: var(--on-parked); }
@@ -3643,7 +3652,8 @@ button.op.op--on { background: var(--parked-tint); }
 .hrl-t--you { fill: var(--parked-ink); font-weight: 650; }
 .hrl-p { display: none; }
 .hrl-k.hrl-k { width: 20px; height: 10px; border-radius: 4px; }
-.hrl-k--ok { background: var(--surface-3); }
+.hrl-k--ok { background: var(--line-strong); }
+.hrl-k--rv { background: var(--review); }
 .hrl-k--run { background: var(--running); }
 .hrl-k--you { background: var(--parked); }
 .hrl-k--bad { background: var(--failed); }

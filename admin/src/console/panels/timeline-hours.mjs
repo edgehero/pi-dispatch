@@ -27,6 +27,7 @@ import { historyFrame } from "../history-view.mjs";
 import { RUN_ID_RE, count, durText, unaskedQueuesText, waitingFloor, waitingOf } from "./common.mjs";
 import { UNREAD, activeUnread, hostsOf, hrefTo, overviewPanel, projectId, projectsByJob, runHref } from "./overview.mjs";
 import { partsHtml, waitWhy } from "../wait-words.mjs";
+import { rejectionWent, verdictOf } from "../review-part.mjs";
 import { note, operatorOf } from "./fleet-parts.mjs";
 import { wfCard } from "./automation-page.mjs";
 import { ptagOf, progressOf, stepLead, taskStepOf, titleOf } from "./tasks.mjs";
@@ -86,9 +87,11 @@ function refsOf(s, older) {
   const add = (id, item) => { if (typeof id === "string" && typeof item === "string" && !refs.has(id)) refs.set(id, item); };
   const rows = [s?.active, s?.waiting?.rows, s?.parked, s?.runsDay?.runs].flatMap((list) => (Array.isArray(list) ? list : []));
   for (const r of rows) add(r?.jobId, typeof r?.item === "string" ? r.item : workItemOfRun(r));
-  for (const r of older) {
-    const kind = typeof r.target !== "string" ? null : forges.get(r.target.replace(/[#!][0-9]+$/, "").toLowerCase()) ?? (r.target.startsWith("local:") ? "local" : null);
-    if (kind !== null) add(r.jobId, workItemOfRun({ kind, target: r.target }));
+  // Nor does a review after the checks (issue #1884): it works on no item, and what it looked at is its project's.
+  for (const r of [...rows.filter((row) => row?.review === true), ...older]) {
+    const target = typeof r.target === "string" ? r.target : r.reviewed;
+    const kind = typeof target !== "string" ? null : forges.get(target.replace(/[#!][0-9]+$/, "").toLowerCase()) ?? (target.startsWith("local:") ? "local" : null);
+    if (kind !== null) add(r.jobId, workItemOfRun({ kind, target }));
   }
   return refs;
 }
@@ -96,6 +99,14 @@ const olderOf = (data) => (Array.isArray(data?.hoursWindow?.runs) ? data.hoursWi
 
 /** The tasks a window names, for the one read of their titles (`pages.mjs`). */
 export const hoursItems = (data) => [...new Set(refsOf(data?.snapshot, olderOf(data)).values())];
+
+/** The item a picked review looked at, as the work record's read takes it (`{ kind, target }`), or null: no review was picked, or nothing says of what. */
+export function hoursReviewed(data, id) {
+  const s = data?.snapshot, older = olderOf(data);
+  if (![s?.active, s?.runsDay?.runs, older].some((list) => Array.isArray(list) && list.some((r) => r?.jobId === id && r.review === true))) return null;
+  const ref = refsOf(s, older).get(id) ?? null, at = ref === null ? -1 : ref.indexOf(":");
+  return at < 0 || ref.startsWith("local:") ? null : { kind: ref.slice(0, at), target: ref.slice(at + 1) };
+}
 
 const drawn = new WeakMap();
 /** What the page's four panels are drawn from, worked out once for a view. */
@@ -123,7 +134,8 @@ function hoursOf(view) {
 
 const KIND_SAID = Object.freeze({ run: "at work", parked: "waits for a person", wait: "in line", held: "over, and still holds a slot" });
 /** A bar's whole sentence, for a screen reader and on hover. Its times are UTC: words in a drawing are not said again in the reader's zone. */
-function saidOf(item, name) {
+function saidOf(item, named) {
+  const name = item.review !== true ? named : named === item.jobId ? `${named}, a review` : `a review of ${named}`;
   const at = (ms) => new Date(ms).toISOString().slice(0, 16).replace("T", " ");
   const word = KIND_SAID[item.kind] ?? item.word;
   if (item.kind === "wait") return `${name}: ${word}`;
@@ -189,6 +201,24 @@ function stepsOf(view, item) {
   if (!Array.isArray(step.list)) return stepLead(step) === null ? null : html`<p class="wf-say"><span>${stepLead(step)}</span></p>`;
   return ui.stepRow(step.list.map((x) => ({ state: STEP_AS[x.state] ?? "to", title: x.name })));
 }
+/**
+ * What a picked review found, one sentence from its pull request's work record (`data.hoursWork`): its verdict, how many things it asked for and
+ * what came of them, never what they were. Null while nothing says it. Every role reads it, as on the run's own page.
+ */
+export function reviewSaid(read, runId) {
+  const record = read?.record ?? null, v = record === null ? null : verdictOf(record, { runId });
+  if (v === null) return null;
+  if (v.verdict === "approve") return "It approved the change.";
+  if (v.verdict !== "reject") return "It gave no verdict.";
+  const n = Number.isSafeInteger(v.count) ? v.count : 0, tests = Number.isSafeInteger(v.yours) ? v.yours : 0;
+  if (n === 0) return tests > 0 ? `It left ${tests} ${tests === 1 ? "test" : "tests"} for a person.` : "It rejected the change.";
+  const verdicts = record.verdicts, next = verdicts.slice(verdicts.indexOf(v) + 1).find((other) => other?.head !== v.head) ?? null;
+  const them = n === 1 ? "it" : "them";
+  // The commit it looked at next came from another run: pi did it. From the same run: somebody did.
+  const byPi = typeof v.of === "string" && typeof next?.of === "string" && next.of !== v.of;
+  const then = next?.verdict === "approve" ? (byPi ? `, and pi made ${them}` : n === 1 ? ", and it was made since" : ", and they were made since") : next !== null ? (byPi ? ", and pi changed it since" : ", and it was changed since") : rejectionWent(record.followUps)?.word === "back" ? `, and pi works on ${them}` : "";
+  return `It asked for ${count(n)} ${n === 1 ? "change" : "changes"}${then}.`;
+}
 export const hoursOne = overviewPanel("The bar you picked", (s, view) => {
   const { q, model, refs, nameOf, now } = hoursOf(view);
   if (q.run === null) return html``;
@@ -203,10 +233,11 @@ export const hoursOne = overviewPanel("The bar you picked", (s, view) => {
       : item.kind === "parked" ? html`${item.recorded ? item.word : "waits for a person"} since ${exactTimeHtml(item.endAt)}`
         : item.kind === "held" ? html`over, and still holds a slot${on}`
           : html`${item.word}, after ${durText(item.endAt - item.startAt)}${on}, ${exactTimeHtml(item.endAt)}`;
+  const found = item.review === true ? reviewSaid(view.data.hoursWork, item.jobId) : null;
   return wfCard({
-    title: nameOf(item), sub: "the bar you picked",
+    title: item.review === true ? `Review of ${nameOf(item)}` : nameOf(item), sub: item.review === true ? "a review you picked" : "the bar you picked",
     end: html`<a class="link" href="${hoursHref(view, q, { run: null })}">Close</a>`,
-    body: html`<p class="ask1__w">${item.project === null ? null : ptagOf(item.project, s)}<span>${words}</span></p>${item.kind === "run" ? stepsOf(view, item) : null}<div class="tk__acts">${task === null ? null : ui.btn({ href: task, label: "Open the task", kind: ["sm"], icon: "chev-r" })}${runBtn}</div>`,
+    body: html`<p class="ask1__w">${item.project === null ? null : ptagOf(item.project, s)}<span>${words}</span></p>${item.kind === "run" ? stepsOf(view, item) : null}${found === null ? null : html`<p class="pg-say">${found}</p>`}<div class="tk__acts">${task === null ? null : ui.btn({ href: task, label: "Open the task", kind: ["sm"], icon: "chev-r" })}${found === null || open === null ? null : ui.btn({ href: `${open}#p-wr-review`, label: "Open the review", kind: ["sm", "ghost"] })}${runBtn}</div>`,
   });
 }, { quiet: true });
 

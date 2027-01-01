@@ -1,4 +1,4 @@
-// History styles from design/tools/gen_overview.py, sha256 134d0547dc0e90f7c3b5199655a34b85f1bd60714ffb8005e8927c6120338dd6
+// History styles from design/tools/gen_overview.py, sha256 ac36d7ef40f234de9ac6e45c3ce3a250a94a16ac5511f6d07307d3ff5fe8ef1b
 const HISTORY_CSS = `
 .history-nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
 .history-nav input{min-width:0;max-width:180px}
@@ -48,6 +48,7 @@ button.rt-run{display:flex;align-items:center;align-content:flex-start;flex-wrap
 button.rt-run:focus-visible,.rt-group:focus-visible,.rt-chart:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
 button.rt-run[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}
 .run-timeline .vis-item.rt-run{background:var(--running);color:var(--on-running)}
+.run-timeline .vis-item.rt-review{background:var(--review);color:var(--on-review)}
 .run-timeline .vis-item.rt-failed{background:var(--failed);color:var(--on-failed)}
 .run-timeline .vis-item.rt-refused{background:var(--refused-tint);color:var(--refused-ink);box-shadow:inset 0 0 0 1.5px var(--refused)}
 .run-timeline .vis-item.rt-parked{background:var(--parked);color:var(--on-parked)}

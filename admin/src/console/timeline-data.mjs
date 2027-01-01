@@ -17,6 +17,7 @@ export function timelineRecord(r) {
     start: r.startedAt ?? r.endedAt, end: r.endedAt ?? r.startedAt,
     startedAt: r.startedAt, endedAt: r.endedAt, href: timelineHref(r),
     kind: state.status === "ok" || state.status === "cancelled" ? "ok" : state.status === "parked" ? "parked" : state.status === "refused" ? "refused" : "failed",
+    ...(r.review === true ? { review: true } : {}),
     word: ["awaiting-input", "awaiting-approval"].includes(r.reason) ? "requested " + (r.reason === "awaiting-input" ? "input" : "approval") : listedWord(r) ?? "outcome unknown",
   };
 }
@@ -40,7 +41,7 @@ export function timelineSeed({ now, start, runs, active, hostJobs, waiting, park
       startedAt: r.kind === "wait" ? null : instant(record?.startedAt ?? running?.startedAt ?? registered?.at),
       endedAt: ["wait", "run", "held"].includes(r.kind) ? null : instant(record?.endedAt),
       // Issue #1298: a wait's word is its reason's short phrase (wait-words.mjs), never the worker's raw token.
-      kind: r.kind, word: text(r.kind === "wait" ? waitWord(r) : r.kind === "held" ? "slot held" : r.word),
+      kind: r.kind, ...(r.review === true ? { review: true } : {}), word: text(r.kind === "wait" ? waitWord(r) : r.kind === "held" ? "slot held" : r.word),
     };
   });
 }

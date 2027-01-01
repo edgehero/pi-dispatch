@@ -186,9 +186,8 @@ def confirm_calm():
 
 CONFIRM_PARTS = [(i, "Every detail opens this" if k == 0 else "") for k, i in enumerate(re.findall(r'id="([\w-]+)"[^>]*data-panel', (home("WorkConfirm") / "preview.html").read_text()))]
 
-HRL_CSS = REVIEW_CSS + """
-.hrl-b--rv { fill: var(--review); } .hrl-k--rv { background: var(--review); } .hrl-in--rv { fill: var(--on-review); }
-@media (max-width: 620px) { .hrl-d { display: none; } } .hrl .hrl-rv { margin-top: 9px; } .hrl-b--ok { fill: var(--line-strong); } .hrl-k--ok { background: var(--line-strong); }
+HRL_CSS = """
+@media (max-width: 620px) { .hrl-d { display: none; } }
 """
 CSS40 = """
 .dkr, .dkl, .kpg, .ac, .up, .au9 { margin: 0; padding: 0; list-style: none; } .dkr { margin-top: 18px; } .dkr li { display: grid; grid-template-columns: 240px minmax(0, 1fr) 96px; gap: 20px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14.5px; line-height: 20px; } .dkr b { font-weight: 600; } .dkr small { display: block; color: var(--ink-muted); font-weight: 450; font-size: 13px; line-height: 18px; } .dkr svg { display: block; } .dkr span { text-align: right; } .dkr-k, .dkr-k2 { fill: var(--ink); background: var(--ink); } .dkr-m { fill: var(--ink-muted); opacity: .55; } .dkr-k3 { background: var(--ink-muted); opacity: .55; } .dkr-k1 { background: var(--surface-3); } #p-wdkc-now .wdk-key { display: none; }
@@ -224,7 +223,7 @@ CARDS40 = [("WorkRunTimelineCalm", 4600, 1440, "Home > Timeline, calm: what ran,
 BUILT40 = {
     "WorkRunTimelineCalm": ("**Built (#1721), by the rules of #1675**, at `/timeline`. It took the place of the card of #1356, whose anchor still opens the chart. "
                             "Where the console differs: at most 8 lines of projects or machines, each with at most four rows of bars, then a line that says how many more and leads to them; a title is an operator's, and everyone else reads the task's number; "
-                            "a time of your own opens the old browser of all runs in the same place. **Not built yet (#1884)**: the line of reviews, and what a review found under the bar you pick."),
+                            "a time of your own opens the old browser of all runs in the same place. A project has at most two lines of reviews under its others, or one where more than six projects ran; each request that waits has its own line here, for its title (#1884)."),
     "WorkSecretsCalm": BCD("the section Secrets of WorkSecurity", 1722, "As built, a set that a machine could not read when somebody tried it is a line of Needs a look too, and a model key says which jobs hold it, and not when it was last read: nothing keeps that."),
     "WorkAccessCalm": BCD("the section Access of WorkSecurity", 1722, "An invitation works for a day, only its button uses it, and it can be taken back (#1734). A viewer's access is ended here, behind the preview every change has; an operator's and an agent's token are made, renewed and ended on the host, so Rotate and Revoke say the command there."),
     "WorkUpdatesCalm": BCD("the section Updates of WorkSecurity", 1722),

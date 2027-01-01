@@ -1458,8 +1458,24 @@ const homeSuggests = (opts = {}, dispatchers = startsFixture(NOW).service) => ov
 export const ANSWERERS = () => ({ answer: ["ops", "sam"], by: { watcher: { by: "ops", at: TASKS_NOW - 9 * 86_400_000 } } });
 /** Issue #1314: Home where runs keep asking: over the learning automations' suggestions, with pi's draft to read, or none yet and a fix to have drafted. */
 const homeAsks = (drafted) => homeSuggests({ zeroTouch: async () => { const report = zeroTouchFixture(NOW); if (!drafted) for (const g of report.groups) g.draft = null; return report; } });
-const homeFull = async (role = "operator", more = {}) => drawTasks({
-  page: "overview", role, snapshot: { ...(await tasksSnapshot()), runsDay: overviewSnapshot().runsDay },
+/** A project with more runs than its lines hold (issue #1884, the card's `p-whc-busy`): three at work, two requests that wait, and eighteen that ran, six of them reviews. */
+const busyDay = () => {
+  const ago = (m) => NOW - m * 60_000, run = (jobId, n, from, took, over = {}) => ({ jobId, kind: "github", target: `acme/web#${n}`, project: "web", host: "mini1", outcome: "completed", reason: null, startedAt: ago(from), endedAt: ago(from - took), parentJobId: null, ...over });
+  const working = [[122, 507], [101, 520], [55, 521]].map(([m, n], i) => ({ jobId: `gh-k${i}a1`, queue: "pi-jobs@mini1", startedAt: ago(m), host: "mini1", project: "web", kind: "github", target: `acme/web#${n}`, item: `github:acme/web#${n}` }));
+  const look = { jobId: "gh-k9a1", queue: "pi-jobs@mini1", startedAt: ago(6), host: "mini1", project: "web", review: true, reviewed: "acme/web#516" };
+  const active = [...working, look];
+  return {
+    runsDay: { floor: false, partial: false, runs: [
+      ...[170, 150, 130, 100, 95, 80, 60, 45, 30, 20, 12].map((m, i) => run(`gh-d${i}b2`, 490 + i, m, 9)),
+      ...[113, 91, 69, 45, 17].map((m, i) => run(`gh-r${i}c3`, 498 + i, m, 6, { kind: "merge-review", review: true, ...(i === 3 ? { outcome: "failed", reason: "exit-1" } : {}) })),
+    ] },
+    active, hostBudgets: [{ name: "mini1", concurrency: "6", jobs: active.map((a) => ({ id: a.jobId, p: "web", at: a.startedAt, o: false })), jobsMore: 0, staleMs: 9_000, ttlAgeMs: 9_000, skewMs: null, noExpiry: false, backends: { docker: "ok" } }],
+    parked: [[300, 415], [99, 433]].map(([m, n], i) => ({ jobId: `gh-p${i}d4`, kind: "github", target: `acme/web#${n}`, project: "web", parkedAt: ago(m), answered: false, question: { text: null } })),
+    waiting: { rows: [] }, projects: { projects: [{ id: "web", members: ["github:acme/web"] }] },
+  };
+};
+const homeFull = async (role = "operator", more = {}, over = {}) => drawTasks({
+  page: "overview", role, snapshot: { ...(await tasksSnapshot()), runsDay: overviewSnapshot().runsDay, ...over },
   goals: goalsDeps({
     ...TASK_GOALS, goals: TASK_GOALS.goals.map((g) => (g.day === undefined ? { ...g, day: goalDay(37) } : g)),
     // Each task planned from today for nine days, so that a goal has days to spare and says how many.
@@ -2573,6 +2589,8 @@ const DRAW = {
   "overview-full.operator": async () => homeFull(),
   "overview-full.viewer": async () => homeFull("viewer"),
   // Issue #1734: the same for who looks along where the people are known: who can answer, and who invited them.
+  "overview-busy.operator": async () => homeFull("operator", {}, busyDay()),
+  "overview-busy.viewer": async () => homeFull("viewer", {}, busyDay()),
   "overview-looks.viewer": async () => homeFull("viewer", { answerers: ANSWERERS }),
   "overview-week-merged-part.viewer": async () => overviewLive(overviewSnapshot(), { session: VIEWER, insights: () => fleetPayload("spend", { delivered: missedDelivered() }) }),
   "overview-week-merged-early.operator": async () => overviewLive(overviewSnapshot(), { insights: () => fleetPayload("spend", { delivered: missedDelivered(5.5) }) }),

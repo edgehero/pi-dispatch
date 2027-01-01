@@ -94,6 +94,20 @@ export function validateReview(run, onType) {
 /** The review an automation's runs get, `{ flow, maxCostUsd?, pool? }`: its merge grant's, else its own `run.review`; undefined for none. */
 export const reviewOfEntry = (entry) => entry?.run?.mergeGrant?.review ?? entry?.run?.review;
 
+/** The skill the starter and the docs review with: a run of it is a review, whatever started it. */
+export const REVIEW_FLOW = "review";
+
+/** The skills that review here (issue #1884): `review`, and each one an automation of `entries` names for its review. */
+export const reviewFlowsOf = (entries) => new Set([REVIEW_FLOW, ...(Array.isArray(entries) ? entries : []).map((entry) => reviewOfEntry(entry)?.flow).filter((flow) => typeof flow === "string" && flow !== "")]);
+
+const REVIEW_FLOW_ALONE = reviewFlowsOf(null);
+
+/**
+ * Whether a run is a review (issue #1884), of its record or its job's data: pi-dispatch's own after the checks, or a run of a skill in
+ * `flows` (`reviewFlowsOf`). Never told from a title or a label. A run that goes back for what a review found is a repair, and none.
+ */
+export const isReviewRun = (run, flows = REVIEW_FLOW_ALONE) => run?.purpose === "merge-review" || run?.kind === "merge-review" || (typeof run?.flow === "string" && flows.has(run.flow));
+
 /**
  * The cap a review of `run` runs under, as a dollar string, or undefined for none: its own `maxCostUsd`, else the automation's,
  * never the automation's `"none"` (issue #1456), which the loader already refused beside a review with no cap of its own.

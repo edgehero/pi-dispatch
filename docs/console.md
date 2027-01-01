@@ -1473,7 +1473,9 @@ with. What is fine says nothing. Then:
   [sign-in](subscription-auth.md) that ends soon or is out (issue #1756), a [default branch](outcomes.md) that is red, a [health target](watch.md#health-targets) that is off and for how long (issue #1316), and a
   fault that was mended since you last looked at Home or System.
 - **Today** (issue #1476): what ran and what is next, one row for each project, the last 3 hours left of now and the next 90 minutes right of
-  it. Each run is a bar, and the ? says what each colour is. **1h**, **3h** and **24h** change the window (`/?window=1h`; an address
+  it. Each run is a bar, and the ? says what each colour is. Reviews are teal and the last line of their project, and the requests that
+  wait for you share a line. What has no room is a number beside the project, such as **3 more**, which opens that project's runs on the
+  Timeline over the same hours. **1h**, **3h** and **24h** change the window (`/?window=1h`; an address
   with a timeline's `zoom` opens the Timeline page instead), **What pi did** opens the same as a list, and **Timeline** the full chart. An
   operator's bar says what it was on hover and opens the run; a viewer's draws the same bars without words. What could not be read is said, and only
   a window read whole says it is quiet.
@@ -2700,14 +2702,18 @@ folds it (see Live updates).
 Home > Timeline, `/timeline`, is what ran, what runs, and what is next, on one chart. An old address of Home with the timeline's query answers
 308 there, the query kept; signed out, the sign-in returns there.
 
-Each run is a bar with its task's title on it, and a mark that says how it stands: done, at work, needs you, failed, in line, or
-refused with nothing spent. Left of **now** is what ran, right of it what is in line. An operator reads titles; a viewer reads each
-task's number. **Project** and **Machine** choose the rows; **1h**, **3h**, **24h** and **7 days** the length; **Earlier**, **Later** and
-**Now** move it. A row draws a few lines and says how many more it has; that number opens the project with a line for each run.
-The chart draws at most eight rows. All of this works without the page's script, and the address has every choice, so a link opens the same chart.
+Each run is a bar with its task's title on it, and a mark that says how it stands: done, at work, needs you, failed, in line, or refused
+with nothing spent. The reviews of a project are teal and its last line, so you can tell them from other work (issue #1884): pi-dispatch's
+own review after the checks, a run of a skill an automation names for its review, and a run of the skill `review`. A review that failed is
+red, and one that waits for a person purple. An automation that reviews with a skill of another name is drawn as any other run. So are the
+reviews of more than a day ago on a machine whose worker is older than this console. Left of **now** is what ran, right of it what is in
+line. An operator reads titles; a viewer reads each task's number. **Project** and **Machine** choose the rows; **1h**, **3h**, **24h** and
+**7 days** the length; **Earlier**, **Later** and **Now** move it. A row draws a few lines and says how many more it has; that number opens
+the project with a line for each run. The chart draws at most eight rows. All of this works without the page's script, and the address has
+every choice, so a link opens the same chart.
 
 Press a bar, and the page opens it under the chart: its project, how long it took or has been at work, its steps, and **Open the task**
-and **Open run**. Beside it, **Why the next ones wait** gives up to four jobs in line their reason, in the worker's own words, and
+and **Open run**. A review also says what it found, such as "It asked for 2 changes, and pi made them", with **Open the review**. Beside it, **Why the next ones wait** gives up to four jobs in line their reason, in the worker's own words, and
 **All 9 in line** opens the others. A part that could not be read is said there, and is never drawn as nothing.
 
 **The rest of it** has three lines: **One project alone**, **A time of your own**, and **Each run on its own line**. **Runs as a list** in the page's head

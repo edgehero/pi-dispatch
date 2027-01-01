@@ -66,6 +66,7 @@ import { makeHealthStore } from "./health-state.mjs";
 import { makeProjectDayCap } from "./health-day-cap.mjs";
 import { makeWatchIssueAdapter } from "./watch-issue-adapter.mjs";
 import { checkFailoverCandidate, failoverEgressRequired, providerFailureOf } from "./model-failover.mjs";
+import { reviewFlowsOf } from "./review-stage.mjs";
 import { AFTER_MERGE_FORGES, entriesAsWritten, parseTriggers, parseTriggersDocument, TRIGGERS_FILE_VERSION } from "./triggers.mjs";
 import { makeApprovalSessionCheck } from "./approval-session.mjs";
 import { APPROVAL_FINISHED_TTL_MS, approvalChangeJobId, approvalCouncilJobId, makeApprovalStore } from "./approval-state.mjs";
@@ -4462,7 +4463,7 @@ export async function startWorker(
 	// Archive reads are independent of paid jobs; a failed subscription must not delay worker boot. Issue #1096: nor may it
 	// end them for good. It is tried again on a bounded backoff for as long as the worker runs (keep-serving.mjs), each try
 	// with a reader of its own, since a failed one closes its reader; one closer stops the retries or closes what held.
-	extraClosers.push(keepServingFn({ start: () => serveHistoryFn({ redis, host: config.workerName, reader: makeHistoryReader({ logsDir: config.logsDir }) }), log, unavailable: "history_reader_unavailable", recovered: "history_reader_recovered" }));
+	extraClosers.push(keepServingFn({ start: () => serveHistoryFn({ redis, host: config.workerName, reader: makeHistoryReader({ logsDir: config.logsDir, reviewFlows: () => reviewFlowsOf(parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers) }) }), log, unavailable: "history_reader_unavailable", recovered: "history_reader_recovered" }));
 	// Issue #942: the same for a run's kept files, which a console on another host asks this host for by run and name
 	// (artifacts-channel.mjs). Its own subscription and request count, so a download never waits on history browsing, and
 	// (issue #1096) its own retries and lines, so neither channel's failure holds the other's back.

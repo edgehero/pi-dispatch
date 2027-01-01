@@ -9,6 +9,7 @@ import { copyModelSelection, modelSelectionProblem, namedPoolOf } from "@edgeher
 import { isModelPoolName } from "@edgehero/pi-dispatch/model-pools";
 import { poolOfJob, poolReader, poolsIn, withPool } from "./pool-names.mjs";
 import { makeHistoryReader, readHostHistory, historyRow } from "@edgehero/pi-dispatch/history-reader";
+import { isReviewRun, reviewFlowsOf } from "@edgehero/pi-dispatch/review-stage";
 import { readSubscriptionStatus } from "@edgehero/pi-dispatch/subscription-status";
 import { smallJobsOnLogin } from "./draft-login.mjs";
 import { readSandboxInventories } from "@edgehero/pi-dispatch/sandbox-inventory";
@@ -7074,7 +7075,9 @@ export function createFleetReader(
   const localIndex = makeLocalRunIndex({ logsDir: paths.logsDir, fs, now: nowFn, ...(Number.isSafeInteger(paths.runMirrorMaxRuns) ? { max: paths.runMirrorMaxRuns } : {}) });
   // Issue #1883: which failed jobs a later run has done the work of, kept as newer runs push both out of the wide window.
   const superseding = makeSuperseded({ redis, localIndex });
-  const archive = makeHistoryReader({ logsDir: paths.logsDir, now: nowFn, ...(fs.promises ? { fs: fs.promises } : {}) });
+  // Issue #1884: the skills that review here, off the triggers file as the last snapshot read it.
+  let reviewFlows = reviewFlowsOf(null);
+  const archive = makeHistoryReader({ logsDir: paths.logsDir, now: nowFn, reviewFlows: () => reviewFlows, ...(fs.promises ? { fs: fs.promises } : {}) });
 
   // The wide window, `{ at, runs, mirror }`, refreshed at the same rhythm. The mirror is read READ-ONLY (`prune:
   // false`) on every reader: the TUI's per-tick `mergedRunsOn` already prunes, and a second pruning read would only
@@ -7924,7 +7927,7 @@ export function createFleetReader(
       // waiting read (issue #737) can name a waiting job's project from it, and a row the pool its project has (issue #1683).
       const projectsView = readProjects({ projectsPath: paths.projectsFile });
       const { view: triggersView, instructions: triggerInstructions, tasks: triggerTasks } = readTriggersWithInstructions({
-        triggersPath: paths.triggersPath, projects: projectsView?.projects ?? null, includeTasks: true, onEntries: (entries) => { triggerEntries = entries; },
+        triggersPath: paths.triggersPath, projects: projectsView?.projects ?? null, includeTasks: true, onEntries: (entries) => { triggerEntries = entries; reviewFlows = reviewFlowsOf(entries); },
       });
       const localEventStatusesRead = readLocalEventStatuses(redis, triggersView?.triggers);
       const cronIds = Array.isArray(triggersView?.triggers)
@@ -8035,6 +8038,12 @@ export function createFleetReader(
           const named = isForgeKind(j?.data?.kind) && j.data.cron !== true ? targetFor(j.data.kind, j.data) : j?.data?.kind === "local" ? itemOfFolderJob(row.jobId) : null;
           const forgeTarget = typeof named === "string" && /^[A-Za-z0-9._:/#! -]{1,300}$/.test(named) ? named : null;
           if (forgeTarget) Object.assign(row, { kind: j.data.kind, target: forgeTarget });
+          // Issue #1884: that it is a review, and the pull request it looks at where that is not its own item. Not as its `target`: a
+          // review works on no item, so no board or roadmap may say that one is being worked because of it.
+          if (isReviewRun(j?.data, reviewFlows)) {
+            const looked = forgeTarget ?? (j.data.kind === "merge-review" || j.data.purpose === "merge-review" ? targetFor(j.data.kind, j.data) : null);
+            Object.assign(row, { review: true, ...(typeof looked === "string" && /^[A-Za-z0-9._:/#! -]{1,300}$/.test(looked) ? { reviewed: looked } : {}) });
+          }
           const key = retryWorkKey(row, j?.data);
           if (key !== null) underway.set(row.jobId, key);
           // Issue #1514: when the job was asked for, and whether that time cannot say it. The queue time is the pickup's own
@@ -8143,12 +8152,12 @@ export function createFleetReader(
       // DOLLAR_RECORDS_TTL_MS). Caught as a unit: a failure here costs these two fields, never the snapshot.
       const nowMs = nowFn();
       const fold = await wideRuns().then(
-        async (w) => { const [questions, approvals] = await Promise.all([questionsRead(w.runs), approvalsRead(w.runs)]); return { w, questions, approvals, firsts: await firstOfQuestions({ redis, questions, approvals }), projects: readProjects({ projectsPath: paths.projectsFile, fs })?.projects ?? null }; },
+        async (w) => { const [questions, approvals] = await Promise.all([questionsRead(w.runs), approvalsRead(w.runs)]); return { w, questions, approvals, firsts: await firstOfQuestions({ redis, questions, approvals }), reviewAsked: questionsOfReviews(questions, reviewFlows), projects: readProjects({ projectsPath: paths.projectsFile, fs })?.projects ?? null }; },
       ).then(
-        ({ w, questions, approvals, firsts, projects }) => ({
+        ({ w, questions, approvals, firsts, reviewAsked, projects }) => ({
           // Answered runs are dropped BEFORE the chain counter is read, so a run nobody waits on costs no fs call. Issue
           // #917: a run that names a question is judged by its record, and open fresh questions are rows of their own.
-          parked: readParkedRuns({ runs: w.runs, now: nowMs, sessionsDir: paths.sessionsDir ?? null, fs, unansweredOnly: true, questions, approvals, projects }).map((p) => (firsts.has(p.question?.id) ? { ...p, first: firsts.get(p.question.id) } : p)),
+          parked: readParkedRuns({ runs: w.runs, now: nowMs, sessionsDir: paths.sessionsDir ?? null, fs, unansweredOnly: true, questions, approvals, projects }).map((p) => (reviewAsked.has(p.question?.id) ? { ...p, review: true } : p)).map((p) => (firsts.has(p.question?.id) ? { ...p, first: firsts.get(p.question.id) } : p)),
           // Issue #1461: the items the open questions of automations that are always on name, for the lanes alone.
           residentAsks: residentAsksOf(questions, projects),
           // Issue #1470: which generations each open question asks at, for the scan that looks for its answer: no row carries it.
@@ -8176,7 +8185,7 @@ export function createFleetReader(
           window: w,
           windowRuns: w.runs,
           // Issue #737: the overview's day of runs, its spend per hour and its soft-hold refusals, off the same window.
-          runsDay: runsDayOf(w, nowMs),
+          runsDay: runsDayOf(w, nowMs, reviewFlows),
           spendByHour: spendByHourOf(w, nowMs),
           softHoldToday: softHoldTodayOf(w, nowMs),
         }),
@@ -8565,7 +8574,7 @@ export function createFleetReader(
         if (got.degraded !== "ok" && got.degraded !== "off") return { error: "mirror-unavailable" };
         const raw = got.runs ?? [];
         const next = got.fetched === 100 && got.next ? got.next.before.toString(16).padStart(16, "0") + got.next.offset.toString(16).padStart(16, "0") : null;
-        const rows = raw.map(historyRow).filter(Boolean).filter((r) => !excludeHosts.includes(r.host) && (query.project === null || r.project === query.project));
+        const rows = raw.map((r) => historyRow(r, reviewFlows)).filter(Boolean).filter((r) => !excludeHosts.includes(r.host) && (query.project === null || r.project === query.project));
         const older = rows.filter((r) => (r.endedAt ?? r.startedAt) < query.start);
         // A copy stands in for a machine that was not read itself, which is said where it did, and not of runs of other days.
         const runs = rows.filter((r) => (r.startedAt ?? r.endedAt) < query.end && (r.endedAt ?? r.startedAt) >= query.start);
@@ -10069,9 +10078,10 @@ function windowFloor(runs, sinceMs) {
 
 /**
  * One record as a day row: the fields the timeline draws, each re-checked by its rule (a mirrored record is another
- * host's text), times in millis. Null for a record with no usable job id, which no row could link to.
+ * host's text), times in millis. Null for a record with no usable job id, which no row could link to. `review` (issue #1884)
+ * is there on a review alone, by `isReviewRun` and the skills in `flows`: that it is one, and never the skill's name.
  */
-function dayRunOf(r) {
+function dayRunOf(r, flows) {
   if (typeof r?.jobId !== "string" || !RUN_ID_RE.test(r.jobId)) return null;
   return {
     jobId: r.jobId,
@@ -10084,6 +10094,7 @@ function dayRunOf(r) {
     startedAt: msOf(r.startedAt),
     endedAt: msOf(r.endedAt),
     parentJobId: typeof r.parentJobId === "string" && RUN_ID_RE.test(r.parentJobId) ? r.parentJobId : null,
+    ...(isReviewRun(r, flows) ? { review: true } : {}),
   };
 }
 
@@ -10092,12 +10103,12 @@ function dayRunOf(r) {
  * `startedAt`) is in the 24 hours up to `nowMs` (the day's failures' span), as `dayRunOf` rebuilds it, newest first. A
  * record dated after `nowMs` is not in the day.
  */
-function runsDayOf(w, nowMs) {
+function runsDayOf(w, nowMs, flows) {
   const runs = [];
   for (const r of w.runs) {
     const at = runAt(r);
     if (!(at >= nowMs - DAY_MS && at <= nowMs)) continue;
-    const row = dayRunOf(r);
+    const row = dayRunOf(r, flows);
     if (row !== null) runs.push(row);
   }
   return { runs, floor: windowFloor(w.runs, nowMs - DAY_MS), partial: Boolean(w.partial) };
@@ -12035,6 +12046,12 @@ export function questionViewOf(record, asked = null) {
   const state = record?.newer === true ? "newer" : asked?.state ?? "unknown";
   return { id: asked?.id ?? record?.id ?? null, state, mode: asked?.mode ?? null, cue: asked?.cue ?? null, cueWords: questionCueWords(asked?.cue) };
 }
+
+/**
+ * The ids of the questions that a run of a skill that reviews asked (issue #1884), by what is stored of each. Judged here, where the record
+ * is: a page's question names no skill.
+ */
+const questionsOfReviews = (questions, flows) => new Set([...(questions?.records instanceof Map ? questions.records.values() : []), ...(Array.isArray(questions?.open) ? questions.open : [])].filter((record) => isReviewRun({ flow: record?.flow }, flows)).map((record) => record.id));
 
 /**
  * How the approval requests `ids` stand (issue #1357): `{ standings }`, id to `{ state, at, person, released?, lost? }`, `at` when it was

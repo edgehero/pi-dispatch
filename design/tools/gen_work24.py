@@ -24,7 +24,7 @@ BRMP = ("**Built (#1674), by the rules of #1675**, at `/projects/<id>/roadmap`, 
         "where no task of the project has a goal yet, a goal counts all of Now and Next, and its row says so.")
 BUILT_BOUND = "It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went."
 BHMC = ("**Built (#1706, #1724, #1734), by the rules of #1675**, at `/`. It took the place of WorkHome. "
-        "As built, a goal's slack and subgoals are as Goals draws them today, a machine that does not answer has its button on System, and Home before the first task has the one line of WorkFirstRunCalm. **Not built yet (#1884)**: on Today, the line of reviews, one line for the requests that wait, and the number of runs that had no room.")
+        "As built, a goal's slack and subgoals are as Goals draws them today, a machine that does not answer has its button on System, and Home before the first task has the one line of WorkFirstRunCalm. On Today a project has at most two lines of reviews beside its others (#1884).")
 BPJS = ("**Built (#1708), by the rules of #1675**, at `/projects`, **and a goal that is completed with the day it is proven (#1723)**. It took the place of WorkProjects. "
         "As built, a line keeps the days a goal has, New project is a page at `/projects/new`, and one more panel, The rest of it, stands there only when there is any: a change over several repositories, what is of no project, a machine that is gone.")
 BPJC = ("**Built (#1708), by the rules of #1675**, at `/projects/<id>`, **and a goal that is completed or proven (#1723)**. It took the place of WorkProject. "
@@ -274,14 +274,6 @@ BUSY = [("web", l, k, a, b, f"gh-{i:02d}aa", w) for i, (l, k, a, b, w) in enumer
 BUSY_REVIEWS = [("web", a, b, f"gh-{i}r0c", f"a review of web#{n}") for i, (a, b, n) in enumerate([("13:46", "13:52", 498), ("14:08", "14:14", 499), ("14:30", "14:36", 502), ("14:54", "15:01", 509), ("15:22", "15:28", 511), ("15:33", None, 516)])]
 
 
-RSUM_CSS = REVIEW_CSS + """
-.rsum-rv { fill: var(--review); }
-.rsum-m { flex: none; margin-left: 8px; color: var(--ink-muted); font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; }
-.rsum .tp--ok { fill: var(--line-strong); }
-@media (max-width: 620px) { .rsum-m { margin-left: 2px; } }
-"""
-
-
 def home_calm():
     you = wcard("Needs you", ask_first("<span>Holds up two goals</span><span>2 pictures</span>") + ask_lines(["raise", "ups"]) + '<a class="cl-more" href="#">All 10 on Tasks</a>', id_="p-whc-you")
     chart = run_summary(reviews=HOME_REVIEWS).split('<p class="rsum__sum">')[0]
@@ -514,7 +506,7 @@ README24 = {
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS24:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + (TIME_CSS if name.startswith("WorkGoal") else "") + (ENDS_CSS if name.startswith("WorkGoal") or name == "WorkRoadmapCalm" else "") + (HOVER_CSS if name == "WorkRoadmapCalm" else "") + CSS24 + (RSUM_CSS if name == "WorkHomeCalm" else ""))
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + (TIME_CSS if name.startswith("WorkGoal") else "") + (ENDS_CSS if name.startswith("WorkGoal") or name == "WorkRoadmapCalm" else "") + (HOVER_CSS if name == "WorkRoadmapCalm" else "") + CSS24)
         if name in README24:
             readme(name, README24[name])
     print("work first, goals and calmer pages, written")

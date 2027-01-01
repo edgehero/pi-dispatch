@@ -9,7 +9,7 @@ from gen_work41 import *
 import gen_work as gw
 import gen_work25 as g25
 
-VWN = "**Built (#1734).** Home has its own order for a viewer, and every page of the console the same rule. As built, Sign out stands with their name in the sidebar, the page after an access was ended does not say who ended it, since no record does, and Pinned stays on Home. The line of reviews on Today comes with #1884."
+VWN = "**Built (#1734).** Home has its own order for a viewer, and every page of the console the same rule. As built, Sign out stands with their name in the sidebar, the page after an access was ended does not say who ended it, since no record does, and Pinned stays on Home."
 KIND42 = {"ask": ("comment", "a question"), "decide": ("flag", "an approval"), "todo": ("done", "a To do")}
 
 
@@ -103,7 +103,7 @@ README42 = {
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS42:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), CSS_ALL40 + ENDS_CSS + PLN_CSS + CSS42 + RSUM_CSS)
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), CSS_ALL40 + ENDS_CSS + PLN_CSS + CSS42)
     for name, text in README42.items():
         readme(name, text)
     print("work first, what a viewer sees, calm, written")

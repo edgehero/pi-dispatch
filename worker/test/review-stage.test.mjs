@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { gateSubjectOf, makeMergeGate, MERGE_GATE_RECHECK_MS, MERGE_REVIEW_DEADLINE_MS, stageEntryOf } from "../src/merge-gate.mjs";
 import { makeMergeReview, mergeReviewJobId, reviewJobIdOf, reviewReferenceOf, reviewStoreKeyOf } from "../src/merge-review.mjs";
-import { REVIEW_CHECKS_WAIT_MINUTES, REVIEW_FINDINGS_CAPABILITY, REVIEW_FINISH_CAPABILITY, REVIEW_TESTS_CAPABILITY, reviewCapOf, reviewFindingsOf, reviewIdentityOf, reviewMissedKey, reviewOfEntry, reviewSignature, stageReviewKey, validateReview } from "../src/review-stage.mjs";
+import { isReviewRun, REVIEW_CHECKS_WAIT_MINUTES, REVIEW_FINDINGS_CAPABILITY, REVIEW_FINISH_CAPABILITY, REVIEW_TESTS_CAPABILITY, reviewCapOf, reviewFindingsOf, reviewFlowsOf, reviewIdentityOf, reviewMissedKey, reviewOfEntry, reviewSignature, stageReviewKey, validateReview } from "../src/review-stage.mjs";
 import { entriesAsWritten, parseTriggers, parseTriggersDocument } from "../src/triggers.mjs";
 import { markReviewMissedOn } from "./helpers/review-store.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -729,4 +729,13 @@ test("a review of an automation's own is asked for what a run pushed before it a
 	const h = harness();
 	await h.gate.afterRun({ job: labelJob, record: record({ reason: "awaiting-input" }) });
 	assert.equal(h.queued[0].subject.clean, true, "a grant's look says run-waits there (merge-waits.test.mjs)");
+});
+
+test("which runs are reviews: pi-dispatch's own, a skill an automation names for its review, and the skill `review`; never a repair or a word in a title (#1884)", () => {
+	const flows = reviewFlowsOf([{ on: {}, run: { flow: "fix", review: { flow: "look-again" } } }, { on: {}, run: { flow: "fix", review: { flow: "outranked" }, mergeGrant: { review: { flow: "grant-look" } } } }, { on: {}, run: { flow: "fix" } }, null]);
+	assert.deepEqual([...flows].sort(), ["grant-look", "look-again", "review"]);
+	for (const run of [{ kind: "merge-review" }, { purpose: "merge-review", kind: "github", flow: "fix" }, { flow: "review" }, { flow: "look-again" }, { flow: "grant-look" }]) assert.equal(isReviewRun(run, flows), true, JSON.stringify(run));
+	for (const run of [{ flow: "fix" }, { flow: "fix", title: "review the exports", trigger: { text: "review this" } }, { flow: "code-review" }, { flow: "fix", repairOf: "gh-v1" }, { flow: ["review"] }, {}, null, undefined]) assert.equal(isReviewRun(run, flows), false, JSON.stringify(run));
+	assert.deepEqual([isReviewRun({ flow: "review" }), isReviewRun({ flow: "look-again" })], [true, false], "with no triggers file read, the skill `review` alone");
+	for (const none of [null, undefined, {}, "x"]) assert.deepEqual([...reviewFlowsOf(none)], ["review"]);
 });

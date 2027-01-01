@@ -1,7 +1,7 @@
 {
   "card": "TimelineAndWaitlists",
   "pr": 3,
-  "words": "47421b9aa51c12069960bd401f492e682ef2d6343283ed48976412962d5acd92",
+  "words": "15071e9a4d226d442003468eea679b3d0b2a499e9006a19e3024cb39a0704b3f",
   "elements": [
     {"el":"p-timeline","kind":"panel","status":"illustrative","reason":"since #1356 the run timeline is a page of its own, /timeline, its panel p-wrtc-chart (the WorkRunTimelineCalm ledger)"},
     {"el":"p-waitlists","kind":"panel","status":"new","source":"admin/src/console/panels/system.mjs#systemQueues","golden":["system.operator","system.viewer"],"as":"p-wsc-queues","reason":"since #1360 the waiting jobs stand in the System page's In line, a fold a reason (the WorkSystemCalm ledger)"},
