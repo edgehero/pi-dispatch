@@ -528,8 +528,8 @@ Google's own agent can run jobs on the models of a Google AI Ultra plan, from th
 ### A list that began on a plan never goes on with a key (#1869)
 
 Each try of a job with a list of models now says whether a plan was to pay for it (`onPlan` in `dispatch:model-attempt:*`), and a later try keeps to that. Before, a job could go on with an API key after somebody changed what runs one of its
-models between two tries, and a job that went on after an answer or an approval could do so where Antigravity has the first model of its list. It now waits for a plan of its list, or ends as [`auth-mixed-billing`](reasons.md#auth-mixed-billing). A worker of an older release doesn't read the word, so this holds once every worker is updated.
-A job whose earlier try may have done some of the work also stays with its model after a try that never began.
+models between two tries, and a job that went on after an answer or an approval could do so where Antigravity has the first model of its list. It now waits for a plan of its list, or ends as [`auth-mixed-billing`](reasons.md#auth-mixed-billing), or as [`model-failover-no-candidate`](reasons.md#model-failover-no-candidate) where it goes on after an answer or an approval. A worker of an older release doesn't read the word, so this holds once every worker is updated.
+A job whose earlier try may have done some of the work also stays with its model and its agent, in a list and in a pool, whatever its last try did. Before, a later try that did nothing could let another model do all of it again. So such a job waits for its own model, and no longer goes to one with more room for text.
 
 ### Antigravity is a user of its own (#1842)
 

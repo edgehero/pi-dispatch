@@ -5514,7 +5514,8 @@ export async function startWorker(
 	// Issue #1605: what holds it to the login of its first attempt, too.
 	const keepAttempt = async (job) => {
 		void keepLoginPin(redis, job.id);
-		await (job.data?.modelSelection ? keepModelSelection(redis, identityForModelSelection(job, { queueName: job.queueName })) : keepModelAttempt(redis, modelAttemptIdOf(job.queueName, job.id)));
+		await keepModelAttempt(redis, modelAttemptIdOf(job.queueName, job.id));
+		if (job.data?.modelSelection) await keepModelSelection(redis, identityForModelSelection(job, { queueName: job.queueName }));
 	};
 	diskKeeping = makeDiskKeepingFn({
 		config, redis, deployDir: process.cwd(), triggersPath: onceTriggersFile, now, log, dockerEnv: env, backends, containerGone: containerGoneFn ?? backends.containerGone,
@@ -6591,13 +6592,13 @@ export async function startWorker(
 		const finishAttempt = (w, job) => {
 			// Issue #1605: the run's logins with it, on the same word.
 			if (job?.id !== undefined && job?.id !== null) void Promise.resolve().then(() => finishLoginPin(redis, job)).catch(() => log("login_pin_finish_failed", { jobId: String(job.id) }));
-			const selectionFinish = job?.[MODEL_SELECTION_FINISH];
-			if (job?.data?.modelSelection && !selectionFinish) return;
 			const queueName = job?.queueName ?? w.name;
 			if (typeof queueName !== "string" || queueName === "" || job?.id === undefined || job?.id === null) return;
-			void Promise.resolve()
-				.then(() => job.data?.modelSelection ? finishModelSelectionFn(redis, identityForModelSelection(job, { queueName }), { attempt: selectionFinish.attempt, expectedRevision: selectionFinish.revision }) : finishModelAttemptFn(redis, modelAttemptIdOf(queueName, job.id)))
-				.catch(() => log("model_attempt_finish_failed", { jobId: String(job.id) }));
+			const end = (take) => void Promise.resolve().then(take).catch(() => log("model_attempt_finish_failed", { jobId: String(job.id) }));
+			// Issue #1869: a pool's job has such a mark too, beside its choice.
+			end(() => finishModelAttemptFn(redis, modelAttemptIdOf(queueName, job.id)));
+			const selectionFinish = job[MODEL_SELECTION_FINISH];
+			if (job.data?.modelSelection && selectionFinish) end(() => finishModelSelectionFn(redis, identityForModelSelection(job, { queueName }), { attempt: selectionFinish.attempt, expectedRevision: selectionFinish.revision }));
 		};
 		// Issue #1580: a run that a fault stopped has ended for the queue alone. It goes back in line now that the queue has it (fault-hold.mjs), and
 		// nothing that an end sets off is set off. The operator's command ran once for the fault (`page` above).

@@ -375,7 +375,7 @@ test("a list that began on a plan goes on with no key where who runs or pays for
 	await d.go("j1", {}, { attemptsMade: 2, opts: { attempts: 4 } });
 	assert.deepEqual(work(d), Array(3).fill(`${SONNET} pi`));
 	// And from the second try on, that an earlier one may have done some of the work.
-	assert.deepEqual(written, [...Array(3).fill([true, false]), ...Array(4).fill([true, true])]);
+	assert.deepEqual(written, [[true, false], ...Array(5).fill([true, true])]);
 });
 
 test("a job that goes on after an answer or an approval goes from a plan to no key either, where Antigravity has its first model (issue #1869)", async () => {
@@ -405,11 +405,11 @@ test("what an earlier try may have done is not done again by another model after
 	const never = (attempt) => record(attempt, { reason: "container-never-started", budgetReserved: false, exitCode: null });
 	for (const first of ["worked", "never began"]) {
 		let logins = plans("anthropic", "openai"), prior = null, now = failed;
-		const d = pickup({ run: list(NEON, SONNET, GPT), check: () => no({ wait: "agent-limit", until: NOW + 60_000, resetAt: NOW + HOUR }), result: () => { if (typeof now === "function") now(); return now; }, processor: { previousRecord: async () => prior }, deps: { subscriptionRuntime: { ...logins, check: (job) => logins.check(job) } } });
-		if (first !== "worked") now = () => { throw new Error("docker is down"); };
+		const d = pickup({ run: list(NEON, SONNET, GPT), check: () => no({ wait: "agent-limit", until: NOW + 60_000, resetAt: NOW + HOUR }), result: () => now, processor: { previousRecord: async () => prior }, deps: { subscriptionRuntime: { ...logins, check: (job) => logins.check(job) } } });
+		if (first !== "worked") now = { code: 125, aborted: false };
 		await assert.rejects(d.go("j1", {}, { opts: { attempts: 5 } }), first);
 		prior = first === "worked" ? record(1, { reason: "exit-1", budgetReserved: true, exitCode: 1 }) : never(1);
-		now = () => { throw new Error("docker is down"); };
+		now = { code: 125, aborted: false };
 		await assert.rejects(d.go("j1", {}, { attemptsMade: 1, opts: { attempts: 5 } }), first);
 		prior = never(2); now = { code: 0, aborted: false };
 		const before = d.starts.length;

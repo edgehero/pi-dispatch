@@ -76,6 +76,9 @@ export function agentsNamedIn(document) {
 	return AGENT_NAMES.filter((agent) => agent !== DEFAULT_AGENT && named.includes(agent));
 }
 
+/** Whether a plan is all that can pay for a provider's models: pi has no key variable for it, as for Google AI Ultra. */
+export const onlyPlanPays = (provider) => SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) && subscriptionRoute(provider).keyEnv.length === 0;
+
 /** Whether a job goes on after an answer, an approval or a crash, or goes back to a change it made. One that another agent began names it (`agent`, written at its start), so of every other one pi had it. `data` is the job's own. */
 export const agentJobGoesOn = (data) => Boolean(data?.recoveryOf || data?.followUp || data?.parkedReply || data?.approvalRequestId || data?.questionContinuation);
 /** Whether a queued job was tried before. That says nothing of what the try came to: one may have failed before its model was chosen. */

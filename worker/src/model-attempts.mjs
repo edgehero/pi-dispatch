@@ -1,6 +1,7 @@
 /**
  * A job's model attempt key (`INT-MODEL-COOLDOWN-KEY`): `dispatch:model-attempt:<sha256(queueName:jobId)>`, the model the
- * job's last attempt ran on and whether its retry may switch away from it. The processor writes it before each attempt
+ * job's last attempt ran on and whether its retry may switch away from it: a list's, and since issue #1869 a pool's and
+ * that of a single model that more than one agent can run. The processor writes it before each attempt
  * (model-failover.mjs `writeModelAttempt`); this module names it, ends it and keeps it. Light on purpose, `node:crypto`
  * and the retention leaf only, because `cancel-state.mjs`, which the admin imports, deletes it too, and the admin's retry
  * keeps it.
@@ -27,8 +28,8 @@ export const modelAttemptKey = (id) => `dispatch:model-attempt:${createHash("sha
 export const modelAttemptIdOf = (queueName, jobId) => `${queueName}:${jobId}`;
 
 /**
- * Give a finished job's attempt its expiry. `PEXPIRE` sets nothing on a key that is absent, so a job that never chose a
- * model (no `fallbackModels`) creates nothing here. Rejects as the client does; the caller logs it.
+ * Give a finished job's attempt its expiry. `PEXPIRE` sets nothing on a key that is absent, so a job that never asked for
+ * a container creates nothing here. Rejects as the client does; the caller logs it.
  */
 export async function finishModelAttempt(redis, id) {
 	await redis.pexpire(modelAttemptKey(id), MODEL_ATTEMPT_FINISHED_TTL_MS);
@@ -76,7 +77,7 @@ export function dropModelAttempt(redis, id, timeoutMs = 2_000) {
  * `MODEL_ATTEMPT_FINISHED_TTL_MS`, and only the processor's next selection writes it again without one; the retried job
  * can wait longer than what is left of it before that write (a paused queue or pause window, a busy scope, a hold for a
  * newer release), and would then find no evidence and be refused `model-failover-no-candidate`. `PERSIST` on an absent
- * key creates nothing, so a job without fallbacks, or one whose key already expired, is left as it was; so is a key a
+ * key creates nothing, so a job that never asked for a container, or one whose key already expired, is left as it was; so is a key a
  * `PERSIST` that fails could not reach, which keeps its expiry.
  */
 export function keepModelAttempt(redis, id, timeoutMs = 2_000) {

@@ -4573,6 +4573,9 @@ test("a finished job's model attempt key gets its expiry in the listeners: compl
 	assert.deepEqual(finished, ["pi-jobs@mini1:j1"], "a returned stop finished the job too");
 	await drive(() => handlers.failed({ id: "j1", queueName, data, attemptsMade: 2, finishedOn: 9 }, new Error("x")));
 	assert.deepEqual(finished, ["pi-jobs@mini1:j1"], "a terminal failure");
+	// A job that draws from a pool has such a mark beside its choice (issue #1869), also where no choice was made.
+	await drive(() => handlers.completed({ id: "j5", queueName, data: { ...data, modelSelection: { strategy: "random", candidates: ["openai/a", "openai/b"] } } }, { outcome: "completed" }));
+	assert.deepEqual(finished, ["pi-jobs@mini1:j5"], "a pool's job");
 	// A failure the queue will retry keeps its key without expiry: the retry reads it.
 	await drive(() => handlers.failed({ id: "j2", queueName, data, attemptsMade: 1 }, new Error("flake")));
 	assert.deepEqual(finished, [], "a retried attempt");

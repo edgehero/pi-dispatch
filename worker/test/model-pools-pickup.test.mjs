@@ -208,6 +208,24 @@ test("a job a container ran for stays with what paid for it, however its pool ch
 	assert.equal((await commitModelSelection(d.redis, id, { expected: next.state, fresh: true, ref: "openrouter/x", candidates: ["openrouter/x"], pool: "strong", attempt: 2, billing: "api", now: () => NOW })).ok, false);
 });
 
+test("a pool gives work that an earlier try may have done to no other of its models (issue #1869)", async () => {
+	const quota = { code: 1, exitLineCode: 1, exitAuth: "verified", aborted: false, toolsStarted: false, replaySafe: true, providerFailure: { kind: "quota-exhausted", subscriptionProvider: "openai" } }, tools = { code: 1, exitLineCode: 1, exitAuth: "verified", aborted: false, toolsStarted: true };
+	for (const [name, tries, worked] of [["a full plan", [tools, quota], true], ["Docker", [tools, { code: 125, aborted: false }], true], ["a full plan, and nothing before it", [quota], false], ["Docker, and nothing before it", [{ code: 125, aborted: false }], false]]) {
+		let full = false;
+		const results = [...tries], ran = [], d = deployment({ pools: { default: { strong: { candidates: ["openai/a", "openai/b"] } } }, deps: {
+			subscriptionRuntime: { ...plan(() => false), check: async (job) => plan(() => full && `${job.provider}/${job.model}` === ran[0]).check(job), observe: async () => ({ quotaExhausted: true }) },
+			runContainer: async ({ job }) => { ran.push(`${job.provider}/${job.model}`); return results.shift() ?? { code: 0, aborted: false }; },
+		} });
+		const job = d.queue("j1", 0), id = identityForModelSelection(job);
+		for (const at of tries.keys()) { job.attemptsMade = at; await assert.rejects(d.run(job), { name: "InfraRetry" }, name); }
+		assert.equal((await readModelSelection(d.redis, id)).phase, worked ? "execution-possible" : tries[0] === quota ? "quota-reselectable" : "selected", name);
+		job.attemptsMade = tries.length; full = true;
+		const ended = await d.run(job).catch((error) => error), others = ran.filter((ref) => ref !== ran[0]);
+		if (worked) assert.deepEqual([ended.name, others], ["DelayedError", []], name);
+		else assert.deepEqual([ended.outcome ?? (await d.run(job)).outcome, ran.filter((ref) => ref !== ran[0]).length], ["completed", 1], name);
+	}
+});
+
 test("plans and keys in one pool need a limit of the automation's own, and only the jobs of one without it are refused", async () => {
 	const classes = { "openai/a": "subscription", "openrouter/b": "api" };
 	const runtime = { inspectPolicy: async () => ({ ok: true, classes, bindings: { "openai/a": "a".repeat(64) } }), check: async (job) => (job.provider === "openai" ? { ok: true, managed: [{ connectionId: "c", provider: "openai" }], rootManaged: true, binding: "a".repeat(64) } : { ok: true, managed: [], rootManaged: false }), prepare: async () => ({ ok: true, snapshots: [] }), validate: async () => true, observe: async () => undefined };

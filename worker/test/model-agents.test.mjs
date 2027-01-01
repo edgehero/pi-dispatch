@@ -10,7 +10,7 @@ import { samePoolDraw, validateModelPools } from "../src/model-pools.mjs";
 import { makeLastValidTriggers, makeReadModelAgents, makeReadModelPools } from "../src/model-pools-file.mjs";
 import { copyModelSelection, modelSelectionProblem, modelSelectionWeight, authoredSelectionProblem } from "../src/model-ref.mjs";
 import { modelAgentNoteText, modelAgentNotes } from "../src/model-pool-notes.mjs";
-import { planPaysHere } from "../src/model-failover.mjs";
+import { modelAttemptKey, planPaysHere } from "../src/model-failover.mjs";
 import { InfraRetry } from "../src/processor.mjs";
 import { selectRandomModelJob } from "../src/model-selection.mjs";
 import { recordedModelSelection } from "../src/model-selection-record.mjs";
@@ -366,6 +366,11 @@ test("a list whose try did nothing goes on with its next model, and one of which
 	const list = { provider: "google-ai-ultra", model: "gemini-4-neon", fallbackModels: [plan], models: [NEON, plan] };
 	await d.go("j1", list, { opts: { attempts: 3 } }).catch(() => {});
 	d.write(CHOICE);
-	const got = await d.go("j1", list, { attemptsMade: 1, opts: { attempts: 3 } });
-	assert.deepEqual([d.ran.length, got?.reason], [1, AGENT_NOT_ALLOWED]);
+	// What pi began stays pi's, which its mark says where no record of the try is left (issue #1869).
+	await d.go("j1", list, { attemptsMade: 1, opts: { attempts: 3 } }).catch(() => {});
+	assert.deepEqual(d.ran.map((job) => `${job.provider}/${job.model} ${job.agent ?? "pi"}`), Array(2).fill(`${NEON} pi`));
+	// One that an older worker wrote doesn't say so, and is not given to another model either.
+	const old = deployment({ modelAgents: CHOICE, processor: { previousRecord: async () => null } });
+	await old.redis.set(modelAttemptKey("github:j1"), JSON.stringify({ ref: NEON, safe: false, failure: null, modelWhy: "primary" }));
+	assert.deepEqual([(await old.go("j1", list, { attemptsMade: 1, opts: { attempts: 3 } }))?.reason, old.ran.length], [AGENT_NOT_ALLOWED, 0]);
 });

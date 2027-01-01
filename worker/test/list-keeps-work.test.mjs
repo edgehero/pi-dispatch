@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { modelAttemptKey } from "../src/model-failover.mjs";
+import { InfraRetry } from "../src/processor.mjs";
+import { buildRecord } from "../src/run-history.mjs";
+import { entry, host } from "./helpers/login-host.mjs";
+import { HOUR, NOW, ROWS, refOf } from "./helpers/login-world.mjs";
+
+// Issue #1869: what pays for a list's work and which model and agent had it, over the worker's own processor, stores and login rules. The provider, its usage answers and the container are fakes.
+
+const NEON = "google-ai-ultra/gemini-4-neon", CLAUDE = refOf("anthropic"), GPT = refOf("openai"), KEY = "mistral/large-9", AGY = { "google-ai-ultra": "antigravity" };
+const DONE = { code: 0, exitLineCode: 0, exitAuth: "verified", aborted: false }, FAILED = { code: 1, exitLineCode: 1, exitAuth: "verified", aborted: false, toolsStarted: true };
+const BUSY = { ...FAILED, exitReason: "error", toolsStarted: false, replaySafe: true, turns: 1, providerFailure: { kind: "overloaded", subscriptionProvider: "anthropic" } };
+const BOTH = { anthropic: "claude-a", openai: "chatgpt-a" }, DOWN = { imagePreflight: async () => { throw new InfraRetry("docker is not there", { reason: "container-never-started" }); } };
+const record = { id: "q1", generation: 1, kind: "github", askedRunId: "gh-1" };
+const ANSWER = { id: "gh-2", data: { questionContinuation: { id: "q1", generation: 1 } }, deps: { questionRuntime: { before: async (_job, { queueJobId } = {}) => ({ continuation: { record, jobId: queueJobId, question: { key: "which" }, commentBody: "The left one" } }), started: async () => ({ ok: true, record }), giveBack: async () => ({ ok: true }), afterRun: async () => ({ question: null, opened: null, superseded: [], withdrawn: [], failed: null }) } } };
+
+/** A machine with these logins and a list. `s.choice` is what a person set on Models, `s.full` whether Antigravity has room. */
+async function machine({ refs, bindings = { anthropic: "claude-a" }, choice = null, data = {}, deps = {} }) {
+	const w = await host({ bindings, rows: ROWS.filter((row) => Object.values(bindings).includes(row.id)), triggers: [entry()], questions: { read: async () => ({ ok: true, record }) } });
+	const s = { w, choice, full: false, results: [], ran: [], records: [] }, [provider, model] = refs[0].split("/");
+	const room = async () => (s.full ? { ok: false, managed: true, agent: "antigravity", wait: "agent-limit", until: w.clock.at + 60_000, resetAt: w.clock.at + HOUR } : { ok: true, managed: true, agent: "antigravity", binding: null });
+	const agentRuntime = { check: room, prepare: async () => ({ ...(await room()), snapshots: [] }), claim: async () => ({ ok: true }), used: async () => null, release() {}, startOf: () => ({}), refused() {}, renewed() {} };
+	/** One look at the job: what ran, and how it ended. */
+	s.look = async (attemptsMade = 0, own = {}) => {
+		const from = s.ran.length, out = await w.pickup("anthropic", { attemptsMade, attempts: attemptsMade + 1, id: own.id ?? "gh-1", data: { provider, model, models: refs, ...(refs.length > 1 ? { fallbackModels: refs.slice(1) } : {}), ...data, ...own.data }, deps: {
+			agentRuntime, approvalRuntime: { before: async () => ({ ok: true }), finish: async () => {}, after: async () => ({ ok: true }) },
+			// pi has no key for Google here.
+			checkFailoverCandidate: async (one) => (one.provider === "google-ai-ultra" && s.noGoogle ? "provider-unconfigured" : null),
+			imagePreflight: async () => ({ ok: true, capabilities: ["exitAuth", "modelPolicy", "modelRoles", "modelFailover", "subscriptionAuth", "costCap"] }),
+			runContainer: async ({ job, subscriptionAuth }) => { s.ran.push(`${job.provider}/${job.model} ${job.agent ?? "pi"} ${(subscriptionAuth ?? []).map((one) => one.connectionId).join() || "key"}`); return s.results.shift() ?? DONE; }, ...deps, ...own.deps,
+		}, options: { hostName: "h", overlayModels: () => s.overlay?.() ?? null, readModelAgents: () => s.choice ?? {}, findAgent: (one) => one?.agent, previousRecord: async () => s.records.at(-1) ?? null, recordRun: (one) => s.records.push(buildRecord({ host: "h", ...one, startedAt: new Date(NOW + 1000).toISOString(), endedAt: new Date(NOW + 2000).toISOString() })) } });
+		return { ran: s.ran.slice(from), end: out.end?.name ?? out.end?.reason ?? out.end?.outcome, why: out.deferred.why };
+	};
+	/** The same, looked at again as long as it waits, a few times. */
+	s.looks = async (attemptsMade, own) => { let got; for (let n = 0; n < 3; n++) { got = await s.look(attemptsMade, own); if (got.end !== "DelayedError") return got; w.clock.at += 61_000; } return got; };
+	s.mark = (id = "gh-1") => JSON.parse(w.redis.store.get(modelAttemptKey(`github:${id}`)) ?? "null");
+	s.claudeFull = () => { w.used["claude-a"] = 100; w.clock.at += HOUR; };
+	return s;
+}
+const WAITS = { ran: [], end: "DelayedError", why: "subscription-quota" }, on = (...ran) => ({ ran, end: "completed", why: undefined }), again = (...ran) => ({ ran, end: "InfraRetry", why: undefined });
+const ON_CLAUDE = `${CLAUDE} pi claude-a`;
+
+test("an answer to work that a plan paid for goes on with no key, also where its first model was given back to pi and pi has no login for it (issue #1869)", async () => {
+	for (const back of [false, true]) {
+		for (const [name, results, before, want] of [["Claude's plan is full", [DONE], (s) => s.claudeFull(), WAITS], ["Claude does not answer", [DONE, BUSY], null, { ran: [], end: "model-failover-no-candidate", why: undefined }]]) {
+			const s = await machine({ refs: [NEON, CLAUDE, KEY], choice: AGY }), what = `${name}, ${back ? "given back" : "nothing changed"}`;
+			Object.assign(s, { full: true, noGoogle: true, results: [...results] });
+			assert.deepEqual(await s.look(), on(ON_CLAUDE), what);
+			if (back) s.choice = null;
+			s.records.length = 0;
+			if (before) { before(s); assert.deepEqual(await s.looks(0, ANSWER), want, what); continue; }
+			assert.deepEqual(await s.look(0, ANSWER), again(ON_CLAUDE), what);
+			assert.deepEqual(await s.looks(1, ANSWER), want, what);
+		}
+	}
+	// A key that paid before the answer pays after it.
+	const keyed = await machine({ refs: [NEON, KEY], bindings: {} });
+	keyed.noGoogle = true;
+	assert.deepEqual(await keyed.look(), on(`${KEY} pi key`));
+	keyed.records.length = 0;
+	assert.deepEqual(await keyed.look(0, ANSWER), on(`${KEY} pi key`));
+});
+
+test("a try that did nothing opens no other model to work that an earlier one may have done (issue #1869)", async () => {
+	for (const [bindings, refs, one] of [[BOTH, [CLAUDE, GPT], ON_CLAUDE], [{}, [CLAUDE, KEY], `${CLAUDE} pi key`]]) {
+		const busy = refs[1] === KEY ? { ...BUSY, providerFailure: { kind: "overloaded" } } : BUSY, s = await machine({ refs, bindings });
+		s.results = [FAILED, busy];
+		assert.deepEqual([await s.look(0), s.mark().worked === true], [again(one), true]);
+		assert.deepEqual([await s.look(1), s.mark().worked === true, s.mark().safe], [again(one), true, true]);
+		assert.deepEqual(await s.look(2), on(one), "a person's Retry goes on with its own model");
+		// With no work before it, the same try does open the next one.
+		const first = await machine({ refs, bindings });
+		first.results = [busy];
+		assert.deepEqual([await first.look(0), first.mark().worked === true], [again(one), false]);
+		assert.deepEqual(await first.look(1), on(refs[1] === KEY ? `${KEY} pi key` : `${GPT} pi chatgpt-a`));
+	}
+});
+
+test("nor does one that failed before its models were looked at (issue #1869)", async () => {
+	const unread = () => { throw Object.assign(new Error("busy"), { code: "EAGAIN" }); };
+	for (const [name, fail] of [
+		["the models file", async (s) => { s.overlay = unread; const got = await s.look(1); s.overlay = null; return got; }],
+		["the logins", (s) => s.look(1, { deps: { subscriptionRuntime: { ...s.w.runtime, check: async () => { throw new Error("busy"); } } } })],
+		["Docker", (s) => s.look(1, { deps: DOWN })],
+	]) for (const back of [false, true]) {
+		const s = await machine({ refs: [NEON, CLAUDE, GPT], bindings: BOTH, choice: AGY });
+		Object.assign(s, { full: true, results: [FAILED] });
+		assert.deepEqual(await s.look(0), again(ON_CLAUDE), name);
+		assert.deepEqual(await fail(s), again(), name);
+		if (back) s.choice = null;
+		s.claudeFull();
+		assert.deepEqual(await s.looks(2), WAITS, `${name}, ${back}`);
+	}
+});
+
+test("what pi worked on stays pi's after a try that never began, whichever agent its model was given to since (issue #1869)", async () => {
+	for (const refs of [[NEON, CLAUDE], [NEON]]) for (const data of [{}, { approvalRequestId: "r1" }]) for (const idle of [true, false]) {
+		const s = await machine({ refs, data }), what = JSON.stringify([refs, data, idle]);
+		s.results = [FAILED];
+		assert.deepEqual(await s.look(0), again(`${NEON} pi key`), what);
+		s.choice = AGY;
+		if (idle) assert.deepEqual(await s.look(1, { deps: DOWN }), again(), what);
+		assert.deepEqual(await s.look(idle ? 2 : 1), on(`${NEON} pi key`), what);
+	}
+	// Where no try ever began, the choice holds as for every job in line.
+	const s = await machine({ refs: [NEON, CLAUDE] });
+	assert.deepEqual([await s.look(0, { deps: DOWN }), s.mark()?.worked === true], [again(), false]);
+	s.choice = AGY;
+	assert.deepEqual((await s.look(1)).ran, [`${NEON} antigravity key`]);
+	// A run that wakes starts a new container, which knows nothing of the work before it slept.
+	assert.match(readFileSync(new URL("../src/index.mjs", import.meta.url), "utf8"), /if \(goesOn\) chosenWorked = true;\n\t+else attemptMark = /);
+});

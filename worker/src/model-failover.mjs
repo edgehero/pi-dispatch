@@ -2,7 +2,7 @@ import { resolveBackendName } from "./backend-registry.mjs";
 import { MODEL_WHY, providerFailureOf } from "./model-failover-protocol.mjs";
 import { failoverListUsable, modelListProblem, modelOnList, splitModelEntry } from "./model-ref.mjs";
 import { DEFAULT_AGENT } from "./agents.mjs";
-import { AGENT_NOT_ALLOWED } from "./model-agents.mjs";
+import { AGENT_NOT_ALLOWED, onlyPlanPays } from "./model-agents.mjs";
 import { modelDollarRows } from "./scoped-limits.mjs";
 import { dayKey, weekKey, monthKey } from "./budget.mjs";
 import { dollarWindowFits } from "./dollar-budget.mjs";
@@ -57,8 +57,9 @@ export async function readModelAttempt(redis, id) {
 }
 
 /**
- * `onPlan` (issue #1869): a plan was to pay for this try, whichever model of its list it took, so no later try of the job is a key's. `worked`: a try before the last one may have
- * done some of the work, which the record of the last one alone can't say.
+ * `onPlan` (issue #1869): a plan was to pay for this try, whichever model of its list it took, so no later try of the job is a key's. `worked`: a container of this job, in this try or one before it,
+ * may have done some of the work. It is written as that container is asked for and taken back where none started or the try surely did nothing, so a try that fails before its model is looked at loses nothing of it.
+ * A pool's job has it too, for its next draw, and so has one of a single model that another agent can run, for who had its work.
  */
 export async function writeModelAttempt(redis, id, { ref, safe = false, failure = null, modelWhy = null, onPlan = false, worked = false }) {
 	if (!splitModelEntry(ref)) throw new Error("invalid model attempt ref");
@@ -124,7 +125,7 @@ export async function selectFailoverJob(job, { limitAgain = null, planLeft = tru
 	// Issue #1843: a plan that was full as the last try began has room again, and no other model of the list may take the job over. It is that plan's turn once more.
 	return got.again === undefined ? got : selectFailoverJob(job, { ...parts, planLeft, limitAgain: got.again });
 }
-async function walkList(job, { redis, id, closed = [], agentOf = () => undefined, retry = false, recoveryModel = null, retryNeverStarted = false, retryIdle = retryNeverStarted, models = null, limits = [], now = () => Date.now(), checkCandidate, subscriptionCheck = null, reservationFor = (candidate) => candidate.maxCostMicros, acquireEndpoints = async () => true, modelView = (ref) => failoverModelView(ref, { models }), log = () => {} }, limitAgain, planLeft) {
+async function walkList(job, { redis, id, closed = [], agentOf = () => undefined, goesOnPlan = false, retry = false, recoveryModel = null, retryNeverStarted = false, retryIdle = retryNeverStarted, models = null, limits = [], now = () => Date.now(), checkCandidate, subscriptionCheck = null, reservationFor = (candidate) => candidate.maxCostMicros, acquireEndpoints = async () => true, modelView = (ref) => failoverModelView(ref, { models }), log = () => {} }, limitAgain, planLeft) {
 	if (!failoverListUsable(job)) return { refused: "model-failover-no-candidate" };
 	const primary = `${job.provider}/${job.model}`;
 	const previous = retry ? await readModelAttempt(redis, id) : null;
@@ -133,17 +134,18 @@ async function walkList(job, { redis, id, closed = [], agentOf = () => undefined
 	// Changing models cannot make a local mount stop exposing the host's refresh store.
 	if (primaryAuth?.reason === LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH) return { refused: LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH };
 	// Issue #1869: a first model that is closed was given to another agent, and a plan is all that pays for those. So none of the others is a key's, also where the job goes on after an answer
-	// or an approval and its work is pi's (`closedOnGoing`).
-	let subscriptionPrimary = planned(primaryAuth) || closed.includes(primary);
+	// or an approval and its work is pi's (`closedOnGoing`). Nor where a plan paid before the answer (`goesOnPlan`) and the first model is one that no key can pay for: it was given back to pi since, without a login.
+	let subscriptionPrimary = planned(primaryAuth) || closed.includes(primary) || goesOnPlan && onlyPlanPays(job.provider);
 	// Issue #1869: a job whose last try a plan was to pay for stays on a plan, also where somebody changed since what runs or pays for its first model. Who pays for that one now says nothing of it.
 	const toPlan = planLeft && previous?.onPlan === true && !subscriptionPrimary;
 	if (toPlan) subscriptionPrimary = true;
-	// The record of the last try says nothing of the one before it, which may have done half the work. So that is written down here, where the next try reads it.
+	// What a try before the last one may have done, which the record of the last one says nothing of. One that an older worker wrote, or that stopped before its container was asked for, has no word of it: that is written down here.
 	const worked = previous !== null && (previous.worked === true || previous.safe !== true && !retryIdle), idle = retryIdle && !worked;
 	if (worked && previous.worked !== true) await writeModelAttempt(redis, id, { ...previous, worked });
 	// Issue #1778: a retry of a job of which no container started (`idle`) is not held to a model that is in `closed` now, and takes the list's next. One of which nobody knows what it did stays on its model,
-	// and is refused where that is closed: another model would do its work a second time. Nor is one held to a model that is a key's since, where a plan was to pay (issue #1869).
-	const at = previous?.ref ?? primary, locked = recoveryModel ?? (retry && previous?.safe !== true && !(idle && (toPlan || closed.includes(at))) ? at : null);
+	// and is refused where that is closed: another model would do its work a second time, also where the last try did nothing and one before it may have (issue #1869). Nor is one held to a model that is a
+	// key's since, where a plan was to pay.
+	const at = previous?.ref ?? primary, locked = recoveryModel ?? (retry && (worked || previous?.safe !== true) && !(idle && (toPlan || closed.includes(at))) ? at : null);
 	const needsLarger = !locked && previous?.failure?.kind === "context-overflow";
 	const largerThan = needsLarger ? modelView(previous.ref)?.contextWindow : null;
 	let why = previous?.failure?.kind === "context-overflow" ? "fallback-context" : "fallback-unavailable";

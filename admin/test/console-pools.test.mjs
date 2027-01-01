@@ -14,7 +14,7 @@ import { modelsForAgent } from "../src/models-view.mjs";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import { parsePageQuery } from "../src/console/pages.mjs";
 import { splitOf } from "../src/console/pool-mix.mjs";
-import { namedParts } from "../src/console/pool-named.mjs";
+import { namedParts, poolNamedRows } from "../src/console/pool-named.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { cardText } from "./helpers/card-structure.mjs";
 import { DEEPSEEK, GEMINI, HAIKU, OPUS, POOLS_DRAW, POOLS_ENTRIES, POOLS_FILE, POOLS_PANEL_STATES, POOL_RUN_DRAW, QWEN, SOL, SONNET, drawPoolAutomation, drawPools, payerUnread, poolsSnapshot, poolsView } from "./helpers/pools-goldens.mjs";
@@ -385,10 +385,25 @@ test("issue #1868: one automation of a pool whose groups can't be read differs f
   const one = payerUnread("unread", held, first((entry, at) => (at ? entry : { ...entry, run: { ...entry.run, onlyLogins: undefined } })));
   assert.equal(one.view.sharedPools.find((p) => p.name === "strong").differs, "logins");
   assert.match(said(await drawPools("models-all", one), "p-wlg-pool"), /claude-sonnet-5-5 43% of the draws who pays is not known whether it can run is not known Claude can run Claude can run/);
+  // The same of a model that only a plan can pay for.
+  const neon = { "google-ai-ultra": "team" }, plan = payerUnread("unread", neon).entries.map((entry, i) => (i === 0 ? { ...entry, run: { ...entry.run, onlyLogins: undefined } } : entry));
+  assert.equal(payerUnread("unread", neon, plan).view.sharedPools.find((p) => p.name === "strong").differs, "logins");
   // Its own pool of two models, and nobody knows who pays for either: neither the cap of plans nor that of a key is theirs to say.
   const caps = async (loginGroups) => said(await drawPools("models-all", payerUnread(loginGroups, held, first((entry, at) => (at ? { ...entry, run: { ...entry.run, modelSelection: { strategy: "random", candidates: [SONNET, HAIKU] }, models: [SONNET, HAIKU] } } : entry)))), "p-wm2-pools").match(/Fix api issues (No model .*?) Change its weights/)?.[1];
   assert.equal(await caps("unread"), "No model is left out now.");
   assert.match(await caps({ team: { provider: "anthropic", logins: ["claude-work"] } }), /^No model is left out now\. Plans up to \$20\.00 at list price\.$/);
+});
+
+test("issue #1868: every page that names an automation's pool asks for that automation, and its review's pool for the review", () => {
+  const pages = nodeFs.readdirSync(new URL("../src/console/panels/", import.meta.url)).filter((name) => name.endsWith(".mjs")).map((name) => nodeFs.readFileSync(new URL(`../src/console/panels/${name}`, import.meta.url), "utf8")).join("\n");
+  const calls = [...`${pages}\n${nodeFs.readFileSync(new URL("../src/console/pool-named.mjs", import.meta.url), "utf8")}`.matchAll(/namedParts\(view, t\.modelSelection(.*?)\)/g)].map(([, more]) => more);
+  assert.ok(calls.length >= 6, `${calls.length}`);
+  assert.deepEqual(calls.filter((more) => more !== ", { of: t }"), []);
+  // Its work is held to a group nobody could read, and its review is not: each line says its own.
+  const pool = { name: "strong", scope: "default", candidates: [SONNET, QWEN] }, drawn = (part, more) => ({ index: 0, part, candidates: [{ ref: SONNET, ...more }] });
+  const lines = (work, review) => poolNamedRows({ now: 0, data: { snapshot: { triggers: { loginGroupsUnread: true, sharedPools: [pool] } }, models: { randomPools: [drawn("work", work), drawn("review", review)] } } }, { index: 0, modelPool: { name: "strong", scope: "default" }, modelSelection: pool, review: { flow: "look", pool: "strong" } });
+  const unread = { payerUnread: true }, kinds = (...args) => String(lines(...args));
+  assert.notEqual(kinds(unread, {}), kinds(unread, unread)); assert.notEqual(kinds(unread, {}), kinds({}, {}));
 });
 
 test("issue #1868: a model that only a plan can pay for names that plan, and says that nobody knows whether a login may run it", async () => {

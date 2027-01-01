@@ -18,6 +18,7 @@ import { allowedModelsFrom, modelFrom, providerFrom } from "@edgehero/pi-dispatc
 import { effectiveJobOf } from "@edgehero/pi-dispatch/effective-job";
 import { chooseLogins } from "@edgehero/pi-dispatch/login-limits";
 import { creditCouldPay, heldToItsMachine, mayTakeNext, modelsAsked } from "@edgehero/pi-dispatch/login-next";
+import { onlyPlanPays } from "@edgehero/pi-dispatch/model-agents";
 import { subscriptionRoutes } from "@edgehero/pi-dispatch/model-ref";
 import { CREDIT_PROVIDERS, creditOpenTo, creditSaid, saidVerdict } from "@edgehero/pi-dispatch/plan-credit";
 import { effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/money";
@@ -263,8 +264,7 @@ export function loginsOfWork({ status, on, run, projects, deployment = null, gro
   return { logins: [...out.values()], unsure, lost, refused, shut, bare, free };
 }
 
-/** Whether a plan is all that can pay for a provider's models: pi has no key variable for it, as for Google AI Ultra. */
-export const onlyPlanPays = (provider) => SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) && subscriptionRoute(provider).keyEnv.length === 0;
+export { onlyPlanPays };
 
 /**
  * What pays for the calls of `{ on, run }` to `provider` (issue #1844): `["plan"]`, `["key"]`, or both, where one of its projects has a login and another has none, or where one machine that takes it has a default and
