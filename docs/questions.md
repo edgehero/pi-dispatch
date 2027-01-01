@@ -615,7 +615,8 @@ what is different now. That counts for To dos alone, so pi can still ask you a q
 **Do this every time** keeps your answer as a rule of the project, in words you can change first. It is never ticked for you. Every later run of the project reads it. It stands on the
 project's [Knowledge page](knowledge.md) and under [Answers](console.md#what-is-settled-for-a-project) in its Settings, where you change it or take it back. Taking the answer back leaves the rule.
 
-**For an [always-on automation](residents.md#its-questions)** the site opens for the automation that works on the issue, and the preview names that one. Nothing stops such an automation from asking for the same again.
+**For an [always-on automation](residents.md#its-questions)** the site opens for the automation that works on the issue, and the preview names that one. Where that is not known, it opens for the project
+or for everyone. You answer it in Needs you, on the page of the task it is about, or on the automation's own page (issue #1872). Nothing stops such an automation from asking for the same again.
 
 **On a task on a folder** there is no automation whose list a site could go on, so no site can be opened from there. The other answers work.
 

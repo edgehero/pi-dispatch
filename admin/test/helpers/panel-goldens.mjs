@@ -102,6 +102,7 @@ import { PROJECT_SETTINGS_CONFIRM } from "./project-settings-previews.mjs";
 import { PROJECT_SETTINGS_DRAW } from "./project-settings-goldens.mjs";
 import { PROJECT_RUNS_DRAW } from "./project-runs-goldens.mjs";
 import { ORDERED as TODO_ORDERED, REPORT_PLAN, TICKED as TODO_TICKED, TODO_ACTS_DRAW, TODO_ID, todoRecord, todoRow, todoTexts } from "./todo-acts-goldens.mjs";
+import { TODO_ANYWHERE_DRAW } from "./todo-anywhere-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1716,7 +1717,7 @@ function longQueuesSnapshot(paused) {
 const LET_GO = settledBy({ name: "api-118", item: "api#118", hours: 1, runId: WENT_ON }).record;
 const LET_GO_WORKING = Object.freeze({ id: WENT_ON, rec: null, chat: { state: "active", mode: "none", jobState: "active" }, activeRun: { target: "acme/api#118", kind: "github", host: "mini1", project: "api", backend: "podman", flow: "fix", provider: "anthropic", model: "claude-sonnet-5-5", maxTurns: 40, queue: "pi-jobs", startedAt: new Date(NOW - 12 * MIN).toISOString(), queuedAt: new Date(NOW - 14 * MIN).toISOString(), triggerIndex: 0, triggerType: "label" } });
 const letGoOnQueued = () => runCard({ id: WENT_ON, rec: null, chat: { state: "finished", mode: "none", jobState: "waiting" }, waiting: waitingOf([{ ...WAITING_BY_BUCKET.slot[0], jobId: WENT_ON, target: "acme/api#118", project: "api", queue: "pi-jobs", attemptsMade: 0, stalled: 0, recovery: false, schedulerNext: false }]), runCouncil: LET_GO, runCouncilReplies: "all" });
-async function runCard({ role = "operator", rec = record({ jobId: "gh-pulse", maxTurns: 40, turns: 14, triggerIndex: 0, triggerType: "comment" }), chat = { state: "finished", mode: "fork", jobState: "completed" }, transcript = { exists: false }, id = null, readOnly = false, ...extra } = {}) {
+export async function runCard({ role = "operator", rec = record({ jobId: "gh-pulse", maxTurns: 40, turns: 14, triggerIndex: 0, triggerType: "comment" }), chat = { state: "finished", mode: "fork", jobState: "completed" }, transcript = { exists: false }, id = null, readOnly = false, ...extra } = {}) {
   const data = { now: NOW, env: {}, run: rec ? { record: rec, source: "local" } : { missing: true }, chat, transcript, children: [], childrenSearched: 50, ...extra };
   const result = await renderPage("run", { query: { id: id ?? rec?.jobId ?? "gh-pulse" }, session: role === "operator" ? OPERATOR : VIEWER, data, readOnly });
   return String(result.html);
@@ -1822,7 +1823,7 @@ const RUN_ASKS_HOSTS = Object.freeze({
   requestTexts: { texts: { [ASK.question.id]: { text: "The tests need the package registry and its files. May I reach them?", request: { egressHosts: ["registry.yarnpkg.com", ".files.example.com"], held: { hosts: 1 } } } } },
 });
 /** A To do on the page of the run that asked it (issue #1470), due and as a viewer reads it. */
-const RUN_TODO = (record = todoRecord({ ticks: TODO_TICKED })) => ({
+export const RUN_TODO = (record = todoRecord({ ticks: TODO_TICKED })) => ({
   rec: globalRecord(record), chat: { state: "finished", mode: "none", jobState: "completed" }, todoCheck: { ok: true, limitMicros: 1_000_000 },
   question: { question: todoRow(record).question }, requestTexts: { texts: todoTexts(record) }, waiting: { rows: [], truncated: false },
   transcript: { exists: true, ended: true, outcome: "completed" },
@@ -2145,6 +2146,7 @@ const DRAW = {
   "task-approval-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-approval.operator"]()), "p-wkc-ask", { inner: ANSWER_PREVIEWS.approval, here: ["form", "Decide</button>"] }),
   // Issue #1470: a To do on its task, the board, Needs you and Home, in every state, and the preview of a report and of an order.
   ...TODO_ACTS_DRAW,
+  ...TODO_ANYWHERE_DRAW,
   "task-todo-report-preview.operator": async () => openSlotAfter(String(await TODO_ACTS_DRAW["task-todo-done.operator"]()), "p-wkc-ask", { inner: ANSWER_PREVIEWS.report, here: ["form", "Tell pi</span></button>"] }),
   // Issue #1745: what opens, for whom and that the To do ends, as `network-wired.test.mjs` read it from the console.
   "task-todo-site-preview.operator": async () => openSlotAfter(String(await TODO_ACTS_DRAW["task-todo-no.operator"]()), "p-wkc-ask", { inner: JSON.parse(nodeFs.readFileSync(new URL("../fixtures/console/todo-site-preview.json", import.meta.url), "utf8")).html, here: ["form", "See what happens</button>"] }),

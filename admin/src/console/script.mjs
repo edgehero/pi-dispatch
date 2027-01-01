@@ -2228,7 +2228,7 @@ ${FIT_JS}
         if (slotAction === "automation-delete") { reloadDone("/automation"); return; }
         // Its draft has a page of its own too, which says where it stands; pressed twice, both answers lead to the one there is.
         // A task pi-dispatch keeps itself is there at once, so its own page is where it goes on.
-        if (slotAction === "folder-task-create" && typeof b.folderTask === "string" && /^local:[a-z0-9-]{1,32}#[1-9][0-9]{0,9}$/.test(b.folderTask)) { newTaskForget(); reloadDone("/tasks/" + encodeURIComponent(b.folderTask)); return; }
+        if (slotAction === "folder-task-create" && typeof b.folderTask === "string" && /^local:[a-z0-9-]{1,32}#[1-9][0-9]{0,9}$/.test(b.folderTask)) { newTaskOver(); reloadDone("/tasks/" + encodeURIComponent(b.folderTask)); return; }
         if (slotAction === "plan-draft" && b.planDraft && /^[a-z0-9-]{1,32}$/.test(b.planDraft.project) && /^[a-f0-9]{16}$/.test(b.planDraft.id)) { goalLeave(); reloadDone("/tasks/new?goal=1&project=" + b.planDraft.project + "&draft=" + b.planDraft.id); return; }
         if (slotAction === "task-draft" && typeof b.taskDraft === "string" && /^[a-f0-9]{16}$/.test(b.taskDraft)) { newTaskLeaveDraft(); newTaskAskedFor(b.taskDraft); reloadDone("/tasks/new?draft=" + b.taskDraft + (newTaskTodo ? "&todo=" + newTaskAsking() : "") + newTaskSet("&")); return; }
         var refused = false;
@@ -4862,8 +4862,7 @@ ${FIT_JS}
   var NEW_TASK_KEY = "pd-new-task";
   var NEW_TASK_WORDS = ["title", "body", "doneWhen"];
   // What else is kept beside them, where pi drafted the task (issue #1358 part 2): the draft the fields are edits of (\`of\`), the
-  // person's own words it was made from (\`words\`), and what they had written themselves before it came (\`mine\`). \`left\` is
-  // a draft's fields as the person left them, for when they come back to it.
+  // person's own words it was made from (\`words\`), and what they had written themselves before it came (\`mine\`).
   var NEW_TASK_OPTIONS = ["model", "maxTurns", "flow", "image"];
   // Issue #1860: a form that is filled from a To do has words of its own, so what the person was writing before is put by whole (\`aside\`), and is back
   // once that task is made or given up. \`of\` is the To do the kept words are for, by its id and the asking they were read at (<id>:<number>), and \`fresh\` that nothing of them was changed yet.
@@ -4876,10 +4875,48 @@ ${FIT_JS}
     } catch (e) { return null; }
   }
   // Everything, what was put by too: the person is gone.
-  function newTaskDrop() { try { sessionStorage.removeItem(NEW_TASK_KEY); } catch (e) { /* nothing was kept */ } }
+  function newTaskDrop() { try { sessionStorage.removeItem(NEW_TASK_KEY); sessionStorage.removeItem(NEW_TASK_LEFT_KEY); } catch (e) { /* nothing was kept */ } }
+  // Issue #1881: a draft's fields as the person left them, for when they open it again, the last few drafts of this tab. By themselves, since New task's own
+  // words come and go meanwhile: they are sent, given up or put by, and what was changed in a draft waits at that draft through all of it.
+  var NEW_TASK_LEFT_KEY = "pd-new-task-left", NEW_TASK_LEFT_MAX = 5;
+  function newTaskLefts() {
+    try {
+      var raw = JSON.parse(sessionStorage.getItem(NEW_TASK_LEFT_KEY) || "null");
+      // Another person's words are not kept in this one's tab either.
+      if (raw && raw.person !== pagePerson) sessionStorage.removeItem(NEW_TASK_LEFT_KEY);
+      return raw && raw.person === pagePerson && Array.isArray(raw.drafts) ? raw.drafts.filter(newTaskLeftWhole) : [];
+    } catch (e) { return []; }
+  }
+  function newTaskLeftWhole(one) { return Boolean(one && one.draft && typeof one.draft.of === "string" && one.fields && typeof one.fields === "object"); }
+  function newTaskLeftOf(id) { return newTaskLefts().filter(function (one) { return one.draft.of === id; })[0] || null; }
+  // \`one\` in the place of what was kept for that draft before, or with no \`one\` nothing more for draft \`id\`.
+  function newTaskLeave(id, one) { newTaskLeaves(newTaskLefts().filter(function (other) { return other.draft.of !== id; }).concat(one ? [one] : []).slice(-NEW_TASK_LEFT_MAX)); }
+  // A draft is left with its words, what they were sent as, and what was said about them: none of that is the next words'. One nobody changed anything in is
+  // not kept, and takes no place of one that was. \`moved\` is that the person's own words go on in New task, so that they stand in one place alone.
+  function newTaskLeaveAs(raw, moved) {
+    if (raw.draft.fresh === true) return;
+    var one = { fields: raw.fields, draft: moved ? Object.assign({}, raw.draft, { mine: moved.stays || null }) : raw.draft };
+    for (var name of ["ask", "not", "back"]) if (raw[name]) one[name] = raw[name];
+    newTaskLeave(raw.draft.of, one);
+  }
+  // What goes with the words on top and with no others: what they were sent as, what is not the same as they are, and the task that came back.
+  function newTaskKeeps() {
+    var of = {};
+    if (newTaskNot.length > 0) of.not = newTaskNot;
+    if (newTaskBack && newTaskBack.used) of.back = { one: newTaskBack.one, of: newTaskBack.of };
+    if (newTaskSent) of.ask = newTaskSent;
+    return of;
+  }
+  function newTaskTakes(of) {
+    newTaskSent = of && typeof of.ask === "string" ? of.ask : null;
+    newTaskNot = of && Array.isArray(of.not) ? of.not.filter(function (ref) { return typeof ref === "string"; }) : [];
+    newTaskBack = of && of.back && of.back.one && typeof of.back.one === "object" ? { one: of.back.one, used: true, of: of.back.of } : null;
+  }
+  function newTaskLeaves(drafts) {
+    try { if (drafts.length > 0) sessionStorage.setItem(NEW_TASK_LEFT_KEY, JSON.stringify({ person: pagePerson, drafts: drafts })); else sessionStorage.removeItem(NEW_TASK_LEFT_KEY); } catch (e) { /* nothing is kept where nothing can be */ }
+  }
   // What this page read of the words on top is not the next ones'.
   function newTaskClear() {
-    newTaskLeft = null;
     newTaskAsked = null;
     newTaskNot = [];
     newTaskBack = null;
@@ -4890,8 +4927,24 @@ ${FIT_JS}
   }
   function newTaskForget() {
     var raw = newTaskRaw(), by = raw && raw.aside && typeof raw.aside === "object" ? raw.aside : null;
+    if (raw && raw.draft) newTaskLeave(raw.draft.of, null);
     newTaskClear();
     newTaskStore(by);
+  }
+  // The words on top are given up, or are a task by now. Of a draft's: what the person was writing before it came is another task, and stands in New task
+  // again (issue #1881), unless those are the words the draft was asked for with.
+  function newTaskOver() {
+    var raw = newTaskRaw(), draft = newTaskForm && newTaskDraftId !== null ? newTaskDraftKept() : raw && raw.draft ? raw.draft : null;
+    var mine = draft && draft.mine && typeof draft.mine === "object" && draft.mine.back !== true ? draft.mine : null, goes = {};
+    newTaskForget();
+    if (draft) newTaskLeave(draft.of, null);
+    if (mine === null || (typeof mine.body === "string" && mine.body.trim() !== "" && mine.body.trim() === String(draft.words || "").trim())) return;
+    for (var name of NEW_TASK_WORDS) if (typeof mine[name] === "string" && mine[name].trim() !== "") goes[name] = mine[name];
+    if (Array.isArray(mine.pictures) && mine.pictures.length > 0) goes.pictures = mine.pictures;
+    if (Object.keys(goes).length === 0) return;
+    newTaskAside = newTaskRaw();
+    newTaskTakes(mine.kept);
+    newTaskKeep(goes, null);
   }
   function newTaskStore(raw) {
     try { if (raw) sessionStorage.setItem(NEW_TASK_KEY, JSON.stringify(raw)); else sessionStorage.removeItem(NEW_TASK_KEY); } catch (e) { /* nothing is kept where nothing can be */ }
@@ -4902,7 +4955,7 @@ ${FIT_JS}
     return raw && typeof raw === "object" ? raw : null;
   }
   // A word was changed: they are the person's, and no longer what was sent.
-  function newTaskChanged() { newTaskFresh = false; newTaskSent = null; }
+  function newTaskChanged() { newTaskFresh = false; newTaskDraftFresh = false; newTaskSent = null; }
   function newTaskSentAs(id) {
     var raw = newTaskRaw();
     if (!raw) return;
@@ -4915,7 +4968,8 @@ ${FIT_JS}
       if (kept === null) return null;
       if (kept.person === pagePerson && kept.fields && typeof kept.fields === "object") {
         if (kept.draft && typeof kept.draft === "object") Object.defineProperty(kept.fields, "draft", { value: kept.draft });
-        if (kept.left && typeof kept.left === "object") newTaskLeft = kept.left;
+        // A tab that was open since before an upgrade has one of them among the words.
+        if (newTaskLeftWhole(kept.left) && newTaskLeftOf(kept.left.draft.of) === null) newTaskLeave(kept.left.draft.of, kept.left);
         if (typeof kept.asked === "string") newTaskAsked = kept.asked;
         if (Array.isArray(kept.not)) newTaskNot = kept.not.filter(function (ref) { return typeof ref === "string"; });
         if (kept.back && kept.back.one && typeof kept.back.one === "object") newTaskBack = { one: kept.back.one, used: true, of: kept.back.of };
@@ -4932,17 +4986,13 @@ ${FIT_JS}
   function newTaskKeep(fields, draft) {
     var kept = { person: pagePerson, fields: fields };
     if (draft) kept.draft = draft;
-    if (newTaskLeft) kept.left = newTaskLeft;
     if (newTaskAsked) kept.asked = newTaskAsked;
-    if (newTaskNot.length > 0) kept.not = newTaskNot;
-    if (newTaskBack && newTaskBack.used) kept.back = { one: newTaskBack.one, of: newTaskBack.of };
+    Object.assign(kept, newTaskKeeps());
     if (newTaskOf) kept.of = newTaskOf;
     if (newTaskAside) kept.aside = newTaskAside;
     if (newTaskFresh) kept.fresh = true;
-    if (newTaskSent) kept.ask = newTaskSent;
     try { sessionStorage.setItem(NEW_TASK_KEY, JSON.stringify(kept)); return true; } catch (e) { return false; }
   }
-  var newTaskLeft = null;
   // The draft whose pictures are the ones this tab keeps: it asked for that draft, or was given them once. Opened in any other tab, a draft brings its own.
   var newTaskAsked = null;
   function newTaskAskedFor(id) {
@@ -4988,15 +5038,21 @@ ${FIT_JS}
   function newTaskEnded() {
     if (typeof document.querySelector !== "function" || !document.querySelector('[data-new-task-end="made"]')) return;
     var id = new URLSearchParams(location.search).get("ask"), raw = newTaskRaw();
-    if (id === null || !raw) return;
-    if (raw.ask === id) return newTaskForget();
-    for (var at = raw; at.aside && typeof at.aside === "object"; at = at.aside) {
-      if (at.aside.ask !== id) continue;
-      at.aside = at.aside.aside;
-      newTaskAside = raw.aside || null;
-      newTaskStore(raw);
-      return;
+    if (id === null) return;
+    // Left at a draft, or put by for one that is open or was left.
+    var apart = function (draft) { if (draft && draft.mine && draft.mine.kept && draft.mine.kept.ask === id) draft.mine = null; };
+    var drafts = newTaskLefts().filter(function (one) { return one.ask !== id; });
+    for (var one of drafts) apart(one.draft);
+    newTaskLeaves(drafts);
+    if (!raw) return;
+    if (raw.ask === id) return newTaskOver();
+    apart(raw.draft);
+    for (var at = raw; at.aside && typeof at.aside === "object"; ) {
+      if (at.aside.ask === id) at.aside = at.aside.aside;
+      else { at = at.aside; apart(at.draft); }
     }
+    newTaskAside = raw.aside || null;
+    newTaskStore(raw);
   }
   var newTaskForm = typeof document.querySelector === "function" ? document.querySelector("form[data-new-task]") : null;
   // What the form is now decides which of its readings holds: with Let pi start right away, or without; with an option of the
@@ -5056,10 +5112,15 @@ ${FIT_JS}
   // What the person had written themselves when this draft came in its place: kept beside the draft until the task is made, and
   // not shown again once they put it back (\`back\`).
   var newTaskMine = null;
+  // Nothing was changed in this draft yet.
+  var newTaskDraftFresh = true;
   function newTaskField(name) { return newTaskForm.querySelector('[name="' + name + '"]'); }
   function newTaskAll() { return newTaskFields(newTaskForm, NEW_TASK_WORDS.concat(NEW_TASK_OPTIONS)); }
   function newTaskDraftKept() {
-    return newTaskDraftId === null ? null : { of: newTaskDraftId, words: newTaskWords ? newTaskWords.value : "", mine: newTaskMine };
+    if (newTaskDraftId === null) return null;
+    var kept = { of: newTaskDraftId, words: newTaskWords ? newTaskWords.value : "", mine: newTaskMine };
+    if (newTaskDraftFresh) kept.fresh = true;
+    return kept;
   }
   // Whether the person set an option of this task's own, and whether they set anything of the run: that, or Let pi start taken off.
   function newTaskOptions() {
@@ -5089,10 +5150,53 @@ ${FIT_JS}
     var of = (named || "").split(":"), since = Number(newTaskForm.getAttribute("data-nt-todo-from")), at = Number(newTaskForm.getAttribute("data-nt-todo-at"));
     return of[0] === newTaskTodo && Number(of[1]) >= since && Number(of[1]) <= at;
   }
+  // What was changed in a draft is that draft's (issue #1881). Any other form has what the person was writing before it came: the words they put by for it, or
+  // where it was asked for here the words it was asked with. Let pi start taken off stays off, since it holds for any task; an option is for one automation.
+  function newTaskUndraft(fields) {
+    var of = fields && fields.draft ? fields.draft.of : null;
+    return of === null || of === newTaskDraftId || of === new URLSearchParams(location.search).get("draft") ? fields : newTaskLeaveAt(of, fields);
+  }
+  // Draft \`of\` is left with what was changed in it, and what stands in New task without it is kept and answered.
+  function newTaskLeaveAt(of, fields) {
+    var mine = fields.draft.mine && typeof fields.draft.mine === "object" ? fields.draft.mine : {};
+    newTaskLeaveAs(Object.assign({ fields: fields, draft: fields.draft }, newTaskKeeps()), mine.back === true ? { stays: mine } : {});
+    var here = newTaskAsked === of, goes = {};
+    var own = NEW_TASK_WORDS.some(function (name) { return typeof mine[name] === "string" && mine[name].trim() !== ""; });
+    for (var name of NEW_TASK_WORDS) if (typeof mine[name] === "string" && mine[name] !== "") goes[name] = mine[name];
+    // Under a title of their own the draft's sentence is another task's, also where this tab was given the draft's pictures.
+    if (!own && here && typeof fields.draft.words === "string" && fields.draft.words !== "") goes.body = fields.draft.words;
+    var pictures = mine.pictures || (here ? fields.pictures : null);
+    if (Array.isArray(pictures) && pictures.length > 0) goes.pictures = pictures;
+    if (fields.start === false) goes.start = false;
+    // Words of the person's own are another task than the draft is, with what was said of them. The ones it was asked with, and the ones they put back in it,
+    // are the draft's task: made, it takes them along. What was said of the ones put back holds still.
+    if (own && mine.back === true) newTaskTakes(Object.assign({}, mine.kept, { ask: newTaskSent }));
+    else if (own || !here) newTaskTakes(mine.kept);
+    newTaskKeep(goes, null);
+    return goes;
+  }
+  // The words to put by for draft \`edits\` as it is opened again: those that stand in New task by now. With none there, or none but the ones it was asked with, the
+  // draft's own are those Home's sentence came in the place of: any others went on in New task, and were sent or given up there.
+  function newTaskSince(fields, edits, had) {
+    var pictures = function (list) { return JSON.stringify(Array.isArray(list) ? list : []); };
+    // A picture that was added there since is in no draft yet.
+    var added = Array.isArray(fields.pictures) && fields.pictures.length > 0 && pictures(fields.pictures) !== pictures(had);
+    var words = NEW_TASK_WORDS.filter(function (name) { return typeof fields[name] === "string" && fields[name].trim() !== ""; });
+    if (!added && (words.length === 0 || (words.length === 1 && words[0] === "body" && fields.body.trim() === String(edits.words || "").trim()))) return edits.mine || null;
+    // Put back in the draft already, and not changed since: they stand in it still.
+    if (edits.mine && edits.mine.back === true && !added && NEW_TASK_WORDS.every(function (name) { return (fields[name] || "") === (edits.mine[name] || ""); })) return edits.mine;
+    var mine = {};
+    for (var name of words) mine[name] = fields[name];
+    if (fields.pictures) mine.pictures = fields.pictures;
+    mine.kept = newTaskKeeps();
+    return mine;
+  }
   // The words as they are kept for this form. Of a To do the first time: what was kept before is put by, and the To do's own stand, kept at once so that a
   // draft of pi's or another project finds them. The words of a To do on a form of no To do lead back to it, unless nobody changed them.
   function newTaskOpen() {
-    var fields = newTaskKept(), asking = newTaskAsking();
+    // Another person's changed drafts are no one's to find in this tab, whatever is opened first.
+    newTaskLefts();
+    var fields = newTaskUndraft(newTaskKept()), asking = newTaskAsking();
     var putBy = function (raw) {
       newTaskClear();
       newTaskAside = raw;
@@ -5172,7 +5276,6 @@ ${FIT_JS}
   // draft stays at its own address, and what they changed in it with it.
   function newTaskLeaveDraft(bare) {
     if (newTaskDraftId === null) return;
-    newTaskLeft = { fields: newTaskAll(), draft: newTaskDraftKept() };
     var mine = newTaskMine || {};
     var goes = newTaskFields(newTaskForm, bare ? [] : NEW_TASK_OPTIONS);
     if (mine.title) goes.title = mine.title;
@@ -5183,6 +5286,11 @@ ${FIT_JS}
     goes.body = said ? words : mine.body || (own ? "" : words);
     if (own) delete goes.pictures;
     if (own && mine.pictures.length > 0) goes.pictures = mine.pictures;
+    // The draft's box was changed, so its words go along and the person's own of before stay at the draft.
+    newTaskLeaveAs(Object.assign({ fields: newTaskAll(), draft: newTaskDraftKept() }, newTaskKeeps()), { stays: said && mine.body ? { body: mine.body, kept: mine.kept } : null });
+    // What was said of the draft is said of no words of their own.
+    if (mine.title || mine.doneWhen || (!said && mine.body)) newTaskTakes(said ? null : mine.kept);
+    else newTaskSent = null;
     newTaskKeep(goes, null);
   }
   // A text as a forge reads it (task-draft.mjs \`asForge\`), to find a marked phrase in.
@@ -5357,13 +5465,18 @@ ${FIT_JS}
     // here are this tab's where it has any, and so are the pictures.
     var had = draft !== null && (Boolean(draft.pictures) || NEW_TASK_WORDS.some(function (name) { return typeof draft[name] === "string" && draft[name].trim() !== ""; }));
     var picturesTheirs = picturesOf !== null && newTaskAsked !== picturesOf && (newTaskDraftId !== null || !had);
+    // What was changed in it waits at the draft, also where nothing of the person's own is kept.
+    if (newTaskDraftId !== null && !draft && newTaskLeftOf(newTaskDraftId)) draft = {};
     if (newTaskDraftId !== null && draft) {
       var edits = draft.draft && draft.draft.of === newTaskDraftId ? draft.draft : null;
       // Back at a draft the person left: as they left it.
-      if (!edits && newTaskLeft && newTaskLeft.draft && newTaskLeft.draft.of === newTaskDraftId && newTaskLeft.fields) { edits = newTaskLeft.draft; draft = newTaskLeft.fields; }
+      var left = edits ? null : newTaskLeftOf(newTaskDraftId);
+      // What was written in New task since is put by for it in turn, and not what was put by when it was left (issue #1881).
+      if (left) { edits = Object.assign({}, left.draft, { mine: newTaskSince(draft, left.draft, left.fields && left.fields.pictures) }); draft = left.fields; newTaskTakes(left); }
       if (edits) {
         picturesTheirs = false;
         newTaskMine = edits.mine && typeof edits.mine === "object" ? edits.mine : null;
+        newTaskDraftFresh = edits.fresh === true;
         if (newTaskWords && typeof edits.words === "string") newTaskWords.value = edits.words;
       } else {
         // Kept from before this draft came: what they wrote is put by, and what they set is set here too.
@@ -5377,6 +5490,10 @@ ${FIT_JS}
         var putBy = wrote ? wrote.pictures || draft.pictures || [] : [];
         if (wrote && (other || (picturesTheirs && putBy.length > 0) || (wrote.title || "").trim() !== "" || (wrote.doneWhen || "").trim() !== "")) newTaskMine = { title: wrote.title, body: wrote.body, doneWhen: wrote.doneWhen };
         if (picturesTheirs && newTaskMine) newTaskMine.pictures = putBy;
+        // What was said of their words is not said of a draft they did not ask for with them, and no draft was sent yet.
+        if (newTaskMine) newTaskMine.kept = newTaskKeeps();
+        if (newTaskAsked !== newTaskDraftId) newTaskTakes(null);
+        else newTaskSent = null;
         var set = {};
         for (var ns of NEW_TASK_OPTIONS.concat(["start", "uncommitted", "goal", "pictures"])) if (draft[ns] !== undefined) set[ns] = draft[ns];
         draft = set;
@@ -5923,7 +6040,9 @@ ${FIT_JS}
     var words = from.querySelector("[data-nt-said]");
     var of = from.querySelector('select[name="project"]');
     // That is the words of an ordinary task that stood there, and no others: what they changed of a To do's, and what was put by, comes back after this one.
+    // What they changed in a draft of pi's stays at that draft (issue #1881).
     var top = newTaskRaw(), before = newTaskOwned(top);
+    if (top && newTaskLeftWhole(top)) newTaskLeaveAs(top, null);
     newTaskAside = before && before === top && typeof before.of !== "string" ? newTaskOwned(before.aside) : before;
     if (words && words.value.trim() !== "" && !newTaskKeep({ body: words.value.trim() })) {
       words.setCustomValidity("This browser keeps nothing for this tab, so the sentence cannot go along. Open New task and write it there.");
@@ -5936,7 +6055,7 @@ ${FIT_JS}
     var t = ev && ev.target && typeof ev.target.closest === "function" ? ev.target : null;
     if (!t) return;
     // Cancel gives the words up; leaving the page another way keeps them in the tab for when New task is opened again.
-    if (t.closest("[data-new-task-drop]")) { newTaskForget(); goalForget(); return; }
+    if (t.closest("[data-new-task-drop]")) { newTaskOver(); goalForget(); return; }
     // Written by hand again, or the draft opened: with the automation the person is set on, where the two are for one repository.
     var leads = t.closest("[data-nt-own], [data-nt-use]");
     if (leads && newTaskForm) {
@@ -5965,6 +6084,8 @@ ${FIT_JS}
     }
     // Back to what was being written before. What stands here is put by in its turn, where the person wrote it; a To do's own words are on the To do.
     if (t.closest("[data-nt-aside-back]") && newTaskForm) {
+      var left = newTaskKept();
+      if (left && left.draft) newTaskLeaveAt(left.draft.of, left);
       var here = newTaskRaw(), back = here ? newTaskOwned(here.aside) : null;
       if (back) {
         // At the end of what waits, so that the button reaches each of them in turn.

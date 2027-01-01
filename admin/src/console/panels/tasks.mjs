@@ -30,6 +30,7 @@ import { STOP_FOLLOWING_DOES, followUpAsksEnd, followUpDoingText, followUpEndLef
 import { listed, FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
 import { STEP_STATE_WORDS, stepStates, stepsFileText } from "../../skill-steps-words.mjs";
 import { startedAgain, workAskedWord, workEndedWord, workItemOfRun, workSpentTail } from "../../work-view.mjs";
+import { requestKeyOf } from "@edgehero/pi-dispatch/request-address";
 import { html } from "../html.mjs";
 import { hrefOf } from "../addresses.mjs";
 import * as ui from "../kit.mjs";
@@ -133,8 +134,8 @@ const openHref = (view, item) => {
   const at = tasksHref(view, { open: item });
   return at === null || at.startsWith(`${hrefOf("tasks")}/`) ? at : `${at}#${TASK_OPEN_ANCHOR}`;
 };
-/** Issue #1470: the same task with its To do's form open at what a person pressed (`TODO_DO`). */
-const todoHref = (view, item, question, what) => todoPlace((over) => tasksHref(view, { open: item, do: null, ...over }), question.id, what);
+/** Issue #1470: the same task with its To do's form open at what a person pressed (`TODO_DO`), which the address names. On the board: the list draws no form (issue #1872). */
+const todoHref = (view, card, question, what) => todoPlace((over) => tasksHref(view, { open: card.item, view: null, do: null, pick: requestKeyOf(question.id), ...over }), question.id, what);
 
 /** This page's address with `over` put over the query it was asked with; a null leaves a parameter out. */
 function tasksHref(view, over = {}) {
@@ -365,7 +366,7 @@ const reportedOf = (card, view) => (Array.isArray(view.data?.snapshot?.parked) ?
 /** What stands under such a card (the WorkNeedsYou card's): that its follow-ups wait too, and for an operator the one way on sooner. */
 function heldTail(card, view, { hold, question }) {
   const ordered = hold.kind === "ordered";
-  const act = !canAct(view) || question === null || !/^[a-f0-9]{64}$/.test(question.id ?? "") ? null : ordered ? html`${ui.btn({ href: todoHref(view, card.item, question, "done"), kind: ["sm"], icon: "done", label: TODO_WORDS.early })}<span class="tk__note">opens Done</span>` : todoReleaseForm(question, null);
+  const act = !canAct(view) || question === null || !/^[a-f0-9]{64}$/.test(question.id ?? "") ? null : ordered ? html`${ui.btn({ href: todoHref(view, card, question, "done"), kind: ["sm"], icon: "done", label: TODO_WORDS.early })}<span class="tk__note">opens Done</span>` : todoReleaseForm(question, null);
   return html`${card.item?.startsWith("local:") ? null : html`<p class="ny__s">${TODO_WORDS.followUps}</p>`}${act === null ? null : html`<div class="tk__acts">${act}</div>`}`;
 }
 
@@ -702,7 +703,7 @@ function needCard(card, view, items) {
     return html`<span>${href ? html`<a class="link" href="${href}">${label}</a>` : label}</span>`;
   })}${need.more > 4 ? html`<span><a class="link" href="${open}">All requests</a></span>` : null}`;
   const meta = operator && (spent !== null || run !== null || other !== null) ? html`${spent}${run}${other}` : null;
-  const item = { ...need.item, todo: null, ...(need.item.todoOf ? { todoOf: { ...need.item.todoOf, href: (what) => todoHref(view, card.item, need.item.todoOf.question, what) } } : {}), project: card.project, slot: projectSlot(card.project, s), at: need.item.at ?? card.since, ref: need.item.linkedRef ? need.item.ref : shortRef(card.item), refTitle: need.item.linkedRef ? need.item.refTitle : wholeRef(card.item), refHref: open, refOut: false, beside: cardAsks(card) ? meanwhileText(card) : null, title: operator ? titleOf(view, card.item) ?? need.item.title ?? null : null, titleHref: open, meta };
+  const item = { ...need.item, todo: null, ...(need.item.todoOf ? { todoOf: { ...need.item.todoOf, href: (what) => todoHref(view, card, need.item.todoOf.question, what) } } : {}), project: card.project, slot: projectSlot(card.project, s), at: need.item.at ?? card.since, ref: need.item.linkedRef ? need.item.ref : shortRef(card.item), refTitle: need.item.linkedRef ? need.item.refTitle : wholeRef(card.item), refHref: open, refOut: false, beside: cardAsks(card) ? meanwhileText(card) : null, title: operator ? titleOf(view, card.item) ?? need.item.title ?? null : null, titleHref: open, meta };
   return needItemHtml(item, { size: "card", now: view.now, viewer: !operator, solid: true, open: view.query?.open === card.item });
 }
 
@@ -795,7 +796,7 @@ export function listSay(card, view, items) {
   const lead = operatorOf(view) && typeof item.lead === "string" && item.lead !== "" ? `“${item.lead}”` : null;
   // A row has no room for the choices: its button opens the task beside the list, where they stand under the question.
   const back = todo && item.request.question.returned !== undefined;
-  const acts = todo && canAct(view) ? html`<div class="tk__acts">${ui.btn({ href: todoHref(view, card.item, item.request.question, back ? "again" : "done"), kind: ["sm"], icon: back ? "rerun" : "done", label: back ? TODO_WORDS.sendAgain : TODO_WORDS.more })}</div>` : canAct(view) ? html`<div class="tk__acts">${ui.btn({ href: openHref(view, card.item), kind: ["sm"], icon: approval ? "done" : "comment", label: approval ? "Decide" : "Answer" })}</div>` : null;
+  const acts = todo && canAct(view) ? html`<div class="tk__acts">${ui.btn({ href: todoHref(view, card, item.request.question, back ? "again" : "done"), kind: ["sm"], icon: back ? "rerun" : "done", label: back ? TODO_WORDS.sendAgain : TODO_WORDS.more })}</div>` : canAct(view) ? html`<div class="tk__acts">${ui.btn({ href: openHref(view, card.item), kind: ["sm"], icon: approval ? "done" : "comment", label: approval ? "Decide" : "Answer" })}</div>` : null;
   return { text: html`${lead ?? `${word}: a person ${todo ? "does" : "decides"} this`}${lead === null ? null : html`<small>${back ? html`${todoReturnedHtml(item.request.question, item.todoOf?.words ?? null, view.now)} ` : null}${todo ? html`${NEED_GROUPS.do} · ${todoListText(item.request.question, view.now)}` : groupedWordOf(item, !operatorOf(view))}${item.flagged === true ? `. ${NEED_FLAGGED}` : null}</small>`}`, mark: itemMark(item, { viewer: !operatorOf(view) }), acts };
 }
 

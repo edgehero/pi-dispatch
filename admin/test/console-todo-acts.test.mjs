@@ -142,7 +142,7 @@ test("the form picks nothing at first; each way shows its own fields alone, by t
   assert.deepEqual(picked(page), []);
   const form = formOf(parseDocument(page));
   assert.deepEqual(form.querySelectorAll("input[type=radio]").map((r) => [r.value, r.getAttribute("data-action-is"), r.getAttribute("data-key"), r.getAttribute("data-posts")]), [["_wait", "todo-hold", "hold", "ordered"], ["_done", "todo-report", "outcome", "done"]]);
-  assert.equal(form.querySelector("a.ny__opt--to").getAttribute("href"), `${URL_93}?do=no#${FORM}`, "I don't agree opens its own ways in the form's place");
+  assert.equal(form.querySelector("a.ny__opt--to").getAttribute("href"), `${URL_93}?do=no&question=${TODO_ID}#${FORM}`, "I don't agree opens its own ways in the form's place");
   const css = CONSOLE_CSS;
   for (const row of ["_wait", "_done"]) {
     assert.ok(form.querySelectorAll(`[data-with="${row}"]`).length > 0, row);
@@ -191,7 +191,7 @@ test("a held To do says who ordered it and until which day, and offers the three
   assert.match(textOf(held), /Ordered by ops, [^.]*\. It asks again on Sat 10 Oct: Did it arrive\? Until then it waits in In line and holds no slot\. Follow-ups on this task wait too, until it is reported\. Note by ops: order BX-2207\./);
   assert.ok(formOf(held) === null, "no form until a person presses for one");
   const early = held.querySelectorAll("a.btn").find((a) => textOf(a) === "It came early");
-  assert.equal(early.getAttribute("href"), `${URL_93}?do=done#${FORM}`);
+  assert.equal(early.getAttribute("href"), `${URL_93}?do=done&question=${TODO_ID}#${FORM}`);
   assert.deepEqual(buttons(held).filter((b) => /early|Another|back/.test(b)), ["It came early", "Another day", "Take it back"]);
   const open = formOf(parseDocument(await TODO_ACTS_DRAW["task-todo-early.operator"]()));
   // What came of it, and no second order: a later day has a button of its own beside it.

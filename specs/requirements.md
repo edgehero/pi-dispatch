@@ -4077,7 +4077,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   needs a look first with the button that helps; a viewer the same with no button. A refused start names each of its models no sign-in's catalog offers. A resident's
   To do (#1462, a page of version 2) shall be drawn in its Needs you as a task's (its steps ticked at once, a day held, a report
   with what it asked to have back), its report free (`todo-report` `mayBeFree`) and written on its record alone, starting no
-  run, reaching its `/inbox`; Home and the board lead to its form on its page. Acceptance:
+  run, reaching its `/inbox`; Home leads to its form on its page. AMENDED 2027-01-01 (#1872): the same form shall stand
+  wherever that To do is drawn whole: in Needs you, on Tasks with it open, and on the page of the task it is about, with the site that was closed to its runs.
+  A choice in an address is about one To do, which the address names, and opens no other's form. Acceptance:
+  `admin/test/console-todo-anywhere.test.mjs`,
   `admin/test/console-resident-edit.test.mjs`, the panel goldens `resident-edit*`, `resident-new*`, `resident-add-*`,
   `resident-model-not-offered`, `residents-resume-preview`, `resident-restart-preview` and `resident-page-todo*`, and the
   calm cards' ledgers.
@@ -18239,6 +18242,8 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2027-01-01 (#1872, an always-on automation's To do anywhere) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the bullet of an always-on automation's forms: its To do is done with in Needs you, on Tasks and on its task's page too, where it was drawn with its steps and no way to report it; an address says which To do its choice is about. |
+| 2027-01-01 (#1881, a changed draft is the draft's) | **`REQ-OPERATOR-CONSOLE-SCREENS` UNCHANGED, checked**: the words of New task are kept in the tab as it says. What is changed in a draft of pi's is kept with that draft now, and no longer in the place of them. |
 | 2026-12-31 (#1835, pi looks first) | **NEW `REQ-LOOK-FIRST`**: before an issue that nobody asked for opens, whether the same one is there. **`REQ-FINISH-LINE` AMENDED**: a finding may be a comment on the issue that is open. **`REQ-MAIN-AFTER-MERGE` AMENDED**, The fix: it says what was tried. **`REQ-SAME-TASK` AMENDED**: what is not in it. UNCHANGED, checked: `REQ-WATCH-TRIGGER`, which keeps one issue for each fault by itself, and `REQ-RESIDENT-SERVICES`, whose proposals open nothing. |
 | 2027-01-01 (#1845, #1846, #1849, #1852, #1864, #1877, open bugs) | **`REQ-TRIGGER-AUTHOR-GATE` AMENDED**: the label an event added picks the rule. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**: a limit after the tools ran ends the job whatever a reading shows; ChatGPT's refusal in words alone. **`REQ-JOB-ACTIVITY-LIMITS` AMENDED**: what a runner writes while it loads is no start. **`REQ-DEPLOYMENT-BOOTSTRAP` AMENDED**: a unit names Homebrew's fixed link. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, (a2), #1877: a folder run an event started is settled by its automation's next good run there. |
 | 2026-12-31 (#1844, who pays) | **`REQ-LOGIN-LIMITS` AMENDED**, On the console: who pays is named by the rule of the pickup, both where both do; a pool whose jobs are refused says so of each of its models; jobs that wait are not called refused. The Models read gains `payers` and `refused`. UNCHANGED, checked: what the worker starts, refuses and lets wait. |
