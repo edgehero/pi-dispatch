@@ -536,6 +536,9 @@ test("#1605 two automations with one pool, each on its own login: each is judged
   const unread = claudeOf({ connections: free, runs: [{ onlyLogins: { anthropic: "nobody" } }, {}], triggers: { ...snapshot.triggers, loginGroupsUnread: true } });
   assert.deepEqual(unread.map((c) => [c.stoppedCode ?? null, c.payerUnread ?? false]), [[null, true], [null, false]]);
   assert.equal("payerUnread" in shut, false);
+  // A machine with no login at all has a key that pays, and no group changes that.
+  const [keyed] = claudeOf({ connections: [], runs: [{}], triggers: { ...snapshot.triggers, loginGroupsUnread: true } });
+  assert.equal("payerUnread" in keyed || "loginUnread" in keyed, false);
   // A model that no key can pay for is a plan's all the same: what nobody knows is whether a login may run it. And an agent is told one thing of each.
   const google = view({ entries: [{ on: { type: "cron", pattern: "0 6 * * *" }, run: { kind: "github", repository: "acme/web", flow: "fix", modelSelection: { strategy: "random", candidates: ["google-ai-ultra/gemini-4-neon", "anthropic/claude-haiku-4-5"] }, onlyLogins: { "google-ai-ultra": "team", anthropic: "team" } } }], snapshot: { ...snapshot, triggers: { ...snapshot.triggers, loginGroupsUnread: true }, subscriptionAuth: { state: "ready", partial: false, hosts: {}, connections: free } } });
   assert.deepEqual(google.randomPools[0].candidates.map((c) => [c.payerUnread ?? false, c.loginUnread ?? false]), [[false, true], [true, false]]);

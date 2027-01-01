@@ -242,6 +242,7 @@ test("retries switch only with persisted safe provider failure; crashes and tool
 	assert.equal((await select(redis, { retry: true, now: () => NOW + 90 * 24 * 3600_000 })).ref, fallback, "a pause longer than retention never permits unsafe cross-model replay");
 	await writeModelAttempt(redis, "queue:j", { ref: primary, safe: true, failure: { kind: "rate-limited" } });
 	assert.equal((await select(redis, { retry: true })).ref, fallback);
+	assert.equal((await readModelAttempt(redis, "queue:j")).worked ?? false, false, "a failure that is safe did none of the work, so a later try stays free too");
 	assert.equal((await select(redis, { retry: true, recoveryModel: primary })).ref, primary, "checkpoint model outranks cooldown and safe retry");
 });
 

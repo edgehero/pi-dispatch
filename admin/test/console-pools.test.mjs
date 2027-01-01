@@ -380,6 +380,17 @@ test("issue #1868: an automation that is held to a group of logins says the same
   assert.deepEqual(mix({ models: { randomPools: [{ index: 0, part: "work", candidates: [{ ref: SONNET, payerUnread: true }] }] } }, { index: 0 })[0], ["rest", true, false]);
 });
 
+test("issue #1868: one automation of a pool whose groups can't be read differs from the others, and no cap is named for a model whose payer nobody knows", async () => {
+  const held = { anthropic: "team" }, { entries } = payerUnread("unread", held), first = (change) => entries.map((entry, i) => change(entry, i === 0));
+  const one = payerUnread("unread", held, first((entry, at) => (at ? entry : { ...entry, run: { ...entry.run, onlyLogins: undefined } })));
+  assert.equal(one.view.sharedPools.find((p) => p.name === "strong").differs, "logins");
+  assert.match(said(await drawPools("models-all", one), "p-wlg-pool"), /claude-sonnet-5-5 43% of the draws who pays is not known whether it can run is not known Claude can run Claude can run/);
+  // Its own pool of two models, and nobody knows who pays for either: neither the cap of plans nor that of a key is theirs to say.
+  const caps = async (loginGroups) => said(await drawPools("models-all", payerUnread(loginGroups, held, first((entry, at) => (at ? { ...entry, run: { ...entry.run, modelSelection: { strategy: "random", candidates: [SONNET, HAIKU] }, models: [SONNET, HAIKU] } } : entry)))), "p-wm2-pools").match(/Fix api issues (No model .*?) Change its weights/)?.[1];
+  assert.equal(await caps("unread"), "No model is left out now.");
+  assert.match(await caps({ team: { provider: "anthropic", logins: ["claude-work"] } }), /^No model is left out now\. Plans up to \$20\.00 at list price\.$/);
+});
+
 test("issue #1868: a model that only a plan can pay for names that plan, and says that nobody knows whether a login may run it", async () => {
   const google = payerUnread("unread", { "google-ai-ultra": "team" }), list = await drawPools("models", google), own = await drawPools("model-pool", { ...google, query: { name: "strong" } }), full = await drawPools("models-all", google);
   assert.match(said(list, "p-wpls-pools"), /86% on plans, 14% on OpenRouter\. Whether gemini-4-neon can run is not known, since the groups of logins could not be read\./);
