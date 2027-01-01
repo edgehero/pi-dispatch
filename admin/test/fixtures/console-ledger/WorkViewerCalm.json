@@ -1,12 +1,12 @@
 {
   "card": "WorkViewerCalm",
   "pr": 1734,
-  "words": "6fb33070118233e3cc8424663092df62bec8d1e869b39176dfa33e6700cf4d3f",
+  "words": "76dfd70106ad111700c52bc0c7612987359a574810f6dea2cae7e4a3327c27a1",
   "elements": [
     {"el":"p-wvwc-work","kind":"panel","status":"new","as":"p-whc-work","source":"admin/src/console/panels/home.mjs#homeFlow","golden":["panels/overview-looks.viewer"],"shows":["In line","Waits","Ready to merge"]},
     {"el":"p-wvwc-goals","kind":"panel","status":"new","as":"p-whc-goals","source":"admin/src/console/panels/home.mjs#homeGoals","golden":["panels/overview-looks.viewer"],"shows":["A goal by 14 Nov","days of slack"]},
     {"el":"p-wvwc-waits","kind":"panel","status":"new","as":"p-whc-you","source":"admin/src/console/panels/home.mjs#homeYou","golden":["panels/overview-looks.viewer"],"shows":["Waits for ops or sam","you have nothing to do"]},
-    {"el":"p-wvwc-today","kind":"panel","status":"new","as":"p-whc-today","source":"admin/src/console/panels/home.mjs#homeRuns","golden":["panels/overview-looks.viewer"],"shows":"Today"},
+    {"el":"p-wvwc-today","kind":"panel","status":"new","as":"p-whc-today","source":"admin/src/console/panels/home.mjs#homeRuns","golden":["panels/overview-looks.viewer"],"shows":"Today","reason":"The line of reviews comes with #1884."},
     {"el":"p-wvwc-week","kind":"panel","status":"new","as":"p-whc-week","source":"admin/src/console/panels/home.mjs#homeWeek","golden":["panels/overview-looks.viewer"],"shows":"Last 7 days"},
     {"el":"p-wvwc-may","kind":"panel","status":"new","source":"admin/src/console/panels/looks-along.mjs#homeLooks","golden":["panels/overview-looks.viewer"],"shows":["You look along","You see where work is","You do not see what it says","To do more, ask ops or sam","ops invited you on"]},
     {"el":"p-wvwc-door","kind":"panel","status":"illustrative","reason":"A state of the sign-in page, which draws no panel of a page: the lines below name the stored page that holds its words."},

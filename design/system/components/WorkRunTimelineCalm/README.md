@@ -1,15 +1,16 @@
 Home > Timeline, calm: what has been worked on, and what comes next?
 
-**Built (#1721), by the rules of #1675**, at `/timeline`. It took the place of the card of #1356, whose anchor still opens the chart. Where the console differs: at most 8 lines of projects or machines, each with at most four rows of bars, then a line that says how many more and leads to them; a title is an operator's, and everyone else reads the task's number; a time of your own opens the old browser of all runs in the same place.
+**Built (#1721), by the rules of #1675**, at `/timeline`. It took the place of the card of #1356, whose anchor still opens the chart. Where the console differs: at most 8 lines of projects or machines, each with at most four rows of bars, then a line that says how many more and leads to them; a title is an operator's, and everyone else reads the task's number; a time of your own opens the old browser of all runs in the same place. **Not built yet (#1884)**: the line of reviews, and what a review found under the bar you pick.
 
 **How a person uses it.**
 - **The chart** has a line for each run, by project or by machine, each with its title and never with its id alone. Left of now it ran, right of now it is in line.
+- **Reviews** stand on a line of their own under the other runs of their project, with that word above it and the title of what was reviewed (#1884). The bar you pick says what the review found.
 - **The bar you picked** opens under it, with its steps.
 - **Why the next ones wait**: one line each.
 - Earlier, Later and Now move it. A person who wants a list has Runs as a list.
 - **Its other states** stand under the page on this card, never on it.
 
-**Panels.** `p-wrtc-chart`, `p-wrtc-one`, `p-wrtc-wait`, `p-wrtc-rest`, `p-wrtc-xall`, `p-wrtc-xhover`, `p-wrtc-xstates`.
+**Panels.** `p-wrtc-chart`, `p-wrtc-one`, `p-wrtc-wait`, `p-wrtc-rest`, `p-wrtc-rv`, `p-wrtc-xall`, `p-wrtc-xhover`, `p-wrtc-xstates`.
 
 **The server provides.** The day's runs, what runs, waits and asks from the snapshot, and older runs from each machine's history for a day or 7 (`timeline-window.mjs`).
 

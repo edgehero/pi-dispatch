@@ -1007,11 +1007,16 @@ HOME_RUNS = [
     ("billing", 0, "run", "14:58", None, "gh-3c90", "billing#261, running on build3"),
     ("billing", 1, "ref", "15:30", None, "gh-e9a0", "billing#260, refused at 15:30: build3&#39;s network proxy is down"),
     ("docs", 0, "parked", "15:01", "15:20", "gh-6d3b", "docs#88 asked you at 15:20"),
-    ("docs", 1, "parked", "14:11", "14:32", "gh-5b3e", "docs#93, a To do for you since 14:32"),
+    ("docs", 0, "parked", "14:11", "14:32", "gh-5b3e", "docs#93, a To do for you since 14:32"),
 ]
 
 
-def run_summary(runs=HOME_RUNS):
+# The reviews of the same hours (#1884), on a line of their own under the other runs of their project: from, until (None: at work), its run, what it looked at.
+HOME_REVIEWS = [("api", "14:22", "14:29", "gh-1f0c", "a review of api#118"), ("web", "14:49", "14:56", "gh-9a37", "a review of web#516"), ("web", "15:33", None, "gh-b6e2", "a review of web#521"),
+                ("billing", "14:50", "14:57", "gh-c418", "a review of billing#259")]
+
+
+def run_summary(runs=HOME_RUNS, reviews=(), more=None):
     """The run timeline as a summary (#1476): one row per project, each run a thin bar on its lane, no words on the bars.
     Left of now what ran, right of now what is in line, dashed. A bar is a link to its run, and says what it was on hover
     and focus. Under it one sentence counts the window. The Timeline page draws the same runs in full, with their names."""
@@ -1023,10 +1028,15 @@ def run_summary(runs=HOME_RUNS):
     rows = []
     for p in dict.fromkeys(r[0] for r in runs):
         mine = [r for r in runs if r[0] == p]
-        h = (max(r[1] for r in mine) + 1) * pitch + 9
+        looks = [r for r in reviews if r[0] == p]
+        h = max((max(r[1] for r in mine) + 1) * pitch + 9, 34) + 22 if looks else max((max(r[1] for r in mine) + 1) * pitch + 9, 28 if reviews else 0)
+        off = 5 if reviews and not looks and h == 28 and max(r[1] for r in mine) == 0 else 0  # one line of bars stands beside the middle of its tag
         marks = []
+        for _, a, b, rid, what in looks:
+            tip = f"{rid}: {what}" + ("" if b else ", at work")
+            marks.append(f'<a href="#" aria-label="{tip}"><rect class="{'tp--ok' if b else 'tp--run'}" x="{pc(a):.2f}%" y="{h - 15}" width="{max((pc(b) if b else now) - pc(a), 0.6):.2f}%" height="6" rx="3"><title>{tip}</title></rect></a>')
         for _, lane, kind, a, b, rid, what in mine:
-            y = 6 + lane * pitch
+            y = 6 + off + lane * pitch
             tip = f"{rid}, in line: {what}" if kind == "next" else f"{rid}: {what}"
             if kind == "ref":
                 shape = f'<circle class="rsum-ref" cx="{pc(a):.2f}%" cy="{y + 3}" r="4"><title>{tip}</title></circle>'
@@ -1037,10 +1047,13 @@ def run_summary(runs=HOME_RUNS):
                 shape = f'<rect class="{cls}" x="{x0:.2f}%" y="{y}" width="{max(w, 0.6):.2f}%" height="6" rx="3"><title>{tip}</title></rect>'
             marks.append(f'<a href="#" aria-label="{tip}">{shape}</a>')
             if kind == "parked":
-                marks.append(f'<line class="tail" x1="{pc(b):.2f}%" x2="{now:.2f}%" y1="{y + 3}" y2="{y + 3}"/>')
+                nxt = min([pc(r[3]) for r in mine if r[1:3] == (lane, "parked") and r[3] > a], default=now)  # requests on one line share its dots
+                marks.append(f'<line class="tail" x1="{pc(b):.2f}%" x2="{nxt:.2f}%" y1="{y + 3}" y2="{y + 3}"/>')
         fut = f'<rect class="tl-future" x="{now:.2f}%" y="0" width="{100 - now:.2f}%" height="100%"/>'
         nl = f'<line class="tnow" x1="{now:.2f}%" x2="{now:.2f}%" y1="0" y2="100%"/>'
-        rows.append(f'<span class="rsum__lbl">{ptag(p)}</span><svg class="rsum__r" height="{h}" role="img" aria-label="{p} runs">{fut}{grid}{nl}{"".join(marks)}</svg>')
+        cut = f'<a class="rsum-m" href="#">{more[p]} more</a>' if more and p in more else ""
+        lbl = f'<span class="rsum__lbl rsum__lbl--rv"><span>{ptag(p)}{cut}</span><small>reviews</small></span>' if looks else f'<span class="rsum__lbl">{ptag(p)}{cut}</span>'
+        rows.append(f'{lbl}<svg class="rsum__r" height="{h}" role="img" aria-label="{p} runs">{fut}{grid}{nl}{"".join(marks)}</svg>')
     # A narrow card keeps the whole hours that stand clear of now; the rest come back where there is room.
     near = lambda t: abs(ov.m(t) - ov.m("15:39")) < 30
     axis = "".join(f'<text class="tax{" tax--wide" if t.endswith(":30") or near(t) else ""}" x="{pc(t):.2f}%" y="14" text-anchor="middle">{t}</text>'

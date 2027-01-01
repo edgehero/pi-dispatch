@@ -21258,6 +21258,14 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     - *Rejected:* the same switch for everyone. One press would take the bound from each project that holds something.
     - *Rejected:* any site, only to read. The proxy does not see inside an encrypted connection, so it could not keep that promise.
     - *Rejected:* that pi proposes it. What pi reads could then ask for it.
+    **AMENDED 2027-01-01 (#1884): a review can be seen on Today and on the Timeline, and Home counts what has no room.** Both drew a
+    review as any other run, since a day's run row carries neither its flow nor its purpose. With 3 runs at work and 2 requests that
+    wait, Home left out 6 of 11 finished runs and never drew `row.more`. Reviews get a line of their own under the other runs of
+    their project, at most two rows of bars, beside the four the project has; the requests that wait share one; and Home says
+    "3 more". Done is drawn in `--line-strong`, in the key too. Not built yet.
+    - *Rejected:* a colour for a review. Amber is Held on these charts, and a review that failed has to be red.
+    - *Rejected:* knowing a review by its title or by a name of a label. An operator names both, so a page would guess.
+    - *Rejected:* a switch that shows reviews. The owner asked to see them, and a switch is one more thing to find.
     **AMENDED 2026-12-30 (#1792): a task's story begins with the people.** The worker reads the comments on the look it makes
     anyway, and only where the item changed, so a page still never asks a forge (`REQ-TASK-STORY`).
     - *Rejected:* reading them as the page opens. A page would wait on a forge, and each view would spend the budget the jobs use.
@@ -30923,3 +30931,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2027-01-01 (#1872, a To do ends where its last step ends) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": one button right under the steps on every page that shows a To do, and why neither a tick nor a press without a preview sends it; and a closed site has its button on its own line. The design and its check alone: no page of the console changes. |
 | 2027-01-01 (#1875 and #1876, a site that is closed to pi) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": what a button opens stands under its line and has at least 260 px, a list of what went wrong has what is still wrong, and a project can have one switch for any site. The design and its check alone: no page of the console changes, and no list of the proxy does. |
 | 2027-01-01 (#1857, #1856, #1859, two requests that were lost and a preview that was too low) | **`DES-REQUEST-HISTORIES` AMENDED**: its advices 3 and 4 are built, and what the replay counts since. **`DES-OPERATOR-CONSOLE` AMENDED**, Paid actions and the reserve: the models a job's roles add. |
+| 2027-01-01 (#1884, the review runs on Today) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": on Home's Today and on the Timeline the reviews of a project have a line of their own, the requests that wait share one, and Home says how many runs had no room. The design alone: no page of the console changes, and no record of a run does. |
