@@ -115,7 +115,7 @@ STATUS = {
     "WorkAutomationHistoryCalm": (BUILT, "Built by #1710, part of #1675: its last 24 hours and its runs, what waits, what its jobs get on each machine, a schedule with Fire now, and Delete with its lines to paste back."),
     "WorkKnowledgeCalm": (BUILT, "Built by #1708, part of #1675: what a project knows, with what pi proposes, what to look at again, and how often each answer helped."),
     "WorkZeroTouchCalm": (BUILT, "Built by #1713, part of #1675. Zero touch: the question runs keep asking, how often a run needed a person, and whether the last fixes helped."),
-    "WorkNetworkCalm": (BUILT, "Built by #1714, part of #1675. Network: what was refused, and what a job may reach. Finding a site, and Allow under its line, come with #1875. Any site for a project comes with #1876."),
+    "WorkNetworkCalm": (BUILT, "Built by #1714, part of #1675. Network: what was refused, and what a job may reach. Finding a site, and Allow under its line, by #1875. Any site for a project comes with #1876."),
     "WorkWatchCalm": (BUILT, "Built by #1711, part of #1675: what came in today, what was found, the rules and their sources, what pi suggests and who decides. A rule's board and one dispatcher keep a page of their own (#1359, #1268)."),
     "WorkJobsCalm": (BUILT, "Built by #1714, part of #1675. Fleet, Jobs: what runs, what is held and why, and what failed."),
     "WorkLocksCalm": (BUILT, "Built by #1714, part of #1675. Fleet, Locks: who holds what, and who waits for it."),

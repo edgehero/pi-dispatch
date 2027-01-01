@@ -61,18 +61,31 @@ export const networkReads = ({ refused = got(NETWORK_ROWS, { untied: 7 }), machi
 });
 const triggers = NETWORK_ENTRIES.map((e, index) => ({ index, name: e.name, type: e.on.type, id: e.on.id, flow: e.run.flow }));
 /** Fleet > Network as `role` reads it. */
-export async function drawNetwork(query = "", { role = "operator", readOnly = false, network = undefined, who = null, ...world } = {}) {
+export async function drawNetwork(query = "", { role = "operator", readOnly = false, network = undefined, who = null, waits = null, ...world } = {}) {
   role = readerOf("network", role);
   const parsed = parsePageQuery("network", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   const snap = FLEET_CARD_SNAPSHOT();
-  const snapshot = { ...snap, triggers: { ...snap.triggers, triggers } };
+  const snapshot = { ...snap, triggers: { ...snap.triggers, triggers }, ...(waits === null ? {} : { parked: waits.parked }) };
   const reads = networkReads(world);
-  const data = await loadPageData("network", parsed.query, { now: () => NOW, fleet: { snapshot: async () => snapshot, parkedCount: async () => 0, ...reads, ...(network === undefined ? {} : { refusedHosts: network }) } }, who ?? { role });
+  const data = await loadPageData("network", parsed.query, { now: () => NOW, fleet: { snapshot: async () => snapshot, parkedCount: async () => 0, ...(waits?.reads ?? {}), ...reads, ...(network === undefined ? {} : { refusedHosts: network }) } }, who ?? { role });
   const page = await renderPage("network", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, maxStreams: 4 });
   assert.equal(page.status, 200);
   return Object.assign(new String(page.html), { data });
 }
+/** An open To do of a task and a question of an always-on automation, each of which waits for a site (issue #1875). */
+const ASK = (n) => n.repeat(64);
+export const NETWORK_WAITS = Object.freeze({
+  parked: [
+    { target: "acme/web#12", jobId: "gh-ask1", kind: "github", reason: "awaiting-input", at: NOW - 2 * HOUR, question: { id: ASK("a"), state: "open", mode: "fresh" } },
+    { resident: "page-watch", reason: "awaiting-input", at: NOW - HOUR, question: { id: ASK("b"), state: "open", mode: "page" } },
+    { target: "acme/web#13", jobId: "gh-ask2", kind: "github", reason: "awaiting-input", at: NOW - HOUR, answered: true, question: { id: ASK("c"), state: "open", mode: "fresh" } },
+  ],
+  reads: {
+    requestTexts: async ({ questions }) => ({ texts: Object.fromEntries(Object.entries({ [ASK("a")]: { todo: { closedSites: [{ host: "pypi.org", count: 2 }, { host: "fonts.googleapis.com", open: { level: "everyone", names: "fonts.googleapis.com" } }] } }, [ASK("b")]: { request: { egressHosts: ["registry.yarnpkg.com"] } }, [ASK("c")]: { todo: { closedSites: [{ host: "db.example.com", count: 1 }] } } }).filter(([id]) => questions.includes(id))) }),
+    workTitles: async (items) => ({ titles: Object.fromEntries(items.map((item) => [item, "Show when a parcel arrives"])), openedBy: {} }),
+  },
+});
 const LONG = `${"a-very-long-label-of-a-host-name-that-a-job-typed".padEnd(63, "x")}.${"another-very-long-label".padEnd(63, "y")}.example.com`;
 const LONG_ID = "p".repeat(32);
 const LONG_ENTRY = { on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "x".repeat(64), egress: { allow: [LONG] } } };
@@ -87,6 +100,9 @@ const nothing = got([]);
 
 export const NETWORK_DRAW = Object.freeze({
   "network-refused.operator": () => drawNetwork("list=automation-0"),
+  // What an open request waits for stands first, whatever missed more runs.
+  "network-waits.operator": () => drawNetwork("", { waits: NETWORK_WAITS }),
+  "network-waits.viewer": () => drawNetwork("", { role: "viewer", waits: NETWORK_WAITS }),
   "network-refused.viewer": () => drawNetwork("", { role: "viewer" }),
   "network-readonly.operator": () => drawNetwork("", { readOnly: true }),
   "network-by-project.operator": () => drawNetwork("by=project&list=project-billing"),

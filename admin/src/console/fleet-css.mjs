@@ -139,16 +139,41 @@ export const FLEET_CSS = `
 .cl--act a.btn, .cl--act .act .btn { max-width: 260px; height: auto; min-height: 32px; padding-block: 5px; white-space: normal; overflow-wrap: anywhere; }
 .cl small .code { white-space: normal; overflow-wrap: anywhere; }
 #p-wsc-look a.btn > .ic { display: none; }  /* its line has the arrow */
-.jb .act, .bz--a .wnet-pick { justify-self: end; margin: 0; }
+.jb .act { justify-self: end; margin: 0; }
 .mrow--b .act { margin: 0; }
 .mcl, .jb, .lk, .mrow, .bz, .rch, .vn, .sets { overflow-wrap: anywhere; }
 .vn small a { font-size: inherit; line-height: inherit; }
 .mc .mc-w a { color: inherit; }
-.wnet-menu__h { padding: 6px 10px 2px; font-size: 12.5px; }
+/* Network (issue #1875): each site on its line, its preview under it as wide as the list, and the search. */
+.bz--a li[hidden] { display: none; }
+.bz-act { justify-self: end; }
+.bz-act .act { margin: 0; }
+.bz--a li > .cslot { grid-column: 1 / -1; padding: 4px 0 16px; }
+.pv.pv--in { padding: 18px 20px; border-radius: 18px; background: var(--surface-2); }
+.pv--in h2.pg-say { margin: 0 0 14px; font-size: 17px; line-height: 24px; }
+.pv--in .ops--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 0 12px; }
+.pv--in .ops--2 li { display: block; margin: 0; padding: 0; border: 0; }
+.pv--in .ops--2 .op { height: 100%; background: var(--surface); }
+.pv--in .ops--2 .op--on.op--on { box-shadow: inset 0 0 0 2px var(--ink); }
+.pv--in .ops--2 .op--on .op__r { box-shadow: inset 0 0 0 5.5px var(--ink); }
+.pv--in .pv-on { margin: 0 0 8px; }
+.pv--in .pv-w { display: flex; gap: 8px; align-items: flex-start; color: var(--ink); }
+.pv--in .pv-b { margin-top: 12px; }
+.pv--in .btn { justify-self: auto; }
+#p-wnc-ref .wf-card__end { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+#p-wnc-ref .wf-box[type=search] { width: 190px; }
+.wnet-slot > td { padding: 4px 0 16px; }
+@media (max-width: 760px) {
+  .bz-act { justify-self: start; }
+  .pv.pv--in { padding: 16px; }
+  .pv--in .ops--2 { grid-template-columns: minmax(0, 1fr); }
+  #p-wnc-ref .wf-card__end { flex: 1 1 100%; margin: 0; }
+  #p-wnc-ref .wf-box[type=search] { width: 100%; }
+}
 @media (max-width: 988px) {
   .cl--act.cl--say .act { margin-left: 30px; }
   .cl--act.cl--say .act .btn { min-width: 0; }
-  .jb .act, .bz--a .wnet-pick { justify-self: start; }
+  .jb .act { justify-self: start; }
   .jb .jb--held a:not(.btn) { padding-right: 12px; }
 }
 `;

@@ -42,9 +42,9 @@ const formsOf = (html, action) => [...html.matchAll(new RegExp(`<form\\b[^>]*dat
 })));
 
 function httpTo(port) {
-  return (path, { body = null, cookie = null } = {}) => new Promise((resolve, reject) => {
+  return (path, { body = null, cookie = null, headers: extra = {} } = {}) => new Promise((resolve, reject) => {
     const data = body === null ? null : JSON.stringify(body);
-    const headers = { host: `127.0.0.1:${port}`, ...(cookie ? { cookie } : {}), ...(data === null ? {} : { "content-type": "application/json", origin: `http://127.0.0.1:${port}`, "sec-fetch-site": "same-origin", "content-length": Buffer.byteLength(data) }) };
+    const headers = { ...extra, host: `127.0.0.1:${port}`, ...(cookie ? { cookie } : {}), ...(data === null ? {} : { "content-type": "application/json", origin: `http://127.0.0.1:${port}`, "sec-fetch-site": "same-origin", "content-length": Buffer.byteLength(data) }) };
     const req = request({ host: "127.0.0.1", port, method: data === null ? "GET" : "POST", path, headers }, (res) => {
       const chunks = [];
       res.on("data", (c) => chunks.push(c));
@@ -144,7 +144,7 @@ async function world(t, { project = {}, member = (repo) => `github:${repo}`, tri
 }
 
 test("what a worker's store wrote is on the page, each form it draws is one its action takes, and a Confirm shows on the next page of either console", { skip: VALKEY ? false : "needs VALKEY_TEST_URL (CI sets it)", timeout: 90_000 }, async (t) => {
-  const { direct, dir, entry, files, asked, err, one, two, both, wait } = await world(t);
+  const { repo, direct, dir, entry, files, asked, err, one, two, both, wait } = await world(t);
   const first = await one.page("/fleet/network");
   const refused = text(first, "p-wnc-all");
   assert.match(refused, /7 requests to at least 3 hosts, on 1 machine/, refused);
@@ -193,6 +193,15 @@ test("what a worker's store wrote is on the page, each form it draws is one its 
     posted += 1;
   }
   assert.ok(posted >= 14, String(posted));
+
+  // What Allow opens under its line (issue #1875): the short preview, with the project picked. Its words are the stored page's (`network-allow`).
+  const line = formsOf(first.slice(first.indexOf('<section id="p-wnc-ref"')), "egress-allow").find((b) => b.levels !== undefined && b.names === "registry.yarnpkg.com");
+  assert.deepEqual({ ...line, pageDigest: null }, { level: "project", levels: "project automation everyone", project: "web", index: 0, pageDigest: null, run: "gh-3", names: "registry.yarnpkg.com" });
+  const opened = await one.call("/api/act/egress-allow/preview", { cookie: one.cookies[0], body: line });
+  assert.equal(opened.status, 200, opened.text);
+  const allowFile = new URL("./fixtures/console/network-allow-preview.json", import.meta.url), allowHtml = JSON.parse(opened.text).html.replaceAll(repo, "acme/web").replaceAll(repo.split("/")[1], "web");
+  if (process.env.UPDATE_CONSOLE_FIXTURES === "1") writeFileSync(allowFile, `${JSON.stringify({ html: allowHtml }, null, 2)}\n`);
+  assert.equal(JSON.parse(readFileSync(allowFile, "utf8")).html, allowHtml, "run with UPDATE_CONSOLE_FIXTURES=1, then draw the goldens again");
 
   // Allowed from its row: the next page of this console and of the other show the list, and the suggestion is gone.
   const allow = formsOf(first, "egress-allow").find((b) => b.level === "automation" && b.names === "registry.yarnpkg.com");
@@ -316,21 +325,29 @@ test("a person lets pi read the site that was closed to it, for whom they say, a
   const drawn = JSON.parse(seen.text);
   assert.match(drawn.html, /<h2>Let pi read parcels\.example\.com\?<\/h2>/);
   assert.match(drawn.html, /It stands in the issue, written by sam/);
-  assert.match(drawn.html, /aria-pressed="true" data-put="level" data-put-value="automation"[^>]*>.*?Fix frontend issues/);
-  assert.match(drawn.html, /data-put-value="project".*?Project web.*?data-put-value="everyone"/);
+  assert.match(drawn.html, /aria-pressed="true" data-put="level" data-put-value="project"[^>]*>.*?Project web.*?data-put-value="automation".*?Fix frontend issues.*?data-put-value="everyone"/, "the project is picked: its next automation would meet the same site (#1875)");
   assert.match(drawn.ask.button, /^Allow it, and let pi go on/);
-  assert.doesNotMatch(drawn.html, /pv--stop|btn--danger/, "for its own automation, of a site somebody who may start a job named");
+  assert.doesNotMatch(drawn.html, /pv--stop|btn--danger/, "for its own project, of a site somebody who may start a job named");
   assert.deepEqual(allowsOf(w), [null], "a preview opens nothing");
   // The stored page of this preview (`task-todo-site-preview`): these words, with the example's own names.
   const kept = JSON.parse((await press(w.one, "todo-site", "preview", { ...body, note: "Look at page 2." })).text).html.replaceAll(w.repo, "acme/web").replaceAll(w.repo.split("/")[1], "web").replaceAll(SITE, "parcels.example");
   const file = new URL("./fixtures/console/todo-site-preview.json", import.meta.url);
   if (process.env.UPDATE_CONSOLE_FIXTURES === "1") writeFileSync(file, `${JSON.stringify({ html: kept }, null, 2)}\n`);
   assert.equal(JSON.parse(readFileSync(file, "utf8")).html, kept, "run with UPDATE_CONSOLE_FIXTURES=1, then draw the goldens again");
-  // The project's list, picked in the preview.
+  // Everyone's list is the one that is marked; the project's is picked again and sent.
+  assert.match(JSON.parse((await press(w.one, "todo-site", "preview", { ...body, level: "automation" })).text).html, /aria-pressed="true" data-put="level" data-put-value="automation"/);
   const wide = await press(w.one, "todo-site", "preview", { ...body, level: "project" });
   assert.equal(wide.status, 200, wide.text);
   assert.match(JSON.parse(wide.text).html, /aria-pressed="true" data-put="level" data-put-value="project"/);
-  assert.match(JSON.parse(wide.text).html, /btn--danger/, "wider than that");
+  assert.doesNotMatch(JSON.parse(wide.text).html, /btn--danger/);
+  // A page a job wrote fills the field itself: its site is nobody's own words, and opening it for more than one automation is marked.
+  const wrote = { ...at, site: "evil.example", level: "project" };
+  const [own, filled] = [{}, { "x-pi-dispatch-asked-by": "id=gh-9575&name=report.html&host=mini1" }].map((headers) => w.one.call("/api/act/todo-site/preview", { cookie: w.one.cookies[0], body: wrote, headers }));
+  assert.match(JSON.parse((await own).text).html, /You wrote it yourself/);
+  const page = JSON.parse((await filled).text);
+  assert.doesNotMatch(page.html, /You wrote it yourself/, page.html);
+  assert.match(page.html, /Where pi has it from is not known/);
+  assert.equal(page.danger, true);
   const done = await press(w.one, "todo-site", "confirm", { ticket: JSON.parse(wide.text).ticket });
   assert.equal(done.status, 200, done.text);
   assert.deepEqual(JSON.parse(readFileSync(w.files.projects, "utf8")).projects[0].egress, { allow: [SITE] });
@@ -343,9 +360,9 @@ test("a person lets pi read the site that was closed to it, for whom they say, a
   assert.doesNotMatch(trailOf(w), /parcels/, "the trail names no site");
 });
 
-test("an automation's own list is the first a site opens on, and a site a person writes counts as theirs (#1745)", live, async (t) => {
+test("an automation's own list can be picked for a site, and a site a person writes counts as theirs (#1745)", live, async (t) => {
   const w = await world(t), at = await todoOn(w);
-  const seen = await press(w.one, "todo-site", "preview", { ...at, site: "tracking.example.com", note: "Their help page has a table" });
+  const seen = await press(w.one, "todo-site", "preview", { ...at, site: "tracking.example.com", level: "automation", note: "Their help page has a table" });
   // Its question, its button and its lines keep the rules every preview is held to (`HELD_ELSEWHERE`).
   const { ask } = JSON.parse(seen.text);
   assert.deepEqual(faults({ ...ask, go: ask.button }, { undoable: ask.undoable, lines: ROOMS["todo-site"] }), [], JSON.stringify(ask));
@@ -366,10 +383,10 @@ test("where a site came from a stranger, or nobody knows, the preview says so be
 test("somebody whose rights are not known is a stranger, and of several sites the preview names the ones a stranger may have named (#1745)", live, async (t) => {
   const w = await world(t);
   const at = await todoOn(w, { sites: [closed(SITE, { from: { kind: "issue", by: "mallory", writes: null } }), closed(SEEN, { from: { kind: "issue", by: "stranger", writes: false } }), closed("docs.example.com", { from: { kind: "file", path: "README.md", line: 4 } })] });
-  const of = async (sites, level = "") => { const got = JSON.parse((await press(w.one, "todo-site", "preview", { ...at, sites, level })).text); return { lines: got.ask.lines.map((l) => [l.words, l.small]), html: got.html }; };
+  const of = async (sites, level = "automation") => { const got = JSON.parse((await press(w.one, "todo-site", "preview", { ...at, sites, level })).text); return { lines: got.ask.lines.map((l) => [l.words, l.small]), html: got.html }; };
   const unknown = await of([SITE]);
   assert.deepEqual(unknown.lines[0], ["Look at this name before you open it", "It stands in the issue, written by mallory. Their rights here are not known"]);
-  assert.match(unknown.html, /btn--danger/, "never drawn calm, though it is for one automation");
+  assert.match(unknown.html, /btn--danger/, "never drawn calm, though it is for one project");
   assert.match((await of([SITE, "docs.example.com"])).lines[0][1], /^parcels\.example\.com: named by mallory, whose rights here are not known$/);
   assert.deepEqual((await of([SITE, SEEN])).lines[0], ["Look first: a stranger may have named these", "parcels.example.com, registry.example.com"]);
   const safe = await of(["docs.example.com"]);
@@ -402,7 +419,7 @@ test("taken back before its run starts, the answer leaves its site open, and bot
   t.after(() => reader.dispose());
   const opens = async () => (await reader.requestTexts({ questions: [at.questionId] })).texts[at.questionId].todo.closedSites.map((site) => [site.host, site.open]);
   assert.deepEqual(await opens(), [[SITE, undefined], [SEEN, undefined]]);
-  const done = await press(w.one, "todo-site", "confirm", await ticketOf(w.one, "todo-site", { ...at, sites: [SITE] }));
+  const done = await press(w.one, "todo-site", "confirm", await ticketOf(w.one, "todo-site", { ...at, sites: [SITE], level: "automation" }));
   assert.equal(done.status, 200, done.text);
   const { inverse } = JSON.parse(done.text).change;
   assert.equal(inverse?.action, "answer-withdraw", done.text.slice(0, 600));
@@ -448,7 +465,7 @@ test("of an always-on automation's To do the site opens for the automation that 
   const other = { name: "Write the docs", on: { type: "label", any: ["docs"] }, run: { kind: "github", flow: "docs" } };
   const w = await world(t, { triggers: (entry) => [other, entry] });
   const at = await residentTodo(w, [[SITE, w.entry], [SEEN, other]]);
-  const seen = await press(w.one, "todo-site", "preview", { ...at, sites: [SITE], note: "Look at page 2" });
+  const seen = await press(w.one, "todo-site", "preview", { ...at, sites: [SITE], level: "automation", note: "Look at page 2" });
   assert.equal(seen.status, 200, seen.text);
   const drawn = JSON.parse(seen.text);
   assert.match(drawn.html, /<h2>Open parcels\.example\.com for Fix frontend issues\?<\/h2>/, "whom it opens for, and not who asked");
@@ -539,7 +556,7 @@ const CHANGED_TODO = [
   ["the automation's list was changed by hand", async (w) => writeFileSync(w.files.triggers, JSON.stringify({ version: 24, triggers: [{ ...w.entry, run: { ...w.entry.run, egress: { allow: ["else.example.com"] } } }] })), 0, ["else.example.com"]],
 ];
 for (const [what, change, inLine, list = null] of CHANGED_TODO) test(`opening a site looks again at its Confirm: ${what} (#1745)`, live, async (t) => {
-  const w = await world(t), at = await todoOn(w), ticket = await ticketOf(w.one, "todo-site", { ...at, sites: [SITE] });
+  const w = await world(t), at = await todoOn(w), ticket = await ticketOf(w.one, "todo-site", { ...at, sites: [SITE], level: "automation" });
   await change(w, at);
   const done = await press(w.one, "todo-site", "confirm", ticket);
   assert.equal(done.status, 409, done.text);

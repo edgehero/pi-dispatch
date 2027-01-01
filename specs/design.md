@@ -21263,7 +21263,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     92 px column of its button, and its line grew from 59 to 615 px. The card had drawn what it opens as a part of its own, so a
     build had to guess where. It is drawn under its line now, and `design/tools/check.py` fails on a choice in less than 260 px.
     The same list has only what is still closed, can be searched, and puts first what something waits for. The project is picked
-    in Allow and in a To do's preview, where the automation was: its next automation meets the same site. Not built yet.
+    in Allow and in a To do's preview, where the automation was: its next automation meets the same site. Built by the same issue.
     - *Rejected:* a menu that floats over the page. It covers the lines beside it, and on a phone it has no place to go.
     - *Rejected:* one press that allows a site without a preview. It lets more out, and that always says what first.
     - *Rejected:* leaving out the sites that only a page loads, such as its fonts. The proxy reads a name and not what asked for it.

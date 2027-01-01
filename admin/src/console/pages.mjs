@@ -174,7 +174,7 @@ import { html, page } from "./html.mjs";
 import { PAGE_DEADLINE_MS, PageDeadlinePassed, pageDeadline } from "./page-deadline.mjs";
 import { btn, icon } from "./kit.mjs";
 import { HEADLINE_ID, NAV_PANEL_IDS, crumbsInner, navPanels, quietHtml, shellHtml } from "./shell.mjs";
-import { marksOf, overviewHeadline, needsCountOf, needsForAgent, needsOf, needsReadFailed, sideOf } from "./panels/overview.mjs";
+import { askItemOf, marksOf, overviewHeadline, needsCountOf, needsForAgent, needsOf, needsReadFailed, sideOf } from "./panels/overview.mjs";
 import { TIMELINE_ROWS } from "./timeline.mjs";
 import { HOURS_ZOOMS } from "./hours.mjs";
 import { HOURS_PANELS, hoursItems, hoursWindow } from "./panels/timeline-hours.mjs";
@@ -277,7 +277,7 @@ import { parseRunPath, RUN_PATH_PREFIX, runPathLink } from "./run-path.mjs";
 import { runTranscriptSection } from "./transcript.mjs";
 import { WHATIF_MODEL_RE } from "./whatif.mjs";
 import { OUTCOME_KEYS, SPEND_TITLE, recordReason, shortRef } from "../words.mjs";
-import { LOCKS_READ_MS, REFUSED_READ_MS, RUN_MIRROR_READ_MS, RUN_RECORD_UNREAD, runPlaces, TRIGGER_SKEW_READ_MS } from "../read-model.mjs";
+import { LOCKS_READ_MS, REFUSED_READ_MS, REQUEST_TEXTS_MAX, RUN_MIRROR_READ_MS, RUN_RECORD_UNREAD, runPlaces, TRIGGER_SKEW_READ_MS } from "../read-model.mjs";
 import { fromNewerRelease } from "../newer-release.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
 import { runNoLimit, runAnswerDraft, runReview } from "./panels/run.mjs";
@@ -3542,6 +3542,18 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (name === "system" || name === "fleet") { data.network = await restRead(deps, "network", now, () => deps.fleet.refusedHosts("viewer", { timeoutMs: within(REFUSED_READ_MS) }), typeof deps.fleet?.refusedHosts === "function"); return; }
     try { data.network = typeof deps.fleet?.refusedHosts === "function" ? await drawn(() => deps.fleet.refusedHosts(refusedRole, { timeoutMs: within(REFUSED_READ_MS) })) : null; } catch { data.network = null; }
   };
+  // Issue #1875: which of those hosts an open request waits for, with its task's title, so a line says what an Allow sets going. A title is a
+  // task's own words, an operator's to read like the hosts. Nothing of it is the answer's to fail: a page without it says who asked.
+  const networkWaitsRead = async () => {
+    if (name !== "network" || refusedRole !== "operator" || typeof deps.fleet?.requestTexts !== "function" || !Array.isArray(data.snapshot?.parked)) return;
+    const rows = data.snapshot.parked.filter((p) => p && p.answered !== true && typeof p.answering !== "string" && /^[a-f0-9]{64}$/.test(p.question?.id ?? "")).slice(0, REQUEST_TEXTS_MAX);
+    if (rows.length === 0) return;
+    const got = await askedOr(() => deps.fleet.requestTexts({ questions: rows.map((p) => p.question.id) }), null);
+    const waits = rows.flatMap((p) => { const text = got?.texts?.[p.question.id]; return [...new Set([...(text?.todo?.closedSites ?? []).filter((site) => site.open === undefined).map((site) => site.host), ...(text?.request?.egressHosts ?? [])])].map((host) => ({ host, item: askItemOf({ data }, p), title: p.resident ?? null, project: typeof p.resident === "string" ? null : p.project ?? null })); });
+    const items = [...new Set(waits.flatMap((w) => (w.title === null && w.item !== null ? [w.item] : [])))];
+    const titles = items.length === 0 || typeof deps.fleet.workTitles !== "function" ? null : await askedOr(() => titlesInParts(deps.fleet, items), null);
+    data.networkWaits = waits.map((w) => ({ host: w.host, project: w.project, title: w.title ?? titles?.titles?.[w.item] ?? w.item?.replace(/^[a-z-]+:/, "") ?? "A request" }));
+  };
   const refusalsRead = async () => {
     if (reads.includes("refusals") && typeof q.id === "string" && typeof deps.fleet?.runRefusals === "function") data.refusals = await askedOr(() => deps.fleet.runRefusals(q.id, refusedRole).catch(() => null), null);
   };
@@ -5118,6 +5130,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     transcriptRead, inboxRead, insightsRead, auditRead, agentWritesRead, doingsRead, notifySwitchRead, parkedCountRead, residentReads, keptFilesRead, artifactEntryRead, pinsRead, weekSpendRead, fleetChatRead, startersRead, newTaskRead, todoTasksRead, draftCardRead,
   ]);
   await councilWentRead();
+  await networkWaitsRead();
   await setupTalkRead();
   await loginNamesRead();
   // What each place a run is kept answered (`runPlaces`), told once from the load's own reads (issue #988) and kept

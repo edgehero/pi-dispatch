@@ -1,6 +1,6 @@
 Network, calm: what did pi try to reach and could not, and what may it reach?
 
-**Built (#1714, part of #1675).** It took the place of WorkNetwork, on the same address. The hosts one run was refused stand on that run's page, and the hosts pi asks to reach stand in its request. **Not built yet: #1875**, a list of what is still closed, its search, and Allow under its line; and **#1876**, any site for a project.
+**Built (#1714, part of #1675).** It took the place of WorkNetwork, on the same address. The hosts one run was refused stand on that run's page, and the hosts pi asks to reach stand in its request. #1875 built the list of what is still closed, its search, and Allow under its line. **Not built yet: #1876**, any site for a project.
 
 **How a person uses it.**
 - **Refused in the last 7 days** has only what is still closed: a line for each site, whoever asked for it. First what a task or a To do waits for, then the one that most runs missed. Requests are not counted here, since one page asks for the same site every minute.

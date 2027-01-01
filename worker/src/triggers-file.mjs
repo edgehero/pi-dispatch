@@ -1320,17 +1320,39 @@ function makeLiveTriggerEntry({ triggersPath, fs = nodeFs } = {}) {
  * caller then keeps what the job has rather than cut its hosts, and a job that starts has none. An entry that is gone or no longer
  * the job's allows nothing. `mark` is what a refusal keeps of that entry (`automationMark`), null where it is not certain that the
  * entry is the job's: none is, or another one of the file matches the job as well, so a row that moved could be either. Never throws.
+ *
+ * WHAT THE JOB ITSELF SAYS DECIDES FIRST (issue #1875, `queuedBy` of #1542): two automations may share a skill and an event, as where a
+ * review starts a run, and only that tells them apart. Where it is gone for certain nothing stands in for it. Where one
+ * of the file could still be it (`queuedEntryOf`), the row the job matched answers for the hosts as before, and its mark is null.
  */
 export function makeTriggerEgress({ triggersPath, fs = nodeFs } = {}) {
-	const entriesOf = makeLiveEntries({ triggersPath, fs });
+	const read = makeLiveDocument({ triggersPath, fs });
 	return function triggerEgress(job) {
-		const entries = entriesOf();
-		if (entries === null) return { ok: false, allow: [], mark: null };
-		const entry = job?.trigger === null || typeof job?.trigger !== "object" ? null : rawEntryOfJob(entries, job);
+		const file = read();
+		if (file === null) return { ok: false, allow: [], mark: null };
+		const { entries } = file;
+		const queued = queuedEntryOf(file, job);
+		const entry = queued?.sure ? queued.entry : job?.trigger === null || typeof job?.trigger !== "object" ? null : rawEntryOfJob(entries, job);
 		const allow = entry?.run?.egress?.allow;
-		const alone = entry !== null && (triggerIdentityOf(job) !== "forge" || entries.filter((other) => isForgeTriggerOf(entries, other, job)).length === 1);
+		const alone = entry !== null && (queued?.sure ?? (triggerIdentityOf(job) !== "forge" || entries.filter((other) => isForgeTriggerOf(entries, other, job)).length === 1));
 		return { ok: true, allow: (Array.isArray(allow) ? allow : []).map((host) => String(host).toLowerCase()), mark: alone ? automationMark(entry) : null };
 	};
+}
+
+/**
+ * What a forge `job` says of the entry that queued it (`queuedByRows`), or null for a job that does not say (an older one): `{ entry, sure }`.
+ * `entry` is its RAW entry where that is certain, null where it is gone or runs something else by now, and `undefined` where more than one may
+ * be it, or one that only looks like it: the row the job matched then answers for its hosts, as it did for every job before #1875, so they can be another
+ * automation's where the file changed since the job was queued. Nothing is said to be it then: what such a job was refused counts for no automation.
+ */
+function queuedEntryOf({ entries, written }, job) {
+	const rows = triggerIdentityOf(job) === "forge" ? queuedByRows(written, job) : null;
+	if (rows === null) return null;
+	if (rows.same.length === 1) return { entry: entries[rows.same[0]], sure: true };
+	if (rows.same.length === 0 && rows.edited.length === 0) return { entry: null, sure: true };
+	if (rows.sure !== true || rows.edited.length !== 1) return { entry: undefined, sure: false };
+	const entry = entries[rows.edited[0]];
+	return { entry: isForgeTriggerOf(entries, entry, job) ? entry : null, sure: true };
 }
 
 /** `() => entries | null`: the live file's RAW entries, through the shared validator, null on every doubt. Never throws. */

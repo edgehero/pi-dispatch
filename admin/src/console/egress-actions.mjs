@@ -5,6 +5,7 @@
  *   egress-allow    open hosts for one automation, one project or everyone
  *   egress-block    shut hosts for one project or everyone, whatever any list allows
  *   egress-remove   take hosts off one of those lists
+ *   (the first two also with `levels`, for whom a person may still pick in the preview itself: `choicesOf`)
  *   egress-answer   open the hosts a question asks to reach, for the automation that asked, and answer it, in one press
  *
  * An automation's and a project's lists are triggers.json and projects.json, written through their one funnel. Everyone's are two
@@ -15,10 +16,14 @@
  * change of everyone's lists may fail a few new connections for a moment while the proxy reads its rules.
  */
 import { createHash } from "node:crypto";
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
+import { fileFormValueDigest } from "../file-form-fields.mjs";
 import { egressNamesOf, listed, planProjectEgress, planTriggerEgress, wideWords } from "../egress-plans.mjs";
-import { allowedAnswer, asksStill, hostsAsked } from "../egress-answer.mjs";
+import { allowedAnswer, asksStill, hostsAsked, SITE_LEVELS } from "../egress-answer.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
 import { plural } from "./confirm-view.mjs";
+import { hrefOf } from "./addresses.mjs";
+import { RUN_ID_RE } from "./panels/common.mjs";
 
 export const EGRESS_ACTION_NAMES = Object.freeze(["egress-allow", "egress-block", "egress-remove"]);
 export const EGRESS_OPEN_STAYS = "A connection that is already open stays open until it ends";
@@ -31,9 +36,9 @@ const NOTHING = "Nothing was changed.";
 const bad = (refusal) => ({ refusal: `${refusal} ${NOTHING}`, status: 400 });
 const byOf = (ctx) => (/^[a-z0-9][a-z0-9._-]{0,31}$/.test(ctx.session?.name ?? "") ? ctx.session.name : "console");
 
-/** What a body asks, `{ level, list, change, names, project?, index?, pageDigest?, host? }`, or a refusal. */
-function askOf(name, body) {
-  const { level, project, index: row, pageDigest, host, names } = body;
+/** What a body asks, for `level`, which is the body's own but for a Block pressed beside an Allow: `{ level, list, change, names, project?, index?, pageDigest?, host? }`, or a refusal. */
+function askOf(name, body, level = body.level) {
+  const { project, index: row, pageDigest, host, names } = body;
   const change = name === "egress-remove" ? "remove" : "add";
   const list = name === "egress-remove" ? body.list ?? (level === "automation" ? "allow" : undefined) : name === "egress-allow" ? "allow" : "block";
   if (!["everyone", "project", "automation"].includes(level)) return bad("level must be everyone, project or automation.");
@@ -52,6 +57,35 @@ function askOf(name, body) {
   }
   if (host !== undefined && host !== null && host !== "" && (typeof host !== "string" || !WORKER_NAME_RE.test(host))) return bad("host must be a worker's name.");
   return { ...ask, host: host || null };
+}
+
+/**
+ * For whom a line of Network offers it (issue #1875): `levels`, names of `SITE_LEVELS` with a space between them, as the preview's own choices, so what a
+ * button opens is one thing to read and to confirm. Null where the body offers none, or one. An automation that moved or changed since the page was drawn
+ * is offered no more; picked, its own preview says why it can't be. Whoever sends `levels` gives no right with it: each choice is a preview of its own.
+ */
+function choicesOf(body, ask, ctx) {
+  const offered = typeof body.levels === "string" ? SITE_LEVELS.filter((level) => body.levels.split(" ").includes(level) && (level !== "automation" || ask.list === "allow")) : [];
+  if (offered.length === 0) return null;
+  let entry = null;
+  if (offered.includes("automation")) {
+    try { entry = JSON.parse(ctx.fs.readFileSync(ctx.a.paths.triggersPath, "utf8")).triggers[Number(body.index)] ?? null; } catch { /* not read, so not offered */ }
+    if (entry !== null && fileFormValueDigest(entry) !== body.pageDigest) entry = null;
+  }
+  const said = { project: [`For project ${body.project}`, `every automation and task of ${body.project}`], automation: entry === null ? null : [`For ${automationName(entry, Number(body.index))}`, "its jobs only"], everyone: ["For everyone", "every job of every project"] };
+  const rows = offered.filter((level) => said[level] !== null && (level !== "project" || PROJECT_RE.test(String(body.project)))).map((level) => ({ value: level, label: said[level][0], small: said[level][1] }));
+  return rows.length === 0 ? null : { name: "level", title: "For whom", picked: ask.level, rows };
+}
+
+/** A line's preview in its short form (`previewBarHtml`'s `inLine`): the question, one sentence, its button, the other act, and the run that asked. */
+function inLineOf(ask, run) {
+  const allow = ask.list === "allow", it = ask.names.length === 1 ? "it" : "them";
+  return {
+    title: `${allow ? "Allow" : "Block"} ${listed(ask.names)}?`, go: `${allow ? "Allow" : "Block"} ${it}`, calm: !allow || ask.level !== "everyone",
+    note: allow ? `What ${ask.level === "everyone" ? "any job holds" : "its jobs hold"} can then be sent there. ${it === "it" ? "It opens" : "They open"} within 30 seconds, and you can close ${it} again.` : `No job there reaches ${it} then, whatever else allows ${it}. A connection that is open stays until it ends.`,
+    instead: allow ? { action: "egress-block", label: `Block ${it} instead` } : null,
+    run: typeof run === "string" && RUN_ID_RE.test(run) ? hrefOf("run", { id: run }) : null,
+  };
 }
 
 /** The live machines as the fleet's snapshot has them, `{ hosts, unread }`, or null where it could not be read. */
@@ -168,12 +202,17 @@ export function makeEgressActions({ fileAction, writeProjects, writeTriggers, sn
       ...files.project,
       needs: [...files.project.needs, "hostRequests", "fleet"],
       async preview(body, ctx) {
-        const ask = askOf(name, body);
+        const { levels, run } = name === "egress-remove" ? {} : body;
+        // An automation's list only adds, so a Block pressed where an Allow was picked for one is asked for its project, else for everyone.
+        const shuts = typeof levels === "string" && name === "egress-block" && body.level === "automation";
+        const ask = askOf(name, body, shuts ? (levels.split(" ").includes("project") ? "project" : "everyone") : body.level);
         if (ask.refusal) return ask;
-        if (ask.level === "everyone") return previewEveryone(ask, ctx, snapshotOf);
+        // A line of Network asks with its choices, and reads the short form of the preview under itself.
+        const shown = (out) => (typeof levels === "string" && out.plan ? { ...out, inLine: inLineOf(ask, run), choices: choicesOf(body, ask, ctx) } : out);
+        if (ask.level === "everyone") return shown(await previewEveryone(ask, ctx, snapshotOf));
         const out = await files[ask.level].preview(ask, ctx);
         if (!out.plan) return out;
-        return { ...out, danger: (ask.change === "add") === (ask.list === "allow"), summary: [...out.summary, REACH, EGRESS_OPEN_STAYS, ...heldLines(await machines(ctx, snapshotOf), { remove: ask.change === "remove" }), COPIES], payload: { ...out.payload, level: ask.level } };
+        return shown({ ...out, danger: (ask.change === "add") === (ask.list === "allow"), summary: [...out.summary, REACH, EGRESS_OPEN_STAYS, ...heldLines(await machines(ctx, snapshotOf), { remove: ask.change === "remove" }), COPIES], payload: { ...out.payload, level: ask.level } });
       },
       apply: (entry, ctx) => (Array.isArray(entry.payload?.asks) ? applyEveryone(entry, ctx) : files[entry.payload.level].apply(entry, ctx)),
     };
@@ -283,6 +322,8 @@ export function makeEgressAnswer({ allow, remove, fresh, resumed }) {
 }
 
 const FIELDS = Object.freeze(["level", "project", "index", "pageDigest", "names", "host"]);
+/** And for whom it may be picked in the preview (`choicesOf`), and the run to open from it. */
+const OFFERED = Object.freeze([...FIELDS, "levels", "run"]);
 const VERB = Object.freeze({ allow: "Allow", block: "Block" });
 const hosts = (p) => plural(p.names.length, "host");
 /** Whether what a press put on a list is off it again, by `egress-remove` (`remove`): bound to the entry as the press left it. */
@@ -311,7 +352,7 @@ const undoWords = (out) => {
 const forWhom = (p) => (p.level === "everyone" ? "everyone" : p.level === "project" ? p.project : p.row);
 
 export const EGRESS_WRITE_RULES = Object.freeze({
-  "egress-allow": { fields: FIELDS, danger: false, undo: undoWords, inverse: listBack, confirmLabel: (out) => `Allow ${hosts(out.plan)}`, done: (out) => `Allowed ${listed(out.plan.names)} for ${forWhom(out.plan)}` },
-  "egress-block": { fields: FIELDS, danger: false, undo: undoWords, inverse: listBack, confirmLabel: (out) => `Block ${hosts(out.plan)}`, done: (out) => `Blocked ${listed(out.plan.names)} for ${forWhom(out.plan)}` },
+  "egress-allow": { fields: OFFERED, danger: false, undo: undoWords, inverse: listBack, confirmLabel: (out) => `Allow ${hosts(out.plan)}`, done: (out) => `Allowed ${listed(out.plan.names)} for ${forWhom(out.plan)}` },
+  "egress-block": { fields: OFFERED, danger: false, undo: undoWords, inverse: listBack, confirmLabel: (out) => `Block ${hosts(out.plan)}`, done: (out) => `Blocked ${listed(out.plan.names)} for ${forWhom(out.plan)}` },
   "egress-remove": { fields: Object.freeze([...FIELDS, "list"]), danger: false, undo: undoWords, inverse: listBack, confirmLabel: (out) => `Take ${hosts(out.plan)} off`, done: (out) => `Took ${listed(out.plan.names)} off the ${out.plan.list} list of ${forWhom(out.plan)}` },
 });

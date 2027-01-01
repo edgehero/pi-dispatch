@@ -1780,11 +1780,38 @@ ${FIT_JS}
     var to = typeof form.getAttribute === "function" ? form.getAttribute("data-slot-to") : null;
     var there = to && typeof document.getElementById === "function" ? document.getElementById(to) : null;
     if (there) return there;
+    var line = slotLine(form);
+    if (line) return line;
     var here = closestOf(form, "[data-slot-here]");
     if (here) return here;
     var anchor = slotCard(form);
     for (var at = anchor.parentElement; at; at = at.parentElement) if (typeof at.hasAttribute === "function" && at.hasAttribute("data-slot-after")) anchor = at;
     return anchor;
+  }
+  // A line that holds its preview under itself, as wide as the list (data-slot-line, issue #1875: a site on Network). In a table the slot gets a
+  // row of its own, which goes again with it (leaveLine).
+  var slotRow = null;
+  function slotLine(form) {
+    var line = closestOf(form, "[data-slot-line]");
+    var tr = line ? closestOf(line, "tr") : null;
+    if (!tr) return line;
+    slotRow = document.createElement("tr");
+    slotRow.className = "wnet-slot";
+    var cell = document.createElement("td"), at = document.createElement("span");
+    cell.colSpan = tr.children.length;
+    cell.appendChild(at);
+    slotRow.appendChild(cell);
+    tr.after(slotRow);
+    return at;
+  }
+  // The row goes, and the slot stands after its card until something opens it again.
+  function leaveLine() {
+    var row = slotRow;
+    slotRow = null;
+    if (!row) return;
+    var card = closestOf(row, "section[data-panel]");
+    if (card && row.contains(slot)) card.after(slot);
+    row.remove();
   }
   function closestOf(el, selector) {
     return typeof el.closest === "function" ? el.closest(selector) : null;
@@ -1813,7 +1840,8 @@ ${FIT_JS}
     // A run in a folder looks for changes there first, in a time of its own (\`gitDirty\`), and the title says what is waited for.
     if (title) title.textContent = "Previewing: " + label + (action === "run-enqueue" ? ". It looks for changes in the folder first, which may take half a minute" : "");
     slotDisable("[data-confirm]", true);
-    var above = at ? null : closestOf(form, "[data-slot-above]");
+    var above = at || closestOf(form, "[data-slot-line]") ? null : closestOf(form, "[data-slot-above]");
+    leaveLine();
     var anchor = at || slotAnchor(form);
     if (above && typeof above.before === "function") above.before(slot);
     else if (typeof anchor.after === "function") anchor.after(slot);
@@ -1827,6 +1855,7 @@ ${FIT_JS}
       slotInView();
       focusTitle();
     }
+    if (form !== slotForm) putBack();
     var was = slotOwner;
     slotOwner = typeof form.closest === "function" ? form.closest("section[data-panel]") : null;
     slotForm = form;
@@ -2014,10 +2043,14 @@ ${FIT_JS}
     slotQuiet = false;
     fillSlot(skeleton);
     slot.hidden = true;
+    leaveLine();
     pagesBack();
     try { viewHeights(); } catch (e) { /* a page keeps the height it had */ }
     askedBy(null);
     slotOwner = null;
+    putBack();
+    // The line whose preview was open goes with the others a search left out.
+    Array.prototype.forEach.call(typeof document.querySelectorAll === "function" ? document.querySelectorAll("[data-find-site]") : [], function (box) { if (box.value) findSite(box); });
     var sent = slotForm;
     slotForm = null;
     whenChanged(sent);  // its fields may be back as they were, and then nothing waits to be saved
@@ -2031,7 +2064,9 @@ ${FIT_JS}
     slotMade = false;
     // The held panels first: the release decides whether the button is still in the page, or which one replaced it.
     release();
-    if (had) focusBack(opener, card, find);
+    // A line the search left out meanwhile takes no focus: the search is where the reader was.
+    var away = opener && closestOf(opener, "li[data-site]");
+    if (had) focusBack(away && away.hidden ? document.querySelector("[data-find-site]") : opener, card, find);
   }
   // A sentence of this script's own (or a refusal's text with no bar to show it in) in the skeleton's message line: the
   // bar's title is the button's words, its grey lines and busy mark go, Confirm stays disabled and Cancel closes it.
@@ -2148,10 +2183,18 @@ ${FIT_JS}
   }
   // A preview's own suggestion (data-put, issue #1242: the cap that holds every vote): the value goes into the field of the form that asked, where
   // the person sees it, and the form is previewed again. Nothing is written but by that preview's Confirm.
+  var slotPut = null;
+  function putBack() {
+    if (slotPut) slotPut.field.value = slotPut.was;
+    slotPut = null;
+  }
   function putInForm(button) {
     var name = button.getAttribute("data-put");
     var field = slotForm && !slotAsk && /^[A-Za-z]{1,40}$/.test(String(name)) && slotForm.elements ? slotForm.elements[name] : null;
     if (!field || field.tagName !== "INPUT") return;
+    // A field nobody sees goes back as it was once the preview is closed (issue #1875): the next press on that form asks what the page drew, and a choice that
+    // was refused is not asked for again by every press after it. One a person sees keeps the value they took.
+    if (field.type === "hidden" && !(slotPut && slotPut.field === field)) slotPut = { field: field, was: field.value };
     field.value = button.getAttribute("data-put-value") || "";
     preview(slotForm, slotAction, slotLabel, slotOpener, true);
   }
@@ -2262,10 +2305,12 @@ ${FIT_JS}
     });
   }
   if (slot && typeof slot.addEventListener === "function") slot.addEventListener("click", function (e) {
-    var t = e && e.target && typeof e.target.closest === "function" ? e.target.closest("[data-confirm], [data-cancel], [data-close], [data-again], [data-reload], [data-put]") : null;
+    var t = e && e.target && typeof e.target.closest === "function" ? e.target.closest("[data-confirm], [data-cancel], [data-close], [data-again], [data-reload], [data-put], [data-instead]") : null;
     if (!t || t.disabled || (typeof slot.contains === "function" && !slot.contains(t))) return;
     if (t.hasAttribute("data-confirm")) { if (!pageHeld(e)) confirmNow(); }
     else if (t.hasAttribute("data-put")) putInForm(t);
+    // The other act on what the same form names (issue #1875: Block it instead): its own preview, with the same fields.
+    else if (t.hasAttribute("data-instead")) { if (slotForm && !slotAsk && t.getAttribute("data-instead") === "egress-block") preview(slotForm, "egress-block", String(t.textContent || ""), slotOpener, true); }
     else if (t.hasAttribute("data-again")) { if (slotAsk) askAction(slotAsk.frame, slotAsk.action, slotAsk.body, true); else if (slotForm) preview(slotForm, slotForm.querySelector("input[data-action-is]") ? actionOf(slotForm) : slotAction, slotLabel, slotOpener, true); }
     else if (t.hasAttribute("data-reload")) { if (!t.hasAttribute("href")) { if (slotEnded !== null) toLogin(slotEnded); else if (slotMade) reloadDone(); else location.reload(); } }
     else { var invited = setupInviteBox !== null; closeSlot(); if (invited) location.reload(); }
@@ -2786,6 +2831,26 @@ ${FIT_JS}
   }
   document.addEventListener("change", resolverChanged);
   document.addEventListener("input", resolverChanged);
+  // Find a site (issue #1875): of every site of seven days, the lines that have what is typed. It goes into no address and to no server.
+  function findSite(box) {
+    var card = closestOf(box, "section[data-panel]");
+    if (!card || typeof card.querySelectorAll !== "function") return;
+    var asked = String(box.value || "").trim().toLowerCase(), found = 0;
+    Array.prototype.forEach.call(card.querySelectorAll("li[data-site]"), function (line) {
+      var on = asked === "" ? line.hasAttribute("data-first") : String(line.getAttribute("data-site")).indexOf(asked) >= 0;
+      if (on) found += 1;
+      // The line whose preview is open stays until that is closed.
+      line.hidden = !on && !(slot && !slot.hidden && line.contains(slot));
+    });
+    Array.prototype.forEach.call(card.querySelectorAll("[data-find-off]"), function (part) { part.hidden = asked !== ""; });
+    var none = card.querySelector("[data-find-none]");
+    if (none) none.hidden = asked === "" || found > 0;
+  }
+  document.addEventListener("input", function (event) {
+    if (event.target && typeof event.target.hasAttribute === "function" && event.target.hasAttribute("data-find-site")) findSite(event.target);
+  });
+  // A browser that comes back to the page puts the typed words back.
+  Array.prototype.forEach.call(typeof document.querySelectorAll === "function" ? document.querySelectorAll("[data-find-site]") : [], function (box) { if (box.value) findSite(box); });
   var TRIGGER_ACTIONS = ${JSON.stringify(Object.fromEntries(Object.entries(PR_ACTIONS).map(([k,v])=>[k,[...v]])))};
   function triggerFields(form) {
     var kind = form.querySelector('[name="kind"]');
@@ -4157,6 +4222,7 @@ ${FIT_JS}
     }
     // The same press again while it is applied, or while the page is read again after it: one change, one answer.
     if (slotQuiet && (slotConfirming || form === slotForm)) return;
+    putBack();  // its own button asks what the page drew, also while a choice of its preview was refused (issue #1875)
     preview(form, action, submitText(form, ev), pressed);
   });
   // ---- a set of questions (issue #1566, WorkQuestionsCalm) ----

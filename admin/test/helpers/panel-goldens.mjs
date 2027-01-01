@@ -2029,6 +2029,11 @@ const DRAW = {
   ...AUTOMATIONS_DRAW,
   ...OUTCOMES_DRAW,
   ...NETWORK_DRAW,
+  // Issue #1875: what Allow opens, under its own line (`data-slot-line`), as `network-wired.test.mjs` read it from the console.
+  "network-allow.operator": async () => {
+    const page = String(await NETWORK_DRAW["network-refused.operator"]()), at = page.indexOf('<li data-site="registry.yarnpkg.com"'), line = page.slice(at, page.indexOf("</li>", at));
+    return openSlotIn(page, line, JSON.parse(nodeFs.readFileSync(new URL("../fixtures/console/network-allow-preview.json", import.meta.url), "utf8")).html);
+  },
   ...MODEL_ROLE_CONFIRM,
   ...FILE_FORM_CONFIRM,
   ...ZERO_TOUCH_DRAW,

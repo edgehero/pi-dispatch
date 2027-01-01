@@ -4,10 +4,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { loadPageData } from "../src/console/pages.mjs";
+import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { lineOf } from "./helpers/edit-lines.mjs";
 import { cardDocument, cardText } from "./helpers/card-structure.mjs";
 import { NETWORK_DRAW, NETWORK_EVERYONE, NETWORK_PROJECTS, NETWORK_ROWS, drawNetwork, networkReads } from "./helpers/network-goldens.mjs";
+import { Event, runConsoleScript } from "./helpers/script-dom.mjs";
 import { projectSettingsPage, REFUSED } from "./helpers/project-settings-goldens.mjs";
 import { drawPanelState } from "./helpers/panel-goldens.mjs";
 
@@ -67,22 +69,82 @@ test("where a file with lists was not read, no automation is said to be gone and
   assert.doesNotMatch(String(page), /no longer there/);
   assert.match(said(page, "p-wnc-suggest"), /Not known: a file that holds lists could not be read/);
   for (const gone of [{ everyone: { allow: null, block: [] } }, { everyone: { allow: [], block: null } }, { projects: null }, { entries: null }]) assert.match(said(await drawNetwork("", gone), "p-wnc-suggest"), /Not known/, JSON.stringify(gone));
+  assert.match(said(page, "p-wnc-ref"), /a site that is open by now may stand here as closed/);
+  assert.doesNotMatch(said(await NETWORK_DRAW["network-refused.operator"](), "p-wnc-ref"), /may stand here as closed/);
   assert.match(said(await NETWORK_DRAW["network-refused.operator"](), "p-wnc-all"), /files\.example\.com on no list gone, which is no longer there/);
 });
 
-test("Allow and Block are offered only where a list can do it, for whom it can, and say since when the host is refused", async () => {
-  const page = String(await NETWORK_DRAW["network-refused.operator"]());
-  const doc = cardDocument(page), table = String(doc.within(doc.byId.get("p-wnc-all")));
-  const row = (host) => table.split("<tr").find((r) => r.includes(`>${host}</span>`));
-  const levels = (host, change) => [...row(host).matchAll(new RegExp(`data-action="egress-${change}"[^]*?name="level" value="(\\w+)"`, "g"))].map(([, level]) => level);
-  assert.deepEqual([levels("registry.yarnpkg.com", "allow"), levels("registry.yarnpkg.com", "block")], [["automation", "project", "everyone"], ["project", "everyone"]]);
-  // No automation, one that is gone, a part taken out, on a blocklist, on a list by now, another port.
-  assert.deepEqual(levels("pypi.org", "allow"), ["project", "everyone"]);
-  assert.deepEqual(levels("files.example.com", "allow"), ["everyone"]);
-  for (const host of ["[redacted].webhook.site", "hooks.slack.com", "gist.github.com"]) assert.deepEqual([levels(host, "allow"), levels(host, "block")], [[], []], host);
-  for (const host of ["cdn.jsdelivr.net", "db.example.com", "unpkg.com"]) assert.deepEqual(levels(host, "allow"), [], host);
-  assert.match(cardText(row("registry.yarnpkg.com")), /3m ago first 1d 16h ago/);
+const ROW = (page, host) => { const doc = cardDocument(String(page)), table = String(doc.within(doc.byId.get("p-wnc-all"))); return table.split("<tr").find((r) => r.includes(`>${host}</span>`)).split("</tr>")[0]; };
+const LINE = (page, host) => String(page).split("<li data-site=").find((li) => li.startsWith(`"${host}"`)).split("</li>")[0];
+const fieldsOf = (html) => Object.fromEntries([...html.matchAll(/name="(\w+)" value="([^"]*)"/g)].map(([, name, value]) => [name, value]));
+
+test("one press a line, Allow where a list can open it and Block where not, which sends for whom it may be, the project first (#1875)", async () => {
+  const page = await NETWORK_DRAW["network-refused.operator"]();
+  for (const of of [ROW, LINE]) {
+    const pressed = (host) => { const html = of(page, host), at = /data-action="(egress-\w+)"/.exec(html)?.[1] ?? null; return at === null ? null : [at, fieldsOf(html).level, fieldsOf(html).levels]; };
+    assert.deepEqual(pressed("registry.yarnpkg.com"), ["egress-allow", "project", "project automation everyone"]);
+    // No automation, one that is gone.
+    assert.deepEqual(pressed("pypi.org"), ["egress-allow", "project", "project everyone"]);
+    assert.deepEqual(pressed("files.example.com"), ["egress-allow", "everyone", "everyone"]);
+    // On a list by now, and another port: no list opens them, and each can be shut.
+    for (const host of ["cdn.jsdelivr.net", "db.example.com", "unpkg.com"]) assert.deepEqual(pressed(host), ["egress-block", "project", "project everyone"], host);
+    // A part taken out, and on a blocklist.
+    for (const host of ["[redacted].webhook.site", "hooks.slack.com", "gist.github.com"]) assert.equal(pressed(host), null, host);
+    for (const [host, list] of [["hooks.slack.com", "project-billing"], ["gist.github.com", "everyone"]]) assert.ok(of(page, host).includes(`list=${list}#p-wnc-edit`), host);
+    assert.equal((of(page, "registry.yarnpkg.com").match(/<form /g) ?? []).length, 1, "one form, and no menu");
+  }
+  const sent = fieldsOf(LINE(page, "registry.yarnpkg.com"));
+  assert.match(sent.pageDigest, /^[a-f0-9]{64}$/);
+  assert.deepEqual({ ...sent, pageDigest: null }, { level: "project", levels: "project automation everyone", project: "web", index: "0", pageDigest: null, run: NETWORK_ROWS[0].lastRun, names: "registry.yarnpkg.com" });
+  assert.match(cardText(ROW(page, "registry.yarnpkg.com")), /3m ago first 1d 16h ago/);
   assert.doesNotMatch(String(await NETWORK_DRAW["network-readonly.operator"]()), /data-action="egress-/, "a console that takes no change offers none");
+});
+
+test("the list has what is still closed, by how many runs missed it, a count opens the rest, and a search goes through every site (#1875)", async () => {
+  const lines = (page) => [...String(page).matchAll(/<li data-site="([^"]+)"( data-first)?( hidden)?/g)].map(([, host, first, hidden]) => [host, first !== undefined, hidden !== undefined]);
+  const page = await NETWORK_DRAW["network-refused.operator"]();
+  assert.deepEqual(lines(page).filter(([, first]) => first).map(([host]) => host), ["fonts.googleapis.com", "registry.yarnpkg.com", "files.example.com", "pypi.org"]);
+  assert.ok(lines(page).every(([, first, hidden]) => first !== hidden), "a line is drawn or waits for the search");
+  assert.deepEqual(lines(page).map(([host]) => host).sort(), [...new Set(NETWORK_ROWS.map((row) => row.host))].sort(), "each site once, the open and the blocked too");
+  assert.match(said(page, "p-wnc-ref"), /by how many runs missed it .*2 more 2 are open by now, 2 you block/);
+  assert.match(String(page), /<input class="wf-box wf-box--sm" type="search" aria-label="Find a site"[^>]*data-find-site>/);
+  assert.doesNotMatch(/<input[^>]*data-find-site>/.exec(String(page))[0], / name=/, "what is typed is no field of a form");
+  const waits = await NETWORK_DRAW["network-waits.operator"]();
+  assert.deepEqual(lines(waits).slice(0, 4).map(([host]) => host), ["registry.yarnpkg.com", "pypi.org", "fonts.googleapis.com", "files.example.com"]);
+  assert.match(said(waits, "p-wnc-ref"), /registry\.yarnpkg\.com page-watch waits for it 6 .*pypi\.org Show when a parcel arrives waits for it 2 .*fonts\.googleapis\.com Check the pages 12/);
+  assert.doesNotMatch(String(await NETWORK_DRAW["network-waits.viewer"]()), /parcel|page-watch/, "what a request waits for is an operator's to read, as the hosts are");
+  const by = await NETWORK_DRAW["network-by-project.operator"]();
+  assert.match(said(by, "p-wnc-ref"), /by how many sites it missed .*web 3 /);
+  assert.ok(lines(by).every(([, , hidden]) => hidden), "the sites wait for the search there");
+  const many = await drawNetwork("", { refused: { rows: Array.from({ length: 1600 }, (_, i) => ({ ...NETWORK_ROWS[0], id: String(i), host: `h${i}.example.com` })), more: 0, untied: 0, total: 1600 } });
+  assert.equal(lines(many).length, 1500);
+  assert.match(said(many, "p-wnc-ref"), /Only the first 1500 of 1600 are looked through/);
+});
+
+test("a choice made in a line's preview goes with that preview, and the line that a search left out goes too once it is closed (#1875)", async () => {
+  const w = runConsoleScript(CONSOLE_SCRIPT, String(await NETWORK_DRAW["network-refused.operator"]()), { url: "/fleet/network" });
+  const slot = w.document.getElementById("confirm-slot");
+  const line = w.document.querySelectorAll("li[data-site]").find((li) => li.getAttribute("data-site") === "registry.yarnpkg.com"), form = line.querySelector("form");
+  const asked = () => w.fetch.calls.filter((c) => c.url === "/api/act/egress-allow/preview").map((c) => JSON.parse(c.init.body).level);
+  const choice = '<button type="button" data-put="level" data-put-value="everyone">Everyone</button><button type="button" data-cancel>Cancel</button>';
+  w.submit(form);
+  await w.fetch.open("/api/act/egress-allow/preview").answer(200, { html: choice, ticket: "t1", expiresAt: w.Date?.now?.() ?? Date.now() + 300_000 });
+  slot.querySelector("[data-put]").click();
+  assert.deepEqual(asked(), ["project", "everyone"]);
+  // Refused, with nothing to choose from: closed, the line asks what the page drew and not the same refusal again.
+  await w.fetch.open("/api/act/egress-allow/preview").answer(409, { error: "No machine runs now" });
+  w.submit(form);
+  assert.deepEqual(asked(), ["project", "everyone", "project"], "nor does the line's own button, pressed while it stands");
+  await w.fetch.open("/api/act/egress-allow/preview").answer(409, { error: "No machine runs now" });
+  const find = w.document.querySelector("[data-find-site]");
+  w.type(find, "pypi");
+  find.dispatchEvent(new Event("input", { bubbles: true }));
+  assert.equal(line.hidden, false, "the line whose preview is open stays");
+  slot.querySelector("[data-cancel]").click();
+  assert.deepEqual([slot.hidden, line.hidden, form.elements.level.value], [true, true, "project"]);
+  assert.equal(w.document.activeElement, find, "never a button of a line that is not drawn");
+  w.submit(form);
+  assert.equal(asked().at(-1), "project");
 });
 
 test("50 rows are drawn, the rest one press away and never more than the 500 a day keeps", async () => {

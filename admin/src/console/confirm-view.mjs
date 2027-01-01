@@ -132,6 +132,9 @@ export function countdownText(ms) {
  *   - Every detail, shut: everything the action itself says, whole. Its `title`, `about`, its `lines` (a string, or a
  *     fragment for a line with markup), who may do it (`policy`), the reserve sentence, the `diff` (a fragment from
  *     `diffHtmlOf` or `textHtml`) and the Undo sentence;
+ *   - `inLine` (issue #1875: a line of Network), the short form that stands under the line that asked: `title`, the question; `note`, what it means, in
+ *     one sentence; `go`, its button, calm or not; `instead`, the other act its button asks for with the same fields (`data-instead`); `run`, an
+ *     address. Of `ask` only what needs attention is drawn with it; everything else is under Every detail;
  *   - `clock`, the one time its sentences name, which stands on the reader's own clock wherever they say it (`onClock`).
  *
  * THE FRAME: 2px black for what may pay or lets a job do more, 2px red for what is gone after it, a line for the rest.
@@ -141,18 +144,26 @@ export function countdownText(ms) {
  * (a tunnel from a laptop) still counts the same five minutes. The script disables the button at 0:00; the server
  * refuses an expired ticket whatever the page says.
  */
-export function previewBarHtml({ ask, from = null, policy = null, title, about = null, lines = [], reserve = null, diff = null, undo = null, undoable = true, choices = null, look = null, waits = null, paid = false, danger = false, widens = false, expiresAt = null, now = null, wayOut = "Cancel", clock = null }) {
+export function previewBarHtml({ ask, from = null, policy = null, title, about = null, lines = [], reserve = null, diff = null, undo = null, undoable = true, choices = null, look = null, waits = null, paid = false, danger = false, widens = false, expiresAt = null, now = null, wayOut = "Cancel", clock = null, inLine = null }) {
   if (paid && danger) throw new RangeError("confirm-view: an act is paid or destructive, never both");
   const kind = danger ? "wf-card pv pv--stop" : paid || widens ? "wf-card pv pv--pay" : "wf-card pv pv--set";
   // Never two buttons that say cancel: the way out of a preview whose act is a cancel keeps what it would end.
   const out = wayOut === "Cancel" && /^Cancel\b/.test(ask.go) ? "Keep it" : wayOut;
   const left = Number.isFinite(expiresAt) && Number.isFinite(now) ? Math.max(0, expiresAt - now) : null;
-  return html`<div class="${kind}"><h2>${onClock(ask.title, clock)}</h2>${ask.about === null ? null : html`<p class="pv-on">${ask.about}</p>`}${from === null ? null : html`<p class="pv-on">${from}</p>`}${ask.change === null ? null : html`<p class="pv-v"><i>${ask.change[0]}</i>${ui.icon("chev-r", { size: "sm" })}<i class="pv-to">${ask.change[1]}</i></p>`}${choicesHtml(choices)}<ol class="nt-s">${ask.lines.map((l) => html`<li><i class="st-i">${ui.icon(l.icon, { size: "sm" })}</i><span><b>${onClock(l.words, clock)}</b>${l.small === "" ? null : html`<small>${onClock(l.small, clock)}</small>`}</span></li>`)}</ol>${look}${waits === null ? null : html`<p class="pv-on" data-waits hidden>${waits}</p>`}<div class="pv-b">${actBtn({ kind: danger ? "danger" : "primary", attr: "data-confirm", label: ask.go })}${actBtn({ kind: "ghost", attr: "data-cancel", label: out })}${left === null ? null : html`<small>open for <b data-expires="${String(left)}">${countdownText(left)}</b></small>`}</div><details class="pv-d"><summary>Every detail</summary><div class="pv-all"><p class="confirm__h">${clock === null ? title : html`<span>${onClock(title, clock)}</span>`}</p>${about === null ? null : html`<p class="confirm__note">${about}</p>`}${lines.length > 0 ? html`<ul class="confirm__list">${lines.map((l) => html`<li>${onClock(l, clock)}</li>`)}</ul>` : null}${reserve ? html`<p class="confirm__note">${reserve}</p>` : null}${diff ?? null}${undo ? undoLineHtml(onClock(undo, clock), undoable) : null}${policy === null ? null : html`<p class="confirm__note">${policy}</p>`}</div></details></div>`;
+  const life = left === null ? null : html`<small>open for <b data-expires="${String(left)}">${countdownText(left)}</b></small>`;
+  const detail = () => html`<details class="pv-d"><summary>Every detail</summary><div class="pv-all"><p class="confirm__h">${clock === null ? title : html`<span>${onClock(title, clock)}</span>`}</p>${about === null ? null : html`<p class="confirm__note">${about}</p>`}${lines.length > 0 ? html`<ul class="confirm__list">${lines.map((l) => html`<li>${onClock(l, clock)}</li>`)}</ul>` : null}${reserve ? html`<p class="confirm__note">${reserve}</p>` : null}${diff ?? null}${undo ? undoLineHtml(onClock(undo, clock), undoable) : null}${policy === null ? null : html`<p class="confirm__note">${policy}</p>`}</div></details>`;
+  if (inLine !== null) {
+    return html`<div class="pv pv--in"><h2 class="pg-say">${inLine.title}</h2>${choices === null ? null : opsHtml(choices, "ops ops--2")}<p class="pv-on">${inLine.note}</p>${ask.lines.filter((l) => l.icon === "attention").map((l) => html`<p class="pv-on pv-w">${ui.icon("attention", { size: "sm" })}<span><b>${l.words}</b>${l.small === "" ? null : html` ${l.small}`}</span></p>`)}<div class="pv-b">${actBtn({ kind: inLine.calm ? "primary" : "danger", attr: "data-confirm", label: inLine.go })}${inLine.instead === null ? null : html`<button class="btn btn--ghost" type="button" data-instead="${inLine.instead.action}">${inLine.instead.label}</button>`}${inLine.run === null ? null : ui.btn({ kind: ["ghost"], label: "Open the run", href: inLine.run })}${actBtn({ kind: "ghost", attr: "data-cancel", label: out })}${life}</div>${detail()}</div>`;
+  }
+  return html`<div class="${kind}"><h2>${onClock(ask.title, clock)}</h2>${ask.about === null ? null : html`<p class="pv-on">${ask.about}</p>`}${from === null ? null : html`<p class="pv-on">${from}</p>`}${ask.change === null ? null : html`<p class="pv-v"><i>${ask.change[0]}</i>${ui.icon("chev-r", { size: "sm" })}<i class="pv-to">${ask.change[1]}</i></p>`}${choicesHtml(choices)}<ol class="nt-s">${ask.lines.map((l) => html`<li><i class="st-i">${ui.icon(l.icon, { size: "sm" })}</i><span><b>${onClock(l.words, clock)}</b>${l.small === "" ? null : html`<small>${onClock(l.small, clock)}</small>`}</span></li>`)}</ol>${look}${waits === null ? null : html`<p class="pv-on" data-waits hidden>${waits}</p>`}<div class="pv-b">${actBtn({ kind: danger ? "danger" : "primary", attr: "data-confirm", label: ask.go })}${actBtn({ kind: "ghost", attr: "data-cancel", label: out })}${life}</div>${detail()}</div>`;
 }
 
 function choicesHtml(choices) {
   if (choices === null) return null;
-  return html`<h3 class="wf-h3">${choices.title}</h3><ul class="ops" aria-label="${choices.title}">${choices.rows.map((row) => { const on = row.value === choices.picked; return html`<li><button class="op${on ? " op--on" : ""}" type="button" aria-pressed="${on ? "true" : "false"}" data-put="${choices.name}" data-put-value="${row.value}"><span class="op__r" aria-hidden="true"></span><span><b>${row.label}</b><small>${row.small}</small></span></button></li>`; })}</ul><h3 class="wf-h3">What happens</h3>`;
+  return html`<h3 class="wf-h3">${choices.title}</h3>${opsHtml(choices)}<h3 class="wf-h3">What happens</h3>`;
+}
+function opsHtml(choices, cls = "ops") {
+  return html`<ul class="${cls}" aria-label="${choices.title}">${choices.rows.map((row) => { const on = row.value === choices.picked; return html`<li><button class="op${on ? " op--on" : ""}" type="button" aria-pressed="${on ? "true" : "false"}" data-put="${choices.name}" data-put-value="${row.value}"><span class="op__r" aria-hidden="true"></span><span><b>${row.label}</b><small>${row.small}</small></span></button></li>`; })}</ul>`;
 }
 
 /**

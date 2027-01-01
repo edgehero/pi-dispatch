@@ -214,7 +214,7 @@ test("Network: what may be too low says so, and a machine that does not hold the
     assert.match(drawn, /href="#p-wnc-states">The lists do not hold on mini2</, word);
   }
   const floor = { rows: NETWORK_ROWS, more: 3, untied: 1, total: 90 };
-  assert.match(text(await card({ refused: floor })), /at least \d+ requests/);
+  assert.match(text(await card({ refused: floor })), /by how many runs missed it, at least/);
 });
 
 test("Network, what a job may reach: its project off the files, each list that was not read a question mark, and several projects the most of one", () => {
