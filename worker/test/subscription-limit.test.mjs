@@ -7,8 +7,8 @@ import { limitMayRepeatTools } from "../src/subscription-limit.mjs";
 import { makeSubscriptionRuntime } from "../src/subscription-runtime.mjs";
 import { modelSelectionRedis } from "./helpers/model-selection-redis.mjs";
 
-// Issue #1592: a job that met its subscription's limit after it used its tools is never started again from the beginning,
-// unless a fresh reading of the plan shows room. Through the worker's own processor and the real runtime's `observe`; the
+// Issue #1592: a job that met its subscription's limit after it used its tools is never started again from the beginning.
+// Since issue #1845 not where a fresh reading of the plan shows room either, or where another session than the root used them. Through the worker's own processor and the real runtime's `observe`; the
 // provider's answers, the credential store and Valkey are fakes, and no container and no network is used.
 
 const NOW = 1_800_000_000_000;
@@ -69,8 +69,11 @@ const ENDS = [
 	["the read fails", { fail: "read" }],
 	["the refusal cannot be recorded", { fail: "record" }],
 	["the reading names no state", { plan: "unknown" }],
+	["the read shows room", { plan: "available" }],
+	["another session than the root may have used tools", { answer: refused({ toolsStarted: false }) }],
 	["the image does not say whether tools ran", { answer: refused({ toolsStarted: undefined }) }],
 	["a ChatGPT plan's coded refusal", { snapshot: chatgpt, answer: refused({}, { kind: "quota-exhausted", subscriptionProvider: "openai", subscriptionCode: "usage_limit_reached", resetAt: NOW + 120_000 }) }],
+	["a ChatGPT throttle that names no connection", { snapshot: chatgpt, answer: refused({}, { subscriptionProvider: undefined }) }],
 	["a ChatGPT refusal with no code this worker knows", { snapshot: chatgpt, answer: refused({}, { kind: "quota-exhausted", subscriptionProvider: undefined }) }],
 ];
 for (const [name, setup] of ENDS) test(`a limit after tools ends the job, once, with its cost: ${name}`, async () => {
@@ -86,9 +89,10 @@ for (const [name, setup] of ENDS) test(`a limit after tools ends the job, once, 
 });
 
 const AGAIN = [
-	["the read shows room", { plan: "available" }],
-	["no tool was used", { answer: refused({ toolsStarted: false }) }],
-	["no tool was used and the read fails", { fail: "read", answer: refused({ toolsStarted: false }) }],
+	["no tool was used", { answer: refused({ toolsStarted: false, replaySafe: true }) }],
+	["no tool was used and the plan shows room", { plan: "available", answer: refused({ toolsStarted: false, replaySafe: true }) }],
+	["no tool was used and the read fails", { fail: "read", answer: refused({ toolsStarted: false, replaySafe: true }) }],
+	["the limit is another provider's, which this job pays with a key", { answer: refused({}, { subscriptionProvider: "openai" }) }],
 	["the line is not verified", { answer: refused({ exitAuth: "unverified" }) }],
 	["the line names another exit than the container's", { answer: refused({ exitLineCode: 2 }) }],
 	["a fault that is no limit", { answer: refused({}, { kind: "unavailable" }) }],
@@ -102,7 +106,7 @@ for (const [name, setup] of AGAIN) test(`today's retry stays: ${name}`, async ()
 	assert.notEqual(w.record().reason, "subscription-limit-after-tools");
 });
 
-test("a step that fails beside a limit that stands takes none of the others with it, and one beside room is a fault as before", async () => {
+test("a step that fails beside a limit takes none of the others with it, also where the plan shows room", async () => {
 	const redis = modelSelectionRedis();
 	const eval_ = redis.eval;
 	redis.eval = async (script, count, key, ...rest) => { if (key.startsWith("dispatch:model-cooldown:")) throw Object.assign(new Error("reset"), { code: "ECONNRESET" }); return eval_(script, count, key, ...rest); };
@@ -110,7 +114,7 @@ test("a step that fails beside a limit that stands takes none of the others with
 	assert.equal((await stands.run()).result?.reason, "subscription-limit-after-tools", "a cooldown that cannot be written does not start the job again");
 	assert.deepEqual(stands.logs.filter(([event]) => event === "provider_failure_unrecorded"), [["provider_failure_unrecorded", { jobId: "gh-1", reason: "error" }]], "a fixed word, never the error's own");
 	const room = world({ redis, plan: "available" });
-	assert.equal((await room.run()).error.message, "the provider failure could not be recorded");
+	assert.equal((await room.run()).result?.reason, "subscription-limit-after-tools", "what the tools did stands, whatever the plan shows (issue #1845)");
 });
 
 test("a recovery that starts while the plan is still full waits for free, and its one attempt is still there after", async () => {
@@ -148,7 +152,9 @@ test("a job whose container runs no agent session has no tools to repeat, whatev
 	const line = refused({ toolsStarted: undefined });
 	assert.equal(limitMayRepeatTools({ kind: "github" }, line), true);
 	for (const field of ["council", "taskDraft", "fixDraft", "modelPoolCheck"]) assert.equal(limitMayRepeatTools({ kind: "local", [field]: {} }, line), false, field);
-	assert.equal(limitMayRepeatTools({}, { ...line, toolsStarted: false }), false);
+	assert.equal(limitMayRepeatTools({}, { ...line, toolsStarted: false, replaySafe: true }), false);
+	assert.equal(limitMayRepeatTools({}, { ...line, toolsStarted: false }), true, "a session beside the root may have used tools (issue #1845)");
+	for (const field of ["council", "taskDraft"]) assert.equal(limitMayRepeatTools({ kind: "local", [field]: {} }, { ...line, toolsStarted: false }), false, field);
 	assert.equal(limitMayRepeatTools({}, { ...line, providerFailure: { kind: "unavailable" } }), false);
 	assert.equal(limitMayRepeatTools({}, { ...line, providerFailure: null }), false);
 });

@@ -23,6 +23,9 @@ function fixture({ container = async () => ({ code: 0, aborted: false }), runtim
 
 const exhausted = () => ({ ok: false, managed: true, wait: "subscription-quota", until: NOW + 7 * 86_400_000, status: { state: "exhausted", bindingValid: true, until: NOW + 7 * 86_400_000 } });
 const runtime = (overrides = {}) => ({ inspectPolicy: async () => ({ ok: true }), check: async () => ({ ok: true, managed: [] }), prepare: async () => ({ ok: true, snapshots: [] }), validate: async () => true, observe: async () => undefined, ...overrides });
+/** A ChatGPT login, as the attempt that runs on it holds it. */
+const plan = { connectionId: "chatgpt", provider: "openai", ownerHost: "h", accountGroup: "g", generation: 1, adapter: "openai-chatgpt" };
+const onPlan = { prepare: async () => ({ ok: true, managed: true, snapshots: [plan] }) };
 const signedQuota = { code: 1, exitLineCode: 1, exitAuth: "verified", aborted: false, toolsStarted: false, replaySafe: true, providerFailure: { kind: "quota-exhausted", subscriptionProvider: "openai", subscriptionCode: "usage_limit_reached", resetAt: NOW + 120_000 } };
 
 test("pickup commits and arms the selected singleton, publishes actual model and revision-guarded lifecycle stamp", async () => {
@@ -89,6 +92,54 @@ test("signed safe quota can reselect only after successful observation and the e
 	assert.deepEqual(f.seen.filter((value) => value?.model).map((value) => value.models), [[pool[0]], [pool[1]]]);
 });
 
+// Issue #1846: ChatGPT refuses a full plan in words alone, with no code, so the runner signs no `providerFailure`.
+const SAID = "The ChatGPT user has reached their Subscription Sharing usage limit. Ask the user to try again after their usage limit resets or use an API key instead.";
+const inWords = (patch = {}) => ({ code: 1, exitLineCode: 1, exitAuth: "verified", aborted: false, toolsStarted: false, replaySafe: true, providerMessage: SAID, tokens: { metered: true, cost: 0, total: 0, calls: 1 }, ...patch });
+/** A pool whose first draw is ChatGPT's, and what its first container answered. */
+function saidFull(answer, { reset = null, snapshots = [plan], ...rest } = {}) {
+	let starts = 0;
+	const observed = [], cooled = [];
+	const redis = modelSelectionRedis();
+	const eval_ = redis.eval;
+	redis.eval = async (script, count, key, ...args) => { if (String(key).includes("cooldown")) cooled.push(JSON.parse(args.find((arg) => String(arg).startsWith("{")))); return eval_(script, count, key, ...args); };
+	const f = fixture({ redis, container: async () => (++starts === 1 ? answer : { code: 0, aborted: false }), runtime: runtime({ prepare: async (job) => ({ ok: true, managed: true, snapshots: job.provider === "openai" ? snapshots : [] }), knownReset: async () => reset, observe: async (_job, r) => { observed.push(r.providerFailure); return r.providerFailure ? { quotaExhausted: true } : undefined; } }), ...rest });
+	return { ...f, observed, cooled, starts: () => starts };
+}
+
+test("a full ChatGPT plan that says so in words alone rests its model, and the job draws another at the same attempt (issue #1846)", async () => {
+	for (const [reset, until] of [[null, NOW + 3_600_000], [NOW + 1_800_000, NOW + 1_800_000]]) {
+		const f = saidFull(inWords(), { reset });
+		await assert.rejects(f.run, { name: "DelayedError" });
+		assert.deepEqual(f.seen.at(-1), { delayed: NOW + 1_000 }, "back to the draw, at no attempt");
+		assert.deepEqual(f.observed, [{ kind: "quota-exhausted", subscriptionProvider: "openai", subscriptionCode: "usage_limit_reached", resetAt: until }], "the plan is told as of any coded refusal");
+		assert.deepEqual(f.cooled.map((row) => [row.kind, row.until]), [["quota-exhausted", until]], "the model rests until the known reset, or an hour");
+		assert.equal((await f.run()).model, "b", "the same attempt");
+		assert.equal(f.starts(), 2);
+	}
+});
+
+test("words that are not that sentence, or that prove less, change nothing (issue #1846)", async () => {
+	const apiKey = { snapshots: [] };
+	for (const [name, patch, setup] of [["a character more", { providerMessage: `${SAID} ` }], ["a character less", { providerMessage: SAID.slice(0, -1) }], ["another case", { providerMessage: SAID.toLowerCase() }], ["an unsigned line", { exitAuth: "unverified" }], ["another exit", { exitLineCode: 2 }], ["an API key", {}, apiKey]]) {
+		const f = saidFull(inWords(patch), setup);
+		await assert.rejects(f.run, { name: "InfraRetry" }, name);
+		assert.deepEqual(f.cooled, [], name);
+		assert.ok(f.observed.every((failure) => failure === undefined), name);
+	}
+});
+
+test("the sentence after a cost is a limit at the price of an attempt, and after tools the job's end (issue #1846)", async () => {
+	for (const tokens of [{ metered: true, cost: 0.01, total: 0, calls: 1 }, { metered: true, cost: 0, total: 9, calls: 1 }, { metered: false, cost: 0, total: 0 }, null]) {
+		const f = saidFull(inWords({ tokens }));
+		await assert.rejects(f.run, { name: "InfraRetry" }, JSON.stringify(tokens));
+		assert.equal(f.cooled.length, 1, "the model rests all the same");
+	}
+	for (const patch of [{ toolsStarted: true, replaySafe: false }, { replaySafe: false }]) {
+		const f = saidFull(inWords(patch));
+		assert.deepEqual([(await f.run()).reason, f.starts()], ["subscription-limit-after-tools", 1]);
+	}
+});
+
 test("unsafe tools, missing signed proof and generic throttles never grant a replacement", async () => {
 	for (const [patch, observation] of [[{ replaySafe: undefined }, { quotaExhausted: true }], [{ exitAuth: "unverified" }, { quotaExhausted: true }], [{}, undefined]]) {
 		const f = fixture({ container: async () => ({ ...signedQuota, ...patch }), runtime: runtime({ observe: async () => observation }) });
@@ -103,7 +154,7 @@ test("unsafe tools, missing signed proof and generic throttles never grant a rep
 // Issue #1592: the case of the test above that moved. Its job used its tools and its limit is confirmed, so it ends on its
 // first attempt, where it used to be thrown for a second start.
 test("a limit after tools ends a random draw's job: no throw, no replacement, and the draw is finished as any ended run's", async () => {
-	const f = fixture({ container: async () => ({ ...signedQuota, toolsStarted: true, replaySafe: false }), runtime: runtime({ observe: async () => ({ quotaExhausted: true }) }) });
+	const f = fixture({ container: async () => ({ ...signedQuota, toolsStarted: true, replaySafe: false }), runtime: runtime({ ...onPlan, observe: async () => ({ quotaExhausted: true }) }) });
 	const result = await f.run();
 	assert.deepEqual([result.outcome, result.reason, result.model], ["failed", "subscription-limit-after-tools", "a"]);
 	const state = await readModelSelection(f.redis, f.id);
@@ -116,12 +167,13 @@ test("a limit after tools ends a random draw's job: no throw, no replacement, an
 for (const [name, observe] of [
 	["the usage read fails", async () => { throw new Error("subscription usage unavailable after throttling"); }],
 	["the usage read confirms the limit", async () => ({ quotaExhausted: true })],
+	["the usage read shows room", async () => undefined],
 ]) test(`a limit after tools ran does not start the job again: ${name} (issue #1592)`, async () => {
 	let starts = 0, clock = NOW;
 	const f = fixture({
 		options: { now: () => clock },
 		container: async () => (++starts === 1 ? { ...signedQuota, toolsStarted: true, replaySafe: false } : { code: 0, aborted: false }),
-		runtime: runtime({ observe }),
+		runtime: runtime({ ...onPlan, observe }),
 	});
 	let threw = false;
 	await f.run().catch(() => { threw = true; });

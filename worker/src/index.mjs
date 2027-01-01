@@ -14,7 +14,7 @@ import { storedBilling } from "./billing-class.mjs";
 import { heldToPlan, isNewWork, nextOnes, recordedLoginsOf, wholeLogins } from "./login-source.mjs";
 import { pickPaidLast } from "./what-pays.mjs";
 import { LOGIN_SIGNED_OUT_WAIT, LOGIN_SIGN_IN_MAX_MS, SubscriptionWait, signInHold } from "./subscription-wait.mjs";
-import { SUBSCRIPTION_LIMIT_KINDS, hasNoTools, limitMayRepeatTools, noToolRan } from "./subscription-limit.mjs";
+import { CHATGPT_LIMIT_REST_MS, SUBSCRIPTION_LIMIT_KINDS, hasNoTools, limitInWords, limitMayRepeatTools, limitOfSubscription, noToolRan, spentNothing } from "./subscription-limit.mjs";
 import { SUBSCRIPTION_USAGE_RECHECK_MS, SUBSCRIPTION_USAGE_WAIT, passingUsageAnswer, passingUsageError, usageHold, usageRead } from "./subscription-usage-wait.mjs";
 import { MODEL_SELECTION_FINISH } from "./model-selection-record.mjs";
 import { selectRandomModelJob } from "./model-selection.mjs";
@@ -2536,6 +2536,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// Issue #1592: this attempt met its subscription's limit after its tools ran, by this host's own reading (`runContainer`
 		// below), so nothing may start the job again from the beginning.
 		let limitAfterTools = false;
+		// Issue #1846: a full plan refused this attempt before it did or cost a thing, and the pool draws again at once.
+		let limitRedraws = false;
 		// Issue #1593: which answer of a plan's usage reading held this pickup, a token for the log.
 		let usageUnreadWhy = null;
 		const releaseUnstartedTrial = async () => {
@@ -3289,9 +3291,15 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 							deps.log?.("provider_error", { jobId: job.id, provider: effectiveJob.provider, model: effectiveJob.model, reason: r.code === 2 ? "provider-auth-refused" : "error", message: r.providerMessage });
 						}
 						if (r?.exitAuth === "verified" && r?.exitLineCode === r?.code && r?.code === 1 && r?.aborted !== true) {
+							// Issue #1846: ChatGPT said in words alone that the plan is full. From here on it is the refusal a code would have named.
+							const inWords = limitInWords(effectiveJob, r, ctx.subscriptionAuth ?? []);
+							if (inWords !== null) {
+								const reset = await Promise.resolve().then(() => deps.subscriptionRuntime?.knownReset?.(effectiveJob, ctx.subscriptionAuth ?? [])).catch(() => null);
+								r.providerFailure = { ...inWords, resetAt: reset ?? now() + CHATGPT_LIMIT_REST_MS };
+							}
 							providerFailureRan = r.providerFailure ?? null;
-							// Issue #1592: a run that may have used its tools is not started again over a limit that stands, or that nothing
-							// rules out. Then no step below may throw its result away: the processor settles what it cost and ends the job,
+							// Issue #1592: a run that may have used its tools is not started again over a limit, whatever the plan shows when
+							// it is read again (issue #1845). Then no step below may throw its result away: the processor settles what it cost and ends the job,
 							// so a step that fails is said in the log and the others are still taken, the cooldown among them.
 							const mayRepeat = limitMayRepeatTools(effectiveJob, r);
 							let fault = null;
@@ -3312,10 +3320,16 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 								const observed = others ? { quotaExhausted: full } : deps?.subscriptionRuntime ? await step(() => deps.subscriptionRuntime.observe(effectiveJob, r, ctx.subscriptionAuth ?? []), () => ({ limitStands: true })) : null;
 								// Issue #1606: there is no reading of a plan's credit that could rule a limit out, so a run on it whose tools ran is not
 								// started again after any.
-								limitAfterTools = mayRepeat && (Boolean(ctx.planCredit) || observed?.quotaExhausted === true || observed?.limitStands === true);
+								// Issue #1845: nor does a plan's reading that shows room undo what the tools did, so it is not asked here. An API key's limit
+								// passes by itself, and stays a fault that is retried.
+								limitAfterTools = mayRepeat && (Boolean(ctx.planCredit) || others || limitOfSubscription(effectiveJob, r.providerFailure, ctx.subscriptionAuth ?? []));
 								if (randomSelection && observed?.quotaExhausted === true) {
 									const allowed = await step(() => allowModelSelectionQuotaReselection(redis, randomSelectionId, randomSelection, { result: r, quotaConfirmed: true, now }));
-									if (allowed?.ok) randomSelection = allowed.state;
+									if (allowed?.ok) {
+										randomSelection = allowed.state;
+										// Issue #1846: nothing was asked of the plan but the refusal, so the draw costs the job no attempt.
+										limitRedraws = inWords !== null && spentNothing(r);
+									}
 								}
 								// Issue #1108: a model pool check informs and never takes its candidate out of a pool, so its failure cools nothing.
 								// Issue #1606: nor does a refusal that closes the plan's credit: the credit says itself when it opens, which is sooner.
@@ -3460,6 +3474,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				workingShuttingDown: () => shuttingDownNow(),
 				// Issue #1592: this host's own reading of the limit, never a field of the container's answer, and after the spread.
 				limitAfterTools: () => limitAfterTools,
+				limitRedraws: () => limitRedraws,
 				creditAfterTools: () => creditAfterTools,
 			});
 			// Issue #1309: a job dropped since its item closed takes back the mark that its wait was satisfied, or the next
@@ -3584,6 +3599,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// Issue #1606: the credit a full plan's job was to go on with was gone at its start. Nothing ran, or the provider refused what did at no cost, so it is the wait for that plan again.
 			const creditGone = error?.creditHold !== undefined;
 			if (creditGone) error = new SubscriptionWait({ wait: "subscription-quota", until: now() + 60_000, resetAt: error.creditHold.until, connection: error.creditHold.connection, credit: error.creditHold.why });
+			// Issue #1846: a full plan refused the run before it cost a thing, and its pool may draw again: the same wait, at no attempt.
+			const redraws = error?.limitRedraw === true;
+			if (redraws) error = new SubscriptionWait({ wait: "subscription-quota", until: now() + 1_000, resetAt: providerFailureRan?.resetAt ?? null });
 			if (await operatorCancelled({ readPending: retryable || error instanceof SubscriptionWait || error instanceof LocalEventWait })) return await endCancelled({ retryable });
 			if (error instanceof LocalEventWait) {
 				await releaseAllHolds();
@@ -3599,7 +3617,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				throw expired;
 			}
 			if (error instanceof SubscriptionWait) {
-				let reconsider = false;
+				let reconsider = redraws;
 				// This typed wait comes only from the processor's pre-spend subscription prepare.
 				if (error.wait === "subscription-quota" && error.auxiliary !== true && error.quotaConfirmed === true && randomSelection && !selectedEffective?.modelSelectionContinuation && !selectedEffective?.recoveryOf) {
 					const allowed = await allowModelSelectionQuotaReselection(redis, randomSelectionId, randomSelection, { beforeStart: true, quotaConfirmed: true, now });

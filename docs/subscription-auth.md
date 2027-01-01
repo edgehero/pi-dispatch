@@ -1116,13 +1116,12 @@ credential, replay, recovery, count, token or dollar check.
 
 ## A limit while a job runs
 
-A plan can run out while a job works. What happens then depends on what the job did and on what the plan says when the
-worker asks it once more:
+A plan can run out while a job works. What happens then depends on what the job did:
 
 - **The job used no tool yet**: it is tried again, and waits for the plan if that is full.
-- **The plan has room for the job's model**: it was a passing throttle, and the job is tried again.
-- **The job used its tools, and the limit is confirmed or the plan could not be read**: the job is not started again from
-  the beginning, since that could push, comment or deploy twice. With `run.recover` on its trigger it goes on from its
+- **The job used its tools, or an agent it started may have**: the job is not started again from
+  the beginning, since that could push, comment or deploy twice. That also holds when the plan shows room right after: the
+  session has asked again by itself before the job ended. With `run.recover` on its trigger it goes on from its
   last checkpoint, and waits for the plan at no cost ([durable runs](durable-runs.md)). Without it the job ends as
   [`subscription-limit-after-tools`](reasons.md#subscription-limit-after-tools), and its record keeps what it cost.
 - **Someone signed in to the connection again meanwhile**: the worker cannot tell whether that is the same account, so the
@@ -1131,6 +1130,10 @@ worker asks it once more:
 Signing in again stops nothing by itself: a job or a resident that runs goes on with the new sign-in. After you signed a login out, another account can take its
 place. Where its machine can tell, a job that ran on the first account gets no new token and ends as `credential-expired`. Where it cannot, the rest of the work
 counts on the new account's plan.
+
+ChatGPT sometimes says in words alone that a plan is full ("The ChatGPT user has reached their Subscription Sharing usage
+limit. ..."). That counts as any other limit. Its model rests until the reset the worker knows, or for an hour. A job with a
+pool that had used nothing yet draws another model at once and loses no attempt.
 
 ## Quota reserve
 
