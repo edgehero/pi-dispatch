@@ -9323,6 +9323,22 @@ test("endpoint heartbeat thunks share startWorker's admission map and follow a l
 	const write = (slots) => writeFileSync(file, JSON.stringify({ version: 1, endpoints: [{ id: "model", host: "host.docker.internal", port: 11434, slots }] }));
 	write(2);
 	let fields;
+	// Issue #1901: this wrote each edit once. On macOS an edit made in the moments after a watch is armed can be lost
+	// (`DES-WATCHERS-CLOSE-WITH-THE-WORKER`, "What ARMING cannot do"), or come seconds late, so no wait was long enough, and the fixed pause
+	// after the invalid edit proved nothing about its read. Each edit is now written again until the line its own reload
+	// logs is there. Spaced well past the watch's 150 ms debounce, which a write inside it would only push out.
+	const edit = async (write, event) => {
+		const from = bootLines.length;
+		const until = Date.now() + 60_000;
+		for (let again = 0; !parseLines(bootLines.slice(from)).some((line) => line.event === event); ) {
+			assert.ok(Date.now() < until, `no ${event} within 60 s of the edit`);
+			if (Date.now() >= again) {
+				write();
+				again = Date.now() + 1_000;
+			}
+			await new Promise((resolve) => setTimeout(resolve, 20));
+		}
+	};
 	await runStart({
 		env: { PI_MODEL_ENDPOINTS_FILE: file },
 		makeHostRegistry: () => ({ start: async (value) => { fields = value; }, close: async () => {}, self: () => "mini1", livePeers: async () => ({ hosts: [] }), publish: async () => {} }),
@@ -9332,13 +9348,11 @@ test("endpoint heartbeat thunks share startWorker's admission map and follow a l
 			captured.endpointSlots.tryAcquire("model", 2);
 			captured.endpointSlots.tryAcquire("model", 2);
 			assert.deepEqual(JSON.parse(fields.endpoints()), [{ id: "model", slots: 2, used: 2, fleet: 0 }]);
-			write(1);
-			for (let i = 0; i < 100 && captured.modelEndpoints()[0].slots !== 1; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+			await edit(() => write(1), "model_endpoints_reloaded");
 			assert.deepEqual(JSON.parse(fields.endpoints()), [{ id: "model", slots: 1, used: 2, fleet: 0 }], "the declaration reload cannot invent a release of held slots");
 			captured.endpointSlots.release("model");
 			assert.equal(JSON.parse(fields.endpoints())[0].used, 1);
-			writeFileSync(file, '{"invalid":true}');
-			await new Promise((resolve) => setTimeout(resolve, 100));
+			await edit(() => writeFileSync(file, '{"invalid":true}'), "model_endpoints_reload_invalid");
 			assert.equal(JSON.parse(fields.endpoints())[0].slots, 1, "invalid reload keeps the same last good file as admission");
 		},
 	});
