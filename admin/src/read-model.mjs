@@ -7072,6 +7072,8 @@ export function createFleetReader(
   // wide window here and for `runsPage` below, so neither walks the logs directory on every tick or every request. Held
   // to the deployment's mirror cap (issue #761, `resolvePaths`), the built-in one for paths that name none.
   const localIndex = makeLocalRunIndex({ logsDir: paths.logsDir, fs, now: nowFn, ...(Number.isSafeInteger(paths.runMirrorMaxRuns) ? { max: paths.runMirrorMaxRuns } : {}) });
+  // Issue #1883: which failed jobs a later run has done the work of, kept as newer runs push both out of the wide window.
+  const superseding = makeSuperseded({ redis, localIndex });
   const archive = makeHistoryReader({ logsDir: paths.logsDir, now: nowFn, ...(fs.promises ? { fs: fs.promises } : {}) });
 
   // The wide window, `{ at, runs, mirror }`, refreshed at the same rhythm. The mirror is read READ-ONLY (`prune:
@@ -7139,7 +7141,9 @@ export function createFleetReader(
     // its cap, the mirror's read was not cut at its bound (which it says at the bound itself, since a read cannot tell
     // a full answer from a cut one), and the merge kept everything. A count over the window is itself only then.
     const whole = partial === null && local?.capped !== true && (degraded === "ok" || degraded === "off") && runs.length < WIDE_RUNS;
-    return { at, runs, mirror: degraded, partial, whole };
+    // Issue #1883: the oldest run the mirror itself gave, in millis: this host's own files may fill the window further back than the mirror was read.
+    const mirrorFrom = Array.isArray(mirrored) && mirrored.length > 0 ? mirrored.reduce((min, r) => Math.min(min, runAt(r)), Infinity) : null;
+    return { at, runs, mirror: degraded, mirrorFrom, partial, whole };
   };
   const wideRuns = async () => {
     const at = nowFn();
@@ -8168,7 +8172,8 @@ export function createFleetReader(
           recordReasons: newestReasonsOf(w.runs),
           recordDetails: new Map(w.runs.map((r) => [r.jobId, r]).reverse()),
           recordsWhole: w.whole === true,
-          // Issue #897: the window's runs, for which failed jobs a later run has superseded (`supersededFailures`).
+          // Issue #897: the window, for which failed jobs a later run has superseded (`makeSuperseded`).
+          window: w,
           windowRuns: w.runs,
           // Issue #737: the overview's day of runs, its spend per hour and its soft-hold refusals, off the same window.
           runsDay: runsDayOf(w, nowMs),
@@ -8191,7 +8196,7 @@ export function createFleetReader(
       // links the run instead of offering a paid Retry, and bulk Retry leaves it out. Null throughout when the window
       // could not be read, so a read that failed never hides a failure.
       if (Array.isArray(failed?.rows)) {
-        const superseded = Array.isArray(fold.windowRuns) ? supersededFailures(failed.rows, fold.windowRuns) : new Map();
+        const superseded = fold.window ? await superseding.of(failed.rows, fold.window).catch(() => supersededFailures(failed.rows, fold.window.runs)) : new Map();
         for (const row of failed.rows) row.supersededBy = superseded.get(row.jobId) ?? null;
       }
 
@@ -8535,13 +8540,13 @@ export function createFleetReader(
       }
     },
     /**
-     * Issue #897: `supersededFailures` over the same cached wide window, for a bulk Retry's preview, which reads the
+     * Issue #897: the snapshot's own rule (`makeSuperseded`) from the same wide window, for a bulk Retry's preview, which reads the
      * failed jobs itself (`planFailedBulk`) and must leave out the ones whose work has since been done. `jobs` are
      * `{ jobId, endedAt }`. Null when the window cannot be read, so the caller says it could not tell. Never throws.
      */
     async supersededOf(jobs) {
       try {
-        return supersededFailures(jobs, (await wideRuns()).runs);
+        return await superseding.of(jobs, await wideRuns(), { always: true });
       } catch {
         return null;
       }
@@ -9734,7 +9739,8 @@ function workKeyOf(r) {
  * it would do the work again and pay for it, and nothing about it needs a person.
  *
  * Judged from the records alone, and only inside them: a failed job whose own record (a forge job's target and flow are
- * its record's) or whose later run is not among `runs` is not judged, and keeps asking, as it did. Its end is the queue's
+ * its record's) or whose later run is not among `runs` is not judged, and keeps asking, as it did. The reader looks past
+ * its window for both (`makeSuperseded`, issue #1883). Its end is the queue's
  * `finishedOn`, else its record's `endedAt`; with neither it is not judged. A later run that failed, was refused or is
  * still running supersedes nothing. Pure: the queue is not read and nothing is written, so a superseded job stays in
  * the failed set until it expires or an operator removes it, and Fleet still lists it.
@@ -9749,26 +9755,180 @@ export function supersededFailures(rows, runs) {
   for (const r of Array.isArray(runs) ? runs : []) {
     if (typeof r?.jobId !== "string" || !RUN_ID_RE.test(r.jobId)) continue;
     if (!byId.has(r.jobId)) byId.set(r.jobId, r);
-    if (r.outcome !== "completed") continue;
-    const key = workKeyOf(r);
-    const at = msOf(r.startedAt);
-    if (key === null || at === null) continue;
-    const prev = latest.get(key);
-    if (prev === undefined || at > prev.at) latest.set(key, { jobId: r.jobId, at });
+    noteCompleted(latest, r);
   }
+  return judgeFailures(rows, (id) => byId.get(id) ?? null, latest);
+}
+
+/** Keeps in `latest` (work key to `{ jobId, at }`) the newest start of a completed run of each work, which alone decides. */
+function noteCompleted(latest, r) {
+  if (r?.outcome !== "completed" || typeof r.jobId !== "string" || !RUN_ID_RE.test(r.jobId)) return;
+  const key = workKeyOf(r);
+  const at = msOf(r.startedAt);
+  if (key === null || at === null) return;
+  const prev = latest.get(key);
+  if (prev !== undefined && at <= prev.at) return;
+  latest.delete(key);
+  latest.set(key, { jobId: r.jobId, at });
+}
+
+/** A failed row's work and its end, from the row and its own record (`ownOf`, null where there is none), or null: not judged. */
+function failedWorkOf(row, ownOf) {
+  const id = row?.jobId;
+  if (typeof id !== "string" || !RUN_ID_RE.test(id)) return null;
+  const own = ownOf(id);
+  const key = workKeyOf(own ?? { jobId: id });
+  const ended = Number.isSafeInteger(row.endedAt) && row.endedAt > 0 ? row.endedAt : msOf(own?.endedAt);
+  return key === null || ended === null ? null : { id, key, ended };
+}
+
+function judgeFailures(rows, ownOf, latest) {
   const out = new Map();
   for (const row of Array.isArray(rows) ? rows : []) {
-    const id = row?.jobId;
-    if (typeof id !== "string" || !RUN_ID_RE.test(id)) continue;
-    const own = byId.get(id) ?? null;
-    const key = workKeyOf(own ?? { jobId: id });
-    if (key === null) continue;
-    const ended = Number.isSafeInteger(row.endedAt) && row.endedAt > 0 ? row.endedAt : msOf(own?.endedAt);
-    if (ended === null) continue;
-    const later = latest.get(key);
-    if (later !== undefined && later.jobId !== id && later.at > ended) out.set(id, later.jobId);
+    const work = failedWorkOf(row, ownOf);
+    const later = work === null ? undefined : latest.get(work.key);
+    if (later !== undefined && later.jobId !== work.id && later.at > work.ended) out.set(work.id, later.jobId);
   }
   return out;
+}
+
+/** How many runs one page of the look past the window reads, and how many pages one question may read (issue #1883). */
+export const SUPERSEDED_PAGE = 500;
+export const SUPERSEDED_PAGES_MAX = 10;
+/** How close to now the index counts as still being written: a run that ended then may yet arrive, or carry a clock that is ahead. */
+export const SUPERSEDED_SETTLED_MS = 5 * 60_000;
+/** The most failed jobs whose own record is kept, and looked up in one question. */
+const SUPERSEDED_OWN_MAX = 1_000;
+/** The most works whose newest completed run is kept, the one heard of longest ago dropped first. */
+const SUPERSEDED_WORKS_MAX = 20_000;
+
+/**
+ * Issue #1883: `supersededFailures` for a reader that lives, whose answer does not change because newer runs came. The
+ * window holds the newest WIDE_RUNS runs, which on a busy deployment is less time than the queue keeps a failed job: its
+ * own record, or the run that did its work, then fell out of it and the job asked again.
+ *
+ * `of(rows, window)` answers the same map, `window` being the reader's wide window (`{ at, runs, mirror, mirrorFrom, partial }`):
+ *   - A failed job's own record is read by its id where the window does not hold it: this host's files, then the mirror.
+ *   - The newest completed run of each work is KEPT across windows. That is enough, since only a run that started after
+ *     the failure ended counts, and nothing that happens later takes it back. A retried job that fails again has a new
+ *     end, which the kept run is compared with anew.
+ *   - For a job still not judged done, the mirror's index is read on from the window's end, back to the oldest such
+ *     failure and no further: a run that started after it ended after it. What was read once is not read again
+ *     (`covered`), so a quiet page reads nothing here. One question reads at most `pagesMax` pages; what is then left is
+ *     read by the next one, and the job keeps asking until then.
+ * A span counts as read only where the mirror itself was read, and never the last `SUPERSEDED_SETTLED_MS`, where a run may
+ * still arrive. A read that fails decides nothing: the job keeps asking, and the same span is read again, after `failedKeepMs`.
+ * Nothing is written. Questions take turns, so two pages never read the same span twice, and each has `timeoutMs` from when it
+ * was ASKED, so a mirror that went silent holds them all no longer than one. A run a machine mirrors later than that, into a
+ * span that was read already, is heard of only by a console started after it: until then its job keeps asking, as it did.
+ *
+ * REJECTED: a key a worker writes per finished work, which helps no run that ended before the upgrade and is one more
+ * thing to keep and trim; and a wider window, which every page would pay for and a busier deployment outgrows again.
+ */
+export function makeSuperseded({ redis, localIndex, timeoutMs = FLEET_READ_TIMEOUT_MS, page = SUPERSEDED_PAGE, pagesMax = SUPERSEDED_PAGES_MAX, failedKeepMs = FAILED_READ_KEEP_MS }) {
+  const latest = new Map();
+  const own = new Map();
+  // The spans of the index read whole, `[from, to]` in ms, newest first, none touching another.
+  let covered = [];
+  // Until when the mirror is not asked again, after a read of it that failed.
+  let restUntil = 0;
+  const cover = (from, to) => {
+    if (to < from) return;
+    const apart = covered.filter((c) => c.to < from - 1 || c.from > to + 1);
+    const met = covered.filter((c) => !apart.includes(c));
+    covered = [...apart, { from: Math.min(from, ...met.map((c) => c.from)), to: Math.max(to, ...met.map((c) => c.to)) }].sort((a, b) => b.to - a.to);
+  };
+  const keepOwn = (r) => {
+    own.delete(r.jobId);
+    own.set(r.jobId, { jobId: r.jobId, kind: r.kind, target: r.target, flow: r.flow, localEvent: r.localEvent, endedAt: r.endedAt });
+    if (own.size > SUPERSEDED_OWN_MAX) own.delete(own.keys().next().value);
+  };
+  const readOwn = async (ids, mine, reachable, until, left) => {
+    const wanted = new Set(ids.filter((id) => typeof id === "string" && RUN_ID_RE.test(id) && cronRunOf(id) === null && !own.has(id)).slice(0, SUPERSEDED_OWN_MAX));
+    if (wanted.size === 0) return;
+    for (const r of mine) if (wanted.delete(r.jobId)) keepOwn(r);
+    if (!reachable || wanted.size === 0) return;
+    if (performance.now() >= until) return;
+    const got = await Promise.all([...wanted].map((id) => readMirroredRecord(redis, sanitizeJobId(id), { timeoutMs: left(), tellUnread: true })));
+    [...wanted].forEach((id, i) => {
+      const r = got[i];
+      if (r === UNREAD_RECORD) restUntil = performance.now() + failedKeepMs;
+      if (r !== null && r !== UNREAD_RECORD && r?.jobId === id) keepOwn(shownRecord(r));
+    });
+  };
+  const judge = async (rows, window, until, always) => {
+    const asked = Array.isArray(rows) ? rows : [];
+    const runs = Array.isArray(window?.runs) ? window.runs : [];
+    const ids = new Set(asked.map((row) => row?.jobId));
+    for (const r of runs) {
+      noteCompleted(latest, r);
+      if (ids.has(r?.jobId)) keepOwn(r);
+    }
+    const ownOf = (id) => own.get(id) ?? null;
+    if (asked.length === 0) return new Map();
+    // `truncated`: the mirror holds more than the window took, which is when there is something to look for.
+    const reachable = Boolean(redis) && (window?.mirror === "ok" || window?.mirror === "truncated") && (always || performance.now() >= restUntil);
+    const left = () => Math.max(1, Math.round(until - performance.now()));
+    // The index reads its files a few at a time here; `records()` alone would read the whole folder in one go.
+    // Taken once for the same reason: it may be due again after the reads below.
+    await localIndex?.ready?.();
+    const mine = localIndex?.records()?.records ?? [];
+    await readOwn([...ids], mine, reachable, until, left);
+    // This host's own runs past the window are in memory already.
+    for (const r of mine) noteCompleted(latest, r);
+    // `partial`: a side of the window was not read, so what it spans is not known to be whole.
+    if (!reachable || window?.partial || !Number.isFinite(window?.at)) return judgeFailures(asked, ownOf, latest);
+    const settled = window.at - SUPERSEDED_SETTLED_MS;
+    // Every run newer than the last one of the window, and than the last one the mirror gave it, is in the window; those of that very instant
+    // may have been cut. A mirror that gave none (every record of its newest runs had expired) is read from now.
+    const oldest = runs.length === 0 || !Number.isFinite(window.mirrorFrom) ? window.at : Math.max(runAt(runs[runs.length - 1]), window.mirrorFrom);
+    cover(oldest + 1, settled);
+    const need = () => {
+      const done = judgeFailures(asked, ownOf, latest);
+      const open = asked.map((row) => failedWorkOf(row, ownOf)).filter((work) => work !== null && !done.has(work.id));
+      return open.length === 0 ? null : Math.min(...open.map((work) => work.ended));
+    };
+    let at = oldest;
+    let offset = 0;
+    for (let pages = 0, floor = need(); pages < pagesMax && performance.now() < until && floor !== null && at > floor; floor = need()) {
+      const over = covered.find((c) => c.from <= at && at <= c.to);
+      if (over !== undefined) {
+        at = over.from - 1;
+        offset = 0;
+        continue;
+      }
+      pages += 1;
+      const got = await readMirroredPage(redis, { before: at + 1, offset, limit: page, timeoutMs: left() });
+      if (got.degraded !== "ok") {
+        restUntil = performance.now() + failedKeepMs;
+        break;
+      }
+      for (const r of got.runs) noteCompleted(latest, shownRecord(r));
+      if (got.fetched < page) {
+        cover(0, Math.min(at, settled));
+        break;
+      }
+      // The page's last instant may hold more runs than the page took: read on from it.
+      if (got.frontier < at) {
+        cover(got.frontier + 1, Math.min(at, settled));
+        at = got.frontier;
+        offset = 0;
+      } else offset += got.fetched;
+    }
+    return judgeFailures(asked, ownOf, latest);
+  };
+  let turnOf = Promise.resolve();
+  return {
+    /** `always`: a person asks, for a retry that may cost money, so a read that failed a moment ago is tried again. */
+    of(rows, window, { always = false } = {}) {
+      const until = performance.now() + timeoutMs;
+      const answer = turnOf.then(() => judge(rows, window, until, always)).finally(() => {
+        while (latest.size > SUPERSEDED_WORKS_MAX) latest.delete(latest.keys().next().value);
+      });
+      turnOf = answer.catch(() => {});
+      return answer;
+    },
+  };
 }
 
 // A waiting row can stay in the reader's cache. Its work key stays here for exactly that long, never in the
