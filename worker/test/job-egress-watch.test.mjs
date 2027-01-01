@@ -4,6 +4,7 @@ import { EventEmitter } from "node:events";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { containerEnvOf } from "./helpers/container-env.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { GRANTS_TARGET } from "../src/egress-proxy-state.mjs";
 import { REATTACH_FAILURES, grantText, reattachProxy } from "../src/endpoint-grants.mjs";
@@ -449,11 +450,11 @@ test("runContainer: a run that rejects (its CLI child errors) still stops the ch
 
 const listed = (allow, block = []) => ({ allow, block });
 /** A watch whose lists are `state.next`, with its two timers fired apart: `lists()` the 10 seconds, `check()` the 30. */
-function listsWatch({ rt, dir, ids = [], lists = listed([]), held = async () => ({ held: true }) }) {
+function listsWatch({ rt, dir, ids = [], lists = listed([]), held = async () => ({ held: true }), clock = { t: T0 }, onAnySite = () => {} }) {
 	const logs = [];
 	const fns = {};
 	const state = { next: lists, held, grants: 0, before: [] };
-	const w = mod.watchJobEgress({ spawnFn: rt.spawnFn, bin: "docker", proxy: PROXY, network: NETWORK, grantsDir: dir, ids, lists, listsOf: (before) => (state.before.push(before), state.next), held: () => state.held(), onGrant: () => (state.grants += 1), log: (event, fields) => logs.push([event, fields]), timers: { setInterval: (fn, ms) => ((fns[ms] = fn), ms), clearInterval: (ms) => delete fns[ms] }, now: () => T0 });
+	const w = mod.watchJobEgress({ spawnFn: rt.spawnFn, bin: "docker", proxy: PROXY, network: NETWORK, grantsDir: dir, ids, lists, listsOf: (before) => (state.before.push(before), state.next), held: () => state.held(), onGrant: () => (state.grants += 1), onAnySite, log: (event, fields) => logs.push([event, fields]), timers: { setInterval: (fn, ms) => ((fns[ms] = fn), ms), clearInterval: (ms) => delete fns[ms] }, now: () => clock.t });
 	return { w, logs, state, fns, look: () => fns[10_000](), check: () => fns[30_000]() };
 }
 const GRANT = "192.168.148.2";
@@ -540,13 +541,14 @@ async function started(rec, running) {
 
 /** What the wiring hands the run (issue #1416): the lists in `state.next`, the proof, and the book's page. */
 function jobEgressOf(lists, { holds = { held: true } } = {}) {
-	const state = { next: lists, pages: [], proofs: 0 };
+	const state = { next: lists, pages: [], opened: [], proofs: 0 };
 	return {
 		state,
 		listsOf: () => state.next,
 		held: async () => ((state.proofs += 1), holds),
 		opened: (o) => {
-			const page = { ...o, at: (a) => page.seen.push(...a.map((x) => x.address)), close: () => (page.closed = true), seen: [], closed: false };
+			state.opened.push(o);
+			const page = { ...o, at: (a) => page.seen.push(...a.map((x) => x.address)), close: () => (page.closed = true), anySite: (on) => page.any.push(on), any: [], seen: [], closed: false };
 			state.pages.push(page);
 			return page;
 		},
@@ -572,6 +574,24 @@ test("runContainer: a job starts with its lists in its grant, its refusals are t
 	assert.equal(page.closed, true);
 	assert.deepEqual(readdirSync(dir), []);
 	assert.equal(rec.steps.at(-1), "network rm");
+});
+
+test("runContainer: the log of what a job reached is its own from the moment it may reach any site, and of no other job (#1876)", { skip }, async () => {
+	for (const [holds, starts] of [[{ held: true, anySite: true }, true], [{ held: true, anySite: false }, false]]) {
+		const dir = tempDir("job-any-run-"), rec = docker({ dir }), timers = handTimers();
+		const lists = listed(["files.example.com"]);
+		const jobEgress = jobEgressOf({ ...lists, anySite: true }, { holds });
+		const run = mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, spawnFn: rec.spawnFn, fs: rec.fs, egress: true, grantsDir: dir, jobEgress, detachedCheck: instantCheck(), egressCheck: { timers, now: () => T0 } });
+		const running = run({ job: JOB, prepared: { workspace: "/host/folder", jobDir: "/host/jobs/j1" }, name: "pi-job-j1", jobId: "run-1", token: "t", signal: new AbortController().signal });
+		await started(rec, running);
+		assert.equal(jobEgress.state.opened[0].anySite === true, starts, "from its start, where its proxy holds it");
+		// Switched off while it runs: what it reaches after that is not written down as any site's.
+		jobEgress.state.next = lists;
+		await timers.tick();
+		assert.deepEqual(jobEgress.state.pages[0].any, starts ? [false] : []);
+		rec.state.finish();
+		await running;
+	}
 });
 
 test("runContainer: a job with lists never starts behind a proxy that does not hold them, and a job with none asks no proof and writes nothing", { skip }, async () => {
@@ -632,4 +652,103 @@ test("runContainer: a job whose model calls the relay enforces cannot reach the 
 	const three = await go("enforce", old);
 	assert.deepEqual([three.grant(), old.state.pages[0].relayed, logs.filter(([event]) => event === "model_relay_hosts_open").length], [null, undefined, 1]);
 	await three.end();
+});
+
+// ── any site (issue #1876) ────────────────────────────────────────────────────────────────────────────
+
+const open = (lists = listed([])) => ({ ...lists, anySite: true });
+
+test("any site turned on reaches a running job at the next look, and turned off it is gone at the next one, with the lists that stay", { skip }, async () => {
+	const dir = tempDir("job-any-");
+	const rt = runtime({ dir });
+	const told = [];
+	const { logs, state, look } = listsWatch({ rt, dir, held: async () => ({ held: true, anySite: true }), onAnySite: (on) => told.push(on) });
+	state.next = open(listed([], ["ads.example.com"]));
+	await look();
+	assert.equal(readFileSync(join(dir, GRANT), "utf8"), grantText(NETWORK, [], state.next));
+	assert.equal(askHelper(dir, `${GRANT} parcels.example.com anysite\n`), "OK\n");
+	state.next = listed([], ["ads.example.com"]);
+	await look();
+	assert.equal(askHelper(dir, `${GRANT} parcels.example.com anysite\n`), "ERR\n");
+	assert.equal(readFileSync(join(dir, GRANT), "utf8"), grantText(NETWORK, [], state.next));
+	state.next = open();
+	await look();
+	state.next = listed([]);
+	await look();
+	assert.deepEqual(readdirSync(dir), [], "the last thing it had");
+	assert.deepEqual(told, [true, false, true, false]);
+	assert.deepEqual(logs.map(([event, f]) => [event, f.anySite === true]), [["job_egress_lists_changed", true], ["job_egress_lists_changed", false], ["job_egress_lists_changed", true], ["job_egress_lists_changed", false]]);
+});
+
+test("a proxy that cannot hold any site gives the lists alone, is said once, and is asked again a minute later, not at every look", { skip }, async () => {
+	const dir = tempDir("job-any-");
+	const rt = runtime({ dir });
+	const clock = { t: T0 };
+	let asked = 0;
+	let able = false;
+	const { logs, state, look } = listsWatch({ rt, dir, clock, held: async () => ((asked += 1), { held: true, ...(able && { anySite: true }) }) });
+	state.next = open(listed(["files.example.com"]));
+	await look();
+	await look();
+	await look();
+	assert.equal(readFileSync(join(dir, GRANT), "utf8"), grantText(NETWORK, [], listed(["files.example.com"])));
+	assert.deepEqual(logs.map(([event]) => event), ["job_any_site_unheld", "job_egress_lists_changed"]);
+	assert.equal(asked, 1, "one answer says both: that it holds lists, and that it cannot hold any site");
+	able = true;
+	clock.t += 60_000;
+	await look();
+	assert.equal(readFileSync(join(dir, GRANT), "utf8"), grantText(NETWORK, [], state.next));
+});
+
+test("any site turned off while the job's first list arrives is closed at that look, also where the proxy cannot be read just then", { skip }, async () => {
+	for (const why of ["stale", "unread"]) {
+		const dir = tempDir("job-any-");
+		writeFileSync(join(dir, GRANT), grantText(NETWORK, [], open()));
+		const { state, look } = listsWatch({ rt: runtime({ dir }), dir, lists: open(), held: async () => ({ held: false, why }) });
+		state.next = listed([], ["parcels.example.com"]);
+		await look();
+		assert.equal(askHelper(dir, `${GRANT} files.example.com anysite\n`), "ERR\n", why);
+		assert.equal(readFileSync(join(dir, GRANT), "utf8"), grantText(NETWORK, [], state.next), why);
+	}
+});
+
+test("a proxy that came back as an older one is given the job's lists and no any site, and the job goes on", { skip }, async () => {
+	const dir = tempDir("job-any-");
+	const lists = open(listed(["files.example.com"]));
+	writeFileSync(join(dir, GRANT), grantText(NETWORK, [], lists));
+	const rt = runtime({ dir, attached: false });
+	const { w, state, check } = listsWatch({ rt, dir, lists, held: async () => ({ held: true }) });
+	assert.equal(state.next, lists);
+	await check();
+	assert.equal(rt.state.attached, true);
+	assert.equal(readFileSync(join(dir, GRANT), "utf8"), grantText(NETWORK, [], listed(["files.example.com"])));
+	assert.equal((await w.stop()).lost, undefined);
+});
+
+test("runContainer: any site is in the job's grant where the proxy proved it, and a job whose proxy did not starts all the same with its lists", { skip }, async () => {
+	for (const [holds, lists, text] of [
+		[{ held: true, anySite: true }, open(), grantText(NETWORK, [], open())],
+		[{ held: true }, open(listed(["files.example.com"])), grantText(NETWORK, [], listed(["files.example.com"]))],
+		[{ held: true }, open(), null],
+		[{ held: false, why: "rules" }, open(), null],
+		[{ unread: true }, open(), null],
+	]) {
+		const dir = tempDir("job-any-run-");
+		const rec = docker({ dir });
+		const logs = [];
+		const given = holds.anySite === true;
+		const jobEgress = { ...jobEgressOf(lists, { holds }), anySite: () => given };
+		let env;
+		const spawnFn = (cmd, args, opts) => { if (args[0] === "run") env = containerEnvOf(args, opts); return rec.spawnFn(cmd, args, opts); };
+		const run = mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, spawnFn, fs: rec.fs, egress: true, grantsDir: dir, jobEgress, detachedCheck: instantCheck(), egressCheck: { timers: handTimers(), now: () => T0 }, log: (e, f) => logs.push([e, f]) });
+		const running = run({ job: { ...JOB, kind: "github", repo: "acme/web", awaitInput: true }, prepared: { workspace: "/host/folder", jobDir: tempDir("job-any-dir-") }, name: "pi-job-j1", jobId: "run-1", signal: new AbortController().signal });
+		await started(rec, running);
+		assert.equal(existsSync(join(dir, GRANT)) ? readFileSync(join(dir, GRANT), "utf8") : null, text, JSON.stringify(holds));
+		assert.equal(jobEgress.state.opened.at(-1).anySite === true, given, "and what it reaches is this job's from its first second");
+		assert.equal(logs.some(([e]) => e === "any_site_unheld"), !given, JSON.stringify(holds));
+		assert.deepEqual([env.PI_AWAIT_INPUT, env.PI_REQUEST_EGRESS], ["fresh", given ? undefined : "1"], "it may ask a person, and for a site only where it does not reach every one");
+		rec.state.finish();
+		await running;
+		assert.deepEqual(readdirSync(dir), []);
+	}
 });

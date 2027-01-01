@@ -52,13 +52,14 @@ function hostIsLocal(host) {
 /**
  * Why a job's CONNECT to `url` would be refused by the proxy, or null when it gets through: a declared endpoint's
  * exact host and port, or an allowlisted name on port 443, over https, that is not this machine. Both schemes go as
- * a CONNECT, so the proxy itself does not tell them apart.
+ * a CONNECT, so the proxy itself does not tell them apart. `siteOpen` (issue #1876, `egress-wiring.mjs`) says of a name on no list whether the
+ * job's project reaches it all the same: a public name only, and where it leads is judged by the proxy.
  */
-export function egressRefusalFor(url, { allowlist = [], endpoints = [] } = {}) {
+export function egressRefusalFor(url, { allowlist = [], endpoints = [], siteOpen = null } = {}) {
 	const target = baseUrlTarget(url);
 	if (target === null) return "it is not an http or https URL";
 	if (endpointsAt(url, endpoints).length > 0) return null;
-	const entry = allowlistEntryFor(allowlist, target.host);
+	const entry = allowlistEntryFor(allowlist, target.host) ?? (siteOpen?.(target.host) === true ? target.host : null);
 	if (entry !== null && hostIsLocal(target.host)) return `${target.host} is the proxy's own machine, which it never opens; a server on this machine is declared in model-endpoints.json under host.docker.internal or host.containers.internal`;
 	// The proxy tunnels to 443 whatever speaks inside, so an `http://` url on 443 is plain HTTP to what is almost always
 	// a TLS port, carrying the server's headers in clear inside the tunnel: refused, with the fix.

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { heldArgs } from "../src/egress-held.mjs";
 import { makeHostScrub } from "../src/egress-refusal-scrub.mjs";
-import { BOOK_KEEP_MS, DAY_HOSTS_MAX, JOB_HOSTS_MAX, makeJobEgress, makeRefusalBook, makeRefusalReader, makeRefusalStore, START_MARGIN_MS, readRunRefusals, refusalRunKeyFor, parseRefusal, parseRefusalRead, readRefusals, readRefusalsArgs, REFUSAL_READ_BYTES, refusalAutomation, refusalKeyFor, refusalSuggestions, tieRefusals } from "../src/egress-refusals.mjs";
+import { BOOK_KEEP_MS, DAY_HOSTS_MAX, JOB_HOSTS_MAX, makeJobEgress, makeRefusalBook, makeRefusalReader, makeRefusalStore, START_MARGIN_MS, readRunRefusals, refusalRunKeyFor, parseRefusal, parseRefusalRead, readRefusals, readRefusalsArgs, REFUSAL_READ_BYTES, refusalAutomation, refusalKeyFor, refusalSuggestions, tieRefusals, parseReached, REACHED_KIND, reachedKeyFor, tieReached } from "../src/egress-refusals.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1416 (REQ-EGRESS-ALLOWLIST, INT-EGRESS-REFUSALS-KEY): what the proxy refused, whose job asked, and what is kept of it.
@@ -544,4 +544,69 @@ test("a proposal is a host no list allows that three runs of one automation were
 	assert.equal(refusalSuggestions([of({ automation: { id: "nightly", flow: "tidy" } })]).length, 1);
 	assert.deepEqual(refusalSuggestions([of({ automation: { index: 3, type: "label", flow: "fix" } })]), [], "a place alone does not say which automation it was");
 	for (const no of [{ runs: 2 }, { reason: "port" }, { reason: "blocked-project" }, { reason: "blocked-everyone" }, { reason: "proxy" }, { hidden: true }, { automation: null }]) assert.deepEqual(refusalSuggestions([of(no)]), [], JSON.stringify(no));
+});
+
+// ── what was reached (issue #1876) ────────────────────────────────────────────────────────────────────
+
+const reached = (host, o = {}) => line(host, { status: "TCP_TUNNEL/200", ...o });
+
+test("a line of the other log is a host that was reached, one that was not, or nothing (#1876)", () => {
+	assert.deepEqual(parseReached(reached("parcels.example")), { at: T0, address: "10.77.1.9", method: "CONNECT", host: "parcels.example", port: 443 });
+	assert.equal(parseReached(reached("parcels.example", { method: "GET", port: 80, status: "TCP_MISS/404" })).host, "parcels.example", "its own answer, whatever it was");
+	for (const status of ["TCP_DENIED/403", "TCP_TUNNEL/503", "NONE_NONE/503", "TCP_TUNNEL/000", "TCP_MISS_ABORTED/000"]) assert.equal(parseReached(reached("gone.example", { status })), false, status);
+	for (const bad of ["", "garbage", reached("a b"), `${reached("a.example")} more`, reached("a.example", { address: "evil" }), reached("a.example", { status: "hit/200" })]) assert.equal(parseReached(bad), null, bad);
+	const read = parseRefusalRead(readAt({}, reached("a.example"), reached("b.example", { status: "TCP_DENIED/403" }), "junk"), parseReached);
+	assert.deepEqual([read.lines.map((l) => l.host), read.unread], [["a.example"], 1]);
+});
+
+test("what a job with any site reached is its own, without its secrets, once a minute and a hundred hosts at most (#1876)", () => {
+	const book = makeRefusalBook({ now: () => T0 - 60_000 });
+	openJob(book);
+	const tie = (...lines) => tieReached(lines.map(parseReached), { bin: "docker", book, clock: SAME });
+	const got = tie(reached("parcels.example"), reached("parcels.example"), reached(`${SECRET}.evil.example`), reached("x.example", { address: "10.77.2.9" }));
+	assert.deepEqual([got.rows.map((r) => [r.row.host, r.row.hidden === true, r.row.reason, r.row.project, r.first]), got.untied], [[["parcels.example", false, "any-site", "shop", true], ["[redacted].evil.example", true, "any-site", "shop", true]], 1]);
+	assert.equal(tie(...Array.from({ length: JOB_HOSTS_MAX }, (_, i) => reached(`h${i}.example`))).held, 2);
+	assert.deepEqual(tieReached([parseReached(reached("parcels.example"))], { bin: "docker", book, clock: null }).untied, 1);
+});
+
+test("the other log is read only while a job with any site runs or has just ended, from a path and keys of its own (#1876)", async () => {
+	const clock = { t: T0 };
+	const calls = [];
+	const first = [];
+	const book = makeRefusalBook({ now: () => clock.t, onAnySite: (bin) => first.push(bin) });
+	const redis = fakeRedis();
+	const answer = { text: readAt({ at: T0 + 20_000 }, reached("parcels.example", { at: T0 + 15_000 })) };
+	const reader = makeRefusalReader({ proxies: [{ bin: "docker", proxy: PROXY }], book, store: makeRefusalStore({ redis, host: "mini1", keyFor: reachedKeyFor, runKeyFor: null }), everyone: () => ({ allow: [], block: [] }), run: async (_s, _b, args) => (calls.push(args.at(-1)), { code: 0, stdout: answer.text }), now: () => clock.t, timers: { setInterval: () => 1, clearInterval: () => {} }, kind: REACHED_KIND });
+	const page = openJob(book);
+	await reader.tick();
+	assert.deepEqual([calls.length, first], [0, []], "its project has it off");
+	page.anySite(true);
+	page.anySite(true);
+	assert.deepEqual(first, ["docker"], "told once, so that the log's first read comes before the job's first request");
+	clock.t += 20_000;
+	await reader.tick();
+	assert.ok(calls[0].includes("f=/var/log/pi-egress/reached.log; p=/var/log/pi-egress/reached.log.read"));
+	const back = await readRefusals(redis, { now: () => clock.t, keyFor: reachedKeyFor });
+	assert.deepEqual(back.rows.map((r) => [r.host, r.reason, r.project, r.count, r.runs, r.machines, r.lastRun]), [["parcels.example", "any-site", "shop", 1, 1, ["mini1"], "j1"]]);
+	assert.deepEqual([...redis.keys.keys()].filter((key) => !key.startsWith("egress:reached:")), [], "nothing among the refusals");
+	page.anySite(false);
+	page.close();
+	clock.t += 10_000;
+	await reader.tick();
+	assert.equal(calls.length, 2, "a connection that closed with the job");
+	clock.t += 120_000;
+	await reader.tick();
+	assert.equal(calls.length, 2);
+});
+
+test("a request refused while the job had any site is not one to allow; one from before it was turned on is (#1876)", () => {
+	const clock = { t: T0 - 60_000 };
+	const book = makeRefusalBook({ now: () => clock.t });
+	const page = openJob(book);
+	clock.t = T0 - 10_000;
+	page.anySite(true);
+	clock.t = T0;
+	page.anySite(false);
+	const why = (at) => tieRefusals([parseRefusal(line(`h${at - T0}.example`, { at }))], { bin: "docker", book, clock: SAME, everyone: {}, listsOf: () => ({ allow: [], block: [] }) }).rows[0].row.reason;
+	assert.deepEqual([why(T0 - 20_000), why(T0 - 5_000), why(T0 + 1)], ["unlisted", "not-public", "unlisted"]);
 });

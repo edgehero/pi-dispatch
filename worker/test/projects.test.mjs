@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { followUpsBackOn, mergeShadowKeptBy, EMPTY_PROJECTS_FINGERPRINT, escapeControls, PROJECTS_VERSION, PROJECT_ID_RE, isProjectId, loadProjects, parseProjects, projectOf, projectOptsOut, projectsFingerprint, projectsFingerprintInput, projectsVersionFor } from "../src/projects.mjs";
+import { followUpsBackOn, mergeShadowKeptBy, EMPTY_PROJECTS_FINGERPRINT, escapeControls, PROJECTS_VERSION, PROJECT_ID_RE, isProjectId, loadProjects, parseProjects, projectOf, projectOptsOut, projectsFingerprint, projectsFingerprintInput, projectsVersionFor, storedAnySite } from "../src/projects.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const wrap = (projects, version = 1) => JSON.stringify({ version, projects });
@@ -16,7 +16,7 @@ test("parseProjects accepts the issue's example and normalizes each project to {
 	assert.deepEqual(projects, [{ id: "shop", name: "Webshop", members: ["github:acme/web", "forgejo:acme/platform", "/srv/shop-tools"] }]);
 	assert.deepEqual(parse([{ id: "a", members: ["gitlab:grp/sub/repo"] }]), [{ id: "a", name: null, members: ["gitlab:grp/sub/repo"] }], "name absent reads null");
 	assert.deepEqual(parse([]), [], "an empty list is valid: no projects");
-	assert.equal(PROJECTS_VERSION, 9, "issue #1778: only this login; issue #1668: the parts of a project; issue #1329: a project that shows no custom views; issue #1315: what a project keeps for a person; issue #1363: a project's goal and the words of a roadmap's alone; issue #1416: a project's egress lists; issue #1241: a council that decides; issue #1240: a project's council; its opt-out of follow-ups at 3 (issue #1309), its roadmap block at 2 (issue #1254)");
+	assert.equal(PROJECTS_VERSION, 10, "issue #1876: any site; issue #1778: only this login; issue #1668: the parts of a project; issue #1329: a project that shows no custom views; issue #1315: what a project keeps for a person; issue #1363: a project's goal and the words of a roadmap's alone; issue #1416: a project's egress lists; issue #1241: a council that decides; issue #1240: a project's council; its opt-out of follow-ups at 3 (issue #1309), its roadmap block at 2 (issue #1254)");
 });
 
 test("a local member is stored resolved, and a qualified member trimmed and NFC", () => {
@@ -30,7 +30,7 @@ test("the version: required, an integer >= 1, and a newer one is refused", () =>
 	assert.throws(() => parseProjects(JSON.stringify({ version: "1", projects: [] }), "p.json"), /must have "version": 1 or higher/);
 	// Issue #1254 raised the version to 2 (a project's roadmap block), issue #1309 part 3 to 3 (its opt-out of follow-ups), issue
 	// #1240 to 4 (its council), issue #1241 to 5 (a council that decides), as issue #1363 (a goal, and three words of a roadmap's alone) and issue #1416 (egress lists), issue #1315 to 6 (`optOut`), issue #1329 to 7 (`custom-views` in it); issue #1668 to 8 (its parts), issue #1778 to 9 (`onlyLogins`); 10 is newer than this build.
-	refused([], /written by a newer pi-dispatch \(version 10; this build understands 9\)/, 10);
+	refused([], /written by a newer pi-dispatch \(version 11; this build understands 10\)/, 11);
 });
 
 test("the shape: an object with a projects array, each project an object", () => {
@@ -264,4 +264,21 @@ test("taskKinds: a person's own rules on what the tasks are for, in their order,
 		[Array.from({ length: 51 }, (_, i) => ({ kind: "product", label: `l${i}` })), /at most 50/],
 	]) refused([shop(rules)], re, 7);
 	refused([{ id: "shop", members: ["github:acme/web"], taskkinds: [] }], /did you mean "taskKinds"/, 7);
+});
+
+test("anySite: version 10, on by being there, with when and by whom; no word in it is ever read as on or off (#1876)", () => {
+	const shop = { id: "shop", members: ["github:acme/web"] };
+	const said = { since: "2027-01-01T12:00:00Z", by: "sam" };
+	assert.deepEqual(parse([{ ...shop, anySite: said }], 10)[0].anySite, said);
+	assert.deepEqual(parse([{ ...shop, anySite: {} }], 10)[0].anySite, {}, "by hand, with nothing said");
+	assert.equal(Object.hasOwn(parse([shop], 10)[0], "anySite"), false, "absent stays absent");
+	refused([{ ...shop, anySite: said }], /anySite needs "version": 10/, 9);
+	for (const anySite of [true, false, "on", null, [], { on: false }, { since: "yesterday" }, { since: "2027-13-01T12:00:00Z" }, { by: "" }, { by: "a\nb" }, { by: "x".repeat(129) }]) refused([{ ...shop, anySite }], /anySite/, 10);
+	for (const key of ["anysite", "any_site", "anySites", "allSites"]) refused([{ ...shop, [key]: {} }], /did you mean "anySite"/, 10);
+	assert.equal(projectsVersionFor([{ ...shop, anySite: {} }]), 10);
+	assert.deepEqual([storedAnySite(undefined), storedAnySite({}), storedAnySite(said)], [undefined, {}, said]);
+	// Two machines that differ in it open different sites to the same job; when and by whom opens nothing.
+	const print = (extra) => projectsFingerprint(parse([{ ...shop, ...extra }], 10));
+	assert.notEqual(print({}), print({ anySite: {} }));
+	assert.equal(print({ anySite: said }), print({ anySite: {} }));
 });

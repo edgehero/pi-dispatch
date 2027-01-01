@@ -6,16 +6,18 @@
  *   a project      `egress: { allow, block }` in projects.json
  *   an automation  `run.egress: { allow }` in triggers.json
  *
+ * A project may also have ANY SITE (issue #1876, `anySite` in projects.json): its jobs reach every public name nobody blocks.
+ *
  * A job reaches the UNION of the allows, and a block at any level wins over every allow. A project's and an automation's
  * lists hold for their own jobs alone: the worker writes them into the job's grant file (endpoint-grants.mjs), which the proxy
  * reads again for every request, so a change reaches the jobs that already run.
  *
  * Pure: files, clocks and the proxy are its callers'.
  */
-import { egressListed, NO_LISTS } from "./egress-names.mjs";
+import { egressListed, hasAnySite, NO_LISTS } from "./egress-names.mjs";
 import { memberScopeOf } from "./projects.mjs";
 
-export { hasLists, NO_LISTS } from "./egress-names.mjs";
+export { hasAnySite, hasLists, NO_LISTS, withoutAnySite } from "./egress-names.mjs";
 
 /**
  * The projects whose lists count for a job, `[{ project, allows }]`: what a run is held to, and so what the console judges by.
@@ -43,21 +45,23 @@ export function listProjectIdOf(job, projects) {
 
 /**
  * A job's own lists: the hosts its projects (`listProjectsOf`) and its automation allow, and the hosts its projects block, each once
- * and sorted, so the same lists always write the same file.
+ * and sorted, so the same lists always write the same file. `anySite` is there, and true, only where a project that allows has it on.
  */
 export function jobListsOf(job, { projects = [], triggerAllow = [] } = {}) {
 	const allow = new Set(triggerAllow);
 	const block = new Set();
+	let anySite = false;
 	for (const { project, allows } of listProjectsOf(job, projects)) {
+		anySite ||= allows && project.anySite !== undefined;
 		for (const host of project.egress?.block ?? []) block.add(host);
 		if (allows) for (const host of project.egress?.allow ?? []) allow.add(host);
 	}
-	return allow.size === 0 && block.size === 0 ? NO_LISTS : { allow: [...allow].sort(), block: [...block].sort() };
+	return allow.size === 0 && block.size === 0 && !anySite ? NO_LISTS : { allow: [...allow].sort(), block: [...block].sort(), ...(anySite && { anySite }) };
 }
 
-/** Whether two jobs' lists are the same hosts. Both are sorted (`jobListsOf`). */
+/** Whether two jobs' lists are the same hosts, and the same about any site. Both are sorted (`jobListsOf`). */
 export function sameLists(a, b) {
-	return a.allow.length === b.allow.length && a.block.length === b.block.length && a.allow.every((host, i) => host === b.allow[i]) && a.block.every((host, i) => host === b.block[i]);
+	return hasAnySite(a) === hasAnySite(b) && a.allow.length === b.allow.length && a.block.length === b.block.length && a.allow.every((host, i) => host === b.allow[i]) && a.block.every((host, i) => host === b.block[i]);
 }
 
 /**
@@ -77,16 +81,18 @@ export function withoutRelayed(lists, hosts) {
  *   blocked-project   the job's project blocks it
  *   model-relay       the job's model calls go through this machine's model relay, so the provider's own address is closed to it (issue #1311)
  *   unlisted          no list allows it: the one a person can answer with Allow
+ *   not-public        the job may reach any public site, and this is none: an address, a name with no dot, or one that leads to this machine
+ *                     or its network (issue #1876). Only a list that names the host opens it
  *   port              the host may be reached, or not, but never on this port: a list opens 443, and 80 for plain HTTP
  *   proxy             a list allows it and the proxy refused it still: a name that resolves to this machine, or a list that
  *                     changed since the request
  */
-export const REFUSAL_REASONS = Object.freeze(["blocked-everyone", "blocked-project", "model-relay", "unlisted", "port", "proxy"]);
+export const REFUSAL_REASONS = Object.freeze(["blocked-everyone", "blocked-project", "model-relay", "unlisted", "not-public", "port", "proxy"]);
 
-export function refusalReasonOf({ method, host, port }, { everyone = {}, lists = NO_LISTS, relayed = [] } = {}) {
+export function refusalReasonOf({ method, host, port }, { everyone = {}, lists = NO_LISTS, relayed = [], anySite = false } = {}) {
 	if (egressListed(everyone.block, host) !== null) return "blocked-everyone";
 	if (egressListed(lists.block, host) !== null) return "blocked-project";
 	if (relayed.includes(host)) return "model-relay";
 	if (port !== (method === "CONNECT" ? 443 : 80)) return "port";
-	return egressListed(everyone.allow, host) === null && egressListed(lists.allow, host) === null ? "unlisted" : "proxy";
+	return egressListed(everyone.allow, host) === null && egressListed(lists.allow, host) === null ? (anySite ? "not-public" : "unlisted") : "proxy";
 }

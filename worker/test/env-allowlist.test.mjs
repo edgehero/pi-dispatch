@@ -998,6 +998,7 @@ test("PI_REQUEST_SUMMARY is \"1\" exactly where PI_REQUEST_FIELDS is written, ab
 			assert.equal(env.PI_REQUEST_QUESTIONS, env.PI_REQUEST_SUMMARY, "and a set's (issue #1566)");
 			assert.equal(env.PI_REQUEST_SETTLED, env.PI_REQUEST_SUMMARY, "and that of what is settled (issue #1568)");
 			assert.equal(env.PI_REQUEST_EGRESS, env.PI_REQUEST_SUMMARY, "and that of hosts to reach (issue #1416)");
+			assert.deepEqual(buildContainerEnv({ ...args, awaitInput, requestForge, anySite: true }), { ...env, PI_REQUEST_EGRESS: undefined }, "and a project that reaches any site is asked for none, with everything else the same (issue #1876)");
 			assert.equal(env.PI_REQUEST_READ, env.PI_REQUEST_SUMMARY, "and that of what a question rests on (issue #1706)");
 			assert.equal(env.PI_REQUEST_STEPS, env.PI_REQUEST_TODO, "and that of a step with its command, page or message (issue #1743)");
 			assert.equal(env.PI_REQUEST_TRIED, env.PI_REQUEST_TODO, "and that of what was tried first (issue #1745)");

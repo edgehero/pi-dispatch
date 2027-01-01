@@ -17,6 +17,17 @@ export function hasLists(lists) {
 	return (lists?.allow?.length ?? 0) > 0 || (lists?.block?.length ?? 0) > 0;
 }
 
+/** Whether the lists say that the job may reach any public site (issue #1876): its project's switch, and no list of hosts. */
+export function hasAnySite(lists) {
+	return lists?.anySite === true;
+}
+
+/** The same lists with that switch off: what a job has behind a proxy that cannot hold it to the public internet. */
+export function withoutAnySite(lists) {
+	const { anySite: _off, ...rest } = lists;
+	return rest;
+}
+
 /** `config.mjs`'s `configError`, spelled here as `money.mjs` does: that module reads files and starts processes. */
 function configError(message) {
 	return Object.assign(new Error(message), { piDispatchConfig: true });
@@ -95,6 +106,30 @@ export function storedEgress(block) {
 export function isEgressNearMiss(key) {
 	if (key === "egress") return false;
 	return ["egress", "egres", "eggress", "egresslist", "egresslists", "egressallow", "egressblock", "egressallowlist", "egressblocklist"].includes(String(key).normalize("NFKC").replace(/[^a-z0-9]/gi, "").toLowerCase());
+}
+
+/**
+ * A project's `anySite` (issue #1876, REQ-EGRESS-ANY-SITE): that its jobs may reach every public site nobody blocks. There is no "off"
+ * to write: a project without the field has it off. `{ since, by }` is when it was turned on and by whom, as the console wrote it, and
+ * both may be left out by hand. Anything else refuses the file, so that no typing error is ever read as "on".
+ */
+export function parseAnySite(raw, at, path) {
+	if (raw === null || typeof raw !== "object" || Array.isArray(raw)) throw configError(`${at} must be an object, {} or with "since" and "by" in it; leave it out to keep it off: ${path}`);
+	for (const key of Object.keys(raw)) if (key !== "since" && key !== "by") throw configError(`${at}: ${JSON.stringify(key).slice(0, 40)} is not one of its fields (it takes since and by): ${path}`);
+	if (raw.since !== undefined && (typeof raw.since !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(raw.since) || Number.isNaN(Date.parse(raw.since)))) throw configError(`${at}: since must be a time in UTC, as 2027-01-01T12:00:00Z: ${path}`);
+	if (raw.by !== undefined && (typeof raw.by !== "string" || raw.by.trim() === "" || raw.by.length > 128 || /[\u0000-\u001f\u007f]/.test(raw.by))) throw configError(`${at}: by must be a name of 1 to 128 characters with no control characters: ${path}`);
+	return Object.freeze({ ...(raw.since !== undefined && { since: raw.since }), ...(raw.by !== undefined && { by: raw.by }) });
+}
+
+/** `anySite` as a writer stores it, or undefined where it is off. */
+export function storedAnySite(field) {
+	return field === undefined || field === null ? undefined : { ...(field.since !== undefined && { since: field.since }), ...(field.by !== undefined && { by: field.by }) };
+}
+
+/** Whether `key` is a miss of `anySite`. */
+export function isAnySiteNearMiss(key) {
+	if (key === "anySite") return false;
+	return ["anysite", "anysites", "allsites", "anyhost", "egressany", "egressanysite"].includes(String(key).normalize("NFKC").replace(/[^a-z0-9]/gi, "").toLowerCase());
 }
 
 /** Whether a list holds `host`: the name itself, or a leading-dot entry for it or for a name above it. */

@@ -67,7 +67,7 @@ export async function writeModelAttempt(redis, id, { ref, safe = false, failure 
 	await redis.set(modelAttemptKey(id), JSON.stringify({ ref, safe: safe === true, failure: providerFailureOf(failure), ...(MODEL_WHY.includes(modelWhy) ? { modelWhy } : {}), ...(onPlan === true ? { onPlan: true } : {}), worked: worked === true }));
 }
 
-export async function checkFailoverCandidate(job, { models = null, endpoints = [], credential, egress = false, allowlist = [], lookup = builtinModel } = {}) {
+export async function checkFailoverCandidate(job, { models = null, endpoints = [], credential, egress = false, allowlist = [], siteOpen = null, lookup = builtinModel } = {}) {
 	// The second ref makes the existing declared-provider-fallback check enforce this attempt's singleton too.
 	const known = checkModelsKnown([{ provider: job.provider, id: job.model, main: true }, { provider: job.provider, id: job.model }], { readOverlay: () => models });
 	if (known.unavailable) throw new Error("model catalog unavailable");
@@ -80,7 +80,7 @@ export async function checkFailoverCandidate(job, { models = null, endpoints = [
 		if (checked.unavailable) throw new Error("provider credential unavailable");
 		if (!checked.ok) return "provider-unconfigured";
 	}
-	if (egress && egressRefusalFor(view.baseUrl, { allowlist, endpoints }) !== null) return "model-host-unlisted";
+	if (egress && egressRefusalFor(view.baseUrl, { allowlist, endpoints, siteOpen }) !== null) return "model-host-unlisted";
 	return null;
 }
 

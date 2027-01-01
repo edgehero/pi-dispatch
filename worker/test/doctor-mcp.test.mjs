@@ -85,6 +85,11 @@ test("overlayMcpChecks: with the policy on, an unreachable HTTP server and a pac
 	const warned = on.filter((c) => c.warn);
 	assert.equal(warned.length, 2);
 	assert.match(warned.find((c) => c.label.includes("far"))?.label, /MCP server far \(far\.example\.com\) is not reachable with the egress policy on: far\.example\.com is not in egress-allowlist\.conf/);
+	// Issue #1876: a job of a project that reaches any site reaches it all the same; an address of the own network it does not.
+	const open = run({ parsed, allowlist: ["mcp.example.com"], anySite: ["web"] }).find((c) => c.label.includes("server far"));
+	assert.match(open.label, /is not reachable with the egress policy on, but for a job of web, which may reach any site: far/);
+	assert.match(open.fix, /Until then no other job can reach it$/);
+	assert.match(run({ parsed: doc({ lan: { url: "https://10.0.0.7/mcp", description: "Lan" } }), allowlist: [], anySite: ["web"] }).find((c) => c.label.includes("server lan")).label, /with the egress policy on: /);
 	assert.match(warned.find((c) => c.label.includes("npx"))?.label, /runs npx, which fetches the server from a package registry/);
 	assert.match(warned.find((c) => c.label.includes("npx"))?.fix, /allowlist registry\.npmjs\.org/);
 	// Already allowlisted: not suggested again.

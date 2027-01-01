@@ -23,7 +23,7 @@ import { spawn as nodeSpawn } from "node:child_process";
 import { chmodSync, closeSync, fsyncSync, lstatSync, openSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { isIPv4, isIPv6 } from "node:net";
 import { join } from "node:path";
-import { hasLists, NO_LISTS } from "./egress-names.mjs";
+import { hasAnySite, hasLists, NO_LISTS } from "./egress-names.mjs";
 import { GRANT_HELPER_TARGET, GRANTS_DIR_NAME } from "./egress-proxy-state.mjs";
 
 /** The default fs this module writes through; tests pass their own. */
@@ -118,19 +118,28 @@ export function clearStaleGrants({ dir, on, fs = GRANT_FS }) {
 /** The line that says a grant is a job's lists (issue #1416). Two words, so it can never be read as an endpoint's id. */
 export const JOB_LISTS_MARKER = "job lists";
 
+/** The line of a job that may reach any public site (issue #1876). Two words for the same reason. */
+export const ANY_SITE_MARKER = "any site";
+/** What the helper is asked to prove it: a name under `.invalid`, which no resolver ever answers (RFC 2606). */
+const ANY_SITE_PROBE = "pi-dispatch.invalid";
+
+/** Whether a job's own lists are anything a grant file says. */
+const ownGrant = (lists) => hasLists(lists) || hasAnySite(lists);
+
 /**
  * A job's grant file's text: the network line, one endpoint id per line, then, for a job with hosts of its own (issue #1416),
- * the marker, a `host` line per host it may reach beside everyone's and a `block` line per host its project blocks. The ids come
+ * the marker, a `host` line per host it may reach beside everyone's, a `block` line per host its project blocks and, LAST, `any site` where its project has that on (issue #1876): for a moment
+ * after a change Docker Desktop shows the container the new file cut at the old one's length (measured), and a helper that reads `any site` has then read every block too. The ids come
  * first, so the helper of a proxy from before #1416, which read 16 lines, still finds every one. A job with neither has no file.
  */
 export function grantText(network, ids, lists = NO_LISTS) {
-	const own = hasLists(lists) ? [JOB_LISTS_MARKER, ...lists.allow.map((host) => `host ${host}`), ...lists.block.map((host) => `block ${host}`)] : [];
+	const own = ownGrant(lists) ? [JOB_LISTS_MARKER, ...lists.allow.map((host) => `host ${host}`), ...lists.block.map((host) => `block ${host}`), ...(hasAnySite(lists) ? [ANY_SITE_MARKER] : [])] : [];
 	return `network ${network}\n${[...ids, ...own].map((line) => `${line}\n`).join("")}`;
 }
 
 /** The grant a job is to have, or null for one with no endpoint and no list, which has no file. */
 export function wantedGrant(network, ids, lists = NO_LISTS) {
-	return ids.length > 0 || hasLists(lists) ? grantText(network, ids, lists) : null;
+	return ids.length > 0 || ownGrant(lists) ? grantText(network, ids, lists) : null;
 }
 
 /**
@@ -275,11 +284,13 @@ export function readBackInput(addresses, ids) {
 
 /**
  * The read back of a job's lists (issue #1416): `[question, answer]` per list entry at every address. An allowed host is the
- * job's own (`OK`), a blocked one is not clear (`ERR`), and a leading-dot entry is asked by its domain.
+ * job's own (`OK`), a blocked one is not clear (`ERR`), and a leading-dot entry is asked by its domain. Any site (issue #1876) is asked
+ * with a name nobody has where the job has it, and with `off` too: a change that closes it is proved by its `ERR`.
  */
-export function listQuestions(addresses, lists = NO_LISTS) {
+export function listQuestions(addresses, lists = NO_LISTS, { off = false } = {}) {
 	const bare = (host) => host.replace(/^\./, "");
-	return addresses.flatMap(({ address }) => [...lists.allow.map((host) => [`${address} ${bare(host)} jobhost\n`, "OK"]), ...lists.block.map((host) => [`${address} ${bare(host)} pass\n`, "ERR"])]);
+	const any = hasAnySite(lists);
+	return addresses.flatMap(({ address }) => [...(any || off ? [[`${address} ${ANY_SITE_PROBE} anysite\n`, any ? "OK" : "ERR"]] : []), ...lists.allow.map((host) => [`${address} ${bare(host)} jobhost\n`, "OK"]), ...lists.block.map((host) => [`${address} ${bare(host)} pass\n`, "ERR"])]);
 }
 
 /** Whether the helper's answers are OK for the first `count` lines asked, and after them exactly `rest`. */
@@ -344,7 +355,7 @@ export function runWithInput(spawnFn = nodeSpawn, bin, args, input, { timeoutMs 
  * has none: its own hosts are its entry's.
  */
 export async function grantOnAttach({ spawnFn = nodeSpawn, bin, proxy, network, dir, ids, fs = GRANT_FS, run = runWithInput, resident = null, lists = NO_LISTS }) {
-	const nothing = ids.length === 0 && resident === null && !hasLists(lists);
+	const nothing = ids.length === 0 && resident === null && !ownGrant(lists);
 	let pending = true;
 	if (nothing) {
 		try {
@@ -368,7 +379,7 @@ export async function grantOnAttach({ spawnFn = nodeSpawn, bin, proxy, network, 
 }
 
 /** `grantOnAttach`'s last half, over addresses already read: the file written at each, then every line of it asked back. */
-async function writeAndReadBack({ spawnFn, bin, proxy, network, addresses, dir, ids, fs, run, resident = null, lists = NO_LISTS }) {
+async function writeAndReadBack({ spawnFn, bin, proxy, network, addresses, dir, ids, fs, run, resident = null, lists = NO_LISTS, off = false }) {
 	let text;
 	try {
 		text = resident === null ? grantText(network, ids, lists) : residentGrantText(network, { name: resident.name, hosts: resident.hosts ?? [], ids });
@@ -378,7 +389,7 @@ async function writeAndReadBack({ spawnFn, bin, proxy, network, addresses, dir, 
 	}
 	const input = resident === null ? readBackInput(addresses, ids) : residentReadBackInput(addresses, { hosts: resident.hosts ?? [], ids });
 	const asked = input.split("\n").length - 1;
-	const own = resident === null ? listQuestions(addresses, lists) : [];
+	const own = resident === null ? listQuestions(addresses, lists, { off }) : [];
 	const answer = await run(spawnFn, bin, readBackArgs(proxy), `${input}${own.map(([question]) => question).join("")}`);
 	if (answer.code !== 0 || !readBackPassed(answer.stdout, asked, own.map(([, expected]) => expected))) return { ok: false, why: "grant-unreadable" };
 	return { ok: true, addresses };
@@ -402,7 +413,7 @@ export async function changeGrant({ spawnFn = nodeSpawn, bin, proxy, network, di
 		}
 		return { ok: true, addresses };
 	}
-	return writeAndReadBack({ spawnFn, bin, proxy, network, addresses, dir, ids, fs, run, lists });
+	return writeAndReadBack({ spawnFn, bin, proxy, network, addresses, dir, ids, fs, run, lists, off: true });
 }
 
 /** The bound on one runtime step of a reattach (`reattachProxy`). */

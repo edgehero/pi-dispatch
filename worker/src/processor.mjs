@@ -1154,6 +1154,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// mcp-preflight.mjs). The default passes a job that names no server and refuses one that does, so a wiring that
 		// forgot the check can never run a job without the servers its trigger names.
 		checkMcp = (job) => (job?.mcp !== undefined ? { refused: "mcp-config-invalid", name: null, why: "this worker reads no MCP servers" } : { ok: true, document: null }),
+		// Issue #1876: asks the job's proxy whether it can give any site, before a check that would refuse the job for a closed one. And whether the
+		// job's project reaches every public site now, so that what its run asks names no site for a person to open. The defaults know of no such project.
+		proveAnySite = async () => {},
+		anySite = () => false,
 		// Issue #1264: whether the job names a server its host is signed in to (mcp-preflight.mjs `jobTakesMcpToken`), whether a sign-in's host is this one, the tokens of those
 		// servers (mcp-grants.mjs `mcpGrantsFor`, bound to this host's store), and one as the host holds it while the job runs. The
 		// default holds no sign-in, so a job that needs one is retried and never started without it.
@@ -2610,7 +2614,14 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// it sits with the free refusals before the secrets resolver (the one gate that spawns) and before anything that
 		// spends (CONST-BUDGET-BEFORE-TOKENS). Its answer carries the per-job document prepare writes, so the servers the
 		// job connects are exactly the ones this passed.
+		// Issue #1876: the one look at the proxy before it, of a job whose project reaches any site and only where that is not known yet.
+		const proxyUnread = job.mcp !== undefined && (await proveAnySite(job)) === true;
 		const mcpChecked = checkMcp(job);
+		if (proxyUnread && mcpChecked.refused !== undefined && checkMcp(job, { proved: true }).refused === undefined) {
+			// Any site opens every server it names, a package runner's registry too, so only the proxy's silence refuses it, and a policy refusal is
+			// never tried again. One that any site doesn't open either (another port, an address, a blocked name) is refused for good at once.
+			throw new InfraRetry("the egress proxy did not say whether it gives this job any site, which the check of its MCP servers needs", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
+		}
 		if (mcpChecked.unavailable) {
 			throw new InfraRetry(`an overlay file the MCP check reads (mcp.json, models.json or egress-allowlist.conf) could not be read just now (${mcpChecked.unavailable})`, { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
 		}
@@ -4672,6 +4683,11 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				let askedHosts = false;
 				let askedSet = false;
 				if (job.awaitInput === true && deps.questionRuntime) {
+					// Issue #1876: the switch went on while this ran, so there is no site to ask a person for any more.
+					if (handoff?.ask?.request?.egressHosts !== undefined && anySite(job) === true) {
+						const { egressHosts: _open, ...rest } = handoff.ask.request;
+						handoff.ask.request = Object.keys(rest).length > 0 ? rest : undefined;
+					}
 					if (handoff?.ask?.request) handoff.ask.request = settleRequestImages(handoff.ask.request, { kept: prepared.keptFiles ?? null, host: hostName });
 					// Issue #1743: whether each command of a To do stands in a file of the commit this run began with, which this host looks up itself.
 					if (asksTodo && typeof deps.commandSources === "function" && commandsOf(handoff.ask.request).length > 0) handoff.ask.request = withCommandSources(handoff.ask.request, await deps.commandSources({ job, commit: prepared.sha ?? null, commands: commandsOf(handoff.ask.request) }).catch(() => null), prepared.sha ?? null);

@@ -36,7 +36,7 @@ test("the shipped rules take the place of the old ones, and an operator's lines 
 	const old = from("5.4.0").replace("http_access allow allowed\n", "http_access allow allowed\nacl night time 00:00-05:00\nhttp_access deny night\n");
 	const got = merged(old);
 	const now = directives(got.text);
-	assert.deepEqual(now.slice(now.indexOf("http_access allow allowed"), now.indexOf("http_access allow allowed") + 4), ["http_access allow allowed", "acl night time 00:00-05:00", "http_access deny night", "http_access deny !job_host"]);
+	assert.deepEqual(now.slice(now.indexOf("http_access allow allowed"), now.indexOf("http_access allow allowed") + 4), ["http_access allow allowed", "acl night time 00:00-05:00", "http_access deny night", "http_access deny !job_host !job_any"]);
 	assert.ok(got.fresh.includes("http_access allow CONNECT SSL_ports") && got.fresh.includes("http_access deny blocked"));
 	assert.deepEqual(merged(from("1.1.0")).gone, ['acl allowed dstdomain "/etc/pi-dispatch/allowlist.conf"']);
 	assert.deepEqual(merged(`acl first src 10.0.0.0/8\n${packaged}`), { unplaced: true }, "no place is guessed");
@@ -93,9 +93,9 @@ test("proxy-rules names the jobs it cuts, keeps the old file and starts the prox
 	const w = world({ text: from("5.4.0"), jobs: ["gh-1"] });
 	const plan = await w.ops["proxy-rules"].plan({});
 	ok("proxy-rules", "plan", plan);
-	assert.deepEqual([plan.plan.added, plan.plan.jobs.map((j) => j.id)], [14, ["gh-1"]]);
+	assert.deepEqual([plan.plan.added, plan.plan.jobs.map((j) => j.id)], [26, ["gh-1"]]);
 	assert.ok(plan.plan.fresh.includes("http_access allow CONNECT SSL_ports"), "each new rule in full");
-	assert.equal(plan.plan.fresh.length, 10);
+	assert.equal(plan.plan.fresh.length, 17);
 	w.list.rows.push({ id: "gh-2", raw: "gh-2" });
 	assert.equal((await w.ops["proxy-rules"].apply({}, plan.digest)).reason, "plan-stale");
 	w.list.rows.pop();

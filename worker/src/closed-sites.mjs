@@ -151,9 +151,11 @@ const only = (automation) => (typeof automation?.mark === "string" ? { mark: aut
  *     refused up to 10 seconds before anybody counted it;
  *   - `runsOf(item, since)`: the ids of the task's runs that ended since then;
  *   - `textOf(item)`: `{ title, text, by, writes, self? }` of the issue as its forge has it now, the last two as `issueVouches` says them;
+ *   - `anySite(item)`: whether the task's project reaches every public site (issue #1876). Then no site is named for a person to open, only the ones a
+ *     person blocks, which have no button;
  *   - `filesOf(item, hosts)`: a Map from a host to `{ path, from }`, of the default branch.
  */
-export function makeClosedSites({ refused, runsOf, textOf, filesOf, now = () => Date.now(), log = () => {} }) {
+export function makeClosedSites({ refused, runsOf, textOf, filesOf, anySite = () => false, now = () => Date.now(), log = () => {} }) {
 	const read = async (what, ask, otherwise) => {
 		try {
 			return (await ask()) ?? otherwise;
@@ -166,6 +168,7 @@ export function makeClosedSites({ refused, runsOf, textOf, filesOf, now = () => 
 		const runs = await read("runs", () => runsOf(item, now() - CLOSED_SITES_DAYS * 86_400_000), []);
 		const ids = [...new Set([...(runId === null ? [] : [runId]), ...runs])].slice(0, RUNS_READ_MAX);
 		const counted = closedToRuns(await read("refused", () => refused(ids), []));
+		const open = await read("any-site", async () => anySite(item), false);
 		const asked = named.map((host) => host.toLowerCase());
 		// What the agent asks for goes first, with what was counted of it: a host it asks for by a wider name (`.example.com`) with all under it.
 		const wide = (host) => counted.filter((site) => egressListed([host], site.host) !== null);
@@ -173,7 +176,7 @@ export function makeClosedSites({ refused, runsOf, textOf, filesOf, now = () => 
 			const under = wide(host);
 			const { host: _, ...first } = under[0] ?? { count: 0, runs: 0, at: null, reason: "unlisted" };
 			return { host, ...first, count: under.reduce((sum, site) => sum + site.count, 0) };
-		}), ...counted.filter((site) => !asked.some((host) => egressListed([host], site.host) !== null))].slice(0, CLOSED_SITES_MAX);
+		}), ...counted.filter((site) => !asked.some((host) => egressListed([host], site.host) !== null))].filter((site) => !open || site.reason !== "unlisted").slice(0, CLOSED_SITES_MAX);
 		if (sites.length === 0) return undefined;
 		const found = new Map();
 		if (words !== null) for (const site of sites) if (namesHost(ownWords(words.body), site.host)) found.set(site.host, { kind: words.kind, ...(plain(words.by, 100) ? { by: words.by } : {}) });

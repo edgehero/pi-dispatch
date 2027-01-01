@@ -40,6 +40,17 @@ test("refusals add up over the runs of a task, and one nobody could open, or for
 	assert.deepEqual(closedToRuns([]), []);
 });
 
+test("of a project that reaches any site a To do names only what a person blocks, and a switch that cannot be read hides nothing (issue #1876)", async () => {
+	const refused = async () => [[row("parcels.example"), row("old.example", { reason: "blocked-project" })]];
+	const hosts = async (over) => ((await world({ refused, ...over }).sitesFor({ item: ITEM, runId: "gh-2", named: ["shop.test"] })) ?? []).map((one) => one.host);
+	assert.deepEqual(await hosts({}), ["shop.test", "old.example", "parcels.example"].sort((a, b) => (a === "shop.test" ? -1 : b === "shop.test" ? 1 : a.localeCompare(b))));
+	const asked = [];
+	assert.deepEqual(await hosts({ anySite: (item) => { asked.push(item); return true; } }), ["old.example"]);
+	assert.deepEqual(asked, [ITEM]);
+	assert.equal((await hosts({ anySite: () => { throw new Error("no file"); } })).length, 3);
+	assert.equal(await world({ anySite: () => true }).sitesFor({ item: ITEM, runId: "gh-2", named: ["shop.test"] }), undefined, "and with none left, none");
+});
+
 test("the runs of the last 7 days are asked for, this one first, and the site the agent asks for leads with what was counted of it", async () => {
 	const w = world();
 	const got = await w.sitesFor({ item: ITEM, runId: "gh-2", named: [".Example", "shop.test"], issue: true });

@@ -3384,6 +3384,8 @@ export async function startWorker(
 	// Issue #1745: the sites that were closed to a task's runs, for the To do it asks, and where each name comes from: read here, and never asked of the agent.
 	const closedSites = makeClosedSites({
 		now, log,
+		// Issue #1876: of a project that reaches any site a To do names no site for a person to open.
+		anySite: (item) => { const { kind, repo } = parseWorkItem(item); return egressLists.anySite?.({ kind, repo }) === true; },
 		runsOf: async (item, since) => ((await workStore.read(item)).record?.runs ?? []).filter((run) => (run.endedAt ?? 0) >= since).map((run) => run.runId),
 		refused: async (ids) => {
 			await egressSettle();
@@ -3763,7 +3765,7 @@ export async function startWorker(
 	const imagePreflight = localBlessed ? makeImagePreflightFn({ image: config.jobImage }) : null;
 	// Issue #1416: this host's egress lists, whether its proxies hold them, and what they refused (egress-wiring.mjs).
 	egressSettle = async () => egressLists.settle?.();
-	const egressLists = makeEgressWiringFn({ dir: process.cwd(), armed: config.egress, proxy: config.egressProxy, bins: [...(localBlessed ? ["docker"] : []), ...(podmanBlessed ? ["podman"] : [])], projects: () => projects.current, triggersPath: onceTriggersFile, redis, host: config.workerName ?? null, log, now });
+	const egressLists = makeEgressWiringFn({ dir: process.cwd(), armed: config.egress, venueOf: (job) => resolveBackendName(job, config.backends[0]), proxy: config.egressProxy, bins: [...(localBlessed ? ["docker"] : []), ...(podmanBlessed ? ["podman"] : [])], projects: () => projects.current, triggersPath: onceTriggersFile, redis, host: config.workerName ?? null, log, now });
 	// Issue #354: the podman bundle, built only while `podman` is blessed, from the SAME deployment inputs local's
 	// runContainer is handed below (one image, one overlay, one forward list, one egress posture: a venue must not quietly
 	// run a different job than the one configured), plus what only this venue reads: the cached `podman info` the boot
@@ -4203,6 +4205,7 @@ export async function startWorker(
 		githubLogin: () => forges.github?.auth?.source ?? "",
 		// Issue #1416: whether each runtime's proxy holds the egress lists and records what it refuses, in fixed words.
 		egressLists: () => egressLists.field(),
+		egressAnySite: () => egressLists.anySiteField?.(),
 		// Issue #712: the venues this host blesses (the first is its default), its floor and its OpenShell engine and
 		// gateway word, for the console's and the panel's Venues view (`hostBackendsField`: names and fixed words only).
 		// A value, not a thunk: every part is boot configuration or the boot's gateway read, none changes without a restart.
@@ -5879,10 +5882,11 @@ export async function startWorker(
 			// job and only when a model is not builtin, so the operator's edits apply without a restart. The SAME file
 			// the endpoint gate reads, through the same reader, so absent, unreadable and unparseable mean one thing.
 			checkModelsKnown: (refs) => checkModelsKnown(refs, { readOverlay: () => readOverlayModels(config.globalPiDir) }),
-			checkFailoverCandidate: (job, { models, endpoints }) => {
+			checkFailoverCandidate: async (job, { models, endpoints }) => {
 				const egress = failoverEgressRequired(job, { egress: config.egress, defaultBackend: config.backends[0] });
+				if (egress) await egressLists.proveAnySite?.(job);
 				return checkFailoverCandidate(job, {
-					models, endpoints, egress, allowlist: egress ? egressLists.allowlist(job) : [],
+					models, endpoints, egress, allowlist: egress ? egressLists.allowlist(job) : [], siteOpen: egress ? (egressLists.siteOpen?.(job) ?? null) : null,
 					credential: async (candidate, { modelEndpoints }) => {
 						if (subscriptions) {
 							const checked = await subscriptions.auth.check(candidate.provider, { login: loginOf(candidate, candidate.provider) });
@@ -6018,6 +6022,8 @@ export async function startWorker(
 			questionRuntime,
 			commandSources,
 			closedSites,
+			anySite: egressLists.anySite,
+			proveAnySite: egressLists.proveAnySite,
 			...(needsPerson ? { needsPerson: (asked, council) => (council?.decides === true && asked.kind !== null ? needsPerson.hold({ ...asked, council: council.council }) : needsPerson.tell(asked)) } : {}),
 			approvalFirst,
 			questionPauses,
@@ -6079,6 +6085,7 @@ export async function startWorker(
 				// The credentials the job is set up to spend with (`reservedJobNames`, which the console's preview asks too).
 				reserved: (job) => reservedJobNames(job, { readModels: () => readOverlayModels(config.globalPiDir), defaultProvider: config.provider, allowedModels: config.allowedModels, everyProvider: piProviders(), candidatesOf: providerKeyCandidates }),
 				allowlist: egressLists.allowlist,
+				siteOpen: egressLists.siteOpen,
 				endpoints: () => modelEndpoints.current,
 			}),
 			// Issue #1264: the servers this host is signed in to. Read from the same mcp.json at each pickup, and each token from the host's own
@@ -6418,6 +6425,7 @@ export async function startWorker(
 				seal: hostSeal,
 				overlay: () => readOverlay(config.settingsFile),
 				lookRuns: () => lookRuns,
+				forgeRequest: forgeRoadmapRequest,
 				resolveBundle: (binding) => makeBundleResolver({ envBundles: config.secretBundleProfiles ?? {}, roots: config.secretResolverRoots, timeoutMs: Math.min(config.secretResolveTimeoutMs, HOST_LIMITS.applyWaitMs - 5_000), forwardEnv: config.forwardEnv, hostEnv: env, log }).resolve({ provider: getSettings().provider ?? config.provider }, binding, { overlayBundles: getSettings().secretBundles ?? {} }),
 			});
 			extraClosers.push({ close: () => machine.close() });

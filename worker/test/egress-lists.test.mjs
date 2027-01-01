@@ -5,15 +5,16 @@ import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readFileSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { SHIPPED_RULES } from "../src/machine-proxy.mjs";
 import { heldArgs, judgeHeld, proxyHoldsLists } from "../src/egress-held.mjs";
-import { hasLists, jobListsOf, listProjectIdOf, listProjectsOf, NO_LISTS, refusalReasonOf, sameLists, withoutRelayed } from "../src/egress-lists.mjs";
+import { hasLists, jobListsOf, listProjectIdOf, listProjectsOf, NO_LISTS, refusalReasonOf, sameLists, withoutRelayed, REFUSAL_REASONS } from "../src/egress-lists.mjs";
 import { EGRESS_LIST_MAX, egressListed, egressNameProblem, isEgressNearMiss, parseEgressBlock, storedEgress } from "../src/egress-names.mjs";
 import { GRANTS_TARGET } from "../src/egress-proxy-state.mjs";
 import { makeEgressWiring } from "../src/egress-wiring.mjs";
 import { makeEgressPreflight } from "../src/egress.mjs";
 import { changeGrant, grantOnAttach, grantText, wantedGrant } from "../src/endpoint-grants.mjs";
 import { refusalAutomation, refusalSuggestions } from "../src/egress-refusals.mjs";
-import { heldField, parseHeldField } from "../src/host-registry.mjs";
+import { heldField, parseHeldField, parseAnySiteField } from "../src/host-registry.mjs";
 import { parseProjects, projectsFingerprint, projectsVersionFor } from "../src/projects.mjs";
 import { automationMark, queuedByOf } from "../src/trigger-identity.mjs";
 import { parseTriggers } from "../src/triggers.mjs";
@@ -339,10 +340,10 @@ test("changing a running job's lists renames the new grant over the old one, and
 const RULES = readFileSync(new URL("../../deploy/egress-proxy.conf", import.meta.url), "utf8");
 const BLOCKED = "# everyone's\nevil.example.com\n";
 const CHANGED = 1798000000250.5;
-const answerOf = ({ rules = RULES, log = "log", helper = "OK", read = "0 1798000060000", blocklist = BLOCKED } = {}) => `${rules}== pi-dispatch lists ==\n${log}\nhelper ${helper}\nread ${read}\n${createHash("sha256").update(blocklist).digest("hex")}  -\n`;
+const answerOf = ({ rules = RULES, log = "log", helper = "OK", read = "0 1798000060000", blocklist = BLOCKED, any = "any" } = {}) => `${rules}== pi-dispatch lists ==\n${log}\nhelper ${helper}\nread ${read}\n${createHash("sha256").update(blocklist).digest("hex")}  -\n${any}\n`;
 
 test("a proxy holds lists only with the shipped rules, read by the squid that runs, and this deployment's blocklist", async () => {
-	assert.deepEqual(judgeHeld(answerOf(), { blocklist: BLOCKED, changedAt: CHANGED }), { held: true });
+	assert.deepEqual(judgeHeld(answerOf(), { blocklist: BLOCKED, changedAt: CHANGED }), { held: true, anySite: true });
 	assert.deepEqual(judgeHeld(answerOf({ log: "none" }), { blocklist: BLOCKED, changedAt: CHANGED }), { held: false, why: "not-loaded" }, "new rules in a file squid has not read");
 	assert.deepEqual(judgeHeld(answerOf({ blocklist: "# old copy\n" }), { blocklist: BLOCKED, changedAt: CHANGED }), { held: false, why: "blocklist" }, "a save by rename leaves the mount on the old file");
 	assert.deepEqual(judgeHeld(answerOf(), { blocklist: null, changedAt: CHANGED }), { held: false, why: "blocklist" });
@@ -356,7 +357,7 @@ test("a proxy holds lists only with the shipped rules, read by the squid that ru
 		["0 1798000000250", false],
 		["0 ", false],
 		["", false],
-	]) assert.deepEqual(judgeHeld(answerOf({ read }), { blocklist: BLOCKED, changedAt: CHANGED }), held ? { held: true } : { held: false, why: "stale" }, read);
+	]) assert.deepEqual(judgeHeld(answerOf({ read }), { blocklist: BLOCKED, changedAt: CHANGED }), held ? { held: true, anySite: true } : { held: false, why: "stale" }, read);
 	assert.deepEqual(judgeHeld(answerOf(), { blocklist: BLOCKED, changedAt: null }), { held: false, why: "stale" }, "a time nobody could read");
 	// Each deciding line gone, or two of them swapped, is not proved.
 	const deciding = RULES.split("\n").filter((line) => /^(http_access|external_acl_type|logformat|access_log|logfile_rotate|acl (blocked|job_clear|job_host|to_host_local|refused))/.test(line));
@@ -369,7 +370,7 @@ test("a proxy holds lists only with the shipped rules, read by the squid that ru
 	// The command: bounded, read only, and no answer is retried rather than read as old.
 	const seen = [];
 	const held = (answer) => proxyHoldsLists({ proxy: PROXY, blocklist: BLOCKED, changedAt: CHANGED, run: async (_s, bin, args, _i, opts) => (seen.push([bin, args, opts]), answer) });
-	assert.deepEqual(await held({ code: 0, stdout: answerOf() }), { held: true });
+	assert.deepEqual(await held({ code: 0, stdout: answerOf() }), { held: true, anySite: true });
 	assert.deepEqual(await held({ code: null, stdout: "" }), { unread: true });
 	assert.deepEqual(await held({ code: 1, stdout: `${RULES}== pi-dispatch lists ==\nlog\nhelper OK\nread 0 1798000060000\n` }), { held: false, why: "blocklist" }, "no blocklist is mounted");
 	assert.deepEqual(seen[0], ["docker", heldArgs(PROXY), { timeoutMs: 15_000 }]);
@@ -474,6 +475,70 @@ test("the wiring: everyone's blocks need a proxy that holds them for every job, 
 	for (const none of ["", undefined, "docker=yes", "x=held", "docker=held=held"]) assert.equal(parseHeldField(none), null, String(none));
 });
 
+test("any site counts for a job of that project on a proxy that said it can hold it, never on a venue with a policy of its own (issue #1876)", async () => {
+	const dir = tempDir("egress-wiring-");
+	writeFileSync(join(dir, "egress-allowlist.conf"), "open.example\n");
+	writeFileSync(join(dir, "egress-blocklist.conf"), ".shut.example\n");
+	const rows = projects([project({ block: ["ads.example"] }, { anySite: {} })], 10);
+	let answer = { held: true };
+	const w = makeEgressWiring({ dir, armed: true, bins: ["docker", "podman"], venueOf: (job) => job.backend ?? "local", projects: () => rows, triggersPath: join(dir, "none.json"), held: async ({ bin }) => (bin === "docker" ? answer : { held: true }) });
+	const mine = { kind: "github", repo: "acme/web" }, other = { kind: "github", repo: "acme/none" };
+	assert.equal(w.anySite(mine), false, "nothing was asked of the proxy yet");
+	await w.jobEgress.held({ bin: "docker" });
+	assert.equal(w.anySite(mine), false, "an older proxy keeps the job to the lists, so pi asks for a site as ever");
+	answer = { held: true, anySite: true };
+	await w.jobEgress.held({ bin: "docker" });
+	await w.jobEgress.held({ bin: "podman" });
+	assert.deepEqual([w.anySite(mine), w.jobEgress.anySite(mine), w.anySite(other)], [true, true, false]);
+	for (const backend of ["podman", "openshell", "openshell-bind"]) assert.equal(w.anySite({ ...mine, backend }), false, backend);
+	assert.equal(w.siteOpen(other), null);
+	const open = w.siteOpen(mine);
+	assert.deepEqual(["new.example", "shut.example", "a.shut.example", "ads.example", "10.0.0.7", "[fd00::1]", "localhost", "nas", "host.docker.internal"].map(open), [true, false, false, false, false, false, false, false, false]);
+});
+
+test("a job of a project with any site has its proxy asked again until it said it can give it, no other job has, and a proxy that does not answer stops nothing (issue #1876)", async () => {
+	const dir = tempDir("egress-wiring-");
+	writeFileSync(join(dir, "egress-allowlist.conf"), "open.example\n");
+	const rows = projects([project({ block: ["ads.example"] }, { anySite: {} })], 10);
+	const asked = [];
+	let answer = { held: false, unread: true };
+	const make = (armed) => makeEgressWiring({ dir, armed, bins: ["docker"], venueOf: (job) => job.backend ?? "local", projects: () => rows, triggersPath: join(dir, "none.json"), held: async ({ bin }) => { asked.push(bin); if (answer === null) throw new Error("no docker"); return answer; } });
+	const w = make(true), mine = { kind: "github", repo: "acme/web" };
+	for (const given of [answer, null]) {
+		answer = given;
+		assert.equal(await w.proveAnySite(mine), true, "it did not say, so a refusal after this is not final");
+		assert.equal(w.siteOpen(mine), null);
+		const asIf = w.siteOpen(mine, { proved: true });
+		assert.deepEqual(["new.example", "ads.example", "10.0.0.7", "localhost"].map(asIf), [true, false, false, false]);
+		assert.equal(w.siteOpen({ kind: "github", repo: "acme/none" }, { proved: true }), null);
+	}
+	await w.proveAnySite({ kind: "github", repo: "acme/none" });
+	await w.proveAnySite({ ...mine, backend: "openshell" });
+	assert.equal(await make(false).proveAnySite(mine), false);
+	assert.deepEqual(asked, ["docker", "docker"]);
+	for (const said of [{ held: true }, { held: false, why: "old" }]) {
+		answer = said;
+		assert.equal(await make(true).proveAnySite(mine), false, "it answered, and can't");
+	}
+	asked.length = 2;
+	answer = { held: true, anySite: true };
+	assert.equal(await w.proveAnySite(mine), false);
+	assert.equal(w.siteOpen(mine)("new.example"), true);
+	await w.proveAnySite(mine);
+	assert.equal(asked.length, 3, "and not again once it said so");
+});
+
+test("start hands any site to the closed sites, the run, the checks before a job and the machine's row (issue #1876)", () => {
+	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
+	for (const line of [
+		/\n\t\tanySite: \(item\) => \{ const \{ kind, repo \} = parseWorkItem\(item\); return egressLists\.anySite\?\.\(\{ kind, repo \}\) === true; \},\n/,
+		/\n\t\tegressAnySite: \(\) => egressLists\.anySiteField\?\.\(\),\n/,
+		/\n\t\t\tanySite: egressLists\.anySite,\n\t\t\tproveAnySite: egressLists\.proveAnySite,\n/,
+		/\n\t\t\t\tallowlist: egressLists\.allowlist,\n\t\t\t\tsiteOpen: egressLists\.siteOpen,\n/,
+		/if \(egress\) await egressLists\.proveAnySite\?\.\(job\);\n/,
+	]) assert.match(start, line);
+});
+
 test("a triggers file caught mid-edit keeps what a running job had of it, and still takes a new block", () => {
 	const dir = tempDir("egress-wiring-");
 	const path = join(dir, "triggers.json");
@@ -509,4 +574,94 @@ test("the providers a job reaches through the relay are closed to it, but for on
 	assert.equal(withoutRelayed(lists, ["api.openai.com"]), lists);
 	assert.equal(withoutRelayed(lists, []), lists);
 	assert.deepEqual(withoutRelayed({ allow: [".openrouter.ai"], block: [] }, ["openrouter.ai"]).block, [], "as the lists read a name with a dot before it");
+});
+
+// ── any site (issue #1876) ────────────────────────────────────────────────────────────────────────────
+
+const ANY = Object.freeze({ allow: [], block: [], anySite: true });
+
+test("any site is a job's only where its own project has it on, beside its lists and never by a near spelling of a folder (#1876)", () => {
+	const rows = projects([{ id: "open", members: ["github:acme/web", "/srv/shop"], anySite: {} }, { id: "shut", members: ["github:acme/api"], egress: { allow: ["files.example.com"] } }], 10);
+	const of = (job) => jobListsOf(job, { projects: rows });
+	assert.deepEqual(of({ kind: "github", repo: "acme/web" }), ANY);
+	assert.deepEqual(of({ kind: "github", repo: "acme/api" }), { allow: ["files.example.com"], block: [] });
+	assert.equal(of({ kind: "github", repo: "acme/none" }), NO_LISTS);
+	assert.deepEqual(of({ kind: "local", folder: "/srv/shop" }), ANY);
+	assert.equal(of({ kind: "local", folder: "/srv/SHOP" }), NO_LISTS, "another folder where a case can tell two apart");
+	assert.equal(sameLists(ANY, { allow: [], block: [] }), false);
+	assert.equal(sameLists(ANY, { ...ANY }), true);
+	assert.deepEqual(withoutRelayed(ANY, ["api.openai.com"]), { allow: [], block: ["api.openai.com"], anySite: true }, "a provider the relay serves stays shut");
+});
+
+test("the grant says any site in a line of its own, and the helper opens names with it, never an address in any spelling (#1876)", async () => {
+	const dir = tempDir("egress-grant-");
+	const { run, asked } = runner(dir);
+	assert.equal(grantText(NETWORK, ["dev-board"], { ...LISTS, anySite: true }), `network ${NETWORK}\ndev-board\njob lists\nhost .mirror.example\nhost files.example.com\nblock .ads.example\nblock evil.example.com\nany site\n`);
+	// Cut at the length it had without the switch, as Docker Desktop shows it for a moment, it is the grant from before: any site is never read without the blocks.
+	const before = grantText(NETWORK, ["dev-board"], LISTS);
+	assert.equal(grantText(NETWORK, ["dev-board"], { ...LISTS, anySite: true }).slice(0, before.length), before);
+	assert.equal((await grantOnAttach({ bin: "docker", proxy: PROXY, network: NETWORK, dir, ids: [], lists: ANY, run })).ok, true);
+	assert.equal(asked.at(-1)[1], "192.168.148.2 pi-dispatch.invalid anysite\n");
+	const ask = (...hosts) => spawnSync("bash", ["-c", readFileSync(HELPER, "utf8").replace(`grants=${GRANTS_TARGET}`, `grants=${dir}`)], { input: hosts.map((h) => `192.168.148.2 ${h} anysite\n`).join(""), encoding: "utf8" }).stdout.trim().split("\n");
+	const names = ["parcels.example.com", "PARCELS.example.com", "xn--bcher-kva.example", "a_b.example.com", "1.example"];
+	assert.deepEqual(ask(...names), names.map(() => "OK"));
+	const none = ["93.184.216.34", "10.0.0.1", "1572395042", "0x5db8d822", "0x7f.1", "127.1", "1.2.3.0x4", "%5B::1%5D", "%5Bfd00::5%5D", "::1", "localhost", "intranet", "a.example.", "a.example%2F", "a%2eexample", "a%2f.example", "user@a.example", "", "a..1", "x".repeat(254) + ".example"];
+	assert.deepEqual(ask(...none), none.map(() => "ERR"));
+	// Off: the same file with its other lines, or none, and the change is proved by what the helper then says.
+	const change = (lists) => changeGrant({ bin: "docker", proxy: PROXY, network: NETWORK, dir, ids: [], lists, run });
+	assert.equal((await change({ allow: ["files.example.com"], block: [] })).ok, true);
+	assert.ok(asked.at(-1)[1].includes("pi-dispatch.invalid anysite"));
+	assert.deepEqual(ask("parcels.example.com", "files.example.com"), ["ERR", "ERR"]);
+	assert.equal((await change(ANY)).ok, true);
+	assert.deepEqual(ask("parcels.example.com"), ["OK"]);
+	assert.equal((await change(NO_LISTS)).ok, true);
+	assert.deepEqual(ask("parcels.example.com"), ["ERR"]);
+	// A line that only begins so, a project's blocked host and a resident open nothing.
+	for (const grant of ["network n\njob lists\nany sites\n", "network n\njob lists\nhost any site\n", "network n\nresident bob\nhost a.example\n", "network n\nany site"]) {
+		writeFileSync(join(dir, "192.168.148.2"), grant);
+		assert.deepEqual(ask("parcels.example.com"), ["ERR"], grant);
+	}
+});
+
+test("an older proxy goes on holding the lists and is not given any site: its rules, its helper and squid itself each have to know it (#1876)", () => {
+	const older = SHIPPED_RULES.find((r) => r.since === "5.9.0").rules.join("\n");
+	const judge = (answer) => judgeHeld(answerOf(answer), { blocklist: BLOCKED, changedAt: CHANGED });
+	assert.deepEqual(judge({ rules: `${older}\n`, any: "listed" }), { held: true });
+	assert.deepEqual(judge({ rules: `${older}\n` }), { held: true }, "a newer helper beside older rules");
+	assert.deepEqual(judge({ any: "listed" }), { held: true }, "newer rules beside an older helper, or not read yet");
+	assert.deepEqual(judge({ any: "" }), { held: true });
+	const bound = RULES.split("\n").filter((line) => line.startsWith("tcp_outgoing_address "));
+	assert.equal(bound.length, 4);
+	for (const line of bound) assert.deepEqual(judge({ rules: RULES.replace(`${line}\n`, "") }), { held: true }, `${line}: without it a name that changes gets through`);
+	assert.deepEqual(judge({ rules: `tcp_outgoing_address 192.0.2.7\n${RULES}` }), { held: true }, "an operator's own way out stands before the bound");
+	assert.deepEqual(judge({ rules: `${older}\ntcp_outgoing_address 192.0.2.7\n` }), { held: true });
+	const range = /^acl own_network dst 0.*$/m.exec(RULES)[0];
+	assert.equal(judge({ rules: RULES.replace(range, range.replace(" 10.0.0.0/8", "")) }).held, false, "a range taken out is an edited rule");
+});
+
+test("a refused request of a job with any site says that the site is not public, so nobody is asked to allow it (#1876)", () => {
+	const of = (host, o = {}) => refusalReasonOf({ method: "CONNECT", host, port: 443, ...o.line }, { everyone: { allow: [".open.example"], block: ["ads.example"] }, lists: { allow: ["nas.example"], block: ["shut.example"] }, anySite: true });
+	assert.deepEqual([of("router.example"), of("10.0.0.1"), of("ads.example"), of("shut.example"), of("nas.example"), of("a.example", { line: { port: 22 } })], ["not-public", "not-public", "blocked-everyone", "blocked-project", "proxy", "port"]);
+	assert.ok(REFUSAL_REASONS.includes("not-public"));
+});
+
+test("the wiring: any site is a venue's to give only once its own proxy proved it, and the machine's line says which can (#1876)", async () => {
+	const dir = tempDir("egress-wiring-");
+	writeFileSync(join(dir, "egress-allowlist.conf"), ".open.example\n");
+	writeFileSync(join(dir, "egress-blocklist.conf"), BLOCKED);
+	const rows = projects([{ id: "open", members: ["github:acme/web"], anySite: {} }], 10);
+	let any = { docker: true, podman: false };
+	const w = makeEgressWiring({ dir, armed: true, bins: ["docker", "podman"], venueOf: (job) => job.backend ?? "local", projects: () => rows, triggersPath: join(dir, "none.json"), held: async ({ bin }) => ({ held: true, ...(any[bin] && { anySite: true }) }) });
+	const [mine, other] = [{ kind: "github", repo: "acme/web" }, { kind: "github", repo: "acme/none" }];
+	assert.deepEqual([w.anySiteField(), w.anySite(mine)], ["", false], "nothing proved yet");
+	for (const bin of ["docker", "podman"]) await w.jobEgress.held({ bin });
+	assert.deepEqual([w.anySiteField(), w.anySite(mine), w.anySite({ ...mine, backend: "podman" })], ["docker=yes,podman=no", true, false]);
+	assert.deepEqual(parseAnySiteField(w.anySiteField()), [{ runtime: "docker", able: true }, { runtime: "podman", able: false }]);
+	any = { docker: true, podman: true };
+	await w.jobEgress.held({ bin: "podman" });
+	assert.deepEqual([w.anySite({ ...mine, backend: "podman" }), w.anySite(other)], [true, false]);
+	assert.equal(w.listsNeeded({ kind: "github", repo: "acme/web" }), true, "everyone's block has to hold, as for every job");
+	assert.deepEqual([["off"], [""], [undefined], ["docker=maybe"], ["docker=yes,docker=yes,podman=no"]].map(([text]) => parseAnySiteField(text)), [[], null, null, null, null]);
+	writeFileSync(join(dir, "egress-blocklist.conf"), "");
+	assert.equal(w.listsNeeded({ kind: "github", repo: "acme/web" }), false, "any site alone is no list: a proxy that cannot give it stops no job");
 });
