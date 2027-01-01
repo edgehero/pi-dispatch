@@ -91,6 +91,10 @@ and the worker logs `projects_reload_invalid`.
 - `onlyLogins`: optional, `{ "openai": true }` for only the login that `logins` names, or `{ "openai": "<group>" }` for a group of `loginGroups` in triggers.json
   ([only this login](subscription-auth.md#only-this-login)). Every job of the project is held to it. An automation can use fewer and no other. The file then needs `"version": 9`. Only a person changes it.
 
+- `anySite`: optional, `{}` or `{ "since": "2027-01-01T09:30:00.000Z", "by": "sam" }`: this project's jobs reach every public site that nobody
+  blocks ([any site](egress.md#any-site-for-one-project)). `since` and `by` are what the console writes. Leave the field out to turn it off: `false` refuses the file. The file then needs
+  `"version": 10`. Only a person changes it, an edit of the project's name keeps it, and a tool may not move a repository into such a project.
+
 The file is refused when two projects share an id, when one scope is in two projects (both ids are named), when
 `members` is empty, and when `version` is newer than this build reads.
 

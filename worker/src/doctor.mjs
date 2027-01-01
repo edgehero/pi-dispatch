@@ -112,6 +112,7 @@ import { MINTED_TOKEN_VARS, isForgeKind } from "./forges.mjs";
 import { findLiteralSecret, ADMIN_RE } from "./import-pi.mjs";
 import { MCP_ADDED_FILE_NAME, mcpServerWhere, readOverlayMcp } from "./mcp-config.mjs";
 import { allowlistEntryFor, egressRefusalFor, packageRunnerHosts, parseAllowlist } from "./egress-allowlist.mjs";
+import { egressNameProblem } from "./egress-names.mjs";
 import { agentDirFrom, readHostPi } from "./host-pi.mjs";
 import { PACKAGES_SUBDIR, readStagedSkills, readStageManifest, STAGE_MANIFEST } from "./packages.mjs";
 import { packagesNeedPi } from "./sign-in-packages.mjs";
@@ -4095,6 +4096,7 @@ export async function collectChecks(shellVars, seams) {
 					endpoints: () => (seams.declaredEndpoints ?? ((a) => declaredEndpointsIn({ ...a, fs: keylessIo })))({ env, cwd: seams.cwd, platform: seams.platform ?? process.platform, valkeyUrl: env.VALKEY_URL ?? DEFAULT_VALKEY_URL }),
 					signIns: () => (seams.mcpSignIns ?? ((config) => configuredMcpAuth({ config }).status()))({ globalPiDir: overlay, authStoreDir: env.PI_AUTH_STORE_DIR ? resolve(seams.cwd, env.PI_AUTH_STORE_DIR) : null, settingsFile: resolve(seams.cwd, settingsFilePath(env, home)), workerName: workerNameOf(declaredWorkerName) }),
 					liveHosts: (fleet.hosts ?? []).map((h) => printable(h.name)),
+					anySite: anySiteProjects(env),
 				}),
 			);
 			const modelsPath = join(overlay, "models.json");
@@ -9106,7 +9108,7 @@ export function forgeUrlEgressChecks(env, forges = []) {
  * `read` throws the reader's errors; `endpoints` is called only when a server needs it; `signIns` answers this host's
  * sign-ins (`mcp-auth.mjs` `status`), read from its own files, with nothing sent anywhere.
  */
-export function overlayMcpChecks({ overlay, env, fileExists, read, allowlist = [], endpoints = () => [], signIns = () => [], liveHosts = [] }) {
+export function overlayMcpChecks({ overlay, env, fileExists, read, allowlist = [], endpoints = () => [], signIns = () => [], liveHosts = [], anySite = [] }) {
 	const checks = [];
 	const authPath = join(overlay, "mcp-auth.json");
 	if (fileExists(authPath)) {
@@ -9163,11 +9165,13 @@ export function overlayMcpChecks({ overlay, env, fileExists, read, allowlist = [
 		declared ??= endpoints();
 		const refusal = egressRefusalFor(server.url, { allowlist, endpoints: declared });
 		if (refusal === null) continue;
+		// Issue #1876: a project that reaches any site reaches a public one all the same, so this is for the jobs of the others.
+		const some = anySite.length > 0 && egressRefusalFor(server.url, { allowlist, endpoints: declared, siteOpen: (host) => egressNameProblem(host) === null }) === null;
 		checks.push({
 			ok: false,
 			warn: true,
-			label: `MCP server ${name} (${mcpServerWhere(server)}) is not reachable with the egress policy on: ${refusal}`,
-			fix: "use an https:// url and allowlist its host for 443, or declare its host and port in model-endpoints.json: docs/egress.md. Until then no job can reach it",
+			label: `MCP server ${name} (${mcpServerWhere(server)}) is not reachable with the egress policy on${some ? `, but for a job of ${anySite.join(", ")}, which may reach any site` : ""}: ${refusal}`,
+			fix: `use an https:// url and allowlist its host for 443, or declare its host and port in model-endpoints.json: docs/egress.md. Until then no ${some ? "other " : ""}job can reach it`,
 		});
 	}
 	// Issue #1264: the servers a host signs in to, and what is left of one it no longer does.
@@ -9276,6 +9280,9 @@ function proxyConfCopyCheck({ path, name, seams, skip = () => false, refresh }) 
 		fix: `an upgrade does not rewrite it, so this is either an older version's rules or your own edit: \`diff ${path} ${PACKAGED_EGRESS_PROXY_CONF}\` shows which. To take this version's, ${refresh}. Leave it if the difference is yours (hosts belong in egress-allowlist.conf, which no refresh touches)`,
 	};
 }
+
+/** The projects whose jobs reach any public site (issue #1876), by id. A file that does not load is another line's to say. */
+const anySiteProjects = (env) => readProjectFacts(env, existsSync).projects.filter((project) => project.anySite).map((project) => project.id);
 
 /** Issue #1416: doctor's bounded runner as the egress lists' proof takes one. */
 const listsRun = (spawn) => async (bin, args) => {
@@ -9607,7 +9614,7 @@ async function egressChecks(env, seams, { dockerCode, imageCode, jobImage, endpo
 		checks.push(grantHelperCheck({ answer: helper, bin: "docker", proxy }));
 	}
 	// Issue #1416: whether the lists hold there and refusals are recorded, by the worker's own proof.
-	checks.push(await (seams.egressLists ?? egressListsCheck)({ bin: "docker", proxy, dir: seams.cwd, custom, readFileSync, run: listsRun(spawn) }));
+	checks.push(await (seams.egressLists ?? egressListsCheck)({ bin: "docker", proxy, dir: seams.cwd, custom, readFileSync, anySite: anySiteProjects(env), run: listsRun(spawn) }));
 	if (seams.setupReadOnly) {
 		checks.push({ ok: false, warn: true, label: "Egress canary: not run by browser setup", fix: "run pi-dispatch doctor in the deployment terminal for the container probe" });
 		return checks;
@@ -13113,7 +13120,7 @@ export async function podmanChecks(env, seams, { jobImage, jobImageNote = "" }) 
 	}
 
 	// Issue #1416: the lists, as on Docker above.
-	if (armed && proxyRunning && seams.cwd) checks.push(await (seams.egressLists ?? egressListsCheck)({ bin: "podman", proxy, dir: seams.cwd, prefix: "podman: ", custom: proxy !== DEFAULT_EGRESS_PROXY, run: listsRun(spawn) }));
+	if (armed && proxyRunning && seams.cwd) checks.push(await (seams.egressLists ?? egressListsCheck)({ bin: "podman", proxy, dir: seams.cwd, prefix: "podman: ", custom: proxy !== DEFAULT_EGRESS_PROXY, anySite: anySiteProjects(env), run: listsRun(spawn) }));
 
 	// Issue #918, part 3: the private endpoints the canary probes on this venue (under account rules that include them),
 	// and its grant operations in this deployment's Podman grant folder.

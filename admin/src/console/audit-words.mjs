@@ -231,6 +231,7 @@ plan-task-again: opened a task of a plan again
 portfolio-manager-setup: set up the manager of the budget
 priorities-set: set the split of the budget
 project-add: added a project
+project-any-site: let a project reach any site, or held it to its lists
 project-bundle-set: gave a project its secrets
 project-bundle-unset: took a project's secrets away
 project-delete: deleted a project

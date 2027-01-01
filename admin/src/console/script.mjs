@@ -1458,6 +1458,8 @@ ${FIT_JS}
   // Issue #1192: the kept page's ask the slot holds ({ frame, action, body }), else null: Try again and Preview again
   // ask as the page did, never as a form (the frame is no form), and with the page named again.
   var slotAsk = null;
+  // What was asked in place of the form's own fields (issue #1876), for Look again.
+  var slotSends = null;
   // Issue #1364: a card of the Assistant's is told how its preview went. Refused for good (not there, not allowed, another state), it offers
   // a new one; a console that did not answer in time is no refusal, and the same card is tried again. A Confirm that was refused is not said
   // so: its bar has the words, and what it asked for may have been made in part.
@@ -2131,13 +2133,14 @@ ${FIT_JS}
     return t || form.getAttribute("data-action") || "";
   }
   // \`waits\`: Preview again, in the open slot, so a person reads the answer there and confirms it.
-  function preview(form, action, label, opener, waits) {
+  function preview(form, action, label, opener, waits, sends) {
     var beside = waits !== true && atOnceForm(form) && changedBeside(form);
     var quiet = waits !== true && atOnceForm(form) && !beside;
     var mine = openSlot(form, action, label, opener, undefined, quiet);
     var body;
     fieldErrors(form, null);
-    try { body = bodyOf(form, opener); } catch (e) { fieldErrors(form, e.message); slotSays(e.message + "; nothing was sent."); return; }
+    slotSends = sends || null;
+    try { body = sends || bodyOf(form, opener); } catch (e) { fieldErrors(form, e.message); slotSays(e.message + "; nothing was sent."); return; }
     var privateKey = isPrivateKey(action);
     slotBody = privateKey ? null : body;
     if (privateKey && typeof form.querySelector === "function") {
@@ -2187,6 +2190,13 @@ ${FIT_JS}
   function putBack() {
     if (slotPut) slotPut.field.value = slotPut.was;
     slotPut = null;
+  }
+  function instead(button) {
+    var act = button.getAttribute("data-instead"), of = button.getAttribute("data-instead-of");
+    if (!slotForm || slotAsk) return;
+    if (act === "egress-block") preview(slotForm, act, String(button.textContent || ""), slotOpener, true);
+    // Any site is a switch of the project and no list's (issue #1876): of the form only the project goes along, and Look again asks the same.
+    if (act === "project-any-site" && of) preview(slotForm, act, "Any site, for project " + of, slotOpener, true, { project: of, on: true });
   }
   function putInForm(button) {
     var name = button.getAttribute("data-put");
@@ -2310,8 +2320,8 @@ ${FIT_JS}
     if (t.hasAttribute("data-confirm")) { if (!pageHeld(e)) confirmNow(); }
     else if (t.hasAttribute("data-put")) putInForm(t);
     // The other act on what the same form names (issue #1875: Block it instead): its own preview, with the same fields.
-    else if (t.hasAttribute("data-instead")) { if (slotForm && !slotAsk && t.getAttribute("data-instead") === "egress-block") preview(slotForm, "egress-block", String(t.textContent || ""), slotOpener, true); }
-    else if (t.hasAttribute("data-again")) { if (slotAsk) askAction(slotAsk.frame, slotAsk.action, slotAsk.body, true); else if (slotForm) preview(slotForm, slotForm.querySelector("input[data-action-is]") ? actionOf(slotForm) : slotAction, slotLabel, slotOpener, true); }
+    else if (t.hasAttribute("data-instead")) { instead(t); }
+    else if (t.hasAttribute("data-again")) { if (slotAsk) askAction(slotAsk.frame, slotAsk.action, slotAsk.body, true); else if (slotForm) preview(slotForm, slotForm.querySelector("input[data-action-is]") ? actionOf(slotForm) : slotAction, slotLabel, slotOpener, true, slotSends); }
     else if (t.hasAttribute("data-reload")) { if (!t.hasAttribute("href")) { if (slotEnded !== null) toLogin(slotEnded); else if (slotMade) reloadDone(); else location.reload(); } }
     else { var invited = setupInviteBox !== null; closeSlot(); if (invited) location.reload(); }
   });

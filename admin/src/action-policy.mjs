@@ -353,6 +353,8 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "todo-look": rule("person", "Letting pi look again for several To dos at once answers each of them in a person's name, so only a person does it."),
   "todo-site": rule("person", "Opening a site for a To do lets jobs send what they hold to it, so only a person does it, on the To do itself; no answer from anywhere else opens one."),
   "egress-remove": rule("person", "Taking a host off a list opens or shuts it for jobs; only a person does it."),
+  // Issue #1876: and the bound itself. Never an agent's: a text it read can ask for it, and it is what holds such a text in.
+  "project-any-site": rule("person", "With any site open, what a project's jobs hold can be sent anywhere; only a person turns it on or off, and pi never asks for it."),
   // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade. Each is one person's preview and Confirm; the
   // machine's own worker refuses one that does not carry what that Confirm makes.
   "host-rename": rule("person", "A machine's name is where its queue and its work are found; only a person changes it."),

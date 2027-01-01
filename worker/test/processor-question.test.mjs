@@ -539,6 +539,16 @@ test("issue #1165: a resume-mode park hands the answer rule the option its verif
 	}
 });
 
+test("issue #1876: what a run asks names no site for a person once its project reaches any site, also where the switch went on while it ran", { skip }, async () => {
+	for (const [open, left] of [[true, undefined], [false, ["registry.example.com"]]]) {
+		const r = await deployment(), asked = [];
+		r.setExit({ reason: "awaiting-input", file: { ask: { request: { egressHosts: ["registry.example.com"] }, key: "registry", cue: "decision", options: "free-text", question: "May I reach the registry?" }, withdraw: [] } });
+		const out = await runJob(review(r.repo), r.deps({ queueJobId: "gh-asked", anySite: (job) => (asked.push(job.repo), open), prepareWorkspace: async () => { const jobDir = tempDir("processor-question-"); mkdirSync(join(jobDir, "session"), { recursive: true }); return { workspace: join(jobDir, "workspace"), jobDir, requestForge: GITHUB, live: { hostDir: join(jobDir, "session") } }; } }));
+		const { record } = await r.store.read(out.question.id);
+		assert.deepEqual([record.text, record.request?.egressHosts, [...new Set(asked)]], ["May I reach the registry?", left, [r.repo]]);
+	}
+});
+
 // Issue #1240: a question of either mode goes to the project's council with the run's base, and the answer draft stands back
 // where the council takes it; what the person then chose is told the moment this worker knows it.
 test("issue #1240: a question goes to the council once its park is done, in the draft job's place, and its answer is told", { skip }, async () => {

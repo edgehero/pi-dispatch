@@ -71,6 +71,24 @@ export const SHIPPED_RULES = Object.freeze([
 		"http_access deny CONNECT !SSL_ports", "http_access allow CONNECT allowed", "http_access deny !Safe_ports !CONNECT", "http_access allow allowed",
 		"http_access deny !job_host", "http_access deny to_host_local", "http_access allow CONNECT SSL_ports", "http_access allow !CONNECT Safe_ports", "http_access deny all", "cache deny all",
 	] },
+	{ since: "5.10.0", says: "# ANY SITE (issue #1876). `anysite` answers OK where that job's grant says so and the destination is a name, not an address in any", rules: [
+		"http_port 3128", ALLOWED, "acl SSL_ports port 443", "acl Safe_ports port 80", "acl CONNECT method CONNECT", LOCAL,
+		"logformat pirefused %tS %>la %rm %>rd %>rP %Ss/%03>Hs", "acl refused http_status 403",
+		"access_log stdio:/var/log/pi-egress/refused.log logformat=pirefused on-error=drop refused", "logfile_rotate 0",
+		'acl blocked dstdomain -n "/etc/pi-dispatch/blocklist.conf"',
+		"external_acl_type pi_job ttl=0 negative_ttl=0 cache=0 children-startup=0 children-max=8 queue-size=1024 %>la %DST /etc/pi-dispatch/private/endpoint-grant",
+		"acl job_clear external pi_job pass", "acl job_host external pi_job jobhost", "acl job_any external pi_job anysite",
+		"acl own_network dst 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 168.63.129.16/32 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.0.2.0/24 192.88.99.0/24 192.168.0.0/16 198.18.0.0/15 198.51.100.0/24 203.0.113.0/24 224.0.0.0/3",
+		"acl own_network dst ::/96 ::ffff:0:0:0/96 64:ff9b::/32 100::/8 200::/7 400::/6 800::/5 1000::/4 2001::/23 2001:db8::/32 2002::/16 3fff::/20 4000::/2 8000::/1",
+		"acl known_address dst 0.0.0.0/0 ::/0", "acl mark_any annotate_transaction pi_any=1", "acl any_site note pi_any 1",
+		"access_log stdio:/var/log/pi-egress/reached.log logformat=pirefused on-error=drop any_site",
+		"http_access deny blocked", "http_access deny !job_clear", "http_access deny allowed to_host_local",
+		"include /etc/pi-dispatch/private/private-endpoints.conf", "include /etc/pi-dispatch/model-endpoints.conf",
+		"http_access deny CONNECT !SSL_ports", "http_access allow CONNECT allowed", "http_access deny !Safe_ports !CONNECT", "http_access allow allowed",
+		"http_access deny !job_host !job_any", "http_access deny to_host_local", "http_access deny !job_host mark_any own_network", "http_access allow CONNECT SSL_ports", "http_access allow !CONNECT Safe_ports", "http_access deny all",
+		"tcp_outgoing_address 127.0.0.1 any_site own_network", "tcp_outgoing_address ::1 any_site own_network",
+		"tcp_outgoing_address 127.0.0.1 any_site !known_address", "tcp_outgoing_address ::1 any_site !known_address", "cache deny all",
+	] },
 ]);
 /** A shipped directive that a later release wrote another way: where the first stood, the second stands. */
 const REWRITTEN = Object.freeze({ [OLD_ALLOWED]: ALLOWED });

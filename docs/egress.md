@@ -145,6 +145,47 @@ allowing it, and keep everyone's allowlist short.
 **Everyone's lists need a reload** of the proxy, which the console does once for one Confirm. A few new connections may fail for
 a moment (2 to 3 % of those opened under a steady 200 a second, measured); open ones are kept.
 
+### Any site, for one project
+
+**Every public site opens to one project's jobs, apart from what you block** (issue #1876). Turn it on in the project's Settings, beside an Allow on Network, or in the
+preview of a To do that waits for a site. It is **Any site**, `project-any-site`, and off for every project until a person turns it on. A
+preview says first what it lets out: the forge access and the secrets its jobs hold, by name, and whether anyone may write an issue there. Off applies at once and has an
+Undo. No agent token, tool, chat card or kept page can turn it on.
+
+It is for research: a job that compares products, or reads sites nobody can list beforehand. pi then never asks that project's people for a site, and
+Network proposes none.
+
+**What opens**: every name on the public internet, on port 443, and port 80 for plain HTTP.
+
+**What stays shut**, for these jobs as for every other:
+
+- every site that everyone's or the project's blocklist names;
+- your own network, this machine and every address that is not public, whatever name leads there. The proxy looks at the address that a name has, and at it again when it
+  connects, so a public name that points at `192.168.1.1` or `169.254.169.254` opens nothing. A name with one such address among its answers is refused;
+- a plain IP address in any spelling. A block is by name, and an address would walk around it;
+- every other port.
+
+**A host on one of your lists keeps working as before**, also where it is on your own network: a person wrote that name. A private or model endpoint does too.
+
+**What its runs reached is kept for 7 days**, as what is refused is: the sites that no list names, by host, with the job's secrets taken out, for an operator alone. It is on Network, with a Block on
+each line. A viewer's page says that the switch is on, since when and by whom, and names no site. An agent's token and `/api/state` are told none of it.
+
+**Turning it off binds the next connection**, within 30 seconds also in a job that runs. A connection that is open lives until it ends.
+
+**Three things it does not do:**
+
+- **It does not stop your machine's own public address.** A service of yours that answers on the internet answers such a job too, where your router lets it. Block its name, or put a login on it.
+- **It can't know every name of a site.** A site you block may answer under another name, or through a service that fetches pages for others. With any site open, a job can use those.
+- **The lookup of a name leaves your network.** For every other project the proxy asks no name server about a name that is on no list. For these jobs it does, so a name itself can carry something out.
+
+A machine says for itself whether it can hold such a job. **Where its proxy is from before this**, the job keeps to the lists there, and Network and doctor say so; `pi-dispatch up`
+brings the proxy up to date. On `openshell` and `openshell-bind` the lists hold and the switch does nothing: OpenShell can't keep a job off your own network by address. With `PI_EGRESS=0`
+every job has the whole network anyway.
+
+**An always-on automation keeps to the hosts in its own entry**, also where it works for this project. The jobs that it starts for the project's repositories do have any site.
+
+In the file it is `"anySite": {}` on the project in [projects.json](projects.md), version 10, with who turned it on and when.
+
 ### Editing everyone's files by hand
 
 Write in place, then check and reload:
@@ -209,6 +250,7 @@ and `/api/state` get counts.
 | `blocked-everyone`, `blocked-project` | that list blocks it | no: remove the block |
 | `model-relay` | the job's model calls go through this machine's model relay, so the provider's own address is closed to it | no: put the host on the project's or the automation's list, for a tool with a key of its own |
 | `port` | the host is allowed, the port is not | no: no list opens a port |
+| `not-public` | the job's project reaches [any site](#any-site-for-one-project), and this is a plain address or leads to one that is not public | no: a machine on your own network is a [private endpoint](#private-endpoints) |
 | `proxy` | the proxy refused it for another reason, a name that is this machine say | no |
 
 A host that three runs of one automation were refused at becomes a suggestion, with the same Allow.
@@ -795,7 +837,7 @@ there. The translation:
 left out, whichever list or endpoint named it. OpenShell has no deny rule, so a block inside a wildcard that is allowed
 (`ads.example.com` under `.example.com`) cannot be written there and refuses the job like the entries below. A change holds
 from the next run, not in one that runs. A sandbox you reopen has everyone's lists only. What the layer refused is not
-recorded by this release.
+recorded by this release. [Any site](#any-site-for-one-project) does nothing here: such a project's jobs keep to the lists.
 
 An entry the policy cannot express without widening refuses every job there before it spends
 (`openshell-egress-untranslatable`, the entry in the log). The layer also holds the job's credentials: every endpoint
@@ -1028,7 +1070,7 @@ listed host and nothing else (issue #508).
 An allowlist bounds **where** an induced agent can send your environment. It does not prevent it. Your
 forge is on the list, because a job that cannot push has nothing to do, and a repository is a perfectly
 good place to write a secret to. `SECURITY.md`'s disclosure stands whether or not you turn this on, and the
-credential's scope and expiry remain what actually bound the damage.
+credential's scope and expiry remain what actually bound the damage. For a project with [any site](#any-site-for-one-project) on, it bounds only your own network and what you block.
 
 It also accounts for nothing. A proxy that does not decrypt cannot count tokens, and the provider host is on
 the allowlist by necessity. The runner counts a `pi` child process another way, with a meter inside the child

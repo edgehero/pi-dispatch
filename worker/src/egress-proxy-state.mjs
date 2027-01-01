@@ -98,6 +98,8 @@ export const BLOCKLIST_NAME = "egress-blocklist.conf";
 export const BLOCKLIST_TARGET = "/etc/pi-dispatch/blocklist.conf";
 export const REFUSAL_LOG_DIR = "/var/log/pi-egress";
 export const REFUSAL_LOG_PATH = `${REFUSAL_LOG_DIR}/refused.log`;
+/** Issue #1876: what a job with any site asked for and no list names, beside it. */
+export const REACHED_LOG_PATH = `${REFUSAL_LOG_DIR}/reached.log`;
 /** The tmpfs as every shipped way of starting the proxy spells it: 8 MB, writable by squid's own user. */
 export const REFUSAL_LOG_TMPFS = `${REFUSAL_LOG_DIR}:rw,size=8m,mode=1777`;
 
@@ -128,7 +130,7 @@ function directivesOf(text) {
  * the blocklist are read by, with this host's own addresses and the refusal log's lines. The ORDER is what makes a block win and what keeps an unlisted name from being resolved, so
  * a copy is held to the whole list and never to the presence of one line.
  */
-const LIST_DIRECTIVES = /^(?:http_access |include |external_acl_type |logformat |access_log |logfile_rotate |acl (?:allowed|blocked|job_clear|job_host|SSL_ports|Safe_ports|CONNECT|to_host_local|refused) )/;
+const LIST_DIRECTIVES = /^(?:http_access |include |external_acl_type |logformat |access_log |logfile_rotate |tcp_outgoing_address |acl (?:allowed|blocked|job_clear|job_host|job_any|own_network|known_address|mark_any|any_site|SSL_ports|Safe_ports|CONNECT|to_host_local|refused) )/;
 export const LIST_RULES = Object.freeze([
 	`acl allowed dstdomain -n "${ALLOWLIST_TARGET}"`,
 	"acl SSL_ports port 443",
@@ -159,15 +161,47 @@ export const LIST_RULES = Object.freeze([
 	"http_access deny all",
 ]);
 
+const ANY_SITE_ACLS = Object.freeze([
+	"acl job_any external pi_job anysite",
+	"acl own_network dst 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 168.63.129.16/32 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.0.2.0/24 192.88.99.0/24 192.168.0.0/16 198.18.0.0/15 198.51.100.0/24 203.0.113.0/24 224.0.0.0/3",
+	"acl own_network dst ::/96 ::ffff:0:0:0/96 64:ff9b::/32 100::/8 200::/7 400::/6 800::/5 1000::/4 2001::/23 2001:db8::/32 2002::/16 3fff::/20 4000::/2 8000::/1",
+	"acl known_address dst 0.0.0.0/0 ::/0",
+	"acl mark_any annotate_transaction pi_any=1",
+	"acl any_site note pi_any 1",
+	`access_log stdio:${REACHED_LOG_PATH} logformat=pirefused on-error=drop any_site`,
+]);
+/** The rules of issue #1876: those of the lists, with a job of a project that has any site, its bound on every address and on every connection. */
+export const ANY_SITE_RULES = Object.freeze([
+	...LIST_RULES.flatMap((line) => {
+		if (line === "acl job_host external pi_job jobhost") return [line, ...ANY_SITE_ACLS];
+		if (line === "http_access deny !job_host") return ["http_access deny !job_host !job_any"];
+		return line === "http_access deny to_host_local" ? [line, "http_access deny !job_host mark_any own_network"] : [line];
+	}),
+	"tcp_outgoing_address 127.0.0.1 any_site own_network",
+	"tcp_outgoing_address ::1 any_site own_network",
+	"tcp_outgoing_address 127.0.0.1 any_site !known_address",
+	"tcp_outgoing_address ::1 any_site !known_address",
+]);
+
 /**
  * Whether a copy of the rules enforces the lists (issue #1416): its deciding lines are exactly the shipped ones, in
  * order. Any other copy, one from before #1416 or one an operator changed, is not PROVED to, and a job whose lists it
- * would have to hold is refused before anything is spent (`egress-lists-unenforced`).
+ * would have to hold is refused before anything is spent (`egress-lists-unenforced`). A copy from before any site (issue #1876)
+ * holds them as it did. Which address a connection leaves from says nothing of who may connect, so an operator's own
+ * `tcp_outgoing_address` is no reason to doubt the lists; any site is held by such lines, and is not given beside one.
  */
 export function rulesHoldLists(text) {
-	const found = directivesOf(text).filter((line) => LIST_DIRECTIVES.test(line));
-	return found.length === LIST_RULES.length && found.every((line, i) => line === LIST_RULES[i]);
+	const [found, newest] = [decidingLinesOf(text), ANY_SITE_RULES].map((lines) => lines.filter((line) => !line.startsWith("tcp_outgoing_address ")));
+	return sameLines(found, LIST_RULES) || sameLines(found, newest);
 }
+
+/** Whether a copy of the rules can open any site for one job and hold it to the public internet (issue #1876), by the same measure. */
+export function rulesHoldAnySite(text) {
+	return sameLines(decidingLinesOf(text), ANY_SITE_RULES);
+}
+
+const decidingLinesOf = (text) => directivesOf(text).filter((line) => LIST_DIRECTIVES.test(line));
+const sameLines = (found, rules) => found.length === rules.length && found.every((line, i) => line === rules[i]);
 
 /** Whether a copy of the rules reads the blocklist, whose file must then be mounted: without it squid starts and blocks nothing (measured). */
 export function rulesReadBlocklist(text) {

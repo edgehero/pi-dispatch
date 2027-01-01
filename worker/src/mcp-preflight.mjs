@@ -108,8 +108,8 @@ export function reservedJobNames(job, { readModels, defaultProvider = null, allo
  * `gitlabUrl` is the worker's configured GitLab URL (null when it serves no GitLab), which a gitlab job's forge server
  * calls.
  */
-export function makeMcpCheck({ globalPiDir, forwardEnv = [], hostEnv = {}, egress = false, reserved = () => new Set(), allowlist = () => [], endpoints = () => [], read = readOverlayMcp, gitlabUrl = null }) {
-	return (job) => {
+export function makeMcpCheck({ globalPiDir, forwardEnv = [], hostEnv = {}, egress = false, reserved = () => new Set(), allowlist = () => [], siteOpen = () => null, endpoints = () => [], read = readOverlayMcp, gitlabUrl = null }) {
+	return (job, { proved = false } = {}) => {
 		const listed = job?.mcp;
 		if (listed === undefined) return { ok: true, document: null };
 		// The loader's shape, asked again: queue data is not always the current receiver's (an older or newer service,
@@ -186,6 +186,8 @@ export function makeMcpCheck({ globalPiDir, forwardEnv = [], hostEnv = {}, egres
 		if (egress) {
 			let list = null;
 			let declared = null;
+			// Issue #1876: a name on no list that the job's project reaches all the same.
+			const open = siteOpen(job, { proved });
 			// The allowlist read that may pass on a retry is retried, like the overlay's; any other failure refuses, since
 			// without the list no server outside a declared endpoint can be judged reachable.
 			const readList = () => {
@@ -203,16 +205,16 @@ export function makeMcpCheck({ globalPiDir, forwardEnv = [], hostEnv = {}, egres
 						// Its API host, judged as a streamable HTTP server's url is: the proxy sees the same CONNECT either way.
 						list ??= readList();
 						declared ??= endpoints();
-						const refusal = egressRefusalFor(forgeMcpEgressUrl(job.kind, { gitlabUrl }), { allowlist: list, endpoints: declared });
+						const refusal = egressRefusalFor(forgeMcpEgressUrl(job.kind, { gitlabUrl }), { allowlist: list, endpoints: declared, siteOpen: open });
 						if (refusal !== null) return { refused: "mcp-egress-unreachable", name, why: refusal };
 					} else if (server.transport === "http") {
 						list ??= readList();
 						declared ??= endpoints();
-						const refusal = egressRefusalFor(server.url, { allowlist: list, endpoints: declared });
+						const refusal = egressRefusalFor(server.url, { allowlist: list, endpoints: declared, siteOpen: open });
 						if (refusal !== null) return { refused: "mcp-egress-unreachable", name, why: refusal };
 					} else if (server.packageRunner) {
 						list ??= readList();
-						const missing = packageRunnerHosts(server.command).filter((host) => allowlistEntryFor(list, host) === null);
+						const missing = packageRunnerHosts(server.command).filter((host) => allowlistEntryFor(list, host) === null && open?.(host) !== true);
 						if (missing.length > 0) return { refused: "mcp-package-runner", name, why: `it fetches its server from ${missing.join(" and ")}, which egress-allowlist.conf does not hold` };
 					}
 				}

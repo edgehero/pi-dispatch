@@ -3177,6 +3177,25 @@ test("a podman keeper that does not hold RETRIES pre-spend with the keeper's own
 
 // ---- REQ-MCP-OPERATOR-SERVERS: a trigger that named MCP servers its job cannot use.
 
+test("run.mcp: the job's proxy is asked whether it can give any site before the check, and only for a job that names a server (issue #1876)", async () => {
+	for (const mcp of [["docs"], undefined]) {
+		const order = [];
+		const { deps: d } = deps({ proveAnySite: async (job) => { await null; order.push(["prove", job.repo]); }, checkMcp: () => (order.push(["check"]), { refused: "mcp-egress-unreachable", name: "docs", why: "x" }) });
+		await runJob({ ...ghJob, ...(mcp && { mcp }) }, d);
+		assert.deepEqual(order, mcp ? [["prove", ghJob.repo], ["check"]] : [["check"]]);
+	}
+});
+
+test("run.mcp: a server refused for a closed site while the proxy did not say whether it gives any site is tried again, and every other refusal is final (issue #1876)", async () => {
+	for (const [unread, refused, opens, again] of [[true, "mcp-egress-unreachable", true, true], [true, "mcp-egress-unreachable", false, false], [false, "mcp-egress-unreachable", true, false], [true, "mcp-package-runner", true, true], [true, "mcp-server-unknown", false, false]]) {
+		const { deps: d, calls } = deps({ proveAnySite: async () => unread, checkMcp: (_job, { proved = false } = {}) => (proved && opens ? { ok: true, document: null } : { refused, name: "docs", why: "x" }) });
+		const ran = runJob({ ...ghJob, mcp: ["docs"] }, d);
+		if (again) await assert.rejects(ran, (e) => e.name === "InfraRetry" && e.reason === "container-never-started");
+		else assert.equal((await ran).reason, refused);
+		assert.ok(!calls.includes("run-container"));
+	}
+});
+
 test("run.mcp: a refusal returns before the secrets resolver, the mint, the clone and the budget, and its comment names no host", async () => {
 	const redis = fakeRedis();
 	const posted = [];

@@ -60,7 +60,20 @@ export async function checkNetworkBrowser({ browser, docs, origin, openPage, clo
 	// The same with the preview the console answers: its choices side by side where there is room, none under 260 px, its button and its way out in view.
 	for (const width of [390, 1440]) await run(`what-allow-opens-${width}`, "panels.network-allow.operator", async ({ evaluate }) => {
 		const got = await evaluate(`(() => {const s=document.querySelector('#p-wnc-ref .cslot');const list=s.closest('ul').getBoundingClientRect();return {wide:Math.round(s.getBoundingClientRect().width-list.width),ops:[...s.querySelectorAll('.op')].map(o=>Math.round(o.getBoundingClientRect().width)),out:[...s.querySelectorAll('button,a')].filter(b=>{const r=b.getBoundingClientRect();return r.width>0&&(r.left<0||r.right>innerWidth)}).length,picked:s.querySelector('[aria-pressed=true]').dataset.putValue,page:document.scrollingElement.scrollWidth};})()`);
-		ensure(Math.abs(got.wide) <= 2 && got.ops.length === 3 && got.ops.every((w) => w >= 260) && got.out === 0 && got.picked === "project" && got.page <= width, `what Allow opens: ${JSON.stringify(got)}`);
+		ensure(Math.abs(got.wide) <= 2 && got.ops.length === 4 && got.ops.every((w) => w >= 260) && got.out === 0 && got.picked === "project" && got.page <= width, `what Allow opens: ${JSON.stringify(got)}`);
+	}, { width });
+	// Issue #1876: a project that reaches any site: its switch closes it again, every site its runs reached can be blocked from its own line, and nothing leaves the page's side.
+	for (const width of [390, 1440]) for (const theme of ["light", "dark"]) await run(`any-site-${width}-${theme}`, "panels.network-any-site.operator", async ({ evaluate }) => {
+		const card = "document.getElementById('p-wnc-open')";
+		const got = await evaluate(`(() => {const c=${card},r=c.getBoundingClientRect();const out=[...c.querySelectorAll('b,small,a,button')].filter(e=>e.checkVisibility()&&(e.getBoundingClientRect().right>r.right+1||e.getBoundingClientRect().left<r.left-1)).length;return {page:document.scrollingElement.scrollWidth,out,lines:c.querySelectorAll('.bz-act').length,blocks:[...c.querySelectorAll('form[data-action="egress-block"] button')].filter(b=>b.checkVisibility()).length};})()`);
+		ensure(got.page <= width && got.out === 0 && got.lines === 4 && got.blocks === 3, `what it reached: ${JSON.stringify(got)}`);
+		const off = await evaluate(sent(`${card}.querySelector('form[data-action="project-any-site"]')`), true);
+		ensure(off?.url === "/api/act/project-any-site/preview" && JSON.stringify(Object.entries(off.body).sort()) === JSON.stringify([["on", false], ["project", "docs"]]), `the switch sent ${JSON.stringify(off)}`);
+	}, { width, theme, hash: "#p-wnc-open" });
+	// And what the switch opens in Settings: what it lets out first, its button and its way out in view.
+	for (const width of [390, 1440]) await run(`any-site-preview-${width}`, "panels.project-any-site-preview.operator", async ({ evaluate }) => {
+		const got = await evaluate(`(() => {const s=document.querySelector('.cslot');const r=s.getBoundingClientRect();const b=[...s.querySelectorAll('button')].filter(e=>e.checkVisibility());return {page:document.scrollingElement.scrollWidth,wide:Math.round(r.width),go:b.some(e=>e.textContent.trim()==='Let billing reach any site'),back:b.some(e=>e.textContent.trim()==='Cancel'),out:b.filter(e=>e.getBoundingClientRect().right>r.right+1).length};})()`);
+		ensure(got.page <= width && got.wide >= 300 && got.go && got.back && got.out === 0, `what the switch opens: ${JSON.stringify(got)}`);
 	}, { width });
 	// A search goes through every site, not the lines in sight alone, and the address says nothing of it.
 	await run("find-a-site", "panels.network-many.operator", async ({ evaluate }) => {

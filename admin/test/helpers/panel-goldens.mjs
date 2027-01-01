@@ -1409,6 +1409,8 @@ const FOLLOW_CONFIRM = Object.freeze({
     const answer = await followUpWorld(FOLLOW_ENTRY, [{ id: "billing", members: ["github:acme/billing"], followUps: false }]).preview("project-follow-ups", { project: "billing", on: true });
     return openSlotAfter(String(await FOLLOW_DRAW["project-opted-out.operator"]()), "p-wpsc-may", { inner: answerHtml(answer, 200, "a project's follow-ups turned back on") });
   },
+  // Issue #1876: Any site turned on, as `console-actions.test.mjs` read its preview from the console, with this page's project in it.
+  "project-any-site-preview.operator": async () => openSlotAfter(String(await FOLLOW_DRAW["project-opted-out.operator"]()), "p-wpsc-may", { inner: JSON.parse(nodeFs.readFileSync(new URL("../fixtures/console/any-site-preview.json", import.meta.url), "utf8")).html.replace(/\bweb\b/g, "billing") }),
   // Issue #1568: one last round of a task whose rounds ended, over the task's own work record: what it may cost, for what, at which commit.
   "task-end-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-follow-stopped.operator"]()), "p-wkc-ask", { inner: await taskEndAnswer({ choice: "last" }), here: ["form", "Send answer</button>"] }),
   // And a close, which costs nothing and says what goes.

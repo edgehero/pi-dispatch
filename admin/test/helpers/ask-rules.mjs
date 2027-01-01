@@ -38,7 +38,7 @@ export function unsaidWord(ask) {
 }
 
 /** The previews whose card draws more than four lines (issue #1745): a To do that a person says no to ends, and more hangs on it. */
-export const ROOMS = Object.freeze({ "todo-site": 7, "todo-report": 5 });
+export const ROOMS = Object.freeze({ "todo-site": 7, "todo-report": 5, "project-any-site": 7 });
 
 /** A button its card words by itself: what it allows is the question's own subject (the WorkTodoCalm card). */
 const CARD_BUTTON = /^Allow it, and let \S+ go on(?:,|$)/;

@@ -26,13 +26,18 @@
  * minute; at most `JOB_HOSTS_MAX` hosts of one job and `DAY_HOSTS_MAX` rows a day are listed, and the rest are counted. Kept
  * for 7 days in Valkey. A host is what an agent asked for, so only operators read one: every other reader gets counts.
  *
+ * WHAT WAS REACHED (issue #1876). A job whose project has any site on reaches hosts no list names, and the proxy writes those down in a
+ * log of its own (`REACHED_LOG_PATH`). It is read, tied to a job, freed of secrets, bounded and kept by the same code under keys of its
+ * own, for the same people: a name can carry what a job sends out. It is read only while such a job runs or has just ended. A
+ * connection's line comes when it closes, with the time it began.
+ *
  * Derived and advisory: losing it loses a page's history and no decision.
  */
 import { spawn as nodeSpawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { agentHosts, agentReportsTo } from "./agent-trial-record.mjs";
-import { hasLists, jobListsOf, NO_LISTS, refusalReasonOf } from "./egress-lists.mjs";
-import { REFUSAL_LOG_PATH } from "./egress-proxy-state.mjs";
+import { hasAnySite, hasLists, jobListsOf, NO_LISTS, refusalReasonOf } from "./egress-lists.mjs";
+import { REACHED_LOG_PATH, REFUSAL_LOG_PATH } from "./egress-proxy-state.mjs";
 import { makeHostScrub } from "./egress-refusal-scrub.mjs";
 import { PROXY_NETWORKS_FORMAT, proxyAddressesOn, runWithInput } from "./endpoint-grants.mjs";
 import { sanitizeJobId } from "./run-history.mjs";
@@ -43,6 +48,9 @@ export const REFUSAL_KEY_PREFIX = "egress:refused:";
 export const refusalRunKeyFor = (jobId) => `${REFUSAL_KEY_PREFIX}run:${sanitizeJobId(jobId)}`;
 /** One UTC day's key. */
 export const refusalKeyFor = (at) => `${REFUSAL_KEY_PREFIX}${new Date(at).toISOString().slice(0, 10)}`;
+/** One UTC day of what was reached under any site (issue #1876). */
+export const REACHED_KEY_PREFIX = "egress:reached:";
+export const reachedKeyFor = (at) => `${REACHED_KEY_PREFIX}${new Date(at).toISOString().slice(0, 10)}`;
 export const REFUSAL_KEEP_DAYS = 7;
 export const REFUSAL_READ_MS = 10_000;
 /** The bound on one read's command. */
@@ -60,7 +68,6 @@ export const BOOK_KEEP_MS = 60_000;
 /** Runs of one automation refused at the same host before pi-dispatch proposes to allow it. */
 export const SUGGEST_RUNS = 3;
 
-const OFFSET_PATH = `${REFUSAL_LOG_PATH}.read`;
 const HEAD = "== pi-dispatch refusals ";
 
 const PLACE_ID = /^[0-9a-f-]{36}$/;
@@ -74,10 +81,10 @@ const isPlace = (place) => PLACE_ID.test(place?.id ?? "") && [place.end, place.b
  * leaves its command running. First line: how much is new, how much of that is skipped, whether the emptying worked, the place, the
  * proxy's time, and `boot` now and before (0 for none).
  */
-export function readRefusalsArgs(proxy, confirm = null) {
+export function readRefusalsArgs(proxy, confirm = null, path = REFUSAL_LOG_PATH) {
 	const done = isPlace(confirm) ? confirm : null;
 	const script = [
-		`f=${REFUSAL_LOG_PATH}; p=${OFFSET_PATH}`,
+		`f=${path}; p=${path}.read`,
 		`if [ ! -f $f ]; then echo '${HEAD}none'; exit 0; fi`,
 		"exec 9>$p.lock && flock -w 5 9 || exit 1",
 		"i=; o=; b=; if [ -f $p ]; then read -r i o b < $p; fi",
@@ -99,6 +106,17 @@ export function readRefusalsArgs(proxy, confirm = null) {
 
 const LINE = /^(\d{9,11})\.(\d{3}) ([0-9a-f.:]{3,39}) ([A-Z]{1,16}) (\S{1,1024}) (\d{1,5}) TCP_DENIED[A-Z_]*\/403$/;
 
+const REACHED_LINE = /^(\d{9,11})\.(\d{3}) ([0-9a-f.:]{3,39}) ([A-Z]{1,16}) (\S{1,1024}) (\d{1,5}) ([A-Z_]{1,40})\/(\d{3})$/;
+/**
+ * One line of the other log (issue #1876): `{ at, address, method, host, port }` where the request reached its host, `false` where it did
+ * not (refused, which the first log has, or the proxy's own 5xx for a name that is not there), or null for no such line.
+ */
+export function parseReached(line) {
+	const m = REACHED_LINE.exec(line);
+	if (m === null) return null;
+	return m[7].startsWith("TCP_DENIED") || /^[05]/.test(m[8]) ? false : { at: Number(m[1]) * 1000 + Number(m[2]), address: m[3], method: m[4], host: m[5], port: Number(m[6]) };
+}
+
 /** One line of the log as `{ at, address, method, host, port }`, `at` when the request began by the proxy's clock, or null for anything that is not one. */
 export function parseRefusal(line) {
 	const m = LINE.exec(line);
@@ -111,7 +129,7 @@ const READ_HEAD = /^== pi-dispatch refusals log (\d{1,15}) (\d{1,15}) ([01]) ([0
  * A read's text, or null when it is not one: `{ recorded, skipped, emptied, lines, unread, place, at, steady }`. `place` is what the next
  * read confirms, `at` the proxy's own time, and `steady` whether its clock ran on unset since the read before.
  */
-export function parseRefusalRead(stdout) {
+export function parseRefusalRead(stdout, parse = parseRefusal) {
 	const text = String(stdout ?? "");
 	const end = text.indexOf("\n");
 	if (end === -1) return null;
@@ -126,8 +144,8 @@ export function parseRefusalRead(stdout) {
 	const rows = body.split("\n").filter((row) => row !== "");
 	// The first row after a skip is most likely half of one.
 	if (skipped > 0) rows.shift();
-	const lines = rows.map(parseRefusal).filter((row) => row !== null);
-	return { recorded: true, skipped, emptied: emptied === 1, lines, unread: rows.length - lines.length, place: { id: head[4], end: size, boot }, at, steady: before > 0 && Math.abs(boot - before) <= STEP_MS };
+	const read = rows.map(parse).filter((row) => row !== null);
+	return { recorded: true, skipped, emptied: emptied === 1, lines: read.filter(Boolean), unread: rows.length - read.length, place: { id: head[4], end: size, boot }, at, steady: before > 0 && Math.abs(boot - before) <= STEP_MS };
 }
 
 /**
@@ -135,9 +153,10 @@ export function parseRefusalRead(stdout) {
  * close() }` for the addresses the proxy is found at there (more than one over a run whose proxy was replaced) and its end, which is
  * before the network goes. An address is the job's from the moment it is told, never from the job's start. `secrets` is a function,
  * read when a refusal comes, since a run's credentials are renewed. `mark` is its automation's (`automationMark`) as the job starts, or
- * null where that is not certain. `mono` is a clock that only runs forward.
+ * null where that is not certain. `mono` is a clock that only runs forward. `anySite` (issue #1876) is whether the job may reach any public
+ * site, which its page's `anySite(on)` changes while it runs; `onAnySite(bin)` is told when a job first may.
  */
-export function makeRefusalBook({ now = () => Date.now(), mono = now, keepMs = BOOK_KEEP_MS } = {}) {
+export function makeRefusalBook({ now = () => Date.now(), mono = now, keepMs = BOOK_KEEP_MS, onAnySite = () => {} } = {}) {
 	const entries = new Set();
 	let ahead = now() - mono();
 	let era = 0;
@@ -155,11 +174,21 @@ export function makeRefusalBook({ now = () => Date.now(), mono = now, keepMs = B
 		for (const entry of entries) if (entry.to !== null && now() - entry.to > keepMs) entries.delete(entry);
 	};
 	return {
-		open({ bin, network, job, jobId, project = null, mark = null, relayed = [], secrets = () => [] }) {
+		open({ bin, network, job, jobId, project = null, mark = null, relayed = [], secrets = () => [], anySite = false }) {
 			look();
-			const entry = { bin, network, job, jobId, project, mark, relayed, secrets, addresses: new Map(), to: null, counted: new Map(), scrub: null, values: [] };
+			const entry = { bin, network, job, jobId, project, mark, relayed, secrets, addresses: new Map(), to: null, counted: new Map(), reached: new Map(), scrub: null, values: [], any: null };
 			entries.add(entry);
+			const open = (on) => {
+				if (on && entry.any === null) onAnySite(bin);
+				if (on) entry.any = { from: now(), to: null };
+				else if (entry.any !== null) entry.any.to ??= now();
+			};
+			if (anySite) open(true);
 			return {
+				anySite(on) {
+					look();
+					open(on);
+				},
 				at(addresses) {
 					look();
 					for (const { address } of addresses) if (!entry.addresses.has(address)) entry.addresses.set(address, now());
@@ -179,6 +208,11 @@ export function makeRefusalBook({ now = () => Date.now(), mono = now, keepMs = B
 		ranSince(bin, since) {
 			look();
 			return [...entries].some((entry) => entry.bin === bin && (entry.to === null || entry.to >= since));
+		},
+		/** The same of the jobs that may reach any site, or could: a connection opened then is written down when it closes. */
+		anySince(bin, since) {
+			look();
+			return [...entries].some((entry) => entry.bin === bin && entry.any !== null && (entry.to === null || entry.to >= since));
 		},
 		/**
 		 * The jobs known at this address (`had`), and the one a request is of that began between `first` and `last` by this worker's clock: the
@@ -250,7 +284,7 @@ export function tieRefusals(lines, { bin, book, clock, everyone, listsOf = () =>
 			continue;
 		}
 		const { host, hidden } = clean;
-		const reason = refusalReasonOf(line, { everyone, lists: listsOf(entry.job), relayed: entry.relayed });
+		const reason = refusalReasonOf(line, { everyone, lists: listsOf(entry.job), relayed: entry.relayed, anySite: entry.any !== null && at.first >= entry.any.from && (entry.any.to === null || at.first <= entry.any.to) });
 		// Issue #1843: what another agent reports about itself is shut on purpose and costs the job nothing, so nobody is asked to allow it.
 		if (reason === "unlisted" && agentReportsTo(entry.job?.agent).includes(host)) continue;
 		const what = `${reason} ${host}`;
@@ -263,6 +297,35 @@ export function tieRefusals(lines, { bin, book, clock, everyone, listsOf = () =>
 		const first = !entry.counted.has(what);
 		entry.counted.set(what, minute);
 		rows.push({ row: { host, ...(hidden && { hidden }), reason, project: entry.project, automation: refusalAutomation(entry.job, entry.mark) }, jobId: entry.jobId, at: line.at, first });
+	}
+	return { rows, untied, held };
+}
+
+/**
+ * The same for what was reached (issue #1876). A row's `reason` is `any-site`, and a host that a list opens by now is counted still: no list
+ * named it when it was asked for. A line that is no certain job's is only counted.
+ */
+export function tieReached(lines, { bin, book, clock }) {
+	const rows = [];
+	let untied = 0;
+	let held = 0;
+	for (const line of lines) {
+		const at = clock ? { first: line.at - clock.at + clock.began, last: line.at - clock.at + clock.ended } : null;
+		const { had, entry } = at === null ? { had: [], entry: null } : book.of(bin, line.address, at);
+		const clean = entry === null ? null : scrubbed(line.host, had);
+		if (clean === null) {
+			untied += 1;
+			continue;
+		}
+		const minute = Math.floor(line.at / 60_000);
+		const last = entry.reached.get(clean.host);
+		if (last === minute) continue;
+		if (last === undefined && entry.reached.size >= JOB_HOSTS_MAX) {
+			held += 1;
+			continue;
+		}
+		entry.reached.set(clean.host, minute);
+		rows.push({ row: { host: clean.host, ...(clean.hidden && { hidden: true }), reason: "any-site", project: entry.project, automation: refusalAutomation(entry.job, entry.mark) }, jobId: entry.jobId, at: line.at, first: last === undefined });
 	}
 	return { rows, untied, held };
 }
@@ -281,15 +344,15 @@ const bounded = (promise) =>
  * The counts in Valkey, one hash a UTC day: `r:<id>` the row as JSON, `n:<id>` its count, `f:` and `l:` the first and last
  * instant, `j:` how many runs and `i:` the last of them, `m:<id>:<machine>` when `host`'s proxy refused it last; `rows` how many rows there are, `more` what is counted and not listed,
  * and `untied` the requests that were no job's. Every write is one atomic command on one field, so workers never overwrite each
- * other, and the 500th row is counted by the server.
+ * other, and the 500th row is counted by the server. `keyFor` is the day's key, and `runKeyFor` a run's, null where none is kept.
  */
-export function makeRefusalStore({ redis, host = null }) {
+export function makeRefusalStore({ redis, host = null, keyFor = refusalKeyFor, runKeyFor = refusalRunKeyFor }) {
 	return {
 		async record({ rows, untied, held }, at) {
 			const keep = async (key) => bounded(redis.expire(key, REFUSAL_KEEP_DAYS * 86_400));
 			const keys = new Set();
 			for (const { row, jobId, at: when, first } of rows) {
-				const key = refusalKeyFor(when);
+				const key = keyFor(when);
 				keys.add(key);
 				const id = rowId(row);
 				if ((await bounded(redis.hsetnx(key, `r:${id}`, JSON.stringify(row)))) === 1) {
@@ -304,13 +367,14 @@ export function makeRefusalStore({ redis, host = null }) {
 				await bounded(redis.hincrby(key, `n:${id}`, 1));
 				if (first) await bounded(redis.hincrby(key, `j:${id}`, 1));
 				await bounded(redis.hset(key, `l:${id}`, String(when), `i:${id}`, sanitizeJobId(jobId), ...(host === null ? [] : [`m:${id}:${host}`, String(when)])));
-				const run = refusalRunKeyFor(jobId);
+				if (runKeyFor === null) continue;
+				const run = runKeyFor(jobId);
 				await bounded(redis.hset(run, id, String(when)));
 				// Issue #1745: how often, which a To do of its task says.
 				await bounded(redis.hincrby(run, `n:${id}`, 1));
 				keys.add(run);
 			}
-			const today = refusalKeyFor(at);
+			const today = keyFor(at);
 			if (held > 0) await bounded(redis.hincrby(today, "more", held));
 			if (untied > 0) await bounded(redis.hincrby(today, "untied", untied));
 			if (held > 0 || untied > 0) keys.add(today);
@@ -325,12 +389,12 @@ const int = (value) => (/^\d{1,15}$/.test(String(value ?? "")) ? Number(value) :
  * The last 7 days read back: `{ rows, more, untied, total }`, the rows of one host, project, automation and reason added up over the
  * days, the latest first. `total` is every count together, which is what a reader who may not see a host is given.
  */
-export async function readRefusals(redis, { now = () => Date.now() } = {}) {
+export async function readRefusals(redis, { now = () => Date.now(), keyFor = refusalKeyFor } = {}) {
 	const byId = new Map();
 	let more = 0;
 	let untied = 0;
 	for (let day = 0; day < REFUSAL_KEEP_DAYS; day += 1) {
-		const hash = (await bounded(redis.hgetall(refusalKeyFor(now() - day * 86_400_000)))) ?? {};
+		const hash = (await bounded(redis.hgetall(keyFor(now() - day * 86_400_000)))) ?? {};
 		more += int(hash.more);
 		untied += int(hash.untied);
 		const rowsOf = [];
@@ -380,12 +444,16 @@ export function refusalSuggestions(rows) {
 	return rows.filter((row) => row.reason === "unlisted" && !row.hidden && automationCertain(row.automation) && row.runs >= SUGGEST_RUNS).map(({ host, project, automation, runs, last }) => ({ host, project, automation, runs, last }));
 }
 
+/** What a reader reads: which log, how a line is read and tied, and while which jobs run. */
+const REFUSED_KIND = Object.freeze({ path: REFUSAL_LOG_PATH, parse: parseRefusal, tie: tieRefusals, event: "egress_refusals", asked: (book, state) => book.ranSince(state.bin, state.readAt) });
+export const REACHED_KIND = Object.freeze({ path: REACHED_LOG_PATH, parse: parseReached, tie: tieReached, event: "egress_reached", asked: (book, state) => book.anySince(state.bin, state.readAt) });
+
 /**
  * The reader: `{ tick(), settle(), stop() }`. `proxies` is `[{ bin, proxy }]`, one a runtime. `everyone()` is `{ allow, block }` as this
  * host's two files say, and `listsOf(job)` the job's own, both read when a refusal is judged. It says a thing once: a log that is
  * not there (`egress_refusals_not_recorded`), one that did not answer, one it cannot empty, a store that did not take it.
  */
-export function makeRefusalReader({ proxies, book, store, everyone, listsOf, spawnFn = nodeSpawn, run = runWithInput, log = () => {}, now = () => Date.now(), timers = { setInterval, clearInterval }, everyMs = REFUSAL_READ_MS }) {
+export function makeRefusalReader({ proxies, book, store, everyone, listsOf, spawnFn = nodeSpawn, run = runWithInput, log = () => {}, now = () => Date.now(), timers = { setInterval, clearInterval }, everyMs = REFUSAL_READ_MS, kind = REFUSED_KIND }) {
 	const states = proxies.map(({ bin, proxy }) => ({ bin, proxy, readAt: 0, inFlight: false, reading: null, said: null, place: null }));
 	const say = (state, event, fields) => {
 		if (state.said === event) return;
@@ -393,21 +461,21 @@ export function makeRefusalReader({ proxies, book, store, everyone, listsOf, spa
 		if (event !== null) log(event, { proxy: state.proxy, ...fields });
 	};
 	const readOne = async (state) => {
-		if (state.inFlight || !book.ranSince(state.bin, state.readAt)) return;
+		if (state.inFlight || !kind.asked(book, state)) return;
 		state.inFlight = true;
 		const era = book.era();
 		const began = now();
 		try {
-			const answer = await run(spawnFn, state.bin, readRefusalsArgs(state.proxy, state.place), "", { timeoutMs: REFUSAL_READ_TIMEOUT_MS, maxStdout: REFUSAL_READ_BYTES + 4096 });
-			const read = answer.code === 0 ? parseRefusalRead(answer.stdout) : null;
+			const answer = await run(spawnFn, state.bin, readRefusalsArgs(state.proxy, state.place, kind.path), "", { timeoutMs: REFUSAL_READ_TIMEOUT_MS, maxStdout: REFUSAL_READ_BYTES + 4096 });
+			const read = answer.code === 0 ? parseRefusalRead(answer.stdout, kind.parse) : null;
 			// Not answered: `readAt` stays, so the next tick asks again.
-			if (read === null) return say(state, "egress_refusals_unread");
+			if (read === null) return say(state, `${kind.event}_unread`);
 			const ended = now();
 			state.readAt = began;
 			state.place = read.place;
-			if (!read.recorded) return say(state, "egress_refusals_not_recorded");
-			say(state, read.emptied ? null : "egress_refusals_not_emptied");
-			if (read.skipped > 0) log("egress_refusals_skipped", { proxy: state.proxy, bytes: read.skipped });
+			if (!read.recorded) return say(state, `${kind.event}_not_recorded`);
+			say(state, read.emptied ? null : `${kind.event}_not_emptied`);
+			if (read.skipped > 0) log(`${kind.event}_skipped`, { proxy: state.proxy, bytes: read.skipped });
 			if (read.lines.length === 0) return;
 			let lists = { allow: [], block: [] };
 			try {
@@ -415,9 +483,9 @@ export function makeRefusalReader({ proxies, book, store, everyone, listsOf, spa
 			} catch {
 				// unreadable: every host then reads as one no list allows, which offers what a person may do about it
 			}
-			await store.record(tieRefusals(read.lines, { bin: state.bin, book, clock: read.steady && book.era() === era ? { at: read.at, began, ended } : null, everyone: lists, listsOf }), now());
+			await store.record(kind.tie(read.lines, { bin: state.bin, book, clock: read.steady && book.era() === era ? { at: read.at, began, ended } : null, everyone: lists, listsOf }), now());
 		} catch {
-			say(state, "egress_refusals_unsaved");
+			say(state, `${kind.event}_unsaved`);
 		} finally {
 			state.inFlight = false;
 		}
@@ -447,12 +515,12 @@ export function makeJobEgress({ projects, triggerEgress, heldBy, book, projectOf
 			const triggerAllow = automation.ok ? automation.allow : (before.triggerAllow ?? []);
 			// Issue #1843: and what its agent needs to reach its maker, for this job alone. What everyone or its project blocks stays shut to it too.
 			const lists = jobListsOf(job, { projects: projects(), triggerAllow: [...triggerAllow, ...agentHosts(job?.agent)] });
-			return hasLists(lists) ? { ...lists, triggerAllow } : NO_LISTS;
+			return hasLists(lists) || hasAnySite(lists) ? { ...lists, triggerAllow } : NO_LISTS;
 		},
 		held: heldBy,
 		helperOld,
-		opened({ spawnFn = nodeSpawn, bin, proxy, network, job, jobId, secrets, addresses = [], relayed = [] }) {
-			const page = book.open({ bin, network, job, jobId, project: projectOf(job), mark: triggerEgress(job).mark ?? null, relayed, secrets });
+		opened({ spawnFn = nodeSpawn, bin, proxy, network, job, jobId, secrets, addresses = [], relayed = [], anySite = false }) {
+			const page = book.open({ bin, network, job, jobId, project: projectOf(job), mark: triggerEgress(job).mark ?? null, relayed, secrets, anySite });
 			page.at(addresses);
 			// A job with no grant had its proxy's address read by nobody. Asked beside the start, never before it.
 			if (addresses.length === 0) {

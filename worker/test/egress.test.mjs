@@ -511,8 +511,10 @@ test("the proxy denies a listed name resolving to this host's loopback or link-l
 	// Issue #1416: the two block rules come first. Neither resolves a name: `blocked` is read with `-n`, and `job_clear` asks the helper.
 	assert.deepEqual(access.slice(0, 3), ["http_access deny blocked", "http_access deny !job_clear", "http_access deny allowed to_host_local"], "the address deny is the first rule that resolves, `allowed` before `to_host_local`");
 	assert.deepEqual(access.filter((line) => /\bto_host_local\b/.test(line)), ["http_access deny allowed to_host_local", "http_access deny to_host_local"], "and named once more, for the job's own hosts");
-	// That second one resolves whatever reaches it, so nothing but a host the job's lists name may.
-	assert.equal(access[access.indexOf("http_access deny to_host_local") - 1], "http_access deny !job_host");
+	// That second one resolves whatever reaches it, so nothing but a host the job's lists name may, or any of a job with any site (#1876),
+	// whose own line follows it at once: no allow stands between.
+	const second = access.indexOf("http_access deny to_host_local");
+	assert.deepEqual(access.slice(second - 1, second + 2), ["http_access deny !job_host !job_any", "http_access deny to_host_local", "http_access deny !job_host mark_any own_network"]);
 	const firstAllow = access.findIndex((line) => line.startsWith("http_access allow "));
 	assert.ok(firstAllow > 0, "an allow follows it");
 	assert.equal(access.at(-1), "http_access deny all");

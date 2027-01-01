@@ -191,7 +191,7 @@ test("no page prints an instant the way a machine writes it: each is a <time>, b
     // A wait's own condition, as its trigger declares it.
     /\bafter \d{4}-\d\d-\d\dT[\d:.]+Z/g,
     // The file a preview would write, and the sentence beside it that names what is in it.
-    /It was spent by [\w-]+ at \d{4}-\d\d-\d\dT[\d:.]+Z|&quot;at&quot;: &quot;\d{4}-\d\d-\d\dT[\d:.]+Z&quot;/g,
+    /It was spent by [\w-]+ at \d{4}-\d\d-\d\dT[\d:.]+Z|&quot;(?:at|since)&quot;: &quot;\d{4}-\d\d-\d\dT[\d:.]+Z&quot;/g,
     // A node of the flows map, whose words a hover tip shows through `textContent`.
     /one-shot, spent \d{4}-\d\d-\d\dT[\d:.]+Z/g,
   ];

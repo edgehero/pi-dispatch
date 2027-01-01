@@ -108,7 +108,7 @@ CSS26 = """
 
 SETTINGS_BUILT = ("**Built (#1709), by the rules of #1675**, at `/projects/<id>/settings`, with a page for each section: `/council`, `/answers`, `/health`, `/money`, `/kinds`, `/secrets` and `/repositories` under it. "
                   "It took the place of the card of #1363, whose anchors still open what took their part. Where the console differs: a size is suggested for memory and for CPUs, so its button names both; an answer keeps the choice's key behind its words, as pi is given it; "
-                  "the form of a section stands under its own button, and every preview opens under what asked; the logins of a project (WorkLogins) stand on Money and size. **Not built yet: #1876**, the switch Any site.")
+                  "the form of a section stands under its own button, and every preview opens under what asked; the logins of a project (WorkLogins) stand on Money and size. #1876 built the switch Any site.")
 COUNCIL_BUILT = ("**Built (#1709), by the rules of #1675**, at `/projects/<id>/settings/council`. It took the place of the council's panel on the card of #1363. "
                  "Where the console differs: Off, Advise and Shadow are the choice, and Decide is one press of its own with its preview, open once the record is good enough; "
                  "the form of its limits holds the rounds and the decision model too, since both say what a council costs.")

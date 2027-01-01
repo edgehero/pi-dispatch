@@ -363,7 +363,7 @@ export async function readProjectView({ id, paths = {}, env = {}, deploymentDir 
   const weights = allocation?.state?.weights ?? {};
   const totalWeight = Object.values(weights).filter((v) => typeof v === "number" && Number.isFinite(v) && v >= 0).reduce((n, v) => n + v, 0);
   return {
-    id, state: "ready", project: { id, name: current.name ?? null }, followUps: current.followUps !== false, optOut: [...(current.optOut ?? [])], taskKinds: (current.taskKinds ?? []).map((rule) => ({ ...rule })), file: basename(paths.projectsFile ?? "projects.json"), now,
+    id, state: "ready", project: { id, name: current.name ?? null }, followUps: current.followUps !== false, optOut: [...(current.optOut ?? [])], ...(current.anySite && { anySite: { ...current.anySite } }), taskKinds: (current.taskKinds ?? []).map((rule) => ({ ...rule })), file: basename(paths.projectsFile ?? "projects.json"), now,
     // Issue #1242: its council, for the page's own form and for nothing else: an agent's copy is rebuilt below without it.
     council: current.council ?? null,
     // And which council that is, its repositories part of it, as its record is counted (issue #1241).

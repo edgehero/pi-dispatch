@@ -57,8 +57,10 @@ export const FLEET_CSS = `
 .bz--a .btn { justify-self: end; }
 .kn-w { margin: 0 0 10px; color: var(--ink-muted); font-size: 14px; line-height: 20px; }
 .rch { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 30px; margin: 2px 0 0; padding: 0; list-style: none; }
+.rch--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rch--2 b { white-space: nowrap; }
 .rch li { position: relative; }
-.rch a { display: grid; gap: 4px; height: 100%; padding: 14px 16px; border-radius: 16px; background: var(--running-tint); color: var(--ink); font-size: 14.5px; line-height: 20px; text-decoration: none; }
+.rch a { display: grid; align-content: start; gap: 4px; height: 100%; padding: 14px 16px; border-radius: 16px; background: var(--running-tint); color: var(--ink); font-size: 14.5px; line-height: 20px; text-decoration: none; }
 .rch b { font-size: 26px; line-height: 30px; font-weight: 800; }
 .rch small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .rch li:not(:last-child)::after { content: "+"; position: absolute; right: -21px; top: 50%; margin-top: -12px; color: var(--ink-muted); font-size: 18px; line-height: 24px; font-weight: 700; }

@@ -30,6 +30,8 @@
  *                  (`endpoint` null), with the proxy's rules made again.
  *   forge-connect  `{ forge, url, botId, sealed }`. A forge's address, and its token and webhook secret sealed, with the apply alone.
  *   valkey-own     `{ user, sealed }` (issue #1762). A password of its own for Valkey, sealed, with the apply alone (`valkey-own.mjs`).
+ *   issue-writers  `{ repos }` (issue #1876). Who may write an issue in each of these repositories, read from their forges. The plan is the
+ *                  answer: there is nothing to apply.
  *
  * A PERSON'S CONFIRM. An apply of any of these carries `confirm: { at, name }`: when a person confirmed, and the machine's name as
  * they saw it. A plan may not carry it, and the worker refuses an apply without one, one for another machine or an old one
@@ -38,14 +40,15 @@
  */
 import { createHash } from "node:crypto";
 import { TRIAL_AGENT_NAMES } from "./agent-trial-record.mjs";
+import { ISSUE_WRITERS, ISSUE_WRITERS_MAX, writersRepo } from "./issue-writers.mjs";
 import { MCP_SERVER_NAME_RE } from "./mcp-config.mjs";
 import { sealedShape } from "./seal-shape.mjs";
 
-export const MACHINE_OPERATIONS = Object.freeze(["rename", "retire", "image-pull", "proxy-reload", "proxy-rules", "service-log", "venue-check", "agent-try", "metrics-timer", "settings-read", "bundle-try", "updates-look", "global-files", "global-write", "mcp-servers", "endpoint-set", "forge-connect", "valkey-own"]);
+export const MACHINE_OPERATIONS = Object.freeze(["rename", "retire", "image-pull", "proxy-reload", "proxy-rules", "service-log", "venue-check", "agent-try", "metrics-timer", "settings-read", "bundle-try", "updates-look", "global-files", "global-write", "mcp-servers", "endpoint-set", "forge-connect", "valkey-own", "issue-writers"]);
 /** Those that only look: they go on beside whatever else runs there. */
-export const MACHINE_LOOKS = Object.freeze(["service-log", "settings-read", "bundle-try", "global-files"]);
+export const MACHINE_LOOKS = Object.freeze(["service-log", "settings-read", "bundle-try", "global-files", "issue-writers"]);
 /** Those whose answer or whose apply is kept apart and out of a job (`keptApart`, host-requests.mjs). */
-export const MACHINE_KEPT_APART = Object.freeze([...MACHINE_LOOKS, "global-write"]);
+export const MACHINE_KEPT_APART = Object.freeze([...MACHINE_LOOKS.filter((op) => op !== "issue-writers"), "global-write"]);
 export const GLOBAL_FILES = Object.freeze(["persona", "models", "skill"]);
 export const ENDPOINT_LISTS = Object.freeze(["model", "private"]);
 export const FORGES_CONNECTED = Object.freeze(["gitlab", "forgejo", "azure"]);
@@ -142,6 +145,7 @@ export function machineInputOf(op, input) {
 	if (op === "agent-try") return of(["agent"], TRIAL_AGENT_NAMES.includes(rest.agent), { agent: rest.agent });
 	if (op === "metrics-timer") return of(["on", "everyMin"], bool(rest.on) && (rest.on ? MACHINE_LIMITS.everyMin.includes(rest.everyMin) : rest.everyMin === undefined), rest.on ? { on: true, everyMin: rest.everyMin } : { on: false });
 	if (op === "bundle-try") return of(["bundle"], bundleId(rest.bundle), { bundle: rest.bundle });
+	if (op === "issue-writers") return of(["repos"], listOf(rest.repos, writersRepo, ISSUE_WRITERS_MAX) && rest.repos.length > 0 && new Set(rest.repos).size === rest.repos.length, { repos: rest.repos });
 	if (op === "mcp-servers") return of(["set", "remove"], serversAsk(rest), { set: rest.set, remove: rest.remove });
 	if (op === "endpoint-set") return of(["list", "id", "endpoint"], endpointAt(rest.list, rest.id) && (rest.endpoint === null || endpoint(rest.endpoint)), { list: rest.list, id: rest.id, endpoint: rest.endpoint === null ? null : { host: rest.endpoint?.host, port: rest.endpoint?.port, slots: rest.endpoint?.slots, keyless: rest.endpoint?.keyless } });
 	if (op === "valkey-own") return of(["user", "sealed"], valkeyUser(rest.user) && (rest.sealed === undefined || sealedShape(rest.sealed)), { user: rest.user, ...(rest.sealed === undefined ? {} : { sealed: sealedOf(rest.sealed) }) });
@@ -182,6 +186,7 @@ export function machinePlanOk(op, p) {
 	if (op === "metrics-timer") return keys(p, ["before", "after", "manager"]) && timer(p.before) && timer(p.after) && word(p.manager);
 	if (op === "settings-read") return keys(p, ["shown"]) && kept(p.shown, settingsShown);
 	if (op === "bundle-try") return keys(p, ["bundle", "shown"]) && bundleId(p.bundle) && kept(p.shown, bundleShown);
+	if (op === "issue-writers") return keys(p, ["rows"]) && listOf(p.rows, (r) => keys(r, ["repo", "who"]) && writersRepo(r.repo) && ISSUE_WRITERS.includes(r.who), ISSUE_WRITERS_MAX);
 	if (op === "updates-look") return keys(p, ["running"]) && bool(p.running);
 	if (op === "global-files") return keys(p, ["shown"]) && kept(p.shown, globalShown);
 	if (op === "valkey-own") return keys(p, ["user"]) && valkeyUser(p.user);

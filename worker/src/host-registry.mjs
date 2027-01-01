@@ -120,6 +120,22 @@ export function heldField(states, { armed }) {
 	return [...states].map(([bin, word]) => `${bin}=${word}`).join(",");
 }
 
+/**
+ * Issue #1876: the registry's `egressAnySite`: which of a machine's egress proxies can hold a job with any site to the public internet,
+ * `docker=yes,podman=no`. `off` with no policy, "" before the first answer or where jobs run on openshell alone, which keeps to the lists.
+ */
+export function anySiteField(states, { armed }) {
+	return armed ? [...states].map(([bin, able]) => `${bin}=${able ? "yes" : "no"}`).join(",") : "off";
+}
+
+/** `anySiteField` read back: `[{ runtime, able }]`, `[]` for a host with no policy, or null for one that did not say (an older worker's). */
+export function parseAnySiteField(text) {
+	if (text === "off") return [];
+	if (typeof text !== "string" || text === "") return null;
+	const rows = text.split(",").map((part) => /^(docker|podman)=(yes|no)$/.exec(part));
+	return rows.length <= 2 && rows.every(Boolean) ? rows.map(([, runtime, able]) => ({ runtime, able: able === "yes" })) : null;
+}
+
 /** `heldField` read back: `[{ runtime, word }]`, `[]` for a host with no policy, or null for one that did not say (an older worker's). */
 export function parseHeldField(text) {
 	if (text === "off") return [];
@@ -554,6 +570,7 @@ export async function readLiveHosts(redis, { now = () => Date.now(), timeoutMs =
 				// Issue #1416: whether each runtime's egress proxy holds the lists and records what it refuses, `[]` for a host
 				// with no policy, null where it does not say (a worker from before the field, or one that has not asked yet).
 				egressLists: parseHeldField(row.egressLists),
+				egressAnySite: parseAnySiteField(row.egressAnySite),
 				// Issue #1311: its model relay, null from a worker of before the field.
 				modelRelay: parseRelayField(row.modelRelay),
 				// Whose GitHub login its jobs get: the App's own tokens, a personal one or the machine's `gh`; null where it does not say.

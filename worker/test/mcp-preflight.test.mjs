@@ -78,6 +78,14 @@ test("makeMcpCheck: each refusal, in order", () => {
 	assert.equal(check({ allowlist: () => [] })(job(["docs"])).refused, "mcp-egress-unreachable");
 	assert.equal(check({ endpoints: () => [] })(job(["lan"])).refused, "mcp-egress-unreachable");
 	assert.equal(check({ allowlist: () => ["mcp.example.com"] })(job(["npx"])).refused, "mcp-package-runner");
+	// Issue #1876: a project that reaches any site reaches these too, but no address of the own network, which no switch opens.
+	const open = { allowlist: () => [], siteOpen: () => (host) => host !== "192.168.1.5" };
+	for (const name of ["docs", "npx"]) assert.equal(check(open)(job([name])).ok, true, name);
+	// Asked as if the proxy had said so, which tells what only its silence refuses.
+	const silent = check({ ...open, siteOpen: (_job, { proved }) => (proved ? open.siteOpen() : null) });
+	assert.deepEqual([silent(job(["docs"])).refused, silent(job(["docs"]), { proved: true }).ok], ["mcp-egress-unreachable", true]);
+	assert.equal(check({ ...open, endpoints: () => [] })(job(["lan"])).refused, "mcp-egress-unreachable");
+	assert.equal(check({ ...open, siteOpen: () => () => false })(job(["docs"])).refused, "mcp-egress-unreachable", "and not one that is blocked");
 	// Each runner's registries, every one of them held: uvx fetches its index from pypi.org and its files from elsewhere.
 	assert.deepEqual(packageRunnerHosts("uvx"), ["pypi.org", "files.pythonhosted.org"]);
 	assert.deepEqual(packageRunnerHosts("/usr/bin/yarn"), ["registry.yarnpkg.com"]);

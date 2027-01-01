@@ -16,10 +16,12 @@
  *     before the second of a reconfigure in squid's log. It is the file's time and no more: a copy that keeps an old one
  *     (`cp -p`) is not noticed, which docs/egress.md says. The time is read on the host: Docker on a Mac shows a container the
  *     new text beside the old time for some seconds (measured).
+ * It also says whether the proxy can hold ANY SITE (issue #1876, `anySite`): its rules are this release's, squid runs them, which the
+ * second log proves as the first does, and the helper knows the question. A proxy from before it holds the lists all the same.
  */
 import { spawn as nodeSpawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { BLOCKLIST_TARGET, GRANT_HELPER_TARGET, REFUSAL_LOG_PATH, rulesHoldLists } from "./egress-proxy-state.mjs";
+import { BLOCKLIST_TARGET, GRANT_HELPER_TARGET, REACHED_LOG_PATH, REFUSAL_LOG_PATH, rulesHoldAnySite, rulesHoldLists } from "./egress-proxy-state.mjs";
 import { runWithInput } from "./endpoint-grants.mjs";
 
 const MARK = "== pi-dispatch lists ==";
@@ -28,7 +30,7 @@ export const HELD_CHECK_MS = 15_000;
 
 /**
  * The command's argv: the rules, a mark, whether the refusal log is there, what the helper answers for a network with no grant (`OK`
- * where it knows `pass`), then the second of the last reconfigure (0 for none) and the instant the squid that runs began, and the digest of the blocklist it sees (which may be long).
+ * where it knows `pass`), then the second of the last reconfigure (0 for none) and the instant the squid that runs began, the digest of the blocklist it sees (which may be long), and whether it can hold any site.
  */
 export function heldArgs(proxy) {
 	const script = [
@@ -39,7 +41,8 @@ export function heldArgs(proxy) {
 		'if [ -n "$r" ]; then r=$(date -d "$r" +%s); else r=0; fi',
 		"u=$(cut -d' ' -f1 /proc/uptime); b=$(awk '{print $22}' /proc/$(cat /run/squid.pid)/stat)",
 		`echo "read $r $(($(date +%s%N | cut -c1-13)-\${u%.*}\${u#*.}0+b*10))"`,
-		`sha256sum < ${BLOCKLIST_TARGET}`,
+		`sha256sum < ${BLOCKLIST_TARGET} || echo none`,
+		`if [ -f ${REACHED_LOG_PATH} ] && grep -q '^[[:space:]]*anysite)' ${GRANT_HELPER_TARGET}; then echo any; else echo listed; fi`,
 	].join("\n");
 	return ["exec", proxy, "sh", "-c", script];
 }
@@ -51,7 +54,7 @@ function readSince(line, changedAt) {
 }
 
 /**
- * The command's answer judged: `{ held: true }`, or `{ held: false, why }`: `rules` (older or edited rules), `not-loaded` (the
+ * The command's answer judged: `{ held: true, anySite? }`, or `{ held: false, why }`: `rules` (older or edited rules), `not-loaded` (the
  * file is current and squid has not read it), `helper` (these rules beside a helper from before the lists: every request is refused),
  * `blocklist` (it does not see this deployment's blocklist), `stale` (it does, and squid has not read it since it changed).
  * `blocklist` is the host's own text of the file, null where it could not be read, which is never held, and `changedAt` the file's
@@ -60,13 +63,14 @@ function readSince(line, changedAt) {
 export function judgeHeld(stdout, { blocklist, changedAt }) {
 	const text = String(stdout ?? "");
 	const at = text.lastIndexOf(`${MARK}\n`);
-	if (!rulesHoldLists(at === -1 ? text : text.slice(0, at))) return { held: false, why: "rules" };
+	const rules = at === -1 ? text : text.slice(0, at);
+	if (!rulesHoldLists(rules)) return { held: false, why: "rules" };
 	if (at === -1) return { held: false, why: "blocklist" };
-	const [log, helper, read, digest] = text.slice(at + MARK.length + 1).split("\n");
+	const [log, helper, read, digest, any] = text.slice(at + MARK.length + 1).split("\n");
 	if (log !== "log") return { held: false, why: "not-loaded" };
 	if (helper !== "helper OK") return { held: false, why: "helper" };
 	if (typeof blocklist !== "string" || !String(digest).startsWith(`${createHash("sha256").update(blocklist).digest("hex")} `)) return { held: false, why: "blocklist" };
-	return readSince(read, changedAt) ? { held: true } : { held: false, why: "stale" };
+	return readSince(read, changedAt) ? { held: true, ...(any === "any" && rulesHoldAnySite(rules) && { anySite: true }) } : { held: false, why: "stale" };
 }
 
 /**

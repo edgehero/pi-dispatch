@@ -48,11 +48,21 @@ export const EVERY_MACHINE = Object.freeze([
   { name: "quiet1", ...held("podman", "unread") }, { name: "hand1", ...held("docker", "stale") }, { name: "older1", ...held("docker", "blocklist") }, { name: "folder1", ...held("docker", "unreadable") }, {},
 ]);
 /** The fleet's two reads of refused hosts, as `read-model.mjs` answers them. */
-export const networkReads = ({ refused = got(NETWORK_ROWS, { untied: 7 }), machines = NETWORK_MACHINES, entries = NETWORK_ENTRIES, projects = NETWORK_PROJECTS, everyone = NETWORK_EVERYONE } = {}) => ({
+/** What the jobs of `docs`, which reaches any site, reached (issue #1876): two sites that are new today, one that is blocked since, one with a secret taken out. */
+const reached = (host, runs, first, over = {}) => ({ ...row(host, { reason: "any-site", project: "docs", automation: null, runs, count: runs, first, last: NOW - HOUR, machines: ["mini1"] }), ...over });
+export const NETWORK_REACHED = Object.freeze([
+  reached("registry.npmjs.org", 9, NOW - 120 * HOUR), reached("docs.example.org", 1, NOW - 2 * HOUR), reached("arxiv.org", 4, NOW - 90 * HOUR), reached("gist.github.com", 2, NOW - 100 * HOUR),
+  reached("[redacted].webhook.site", 1, NOW - HOUR, { hidden: true }), reached("en.wikipedia.org", 6, NOW - 130 * HOUR), reached("stackoverflow.com", 3, NOW - 50 * HOUR), reached("news.ycombinator.com", 1, NOW - 60 * HOUR),
+]);
+const OPEN_DOCS = NETWORK_PROJECTS.map((p) => (p.id === "docs" ? { ...p, anySite: { since: new Date(NOW - 130 * HOUR).toISOString(), by: "ops" } } : p));
+const able = (yes, runtime = "docker") => ({ egressAnySite: [{ runtime, able: yes }] });
+const ABLE = NETWORK_MACHINES.map((m) => ({ ...m, ...able(true, m.egressLists[0].runtime) }));
+export const networkReads = ({ refused = got(NETWORK_ROWS, { untied: 7 }), machines = NETWORK_MACHINES, entries = NETWORK_ENTRIES, projects = NETWORK_PROJECTS, everyone = NETWORK_EVERYONE, reachedRows = null } = {}) => ({
   refusedHosts: async (role) => {
     const out = refusedFor(role, refused, { machines, entries, projects, everyone });
-    const said = machines === null ? null : machines.map((m) => ({ name: m.name ?? null, lists: m.egressLists ?? null }));
-    return { ...out, floor: refusedFloorOf(refused), machines: said, ...(role === "operator" ? { lists: listsOf({ everyone, projects, entries }) } : {}) };
+    const said = machines === null ? null : machines.map((m) => ({ name: m.name ?? null, lists: m.egressLists ?? null, anySite: m.egressAnySite ?? null }));
+    const open = (projects ?? []).filter((p) => p.anySite).map((p) => ({ id: p.id, ...p.anySite }));
+    return { ...out, floor: refusedFloorOf(refused), machines: said, ...(open.length > 0 && { anySite: open }), ...(role === "operator" && reachedRows !== null && { reached: got(reachedRows) }), ...(role === "operator" ? { lists: listsOf({ everyone, projects, entries }) } : {}) };
   },
   runRefusals: async (id, role) => {
     const rows = refused.unreachable ? null : refused.rows.filter((r) => r.lastRun === id).map((r) => ({ ...r }));
@@ -127,6 +137,11 @@ export const NETWORK_DRAW = Object.freeze({
   "network-failed.operator": () => drawNetwork("", { network: async () => { throw new Error("down"); } }),
   "network-lists-unread.operator": () => drawNetwork("list=project-web", { projects: null, entries: null, everyone: { allow: null, block: null } }),
   "network-list-gone.operator": () => drawNetwork("list=project-nowhere"),
+  // Issue #1876: a project that reaches any site, with what its runs reached; where a machine can't do it or does not say; with nothing reached; and to a viewer.
+  "network-any-site.operator": () => drawNetwork("list=project-docs", { projects: OPEN_DOCS, machines: ABLE, reachedRows: NETWORK_REACHED }),
+  "network-any-site.viewer": () => drawNetwork("list=project-docs", { role: "viewer", projects: OPEN_DOCS, machines: ABLE, reachedRows: NETWORK_REACHED }),
+  "network-any-site-machines.operator": () => drawNetwork("list=project-docs", { projects: OPEN_DOCS, reachedRows: [], machines: [ABLE[0], { name: "mini2", ...held(), ...able(false) }, { name: "shell1", ...held("openshell") }, { name: "build3", ...held("podman") }] }),
+  "network-any-site-unread.operator": () => drawNetwork("list=project-docs", { projects: OPEN_DOCS, machines: null, everyone: { allow: null, block: null } }),
   "network-many.operator": () => drawNetwork("", { refused: many(120) }),
   // Written down before a refusal kept its automation's own mark: its place in the file no longer says which it was.
   "network-unsure.operator": () => drawNetwork("", { refused: got([row("registry.yarnpkg.com", { automation: { index: 0, type: "label", flow: "frontend-fix" } })]) }),

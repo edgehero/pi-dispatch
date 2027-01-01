@@ -1020,6 +1020,12 @@ Stated openly rather than discovered later:
   hosts is also **yours**: a person allows or blocks a host for everyone, a project or an automation, and what was refused is
   shown to an operator with the job's secrets taken out of the name. Nothing here can enumerate what your own flows reach (`OQ-026`). You can
   return to open egress with `PI_EGRESS=0`; run this on hardware where that is acceptable.
+- **A project with any site on can send what its jobs hold anywhere on the internet** (issue #1876). That is what the switch is for, and the line above no longer narrows where things go: what is left of it
+  is your own network and the sites you block. So decide by what those jobs hold and by who can write what they read. Where a stranger can write an issue, a stranger can try to talk the agent into sending
+  the project's secrets out. Give such a project no secret it does not need, and keep work on a public repository's issues out of it. Only a person can turn it on, after a preview that names both, and no agent token, tool, chat
+  card or kept page can. What holds: no private, shared, link-local or loopback address opens, whatever name leads there, checked before the connection and again when it is made; no plain address; and no port but 443 and 80. What does not: a blocked site can
+  answer under another name or through a service that fetches for others; a service of yours that answers on your public address answers such a job too; and the names a job looks up reach a
+  name server outside. What its runs reached is kept for 7 days, for an operator to read (`docs/egress.md`, `REQ-EGRESS-ANY-SITE`).
 - **A private endpoint is in the blast radius of every job its triggers grant it to** (issue #918). A granted job
   can do on the device whatever its credentials allow, and an injected agent in one such job is an injected agent
   on your device. `slots` makes those jobs take turns; it resets nothing, so what one job leaves on the device the

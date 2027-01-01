@@ -3512,6 +3512,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `worker/test/machine-moves.integration.test.mjs`, `console-addresses.test.mjs`, the goldens and the five cards' ledgers.
 - **AMENDED 2026-12-25 (#1416), Network from its card.** `/fleet/network`, a tab of Fleet drawn as its card draws it (since #1714 WorkNetworkCalm), viewer-readable and
   not live, shall show:
+  - **AMENDED 2027-01-01 (#1876)**: **Any site, for the project** is the last choice of what Allow opens (`p-wnc-any`, `p-wnc-any-states`) and of a To do's `todo-site`. The lists say "any site, since" with the day, and the sum and the whole list that it is any site, for every person; who turned it on stands on that project's own part and in its Settings. Where a project has it on,
+    `?list=project-<id>` leads with `p-wnc-open`: since when and by whom, the switch, which machines can't do it or do not say, how many sites are blocked, and for an operator what its runs reached in seven days, new ones first, each with Block. A viewer reads that it is on and that the names are an operator's. No line,
+    proposal or count asks a person for a site of such a project, and a site that was closed to it before is open by now.
   - **AMENDED 2027-01-01 (#1875)**: `p-wnc-ref`, one line for each site that no list opens by now and that nobody blocks, whoever asked for it: first what an
     open request waits for, with the task it is of, then by how many runs missed it. Requests are not counted there. What is open by now and what is
     blocked is a count at its foot, which opens `p-wnc-all`. A search shall find a site by any part of its name among every site of the seven days, up to 1500, and not
@@ -3611,6 +3614,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   and never drawn as nothing. Each page shall keep the bounds of a calm page. Acceptance: `admin/test/automation-map.test.mjs`,
   `console-event-check.test.mjs`, `console-watch.test.mjs`, `console-dispatchers.test.mjs`, `console-addresses.test.mjs` (the old
   addresses and anchors), their goldens, the three cards' ledgers and `.github/scripts/console-map-browser.mjs`.
+- **AMENDED 2027-01-01 (#1876)**: What pi may do here, on a project's Settings (`p-wpsc-may`), has a sixth switch, **Any site** (`REQ-EGRESS-ANY-SITE`), with since when and by whom. It is the one of the six that is off until a person turns it on, and the only one whose on opens a preview of what it lets out.
 - **AMENDED 2026-12-28 (#1709, part of #1675), a project's Settings, its council and a council's run, one question a page.** `/projects/<id>/settings` shall
   be drawn as the WorkProjectSettingsCalm card: what pi may do here and what it may spend, a line for everything else with how it stands, and first, only where
   something does, what needs a look (`p-wpsc-look`): a size its runs suggest or runs killed for memory, a health target that could not be measured,
@@ -6920,6 +6924,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   a moment; a project's and an automation's name each host whose proxy does not hold lists yet. A name that is refused is
   never said back. The change of a member of a project that has lists (`project-edit`, `project-delete`) moves what its jobs
   reach, so it says so and is a person's too, refused to a tool.
+- **AMENDED 2027-01-01 (#1876): `project-any-site`** (`project`, `on`), a person's alone (no agent token, tool, chat card or kept page), one write of projects.json (`REQ-EGRESS-ANY-SITE`). On waits for a Confirm; off applies at once, with an Undo that
+  opens the preview of on again, from now and by who presses it. The preview of on names what the project's jobs hold (the forges, the secrets of its automations and bundles by name, and a bundle whose names no run has recorded as itself), says whether anyone may write an issue in its repositories, asked
+  of at most three of its machines (`issue-writers`), and what stays shut. What was not read is said, and who may write is then taken as anyone. It draws as what widens a job's reach. `todo-site` takes it as its last level, `any-site`: the switch and the answer in one Confirm, and refused to a page a job wrote.
 - **AMENDED 2026-12-25 (#1416): `egress-answer`** (fields `questionId` and `generation`), a person's alone, paid as the answer is: it opens the hosts an open
   question asks to reach and answers it. No body names a host: the names are the record's, bound to the generation the page drew. The preview is
   the answer's own, then the list's. The Confirm writes the list first and then answers; where the answer is then refused for
@@ -11804,6 +11811,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 
 ## REQ-EGRESS-ALLOWLIST
 
+- **AMENDED 2027-01-01 (#1876): one project can reach any public site, by a person's switch** (`REQ-EGRESS-ANY-SITE`). Off for every project until then, and a job of a project without it reaches what
+  it did. Such a job is still not preflighted on reach, still under every block, and never on this host or its network.
 - **AMENDED 2026-12-26 (#1311): a job whose key goes through the host's model relay reaches the relay's one port, and in `enforce` not the provider's own address.** The proxy shall let jobs reach the relay as an endpoint of its include and
   open nothing else on the host. In `enforce` the provider's host leaves that job's list where everyone's list allows it; a project or an automation that allows it itself keeps it. A refusal of it is counted as `model-relay`. Every other job reaches what it did.
 - **AMENDED 2026-12-23 (#1416): what the proxy refused is recorded, and a person allows or blocks a host at three levels.**
@@ -11853,7 +11862,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
     read. The answer names no host, because it is quoted on the forge.
   - What a press opened stays on the list after that job, for every job of that automation, until a person takes it off, and it says so.
   - A job that waits in its sandbox gets the hosts by the 30-second check any running job gets, and no sooner.
-- **AMENDED 2027-01-01 (#1872): the site stands on the line that says what it stopped**, in place of a first answer of the To do's form, and a stranger's has **Check this site**, which invites nobody: its preview says first who wrote the name. `todo-look` lets pi look again on a site that is open by now and opens nothing: a To do for which it is not open any more is left out and said so. A `todo-site` that names no list, as the chat's `/open`, is for the list the site stands open on by now, and for the task's project where it is closed; one that was open at the preview and is closed at the Confirm sends nothing. On the list it stands open on, no machine is asked for that list. It is a person's press alone. At most 20 in one: where more met the site the line has their real number and the button how many it takes. Its preview and what came of it name each To do by its task. A site that is pi's own search, known by the package that jobs load, needs no such check: the reader says so on the site itself (`tool`), so every page, the preview and `pi-dispatch chat` name it alike.
+- **AMENDED 2027-01-01 (#1872): the site stands on the line that says what it stopped**, in place of a first answer of the To do's form, and a stranger's has **Check this site**, which invites nobody: its preview says first who wrote the name. `todo-look` lets pi look again on a site that is open by now and opens nothing: a To do for which it is not open any more is left out and said so. A `todo-site` that names no list, as the chat's `/open`, is for the list the site stands open on by now, and for the task's project where it is closed; one that was open at the preview and is closed at the Confirm sends nothing. On the list it stands open on, no machine is asked for that list. It is a person's press alone. At most 20 in one: where more met the site the line has their real number and the button how many it takes. Its preview and what came of it name each To do by its task. Where the site is open because its project reaches any site, the line says that in place of a list and a name, and the press opens nothing (#1876). A site that is pi's own search, known by the package that jobs load, needs no such check: the reader says so on the site itself (`tool`), so every page, the preview and `pi-dispatch chat` name it alike.
 - **AMENDED 2026-12-29 (#1745): a To do names the site that was closed, and a stranger's site never invites.** A To do holds what its runs were refused (`closedSites`, `INT-QUESTION-STATE-CONTRACT`), and one press opens it (`todo-site`).
   - It is the first answer, with words that invite, only where pi-dispatch itself found the name in a file of the default branch, in what a person wrote themselves (the comment that started the run, or the words and sites sent with an answer to a To do), or in an issue that a person who may write to the repository opened. Anybody can write a name in an issue, have pi try it and be refused, and so have the console invite a person to open it. So an origin that is a stranger's, or that could
     not be read, puts the site under I don't agree alone, and the preview says who wrote it or that it is not known, and marks it, also where it is only not known whether they may write here. Of several sites it names the ones a stranger may have named.
@@ -12035,6 +12044,36 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   endpoint, an endpoint not marked keyless, any other `apiKey`, or a provider pi knows is refused or keyed exactly as
   before, before any spend, and the refusal names both ways in (a key, or a keyless endpoint). With `PI_EGRESS=0` such
   a job dials its endpoint directly and its argv gains no `--add-host` and no network.
+
+## REQ-EGRESS-ANY-SITE
+
+- **Statement** (NEW 2027-01-01, #1876): A person may let the jobs of ONE project reach every site of the public internet, apart from what anybody blocks, and nothing else may.
+  - **What opens**: a host by NAME, on port 443, and 80 for plain HTTP, whose every address is on the public internet.
+  - **What stays shut**: everyone's blocks and the project's; every address that is not public (private, shared, loopback, link-local with the metadata service on it, test and multicast ranges,
+    Azure's 168.63.129.16, and the IPv6 forms that carry an IPv4 address), whatever name leads there, both when the name is checked and when the connection is made; a plain address in any spelling, since a block is by name;
+    every other port. A host that one of the job's own lists names keeps its address, also a private one, since a person wrote that name, and so does a declared endpoint.
+  - **Which jobs**: those of a repository or folder that is certainly this project's. Where a repository is spelled so that two projects fit, or is not certain, the switch counts for none.
+  - **A person's switch, in both directions**: `project-any-site` (`REQ-OPERATOR-CONSOLE-ACTIONS`) is person-only. No agent's token, tool, chat card, council, answer rule or kept page has it, an answer to a question does not turn it on, and no tool may
+    move a repository into a project that has it.
+  - **The preview says what is let out before it is**: the forge access and the secrets the project's jobs hold, by name and never a value; whether anyone may write an issue in its repositories, asked of its machines as it is now; and what stays shut. What this machine hands to every job (`PI_FORWARD_ENV`) is read from the deployment's `.env` at each preview. What could not be read
+    shall be said, never left out.
+  - **Off applies at once**, with an Undo. A job that runs is bound again within 30 seconds, as by any list. A connection that is open lives until it closes.
+  - **pi is silent about sites there**: its jobs are not offered to ask for a host (`PI_REQUEST_EGRESS` is left out), a host that a question names all the same is dropped, one that a question asked for before the switch is not shown, one that a To do asked for is shown as open, its To dos name no closed site but one that is blocked, and no host is proposed.
+  - **What is looked at before a job** learns the same: the check of its MCP servers, and of a login that another takes over from, holds its proxy to the proof first, and refuses no address for being on no list where that proxy holds any site. Where a page says what such a job may reach, it asks whether the machines hold it, and names the ones that do not. An MCP server that any site would open, or whose package runner's registry it would, is refused only on that proxy's own answer: where it did not say, the job is tried again. One that any site does not open is refused at once.
+  - **An answer to a To do says that a site is open only where every machine gives it**, since its job lands on any of them: with one that does not, or that could not be read, the press for any site is refused, at the preview and at the Confirm, and names it. A kept page may send such an answer where the switch is on already, and turns nothing on.
+  - **What its runs reached** is kept for 7 days: the hosts no list names, each with the job's secrets taken out before it is stored or logged, tied to a job as a refusal is (`INT-EGRESS-REFUSALS-KEY`). The names are an operator's. That the switch
+    is on, since when and by whom, is every person's: an agent's read and `/api/state` carry neither.
+  - **A proxy that cannot hold it gives nothing more, and stops no job.** Each job's proxy is asked before it starts (`egress-held.mjs`). Where its rules are from before this, the job has its lists as before, it is logged (`any_site_unheld`), and Network and doctor name
+    the machine. On `openshell` and `openshell-bind` the switch does nothing: their policy has no rule on an address that a name leads to, so it could not keep a job off the host's network.
+- **Scope**: `local` and `podman`, with the egress policy on. One project at a time: no switch for everyone, and none for one automation.
+- **Why a person alone**: this takes away what `SECURITY.md` rests on for these jobs, that an induced agent has few places to send what it holds. Who can write what the agent reads, and what it holds, is a judgement about that project.
+- **What it does not do, said in the guide**: a blocked site may answer under another name, or through a service that fetches for others; a service of the operator's own that answers on a public address answers these jobs too; and the names such a job
+  looks up reach a name server outside, which for every other job no name on no list does.
+- **Traces to**: `REQ-EGRESS-ALLOWLIST`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-CONSOLE-SECURITY`, `INT-EGRESS-POLICY-CONTRACT`, `INT-PROJECTS-FILE-CONTRACT`, `INT-EGRESS-REFUSALS-KEY`, `INT-HOST-REQUESTS`, `DES-ANY-SITE-AT-THE-PROXY`.
+- **Acceptance**: Given two jobs at once on the shipped proxy, one of a project with the switch on and one of a project without: the first opens a site that is on no list and the second does not. The first is refused a blocked site, `10.0.0.1`,
+  `192.168.1.1`, `169.254.169.254`, this machine, a public name that leads to each, a name that changes its address between the check and the connection, and every port but 443 and 80. Switched off, its next connection is refused within 30 seconds. An
+  agent's token, a tool, a chat card and a kept page are each refused the switch. A viewer's page, `/api/state` and an agent's read name no site that was reached. Tests: `worker/test/any-site-proxy.integration.test.mjs` (the real proxy), `worker/test/job-egress-watch.test.mjs`,
+  `worker/test/egress-lists.test.mjs`, `admin/test/console-actions.test.mjs`, `admin/test/network-wired.test.mjs`.
 
 ## REQ-PRIVATE-ENDPOINTS
 
@@ -18258,6 +18297,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2027-01-01 (#1876, any site for one project) | **`REQ-EGRESS-ANY-SITE` NEW**: a person lets one project's jobs reach every public site nobody blocks, what stays shut, what the preview says, and what is kept of it. **`REQ-EGRESS-ALLOWLIST` AMENDED**, which names it. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, `project-any-site` and the machines' `issue-writers`. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, Network and a project's Settings. UNCHANGED, checked: `REQ-PRIVATE-ENDPOINTS` (a declared endpoint is reached as before and no switch opens one that is not) |
 | 2027-01-01 (#1872, Done under the steps) | **`REQ-QUESTION-LIFECYCLE` AMENDED**, "A To do": NEW "How it ends stands where its steps end" and "What stopped pi has its button on its own line". **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a To do on its task: the form of three choices is gone; its end under the steps, the other answers beside them, the press in every list, and what its task says once it is reported. **`REQ-EGRESS-ALLOWLIST` AMENDED**: where a closed site stands. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW `todo-look`. UNCHANGED, checked: that nobody but a person reports a To do or opens a site, and what each answer tells pi. |
 | 2027-01-01 (#1875, Allow has room) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, Network: the list of what is still closed, its order, its search, and what Allow opens, under its line with the project picked. |
 | 2027-01-01 (#1872, an always-on automation's To do anywhere) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the bullet of an always-on automation's forms: its To do is done with in Needs you, on Tasks and on its task's page too, where it was drawn with its steps and no way to report it; an address says which To do its choice is about. |

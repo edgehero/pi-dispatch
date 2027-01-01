@@ -23,6 +23,7 @@ import { RUN_ID_RE, changesOffered, plural } from "./common.mjs";
 import { hostHref, linkHost, list, moreLink, note, operatorOf, said, tableOf } from "./fleet-parts.mjs";
 import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
 import { NETWORK_WORDS, ago, automationNamed, code, hostsText, listAt, listEditor, listNoChange, networkHref, networkOf, whyRefused } from "./network-parts.mjs";
+import { sinceHtml } from "./network-any.mjs";
 import { projectTag } from "./runs.mjs";
 import { refusedSites } from "../../egress-view.mjs";
 
@@ -181,12 +182,13 @@ export function networkSum(view) {
   const size = (hosts) => (hosts === null || hosts === undefined ? "?" : String(hosts.length));
   const box = (n, words, small, href, cls = null) => html`<li${cls === null ? null : html` class="${cls}"`}><a href="${href}"><b>${n}</b><span>${words}<small>${small}</small></span></a></li>`;
   const open = (to) => networkHref({ ...(view.query?.by ? { by: view.query.by } : {}), list: to }, "#p-wnc-edit");
+  const openAny = (id) => networkHref({ ...(view.query?.by ? { by: view.query.by } : {}), list: `project-${id}` }, "#p-wnc-open");
   const most = (sizes) => String(Math.max(...sizes));
   const several = !missed && !held.one && of.length > 1;
   const names = `${of.slice(0, 2).map((p) => p.id).join(", ")}${of.length > 2 ? ` or ${plural(of.length - 2, "other")}` : ""}`;
   const ofProject = missed ? box("?", `for ${project ?? "its project"}`, "not read", "#p-wnc-listall")
-    : several ? box(most(of.map((p) => p.allow.length)), "at most, for its project", names, "#p-wnc-listall")
-      : of.filter((p) => p.allows).map((p) => box(size(p.allow), `for ${p.id}`, hostsText(p.allow), open(`project-${p.id}`)));
+    : several ? box(of.some((p) => p.allows && p.anySite) ? "Any" : most(of.map((p) => p.allow.length)), of.some((p) => p.allows && p.anySite) ? "public site at most, for its project" : "at most, for its project", names, "#p-wnc-listall")
+      : of.filter((p) => p.allows).map((p) => (p.anySite ? box("Any", `public site, for ${p.id}`, "on port 443 and 80", openAny(p.id)) : box(size(p.allow), `for ${p.id}`, hostsText(p.allow), open(`project-${p.id}`))));
   const all = lists.everyone.block;
   // A job is held to the blocks of every project that counts for it; where which project it is depends on the event, to one's, or to none's.
   const sums = missed || all === null ? null : held.one ? [[...new Set([...all, ...of.flatMap((p) => p.block)])]] : [all, ...of.map((p) => [...new Set([...all, ...p.block])])];
@@ -203,12 +205,16 @@ export function networkSum(view) {
 /** `p-wnc-lists`: a line for each list that has something on it, everyone's first. */
 export function networkListsShort(view) {
   const title = "The lists";
-  if (!operatorOf(view)) return wfCard({ title, body: note(NETWORK_WORDS.viewer) });
+  const openTo = (id) => networkHref({ ...(view.query?.by ? { by: view.query.by } : {}), list: `project-${id}` }, "#p-wnc-open");
+  const since = (any) => html`any site, ${sinceHtml({ since: any.since }, view.now)}`;
+  // That a project reaches any site is for everyone with this page; which hosts a list has is an operator's.
+  const open = operatorOf(view) ? [] : list(networkOf(view)?.anySite).map((any) => ({ mark: "folder", title: any.id, small: since(any), href: openTo(any.id) }));
+  if (!operatorOf(view)) return wfCard({ title, body: html`${open.length === 0 ? null : ui.lineList(open, { say: true })}${note(NETWORK_WORDS.viewer)}` });
   const lists = networkOf(view)?.lists;
   if (!lists) return wfCard({ title, body: note("The lists were not read for this page.") });
-  const own = (l) => list(l.allow).length > 0 || list(l.block).length > 0;
+  const own = (l) => l.anySite !== undefined || list(l.allow).length > 0 || list(l.block).length > 0;
   const words = (l) => (l.allow === null ? "not read" : [l.allow.length > 0 || list(l.block).length === 0 ? `${l.allow.length} allowed` : null, list(l.block).length > 0 ? `${l.block.length} blocked` : null].filter(Boolean).join(", "));
-  const row = (icon, name, l, key) => ({ mark: icon, title: name, small: words(l), href: networkHref({ ...(view.query?.by ? { by: view.query.by } : {}), list: key }, "#p-wnc-edit") });
+  const row = (icon, name, l, key) => ({ mark: icon, title: name, small: l.anySite ? since(l.anySite) : words(l), href: l.anySite ? openTo(l.id) : networkHref({ ...(view.query?.by ? { by: view.query.by } : {}), list: key }, "#p-wnc-edit") });
   const rows = [row("globe", "Everyone", lists.everyone, "everyone"), ...list(lists.projects).filter(own).map((p) => row("folder", p.id, p, `project-${p.id}`)), ...list(lists.automations).filter(own).map((a) => row("bolt", automationNamed(view, a), a, `automation-${a.index}`))];
   const missing = [lists.projects === null ? "the projects'" : null, lists.automations === null ? "the automations'" : null].filter(Boolean);
   return wfCard({ title, body: html`${ui.lineList(rows.slice(0, LISTS_FIRST), { say: true })}${moreLink(rows.length - LISTS_FIRST, "#p-wnc-listall")}${missing.length === 0 ? null : note(`Not read: ${listed(missing)} lists.`)}<div class="tk__acts">${ui.btn({ kind: ["sm"], icon: changesOffered(view) ? "plus" : "chev-r", label: changesOffered(view) ? "Give another its own list" : "The lists in full", href: "#p-wnc-listall" })}</div>` });
@@ -265,10 +271,10 @@ export function networkLists(view) {
   const lists = networkOf(view)?.lists;
   if (!lists) return wfCard({ title, body: note("The lists were not read for this page.") });
   const projects = list(lists.projects), automations = list(lists.automations);
-  const own = (l) => l.allow.length > 0 || list(l.block).length > 0;
+  const own = (l) => l.anySite !== undefined || l.allow.length > 0 || list(l.block).length > 0;
   const rows = [
     ["Everyone", said(hostsText(lists.everyone.allow)), said(hostsText(lists.everyone.block)), "every job", openList(view, "everyone", "everyone's lists")],
-    ...projects.filter(own).map((p) => [projectTag(p.id, view), said(hostsText(p.allow)), said(hostsText(p.block)), `${p.id}'s automations and tasks`, openList(view, `project-${p.id}`, p.id)]),
+    ...projects.filter(own).map((p) => [projectTag(p.id, view), p.anySite ? html`<a class="link" href="${networkHref({ list: `project-${p.id}` }, "#p-wnc-open")}">any site</a>` : said(hostsText(p.allow)), said(hostsText(p.block)), `${p.id}'s automations and tasks`, openList(view, `project-${p.id}`, p.id)]),
     ...automations.filter(own).map((a) => [automationNamed(view, a), said(hostsText(a.allow)), "nothing: it only allows", "its jobs", openList(view, `automation-${a.index}`, automationNamed(view, a))]),
   ];
   const others = [...projects.filter((p) => !own(p)).map((p) => [`project-${p.id}`, p.id]), ...automations.filter((a) => !own(a)).map((a) => [`automation-${a.index}`, automationNamed(view, a)])];

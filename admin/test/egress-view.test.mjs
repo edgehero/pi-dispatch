@@ -86,6 +86,17 @@ test("a row says since when a list has its host, a block before an allow, and fo
   assert.deepEqual([refusedFloorOf(GOT), refusedFloorOf({ more: 0, untied: 1 }), refusedFloorOf({ more: 0, untied: 0 })], [{ requests: true, hosts: true }, { requests: false, hosts: true }, { requests: false, hosts: false }]);
 });
 
+test("a site on no list is open where its project reaches any site and every machine said its proxies can give that (#1876)", () => {
+  const entries = ENTRIES, everyone = { allow: [], block: [] };
+  const since = (machines, project = { id: "web", anySite: {} }, over = {}) => refusedFor("operator", { rows: [row("new.example", over)], more: 0, untied: 0, total: 1 }, { entries, projects: [project], everyone, machines }).rows[0].since;
+  const on = (able, runtime = "docker") => ({ egressLists: [{ runtime, word: "held" }], egressAnySite: [{ runtime, able }] });
+  assert.equal(since([on(true)]), "allowed");
+  assert.equal(since([on(true), { egressLists: [] }]), "allowed", "one with no policy holds nothing");
+  for (const [why, machines] of [["an older proxy", [on(true), on(false)]], ["one that does not say", [on(true), { egressLists: on(true).egressLists, egressAnySite: null }]], ["a worker from before", [{}]], ["OpenShell", [on(true), { egressLists: [{ runtime: "openshell", word: "held" }], egressAnySite: null }]], ["none could be read", null], ["none is there", []]]) assert.equal(since(machines), null, why);
+  assert.equal(since([on(true)], { id: "web" }), null, "the switch is off");
+  assert.equal(since([on(true)], undefined, { reason: "port" }), null, "and no switch opens a port");
+});
+
 test("one line a site: what is still closed first, what a request waits for before what most runs missed, and the one to open it for (#1875)", () => {
   const entries = ENTRIES, projects = [{ id: "web", egress: { allow: ["own.example"], block: [] } }], everyone = { allow: [], block: ["bad.example"] };
   const sites = (rows, waits) => refusedSites(refusedFor("operator", { rows, more: 0, untied: 0, total: 9 }, { entries, projects, everyone }).rows, waits);

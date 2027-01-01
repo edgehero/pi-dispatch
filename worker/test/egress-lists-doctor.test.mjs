@@ -22,6 +22,18 @@ test("a proxy that holds the lists is said to, with this folder's own blocklist 
 	assert.equal((await check({ held: false, why: "blocklist" }, { blocklist: null })).asked[0].blocklist, null);
 });
 
+test("with Any site on, a proxy that can hold such a job says so, and an older one is a warning that says what those jobs reach (issue #1876)", async () => {
+	const able = await check({ held: true, anySite: true }, { anySite: ["web"] });
+	assert.equal(able.ok, true);
+	assert.match(able.label, /\. Project web has Any site on, and this proxy holds its jobs to the public internet and to what nobody blocks$/);
+	const older = await check({ held: true }, { anySite: ["web", "shop"] });
+	assert.deepEqual([older.ok, older.warn], [false, true]);
+	assert.match(older.label, /\. 2 projects have Any site on, .*so their jobs here reach only what the lists allow$/);
+	assert.match(older.fix, /^`pi-dispatch up`/);
+	assert.match((await check({ held: true }, { anySite: ["web"], custom: true })).fix, /your own proxy/);
+	assert.doesNotMatch((await check({ held: true, anySite: true })).label, /Any site/, "nobody asked for it");
+});
+
 test("an older proxy is a warning that says not recorded and names up, and a failure once everyone's list blocks a host", async () => {
 	const c = await check({ held: false, why: "rules" });
 	assert.deepEqual([c.ok, c.warn], [false, true]);

@@ -305,6 +305,7 @@ test("catalog candidate checks reject unknown/unboundable/credential/host candid
 	assert.equal(await checkFailoverCandidate(candidate, options), null);
 	assert.equal(await checkFailoverCandidate(candidate, { ...options, credential: async () => ({ ok: false }) }), "provider-unconfigured");
 	assert.equal(await checkFailoverCandidate(candidate, { ...options, allowlist: [] }), "model-host-unlisted");
+	assert.equal(await checkFailoverCandidate(candidate, { ...options, allowlist: [], siteOpen: (host) => host === "allowed.example" }), null, "a project that reaches any site (issue #1876)");
 	assert.equal(await checkFailoverCandidate({ ...candidate, model: "missing" }, options), "model-unknown");
 	models.providers.custom.api = "pi-messages";
 	assert.equal(await checkFailoverCandidate(candidate, options), "model-unpriced");

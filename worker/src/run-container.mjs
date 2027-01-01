@@ -10,7 +10,7 @@ import { cpuCeilingCenti, cpuRangeRefusal, DEFAULT_JOB_SIZE } from "./job-size.m
 import { assertJobEnvArgv, buildDockerRunArgs, CONTAINER_SESSION_FILE, insideDir, jobClientEnv, jobEnvArgs } from "./docker-run.mjs";
 import { configError } from "./config.mjs";
 import { DEFAULT_EGRESS_PROXY, boundedSpawn, createJobNetwork, detachProxy, egressEnv, networkNameFor, removeJobNetwork } from "./egress.mjs";
-import { NO_LISTS, hasLists, sameLists, withoutRelayed } from "./egress-lists.mjs";
+import { NO_LISTS, hasAnySite, hasLists, sameLists, withoutAnySite, withoutRelayed } from "./egress-lists.mjs";
 import { REATTACH_STEP_MS, changeGrant, detachStayed, grantOnAttach, grantsHoldAt, reattachProxy, removeGrantsOf, runWithInput, wantedGrant } from "./endpoint-grants.mjs";
 import { buildContainerEnvAndSource } from "./env-allowlist.mjs";
 import { roleModelOf } from "./job-providers.mjs";
@@ -715,6 +715,8 @@ export function makeRunContainer({
 			awaitInput: job.awaitInput === true && prepared.session ? true : freshAsk && transcriptDir ? "fresh" : undefined,
 			// Issue #1238: the forge a request's fields are judged against (PI_REQUEST_FIELDS, written beside awaitInput only).
 			requestForge,
+			// Issue #1876: whether its project reaches any site here, as the proxy last said: a job whose proxy cannot hold that asks for a site as ever.
+			anySite: egress === true && jobEgress?.anySite?.(job) === true,
 			approvalGates: job.gates ?? null,
 			protectedFloor: Array.isArray(job.gates) && job.gates.includes(PROTECTED_CHANGE_GATE) ? floorOf(mergeFloor) : null,
 			approvalDecision: job.approvalDecision ?? null,
@@ -958,9 +960,15 @@ export function makeRunContainer({
 		// Issue #1416: the job's own hosts, from the files as they are now, in the same grant. The processor refused the job free
 		// when the proxy does not hold such lists; asked again here, since a list may have come since, and a job is never started
 		// as if a block held that does not.
-		const ownLists = network && grantsDir && jobEgress ? jobEgress.listsOf(job) : NO_LISTS;
+		let ownLists = network && grantsDir && jobEgress ? jobEgress.listsOf(job) : NO_LISTS;
 		let relayed = network && grantsDir && jobEgress && relayGrant?.mode === "enforce" ? relayGrant.providers.map((name) => new URL(RELAY_PROVIDERS[name].origin).hostname) : [];
-		const listsHeld = (hasLists(ownLists) || relayed.length > 0) && (await jobEgress.held({ spawnFn, bin, proxy: egressProxy ?? DEFAULT_EGRESS_PROXY })).held === true;
+		const proof = hasLists(ownLists) || hasAnySite(ownLists) || relayed.length > 0 ? await jobEgress.held({ spawnFn, bin, proxy: egressProxy ?? DEFAULT_EGRESS_PROXY }) : null;
+		const listsHeld = proof?.held === true;
+		if (hasAnySite(ownLists) && !(listsHeld && proof.anySite === true)) {
+			// Issue #1876: a proxy that cannot hold the job to the public internet opens nothing more. The job has the lists, as before.
+			log("any_site_unheld", { container: name, why: proof.why ?? (listsHeld ? "older-proxy" : "unread") });
+			ownLists = withoutAnySite(ownLists);
+		}
 		if (relayed.length > 0 && !listsHeld) {
 			// Issue #1311: the job has no key to use there, so a proxy that cannot close it for one job is no reason to hold the job.
 			log("model_relay_hosts_open", { container: name });
@@ -984,7 +992,7 @@ export function makeRunContainer({
 				await removeJobNetwork(spawnFn, { network, proxy: egressProxy, bin });
 				throw new InfraRetry("container-never-started", { reason: "container-never-started" });
 			}
-			granted = grantIds.length > 0 || hasLists(lists);
+			granted = grantIds.length > 0 || hasLists(lists) || hasAnySite(lists);
 			granteeAddresses = answer.addresses;
 		} else if (grantIds.length > 0 && egress) {
 			// A job the processor granted endpoints to, on a runtime this worker gave no grant folder: refused rather than run
@@ -995,7 +1003,7 @@ export function makeRunContainer({
 			throw new InfraRetry("container-never-started", { reason: "container-never-started" });
 		}
 		// Issue #1416: what the proxy refuses at this address is this job's from here on, with the secrets this run has held by then.
-		const refusals = network && jobEgress ? jobEgress.opened({ spawnFn, bin, proxy: egressProxy ?? DEFAULT_EGRESS_PROXY, network, job, jobId: jobId ?? name, secrets: () => retainedSecrets, addresses: granteeAddresses, ...(relayed.length > 0 ? { relayed } : {}) }) : null;
+		const refusals = network && jobEgress ? jobEgress.opened({ spawnFn, bin, proxy: egressProxy ?? DEFAULT_EGRESS_PROXY, network, job, jobId: jobId ?? name, secrets: () => retainedSecrets, addresses: granteeAddresses, ...(relayed.length > 0 ? { relayed } : {}), ...(hasAnySite(lists) ? { anySite: true } : {}) }) : null;
 		// Before every removal of this network below: a grant goes before its network, so the subnet the network frees can
 		// never meet a grant that still names one of its addresses. A grant that cannot be removed is said; the next attach
 		// on its subnet clears it.
@@ -1453,7 +1461,7 @@ export function makeRunContainer({
 			const startClock = createdCheck.now ?? (() => Date.now());
 			const spawnedAt = startClock();
 			if (timed) stopCreated = watchCreated({ cidFile, fs, onCreated: (ms) => log("container_created", { container: name, ms }), ...createdCheck, since: spawnedAt });
-			if (network) stopEgress = watchJobEgress({ spawnFn, bin, proxy: egressProxy ?? DEFAULT_EGRESS_PROXY, network, grantsDir, ids: grantIds, grantFs, log, ...(jobEgress && grantsDir ? { lists, listsOf: (before) => withoutRelayed(jobEgress.listsOf(job, before), relayed), held: () => jobEgress.held({ spawnFn, bin, proxy: egressProxy ?? DEFAULT_EGRESS_PROXY }), onGrant: () => (granted = true) } : {}), ...(refusals ? { onAddresses: (held) => refusals.at(held) } : {}), ...(typeof teardownRuntime === "function" ? { readRuntime: async () => teardownRuntime(job) } : {}), ...egressCheck }).stop;
+			if (network) stopEgress = watchJobEgress({ spawnFn, bin, proxy: egressProxy ?? DEFAULT_EGRESS_PROXY, network, grantsDir, ids: grantIds, grantFs, log, ...(jobEgress && grantsDir ? { lists, listsOf: (before) => withoutRelayed(jobEgress.listsOf(job, before), relayed), held: () => jobEgress.held({ spawnFn, bin, proxy: egressProxy ?? DEFAULT_EGRESS_PROXY }), onGrant: () => (granted = true) } : {}), ...(refusals ? { onAddresses: (held) => refusals.at(held), onAnySite: (on) => refusals.anySite?.(on) } : {}), ...(typeof teardownRuntime === "function" ? { readRuntime: async () => teardownRuntime(job) } : {}), ...egressCheck }).stop;
 			// Issue #1114: `env` only beside a client env; without one (openshell) the options are exactly what they were.
 			const child = spawnFn(bin, args, { stdio: [exitKey !== null ? "pipe" : "ignore", "pipe", "pipe"], ...(spawnEnv !== null ? { env: spawnEnv } : {}) });
 			if (timed) child.stdout?.once?.("data", () => log("container_first_output", { container: name, ms: Math.max(0, Math.round(startClock() - spawnedAt)) }));
@@ -2164,6 +2172,8 @@ export function watchCreated({ cidFile, fs, onCreated, now = () => Date.now(), s
 export const JOB_EGRESS_CHECK_MS = 30_000;
 /** How often a running job's own lists are read again (issue #1416), so that a change reaches it well inside 30 seconds. */
 export const JOB_LISTS_CHECK_MS = 10_000;
+/** How often a proxy that could not hold any site (issue #1876) is asked again for one job. */
+export const ANY_SITE_ASK_MS = 60_000;
 
 /**
  * A running job's egress, checked every `intervalMs` (issue #1147, REQ-EGRESS-ALLOWLIST, DES-PRIVATE-ENDPOINT-GRANTS): its
@@ -2190,13 +2200,15 @@ export const JOB_LISTS_CHECK_MS = 10_000;
  * which a request made after it obeys, and logs `job_egress_lists_changed` with the two counts, never a host. A job that gets its
  * first list is given it only where `held()` says the proxy holds lists: `job_egress_lists_unheld` with why, once per why,
  * where it does not, and the job goes on with what it had. A connection that is already open stays open until it ends.
+ * ANY SITE (issue #1876) is one of them: turned off, it binds at the next look; turned on, it is given only where `held()` says
+ * `anySite`, asked again every `ANY_SITE_ASK_MS` while it says no (`job_any_site_unheld`), and the lists go on without it.
  *
  * A later check that finds the proxy holding, or puts it back, clears both. One check at a time: a tick while one is in
  * flight is skipped. Returns `{ stop }`: `stop()` ends the ticks, waits for a check in flight, and answers
  * `{ reattached, lost?, unread? }`, or null when nothing happened. The caller stops it before its teardown removes the
  * grant and the network, so no check ever acts on a job that ended.
  */
-export function watchJobEgress({ spawnFn, bin, proxy, network, grantsDir = null, ids = [], lists = NO_LISTS, listsOf = null, held = async () => ({ held: true }), onGrant = () => {}, onAddresses = () => {}, listsMs = JOB_LISTS_CHECK_MS, grantFs, log = () => {}, now = () => Date.now(), intervalMs = JOB_EGRESS_CHECK_MS, timers = { setInterval, clearInterval }, readRuntime = null, detach = () => detachProxy(boundedSpawn(spawnFn, REATTACH_STEP_MS), { network, proxy, bin, ...(readRuntime ? { readRuntime } : {}) }) }) {
+export function watchJobEgress({ spawnFn, bin, proxy, network, grantsDir = null, ids = [], lists = NO_LISTS, listsOf = null, held = async () => ({ held: true }), onGrant = () => {}, onAddresses = () => {}, onAnySite = () => {}, listsMs = JOB_LISTS_CHECK_MS, grantFs, log = () => {}, now = () => Date.now(), intervalMs = JOB_EGRESS_CHECK_MS, timers = { setInterval, clearInterval }, readRuntime = null, detach = () => detachProxy(boundedSpawn(spawnFn, REATTACH_STEP_MS), { network, proxy, bin, ...(readRuntime ? { readRuntime } : {}) }) }) {
 	const fsArg = grantFs ? { fs: grantFs } : {};
 	let reattached = 0;
 	let lost = null;
@@ -2208,12 +2220,30 @@ export function watchJobEgress({ spawnFn, bin, proxy, network, grantsDir = null,
 	let addresses = null;
 	let own = lists;
 	let want = wantedGrant(network, ids, own);
-	// Whether the proxy was proved to hold lists: a job that started with some was, just before.
-	let proved = hasLists(own);
+	// Whether the proxy was proved to hold lists: a job that started with some, or with any site, was, just before. Without the second, a look that
+	// closes any site while its first list arrives would wait for a proof, and leave any site open until it came.
+	let proved = hasLists(own) || hasAnySite(own);
 	let owed = false; // a change that was not written, or not read back: tried again at the next look
 	let unheld = null;
+	let anyProved = hasAnySite(own);
+	let anyAskedAt = null;
+	let anyUnheld = false;
+	// What the job is to have now: its lists, without any site where this proxy cannot hold that.
+	const wanted = async () => {
+		const lists = listsOf(own);
+		if (!hasAnySite(lists) || anyProved) return lists;
+		if (anyAskedAt === null || now() - anyAskedAt >= ANY_SITE_ASK_MS || now() < anyAskedAt) {
+			anyAskedAt = now();
+			const answer = await held();
+			proved ||= answer.held === true;
+			anyProved = answer.held === true && answer.anySite === true;
+		}
+		if (!anyProved && !anyUnheld) log("job_any_site_unheld", { network });
+		anyUnheld = !anyProved;
+		return anyProved ? lists : withoutAnySite(lists);
+	};
 	const lookAtLists = async () => {
-		const next = listsOf(own);
+		const next = await wanted();
 		if (!owed && sameLists(next, own)) return;
 		if (hasLists(next) && !proved) {
 			const answer = await held();
@@ -2226,12 +2256,14 @@ export function watchJobEgress({ spawnFn, bin, proxy, network, grantsDir = null,
 			proved = true;
 			unheld = null;
 		}
+		const any = hasAnySite(next);
+		if (any !== hasAnySite(own)) onAnySite(any);
 		own = next;
 		want = wantedGrant(network, ids, own);
 		if (want !== null) onGrant();
 		const answer = await changeGrant({ spawnFn, bin, proxy, network, dir: grantsDir, ids, lists: own, run: (fn, cmd, args, input) => runWithInput(fn, cmd, args, input, { timeoutMs: REATTACH_STEP_MS }), ...fsArg });
 		owed = !answer.ok;
-		if (answer.ok) log("job_egress_lists_changed", { network, allow: own.allow.length, block: own.block.length });
+		if (answer.ok) log("job_egress_lists_changed", { network, allow: own.allow.length, block: own.block.length, ...(any && { anySite: true }) });
 		else log("job_egress_lists_failed", { network, why: answer.why });
 	};
 	const check = async () => {
@@ -2245,7 +2277,16 @@ export function watchJobEgress({ spawnFn, bin, proxy, network, grantsDir = null,
 			grant: async () => {
 				if (grantsDir === null) return { ok: true };
 				// Issue #1416: a proxy that came back may be one from before the lists. A job with lists is not put behind it.
-				if (hasLists(own) && (await held()).held !== true) return { ok: false, why: "grant-unreadable" };
+				const answer = hasLists(own) || hasAnySite(own) ? await held() : { held: true };
+				if (hasAnySite(own) && !(answer.held === true && answer.anySite === true)) {
+					// Issue #1876: nor is any site opened behind one that cannot hold it. Its lists go on.
+					anyProved = false;
+					anyAskedAt = now();
+					onAnySite(false);
+					own = withoutAnySite(own);
+					want = wantedGrant(network, ids, own);
+				}
+				if (hasLists(own) && answer.held !== true) return { ok: false, why: "grant-unreadable" };
 				const granted = await grantOnAttach({ spawnFn, bin, proxy, network, dir: grantsDir, ids, lists: own, ...fsArg });
 				if (granted.ok && granted.addresses.length > 0) {
 					addresses = granted.addresses.length;

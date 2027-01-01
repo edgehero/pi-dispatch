@@ -27,6 +27,7 @@ import { makeValkeyOwn } from "./valkey-own.mjs";
 import { proxiesHere, removeProxies, removeTimer, removeWorker, valkeyIsHere } from "./machine-here.mjs";
 import { freeJournalLock, nameInUseAgain, readJournal, writeJournal } from "./machine-journal.mjs";
 import { automationsOn, claimName, freeName, boundHere, boundInValkey, failedOn, fleetUpgrading, finishMoves, hostChangingKey, markChanging, mergeBound, nameTaken } from "./machine-names.mjs";
+import { makeIssueWriters } from "./issue-writers.mjs";
 import { makeImagePull, makeMetricsTimer, makeServiceLog, makeVenueCheck, metricsTimerNow } from "./machine-ops.mjs";
 import { makeProxyOperations } from "./machine-proxy.mjs";
 import { finishRename, finishRenameOnce, letGo, makeRename, ownName, renameAtStart } from "./machine-rename.mjs";
@@ -56,7 +57,7 @@ const MOVES_HUNG_MS = 5 * 60_000;
 /**
  * The worker's half: `{ operations, changing(), start(), close() }`. `parts` is what `start.mjs` already holds.
  */
-export function wireMachine({ tries: given = null, config, env, umask, redis, connection, deployDir, cliPath, own, home = homedir(), platform = process.platform, uid = process.geteuid?.(), managed, restart, supervisor, runningJobs, receiver, consoleInstalled, workerInstalled, lock, envFile, disk, residents, connections, mcpSignIns, questions, folderTasks, proxyJobs, seal = null, overlay = () => ({ overlay: {} }), lookRuns = () => null, resolveBundle = async () => ({ unreachable: true }), now = Date.now, log = () => {}, fs = nodeFs, spawnFn = nodeSpawn, launch = undefined, movesLookMs = MOVES_LOOK_MS, movesHungMs = MOVES_HUNG_MS }) {
+export function wireMachine({ tries: given = null, config, env, umask, redis, connection, deployDir, cliPath, own, home = homedir(), platform = process.platform, uid = process.geteuid?.(), managed, restart, supervisor, runningJobs, receiver, consoleInstalled, workerInstalled, lock, envFile, disk, residents, connections, mcpSignIns, questions, folderTasks, proxyJobs, seal = null, overlay = () => ({ overlay: {} }), lookRuns = () => null, forgeRequest = async () => { throw new Error("no credential for this forge"); }, resolveBundle = async () => ({ unreachable: true }), now = Date.now, log = () => {}, fs = nodeFs, spawnFn = nodeSpawn, launch = undefined, movesLookMs = MOVES_LOOK_MS, movesHungMs = MOVES_HUNG_MS }) {
 	const host = config.workerName;
 	const run = runner(spawnFn, env);
 	const bins = runtimesOf(config);
@@ -156,6 +157,7 @@ export function wireMachine({ tries: given = null, config, env, umask, redis, co
 		"settings-read": makeSettingsRead({ host, dir: deployDir, running: env, overlay, redact, fs, uid, platform }),
 		"bundle-try": makeBundleTry({ host, bundles: () => (config.triggersFile ? parseTriggersDocument(fs.readFileSync(config.triggersFile, "utf8"), config.triggersFile).secretBundles ?? {} : {}), resolve: resolveBundle }),
 		"updates-look": makeUpdatesLook({ host, runs: lookRuns }),
+		"issue-writers": makeIssueWriters({ host, requestFor: forgeRequest }),
 		"global-files": globals["global-files"],
 		"global-write": globals["global-write"],
 		"mcp-servers": globals["mcp-servers"],
