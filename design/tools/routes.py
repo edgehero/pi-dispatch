@@ -128,11 +128,12 @@ ROUTES = {
     ],
     "pi asks me to mail somebody, until their answer is used": [
         ("The mail is ready, and sending it is all I do today", "WorkTodoCalm", PAGE, r"send this mail.*when you sent it.*it leaves this list", "I sent it"),
-        ("The task waits for them, and it is not mine any more", "WorkAnswerCalm", PAGE, r"waits for the answer of parcels.*nothing for you to do until mon 14 dec", "Add their answer"),
-        ("They wrote back: my list, the board and New task lead to the place", "WorkAnswerCalm", PART, r"is this the answer you wait for\?.*add it there.*needs you, under not yours yet.*add their answer", "Add it there"),
-        ("I paste it with its files, and see what it starts and who reads it", "WorkAnswerCalm", PART, r"once you paste it.*delivery-days\.xlsx.*pi goes on with it.*only operators and pi read it", "Add it, pi goes on"),
-        ("It stays with the task, with who wrote it", "WorkAnswerCalm", PART, r"it stays with the task.*parcels answered.*pi read it", "See what they wrote"),
-        ("No answer by that day: it asks me once", "WorkAnswerCalm", PART, r"no answer on that day.*did parcels write back\?", "Send a reminder"),
+        ("The task waits for them, and it is not mine any more", "WorkGiveCalm", PAGE, r"waits for an answer from parcels.*nothing for you to do until mon 14 dec", "Add it"),
+        ("It came: my list has the button", "WorkTasksCalm", PAGE, r"not yours yet.*compare two label printers.*waits for labelco", "I have it"),
+        ("I don't know any more for what it was", "WorkGiveCalm", PART, r"where does this belong\?.*it waits for parcels.*project web", "Add it there"),
+        ("I see what it starts and who reads it", "WorkGiveCalm", PART, r"once you have it.*delivery-days\.xlsx.*pi goes on with it.*only operators and pi read it", "Add it, pi goes on"),
+        ("It stays with the task, with who gave it", "WorkGiveCalm", PART, r"what this task was given.*the answer from parcels.*2 runs read it", "See it"),
+        ("It did not come: it asks me once", "WorkGiveCalm", PART, r"it did not come.*did parcels write back\?", "Send a reminder"),
     ],
     "I add another machine": [
         ("One line to copy", "WorkHostAddCalm", PAGE, r"run this on the new machine.*waiting for it.*works once", "Copy"),

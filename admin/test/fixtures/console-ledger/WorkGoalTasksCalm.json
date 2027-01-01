@@ -1,7 +1,7 @@
 {
  "card": "WorkGoalTasksCalm",
  "pr": 1707,
- "words": "68b6a911f51bd5801832fade57ffed85d96a1f01671d5b00d1e387cd8583b579",
+ "words": "21b72dea7511406a3b62fe2984f52074559e7f96074882a9a90d1a453d5b9bee",
  "elements": [
   {
    "el": "p-wgn-goal",
@@ -80,7 +80,7 @@
     "Needs, first",
     "Take out"
    ],
-   "reason": "a task's row, opened in its place"
+   "reason": "a task's row, opened in its place. Add files beside the words comes with #1895: today this answer takes words alone."
   },
   {
    "el": "p-wgn-same",

@@ -1,10 +1,10 @@
 {
   "card": "WorkRunLiveCalm",
   "pr": 1713,
-  "words": "3b7ba5c04b44993d12f94398ce7f85462defe47310fb51f8567b7aff76aec41d",
+  "words": "5716283126ab7a67cf1f31c36ad1a512df309e3b96fb7f0af4efbbbad546964f",
   "elements": [
     {"el":"p-wrlc-now","kind":"panel","status":"new","source":"admin/src/console/panels/run-calm.mjs#runNow","golden":["panels/run-live.operator"],"shows":["Done in about 45 minutes","most like it took 40 to 75 minutes","Change the code"],"reason":"With fewer than five runs like it the step it is on leads."},
-    {"el":"p-wrlc-live","kind":"panel","status":"new","as":"p-transcript","source":"admin/src/console/panels/run-live.mjs#runTranscriptState","golden":["panels/run-live.operator"],"shows":["What pi does now","Follow","Hold"],"reason":"The transcript is one part, at work and after, under its own name."},
+    {"el":"p-wrlc-live","kind":"panel","status":"new","as":"p-transcript","source":"admin/src/console/panels/run-live.mjs#runTranscriptState","golden":["panels/run-live.operator"],"shows":["What pi does now","Follow","Hold"],"reason":"The transcript is one part, at work and after, under its own name. Add files beside the words comes with #1895: today a message is words alone."},
     {"el":"p-wrlc-made","kind":"panel","status":"new","source":"admin/src/console/panels/run-calm.mjs#runMade","golden":["panels/run-live.operator"],"shows":"Changed so far"},
     {"el":"p-wrlc-use","kind":"panel","status":"new","source":"admin/src/console/panels/run-calm.mjs#runUse","golden":["panels/run-live.operator"],"shows":"What it uses"},
     {"el":"p-wrlc-rest","kind":"panel","status":"new","source":"admin/src/console/panels/run-calm.mjs#runLiveRest","golden":["panels/run-live.operator"],"shows":"The rest of it"},

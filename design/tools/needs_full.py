@@ -40,6 +40,7 @@ def do_(steps, count=True):
     return f'<ol class="do">{"".join(steps)}</ol>' + (f'<p class="do-p">{n} of {len(steps)} done</p>' if count and len(steps) > 1 else "")
 
 
+FILES = btn("Add files", "ghost", "plus")  # every place that takes words for pi takes files too (#1895, WorkGiveCalm)
 END = "<!--end-->"  # where the end of a To do stands, when something follows its steps
 
 
@@ -52,7 +53,7 @@ def do_end(to, does, n=1, ticked=0, when="", fields="", first=True, note_=True, 
     head_ = f"{many[0].upper()}{many[1:]} are ticked, and {to} doesn&#39;t know it yet" if n > 1 and ticked == n else when or (f"When {many} are done" if n > 1 else "When it is done")
     ready = first and (n == 1 or ticked == n)
     return (f'<div class="do-e{" do-e--now" if n > 1 and ticked == n else ""}"><p class="do-e__h">{head_}</p><p class="do-e__w">{does}</p>{fields}'
-            f'<div class="tk__acts">{btn(press or f"Done, tell {to}", "answer" if ready else "", "done", sm=False)}{btn("Add a note", "ghost", "edit", sm=False) if note_ else ""}{btn(also, "ghost", sm=False) if also else ""}</div></div>')
+            f'<div class="tk__acts">{btn(press or f"Done, tell {to}", "answer" if ready else "", "done", sm=False)}{btn("Add a note or files", "ghost", "plus", sm=False) if note_ else ""}{btn(also, "ghost", sm=False) if also else ""}</div></div>')
 
 
 def mail_(to, subject, text, files=()):
@@ -93,7 +94,7 @@ FULL = {
     "carrier": dict(who="Show when a parcel arrives", ref="acme/web#556", about="The order page will say on which day a parcel arrives. For that pi needs the days on which the carrier delivers in each country.",
         tried=[("refused", "It could not open parcels.example", "It is on no list. 4 times, in 2 runs", "no work for you", btn("Let pi read it", "answer", "globe")), ("search", "It searched the web", "The newest list it found is from 2024", "", "")],
         pic=None, found=("What it asks you to do", do_([step_("Send this mail", ("comment", "From your own mail"), CARRIER_MAIL, "They answer within 2 days as a rule.", tick=False)]), None),
-        end=dict(when="When you sent it", press="I sent it", also="I have their answer", first=False, note_=False),
+        end=dict(when="When you sent it", press="I sent it", also="I have it already", first=False, note_=False),
         choices=[("Done", "It leaves this list. On Mon 14 Dec it asks you if they wrote back.", ""), ("I don&#39;t agree", "pi can do it itself, there is another way, or it is not needed. Also when you can&#39;t.", "")],
         links=[], send="Tell pi", keep=False, why="Without the days the order page can only say 2 to 5 days, as it does now.", votes=None, tally="Why it matters",
         holds=[], goals=False,
@@ -270,7 +271,7 @@ def request(k, title=True, story=True, wide=False, short=False):
     found = f'<section class="rq-3"><h3>{r["found"][0]}</h3>{found_text}{fig(r["found"][2])}{f"""<p class="rq-k">{"".join(f"<a class=link href=# target=_blank rel=noopener>{t}</a>" for t in r["links"])}</p>""" if r["links"] else ""}</section>'
     keep = '<label class="field__check ak-keep"><input type="checkbox">Keep this answer for next time</label>' if r["keep"] else ""
     other = "".join(f'<li><button type="button" class="op"><span><b>{n}</b>{f"<span class=chip>{r['chip']}</span>" if i == 0 and r.get("chip") else ""}<small>{does}{f" {takes}" if takes else ""}</small></span>{ic("chev-r", "ic ic--sm")}</button></li>' for i, (n, does, takes) in enumerate(r["choices"]))
-    answer = f'<section class="rq-2"><h3>Other answers</h3><ul class="ops">{other}</ul></section>' if m == "todo" else f'<section class="rq-2"><h3>Your answer</h3><ul class="ops">{opts}</ul><textarea class="textarea" rows="2" aria-label="Your words to pi" placeholder="Add your own words"></textarea>{keep}{acts(f'<button class="btn" type="button" disabled>{r["send"]}</button>' if waits else btn(r["send"], "answer", "comment", sm=False) + (btn(r["also"], "", sm=False) if r.get("also") else ""))}</section>'
+    answer = f'<section class="rq-2"><h3>Other answers</h3><ul class="ops">{other}</ul></section>' if m == "todo" else f'<section class="rq-2"><h3>Your answer</h3><ul class="ops">{opts}</ul><textarea class="textarea" rows="2" aria-label="Your words to pi" placeholder="Add your own words"></textarea>{"" if k == "fault" else FILES}{keep}{acts(f'<button class="btn" type="button" disabled>{r["send"]}</button>' if waits else btn(r["send"], "answer", "comment", sm=False) + (btn(r["also"], "", sm=False) if r.get("also") else ""))}</section>'
     why = f'<section class="rq-4"><h3>{r["tally"]}</h3><p>{r["why"]}</p>{votes_(r["votes"]) if r["votes"] else ""}</section>'
     holds = f'<section class="rq-5"><h3>It holds up</h3>' + lines([(gmark("line"), n, ptag(pp), "") for n, pp in r["holds"]]) + (f'<ul class="gl-rows">{"".join(goal_row(g) for g in TOP)}</ul>' if r["goals"] else "") + "</section>" if r["holds"] else ""
     told = f'<section class="rq-6"><h3>What happened</h3>{story_(r["story"])}</section>' if story else ""
@@ -285,7 +286,7 @@ def queue(big, small, on=0, yet=True):
     li = lambda k, i: f'<li><a class="qi{" qi--on" if i == on else ""}" href="#"{" aria-current=true" if i == on else ""}>{mark(ASKS[k][0])}<span><b>{ASKS[k][3]}</b><small>{ptag(ASKS[k][1]) if ASKS[k][1] else ""}{ASKS[k][2]}{f", {holds[k]}" if k in holds else ""}{shows(k)}</small></span></a></li>'
     one = lambda k: f'<li class="qi-1"><a class="qi" href="#">{mark(ASKS[k][0])}<span><b>{ASKS[k][3]}</b></span></a>{btn(ASKS[k][6][0][0], "", ASKS[k][6][0][1])}</li>'
     n = len(big) + len(small)
-    waits = f'<p class="qu-h">Not yours yet</p><ul><li><a class="qi" href="#">{sm("shield")}<span><b>Date format for exports</b><small>{ptag("web")}the council votes</small></span></a></li><li class="qi-1"><a class="qi" href="#">{sm("hourglass")}<span><b>Compare two label printers</b><small>{ptag("docs")}waits for Labelco</small></span></a>{btn("Add their answer", "", "plus")}</li></ul>'
+    waits = f'<p class="qu-h">Not yours yet</p><ul><li><a class="qi" href="#">{sm("shield")}<span><b>Date format for exports</b><small>{ptag("web")}the council votes</small></span></a></li><li class="qi-1"><a class="qi" href="#">{sm("hourglass")}<span><b>Compare two label printers</b><small>{ptag("docs")}waits for Labelco</small></span></a>{btn("I have it", "", "done")}</li></ul>'
     return (f'<nav class="qu" aria-label="What needs you"><p class="tln__h tone-parked">{sm("comment")}Needs you<b>{n}</b></p><p class="qu-h">Your attention</p><ul>{"".join(li(k, i) for i, k in enumerate(big))}</ul>'
             f'<p class="qu-h">One press</p><ul>{"".join(one(k) for k in small)}</ul>{waits if yet else ""}</nav>')
 

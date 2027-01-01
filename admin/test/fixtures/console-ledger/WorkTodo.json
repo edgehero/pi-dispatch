@@ -1,7 +1,7 @@
 {
   "card": "WorkTodo",
   "pr": 1743,
-  "words": "38616f0d6a6d1b2e97085d8bc8b5a437cb367255ef3f2f35502bc890dd257dc0",
+  "words": "6bc1b978e4e862b89cfabe81900118d1e21c54c4e3bf6ffac6569a1a2c4847c4",
   "elements": [
     {"el": "p-wtd-kinds", "kind": "panel", "status": "new", "as": "p-wkc-ask", "source": "admin/src/console/todo-steps.mjs#todoStepsInner", "golden": ["panels/task-todo-steps.operator"], "shows": ["On your computer, in Terminal", "From your own mail", "On github.com", "At the UPS, beside mini1"], "reason": "The steps stand in the request itself, on its task's page."},
     {"el":"p-wtd-end","kind":"panel","status":"illustrative","reason":"How a To do ends, with one button under its last step: #1872 builds it. Today the steps stand there, and the answer is a form beside them (todo-part.mjs)."},

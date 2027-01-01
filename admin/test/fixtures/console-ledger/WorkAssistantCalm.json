@@ -1,10 +1,10 @@
 {
   "card": "WorkAssistantCalm",
   "pr": 1717,
-  "words": "226fcbbb1c2beba9d124a83a3a4686b2ae9d2523c046271fe093cca0deded701",
+  "words": "195ac09350887071ca83d117026a68af750228d038fc04a7af21967157179e3f",
   "elements": [
     {"el":"p-wapc-list","kind":"panel","status":"new","source":"admin/src/console/panels/chat.mjs#chatList","golden":["panels/chat.operator","panels/chat-new.operator"],"shows":"New conversation"},
-    {"el":"p-wapc-chat","kind":"panel","status":"new","source":"admin/src/console/panels/chat.mjs#chatConversation","golden":["panels/chat.operator","panels/chat-answer.operator","panels/chat-none.operator"],"shows":"The conversation"},
+    {"el":"p-wapc-chat","kind":"panel","status":"new","source":"admin/src/console/panels/chat.mjs#chatConversation","golden":["panels/chat.operator","panels/chat-answer.operator","panels/chat-none.operator"],"shows":"The conversation","reason":"Add files beside the words comes with #1895: today a message is words alone."},
     {"el":"p-wapc-about","kind":"panel","status":"new","source":"admin/src/console/panels/chat.mjs#chatAssistant","golden":["panels/chat.operator","panels/chat-new.operator"],"shows":"The Assistant"},
     {"el":"p-wapc-whole","kind":"panel","status":"new","as":"p-wapc-chat","source":"admin/src/console/panels/chat.mjs#chatConversation","golden":["panels/chat-cards.operator"],"shows":["Review and confirm","not now","confirmed"],"reason":"The conversation is drawn whole on the page: every kind of part it can have stands in it."},
     {"el":"p-wapc-over","kind":"panel","status":"new","as":"p-wapc-rail","source":"admin/src/console/panels/chat.mjs#chatShown","golden":["panels/chat.operator"],"shows":["Overlay","⌘K"],"reason":"The overlay is the dock over a page, no part of this one: panels/dock-overlay.operator. This page has the switch to it."},
