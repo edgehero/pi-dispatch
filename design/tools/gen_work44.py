@@ -49,6 +49,8 @@ def todo_calm():
         state_tile(None, "You disagreed before", "pi can&#39;t ask for the same again, unless it says what changed.", ""),
         state_tile("ready", "Undo", "Until pi starts, you can still take your answer back.", btn("Undo", "", "rerun")),
         state_tile(None, "On the forge", "A comment says that you chose another way. It names no site.", ""),
+        state_tile(None, "It is a task of its own", "One quiet line under it. New task opens, filled in. The To do stays open.", '<a class="link" href="#x">Make a task of it</a>'),
+        state_tile(None, "A task was made of it", "Made into web#560. Added to web#531. Each is a link, 5 at most.", ""),
         state_tile(None, "As a viewer", "It waits for ops or sam. No site and no reason.", "")), id_="p-wtdc-states")
     return calm("Tasks", "Show when a parcel arrives", f'{ptag("web")} acme/web#556', own("carrier", "p-wtdc-ask") + done_ + rest, crumbs=("Tasks",), here="Show when a parcel arrives", end=btn("Message pi", "", "comment", sm=False) + btn("Stop this task", "", "cancel", sm=False),
                 below=lines1 + cols2_(no, sure) + cols2_(on_, rule) + states)
@@ -71,6 +73,7 @@ README44 = {
                        "- **I don't agree** is an answer of every To do, and each of its reasons leads somewhere: a site that opens, a run that tries it itself, another way in your words, or on without it. I can't do it is one of them.\n"
                        "- **The preview** says where pi has the site from, for whom it opens, what that lets out, what the next run may cost, and that the To do ends. The project is picked (#1875), since its next automation would meet the same site. Any site, for that project, is the last choice (#1876).\n"
                        "- **Do this every time** keeps the answer as a rule of the project, so the next run looks before it asks.\n"
+                       "- **Make a task of it** (#1860) is one quiet line, for an operator. It opens New task with the words of the To do and the steps that are left, and no word of it is in the address. The To do stays open, and names the task once it is there: Made into web#560.\n"
                        "- **Then pi goes on**, and the page says so. When the site did not have it, pi names what it read before it asks for the work again.",
                        ["p-wtdc-ask", "p-wtdc-done", "p-wtdc-rest", "p-wtdc-tried", "p-wtdc-no", "p-wtdc-sure", "p-wtdc-on", "p-wtdc-rule", "p-wtdc-states"],
                        "What the agent tried (`tried`), the sites that were refused to the runs of the task with where each name comes from, which host is the search of a package that jobs load (new), which other To dos met the same site (new), the five answers, the preview with its level, and the rule of the project (`docs/questions.md`, When you don't agree).",

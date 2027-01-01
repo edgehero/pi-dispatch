@@ -15,6 +15,7 @@ New task, calm: your words, pi's draft in fields, and what happens, on one scree
 - **In quiet hours** the task waits until they end, and says so. **Start it now** lets this one through (#1693, decided on 28 Dec).
 - **A folder with no forge** has the same page: a skill in place of an automation, a copy of the folder, how long pi may wait for an answer, and what goes along of the work that is not committed.
 - **A goal, as several tasks** is the second tab (WorkGoalTasksCalm).
+- **From a To do** (#1860) the fields hold its words and the steps that are left, and a line says which To do. What you were writing before stays at hand, and comes back with Cancel or once the task is there.
 - **Looks like one you have is one line that opens** where the page says more already: on a folder, where pi's draft stands, and where there is something to know of it. While you look at Add this to it, only that task stays.
 - **On a phone** the order is: words, draft, what happens, the bar. Create task is as wide as the page.
 - **Its other states** stand under the page on this card, never on it.
