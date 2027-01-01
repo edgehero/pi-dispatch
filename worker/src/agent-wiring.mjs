@@ -33,7 +33,8 @@ export const agentAskArgs = ({ agent, bin, image, name, verb }) => [
 	"run", "--rm", "-i", "--init", "--pull=never", "--log-driver", "none", ...agentReportsTo(agent).flatMap((host) => ["--add-host", `${host}:127.0.0.1`]), "--name", name, "--label", `${HELPER_LABEL_KEY}=agent-ask`, "--user", `${AGENT_UID}:${AGENT_UID}`, "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
 	"--memory", "2g", "--pids-limit", "512", ...(bin === "podman" ? PODMAN_PINNED_FLAGS : []), "--entrypoint", "/opt/pi-dispatch/runner-node", image, "--disable-sigusr1", "/app/image/runner/agent-ask.mjs", agent, verb,
 ];
-export const agentAskName = (now = Date.now) => `pi-dispatch-agent-ask-${Number(now()).toString(36)}-${randomBytes(4).toString("hex")}`;
+export const AGENT_ASK_PREFIX = "pi-dispatch-agent-ask";
+export const agentAskName = (now = Date.now) => `${AGENT_ASK_PREFIX}-${Number(now()).toString(36)}-${randomBytes(4).toString("hex")}`;
 
 /** `ask({ agent, bin, image, signIn })`: `{ signedIn, windows, signIn }`, or null where it did not say. What the program answered is read here and nowhere else, and is in no log. */
 export function makeAgentAsk({ spawnFn = nodeSpawn, env, now = Date.now, timeoutMs = ASK_MS } = {}) {
@@ -102,15 +103,20 @@ export function refuseExposedAgentAuth(config) {
 
 /** How a machine stands with each other agent, for its row (`agentJobsField`): the last answer at once, and asked again at most once a minute, off the beat. Null before the first. */
 export function makeAgentStandings({ runtime, now = Date.now, everyMs = 60_000, names = AGENT_NAMES }) {
-	let last = null, at = null, running = false;
-	return () => {
+	let last = null, at = null, running = false, asked = 0, shown = 0;
+	// A look that began before a person signed in may end after the one that was asked for then, and would say again that nobody did.
+	const look = async (from) => { const mine = ++asked, said = Object.fromEntries(await Promise.all(names.filter((name) => name !== DEFAULT_AGENT).map(async (name) => [name, await from.standing(name)]))); if (mine > shown) [shown, last] = [mine, said]; };
+	const standings = () => {
 		const from = runtime();
 		if (from !== null && !running && (at === null || Number(now()) - at >= everyMs)) {
 			[running, at] = [true, Number(now())];
-			void (async () => { last = Object.fromEntries(await Promise.all(names.filter((name) => name !== DEFAULT_AGENT).map(async (name) => [name, await from.standing(name)]))); })().catch(() => {}).finally(() => { running = false; });
+			void look(from).catch(() => {}).finally(() => { running = false; });
 		}
 		return last;
 	};
+	/** Asked again at once: a person signed in or out (issue #1870), and the row that is published next says it. */
+	standings.again = async () => { const from = runtime(); if (from !== null) { at = Number(now()); await look(from); } };
+	return standings;
 }
 
 /** The runtime of this worker's jobs of another agent. `tries` is the machine's one spawner of trials, and `blocklist(job)` what the egress proxy keeps shut for a job. */

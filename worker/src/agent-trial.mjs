@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { framesInteraction, lineAnswers } from "./auth-login-frames.mjs";
 import { parseBackendList } from "./backends.mjs";
 import { jobImageFrom, loadConfig, workerName } from "./config.mjs";
 import { makeRedisClient } from "./connection.mjs";
@@ -24,6 +25,7 @@ import { makeDockerExec } from "./disk-docker.mjs";
 import { PODMAN_PINNED_FLAGS } from "./docker-run.mjs";
 import { CAPABILITIES_LABEL } from "./image-preflight.mjs";
 import { cliDeploymentEnv } from "./service-env.mjs";
+import { HOST_LIMITS } from "./setup-contract.mjs";
 import { DEFAULT_VALKEY_URL } from "./valkey-endpoint.mjs";
 import { AGENT_APART_CAPABILITY, AGENT_UID, holderAsked, startHolder } from "./agent-holder.mjs";
 import { GUARANTEES } from "./agents.mjs";
@@ -32,7 +34,7 @@ import { TRIAL_AGENTS, TRIAL_AGENT_NAMES, TRIAL_FAULTS, parseTrialRecord, parseT
 /** What the job image has to declare: its runner carries the trial, of an agent that is a user of its own. */
 export const AGENT_TRIAL_CAPABILITY = AGENT_APART_CAPABILITY;
 /** The made-up sign-in the agent's user is handed. The image looks for these words where a job's command can reach (`TRIAL_SIGN_IN_WORDS` there, held equal by a test). */
-export const TRIAL_SIGN_IN = JSON.stringify({ token: { access_token: "TRIAL-MADE-UP-SIGN-IN", token_type: "Bearer", refresh_token: "TRIAL-MADE-UP-SIGN-IN", expiry: "2099-01-01T00:00:00Z" }, auth_method: "consumer" });
+export const TRIAL_SIGN_IN = JSON.stringify({ token: { access_token: "TRIAL-MADE-UP-SIGN-IN", token_type: "Bearer", refresh_token: "TRIAL-MADE-UP-SIGN-IN", expiry: "2099-01-01T00:00:00Z" }, auth_method: "consumer", unified: true });
 /** What a derived image says it is. Ours alone, so one of an earlier job image or version is known by it and removed. */
 export const TRIAL_IMAGE_LABEL = "dev.pi-dispatch.agent-trial";
 export const TRIAL_REPOSITORY = "pi-dispatch-agent-trial";
@@ -48,6 +50,8 @@ const OUTPUT_MAX = 256 * 1024;
 const SETTLE_MS = 1_000;
 /** How long past its bound a container of a trial that nobody ends any more is left alone: its command was killed, or its machine slept. */
 const LEFTOVER_MS = 10 * 60_000;
+/** A container is started right after it is made. */
+export const NEVER_STARTED_MS = 60_000;
 /**
  * The runtime's own client can hand a container what this machine is set up with: Docker's copies the proxies of its config.json, a password in them too, unless the
  * variable is there already; Podman's copies the proxies and can copy its whole environment.
@@ -160,6 +164,20 @@ export async function agentImageReady({ agent, bin, image, spawnFn = nodeSpawn, 
 }
 
 /**
+ * Takes away what was left of `label` by a command that nobody ends any more: when each began is in its name, after `prefix`. One that was never started is nobody's after a minute: its command was stopped
+ * while the runtime still made it.
+ */
+export async function endLeftovers(exec, { label, prefix, olderMs, now }) {
+	for (const [only, ms] of [[[], olderMs + LEFTOVER_MS], [["--filter", "status=created"], NEVER_STARTED_MS]]) {
+		const left = await exec(["ps", "-a", "--filter", `label=${HELPER_LABEL_KEY}=${label}`, ...only, "--format", "{{.Names}}"]);
+		for (const one of left.code === 0 ? left.stdout.split("\n").map((l) => l.trim()) : []) {
+			const at = Number.parseInt(new RegExp(`^${prefix}-([0-9a-z]{6,10})-[0-9a-f]{8}$`).exec(one)?.[1] ?? "", 36);
+			if (Number.isSafeInteger(at) && now - at > ms) await exec(["rm", "-f", one]);
+		}
+	}
+}
+
+/**
  * The trial itself. `bin` is the runtime of this machine's jobs, `image` their image. `say` hears a line for a person at each step, `signal` ends it.
  * Resolves with the record; throws an error with a `reason` of `TRIAL_FAULTS`.
  */
@@ -172,11 +190,7 @@ export async function runTrial({ agent, bin, image, host, spawnFn = nodeSpawn, e
 	// When it starts is in its name, so one that nobody ends any more can be told from one at work. That is now, and not before a build that took a quarter of an hour.
 	const started = Number(now()), name = `${TRIAL_REPOSITORY}-${started.toString(36)}-${mark}`;
 	const gone = () => exec(["rm", "-f", name]);
-	const left = await exec(["ps", "-a", "--filter", `label=${HELPER_LABEL_KEY}=agent-trial`, "--format", "{{.Names}}"]);
-	for (const one of left.code === 0 ? left.stdout.split("\n").map((l) => l.trim()) : []) {
-		const at = Number.parseInt(new RegExp(`^${TRIAL_REPOSITORY}-([0-9a-z]{6,10})-[0-9a-f]{8}$`).exec(one)?.[1] ?? "", 36);
-		if (Number.isSafeInteger(at) && started - at > TRIAL_RUN_MS + LEFTOVER_MS) await exec(["rm", "-f", one]);
-	}
+	await endLeftovers(exec, { label: "agent-trial", prefix: TRIAL_REPOSITORY, olderMs: TRIAL_RUN_MS, now: started });
 	// And the tag of a build whose command was killed: it would keep a job image of some gigabytes that nobody uses any more.
 	const tags = await exec(["image", "ls", "--format", "{{.Repository}}:{{.Tag}}"]);
 	for (const ref of tags.code === 0 ? tags.stdout.split("\n").map((l) => l.trim()) : []) {
@@ -225,14 +239,16 @@ export function trialText(record) {
 	lines.push("", "Before any job may run with it:");
 	for (const { ok, words } of trialSafety(record)) lines.push(`  ${ok === true ? "ok  " : ok === false ? "NO  " : "?   "}${words}${ok === null ? " is not known" : ""}.`);
 	return `${lines.join("\n")}\n\n${trialProven(record)
-		? `It passed, so jobs on this machine can run with it: sign in with "pi-dispatch agent sign-in ${record.agent}", and give it models on Models. Until then pi runs them all.`
+		? `It passed, so jobs on this machine can run with it: sign in to it for this machine in the console, on Connections, Subscriptions, and give it models on Models. "pi-dispatch agent sign-in ${record.agent}" does the same here. Until then pi runs them all.`
 		: "It did not pass, so no job on this machine runs with it. Every automation goes on with pi."}\n`;
 }
 
+/** How long a sign-in that nobody waits for any more has to take its container away. */
+const LEFT_MS = 10_000;
 /** The command. `open` gives a connection to Valkey, `config` what this deployment's worker reads: its name, its image and its runtimes. */
-export async function runAgent(args, { config, open, settings = null, signIn = null, write = (s) => process.stdout.write(s), writeErr = (s) => process.stderr.write(s), trial = runTrial, env, on = (name, fn) => process.on(name, fn), off = (name, fn) => process.off(name, fn) } = {}) {
-	const [verb, agent, ...more] = args;
-	if (!["try", "sign-in", "sign-out"].includes(verb) || !TRIAL_AGENT_NAMES.includes(agent) || more.length > 0) {
+export async function runAgent(args, { config, open, settings = null, signIn = null, write = (s) => process.stdout.write(s), writeErr = (s) => process.stderr.write(s), trial = runTrial, env, on = (name, fn) => process.on(name, fn), off = (name, fn) => process.off(name, fn), input = process.stdin, exitProcess = (code) => process.exit(code) } = {}) {
+	const [verb, agent, ...more] = args, frames = verb === "sign-in" && more.length === 3 && more[0] === "--frames" && more[1] === "--expect";
+	if (!["try", "sign-in", "sign-out"].includes(verb) || !TRIAL_AGENT_NAMES.includes(agent) || (more.length > 0 && !frames)) {
 		writeErr(`usage: pi-dispatch agent <try|sign-in|sign-out> <${TRIAL_AGENT_NAMES.join("|")}>\n`);
 		return 2;
 	}
@@ -240,18 +256,27 @@ export async function runAgent(args, { config, open, settings = null, signIn = n
 	const stopped = new AbortController(), stop = () => stopped.abort();
 	for (const name of ["SIGTERM", "SIGINT", "SIGHUP"]) on(name, stop);
 	if (verb !== "try") {
-		const { signInAgent, signInFault, signOutAgent } = signIn ?? (await import("./agent-sign-in.mjs"));
+		const { signInAgent, signInCode, signInFault, signOutAgent } = signIn ?? (await import("./agent-sign-in.mjs"));
+		// The console's button (issue #1870): stdout has the frames and nothing else, and who started it going away ends it, as of every other sign-in (`auth-cli.mjs`).
+		const send = (frame) => write(`${JSON.stringify(frame)}\n`);
+		let settled = false;
+		const { authSelectAnswer } = frames ? await import("./auth-cli.mjs") : {};
+		const answers = frames ? lineAnswers(input, { onCancel: stop, onEnd: () => { if (settled) return; stop(); setTimeout(() => exitProcess(1), LEFT_MS).unref(); } }) : null;
 		try {
 			const mine = settings();
 			if (verb === "sign-out") { signOutAgent(agent, { config: mine, write }); return 0; }
 			const { bin } = config();
 			if (bin === null) throw failed("no-runtime");
-			await signInAgent(agent, { config: mine, bin, write, env, signal: stopped.signal });
+			await signInAgent(agent, { config: mine, bin, write: frames ? () => {} : write, env, signal: stopped.signal, ...(frames ? { place: more[2], interaction: framesInteraction({ send, answers, select: authSelectAnswer }), timeoutMs: HOST_LIMITS.agentLoginBoundMs - LEFT_MS } : {}) });
+			if (frames) send({ t: "done", state: "connected" });
 			return 0;
 		} catch (error) {
+			if (frames) send({ t: "failed", code: error?.reason === "no-runtime" ? "agent-auth-no-runtime" : signInCode(error) });
 			writeErr(`${error?.piDispatchConfig === true ? `error: ${error.message}` : signInFault(error)}\n`);
 			return 1;
 		} finally {
+			settled = true;
+			answers?.close();
 			for (const name of ["SIGTERM", "SIGINT", "SIGHUP"]) off(name, stop);
 		}
 	}

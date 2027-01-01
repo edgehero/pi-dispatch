@@ -76,7 +76,10 @@ test("a number of more than 5 minutes ago is grey, and Read again is offered bes
 
 test("Google opened has each model's part, its week and its last day; ChatGPT opened has its runs and what counts for it", async () => {
   const page = wordsOf(panel(await drawLogins({ logins: plansUsed }), "p-wlgc-each"));
-  for (const said of ["By model", "gemini-4-neon", "31%", "13%", "What you use in Gemini yourself", "Google asks for it every week", "Until 9 Jan", "See what uses it", "9 of them today", "Last worked", "Last full on", "For 2h", "Keep some of it for yourself"]) assert.ok(page.includes(said), `${said} in ${page}`);
+  for (const said of ["Which models used it gemini-4-neon 70% of what was used gemini-3.5-flash-lite 30% of what was used", "What you use in Gemini yourself", "Google asks for it every week", "Until 9 Jan", "See what uses it", "9 of them today", "Last worked", "Last full on", "For 2h", "Keep some of it for yourself"]) assert.ok(page.includes(said), `${said} in ${page}`);
+  // Issue #1874: right after one question, all of the little that was used went to one model, and no page calls that one full.
+  const first = panel(await drawLogins({ logins: (s, at) => { plansUsed(s, at); const { reading } = at.row("ultra-main").use; reading.windows[0].usedPercent = 0; reading.models = [{ id: "gemini-4-neon", usedPercent: 100 }]; } }), "p-wlgc-each"), from = first.indexOf("Which models used it");
+  assert.match(wordsOf(first.slice(from)), /^Which models used it gemini-4-neon 100% of what was used What you use in Gemini yourself/); assert.doesNotMatch(first.slice(from), /class="pbar|tone-failed/);
   // The end Google named is that day, in place of the week from the sign-in.
   const named = wordsOf(panel(await drawLogins({ logins: (s, at) => { plansUsed(s, at); at.row("ultra-main").loginEnds = { basis: "said", from: at.now + 2 * 86_400_000, to: at.now + 2 * 86_400_000 }; } }), "p-wlgc-each"));
   assert.match(named, /Sign in again on (?:\w+ )?20 Jul[^]*Google named this end/);
@@ -149,13 +152,12 @@ test("a login's machine that is off keeps its last number, grey, with its time",
 test("REQ-AGENT-USE-SHOWN: Antigravity's limits stand by its machine, apart from every login, on Subscriptions, Models and in the terminal (#1778)", async () => {
   const page = await drawLogins({ logins: agentsUsed() }), own = wordsOf(panel(page, "p-wlgc-agent"));
   assert.match(own, /Antigravity on mini1.*5 hours, Gemini models only.*82%.*Week, Gemini models only.*35%.*it stops: Google AI credits are off/);
-  assert.match(own, /Antigravity on mini2.*It gave no number that could be read, so how much is used is not known\. When a limit is full it goes on with Google AI credits\. Whether jobs run with it there is not known\./);
-  assert.match(own, /Antigravity on mini9.*asked .*, its machine is off.*It said that nobody is signed in to it there\. Whether it goes on with Google AI credits when a limit is full is not known\. Whether jobs run with it there is not known\./);
+  assert.match(own, /Antigravity on mini2.*It gave no number, so how much is used is not known\. When a limit is full it goes on with Google AI credits\. Whether jobs run with it there is not known\./);
+  assert.match(own, /Antigravity on mini9.*asked .*, its machine is off.*It said that nobody is signed in to it there\. Whether it uses Google AI credits once it is full is not known\. Whether jobs run with it there is not known\./);
   assert.equal(own.split("Whether jobs run with it there is not known.").length, 4);
   // Issue #1843: what each machine says of its jobs, which have a sign-in of their own there.
   const told = wordsOf(panel(await drawLogins({ logins: agentsUsed(), work: agentsReady }), "p-wlgc-agent"));
-  assert.match(told, /Antigravity on mini1.*Jobs sign in apart, without credits, and can share these limits\./);
-  assert.match(told, /Antigravity on mini2.*No job runs with it there: nobody signed in to it for jobs\./);
+  assert.match(told, /Antigravity on mini1.*mini1 runs jobs with it Signed in since .*Nobody signed in for the jobs of mini2/); assert.match(told, /Jobs have a sign-in of their own on each machine.*On the same account both use the same limits\. Jobs never use Google AI credits\./);
   assert.equal(bars(panel(page, "p-wlgc-agent")).length, 2, "no bar without a number");
   assert.doesNotMatch(wordsOf(panel(page, "p-wlgc-each")), /Antigravity|82%/, "never in the row of a login");
   const listed = wordsOf(panel(await models("models-all", agentsUsed()), "p-wm2-plans"));

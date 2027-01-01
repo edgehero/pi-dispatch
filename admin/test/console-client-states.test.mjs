@@ -3348,7 +3348,7 @@ stateTest("issue #1756: Start begins a sign-in at the press where nothing is los
   assert.equal(text(good.of("live")).trim(), "", "an address of a sign-in that ended opens nothing");
   assert.equal(good.of("done").hidden, false); assert.equal(good.of("start").hidden, true); assert.match(text(good.of("done")), /Claude, own is signed in until 8 Jan, expected.*went on the whole time/);
   assert.ok(good.w.document.activeElement === good.of("done").querySelector("[tabindex]"), "and is read out");
-  for (const [code, words, add] of [["auth-account-changed", /Not signed in: That is another account\. ?Nothing changed: the sign-in it had stays until it ends\./, true], ["auth-login-timeout", /It took longer than 5 minutes/, false], ["auth-binding-changed", /^\s*Not signed in: The login was taken out, signed out or changed while you signed in\.\s*$/, false], ["auth-of-a-later-release", /The sign-in on mini2 ended: auth-of-a-later-release\. ?Nothing changed/, false]]) {
+  for (const [code, words, add] of [["auth-account-changed", /Not signed in: That is another account\. ?Nothing changed: the sign-in it had stays until it ends\./, true], ["auth-login-timeout", /It took too long\. Start again/, false], ["auth-binding-changed", /^\s*Not signed in: The login was taken out, signed out or changed while you signed in\.\s*$/, false], ["auth-of-a-later-release", /The sign-in on mini2 ended: auth-of-a-later-release\. ?Nothing changed/, false]]) {
     const bad = await begun();
     await bad.w.fetch.open(at).answer(200, { ...running, state: "failed", ask: null, outcome: { t: "failed", code } });
     assert.equal(text(bad.of("live")).trim(), "", code);
@@ -3360,7 +3360,42 @@ stateTest("issue #1756: Start begins a sign-in at the press where nothing is los
   const older = markup.replace(/ data-keeps(?:="[^"]*")?/, ""); assert.notEqual(older, markup);
   const gone = await begun(older);
   await gone.w.fetch.open(at).answer(200, { ...running, state: "failed", ask: null, outcome: { t: "failed", code: "auth-login-timeout" } });
-  assert.match(text(gone.of("end")), /It took longer/); assert.doesNotMatch(text(gone.of("end")), /Nothing changed/);
+  assert.match(text(gone.of("end")), /It took too long/); assert.doesNotMatch(text(gone.of("end")), /Nothing changed/);
+});
+
+stateTest("issue #1870: a machine's sign-in to an agent starts at the press, asks for the code and then the plan, and says what came of it in words", async () => {
+  const SESSION = "6e".repeat(16), at = `/api/host/login?host=mini2&session=${SESSION}`, mine = "/api/host/login?host=mini2&connection=antigravity&op=agent-login";
+  const markup = readFileSync(new URL("./fixtures/console/panels/connections-sign-in-antigravity.operator.html", import.meta.url), "utf8");
+  const begun = async () => {
+    const w = await boot(markup, { url: "/settings/connections/subscriptions/sign-in?host=mini2&agent=antigravity", timers: fakeTimers(NOW) });
+    await w.fetch.open(mine).answer(200, { none: true });
+    w.submit(formOf(w, "host-agent-login"));
+    assert.deepEqual(w.fetch.open("/api/act/host-agent-login/preview").body, { host: "mini2", agent: "antigravity" });
+    await w.fetch.open("/api/act/host-agent-login/preview").answer(200, { ok: true, ticket: "t", action: "host-agent-login", atOnce: true, html: bar({ title: "Sign in" }) });
+    await w.fetch.open("/api/act/host-agent-login/confirm").answer(200, { ok: true, action: "host-agent-login", host: "mini2", connection: "antigravity", loginOp: "agent-login", loginSession: SESSION, change: { summary: "Started" } });
+    return { w, of: (part) => w.document.querySelector(`[data-host-login-${part}]`) };
+  };
+  const running = (more) => ({ session: SESSION, host: "mini2", connection: "antigravity", state: "running", frames: [], ask: null, outcome: null, ...more }), link = { t: "link", url: "https://accounts.google.com/o/oauth2/auth?x=1" };
+  const good = await begun();
+  await good.w.fetch.open(at).answer(200, running({ frames: [{ t: "notice", id: "agent-image" }] }));
+  assert.match(text(good.of("live")), /makes? .*image/i, "why nothing is asked yet"); assert.equal(good.of("start").hidden, true);
+  await good.w.timers.tick(2_000);
+  await good.w.fetch.open(at).answer(200, running({ frames: [{ t: "notice", id: "agent-image" }, link], ask: { n: 1, t: "ask", kind: "text", hint: "code" } }));
+  assert.match(text(good.of("ask")), /Paste the code the provider shows/);
+  good.w.type(good.of("ask").querySelector("input"), "4/the-code"); good.w.submit(good.of("ask").querySelector("form"));
+  assert.deepEqual(good.w.fetch.open("/api/host/login/answer").body, { host: "mini2", session: SESSION, ask: 1, text: "4/the-code" });
+  await good.w.fetch.open("/api/host/login/answer").answer(200, { ok: true });
+  await good.w.fetch.open(at).answer(200, running({ frames: [link], ask: { n: 2, t: "ask", kind: "select", options: [{ n: 1, label: "Google AI Ultra" }, { n: 2, label: "Acme Workspace" }] } }));
+  assert.match(text(good.of("ask")), /Which plan do the jobs use\?.*Google AI Ultra.*Acme Workspace/); assert.ok(!text(good.w.document.body).includes("the-code"));
+  good.w.submit(good.of("ask").querySelector("form"));
+  await good.w.fetch.open("/api/host/login/answer").answer(200, { ok: true });
+  await good.w.fetch.open(at).answer(200, running({ state: "done", outcome: { t: "done", state: "connected" } }));
+  assert.match(text(good.of("end")), /^\s*Signed in to Antigravity for the jobs of mini2\.\s*$/); assert.equal(good.of("done").hidden, false); assert.match(text(good.of("done")), /mini2 can run jobs with Antigravity/);
+  for (const [code, words] of [["agent-auth-refused", /^\s*Not signed in: Google did not take the code\. Start again for a new one\.\s*$/], ["auth-login-cancelled", /Not signed in: You stopped it\./], ["agent-auth-image-older", /Pull the newer one first, on Updates/]]) {
+    const bad = await begun();
+    await bad.w.fetch.open(at).answer(200, running({ state: "failed", outcome: { t: "failed", code } }));
+    assert.match(text(bad.of("end")), words, code); assert.equal(bad.of("start").hidden, false, "it can be started again"); assert.equal(bad.of("done").hidden, true);
+  }
 });
 
 stateTest("issue #1756: a refused answer is read out beside its box, and a sign-in the console no longer keeps can be started again", async () => {

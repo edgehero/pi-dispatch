@@ -84,7 +84,7 @@ export const AGENT_WAITS = Object.freeze(["agent-limit", "agent-busy", "agent-tr
 export const AGENT_REFUSALS = Object.freeze(["agent-venue-unsupported", "agent-address-blocked", "agent-trial-failed", "agent-signed-out"]);
 /**
  * How a machine stands with such an agent, as its row says it (`agentJobs`, `INT-HOST-REGISTRY-CONTRACT`): `ready` for a job, `trial-needed` where the first job starts a trial and waits for it, `trial-failed`,
- * `signed-out`, `address-blocked` where a blocklist for every job here closes an address its program needs, or `no-venue` where it runs jobs in neither Docker nor Podman. Never an account, a sign-in or a limit.
+ * `signed-out`, `address-blocked` where a blocklist for every job here closes an address its program needs, or `no-venue` where it runs jobs in neither Docker nor Podman. `since` (issue #1870) is when a person signed in there, where one did. Never an account, a sign-in or a limit.
  */
 export const AGENT_STANDINGS = Object.freeze(["ready", "trial-needed", "trial-failed", "signed-out", "address-blocked", "no-venue"]);
 /** The runtimes a job of another agent can run in, by venue: the ones that can start a second user in a container that runs. */
@@ -93,10 +93,10 @@ export const AGENT_VENUE_BINS = Object.freeze({ local: "docker", podman: "podman
 /** Frozen whole, the venues' own rule: a shared table one reader could write is a promise anybody could change. */
 export const AGENTS = Object.freeze(Object.fromEntries(Object.entries(AGENTS_TABLE).map(([name, entry]) => [name, Object.freeze({ ...entry, declares: Object.freeze({ ...entry.declares }) })])));
 export const AGENT_NAMES = Object.freeze(Object.keys(AGENTS));
-/** That row's field: `{ "<agent>": { state, venue } }` as JSON, "" while it is not known. What is no agent or no such word is left out, also as it is read back, and null is a worker that says nothing. */
+/** That row's field: `{ "<agent>": { state, venue, since? } }` as JSON, "" while it is not known. What is no agent or no such word is left out, also as it is read back, and null is a worker that says nothing. */
 export const agentJobsField = (rows) => (rows === null ? "" : JSON.stringify(agentJobsOf(rows)));
 export function agentJobsOf(rows) {
-	return Object.fromEntries(Object.entries(rows ?? {}).filter(([name, row]) => name !== DEFAULT_AGENT && AGENT_NAMES.includes(name) && AGENT_STANDINGS.includes(row?.state)).map(([name, { state, venue }]) => [name, { state, venue: Object.hasOwn(AGENT_VENUE_BINS, String(venue)) ? venue : null }]));
+	return Object.fromEntries(Object.entries(rows ?? {}).filter(([name, row]) => name !== DEFAULT_AGENT && AGENT_NAMES.includes(name) && AGENT_STANDINGS.includes(row?.state)).map(([name, { state, venue, since }]) => [name, { state, venue: Object.hasOwn(AGENT_VENUE_BINS, String(venue)) ? venue : null, ...(Number.isSafeInteger(since) && since >= 0 && since <= 8_640_000_000_000_000 ? { since } : {}) }]));
 }
 export function parseAgentJobs(raw) {
 	if (typeof raw !== "string" || raw === "" || raw.length > 4096) return null;

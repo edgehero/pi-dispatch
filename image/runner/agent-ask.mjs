@@ -2,7 +2,7 @@ import { AGENT_BINS, AGENT_UID, writeAll } from "./src/agent-apart.mjs";
 import { askSignIn, askUse } from "./src/agent-ask.mjs";
 /**
  * What the worker starts in a container of its own (issue #1843, `DES-AGENT-JOB`), as the agent's own user: `agent-ask.mjs <agent> use`, with `{ "signIn": "…" }` on stdin, answers one line `{ signedIn, usage, signIn }`.
- * `agent-ask.mjs <agent> sign-in` shows a person on stderr where to sign in, reads their code from stdin, and answers `{ signIn }`. Whoever starts it keeps what it answers off every log.
+ * `agent-ask.mjs <agent> sign-in` shows a person on stderr where to sign in, reads their code from stdin, and answers `{ signIn, elsewhere }`. Whoever starts it keeps what it answers off every log.
  */
 const [agent, verb, ...more] = process.argv.slice(2);
 const stop = (words) => { console.error(words); process.exit(2); };
@@ -12,7 +12,7 @@ const answer = (what) => { writeAll(1, `${JSON.stringify(what)}\n`); process.exi
 if (verb === "sign-in") {
 	const left = new AbortController();
 	for (const name of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(name, () => left.abort());
-	answer({ signIn: await askSignIn({ agent, input: process.stdin, say: (text) => process.stderr.write(text), signal: left.signal }) });
+	answer(await askSignIn({ agent, input: process.stdin, say: (text) => process.stderr.write(text), signal: left.signal }));
 } else {
 	let given = "";
 	for await (const part of process.stdin) given += part;

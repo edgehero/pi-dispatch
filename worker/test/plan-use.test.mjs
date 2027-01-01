@@ -10,13 +10,13 @@ import { makeSubscriptionRuntime, subscriptionIdentity } from "../src/subscripti
 const NOW = Date.UTC(2026, 11, 14, 15, 40), MINUTE = 60_000, DAY = 86_400_000;
 const GROUP = "12345678-1234-1234-1234-123456789abc";
 // The fields and the reset a live account gave the code this read was checked against (OpenClaw #218836).
-const GOOGLE = { remainingPercentage: 56, resetTime: "2027-01-01T08:00:00Z", modelUsages: [{ modelId: "gemini-4-neon", usedPercentage: 31 }, { modelId: "gemini-3.5-flash-lite", usedPercentage: 13 }] };
+const GOOGLE = { remainingPercentage: 56, resetTime: "2027-01-01T08:00:00Z", modelUsages: [{ modelId: "gemini-4-neon", usedPercentage: 70 }, { modelId: "gemini-3.5-flash-lite", usedPercentage: 30 }] };
 const google = (raw, at = NOW) => normalizeGoogleUse(raw, { observedAt: at });
 
 test("issue #1746: Google's month is what it says is not left, with its own reset and each model's part", () => {
 	assert.deepEqual(google(GOOGLE), {
 		observedAt: NOW, windows: [{ window: "monthly", scope: "account", name: null, usedPercent: 44, resetAt: Date.UTC(2027, 0, 1, 8), state: "available" }],
-		models: [{ id: "gemini-4-neon", usedPercent: 31 }, { id: "gemini-3.5-flash-lite", usedPercent: 13 }],
+		models: [{ id: "gemini-4-neon", usedPercent: 70 }, { id: "gemini-3.5-flash-lite", usedPercent: 30 }],
 	});
 	assert.equal(google({ remainingPercentage: 98.7, resetTime: GOOGLE.resetTime }).windows[0].usedPercent, 1.3);
 	assert.deepEqual(google({ remainingPercentage: 100, resetTime: GOOGLE.resetTime }).models, []);
@@ -31,6 +31,11 @@ test("issue #1778: the answer of a live account whose month was used up is full 
 	// As it came on 2026-12-30: the zero is sent, and the one model that was used has all of it.
 	assert.deepEqual(google({ remainingPercentage: 0, resetTime: "2027-01-01T08:00:00Z", modelUsages: [{ modelId: "gemini-4-neon", usedPercentage: 100 }] }, Date.UTC(2026, 11, 30, 16, 34)), {
 		observedAt: Date.UTC(2026, 11, 30, 16, 34), windows: [{ window: "monthly", scope: "account", name: null, usedPercent: 100, resetAt: Date.UTC(2027, 0, 1, 8), state: "exhausted" }], models: [{ id: "gemini-4-neon", usedPercent: 100 }],
+	});
+});
+test("issue #1874: the answer of a live account after one question: nothing of the month is used, and the one model has all of that", () => {
+	assert.deepEqual(google({ remainingPercentage: 100, resetTime: "2027-02-01T08:00:00Z", modelUsages: [{ modelId: "gemini-4-neon", usedPercentage: 100 }] }, Date.UTC(2027, 0, 1, 8, 8, 42)), {
+		observedAt: Date.UTC(2027, 0, 1, 8, 8, 42), windows: [{ window: "monthly", scope: "account", name: null, usedPercent: 0, resetAt: Date.UTC(2027, 1, 1, 8), state: "available" }], models: [{ id: "gemini-4-neon", usedPercent: 100 }],
 	});
 });
 test("issue #1746: an answer in another shape gives no number, and never 0% or 100%", () => {

@@ -6084,7 +6084,7 @@ function providerKeyCheck({ provider, env, agentDir, oracle, nodeOk, keyless = n
 					ok: false,
 					warn: true,
 					label: `Provider key set (${provider}) -- from pi auth.json, but the stored key is an OAuth/subscription token, not an API key`,
-					fix: `run \`pi login\` with a real API key for ${provider}: pi recognises the stored value as a subscription login and sends it as an Authorization: Bearer header; it expires, and the container cannot refresh it`,
+					fix: `give it a real API key for ${provider}, in the console on Connections or as ${apiKeyVar} in .env: pi recognises the stored value as a subscription login and sends it as an Authorization: Bearer header; it expires, and the container cannot refresh it`,
 				};
 			}
 			return { ok: true, label: `Provider key set (${provider}) -- from pi auth.json` };
@@ -6098,7 +6098,7 @@ function providerKeyCheck({ provider, env, agentDir, oracle, nodeOk, keyless = n
 	return {
 		ok: false,
 		label: `Provider key set (${provider}: ${candidates.join(" or ")})${note}`,
-		fix: authFromPi ? `run \`pi login\` with an API key for ${provider}, or set ${apiKeyVar} in .env` : `set ${apiKeyVar} in .env`,
+		fix: `add an API key for ${provider} in the console, on Connections, or set ${apiKeyVar} in .env`,
 		// Issue #481: the names no environment doctor can see supplies, for the caller's env-setup rule; never printed.
 		absent: candidates,
 	};
@@ -7753,7 +7753,7 @@ export function otherAgentChecks(standings) {
 		const { label } = TRIAL_AGENTS[agent], pi = "or choose pi for its models on Spend, Models", refused = (why, reason, fix) => ({ ok: false, warn: true, label: `${why}, so a job with it is refused here (${reason})`, fix: `${fix}, ${pi}` });
 		if (state === "ready") return { ok: true, label: `${label} runs jobs on this host: it passed its trial, and somebody signed in to it for jobs${loads ? `. Not a job that loads the extensions or packages this host has for pi: that one is refused here (agent-guarantee-missing), and "packages": false on its automation leaves them out` : ""}` };
 		if (state === "trial-needed") return { ok: true, label: `${label} is tried out on this host before its first job, which waits for that. It costs nothing, and pi-dispatch agent try ${agent} does it now` };
-		if (state === "signed-out") return refused(`nobody signed in to ${label} for jobs on this host`, "agent-signed-out", `run pi-dispatch agent sign-in ${agent} here, as the account of the worker`);
+		if (state === "signed-out") return refused(`nobody signed in to ${label} for jobs on this host`, "agent-signed-out", `press Sign in for this host in the console, on Connections, Subscriptions, or run pi-dispatch agent sign-in ${agent} here as the account of the worker`);
 		if (state === "trial-failed") return refused(`${label} did not pass its trial on this host`, "agent-trial-failed", `run pi-dispatch agent try ${agent}, which says what it missed`);
 		if (state === "address-blocked") return refused(`a blocklist here closes an address that ${label} needs`, "agent-address-blocked", "take it out of egress-blocklist.conf or Network");
 		return refused(`${label} needs Docker or Podman, and this host runs its jobs in neither`, "agent-venue-unsupported", "let another host take them");

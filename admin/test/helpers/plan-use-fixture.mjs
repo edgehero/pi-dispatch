@@ -10,7 +10,7 @@ export function plansUsed(s, { row, now }) {
   row("claude-team").use = kept({ reading: { observedAt: read, windows: [limit("five-hour", 38, now + 80 * MINUTE), limit("seven-day", 61, now + 5 * DAY), limit("seven-day", 84, now + 5 * DAY, { scope: "scoped", name: "Fable" })], models: [] }, runs7d: 48, runsToday: 2, workedAt: now - 12 * MINUTE });
   row("claude-own").use = kept({ reading: { observedAt: now - 3 * HOUR, windows: [limit("five-hour", 22, now + 30 * MINUTE), limit("seven-day", 18, now + 2 * DAY)], models: [] }, runs7d: 3, runsToday: 0 });
   row("chatgpt-main").use = kept({ full: { from: now - 5 * DAY, until: now - 5 * DAY + 2 * HOUR, to: now - 5 * DAY + 2 * HOUR }, runs7d: 53, runsToday: 9, workedAt: now - 4 * MINUTE });
-  row("ultra-main").use = kept({ reading: { observedAt: read, windows: [limit("monthly", 44, now + 14 * DAY)], models: [{ id: "gemini-4-neon", usedPercent: 31 }, { id: "gemini-3.5-flash-lite", usedPercent: 13 }] }, runs7d: 15, runsToday: 3 });
+  row("ultra-main").use = kept({ reading: { observedAt: read, windows: [limit("monthly", 44, now + 14 * DAY)], models: [{ id: "gemini-4-neon", usedPercent: 70 }, { id: "gemini-3.5-flash-lite", usedPercent: 30 }] }, runs7d: 15, runsToday: 3 });
 }
 /** ChatGPT refused a run, and nobody knows until when. */
 export const chatgptFull = (s, tools) => {

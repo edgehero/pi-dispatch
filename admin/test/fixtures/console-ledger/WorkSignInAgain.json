@@ -1,7 +1,7 @@
 {
   "card": "WorkSignInAgain",
   "pr": 1756,
-  "words": "2e8b88509be3b00360554cc2e2a0a7cb7eaaf8163b782624b6743cab845cbdd6",
+  "words": "2de67bb331c045dbf7ecb8af93b1ba2864c0c3dea2503b255142609c63d4c4f8",
   "elements": [
     {"el":"p-wsia-when","kind":"panel","status":"new","source":"admin/src/console/panels/sign-in-again.mjs#signInWhen","golden":["panels/connections-sign-in-soon.operator","panels/connections-sign-in-soon.viewer"],"shows":["When each sign-in ends"]},
     {"el":"p-wsia-before","kind":"panel","status":"new","source":"admin/src/console/panels/sign-in-again.mjs#signInBefore","golden":["panels/connections-sign-in-days.operator","panels/connections-sign-in-soon.viewer"],"shows":"ends between Sun and Wed"},
@@ -16,6 +16,7 @@
     {"el":"Before it ends","kind":"readme","status":"new","panel":"p-wsc-look","source":"admin/src/console/panels/sign-in-lines.mjs#signInProblems","golden":["panels/system-sign-in-soon.operator"],"shows":["ends between Fri and Mon","Sign in now, and nothing waits."],"reason":"On Home the same line stands under Where the work is, and on Models at its plan; the message is worker/src/sign-in-watch.mjs."},
     {"el":"The old sign-in stays until the new one works.","kind":"readme","status":"new","panel":"p-wsia-steps","source":"admin/src/console/panels/sign-in-again.mjs#signInSteps","golden":["panels/connections-sign-in-soon.operator"],"shows":"goes on working while you do this","reason":"The swap is worker/src/auth-connections.mjs (login), held by worker/test/sign-in-again.test.mjs."},
     {"el":"No terminal.","kind":"readme","status":"new","panel":"p-wsia-steps","source":"admin/src/console/panels/sign-in-again.mjs#signInSteps","golden":["panels/connections-sign-in-older.operator"],"shows":"takes no sign-in from the console"},
+    {"el":"An agent for jobs","kind":"readme","status":"new","panel":"p-wsia-steps","source":"admin/src/console/panels/agent-sign-in.mjs#agentSteps","golden":["panels/connections-sign-in-antigravity.operator"],"shows":["It stops after 15 minutes","The first time, mini2 makes an image before it asks anything"]},
     {"el":"The last page that does not open","kind":"readme","status":"new","panel":"p-wsia-paste","source":"admin/src/console/panels/sign-in-again.mjs#signInPaste","golden":["panels/connections-sign-in-chatgpt.operator"],"shows":"Copy its whole address, and paste it at step 2."},
     {"el":"ChatGPT renews itself.","kind":"readme","status":"new","panel":"p-wsia-when","source":"admin/src/console/panels/sign-in-again.mjs#signInWhen","golden":["panels/connections-sign-in-soon.operator"],"shows":"Renews itself","reason":"The renewal is worker/src/auth-connections.mjs (renewIdle)."},
     {"el":"A day is never made up.","kind":"readme","status":"new","panel":"p-wsia-when","source":"admin/src/console/panels/sign-in-again.mjs#signInWhen","golden":["panels/connections-sign-in-unknown.operator"],"shows":"Not known"},
@@ -32,6 +33,7 @@
     {"el":"It ended sooner","kind":"state","status":"new","panel":"p-wsia-when","source":"admin/src/console/panels/sign-in-lines.mjs#signInWords","golden":["panels/connections-sign-in-out-quiet.operator"],"shows":"since","reason":"That a password was changed is known to the provider alone, so the page says since when."},
     {"el":"Two end on one day","kind":"state","status":"new","panel":"p-wsia-msg","source":"admin/src/console/panels/sign-in-again.mjs#signInMessage","golden":["panels/connections-sign-in-days.operator"],"shows":"Two on one morning are one message","reason":"Needs a look has a line for each, with its own button."},
     {"el":"You signed in yourself, on the machine","kind":"state","status":"illustrative","reason":"The machine publishes the new day at its next beat, so the next load has it: nothing here tells the two ways apart."},
+    {"el":"Nobody signed in to Antigravity for jobs","kind":"state","status":"new","panel":"p-wsia-steps","source":"admin/src/console/panels/agent-sign-in.mjs#agentSteps","golden":["panels/connections-sign-in-antigravity.operator"],"shows":["Sign in to Antigravity for the jobs of mini2","Bring back the code it shows","An agy of your own on mini2 has another sign-in, and keeps it"]},
     {"el":"As a viewer","kind":"state","status":"new","panel":"p-wsia-when","source":"admin/src/console/panels/sign-in-again.mjs#signInWhen","golden":["panels/connections-sign-in-soon.viewer"],"shows":"When each sign-in ends"}
   ]
 }

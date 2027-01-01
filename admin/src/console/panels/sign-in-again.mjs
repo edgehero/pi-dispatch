@@ -1,13 +1,14 @@
 /**
  * Settings > Connections > Subscriptions > Signing in again (issue #1756, the WorkSignInAgain card): when does each sign-in end, and can I sign in
  * before it does? The days of every login, and for the one a button opened, its steps. The page's script follows the sign-in and puts what
- * the provider gives and asks into the steps, so a login's box is on this page alone.
+ * the provider gives and asks into the steps, so a login's box is on this page alone. A machine's sign-in to an agent, for its jobs, has its steps here too (issue #1870, `agent-sign-in.mjs`).
  */
 import { SIGN_IN_LASTS } from "@edgehero/pi-dispatch/sign-in-ends";
 import { byEnd, endedText, endsShort, signInStands, signInText } from "../../sign-in-view.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { agentAsked, agentDone, agentSteps } from "./agent-sign-in.mjs";
 import { wfCard } from "./automation-page.mjs";
 import { canAct, clockHtml, dayText, deploymentUnread, hostRowOf, plural, upgradeButton, upgradeOfferOf } from "./common.mjs";
 import { note, tableOf } from "./fleet-parts.mjs";
@@ -31,7 +32,7 @@ function chosen(view) {
   return { m, login, named: connection !== null };
 }
 /** Whether this reader has the steps of one login open. The page is then about that one: its line above the steps, and not every login's message. */
-const stepsOpen = (view) => { const { m, named } = chosen(view); return named && canAct(view) && !m.agent; };
+const stepsOpen = (view) => { const { m, named } = chosen(view); return (named || agentAsked(view) !== null) && canAct(view) && !m.agent; };
 /** How many jobs wait for each login that is out; null for an agent, whose copy names no login. */
 export const waitsOf = (view, m) => { if (m.agent) return () => null; const waits = waitsNeedingAPerson(view.data?.snapshot, view.now).filter((w) => w.kind === "subscription-sign-in"); return (login) => waits.find((w) => w.id === login.id && w.host === login.host)?.count ?? 0; };
 
@@ -118,6 +119,7 @@ function cannot(view, m, login) {
 /** `p-wsia-steps`: the steps of the login a button opened. The script fills them once the sign-in started. */
 export function signInSteps(view) {
   const { m, login, named } = chosen(view);
+  if (canAct(view) && !m.agent && agentAsked(view) !== null) return agentSteps(view);
   if (!canAct(view) || m.agent || !named) return html``;
   const back = ui.btn({ kind: ["ghost", "sm"], label: "All logins", href: hrefOf("connections-sign-in") });
   if (login === null) return wfCard({ title: "Sign in again", body: html`<p class="pg-say">This login is not here now</p><p class="ask1__t">${m.unread || m.partial ? "Not every machine's logins could be read. Reload to try again." : "It was taken out, or another machine keeps it."}</p><div class="tk__acts">${back}</div>` });
@@ -143,6 +145,7 @@ export function signInPaste(view) {
 /** `p-wsia-done`: what a sign-in that worked did. The script shows it. */
 export function signInDone(view) {
   const { m, login } = chosen(view);
+  if (canAct(view) && !m.agent && agentAsked(view) !== null) return agentDone(view);
   if (login === null || !canAct(view) || !askable(view, m, login)) return html``;
   const works = login.state === "connected" && login.keepsSignIn, uses = usedParts(m, login, { plain: true, first: true });
   return html`<div data-host-login-done hidden>${wfCard({ title: "Once it is done", body: html`<p class="pg-say" tabindex="-1">${login.title} is <span data-host-login-until>signed in${works ? " again" : ""}</span></p>${ui.lineList([
@@ -151,8 +154,9 @@ export function signInDone(view) {
   ], { say: true })}${note(`${login.host} sends the new day within 15 seconds.`)}<div class="tk__acts">${ui.btn({ kind: ["sm"], icon: "rerun", label: "Show the new day", href: hrefOf("connections-sign-in") })}</div>` })}</div>`;
 }
 
-/** `p-wsia-how`: what each provider asks, or with the steps open the one they are for. */
+/** `p-wsia-how`: what each provider asks, or with the steps open the one they are for. An agent's steps say it themselves. */
 export function signInHow(view) {
+  if (agentAsked(view) !== null && stepsOpen(view)) return html``;
   const { login } = chosen(view), only = login !== null && stepsOpen(view) ? login.provider : null;
   const { anthropic, openai, "google-ai-ultra": google } = SIGN_IN_LASTS;
   const rows = [

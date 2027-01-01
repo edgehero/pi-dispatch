@@ -400,10 +400,10 @@ function credentialFromPiAuth(provider, agentDir, readFile, { hostEnv = {}, forw
 		const absent = isDeterminateFsCode(error?.code);
 		if (!absent && !(error instanceof SyntaxError)) throw error;
 		const why = absent ? `nothing readable at ${path}` : `the pi login at ${path} is not valid JSON`;
-		throw configError(`no credential for provider "${provider}": not in the worker environment, and ${why} — set the key in .env, or run \`pi login\``);
+		throw configError(`no credential for provider "${provider}": not in the worker environment, and ${why} — add the key in the console, on Connections, or set it in .env`);
 	}
 	const cred = auth?.[provider];
-	if (!cred) throw configError(`no credential for provider "${provider}": not in the worker environment, and ${path} has no "${provider}" login — set the key in .env, or run \`pi login\``);
+	if (!cred) throw configError(`no credential for provider "${provider}": not in the worker environment, and ${path} has no "${provider}" login — add the key in the console, on Connections, or set it in .env`);
 	if (cred.type === "oauth") {
 		throw configError(
 			`the pi login for "${provider}" is an OAuth/subscription token, which cannot power an unattended service (it expires and the container cannot refresh it). Configure an API key — with a provider-side spend limit — instead.`,
@@ -414,7 +414,7 @@ function credentialFromPiAuth(provider, agentDir, readFile, { hostEnv = {}, forw
 	// parses the file and validates no schema), and the old `!cred.key` guard passed all three: an object
 	// became `-e ANTHROPIC_API_KEY=[object Object]` in a paid container. Issue #311 made this reachable for
 	// twelve more providers, so it is guarded here rather than left to the coercion.
-	if (typeof cred.key !== "string") throw configError(`the pi login for "${provider}" in ${path} does not hold a string API key — run \`pi login\` again, or set the key in .env`);
+	if (typeof cred.key !== "string") throw configError(`the pi login for "${provider}" in ${path} does not hold a string API key — add it again in the console, on Connections, or set it in .env`);
 	// **The worker forwards this value; pi RESOLVES it.** `auth-storage.js` reads the stored key through
 	// `resolveConfigValue(cred.key, cred.env)`, a grammar where a leading "!" runs the rest as a SHELL
 	// COMMAND and takes stdout, "$VAR"/"${VAR}" interpolate from the environment, and "$$"/"$!" escape. An

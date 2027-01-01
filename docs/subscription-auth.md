@@ -490,7 +490,7 @@ reading. A number is one that the provider gave, with the time it was read. pi-d
 | Plan | What is shown |
 |---|---|
 | **Claude** | Each limit Anthropic reports, by its own name: 5 hours, Week, and a week of its own for one family of models, such as "Week, Fable only" |
-| **Google AI Ultra** | One monthly limit, its reset, and the part of each model |
+| **Google AI Ultra** | One monthly limit, its reset, and which part of what was used went to each model |
 | **ChatGPT** | No bar and no percent: OpenAI gives apps no number. How many runs pi-dispatch did on it in 7 days, the last one that worked, when it was last full, and a link to your own page at OpenAI |
 | **OpenRouter** | The limit of the key, on [Spend](insights.md) and Models |
 

@@ -409,6 +409,8 @@ export const PREVIEW_ASKS = Object.freeze({
   "host-auth-trial": ask(({ out }) => `Let one job try whether ${out.payload?.connection ?? "it"} has room again`, "Let one try", [["key", "When its limit resets is not known", ""], ["done", "It starts no job by itself", ""]], ["No Undo", ""]),
   "host-mcp-login": ask(null, "Sign in", [["key", "You sign in on the server's own page", ""], ["shield", "Jobs act as the account you use there", ""]], ["No Undo", "sign out again"]),
   "host-mcp-logout": ask(null, "Sign out", [["cancel", "Jobs that use it stop before they start", "until somebody signs in"], ["running", "One that runs keeps it until it ends", ""]], ["No Undo", "signing in again is a new sign-in"]),
+  "host-agent-login": ask(null, "Sign in", [["key", "You sign in at Google, in a new tab", ""], ["spend", "Its jobs draw from that account's plan", ""]], ["No Undo", "sign out again"]),
+  "host-agent-logout": ask(null, "Sign out", [["cancel", "No job starts with it there", "until somebody signs in"], ["running", "One at work goes on with it", "until it ends"]], ["No Undo", "signing in again is a new sign-in"]),
 
   // ---- machines
   "fleet-pause": ask("Pause everything", null, [["pause", "Nothing new starts, on any machine", ""], RUNNING_ON], ["No Undo", "Resume lets it go on"]),

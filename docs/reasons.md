@@ -1320,7 +1320,7 @@ What to do: run `pi-dispatch agent try antigravity` on that machine and read wha
 The agent this job runs with has a sign-in of its own for each machine. Nobody signed it in on the machine that took the job, or its provider takes that sign-in no more. The worker sees that before anything is spent. If the sign-in ends while a run
 works, that try ends with this reason too, what it changed is kept, and the next try is refused before it starts. pi does not take the job over, since it would draw from another limit.
 
-What to do: on that machine, run `pi-dispatch agent sign-in antigravity`, then run the job again. Or run its model with pi.
+What to do: in the console, open Connections, Subscriptions and press **Sign in** for that machine. `pi-dispatch agent sign-in antigravity` on the machine does the same. Then run the job again, or run its model with pi.
 
 ### agent-did-nothing
 

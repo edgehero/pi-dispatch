@@ -83,6 +83,8 @@ test("issue #1843: the wired runtime looks at this machine's own image, trial an
 	const { did, spawnFn } = runtime((args) => (args.at(-1) === "pi-job:x" ? { out: `sha256:${ID}\n` } : { out: `antigravity@${VERSION}\n` })), rows = {};
 	const runtimeOf = wireAgentRuntime({ config, redis: { hgetall: async (key) => (assert.equal(key, agentTrialKey("antigravity")), rows) }, tries: { isRunning: () => true }, cliPath: "x", spawnFn });
 	const job = { agent: "antigravity", provider: "google-ai-ultra", model: "gemini-3-pro" };
+	assert.equal((await runtimeOf.check(job)).reason, "agent-signed-out", "nobody signed in on this machine");
+	makeAgentAuth({ dir: agentAuthDir(config) }).keep("antigravity", SIGN_IN);
 	assert.equal((await runtimeOf.check(job)).wait, "agent-trial", "no trial on this machine yet");
 	assert.deepEqual(did[0].args, ["image", "inspect", "--format", "{{.Id}}", "pi-job:x"]);
 	assert.equal((await runtimeOf.check({ ...job, backend: "openshell" })).reason, "agent-venue-unsupported");
@@ -178,6 +180,10 @@ test("issue #1843: a person signs in with the agent's own program, and what it k
 		return /Nobody was signed in/.test(signInFault(error));
 	});
 	assert.equal(auth.read("antigravity").signIn, SIGN_IN, "one that failed leaves the earlier one");
+	// The program said "Signed in", and its sign-in is not where this looks: Google counts that person as signed in, so this is no "nobody" (issue #1871).
+	await assert.rejects(go(() => ({ out: '{"signIn":null,"elsewhere":true}' })), (error) => /says that you are signed in, but it kept that where this release of pi-dispatch does not look.*https:\/\/myaccount\.google\.com\/connections.*1\.6\.7/.test(signInFault(error)));
+	assert.equal(auth.read("antigravity").signIn, SIGN_IN);
+	assert.match(said[0], /type the code you get here\. Then it asks which plan to use: type its number\./);
 	for (const root of ["jobsDir", "globalPiDir", "sandboxDir"]) await assert.rejects(go(() => ({}), { config: { ...config, [root]: join(dir, "state") } }), (error) => /folder that jobs can read/.test(signInFault(error)), root);
 	signOutAgent("antigravity", { config, write });
 	signOutAgent("antigravity", { config, write });
@@ -213,4 +219,17 @@ test("issue #1843: a machine's word for its row is the last one it had, looked a
 	said();
 	await settle();
 	assert.deepEqual([looks, said()], [2, { antigravity: { state: "ready", venue: "local" } }], "one that could not be asked keeps the last");
+	from = { standing: async () => ({ state: "signed-out", venue: "local" }) };
+	await said.again();
+	assert.deepEqual(said(), { antigravity: { state: "signed-out", venue: "local" } }, "asked again at once where a person signed in or out (issue #1870)");
+	const ends = [];
+	at = 200_000;
+	from = { standing: () => new Promise((resolve) => ends.push(resolve)) };
+	said();
+	const again = said.again();
+	ends[1]({ state: "ready", venue: "local" });
+	await again;
+	ends[0]({ state: "signed-out", venue: "local" });
+	await settle();
+	assert.deepEqual(said(), { antigravity: { state: "ready", venue: "local" } }, "a look that began before the sign-in says nothing over it");
 });

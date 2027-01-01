@@ -426,6 +426,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // Issue #1264: a host's sign-in to an MCP server. Whoever signs in decides whose account the jobs then act in.
   "host-mcp-login": rule("person", "Signing in to an MCP server gives jobs the use of a person's account; only a person does it."),
   "host-mcp-logout": rule("person", "Signing out of an MCP server stops the jobs that need it; only a person decides it."),
+  // Issue #1870: a host's sign-in to an agent that is not pi, for its jobs. Whoever signs in decides whose plan they draw from.
+  "host-agent-login": rule("person", "Signing in to an agent gives jobs the use of a person's plan; only a person does it."),
+  "host-agent-logout": rule("person", "Signing out of an agent stops the jobs that need it; only a person decides it."),
   // Issue #1293 (PR 4, INT-ENV-REGISTRY): a host's settings and this console's own restart, a person's alone.
   "host-env-set": rule("person", "A host's .env is changed by a person, after a preview of what it widens and restarts."),
   "host-env-unset": rule("person", "A host's .env is changed by a person, after a preview of what it widens and restarts."),

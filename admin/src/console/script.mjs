@@ -1242,6 +1242,8 @@ export const CONSOLE_SCRIPT = `"use strict";
     // Issue #1264: an MCP server's sign-in is the same session under its own operation, so a name both share is not mixed up.
     var op = box.getAttribute("data-login-op") || "auth-login";
     var mcp = op === "mcp-login";
+    // Issue #1870: and so is a machine's to an agent for its jobs, which the page names.
+    var named = box.getAttribute("data-login-name");
     // Issue #1762: on Set up the same box signs a first login in, by the console's own child on its machine: it needs no worker, so it has no
     // session of a host's, and the login's id is that child's to give. \`provider\` is what the person chose there.
     var provider = box.getAttribute("data-setup-login");
@@ -1281,15 +1283,15 @@ export const CONSOLE_SCRIPT = `"use strict";
       var ended = state.outcome ? state.outcome.t : null;
       var doneAt = ended === "done" && startAt ? document.querySelector("[data-host-login-done]") : null;
       if (doneAt) { doneAt.hidden = false; if (startAt) startAt.hidden = true; var untilAt = doneAt.querySelector("[data-host-login-until]"); if (untilAt && typeof state.until === "string") untilAt.textContent = state.until; }
-      if (ended === "done") endAt.appendChild(el("p", mcp ? "Signed in to " + connection + " on " + host + ". Reload to see it here." : "Signed in on " + host + ": " + connection + " is " + state.outcome.state + "."));
+      if (ended === "done") endAt.appendChild(el("p", named ? "Signed in to " + named + " for the jobs of " + host + "." : mcp ? "Signed in to " + connection + " on " + host + ". Reload to see it here." : "Signed in on " + host + ": " + connection + " is " + state.outcome.state + "."));
       if (ended === "failed") endAt.appendChild(el("p", mcp && own(MCP_AUTH_WORDS, state.outcome.code) ? "Not signed in: " + MCP_AUTH_WORDS[state.outcome.code] + "." : !mcp && own(LOGIN_ENDED_WORDS, state.outcome.code) ? "Not signed in: " + LOGIN_ENDED_WORDS[state.outcome.code] + "." : "The sign-in on " + host + " ended: " + state.outcome.code + "."));
-      if (ended === "failed" && keeps && state.outcome.code !== "auth-binding-changed") endAt.appendChild(el("p", "Nothing changed: the sign-in it had stays until it ends."));
+      if (ended === "failed" && keeps && state.outcome.code !== "auth-binding-changed") endAt.appendChild(el("p", named ? "Nothing changed: the sign-in in use goes on." : "Nothing changed: the sign-in it had stays until it ends."));
       if (ended === "failed" && !mcp && state.outcome.code === "auth-account-changed" && box.getAttribute("data-add")) { var add = el("a", "Add it as a login", "btn btn--sm"); add.href = box.getAttribute("data-add"); endAt.appendChild(add); }
       if (state.state === "gone") endAt.appendChild(el("p", "The sign-in on " + host + " is no longer kept: it ended a while ago. Reload to see the connection's state."));
       if (state.state === "running" && state.ask) {
         var ask = state.ask;
         var form = el("form", null, "lgn-in__ask");
-        var label = el("label", ask.kind === "select" ? "Choose one" : ask.hint === "callback-url" ? "Paste the whole address the browser ended on, the page on 127.0.0.1 that did not load" : ask.hint === "client-id" ? "Client id of the app you made" : ask.hint === "client-secret" ? "Client secret of that app, or a single - if it has none" : "Paste the code the provider shows");
+        var label = el("label", ask.kind === "select" ? (named ? "Which plan do the jobs use?" : "Choose one") : ask.hint === "callback-url" ? "Paste the whole address the browser ended on, the page on 127.0.0.1 that did not load" : ask.hint === "client-id" ? "Client id of the app you made" : ask.hint === "client-secret" ? "Client secret of that app, or a single - if it has none" : "Paste the code the provider shows");
         var input;
         if (ask.kind === "select") {
           input = document.createElement("select");
@@ -1301,7 +1303,7 @@ export const CONSOLE_SCRIPT = `"use strict";
           input.setAttribute("data-host-login-answer", "");
           if (ask.hint === "client-secret") { input.setAttribute("type", "password"); input.autocomplete = "new-password"; }
         }
-        input.id = "host-login-answer-" + (mcp ? "mcp-" : "") + host + "-" + connection;
+        input.id = "host-login-answer-" + (mcp ? "mcp-" : named ? "agent-" : "") + host + "-" + connection;
         label.htmlFor = input.id;
         var send = el("button", "Send", "btn btn--sm");
         send.setAttribute("type", "submit");
@@ -1386,13 +1388,13 @@ export const CONSOLE_SCRIPT = `"use strict";
     }
     hostLoginBoxes[op + "/" + host + "/" + connection] = function (session) { id = session; shown = ""; refusal = ""; follow = true; say("The sign-in is starting on " + host + "."); poll(); };
     // After a reload: this person's own session of the connection, where the console still keeps one running.
-    if (typeof fetch === "function") fetch("/api/host/login?host=" + encodeURIComponent(host) + "&connection=" + encodeURIComponent(connection) + (mcp ? "&op=mcp-login" : ""), { credentials: "same-origin" }).then(function (res) { return res.ok ? res.json() : null; }).then(function (b) {
+    if (typeof fetch === "function") fetch("/api/host/login?host=" + encodeURIComponent(host) + "&connection=" + encodeURIComponent(connection) + (op === "auth-login" ? "" : "&op=" + encodeURIComponent(op)), { credentials: "same-origin" }).then(function (res) { return res.ok ? res.json() : null; }).then(function (b) {
       if (id === null && b && typeof b.session === "string" && b.state === "running") { id = b.session; show(b); timer = setTimeout(poll, 2000); }
     }).catch(function () { /* nothing to pick up */ });
   })(hostLoginEls[hb]);
   /** The confirm of Sign in named its session: the connection's box follows it. False where this page has no such box. */
   function followHostLogin(b) {
-    var start = b && typeof b.host === "string" && typeof b.connection === "string" ? hostLoginBoxes[(b.loginOp === "mcp-login" ? b.loginOp : "auth-login") + "/" + b.host + "/" + b.connection] : null;
+    var start = b && typeof b.host === "string" && typeof b.connection === "string" ? hostLoginBoxes[(b.loginOp === "mcp-login" || b.loginOp === "agent-login" ? b.loginOp : "auth-login") + "/" + b.host + "/" + b.connection] : null;
     if (typeof start !== "function" || typeof b.loginSession !== "string" || !(new RegExp("^[a-f0-9]{32}$")).test(b.loginSession)) return false;
     start(b.loginSession);
     return true;
@@ -2177,7 +2179,7 @@ ${FIT_JS}
           return;
         }
         // Issue #1293 (PR 6b): a sign-in started on its host: its box follows the session, so the page is not reloaded away.
-        if ((slotAction === "host-auth-login" || slotAction === "host-mcp-login") && b.loginSession) {
+        if ((slotAction === "host-auth-login" || slotAction === "host-mcp-login" || slotAction === "host-agent-login") && b.loginSession) {
           if (followHostLogin(b)) closeSlot();
           else slotSays("The sign-in started on " + (typeof b.host === "string" ? b.host : "its host") + ", but this page cannot follow it. Reload: the connection's box picks it up again.");
           return;
