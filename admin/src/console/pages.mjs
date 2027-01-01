@@ -112,7 +112,7 @@ import { councilModelChoices, standingAnswersOf } from "../council-settings-view
 import { councilModelsOf } from "../council-plans.mjs";
 import { councilNoStart } from "../council-words.mjs";
 import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
-import { isTodo } from "@edgehero/pi-dispatch/question-todo";
+import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { councilCostOf } from "@edgehero/pi-dispatch/council-cost";
 import { councilOn } from "@edgehero/pi-dispatch/council-settings";
 import { projectSettingsHeadline, projectState } from "./panels/project-settings.mjs";
@@ -2523,6 +2523,8 @@ export const PLAN_PAGES = Object.freeze(["connections", "connections-subscriptio
 
 /** Issue #1860: the pages that say which tasks were made from a To do: its own, a task's or an always-on automation's, and Needs you. */
 const TODO_TASKS_ON = Object.freeze(["parked", "task", "resident"]);
+/** The pages that draw a To do in full, where a site that is open by now says who opened it and which other To dos met it (issue #1872). */
+const TODO_FULL_ON = Object.freeze(["parked", "tasks", "task", "resident", "run"]);
 
 /**
  * Read what screen `name` shows for `query` (a `parsePageQuery` result's `query`). `deps`:
@@ -4767,6 +4769,29 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const ids = (Array.isArray(data.snapshot.parked) ? data.snapshot.parked : []).filter((p) => isTodo(p?.question) && p.question.state === "open" && drawn(p)).map((p) => p.question.id);
     if (ids.length > 0) data.todoTasks = await askedOr(() => deps.fleet.todoTasks.of(ids).catch(() => null), null);
   };
+  // Issue #1872: which tasks the open To dos hold up, as pi said it, for the page of one of those: references alone, an operator's, whose words of a request they are.
+  const todoBlocksRead = async () => {
+    if (name !== "task" || !wordsLoad(who) || !Array.isArray(data.snapshot?.parked) || typeof deps.fleet?.requestBlocks !== "function") return;
+    const rows = data.snapshot.parked.filter((p) => isTodo(p?.question) && p.question.state === "open" && p.answered !== true && typeof p.answering !== "string" && /^[a-f0-9]{64}$/.test(p.question.id ?? ""));
+    const got = rows.length === 0 ? null : await askedOr(() => deps.fleet.requestBlocks({ questions: rows.map((p) => p.question.id) }), null);
+    data.todoBlocks = rows.flatMap((p) => { const refs = (got?.blocks?.[p.question.id] ?? []).map((b) => b.ref); return refs.length === 0 ? [] : [{ id: p.question.id, item: askItemOf({ data }, p), resident: p.resident ?? null, refs }]; });
+  };
+  // Issue #1872: of a site that stopped a To do on this page and is open by now, who opened it and when, and the other open To dos that met it, so one press lets pi look
+  // again for all. Hosts and names of people, so an operator's page alone; and read only where such a site is there at all.
+  const todoSitesRead = async () => {
+    if (!TODO_FULL_ON.includes(name) || refusedRole !== "operator" || !wordsLoad(who) || typeof deps.fleet?.requestTexts !== "function") return;
+    // A run's page has its own To do and no list of the others.
+    const parked = Array.isArray(data.snapshot?.parked) ? data.snapshot.parked : [];
+    const openOf = (todo) => (todo?.closedSites ?? []).filter((site) => site.open !== undefined);
+    if (![data.requestTexts?.texts, data.questionChoices?.words, { own: { todo: data.question?.question?.todoWords } }].some((texts) => Object.values(texts ?? {}).some((text) => openOf(text?.todo).length > 0))) return;
+    const rows = parked.filter((p) => isTodo(p?.question) && p.kind !== "local" && p.question.state === "open" && p.answered !== true && typeof p.answering !== "string" && todoHeld(p.question, now) === null && /^[a-f0-9]{64}$/.test(p.question.id ?? "") && Number.isSafeInteger(p.question.generation));
+    const cut = rows.length > REQUEST_TEXTS_MAX;
+    rows.length = Math.min(rows.length, REQUEST_TEXTS_MAX);
+    const [got, opened] = await Promise.all([rows.length === 0 ? null : askedOr(() => deps.fleet.requestTexts({ questions: rows.map((p) => p.question.id) }), null), typeof deps.sitesOpened?.read === "function" ? askedOr(() => deps.sitesOpened.read(), null) : null]);
+    const met = {};
+    for (const p of rows) for (const site of openOf(got?.texts?.[p.question.id]?.todo)) (met[site.host] ??= []).push({ id: p.question.id, generation: p.question.generation, level: site.open.level });
+    data.todoSites = { met, opened: opened?.rows ?? {}, ...(cut && { cut }) };
+  };
   // Issue #1358: New task: where a task may go and what may pick it up, from the files alone; for an address that names an ask,
   // what became of it instead, one read of Valkey. Read unless the load is for a viewer or an agent alone: the live hub names
   // no role where an operator's stream shows the page.
@@ -5131,6 +5156,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   ]);
   await councilWentRead();
   await networkWaitsRead();
+  await todoSitesRead();
+  await todoBlocksRead();
   await setupTalkRead();
   await loginNamesRead();
   // What each place a run is kept answered (`runPlaces`), told once from the load's own reads (issue #988) and kept

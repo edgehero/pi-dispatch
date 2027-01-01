@@ -77,7 +77,8 @@ import { isTodo, todoCameBack, todoHeld } from "@edgehero/pi-dispatch/question-t
 import { onClock } from "../when.mjs";
 import { setAskText, setLead, setWord } from "../question-set-part.mjs";
 import { todoProjectOf } from "../../todo-task-view.mjs";
-import { TODO_WORDS, todoClock, todoListText, todoPlace, todoViewerText } from "../todo-part.mjs";
+import { projectOfItem } from "../project-keep.mjs";
+import { TODO_WORDS, todoClock, todoListText, todoPlace, todoReady, todoViewerText } from "../todo-part.mjs";
 import { answerFirstText } from "@edgehero/pi-dispatch/approval-first";
 import { decisionsCount, decisionsSentence } from "./goal-decisions.mjs";
 import { waitsForTest } from "@edgehero/pi-dispatch/work-lanes";
@@ -1007,9 +1008,12 @@ export function needsItemsOf(need, view, projects) {
     // its kind beside it says already.
     // Issue #1462: an always-on automation's is reported on its own page, with the question named, as its words are answered there.
     const todoAt = resident ? (over) => hrefTo(view, "resident", { name: p.resident, question: p.question?.id, ...over }) : (over) => askHref(view, p, over);
-    const todoOf = !todo || !operator ? null : { question: p.question, words: todoWords, env: view.env ?? {}, resident: resident ? p.resident : null, ...(p.kind === "local" && { folder: true }), act: act && first === null && p.question.state === "open" && /^[a-f0-9]{64}$/.test(p.question.id ?? "") && Number.isSafeInteger(p.question.generation), href: (what) => todoPlace(todoAt, p.question.id, what),
+    const todoOf = !todo || !operator ? null : { question: p.question, words: todoWords, env: view.env ?? {}, resident: resident ? p.resident : null,
+      // Whose lists its closed sites were held to: those of the task's project, which an always-on automation's request names by its task alone (issue #1872).
+      project: resident ? (typeof spoken?.item === "string" ? projectOfItem(spoken.item, view.data?.snapshot?.projects?.projects) : null) : p.project ?? null,
+      ...(p.kind === "local" && { folder: true }), act: act && first === null && p.question.state === "open" && /^[a-f0-9]{64}$/.test(p.question.id ?? "") && Number.isSafeInteger(p.question.generation), href: (what) => todoPlace(todoAt, p.question.id, what),
       // Issue #1860: New task filled with what it asks, and the tasks that were made so far (null where that was not read). Only on a page that asked for those: no other offers to make one without saying what there is.
-      make: act && view.data?.todoTasks !== undefined && todoWords !== null && projectId(todoProjectOf(p, view.data.snapshot, todoWords)) !== null && p.question.state === "open" ? hrefTo(view, "task-new", { todo: p.question.id }) : null, tasks: view.data?.todoTasks === null ? null : own(view.data?.todoTasks, p.question.id) ?? [], taskHref: (item) => hrefTo(view, "task", { item }) };
+      make: act && view.data?.todoTasks !== undefined && todoWords !== null && projectId(todoProjectOf(p, view.data.snapshot, spoken)) !== null && p.question.state === "open" ? hrefTo(view, "task-new", { todo: p.question.id }) : null, tasks: view.data?.todoTasks === null ? null : own(view.data?.todoTasks, p.question.id) ?? [], taskHref: (item) => hrefTo(view, "task", { item }) };
     const todoTitle = todo && operator ? own(view.data?.workTitles?.titles ?? null, askItemOf(view, p)) : null;
     // Issue #1240: what the project's council made of it, in the request's own labels where this page may show them.
     const council = p.council ?? null;
@@ -1033,7 +1037,7 @@ export function needsItemsOf(need, view, projects) {
       : fresh ? `${waitsPaused(p, view) ? "Your answer goes to the run that waits for it." : "Your answer starts a new run."}${forge ? ` It is posted on ${forge} with your name.` : ""}`
       : p.question?.mode === "resume" && check?.ok === true ? `Your answer resumes this run.${forge ? ` It is posted on ${forge} with your name.` : ""}` : null;
     items.push({
-      kind, ...(word ? { word } : {}), result, project, prio: requestPriority(p, view.now), at, hold: [holdIdOf(p)], request: p, onHold: todoHeld(p.question, view.now) !== null, ...(first !== null ? { waitsTurn: true } : {}), limits: check?.ok === true ? check : null,
+      kind, ...(word ? { word } : {}), result, project, prio: requestPriority(p, view.now), at, hold: [holdIdOf(p)], ticked: todoReady(p.question), request: p, onHold: todoHeld(p.question, view.now) !== null, ...(first !== null ? { waitsTurn: true } : {}), limits: check?.ok === true ? check : null,
       // Issue #1357: what its own page draws the answer from (`panels/request.mjs`), an operator's who may answer alone.
       asked: full ? { text: said, choices, labelOf, suggested: marked, advised: advised !== null, pi: typeof rec?.choice === "string" ? labelOf(rec.choice) : null, sure: rec?.sure ?? null, why: rec?.why ?? null, change: typeof rec?.change === "string" ? rec.change : null } : { text: null, choices: [], labelOf: null, suggested: null, why: null, change: null },
       jobId: typeof p.jobId === "string" ? p.jobId : null,

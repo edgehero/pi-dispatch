@@ -41,7 +41,7 @@ import { html, linesOf, quotedLinesOf } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { RESIDENT_WORDS_WHOLE, residentWordsWhole, timeHtml } from "./panels/common.mjs";
 import { requestTableHtml } from "./request-table.mjs";
-import { todoAfterText, todoBackText, todoBriefHtml, todoFacts, todoForOne, todoHoldNoteHtml, todoLinks, todoReturnedHtml } from "./todo-part.mjs";
+import { todoAfterText, todoBackText, todoBriefHtml, todoFacts, todoForOne, todoHoldNoteHtml, todoLinks, todoReady, todoReadyText, todoReturnedHtml } from "./todo-part.mjs";
 
 /** How many items Home's Needs you draws; past it the panel says how many of how many, and All on Tasks. */
 export const NEEDS_YOU_HOME_MAX = 5;
@@ -275,13 +275,13 @@ export function goalsWeigh(held) {
 
 /**
  * The order Needs you lists items in: what holds up the most goals, then the least slack among them (`held`, issue #1674), then Blocking, then High, then the oldest (by `at`), an
- * item whose start is not known last. Stable, so items of one rank and age keep the order they were built in. `hold` the ids an item has in `held`.
+ * item whose start is not known last. A To do whose steps are all ticked (`ticked`, issue #1872) goes before the others of its rank: one press settles it. Stable, so items of one rank and age keep the order they were built in. `hold` the ids an item has in `held`.
  */
 export function needsYouOrder(items, held = null) {
   const rank = (item) => PRIO_RANK[item?.prio] ?? 2;
   const at = (item) => (Number.isFinite(item?.at) ? item.at : Infinity);
   const weigh = goalsWeigh(held);
-  return items.map((item, i) => ({ item, i })).sort((a, b) => weigh(a.item?.hold ?? [], b.item?.hold ?? []) || rank(a.item) - rank(b.item) || at(a.item) - at(b.item) || a.i - b.i).map(({ item }) => item);
+  return items.map((item, i) => ({ item, i })).sort((a, b) => weigh(a.item?.hold ?? [], b.item?.hold ?? []) || rank(a.item) - rank(b.item) || (b.item?.ticked === true) - (a.item?.ticked === true) || at(a.item) - at(b.item) || a.i - b.i).map(({ item }) => item);
 }
 
 /**
@@ -295,7 +295,7 @@ export function needsYouRequestIds(snapshot, now = null, of = null) {
   if (snapshot?.parkedUnreachable) return { questions: [], approvals: [] };
   const rows = (Array.isArray(snapshot?.parked) ? snapshot.parked : []).filter((p) => p && p.answered !== true && typeof p.answering !== "string" && !councilHas(p.council, now) && todoHeld(p.question, now) === null && (of === null || needGroupOf({ kind: requestKindOf(p), request: p }) === of));
   // Issue #1461: a question by when it opened, as its row is drawn (`waitingSinceOf`), so the rows read are the rows shown.
-  const ordered = needsYouOrder(rows.map((p) => ({ p, prio: requestPriority(p, now), at: waitingSinceOf(p), hold: [holdIdOf(p)] })), snapshot?.goalsHeld);
+  const ordered = needsYouOrder(rows.map((p) => ({ p, prio: requestPriority(p, now), at: waitingSinceOf(p), hold: [holdIdOf(p)], ticked: todoReady(p.question) })), snapshot?.goalsHeld);
   const questions = ordered.filter(({ p }) => p.reason !== "awaiting-approval" && /^[a-f0-9]{64}$/.test(p.question?.id ?? "")).slice(0, NEEDS_YOU_HOME_MAX).map(({ p }) => p.question.id);
   const approvals = ordered.filter(({ p }) => p.reason === "awaiting-approval" && /^[a-f0-9]{64}$/.test(p.approval?.requestId ?? "")).slice(0, NEEDS_YOU_HOME_MAX).map(({ p }) => p.approval.requestId);
   return { questions: [...new Set(questions)], approvals: [...new Set(approvals)] };
@@ -456,7 +456,7 @@ function factsHtml(item, { full = false, now = null } = {}) {
   const author = typeof item.todoOf?.resident === "string" ? item.todoOf.resident : null;
   const its = author === null ? pis : (words) => (full ? html`${words} <span class="ny__who">· ${author}</span>` : words);
   // Issue #1470: a To do has its steps, its day and its cost outside in place of a suggestion.
-  const todo = item.todoOf && item.answered !== true ? todoFacts(item.todoOf.question, item.todoOf.words, { now, act: item.todoOf.act, full, project: item.project, said: its, author, env: item.todoOf.env, href: item.todoOf.href }) : [];
+  const todo = item.todoOf && item.answered !== true ? todoFacts(item.todoOf.question, item.todoOf.words, { now, act: item.todoOf.act, full, project: item.todoOf.project ?? null, said: its, author, env: item.todoOf.env, href: item.todoOf.href, answer: full ? item.todoAnswer ?? null : null}) : [];
   const facts = [...(item.changed ? [["What changed", pis(item.changed)]] : []), ...(item.why ? [["Why you", item.why]] : []), ...todo, ...(item.gate ? [["Gate", item.gate]] : []), ...(item.todo ? [["What to do", item.todo]] : item.suggest ? [["pi suggests", pis(item.suggest)]] : []), ...(item.blocks ? [["Blocks", its(item.blocks)]] : []), ...(item.spent ? [["Spent", item.spent]] : [])];
   return facts.length === 0 ? null : html`<dl class="ny__f">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
 }
@@ -633,10 +633,12 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
   // Issue #1470: a To do's buttons each lead to its form with that choice picked; on the day it waited for, what it asks first is that,
   // and one whose report came back says who reported it. None of them is solid where its words could not be read.
   const todo = item.todoOf ?? null;
-  const links = todo?.act && size !== "full" ? todoLinks(todo.question, { href: todo.href, now, solid: solid && todo.words !== null && todo.words !== undefined, most: size === "card" ? NEED_CARD_CHOICES : 3 }) : null;
+  const links = todo?.act && size !== "full" ? todoLinks(todo.question, { href: todo.href, todo: todo.words, resident: todo.resident ?? null, folder: todo.folder === true, now, solid: solid && todo.words !== null && todo.words !== undefined, most: size === "card" ? NEED_CARD_CHOICES : 3 }) : null;
   const cameBack = todo === null || item.answered === true ? null : todoReturnedHtml(todo.question, todo.words, now);
   const came = todo === null || item.answered === true ? null : cameBack ?? todoBackText(todo.question, todo.words, now);
   const back = came === null ? null : html`<p class="ny__lead">${came}</p>${cameBack === null ? todoHoldNoteHtml(todo.words) : null}`;
+  // Issue #1872: a tick tells pi nothing, so one that is done and not sent says so wherever its press is.
+  const ready = todo === null || item.answered === true || !todoReady(todo.question, now) ? null : html`<p class="ny__s">${todoReadyText(todo.question, todo.words, todo.resident ?? null).replace(/^./, (c) => c.toUpperCase())}</p>`;
   const after = item.readOnly ? null : links !== null ? todoAfterText(item.ref, todo.words, { resident: todo.resident ?? null, folder: todo.folder === true }) : item.after;
   // In full, an Answer that leads elsewhere is the one thing to press there, so it may be the solid one.
   const own = size === "full" && solid && !answer && !item.readOnly && typeof item.answerHref === "string" ? ui.btn({ href: item.answerHref, kind: ["sm", "answer"], icon: "comment", label: "Answer" }) : links ?? item.acts ?? null;
@@ -660,7 +662,7 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
     const cardActs = answer || answerLink || links || item.acts ? html`<div class="ny__acts">${answer ?? answerLink ?? links ?? item.acts}${said}</div>` : null;
     const meta = item.meta ? html`<p class="tk__meta">${item.meta}</p>` : null;
     // `data-slot-here`: the card a choice's preview is for, marked while that stands above the lanes (`script.mjs` `openSlot`).
-    return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false, group: true, viewer })}${target}<p class="ny__s">${name}</p>${title}${back ?? leadHtml(item, { compact: true })}${effect}${detail}${item.fold ?? null}${beside}${advice}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
+    return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false, group: true, viewer })}${target}<p class="ny__s">${name}</p>${title}${back ?? leadHtml(item, { compact: true })}${effect}${detail}${item.fold ?? null}${beside}${advice}${suggest}${ready}${blocks}${more}${ro}${cardActs}${meta}</article>`;
   }
   if (size === "full") {
     // Issue #1462: an always-on automation's To do is its own words, so its folds are credited to it by name.

@@ -17,6 +17,7 @@
  */
 import { createHash } from "node:crypto";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
+import { markOf } from "../sites-opened.mjs";
 import { fileFormValueDigest } from "../file-form-fields.mjs";
 import { egressNamesOf, listed, planProjectEgress, planTriggerEgress, wideWords } from "../egress-plans.mjs";
 import { allowedAnswer, asksStill, hostsAsked, SITE_LEVELS } from "../egress-answer.mjs";
@@ -141,7 +142,9 @@ async function previewEveryone(ask, ctx, snapshotOf) {
   if (read === null) return { refusal: `The machines could not be read just now, so nothing was asked of one. ${NOTHING}`, status: 503 };
   const hosts = ask.host === null ? read.hosts.filter((h) => !(Array.isArray(h.egressLists) && h.egressLists.length === 0)).map((h) => h.name) : [ask.host];
   const none = ask.host === null ? read.hosts.filter((h) => !hosts.includes(h.name)).map((h) => h.name) : [];
-  if (hosts.length === 0) return { refusal: `${read.hosts.length === 0 ? "No machine runs now" : "No machine that runs now has an egress policy"}, so there is no list to change. ${NOTHING}`, status: 409 };
+  // A registry read in part may have missed the one that runs, so it is no proof that none does.
+  if (hosts.length === 0 && read.unread) return { refusal: `Not every machine could be read just now, so nothing was asked of one. ${NOTHING}`, status: 503 };
+  if (hosts.length === 0) return { refusal: `${read.hosts.length === 0 ? "No machine runs now" : "No machine that runs now has an egress policy"}, so there is no list to change. ${NOTHING}`, status: 409, noList: true };
   const input = { list: ask.list, change: ask.change, names: ask.names };
   const answers = await Promise.all(hosts.map(async (host) => ({ host, got: await ctx.a.hostRequests.askHost({ host, op: "egress-lists", phase: "plan", input, by: byOf(ctx) }) })));
   const planned = answers.filter(({ got }) => got?.state === "planned" && got.plan && got.digest).map(({ host, got }) => ({ host, digest: got.digest, plan: got.plan }));
@@ -191,6 +194,9 @@ async function applyEveryone(entry, ctx) {
   return { invalid: `${words}.`, ...(answers.some(({ got }) => got === null || got.state === "unknown" || got.state === "partial") ? { partial: true } : {}) };
 }
 
+/** The automation on row `index` as `sites-opened` knows it again, or null where the file can't say: then nothing is kept of who opened a site for it. */
+const markAt = (ctx, index) => { try { return markOf(JSON.parse(ctx.fs.readFileSync(ctx.a.paths.triggersPath, "utf8")).triggers, index); } catch { return null; } };
+
 /** The three actions, from the table's own file action, its writers and its bounded snapshot read. */
 export function makeEgressActions({ fileAction, writeProjects, writeTriggers, snapshotOf }) {
   return EGRESS_ACTION_NAMES.map((name) => {
@@ -212,9 +218,20 @@ export function makeEgressActions({ fileAction, writeProjects, writeTriggers, sn
         if (ask.level === "everyone") return shown(await previewEveryone(ask, ctx, snapshotOf));
         const out = await files[ask.level].preview(ask, ctx);
         if (!out.plan) return out;
-        return shown({ ...out, danger: (ask.change === "add") === (ask.list === "allow"), summary: [...out.summary, REACH, EGRESS_OPEN_STAYS, ...heldLines(await machines(ctx, snapshotOf), { remove: ask.change === "remove" }), COPIES], payload: { ...out.payload, level: ask.level } });
+        return shown({ ...out, danger: (ask.change === "add") === (ask.list === "allow"), summary: [...out.summary, REACH, EGRESS_OPEN_STAYS, ...heldLines(await machines(ctx, snapshotOf), { remove: ask.change === "remove" }), COPIES], payload: { ...out.payload, level: ask.level, listed: { list: ask.list, names: out.plan.names ?? ask.names, of: ask.level === "project" ? ask.project : markAt(ctx, ask.index) } } });
       },
-      apply: (entry, ctx) => (Array.isArray(entry.payload?.asks) ? applyEveryone(entry, ctx) : files[entry.payload.level].apply(entry, ctx)),
+      async apply(entry, ctx) {
+        const everyone = Array.isArray(entry.payload?.asks);
+        const done = await (everyone ? applyEveryone(entry, ctx) : files[entry.payload.level].apply(entry, ctx));
+        // Issue #1872: who opened a site and when, for the To dos that met it. The list is changed either way, so a write that fails is no failure of it.
+        const { list, names = [], of = null } = (everyone ? entry.payload.input : entry.payload.listed) ?? {};
+        if (done?.ok === true && list === "allow") {
+          const where = { names, level: everyone ? "everyone" : entry.payload.level, of };
+          if (name === "egress-allow") await ctx.a.sitesOpened?.opened({ ...where, by: byOf(ctx) });
+          if (name === "egress-remove") await ctx.a.sitesOpened?.closed(where);
+        }
+        return done;
+      },
     };
   });
 }

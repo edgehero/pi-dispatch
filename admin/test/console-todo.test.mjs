@@ -64,9 +64,10 @@ test("a due To do is drawn truthfully on its task, in Needs you and on the board
     for (const said of ["buy two batteries?", "EVIL&lt;img src=x onerror=1&gt;@all swap them", "pi asked for something only a person can do", "1 of 2 done", "Fri 30 Oct", "about €38.50 EVIL&lt;img src=x onerror=1&gt;@all a month, paid by you, not by pi-dispatch: pi&#39;s estimate", "pi never buys or books", "or pi-dispatch chat on a machine"]) assert.ok(page.includes(said), `${mode}: ${said}`);
     // What pi wants back by the name pi gave it, on the box that takes it, and what pi does after each report, in pi's words.
     assert.match(page, /ticked by (?:<[^>]+>)*ada-token/);
-    assert.match(page, /<label for="[^"]+-done-reference">EVIL&lt;img src=x onerror=1&gt;@all order number<\/label>/);
+    assert.match(page, /<span class="field__l">EVIL&lt;img src=x onerror=1&gt;@all order number<\/span><input[^>]*name="reference"/);
     const no = await drawTask(OPS16, { snapshot: s, fleet: fleetWith(r), query: "do=no" });
-    for (const [way, said] of [["Done", "EVIL&lt;img src=x onerror=1&gt;@all checks the log"], ["I can&#39;t do it", "EVIL&lt;img src=x onerror=1&gt;@all orders a new one"]]) assert.match(way === "Done" ? page : no, new RegExp(`<b>${way}</b>(?:<[^>]+>)*${said}`), way);
+    assert.match(page, /<p class="do-e__w">EVIL&lt;img src=x onerror=1&gt;@all checks the log\./);
+    assert.match(no, /<b>I can&#39;t do it<\/b>(?:<[^>]+>)*EVIL&lt;img src=x onerror=1&gt;@all orders a new one/);
     const list = await drawNeeds({ snapshot: s, fleet: fleetWith(r)(s) });
     const board = await drawTasks({ snapshot: s, fleet: fleetWith(r)(s) });
     for (const [where, html] of Object.entries({ page, list, board })) {
@@ -183,7 +184,7 @@ test("the run that asked: its page draws the To do once, says what was reported 
   const open = record({ mode: "resume" });
   assert.equal(String(runChat(view("operator", open))), "", "not twice");
   const card = String(runQuestion(view("operator", open)));
-  assert.match(card, /pi-dispatch chat gh-ups1/);
+  assert.match(card, /data-todo-end="7{64}"/, "and it is done with where it is read");
   assert.ok(!/data-action="(?:parked|question)-answer"/.test(card));
   const settled = record({ mode: "resume", state: "claimed", answer: { decisionId: "d", actor: { kind: "operator", id: "h" }, at: TASKS_NOW, by: "rob-token", text: `${HOSTILE} left outside`, continuation: "gh-question-777777777777-2", report: { outcome: "done", reference: `${HOSTILE} AB-1` } } });
   const over = { mode: null, state: "answered", says: "answered", newer: { known: true, jobId: "gh-question-777777777777-2" } };

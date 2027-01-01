@@ -22,7 +22,9 @@ import { createTriggerEnvironmentActions } from "../src/trigger-environment-plan
 import { TRIGGER_GETS_WORDS as W, triggerGetsOf } from "../src/trigger-gets-view.mjs";
 import { ERROR_KINDS, errorPage } from "../src/console/error-pages.mjs";
 import { LIVE_DEFAULTS } from "../src/console/live.mjs";
-import { TODO_DO, TODO_WORDS } from "../src/console/todo-part.mjs";
+import { TODO_DO, TODO_WORDS, todoDoneLabel } from "../src/console/todo-part.mjs";
+import { LOOK_MAX } from "../src/console/todo-ways.mjs";
+import { TOOL_HOSTS } from "../src/tool-hosts.mjs";
 import { ENDED_REASONS, endedNotices } from "../src/console/session-ends.mjs";
 import { LOADED_MAX_OVERLAY_NAMES, LOADED_MAX_PACKAGES } from "../../worker/src/loaded-record.mjs";
 import { HOSTS_OFFERED, LOADED_STATES, loadedVerdict, outcomeNote, runningVerdict } from "../src/loaded-words.mjs";
@@ -938,16 +940,20 @@ test("docs/console.md's To do section and its two tables: the choices, their ord
   // The way each `?do=` opens, by the words it is drawn in: one more way needs its row or its sentence here.
   const ways = { ordered: TODO_WORDS.ordered, done: TODO_WORDS.done, no: TODO_WORDS.no, cannot: TODO_WORDS.cannot, remind: TODO_WORDS.remind, day: TODO_WORDS.another };
   assert.deepEqual(Object.keys(ways), [...TODO_DO]);
-  assert.deepEqual(tableRows(doc, "| You pick | It asks for | What it does |").map(([pick]) => pick), TODO_DO.slice(0, 3).map((way) => `**${ways[way]}**`));
+  // Done is no pick since #1872: it stands under the steps by itself.
+  assert.deepEqual(tableRows(doc, "| You pick | It asks for | What it does |").map(([pick]) => pick), [TODO_WORDS.ordered, TODO_WORDS.no, TODO_WORDS.remindOn].map((way) => `**${way}**`));
+  assert.deepEqual(tableRows(doc, "| The line says | Its button | What it does |").map(([, button]) => button), [TODO_WORDS.read, "Let pi search", TODO_WORDS.check, TODO_WORDS.openList, TODO_WORDS.lookAgain].map((words) => `**${words}**`));
+  assert.ok(Object.values(TOOL_HOSTS).every((tool) => tool.label === "Let pi search"), "each tool with a site of its own has its button in that table");
+  assert.ok(flat(section).includes(`at most ${LOOK_MAX}`));
   assert.ok(tableRows(doc, "| You pick | It asks for | What it does |")[0][1].startsWith(`The day it ${TODO_WORDS.comes.slice("It ".length)}`));
   const bold = [...flat(section).matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1]);
-  for (const key of ["ordered", "notYet", "done", "cannot", "more", "remind", "early", "another", "back", "show", "again", "send"]) assert.ok(bold.includes(TODO_WORDS[key]), `${key}: ${TODO_WORDS[key]}`);
+  for (const key of ["ordered", "notYet", "done", "cannot", "remind", "remindOn", "early", "another", "back", "show", "again", "noteAdd", "open", "arrived", "paste", "others"]) assert.ok(bold.includes(TODO_WORDS[key]), `${key}: ${TODO_WORDS[key]}`);
   for (const said of [`"${TODO_WORDS.wait} Sat 12 Dec"`, '"Did it arrive?"', TODO_WORDS.never]) assert.ok(flat(section).includes(said), said);
   assert.ok(flat(doc).includes(`**${TODO_WORDS.sendAgain}** stands before them`));
   // The actions table: each button under the action it asks, and the two that cost nothing said so, as the actions have it.
   const rows = tableRows(doc, "| Where | Action | What it does |").filter(([, , does]) => /`todo-/.test(does) && !/`parked-answer`/.test(does));
   const plain = (word) => word.replace(/…$/, "");
-  assert.deepEqual(rows.map(([, action]) => action), [[TODO_WORDS.send, TODO_WORDS.again], [plain(TODO_WORDS.ordered).split(",")[0], plain(TODO_WORDS.remind), TODO_WORDS.notYet, TODO_WORDS.another, TODO_WORDS.back, TODO_WORDS.show], ["A To do's steps"]].map((words) => words.join(", ")));
+  assert.deepEqual(rows.map(([, action]) => action), [[...todoDoneLabel().split(", "), TODO_WORDS.again], [`${TODO_WORDS.lookAgain} for all`], [plain(TODO_WORDS.ordered).split(",")[0], plain(TODO_WORDS.remind), TODO_WORDS.notYet, TODO_WORDS.another, TODO_WORDS.back, TODO_WORDS.show], ["A To do's steps"]].map((words) => words.join(", ")));
   const named = rows.map(([, , does]) => [...does.matchAll(/`(todo-[a-z]+)`/g)].map((m) => m[1]));
   assert.deepEqual(named.flat().sort(), ACTIONS.filter((a) => a.name.startsWith("todo-")).map((a) => a.name).sort());
   named.forEach((names, i) => { for (const name of names) assert.equal(/It costs money/.test(rows[i][2]), ACTIONS.find((a) => a.name === name).paid, name); });

@@ -85,7 +85,7 @@ const panelOf = (state, id) => {
 	throw new Error(`no ${id} in ${state}`);
 };
 /** The address each golden is served at, whose `open` is the one its golden was drawn for. */
-const PAGES = Object.freeze({ "/tasks/github%3Aacme%2Fweb%23556?do=no": "task-todo-no", "/tasks?open=github:acme/web%23516": "tasks-ready", "/tasks?open=github:acme/api%23131": "tasks-asks", "/tasks?open=github:acme/web%23415": "tasks-approval", "/tasks?open=github:acme/docs%2388": "tasks-words", "/parked": "needs-story", "/parked?raised": "needs-raised", "/tasks": "tasks-goals", "/tasks?q=export": "tasks-goals-search", "/?kind=do": "overview-decisions-do", "/tasks/new?project=web": "task-new", "/tasks/new": "task-new", "/tasks/new?ask=0123456789abcdef": "task-new-pending", "/tasks/new?project=billing&automation=4": "task-new-choices", "/tasks/new?project=ops&folder=0": "task-new-folder", "/tasks/local%3Aops%2315": "task-folder-change", "/tasks/local%3Aops%2315?change=1": "task-folder-seen", "/tasks/local%3Aops%2315?kept": "task-folder-kept", "/": "../overview", "/tasks?todo": "tasks-todo-open", "/tasks/github%3Aacme%2Fdocs%2393?do=done": "task-todo-done", "/tasks/github%3Aacme%2Fdocs%2393?do=remind": "task-todo-remind", "/tasks/github%3Aacme%2Fdocs%2393?held": "task-todo-held", "/tasks/github%3Aacme%2Fdocs%2393?reported": "task-todo-reported" });
+const PAGES = Object.freeze({ "/tasks/github%3Aacme%2Fweb%23556?do=no": "task-todo-no", "/tasks?open=github:acme/web%23516": "tasks-ready", "/tasks?open=github:acme/api%23131": "tasks-asks", "/tasks?open=github:acme/web%23415": "tasks-approval", "/tasks?open=github:acme/docs%2388": "tasks-words", "/parked": "needs-story", "/parked?raised": "needs-raised", "/tasks": "tasks-goals", "/tasks?q=export": "tasks-goals-search", "/?kind=do": "overview-decisions-do", "/tasks/new?project=web": "task-new", "/tasks/new": "task-new", "/tasks/new?ask=0123456789abcdef": "task-new-pending", "/tasks/new?project=billing&automation=4": "task-new-choices", "/tasks/new?project=ops&folder=0": "task-new-folder", "/tasks/local%3Aops%2315": "task-folder-change", "/tasks/local%3Aops%2315?change=1": "task-folder-seen", "/tasks/local%3Aops%2315?kept": "task-folder-kept", "/": "../overview", "/tasks?todo": "tasks-todo-open", "/tasks/github%3Aacme%2Fdocs%2393?do=done": "task-todo-done", "/tasks/github%3Aacme%2Fdocs%2393?do=remind": "task-todo-remind", [`/tasks/github%3Aacme%2Fdocs%2393?do=ordered&question=${"93".repeat(32)}`]: "task-todo-order", "/tasks/github%3Aacme%2Fdocs%2393?held": "task-todo-held", "/tasks/github%3Aacme%2Fdocs%2393?reported": "task-todo-reported" });
 /** A To do's own page, whose address has no choice in it, and the id its form, its steps and its preview name it by. */
 const TODO = "/tasks/github%3Aacme%2Fdocs%2393";
 const TODO_STEPS = [...golden("task-todo").matchAll(/data-type="int"><label class="do-t"><input type="checkbox"[^>]*><b>([^<]+)<\/b>/g)].map((m) => m[1]);
@@ -881,9 +881,11 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		const todoForm = "form[data-action='todo-report'][id]";
 		const ticks = () => evaluate("(() => { const f = [...document.querySelectorAll('[data-todo-steps] form')]; return { ticked: f.map((x) => x.querySelector('input[type=checkbox]').checked), on: f.indexOf(document.activeElement.closest('form')), scroll: Math.round(scrollY), slot: document.getElementById('confirm-slot').hidden, banner: document.querySelector('[data-done]') !== null, reads: performance.getEntriesByType('navigation').length }; })()");
 		const ticked = (want) => until(`(() => { const p = document.querySelector('[data-todo-steps]'); return [...p.querySelectorAll('input[type=checkbox]')].map((x) => x.checked).join() === ${JSON.stringify(want.join())} && p.querySelectorAll('.do-s--done').length === ${want.filter(Boolean).length}; })()`, `the steps ${want.join()}`);
-		const shownFields = () => evaluate(`[...document.querySelectorAll(${JSON.stringify(`${todoForm} .field [name]`)})].filter((e) => e.getClientRects().length > 0).map((e) => e.name)`);
-		const put = (name, value) => evaluate(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(`${todoForm} .field [name="${name}"]`)})].find((x) => x.getClientRects().length > 0); e.focus(); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-		const wayOf = (value) => pressed(`${todoForm} input[value="${value}"]`);
+		const put = (name, value, form = todoForm) => evaluate(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(`${form} .field [name="${name}"]`)})].find((x) => x.getClientRects().length > 0); e.focus(); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+		const noForm = `${todoForm}:not([data-todo-end])`;
+		const holdForm = "form[data-action='todo-hold'][id]";
+		const fieldsOf = (form) => evaluate(`[...document.querySelectorAll(${JSON.stringify(`${form} [name]:not([type=radio])`)})].filter((e) => e.getClientRects().length > 0).map((e) => e.name)`);
+		const wayOf = (value) => pressed(`${noForm} input[value="${value}"]`);
 		for (const [width, height] of SIZES) {
 			await size(width, height);
 			for (const path of [TODO, "/tasks?todo"]) {
@@ -927,52 +929,59 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 				const wide = await evaluate("(() => { const p = document.querySelector('[data-todo-steps]').getBoundingClientRect(); return { sideways: document.documentElement.scrollWidth - innerWidth, low: Math.min(...[...document.querySelectorAll('[data-todo-steps] label')].map((l) => Math.round(l.getBoundingClientRect().height))), inside: p.left >= 0 && p.right <= innerWidth }; })()");
 				assert.ok(wide.sideways <= 0 && wide.inside && wide.low >= 18, `${path} at ${width}x${height}: ${JSON.stringify(wide)}`);
 			}
-			// Its form: no field before a way is picked, then that way's alone; the arrow keys pick too.
-			server.serving.done = false;
+			// How it ends (issue #1872): what pi asked to have back and the one button, right under the last step, with the other answers as links beside them.
+			server.serving.done = false; server.serving.ticks = new Set();
 			await open(TODO);
-			assert.deepEqual(await shownFields(), [], "nothing is asked before a way is picked");
+			assert.deepEqual(await fieldsOf(todoForm), ["reference", "date", "note"], "what pi asked for stands above the button");
+			assert.ok(await evaluate(`(() => { const f = document.querySelector(${JSON.stringify(todoForm)}); return document.querySelector('[data-todo-steps]').nextElementSibling === f && f.querySelectorAll('button').length === 1; })()`), "one button, under the steps");
+			const end = () => evaluate(`(() => { const f = document.querySelector(${JSON.stringify(todoForm)}); return [f.classList.contains('do-e--now'), f.querySelector('button[type=submit]').classList.contains('btn--answer'), f.querySelector('[data-end-says]').textContent]; })()`);
 			const asked = () => server.requests.filter((r) => /todo-(?:report|hold)\/preview$/.test(r.path)).length;
-			const had = asked();
-			await click(await pressed(`${todoForm} button[type=submit]`));
-			await click(await wayOf("_wait"));
-			assert.deepEqual(await shownFields(), ["day", "note"]);
-			await click(await pressed(`${todoForm} button[type=submit]`));
+			const had = asked(), open3 = [false, false, `When all ${TODO_STEPS.length} are done`];
+			assert.deepEqual(await end(), open3);
+			for (let i = 0; i < TODO_STEPS.length; i += 1) { await click(await pressed(`[data-todo-steps] li:nth-child(${i + 1}) label b`)); await ticked(TODO_STEPS.map((_, at) => at <= i)); }
+			assert.deepEqual(await end(), [true, true, `All ${TODO_STEPS.length} are ticked, and pi doesn't know it yet`], "the last tick makes it the next thing to press");
+			await click(await pressed("[data-todo-steps] li:nth-child(1) label b"));
+			await ticked(TODO_STEPS.map((_, at) => at > 0));
+			assert.deepEqual(await end(), open3, "and taking one back undoes that");
+			assert.equal(asked(), had, "a tick sends nothing");
+			server.serving.ticks = new Set();
+			// Ordered is an answer of its own: a press leads to its day, and without one nothing is sent.
+			await open(TODO);
+			const ordered = left2("the day of an order");
+			await click(await pressed(".rq-2 a.op[href*='do=ordered']"));
+			await ordered;
+			await until(`document.querySelector(${JSON.stringify(`${holdForm} button[type=submit]:not([disabled])`)}) !== null`, "the order's form");
+			assert.deepEqual(await fieldsOf(holdForm), ["day", "note"]);
+			await click(await pressed(`${holdForm} button[type=submit]`));
 			await new Promise((resolve) => setTimeout(resolve, 100));
-			assert.equal(asked(), had, "an order without its day sends nothing, and no way picked neither");
-			await evaluate(`document.querySelector(${JSON.stringify(`${todoForm} input[value="_wait"]`)}).focus()`);
-			await key("ArrowDown", 40);
-			assert.deepEqual(await shownFields(), ["reference", "date", "note"], "the arrow keys pick the next way, with its own fields");
-			await key("ArrowDown", 40);
-			assert.deepEqual(await shownFields(), ["day", "note"], "and after the last one the first: I don't agree is a page of its own");
+			assert.equal(asked(), had, "an order without its day sends nothing");
 			// I don't agree, a page of its own (issue #1745): each way has its own words, a rule shows once its box is ticked, and what is sent is that way's.
 			await open("/tasks/github%3Aacme%2Fweb%23556?do=no");
-			const asks = async () => (await shownFields()).filter((name) => !name.endsWith("-tick") && name !== "keep");
+			const asks = async () => (await fieldsOf(noForm)).filter((name) => !name.endsWith("-tick") && name !== "keep");
 			assert.deepEqual(await asks(), ["site", "note"], "the site that was closed to it is picked, and no rule is asked for");
 			await click(await wayOf("_leave"));
 			assert.deepEqual(await asks(), ["note"]);
-			await click(await pressed(`${todoForm} input[name="keep"]`));
+			await click(await pressed(`${noForm} input[name="keep"]`));
 			assert.deepEqual(await asks(), ["note", "rule"], "the rule of the way that is picked, and of no other");
-			await put("note", "The page can do without");
-			await click(await pressed(`${todoForm} button[type=submit]`));
+			await put("note", "The page can do without", noForm);
+			await click(await pressed(`${noForm} button[type=submit]`));
 			await previewed("a no's preview");
 			assert.deepEqual((({ outcome, note, keep, rule }) => [outcome, note, keep, typeof rule])(askedOf("todo-report")), ["leave", "The page can do without", "web", "string"]);
 			await open("/tasks/github%3Aacme%2Fweb%23556?do=no");
-			await click(await pressed(`${todoForm} button[type=submit]`));
+			await click(await pressed(`${noForm} button[type=submit]`));
 			await previewed("the preview of a site");
 			assert.deepEqual((({ sites, keep }) => [sites, keep])(askedOf("todo-site")), [["parcels.example"], undefined]);
-			await open(TODO);
 			// The order: its preview right under the form, what it sends, and the task's own page after it.
+			await open(`${TODO}?do=ordered&question=${"93".repeat(32)}`);
 			server.serving.preview = PREVIEWS.order;
-			await click(await wayOf("_wait"));
-			await put("day", "2026-10-10");
-			await put("note", "order BX-2207");
-			await click(await pressed(`${todoForm} button[type=submit]`));
+			await evaluate(`(() => { const f = document.querySelector(${JSON.stringify(holdForm)}); for (const [name, value] of [["day", "2026-10-10"], ["note", "order BX-2207"]]) { const e = f.querySelector('[name="' + name + '"]'); e.focus(); e.value = value; e.dispatchEvent(new Event('input', { bubbles: true })); } })()`);
+			await click(await pressed(`${holdForm} button[type=submit]`));
 			await previewed("an order's preview");
 			const id = await evaluate("document.querySelector('[data-todo-steps]').getAttribute('data-todo-steps')");
 			assert.deepEqual(askedOf("todo-hold"), { questionId: id, generation: 1, hold: "ordered", day: "2026-10-10", note: "order BX-2207" });
-			const under = () => evaluate(`(() => { const f = document.querySelector(${JSON.stringify(todoForm)}), s = document.getElementById('confirm-slot'); return f.nextElementSibling === s || f.contains(s); })()`);
+			const under = (form = todoForm) => evaluate(`(() => { const f = document.querySelector(${JSON.stringify(form)}), s = document.getElementById('confirm-slot'); return f.nextElementSibling === s || f.contains(s); })()`);
 			let bar = await evaluate(BAR);
-			assert.ok(await under(), `right under the form: ${JSON.stringify(bar)}`);
+			assert.ok(await under(holdForm), `right under the form: ${JSON.stringify(bar)}`);
 			inView(bar, `an order at ${width}x${height}: ${JSON.stringify(bar)}`);
 			assert.ok(bar.cut <= 0 && bar.sideways <= 0, `nothing of it is cut off: ${JSON.stringify(bar)}`);
 			previews.push(["an order", `${width}x${height}`, bar.wide, bar.high, ...bar.confirm].join(" "));
@@ -1068,13 +1077,13 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			const mail = await evaluate(`(() => { const m = document.querySelector(${JSON.stringify(`${step(6)} .do-m`)}); return { href: m.querySelector('a[href^="mailto:"]').href, text: m.querySelector("[data-do-text]").textContent }; })()`);
 			assert.equal(new URL(mail.href).searchParams.get("body").replaceAll("\r\n", "\n"), mail.text, `${at}: Open in your mail has the whole text`);
 			assert.equal(await copiedOf(6), mail.text, `${at}: and so has Copy the text`);
-			// Every step ticked: Done is picked, and nothing is sent by it.
+			// Every step ticked: Done is the next thing to press, and nothing is sent by it.
 			const reports = () => server.requests.filter((r) => r.path.startsWith("/api/act/todo-report/")).length, before = reports();
 			await click(await pressed(`${step(7)} label b`));
-			await until("document.querySelector('form[data-action=\"todo-report\"] input[value=\"_done\"]').checked", `${at}: Done is picked once every step is ticked`);
+			await until("document.querySelector('form.do-e--now[data-action=\"todo-report\"] button.btn--answer') !== null", `${at}: Done stands out once every step is ticked`);
 			assert.equal(reports(), before, `${at}: and the person still sends it`);
 			server.push("p-wkc-ask", `${panelOf("task-todo-steps-ticked", "p-wkc-ask")}<span data-picked hidden></span>`);
-			await until("document.querySelector('#p-wkc-ask [data-picked]') !== null", `${at}: a Done that picked itself is no edit of the person's, so the page goes on`);
+			await until("document.querySelector('#p-wkc-ask [data-picked]') !== null", `${at}: a Done that stands out is no edit of the person's, so the page goes on`);
 			// An older request: Ask pi for the steps opens its preview in the step, and what pi wrote comes in on its own.
 			await open(OLDER);
 			server.serving.preview = PREVIEWS.report;

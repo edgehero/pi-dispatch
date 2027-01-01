@@ -38,7 +38,7 @@ import { findingsCount, foundCount, keptFindings, rejectionShort, reviewOfAutoma
 import { END_WORDS } from "../task-end-part.mjs";
 import { NEED_FLAGGED, NEED_GROUPS, NEED_WHY, groupedWordOf, itemMark, itemWordOf, needItemHtml, recordAnswered, taskHoldId } from "../needs-you.mjs";
 import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.mjs";
-import { TODO_WORDS, todoHoldText, todoListText, todoPlace, todoReleaseForm, todoReportedText, todoClock, todoReturnedHtml, todoStory, todoUntilText, todoWordsOf } from "../todo-part.mjs";
+import { TODO_WORDS, todoHoldText, todoListText, todoPlace, todoPress, todoReady, todoReadyText, todoReleaseForm, todoReportedText, todoClock, todoReturnedHtml, todoStory, todoUntilText, todoWordsOf } from "../todo-part.mjs";
 import { COUNCIL_LANE_WORDS, TASK_LANE_ALL, asksNobodyNow, boardOf, cardAsks, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf, withCouncilText } from "../task-board.mjs";
 import { taskMatcher } from "../search.mjs";
 import { explainWait, partsHtml, waitActionsOf, waitContextOf } from "../wait-words.mjs";
@@ -796,8 +796,10 @@ export function listSay(card, view, items) {
   const lead = operatorOf(view) && typeof item.lead === "string" && item.lead !== "" ? `“${item.lead}”` : null;
   // A row has no room for the choices: its button opens the task beside the list, where they stand under the question.
   const back = todo && item.request.question.returned !== undefined;
-  const acts = todo && canAct(view) ? html`<div class="tk__acts">${ui.btn({ href: todoHref(view, card, item.request.question, back ? "again" : "done"), kind: ["sm"], icon: back ? "rerun" : "done", label: back ? TODO_WORDS.sendAgain : TODO_WORDS.more })}</div>` : canAct(view) ? html`<div class="tk__acts">${ui.btn({ href: openHref(view, card.item), kind: ["sm"], icon: approval ? "done" : "comment", label: approval ? "Decide" : "Answer" })}</div>` : null;
-  return { text: html`${lead ?? `${word}: a person ${todo ? "does" : "decides"} this`}${lead === null ? null : html`<small>${back ? html`${todoReturnedHtml(item.request.question, item.todoOf?.words ?? null, view.now)} ` : null}${todo ? html`${NEED_GROUPS.do} · ${todoListText(item.request.question, view.now)}` : groupedWordOf(item, !operatorOf(view))}${item.flagged === true ? `. ${NEED_FLAGGED}` : null}</small>`}`, mark: itemMark(item, { viewer: !operatorOf(view) }), acts };
+  const own = todo ? item.todoOf ?? null : null;
+  const ready = own !== null && todoReady(item.request.question, view.now);
+  const acts = todo && canAct(view) ? html`<div class="tk__acts">${ready && own.act ? todoPress(item.request.question, own.words, { href: (what) => todoHref(view, card, item.request.question, what), resident: own.resident, folder: own.folder === true }) : ui.btn({ href: todoHref(view, card, item.request.question, back ? "again" : "done"), kind: ["sm"], icon: back ? "rerun" : "chev-r", label: back ? TODO_WORDS.sendAgain : TODO_WORDS.open })}</div>` : canAct(view) ? html`<div class="tk__acts">${ui.btn({ href: openHref(view, card.item), kind: ["sm"], icon: approval ? "done" : "comment", label: approval ? "Decide" : "Answer" })}</div>` : null;
+  return { text: html`${lead ?? `${word}: a person ${todo ? "does" : "decides"} this`}${lead === null ? null : html`<small>${back ? html`${todoReturnedHtml(item.request.question, item.todoOf?.words ?? null, view.now)} ` : null}${todo ? html`${NEED_GROUPS.do} · ${ready ? todoReadyText(item.request.question, own.words, own.resident) : todoListText(item.request.question, view.now)}` : groupedWordOf(item, !operatorOf(view))}${item.flagged === true ? `. ${NEED_FLAGGED}` : null}</small>`}`, mark: itemMark(item, { viewer: !operatorOf(view) }), acts };
 }
 
 /** A task's status slot as the list draws it, for a project's own view of the same cards (issue #1328). */

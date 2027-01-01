@@ -316,16 +316,18 @@ test("issue #1462: a To do on its page is drawn as a task's, its steps to tick a
   const form = you.querySelector(`#todo-${RESIDENT_TODO_ID.slice(0, 12)}`) ?? you.querySelectorAll("form").find((f) => f.getAttribute("data-action") === "todo-report");
   assert.ok(form, "its report's form is on its page, its home");
   assert.equal(you.querySelectorAll('form[data-action="todo-tick"]').length, 2, "a box a step");
-  assert.match(textOf(you), /Your report reaches its inbox: no run starts\./);
+  assert.match(textOf(you), /No run starts\./);
   // Fix 4 of the review: its report is told to triage, by name, and its own words are credited to it, never to "the agent" or pi.
-  assert.equal(you.querySelectorAll("[data-way-said]")[0]?.getAttribute("data-tell"), "Tell triage");
-  assert.deepEqual([...new Set(you.querySelectorAll(".ny__who").map((el) => textOf(el).replace(/^.*· /, "")))], ["triage"]);
-  assert.match(textOf(you), /Ordered, not in yet/, "it may wait for a day");
+  assert.equal(textOf(form.querySelector("button[type=submit]")), "Done, tell triage");
+  assert.ok(you.querySelectorAll(".ny__who").every((el) => textOf(el).replace(/^.*· /, "") === "triage"));
+  assert.doesNotMatch(textOf(you), /\bpi (?:goes on|doesn't know)|tell pi|the agent/);
+  assert.match(textOf(you), /Remind me on another day/, "it may wait for a day");
+  assert.doesNotMatch(textOf(you), /Ordered, not in yet/, "nothing of it is bought");
   assert.doesNotMatch(textOf(you), /One more run|pi-dispatch chat/, "no run goes on with it");
-  // Done pressed on a row: the form with Done picked, the parts it wants back as their own fields.
+  // A step ticked: its end still stands right under the steps, with the parts it wants back as their own fields.
   const ticked = parseDocument(String(await RESIDENTS_DRAW["resident-page-todo-ticked.operator"]()));
-  const done = ticked.getElementById("p-wrsc-ask").querySelectorAll('input[type="radio"]').find((r) => r.hasAttribute("checked"));
-  assert.equal(done?.getAttribute("data-posts"), "done");
+  const end = ticked.getElementById("p-wrsc-ask").querySelector("[data-todo-steps]").nextElementSibling;
+  assert.equal(end.getAttribute("data-todo-end"), RESIDENT_TODO_ID);
   assert.match(textOf(ticked.getElementById("p-wrsc-ask")), /1 of 2 done/);
   assert.deepEqual(parsePageQuery("resident", new URLSearchParams(`name=triage&question=${RESIDENT_TODO_ID}&do=done`)).query, { name: "triage", question: RESIDENT_TODO_ID, do: "done" });
   assert.match(parsePageQuery("resident", new URLSearchParams("name=triage&do=buy")).refusal, /do must be one of/);

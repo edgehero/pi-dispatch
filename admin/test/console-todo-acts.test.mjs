@@ -42,9 +42,9 @@ test("in full a To do says its steps, its day and when it becomes High, its cost
   const page = await TODO_ACTS_DRAW["task-todo.operator"]();
   const record = todoRecord();
   assert.match(textOf(ask(page)), /Find out why the UPS beeps The UPS battery is worn out/);
-  assert.equal(factOf(page, "Why it matters"), "Only a person can do it; pi-dispatch cannot check it, so it takes your word.");
+  assert.equal(factOf(page, "Why it matters"), "Only a person can do it; pi-dispatch cannot check it, so it takes your word. A comment on docs#93 does not settle it.");
   for (const step of record.todo.steps) assert.ok(factOf(page, "What to do").includes(step), step);
-  assert.match(factOf(page, "What to do"), /0 of 3 done · pi$/);
+  assert.match(factOf(page, "What to do"), /0 of 3 done When all 3 are done /);
   assert.match(factOf(page, "Needed by"), /^Tue 13 Oct: .*\. High from Mon 12 Oct, one day before$/);
   const cost = factOf(page, "Costs outside");
   assert.match(cost, /^about €\d+(?:\.\d\d)?\b.*, paid by you, not by pi-dispatch: pi's estimate\. pi never buys or books$/);
@@ -54,8 +54,8 @@ test("in full a To do says its steps, its day and when it becomes High, its cost
   const form = formOf(ask(page));
   // Can't do this stands under I don't agree since #1745, with what pi says of it.
   const no = formOf(ask(await drawTodo(todoRecord(), { query: "do=no" })));
-  for (const [where, words] of [[form, record.todo.effects.done], [no, record.todo.effects.cannot]]) assert.ok(textOf(where).includes(`${words} · pi`), words);
-  assert.match(textOf(form), /with a limit of \$1\.00/);
+  assert.ok(textOf(form).includes(`${record.todo.effects.done}. At most $1.00.`), "what comes of it, and the most that costs");
+  assert.ok(textOf(no).includes(`${record.todo.effects.cannot} · pi`));
   const link = ask(page).querySelectorAll('a[target="_blank"]').map((a) => [`${textOf(a.parentElement)} ${/on GitHub$/.test(textOf(a)) ? "github.com" : ""}`.includes(new URL(a.getAttribute("href")).host), a.getAttribute("rel")]);
   assert.ok(link.length > 0 && link.every(([host, rel]) => host && /noopener/.test(rel)), `each names its host beside it and opens in a tab of its own: ${JSON.stringify(link)}`);
 });
@@ -129,26 +129,31 @@ test("a To do with none of its optional parts shows its text and Done, and no li
   for (const name of ["What to do", "Needed by", "Costs outside"]) assert.equal(factOf(page, name), null, name);
   assert.equal(ask(page).querySelectorAll("[data-todo-steps]").length, 0);
   const form = ask(page).querySelector('form[data-action="todo-report"]');
-  const names = form.querySelectorAll('[data-with="_done"]').flatMap((el) => el.querySelectorAll("[name]").map((f) => f.getAttribute("name")));
+  const names = form.querySelectorAll("[name]").filter((f) => f.getAttribute("type") !== "hidden").map((f) => f.getAttribute("name"));
   assert.deepEqual(names, ["note"], "what pi asked to have back and nothing else, and a note that is always taken");
-  assert.match(textOf(form), /Done pi goes on with your report\. One more run, with no dollar limit\./);
+  assert.match(textOf(form), /^When it is done pi goes on with your word\. It has no dollar limit\. Done, tell pi/);
 });
 
 // ---- its form -------------------------------------------------------------------------------------------------------------------
 
-test("the form picks nothing at first; each way shows its own fields alone, by the stylesheet where no script runs, and an address picks one", async () => {
-  const picked = (page) => formOf(parseDocument(page)).querySelectorAll("input[type=radio]").filter((r) => r.hasAttribute("checked")).map((r) => r.value);
+test("how it ends stands right under the last step with its one button, and every other answer is a press beside it that opens its own form", async () => {
   const page = await TODO_ACTS_DRAW["task-todo.operator"]();
-  assert.deepEqual(picked(page), []);
-  const form = formOf(parseDocument(page));
-  assert.deepEqual(form.querySelectorAll("input[type=radio]").map((r) => [r.value, r.getAttribute("data-action-is"), r.getAttribute("data-key"), r.getAttribute("data-posts")]), [["_wait", "todo-hold", "hold", "ordered"], ["_done", "todo-report", "outcome", "done"]]);
-  assert.equal(form.querySelector("a.ny__opt--to").getAttribute("href"), `${URL_93}?do=no&question=${TODO_ID}#${FORM}`, "I don't agree opens its own ways in the form's place");
-  const css = CONSOLE_CSS;
-  for (const row of ["_wait", "_done"]) {
-    assert.ok(form.querySelectorAll(`[data-with="${row}"]`).length > 0, row);
-    assert.ok(css.includes(`[data-with="${row}"]`) || css.includes(`[data-with=${row}]`), `${row}: the stylesheet shows it while its row is picked`);
+  const end = formOf(parseDocument(page));
+  assert.equal(end.getAttribute("data-action"), "todo-report");
+  assert.equal(end.previousElementSibling.getAttribute("data-todo-steps"), TODO_ID, "nothing stands between the last step and its end");
+  assert.equal(end.querySelectorAll("input[type=radio]").length, 0, "nothing to choose first");
+  assert.deepEqual(end.querySelectorAll("button[type=submit]").map(textOf), ["Done, tell pi"]);
+  assert.deepEqual(end.querySelectorAll("[name]").filter((f) => f.getAttribute("type") !== "hidden").map((f) => f.getAttribute("name")), ["reference", "date", "note"], "what pi asked to have back, each by its own name");
+  assert.ok(!textOf(end).includes("grey") && !end.querySelector("button[type=submit]").hasAttribute("aria-disabled"));
+  assert.deepEqual(ask(page).querySelectorAll("a.op").map((a) => [textOf(a.querySelector("b")), a.getAttribute("href")]), [["Ordered, not in yet", "ordered"], ["I don't agree", "no"], ["Remind me on another day", "remind"]].map(([name, what]) => [name, `${URL_93}?do=${what}&question=${TODO_ID}#${FORM}`]));
+  // The end stays where it is while another answer is open, and one button on the page is the filled one.
+  for (const [what, action] of [["ordered", "todo-hold"], ["remind", "todo-hold"], ["no", "todo-report"], ["cannot", "todo-report"]]) {
+    const other = ask(await drawTodo(todoRecord(), { query: `do=${what}` }));
+    assert.equal(formOf(other).getAttribute("data-action"), action, what);
+    assert.ok(other.querySelector(`#${FORM}-done[data-todo-end]`), `${what}: Done is still there`);
+    assert.ok(other.querySelectorAll(".btn--answer").length <= 1, what);
   }
-  for (const [what, value] of [["ordered", "_wait"], ["done", "_done"], ["no", null], ["cannot", "_cannot"]]) assert.deepEqual(picked(await drawTodo(todoRecord(), { query: `do=${what}` })), value === null ? [] : [value], what);
+  assert.deepEqual(formOf(ask(await drawTodo(todoRecord(), { query: "do=cannot" }))).querySelectorAll("input[type=radio]").filter((r) => r.hasAttribute("checked")).map((r) => r.value), ["_cannot"]);
   // An address says one of five things, on a task and on the board, and anything else is no page.
   for (const [name, q] of [["task", { item: DOCS93 }], ["tasks", {}]]) {
     assert.equal(parsePageQuery(name, new URLSearchParams({ ...q, do: "done" })).query.do, "done");
@@ -179,7 +184,8 @@ test("Remind me asks for a day with the near one in it and says its bounds; on t
   assert.match(textOf(session), /at most until Sat 17 Oct, when pi's saved conversation can no longer be resumed/);
   const last = await TODO_ACTS_DRAW["task-todo-last-day.operator"]();
   assert.match(textOf(ask(last)), /It cannot wait for a later day: pi goes on in the conversation it saved, which can be resumed until Thu 8 Oct\./);
-  assert.deepEqual(formOf(parseDocument(last)).querySelectorAll("input[type=radio]").map((r) => r.value), ["_done"]);
+  assert.deepEqual(ask(last).querySelectorAll("a.op b").map(textOf), ["I don't agree"], "no day is offered, and Done is there");
+  assert.equal(formOf(ask(last)).getAttribute("data-todo-end"), TODO_ID);
   assert.ok(!buttons(ask(last)).some((b) => /Remind me/.test(b)));
 });
 
@@ -195,13 +201,13 @@ test("a held To do says who ordered it and until which day, and offers the three
   assert.deepEqual(buttons(held).filter((b) => /early|Another|back/.test(b)), ["It came early", "Another day", "Take it back"]);
   const open = formOf(parseDocument(await TODO_ACTS_DRAW["task-todo-early.operator"]()));
   // What came of it, and no second order: a later day has a button of its own beside it.
-  assert.deepEqual(open.querySelectorAll("input[type=radio]").map((r) => [r.value, r.hasAttribute("checked")]), [["_done", true]], "It came early opens Done");
+  assert.equal(open.getAttribute("data-todo-end"), TODO_ID, "It came early opens Done");
   assert.ok(!textOf(open).includes("It leaves Needs you"), "it is not in Needs you while it waits for its day");
   const another = formOf(parseDocument(await TODO_ACTS_DRAW["task-todo-another-day.operator"]()));
   assert.deepEqual([another.getAttribute("data-action"), another.querySelector('input[name="hold"]').getAttribute("value"), textOf(another.querySelector("button[type=submit]"))], ["todo-hold", "ordered", "Wait until that day"]);
   const back = ask(await TODO_ACTS_DRAW["task-todo-back.operator"]());
   assert.match(textOf(back), /^Needs you .*Did it arrive\? Ordered by ops, [^,]+, for Thu 8 Oct\. Note by ops: order BX-2207/);
-  assert.ok(back.querySelectorAll("label").some((l) => textOf(l).startsWith("Not yet")), "and takes another day");
+  assert.ok(back.querySelectorAll("a.op").some((a) => textOf(a).startsWith("Not yet, another day") && /[?&]do=day&/.test(a.getAttribute("href"))), "and takes another day");
 });
 
 test("a report whose run did not start says why and goes again as it was, its lines whole; one that waits in line is shown with its Withdraw and no second form", async () => {
@@ -303,9 +309,9 @@ test("a To do whose words could not be read says how far it is and offers no way
     assert.ok(!/data-action="todo-/.test(page), "no tick, no report and no day");
   }
   const pr = await drawTodo(todoRecord({ target: { type: "pull_request", number: 93 } }));
-  assert.equal(formOf(ask(pr)).querySelectorAll("input[type=radio]").length, 2);
+  assert.deepEqual([formOf(ask(pr)).getAttribute("data-todo-end"), ask(pr).querySelectorAll("a.op").length], [TODO_ID, 3]);
   const limit = await drawTodo(todoRecord(), { check: { unreachable: true } });
-  assert.match(textOf(formOf(ask(limit))), /opens a pull request · pi\. One more run\./, "no limit is said where none was read");
+  assert.match(textOf(formOf(ask(limit))), /opens a pull request\. Order number/i, "no limit is said where none was read");
 });
 
 test("on Home a To do is a line that opens it whole, where it is ticked and reported", async () => {
@@ -338,7 +344,7 @@ const task = async (state = "task-todo.operator", opts = {}) => runConsoleScript
 test("a tick applies at once where it stands: previewed and confirmed by the page, its steps drawn as the server answers, the focus and what is typed kept, and no page read again", async () => {
   const w = await task();
   const form = formOf(w.document);
-  w.type(form.querySelector('[data-with="_done"] [name="note"]'), "half typed");
+  w.type(form.querySelector('[name="note"]'), "half typed");
   press(w, boxes(w)[1]);
   const asked = w.fetch.open(`${TICK}/preview`);
   assert.deepEqual(asked.body, { questionId: TODO_ID, generation: 1, steps: 2, done: true });
@@ -349,13 +355,13 @@ test("a tick applies at once where it stands: previewed and confirmed by the pag
   await confirmed.answer(200, { ok: true, stepsHtml: stepsHtml([{ step: 2, at: TASKS_NOW, by: "ops" }]) });
   const part = w.document.querySelector("[data-todo-steps]");
   assert.match(textOf(part), /ticked by ops/);
-  assert.match(textOf(part), /1 of 3 done · pi$/, "in full where the page draws it in full");
+  assert.match(textOf(part), /1 of 3 done$/, "in full where the page draws it in full");
   assert.ok(w.document.activeElement === boxes(w)[1], "the focus is on the box that was pressed");
   assert.ok(boxes(w).every((b) => !b.disabled), "the new boxes can be pressed");
-  assert.equal(formOf(w.document).querySelector('[data-with="_done"] [name="note"]').value, "half typed");
+  assert.equal(formOf(w.document).querySelector('[name="note"]').value, "half typed");
   assert.deepEqual([w.location.reloads, w.location.assigned, w.document.scrolls], [0, [], []]);
   w.tick(100);
-  assert.equal(textOf(w.document.querySelector("[data-todo-live]")), "Ticked. 1 of 3 done · pi.", "and is said to a screen reader");
+  assert.equal(textOf(w.document.querySelector("[data-todo-live]")), "Ticked. 1 of 3 done.", "and is said to a screen reader");
   // The same box takes it back, and a press on a page that draws it twice draws both.
   press(w, boxes(w)[1]);
   assert.equal(w.fetch.open(`${TICK}/preview`).body.done, false);
@@ -424,7 +430,7 @@ test("a step somebody else ticked meanwhile shows as it stands, by whom, with no
   assert.match(textOf(w.document.querySelector("[data-todo-steps]")), /ticked by sam/);
   assert.deepEqual([boxes(w)[1].checked, whyOf(w)], [true, ""]);
   w.tick(100);
-  assert.equal(textOf(w.document.querySelector("[data-todo-live]")), "It was ticked already. 1 of 3 done · pi.");
+  assert.equal(textOf(w.document.querySelector("[data-todo-live]")), "It was ticked already. 1 of 3 done.");
 });
 
 test("a panel with the focus on a step takes its next update, so the steps stay where they are and nothing says that updates wait", async () => {
@@ -490,21 +496,14 @@ test("a step's form that a browser sends on Enter is that step's press, and open
   assert.equal(slotOf(w).hidden, true);
 });
 
-test("the way that is picked says which action is asked, with its own fields alone, and needs only its own; a confirmed one lands on the task without the choice in its address", async () => {
-  const pick = (w, value) => { const row = formOf(w.document).querySelector(`input[value="${value}"]`); for (const r of formOf(w.document).querySelectorAll("input[type=radio]")) r.checked = r === row; row.dispatchEvent(new Event("change", { bubbles: true })); };
-  const send = async (value, fill) => { const w = await task(); pick(w, value); fill(w); const needed = formOf(w.document).querySelectorAll("[data-needed]").filter((b) => b.required).map((b) => [b.getAttribute("name"), b.closest("[data-with]").getAttribute("data-with")]); w.submit(formOf(w.document)); const call = w.fetch.calls.at(-1); return { w, needed, url: call.url, body: call.body, call }; };
-  const put = (w, row, name, value) => { formOf(w.document).querySelector(`[data-with="${row}"] [name="${name}"]`).value = value; };
+test("each form asks its own action with its own fields alone, and needs only its own; a confirmed one lands on the task without the choice in its address", async () => {
   const at = { questionId: TODO_ID, generation: 1 };
-  const ordered = await send("_wait", (w) => { put(w, "_wait", "day", "2026-10-10"); put(w, "_wait", "note", "order BX-2207"); put(w, "_done", "note", "typed and left"); });
-  assert.deepEqual([ordered.url, ordered.body, ordered.needed], ["/api/act/todo-hold/preview", { ...at, hold: "ordered", day: "2026-10-10", note: "order BX-2207" }, [["day", "_wait"]]]);
-  const done = await send("_done", (w) => { put(w, "_done", "reference", "BX-2207"); });
+  const send = async (state, fill) => { const w = await task(state); fill(formOf(w.document)); const needed = formOf(w.document).querySelectorAll("[data-needed], [required]").map((b) => b.getAttribute("name")); w.submit(formOf(w.document)); return { needed, url: w.fetch.calls.at(-1).url, body: w.fetch.calls.at(-1).body }; };
+  const put = (form, name, value) => { form.querySelector(`[name="${name}"]`).value = value; };
+  const ordered = await send("task-todo-order.operator", (form) => { put(form, "day", "2026-10-10"); put(form, "note", "order BX-2207"); });
+  assert.deepEqual([ordered.url, ordered.body, ordered.needed], ["/api/act/todo-hold/preview", { ...at, hold: "ordered", day: "2026-10-10", note: "order BX-2207" }, ["day"]]);
+  const done = await send("task-todo.operator", (form) => put(form, "reference", "BX-2207"));
   assert.deepEqual([done.url, done.body, done.needed], ["/api/act/todo-report/preview", { ...at, outcome: "done", reference: "BX-2207" }, []]);
-  // Words typed for a way pick it, so nothing typed is left out without a word.
-  const typed = await task();
-  const note = formOf(typed.document).querySelector('[data-with="_done"] [name="note"]');
-  typed.type(note, "21 minutes");
-  note.dispatchEvent(new Event("input", { bubbles: true }));
-  assert.equal(formOf(typed.document).querySelector('input[value="_done"]').checked, true);
   // Confirmed from an address that opened a way: that one is over, so the task itself is read.
   const w = await task("task-todo-done.operator", { url: `${URL_93}?do=done` });
   w.submit(formOf(w.document));
@@ -554,20 +553,19 @@ test("under I don't agree each way sends its own answer, with the person's words
 
 test("the site that was closed to pi stands first, with what pi tried, and never one a stranger named, a block keeps or a viewer reads (#1745)", async () => {
   const own = ask(await TODO_ACTS_DRAW["task-todo-site.operator"]());
-  const row = formOf(own).querySelector('input[value="_site"]');
-  assert.ok(formOf(own).querySelectorAll("input[type=radio]")[0] === row, "before what a person would do");
-  assert.match(textOf(row.closest("label")), /^Let pi read parcels\.example ?no work for you ?It looks there itself, and you do nothing\. One more run/);
-  assert.deepEqual(own.querySelectorAll(".do-tr li").map(textOf), ["It could not open parcels.example It is on no list. 4 times, in 2 runs", "It searched the web The newest list it found is from 2024"], "what pi-dispatch counted first");
+  assert.deepEqual(own.querySelectorAll(".do-tr li").map(textOf), ["It could not open parcels.example no work for you It is on no list. 4 times, in 2 runs Let pi read it", "It searched the web The newest list it found is from 2024"], "what pi-dispatch counted first, with the button that takes the work away");
+  const tried = own.querySelector(".do-tr"), end = formOf(own);
+  const order = own.querySelectorAll(".do-tr, [data-todo-steps], [data-todo-end]");
+  assert.deepEqual([order.indexOf(tried), order.indexOf(end)], [0, 2], "before what a person would do");
+  assert.deepEqual(own.querySelectorAll(".btn--answer").map(textOf), ["Let pi read it"], "and it is the one filled button");
   const w = await task("task-todo-site.operator", { url: `/tasks/${encodeURIComponent("github:acme/web#556")}` });
-  const form = formOf(w.document);
-  form.querySelector('input[value="_site"]').checked = true;
-  form.querySelector('input[value="_site"]').dispatchEvent(new Event("change", { bubbles: true }));
-  w.submit(form);
+  w.submit(w.document.querySelector('.do-tr form[data-action="todo-site"]'));
   assert.deepEqual([w.fetch.calls.at(-1).url, w.fetch.calls.at(-1).body], ["/api/act/todo-site/preview", { questionId: TODO_ID, generation: 1, sites: ["parcels.example"] }]);
   const stranger = ask(await TODO_ACTS_DRAW["task-todo-stranger.operator"]());
-  assert.ok(formOf(stranger).querySelector('input[value="_site"]') === null, "a person decides that one themselves, under I don't agree");
-  assert.match(textOf(stranger), /It could not open evil\.example It is on no list\. 2 times/);
-  assert.equal(stranger.querySelectorAll("a").find((a) => textOf(a) === "Everyone's block list has it").getAttribute("href"), "/fleet/network?list=everyone");
+  const lines = stranger.querySelectorAll(".do-tr li").map(textOf);
+  assert.match(lines[0], /^It could not open evil\.example It is on no list\. 2 times\. .*somebody.* Check this site$/, "a person looks at that one first, its preview saying who wrote it");
+  assert.ok(!textOf(stranger.querySelector(".do-tr")).includes("no work for you") && stranger.querySelector(".do-tr .btn--answer") === null, "it is offered as nothing to press without a look");
+  assert.equal(stranger.querySelectorAll(".do-tr a").find((a) => textOf(a) === "Open that list").getAttribute("href"), "/fleet/network?list=everyone");
   const watched = await TODO_ACTS_DRAW["task-todo-site.viewer"]();
   for (const never of ["parcels.example", TODO_WORDS.tried, "What was closed to pi", "2024"]) assert.ok(!watched.includes(never), `a viewer reads no ${never}`);
 });
@@ -585,21 +583,18 @@ test("the button of a reminder names the day that is in its field", async () => 
   }
 });
 
-test("the form's button says what it does: pi is told of a report, and an order waits for the day in its field", async () => {
-  const w = await task();
+test("the button of an order names the day that is in its field, and the one under the steps always says who is told", async () => {
+  const w = await task("task-todo-order.operator");
   const said = () => textOf(formOf(w.document).querySelector("button[type=submit]"));
-  const pick = (value) => { const row = formOf(w.document).querySelector(`input[value="${value}"]`); for (const r of formOf(w.document).querySelectorAll("input[type=radio]")) r.checked = r === row; row.dispatchEvent(new Event("change", { bubbles: true })); };
-  assert.equal(said(), "Tell pi");
-  pick("_wait");
   assert.equal(said(), "Wait until that day");
-  const day = formOf(w.document).querySelector('[data-with="_wait"] input[type="date"]');
+  const day = formOf(w.document).querySelector('input[type="date"]');
   w.type(day, "2026-10-20");
   day.dispatchEvent(new Event("input", { bubbles: true }));
   assert.equal(said(), "Wait until Tue 20 Oct");
   w.type(day, "");
   day.dispatchEvent(new Event("input", { bubbles: true }));
   assert.equal(said(), "Wait until that day", "and one that is taken out again");
-  pick("_done"); assert.equal(said(), "Tell pi");
+  assert.equal(textOf(w.document.querySelector(`#${FORM}-done button[type=submit]`)), "Done, tell pi");
 });
 
 test("another day sends its note when it was emptied, so that a note can go, and leaves it out of no body", async () => {
@@ -617,7 +612,7 @@ test("another day sends its note when it was emptied, so that a note can go, and
 test("an update that was held since before a tick is not drawn over it", async () => {
   const w = await task("task-todo-done.operator");
   const old = panelInner(await drawTodo(todoRecord()), "p-wkc-ask");
-  const note = formOf(w.document).querySelector('[data-with="_done"] [name="note"]');
+  const note = formOf(w.document).querySelector('[name="note"]');
   w.type(note, "half typed");
   note.dispatchEvent(new Event("input", { bubbles: true }));
   w.streams[0].emit("panel", { id: "p-wkc-ask", html: old });
@@ -638,13 +633,12 @@ test("a live update that comes while a To do is being filled in keeps every word
   const w = await task("task-todo-done.operator");
   const fresh = await drawTodo(todoRecord({ ticks: TICKED }));
   const html = panelInner(fresh, "p-wkc-ask");
-  const note = formOf(w.document).querySelector('[data-with="_done"] [name="note"]');
+  const note = formOf(w.document).querySelector('[name="note"]');
   w.type(note, "21 minutes on the test");
   note.dispatchEvent(new Event("input", { bubbles: true }));
   w.streams[0].emit("panel", { id: "p-wkc-ask", html });
   w.tick(1000);
-  assert.equal(formOf(w.document).querySelector('[data-with="_done"] [name="note"]').value, "21 minutes on the test");
-  assert.ok(formOf(w.document).querySelector('input[value="_done"]').checked);
+  assert.equal(formOf(w.document).querySelector('[name="note"]').value, "21 minutes on the test");
 });
 
 // ---- what the reader keeps ----------------------------------------------------------------------------------------------------------

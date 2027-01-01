@@ -12,11 +12,10 @@ import { reportShown } from "../job-actions.mjs";
 import { textHtml } from "./confirm-view.mjs";
 import { runLines, workLines } from "./folder-task-actions.mjs";
 import { html } from "./html.mjs";
-import { todoReportTitle, todoWayLines } from "./todo-ways.mjs";
+import { openStepsLines, TODO_NOT_YET, todoReportTitle, todoWayLines } from "./todo-ways.mjs";
 
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 const line = (text, bar = text) => ({ text, bar });
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** The most files a preview names that both the person and pi changed. */
 const CLASHES = 6;
 
@@ -75,13 +74,13 @@ export function folderAnswerPreview({ plan, ask, folder }, kept, ctx) {
 /** A To do's report, with what the person keeps of it for the whole project (`ruleAsked`). */
 export function folderReportPreview({ plan, ask, folder }, ctx, kept = { lines: [], keep: null }) {
   const name = localShort(plan.target);
-  const unticked = plan.report.outcome === "done" && plan.ticked < plan.steps;
-  return preview(plan, {
+  const out = preview(plan, {
     ask, folder, title: todoReportTitle(plan.report.outcome, `the To do on ${name}`), text: reportShown(plan.report), by: ctx.session.name, name: "todo-report", keep: kept.keep, more: kept.lines.map((l) => line(l)),
     lead: [
       ...(todoWay(plan.report.outcome) ? todoWayLines(plan.report.outcome).map((l) => line(l.replace(/\.$/, ""))) : [line("pi-dispatch cannot check it: pi goes on with your word")]),
       ...(plan.leftOut.length > 0 ? [line(`pi asked to have back: ${plan.leftOut.join(", ")}. Your report has none, and goes as it is`)] : []),
-      ...(unticked ? [line(`${plan.ticked} of its ${plural(plan.steps, "step")} ${plan.ticked === 1 ? "is" : "are"} ticked; pi reads which`)] : []),
+      ...openStepsLines(plan, { words: ctx.session.role !== "agent" }).map((l) => line(l)),
     ],
   }, ctx);
+  return plan.report.outcome === "done" ? { ...out, wayOut: TODO_NOT_YET } : out;
 }

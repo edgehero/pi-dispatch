@@ -19,7 +19,7 @@ import { NEED_FLAGGED, NEED_KINDS, NEED_READ_ONLY_TEXT, figuresHtml, heldUnnamed
 import { listed } from "../words.mjs";
 import { RESIDENT_WORDS_WHOLE, timeHtml } from "./panels/common.mjs";
 import { requestTableHtml } from "./request-table.mjs";
-import { TODO_WORDS, todoBackText, todoFacts, todoForOne, todoHoldNoteHtml, todoReturnedHtml, todoTasksHtml } from "./todo-part.mjs";
+import { TODO_ENDS, TODO_WORDS, todoBackText, todoFacts, todoForOne, todoHoldNoteHtml, todoOnlyHere, todoReturnedHtml, todoTasksHtml } from "./todo-part.mjs";
 
 /** The headings of a request in full, for the ledger and the tests. */
 export const CALM_WORDS = Object.freeze({
@@ -88,7 +88,7 @@ function setFrame({ item, id, head, more, label, form, under, told, reasons, wai
 
 /**
  * Item `item` in full. `heading` false leaves its title to the page (a task's own, whose title it is). `parts` is what a
- * request's page adds (`requestParts`): `ways` every way to answer it, already drawn, `votes` (`councilVotes`), `found` more
+ * request's page adds (`requestParts`): `ways` every way to answer it, already drawn, `todo` what a To do has in place of them (`todoWays`: its end goes under its steps), `votes` (`councilVotes`), `found` more
  * of what pi found (a change's lines), `gate`, and `instead` `[title, body]` where something else than a reason stands under the
  * answer (what a change can reach, which pi-dispatch worked out). `who` names who asks, `out` draws where it stands on its forge,
  * `titleHref` its task, `holds` lines of what waits for it and `goals` the goals it holds up, already drawn, `story` what
@@ -145,14 +145,14 @@ export function needCalmHtml(item, { now = null, viewer = false, heading = true,
     beside, item.fold ?? null,
     picture,
   ].filter((x) => x !== null);
-  const todos = todo === null || item.answered === true ? [] : todoFacts(todo.question, todo.words, { now, act: todo.act, full: true, project: item.project, author: typeof todo.resident === "string" ? todo.resident : null, env: todo.env, href: todo.href });
+  const todos = todo === null || item.answered === true ? [] : todoFacts(todo.question, todo.words, { now, act: todo.act, full: true, project: todo.project ?? null, author: typeof todo.resident === "string" ? todo.resident : null, env: todo.env, href: todo.href, answer: parts.todo ?? null});
   // Issue #1860: what came of it as a task, and the way to make one: under what there is to do.
   const became = todo === null || item.answered === true ? null : todoTasksHtml(todo);
   const small = (said) => (said === null ? null : [html`<p class="ny__s">${said}</p>`]);
   const links = linksHtml(bits.links);
   const found = [
     ...(parts.found ? [parts.found] : []),
-    ...todos.map(([k, v]) => html`<h3>${k === "Steps" ? CALM_WORDS.steps : k}</h3>${k === "Steps" || k === TODO_WORDS.tried ? v : html`<p>${v}</p>`}`),
+    ...todos.map(([k, v]) => html`${k === TODO_ENDS ? null : html`<h3>${k === "Steps" ? CALM_WORDS.steps : k}</h3>`}${["Steps", TODO_ENDS, TODO_WORDS.tried].includes(k) ? v : html`<p>${v}</p>`}`),
     ...(became === null ? [] : [became]),
     ...details.map((d) => html`<h3>${d.title}</h3>${requestTableHtml(d.table, { label: d.title, now }) ?? words(d.body)}${figuresHtml(imagesOf(d), bits.run)}${small(imagesCounted(d))}`),
     ...(small(heldUnnamedText(bits.held ?? 0)) ?? []),
@@ -164,7 +164,7 @@ export function needCalmHtml(item, { now = null, viewer = false, heading = true,
   const left = about.length === 0 && found.length === 0 && (waits === null || !holdsLeft) && told === null ? null : html`${about.length === 0 ? null : part(1, null, about)}${found.length === 0 ? null : part(3, null, found)}${holdsLeft ? waits : null}${told}`;
 
   // The answer: a request's own form, or the buttons an item carries.
-  let answer = parts.ways ?? null;
+  let answer = parts.todo?.ways ?? parts.ways ?? null;
   if (answer === null && !item.readOnly) {
     try {
       answer = item.answer ? ui.needAnswerForms({ ...item.answer, solid: true }) : item.residentAnswer ? ui.questionButtons({ ...item.residentAnswer, solid: true }) : null;
@@ -175,7 +175,7 @@ export function needCalmHtml(item, { now = null, viewer = false, heading = true,
     answer = answer === null && acts === null && !item.after ? null : html`<div class="ny__acts">${answer}${acts}</div>${item.after ? html`<p class="ny__s">${item.after}</p>` : null}`;
   }
   const readOnly = item.readOnly && request ? html`<p class="ny__s">${NEED_READ_ONLY_TEXT}</p>` : null;
-  const named = heads === "" ? null : heads !== null ? heads : item.answered === true ? (todo !== null || isTodo(item.request?.question) ? CALM_WORDS.reported : CALM_WORDS.answered) : !request ? CALM_WORDS.act : isTodo(item.request?.question) ? CALM_WORDS.report : item.kind === "approval" ? CALM_WORDS.decide : CALM_WORDS.answer;
+  const named = heads === "" ? null : heads !== null ? heads : item.answered === true ? (todo !== null || isTodo(item.request?.question) ? CALM_WORDS.reported : CALM_WORDS.answered) : !request ? CALM_WORDS.act : parts.todo?.named ? parts.todo.named : isTodo(item.request?.question) ? CALM_WORDS.report : item.kind === "approval" ? CALM_WORDS.decide : CALM_WORDS.answer;
   const answered = answer === null && readOnly === null && under === null ? null : part(2, named, html`${readOnly}${answer}${under}`);
 
   const rec = item.asked ?? {};
@@ -185,7 +185,7 @@ export function needCalmHtml(item, { now = null, viewer = false, heading = true,
   const sure = Object.hasOwn(SURE_WORDS, rec.sure ?? "") ? ` ${SURE_WORDS[rec.sure]}` : null;
   const pis = item.answered === true || typeof rec.why !== "string" ? null : html`<p>${votes === null || !rec.pi ? null : html`<b>pi suggests ${rec.pi}.</b> `}${sentence(rec.why)}${sure}${change}</p>`;
   // That a run waits for an answer is what the page says already: only a reason of its own is told.
-  const why = item.answered === true || (request && !item.council && !item.todo && todo === null) ? null : item.why ? html`<p>${sentence(item.why)}</p>` : null;
+  const why = item.answered === true || (request && !item.council && !item.todo && todo === null) ? null : item.why ? html`<p>${sentence(item.why)}${todo === null ? null : todoOnlyHere(item, todo)}</p>` : null;
   const reasons = parts.instead ? part(4, parts.instead[0], parts.instead[1]) : votes !== null ? part(4, votes.title, html`${pis}${votesHtml(votes)}${item.flagged === true || pis === null || votes.told === false ? why : null}`)
     : pis !== null ? part(4, CALM_WORDS.suggests(rec.pi ?? "this"), html`${pis}${item.council ? why : null}`)
       : why !== null ? part(4, item.unsuggested ? CALM_WORDS.unsure : todo !== null ? CALM_WORDS.matters : viewer ? CALM_WORDS.whyViewer : CALM_WORDS.why, html`${why}${item.todo ? html`<p class="rq-do">${typeof item.todo === "string" ? sentence(item.todo) : item.todo}</p>` : null}`)

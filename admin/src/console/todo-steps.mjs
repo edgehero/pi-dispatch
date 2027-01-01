@@ -37,6 +37,7 @@ export const STEP_WORDS = Object.freeze({
   askUnread: "Whether pi was asked for the steps could not be read. Load the page again.",
   command: "The command",
   copy: "Copy",
+  takeBack: "Take it back",
   secret: "[a secret was here]",
   lostCommand: "It looked like a key, so pi-dispatch never kept it. There is no Copy, since this would not work.",
   lostOpen: "Its address held what looked like a key, so pi-dispatch never kept it.",
@@ -219,6 +220,17 @@ function elsewhereHtml(step, points, { said = null, button: asks = null }, forge
 
 /** Whether every step is ticked, or was over already: Done is what a person says next. */
 export const todoAllDone = (todo) => Array.isArray(todo?.steps) && todo.steps.length > 0 && todo.steps.every((step) => step.done === true);
+/**
+ * What stands over the button that ends it (issue #1872): `open` while a step is, `all` once every one is ticked, which a tick alone told nobody, and null for one of fewer
+ * than two. `pasted` is that pi asked for words that somebody else writes: one of its steps is a message to send, so what comes back is an answer.
+ */
+export function todoEndHeads(todo, who = "pi") {
+  const steps = Array.isArray(todo?.steps) ? todo.steps : [];
+  const pasted = Boolean(todo?.report?.note) && steps.some((step) => step.message !== undefined);
+  const many = steps.length === 2 ? "both" : `all ${steps.length}`;
+  const over = steps.some((step) => step.skip !== undefined);
+  return { pasted, open: pasted ? "When you have their answer" : steps.length > 1 ? `When ${many} are done` : "When it is done", all: steps.length < 2 ? null : over ? `Nothing is left to do, and ${who} doesn't know it yet` : `${many.charAt(0).toUpperCase()}${many.slice(1)} are ticked, and ${who} doesn't know it yet` };
+}
 /** How many steps that are still to do need a computer. */
 export const todoNeedsComputer = (todo) => (Array.isArray(todo?.steps) ? todo.steps.filter((step) => step.done !== true && step.where?.kind === "computer").length : 0);
 /** How far the steps are, in words: one that nobody had to do is not said to be done. */
@@ -238,11 +250,15 @@ export function todoStepsInner(question, todo, { now = null, act = false, full =
   const stands = todo.stands ?? null;
   const forgeHost = forgeHostOf(stands, env);
   const said = todoDoneText(steps);
+  const heads = todoEndHeads(todo, author ?? "pi");
   // What a step shows is asked for on this page alone and gone once it is read again: a ticked step whose box a later command waits for stays open.
   const waited = (step, i) => step.value !== undefined && steps.some((later, k) => k > i && later.done !== true && typeof later.command === "string" && later.lost !== "command" && requestCommandPlaces(later.command, [step.value.name]).length > 0);
   const idsOf = (n) => html`<input type="hidden" name="questionId" value="${question.id}"><input type="hidden" name="generation" value="${String(question.generation)}" data-type="int"><input type="hidden" name="steps" value="${String(n)}" data-type="int">`;
   const shown = new Map();
   const [firstWanted] = stepsWanted(todo);
+  // Issue #1872: with one step the button under it says it all, so there is nothing to tick. One that was ticked before, or is over already, can be taken back.
+  const one = steps.length === 1;
+  const step1Said = steps[0].done ? said : null;
   const row = (step, i) => {
     const n = i + 1;
     // A step after one that was over already: nobody has to do it, and it has no box, since the one that ended it takes it back.
@@ -251,7 +267,7 @@ export function todoStepsInner(question, todo, { now = null, act = false, full =
     const by = step.done && step.by ? html`<span class="do-by">${skipped ? null : html`<span class="sr">ticked by </span>`}${step.by}${Number.isSafeInteger(step.at) ? html`, ${timeHtml(step.at, now, { since: "Ticked" })}` : null}</span>` : null;
     const title = html`<b>${step.text}</b>`;
     const label = html`<label class="do-t"><input type="checkbox"${step.done ? html` checked` : null}${act ? html` data-answerer-control` : null} disabled>${title}</label>`;
-    const head = skipped ? html`<p class="do-t">${title}</p>` : act ? html`<form class="act" data-action="todo-tick" data-tick autocomplete="off">${idsOf(n)}${label}</form>` : label;
+    const head = skipped || one ? html`<p class="do-t">${title}</p>` : act ? html`<form class="act" data-action="todo-tick" data-tick autocomplete="off">${idsOf(n)}${label}</form>` : label;
     const state = skipped ? html`<span>${STEP_WORDS.notNeeded}, since step ${String(step.skip)} was over already</span>` : step.skip === n ? html`<span>${step.over ?? "It was over already"}</span>` : null;
     const place = kind === null ? null : html`${ui.icon(GLYPHS[kind] ?? "box", { size: "sm" })}${kind === "computer" ? html`<span class="do-w__d">${todoWhereText(step.where)}</span><span class="do-w__p">${/^\S+, in \S/.test(step.where.name) ? STEP_WORDS.phoneOther : STEP_WORDS.phone} ${step.where.name}</span>` : html`<span>${todoWhereText(step.where)}</span>`}`;
     const where = place === null && state === null && by === null ? null : html`<p class="do-w">${place}${state}${by}</p>`;
@@ -268,11 +284,12 @@ export function todoStepsInner(question, todo, { now = null, act = false, full =
       note === "" ? null : html`<p class="do-n">${codeOf(note)}</p>`,
       elsewhereHtml(step, points, n === firstWanted ? askHtml(question, todo, act) : {}, forgeHost),
       step.over === undefined || step.done || !act ? null : html`<form class="act tk__acts" data-action="todo-tick" data-tick data-do-over autocomplete="off">${idsOf(n)}<input type="hidden" name="over" value="true" data-type="json"><button class="btn btn--sm" type="button" data-answerer-control disabled>${ui.icon("done", { size: "sm" })}<span>${step.over}</span></button></form>`,
+      !one || !step.done || !act ? null : html`<form class="act tk__acts" data-action="todo-tick" data-tick data-do-back autocomplete="off">${idsOf(n)}<button class="btn btn--sm btn--ghost" type="button" data-answerer-control disabled>${ui.icon("rerun", { size: "sm" })}<span>${STEP_WORDS.takeBack}</span></button></form>`,
     ].filter((part) => part !== null);
     if (step.value !== undefined) shown.set(step.value.name, { n, label: step.value.label });
     // What a step holds folds away once it is ticked, and on a phone where it needs a computer: the script closes that one there.
     const fold = body.length === 0 ? null : html`<details class="do-d"${step.done && !waited(step, i) ? null : html` open`} data-do-fold="${String(n)}"${step.done && waited(step, i) ? html` data-do-waited` : null}><summary>${STEP_WORDS.folds[kind] ?? STEP_WORDS.folds.place}</summary><div class="do-b">${body}</div></details>`;
-    return html`<li class="do-s${step.done ? " do-s--done" : ""}${kind === "computer" ? " do-s--pc" : ""}${skipped ? " do-s--no" : ""}">${head}${where}${fold}</li>`;
+    return html`<li class="do-s${step.done ? " do-s--done" : ""}${kind === "computer" ? " do-s--pc" : ""}${skipped || one ? " do-s--no" : ""}">${head}${where}${fold}</li>`;
   };
-  return html`<ol class="do" aria-label="Steps, ${said}">${steps.map(row)}</ol><p class="do-p" data-todo-said${todoAllDone(todo) ? html` data-todo-all` : null}>${said}${full ? ` · ${author ?? "pi"}` : null}</p>${act ? html`<p class="ny__s" data-todo-why hidden></p>` : null}`;
+  return html`<ol class="do" aria-label="${one ? "What to do" : `Steps, ${said}`}">${steps.map(row)}</ol>${one ? html`<p class="sr" data-todo-said>${step1Said}</p>` : html`<p class="do-p" data-todo-said data-end-open="${heads.open}" data-end-all="${heads.all}"${todoAllDone(todo) ? html` data-todo-all` : null}>${said}</p>`}${act ? html`<p class="ny__s" data-todo-why hidden></p>` : null}`;
 }

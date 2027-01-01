@@ -131,6 +131,7 @@ import { automationIndex, automationOfRun } from "@edgehero/pi-dispatch/run-auto
 import { localEventDigest } from "@edgehero/pi-dispatch/local-event";
 import { readLocalEventStatus } from "@edgehero/pi-dispatch/local-event-store";
 import { closedSitesNow, sitesStillOpen } from "./egress-answer.mjs";
+import { withTools } from "./tool-hosts.mjs";
 import { everyoneListsOf, listsOf, makeRefusedRead, openedOn, refusedCountsOf, refusedFloorOf, refusedFor } from "./egress-view.mjs";
 import { readRunRefusals } from "@edgehero/pi-dispatch/egress-refusals";
 import { automationName, automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
@@ -7404,6 +7405,8 @@ export function createFleetReader(
     try { const raw = JSON.parse(fs.readFileSync(paths.triggersPath, "utf8"))?.triggers; entries = Array.isArray(raw) ? raw : null; } catch { /* not read */ }
     return { projects: Array.isArray(got?.projects) ? got.projects : got?.missing || got?.unset ? [] : null, entries, everyone: everyoneListsOf({ dir: paths.deploymentDir ?? null, fs }) };
   };
+  /** A To do's closed sites as an operator reads them (issue #1872): each as the lists have it now, and with the tool of pi whose address it is. */
+  const sitesShown = (record, files) => withTools(closedSitesNow(record, { ...files, triggersPath: paths.triggersPath, fs }), () => readStagedPackages({ globalPiDir: paths.globalPiDir, fs }).packages);
   // Issue #1449: and the last one that was known, `{ at, got }`, for a page that may not read (`keptCount`).
   let needsLast = null;
   // After any change made on this console: the count, and what the sidebar says of the projects and the machines beside it.
@@ -8791,11 +8794,13 @@ export function createFleetReader(
         const choices = withText ? questionChoicesOf(got.record) : null;
         // Issue #1566: the questions of a set, with their choices, which `pi-dispatch chat` answers one by one.
         const set = withText ? questionSetOf(questionRequestOf(got.record)) : null;
+        const todo = withText ? questionTodoOf(got.record) : null;
+        if (todo?.closedSites !== undefined) todo.closedSites = sitesShown(got.record, egressFiles());
         // Issue #1166: a resident's question has no item or flow; no run record names one, and this read never makes one up.
         if (got.record.mode === "page") return { question: { ...view, kind: null, target: null, flow: null, ...(withText && typeof got.record.text === "string" ? { text: got.record.text } : {}), ...(choices !== null ? { choices } : {}) } };
         // Issue #1357: an operator's read says where its new run never went on, since a person can withdraw it then.
         const lost = withText && got.record.state === "claimed" ? await questionRunLost(got.record, { redis, logsDir: paths.logsDir, fs, now: nowFn, timeoutMs: FLEET_READ_TIMEOUT_MS }) : false;
-        return { question: { ...view, ...(lost === true ? { lost: true } : {}), kind: got.record.kind, target: targetFor(got.record.kind, got.record), flow: got.record.flow, ...(withText && typeof got.record.text === "string" ? { text: got.record.text } : {}), ...(choices !== null ? { choices } : {}), ...(withText && questionTodoOf(got.record) !== null ? { todoWords: questionTodoOf(got.record) } : {}), ...(set !== null ? { set } : {}) } };
+        return { question: { ...view, ...(lost === true ? { lost: true } : {}), kind: got.record.kind, target: targetFor(got.record.kind, got.record), flow: got.record.flow, ...(withText && typeof got.record.text === "string" ? { text: got.record.text } : {}), ...(choices !== null ? { choices } : {}), ...(todo !== null ? { todoWords: todo } : {}), ...(set !== null ? { set } : {}) } };
       } catch {
         return { unreachable: true };
       }
@@ -8848,7 +8853,7 @@ export function createFleetReader(
           // Issue #1462: and a To do's steps, day, cost, ticks, hold and report, an operator's as a job's To do's are (`questionTodoOf`).
           const todo = resident !== null ? questionTodoOf(record) : null;
           // Issue #1872: and which of the sites that were closed to it are open by now, as a job's To do says it.
-          if (todo?.closedSites !== undefined) todo.closedSites = closedSitesNow(record, { ...(files ??= egressFiles()), triggersPath: paths.triggersPath, fs });
+          if (todo?.closedSites !== undefined) todo.closedSites = sitesShown(record, files ??= egressFiles());
           if (resident !== null) words[id] = { text: resident.text, item: resident.item, ...(request !== null ? { request } : {}), ...(todo !== null ? { todo } : {}) };
         }
         return { choices, words };
@@ -8971,7 +8976,7 @@ export function createFleetReader(
       }
       if (shutOf.size > 0) {
         const files = egressFiles();
-        for (const [id, record] of shutOf) texts[id] = { ...texts[id], todo: { ...texts[id].todo, closedSites: closedSitesNow(record, { ...files, triggersPath: paths.triggersPath, fs }) } };
+        for (const [id, record] of shutOf) texts[id] = { ...texts[id], todo: { ...texts[id].todo, closedSites: sitesShown(record, files) } };
       }
       // The keep is bounded: entries past their time go as new ones come.
       for (const [id, hit] of requestTextsKept) if (t - hit.at >= REQUEST_TEXTS_KEEP_MS) requestTextsKept.delete(id);

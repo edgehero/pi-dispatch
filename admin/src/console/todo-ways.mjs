@@ -38,6 +38,22 @@ export function todoReportTitle(outcome, what, who = "pi") {
   return { lookup: `Let ${who} look it up itself, in place of ${what}`, self: `Let ${who} do it itself, in place of ${what}`, another: `Let ${who} do it another way than ${what}`, leave: `Let ${who} leave out ${what}` }[outcome];
 }
 
+/** The most To dos one press lets pi look again for (issue #1872). */
+export const LOOK_MAX = 20;
+
+/** The way out of the preview of Done: it may simply not be done yet (issue #1872). */
+export const TODO_NOT_YET = "Not yet";
+
+/**
+ * The steps nobody ticked, as the preview of Done asks about them (issue #1872), or nothing: a tick tells pi nothing and is no condition, so a report with a step open is
+ * taken, and the person is asked once. `words` is whether whoever reads it may read what the step says.
+ */
+export function openStepsLines({ report, open = [] }, { words = true } = {}) {
+  if (report?.outcome !== "done" || open.length === 0) return [];
+  const [first] = open;
+  return [open.length === 1 ? `Step ${first.n} has no tick yet${words ? `: ${first.words.replace(/[.\s]+$/, "")}` : ""}. Is it done as well?` : `${open.length} steps have no tick yet: ${open.map((step) => step.n).join(", ")}. Are they done as well?`];
+}
+
 /** The same once it was confirmed, for the banner. */
 export function todoReportDone(outcome, what, who = "pi") {
   if (!todoWay(outcome)) return `Reported ${what} as ${outcome === "done" ? "done" : "something that cannot be done"}`;
@@ -57,6 +73,8 @@ const PLACES = Object.freeze({ comment: "the comment that started the run", answ
  */
 export function siteFrom(site, typed = false) {
   if (typed) return { words: "You wrote it yourself", small: null, stranger: false };
+  // Known by its package and not by who wrote it (issue #1872, `tool-hosts.mjs`).
+  if (site.tool !== undefined) return { words: `${site.tool.package}, which your jobs load, searches the web there`, small: "its own search", stranger: false, tool: true };
   const from = site.from ?? null;
   const stranger = !closedSiteTrusted(site);
   if (from === null) return { words: "Where pi has it from is not known: look at the name before you open it", small: "where pi has it from is not known", stranger };

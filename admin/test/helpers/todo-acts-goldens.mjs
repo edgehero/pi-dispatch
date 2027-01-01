@@ -132,11 +132,11 @@ export const onBoard = async (record, { query = "", role = "operator", also = []
 const DO_TAB = "kind=do";
 export const inList = async (record, { role = "operator", also = [], inLine = false, over = {}, ...opts } = {}) => { const snapshot = await todoSnapshot(record, { also, inLine }); return drawNeeds({ snapshot, role, query: DO_TAB, fleet: { ...needsFleet(snapshot), ...todoFleet(snapshot, record, also, over) }, ...opts }); };
 /** Home over the same deployment, `first` what has to be over before `record` can be reported. */
-export const onHome = async (record, { role = "operator", readOnly = false, inLine = false, first } = {}) => {
-  const drawn = await todoSnapshot(record, { also: [FOR_SAM], inLine });
+export const onHome = async (record, { role = "operator", readOnly = false, inLine = false, first, also = [FOR_SAM] } = {}) => {
+  const drawn = await todoSnapshot(record, { also, inLine });
   const snapshot = first === undefined ? drawn : { ...drawn, parked: drawn.parked.map((p) => (p.question?.id === record.id ? { ...p, first } : p)) };
   const { query } = parsePageQuery("overview", new URLSearchParams(DO_TAB));
-  const data = await loadPageData("overview", query, { fleet: todoFleet(snapshot, record, [FOR_SAM]), now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" } }, { role, readOnly });
+  const data = await loadPageData("overview", query, { fleet: todoFleet(snapshot, record, also), now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" } }, { role, readOnly });
   const ctx = { query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, flash: null, maxStreams: 4 };
   const page = await renderPage("overview", ctx);
   assert.equal(page.status, 200);
@@ -147,6 +147,15 @@ const OPEN = `open=${encodeURIComponent(DOCS93)}`;
 
 /** Issue #1860: what came of docs#93 as tasks: one that was made of it, and one its words were added to. */
 export const MADE_TASKS = Object.freeze([{ how: "made", item: gh("docs", 171) }, { how: "added", item: gh("docs", 166) }]);
+/** Issue #1872: every step ticked and nobody told, its day near enough to stand on Home; and the sites of a task as its lines say them: pi's own search, one that is open by now. */
+const ALL_TICKED = todoRecord({ ticks: [1, 2, 3].map((step) => ({ step, at: ago((9 - step) * MIN), by: "ops" })), todo: { ...todoRecord().todo, neededBy: { date: "2026-10-08", why: "the next storm is then" } } });
+const MET = CARRIER({ closedSites: [{ host: "mcp.exa.ai", count: 4, runs: 2, at: ago(62 * MIN), reason: "unlisted", from: null, tool: { does: "search the web", label: "Let pi search", package: "pi-web-access" } }, { host: "parcels.example", count: 2, runs: 1, at: ago(62 * MIN), reason: "unlisted", from: { kind: "file", path: "docs/shipping.md", line: 12 }, open: { level: "project", project: "web", names: "parcels.example" } }] });
+/** acme/web#556 with its To do `MET` and another that met the same open site, or `item`, which waits for it. */
+async function drawMet({ item = gh("web", 556) } = {}) {
+  const all = [MET, { ...MET, id: "95".repeat(32), askedRunId: "gh-4c20", repo: "acme/billing", target: { type: "issue", number: 268 } }];
+  const snapshot = await tasksSnapshot({ parked: all.map((r) => todoRow(r)) });
+  return drawTask(item, { snapshot, fleet: (s) => ({ ...taskFleet(s, { titles: TODO_TITLES, texts: Object.assign({}, ...all.map((r) => todoTexts(r, null))) }), todoCheck: async () => CHECK, requestBlocks: async () => ({ blocks: { [MET.id]: [{ ref: "#520" }] } }) }), beside: { sitesOpened: { read: async () => ({ rows: { "parcels.example": { level: "project", of: "web", by: "sam", at: ago(20 * MIN) } } }) } } });
+}
 const made = (tasks) => ({ todoTasks: { of: async (ids) => (ids.includes(TODO_ID) ? { [TODO_ID]: tasks } : {}) } });
 
 export const TODO_ACTS_DRAW = Object.freeze({
@@ -155,6 +164,12 @@ export const TODO_ACTS_DRAW = Object.freeze({
   "task-todo-tasks-many.operator": () => drawTodo(todoRecord(), { over: made([...MADE_TASKS, ...[201, 202, 203, 204, 205].map((n) => ({ how: "made", item: gh("a-repository-with-a-long-name-of-its-own", n) }))]) }),
   "needs-todo-tasks.operator": () => inList(todoRecord(), { also: [BARE], over: made(MADE_TASKS) }),
   "task-todo.operator": () => drawTodo(todoRecord()),
+  "task-todo-ticked.operator": () => drawTodo(ALL_TICKED),
+  "task-todo-sites.operator": () => drawMet(),
+  "task-todo-waited.operator": () => drawMet({ item: gh("web", 520) }),
+  "needs-todo-ticked.operator": () => inList(ALL_TICKED, { also: [FOR_SAM, BARE] }),
+  "tasks-todo-ticked.operator": () => onBoard(ALL_TICKED),
+  "overview-todo-ticked.operator": () => onHome(ALL_TICKED),
   "task-todo.viewer": () => drawTodo(todoRecord({ ticks: TICKED }), { role: "viewer" }),
   "task-todo-read-only.operator": () => drawTodo(todoRecord({ ticks: TICKED }), { readOnly: true }),
   "task-todo-order.operator": () => drawTodo(todoRecord(), { query: "do=ordered" }),
@@ -177,7 +192,7 @@ export const TODO_ACTS_DRAW = Object.freeze({
   "task-todo-back.operator": () => drawTodo(todoRecord({ ticks: TICKED, ...held(CAME) })),
   "task-todo-returned.operator": () => drawTodo(todoRecord({ ticks: TICKED, returned: RETURNED })),
   "task-todo-returned.viewer": () => drawTodo(todoRecord({ ticks: TICKED, returned: RETURNED }), { role: "viewer" }),
-  "task-todo-reported.operator": () => drawTodo(todoRecord({ ticks: TICKED }), REPORTED),
+  "task-todo-reported.operator": () => drawTodo(todoRecord({ ticks: TICKED }), { ...REPORTED, request: { ...REQUEST, blocks: [{ ref: "acme/web#534", kind: "issue", why: "its page names the battery" }] } }),
   "task-todo-reported.viewer": () => drawTodo(todoRecord({ ticks: TICKED }), { ...REPORTED, role: "viewer" }),
   ...Object.fromEntries(["operator", "viewer"].map((role) => [`task-todo-taken.${role}`, () => drawTodo(todoRecord({ ticks: TICKED, hold: MOVED, ...TAKEN_TODO }), { role, parked: [], waiting: [waitRow({ jobId: "gh-5b3e-next", item: DOCS93, project: "docs", state: "waiting", bucket: "slot", queuedAt: ago(MIN) })] })])),
   "task-todo-moved.operator": () => drawTodo(todoRecord({ ticks: TICKED, ...held(MOVED) })),

@@ -314,7 +314,7 @@ export function bulkResultsHtml({ kind, results = [], count, done, auditSeq = nu
   const status = rows.some((r) => !r?.ok) ? "attention" : "ok";
   const word = BULK_DONE_WORD[kind] ?? "done";
   const said = (r) => (r?.ok ? "done" : html`${r?.partial === true ? "did not finish" : "not done"}, ${String(r?.reason ?? "refused")}`);
-  const list = html`<ul class="confirm__results">${rows.map((r) => html`<li>${ui.icon(r?.ok ? "done" : "failed", { size: "sm" })}<span><span class="code">${String(r?.jobId ?? "-")}</span>: ${said(r)}</span></li>`)}</ul>`;
+  const list = html`<ul class="confirm__results">${rows.map((r) => html`<li>${ui.icon(r?.ok ? "done" : "failed", { size: "sm" })}<span>${typeof r?.name === "string" ? r.name : html`<span class="code">${String(r?.jobId ?? "-")}</span>`}: ${said(r)}</span></li>`)}</ul>`;
   // `ui.banner`'s markup with a list between its title and its sentence (the ConfirmStates card's section 3): the kit's
   // banner puts its body in a `<p>`, which cannot hold a list (a parser closes the paragraph at the `<ul>`), so this
   // one banner is drawn here, in the kit's classes, its tone and icon from the kit's `STATUS`.

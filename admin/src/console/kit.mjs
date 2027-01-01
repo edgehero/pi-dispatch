@@ -924,10 +924,10 @@ export function textareaText(value) {
  * `maxlength` is the most characters the field takes (a whole number of 1 or more, or a throw), as the action that
  * reads it bounds its text (a parked answer's 8,192); `type` is how `bodyOf` reads it ("json"), text unless given.
  */
-export function textarea({ id, name = null, value = "", placeholder = null, rows = null, maxlength = null, type = null, ...rest }) {
+export function textarea({ id, label = null, name = null, value = "", placeholder = null, rows = null, maxlength = null, type = null, ...rest }) {
   if (type !== null && !FIELD_TYPES.has(type)) throw new RangeError(`kit.textarea: unknown field type ${JSON.stringify(type)}`);
   if (maxlength !== null && (!Number.isSafeInteger(maxlength) || maxlength < 1)) throw new RangeError(`kit.textarea: maxlength is a whole number of 1 or more, not ${JSON.stringify(maxlength)}`);
-  return html`<textarea id="${idOf(id, "textarea")}" class="textarea"${name === null ? null : html` name="${name}"`}${rows === null ? null : html` rows="${svgNum(rows, 1, 40, 0)}"`}${maxlength === null ? null : html` maxlength="${String(maxlength)}"`}${placeholder === null ? null : html` placeholder="${placeholder}"`}${type === null ? null : html` data-type="${type}"`}${controlAttrs(rest, "textarea")}>${textareaText(value)}</textarea>`;
+  return html`<textarea id="${idOf(id, "textarea")}" class="textarea"${label === null ? null : html` aria-label="${label}"`}${name === null ? null : html` name="${name}"`}${rows === null ? null : html` rows="${svgNum(rows, 1, 40, 0)}"`}${maxlength === null ? null : html` maxlength="${String(maxlength)}"`}${placeholder === null ? null : html` placeholder="${placeholder}"`}${type === null ? null : html` data-type="${type}"`}${controlAttrs(rest, "textarea")}>${textareaText(value)}</textarea>`;
 }
 
 /**

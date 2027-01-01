@@ -34,7 +34,7 @@ import { workIsPeoples } from "../../work-view.mjs";
 import { shortRef } from "../../words.mjs";
 import { taskMatcher } from "../search.mjs";
 import { cardOf, cardOfQuestion, goalKeeps, goalsOfTask, requestsOf } from "../task-board.mjs";
-import { todoDayText, todoReportedText, todoTasksText } from "../todo-part.mjs";
+import { todoDayText, todoPress, todoReady, todoReadyText, todoReportedText, todoTasksText } from "../todo-part.mjs";
 import { comesFirst } from "../pause-part.mjs";
 import { answererNotes } from "./answerer.mjs";
 import { canAct, clockHtml, count, plural, snapshotMissingText, timeHtml } from "./common.mjs";
@@ -90,7 +90,11 @@ const capital = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 /** The kinds one button settles (the card's "One press"): the machinery's, never a request or a task. */
 export const PRESS_KINDS = Object.freeze(["failed", "doctor", "subscription-sign-in", "subscription-used", "included-credit", "wait-unclear", "resident", "fault"]);
-const isPress = (it) => PRESS_KINDS.includes(it.kind);
+/** A To do whose steps are all ticked is one too (issue #1872): what is left of it is to tell pi. `readyText` says that, null for any other. */
+const isMachine = (it) => PRESS_KINDS.includes(it.kind);
+const isPress = (it) => isMachine(it) || todoReady(it.request?.question);
+const readyText = (it) => (it.todoOf && it.answered !== true && todoReady(it.todoOf.question) ? todoReadyText(it.todoOf.question, it.todoOf.words, it.todoOf.resident) : null);
+const readyPress = (it, solid = false) => (it.todoOf?.act !== true || readyText(it) === null ? null : todoPress(it.todoOf.question, it.todoOf.words, { ...it.todoOf, solid }));
 
 const operatorOf = (view) => view?.role === "operator";
 
@@ -167,15 +171,18 @@ export function queueOf(view) {
   if (view.page === "goal") {
     const g = (view.data?.goals?.goals ?? []).find((x) => x.id === view.query?.id) ?? null;
     const id = g === null ? null : holdsToAnswer(view, g)[0]?.id ?? null;
-    const first = id === null ? null : attention.find((it) => (it.request ? holdIdOf(it.request) : it.hold?.[0]) === id) ?? null;
+    const first = id === null ? null : items.find((it) => (it.request ? holdIdOf(it.request) : it.hold?.[0]) === id) ?? null;
     return { need, items, attention, press, council, decisions: [], waiting, first, next: [], shown: first === null ? [] : [first], picked: first, counted: null, beside: true };
   }
+  const tickedTodo = (it) => isTodo(it.request?.question) && it.request.answered !== true && todoReady(it.request.question, view.now);
   // Home says something of the first few alone, the ones a person reads before the machinery's.
   if (SHORT_PAGES.includes(view.page)) {
-    const [first = null, ...next] = [...attention, ...decisions, ...press];
+    const [first = null, ...next] = [...items.filter((it) => !isMachine(it)), ...decisions, ...items.filter(isMachine)];
     // A goal that waits always has its line here, whatever else is before it: nothing else on Home leads to it.
-    const goalNext = next.find((it) => it.kind === "goal-decisions");
-    const shown = [first, ...(goalNext === undefined ? next.slice(0, HOME_ROWS - 1) : [...next.filter((it) => it !== goalNext).slice(0, HOME_ROWS - 2), goalNext].sort((a, b) => next.indexOf(a) - next.indexOf(b)))].filter((it) => it !== null);
+    // So has the first To do that is all ticked and that nobody told pi of (issue #1872): the work is done, and one press is left.
+    const always = [next.find((it) => it.kind === "goal-decisions"), first !== null && tickedTodo(first) ? undefined : next.find(tickedTodo)].filter((it) => it !== undefined);
+    const others = next.filter((it) => !always.includes(it)).slice(0, HOME_ROWS - 1 - always.length);
+    const shown = [first, ...next.filter((it) => always.includes(it) || others.includes(it))].filter((it) => it !== null);
     return { need, items, attention, press, council, decisions, waiting, first, next: shown.slice(1), shown: shown.filter((it) => it.kind !== "goal-decisions"), picked: first, counted: ((known) => (!filtered || known === null ? known : { count: items.length, atLeast: known.atLeast }))(needsCountOf(need)), beside: true };
   }
   const beside = view.page === "tasks";
@@ -184,10 +191,11 @@ export function queueOf(view) {
   const part = Math.min(parts, Number.isSafeInteger(view.query?.part) ? view.query.part : 1);
   const slice = beside ? [...attention.slice(0, BESIDE.attention), ...press.slice(0, BESIDE.press)] : all.slice((part - 1) * NEEDS_ROWS, part * NEEDS_ROWS);
   // The open one: the one asked for, else the one of the task that is open, else the first a person has to read. An address of before
-  // names a kind (`?kind=do`), which opens the first of that kind.
+  // names a kind (`?kind=do`), which opens the first of that kind. By the order of the whole list and not of its two parts: a To do whose last step is ticked while it is
+  // open moves to One press, and what a person is at the end of stays before them.
   const { pick = null, open = null, kind = null } = view.query ?? {};
   const asked = pick === null ? null : [...items, ...council, ...decisions].find((it) => needKeyOf(it) === pick) ?? null;
-  const picked = asked ?? (open === null ? null : [...items, ...council].find((it) => needTaskOf(view, it) === open) ?? null) ?? (kind === null ? null : attention.find((it) => needGroupOf(it) === kind) ?? null) ?? (open !== null && beside ? null : slice.find((it) => !isPress(it)) ?? decisions[0] ?? null);
+  const picked = asked ?? (open === null ? null : [...items, ...council].find((it) => needTaskOf(view, it) === open) ?? null) ?? (kind === null ? null : items.find((it) => !isMachine(it) && needGroupOf(it) === kind) ?? null) ?? (open !== null && beside ? null : items.find((it) => !isMachine(it) && slice.includes(it)) ?? decisions[0] ?? null);
   const shown = picked === null || slice.includes(picked) || council.includes(picked) || decisions.includes(picked) ? slice : [...slice, picked];
   const known = needsCountOf(need);
   const hidden = filtered ? 0 : Math.max(0, (known?.count ?? items.length) - items.length);
@@ -236,7 +244,7 @@ export function needsReads(snapshot, query, now, { page = "parked", goals = null
 export function nextAskOf(view, own) {
   const got = queueOf({ ...view, page: "overview", query: {} });
   if (got === null) return null;
-  const rest = got.attention.filter((it) => needTaskOf(view, it) !== own);
+  const rest = got.items.filter((it) => !isMachine(it) && needTaskOf(view, it) !== own);
   return rest.length === 0 ? null : { it: rest[0], more: rest.length - 1, atLeast: got.counted?.atLeast === true };
 }
 
@@ -375,8 +383,9 @@ function rowHtml(view, it, on) {
 /** One row of One press: its mark, what is wrong, and the button that settles it. */
 function pressHtml(view, it, on) {
   const operator = operatorOf(view);
-  const act = operator ? it.act ?? it.acts ?? null : null;
-  return html`<li class="qi-1"><a class="qi${on ? " qi--on" : ""}" href="${listHref(view, { pick: needKeyOf(it) })}#${NEED_ANCHOR}"${on ? html` aria-current="true"` : null}>${itemMark(it, { viewer: !operator })}<span><b>${rowTitle(view, it)}</b></span></a>${act === null ? null : html`<div class="qi-b">${act}</div>`}</li>`;
+  const act = operator ? readyPress(it) ?? it.act ?? it.acts ?? null : null;
+  const ready = operator ? readyText(it) : null;
+  return html`<li class="qi-1"><a class="qi${on ? " qi--on" : ""}" href="${listHref(view, { pick: needKeyOf(it) })}#${NEED_ANCHOR}"${on ? html` aria-current="true"` : null}>${itemMark(it, { viewer: !operator })}<span><b>${rowTitle(view, it)}</b>${ready === null ? null : html`<small>${ptagOf(it.project, view.data.snapshot)}<span>${ready}</span></small>`}</span></a>${act === null ? null : html`<div class="qi-b">${act}</div>`}</li>`;
 }
 
 /** One goal that waits for decisions, and how many. */
@@ -448,7 +457,8 @@ export function askFirst(view, it, { tag = true } = {}) {
   // A request with no words but its question says what it is about: its own summary, else the task it is for.
   const task = it.request ? needTaskOf(view, it) : null;
   const aboutIt = it.request ? [it.more?.summary, task === null ? null : titleOf(view, task)].find((w) => typeof w === "string" && w.trim() !== "" && cutWords(w) !== rowTitle(view, it)) ?? null : null;
-  const said = rowSays(view, it) ?? raised ?? aboutIt;
+  const ready = readyText(it);
+  const said = ready !== null ? `${capital(ready)}.` : rowSays(view, it) ?? raised ?? aboutIt;
   const { asked = null } = it;
   // What its council advises is the council's, and pi's own suggestion with its reason is pi's.
   const pi = asked?.pi ?? null, advises = asked?.advised === true ? asked.labelOf?.(asked.suggested) ?? null : null;
@@ -464,17 +474,17 @@ export function askFirst(view, it, { tag = true } = {}) {
   const first = it.request && comesFirst(it.request, view) !== null && typeof it.after === "string" ? html`<p class="ask1__t">${it.after}</p>` : null;
   // What went wrong on its pull request while it waits.
   const beside = it.beside ? html`<p class="ask1__t">${it.beside}</p>` : null;
-  return html`<div class="ask1" data-ask data-slot-here>${about}${title}${said === null ? null : html`<p class="ask1__t">${cutWords(said, FIRST_WORDS)}</p>`}${beside}${council}${suggests}${first}<div class="tk__acts">${buttons ?? it.act ?? it.acts ?? null}${words}${open}</div></div>`;
+  return html`<div class="ask1" data-ask data-slot-here>${about}${title}${said === null ? null : html`<p class="ask1__t">${cutWords(said, FIRST_WORDS)}</p>`}${beside}${council}${suggests}${first}<div class="tk__acts">${buttons ?? readyPress(it, true) ?? it.act ?? it.acts ?? null}${words}${open}</div></div>`;
 }
 
 /** The ones after the first, a line each: its mark, what it asks, what it says or holds, and whose it is. `tag` whether the project is named. */
 export const askNext = (view, items, { tag = true, since = false } = {}) => ui.lineList(items.map((it) => {
   const operator = operatorOf(view);
   // Who looks along reads what pi-dispatch itself says of a line, never a request's words.
-  const says = operator ? rowSays(view, it) : since && it.raised === true && typeof it.detail === "string" ? it.detail : null;
+  const says = operator ? readyText(it) ?? rowSays(view, it) : since && it.raised === true && typeof it.detail === "string" ? it.detail : null;
   const holds = holdsText(view, it);
   const whose = (tag ? ptagHtml(it.project, view.data.snapshot) : null) ?? askerHtml(view, it);
-  return { mark: it.kind === "goal-decisions" ? "flag" : itemMark(it, { viewer: !operator }), title: rowTitle(view, it), small: says !== null ? cutWords(says) : holds === null ? null : capital(holds), href: needHref(view, it), end: html`<small>${picturesText(it) === null ? null : html`<span>${picturesText(it)}</span>`}${since && Number.isFinite(it.at) ? timeHtml(it.at, view.now, { since: it.since ?? "Since" }) : null}${whose}</small>` };
+  return { mark: it.kind === "goal-decisions" ? "flag" : itemMark(it, { viewer: !operator }), title: rowTitle(view, it), small: says !== null ? cutWords(says) : holds === null ? null : capital(holds), href: needHref(view, it), button: operator ? readyPress(it) : null, end: html`<small>${picturesText(it) === null ? null : html`<span>${picturesText(it)}</span>`}${since && Number.isFinite(it.at) ? timeHtml(it.at, view.now, { since: it.since ?? "Since" }) : null}${whose}</small>` };
 }), { say: true });
 
 // ---- the open one ------------------------------------------------------------------------------------------------------------

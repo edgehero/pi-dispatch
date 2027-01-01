@@ -27,6 +27,7 @@ import { REQUEST_EGRESS_HOSTS_MAX } from "@edgehero/pi-dispatch/request-contract
 import { parseTriggers } from "@edgehero/pi-dispatch/triggers";
 import { automationNow, everyoneListsOf, listsOf } from "./egress-view.mjs";
 import { egressNamesOf, listed } from "./egress-plans.mjs";
+import { markOf } from "./sites-opened.mjs";
 import { fileFormValueDigest } from "./file-form-fields.mjs";
 import { boundedClient } from "./job-actions.mjs";
 
@@ -169,9 +170,11 @@ export async function sitesAsked({ url, id, generation, ticked = [], typed = nul
     index = found.index;
   }
   const project = scope === null ? null : listProjectsOf(scope, projects)[0]?.project ?? null;
+  const sites = hosts.map((host) => known.find((site) => site.host === host) ?? { host, count: 0, runs: 0, at: null, reason: "unlisted", from: null });
+  // Where they stand open by now already, if all on one list: nothing wider opens for a press that names no list, as the chat's /open (issue #1872).
+  const standing = new Set(closedSitesNow({ ...record, closedSites: sites }, { entries: raw, projects, everyone: everyoneListsOf({ dir, fs }), triggersPath, fs }).map((site) => site.open?.level ?? null));
   return {
-    record, hosts, typed: own.names, inside: blocks.inside, scope, project,
-    sites: hosts.map((host) => known.find((site) => site.host === host) ?? { host, count: 0, runs: 0, at: null, reason: "unlisted", from: null }),
+    record, hosts, typed: own.names, inside: blocks.inside, scope, project, sites, openAt: standing.size === 1 ? [...standing][0] : null,
     levels: SITE_LEVELS.filter((level) => (level === "automation" ? index !== null : level === "project" ? project !== null : true)),
     automation: index === null ? null : { index, digest: digestIn(raw)(index), entry: raw[index] },
   };
@@ -196,7 +199,7 @@ export function sitesStillOpen(record, hosts, files) {
 /**
  * To do `record`'s closed sites as the lists have them NOW, each with `open` where the automation that works on it may reach it by now: since a person
  * opened it, or another hand did. `{ level, index?, project?, pageDigest?, names? }`, the narrowest list, `names` only where the list has it by its own
- * name, which is the body that closes it again. One a list blocks is not open, and where a file or the automation is not known nothing is said.
+ * name, which is the body that closes it again, and beside an automation's the `mark` it is known by (`sites-opened.mjs`). One a list blocks is not open, and where a file or the automation is not known nothing is said.
  */
 export function closedSitesNow(record, { entries, projects, everyone, triggersPath, fs = nodeFs }) {
   const closed = Array.isArray(record?.closedSites) ? record.closedSites : [];
@@ -211,7 +214,7 @@ export function closedSitesNow(record, { entries, projects, everyone, triggersPa
     const own = at === null ? null : lists.automations.find((l) => l.index === at) ?? null;
     const levels = [...(own === null ? [] : [[own.allow, { level: "automation", index: own.index, pageDigest: own.pageDigest }]]), ...held.map((project) => [project.egress?.allow ?? [], { level: "project", project: project.id }]), [everyone.allow, { level: "everyone" }]];
     const [list, where] = levels.find(([names]) => egressListed(names, site.host) !== null) ?? [];
-    return where === undefined ? site : { ...site, open: { ...where, ...(list.includes(site.host) ? { names: site.host } : {}) } };
+    return where === undefined ? site : { ...site, open: { ...where, ...(list.includes(site.host) ? { names: site.host } : {}) }, ...(where.level === "automation" ? { mark: markOf(entries, where.index) } : {}) };
   });
 }
 

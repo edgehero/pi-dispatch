@@ -18,11 +18,11 @@ export const HELD_ELSEWHERE = Object.freeze({
   "disk-actions.test.mjs": ["fleet-upgrade-back"],
   "council-plans.test.mjs": ["council-mandate", "council-notes"],
   "console-preview-ask.test.mjs": ["fleet-upgrade-end", "fleet-upgrade-rerun", "host-auth-unlink", "valkey-listen"],
-  "network-wired.test.mjs": ["todo-site"],
+  "network-wired.test.mjs": ["todo-site", "todo-look"],
 });
 
-/** Words that carry nothing: a button says "Cancel it" of a question about one run. */
-const SMALL = /^(it|its|the|this|these|them|that|a|is|there|here|now)$/;
+/** Words that carry nothing: a button says "Cancel it" of a question about one run, and "Yes" answers any question (the WorkTodo card). */
+const SMALL = /^(yes|it|its|the|this|these|them|that|a|is|there|here|now)$/;
 const wordsOf = (text) => text.toLowerCase().replace(/, (up to|at least).*$/, "").match(/[\p{L}\p{N}$.@/-]+/gu) ?? [];
 
 /** The first word of the button the question does not say, in the question's own order, or null. A plural is its singular. */
@@ -52,8 +52,8 @@ export function faults(ask, { undoable, lines = ASK_LIMITS.lines }) {
     ask.go.length > ASK_LIMITS.button ? "its button is too long" : null,
     unsaidWord(ask) === null || CARD_BUTTON.test(ask.go) ? null : `its button says "${unsaidWord(ask)}", which its question does not`,
     ask.lines.length < 2 || ask.lines.length > lines ? `it has ${ask.lines.length} lines` : null,
-    /^(There is an Undo|No Undo|Undo |Withdraw |Take it back undoes )/.test(last?.words ?? "") ? null : "its last line says nothing of an Undo",
-    /^(?:There is an Undo|Undo |Withdraw )/.test(last?.words ?? "") && !undoable ? "it promises an Undo there is none of" : null,
+    /^(There is an Undo|No Undo|Undo |Withdraw |You can take (?:it|each) back$|Take it back undoes )/.test(last?.words ?? "") ? null : "its last line says nothing of an Undo",
+    /^(?:There is an Undo|Undo |Withdraw |You can take )/.test(last?.words ?? "") && !undoable ? "it promises an Undo there is none of" : null,
     /^No Undo$/.test(last?.words ?? "") && undoable ? "it says No Undo where there is one" : null,
     said.some((t) => /undefined|\bnull\b|NaN|\[object|&(?:[a-z]+|#\d+);/.test(t)) ? "a hole or markup in its words" : null,
     ask.lines.some((l) => !ICON_NAMES.includes(l.icon)) ? "an icon the console has not" : null,
