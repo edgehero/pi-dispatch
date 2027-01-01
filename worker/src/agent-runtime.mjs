@@ -51,6 +51,8 @@ export function usedBetween(before, after) {
 export function makeAgentRuntime({ host, trialVenue, defaultBackend = "local", imageIdOf, agentImageThere, readTrial, startTrial, auth, ask, blockedOf = () => [], now = Date.now, log = () => {}, agents = AGENTS }) {
 	/** Who has the sign-in: one attempt of one job, with what it was handed and what the limits were. One for each agent. */
 	const held = new Map(), seen = new Map();
+	/** The question a page's look puts to the program, for each agent: a job that starts meanwhile waits for its end, and does not ask beside it. */
+	const looks = new Map();
 	/** The last one that gave it back: what it renewed may come a moment later. */
 	const left = new Map();
 	const no = (agent, more) => ({ ok: false, managed: true, agent, ...more }), wait = (agent, what, until, resetAt = null) => no(agent, { wait: what, until, resetAt });
@@ -101,6 +103,7 @@ export function makeAgentRuntime({ host, trialVenue, defaultBackend = "local", i
 		if (blockedOf(job).length > 0) return no(agent, { reason: "agent-address-blocked" });
 		const proven = await ready(agent, bin);
 		if (proven.ok === false) return proven;
+		await looks.get(agent);
 		const have = signedIn(agent);
 		if (have.ok === false) return have;
 		const other = held.get(agent);
@@ -119,7 +122,9 @@ export function makeAgentRuntime({ host, trialVenue, defaultBackend = "local", i
 	async function question(mine) {
 		const got = await ask({ agent: mine.agent, bin: mine.bin, image: mine.image, signIn: mine.signIn });
 		if (typeof got?.signIn === "string" && got.signIn !== "") renewed(mine.attemptId, got.signIn);
-		if (Array.isArray(got?.windows)) seen.set(mine.agent, { at: at(), windows: got.windows, signIn: mine.signIn, refusedAt: null });
+		// A refusal counts before the numbers show it, so a number that a page asked for does not take it away.
+		const last = seen.get(mine.agent), refusedAt = mine.shown === true && last?.signIn === mine.signIn ? last.refusedAt : null;
+		if (Array.isArray(got?.windows)) seen.set(mine.agent, { at: at(), windows: got.windows, signIn: mine.signIn, refusedAt });
 		return got;
 	}
 	/** A sign-in the agent renewed takes the place of the one it was handed, and never of one a person made since. */
@@ -144,6 +149,37 @@ export function makeAgentRuntime({ host, trialVenue, defaultBackend = "local", i
 			if (state === "trial-failed") return said(state);
 			// Before a trial that is still to come: that one comes by itself, and a person has to do this.
 			return said(since === null ? "signed-out" : state ?? "trial-needed");
+		},
+		/** Who is signed in for its jobs, `{ since, heard }`, and the last numbers a question of anybody brought of that sign-in, `{ at, windows }` or null. Null where nobody is. It asks nothing. */
+		known(agent) {
+			let have = null;
+			try { have = auth.read(agent); } catch { /* One that can't be used counts as none. */ }
+			if (have === null) return null;
+			const last = seen.get(agent);
+			return { since: have.at, heard: last?.signIn === have.signIn && last.windows.length > 0 ? { at: last.at, windows: last.windows } : null };
+		},
+		/**
+		 * How full its limits are, for a page alone (issue #1896), by the sign-in of the jobs: `{ state, windows }`, `state` `signed-in`, `signed-out` and `failed` by what the program said, `not-tried` where its image is not there yet,
+		 * `closed` where no job can run with it, `busy` where a job has the sign-in, and `gone` where nobody is signed in any more. `before()` is called once it is sure to be asked. It starts no trial.
+		 */
+		async limits(agent, { before = async () => {} } = {}) {
+			const said = (state, windows = null) => ({ state, windows });
+			if (trialVenue === null || blockedOf({ agent }).length > 0) return said("closed");
+			const bin = AGENT_VENUE_BINS[trialVenue], { image, state } = await trialled(agent, bin);
+			if (state === "trial-failed") return said("closed");
+			if (image === null || !(await agentImageThere(bin, image))) return said("not-tried");
+			if (held.has(agent)) return said("busy");
+			await before();
+			const have = signedIn(agent);
+			if (have.ok === false) return said("gone");
+			// From here on without a pause up to the line that takes it, as `prepare` does.
+			if (held.has(agent)) return said("busy");
+			const mine = { agent, attemptId: Symbol("a page"), bin, image, signIn: have.signIn, model: null, before: null, shown: true };
+			let ended, got = null;
+			held.set(agent, mine);
+			looks.set(agent, new Promise((resolve) => { ended = resolve; }));
+			try { got = await question(mine); } catch { /* No answer, which is said below. */ } finally { held.delete(agent); looks.delete(agent); ended(); }
+			return got?.signedIn === true ? said("signed-in", got.windows) : said(got?.signedIn === false ? "signed-out" : "failed");
 		},
 		async check(job, { attemptId = null } = {}) {
 			const got = await look(job, attemptId);

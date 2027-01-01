@@ -135,7 +135,7 @@ The console says the same when you press the button again: how the last trial th
 
 ## How full Antigravity is
 
-A machine with Antigravity on it can show [how full its limits are](subscription-auth.md#antigravity-on-a-machine), beside the plans. That asks the sign-in you have there yourself, and not the one of its jobs. On one account both draw from the same limits.
+Once you signed in for a machine's jobs, Subscriptions, Models and Spend show [how full the limits of that sign-in are](subscription-auth.md#antigravity-on-a-machine), beside the plans. An `agy` you use on that machine yourself has another sign-in. On one account both draw from the same limits.
 
 ## When something is missing
 

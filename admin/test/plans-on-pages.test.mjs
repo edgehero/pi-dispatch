@@ -15,7 +15,7 @@ import { subscriptionAuthForAgent, subscriptionAuthView } from "../src/subscript
 import { agentsReady, drawLogins } from "./helpers/logins-goldens.mjs";
 import { loginsFixture } from "./helpers/logins-fixture.mjs";
 import { drawModels, modelsSnapshot } from "./helpers/models-goldens.mjs";
-import { agentsOff, agentsUsed, chatgptFull, plansUsed } from "./helpers/plan-use-fixture.mjs";
+import { agentJobsUsed, agentsOff, agentsUsed, chatgptFull, plansUsed } from "./helpers/plan-use-fixture.mjs";
 import { drawSpend } from "./helpers/spend-goldens.mjs";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
@@ -210,6 +210,47 @@ test("Antigravity that is on a machine and not turned on is said with the line t
   assert.equal(subscriptionAuthView({ ...status, agentUse: { mini9: status.agentUse.mini1 } }, { now: NOW }).agentsOff, undefined);
   const twice = subscriptionAuthView(status, { now: NOW });
   assert.deepEqual(subscriptionAuthView(twice, { now: NOW }).agentsOff, [{ agent: "antigravity", host: "mini1" }]);
+});
+
+test("who signed in for the jobs in the console sees the limits of that sign-in, with no file to change (#1896)", async () => {
+  const page = await drawLogins({ logins: agentJobsUsed(), work: (s) => agentsReady(s, { mini1: "ready", mini2: "ready" }) }), own = panel(page, "p-wlgc-agent");
+  assert.match(wordsOf(own), /Antigravity on mini1, for jobs ?read .*5 hours, Gemini Models only ?12%.*Week, Gemini Models only ?4%.*Jobs never use Google AI credits\. ?Antigravity on mini2, for jobs ?being asked now, reload in a moment/);
+  assert.equal(bars(own).length, 2); assert.doesNotMatch(own, /PI_ANTIGRAVITY_BIN|\.env|not shown yet|data-agent-path|Antigravity is on/);
+  assert.doesNotMatch(wordsOf(panel(await drawLogins({ logins: agentJobsUsed() }), "p-wlgc-agent")), /\.env|Antigravity is on/, "also where the machine's own row was not read");
+  // A program of the machine's own answers for its own sign-in: two rows, since it can be two accounts.
+  const two = wordsOf(panel(await drawLogins({ logins: agentJobsUsed({ own: true }) }), "p-wlgc-agent"));
+  assert.match(two, /Antigravity on mini1 ?read .*82%.*Antigravity on mini1, for jobs ?read .*12%/);
+  for (const [name, id] of [["models-all", "p-wm2-plans"]]) assert.match(wordsOf(panel(await models(name, agentJobsUsed()), id)), /Antigravity on mini1, for jobs.*12%/);
+  const plans = plansApi(data(agentJobsUsed())).plans.filter((plan) => plan.agent);
+  assert.deepEqual(plans.map((plan) => plan.name), ["Antigravity on mini1, for jobs", "Antigravity on mini2, for jobs"]);
+  assert.match(plans[0].lines.join("; "), /5 hours, Gemini Models only: 12%.*; Week, Gemini Models only: 4%.*; Jobs never use Google AI credits\./);
+  assert.deepEqual([plans[1].read, plans[1].lines], ["being asked now, reload in a moment", ["Jobs never use Google AI credits."]]);
+  assert.match(wordsOf(panel(await drawLogins({ role: "viewer", logins: agentJobsUsed() }), "p-wlgc-agent")), /12%/);
+  assert.doesNotMatch(await drawLogins({ role: "agent", logins: agentJobsUsed() }), /Antigravity|12%/);
+  const { status } = loginsFixture(NOW, agentJobsUsed());
+  assert.doesNotMatch(JSON.stringify([agentReadProjection({ subscriptionAuth: status }), subscriptionAuthForAgent(subscriptionAuthView(status, { now: NOW }))]), /antigravity|Gemini models/i);
+  const once = subscriptionAuthView(status, { now: NOW });
+  assert.deepEqual(subscriptionAuthView(once, { now: NOW }).agents, once.agents, "a view that is read again says the same");
+});
+
+test("each way the sign-in of the jobs can answer has its own words (#1896)", async () => {
+  const said = async (state) => { const logins = agentJobsUsed({ state }); return [wordsOf(panel(await drawLogins({ logins }), "p-wlgc-agent")), plansApi(data(logins)).plans.filter((plan) => plan.agent)[0].lines.join("; ")]; };
+  for (const [state, words] of [
+    [{ state: "signed-out", reading: null }, /Google says this sign-in has ended\. Sign in again\./], [{ state: "failed", failedAt: NOW - 60_000, reading: null }, /It gave no answer\. It is asked again by itself\./],
+    [{ state: "not-tried", reading: null, askedAt: null }, /Shown once it was tried out there, before the first job\./], [{ failedAt: NOW - 60_000, reading: null }, /It gave no number, so how much is used is not known\./],
+  ]) for (const text of await said(state)) { assert.match(text, words); assert.doesNotMatch(text, /%|being asked now/); }
+  const [old] = await said({ state: "failed", failedAt: NOW - 60_000 });
+  assert.match(old, /12%.*It gave no answer/, "the last number stays beside it");
+  // An old number is asked again by this very look, and the page says so; a new one, and one of a machine that is off, is not.
+  const late = (away) => (s, tools) => { agentJobsUsed({ state: {} })(s, tools); const row = s.agentUse.mini1; row.antigravityJobs.reading.observedAt = tools.now - 24 * 60_000; if (away) s.agentUse = { mini9: row }; };
+  for (const [logins, asks] of [[late(false), true], [late(true), false], [agentJobsUsed({ state: {} }), false]]) for (const text of [wordsOf(panel(await drawLogins({ logins }), "p-wlgc-agent")), plansApi(data(logins)).plans.filter((plan) => plan.agent)[0].read]) assert.equal(/read .*, asked again now, reload in a moment/.test(text), asks, text);
+  // Before the worker wrote its first word, and where nobody signed in yet.
+  const first = async (state, role = "operator") => wordsOf(panel(await drawLogins({ role, logins: agentsOff({ only: true }), work: (s) => agentsReady(s, { mini1: state }) }), "p-wlgc-agent"));
+  assert.match(await first("ready"), /Antigravity is on mini1 ?Its limits are being asked now\. Reload in a moment\./);
+  assert.match(await first("signed-out"), /Antigravity is on mini1 ?Sign in for its jobs, and its limits are shown here\./);
+  assert.match(await first("signed-out", "viewer"), /Its limits are shown once an operator signs in for its jobs\./);
+  for (const state of ["ready", "trial-needed", "signed-out"]) assert.doesNotMatch(await first(state), /\.env|PI_ANTIGRAVITY_BIN/);
+  for (const state of ["no-venue", "trial-failed", "address-blocked"]) assert.match(await first(state), /PI_ANTIGRAVITY_BIN/, "no sign-in helps there");
 });
 
 test("a wrong path of Antigravity and a program that gives no answer each have their own words, and what mends them (#1841)", async () => {

@@ -1,6 +1,6 @@
 /** Closed subscription DTO (#781). Credential documents and provider payloads never cross this boundary. */
 import { notionalConnection } from "@edgehero/pi-dispatch/reserve-estimate";
-import { AGENT_FAILED, AGENT_OVERAGES, AGENT_USE_STATES } from "@edgehero/pi-dispatch/plan-use-view";
+import { AGENT_FAILED, AGENT_JOBS_USE_STATES, AGENT_OVERAGES, AGENT_USE_STATES } from "@edgehero/pi-dispatch/plan-use-view";
 import { limitName } from "@edgehero/pi-dispatch/subscription-quota";
 import { signInEndSaid } from "@edgehero/pi-dispatch/sign-in-ends";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
@@ -156,10 +156,11 @@ export function subscriptionAuthView(value, { now = Date.now() } = {}) {
     .slice(0, 16).map(([ownerHost, login, provider, use]) => ({ id: login, provider, ownerHost, state: "unknown", use: useOf(use) }));
   // Issue #1778: an agent with limits of its own, by its machine. One that is off keeps its last number for as long as a login's.
   const said = [
-    ...list(value?.agents).map(row => [id(row?.host), row?.agent, row, row?.away === true]),
+    ...list(value?.agents).map(row => [id(row?.host), row?.forJobs === true ? `${row.agent}Jobs` : row?.agent, row, row?.away === true]),
     ...Object.entries(value?.agentUse ?? {}).flatMap(([host, rows]) => Object.entries(rows ?? {}).map(([agent, row]) => [id(host), agent, row, !Object.hasOwn(value.hosts ?? {}, host)])),
-  ].filter(([host, agent, row, off]) => host !== null && agent === "antigravity" && AGENT_USE_STATES.includes(row?.state) && (!off || now - (row.reading?.observedAt ?? row.askedAt ?? 0) <= SUBSCRIPTION_VIEW_LIMITS.awayMs));
-  const agents = said.filter(([, , row]) => row.state !== "off").slice(0, 16).map(([host, agent, row, off]) => ({ agent, host, away: off, state: row.state, overage: AGENT_OVERAGES.includes(row.overage) ? row.overage : "unknown", reading: useOf({ reading: row.reading })?.reading ?? null, askedAt: instant(row.askedAt), failedAt: instant(row.failedAt), ...(row.state === "failed" && AGENT_FAILED.includes(row.why) ? { why: row.why } : {}) }));
+  ].filter(([host, agent, row, off]) => host !== null && (agent === "antigravity" ? AGENT_USE_STATES : agent === "antigravityJobs" ? AGENT_JOBS_USE_STATES : []).includes(row?.state) && (!off || now - (row.reading?.observedAt ?? row.askedAt ?? 0) <= SUBSCRIPTION_VIEW_LIMITS.awayMs));
+  // Issue #1896: the sign-in of a machine's jobs is a row of its own (`forJobs`), since it can be another account than that of the program there.
+  const agents = said.filter(([, , row]) => row.state !== "off").slice(0, 32).map(([host, agent, row, off]) => ({ agent: "antigravity", ...(agent === "antigravity" ? {} : { forJobs: true }), host, away: off, state: row.state, overage: AGENT_OVERAGES.includes(row.overage) ? row.overage : "unknown", reading: useOf({ reading: row.reading })?.reading ?? null, askedAt: instant(row.askedAt), failedAt: instant(row.failedAt), ...(row.state === "failed" && AGENT_FAILED.includes(row.why) ? { why: row.why } : {}) }));
   // Issue #1841: one that is on a machine and that nobody turned on is no plan and has no number, so it is in no list of those. Of a machine that is off nothing is said: nothing can be done there now.
   const agentsOff = [
     ...list(value?.agentsOff).map(row => [id(row?.host), row?.agent]), ...said.filter(([, , row, off]) => row.state === "off" && !off).map(([host, agent]) => [host, agent]),

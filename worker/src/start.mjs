@@ -12,7 +12,7 @@ import { configuredMcpAuth, guardedMcpAuthStore } from "./mcp-auth-config.mjs";
 import { mcpSignInsField } from "./mcp-sign-in-view.mjs";
 import { configuredSubscriptions } from "./subscription-config.mjs";
 import { publishSubscriptionStatus } from "./subscription-status.mjs";
-import { makeAgentUse } from "./agent-use.mjs";
+import { makeAgentJobsUse, makeAgentUse } from "./agent-use.mjs";
 import { guardedAgentAuth, makeAgentStandings, makeAgentTries, refuseExposedAgentAuth, wireAgentRuntime } from "./agent-wiring.mjs";
 import { agentJobsField } from "./agents.mjs";
 import { agentsNamedIn } from "./model-agents.mjs";
@@ -4605,7 +4605,11 @@ export async function startWorker(
 	void agentUse.tick();
 	const agentTick = setInterval(agentUse.tick, 15_000);
 	agentTick.unref?.();
-	extraClosers.push({ close: () => { clearInterval(agentTick); agentUse.close(); } });
+	// Issue #1896: and by the sign-in of this machine's jobs, where a person made one. The runtime that holds it is made further down.
+	const agentJobsUse = makeAgentJobsUse({ redis, host: config.workerName, known: () => agentRuntime?.known("antigravity") ?? null, limits: (how) => agentRuntime.limits("antigravity", how), now: () => Number(now()), log });
+	const agentJobsTick = setInterval(() => { if (agentRuntime !== null) void agentJobsUse.tick(); }, 15_000);
+	agentJobsTick.unref?.();
+	extraClosers.push({ close: () => { clearInterval(agentTick); clearInterval(agentJobsTick); agentUse.close(); return agentJobsUse.close(); } });
 	// A first source can arrive through live configuration after boot. Recovery and quiet-close
 	// draining must already exist then, even when the initial source registry was empty.
 	extraClosers.push(makeWatchDrainer({ runtime: watchRuntime, log }));
@@ -6352,7 +6356,7 @@ export async function startWorker(
 			// the CLI's `auth` runs them. A host that configures no connection answers each `auth-unconfigured`.
 			const agentSignedIn = agentSignInsFn({ config, env, now });
 			/** What its row says of an agent, asked again at once, for the page that is told to look. */
-			const agentChanged = async () => { await agentStandings.again(); await registry.publish(); };
+			const agentChanged = async () => { await agentStandings.again(); await registry.publish(); void agentJobsUse.tick(); };
 			const hostLogins = subscriptions || mcpAuth || agentSignedIn
 				? makeHostLoginsFn({ host: config.workerName, cliPath: fileURLToPath(new URL("./cli.mjs", import.meta.url)), cwd: deployDir, env, publish: (key, value, ttlMs) => Promise.race([redis.set(key, value, "PX", ttlMs), new Promise((_, reject) => setTimeout(reject, 3_000, new Error("login publish did not answer")).unref?.())]), mcpChanged: () => registry.publish(), agentChanged, agentEnded: () => agentSignedIn?.tidy(), log })
 				: null;

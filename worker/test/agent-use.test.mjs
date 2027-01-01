@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { AGENT_USE_KEY, findAntigravity, makeAgentUse, overageOf, parseAgentUse, readAgentUse, readAntigravityUse, runAgent, normalizeAntigravityUse } from "../src/agent-use.mjs";
+import { AGENT_USE_KEY, agentJobsUseField, findAntigravity, makeAgentJobsUse, makeAgentUse, parseAgentJobsUse, overageOf, parseAgentUse, readAgentUse, readAntigravityUse, runAgent, normalizeAntigravityUse } from "../src/agent-use.mjs";
 import { AGENT_OVERAGE_WORDS, AGENT_OVERAGES, agentUseView } from "../src/plan-use-view.mjs";
 import { PLAN_USE_LOOKED_KEY } from "../src/plan-use.mjs";
 import { parseAntigravityBin } from "../src/config.mjs";
@@ -329,4 +329,131 @@ test("a path on a machine is an operator's: the status every page reads has none
 test("nothing that lets a job start reads it", () => {
 	const readers = ["index.mjs", "processor.mjs", "pickup-read.mjs", "login-next.mjs", "login-source.mjs", "subscription-runtime.mjs", "subscription-quota.mjs", "pickup-bounds.mjs"];
 	for (const file of readers) assert.doesNotMatch(readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8"), /agent-use|agentUse/, file);
+});
+
+/** The word of the sign-in of a machine's jobs (issue #1896), with what the runtime says of it. */
+function jobsWord({ looked = true, answer = { state: "signed-in", windows: WINDOWS }, stored = null, since = NOW - HOUR } = {}) {
+	const redis = valkey({ looked }), at = { now: NOW, since, heard: null, answer, asked: 0, saved: null };
+	if (stored !== null) redis.hash.set("mini1:jobs", JSON.stringify({ version: 1, at: NOW - MIN, antigravity: stored }));
+	const make = () => makeAgentJobsUse({ redis, host: "mini1", now: () => at.now, known: () => (at.since === null ? null : { since: at.since, heard: at.heard }), limits: async ({ before }) => {
+		if (!["busy", "closed", "not-tried", "gone"].includes(at.answer.state)) { await before(); at.saved = parseAgentJobsUse(redis.hash.get("mini1:jobs")); at.asked += 1; }
+		return typeof at.answer.then === "function" || typeof at.answer === "function" ? at.answer() : at.answer;
+	} });
+	return { redis, at, make, use: make(), word: () => parseAgentJobsUse(redis.hash.get("mini1:jobs") ?? null, { now: at.now }) };
+}
+
+test("the sign-in of the jobs is asked while somebody looks, once in five minutes, and its word stands apart (issue #1896)", async () => {
+	const { redis, at, use, make, word } = jobsWord({ looked: false }), none = { state: "signed-in", since: NOW - HOUR, reading: null, askedAt: null, failedAt: null };
+	await use.tick();
+	assert.deepEqual([at.asked, word()], [0, none], "a page can say that it will be asked, before anybody looked");
+	redis.looked = true;
+	await Promise.all([use.tick(), use.tick()]);
+	await use.tick();
+	assert.deepEqual([at.asked, at.saved.askedAt, word()], [1, NOW, { ...none, reading: { observedAt: NOW, windows: WINDOWS, models: [] }, askedAt: NOW }], "a worker that stops half way asks no second time");
+	await make().tick();
+	assert.equal(at.asked, 1, "nor does one that starts again");
+	at.now += 6 * MIN; at.answer = { state: "failed", windows: null };
+	await use.tick();
+	assert.deepEqual([at.asked, word().state, word().reading.observedAt, word().failedAt], [2, "failed", NOW, at.now], "the old number stays with its time");
+	at.now += 6 * MIN; at.answer = { state: "signed-in", windows: null };
+	await use.tick();
+	assert.deepEqual([word().state, word().reading.observedAt, word().failedAt], ["signed-in", NOW, at.now]);
+	at.now += 6 * MIN; at.answer = { state: "signed-out", windows: null };
+	await use.tick();
+	assert.deepEqual([word().state, word().reading], ["signed-out", null]);
+	redis.hash.set("mini1", JSON.stringify({ version: 1, at: NOW, antigravity: { state: "off", overage: "unknown" } }));
+	assert.deepEqual(Object.keys((await readAgentUse(redis, { now: () => at.now })).mini1), ["antigravity", "antigravityJobs"]);
+	assert.equal(agentJobsUseField("mini1"), "mini1:jobs");
+});
+
+test("who signs out takes the numbers along, and another sign-in begins without them (issue #1896)", async () => {
+	const { redis, at, use, word } = jobsWord();
+	await use.tick();
+	assert.notEqual(word().reading, null);
+	at.since = NOW + MIN; at.now += 2 * MIN;
+	redis.looked = false;
+	await use.tick();
+	assert.deepEqual([word().since, word().reading, word().askedAt], [NOW + MIN, null, null], "it can be another account");
+	redis.looked = true;
+	await use.tick();
+	assert.deepEqual([at.asked, word().reading.observedAt], [2, at.now], "and it is asked at once, not five minutes after the other");
+	at.since = null;
+	await use.tick();
+	assert.deepEqual([redis.hash.has("mini1:jobs"), redis.said.at(-1)], [false, "del"]);
+	const said = redis.said.length;
+	await use.tick();
+	assert.equal(redis.said.length, said, "once is enough");
+	const left = jobsWord({ since: null, stored: { state: "signed-in", since: NOW - HOUR, reading: null, askedAt: null, failedAt: null } });
+	await left.use.tick();
+	assert.equal(left.redis.hash.size, 0, "a word that an earlier worker left goes too");
+});
+
+test("an answer that comes after a sign-out or another sign-in is not said of it (issue #1896)", async () => {
+	for (const [since, left] of [[null, null], [NOW + 1, null]]) {
+		const { redis, at, use, word } = jobsWord();
+		at.answer = Object.assign(() => { at.since = since; return { state: "signed-in", windows: WINDOWS }; }, { state: "signed-in" });
+		await use.tick();
+		assert.equal(word()?.reading ?? null, left);
+		assert.equal(redis.hash.has("mini1:jobs"), since !== null);
+	}
+});
+
+test("a job's own question is shown as it is, and a page waits where a job has the sign-in (issue #1896)", async () => {
+	const { at, use, word } = jobsWord({ answer: { state: "busy", windows: null } });
+	await use.tick();
+	assert.deepEqual([at.asked, word().askedAt, word().state], [0, null, "signed-in"], "it is asked at a later look");
+	at.heard = { at: NOW + MIN, windows: WINDOWS }; at.now += 2 * MIN;
+	await use.tick();
+	assert.deepEqual([at.asked, word().reading.observedAt, word().askedAt], [0, NOW + MIN, NOW + MIN]);
+	at.now += 2 * MIN; at.answer = { state: "signed-in", windows: WINDOWS };
+	await use.tick();
+	assert.equal(at.asked, 0, "that number is new enough");
+	at.heard = { at: NOW, windows: [] };
+	at.now += 10 * MIN;
+	await use.tick();
+	assert.deepEqual([at.asked, word().reading.observedAt], [1, at.now]);
+	at.heard = { at: NOW + MIN, windows: [{ ...WINDOWS[0], usedPercent: 7 }] };
+	await use.tick();
+	assert.deepEqual([word().reading.observedAt, word().reading.windows[0].usedPercent], [at.now, 42], "an older one takes no newer one's place");
+});
+
+test("a machine that can't ask it yet says so, and one that runs no job with it says nothing (issue #1896)", async () => {
+	const { redis, at, use, word } = jobsWord({ answer: { state: "not-tried", windows: null } });
+	await use.tick();
+	assert.deepEqual([word().state, word().askedAt], ["not-tried", null]);
+	const said = redis.said.length;
+	await use.tick();
+	assert.equal(redis.said.length, said);
+	at.answer = { state: "signed-in", windows: WINDOWS };
+	await use.tick();
+	assert.deepEqual([word().state, word().reading.observedAt], ["signed-in", NOW]);
+	at.now += 6 * MIN; at.answer = { state: "closed", windows: null };
+	await use.tick();
+	assert.equal(redis.hash.size, 0);
+});
+
+test("a worker that stops waits for a question that is out, since only its answer has a renewed sign-in (issue #1896)", async () => {
+	const { at, use, word } = jobsWord();
+	let end;
+	at.answer = Object.assign(() => new Promise((resolve) => { end = () => resolve({ state: "signed-in", windows: WINDOWS }); }), { state: "signed-in" });
+	const round = use.tick();
+	while (end === undefined) await new Promise(setImmediate);
+	let closed = false;
+	const close = use.close().then(() => { closed = true; });
+	for (let i = 0; i < 20; i += 1) await new Promise(setImmediate);
+	assert.equal(closed, false);
+	end();
+	await Promise.all([round, close]);
+	await use.tick();
+	assert.deepEqual([at.asked, word().reading.observedAt], [1, NOW], "and it asks no more");
+});
+
+test("the word of the jobs' sign-in is read field by field, and an older release reads none of it (issue #1896)", async () => {
+	const good = { state: "signed-in", since: NOW, reading: { observedAt: NOW, windows: [...WINDOWS, { window: "monthly", usedPercent: 1 }] }, askedAt: NOW, failedAt: "x", email: "me@example.com", path: "/opt/agy" }, raw = (said, more = {}) => JSON.stringify({ version: 1, at: NOW, antigravity: said, ...more });
+	assert.deepEqual(parseAgentJobsUse(raw(good), { now: NOW }), { state: "signed-in", since: NOW, reading: { observedAt: NOW, windows: WINDOWS, models: [] }, askedAt: NOW, failedAt: null });
+	for (const bad of [null, "x", "[]", raw(good, { version: 2 }), raw({ ...good, state: "off" }), raw({ ...good, since: null }), "x".repeat(70_000)]) assert.equal(parseAgentJobsUse(bad, { now: NOW }), null);
+	assert.equal(parseAgentJobsUse(raw(good), { now: NOW + 91 * 24 * HOUR }), null);
+	const redis = { hgetall: async () => ({ "mini1:jobs": raw(good), "mini 2:jobs": raw(good), ":jobs": raw(good) }) };
+	assert.deepEqual(Object.keys(await readAgentUse(redis, { now: () => NOW })), ["mini1"]);
+	assert.equal(Object.hasOwn((await readAgentUse(redis, { now: () => NOW })).mini1, "antigravity"), false);
 });

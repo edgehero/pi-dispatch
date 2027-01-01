@@ -7,7 +7,7 @@
  * time beside it, so no colour says anything alone. After its reset a limit has no bar. ChatGPT has none at all, and no percent either: its
  * line says what pi-dispatch did on it, and where a person reads the number.
  */
-import { agentUseView, AGENT_FAILED_WORDS, AGENT_OVERAGE_WORDS, AGENT_SIGNED_OUT, agentJobsWords, CHATGPT_USAGE_URL, fullestLimit, planHasRoom, planShare, planUseView, planWorthALook } from "@edgehero/pi-dispatch/plan-use-view";
+import { agentUseView, AGENT_FAILED_WORDS, AGENT_JOBS_USE_WORDS, AGENT_OVERAGE_WORDS, AGENT_SIGNED_OUT, agentJobsWords, CHATGPT_USAGE_URL, fullestLimit, planHasRoom, planShare, planUseView, planWorthALook } from "@edgehero/pi-dispatch/plan-use-view";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -122,11 +122,25 @@ export function planItem({ login, name, now, link = false, more = null, hold = n
 }
 /** An agent with limits of its own (issue #1778): Antigravity on a machine, apart from every login, since Google gives it other limits than apps such as pi. */
 export const agentUseOf = (at, now) => agentUseView(at, now, { away: at.away });
-export const agentTitle = (at) => `Antigravity on ${at.host}`;
+export const agentTitle = (at) => `Antigravity on ${at.host}${at.forJobs === true ? ", for jobs" : ""}`;
+/** What is said of the sign-in of a machine's jobs (issue #1896) in place of a number: nothing where there is one, or where it is being asked. */
+export const agentJobsSaid = (at, use) => AGENT_JOBS_USE_WORDS[at.state] ?? (use.at !== null && use.limits.length === 0 || use.at === null && use.failedAt !== null ? AGENT_NO_NUMBER : null);
+/** One that nobody asked yet is asked at this look. */
+export const agentAsking = (at, use) => at.state === "signed-in" && use.at === null && use.failedAt === null && !at.away;
+const AGENT_NO_NUMBER = "It gave no number, so how much is used is not known.";
+/** An old number of one that can answer: the look that draws it has it asked again, and a person is told to come back for it. */
+export const agentAgain = (at, use) => at.state !== "signed-out" && at.state !== "not-tried" && use.at !== null && use.old && !at.away;
+/** The same of the sign-in of a machine's jobs. */
+function agentJobsItem(at, now) {
+  const use = agentUseOf(at, now), said = agentJobsSaid(at, use);
+  const read = at.state === "signed-out" ? html`asked ${clockHtml(at.askedAt, now)}${at.away ? ", its machine is off" : ""}` : agentAsking(at, use) ? AGENT_JOBS_USE_WORDS.asking  : agentAgain(at, use) ? html`${planRead(use, now)}, ${AGENT_JOBS_USE_WORDS.again}` : use.at !== null || use.failedAt !== null ? planRead(use, now) : at.away ? "its machine is off" : null;
+  return html`<li><div class="plu-h"><b>${agentTitle(at)}</b>${read === null ? null : html`<small>${read}</small>`}</div>${planLines(use, now, { who: agentTitle(at) })}${said === null ? null : html`<p class="plu-q">${said}</p>`}<p class="plu-q">${AGENT_JOBS_USE_WORDS.about}</p></li>`;
+}
 /** `mends` is what a person can do about one that gave no answer, where a page has room for it. `jobs` is false on a page that says how it stands for jobs by itself. */
 export function agentItem(at, now, { mends = null, jobs = true } = {}) {
+  if (at.forJobs === true) return agentJobsItem(at, now);
   const use = agentUseOf(at, now), off = at.away ? ", its machine is off" : "";
-  const said = at.state === "signed-out" ? AGENT_SIGNED_OUT : at.why !== undefined ? AGENT_FAILED_WORDS[at.why] : use.at !== null && use.limits.length === 0 || use.at === null && at.state === "signed-in" ? "It gave no number, so how much is used is not known." : null;
+  const said = at.state === "signed-out" ? AGENT_SIGNED_OUT : at.why !== undefined ? AGENT_FAILED_WORDS[at.why] : use.at !== null && use.limits.length === 0 || use.at === null && at.state === "signed-in" ? AGENT_NO_NUMBER : null;
   // Of a machine that is off `planRead` says so beside a number, and this one has none for now.
   const read = at.state === "signed-out" ? html`asked ${clockHtml(at.askedAt, now)}${off}` : use.at === null ? html`${at.askedAt === null ? PLAN_USE_WORDS.neverRead : planRead(use, now)}${off}` : planRead(use, now);
   return html`<li><div class="plu-h"><b>${agentTitle(at)}</b><small>${read}</small></div>${planLines(use, now, { who: agentTitle(at) })}${said === null ? null : html`<p class="plu-q">${said}</p>`}${mends}<p class="plu-q">${AGENT_OVERAGE_WORDS[at.overage]}${jobs ? ` ${agentJobsWords(at.jobs)}` : null}</p></li>`;

@@ -1496,7 +1496,10 @@ test("issue #1778: the worker asks the agent its .env names, for a page that is 
 	});
 	assert.equal(said === null ? null : JSON.parse(said).antigravity.state, "signed-out", "within its first look at 15 seconds");
 	const src = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
-	assert.match(src, /extraClosers\.push\(\{ close: \(\) => \{ clearInterval\(agentTick\); agentUse\.close\(\); \} \}\);/, "a program still at work ends with the worker");
+	assert.match(src, /extraClosers\.push\(\{ close: \(\) => \{ clearInterval\(agentTick\); clearInterval\(agentJobsTick\); agentUse\.close\(\); return agentJobsUse\.close\(\); \} \}\);/, "a program still at work ends with the worker");
+	// Issue #1896: the sign-in of the jobs is asked by the runtime that the jobs use, at once after a sign-in, and a stop waits for an answer that is out.
+	assert.match(src, /makeAgentJobsUse\(\{ redis, host: config\.workerName, known: \(\) => agentRuntime\?\.known\("antigravity"\) \?\? null, limits: \(how\) => agentRuntime\.limits\("antigravity", how\)/);
+	assert.match(src, /await registry\.publish\(\); void agentJobsUse\.tick\(\); \};/);
 });
 
 test("issue #1746: each record this worker writes of a run that ended is told to what counts a plan's runs", { skip }, () => {

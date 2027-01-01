@@ -486,6 +486,8 @@ Look at the task's page where you think one of them is quoted.
 Where Google's agent Antigravity is on a machine and `PI_ANTIGRAVITY_BIN` is not set, Subscriptions and `pi-dispatch doctor` now name it and give [the line that shows its limits](subscription-auth.md#antigravity-on-a-machine).
 Nothing is started until you add that line. A path that names no program is a warning of `doctor`. An older console shows neither.
 
+**You need no such line for the sign-in of a machine's jobs (#1896).** Once you [sign in for them](agents.md#run-jobs-with-antigravity) in the console, the pages show its limits by themselves. Update the worker and the console together: with one of them older, the page shows what it showed before. New in Valkey: a field `<machine>:jobs` in `dispatch:agent-use`, which an older release passes over.
+
 ### A To do names the task you make of it (#1860)
 
 [Make a task of it](questions.md#make-a-task-of-it) on a To do opens New task with its words, and the To do then links to the task. It stays open. **Upgrade the workers together with the console**: an older worker makes the task as well, and the To do gets no link to it. To go back needs nothing.

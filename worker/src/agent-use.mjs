@@ -15,6 +15,9 @@
  * NO JOB READS IT and no job runs it: it is run by the worker, on the machine itself, for a page that is open, at most once in five minutes. A job of this agent
  * has a sign-in of its own, and that one is asked right before its start (`agent-runtime.mjs`).
  *
+ * THE SIGN-IN OF THE JOBS ANSWERS TOO (issue #1896, `makeAgentJobsUse`), on a machine where a person made one in the console, and needs no program there and no setting. Its word is a field of its own (`<machine>:jobs`): the two may be two
+ * accounts, so neither number is said of the other. An older release does not read that field.
+ *
  * GOOGLE DOES NOT DOCUMENT THE FIELDS of the answer. `normalizeAntigravityUse` takes the shape that was seen, and any other is no number: a page
  * then says "not known", and never that there is room.
  */
@@ -22,7 +25,7 @@ import { spawn } from "node:child_process";
 import { accessSync, constants, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { AGENT_FAILED, AGENT_OVERAGES, AGENT_USE_STATES } from "./plan-use-view.mjs";
+import { AGENT_FAILED, AGENT_JOBS_USE_STATES, AGENT_OVERAGES, AGENT_USE_STATES } from "./plan-use-view.mjs";
 import { PLAN_USE_FRESH_MS, PLAN_USE_KEEP_MS, PLAN_USE_LOOKED_KEY } from "./plan-use.mjs";
 import { limitName, quotaReset } from "./subscription-quota.mjs";
 
@@ -163,25 +166,41 @@ export function normalizeAntigravityUse(raw, { observedAt }) {
 const stateOf = (usedPercent, said) => (usedPercent === null ? (said === "exhausted" ? "exhausted" : "unknown") : usedPercent >= 100 ? "exhausted" : "available");
 const windowOf = (row) => (!object(row) || !WINDOWS.includes(row.window) || row.usedPercent !== null && !(Number.isFinite(row.usedPercent) && row.usedPercent >= 0 && row.usedPercent <= 100) ? null
 	: { window: row.window, scope: "scoped", name: limitName(row.name), usedPercent: row.usedPercent, resetAt: orNull(row.resetAt), state: stateOf(row.usedPercent, row.state) });
+const readingOf = (said) => (object(said) && instant(said.observedAt) && Array.isArray(said.windows) ? { observedAt: said.observedAt, windows: said.windows.slice(0, LIMITS.windows).map(windowOf).filter((row) => row !== null), models: [] } : null);
+/** Whether a stored word can be one at all: `{ at, said }`, or null. */
+function wordOf(raw, now) {
+	if (typeof raw !== "string" || Buffer.byteLength(raw) > AGENT_USE_BYTES) return null;
+	const value = JSON.parse(raw), said = value?.antigravity;
+	return value?.version !== 1 || !instant(value.at) || now !== null && now - value.at > PLAN_USE_KEEP_MS || !object(said) ? null : said;
+}
 /** One machine's stored word, rebuilt field by field, or null for one that is damaged, of another version or past its time. */
 export function parseAgentUse(raw, { now = null } = {}) {
 	try {
-		if (typeof raw !== "string" || Buffer.byteLength(raw) > AGENT_USE_BYTES) return null;
-		const value = JSON.parse(raw), said = value?.antigravity;
-		if (value?.version !== 1 || !instant(value.at) || now !== null && now - value.at > PLAN_USE_KEEP_MS || !object(said) || !AGENT_USE_STATES.includes(said.state)) return null;
-		const reading = object(said.reading) && instant(said.reading.observedAt) && Array.isArray(said.reading.windows)
-			? { observedAt: said.reading.observedAt, windows: said.reading.windows.slice(0, LIMITS.windows).map(windowOf).filter((row) => row !== null), models: [] } : null;
-		const path = pathOf(said.path), found = pathOf(said.found);
+		const said = wordOf(raw, now);
+		if (said === null || !AGENT_USE_STATES.includes(said.state)) return null;
+		const reading = readingOf(said.reading), path = pathOf(said.path), found = pathOf(said.found);
 		return {
 			state: said.state, overage: AGENT_OVERAGES.includes(said.overage) ? said.overage : "unknown", reading, askedAt: orNull(said.askedAt), failedAt: orNull(said.failedAt),
 			...(said.state === "failed" && AGENT_FAILED.includes(said.why) ? { why: said.why } : {}), ...(path === null ? {} : { path }), ...(found === null ? {} : { found }),
 		};
 	} catch { return null; }
 }
-/** Every machine that has Antigravity, `{ host: { antigravity } }`, one that is off with them. */
+/** The field of a machine's word about the sign-in of its jobs. No machine's name has a colon, so it is no machine's. */
+export const agentJobsUseField = (host) => `${host}:jobs`;
+/** The same of the sign-in of its jobs, `{ state, since, reading, askedAt, failedAt }`, `since` when that sign-in was made. */
+export function parseAgentJobsUse(raw, { now = null } = {}) {
+	try {
+		const said = wordOf(raw, now);
+		if (said === null || !AGENT_JOBS_USE_STATES.includes(said.state) || !instant(said.since)) return null;
+		return { state: said.state, since: said.since, reading: readingOf(said.reading), askedAt: orNull(said.askedAt), failedAt: orNull(said.failedAt) };
+	} catch { return null; }
+}
+/** Every machine that has Antigravity, `{ host: { antigravity, antigravityJobs } }`, each where there is such a word, one that is off with them. */
 export async function readAgentUse(redis, { now = Date.now } = {}) {
-	const at = now(), fields = Object.entries((await redis.hgetall(AGENT_USE_KEY)) ?? {}).filter(([host]) => SAFE.test(host)).slice(0, LIMITS.hosts);
-	return Object.fromEntries(fields.map(([host, raw]) => [host, parseAgentUse(raw, { now: at })]).filter(([, row]) => row !== null).map(([host, row]) => [host, { antigravity: row }]));
+	const at = now(), all = (await redis.hgetall(AGENT_USE_KEY)) ?? {};
+	const hosts = [...new Set(Object.keys(all).map((field) => field.replace(/:jobs$/, "")))].filter((host) => SAFE.test(host)).slice(0, LIMITS.hosts);
+	const rows = hosts.map((host) => [host, parseAgentUse(all[host], { now: at }), parseAgentJobsUse(all[agentJobsUseField(host)], { now: at })]).filter(([, own, jobs]) => own !== null || jobs !== null);
+	return Object.fromEntries(rows.map(([host, own, jobs]) => [host, { ...(own === null ? {} : { antigravity: own }), ...(jobs === null ? {} : { antigravityJobs: jobs }) }]));
 }
 
 /**
@@ -236,4 +255,51 @@ export function makeAgentUse({ redis, host, bin, read = readAntigravityUse, find
 		await save();
 	}
 	return { close: () => stopping.abort(), tick: () => { if (stopping.signal.aborted) return Promise.resolve(); busy ??= round().catch(() => log("agent_use_unavailable", {})).finally(() => { busy = null; }); return busy; } };
+}
+
+/** How long a worker that stops waits for a question that is out: the program may have renewed the sign-in, and only the answer has it. */
+const LAST_ANSWER_MS = 20_000;
+/**
+ * What this machine's jobs can use (issue #1896), by the sign-in a person made for them. `known()` says who is signed in and what was heard last, and `limits({ before })` asks (`agent-runtime.mjs`). A number that a job's own question brought is shown as it is, so a
+ * machine at work is asked no more often for it. It asks while somebody looks, once in five minutes, and a sign-in that was made since is asked at the next look. Who signs out takes its numbers along.
+ */
+export function makeAgentJobsUse({ redis, host, known, limits, now = Date.now, log = () => {} }) {
+	if (!SAFE.test(host)) throw new Error("invalid agent use host");
+	const field = agentJobsUseField(host);
+	let row = null, loaded = false, busy = null, written = 0, stopped = false;
+	const recent = (then, at) => then !== null && then <= at && at - then <= PLAN_USE_FRESH_MS;
+	const save = async (next) => {
+		const at = now();
+		await redis.hset(AGENT_USE_KEY, field, JSON.stringify({ version: 1, at, antigravity: next }));
+		await redis.pexpire(AGENT_USE_KEY, PLAN_USE_KEEP_MS);
+		[row, written] = [next, at];
+	};
+	const drop = async () => { if (!loaded || row !== null) await redis.hdel(AGENT_USE_KEY, field); [row, loaded] = [null, true]; };
+	async function round() {
+		const have = known();
+		if (have === null) return drop();
+		if (!loaded) { row = parseAgentJobsUse(await redis.hget(AGENT_USE_KEY, field)); loaded = true; }
+		// Another sign-in may be another account.
+		let next = row?.since === have.since ? row : { state: "signed-in", since: have.since, reading: null, askedAt: null, failedAt: null };
+		const hear = (heard) => { if (heard !== null && heard.at > (next.reading?.observedAt ?? -1)) next = { ...next, state: "signed-in", reading: { observedAt: heard.at, windows: heard.windows, models: [] }, askedAt: Math.max(heard.at, next.askedAt ?? 0), failedAt: null }; };
+		hear(have.heard);
+		if (next !== row) await save(next);
+		const looked = await redis.get(PLAN_USE_LOOKED_KEY), at = now();
+		if (looked === null || looked === undefined || recent(next.askedAt, at)) {
+			if (at - written >= 3_600_000) await save(next);
+			return;
+		}
+		// Before the program is asked, so a worker that stops half way does not ask twice.
+		const got = await limits({ before: () => save({ ...next, askedAt: at }) }).catch(() => ({ state: "failed", windows: null })), since = known()?.since ?? null;
+		if (since === null || got.state === "closed") return drop();
+		// Somebody signed in again meanwhile: what was said is the other's, and the next round asks this one.
+		if (since !== have.since) return;
+		// A job has the sign-in, and its own question brings a number.
+		if (got.state === "busy" || got.state === "gone") return void (row !== next && await save(next));
+		if (got.state === "not-tried") return void (next.state !== "not-tried" && await save({ ...next, state: "not-tried" }));
+		const reading = got.windows !== null ? { observedAt: now(), windows: got.windows, models: [] } : got.state === "signed-out" ? null : next.reading;
+		await save({ ...next, state: got.state, reading, askedAt: at, failedAt: got.state === "failed" || got.state === "signed-in" && got.windows === null ? at : null });
+	}
+	const tick = () => { if (stopped) return Promise.resolve(); busy ??= round().catch(() => log("agent_use_unavailable", {})).finally(() => { busy = null; }); return busy; };
+	return { tick, close: async () => { stopped = true; let late; await Promise.race([busy, new Promise((resolve) => { late = setTimeout(resolve, LAST_ANSWER_MS); })]); clearTimeout(late); } };
 }
