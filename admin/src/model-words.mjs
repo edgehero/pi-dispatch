@@ -29,7 +29,7 @@ export function modelChoiceSentence(record) {
   const role = typeof record.modelRole === "string" && /^[a-z][a-z0-9_-]{0,31}$/.test(record.modelRole) ? ` for role ${record.modelRole}` : "";
   if (record.modelWhy === "primary") return `This run used ${ref} as its primary model${role}.`;
   if (record.modelWhy === "random") return `This run used ${ref}, chosen randomly from its reviewed candidate pool.`;
-  if (record.modelWhy === "random-subscription-limit") return `This run used ${ref}, chosen randomly after the previous selection reached a subscription limit.`;
+  if (record.modelWhy === "random-subscription-limit") return `This run used ${ref}, chosen randomly after the one before it had no room in its plan or could not start.`;
   const reason = ({
     "fallback-cooldown": "the primary model was cooling down",
     "fallback-window": "the primary model's dollar window had no room",

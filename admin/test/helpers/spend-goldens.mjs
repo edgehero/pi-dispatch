@@ -140,7 +140,12 @@ function twelveLogins(s, { row }) {
 }
 /** The runs whose cost is known, each: what more or less was paid is said over those alone. */
 const pricedRecords = () => fleetRecords().filter((r) => r.dollars !== null);
+/** Every sixth run was with Antigravity, on two machines (issue #1843): one run did not say what it took, and one died before its meter spoke. */
+export const agentRecords = () => fleetRecords().map((r, i) => (i % 6 === 2 ? { ...r, host: i % 12 === 2 ? "mini1" : "build3", provider: "google-ai-ultra", model: "gemini-4-neon", agent: "antigravity", notionalProviders: undefined, dollars: null, usage: null, tokens: i === 8 ? null : { input: 40_000, output: 4_000, total: 44_000, metered: true, cost: 0 }, ...(i === 14 ? {} : { planUsed: [{ window: "five-hour", used: 9, after: 40 }, { window: "seven-day", used: 2.4, after: 31 }] }) } : r));
 const states = {
+  "spend-other-agent.operator": () => drawSpend("insights", { payload: fleetPayload("spend", { records: agentRecords() }) }),
+  "spend-other-agent.viewer": () => drawSpend("insights", { role: "viewer", payload: fleetPayload("spend", { role: "viewer", records: agentRecords() }) }),
+  "spend-breakdown-other-agent.operator": () => drawSpend("insights-breakdown", { payload: fleetPayload("breakdown", { records: agentRecords() }) }),
   "spend-no-dollar-window.viewer": () => drawSpend("insights", { role: "viewer", payload: recordMoneyState("paid") }),
   "spend-partial-money.viewer": () => drawSpend("insights", { role: "viewer", payload: recordMoneyState("partial") }),
   "spend-unknown-money.viewer": () => drawSpend("insights", { role: "viewer", payload: recordMoneyState("unknown") }),

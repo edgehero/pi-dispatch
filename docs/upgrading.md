@@ -501,9 +501,25 @@ your jobs use is the same as before. Look at it once: an automation you took to 
 - With no triggers file, jobs held to a group of logins wait. The pages called them refused.
 - `dispatch_models` GAINS `payers`, and `refused` on a pool's candidate.
 
+### Jobs can run with Antigravity (#1843)
+
+Google's own agent can run jobs on the models of a Google AI Ultra plan, from the 5 hours and the week that Google gives it beside pi's month. [How to start with it](agents.md#run-jobs-with-antigravity). Nothing changes until somebody signs in for it on a machine **and** its models are set to it.
+
+> **Did you set models to Antigravity already?** Up to now that only kept jobs from running. After you sign in on a machine, they run with it there. Look at Spend > Models > **What runs each model** before you do.
+
+- **Worker, console and job image go together.** An older image can't be tried out, so jobs set to Antigravity are refused on it as [`agent-trial-failed`](reasons.md#agent-trial-failed). pi's jobs run as before. A console of an older release says that no job runs with it.
+- **Update every worker before you choose it.** A worker of an older release refuses a new job with these models as [`agent-not-allowed`](reasons.md#agent-not-allowed), and that job does not come back by itself. Once Antigravity has begun a job it is version 39, and an older worker leaves it in line.
+- **On disk**: `agent-auth/` beside the settings file, or beside `PI_AUTH_STORE_DIR` where that is set, holds the sign-in. It is made at the first sign-in, and a [backup](backup.md) takes it along as a secret. No folder job may start in it or above it, and a worker does not start where it lies in the overlay, the jobs folder or the sandbox folder.
+- **Network**: a job of Antigravity reaches three addresses more than your list has, and no other job does ([which](agents.md#run-jobs-with-antigravity)). To keep them shut, block them.
+- **A secret of yours named `PI_AGENT`** is refused now: the worker hands that name to a job itself. Give yours another name.
+- **Reasons**, new: `agent-signed-out`, `agent-trial-failed`, `agent-venue-unsupported`, `agent-address-blocked`, `agent-did-nothing`, `agent-stopped`, `agent-tools-lost`, `agent-model-unknown`. A job that waits says `agent-limit`, `agent-busy` or `agent-trial`.
+- **pi packages, and extensions in your overlay folder,** keep an automation from Antigravity, unless it has `"packages": false`. `import-pi` may have put yours there.
+- `/api/spend` GAINS `agentUse` and `agentRuns`: what was used of Antigravity's limits, as shares. Such a run has no list price.
+- **To go back**: let pi run the models again on Models, and let the jobs of Antigravity end. Then `pi-dispatch agent sign-out antigravity` on each machine. An older release reads neither `agent-auth/` nor what these runs used.
+
 ### Antigravity is a user of its own (#1842)
 
-**Try another agent** tries Antigravity 1.6.7 now, as a user of its own beside the job, so what a job runs can't read its sign-in. [What was seen](agents.md#try-another-agent). No job runs with it yet, and pi runs each one as before.
+**Try another agent** tries Antigravity 1.6.7 now, as a user of its own beside the job, so what a job runs can't read its sign-in. [What was seen](agents.md#try-another-agent).
 
 - **Try it again.** A trial counts for one version, so what you saw of 1.6.5 is shown as an older one. Until then **What runs each model** can't be changed to Antigravity. What was set to it stays set, and waits as it did.
 - **Worker and job image go together for a trial.** The image says `agentApart` instead of `agentTrial`. An older worker says that this image is from before a trial, and this worker says it of an older image. Jobs don't ask for either.
@@ -678,7 +694,7 @@ automation's Edit tab says under **Runs in** what its agent has to do.
 
 ### Try another agent, for free (#1320)
 
-Settings > Updates has **Try another agent**: Google's Antigravity on a stand-in model, in a container without a network. [What it does and says](agents.md#try-another-agent). Nothing changes for a job: pi runs each one.
+Settings > Updates has **Try another agent**: Google's Antigravity on a stand-in model, in a container without a network. [What it does and says](agents.md#try-another-agent). Nothing changes for a job by that.
 
 - **It needs the job image of this release** (its label says `agentTrial`; from 5.10.0 on `agentApart`, [its own part](#antigravity-is-a-user-of-its-own-1842)), and the worker of the machine you pick.
 - **New in stored state**: a Valkey hash `agents:trial:antigravity` with a line for each machine, and an image `pi-dispatch-agent-trial` on that machine. An older release reads neither. To take both away:
@@ -686,8 +702,8 @@ Settings > Updates has **Try another agent**: Google's Antigravity on a stand-in
 
 ### A provider's models can have another agent (#1778)
 
-Spend > Models has **What runs each model**, and a pool can hold a model once with each of its agents. [How it works](agents.md#which-agent-runs-a-model). Nothing changes until a person chooses it, and **no job runs with Antigravity yet**: what is
-set to it is left out of a pool, or refused as `agent-not-allowed` with nothing spent.
+Spend > Models has **What runs each model**, and a pool can hold a model once with each of its agents. [How it works](agents.md#which-agent-runs-a-model). Nothing changes until a person chooses it. In 5.9.1 no job ran with Antigravity: what was
+set to it was left out of a pool, or refused as `agent-not-allowed` with nothing spent. [That changed](#jobs-can-run-with-antigravity-1843).
 
 | What | What changed |
 |---|---|
@@ -837,7 +853,7 @@ Settings, Connections and Ask pi are drawn anew, and subscriptions and MCP serve
 
 ### How full Antigravity is (#1778)
 
-- **New setting `PI_ANTIGRAVITY_BIN`**, off unless you set it: where Google's own agent is on this machine. The worker then asks it [how full its limits are](subscription-auth.md#antigravity-on-a-machine) while a page with a plan is open. No job runs with it.
+- **New setting `PI_ANTIGRAVITY_BIN`**, off unless you set it: where Google's own agent is on this machine. The worker then asks it [how full its limits are](subscription-auth.md#antigravity-on-a-machine) while a page with a plan is open.
 - **New in Valkey:** `dispatch:agent-use`. Older releases do not read it, and a console of an older release shows nothing of Antigravity.
 
 ### Each plan says how full it is, and when that was read (#1746)

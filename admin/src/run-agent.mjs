@@ -8,7 +8,7 @@ import { poolOfJob } from "./pool-names.mjs";
 import { AGENT_NOT_ALLOWED, agentLabel, openPool } from "@edgehero/pi-dispatch/model-agents";
 import { DEFAULT_AGENT } from "@edgehero/pi-dispatch/agents";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "@edgehero/pi-dispatch/subscription-routes";
-import { recordedAgent, recordedRefusedTools } from "@edgehero/pi-dispatch/run-history";
+import { recordedAgent, recordedRefusedTools, sumPlanUsed } from "@edgehero/pi-dispatch/run-history";
 
 /** The name of the agent other than pi that ran it, or that it was refused for; null for pi's. */
 export const otherAgentOf = (record) => { const name = recordedAgent(record?.agent); return name === null ? null : agentLabel(name); };
@@ -29,6 +29,21 @@ export function workersOf(runs) {
 
 /** The tools an agent was refused that ended its run, as one line, or null. */
 export const refusedToolsText = (record) => (otherAgentOf(record) === null ? null : recordedRefusedTools(record?.refusedTools)?.join(", ") ?? null);
+
+/**
+ * What a run, or several, took of the plan of their agent (issue #1843), `[{ limit, said }]` with the week first: `its week` and `at least 3%`. The agent's own program was asked right before and right
+ * after, and its provider counts some of it later, so it is never less than this. Nothing counted yet is said so, never as 0%. None where no run says.
+ */
+export function planUsedParts(planUsed) {
+  const said = (used) => (used > 0 ? `at least ${used < 10 ? used : Math.round(used)}%` : "nothing counted yet");
+  return [...(sumPlanUsed([planUsed]) ?? [])].reverse().map(({ window, used }) => ({ limit: LIMIT_WORDS[window], said: said(used), none: !(used > 0) }));
+}
+const LIMIT_WORDS = Object.freeze({ "five-hour": "5 hours", "seven-day": "week" });
+/** The same as one line: `at least 3% of its week and at least 12% of its 5 hours`, or null. */
+export function planUsedText(planUsed) {
+  const parts = planUsedParts(planUsed);
+  return parts.length === 0 ? null : parts.every((p) => p.none) ? `nothing counted yet of its ${parts.map((p) => p.limit).join(" or its ")}` : parts.filter((p) => !p.none).map((p) => `${p.said} of its ${p.limit}`).join(" and ");
+}
 
 /** What each agent draws from, by its provider: Google gives its own agent other limits than apps such as pi. */
 const DRAWS = Object.freeze({ "google-ai-ultra": Object.freeze({ [DEFAULT_AGENT]: "the month Google gives apps such as pi", antigravity: "its own 5 hours and week, and not pi's month" }) });

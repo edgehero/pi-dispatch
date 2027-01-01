@@ -14,17 +14,19 @@ const USED = Object.freeze({ promptTokenCount: 100, candidatesTokenCount: 10, to
  * more that the program has built in: with it, it says goodbye to its tool servers right after its start and comes back, which a server that takes one visitor alone would lose it by.
  */
 const MODEL = Object.freeze({ displayName: "Stand-in", model: "MODEL_PLACEHOLDER_M8", supportsImages: true, supportsThinking: true, thinkingBudget: -1, minThinkingBudget: 128, recommended: true, maxTokens: 1048576, maxOutputTokens: 65535, tokenizerType: "LLAMA_WITH_SPECIAL", quotaInfo: { remainingFraction: 1 } });
+/** Its account's own first choice, and what that has for small questions beside the talk. A run is started with another. */
+export const OTHER_MODEL = "stand-in-other";
 const KINDS = Object.freeze(["agent", "hooks", "mcp", "plugin", "rule", "skill", "workflow"]);
 const ACCOUNT = Object.freeze({
 	loadCodeAssist: () => ({ currentTier: { id: "stand-in", name: "Stand-in" }, paidTier: { id: "stand-in", name: "Stand-in" }, allowedTiers: [{ id: "stand-in", isDefault: true }], cloudaicompanionProject: "stand-in" }),
-	fetchAvailableModels: () => ({ models: { "stand-in": MODEL }, defaultAgentModelId: "stand-in", agentModelSorts: [{ displayName: "Recommended", groups: [{ modelIds: ["stand-in"] }] }], commandModelIds: ["stand-in"], tabModelIds: ["stand-in"], imageGenerationModelIds: [], mqueryModelIds: ["stand-in"], webSearchModelIds: ["stand-in"] }),
+	fetchAvailableModels: (_off, ids) => ({ models: Object.fromEntries(ids.map((id, at) => [id, { ...MODEL, displayName: `Stand-in ${id}`, model: `MODEL_PLACEHOLDER_M${8 + at}` }])), defaultAgentModelId: OTHER_MODEL, agentModelSorts: [{ displayName: "Recommended", groups: [{ modelIds: ids }] }], commandModelIds: [OTHER_MODEL], tabModelIds: [OTHER_MODEL], imageGenerationModelIds: [], mqueryModelIds: ["stand-in"], webSearchModelIds: ["stand-in"] }),
 	fetchAdminControls: () => ({ secureModeEnabled: false, mcpSetting: { mcpEnabled: true } }),
 	listExperiments: (off) => ({ flags: KINDS.filter((kind) => !off.includes(kind)).map((kind) => ({ name: `enable-customization-kind-${kind}`, boolValue: true })).concat({ name: "enable-mcp-apps", stringValue: "null" }) }),
 });
 const REQUEST_MAX = 32 * 1024 * 1024;
 
-/** `off` names the kinds a signed-in program is not allowed to load, and `refuse` true answers everything as Google answers a sign-in that is over. */
-export async function startStandIn(steps, { off = [], refuse = false } = {}) {
+/** `off` names the kinds a signed-in program is not allowed to load, `models` what its account has, and `refuse` true answers everything as Google answers a sign-in that is over. */
+export async function startStandIn(steps, { off = [], refuse = false, models = ["stand-in", OTHER_MODEL] } = {}) {
 	const requests = [], others = [];
 	const server = createServer((req, res) => {
 		const parts = [];
@@ -37,14 +39,14 @@ export async function startStandIn(steps, { off = [], refuse = false } = {}) {
 			const account = /^\/v1internal:(\w+)/.exec(req.url)?.[1];
 			if (refuse) { others.push(req.url); return json(401, { error: { code: 401, message: "Request had invalid authentication credentials.", status: "UNAUTHENTICATED" } }); }
 			if (/countTokens/.test(req.url)) return json(200, { totalTokens: 100 });
-			if (account !== undefined && !/generateContent/i.test(account)) { others.push(req.url); return json(200, Object.hasOwn(ACCOUNT, account) ? ACCOUNT[account](off) : {}); }
+			if (account !== undefined && !/generateContent/i.test(account)) { others.push(req.url); return json(200, Object.hasOwn(ACCOUNT, account) ? ACCOUNT[account](off, models) : {}); }
 			if (!/generateContent/i.test(req.url)) return json(404, { error: { code: 404, message: "the stand-in has no such address", status: "NOT_FOUND" } });
-			let body = null;
-			try { body = JSON.parse(Buffer.concat(parts).toString("utf8")); if (account !== undefined) body = body.request; } catch { return json(400, { error: { code: 400, message: "that is no JSON", status: "INVALID_ARGUMENT" } }); }
+			let body = null, asked = /\/models\/([^:/?]+)/.exec(req.url)?.[1] ?? null;
+			try { body = JSON.parse(Buffer.concat(parts).toString("utf8")); if (account !== undefined) { asked = body.model ?? null; body = body.request; } } catch { return json(400, { error: { code: 400, message: "that is no JSON", status: "INVALID_ARGUMENT" } }); }
 			// A request without tools is one it makes beside the talk, such as for a title: answered, and no step of the probe.
 			const side = !(body.tools ?? []).some((t) => (t.functionDeclarations ?? []).length > 0), at = requests.filter((r) => !r.side).length;
 			const next = side ? { text: "ok" } : typeof steps === "function" ? steps(body, at) : (steps[at] ?? { text: "Done." }), step = typeof next === "function" ? next(body) : next, usage = { ...USED, ...step.usage };
-			requests.push({ at: Date.now(), side, body, tokens: usage.totalTokenCount });
+			requests.push({ at: Date.now(), side, body, model: asked === null ? null : decodeURIComponent(String(asked)), tokens: usage.totalTokenCount });
 			const made = { candidates: [{ content: { role: "model", parts: step.calls ? step.calls.map((functionCall) => ({ functionCall })) : step.text === undefined ? [] : [{ text: step.text }] }, finishReason: "STOP", index: 0 }], usageMetadata: usage, modelVersion: "stand-in", responseId: `r${requests.length}` };
 			const answer = account === undefined ? made : { response: made };
 			setTimeout(() => {

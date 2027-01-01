@@ -34,6 +34,12 @@ shell does not bless, is refused by name from the CLI and the panel alike (the p
 and `--list` shows it as `not here`). Open it on the venue that ran it. A run retained before backends were
 recorded ran locally and opens as it always did.
 
+A run in **your own folder** does not open again where that folder holds this machine's sign-ins or keys by now
+(`subscription-auth/`, `mcp-auth/`, `agent-auth/` or the model relay's folder): a program that the run left there
+could read them from that shell. Keep them outside it with `PI_AUTH_STORE_DIR`, or sign out first. With `--deployment`,
+and from pi's panel, that deployment's `.env` says where they are. Where it cannot be read, no such run opens. The plain
+command reads no `.env`: use `--deployment` where only that file says where they are.
+
 ## What is preserved, and what is not
 
 | | |

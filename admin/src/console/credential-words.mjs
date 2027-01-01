@@ -11,6 +11,7 @@ const HELD = Object.freeze({
   placeholder: "a placeholder: its venue put the key on outside the sandbox",
   lease: "a subscription's access token, for a short while at a time. The sign-in stayed on the machine",
   keyless: "nothing: this endpoint takes no key",
+  apart: "nothing: its agent signed in by itself, as a user of its own that the job's commands can't look into",
 });
 
 /** What a run held for one provider, and for a key that could have gone to the relay and did not, why. */
@@ -49,7 +50,7 @@ export function heldInShort(counted) {
   const names = [["MCP token", counted.mcp], ["secret", counted.secrets], ["machine variable", counted.forwarded]].filter(([, n]) => n > 0).map(([word, n]) => plural(n, word));
   return [...model, ...(counted.forge ? [`a forge token, ${forgeTokenOwnerText(counted.forge)}`] : []), ...names].join("; ") || "nothing";
 }
-const HELD_SHORT = Object.freeze({ relay: "a relay token", key: "the model key", placeholder: "a placeholder for the model key", lease: "a subscription's short token", keyless: "no model key" });
+const HELD_SHORT = Object.freeze({ relay: "a relay token", key: "the model key", placeholder: "a placeholder for the model key", lease: "a subscription's short token", keyless: "no model key", apart: "no sign-in" });
 
 /** The same in a few words, for a table: whose token it was, and how it ended. */
 export const forgeTokenOwnerText = (source) => ({ app: "the GitHub App's, for this repository", gh: "the machine's gh login", pat: "the machine's access token" })[source];

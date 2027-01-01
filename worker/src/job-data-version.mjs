@@ -19,7 +19,7 @@ import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 import { neededVersion, valueNeededVersion } from "./store-version.mjs";
 
 /** The highest job data version this build reads. */
-export const JOB_DATA_VERSION = 38;
+export const JOB_DATA_VERSION = 39;
 
 /** What makes a job the recovery of a lost run (recovery-queue.mjs `recoveryDataOf`). A job made of a run's data for anything else is no recovery. */
 export const RECOVERY_FIELDS = Object.freeze(["recoveryOf", "recovery", "recoverBy", "recoveryOfCreatedAt"]);
@@ -110,6 +110,8 @@ export const JOB_DATA_FIELD_VERSIONS = Object.freeze({ onlyLoginsAsked: 35, fixD
  * same reason: an older worker knows no pool by its name.
  */
 export const JOB_DATA_VALUE_VERSIONS = Object.freeze({
+	// Issue #1843: work that another agent than pi began, at 39. An older worker has none to go on with, and would refuse it.
+	agent: (agent) => agent === undefined || agent === "pi" ? 1 : 39,
 	// Issue #1778: a pool that splits a model between its agents, at 36. An older worker refuses the pool as one it cannot read.
 	modelSelection: (selection) => selection !== null && typeof selection === "object" && Object.hasOwn(selection, "agents") ? 36 : selection !== null && typeof selection === "object" && Object.hasOwn(selection, "pool") ? 30 : selection !== null && typeof selection === "object" && Object.hasOwn(selection, "weights") ? 13 : 1,
 	// Issue #834: a merge gate step, at 17. An older worker reads the unknown kind as a forge it has no credentials for

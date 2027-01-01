@@ -5,6 +5,8 @@
  * Paid and list price are never one sum: a plan's runs stand in a card of their own, and what jobs hold now is a part of today's bar with a
  * colour of its own. What was not read says so, and is no bar and no $0.00.
  */
+import { agentLabel } from "@edgehero/pi-dispatch/model-agents";
+import { planUsedParts } from "../../run-agent.mjs";
 import { spendChange } from "./spend-change.mjs";
 import { capitalised, listed } from "../../words.mjs";
 import { WINDOW_WORDS } from "../../counter-restore.mjs";
@@ -15,7 +17,7 @@ import { NO_PLAN_SIGNED_IN } from "../../pool-cost-words.mjs";
 import { plural } from "./common.mjs";
 import { moreLink } from "./fleet-parts.mjs";
 import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
-import { NOT_KNOWN, acts, card, dayName, dayOf, dayWords, link, listText, marked, modelParts, noRun, note, numbersOf, offPlans, paidInPart, paidText, payload, ptag, rangeOf, rangeSaid, rangeShort, say, usd, whole } from "./spend-parts.mjs";
+import { NOT_KNOWN, acts, atListText, card, dayName, dayOf, dayWords, link, marked, modelParts, noRun, note, numbersOf, offPlans, paidInPart, paidText, payload, ptag, rangeOf, rangeSaid, rangeShort, say, usd, whole } from "./spend-parts.mjs";
 
 /**
  * Dollars in a narrow place: whole ones from a dollar on, cents below it, so a small amount is never drawn as nothing. Its page has it in
@@ -109,13 +111,20 @@ export function spendLimits(v, { rows, trouble }) {
   return card(title, html`${trouble === null ? null : small(trouble)}${shown.length === 0 ? none : shown.map((r) => r.short)}${moreLink(rows.length - shown.length, "#p-wspc-caps")}`, { end });
 }
 
+/** What another agent than pi took of its own plan in these days (issue #1843), one line for each machine: percents of a week, or of 5 hours where no run says of a week, and never dollars. */
+const agentUseHtml = (n) => ((n.agentUse ?? []).length === 0 ? null : html`<ul class="rn-p">${n.agentUse.slice(0, 4).map((r) => {
+  const [part] = planUsedParts(r.used?.map(({ window, percent }) => ({ window, used: percent })));
+  const share = part === undefined ? "what they took of its plan is not known" : part.none ? `nothing of its ${part.limit} is counted yet` : html`<b>${part.said}</b> of a ${part.limit === "week" ? "week" : "5 hours limit"}`;
+  return html`<li>${agentLabel(r.agent)}${r.machine === null ? "" : ` on ${r.machine}`}: ${plural(r.runs, "run")}, ${share}${part !== undefined && r.unsaid > 0 ? `, and ${r.unsaid} that did not say` : ""}.</li>`;
+})}</ul>`);
+
 /** `p-wspc-plans`: what ran on a plan, which nobody was billed for, and how full each plan is. `plans` is `plansPart`'s, each with the credit that came with it. */
 export function spendOnPlans(v, { plans }) {
   const n = numbersOf(v), { paid } = n, title = "On plans", end = endLink("Models", hrefOf("models"));
   const ran = paid === null ? say("The run records could not be read, so what ran on a plan is not known.")
     : paid.runs === 0 ? null
       : paid.planRuns === 0 ? html`<p class="rn-p">${capitalised(offPlans(n))}.${paid.paidMicros === null ? " What was paid is not known." : null}</p>`
-        : html`<p class="rn-p"><b>${paid.planRuns}</b> of ${plural(paid.runs, "run")}, ${listText(paid)} at list price. Nothing of it is paid.</p>`;
+        : html`<p class="rn-p"><b>${paid.planRuns}</b> of ${plural(paid.runs, "run")}, ${atListText(paid)}. Nothing of it is paid.</p>${agentUseHtml(n)}`;
   if (v.role === "agent") return card(title, html`${ran}${small(`What the plans have left is ${LEFT_OUT_TEXT}.`)}`, { end });
   if (plans === null) return card(title, html`${ran}${say("What the plans and the credit they include have left could not be read.")}`, { end });
   return card(title, html`${ran}${plans.bare ? say(plans.none ?? NO_PLAN_SIGNED_IN) : null}${plans.list}${moreLink(plans.more, "#p-wspc-planall")}${plans.partial ? small("A plan may be missing: not every machine answered.") : null}${plans.bare && v.role === "operator" ? acts(ui.btn({ label: "Sign one in", href: hrefOf("connections"), kind: "sm" })) : null}`, { end });

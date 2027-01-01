@@ -94,6 +94,7 @@ import { attachTokenBudget } from "./src/token-budget.mjs";
 import { assertExcludeToolsKnown, excludableToolNames } from "./src/tools.mjs";
 import { createJobMcp, mcpExcludableNames, mcpShadow, readJobMcp, takeMcpTokens } from "./src/mcp.mjs";
 import { applyApprovalDecision, approvalDecisionFromEvent, approvalShadow, approvalTerminal, createRequestApproval, writeApprovalFile } from "./src/request-approval.mjs";
+import { decisionWords, openJobAgent, rulesOf, runAgentJob } from "./src/agent-job.mjs";
 import { awaitInputShadow, createAwaitInput, parkedTerminal, writeQuestionFile } from "./src/await-input.mjs";
 import { createRoleSubagents, readRoleInputs, roleSubagentShadow } from "./src/model-roles.mjs";
 import { createRoleChildSessions } from "./src/role-child-session.mjs";
@@ -247,6 +248,56 @@ let stopResidentBackstop = () => {};
 let meterStopCause = null;
 /** Issue #1136: a resident's own end of its segment on a stop, set in main once its command is about to run; a no-op before. */
 let endResidentSegment = () => {};
+
+/** Issue #1843: ends the line to another agent's user, and that user with it. Set in main once it came, a no-op before: an open line would keep a runner that refused its job alive, and its container. */
+let closeAgent = () => {};
+
+/** What a completed run hands over in a file beside its session, each with its digest for the signed exit line, null for what it has none of. One place, for pi and for another agent (issue #1843). */
+function handOver({ cfg, outcome, awaitInput, requestApproval, approval, doneMeans, mainVerdict }) {
+	// Issue #917: a COMPLETED run's question file (the ask it ended on, the questions it withdrew), beside the session
+	// file, and its digest for this signed line. Nothing on any other exit: a withdrawal counts only when the run ended
+	// normally (CONST-RETRY-INFRA-ONLY), and an infrastructure exit is retried with nothing handed over. A file that
+	// cannot be written hands over nothing, logged, and the exit stays what it was.
+	let askDigest = null;
+	if (awaitInput && outcome.code === 0) {
+		try {
+			askDigest = writeQuestionFile({ sessionFile: cfg.sessionFile, state: awaitInput.state, parked: outcome.reason === "awaiting-input" });
+		} catch (error) {
+			log("question_file_unwritten", { code: typeof error?.code === "string" ? error.code : "error" });
+		}
+	}
+	// Issue #1238: a parked approval's private copy of its summary and request fields, beside the session file, and its
+	// digest for this signed line, on the completed `awaiting-approval` exit alone. A tool offered without the fields writes
+	// nothing (`writeApprovalFile` answers null), so that exit line stays byte for byte what it was. A file that cannot be
+	// written hands over nothing, logged, and the approval parks as an older runner's does.
+	let approvalDigest = null;
+	if (requestApproval && approval && outcome.code === 0 && outcome.reason === "awaiting-approval") {
+		try {
+			approvalDigest = writeApprovalFile({ sessionFile: cfg.sessionFile, state: requestApproval.state, approval });
+		} catch (error) {
+			log("approval_file_unwritten", { code: typeof error?.code === "string" ? error.code : "error" });
+		}
+	}
+	// Issue #1568: the finish line a completed run wrote down, handed over on the same terms.
+	let doneMeansDigest = null;
+	if (doneMeans && outcome.code === 0) {
+		try {
+			doneMeansDigest = writeDoneMeansFile({ sessionFile: cfg.sessionFile, state: doneMeans.state });
+		} catch (error) {
+			log("done_means_file_unwritten", { code: typeof error?.code === "string" ? error.code : "error" });
+		}
+	}
+	// Issue #1581: what a completed test of main said of its commit, on the same terms.
+	let mainVerdictDigest = null;
+	if (mainVerdict && outcome.code === 0) {
+		try {
+			mainVerdictDigest = writeMainVerdictFile({ sessionFile: cfg.sessionFile, head: cfg.mainCheck, state: mainVerdict.state });
+		} catch (error) {
+			log("main_verdict_file_unwritten", { code: typeof error?.code === "string" ? error.code : "error" });
+		}
+	}
+	return { askDigest, approvalDigest, doneMeansDigest, mainVerdictDigest };
+}
 
 async function main() {
 	// Issue #800: what this job loaded, noted through the #796 route, so whichever path ends the run carries the latest.
@@ -407,6 +458,10 @@ async function main() {
 	verifySecretFiles();
 	const bundleVars = applyBundleEnv();
 	if (bundleVars > 0) log("bundle_env_applied", { count: bundleVars });
+	// Issue #1843: the user of an agent that is not pi, asked for here, before anything of the repository is loaded: from here on a job's own code could ask first.
+	if (cfg.agent !== null && (watchReadOnly || watchDecisionInput || answerDraftInput || questionGroupingInput || modelPoolCheckInput || councilInput || taskDraftInput || fixDraftInput || partsDraftInput || goalsDraftInput || planDraftInput || stepsDraftInput || roleInputs || existsSync(`${JOB_DIR}/mcp.json`))) throw configError("this kind of job is pi's own, and another agent was named for it");
+	const apart = cfg.agent === null ? null : await openJobAgent({ agent: cfg.agent, runKey: exitKey.key ?? "", ask: (asked) => exitWriter.writeAgent(asked) }).catch((error) => { throw Object.assign(new Error("the agent's own user did not come"), { piDispatchExit: EXIT_INFRA, piDispatchReason: "agent-not-started", cause: error }); });
+	if (apart !== null) closeAgent = () => apart.close();
 	// Offline is a property of the RUNNER, not of whoever started it. Set before the loader is built,
 	// because the loader is what resolves package sources: with offline off, an unresolved source is a
 	// live `npm install` at agent runtime, from inside the job, against a network the job's own input
@@ -492,8 +547,9 @@ async function main() {
 	// resident that holds no credential dispatches its command. With no provider auth in the container pi gives the
 	// session its placeholder model and refuses any turn the command asks for before anything is sent (src/resident.mjs
 	// says what was measured); a call made any other way still meets the cost guard below, under the resident's cap.
-	const model = cfg.provider === null ? undefined : modelRuntime.getModel(cfg.provider, cfg.model);
-	if (cfg.provider !== null) {
+	// Issue #1843: another agent knows its models itself, and pi calls none of them.
+	const model = cfg.provider === null || cfg.agent !== null ? undefined : modelRuntime.getModel(cfg.provider, cfg.model);
+	if (cfg.provider !== null && cfg.agent === null) {
 		if (!model) throw configError(`unknown model: ${cfg.provider}/${cfg.model}`);
 		if (!modelRuntime.hasConfiguredAuth(model.provider)) throw configError(`no configured auth for ${cfg.provider}`);
 		assertThinkingLevel(model, cfg.thinkingLevel);
@@ -918,6 +974,7 @@ async function main() {
 		excludeExtensions: cfg.excludeExtensions,
 		log: loadTee.log,
 		...(extensionFactories.length > 0 && { extensionFactories }),
+		...(cfg.agent !== null && { piExtensions: false }),
 		// Issues #1317, #1328: a forge job's outbox is there for the notes or the view it proposes alone. It can chain no job, so its prompt is told of none.
 		...((cfg.proposeViews === "only" || cfg.proposeNotes === "only") && { outboxMount: "" }),
 		// Issue #1136: a resident loads only what its image baked in, from this agent dir (src/loader.mjs
@@ -975,6 +1032,49 @@ async function main() {
 	// Flow name, never task content: run.flow is operator config out of the reviewed triggers file.
 	if (!isFlowLoaded(cfg.flow, skills)) {
 		log("flow_not_loaded", { flow: cfg.flow, skills: skills.length });
+	}
+
+	// Issue #1843: from here on the job is another agent's. All that stands above is the same for each: the inputs, the rules, the skills, the tools and what they hand over.
+	if (cfg.agent !== null) {
+		// Whoever stops it, the worker's own end first: SIGTERM writes its line from what stands here and leaves at once.
+		const leaving = new AbortController(), limits = { maxTurns: cfg.maxTurns === NO_TURN_LIMIT ? null : cfg.maxTurns, maxTokens: cfg.maxTokens };
+		const count = { input: 0, output: 0, cacheRead: 0, turns: 0, tools: 0 };
+		let activityStop = null, atLeast = true;
+		// A plan pays for it, in a share of its limits: no dollar stands on the line, and none is made up here. `unresolved` is the word every reader knows for "it may be more than this".
+		const tokens = () => ({ input: count.input, output: count.output, total: count.input + count.output + count.cacheRead, cost: 0, metered: true, calls: count.turns, unresolved: atLeast ? 1 : 0 });
+		const watching = activityLimits.idleMs !== null || activityLimits.stallMs !== null, file = watching ? activityFileWriter(cfg.sessionFile) : () => {};
+		const activity = watching ? createActivityWatch({ limits: activityLimits, log, writeCounters: (counters) => { file(counters); sendActivityRecord(counters); }, onStop: (reason) => { activityStop = reason; leaving.abort(); } }) : null;
+		activityExitFields = () => (activity ? { activity: activity.fields() } : {});
+		activityStopAtExit = () => (activityStop === null ? null : { code: EXIT_POLICY, reason: activityStop });
+		meteredExitFields = () => ({ tokens: tokens() });
+		liveExitFields = () => ({ turns: count.turns, session: { resumed: sessionResumed, reason: sessionReason }, toolsStarted: count.tools > 0, agent: cfg.agent, ...activityExitFields() });
+		activity?.start();
+		let run, outcome;
+		try {
+			({ run, outcome } = await runAgentJob({
+				agent: cfg.agent, apart, work: WORKSPACE, rules: rulesOf(resourceLoader), skills: skills.map((skill) => skill.baseDir), exclude: cfg.excludeTools, sessionManager, provider: cfg.provider, model: cfg.model, level: cfg.runThinkingLevel, limits, env: process.env, activity, signal: leaving.signal, activityStop: () => activityStop,
+				prompt: [prompt, decisionWords(approvalDecisionFromEvent(cfg.approvalDecision, { jobDir: JOB_DIR }))].filter(Boolean).join("\n\n"),
+				parts: { awaitInput, requestApproval, reportProgress, viewPropose, doneMeans, mainVerdict, roadmapMove, notePropose, mergeVerdict },
+				usage: (now) => Object.assign(count, now), log,
+			}));
+		} finally {
+			activity?.stop();
+			credentialRefresher?.stop();
+			usageMeter.uninstall(); failureObserver.uninstall();
+			apart.close();
+		}
+		// Its own sum at the end is the larger one where a line was lost.
+		Object.assign(count, run.usage, { turns: run.turns });
+		atLeast = run.atLeast;
+		const approval = approvalTerminal(run.terminal, requestApproval?.state);
+		const { askDigest, approvalDigest, doneMeansDigest, mainVerdictDigest } = handOver({ cfg, outcome, awaitInput, requestApproval, approval, doneMeans, mainVerdict });
+		try { precheckAtExit({ log }); } catch {}
+		// No cost guard stands here: a limit in dollars was refused at the pickup.
+		exitWriter.writeExit({ ...capExitMessage(outcome), ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()),
+			...liveExitFields(), tokens: tokens(), ...(outcome.reason === "awaiting-approval" ? { approval } : {}), ...(outcome.reason === AWAITING_INPUT && awaitInput?.state.questionRefDigest ? { questionRefDigest: awaitInput.state.questionRefDigest } : {}),
+			...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), ...(mainVerdictDigest ? { mainVerdictDigest } : {}), replaySafe: count.tools === 0 && run.served === 0,
+		});
+		return outcome.code;
 	}
 
 	if (cfg.packages.length > 0) {
@@ -1502,48 +1602,7 @@ async function main() {
 	// already parses -- and the host gate reads that absence as "no measurement" rather than as zero.
 	// A root event bus cannot prove that a child or another session ran no tools. Unknown is never replay-safe.
 	const replaySafe = providerReplaySafe({ toolsStarted: toolStarts.toolsStarted, observer: failureObserver, tokens });
-	// Issue #917: a COMPLETED run's question file (the ask it ended on, the questions it withdrew), beside the session
-	// file, and its digest for this signed line. Nothing on any other exit: a withdrawal counts only when the run ended
-	// normally (CONST-RETRY-INFRA-ONLY), and an infrastructure exit is retried with nothing handed over. A file that
-	// cannot be written hands over nothing, logged, and the exit stays what it was.
-	let askDigest = null;
-	if (awaitInput && outcome.code === 0) {
-		try {
-			askDigest = writeQuestionFile({ sessionFile: cfg.sessionFile, state: awaitInput.state, parked: outcome.reason === "awaiting-input" });
-		} catch (error) {
-			log("question_file_unwritten", { code: typeof error?.code === "string" ? error.code : "error" });
-		}
-	}
-	// Issue #1238: a parked approval's private copy of its summary and request fields, beside the session file, and its
-	// digest for this signed line, on the completed `awaiting-approval` exit alone. A tool offered without the fields writes
-	// nothing (`writeApprovalFile` answers null), so that exit line stays byte for byte what it was. A file that cannot be
-	// written hands over nothing, logged, and the approval parks as an older runner's does.
-	let approvalDigest = null;
-	if (requestApproval && approval && outcome.code === 0 && outcome.reason === "awaiting-approval") {
-		try {
-			approvalDigest = writeApprovalFile({ sessionFile: cfg.sessionFile, state: requestApproval.state, approval });
-		} catch (error) {
-			log("approval_file_unwritten", { code: typeof error?.code === "string" ? error.code : "error" });
-		}
-	}
-	// Issue #1568: the finish line a completed run wrote down, handed over on the same terms.
-	let doneMeansDigest = null;
-	if (doneMeans && outcome.code === 0) {
-		try {
-			doneMeansDigest = writeDoneMeansFile({ sessionFile: cfg.sessionFile, state: doneMeans.state });
-		} catch (error) {
-			log("done_means_file_unwritten", { code: typeof error?.code === "string" ? error.code : "error" });
-		}
-	}
-	// Issue #1581: what a completed test of main said of its commit, on the same terms.
-	let mainVerdictDigest = null;
-	if (mainVerdict && outcome.code === 0) {
-		try {
-			mainVerdictDigest = writeMainVerdictFile({ sessionFile: cfg.sessionFile, head: cfg.mainCheck, state: mainVerdict.state });
-		} catch (error) {
-			log("main_verdict_file_unwritten", { code: typeof error?.code === "string" ? error.code : "error" });
-		}
-	}
+	const { askDigest, approvalDigest, doneMeansDigest, mainVerdictDigest } = handOver({ cfg, outcome, awaitInput, requestApproval, approval, doneMeans, mainVerdict });
 	// Issue #505: a read-only look at /outbox/priorities.json, logged as enum tokens so the job's log says what the host
 	// is likely to make of the plan. Its result is DISCARDED and it never throws: the host decides after exit, and nothing
 	// a plan file holds may change this exit code or this exit line.
@@ -1661,6 +1720,7 @@ if (!nestedRunner) {
 			// The job's MCP servers, closed before the line is written: bounded (MCP_STOP_TIMEOUT_MS), and a no-op unless
 			// they connected. A live stdio server's pipes would otherwise keep this process up after its exit line.
 			await stopMcp().catch(() => undefined);
+			closeAgent();
 			const outcome = stopped ?? thrown;
 			const capped = capExitMessage(outcome);
 			exitWriter.writeExit({ code: capped.code, reason: capped.reason, ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), message: capped.message, ...meteredExitFields(), ...activityExitFields(), ...thinkingExitFields() });

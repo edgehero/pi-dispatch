@@ -1084,6 +1084,8 @@ export function fmtCost(cost) {
   if (cost.class === "subscription") return `${cost.floor ? "≥" : ""}${fmtUsd(notional ?? 0)} notional${creditPart}`;
   const credit = Number.isFinite(cost.credit) && cost.credit >= 0 ? cost.credit : null;
   if (cost.class === "plan-credit") return `${fmtUsd(credit ?? 0)} of included credit`;
+  // Issue #1843: another agent ran it on its own plan. Nobody was billed, and such use has no list price.
+  if (cost.class === "agent-plan") return "$0.00, on its agent's plan";
   const own = fmtCostShape(cost);
   // An unknown or malformed class keeps its one shape: a notional part beside it would read as a known figure.
   const shaped = ["metered", "plan", "zero-rated", "estimated", "seeded"].includes(cost.class);

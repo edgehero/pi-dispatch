@@ -45,6 +45,7 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 
 	return {
 		...parseForkEnv(env),
+		agent: parseAgent(env, { resident, layout }),
 		provider,
 		model,
 		maxTurns,
@@ -1031,6 +1032,21 @@ export function jobSettings(retry) {
 		retry: { enabled: true, maxAgentDelayMs: 60_000, ...retry },
 		cacheWarming: "off",
 	};
+}
+
+/**
+ * Issue #1843: the agent of this job where it is not pi, or null. What such a job can't have is refused here as well, by name: the worker refused it before it spent anything, and a runner that dropped it in silence would
+ * leave out what somebody asked for.
+ */
+export const OTHER_AGENTS = Object.freeze(["antigravity"]);
+function parseAgent(env, { resident, layout }) {
+	// env-internal PI_AGENT: the worker's own per-job input, absent for pi.
+	const agent = env.PI_AGENT;
+	if (agent === undefined) return null;
+	if (!OTHER_AGENTS.includes(agent)) throw configError("PI_AGENT names an agent this image has no adapter for");
+	if (resident || layout !== "mounts") throw configError("a job of another agent runs in a container of its own on this machine");
+	for (const name of ["PI_COMMAND", "PI_PACKAGES", "PI_STEER", "PI_RECOVER", "PI_RECOVERING", "PI_QUESTION_PAUSE", "PI_FORK_ENTRY", "PI_MAX_COST_MICROS", "PI_ALLOWED_MODELS", "PI_SUBSCRIPTION_ALLOWANCE_MICROS", "PI_SUBSCRIPTION_AUTH"]) if (env[name] !== undefined && env[name] !== "") throw configError(`${name} is set, which a job of ${agent} can't have`);
+	return agent;
 }
 
 export const THINKING_LEVELS = Object.freeze(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);

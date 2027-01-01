@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { recordsWholeFrom } from "../src/capacity-records.mjs";
 import { valkeyEndpointTag } from "../src/dollar-budget.mjs";
-import { moneyByModel, paidOf, recordPaidOf, spendSummaryOf } from "../src/spend-money.mjs";
+import { classifiedRows } from "../src/cost-fold.mjs";
+import { agentUseOf, moneyByModel, paidOf, paidPartsOf, recordPaidOf, recordSpendOf, spendSummaryOf } from "../src/spend-money.mjs";
 
 const NOW = Date.parse("2026-12-24T10:00:00.000Z");
 const KIMI = { id: "kimi", vendor: "Moonshot", provider: "kimi-coding", models: ["kimi-*"], price: { amount: 19, currency: "USD", per: "month" }, sharedWithOtherProducts: false, hypothetical: false, counterfactualModel: { provider: "moonshotai", id: "kimi-k2" }, windows: [] };
@@ -12,6 +13,15 @@ const run = (id, models, over = {}) => {
 	const cost = models.reduce((n, m) => n + m.cost, 0);
 	return { jobId: id, kind: "issue", target: "a/b#1", flow: "fix", host: "ada", startedAt: "2026-12-24T08:00:00.000Z", endedAt: "2026-12-24T09:00:00.000Z", outcome: "completed", reason: null, exitCode: 0, provider: models[0]?.provider ?? "openrouter", model: models[0]?.model ?? "m1", tokens: { input: 100, output: 10, total: 110, cost, metered: true }, usage: { models, truncated: 0 }, dollars: { basis: "metered", settledMicros: Math.round(cost * 1e6) }, ...over };
 };
+
+test("a run with another agent was billed nothing, also where its meter said nothing or a limit in dollars was settled for it (issue #1843)", () => {
+	const nothing = { micros: 0, ledgerMicros: 0, floor: false, estimated: false, unknown: false };
+	for (const over of [{}, { tokens: { metered: false } }, { tokens: null, usage: null }, { dollars: { settledMicros: 900_000, basis: "floor" } }]) {
+		const one = run("a", [row("google-ai-ultra", "gemini-4-neon", 0.3)], over);
+		assert.deepEqual(recordSpendOf({ ...one, agent: "antigravity" }, { pricing }), nothing, JSON.stringify(over));
+		assert.notDeepEqual(recordSpendOf(one, { pricing }), nothing, `pi's own counts as it did: ${JSON.stringify(over)}`);
+	}
+});
 
 test("a run on a plan was paid nothing, and what its tokens list at is never part of what was paid", () => {
 	const onPlan = run("p", [row("kimi-coding", "kimi-k2", 0)]);
@@ -25,6 +35,39 @@ test("a run on a plan was paid nothing, and what its tokens list at is never par
 	const sum = paidOf([onPlan, billed, mixed], opts);
 	// Added up another way: the billed rows by hand, then the plan rows by hand.
 	assert.deepEqual({ paid: sum.paidMicros, list: sum.planListMicros, planRuns: sum.planRuns, runs: sum.runs, floor: sum.paidFloor }, { paid: 350_000, list: 720_000, planRuns: 2, runs: 3, floor: false });
+});
+
+test("issue #1843: a run with another agent was billed to nobody and has no list price, whatever its meter or a declared plan says, also where it died before its meter did", () => {
+	const GOOGLE = { ...KIMI, id: "google", provider: "google-ai-ultra", models: ["*"] };
+	const opts = { subscriptions: [KIMI, GOOGLE], pricing };
+	const its = (id, over = {}) => run(id, [row("google-ai-ultra", "gemini-4-neon", 0)], { provider: "google-ai-ultra", model: "gemini-4-neon", agent: "antigravity", ...over });
+	const died = its("d", { usage: null, tokens: null, dollars: null });
+	for (const record of [its("a"), died, its("priced", { usage: { models: [row("google-ai-ultra", "gemini-4-neon", 0.5)], truncated: 0 }, dollars: null })]) {
+		assert.deepEqual(recordPaidOf(record, opts), { paidMicros: 0, floor: false, estimated: false, onPlan: true, listMicros: 0, listUnknown: false, agentPlan: true });
+		const parts = paidPartsOf(record, opts);
+		assert.deepEqual(parts, { models: [{ key: "google-ai-ultra/gemini-4-neon", paidMicros: 0, listMicros: 0, agentPlan: true }], plans: [{ key: "antigravity", listMicros: 0, agentPlan: true }] }, "its own plan, by its name, and never the month of pi");
+	}
+	assert.deepEqual(classifiedRows(its("a"), opts.subscriptions, pricing).map((r) => [r.class, r.planId]), [["subscription", null]]);
+	const sum = paidOf([its("a"), died, run("b", [row("openrouter", "m1", 0.25)])], opts);
+	assert.deepEqual([sum.runs, sum.planRuns, sum.agentRuns, sum.paidMicros, sum.paidFloor, sum.paidUnpriced, sum.planListUnknown], [3, 2, 2, 250_000, false, 0, 0]);
+	assert.equal(paidOf([run("b", [row("openrouter", "m1", 0.25)])], opts).agentRuns, undefined, "no field where no other agent ran");
+	// pi on the same provider is as it was.
+	assert.equal(recordPaidOf({ ...its("p"), agent: undefined }, opts).agentPlan, undefined);
+});
+
+test("issue #1843: what another agent took of its plan is added up for each machine, a run that did not say is counted, and one that was refused took nothing", () => {
+	const its = (id, planUsed, over = {}) => run(id, [], { provider: "google-ai-ultra", model: "gemini-4-neon", agent: "antigravity", ...(planUsed ? { planUsed } : {}), ...over });
+	const used = (five, week) => [{ window: "five-hour", used: five, after: 50 }, { window: "seven-day", used: week, after: 60 }];
+	const refused = its("r", used(9, 9), { outcome: "policy", reason: "over-budget", exitCode: null, tokens: null, usage: null, dollars: null, budgetReserved: false });
+	assert.deepEqual(agentUseOf([its("a", used(4, 1.2)), its("b", used(60, 70)), its("c", used(50.1, 40)), its("d", null), its("e", null, { host: "bob" }), { ...refused, planUsed: undefined }, run("pi", [])]), [
+		{ agent: "antigravity", host: "ada", runs: 4, unsaid: 1, used: [{ window: "five-hour", used: 114.1 }, { window: "seven-day", used: 111.2 }] },
+		{ agent: "antigravity", host: "bob", runs: 1, unsaid: 1, used: null },
+	], "over more than one week it may be more than the whole of one");
+	// Issue #1843: each try replaces the record of the one before it, so what an earlier one took stands on the last one's, whoever did that.
+	const last = [run("p", [row("openrouter", "m1", 0.25)], { planUsed: used(60, 8), planUsedBy: "antigravity" }), { ...refused, planUsed: used(20, 2) }];
+	assert.deepEqual(agentUseOf(last), [{ agent: "antigravity", host: "ada", runs: 2, unsaid: 0, used: [{ window: "five-hour", used: 80 }, { window: "seven-day", used: 10 }] }]);
+	assert.deepEqual(agentUseOf([{ ...refused, planUsed: undefined }, run("q", [], { planUsed: used(60, 8) }), run("q", [], { planUsed: used(60, 8), planUsedBy: "pi" })]), [], "one that took nothing is none of its runs, and nobody's share is no one's");
+	assert.deepEqual(agentUseOf([run("pi", [])]), []);
 });
 
 test("a run with no known cost makes the sum a floor and is counted, never added as zero unsaid", () => {

@@ -105,6 +105,12 @@ export const TERMINAL_COMMENTS = {
 	"exclude-tool-not-loaded": "Stopped: run.excludeExtensionTools names a tool no staged package or overlay extension in this job registered when it loaded, so the run ended before the agent started. That key names what those bring: a repository's own tool of that name does not count, though the key still removes it from the session. The name may be misspelled, the package that brings the tool may be missing on this host, or the extension may register it later. The operator needs to fix the name, stage the package, exclude that extension, or take off a tool only a repository registers. Not retried.",
 	// Issue #1778. An agent that says it is done after a tool it asked for was refused.
 	"agent-tool-refused": "Stopped: the AI said it was done, but a tool it asked for was refused, so the work may be missing a part. What it changed is kept. Not retried.",
+	// Issue #1843. The other stops of a run with an agent that is not pi. None names the agent or its account: the reader may be anyone.
+	"agent-did-nothing": "Stopped: the AI said it was done without using one tool, so nothing was read and nothing was changed. Not retried.",
+	"agent-stopped": "Stopped: the agent did something of its own that pi-dispatch does not let it do, or something in the job spoke in its place. What was changed is kept. Not retried.",
+	"agent-tools-lost": "Stopped: the agent lost the tools of this job while it worked, so it could not finish. What it changed is kept. Not retried.",
+	"agent-signed-out": "Stopped: the agent this job runs with is not signed in on the machine that took it, or its provider takes that sign-in no more. pi did not take it over, since it would draw from another limit. The operator needs to sign it in. Not retried.",
+	"agent-model-unknown": "Stopped: the agent this job runs with does not have its model. Nothing was changed. The operator needs to choose another model for it, or run it with pi. Not retried.",
 	// Issue #646. The runner's two refusals of a job armed with run.steer, each before the prompt. Both are a worker and
 	// image mismatch (the worker arms steering only with the inbox mount and an exit key), so both name that fix.
 	"steer-inbox-missing": "Stopped: this run may receive messages while it works but could not read where they arrive, so it ended before the agent started. The operator needs to run a worker and a job image of the same release. Not retried.",

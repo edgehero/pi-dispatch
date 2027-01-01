@@ -464,7 +464,7 @@ Some cases worth knowing:
   ran.
 - **A run the worker stopped** (timeout, cancel, shutdown) settles at the floor: its exit line is not believed.
 - **A call whose answer reported no usage settles at the floor.** See [A call that reports no usage](#a-call-that-reports-no-usage).
-- **A retried job** keeps only its last attempt's record. The window counters are the truth for every attempt.
+- **A retried job** keeps only its last attempt's record. The window counters are the truth for every attempt. What its tries took of Antigravity's limits is added up in that record, since nothing else counts it.
 
 `dollars.modelBasis` says how the model windows settled. It is `floor` when the per-model split is not known: the
 usage ledger was folded, some spend was on no named model, there was no ledger, or the job's own basis was not

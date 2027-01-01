@@ -6,7 +6,7 @@ a review is a run of its own. Most of pi-dispatch stands around the agent and do
 MCP. Some of it is pi, and stays pi."""
 from gen_work48 import *
 
-AGT = "**Built in part (#1778, on the table and the trial of #1320).** Who worked on a run and a task, Let pi go on, a refused tool, and a line of its own on Outcomes and Models. The wait for its limit, two agents at once and what each used of its plan come with real jobs. No job runs with another agent than pi yet, and no setting changes that."
+AGT = "**Built (#1778 and #1843, on the table and the trial of #1320).** Who worked on a run and a task, the wait for its limit, what each used of its plan, Let pi go on, a refused tool, and a line of its own on Outcomes and Models. An urgent task that starts twice, once with each agent, is not built."
 
 
 def three(*cols):
@@ -19,7 +19,7 @@ def task_page():
         ("09:19", "you", "It asked you", "It stopped there. Waiting draws nothing."), ("09:50", "comment", "You answered", "Antigravity went on, in the same talk."),
         ("10:14", "pr", "It opened docs#98", ""), ("10:21", "attention", "A check failed", "Antigravity went back for it."),
         ("10:38", "shield", "pi reviewed it", "With claude-opus-5-5, from the pool for reviews. It found nothing."), ("10:52", "done", "You merged it", "")]) +
-        '<div class="at-s"><h3>So far</h3>' + props([("Antigravity worked", "48 minutes"), ("pi reviewed", "6 minutes"), ("It waited for you", "31 minutes"), ("Google AI Ultra, its week", "3% of it"), ("Claude Max, its week", "1% of it"), ("Paid", "$0.00")]) + "</div></div>", id_="p-wat-story", sub="on the page of a task")
+        '<div class="at-s"><h3>So far</h3>' + props([("Antigravity worked", "48 minutes"), ("pi reviewed", "6 minutes"), ("It waited for you", "31 minutes"), ("Antigravity, its week", "at least 3% of it"), ("Claude Max, its week", "1% of it"), ("Paid", "$0.00")]) + "</div></div>", id_="p-wat-story", sub="on the page of a task")
     keeps = wcard("A task keeps its agent", '<p class="pg-say">One agent can&#39;t read what another said and thought</p>' + plain([
         ("comment", "Your answer, a failed check and your comment", "They go on with the same agent, in the same talk"), ("shield", "A review is a run of its own", "It draws from its own pool. So another agent can look at the work"),
         ("clock", "When its limit is full, the task waits", "Until Thu 09:00, or until you let pi go on with it")]), id_="p-wat-keeps")
@@ -78,7 +78,7 @@ README49 = {
                         "- **Its sign-in is closed to the job.** pi's sign-in never comes into the box of a job. Antigravity's does, and there it belongs to Antigravity's own user, which what a job runs can't read. The trial shows it for each version.",
                         ["p-wat-story", "p-wat-keeps", "p-wat-over", "p-wat-rest", "p-wat-live", "p-wat-where", "p-wat-deliv", "p-wat-box", "p-wat-states"],
                         "The work record of a task and its runs, the kept conversations (docs/sessions.md), questions that start a new run (docs/questions.md), and `run.review` with a pool of its own. New are the agent on each run, pi-dispatch's own tools as an MCP server, and Let pi go on, a re-run with one more field.",
-                        "The owner, 29 Dec: also take a look at how this will fit with tasks and other things from pi-dispatch. WorkModelAgent has the choice itself. What stands under Antigravity is what its documents say, and sample data: no trial has measured it.\n\n" + BOUND, AGT),
+                        "The owner, 29 Dec: also take a look at how this will fit with tasks and other things from pi-dispatch. WorkModelAgent has the choice itself. What stands under Antigravity is what a job gets, and sample data.\n\n" + BOUND, AGT),
 }
 
 if __name__ == "__main__":

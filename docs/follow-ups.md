@@ -123,7 +123,7 @@ says whether the next job starts: none of them ends one that runs. That is left 
 [time limits](job-limits.md). So set a cap before you leave follow-ups on.
 
 **A follow-up never runs without a limit because its trigger does** ([no limit](triggers.md#no-limit)). Where the trigger says
-`"maxCostUsd": "none"`, the file loads only with a `followUp.maxCostUsd` of its own, or with follow-ups `off` or in `shadow`.
+`"maxCostUsd": "none"`, the file loads only with a `followUp.maxCostUsd` of its own, or with follow-ups `off` or in `shadow`. [Antigravity](agents.md#run-jobs-with-antigravity) can't keep a dollar limit, so for its models leave `maxCostUsd` out.
 Where it says `"maxTurns": "none"`, a follow-up takes the deployment's turns, or 30 where `PI_MAX_TURNS` is `none` too.
 
 `maxItemUsd` is judged with the trigger's cap and, once a job waits in line, with the cap that job was queued with where

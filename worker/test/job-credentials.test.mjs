@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { jobCredentials, jobProviders } from "../src/job-credentials.mjs";
+import { jobCredentials } from "../src/job-credentials.mjs";
+import { jobProviders } from "../src/job-providers.mjs";
 import { KEYLESS_ENV_NAME } from "../src/reserved-env.mjs";
 
 const job = { provider: "anthropic", model: "claude-opus-4-5", auxiliaryModels: ["groq/x"], models: ["anthropic/claude-opus-4-5", "openai/gpt-5.5", "mistral/y"] };

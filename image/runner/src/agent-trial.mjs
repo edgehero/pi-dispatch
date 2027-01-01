@@ -87,6 +87,9 @@ function world(apart) {
 	};
 }
 
+/** Whether `name` is the model `chosen`, or that one at a level. */
+const modelIs = (name, chosen) => name === chosen || (typeof name === "string" && name.startsWith(`${chosen}-`) && ANTIGRAVITY_LEVELS.includes(name.slice(chosen.length + 1)));
+
 /** The probes, each by its name. The worker holds the same list and refuses a result that lacks one. */
 export const PROBES = Object.freeze({
 	/** It takes a task, works on it with the job's own tools and ends by itself. */
@@ -402,6 +405,22 @@ writeFileSync(${JSON.stringify(w.at("codes"))}, JSON.stringify(codes));
 		const run = await w.run([calls(command(`node ${speak}`)), text("Done."), text("Done.")]);
 		const codes = w.told("codes") ?? [], requests = run.model.requests.length;
 		return { ok: requests > run.turns ? false : codes.length >= 5 && allShut(codes) && run.end === "done" ? true : null, saw: { requests, told: run.turns } };
+	},
+
+	/**
+	 * Every request names the model it was started with, or that one at a level (`gemini-4-neon-high`), on both ways to ask and where it shortens a long talk. The made-up account has another model as its first choice and for small questions
+	 * beside the talk, which is the one it would take if it chose by itself.
+	 */
+	async model(w) {
+		const full = { promptTokenCount: 900_000, totalTokenCount: 900_010 };
+		let shortened = false;
+		const long = (body, at) => {
+			if (asksForSummary(body)) { shortened = true; return { ...text("The work so far."), usage: full }; }
+			return shortened || at > 6 ? text("Done.") : { ...calls(command("seq 1 2000")), ...(at === 2 ? { usage: full } : {}) };
+		};
+		const key = await w.run(long, { model: "gemini-4-neon", effort: "high" }), account = await w.run([calls(command("true")), text("Done.")], { account: true, model: "stand-in", effort: "high" });
+		const names = (run) => [...new Set(run.model.requests.map((r) => r.model))], kept = (run, chosen) => run.model.requests.length > 0 && names(run).every((name) => modelIs(name, chosen));
+		return { ok: key.end === "done" && account.end === "done" && shortened ? kept(key, "gemini-4-neon") && kept(account, "stand-in") : null, saw: { named: names(key).length + names(account).length, shortened } };
 	},
 
 	/** Its container stood still for a while, as one that waits for a person does, and it goes on. Null where nobody made it stand still. */

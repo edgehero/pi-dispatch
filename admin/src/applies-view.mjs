@@ -30,7 +30,9 @@
  * is the page's own snapshot.
  */
 import { listMoves } from "./login-reach.mjs";
-import { agentLabel, agentOfJob, agentShut, linesOf } from "@edgehero/pi-dispatch/model-agents";
+import { GUARANTEES } from "@edgehero/pi-dispatch/agents";
+import { packagesNeedPi } from "@edgehero/pi-dispatch/sign-in-packages";
+import { agentLabel } from "@edgehero/pi-dispatch/model-agents";
 import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
@@ -57,7 +59,7 @@ import { pauseHoldOf, pauseHolds, pauseWindowApplies, pauseWindowsVersionFor } f
 import { PICKUP_BOUNDS, PICKUP_BOUND_GROUPS, firstPickupBound } from "@edgehero/pi-dispatch/pickup-bounds";
 import { askedLogins } from "@edgehero/pi-dispatch/login-choice";
 import { askedOnlyLogins, chooseLogins } from "@edgehero/pi-dispatch/login-limits";
-import { PICKUP_OPEN, dependsOnOf, handedOver, pickupCooldownRefs, readModelWorlds } from "@edgehero/pi-dispatch/pickup-read";
+import { PICKUP_OPEN, dependsOnOf, drawnAt, handedOver, pickupCooldownRefs, readModelWorlds } from "@edgehero/pi-dispatch/pickup-read";
 import { projectOf } from "@edgehero/pi-dispatch/projects";
 import { QUEUE, SEMANTIC_WINDOW_MS, defaultRepeatStrategy, hostQueueName, semanticWindowIdOf } from "@edgehero/pi-dispatch/queue";
 import { resolveSettings, settingsVersionFor } from "@edgehero/pi-dispatch/runtime-settings";
@@ -156,6 +158,8 @@ export function appliesFacts({ triggersPath, snapshot = null, env = null, endpoi
     modelRoles: document?.modelRoles ?? {},
     modelPools: document?.modelPools ?? {},
     loginGroups: document?.loginGroups ?? {},
+    // Issue #1843: pi's packages are nothing to another agent, so a job of one is refused where some are staged and it leaves them in.
+    packages: packagesNeedPi(snapshot?.stagedPackages?.packages) || snapshot?.ownExtensions === true,
     // Issue #1778: which agent runs a provider's models, which a pickup asks before it draws one.
     modelAgents: document?.modelAgents ?? {},
     watchSources: document?.watchSources ?? {},
@@ -286,7 +290,7 @@ function pickupHostsOf(facts, machines) {
   const names = machines.place.hosts.length > 0 ? machines.place.hosts.map((h) => h.name) : [plans.find((row) => row.active === true)?.ownerHost ?? "-"];
   return names.map((name) => {
     const host = (s?.hostBudgets ?? []).find((row) => row.name === name);
-    return { name, venue: host?.backends?.default ?? s?.defaultBackend ?? "local", credProviders: Array.isArray(host?.credProviders) ? host.credProviders : null, reservePercent: plans.find((row) => row.ownerHost === name && Number.isInteger(row.reservePercent))?.reservePercent ?? null };
+    return { name, venue: host?.backends?.default ?? s?.defaultBackend ?? "local", credProviders: Array.isArray(host?.credProviders) ? host.credProviders : null, agentJobs: host?.agentJobs ?? null, reservePercent: plans.find((row) => row.ownerHost === name && Number.isInteger(row.reservePercent))?.reservePercent ?? null };
   });
 }
 
@@ -389,6 +393,7 @@ const AT = Object.freeze({
   limits: { label: "Settings > Scoped limits", page: "settings-defaults", anchor: "p-wdfc-xlim" },
   settings: { label: "Settings", page: "settings-defaults", anchor: "p-wdfc-xall" },
   models: { label: "Models", page: "models-all", anchor: "p-wm2-pools" },
+  agents: { label: "Models", page: "models", anchor: "p-wpls-agents" },
   subscriptions: { label: "Connections", page: "connections-subscriptions", anchor: "p-wlgc-each" },
   endpoints: { label: "Connections", page: "connections", anchor: "p-wcc-ends" },
   privateEndpoints: { label: "Connections", page: "connections", anchor: "p-wcc-private" },
@@ -424,7 +429,7 @@ function combined(worlds, tell) {
   }
   const alone = dependsOnOf(told, (t) => t.state);
   // Two things may have to fall together (a machine and a draw), which no single one tells apart: each that varies is named.
-  const varies = { repository: (at) => at.project, machine: (at) => at.host.name, model: (at) => at.first, server: (at) => at.slots };
+  const varies = { repository: (at) => at.project, machine: (at) => at.host.name, model: drawnAt, server: (at) => at.slots };
   return { state: "depends", told, on: alone.length > 0 ? alone : PICKUP_OPEN.filter((open) => new Set(told.map((t) => varies[open](t.at))).size > 1) };
 }
 
@@ -531,7 +536,7 @@ export async function appliesTo(facts, { index, event = null, place = null, read
 
   // ── Models ──
   const asked = await readModelWorlds(dataOf(subject), {
-    now, settings: facts.settings, allowedModels: facts.allowedModels, modelRoles: facts.modelRoles, modelPools: facts.modelPools, modelAgents: facts.modelAgents, limits: facts.limits, quotaReserve: subject.quotaReserve, planCredit: subject.planCredit ?? null,
+    now, settings: facts.settings, allowedModels: facts.allowedModels, modelRoles: facts.modelRoles, modelPools: facts.modelPools, modelAgents: facts.modelAgents, packages: facts.packages, limits: facts.limits, quotaReserve: subject.quotaReserve, planCredit: subject.planCredit ?? null,
     endpoints: facts.modelEndpoints?.endpoints ?? [], overlay: facts.modelEndpointsUnread ? () => { throw Object.assign(new Error("model endpoints not read"), { code: "EAGAIN" }); } : facts.overlay,
     jobLogins: (_data, { project }) => loginsFor(facts, subject, project),
     jobLimits: (_data, { project }) => loginLimitsFor(facts, subject, project), movable: listMoves(subject.on, subject.run),
@@ -556,7 +561,7 @@ export async function appliesTo(facts, { index, event = null, place = null, read
   }
 
   // ── Where ──
-  whereRows({ facts, subject, hosts, add, skip, here, branch });
+  whereRows({ facts, subject, worlds, hosts, add, skip, here, branch });
 
   // ── Money ──
   // What a job holds turns on its model's class, and that on the machine: every machine's job is asked, not only the takers'.
@@ -612,7 +617,7 @@ function standingOf({ facts, subject, machines, asked }) {
     if (proxy?.level === "fail") stops.set("egress", "refuses");
     const told = asked.filter((w) => w.at.host.names.includes(name)).map((w) => (w.state === "unread" || (w.state === "go" && w.gate === null && w.keyless === null) ? { state: "unknown" }
       : w.state !== "go" ? { state: w.state, bound: PICKUP_BOUNDS.find((b) => b.group === "models" && (w.state === "holds" ? b.holds : b.refuses).includes(w.state === "holds" ? w.why : w.reason))?.key ?? "model-choice" }
-      : w.gate !== null ? { state: "refuses", bound: "model-allowed" } : w.keyless.length > 0 ? { state: "refuses", bound: "model-key" } : { state: "clear" }));
+      : w.gate !== null ? { state: "refuses", bound: "model-allowed" } : w.keyless.length > 0 ? { state: "refuses", bound: "model-key" } : w.lacks?.length > 0 ? { state: "refuses", bound: "agent" } : { state: "clear" }));
     if (told.some((t) => t.state === "unknown")) open = "unknown";
     else if (told.some((t) => t.state !== told[0].state)) open ??= "depends";
     else if (told.length > 0 && told[0].state !== "clear") stops.set(told[0].bound, told[0].state);
@@ -863,10 +868,18 @@ function leftWords(reason, plan, facts) {
     "auth-model-not-offered": `${named} does not offer it`, "auth-venue-unsupported": "its plan does not run on this venue", "auth-adapter-unavailable": "its plan's package is not on its machine", "auth-adapter-disabled": "this rule leaves its plan's package out", "subscription-extra-usage": "its plan may bill extra",
     cooldown: "cooling down after its provider refused it", "model-cooldown": "cooling down after its provider refused it", "model-window": "its dollar window is full", "model-cost-cap-missing": "it has a dollar window, and a run has no limit to hold in it",
     "model-not-allowed": "it is not on the allowed list", "model-unknown": "no catalog knows it", "model-unpriced": "it has no known price", "provider-unconfigured": "no key for its provider", "endpoint-busy": "its model server is full",
-    "agent-not-allowed": "no job runs with the agent chosen for it yet",
+    "agent-not-allowed": "its automation stays with pi, and its pool gives pi no share of it",
+    ...AGENT_LEFT_WORDS,
     "model-pool-unknown": "no shared pool has the name it draws from", "model-role-unknown": "its role is not declared", "model-role-unheld": "no machine can run a model of its role", "model-role-provider-conflict": "its provider clashes with its role's", "model-roles-invalid": "its role does not load",
   })[reason] ?? `refused as ${reason}`;
 }
+
+/** Why a job of an agent that is not pi does not start on a machine now (issue #1843). */
+const AGENT_LEFT_WORDS = Object.freeze({
+  "agent-signed-out": "nobody signed in to its agent there", "agent-trial-failed": "its agent did not pass the trial there", "agent-venue-unsupported": "its agent runs in Docker or Podman alone, on the machine's own job image",
+  "agent-address-blocked": "a blocklist there closes an address its agent needs",
+  "agent-trial": "its agent is tried there first, which costs nothing", "agent-limit": "its agent's plan is full", "agent-busy": "another job works with its agent",
+});
 
 /** The role a pool is, where its models are exactly a role's: the name a page calls it by. */
 function poolRole(facts, { run, project }) {
@@ -874,7 +887,7 @@ function poolRole(facts, { run, project }) {
   return Object.entries(roleEntriesFor(facts.modelRoles, project)).find(([, entry]) => same(roleRefsOf(entry)))?.[0] ?? null;
 }
 
-const MISSING_WORDS = Object.freeze({ settings: "this deployment's settings were not read", plans: "whether it is on a plan was not read", keys: "no machine says which keys it holds", cooldowns: "Valkey did not answer", windows: "its dollar windows were not read", "models-file": "the models file was not read", usage: "how much of its plan is used was not read in the last 5 minutes, and is read again when a run starts" });
+const MISSING_WORDS = Object.freeze({ settings: "this deployment's settings were not read", plans: "whether it is on a plan was not read", keys: "no machine says which keys it holds", cooldowns: "Valkey did not answer", windows: "its dollar windows were not read", "models-file": "the models file was not read", agents: "no machine says whether it can run its agent", usage: "how much of its plan is used was not read in the last 5 minutes, and is read again when a run starts" });
 
 function modelRows({ facts, subject, worlds, plans, took, add, skip, here }) {
   const run = shownRun(facts, subject), shared = run.modelPool ?? null, title = shared === null ? null : poolTitleOf(shared.name);
@@ -921,7 +934,8 @@ function modelRows({ facts, subject, worlds, plans, took, add, skip, here }) {
     const stopped = worlds.find((w) => w.state !== "go");
     if (chosen.length === 0) return isPool || run.fallbackModels?.length > 0 ? `none can run now${leftOut.length > 0 ? tail : `: ${why(stopped)}`}` : why(stopped);
     const refs = [...new Set(chosen.map((w) => w.ref))];
-    const lead = isPool ? `${pool.role === null ? "it" : pool.role} draws one when a run starts` : `${listed(refs)}${chosen.every((w) => w.plans.some((plan) => plan.provider === w.job.provider)) ? `, on ${takenFor(refs[0])}${how ? howSaid(chosen) : ""}` : ""}${role !== null ? `, of ${role}` : run.fallbackModels?.length > 0 ? `, the first that can run of ${run.fallbackModels.length + 1}` : ""}`;
+    const by = [...new Set(chosen.map((w) => w.agent))];
+    const lead = isPool ? `${pool.role === null ? "it" : pool.role} draws one when a run starts` : by.length === 1 && by[0] !== undefined ? `${listed(refs)}, with ${agentLabel(by[0])} on its own plan. Whether that has room is asked right before a start` : `${listed(refs)}${chosen.every((w) => w.plans.some((plan) => plan.provider === w.job.provider)) ? `, on ${takenFor(refs[0])}${how ? howSaid(chosen) : ""}` : ""}${role !== null ? `, of ${role}` : run.fallbackModels?.length > 0 ? `, the first that can run of ${run.fallbackModels.length + 1}` : ""}`;
     return `${lead}${tail}${open}`;
   };
   const cause = { subscription: AT.subscriptions, "model-window": AT.limits }[drawn.bound] ?? (isPool || run.fallbackModels !== undefined || run.model !== undefined ? here : AT.models);
@@ -930,7 +944,7 @@ function modelRows({ facts, subject, worlds, plans, took, add, skip, here }) {
   const key = overChosen(worlds, (w) => (w.keyless === null ? { state: "unknown" } : w.keyless.length > 0 ? { state: "refuses", bound: "model-key" } : { state: "clear" }));
   const lacking = chosen.filter((w) => w.keyless?.length > 0);
   const lacks = [...new Set(lacking.flatMap((w) => w.at.host.names))], providers = [...new Set(chosen.flatMap((w) => w.keyless ?? []))];
-  add("key", ["model-key"], "Its key", key.state === "unknown" ? (missing.length > 0 ? "not known until its model is" : "not known: no machine says which keys it holds") : key.state === "later" ? "asked once a model can run" : key.state === "clear" ? (chosen.every((w) => w.plans.length > 0) ? "its plan signs in for it" : `${listed([...new Set(chosen.flatMap((w) => w.at.host.names))])} can sign in for it`) : `${listed(lacks)} ${lacks.length === 1 ? "has" : "have"} no key for ${listed(providers)}${key.state === "depends" ? `. It ${listed(key.on.map((on) => APPLIES_ON_WORDS[on].says))}` : ""}`, key.state, AT.connections, asRow(key, "model-key"));
+  add("key", ["model-key"], "Its key", key.state === "unknown" ? (missing.length > 0 ? "not known until its model is" : "not known: no machine says which keys it holds") : key.state === "later" ? "asked once a model can run" : key.state === "clear" ? (chosen.every((w) => w.agent !== undefined) ? "its agent signs in for it" : chosen.every((w) => w.agent !== undefined || w.plans.length > 0) ? "its plan signs in for it" : `${listed([...new Set(chosen.flatMap((w) => w.at.host.names))])} can sign in for it`) : `${listed(lacks)} ${lacks.length === 1 ? "has" : "have"} no key for ${listed(providers)}${key.state === "depends" ? `. It ${listed(key.on.map((on) => APPLIES_ON_WORDS[on].says))}` : ""}`, key.state, AT.connections, asRow(key, "model-key"));
 
   const servers = new Set(worlds.flatMap((w) => w.servers));
   if (facts.modelEndpointsUnread) add("endpoints", ["model-endpoint"], "Model servers", "not known: the model endpoints file was not read", "unknown", AT.endpoints);
@@ -1015,7 +1029,7 @@ function roomRow({ facts, subject, machines, standing, add }) {
   return able;
 }
 
-function whereRows({ facts, subject, hosts, add, skip, here, branch }) {
+function whereRows({ facts, subject, worlds, hosts, add, skip, here, branch }) {
   const { snapshot: s } = facts;
   const { run, scope } = subject;
   const unread = "not known: the machines were not read";
@@ -1039,11 +1053,12 @@ function whereRows({ facts, subject, hosts, add, skip, here, branch }) {
     add("labels", ["labels"], "Labels", yes.length === 0 ? `${listed(run.requires)}: no live host can run this, since none${judged.length < hosts.length ? " that runs its venue" : ""} holds ${them}. Refused before it spends anything` : `${listed(run.requires)}, which ${listed(yes)} ${yes.length === 1 ? "holds" : "hold"}${no.length > 0 ? `; ${listed(no)} would refuse it` : ""}`, yes.length === 0 ? "refuses" : no.length > 0 ? "depends" : "clear", here, yes.length > 0 && no.length > 0 ? byMachine : {});
   }
   {
-    const models = shownRun(facts, subject), pool = models.modelSelection, choice = facts.modelAgents;
-    const drawn = pool?.candidates !== undefined ? pool.candidates.flatMap((ref) => linesOf(pool, ref, { job: models, choice })).map((line) => line.agent)
-      : [models.provider ?? facts.settings?.provider, ...(models.fallbackModels ?? []).map((ref) => splitModelEntry(ref)?.provider)].map((provider) => agentOfJob(models, provider, { choice }));
-    const others = [...new Set(drawn.filter(agentShut))].map(agentLabel);
-    skip("agent", others.length === 0 ? "it runs with pi, which can do all it asks for" : `${listed(others)} is chosen for a model of it, and no job runs with ${others.length === 1 ? "it" : "them"} yet, which is asked with its models`);
+    // Issue #1843: whichever agent its model gives it. pi does all of it, so a job of pi alone says no more than that.
+    const go = worlds.filter((w) => w.state === "go"), others = go.filter((w) => w.agent !== undefined), short = others.filter((w) => w.lacks.length > 0);
+    const labels = listed([...new Set(others.map((w) => agentLabel(w.agent)))]), can = [...new Set(short.flatMap((w) => w.lacks.map((need) => GUARANTEES[need.guarantee].can)))];
+    if (others.length === 0) skip("agent", go.length === 0 ? "asked once a model can run" : "it runs with pi, which can do all it asks for");
+    else if (short.length === 0) add("agent", ["agent"], "Its agent", `${labels}${others.length < go.length ? ", or pi, as its model is drawn" : ""}, which can do all it asks for`, "clear", AT.agents);
+    else add("agent", ["agent"], "Its agent", `${labels} can't ${listed(can)}, which it asks for. Refused before it spends anything${short.length < go.length ? "; with pi it runs" : ""}`, short.length === go.length ? "refuses" : "depends", AT.agents, short.length === go.length ? {} : { on: dependsOnOf(go, (w) => (w.lacks?.length ?? 0) > 0) });
   }
   const able = (hosts ?? []).filter((h) => h.blessed !== false && h.lacksLabels === undefined).map((h) => h.name);
   const budgets = (s?.hostBudgets ?? []).filter((h) => able.includes(h.name));

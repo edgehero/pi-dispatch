@@ -497,7 +497,7 @@ export const BACKUP_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 /** The writers a backup or a restore stops, by the controller's id (`defaultWriters` in backup.mjs). */
 export const BACKUP_WRITERS = Object.freeze(["worker", "receiver", "receiver-container", "console", "sandbox-gateway"]);
 /** The stores whose entries hold secrets (`BACKUP_STORES`' `secret`), by id: a preview names these, never a path. */
-export const BACKUP_SECRET_STORES = Object.freeze(["env", "subscription-auth", "mcp-auth", "host-seal-key", "console-tokens", "forge-keys", "valkey-env"]);
+export const BACKUP_SECRET_STORES = Object.freeze(["env", "subscription-auth", "mcp-auth", "agent-auth", "host-seal-key", "console-tokens", "forge-keys", "valkey-env"]);
 /** Where a detached run is: asked (its record written, its run not seen yet), running, or how it ended. */
 export const BACKUP_RUN_STATES = Object.freeze(["starting", "running", "completed", "refused", "failed", "unknown"]);
 /**

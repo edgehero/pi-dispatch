@@ -10,7 +10,7 @@ import { modelOnList, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 export const OTHER_MODEL_ACTION = "start-other-model";
 
 /** The waits another model ends: each is for the login the job's own model runs on. */
-export const OTHER_MODEL_WHYS = Object.freeze(["subscription-quota", "subscription-reserve", "subscription-auth", "subscription-usage", "login-signed-out"]);
+export const OTHER_MODEL_WHYS = Object.freeze(["subscription-quota", "subscription-reserve", "subscription-auth", "subscription-usage", "login-signed-out", "agent-limit"]);
 
 /** Work that is bound to the model it began on, or that no automation asked for: it keeps the model it has. */
 const BOUND_FIELDS = Object.freeze(["recoveryOf", "parkedReply", "approvalRequestId", "command", "canary", "purpose", "watch", "council", "mergeGate", "mergeReview", "taskDraft", "fixDraft", "answerDraft", "modelPoolCheck", "questionGrouping", "packageCanary", "dispatcherDecision"]);

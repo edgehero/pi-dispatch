@@ -1,4 +1,6 @@
 import { makeLocalEventStore, startLocalEventReconciler } from "./local-event-store.mjs";
+import { signsInOnly } from "./sign-in-packages.mjs";
+import { overlayHasExtensions } from "./host-loads.mjs";
 import { startFinishedJobSweep } from "./finished-jobs.mjs";
 import { makeLocalEventRuntime } from "./local-event-runtime.mjs";
 import { readLocalWorkspaceIdentity } from "./local-workspace.mjs";
@@ -11,6 +13,9 @@ import { mcpSignInsField } from "./mcp-sign-in-view.mjs";
 import { configuredSubscriptions } from "./subscription-config.mjs";
 import { publishSubscriptionStatus } from "./subscription-status.mjs";
 import { makeAgentUse } from "./agent-use.mjs";
+import { guardedAgentAuth, makeAgentStandings, makeAgentTries, refuseExposedAgentAuth, wireAgentRuntime } from "./agent-wiring.mjs";
+import { agentJobsField } from "./agents.mjs";
+import { agentsNamedIn } from "./model-agents.mjs";
 import { makePlanUse } from "./plan-use.mjs";
 import { makeSignInWatch } from "./sign-in-watch.mjs";
 import { readBusy as canaryBusy } from "./canary-lock.mjs";
@@ -1446,6 +1451,8 @@ export async function startWorker(
 	// everyone on this machine. So it is read once, here, before the worker makes anything, and handed to whoever needs it.
 	const umask = process.umask();
 	const config = loadConfigFn(env);
+	// Before anything is opened: issue #1843, a sign-in where every job could read it.
+	refuseExposedAgentAuth(config);
 	// Issue #1293: this deployment's `.env` as it read when the worker started (`restart-needed.mjs`), read again every
 	// minute for the names `restartNeeded` publishes. The file beside the process, as the service reads it.
 	const restartWatch = await bootRestartNeededFn({ dir: process.cwd() });
@@ -2497,7 +2504,7 @@ export async function startWorker(
 	// and the subscription store. One list, handed to the job path (`localPlacement`) and to the residents' folder check,
 	// so a resident's read-write `/state` is held off every store a job's folder is. `mcpAuthStore` (issue #1264) is asked per
 	// job: that folder is protected once a sign-in is kept, or mcp.json asks this host for one.
-	const jobPlacementStores = { envelopeFile: config.envelopeFile ?? null, sandboxDir: config.sandboxDir, authStoreDir: subscriptions?.storeDir ?? null, mcpAuthStore: () => guardedMcpAuthStore(config), modelRelayFolder: () => heldRelayFolder(process.cwd(), { setting: config.modelRelay?.setting }), scriptRoots: config.scriptRoots ?? [] };
+	const jobPlacementStores = { envelopeFile: config.envelopeFile ?? null, sandboxDir: config.sandboxDir, authStoreDir: subscriptions?.storeDir ?? null, mcpAuthStore: () => guardedMcpAuthStore(config), agentAuthStore: () => guardedAgentAuth(config, { chosen: () => agentsNamedIn(lastValidTriggers.last()?.document).length > 0 }), modelRelayFolder: () => heldRelayFolder(process.cwd(), { setting: config.modelRelay?.setting }), scriptRoots: config.scriptRoots ?? [] };
 	// The fleet-visible copy of the run history (issue #57, Gap 3). Armed only on a deployment that declared
 	// a worker name: an unnamed one is a single host, its own files ARE the whole history, and a mirror
 	// would be bytes nothing reads. That is also why a single-host deployment's jobs issue no Valkey command
@@ -2699,7 +2706,7 @@ export async function startWorker(
 	let noteDriveStart = null;
 	// Issue #1316: the same for a person's start on a health target's issue (health-repair.mjs), built beside it.
 	let healthRepair = null;
-	const recordRun = ({ job, result, error, startedAt, endedAt, project, size = null, capacity = null, earlier = null, maxTurns = null, limits = null, startedNow = null, agent = null, pausedMs = 0 }) => {
+	const recordRun = ({ job, result, error, startedAt, endedAt, project, size = null, capacity = null, earlier = null, maxTurns = null, limits = null, startedNow = null, agent = null, pausedMs = 0, planUsed = null }) => {
 		// The project (issue #499) was resolved at the pickup gate and rides here as `project` (an id or null), so a live
 		// edit of projects.json mid-run cannot make the record disagree with what the job was counted against. A record
 		// path that ends BEFORE the pickup gate (the wait gate's refusals) passes none, and resolves from the live ref
@@ -2720,10 +2727,10 @@ export async function startWorker(
 		}
 		// Issue #1422: Docker is asked as an infrastructure failure happens, since the queue's word of it may come much later.
 		if (!result && error && error.hostWait === undefined) void diskKeeping?.outage.note(job, error).catch(() => {});
-		afterRecord({ job, record, result, error, endedAt, projectId, pausedMs });
+		afterRecord({ job, record, result, error, endedAt, projectId, pausedMs, planUsed });
 	};
 	// What a record sets off beside itself: at once, and once more for a job that waited for its machine and does not run again.
-	const afterRecord = ({ job, record, result, error, endedAt, projectId, pausedMs = 0 }) => {
+	const afterRecord = ({ job, record, result, error, endedAt, projectId, pausedMs = 0, planUsed = null }) => {
 		// Issue #1580: a fault stopped it, and it goes back in line.
 		const back = Boolean(result?.faultWait ?? error?.faultWait);
 		// Issue #1241: and so does a person who cancels one while it runs.
@@ -2782,7 +2789,7 @@ export async function startWorker(
 		// Issue #1309: the run on its item's work record, after the file and not awaited, as the mirror is. Every record
 		// adds its attempt's spend (a recovered attempt's tokens were paid too); only a final one ends the run, and the
 		// final rule is the inbox's own (`isFinalOutcome`), which also leaves out a recovery the run continues elsewhere.
-		void noteWorkRun({ job, record, final: isFinalOutcome({ job, result, error }), runId: runIdOf(job), project: projectId, pausedMs });
+		void noteWorkRun({ job, record, final: isFinalOutcome({ job, result, error }), runId: runIdOf(job), project: projectId, pausedMs, planUsed });
 		// Issue #1358: and on the task pi-dispatch keeps itself, which says that its run is over and how.
 		void folderTasks?.ended({ job, record, final: isFinalOutcome({ job, result, error }) });
 		// Issue #834: a completed run of a trigger that holds a merge grant queues its gate, once its outcome is final (never
@@ -4023,6 +4030,8 @@ export async function startWorker(
 			});
 	};
 	refreshCredProviders();
+	let agentRuntime = null;
+	const agentStandings = makeAgentStandings({ runtime: () => agentRuntime, now });
 	const relayNow = makeRelayTelemetry({
 		...modelRelayHost, setting: config.modelRelay.setting, serves: config.egress && (localBlessed || podmanBlessed), env, provider: config.provider, model: config.model,
 		logins: () => ({ held: credProviders, managed: managedProviders }), overlayModels: () => readOverlayModels(config.globalPiDir),
@@ -4108,6 +4117,8 @@ export async function startWorker(
 		putBack: () => putBackField(keptPutBack(config.triggersFile)),
 		// Issue #1264: `[]` where the file cannot be read too, which its own lines say; "" would read as a worker from before.
 		mcpSignIns: () => { try { return mcpSignInsField(mcpAuth?.status() ?? []); } catch { return "[]"; } },
+		// Issue #1843: whether a job of an agent that is not pi could start here, "" until it was looked at.
+		agentJobs: () => agentJobsField(agentStandings()),
 		// Issue #501 part 6: a fingerprint of the dollar caps this host judges the SHARED dollar counters against (the four
 		// settings as a job resolves them, and the scoped-limits dollar rows), so doctor can name two hosts that would
 		// admit different jobs against one counter. A thunk for `fpCron`'s reason: the overlay and the scoped-limits file
@@ -4791,6 +4802,11 @@ export async function startWorker(
 	lastValidTriggers.look();
 	const readModelPools = makeReadModelPools({ triggersPath: onceTriggersFile, log, lastValid: lastValidTriggers });
 	const readModelAgents = makeReadModelAgents({ triggersPath: onceTriggersFile, lastValid: lastValidTriggers });
+	// Issue #1843: what a job of an agent that is not pi has to pass, and the one spawner of its trials. Nothing is started before a job asks.
+	const agentCli = fileURLToPath(new URL("./cli.mjs", import.meta.url));
+	const agentTries = makeAgentTries({ cliPath: agentCli, cwd: process.cwd(), env, log });
+	extraClosers.push({ close: () => agentTries.close() });
+	agentRuntime = wireAgentRuntime({ config, redis, tries: agentTries, cliPath: agentCli, blocklist: egressLists.blocklist, env, now: () => Number(now()), log });
 	const folderLoginHere = makeFolderLoginHere({ ...loginDeps, getSettings, allowedModels: config.allowedModels, readModelRoles, readModelPools, projects: () => projects.current });
 	// Issue #1166: a resident's question is judged by the residents block this worker reads, through the supervisor's own
 	// reader once it exists below (null before, which the check answers as unavailable).
@@ -5230,6 +5246,7 @@ export async function startWorker(
 			overlay: config.globalPiDir ?? null,
 			authStore: jobPlacementStores.authStoreDir,
 			mcpAuthStore: jobPlacementStores.mcpAuthStore(),
+			agentAuthStore: jobPlacementStores.agentAuthStore(),
 			scriptRoots: jobPlacementStores.scriptRoots,
 			sandboxes: jobPlacementStores.sandboxDir,
 			envelope: jobPlacementStores.envelopeFile ? dirname(jobPlacementStores.envelopeFile) : null,
@@ -5659,7 +5676,7 @@ export async function startWorker(
 		readModelPools,
 		readModelAgents,
 		findAgent: makeFindAgent({ triggersPath: onceTriggersFile, lastValid: lastValidTriggers }),
-		keepsTalk: sessionStore.keepsTalk,
+		talkAgent: sessionStore.talkAgent,
 		redis,
 		recordRun,
 		settledRecord,
@@ -5834,6 +5851,8 @@ export async function startWorker(
 			// was, inside buildContainerEnv, so no live key is ever in scope in the processor.
 			// Issue #503: `modelEndpoints` is the pickup's snapshot, the same one runContainer hands buildContainerEnv.
 			subscriptionRuntime: subscriptions?.runtime ?? null,
+			// Issue #1843: the same questions for an agent that is not pi, which signs in by itself.
+			agentRuntime,
 			planCredits: subscriptions?.credits ?? null, // issue #1606: what an attempt takes of the credit that comes with a plan
 			...loginDeps,
 			// Issue #1397: both from one reader of the bindings (`boundSubscriptionProviders`): whether any of the job's routes
@@ -6080,7 +6099,9 @@ export async function startWorker(
 			},
 			findRequires: makeFindRequires({ triggersPath: onceTriggersFile, log }),
 			// Issue #1320: staged pi packages load into every job that does not refuse them, so its agent has to be one that runs them.
-			packagesStaged: () => getPackagePaths().length > 0,
+			// What only signs pi in is no need of a job (issue #1843): a machine with a Claude login would refuse every job of another agent for it.
+			// The overlay's own extensions load into every job with pi too, and a guard may be one of them.
+			packagesStaged: () => getPackagePaths().some((path) => !signsInOnly(getPackagePaths.rowOf(path)?.name)) || overlayHasExtensions(config.globalPiDir, { allowed: config.allowGlobalExtensions }),
 			runContainer: backends.runContainer,
 			// #227. Resolved through the registry like every other per-job backend fact, so the integers the
 			// processor treats as "never started" are the ones the venue that ran the job actually uses.
@@ -6362,7 +6383,7 @@ export async function startWorker(
 			// Issue #1361 (DES-MACHINE-LEAVES-NOTHING-UNREAD): what this machine is asked to do about itself, put together in
 			// machine-wiring.mjs from what is held here.
 			const machine = wireMachineFn({
-				config, env, redis, connection: valkeyConn, deployDir, cliPath: cliEntry, own: WORKER_VERSION, uid, managed: env.PI_SERVICE_MANAGED === "1", umask, restart: hostRestart, receiver: hostReceiver, envFile: hostEnvFile, disk: diskKeeping, now, log,
+				tries: agentTries, config, env, redis, connection: valkeyConn, deployDir, cliPath: cliEntry, own: WORKER_VERSION, uid, managed: env.PI_SERVICE_MANAGED === "1", umask, restart: hostRestart, receiver: hostReceiver, envFile: hostEnvFile, disk: diskKeeping, now, log,
 				supervisor: () => worker.consumerSupervisor,
 				runningJobs: () => worker.runningJobs?.list?.() ?? [],
 				lock: () => acquireSetupLockNamingStale(deployDir, { by: "worker" }),

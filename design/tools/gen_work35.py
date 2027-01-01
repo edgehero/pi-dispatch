@@ -42,6 +42,7 @@ def spend_calm():
         state_tile("fix", "Something was not read", "The number says not known, never $0.00.", ""),
         state_tile(None, "Not every run is there", "A sum that needs more says at least.", ""),
         state_tile(None, "No limit of a day", "The bars stand without the line.", ""),
+        state_tile(None, "Antigravity ran some of it", "On plans has a line for each machine: its runs, and at least which part of a week they took. It has no list price, and none is made up.", ""),
         state_tile(None, "A project is picked", "Every number is that project&#39;s, and its own limits come first.", ""),
         state_tile(None, "As a viewer", "Every number, and no button.", "")), id_="p-wspc-states")
     D = "WorkSpendDetail"

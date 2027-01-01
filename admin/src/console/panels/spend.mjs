@@ -21,7 +21,7 @@ import * as breakdown from "./spend-breakdown.mjs";
 import { creditRan, creditRunsWord, creditShort, creditStat, creditText, loginRuns, spendCreditAll } from "./spend-credit.mjs";
 import * as front from "./spend-front.mjs";
 import * as split from "./spend-split.mjs";
-import { noRun, NOT_KNOWN, RANGE_WORDS, SPEND_VIEWS, WHATIF_FLOW_RE, acts, box, card, compact, coverageNote, creditOf, dayName, dayOf, dayWords, daysChart, deliveredNote, evidenceCells, facts, field, fold, insightsFullPaths, key, link, listText, marked, mergedKey, modelParts, moneyRows, note, numbersOf, offPlans, paidText, payload, pick, ptag, rangeOf, rangeSaid, rangeShort, runsWord, say, send, stateTiles, stats, table, usd, when, whole, wholeTime } from "./spend-parts.mjs";
+import { noRun, NOT_KNOWN, RANGE_WORDS, SPEND_VIEWS, WHATIF_FLOW_RE, acts, box, card, compact, coverageNote, creditOf, dayName, dayOf, dayWords, daysChart, deliveredNote, evidenceCells, facts, field, fold, insightsFullPaths, key, link, listText, marked, atListText, mergedKey, modelParts, moneyRows, note, numbersOf, offPlans, paidText, payload, pick, ptag, rangeOf, rangeSaid, rangeShort, runsWord, say, send, stateTiles, stats, table, usd, when, whole, wholeTime } from "./spend-parts.mjs";
 
 export { RANGE_WORDS, SPEND_VIEWS, spendTabs, spendTabsRow } from "./spend-parts.mjs";
 export { SPLIT_EVIDENCE_WHY_WORDS } from "./spend-split.mjs";
@@ -60,7 +60,7 @@ export function spendEach(v) {
     ["Paid today", marked(today?.usedMicros ?? null, today ?? {}), cap],
     [`Paid, ${short}`, paid === null ? NOT_KNOWN : paidText(paid), paid === null ? "the run records could not be read" : paid.notPriced > 0 ? `${plural(paid.notPriced, "run")} could not be priced` : weekly ?? runsWord(paid.runs)],
     [`Merged, ${short}`, outcomesLink(v, d), d === null || d.state !== "ready" ? DELIVERED_WHY[d?.state] ?? DELIVERED_WHY.unread : perMergedText(d), d?.state === "ready" && d.merged > 0 ? "ok" : null],
-    [`On plans, ${short}`, paid === null ? NOT_KNOWN : runsWord(paid.planRuns), paid === null ? "the run records could not be read" : paid.runs === 0 ? null : paid.planRuns === 0 ? offPlans(n) : `${listText(paid)} at list price, not paid`],
+    [`On plans, ${short}`, paid === null ? NOT_KNOWN : runsWord(paid.planRuns), paid === null ? "the run records could not be read" : paid.runs === 0 ? null : paid.planRuns === 0 ? offPlans(n) : `${atListText(paid)}, not paid`],
     creditStat(v),
   ].filter(Boolean))}${front.spendFaults(v, { never: neverOf(v, numbersOf(v).lostCounters.length) })}${loginRuns(v)}${coverageNote(v, { plansSaid: front.plansFault(v) !== null })}${d?.state === "ready" ? deliveredNote(d) : null}`;
   if (n.days === null) return card(title, html`${top}${say("The run records could not be read, so no day is drawn.")}`);

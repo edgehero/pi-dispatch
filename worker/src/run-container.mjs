@@ -12,7 +12,9 @@ import { configError } from "./config.mjs";
 import { DEFAULT_EGRESS_PROXY, boundedSpawn, createJobNetwork, detachProxy, egressEnv, networkNameFor, removeJobNetwork } from "./egress.mjs";
 import { NO_LISTS, hasLists, sameLists, withoutRelayed } from "./egress-lists.mjs";
 import { REATTACH_STEP_MS, changeGrant, detachStayed, grantOnAttach, grantsHoldAt, reattachProxy, removeGrantsOf, runWithInput, wantedGrant } from "./endpoint-grants.mjs";
-import { buildContainerEnvAndSource, roleModelOf } from "./env-allowlist.mjs";
+import { buildContainerEnvAndSource } from "./env-allowlist.mjs";
+import { roleModelOf } from "./job-providers.mjs";
+import { AGENT_TOLD_MS, holderOfJob, signInSecrets, startHolder } from "./agent-holder.mjs";
 import { jobCredentials } from "./job-credentials.mjs";
 import { requestForgeOf } from "./request-fields.mjs";
 import { spentLine, spentOf } from "./run-spent.mjs";
@@ -312,7 +314,9 @@ export function makeRunContainer({
 	// none, whose run is then exactly what it was.
 	// `secondaryCredential` (issue #997) is the same for the role model's provider (a watch rule's `decide` model and, since
 	// issue #1013, an answer draft's decision model or a grouping job's classifier).
-	const attempt = async function runContainer({ job, token, prepared, checkSecretFilesPlacement = null, secrets = {}, mainCredential = null, planCredit = null, secondaryCredential = null, secretFiles = {}, bundleKeys = null, skillSteps = null, mcpGrants = [], modelRelay = null, forgeTokenSource = null, name, signal, user = null, home = null, relabel = false, modelEndpoints = null, exitAuth = false, transcriptStderr = false, steerStdin = false, privateEndpoints = [], size = DEFAULT_JOB_SIZE, hostCpus = null, cpuBudgetCenti = null, unenforced = [], jobId = null, onLive = null, recover = false, recovering = false, checkpoint = null, pause = null, unpause = null, binds = false, subscriptionAuth = [], activityWatch = null, onActivityArmed = null, requestStop = null, noteActivity = null, noteNoStep = null, credentialRefresh = null, timeLimit = null, pausing = null, waking = null }, counted = NOT_COUNTED, opened = []) {
+	// `agentStart` (issue #1843, `DES-AGENT-JOB`) is index.mjs's for a job of another agent than pi: `{ agent, image, signIn, talk, onSignIn }`. Its container runs that agent's image, and the agent stands beside it as a user of its
+	// own, started here once the runner asks (agent-holder.mjs). So its sign-in is in no variable, file or argument of the job. `talk` is an earlier run's to go on in; this run's comes back as `agentTalk`.
+	const attempt = async function runContainer({ job, token, prepared, agentStart = null, checkSecretFilesPlacement = null, secrets = {}, mainCredential = null, planCredit = null, secondaryCredential = null, secretFiles = {}, bundleKeys = null, skillSteps = null, mcpGrants = [], modelRelay = null, forgeTokenSource = null, name, signal, user = null, home = null, relabel = false, modelEndpoints = null, exitAuth = false, transcriptStderr = false, steerStdin = false, privateEndpoints = [], size = DEFAULT_JOB_SIZE, hostCpus = null, cpuBudgetCenti = null, unenforced = [], jobId = null, onLive = null, recover = false, recovering = false, checkpoint = null, pause = null, unpause = null, binds = false, subscriptionAuth = [], activityWatch = null, onActivityArmed = null, requestStop = null, noteActivity = null, noteNoStep = null, credentialRefresh = null, timeLimit = null, pausing = null, waking = null }, counted = NOT_COUNTED, opened = []) {
 		// Issue #1023: this run's report that its container is up. Never a throw: it runs inside the child's listeners.
 		const containerUp = () => {
 			try {
@@ -325,10 +329,20 @@ export function makeRunContainer({
 		// so its callback additionally protects every other attempt without inferring a store from a fixture's parent.
 		const actualPlacement = checkSecretFileSources([prepared.workspace, globalPiDir], `${prepared.jobDir}${SECRET_FILES_DIR_SUFFIX}`);
 		if (actualPlacement || await checkSecretFilesPlacement?.()) throw new InfraRetry("the file secret placement boundary changed before container start", { reason: "container-never-started" });
+		// Issue #1843: nor a folder that holds a sign-in by now. The job's next try is refused for it by name, and so is the run that an answer goes to where this one slept.
+		// Asked before its network is made, and once more as it starts (below): a proxy may take longer than a person who signs in.
+		const noStoreInFolder = () => {
+			let held;
+			try { held = prepared.storeHeld?.(prepared.workspace) ?? null; } catch { held = "unreadable"; }
+			if (held !== null) throw new InfraRetry("the folder holds a private store of this machine since it was prepared", { reason: "container-never-started" });
+		};
+		noStoreInFolder();
 		const renewableAuth = subscriptionAuth.filter((snapshot) => snapshot.renewable === true);
 		// Minted per attempt, held in this closure and the sink's, and handed to the container on its stdin only: never in
 		// the argv (a host `ps` shows it), never in the env (the container's /proc/1/environ shows it), never logged.
 		const exitKey = exitAuth === true ? mintExitKey() : null;
+		// The pickup asked all three before anything was spent. Asked again where it counts: without a signed line nobody can tell who asks for the agent, and elsewhere nobody can start it.
+		if (agentStart !== null && (exitKey === null || layout !== "mounts" || typeof agentStart.image !== "string" || typeof agentStart.signIn !== "string")) throw configError(`a job of ${agentStart.agent} needs its own image, its own sign-in and a container on this machine`);
 		// Issue #341. `user` and `home` travel as a PAIR: a uid with no passwd entry in the image gets `HOME=/` from
 		// Docker and `HOME=/workspace` from Podman (measured), so a `--user` without this HOME is refused here rather
 		// than started. The builder does not insist, because `doctor --live`'s probes run `--user` with no environment.
@@ -552,6 +566,8 @@ export function makeRunContainer({
 		// Issue #1840: such a job still gets the package its login signs in with, off the verified snapshot and never off the manifest, and that alone.
 		const readStaged = () => (typeof packagePaths === "function" ? packagePaths() : packagePaths);
 		const everyStaged = beforeSpawn(() => {
+			// Issue #1843: they are made for pi. A job that needs them was refused at its pickup.
+			if (agentStart !== null) return [];
 			if (job.packages !== false) return readStaged();
 			const own = loginPackagesOf(subscriptionAuth);
 			// Read then for its name and version alone, which the record's row takes from this same read.
@@ -657,7 +673,7 @@ export function makeRunContainer({
 			hostEnv,
 			egress, // REQ-EGRESS-ALLOWLIST: emits HTTPS_PROXY/HTTP_PROXY/NO_PROXY/NODE_USE_ENV_PROXY, or nothing
 			egressProxy,
-			allowGlobalExtensions: job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.council || job.purpose === "merge-review" || job.taskDraft || job.fixDraft ? false : allowGlobalExtensions,
+			allowGlobalExtensions: job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.council || job.purpose === "merge-review" || job.taskDraft || job.fixDraft || agentStart !== null ? false : allowGlobalExtensions,
 			// REQ-GLOBAL-PI-OVERLAY: the per-job value comes off `job` (like maxTurns), the staged set off
 			// the closure (like allowGlobalExtensions) -- so a trigger can withhold what the operator staged.
 			packagePaths: jobPackagePaths,
@@ -727,7 +743,8 @@ export function makeRunContainer({
 			steer: steerArmed,
 			// Issue #502: the effective allowed-model list, off `job` like excludeTools. index.mjs `effectiveJobOf` folds
 			// the deployment's PI_ALLOWED_MODELS in under the trigger's own, so `job.models` is already the one list.
-			allowedModels: Array.isArray(job.models) && job.models.length > 0 ? job.models : null,
+			// Issue #1843: pi's runner holds pi to the list, call by call. Another agent takes the one model the pickup checked against it, and its runner stops one that takes another.
+			allowedModels: agentStart === null && Array.isArray(job.models) && job.models.length > 0 ? job.models : null,
 			auxiliaryModels: job.auxiliaryModels ?? null,
 			subscriptionAuth,
 			// Issue #888: the activity watch's limits, only with a channel for its counters (above). Without one the runner is
@@ -736,6 +753,7 @@ export function makeRunContainer({
 			credentialRefresh: credentialsDir !== null,
 			questionPause: answerDir !== null,
 			waking: waking !== null,
+			agent: agentStart?.agent ?? null,
 			stallMs: activityChannel !== null && Number.isSafeInteger(activityWatch.stallMs) && activityWatch.stallMs > 0 ? activityWatch.stallMs : null,
 			timeLimitMs: timeLeftMs !== null ? timeLimit.limitMs : null,
 			timeLeftMs,
@@ -768,6 +786,8 @@ export function makeRunContainer({
 		// what later tools use, while earlier output can still contain the old token. Register a replacement
 		// before publishing its drop; pattern matching alone cannot recognize an opaque OAuth bearer.
 		const retainedSecrets = Array.isArray(checkpoint?.secretValues) ? checkpoint.secretValues : waking !== null && Array.isArray(prepared.credentialSecretValues) ? [...prepared.credentialSecretValues] : []; // issue #1567: and what it held before it slept
+		// Issue #1843: the job never has the agent's sign-in, and whatever shows it all the same is cleared of it.
+		retainedSecrets.push(...signInSecrets(agentStart?.signIn));
 		for (const value of secretValuesOf(Object.fromEntries(Object.entries(env).filter(([name]) => !fileNames.includes(name))), [token, exitKey, ...secretFileRedactionValues(secretFiles)], { workerSet: egressEnv({ proxy: egressProxy, armed: egress }) })) {
 			if (!retainedSecrets.includes(value)) retainedSecrets.push(value);
 		}
@@ -790,14 +810,16 @@ export function makeRunContainer({
 		// Issue #1311: what this container was handed, in closed words and names, for the record. It rides with the credential's source above.
 		// The key of a plan's credit came in as a secret and is none of the automation's.
 		const ofItsOwn = planCredit === null ? secrets : Object.fromEntries(Object.entries(secrets).filter(([name]) => name !== mainCredential));
-		const credentials = jobCredentials({ env, job, relayed: relayGrant?.providers ?? [], subscriptionAuth, secrets: ofItsOwn, forge: token ? forgeTokenSource : null, forwardEnv: forwardedNames, mcpGrants });
+		const credentials = jobCredentials({ env, job, relayed: relayGrant?.providers ?? [], subscriptionAuth, secrets: ofItsOwn, forge: token ? forgeTokenSource : null, forwardEnv: forwardedNames, mcpGrants, agent: agentStart?.agent ?? null });
 		// Completed fork snapshots are taken by the processor after this function returns, even without
 		// a live checkpointer. Keep the same collection available privately through that final boundary.
 		beforeSpawn(() => Object.defineProperty(prepared, "credentialSecretValues", { value: retainedSecrets, configurable: true }));
 		let currentRedactor = beforeSpawn(() => makeRedactor({ values: retainedSecrets }));
 		const redact = (text) => currentRedactor(text);
-		const outputRedactor = fileNames.length > 0 ? makeOutputRedactor({ values: retainedSecrets, redact }) : null;
-		const captureRedactor = fileNames.length > 0 ? makeOutputRedactor({ values: retainedSecrets, redact }) : null;
+		// Issue #1843: and of a sign-in that is a person's whole account, which no job should ever be able to show.
+		const cleared = fileNames.length > 0 || agentStart !== null;
+		const outputRedactor = cleared ? makeOutputRedactor({ values: retainedSecrets, redact }) : null;
+		const captureRedactor = cleared ? makeOutputRedactor({ values: retainedSecrets, redact }) : null;
 		const displayOutput = (chunk, channel) => {
 			if (job.watch || job.answerDraft || job.taskDraft || job.fixDraft) return;
 			const safe = outputRedactor ? outputRedactor.write(chunk, channel) : chunk;
@@ -838,7 +860,8 @@ export function makeRunContainer({
 			// so a trigger can name its own toolchain (INT-TRIGGERS-FILE-CONTRACT). Resolved through the SAME
 			// function the pre-spend preflight uses (image-preflight.mjs), so the tag that was checked is the tag
 			// that runs -- one answer by construction, not two call sites that happen to agree.
-			image: resolveJobImage(job, image),
+			// Issue #1843: another agent's own is that same image with the agent in it, which its runtime built (agent-runtime.mjs).
+			image: agentStart?.image ?? resolveJobImage(job, image),
 			env,
 			jobDir: prepared.jobDir,
 			workspace: prepared.workspace,
@@ -1399,7 +1422,21 @@ export function makeRunContainer({
 		// close handler for the result and by the `finally` below, whose runtime steps are then bounded.
 		let clientKilled = false;
 		let armClientKill = () => {};
+		// Issue #1843: the agent's own user, once the runner asked for it, and the talk it handed over.
+		let holder = null;
+		let agentTalk = null;
+		const startAgent = (asked) => {
+			log("agent_started", { container: name, agent: agentStart.agent });
+			holder = startHolder({ bin, name, agent: agentStart.agent, asked, signIn: agentStart.signIn, talk: agentStart.talk ?? null, spawnFn, onTold: ({ signIn, talk }) => {
+				if (talk !== undefined) { agentTalk = talk; return; }
+				retainedSecrets.push(...signInSecrets(signIn));
+				currentRedactor = makeRedactor({ values: retainedSecrets });
+				// One that could not be kept is not this run's fault: the next one asks for a new sign-in.
+				try { agentStart.onSignIn?.(signIn); } catch { log("agent_sign_in_not_kept", { container: name, agent: agentStart.agent }); }
+			} });
+		};
 		const run = new Promise((resolve, reject) => {
+			noStoreInFolder();
 			const timed = args.includes(`--cidfile=${cidFile}`);
 			const startClock = createdCheck.now ?? (() => Date.now());
 			const spawnedAt = startClock();
@@ -1491,6 +1528,21 @@ export function makeRunContainer({
 			child.stdout?.on("data", (chunk) => {
 				if (chunk?.length > 0) sawOutput = true;
 			});
+			// Issue #1843: the one line that asks for the agent's own user. The first that carries this attempt's signature counts, and none after it.
+			if (agentStart !== null) {
+				let held = "";
+				const listen = (chunk) => {
+					held += String(chunk);
+					const cut = held.lastIndexOf("\n");
+					if (cut === -1) { if (held.length > WAITING_LINE_MAX) held = ""; return; }
+					const asked = holderOfJob(held.slice(0, cut), exitKey, agentStart.agent);
+					held = held.slice(cut + 1);
+					if (asked === null) return;
+					child.stdout.off("data", listen);
+					startAgent(asked);
+				};
+				child.stdout?.on("data", listen);
+			}
 			// Issue #1567: the signed line a wait begins with, and the one that says its answer was read, each handed over once per wait, whole lines only and off a bounded buffer. What does
 			// not carry this attempt's signature is a tool's own output and hands over nothing.
 			// Issue #1603: and what the run has spent so far, said the same way (image/runner/src/spent.mjs), for its page alone.
@@ -1599,6 +1651,7 @@ export function makeRunContainer({
 			// (CONST-RETRY-INFRA-ONLY). `reason` also cues the processor to release the budget slot,
 			// since a container that never started spent nothing.
 			child.on("error", (err) => {
+				holder?.stop();
 				disarmClientKill();
 				containerUp();
 				disarmActivity();
@@ -1678,6 +1731,14 @@ export function makeRunContainer({
 				}
 				const roadmapMovesResult = Array.isArray(movesAsked) && movesAsked.length > 0 ? { roadmapMoves: movesAsked } : {};
 				await ckptClosed;
+				// Issue #1843: what the agent's own user said last may still be on its way when the container is gone. A bound, because a client that hangs must not hold a job that ended.
+				if (holder !== null) {
+					let late;
+					holder.stop();
+					await Promise.race([holder.ended, new Promise((end) => { late = setTimeout(end, AGENT_TOLD_MS); })]);
+					clearTimeout(late);
+				}
+				const talkResult = agentTalk === null ? {} : { agentTalk };
 				const stoppedForCheckpoint = checkpointStopped ? { checkpointStopped: true } : {};
 				// A rejecting sink.close is swallowed so a misbehaving sink cannot hang the run; turns/tokens/session/usage/context/exitReason fall back to null.
 				let turns = null;
@@ -1866,7 +1927,7 @@ export function makeRunContainer({
 				const loadedShown = lineLoaded !== null || leavesOut(loadedKnown.leftOut) ? { loaded: rebuildLoaded(lineLoaded, loadedKnown) } : {};
 				// Issue #1409: the level the session ran at, only when the line said one, so every other run resolves the object it always did.
 				const liveShown = { ...(liveSkipped !== null ? { liveSkipped } : {}), ...(canaryLoad !== null ? { canaryLoad } : {}), ...loadedShown, ...(ranThinking !== null ? { thinkingLevel: ranThinking } : {}), ...(refusedTools !== null ? { refusedTools } : {}), ...(pauseSkipped !== null ? { pauseSkipped } : {}), ...(closing !== null ? { asleep: closing.asleep === true } : {}) };
-				resolve(aborted ? { code: code ?? 137, aborted: true, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...why, ...used, ...auth, ...ranProgress, ...ranSteps, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...killed } : { code: code ?? 1, aborted: false, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...asked, ...approved, ...lined, ...said, ...waited, ...why, ...used, ...auth, ...ranProgress, ...ranSteps, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...startedAnyway });
+				resolve(aborted ? { code: code ?? 137, aborted: true, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...why, ...used, ...auth, ...ranProgress, ...ranSteps, ...talkResult, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...killed } : { code: code ?? 1, aborted: false, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...asked, ...approved, ...lined, ...said, ...waited, ...why, ...used, ...auth, ...ranProgress, ...ranSteps, ...talkResult, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...startedAnyway });
 			});
 		});
 

@@ -131,7 +131,7 @@ test("the stand-in speaks for an account too, and refuses one that is over (issu
 	const flags = (await (await post(model, "listExperiments")).json()).flags.map((flag) => flag.name);
 	assert.ok(flags.includes("enable-mcp-apps"), "with this one the program says goodbye to its tool servers and comes back (measured, 1.6.7)");
 	assert.ok(flags.includes("enable-customization-kind-rule") && !flags.includes("enable-customization-kind-mcp"));
-	assert.equal((await (await post(model, "fetchAvailableModels")).json()).defaultAgentModelId, "stand-in");
+	assert.equal((await (await post(model, "fetchAvailableModels")).json()).defaultAgentModelId, "stand-in-other", "its first choice is another than the one a run names, so a run that does not keep to its own is seen (#1843)");
 	const said = await (await post(model, "streamGenerateContent?alt=sse", talk)).text(), empty = JSON.parse((await (await post(model, "streamGenerateContent?alt=sse", talk)).text()).slice(6));
 	assert.ok(said.includes('"response"') && said.includes("One.") && said.includes('"cachedContentTokenCount":400'));
 	assert.deepEqual(empty.response.candidates[0].content.parts, [], "an answer can be nothing at all");

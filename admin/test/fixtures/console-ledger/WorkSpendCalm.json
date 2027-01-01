@@ -1,7 +1,7 @@
 {
   "card": "WorkSpendCalm",
   "pr": 1716,
-  "words": "0653d1e9e85326353cdedcae24371d3fb935e9ff764c5e40fcf911bda3de1f41",
+  "words": "0d5d7016ad3d08fe5b73cde4929131ff834cb8ea949df8cf6de9a492a673c690",
   "elements": [
     {"el":"p-wspc-days","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendPaid","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":["Paid","the limit of a day"]},
     {"el":"p-wspc-where","kind":"panel","status":"new","source":"admin/src/console/panels/spend-front.mjs#spendWhere","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":"Where it went"},
@@ -59,6 +59,7 @@
     {"el":"whatif runs, for a viewer","kind":"state","status":"new","panel":"p-wspc-whatif","source":"admin/src/console/panels/spend.mjs#spendWhatif","golden":["panels/spend-whatif-runs.viewer"],"shows":"The same 3 runs"},
     {"el":"unknown holds","kind":"state","status":"new","panel":"p-wspc-today","source":"admin/src/console/panels/spend.mjs#spendToday","golden":["panels/spend-unknown-holds.operator"],"shows":"old-worker does not say what its jobs hold"},
     {"el":"midnight run","kind":"state","status":"new","panel":"p-wspc-today","source":"admin/src/console/panels/spend.mjs#spendToday","golden":["panels/spend-midnight-run.operator"],"shows":"In the counter and in neither"},
-    {"el":"counters unreadable","kind":"state","status":"new","panel":"p-wspc-caps","source":"admin/src/console/panels/spend.mjs#spendCaps","golden":["panels/spend-counters-unreadable.operator"],"shows":"An amount that is not known is not zero."}
+    {"el":"counters unreadable","kind":"state","status":"new","panel":"p-wspc-caps","source":"admin/src/console/panels/spend.mjs#spendCaps","golden":["panels/spend-counters-unreadable.operator"],"shows":"An amount that is not known is not zero."},
+    {"el":"Antigravity ran some of it","kind":"state","status":"new","panel":"p-wspc-plans","source":"admin/src/console/panels/spend-front.mjs#spendOnPlans","golden":["panels/spend-other-agent.operator","panels/spend-other-agent.viewer"],"shows":["Antigravity on mini1","of a week"]}
   ]
 }

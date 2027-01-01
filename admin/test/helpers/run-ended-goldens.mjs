@@ -157,7 +157,7 @@ const REFUSED_WORK = (reason = "over-budget") => {
 const UNREAD = () => { throw new Error("ECONNREFUSED"); };
 const BY_HAND = Object.freeze({ kind: "local", triggerIndex: null, triggerType: null, session: { resumed: false, reason: "disabled", bytes: null }, artifacts: null, bundle: null, credentials: undefined, forgeTokenEnd: undefined });
 
-const OTHER_AGENT = () => ({ record: FAILED({ reason: "agent-tool-refused", agent: "antigravity", refusedTools: ["run_command", "write_file"], provider: "google-ai-ultra", model: "gemini-4-neon" }), work: { record: FAILED_WORK() }, outcome: { record: NO_CHANGE() }, fleet: { rerunCheck: async () => ({ ok: true }) } });
+const OTHER_AGENT = () => ({ record: FAILED({ reason: "agent-tool-refused", agent: "antigravity", refusedTools: ["run_command", "write_file"], provider: "google-ai-ultra", model: "gemini-4-neon", planUsed: [{ window: "five-hour", used: 12, after: 40 }, { window: "seven-day", used: 3, after: 21 }], dollars: { basis: "unreserved", settledMicros: 0 }, mainCredential: null, modelRole: null, roleChoice: null, relay: undefined, credentials: { model: [{ provider: "google-ai-ultra", held: "apart" }], forge: "app", secrets: [] }, tokens: { ...endedRecord().tokens, cost: 0, childTotal: 0, rootTotal: 61_204, costChargedMicros: 0 }, usage: { v: 1, models: [{ ...endedRecord().usage.models[0], provider: "google-ai-ultra", model: "gemini-4-neon", cacheWrite: 0, cost: 0 }] } }), work: { record: FAILED_WORK() }, outcome: { record: NO_CHANGE() }, fleet: { rerunCheck: async () => ({ ok: true }) } });
 
 export const RUN_ENDED_DRAW = Object.freeze({
   "run-ended.operator": () => drawEnded(),

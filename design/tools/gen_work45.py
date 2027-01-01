@@ -21,7 +21,7 @@ def plan_page():
         acts(btn("Open Usage in ChatGPT", "primary", "globe")), id_="p-wplu-chat")
     goog = wcard("Google AI Ultra, opened", limit_("Month", "resets 1 Jan", GOOGLE_MONTH) + '<h3 class="wf-h3">By model</h3>' + limit_("gemini-4-neon", "", 31) + limit_("gemini-3.5-flash-lite", "", 13) +
                  plain([("info", "What you use in Gemini yourself", "It does not count here. Google keeps this apart, for apps such as pi"), ("plug", "Sign in again on Mon 14 Dec", "Google asks for it every week, or sooner"), ("flag", "Until 9 January", "Google calls this a pilot, and has not said that it goes on")]) + acts(btn("See what uses it", ""), btn("Sign in again", "ghost", "plug")), id_="p-wplu-google")
-    agent = wcard("Antigravity", '<p class="pg-say">Antigravity on mini1</p>' + limit_("5 hours, Gemini models only", "resets 17:20", 82) + limit_("Week, Gemini models only", "resets Thu", 35) + '<p class="ask1__t">No job runs with it yet. When a limit is full it stops: Google AI credits are off.</p>' +
+    agent = wcard("Antigravity", '<p class="pg-say">Antigravity on mini1</p>' + limit_("5 hours, Gemini models only", "resets 17:20", 82) + limit_("Week, Gemini models only", "resets Thu", 35) + '<p class="ask1__t">When a limit is full it stops. Jobs have a sign-in of their own there.</p>' +
                   note("The month pi draws from is apart."), id_="p-wplu-agent", sub="Google&#39;s own agent, on limits of its own")
     cell = lambda a, b: f'{a}<small class="wt-n">{b}</small>'
     rows = [[cell("claude-sonnet-5-5", "Claude Max"), share_("43%", "left out"), cell("Sign in again", "Claude Max is signed out"), cell("48", "")],

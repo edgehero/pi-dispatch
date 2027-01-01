@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { apartHere } from "./helpers/apart-here.mjs";
-import { AGENT_NAME, OWN_TOOLS, PERMISSIONS, SIGN_IN_AT, homeFiles, runAntigravity } from "../src/antigravity.mjs";
+import { AGENT_NAME, OWN_TOOLS, PERMISSIONS, SIGN_IN_AT, homeFiles, nearestLevel, runAntigravity } from "../src/antigravity.mjs";
 import { createAwaitInput } from "../src/await-input.mjs";
 import { createReportProgress } from "../src/report-progress.mjs";
 
@@ -262,14 +262,32 @@ test("its talk is handed back and goes on in a new folder, and where its own use
 test("signed out, its own error, and a program that is not there are each their own ending", async (t) => {
 	const out = await played(t, { exitAtOnce: 1, stderr: "Error: authentication required. Run 'agy' to log in, then retry.\n" });
 	assert.equal(out.end, "signed-out");
+	// As the real one said each of these before it did anything (1.6.7, with a made-up sign-in).
+	for (const [said, end] of [["error: Request had invalid authentication credentials.", "signed-out"], ["error: The caller does not have permission\n\nRun /logout to sign in with another account.", "no-account"], ['error: Eligibility check failed: Get "https://www.googleapis.com/oauth2/v2/userinfo": Forbidden', "no-account"]]) assert.equal((await played(t, { exitAtOnce: 1, stderr: `${said}\n` })).end, end, said);
 	const wrong = await played(t, { steps: [{ response: "" }], status: "ERROR", error: "the model did not answer", exit: 1 });
 	assert.equal(wrong.end, "failed");
 	for (const more of [{ exit: 3 }, { status: "ERROR" }]) assert.equal((await played(t, { steps: [{ response: "Done." }], ...more })).end, "failed", `it takes both to be done: ${JSON.stringify(more)}`);
 	const over = await played(t, { steps: [{ response: "Working." }], status: "ERROR", error: "agent executor error: Error 401, Message: Request had invalid authentication credentials., Status: UNAUTHENTICATED", exit: 3 });
 	assert.equal(over.end, "signed-out", "one that ended while it worked");
+	// As the real one said it (1.6.7) where its provider answered 429 half way.
+	const words = "RESOURCE_EXHAUSTED (code 429): You have exhausted your capacity on this model. Your quota will reset after 1h59m32s.";
+	const full = await played(t, { steps: [{ response: "Working." }], status: "ERROR", error: "You have exhausted your quota on this model.", exit: 1, stderr: `error: You have exhausted your quota on this model.\nAGY_ERROR: ${JSON.stringify({ short_error: words, status: "RESOURCE_EXHAUSTED", error_code: 429 })}\n` });
+	assert.deepEqual([full.end, full.why, over.why], ["plan-full", words, undefined]);
+	assert.deepEqual([wrong.why, (await played(t, { steps: [], exit: 1 })).why], ["the model did not answer", null], "what it said of any other end, where it said something");
 	const none = await played(t, { steps: [], status: "ERROR", error: "failed to construct executor: plan model not specified; you must specify a valid model", exit: 3 });
 	assert.equal(none.end, "no-account");
 	const gone = await played(t, {}, { bin: "/nowhere/agy" });
 	assert.equal(gone.end, "no-tools");
 	assert.equal(gone.exit.spawned, false);
+});
+
+test("a level its model lacks is changed for the nearest one before anything is asked, and a model its account lacks ends it at once (issue #1843)", async (t) => {
+	const of = async (play, effort) => { const run = await played(t, { steps: [{ response: "Done." }], ...play }, { model: "m", effort }); return [run.end, run.startsTold, run.starts.map(({ args }) => (args.includes("--effort") ? args[args.indexOf("--effort") + 1] : null))]; };
+	assert.deepEqual(await of({ levels: ["low", "medium", "high"] }, "max"), ["done", 1, ["xhigh", "high"]]);
+	assert.deepEqual(await of({ levels: ["low", "high"] }, "medium"), ["done", 1, ["medium", "high"]], "the next one up, as pi does it");
+	assert.deepEqual(await of({ levels: [] }, "high"), ["done", 1, ["high", null]], "a model without levels gets none");
+	assert.deepEqual(await of({ noModel: true }, "high"), ["no-model", 1, ["high"]]);
+	assert.deepEqual(await of({ noService: true }, "high"), ["no-account", 1, ["high"]], "with no list beside it, its service gave no models at all: seen while that was away");
+	assert.deepEqual(await of({ levels: ["other"] }, "high"), ["done", 1, ["high", null]]);
+	assert.deepEqual([nearestLevel("xhigh", ["low"]), nearestLevel("low", ["high", "xhigh"]), nearestLevel("low", [])], ["low", "high", null]);
 });

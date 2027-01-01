@@ -530,11 +530,6 @@ export function buildContainerEnv(args) {
 	return buildContainerEnvAndSource(args).env;
 }
 
-/** The model a job of a closed kind decides with beside its own, `{ provider, model }`, or null: its provider's key goes along. */
-export function roleModelOf(job) {
-	return (job?.answerDraft && job.answerDecisionModel) || (job?.questionGrouping && job.questionGroupModel) || (job?.watch && job.watchDecisionModel) || (job?.dispatcherDecision && job.dispatcherDecisionModel) || null;
-}
-
 /**
  * `buildContainerEnv` with where the main model's credential came from (issue #998): `{ env, mainCredentialSource }`,
  * `{ source, variable? }` with `source` one of the record's closed words (`MAIN_CREDENTIAL_SOURCES`, run-history.mjs):
@@ -543,7 +538,7 @@ export function roleModelOf(job) {
  * written, so the word is what reached this container and no gate's guess. run-container hands it to the processor,
  * which puts it on the run record.
  */
-export function buildContainerEnvAndSource({ needsLogin = () => false, mainCredential = null, planCredit = false, secondaryCredential = null, size = DEFAULT_JOB_SIZE, provider, secondaryProvider = null, model, maxTurns, maxTokens, maxCostMicros = null, subscriptionAllowanceMicros = null, jobId, githubToken, forgeKind, forgeHosts = {}, hostEnv, allowGlobalExtensions = true, packagePaths = [], packageCanaryPath = undefined, forwardEnv = [], secrets = {}, secretFilePaths = {}, sessionFile = null, flow = null, command = null, excludeTools = [], excludeExtensions = [], excludeExtensionTools = [], excludeToolsStrict = false, mcpServers = [], mcpGrants = [], awaitInput = false, requestForge = null, approvalGates = null, protectedFloor = null, approvalDecision = null, reportProgress = false, proposeNotes = false, proposeViews = null, doneMeans = false, mainCheck, mainParts = [], roadmapEdit = false, roadmapLists = false, recover = false, recovering = false, steer = false, layout = "mounts", allowedModels = null, auxiliaryModels = null, authFromPi = false, egress = false, egressProxy, agentDir, home = null, readFile = readFileSync, modelEndpoints = null, privateEndpoints = [], exitAuth = false, transcriptStderr = false, steerStdin = false, bundleEnvFile = false, observableRunner = false, fork = null, thinkingLevel = null, runThinkingLevel = null, subscriptionAuth = [], idleMs = null, stallMs = null, timeLimitMs = null, timeLeftMs = null, credentialRefresh = false, questionPause = false, waking = false }) {
+export function buildContainerEnvAndSource({ needsLogin = () => false, mainCredential = null, planCredit = false, secondaryCredential = null, size = DEFAULT_JOB_SIZE, provider, secondaryProvider = null, model, maxTurns, maxTokens, maxCostMicros = null, subscriptionAllowanceMicros = null, jobId, githubToken, forgeKind, forgeHosts = {}, hostEnv, allowGlobalExtensions = true, packagePaths = [], packageCanaryPath = undefined, forwardEnv = [], secrets = {}, secretFilePaths = {}, sessionFile = null, flow = null, command = null, excludeTools = [], excludeExtensions = [], excludeExtensionTools = [], excludeToolsStrict = false, mcpServers = [], mcpGrants = [], awaitInput = false, requestForge = null, approvalGates = null, protectedFloor = null, approvalDecision = null, reportProgress = false, proposeNotes = false, proposeViews = null, doneMeans = false, mainCheck, mainParts = [], roadmapEdit = false, roadmapLists = false, recover = false, recovering = false, steer = false, layout = "mounts", allowedModels = null, auxiliaryModels = null, authFromPi = false, egress = false, egressProxy, agentDir, home = null, readFile = readFileSync, modelEndpoints = null, privateEndpoints = [], exitAuth = false, transcriptStderr = false, steerStdin = false, bundleEnvFile = false, observableRunner = false, fork = null, thinkingLevel = null, runThinkingLevel = null, subscriptionAuth = [], idleMs = null, stallMs = null, timeLimitMs = null, timeLeftMs = null, credentialRefresh = false, questionPause = false, waking = false, agent = null }) {
 	// The provider credential(s), by pi's expected variable name(s) -- from the worker env, or (when
 	// PI_AUTH_FROM_PI is set and the env has none) host-side from pi's auth.json. Throws (config) if
 	// neither source yields one, which the processor turns into a policy refusal that refunds any reserve
@@ -551,8 +546,9 @@ export function buildContainerEnvAndSource({ needsLogin = () => false, mainCrede
 	// `modelEndpoints` is the pickup's snapshot (issue #503): the keyless branch answers `PI_DISPATCH_KEYLESS` in this
 	// map, so the variable is set exactly when the gate passed keyless and is absent on every other job.
 	// Issue #1778: the last wall. Work that is held to a login has that login's snapshot here, or no container: never a key of this machine.
+	// Issue #1843: another agent's own sign-in is such a login, and it never comes here.
 	for (const one of new Set([provider, secondaryProvider, ...(auxiliaryModels ?? []).map((ref) => ref.slice(0, ref.indexOf("/")))])) {
-		if (one && needsLogin(one) && !subscriptionAuth.some((entry) => entry.provider === one)) throw configError(`buildContainerEnv: the job is held to a login of ${one}, and an API key does not stand in for it`);
+		if (one && !(agent !== null && one === provider) && needsLogin(one) && !subscriptionAuth.some((entry) => entry.provider === one)) throw configError(`buildContainerEnv: the job is held to a login of ${one}, and an API key does not stand in for it`);
 	}
 	const selectedAuth = subscriptionAuth.find((entry) => entry.provider === provider);
 	// Issue #967: a declared run secret IS the credential, exclusively. The host's environment and auth.json are not read
@@ -568,11 +564,14 @@ export function buildContainerEnvAndSource({ needsLogin = () => false, mainCrede
 		if (isOAuthTokenValue(forProvider, value)) throw configError(`buildContainerEnv: the declared run secret ${name} holds a subscription token, not an API key`);
 		return { [name]: value };
 	};
-	const resolved = mainCredential === null && !selectedAuth ? resolveProviderCredentialAndSource({ provider, hostEnv, authFromPi, agentDir, readFile, forwardEnv, modelEndpoints }) : null;
-	const credEnv = mainCredential !== null ? declaredCredential(provider, mainCredential, selectedAuth) : selectedAuth ? selectedAuth.env : resolved.env;
+	// Issue #1843: another agent than pi signs in by itself, as a user of its own beside the job (agent-holder.mjs). So its job gets no key and no login for its model, and nothing here is asked for one.
+	const signsInItself = agent !== null;
+	if (signsInItself && (mainCredential !== null || planCredit || subscriptionAuth.length > 0)) throw configError(`buildContainerEnv: a job of ${agent} signs in by itself, so no login or key of this machine goes along`);
+	const resolved = mainCredential === null && !selectedAuth && !signsInItself ? resolveProviderCredentialAndSource({ provider, hostEnv, authFromPi, agentDir, readFile, forwardEnv, modelEndpoints }) : null;
+	const credEnv = signsInItself ? {} : mainCredential !== null ? declaredCredential(provider, mainCredential, selectedAuth) : selectedAuth ? selectedAuth.env : resolved.env;
 	// Issue #998: where that credential came from, for the run record, by the branch that just answered.
 	// Issue #1606: the key of the credit that comes with a plan is handed over as a declared one is, and is said by its own word.
-	const mainCredentialSource = planCredit ? { source: "plan-credit" } : mainCredential !== null ? { source: "run-secret", variable: mainCredential } : selectedAuth ? { source: "subscription" } : { source: resolved.source };
+	const mainCredentialSource = planCredit ? { source: "plan-credit" } : mainCredential !== null ? { source: "run-secret", variable: mainCredential } : selectedAuth || signsInItself ? { source: "subscription" } : { source: resolved.source };
 	// A reviewed watch classifier may use another provider. Resolve only that provider, never a blanket key copy.
 	// Issue #997: or take the run secret the processor admitted as its credential, exclusively, as the main one above. A
 	// role model on the main provider shares the main credential, so a declared role key there is refused rather than
@@ -616,6 +615,8 @@ export function buildContainerEnvAndSource({ needsLogin = () => false, mainCrede
 		...auxiliaryCredEnv,
 		PI_PROVIDER: provider,
 		PI_MODEL: model,
+		// Issue #1843: the agent of this job, only where it is not pi: a runner without an adapter for it refuses the job.
+		PI_AGENT: agent ?? undefined,
 		PI_FORK_ENTRY: recovering === true ? undefined : fork?.fromEntry,
 		PI_FORK_POSITION: recovering === true ? undefined : fork?.position,
 		PI_THINKING_LEVEL: thinkingLevel ?? undefined,
@@ -892,6 +893,9 @@ export function buildContainerEnvAndSource({ needsLogin = () => false, mainCrede
 		for (const name of providerKeyCandidates(other)) if (name !== declared) delete env[name];
 		env[declared] = auxiliaryCredEnv[declared];
 	}
+
+	// Issue #1843: a key of this provider that came with PI_FORWARD_ENV or a secret stays out as well: the agent's own sign-in is the only thing that may pay for its model.
+	if (signsInItself) for (const name of providerKeyCandidates(provider)) delete env[name];
 
 	// An explicit subscription binding is authoritative, including against host API keys and trigger secrets.
 	// Only access snapshots cross this boundary; the runner receives closed metadata to check before loading code.

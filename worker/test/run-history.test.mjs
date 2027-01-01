@@ -6,7 +6,7 @@ import { constants as fsConstants, lstatSync, readdirSync, readFileSync, symlink
 import { basename, join } from "node:path";
 import { test } from "node:test";
 import { createHmac, randomBytes } from "node:crypto";
-import { AGENT_RUNNER_REASONS, authenticExitLines, parseExitCouncilDigest, parseExitLoaded, AWAIT_INPUT_RUNNER_REASONS, EXCLUDE_RUNNER_REASONS, PROGRESS_RUNNER_REASONS, NOTES_RUNNER_REASONS, STEER_RUNNER_REASONS, buildRecord, recordedStartedNow, COST_CAP_WHYS, makeFindPreviousRun, makeLogReaper, makeLogSink, makeReadRecord, makeRecordWriter, makeSettledRecord, RECORD_CLOCK_SKEW_MS, RECORD_CORE_FIELDS, RECORD_TMP_MAX_AGE_MS, RECORD_TMP_RE, RUN_RECORD_VERSION, earlierFrom, recordOfThisJob, recordReadable, recordVerdict, recordVersionOf, UNREADABLE_RECORD, parseExitCode, parseExitContext, parseExitReason, parseExitSession, parseExitTokens, parseExitTurns, parseExitUsage, parseExitWhy, parseExitCostRefusal, costRefusalOf, COST_REFUSAL_KEYS, parseExitResources, parseExitOomKilled, EXIT_OOM_KILLED, MCP_RUNNER_REASONS, RESOURCE_KEYS, PLAN_RECORD_REASONS, recordSettlesAttempt, RUNNER_COMPLETED_REASONS, RUNNER_POLICY_REASONS, sanitizeJobId, TOKEN_KEYS } from "../src/run-history.mjs";
+import { AGENT_RUNNER_REASONS, authenticExitLines, parseExitCouncilDigest, parseExitLoaded, AWAIT_INPUT_RUNNER_REASONS, EXCLUDE_RUNNER_REASONS, PROGRESS_RUNNER_REASONS, NOTES_RUNNER_REASONS, STEER_RUNNER_REASONS, buildRecord, recordedStartedNow, COST_CAP_WHYS, makeFindPreviousRun, makeLogReaper, makeLogSink, makeReadRecord, makeRecordWriter, makeSettledRecord, RECORD_CLOCK_SKEW_MS, RECORD_CORE_FIELDS, RECORD_TMP_MAX_AGE_MS, RECORD_TMP_RE, RUN_RECORD_VERSION, earlierFrom, recordOfThisJob, recordReadable, recordVerdict, recordVersionOf, UNREADABLE_RECORD, parseExitCode, parseExitContext, parseExitReason, parseExitSession, parseExitTokens, parseExitTurns, parseExitUsage, parseExitWhy, parseExitCostRefusal, costRefusalOf, COST_REFUSAL_KEYS, parseExitResources, parseExitOomKilled, EXIT_OOM_KILLED, MCP_RUNNER_REASONS, RESOURCE_KEYS, PLAN_RECORD_REASONS, planUsedAgent, recordSettlesAttempt, RUNNER_COMPLETED_REASONS, RUNNER_POLICY_REASONS, sanitizeJobId, TOKEN_KEYS } from "../src/run-history.mjs";
 import { MODEL_REF_PATTERN } from "../src/model-ref.mjs";
 import { FLOOR_COUNTERS } from "../src/dollar-budget.mjs";
 import { FORGE_KINDS } from "../src/forges.mjs";
@@ -1837,7 +1837,7 @@ test("every RUNNER_POLICY_REASONS member is a literal the runner itself writes (
 			continue;
 		}
 		if (AGENT_RUNNER_REASONS.includes(reason)) {
-			assert.ok(readFileSync(new URL("../../image/runner/src/antigravity.mjs", import.meta.url), "utf8").includes(`reason: "${reason}"`), `the run of another agent no longer ends as "${reason}"`);
+			assert.ok(["antigravity", "agent-job"].some((name) => { const src = readFileSync(new URL(`../../image/runner/src/${name}.mjs`, import.meta.url), "utf8"); return src.includes(`reason: "${reason}"`) || src.includes(`policy("${reason}")`); }), `the run of another agent no longer ends as "${reason}"`);
 			continue;
 		}
 		// Either written inline, or (issues #501, #502) as an exported literal the runner's meter and policy
@@ -3182,4 +3182,18 @@ test("issue #1311: credentials is closed words and names, before v, without what
 	assert.deepEqual(of(many).credentials, many, "a record read again is the same record");
 	assert.deepEqual(of({ model: [{ provider: "../x", held: "key" }, { provider: "openai", held: "sk-ant-1" }, null], forge: "ghs_token", secrets: ["A=b", "sk-ant-key", 4, "OK"], forwarded: "HOME", value: "x" }).credentials, { secrets: ["OK"] });
 	for (const nothing of [undefined, null, [], "key", {}, { model: [], secrets: [] }]) assert.equal(Object.hasOwn(of(nothing), "credentials"), false);
+});
+
+test("issue #1843: what a run took of its agent's plan stands beside the agent, the two limits a page can name alone, and never on a run of pi", () => {
+	const job = { name: "x", id: "gh-1", attemptsMade: 0, data: { kind: "github", repo: "acme/widgets", number: 1 } }, five = { window: "five-hour", used: 3, after: 41.5 }, week = { window: "seven-day", used: 0, after: 7 };
+	const of = (planUsed, more = { agent: "antigravity" }) => buildRecord({ job, result: { outcome: "completed", planUsed }, startedAt: 1, endedAt: 2, defaultBackend: "local", ...more });
+	assert.deepEqual([of([five, week]).agent, of([five, week]).planUsed], ["antigravity", [five, week]]);
+	assert.deepEqual(of([{ ...five, note: "x" }, { window: "other", used: 9, after: 9 }]).planUsed, [five]);
+	for (const nothing of [undefined, null, [], "3%", [{ ...five, used: -1 }], [{ ...five, after: 101 }], [five, five], [{ ...five, used: null }], [{ window: "month", used: 1, after: 1 }]]) assert.equal(Object.hasOwn(of(nothing), "planUsed"), false, JSON.stringify(nothing));
+	assert.equal(Object.hasOwn(of([five], {}), "planUsed"), false);
+	// But for what an earlier try took, whose agent is named with it.
+	const earlier = (by, more) => { const made = buildRecord({ job, result: { outcome: "completed", planUsed: [five], planUsedBy: by }, startedAt: 1, endedAt: 2, defaultBackend: "local", ...more }); return [made.planUsed, made.planUsedBy, planUsedAgent(made)]; };
+	assert.deepEqual(earlier("antigravity", {}), [[five], "antigravity", "antigravity"]);
+	assert.deepEqual(earlier("antigravity", { agent: "antigravity" }), [[five], undefined, "antigravity"]);
+	for (const nobody of ["pi", "<b>", undefined, 4]) assert.deepEqual(earlier(nobody, {}), [undefined, undefined, null]);
 });

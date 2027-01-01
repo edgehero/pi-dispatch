@@ -11,7 +11,7 @@
  * and closed words, may stop all merging, and cannot set a grant or resume merging.
  */
 import { outcomeCardBody } from "./outcome-parts.mjs";
-import { NOT_KNOWN, facts, listText, paidText } from "./spend-parts.mjs";
+import { NOT_KNOWN, atListText, facts, listText, paidText } from "./spend-parts.mjs";
 import { followUpTriesText } from "../../follow-up-words.mjs";
 import { MAIN_ROUNDS_MAX } from "@edgehero/pi-dispatch/main-check";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
@@ -608,7 +608,7 @@ function deliveredSpend(view) {
   if (got === null || got.unread) return [["Paid, all its runs", "could not be read"]];
   if (got.row === null) return [["Paid, all its runs", got.short ? NOT_KNOWN : "nothing ran"]];
   const plans = listText(got.row);
-  return [["Paid, all its runs", `${paidText(got.row)}, ${plural(got.row.runs, "run")}${got.row.notPriced > 0 ? `, ${got.row.notPriced} not priced` : ""}`], plans === "" ? null : ["On plans, all its runs", plans === NOT_KNOWN ? plans : `${plans} at list price, not paid`]];
+  return [["Paid, all its runs", `${paidText(got.row)}, ${plural(got.row.runs, "run")}${got.row.notPriced > 0 ? `, ${got.row.notPriced} not priced` : ""}`], plans === "" ? null : ["On plans, all its runs", plans === NOT_KNOWN ? plans : `${atListText(got.row)}, not paid`]];
 }
 /** Every number of what its runs of 30 days delivered, off the reader Outcomes draws, beside what they cost (issue #1308): behind In full. */
 export function deliveredBody(view, t) {

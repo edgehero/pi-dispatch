@@ -7,6 +7,7 @@ import * as nodeFs from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { makeAgentTry } from "./agent-trial.mjs";
+import { makeAgentTries } from "./agent-wiring.mjs";
 import { defaultValkeyContext, makeRedisClient, parseConnection, valkeyAuthState } from "./connection.mjs";
 import { dropImageClaims, makeDockerExec, recordPull } from "./disk-docker.mjs";
 import { deploymentOf, keptRuns } from "./disk-keeping.mjs";
@@ -55,7 +56,7 @@ const MOVES_HUNG_MS = 5 * 60_000;
 /**
  * The worker's half: `{ operations, changing(), start(), close() }`. `parts` is what `start.mjs` already holds.
  */
-export function wireMachine({ config, env, umask, redis, connection, deployDir, cliPath, own, home = homedir(), platform = process.platform, uid = process.geteuid?.(), managed, restart, supervisor, runningJobs, receiver, consoleInstalled, workerInstalled, lock, envFile, disk, residents, connections, mcpSignIns, questions, folderTasks, proxyJobs, seal = null, overlay = () => ({ overlay: {} }), lookRuns = () => null, resolveBundle = async () => ({ unreachable: true }), now = Date.now, log = () => {}, fs = nodeFs, spawnFn = nodeSpawn, launch = undefined, movesLookMs = MOVES_LOOK_MS, movesHungMs = MOVES_HUNG_MS }) {
+export function wireMachine({ tries: given = null, config, env, umask, redis, connection, deployDir, cliPath, own, home = homedir(), platform = process.platform, uid = process.geteuid?.(), managed, restart, supervisor, runningJobs, receiver, consoleInstalled, workerInstalled, lock, envFile, disk, residents, connections, mcpSignIns, questions, folderTasks, proxyJobs, seal = null, overlay = () => ({ overlay: {} }), lookRuns = () => null, resolveBundle = async () => ({ unreachable: true }), now = Date.now, log = () => {}, fs = nodeFs, spawnFn = nodeSpawn, launch = undefined, movesLookMs = MOVES_LOOK_MS, movesHungMs = MOVES_HUNG_MS }) {
 	const host = config.workerName;
 	const run = runner(spawnFn, env);
 	const bins = runtimesOf(config);
@@ -64,7 +65,8 @@ export function wireMachine({ config, env, umask, redis, connection, deployDir, 
 	const execs = Object.fromEntries(bins.map((bin) => [bin, makeDockerExec({ bin, env })]));
 	const pulls = once("image_pull", { cliPath, cwd: deployDir, env, log, spawnFn });
 	const checks = once("venue_check", { cliPath, cwd: deployDir, env, log, spawnFn });
-	const tries = once("agent_trial", { cliPath, cwd: deployDir, env, log, spawnFn, graceAtBound: true });
+	// Issue #1843: a job that waits for a trial starts one too, so the worker hands its own.
+	const tries = given ?? makeAgentTries({ cliPath, cwd: deployDir, env, log, spawnFn });
 	const secrets = () => secretValuesIn(env);
 	const redact = publishRedactor(secrets());
 	const valkeyHere = () => valkeyIsHere({ url: config.valkeyUrl ?? env.VALKEY_URL ?? "", home, fs, run, bins });

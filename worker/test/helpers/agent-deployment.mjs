@@ -10,7 +10,7 @@ const NOW = 1_800_000_000_000;
 
 /** The real pickup over a real triggers file. */
 export function deployment({ modelAgents, modelPools, run, deps = {}, processor: more = {} }) {
-	const triggersPath = join(tempDir("pi-model-agents-"), "triggers.json"), write = (agents, own = {}) => writeFileSync(triggersPath, JSON.stringify({ version: 29, ...(agents ? { modelAgents: agents } : {}), ...(modelPools ? { modelPools } : {}), triggers: [{ on: { type: "label", any: ["fix"] }, run: { kind: "github", flow: "fix", maxCostUsd: "2", ...run, ...own } }] }));
+	const triggersPath = join(tempDir("pi-model-agents-"), "triggers.json"), write = (agents, own = {}, pools = modelPools) => writeFileSync(triggersPath, JSON.stringify({ version: 29, ...(agents ? { modelAgents: agents } : {}), ...(pools ? { modelPools: pools } : {}), triggers: [{ on: { type: "label", any: ["fix"] }, run: { kind: "github", flow: "fix", maxCostUsd: "2", ...run, ...own } }] }));
 	write(modelAgents);
 	const lastValid = makeLastValidTriggers({ triggersPath }), ran = [], records = [], logs = [], redis = modelSelectionRedis();
 	lastValid.look();

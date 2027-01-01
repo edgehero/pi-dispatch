@@ -1,7 +1,8 @@
 import { modelPickedLater, pickupModelPrecheck, pickupModelRoles } from "./model-roles.mjs";
 import { resolveModelPool } from "./model-pools.mjs";
-import { AGENT_NOT_ALLOWED, agentJobGoesOn, agentJobRetried, agentOfJob, agentShut, closedModels, closedOnGoing, modelOfTry, shutAgentOf } from "./model-agents.mjs";
-import { DEFAULT_AGENT } from "./agents.mjs";
+import { AGENT_LACKS, leftForNeeds, poolAgentRoom } from "./agent-needs.mjs";
+import { AGENT_NOT_ALLOWED, agentJobGoesOn, agentJobRetried, agentOfJob, agentShut, closedModels, closedOnGoing, modelOfTry, piAlone, shutAgentOf } from "./model-agents.mjs";
+import { DEFAULT_AGENT, agentOpen } from "./agents.mjs";
 import { namedPoolOf } from "./model-ref.mjs";
 import { folderTaskOfJob } from "./local-item.mjs";
 import { makeRoleHolds, makeRoleLimited } from "./role-holds.mjs";
@@ -13,7 +14,7 @@ import { storedBilling } from "./billing-class.mjs";
 import { heldToPlan, isNewWork, nextOnes, recordedLoginsOf, wholeLogins } from "./login-source.mjs";
 import { pickPaidLast } from "./what-pays.mjs";
 import { LOGIN_SIGNED_OUT_WAIT, LOGIN_SIGN_IN_MAX_MS, SubscriptionWait, signInHold } from "./subscription-wait.mjs";
-import { hasNoTools, limitMayRepeatTools, noToolRan } from "./subscription-limit.mjs";
+import { SUBSCRIPTION_LIMIT_KINDS, hasNoTools, limitMayRepeatTools, noToolRan } from "./subscription-limit.mjs";
 import { SUBSCRIPTION_USAGE_RECHECK_MS, SUBSCRIPTION_USAGE_WAIT, passingUsageAnswer, passingUsageError, usageHold, usageRead } from "./subscription-usage-wait.mjs";
 import { MODEL_SELECTION_FINISH } from "./model-selection-record.mjs";
 import { selectRandomModelJob } from "./model-selection.mjs";
@@ -42,7 +43,7 @@ import { CANCELLED_BEFORE_START_COMMENT, LOCK_COMMENTS, ENDED_AFTER_TOOLS, LOGIN
 import { attemptComment, refusalNetText } from "./refusal-net.mjs";
 import { NETNS_KEEPER_YOUNG_HOLD_MAX_MS, netnsKeeperCrashLoopSentence, netnsKeeperLoopAgainSentence } from "./netns-keeper.mjs";
 import { PODMAN_RESTART_HOLD_EXPIRED, PODMAN_RESTART_HOLD_MAX_MS, PODMAN_RESTART_HOLD_RECHECK_MS } from "./runtime-observations.mjs";
-import { dueInLineMs, earlierFrom, recordedAgent, recordOfThisJob, recordReadable, targetFor } from "./run-history.mjs";
+import { dueInLineMs, earlierFrom, planUsedAgent, planUsedWith, recordedAgent, recordOfThisJob, recordReadable, targetFor } from "./run-history.mjs";
 import { isPerMachineHost } from "./backends.mjs";
 import { hash16 } from "./fleet-lease.mjs";
 import { LOCK_WAIT_MAX_DEFAULT_MS, lockQueueKey, makeLockKeeper } from "./named-locks.mjs";
@@ -64,7 +65,7 @@ import { makeAskTimes } from "./ask-time.mjs";
 import { ITEM_CLOSED_REASON, isOnItem } from "./item-closed.mjs";
 import { makeDeferTo } from "./defer-write.mjs";
 import { lifecycleAdmittedFields, lifecycleJobFields, workerAdmits } from "./lifecycle-feed.mjs";
-import { JOB_DATA_VERSION, jobDataNewer } from "./job-data-version.mjs";
+import { JOB_DATA_VERSION, jobDataNewer, withJobDataVersion } from "./job-data-version.mjs";
 import { PACKAGE_VERSION } from "./egress-conf-copy.mjs";
 import { hostQueueName, releaseSemanticWindow } from "./queue.mjs";
 import { shouldReleaseSemanticWindow } from "./semantic-window-policy.mjs";
@@ -490,7 +491,7 @@ function confirmedAtOf(job) {
 /** Whether a try's record, one this build can read, says that no container of it started and nothing was held for it. */
 const triedInVain = (record) => recordReadable(record) && record.reason === "container-never-started" && record.budgetReserved === false && record.exitCode === null;
 
-export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), readModelPools = () => ({}), readModelAgents = () => ({}), findAgent = (data) => data?.agent, keepsTalk = () => false, hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, findLocks = () => ({ locks: [] }), findTriggerSize = () => ({}), lockStore = null, lockKeeper = null, lockWaitMaxMs = () => LOCK_WAIT_MAX_DEFAULT_MS, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), leaveSlot = null, leftSlotWaits = () => {}, wakesHeld = () => false, waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
+export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), readModelPools = () => ({}), readModelAgents = () => ({}), findAgent = (data) => data?.agent, talkAgent = () => null, hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, findLocks = () => ({ locks: [] }), findTriggerSize = () => ({}), lockStore = null, lockKeeper = null, lockWaitMaxMs = () => LOCK_WAIT_MAX_DEFAULT_MS, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), leaveSlot = null, leftSlotWaits = () => {}, wakesHeld = () => false, waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
 	// The lost-lock gate's rejection lines, said ONCE per job id, stall count and attempt. The gate runs before every
 	// deferral (pause window, wait, scope or endpoint busy), and BullMQ never resets a job's stall count, so a stalled
 	// scheduled job whose record is refused meets the gate again on every deferred pickup: a 30-minute scope-busy hold
@@ -795,6 +796,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// Issue #1605: what the run record says of the job's logins, once a container starts on them or where an earlier attempt did.
 		// Up here because `carryLiveSkip` reads it at every end, one before any login was looked at too.
 		let loginsRan = null;
+		// Issue #1843: what the run took from each limit of another agent's plan, in percent, where both answers could be had.
+		let planUsedRan = null;
 		const carryLiveSkip = (target) => {
 			if (target === null || typeof target !== "object") return;
 			try {
@@ -820,6 +823,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// this job's own previous attempt's record (`priorAttemptRecord` passed `recordOfThisJob` at the pickup's
 				// read, issue #811): an older job's interventions under a reused id are not this run's.
 				const prior = recordReadable(priorAttemptRecord) ? priorAttemptRecord : null;
+				const planUsed = planUsedWith(prior?.planUsed, planUsedRan);
+				if (planUsed !== null) Object.assign(target, { planUsed }, planUsedAgent(prior) === null ? {} : { planUsedBy: planUsedAgent(prior) });
 				if (prior?.touchLineageSkipped === "source-unavailable") target.touchLineageSkipped = "source-unavailable";
 				const touches = [...(Array.isArray(prior?.touches) ? prior.touches : []), ...(Array.isArray(target.touches) ? target.touches : [])].map(cleanTouch).filter(Boolean);
 				if (touches.length) target.touches = [...new Map(touches.map((event) => [event.id, event])).values()].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id)).slice(0, 16);
@@ -1552,6 +1557,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		let venue;
 		// THE SCOPE HOLDS, in acquire order (issue #499 part B): the repo or folder slot, then the project slot. Each is
 		// `{ key, fleet }` (and `limit` and `leased` where a paused job may give it back and take it again, issue #1567): the in-process slot under `key` (the row scope) and its fleet claim, or null.
+		let agentHeldFor = null;
 		const scopeHolds = [];
 		let localWorkspace = null;
 		const releaseScopeHolds = () => {
@@ -1585,6 +1591,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (runningKey !== null) {
 				runningJobs.remove(runningKey);
 				runningKey = null;
+			}
+			// Issue #1843: the sign-in of another agent, which one job at a time works on. Its agent ended with the line it was started by, so a container that stays behind keeps nothing of it.
+			if (agentHeldFor !== null) {
+				deps.agentRuntime.release(agentHeldFor);
+				agentHeldFor = null;
 			}
 			const endpointsReleased = releaseEndpointHolds();
 			const scopesReleased = releaseScopeHolds();
@@ -1646,7 +1657,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		let pausedMs = 0;
 		// Issue #1778: the agent that runs it, where that is not pi, for the record of whatever end it gets.
 		let ranAgent = null;
-		const recordAfterGate = (args) => recordRun({ ...args, ...(pausedMs > 0 ? { pausedMs } : {}), project, size, capacity, earlier, maxTurns: pickupMaxTurns, limits: limitsRecord, ...(startedNow ? { startedNow } : {}), ...(ranAgent !== null ? { agent: ranAgent } : {}) });
+		const recordAfterGate = (args) => recordRun({ ...args, ...(pausedMs > 0 ? { pausedMs } : {}), ...(planUsedRan === null ? {} : { planUsed: planUsedRan }), project, size, capacity, earlier, maxTurns: pickupMaxTurns, limits: limitsRecord, ...(startedNow ? { startedNow } : {}), ...(ranAgent !== null ? { agent: ranAgent } : {}) });
 
 		// The MATCHED ROW's scope keys both the in-process slot and the fleet lease (issue #498), the same string
 		// `budgetCapsFor` hashes below and the boot sweeper hashes from the file: a qualified `github:acme/web` row holds
@@ -1982,6 +1993,10 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// The attempt a subscription trial is claimed for at its admission and cleared for after a clean exit (issue #960):
 		// one value, so the two can never name different attempts.
 		const subscriptionAttemptId = `${modelAttemptId}:${job.attemptsMade ?? 0}:${job.stalledCounter ?? 0}`;
+		// Issue #1843: a job of another agent is asked about at that agent's own door, and every other one at the plans'.
+		const agentsAllowed = deps?.agentRuntime ? agentOpen : piAlone, isOthers = (j) => j?.agent !== undefined && j.agent !== DEFAULT_AGENT && !agentShut(j.agent, agentsAllowed) && Boolean(deps?.agentRuntime);
+		const checksStart = Boolean(deps?.subscriptionRuntime || deps?.agentRuntime);
+		const mayStart = async (candidate) => (isOthers(candidate) ? deps.agentRuntime.check(candidate, { attemptId: subscriptionAttemptId }) : deps?.subscriptionRuntime ? deps.subscriptionRuntime.check(candidate) : { ok: true, managed: false });
 		if (!settingsThrew && !settings?.invalid) {
 			try {
 				// Defaults may narrow an authored grant, but cannot create its required explicit ceiling or cap; and a random pool
@@ -2056,24 +2071,31 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// Issue #1778: the agent that runs this job, which comes with its model: a pool's is drawn with the model below. One whose jobs do not run refuses here, before
 				// a login is waited for or a list of other models is walked: pi does not take its work over. A list a person made for when a model can't run is another matter: it goes on with its next one, as a
 				// pool does. A model this job worked on with pi stays pi's, by its last try's record; what is not known of a try is not taken for one.
-				const agentChoice = readModelAgents(), held = findAgent(job.data);
+				const agentChoice = readModelAgents(), talk = talkAgent(job.data), allowed = agentsAllowed;
+				// A task keeps the agent it began with: what the job carries, else the one that had the talk it goes on in, also where nobody would choose that one today.
+				const held = findAgent(job.data) ?? (talk === DEFAULT_AGENT ? undefined : talk ?? undefined);
 				if (held !== undefined) effective = { ...effective, agent: held };
-				// A task keeps the agent it began with: a follow-up goes back to a change pi made, and one that goes on in a talk goes on in pi's. Asked only where a choice or a split could answer otherwise.
 				const chosen = Object.keys(agentChoice).length > 0 || effective.modelSelection?.agents !== undefined;
-				const goesOn = agentJobGoesOn({ ...effective, questionContinuation: job.data?.questionContinuation, followUp: job.data?.followUp }) || (chosen && keepsTalk(job.data));
-				refusedAgent = shutAgentOf(effective, { choice: agentChoice });
+				const goesOn = agentJobGoesOn({ ...effective, questionContinuation: job.data?.questionContinuation, followUp: job.data?.followUp }) || (chosen && talk !== null);
+				refusedAgent = shutAgentOf(effective, { choice: agentChoice, allowed });
+				// One that goes on without naming an agent is pi's, and another agent is no way on for it: it can't read what was said (issue #1843).
+				const runs = goesOn && held === undefined ? piAlone : allowed;
 				// The models of a list whose agent takes no jobs, and the job as the first of the others would run it: what a login is asked for.
-				let closed = [], placeable = effective;
+				let closed = [], placeable = effective, agentOf = () => effective.agent;
 				if (effective.modelSelection === undefined) {
 					const list = [`${effective.provider}/${effective.model}`, ...(effective.fallbackModels ?? [])];
 					const ran = agentJobRetried(job) && Object.keys(agentChoice).length > 0 && recordReadable(priorAttemptRecord) ? modelOfTry(priorAttemptRecord) : null;
 					// A recovery goes on with the model of its checkpoint alone, which pi ran.
-					closed = effective.recover === true && effective.recoveryOf ? [] : goesOn ? await closedOnGoing(effective, list, { choice: agentChoice, ran, onPlan: deps?.subscriptionRuntime ? planPaysHere(effective, (candidate) => deps.subscriptionRuntime.check(candidate)) : null }) : closedModels(effective, list, { choice: agentChoice, ran });
+					closed = effective.recover === true && effective.recoveryOf ? [] : goesOn ? await closedOnGoing(effective, list, { choice: agentChoice, ran, allowed: runs, onPlan: deps?.subscriptionRuntime ? planPaysHere(effective, (candidate) => deps.subscriptionRuntime.check(candidate)) : null }) : closedModels(effective, list, { choice: agentChoice, allowed, ran });
 					const open = list.filter((ref) => !closed.includes(ref));
 					if (closed.includes(list[0]) && open.length > 0) placeable = { ...effective, ...splitModelEntry(open[0]), fallbackModels: open.slice(1) };
-					if (open.length === 0) { deps?.log?.("refused_agent_not_allowed", { jobId: job.id, agent: agentOfJob(effective, effective.provider, { choice: agentChoice }) }); const error = new Error("no job runs with the agent of its model"); error.modelSelectionReason = AGENT_NOT_ALLOWED; throw error; }
+					if (open.length === 0) { deps?.log?.("refused_agent_not_allowed", { jobId: job.id, agent: agentOfJob(effective, effective.provider, { choice: agentChoice }) }); const error = new Error("this worker runs no job with the agent of its model"); error.modelSelectionReason = AGENT_NOT_ALLOWED; throw error; }
 					const first = `${placeable.provider}/${placeable.model}`, agent = agentOfJob(effective, placeable.provider, { choice: agentChoice, ran: ran === first });
-					if (agent !== DEFAULT_AGENT && !agentShut(agent) && effective.agent === undefined && !goesOn) effective = { ...effective, agent };
+					if (agent !== DEFAULT_AGENT && !agentShut(agent, allowed) && effective.agent === undefined && !goesOn) effective = { ...effective, agent };
+					// Each model of a list has its own: pi goes on where a list a person made comes to one that the other agent can't run.
+					agentOf = (ref) => { const own = agentOfJob(effective, splitModelEntry(ref)?.provider, { choice: goesOn ? {} : agentChoice, ran: ran === ref }); return own === DEFAULT_AGENT && job.data?.agent === undefined ? undefined : own; };
+					// The one that had the work can't run the model it is to go on with: pi does, as it does with such a model of a list.
+					if (list.length === 1 && held !== undefined && held !== DEFAULT_AGENT && held !== agentOf(first)) { const { agent: _gone, ...rest } = effective, own = agentOf(first); effective = { ...rest, ...(own === undefined ? {} : { agent: own }) }; }
 				}
 				// Issue #1605: a login lives on one machine. Asked once the job's model is known and before any is drawn or any key is
 				// judged: elsewhere the job is handed back at no cost, and only the machine that keeps the login starts it.
@@ -2153,6 +2175,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						if (continuation?.ref) effective = { ...effective, modelSelectionContinuation: continuation };
 					}
 					const random = effective.modelSelection !== undefined;
+					const leftOut = leftForNeeds(effective, { choice: agentChoice, packages: deps?.packagesStaged?.() === true, agentOf });
 					const waitMayApply = (random || effective.fallbackModels !== undefined) && retry && !recoveryModel;
 					priorRecordNewer = waitMayApply && priorAttemptRecord !== null && !recordReadable(priorAttemptRecord) && (random ? randomSelectionId && await readModelSelection(redis, randomSelectionId) : await readModelAttempt(redis, modelAttemptId)) === null;
 					const selection = priorRecordNewer ? {} : !random && effective.fallbackModels === undefined ? { job: effective } : await pickPaidLast((subscriptionCheck) => (random ? selectRandomModelJob : selectFailoverJob)(effective, {
@@ -2161,7 +2184,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						lockedModel: recoveryModel ?? continuation?.ref ?? null,
 						randomInt: deps?.randomInt,
 						...(random && loginSource?.turnsAt !== undefined ? { loginTurns: true } : {}),
-						...(random ? { agentChoice, goesOn } : { closed }),
+						...(random ? { agentChoice, goesOn, agentAllowed: allowed, agentRoom: deps?.agentRuntime ? poolAgentRoom(leftOut, (candidate) => deps.agentRuntime.check(candidate, { attemptId: subscriptionAttemptId })) : null } : { closed, agentOf }),
 						subscriptionPolicyCheck: deps?.subscriptionRuntime?.inspectPolicy ? (candidate) => deps.subscriptionRuntime.inspectPolicy(candidate) : null,
 						releaseEndpoints: async () => { await releaseAllHolds({ candidateEndpoints: endpointHolds.splice(0) }); failoverSnapshot.set = []; },
 						// Read from a record this build can read only (issue #761): a newer one's `reason`, `budgetReserved` and
@@ -2173,11 +2196,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						recoveryModel, retryNeverStarted: (random && Boolean(loginSource?.moved)) || triedInVain(priorAttemptRecord), ...(random ? {} : { retryIdle: recordReadable(priorAttemptRecord) && priorAttemptRecord.budgetReserved === false && priorAttemptRecord.exitCode === null }), models, limits, now, log: deps?.log,
 						// What a candidate's model windows are judged against: 0 for a zero-rated candidate and (issue #1008) for one
 						// on a notional subscription, whose model rows leave the ledgers at the reserve step; its cap otherwise.
-						reservationFor: (candidate, checked = null) => candidateWindowReservation(candidate, checked, { modelEndpoints: failoverSnapshot, builtinModel: deps?.builtinModel }),
+						reservationFor: (candidate, checked = null) => (isOthers(candidate) ? 0 : candidateWindowReservation(candidate, checked, { modelEndpoints: failoverSnapshot, builtinModel: deps?.builtinModel })),
 						subscriptionCheck,
 						checkCandidate: async (candidate) => {
 							// Issue #1778: held to a login, on a machine that knows of none: its API key is no way out.
-							const bad = !deps?.subscriptionRuntime && needsLogin(candidate, candidate.provider) ? "provider-unconfigured" : await (deps?.checkFailoverCandidate ? deps.checkFailoverCandidate(candidate, { models, endpoints }) : checkFailoverCandidate(candidate, { models, endpoints, credential: deps?.checkProviderCredential, lookup: deps?.builtinModel }));
+							// Another agent brings its own sign-in, which `agentRuntime` has asked for: pi's key or login is nothing to it.
+							const bad = isOthers(candidate) ? (leftOut(candidate) ? AGENT_LACKS : null) : !deps?.subscriptionRuntime && needsLogin(candidate, candidate.provider) ? "provider-unconfigured" : await (deps?.checkFailoverCandidate ? deps.checkFailoverCandidate(candidate, { models, endpoints }) : checkFailoverCandidate(candidate, { models, endpoints, credential: deps?.checkProviderCredential, lookup: deps?.builtinModel }));
 							// Issue #1580: a model whose provider, or whose payer, is behind a fault is not drawn while another is free.
 							const held = bad || faultFacts === null ? null : await deps.faults.holds(job, deps.faults.facts(job, candidate), { look: true });
 							if (held) faultOfPool = held;
@@ -2205,17 +2229,18 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 							failoverSnapshot.set = set;
 							return true;
 						},
-					}), deps?.subscriptionRuntime ? (candidate) => deps.subscriptionRuntime.check(candidate) : null);
+					}), checksStart ? (candidate) => mayStart(candidate) : null);
 					selectedEffective = selection.job ?? null;
 					chosenModel = selection.ref ?? null;
 					randomSelection = selection.selection ?? null;
 					if (selection.newer) priorRecordNewer = true;
-					if (chosenModel && !random) await writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy });
+					// Issue #1843: a later try is noted right before its container (below) and not as it is picked: one that then has to wait has run nothing, and would be held to that model from there on, whatever else of its list has room.
+					if (chosenModel && !random && !retry) await writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy });
 					selectionRefused = selection.refused ?? null;
 					selectionWait = selection.wait ? selection : null;
 				}
-				if (selectedEffective && !selectionRefused && !selectionWait && deps?.subscriptionRuntime) {
-					const subscription = await deps.subscriptionRuntime.check(selectedEffective);
+				if (selectedEffective && !selectionRefused && !selectionWait && (isOthers(selectedEffective) || deps?.subscriptionRuntime)) {
+					const subscription = await mayStart(selectedEffective);
 					if (!subscription.ok) await endUsageHold(subscription);
 					if (!subscription.ok) {
 						if (subscription.unavailable) throw new Error("subscription state unavailable");
@@ -3080,7 +3105,15 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						throw new InfraRetry("the local event authority could not be read", { cause: error, reason: "container-never-started", budgetReserved: false });
 					}
 				} } : {}),
-				...(deps?.subscriptionRuntime ? {
+				...(isOthers(effectiveJob) ? {
+					prepareSubscriptionAuth: async (j) => {
+						let answer;
+						try { answer = await deps.agentRuntime.prepare(j, { attemptId: subscriptionAttemptId }); }
+						catch (cause) { throw new InfraRetry("the agent could not be asked whether it may start", { cause, fault: "provider", reason: "container-never-started", budgetReserved: false }); }
+						if (answer.ok) agentHeldFor = subscriptionAttemptId;
+						return answer;
+					},
+				} : deps?.subscriptionRuntime ? {
 					prepareSubscriptionAuth: async (j, { renewable = false } = {}) => {
 						subscriptionPreparedFor = j;
 						// Issue #1593: a plan whose usage could not be read for a passing reason is waited for, at no cost. How long is the
@@ -3184,6 +3217,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						catch (cause) { throw new InfraRetry("the run's logins could not be written down", { cause, reason: "container-never-started", budgetReserved: false }); }
 						loginsRan = recordedLoginsOf(selectedEffective ?? job.data, { ...loginSource, logins: selectedEffective?.logins ?? loginSource.logins });
 					}
+					// Issue #1843: which agent this work is, before it does any. An answer, an approval and a second try are made of this job, so they go on with it, whatever is chosen by then.
+					const others = agentHeldFor !== null && !goesOn;
+					if (others && job.data.agent !== effectiveJob.agent) {
+						const { agent, dataVersion } = withJobDataVersion({ ...job.data, agent: effectiveJob.agent });
+						try { await job.updateData({ ...job.data, agent, dataVersion }); }
+						catch (cause) { throw new InfraRetry("the run's agent could not be written down", { cause, reason: "container-never-started", budgetReserved: false }); }
+					}
 					if (randomSelection && !goesOn) {
 						const armed = await armModelSelection(redis, randomSelectionId, randomSelection, { attempt: attemptsBefore + 1, billing: storedBilling(selectedEffective?.modelSelectionBilling ?? randomSelection.billing, payerOf(selectedEffective, selectedEffective?.provider)) });
 						if (!armed.ok) throw new InfraRetry("the selected model could not be armed", { reason: "container-never-started" });
@@ -3204,7 +3244,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					// Issue #920: a forge job's /artifacts folder, made in its job directory before the container starts and
 					// mounted by run-container.mjs on a venue that binds. Nothing when the host keeps no artifacts.
 					if (!goesOn) deps.artifacts?.stage?.(ctx.job, ctx.prepared);
-					return boundAfterAbort(deps.runContainer({ ...ctx, name, signal, jobId: runIdOf(job), onLive: (finish) => (finishLive = finish) }), signal, job, deps.log ?? (() => {}), abortGraceMs, () => {
+					return boundAfterAbort(deps.runContainer({ ...ctx, name, signal, jobId: runIdOf(job), onLive: (finish) => (finishLive = finish), ...(others ? { agentStart: { ...deps.agentRuntime.startOf(subscriptionAttemptId), talk: ctx.prepared?.session?.agentTalk ?? null, onSignIn: (signIn) => deps.agentRuntime.renewed(subscriptionAttemptId, signIn) } } : {}) }), signal, job, deps.log ?? (() => {}), abortGraceMs, () => {
 						stopDidNotTake = true;
 						return finishLive?.("unknown");
 					}).then(async (r) => {
@@ -3216,6 +3256,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 							if (job.data?.steer === true) await keepInbox({ redis, runId: runIdOf(job) });
 							return r;
 						}
+						// Right after its end, on the sign-in it leaves behind: Google counts some of it later, so it is the least that it took.
+						if (others) planUsedRan = await deps.agentRuntime.used(subscriptionAttemptId);
 						// A bind-mounted sandbox may outlive its command even without an abort. Only the runtime's
 						// positive-gone sweep can free its folder, regardless of the terminal code it reported.
 						if (r?.lingering === true) stopDidNotTake = true;
@@ -3260,7 +3302,10 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 							try {
 								if (chosenModel && !randomSelection) await step(() => writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy, safe: r.toolsStarted === false && r.replaySafe === true && !!r.providerFailure, failure: r.providerFailure }));
 								// A reading that throws is one of a connection the attempt ran on, so its limit is not ruled out.
-								const observed = deps?.subscriptionRuntime ? await step(() => deps.subscriptionRuntime.observe(effectiveJob, r, ctx.subscriptionAuth ?? []), () => ({ limitStands: true })) : null;
+								// Another agent's own provider said it, on a signed line, and what its limits show runs behind that. So it stands (issue #1843).
+								const full = others && SUBSCRIPTION_LIMIT_KINDS.includes(r.providerFailure?.kind);
+								if (full) deps.agentRuntime.refused(subscriptionAttemptId);
+								const observed = others ? { quotaExhausted: full } : deps?.subscriptionRuntime ? await step(() => deps.subscriptionRuntime.observe(effectiveJob, r, ctx.subscriptionAuth ?? []), () => ({ limitStands: true })) : null;
 								// Issue #1606: there is no reading of a plan's credit that could rule a limit out, so a run on it whose tools ran is not
 								// started again after any.
 								limitAfterTools = mayRepeat && (Boolean(ctx.planCredit) || observed?.quotaExhausted === true || observed?.limitStands === true);
@@ -3271,7 +3316,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 								// Issue #1108: a model pool check informs and never takes its candidate out of a pool, so its failure cools nothing.
 								// Issue #1606: nor does a refusal that closes the plan's credit: the credit says itself when it opens, which is sooner.
 								const closesCredit = Boolean(ctx.planCredit) && creditRefusalOf({ failure: r.providerFailure, refusal: r.providerRefusal }) !== null;
-								if (r.providerFailure && !effectiveJob.modelPoolCheck && !closesCredit) await step(() => markModelCooldown(redis, `${effectiveJob.provider}/${effectiveJob.model}`, r.providerFailure, { now, login: heldLogin(effectiveJob, effectiveJob.provider) }));
+								if (r.providerFailure && !others && !effectiveJob.modelPoolCheck && !closesCredit) await step(() => markModelCooldown(redis, `${effectiveJob.provider}/${effectiveJob.model}`, r.providerFailure, { now, login: heldLogin(effectiveJob, effectiveJob.provider) }));
 								if (fault !== null && !limitAfterTools) throw fault;
 								if (fault !== null) deps.log?.("provider_failure_unrecorded", { jobId: job.id, reason: typeof fault?.code === "string" && RECORD_REASON_RE.test(fault.code) ? fault.code : "error" });
 							} catch (cause) {
@@ -3571,6 +3616,10 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				await releaseAllHolds();
 				// Issue #1298: the model the subscription held, by the job the processor ran.
 				const named = modelWaitOf(selectedEffective ?? job.data, error.wait, error.wait === "subscription-auth" ? error.until : error.resetAt, chosenModel);
+				// Issue #1843: another agent's, found right before its start: its limits are asked anew there, and another job may have taken the sign-in meanwhile.
+				if (error.wait === "agent-limit") await deferTo(job, token, error.until, "agent-limit", { project, resetAt: error.resetAt, ...named });
+				if (error.wait === "agent-busy") await deferTo(job, token, error.until, "agent-busy", { project, ...named });
+				if (error.wait === "agent-trial") await deferTo(job, token, error.until, "agent-trial", { project, ...named });
 				if (error.wait === "subscription-auth") await deferTo(job, token, error.until, "subscription-auth", { project, connection: error.connection, ...named });
 				if (error.wait === "subscription-quota") {
 					const free = reconsider || (loginSource !== null && !creditGone && (await deps?.nextLogins?.stands(job, loginSource, error.connection)));
@@ -4313,7 +4362,7 @@ export function makeLiveProcessors() {
 	};
 }
 
-export function createWorker({ connection, name, stopContainer, containerName, hostQueue = null, checkLease = null, scopeLease = null, findLocks, findTriggerSize, lockStore = null, lockWaitMaxMs, lockKeeperTickMs = LOCK_KEEPER_TICK_MS, checkTimeoutMs, concurrency, getSettings, readModelRoles, readModelAgents, findAgent, keepsTalk, readModelPools, redis, deps, recordRun, settledRecord = null, previousRecord = null, limiter, pauseUntil, pauseHold = null, pauseWindowsNewer, triggersNewer, scopedLimits, projects, jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), waitState, afterMaxMs, deferredStartMaxMs, jobLimits, checkSlots = makeInFlight(), checkSlotCount, concurrencyNow, intervalMs, maxWaitMs, maxChecks, maxFaults, hostSlots = makeInFlight(), endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels, extraClosers = [], hostBudget: hostBudgetOptions = null, runningJobs = makeRunningJobs(), waitEpisodes = makeWaitEpisodes(), liveProcessors = makeLiveProcessors() }) {
+export function createWorker({ connection, name, stopContainer, containerName, hostQueue = null, checkLease = null, scopeLease = null, findLocks, findTriggerSize, lockStore = null, lockWaitMaxMs, lockKeeperTickMs = LOCK_KEEPER_TICK_MS, checkTimeoutMs, concurrency, getSettings, readModelRoles, readModelAgents, findAgent, talkAgent, readModelPools, redis, deps, recordRun, settledRecord = null, previousRecord = null, limiter, pauseUntil, pauseHold = null, pauseWindowsNewer, triggersNewer, scopedLimits, projects, jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), waitState, afterMaxMs, deferredStartMaxMs, jobLimits, checkSlots = makeInFlight(), checkSlotCount, concurrencyNow, intervalMs, maxWaitMs, maxChecks, maxFaults, hostSlots = makeInFlight(), endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels, extraClosers = [], hostBudget: hostBudgetOptions = null, runningJobs = makeRunningJobs(), waitEpisodes = makeWaitEpisodes(), liveProcessors = makeLiveProcessors() }) {
 	// One Worker per queue name (issue #57). A host-affine job -- one whose folder, secret resolver or wait
 	// check lives on THIS machine -- is enqueued to `pi-jobs@<name>` rather than filtered for at pickup,
 	// because BullMQ has no selective pop and the put-it-back alternative does not work: promotion out of
@@ -4404,7 +4453,7 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 			readModelPools,
 			...(readModelAgents ? { readModelAgents } : {}),
 			...(findAgent ? { findAgent } : {}),
-			...(keepsTalk ? { keepsTalk } : {}),
+			...(talkAgent ? { talkAgent } : {}),
 			// Issue #596, phase 2: the ONE host budget. `multiHost` is whether this worker declared a fleet (a host queue):
 			// without one it declares no fleet and no other host is there to wait for, so a size that never fits here is refused rather than
 			// deferred for a host that does not exist (gate round 2 of phase 2).

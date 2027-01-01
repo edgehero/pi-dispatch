@@ -132,10 +132,10 @@ function makeWitness({ cut, witnessMs }) {
 }
 
 /**
- * The tools of `factories`, as pi's loader would hold them. `onResult` gets each call with its result, so an adapter can keep the transcript the worker
+ * The tools of `factories`, as pi's loader would hold them. `onCall` gets each call as it begins, `onUpdate` is told while one has something to show, and `onResult` the same with its result, so an adapter can keep the transcript the worker
  * reads the steps from. `onEnd` is told once, with the result that ended the run. `cut` is how the agent's output cuts a long text, null for one that cuts none.
  */
-export function hostTools(factories, { onResult = () => {}, onEnd = () => {}, log = () => {}, cut = null, witnessMs = WITNESS_MS } = {}) {
+export function hostTools(factories, { onCall = () => {}, onUpdate = () => {}, onResult = () => {}, onEnd = () => {}, log = () => {}, cut = null, witnessMs = WITNESS_MS } = {}) {
 	const tools = new Map(), holds = [], witness = makeWitness({ cut, witnessMs });
 	for (const { name: factoryName, factory } of factories) {
 		const api = new Proxy(
@@ -166,6 +166,7 @@ export function hostTools(factories, { onResult = () => {}, onEnd = () => {}, lo
 		if (over() !== null) return no(over());
 		const tool = tools.get(name), toolCallId = `dispatch_${++state.calls}_${randomBytes(6).toString("hex")}`;
 		let result;
+		told(onCall, { toolCallId, toolName: name, arguments: args });
 		try {
 			const given = tool.prepareArguments ? tool.prepareArguments(args) : args;
 			const problem = boundsProblem(tool.parameters, given);
@@ -175,7 +176,7 @@ export function hostTools(factories, { onResult = () => {}, onEnd = () => {}, lo
 				if (held?.block) throw new Error(held.reason ?? "This call was refused.");
 			}
 			if (over() !== null) throw new Error(over());
-			result = await tool.execute(toolCallId, given, signal);
+			result = await tool.execute(toolCallId, given, signal, () => told(onUpdate));
 		} catch (error) {
 			result = no(error instanceof Error ? error.message : "The tool failed.");
 		}

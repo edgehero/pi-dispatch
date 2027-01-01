@@ -46,7 +46,7 @@ export { isResidentsNearMiss };
  * Custom: triggers validated inline per config.mjs/schedules.mjs precedent; zod not in deps
  */
 
-import { AGENT_NAMES } from "./agents.mjs";
+import { RUN_AGENT_NAMES } from "./agents.mjs";
 import { BACKEND_NAMES, backendFor, servesOf } from "./backends.mjs";
 import { SCHEDULER_JOB_ID_OVERHEAD, SLOT_DIGITS_MAX } from "./bullmq-internals.mjs";
 import { EGRESS_ENV_VARS, WORKER_ONLY_SECRET_VARS, configError } from "./config.mjs";
@@ -1691,7 +1691,7 @@ function validateAgent(on, run, at, path) {
 		}
 	}
 	if (run.agent === undefined) return {};
-	if (!AGENT_NAMES.includes(run.agent)) throw configError(`${at}: run.agent must be ${AGENT_NAMES.map((name) => JSON.stringify(name)).join(" or ")}, the one agent this release runs jobs with (got ${JSON.stringify(run.agent)}); leave it out for the same: ${path}`);
+	if (!RUN_AGENT_NAMES.includes(run.agent)) throw configError(`${at}: run.agent must be ${RUN_AGENT_NAMES.map((name) => JSON.stringify(name)).join(" or ")}, which holds this automation to pi (got ${JSON.stringify(run.agent)}); another agent is chosen for its models, on Models or in a pool: ${path}`);
 	return { agent: run.agent };
 }
 

@@ -16,10 +16,10 @@
  *
  * Pure, and beside the pools' own module, so the loader, the worker and the console judge the block by one rule.
  */
-import { DEFAULT_AGENT, agentOpen } from "./agents.mjs";
+import { AGENT_NAMES, DEFAULT_AGENT, agentOpen } from "./agents.mjs";
 import { TRIAL_AGENTS } from "./agent-trial-record.mjs";
 import { modelSelectionWeight, splitModelEntry } from "./model-ref.mjs";
-import { MODEL_AGENT_NAMES } from "./model-agent-names.mjs";
+import { MODEL_AGENT_NAMES, agentsOfProvider } from "./model-agent-names.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
 
 export { MODEL_AGENT_NAMES, agentsOfProvider } from "./model-agent-names.mjs";
@@ -63,12 +63,20 @@ export const staysWithPi = (job) => job?.canary === true || PI_ONLY.some((field)
  * the choice: pi would draw from a limit it was not given.
  */
 export function agentOfJob(job, provider, { choice = {}, ran = false } = {}) {
-	if (job?.agent !== undefined) return job.agent;
+	// A job that another agent began has that one for the models it can run. A list may go on with a model it can't, which is pi's.
+	if (job?.agent !== undefined) return Object.hasOwn(TRIAL_AGENTS, String(job.agent)) && !agentsOfProvider(provider).includes(job.agent) ? DEFAULT_AGENT : job.agent;
 	if (ran || staysWithPi(job)) return DEFAULT_AGENT;
 	return typeof provider === "string" && Object.hasOwn(choice, provider) ? choice[provider] : DEFAULT_AGENT;
 }
 
-/** Whether a job goes on after an answer, an approval or a crash, or goes back to a change it made. pi had it, since no other agent takes jobs. `data` is the job's own. */
+/** The agents that are not pi which a triggers document names: for a provider's models, in a shared pool, or in an automation's own. */
+export function agentsNamedIn(document) {
+	const pools = [...Object.values(document?.modelPools ?? {}).flatMap((group) => Object.values(group ?? {})), ...(Array.isArray(document?.triggers) ? document.triggers : []).map((entry) => entry?.run?.modelSelection)];
+	const named = [...Object.values(document?.modelAgents ?? {}), ...pools.flatMap((pool) => Object.values(pool?.agents ?? {}).flatMap((shares) => Object.keys(shares ?? {})))];
+	return AGENT_NAMES.filter((agent) => agent !== DEFAULT_AGENT && named.includes(agent));
+}
+
+/** Whether a job goes on after an answer, an approval or a crash, or goes back to a change it made. One that another agent began names it (`agent`, written at its start), so of every other one pi had it. `data` is the job's own. */
 export const agentJobGoesOn = (data) => Boolean(data?.recoveryOf || data?.followUp || data?.parkedReply || data?.approvalRequestId || data?.questionContinuation);
 /** Whether a queued job was tried before. That says nothing of what the try came to: one may have failed before its model was chosen. */
 export const agentJobRetried = (job) => Number(job?.attemptsMade) > 0 || Number(job?.stalledCounter) > 0;
@@ -80,29 +88,31 @@ export function modelOfTry(record) {
 }
 
 /** The models of a job in order (`refs`, one or a list) whose agent takes no jobs. `ran` is the one its last try worked on, where that is known. */
-export const closedModels = (job, refs, { choice = {}, ran = null } = {}) => refs.filter((ref) => agentShut(agentOfJob(job, splitModelEntry(ref)?.provider, { choice, ran: ref === ran })));
+export const closedModels = (job, refs, { choice = {}, ran = null, allowed = agentOpen } = {}) => refs.filter((ref) => agentShut(agentOfJob(job, splitModelEntry(ref)?.provider, { choice, ran: ref === ran }), allowed));
 
 /**
  * The same of a job that goes on after an answer or an approval. Which of its models it worked on before is not known here, so it follows the choice too, as long as that leaves a model it
  * can go on with. Where it leaves none, the job worked on its first with pi, and pi keeps that one: an answer is no reason to lose it. `onPlan(ref)` says whether a plan pays for a
  * model here, null where this machine has no plans: a list that begins on a plan never goes on to a key.
  */
-export async function closedOnGoing(job, refs, { choice = {}, ran = null, onPlan = null } = {}) {
-	const closed = closedModels(job, refs, { choice, ran }), open = refs.filter((ref) => !closed.includes(ref));
+export async function closedOnGoing(job, refs, { choice = {}, ran = null, onPlan = null, allowed = agentOpen } = {}) {
+	const closed = closedModels(job, refs, { choice, ran, allowed }), open = refs.filter((ref) => !closed.includes(ref));
 	if (!closed.includes(refs[0]) || job?.agent !== undefined) return closed;
 	const plans = onPlan === null || open.length === 0 || !(await onPlan(refs[0])) ? null : await Promise.all(open.map(onPlan));
 	return (plans === null ? open : open.filter((_ref, at) => plans[at])).length > 0 ? closed : closed.slice(1);
 }
 
 /** Whether a job is another agent's whose jobs do not run (`JOB_AGENTS`). A name that is no agent at all is the later check's, which says so. */
-export const agentShut = (agent) => !agentOpen(agent) && Object.hasOwn(TRIAL_AGENTS, String(agent));
+export const agentShut = (agent, allowed = agentOpen) => !allowed(agent) && Object.hasOwn(TRIAL_AGENTS, String(agent));
+/** What a worker allows that has nothing to run another agent with (`agent-runtime.mjs`). */
+export const piAlone = (agent = DEFAULT_AGENT) => agent === DEFAULT_AGENT;
 
 /**
  * The agent that keeps a job from running where it is refused `agent-not-allowed`, for its record and its page: the first of its lines whose agent takes no jobs, or null.
  */
-export function shutAgentOf(job, { choice = {} } = {}) {
+export function shutAgentOf(job, { choice = {}, allowed = agentOpen } = {}) {
 	const lines = job?.modelSelection === undefined ? [{ agent: agentOfJob(job, job?.provider, { choice }) }] : (job.modelSelection.candidates ?? []).flatMap((ref) => linesOf(job.modelSelection, ref, { job, choice }));
-	return lines.find((line) => agentShut(line.agent))?.agent ?? null;
+	return lines.find((line) => agentShut(line.agent, allowed))?.agent ?? null;
 }
 
 /**
@@ -112,20 +122,20 @@ export function shutAgentOf(job, { choice = {} } = {}) {
 export function linesOf(selection, ref, { job = {}, choice = {} } = {}) {
 	const split = selection?.agents !== undefined && Object.hasOwn(selection.agents, ref) ? selection.agents[ref] : null;
 	if (split === null) return [{ agent: agentOfJob(job, splitModelEntry(ref)?.provider, { choice }), weight: selection?.weights !== undefined && Object.hasOwn(selection.weights, ref) ? selection.weights[ref] : 1 }];
-	const held = job?.agent ?? (staysWithPi(job) ? DEFAULT_AGENT : null);
+	const held = job?.agent === undefined ? (staysWithPi(job) ? DEFAULT_AGENT : null) : agentOfJob(job, splitModelEntry(ref)?.provider);
 	return Object.entries(split).filter(([agent]) => held === null || agent === held).map(([agent, weight]) => ({ agent, weight }));
 }
 
 /**
  * What a draw is made from once the lines whose agent takes no jobs are left out: `{ selection, open, shut }`, `selection` the pool as it stands where every line is open, so a
  * pool without another agent draws as it always did; `open` each model's lines; and `shut` the models that have none left. `kept` is `{ ref, agent }` of a model the job already
- * worked on, which has that agent's line alone, whatever the pool says of it now.
+ * worked on, which has that agent's line alone, whatever the pool says of it now. `fits(ref, agent)` takes further lines out.
  */
-export function openPool(selection, { job = {}, choice = {}, allowed = agentOpen, kept = null } = {}) {
+export function openPool(selection, { job = {}, choice = {}, allowed = agentOpen, kept = null, fits = () => true } = {}) {
 	const open = new Map(), shut = [];
 	let changed = selection.agents !== undefined;
 	for (const ref of selection.candidates) {
-		const now = linesOf(selection, ref, { job, choice }), lines = ref === kept?.ref ? [{ agent: kept.agent, weight: modelSelectionWeight(selection, ref) }] : now, left = lines.filter((line) => allowed(line.agent));
+		const now = linesOf(selection, ref, { job, choice }), lines = ref === kept?.ref ? [{ agent: kept.agent, weight: modelSelectionWeight(selection, ref) }] : now, left = lines.filter((line) => allowed(line.agent) && fits(ref, line.agent));
 		if (left.length < lines.length || lines.length === 0) changed = true;
 		if (left.length === 0) shut.push(ref); else open.set(ref, left);
 	}

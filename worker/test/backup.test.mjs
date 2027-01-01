@@ -75,6 +75,7 @@ function seed(d) {
 	put(join(d.root, "residents", "desk", "inbox.seq"), "3\n");
 	put(join(d.root, "residents", "desk", "heartbeat"), "x");
 	put(join(d.state, "subscription-auth", "openai.json"), '{"secret":1}\n');
+	put(join(d.state, "agent-auth", "antigravity.json"), '{"secret":2}\n');
 	if (d.env.PI_SESSIONS_DIR) {
 		put(join(d.state, "sessions", "a".repeat(32), "session.jsonl"), "transcript\n");
 		put(join(d.state, "sessions", ".checkpoints", "b".repeat(32), "cp-1", "manifest.json"), "{}");
@@ -210,14 +211,14 @@ test("a backup stops the writers in order, copies every store with its timestamp
 	assert.equal(manifest.versions.triggersFile, 1);
 	assert.equal(manifest.versions.valkeyImage, "valkey/valkey:8.1");
 	const names = manifest.entries.map((e) => e.name);
-	for (const want of ["files/env/.env", "files/run-history/job-1.json", "files/run-history/job-2.json", "files/run-history/console-audit/2026-11.jsonl", "files/settings/settings.json", "files/triggers/triggers.json", "files/forge-keys/github-app-test.pem", "files/forge-keys/merge-app-test.pem", "files/host-seal-key/host-seal.key", "files/upgrade-record/.pi-dispatch-upgrade.json", "files/console-tokens/console-tokens.json", `files/seal-pins/${SEAL_PINS_FILE}`, "files/model-endpoints-rendered/model-endpoints.conf", "files/egress-private/endpoint-grant", "files/subscription-auth/openai.json", "files/artifacts/job-1/manifest.json", "files/resident-counters/desk/inbox.seq", "valkey.tgz"]) assert.ok(names.includes(want), want);
+	for (const want of ["files/env/.env", "files/run-history/job-1.json", "files/run-history/job-2.json", "files/run-history/console-audit/2026-11.jsonl", "files/settings/settings.json", "files/triggers/triggers.json", "files/forge-keys/github-app-test.pem", "files/forge-keys/merge-app-test.pem", "files/host-seal-key/host-seal.key", "files/upgrade-record/.pi-dispatch-upgrade.json", "files/console-tokens/console-tokens.json", `files/seal-pins/${SEAL_PINS_FILE}`, "files/model-endpoints-rendered/model-endpoints.conf", "files/egress-private/endpoint-grant", "files/subscription-auth/openai.json", "files/agent-auth/antigravity.json", "files/artifacts/job-1/manifest.json", "files/resident-counters/desk/inbox.seq", "valkey.tgz"]) assert.ok(names.includes(want), want);
 	// Never a backup source: a record's temp file, the gateway's journal of open attachments, a resident's heartbeat.
 	assert.ok(!names.some((n) => n.includes(".tmp") || n.includes("sandbox-gateway-active") || n.includes("heartbeat")), names.join(" "));
 	for (const e of manifest.entries) assert.deepEqual(hashFile(join(folder, ...e.name.split("/"))), { size: e.size, sha256: e.sha256 }, e.name);
 	const record = manifest.entries.find((e) => e.name === "files/run-history/job-2.json");
 	assert.equal(record.mtimeMs, OLD + 60_000);
 	assert.equal(statSync(join(folder, "files", "run-history", "job-2.json")).mtimeMs, OLD + 60_000);
-	assert.deepEqual(manifest.secret.sort(), ["files/console-tokens/console-tokens.json", "files/env/.env", "files/forge-keys/github-app-test.pem", "files/forge-keys/merge-app-test.pem", "files/host-seal-key/host-seal.key", "files/subscription-auth/openai.json"]);
+	assert.deepEqual(manifest.secret.sort(), ["files/agent-auth/antigravity.json", "files/console-tokens/console-tokens.json", "files/env/.env", "files/forge-keys/github-app-test.pem", "files/forge-keys/merge-app-test.pem", "files/host-seal-key/host-seal.key", "files/subscription-auth/openai.json"]);
 	assert.equal(manifest.entries.find((e) => e.store === "host-seal-key").mode, 0o600);
 	assert.equal(manifest.entries.find((e) => e.store === "egress-private").mode, 0o755);
 	assert.match(printed.out, /SECRET, keep these encrypted and never in a repository: .*files\/env\/\.env/);

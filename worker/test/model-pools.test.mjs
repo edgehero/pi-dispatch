@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isModelPoolsNearMiss, modelPoolFor, modelPoolVersions, poolsNamedBy, resolveModelPool, samePoolDraw, validateModelPools } from "../src/model-pools.mjs";
+import { isModelPoolsNearMiss, modelPoolFor, modelPoolVersions, poolChangedHands, poolsNamedBy, resolveModelPool, samePoolDraw, validateModelPools } from "../src/model-pools.mjs";
 import { modelSelectionProblem } from "../src/model-ref.mjs";
 import { TRIGGERS_FILE_VERSION, parseTriggersDocument, triggersFileVersionFor } from "../src/triggers.mjs";
 import { JOB_DATA_VERSION, jobDataNewer, withJobDataVersion } from "../src/job-data-version.mjs";
@@ -95,6 +95,10 @@ test("a name becomes the pool as it stands in the job's project, and its models 
 	assert.deepEqual(modelPoolVersions(pools, "strong", [null, "web", "ops"]).map((row) => row.scope), ["default", "ops"]);
 	assert.equal(modelPoolFor(pools, "strong", "ops").scope, "ops");
 	assert.deepEqual([samePoolDraw(STRONG, { candidates: ["anthropic/b", "openai/a"], weights: { "openai/a": 3, "anthropic/b": 1 } }), samePoolDraw(STRONG, { candidates: STRONG.candidates })], [true, false]);
+	// Issue #1843: who runs a model is another, which a pool of pi alone never says, however it is written.
+	const split = (agents, more = {}) => ({ candidates: ["a/m", "b/n"], ...(agents === null ? {} : { agents: { "a/m": agents } }), ...more });
+	for (const [from, to, is] of [[null, { antigravity: 1 }, true], [{ pi: 1 }, { antigravity: 1 }, true], [{ pi: 1, antigravity: 1 }, { pi: 2, antigravity: 1 }, true], [{ antigravity: 2 }, null, true], [{ antigravity: 2 }, { antigravity: 2 }, false], [{ pi: 1 }, { pi: 2 }, false], [null, { pi: 2 }, false], [null, null, false]]) assert.equal(poolChangedHands(split(from), split(to)), is, JSON.stringify([from, to]));
+	assert.deepEqual([poolChangedHands(split(null, { weights: { "a/m": 3 } }), split({ antigravity: 3 })), poolChangedHands(split(null), { ...split({ antigravity: 1 }), candidates: ["a/m"] })], [true, false]);
 });
 
 test("a review draws from a pool of its own, and one with none keeps the identity it had before pools had names", () => {

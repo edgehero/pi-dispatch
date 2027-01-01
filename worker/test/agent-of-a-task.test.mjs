@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node
 import { join } from "node:path";
 import { test } from "node:test";
 import { refusedToolExit } from "../../image/runner/src/antigravity.mjs";
-import { AGENT_NOT_ALLOWED, shutAgentOf } from "../src/model-agents.mjs";
+import { AGENT_NOT_ALLOWED, piAlone, shutAgentOf } from "../src/model-agents.mjs";
 import { AGENT_TOOL_NAMES, buildRecord, parseExitReason, parseExitRefusedTools, recordedAgent, recordedRefusedTools } from "../src/run-history.mjs";
 import { sessionKeyFor } from "../src/session-key.mjs";
 import { makeSessionStore } from "../src/session-store.mjs";
@@ -23,7 +23,7 @@ const SESSIONS = { deps: { sessionsDir: "/sessions" } }, recordOf = (d) => build
 
 test("a talk pi had goes on with pi whatever was chosen since, and a new task does not", async () => {
 	const dir = tempDir("agent-task-"), store = makeSessionStore({ sessionsDir: dir, ttlDays: 14, maxBytes: 1_000_000 });
-	const d = deployment({ modelAgents: CHOICE, run: { resume: true }, ...SESSIONS, processor: { keepsTalk: store.keepsTalk } });
+	const d = deployment({ modelAgents: CHOICE, run: { resume: true }, ...SESSIONS, processor: { talkAgent: store.talkAgent } });
 	const fresh = await d.go("j1");
 	assert.deepEqual([fresh.reason, d.ran.length], [AGENT_NOT_ALLOWED, 0]);
 	assert.deepEqual([recordOf(d).reason, recordOf(d).agent], [AGENT_NOT_ALLOWED, "antigravity"], "the run says whose jobs do not run");
@@ -34,25 +34,25 @@ test("a talk pi had goes on with pi whatever was chosen since, and a new task do
 	assert.deepEqual([d.ran.length, Object.hasOwn(recordOf(d), "agent")], [1, false], "and pi's run says nothing of an agent");
 	assert.equal((await d.go("j3", { target: { type: "issue", number: 8 } })).reason, AGENT_NOT_ALLOWED, "another item is another task");
 	// A pool that has the model with each keeps to pi's part of it.
-	const pool = deployment({ ...SESSIONS, run: { resume: true, models: [NEON], modelSelection: { strategy: "random", candidates: [NEON], agents: { [NEON]: { antigravity: 5, pi: 1 } } } }, processor: { keepsTalk: store.keepsTalk } });
+	const pool = deployment({ ...SESSIONS, run: { resume: true, models: [NEON], modelSelection: { strategy: "random", candidates: [NEON], agents: { [NEON]: { antigravity: 5, pi: 1 } } } }, processor: { talkAgent: store.talkAgent } });
 	await pool.go("p1", { modelSelectionGeneration: "12345678-1234-4234-8234-123456789abc" });
 	assert.deepEqual([pool.ran.length, pool.ran[0].agent], [1, undefined], "pi's part is drawn, and pi is the agent a job names nothing of");
 });
 
 test("what counts as a kept talk: the job's own, a file, and only where its automation goes on in one", () => {
 	const dir = tempDir("agent-task-"), store = makeSessionStore({ sessionsDir: dir, ttlDays: 14, maxBytes: 1_000_000 }), job = { kind: "github", repo: "acme/web", target: { type: "issue", number: 7 }, resume: true };
-	assert.equal(store.keepsTalk(job), false);
+	assert.equal(store.talkAgent(job), null);
 	const file = join(dir, sessionKeyFor(job), "current.jsonl");
 	mkdirSync(file, { recursive: true });
-	assert.equal(store.keepsTalk(job), false, "a folder is no talk");
+	assert.equal(store.talkAgent(job), null, "a folder is no talk");
 	rmSync(file, { recursive: true });
 	writeTalk(file);
-	assert.equal(store.keepsTalk(job), true);
-	assert.deepEqual([store.keepsTalk({ ...job, resume: undefined }), store.keepsTalk({ ...job, target: { type: "pull_request", number: 7 } }), store.keepsTalk(null)], [false, false, false]);
+	assert.equal(store.talkAgent(job), "pi");
+	assert.deepEqual([store.talkAgent({ ...job, resume: undefined }), store.talkAgent({ ...job, target: { type: "pull_request", number: 7 } }), store.talkAgent(null)], [null, null, null]);
 	const old = new Date(Date.now() - 15 * 86_400_000);
 	utimesSync(file, old, old);
-	assert.equal(store.keepsTalk(job), false, "past the days a talk is kept, nothing goes on in it");
-	assert.equal(makeSessionStore({ sessionsDir: null, ttlDays: 14, maxBytes: 1 }).keepsTalk(job), false);
+	assert.equal(store.talkAgent(job), null, "past the days a talk is kept, nothing goes on in it");
+	assert.equal(makeSessionStore({ sessionsDir: null, ttlDays: 14, maxBytes: 1 }).talkAgent(job), null);
 });
 
 test("a follow-up goes back to a change pi made, so it is pi's", async () => {
@@ -63,7 +63,8 @@ test("a follow-up goes back to a change pi made, so it is pi's", async () => {
 
 test("whose jobs do not run: the first of a job's lines that is not open, or none", () => {
 	const pool = { modelSelection: { strategy: "random", candidates: ["openai/a", NEON], agents: { [NEON]: { antigravity: 1 } } } };
-	assert.deepEqual([shutAgentOf(pool), shutAgentOf({ provider: "google-ai-ultra" }, { choice: CHOICE }), shutAgentOf({ provider: "google-ai-ultra" }), shutAgentOf({ provider: "google-ai-ultra", agent: "pi" }, { choice: CHOICE })], ["antigravity", "antigravity", null, null]);
+	const of = (job, more = {}) => shutAgentOf(job, { allowed: piAlone, ...more });
+	assert.deepEqual([of(pool), of({ provider: "google-ai-ultra" }, { choice: CHOICE }), of({ provider: "google-ai-ultra" }), of({ provider: "google-ai-ultra", agent: "pi" }, { choice: CHOICE }), shutAgentOf(pool)], ["antigravity", "antigravity", null, null, null]);
 });
 
 test("an agent that says it is done after a tool was refused: the run is stopped, names the tool, and keeps no name a model chose", async () => {

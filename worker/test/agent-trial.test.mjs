@@ -237,7 +237,7 @@ test("each promise gets its word from the probes, money never a yes, and what no
 	assert.deepEqual([row.costCapPerCall.word, row.childMetering.word, row.piExtensions.word], ["absent", "absent", "absent"]);
 	assert.deepEqual([row.subscriptionAuth.word, row.mcpServers.word], ["asserted", null], "nobody tried a server of a person's");
 	const measured = trialRow(record({}, { no: ["loaded", "steering"] }));
-	assert.deepEqual(GUARANTEE_NAMES.filter((name) => measured[name].word === "asserted"), ["tokenBudget", "excludeTools", "awaitInput", "recoverTranscript", "resumeTranscript", "liveTranscript", "subscriptionAuth", "personaInSystemPrompt", "skills", "mcpTools", "thinkingLevel"]);
+	assert.deepEqual(GUARANTEE_NAMES.filter((name) => measured[name].word === "asserted"), ["modelList", "tokenBudget", "excludeTools", "awaitInput", "recoverTranscript", "resumeTranscript", "liveTranscript", "subscriptionAuth", "personaInSystemPrompt", "skills", "mcpTools", "thinkingLevel"]);
 	// A sign-in is kept only by both: that nothing it runs found it, and that it is another user than what it runs.
 	// And it is worth a job only where it gets pi-dispatch's tools with it.
 	for (const name of ["signIn", "apart", "account"]) assert.deepEqual([trialRow(record({}, { no: [name] })).subscriptionAuth.word, trialRow(record({}, { unknown: [name] })).subscriptionAuth.word], ["absent", null], name);
@@ -256,7 +256,8 @@ test("each promise gets its word from the probes, money never a yes, and what no
 	for (const name of ["cost", "account"]) assert.equal(trialSafety(record({}, { no: [name] })).filter((s) => s.ok === false).length, 1, `${name} alone keeps it out of every job`);
 	for (const { words } of trialSafety(record({}, { unknown: TRIAL_PROBE_NAMES }))) assert.match(words, /^Whether /, "one that nobody could tell says what is not known");
 	assert.match(trialText(record({}, { unknown: ["signIn"] })), /\?   Whether what it runs can read its sign-in is not known\./);
-	assert.match(trialText(record()), /No job runs with it/);
+	assert.match(trialText(record()), /It passed.*agent sign-in antigravity.*Models/);
+	assert.match(trialText(record({}, { no: ["signIn"] })), /It did not pass, so no job on this machine runs with it\. Every automation goes on with pi\./);
 });
 
 test("an agent's row is its newest trial at the version this release takes, and an older version's trial is no trial of it", () => {

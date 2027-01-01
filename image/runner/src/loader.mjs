@@ -576,6 +576,8 @@ export function buildResourceLoader({
 	// named inline factories: present only for a job whose trigger names MCP servers, and never `builtin: true`, so a
 	// `builtin:<name>` path still reaches pi as an unknown built-in and project settings cannot toggle them.
 	extensionFactories = [],
+	// Issue #1843: false for a job of another agent, which has no use for pi's extensions: none is loaded, so none runs.
+	piExtensions = true,
 	watchReadOnly = false,
 	watchExtensionFactories = [],
 	// Issue #1840: what a read-only job's login signs in with. Every other job is handed that package among its `packagePaths`.
@@ -643,12 +645,12 @@ export function buildResourceLoader({
 		agentDir: getAgentDir(),
 		settingsManager,
 		// Spread conditionally so a job without MCP servers builds the loader it always has.
-		...(extensionFactories.length > 0 && { extensionFactories }),
+		...(piExtensions && extensionFactories.length > 0 && { extensionFactories }),
 		// Context files and extensions are DISCOVERED, as in any pi run: /workspace is the base repo's
 		// default-branch sha, so its files are merge-gated content (see the posture note above).
 		// CONST-NO-CONTEXT-FILES-MANDATORY is amended in this same change.
 		noContextFiles: false,
-		noExtensions: false,
+		noExtensions: !piExtensions,
 		// Skills are the exception, and it is not an oversight: the repo's skills are already mounted at
 		// /job/pi/skills from the pinned sha, so discovery would only re-register the same files under a
 		// second path and take the mount out of force on a first-path-wins collision. See the docstring.
@@ -699,11 +701,11 @@ export function buildResourceLoader({
 		// import and was never reported. discoverExtensionEntries applies pi's own rule for
 		// ~/.pi/agent/extensions instead, so what loads is what the same folder loads on the operator's machine.
 		// An absent dir lists nothing, as the existsSync gate did.
-		additionalExtensionPaths: [
+		additionalExtensionPaths: piExtensions ? [
 			`${jobPiDir}/extensions`,
 			...overlay.entries,
 			...packagePaths,
-		],
+		] : [],
 		// The recursion guard (REQ-ADMIN-VIA-PI-EXTENSION Scope), run on the loaded extension set before
 		// the loader stores it -- so the admin surface a serviced repo can now ship through discovery
 		// never reaches the session's ExtensionRunner. See dropAdminExtensions.

@@ -105,7 +105,7 @@ import { FORGE_TOKEN_SOURCES, countedCredentials } from "@edgehero/pi-dispatch/j
 import { parseRelayField } from "@edgehero/pi-dispatch/model-relay-field";
 import { FORGE_TOKEN_ENDS } from "@edgehero/pi-dispatch/forge-token-end";
 import { relayOfRecord } from "@edgehero/pi-dispatch/model-relay-record";
-import { recordedAgent, recordedAgentLacks, recordedRefusedTools, lacksOfRecord, needsOfRecord, questionRecordOf, requestRecordOf, modelRolesTelemetryOf, recordedLogins, roleChoiceOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
+import { recordedAgent, recordedAgentLacks, recordedPlanUsed, recordedRefusedTools, lacksOfRecord, needsOfRecord, questionRecordOf, requestRecordOf, modelRolesTelemetryOf, recordedLogins, roleChoiceOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
 import { LOADED_BASE_SHA_RE } from "@edgehero/pi-dispatch/loaded-record";
 import { pendingFactsOf, QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { signerOf } from "@edgehero/pi-dispatch/console-answer";
@@ -124,7 +124,7 @@ import { danglingProjectRows, dollarKeyPrefixFor, isModelScope, isProjectScope, 
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
 import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, mergeShadowFreed, followUpsOptedOut, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedCouncil, storedGoal, storedLogins, storedOnlyLogins, storedEgress, storedProgress, storedTaskKinds, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { BUNDLE_FORMATS, parseSecretBundleProfiles, parseSecretProfiles, withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
-import { AGENT_NAMES } from "@edgehero/pi-dispatch/agents";
+import { RUN_AGENT_NAMES, agentJobsOf } from "@edgehero/pi-dispatch/agents";
 import { ABSENT, BACKEND_NAMES, BACKENDS, CREDENTIAL_CUSTODY, OBSERVATIONS, OPENSHELL_BACKENDS, PROPERTY_NAMES, SERVES, UNATTRIBUTED_BACKEND, declarationOf, effectiveWord, meets, isDeclaration, parseBackendList, parseHostBackends, servesOf } from "@edgehero/pi-dispatch/backends";
 import { automationIndex, automationOfRun } from "@edgehero/pi-dispatch/run-automation";
 import { localEventDigest } from "@edgehero/pi-dispatch/local-event";
@@ -167,6 +167,7 @@ import { HELD_RUNTIMES, HELD_WORDS, HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown,
 import { parsePlainSettings } from "@edgehero/pi-dispatch/plain-settings";
 import { makeNotifySwitch } from "@edgehero/pi-dispatch/notify-switch";
 import { parseHostDescription } from "@edgehero/pi-dispatch/host-labels";
+import { overlayHasExtensions } from "@edgehero/pi-dispatch/host-loads";
 import { readDoctorResults } from "@edgehero/pi-dispatch/doctor-results";
 import { CAPACITY_WINDOWS, computeCapacity } from "@edgehero/pi-dispatch/capacity";
 import { readOutcomes } from "@edgehero/pi-dispatch/outcomes";
@@ -4999,7 +5000,7 @@ function displayByKind(entry) {
     // Issue #1409: the thinking level its jobs ask pi for, a closed word, only where the file sets one.
     ...(typeof run.thinkingLevel === "string" && FORK_THINKING_LEVELS.includes(run.thinkingLevel) && { thinkingLevel: run.thinkingLevel }),
     // Issue #1320: the agent it names, one of this build's own.
-    ...(AGENT_NAMES.includes(run.agent) && { agent: run.agent }),
+    ...(RUN_AGENT_NAMES.includes(run.agent) && { agent: run.agent }),
   };
   switch (on.type) {
     case "watch":
@@ -6041,6 +6042,8 @@ function hostRowOf(h) {
     // Issue #1264: its sign-ins to MCP servers, through the worker's own allowlist again; null for a worker that publishes
     // none, which cannot sign in to one yet.
     mcpSignIns: Array.isArray(h?.mcpSignIns) ? parseMcpSignIns(mcpSignInsField(h.mcpSignIns)) : null,
+    // Issue #1843: how it stands with each agent that is not pi, null where it does not say.
+    agentJobs: h?.agentJobs !== null && typeof h?.agentJobs === "object" ? agentJobsOf(h.agentJobs) : null,
     // Issue #1359 (row 11): where its triggers file is a copy a console made, the pair a Put back takes (the reader's `parsePutBack`).
     putBack: h?.putBack !== null && typeof h?.putBack === "object" && /^[a-f0-9]{64}$/.test(h.putBack.before ?? "") && /^[a-f0-9]{64}$/.test(h.putBack.copy ?? "") ? { before: h.putBack.before, copy: h.putBack.copy } : null,
     // Issue #1325: what its release reads of each versioned store (issue #761's registry fields, "" or null where it says
@@ -8361,6 +8364,8 @@ export function createFleetReader(
         // The operator's staged third-party pi packages (REQ-GLOBAL-PI-OVERLAY), for the armed triggers' trust model.
         // A plain file read that degrades to a safe empty shape rather than throwing.
         stagedPackages: readStagedPackages({ globalPiDir: paths.globalPiDir }),
+        // Issue #1843: whether it has extensions of its own, which another agent than pi can't run either.
+        ownExtensions: overlayHasExtensions(paths.globalPiDir, { allowed: (dollarEnvFn() ?? {}).PI_GLOBAL_ALLOW_EXTENSIONS !== "0" }),
         // The overlay's MCP servers (REQ-MCP-OPERATOR-SERVERS), for a trigger's `run.mcp` lines: names and where each
         // runs, never a header, an argument or a value.
         overlayMcp: readOverlayMcpView({ globalPiDir: paths.globalPiDir }),
@@ -8424,6 +8429,7 @@ export function createFleetReader(
         scopedLimits: readScopedLimits({ scopedLimitsPath: paths.scopedLimitsPath }),
         pauseWindows: readPauseWindows({ pauseWindowsPath: paths.pauseWindowsPath }),
         stagedPackages: readStagedPackages({ globalPiDir: paths.globalPiDir }),
+        ownExtensions: overlayHasExtensions(paths.globalPiDir, { allowed: env.PI_GLOBAL_ALLOW_EXTENSIONS !== "0" }),
         overlayMcp: readOverlayMcpView({ globalPiDir: paths.globalPiDir }),
         schedulerStallMax: paths.schedulerStallMax,
         envelopeSet: typeof paths.envelopeFile === "string" && paths.envelopeFile !== "",
@@ -12857,7 +12863,7 @@ export function modelRunRecord(record, { list = false } = {}) {
   // far a run got from `progress`, as numbers.
   const hasSteps = Object.hasOwn(record, "skillSteps");
   // Issue #1321: what its job asked of a host, rebuilt from the tokens the worker knows.
-  const hasNeeds = Object.hasOwn(record, "needs") || Object.hasOwn(record, "lacks") || Object.hasOwn(record, "agentLacks") || Object.hasOwn(record, "agent") || Object.hasOwn(record, "refusedTools");
+  const hasNeeds = Object.hasOwn(record, "needs") || Object.hasOwn(record, "lacks") || Object.hasOwn(record, "agentLacks") || Object.hasOwn(record, "agent") || Object.hasOwn(record, "refusedTools") || Object.hasOwn(record, "planUsed");
   // Issue #1311: what its container was handed, the relay's counts beside the meter's, and how its forge token ended.
   const hasHanded = Object.hasOwn(record, "credentials") || Object.hasOwn(record, "relay") || Object.hasOwn(record, "forgeTokenEnd");
   if (!hasSecretFiles && !hasBundle && !hasLoaded && !hasOpenshell && !hasProfile && !freeReason && !hasFailover && !hasRoles && !hasCredential && !hasProviderMessage && !hasSteps && !hasNeeds && !hasLogins && !hasHanded) return record;
@@ -12876,11 +12882,12 @@ export function modelRunRecord(record, { list = false } = {}) {
     }
   }
   if (hasNeeds) {
-    for (const [key, tokens] of [["needs", needsOfRecord(record)], ["lacks", lacksOfRecord(record)], ["agentLacks", recordedAgentLacks(record.agentLacks) ?? []], ["refusedTools", recordedRefusedTools(record.refusedTools) ?? []]]) {
+    for (const [key, tokens] of [["needs", needsOfRecord(record)], ["lacks", lacksOfRecord(record)], ["agentLacks", recordedAgentLacks(record.agentLacks) ?? []], ["refusedTools", recordedRefusedTools(record.refusedTools) ?? []], ["planUsed", recordedPlanUsed(record.planUsed) ?? []]]) {
       delete out[key];
       if (tokens.length > 0) out[key] = tokens;
     }
     if (recordedAgent(record.agent) === null) delete out.agent;
+    if (recordedAgent(record.planUsedBy) === null) delete out.planUsedBy;
   }
   const lacked = outcomeNote(record);
   if (lacked !== null) out.note = lacked;

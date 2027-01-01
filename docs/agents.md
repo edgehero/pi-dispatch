@@ -1,8 +1,8 @@
 # Agents: what runs a model inside a job
 
 An agent is the program that works in the job's container: it reads the task, asks the model, runs tools and writes the
-answer. pi-dispatch is built on [pi](https://github.com/earendil-works/pi), and pi runs every job. This page says what a job can need of its agent, so
-that another one can be tried without anything getting lost in silence.
+answer. pi-dispatch is built on [pi](https://github.com/earendil-works/pi), and pi runs every job unless you choose otherwise. **Antigravity**, Google's own agent, can run the models
+of a Google AI Ultra plan ([how to start with it](#run-jobs-with-antigravity)). This page says what a job can need of its agent, so that nothing gets lost in silence.
 
 ## What each agent can do
 
@@ -14,26 +14,27 @@ The table is this release's own (`worker/src/agents.mjs`). Each word says who ma
 - **absent**: it can't.
 - **not tried**: nobody measured it, so it counts as absent.
 
-| It can | A job needs it for | pi |
-|---|---|---|
-| stop at your limit in dollars, or keep to the models you allow | `run.maxCostUsd`, `run.maxSubscriptionUsd`, `run.models`, `run.auxiliaryModels`, a dollar limit of the deployment | enforced |
-| count what its helpers spend | `run.maxCostUsd`, `run.maxSubscriptionUsd`, `run.models`, `run.auxiliaryModels`, a dollar limit of the deployment, [model roles](model-roles.md) | enforced |
-| start the helpers you set up, each on its own model | [model roles](model-roles.md) | enforced |
-| stop at your limit of turns or tokens | `run.maxTurns`, a token limit of the deployment | enforced |
-| say what it loaded | nothing: a run's page shows it | enforced |
-| leave out tools you forbid | `run.excludeTools`, `run.excludeExtensionTools` | enforced |
-| ask you, and go on with the answer | `run.awaitInput`, `run.gates` | enforced |
-| take a message while it works | `run.steer` | enforced |
-| go on after a crash | `run.recover` | enforced |
-| go on in the same talk in a later run | `run.resume`, a fork of a run | enforced |
-| show live what it does | `run.progress`, `run.statusComment` | enforced |
-| run on a subscription | a login that is a subscription | enforced |
-| keep to the rules you set for every job | every job | enforced |
-| use your skills | `run.flow`, `run.skillsDir` | asserted |
-| run your pi extensions and their commands | `run.command`, `run.excludeExtensions`, `run.excludeExtensionTools`, pi packages on the machine | enforced |
-| use pi-dispatch's own tools | `run.progress`, `run.proposeViews`, `run.proposeNotes`, `run.awaitInput`, `run.gates`, `run.main`, a review for a merge grant | enforced |
-| use the MCP servers you allow | `run.mcp` | enforced |
-| think as hard as you set it to | `run.thinkingLevel` | asserted |
+| It can | A job needs it for | pi | Antigravity |
+|---|---|---|---|
+| stop at your limit in dollars | `run.maxCostUsd`, `run.maxSubscriptionUsd`, `run.auxiliaryModels`, a dollar limit of the deployment | enforced | absent |
+| count what its helpers spend | `run.maxCostUsd`, `run.maxSubscriptionUsd`, `run.auxiliaryModels`, a dollar limit of the deployment, [model roles](model-roles.md) | enforced | absent |
+| keep to the models you allow | `run.models` | enforced | asserted |
+| start the helpers you set up, each on its own model | [model roles](model-roles.md) | enforced | absent |
+| stop at your limit of turns or tokens | `run.maxTurns`, a token limit of the deployment | enforced | asserted |
+| say what it loaded | nothing: a run's page shows it | enforced | absent |
+| leave out tools you forbid | `run.excludeTools`, `run.excludeExtensionTools` | enforced | asserted |
+| ask you, and go on with the answer | `run.awaitInput`, `run.gates` | enforced | asserted |
+| take a message while it works | `run.steer` | enforced | absent |
+| go on after a crash | `run.recover` | enforced | absent |
+| go on in the same talk in a later run | `run.resume`, a fork of a run | enforced | asserted |
+| show live what it does | `run.progress`, `run.statusComment` | enforced | asserted |
+| run on a subscription | a login that is a subscription | enforced | asserted |
+| keep to the rules you set for every job | every job | enforced | asserted |
+| use your skills | `run.flow`, `run.skillsDir` | asserted | asserted |
+| run your pi extensions and their commands | `run.command`, `run.excludeExtensions`, `run.excludeExtensionTools`, pi packages or extensions on the machine | enforced | absent |
+| use pi-dispatch's own tools | `run.progress`, `run.proposeViews`, `run.proposeNotes`, `run.awaitInput`, `run.gates`, `run.main`, a review for a merge grant | enforced | asserted |
+| use the MCP servers you allow | `run.mcp` | enforced | absent |
+| think as hard as you set it to | `run.thinkingLevel` | asserted | asserted |
 
 pi leaves two of them to itself: a run says when a skill did not load and goes on, and a level its model lacks becomes the nearest one it has.
 
@@ -44,7 +45,40 @@ The rest stands around the agent and is the same for each: the container, the ne
 queue, the locks, the hours and the merge rule.
 
 pi-dispatch's own tools are ready for an agent other than pi as one MCP server inside the job: its steps, a question, a To do, an approval, a task that
-follows, a verdict, notes and views. They are the tools pi has, with the same words and the same limits. Only a trial starts that server today.
+follows, a verdict, notes and views. They are the tools pi has, with the same words and the same limits.
+
+## Run jobs with Antigravity
+
+Google gives Antigravity 5 hours and a week of its own, beside the month that apps such as pi draw from. So the same plan does more work when both are used. Nothing changes until you do these three things:
+
+1. **Sign in on each machine that should run them**: `pi-dispatch agent sign-in antigravity`, as the account that runs the worker. It prints an address. Open it in any browser, and type the code you get. It is another sign-in than that of an `agy` you may have there yourself, which is not touched. `pi-dispatch agent sign-out antigravity` takes it away again. It is kept in `agent-auth/` beside your settings file. A job whose folder holds that place, such as your home folder, is refused from then on, and nobody is signed in while one is at work there. That holds for a job that sleeps on a question too: when it wakes up, it is refused.
+2. **Choose it for the models**: Spend > Models > [What runs each model](#which-agent-runs-a-model). Or give it a [share of a pool](#a-model-with-each-of-its-agents-in-a-pool).
+3. **Nothing more.** The machine tries it out before the first job, on a stand-in and at no cost, and that job waits for it. You can [do that yourself](#try-another-agent) before.
+
+Models says of each machine whether it can run such a job, and what is missing where it can't. `pi-dispatch doctor` says it of its own machine.
+
+**What a job gets** is what pi gets: the same task, rules, reviewed skills, tools, time limits, network list and token. **What it can't do** is in the table above. An automation that asks for one of those is refused before it starts, by name, and Models says which ones before you confirm. Most often that is a limit in dollars: a plan costs no money for each run, so take the limit off or keep that automation with pi. A limit in dollars for the whole deployment (`PI_MAX_COST_USD`) refuses every job of it.
+
+- **pi packages and extensions on the machine** count as asking for them: every job loads them, and one may be a guard. `"packages": false` in a trigger's `run` says that its jobs with Antigravity go without. pi's own jobs still load the extensions in your overlay folder then.
+- **[Follow-ups](follow-ups.md) of a change it made**: take the limit off by leaving `maxCostUsd` out. With `"maxCostUsd": "none"` a follow-up must have a limit in dollars of its own, so Antigravity is refused for it.
+
+**It waits, and pi does not take over by itself:**
+
+- **For a full limit of the plan**, until that limit begins again. The page says when.
+- **For another job of Antigravity**, until that one ends. A machine runs one at a time, since nobody has measured two at once.
+- **Until it is tried out**, a few minutes the first time.
+
+In a pool the job takes another of its models meanwhile. What a plan was to pay for never goes to an API key by that.
+
+**Where a limit fills up while it works**, the job ends as [`subscription-limit-after-tools`](reasons.md#subscription-limit-after-tools), as with pi: it may have pushed or commented already, and a new start would do that twice. One that did nothing yet waits and is started again, or goes on with the next model of its list that a plan pays for.
+
+**It takes no paid credits.** pi-dispatch turns Google AI credits off in Antigravity's own settings before each start. That it then stays off them on a real account is still to be seen. So look at your balance after the first job that met a full limit: `/credits` in an `agy` of your own shows it, and Google can [turn them off for the account](https://antigravity.google/docs/plans/) too.
+
+**What it used** stands on the run, on its task and on Spend, as a share of the plan: "at least 3% of its week". Google's number can lag a few minutes behind, and whatever else you do with the same account in that time counts too. There is no list price, so such a run is not in the sums at list price, and those say so.
+
+**Where it runs**: on a machine that runs its jobs in Docker or Podman, in the job image of that machine. An image that an automation names itself, OpenShell and its like are refused. One worker runs on a machine: two that share a settings folder would use the one sign-in at the same time. The network list of the job gets three addresses more, for this job alone: `oauth2.googleapis.com`, `www.googleapis.com` and `daily-cloudcode-pa.googleapis.com`. The commands of that job can reach them as well, and `www.googleapis.com` serves [more than the sign-in](egress.md). What you block stays blocked, and then the job is refused before it starts ([`agent-address-blocked`](reasons.md#agent-address-blocked)). What Antigravity reports about itself (`play.googleapis.com`) is refused and costs the job nothing. Its limits are asked, and you sign in, in a container of its own. That one has nothing of a job in it and its own way to the network, not through your egress proxy. Those reports are closed there too.
+
+**What Google may do with it**: [its terms](https://antigravity.google/terms) let Google keep what a job sends and gets back, let its people read it, and use it to make its products better. They ask you to send nothing confidential. You can turn that use off in Antigravity's settings, and Google keeps some of it for safety even then. Read them before you give it a private repository.
 
 ## Try another agent
 
@@ -66,7 +100,7 @@ that image. After that a trial takes less than a minute.
 | Does not hold | a limit in dollars, counting helpers (it gets none), model roles, a message while it works, saying what it loaded, pi extensions |
 | Not tried | the MCP servers you allow |
 
-**No job runs with it yet**, and no setting changes that. The trial does show that a job could be safe with it. This is how it works there:
+This is how it works there, and in a job:
 
 - **It is a user of its own, beside the job.** Your repository's scripts and commands run as the job's user, as always. Antigravity, its sign-in, its conversation and its memory belong to another one, in a folder that is closed, also for what Antigravity writes there while it works, such as a renewed sign-in. The
   system itself keeps the two apart, on Docker and on rootless Podman. No process of a job can become that user: the worker starts it from outside.
@@ -77,9 +111,7 @@ that image. After that a trial takes less than a minute.
   that got no answer. One case can't be seen at all: a try that got no answer while it shortened a conversation, where the next one worked.
 - **A limit stops it** within two more answers, also where its answers are empty or another message waits for it. Where it is shortening a long conversation just then, it may ask up to five times for that first.
 - **With a sign-in it takes another way to its model** than with a key, and Google says there what its account may load. The trial plays that way too. Where Google leaves pi-dispatch's tools out, a run that tries one of them ends as not done, whatever
-  Antigravity says. A run that tries none, and one that was not given your rules, look like any other, so a job has to look for both by itself before it may run.
-
-What is still to come before a job may run: a sign-in for jobs that pi-dispatch keeps, and a check with a real account that it gets pi-dispatch's tools and your rules, stops when a limit is full, and does not go on with paid credits.
+  Antigravity says. A job in which it never spoke to those tools ends as [`agent-tools-lost`](reasons.md#agent-tools-lost) or [`agent-did-nothing`](reasons.md#agent-did-nothing).
 
 An agent is tried for one version. When a release of pi-dispatch names a newer one, the page says that this one was not tried yet.
 
@@ -99,7 +131,7 @@ The console says the same when you press the button again: how the last trial th
 
 ## How full Antigravity is
 
-A machine with Antigravity on it can show [how full its limits are](subscription-auth.md#antigravity-on-a-machine), beside the plans. That starts no job with it.
+A machine with Antigravity on it can show [how full its limits are](subscription-auth.md#antigravity-on-a-machine), beside the plans. That asks the sign-in you have there yourself, and not the one of its jobs. On one account both draw from the same limits.
 
 ## When something is missing
 
@@ -131,14 +163,14 @@ A pool that gives a model to Antigravity alone (`agents`) has no part for pi, so
 
 **Undo** puts all of it back. Jobs at work go on as they are.
 
-**No job runs with Antigravity yet, and no setting changes that** ([why](#try-another-agent)). So after you choose it:
+**A job starts with it only on a machine that can** ([what that takes](#run-jobs-with-antigravity)). Where a machine can't, or the job asks for what Antigravity can't do:
 
 - a pool draws from its other models, which keep their shares between them
 - an automation with [other models in order](triggers.md) goes on with the next one that a plan pays for too. An API key never takes over what began on a plan, so the page counts a model only a key pays for as none. Where it can't read which plans there are, it says that too
-- an automation with no such model, or a pool with none left, is refused as [`agent-not-allowed`](reasons.md#agent-not-allowed), before anything is spent. pi does not take it over.
+- an automation with no such model, or a pool with none left, is refused before anything is spent, by the reason itself: [`agent-signed-out`](reasons.md#agent-signed-out), [`agent-trial-failed`](reasons.md#agent-trial-failed), [`agent-venue-unsupported`](reasons.md#agent-venue-unsupported) or [`agent-guarantee-missing`](reasons.md#agent-guarantee-missing). pi does not take it over.
 
-A job that waits in line follows the choice as it is when it starts. A run that began goes on with the agent it had when it is answered, approved or goes on after a crash. In a list it goes on with a next model that a plan pays for, as a new job does, and where there is none its first model stays with pi. One that is tried again keeps pi for the model it worked on, and for no other: a next model in its list follows the choice.
-A try that never started, or left no record of its work, counts as no work. A job whose plan ran out as it began stays on a plan: with no other plan in its pool it is refused, and never moved to a key.
+A job that waits in line follows the choice as it is when it starts. A run that began goes on with the agent it had when it is answered, approved or goes on after a crash. One of pi's whose model is Antigravity's since goes on with the next model in its list or pool that a plan pays for, and where there is none that model stays with pi. In a pool a key goes on with it where a person has to sign in to those plans again first. One of Antigravity's goes on with pi only where its automation has a model since that Antigravity can't run. One that is tried again keeps pi for the model it worked on, and for no other: a next model in its list follows the choice.
+A try that never started, or left no record of its work, counts as no work. A job whose plan ran out as it began stays on a plan: with no other plan in its pool it waits or is refused, and is never moved to a key. That holds too where somebody changes who runs its model meanwhile, as long as a plan pays for any model of that pool.
 
 `pi-dispatch triggers check` names each automation in the file that would be refused for this.
 
@@ -159,7 +191,7 @@ named nowhere, since it runs everything else.
 
 A run on a folder keeps the model it had, so its work doesn't move from a plan to a key.
 
-That run stays with pi, and so do its answers, approvals and follow-ups. pi never takes over by itself, and only an operator can ask for it. Where its pool gives its models to Antigravity alone, give pi a share of one first. A task that pi-dispatch keeps itself runs again on its own page, and a
+That run stays with pi, and so do its answers, approvals and follow-ups. A follow-up of a change that Antigravity made goes back to Antigravity, unless its automation was kept with pi since. pi never takes over by itself, and only an operator can ask for it. Where its pool gives its models to Antigravity alone, give pi a share of one first. A task that pi-dispatch keeps itself runs again on its own page, and a
 cron run on a repository on its trigger's page, so neither has the button.
 
 A run that says it is done after a tool it asked for was refused is not done: it ends as [`agent-tool-refused`](reasons.md#agent-tool-refused), and names the tool.
@@ -176,7 +208,8 @@ Each agent draws from a limit of its own, so a [pool](model-pools.md) can hold t
 
 - A model in `agents` has no entry in `weights`: its weight is the sum of its agents'.
 - A split says more than the choice above. A model without one runs with the agent chosen for its provider.
-- While no job runs with Antigravity, its part is not drawn, and pi's part is. A pool that gives a model to Antigravity alone does not draw that model, also where pi was chosen above: take the split out for that.
+- Where Antigravity's limit is full, or a machine can't run it, pi's part is drawn, and the other way round. A pool that gives a model to Antigravity alone does not draw that model there, also where pi was chosen above: take the split out for that. Only a talk that pi began goes on there with pi.
+- A pool that also holds models an API key pays for needs [a limit in dollars](model-pools.md#what-it-may-cost), and Antigravity can't keep one. So its part is not drawn there.
 - A job of an automation's own pool keeps the split it was queued with, as it keeps the weights.
 
 It needs `"version": 29`. The console draws the two shares as two boxes, on the pool's own page and wherever an automation has a pool of its own, once Antigravity was tried or the file has a split.

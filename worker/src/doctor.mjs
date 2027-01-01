@@ -68,7 +68,9 @@ import { fileURLToPath } from "node:url";
 import { spawn as nodeSpawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_VALKEY_URL, FORGE_WEBHOOK_NAMES, accountTempRoot, configError, forgeWebhookFaults, forgeWebhookNamed, githubIngestFrom, checkpointStoreCollision, checkpointsDirPath, allowedModelsFrom, boundedInt, maxTurnsFrom, modelFrom, parseAntigravityBin, nonNegativeInt, optionalBoundedInt, providerFrom, defaultLogsDir, defaultSandboxDir, defaultSettingsFile, defaultWorkerName, globalExtensionsEnabled, jobsDirOwnerFix, jobsDirPath, sandboxDirOwnerFix, legacyTempStateDir, logsDirPath, modelEndpointsFilePath, normalizeAppPrivateKey, privateEndpointsFilePath, delimitedList, envelopeFilePath, pauseWindowsFilePath, projectsFilePath, safeHomeDir, scopedLimitsFilePath, settingsFilePath, underOsTempDir, workerName as workerNameFrom, artifactsDirPath, residentsDirPath } from "./config.mjs";
+import { TRIAL_AGENTS } from "./agent-trial-record.mjs";
 import { findAntigravity, programAt } from "./agent-use.mjs";
+import { agentsNamedIn } from "./model-agents.mjs";
 import { SYSTEMD_HAZARD_SHAPES, decodeEnvFile, envFileHazard, envFileValueLines, envValueShown, quotedRegions, readEnvAssignments, renderEnvValue, envFileWrapperInternal, wrapperInternalSentence } from "./env-file.mjs";
 import { canonicalScope, danglingProjectRows, dollarRowsBelowJobCap, dollarRowsWithoutCap, isModelScope, isProjectScope, loadScopedLimits, parseScopedLimits, scopedLimitsVersionFor } from "./scoped-limits.mjs";
 import { EMPTY_PROJECTS_FINGERPRINT, escapeControls, loadProjects, projectOf, projectsFingerprint, RESERVED_PROJECT_IDS } from "./projects.mjs";
@@ -112,6 +114,7 @@ import { MCP_ADDED_FILE_NAME, mcpServerWhere, readOverlayMcp } from "./mcp-confi
 import { allowlistEntryFor, egressRefusalFor, packageRunnerHosts, parseAllowlist } from "./egress-allowlist.mjs";
 import { agentDirFrom, readHostPi } from "./host-pi.mjs";
 import { PACKAGES_SUBDIR, readStagedSkills, readStageManifest, STAGE_MANIFEST } from "./packages.mjs";
+import { packagesNeedPi } from "./sign-in-packages.mjs";
 import { copySkillTree } from "./copy-tree.mjs";
 import { SKILL_NAME_RE } from "./flow-gate.mjs";
 import { GIT_READ_FLAGS, gitFolderEnv, gitReadEnv } from "./git-hardening.mjs";
@@ -198,7 +201,7 @@ import { olderStateFindings as olderStateFindingsReal, olderConsumerHealthFindin
 import { readAppliedStarters, startersDirOf } from "./starter-format.mjs";
 import { DOCTOR_PUBLISH_SKIPPED_PREFIX } from "./doctor-spawner.mjs";
 import { extensionsNotHere } from "./loaded-record.mjs";
-import { buildHostLoads, FLOW_INPUT_FIELDS, flowBasisOf, flowInputOf, flowProbes, flowTierOf, mcpRowsOf, pathIsThere, readOverlayExtensionRows, readOverlaySkillNames } from "./host-loads.mjs";
+import { buildHostLoads, FLOW_INPUT_FIELDS, flowBasisOf, flowInputOf, flowProbes, flowTierOf, mcpRowsOf, overlayHasExtensions, pathIsThere, readOverlayExtensionRows, readOverlaySkillNames } from "./host-loads.mjs";
 
 const NODE_FLOOR = [22, 19]; // pi's engine floor (22.19.0)
 
@@ -344,6 +347,7 @@ export async function runDoctor(shellVars = process.env, deps = {}) {
 		// Issue #1008: the quota reserve's read of one connection's quota (`defaultReadSubscriptionQuota`). Undefined means
 		// the default, which reads the deployment's real Valkey.
 		readSubscriptionQuota,
+		readAgentStandings,
 		// Issue #1394: the named locks' read (`defaultReadNamedLocks`). Undefined means the default, which reads the real Valkey.
 		readNamedLocks,
 		// Issue #1422: this host's disk record (`defaultReadDiskRecord`). Undefined means the default, which reads the real Valkey.
@@ -554,7 +558,7 @@ export async function runDoctor(shellVars = process.env, deps = {}) {
 						return { ...(await valkeyAuthState(url, { context, withoutPassword })), passwordSet: Boolean(sent.password), from: sent.from };
 					}
 				: null;
-	const seams = { setupReadOnly: setupReadOnly === true, ...(subscriptionFactory ? { subscriptionFactory } : {}), ...(modelProposals ? { modelProposals } : {}), secrets: secrets === true, ...(bundleSpawn ? { bundleSpawn } : {}), ...(secretSpawn ? { secretSpawn } : {}), openshell: openshell === true, ...(openshellRun ? { openshellRun } : {}), cwd, out, spawn, probeValkey, valkeyAuth: valkeyAuthSeam, readHosts, ...(modelCatalog ? { modelCatalog } : {}), ...(piModelLoader ? { piModelLoader } : {}), ...(dollarKeysExist ? { dollarKeysExist } : {}), ...(readAppliedSplit ? { readAppliedSplit } : {}), ...(readModelCooldowns ? { readModelCooldowns } : {}), ...(readCapacity ? { readCapacity } : {}), ...(readResidents ? { readResidents } : {}), ...(readDollarRecords ? { readDollarRecords } : {}), ...(readDollarCounters ? { readDollarCounters } : {}), ...(readSubscriptionQuota ? { readSubscriptionQuota } : {}), ...(readNamedLocks ? { readNamedLocks } : {}), ...(readDiskRecordFn ? { readDiskRecord: readDiskRecordFn } : {}), ...(readCouncils ? { readCouncils } : {}), ...(mergeNetwork ? { mergeNetwork } : {}), ...(forgejoMergeNetwork ? { forgejoMergeNetwork } : {}), ...(olderStateFindings ? { olderStateFindings } : {}), ...(consoleProbe ? { consoleProbe } : {}), fileExists, nodeVersion, mkdir, chmod, rm, agentDir, platform, home, providerOracle, facts, jobUserIdentity, stat, passwd, readUnit, readEnvFile: readEnvFileShared, observationFs, flowFs, jobsDirFs, jobsDirUid, valkeyOwner: valkeyOwnerSeam, isAlive, pid, runTimeouts, live: live === true, wallClock, totalMemory, ...(readRunRecords ? { readRunRecords } : {}), venueChecks, userName, proxyFilesExist, proxyFileIsDirectory, ...(includeNeeds ? { includeNeeds } : {}), ...(declaredEndpoints ? { declaredEndpoints } : {}), ...(readOverlayFile ? { readOverlayFile } : {}), ...(lstatOverlayFile ? { lstatOverlayFile } : {}), ...(hostAddresses ? { hostAddresses } : {}), ...(readProxyConf ? { readProxyConf } : {}), ...(readPackagedConf ? { readPackagedProxyConf: readPackagedConf } : {}), ...(readPodmanService ? { readPodmanService } : {}), ...(envUntrusted ? { envUntrusted: true } : {}), serviceEnvFile: envValues === null ? null : serviceEnvFileOf(envValues, envPath, serviceEnvLoader(platform)) };
+	const seams = { setupReadOnly: setupReadOnly === true, ...(subscriptionFactory ? { subscriptionFactory } : {}), ...(modelProposals ? { modelProposals } : {}), secrets: secrets === true, ...(bundleSpawn ? { bundleSpawn } : {}), ...(secretSpawn ? { secretSpawn } : {}), openshell: openshell === true, ...(openshellRun ? { openshellRun } : {}), cwd, out, spawn, probeValkey, valkeyAuth: valkeyAuthSeam, readHosts, ...(modelCatalog ? { modelCatalog } : {}), ...(piModelLoader ? { piModelLoader } : {}), ...(dollarKeysExist ? { dollarKeysExist } : {}), ...(readAppliedSplit ? { readAppliedSplit } : {}), ...(readModelCooldowns ? { readModelCooldowns } : {}), ...(readCapacity ? { readCapacity } : {}), ...(readResidents ? { readResidents } : {}), ...(readDollarRecords ? { readDollarRecords } : {}), ...(readDollarCounters ? { readDollarCounters } : {}), ...(readSubscriptionQuota ? { readSubscriptionQuota } : {}), ...(readAgentStandings ? { readAgentStandings } : {}), ...(readNamedLocks ? { readNamedLocks } : {}), ...(readDiskRecordFn ? { readDiskRecord: readDiskRecordFn } : {}), ...(readCouncils ? { readCouncils } : {}), ...(mergeNetwork ? { mergeNetwork } : {}), ...(forgejoMergeNetwork ? { forgejoMergeNetwork } : {}), ...(olderStateFindings ? { olderStateFindings } : {}), ...(consoleProbe ? { consoleProbe } : {}), fileExists, nodeVersion, mkdir, chmod, rm, agentDir, platform, home, providerOracle, facts, jobUserIdentity, stat, passwd, readUnit, readEnvFile: readEnvFileShared, observationFs, flowFs, jobsDirFs, jobsDirUid, valkeyOwner: valkeyOwnerSeam, isAlive, pid, runTimeouts, live: live === true, wallClock, totalMemory, ...(readRunRecords ? { readRunRecords } : {}), venueChecks, userName, proxyFilesExist, proxyFileIsDirectory, ...(includeNeeds ? { includeNeeds } : {}), ...(declaredEndpoints ? { declaredEndpoints } : {}), ...(readOverlayFile ? { readOverlayFile } : {}), ...(lstatOverlayFile ? { lstatOverlayFile } : {}), ...(hostAddresses ? { hostAddresses } : {}), ...(readProxyConf ? { readProxyConf } : {}), ...(readPackagedConf ? { readPackagedProxyConf: readPackagedConf } : {}), ...(readPodmanService ? { readPodmanService } : {}), ...(envUntrusted ? { envUntrusted: true } : {}), serviceEnvFile: envValues === null ? null : serviceEnvFileOf(envValues, envPath, serviceEnvLoader(platform)) };
 	seams.readDiskSpace = deps.readDiskSpace;
 	// Issue #471: every other service key, resolved ONCE for the whole run (the fix pass's re-collect and `--live` judge the
 	// same resolution). THE RULE (PR #474's round cap, after three rounds of trust patches): no program doctor starts is
@@ -2246,7 +2250,7 @@ export async function collectChecks(shellVars, seams) {
 	// runTable, blockTable }, jobData: { table } }`, each part the store module's own when absent. This seam is how a test
 	// drives a need above 1 through the real collection, for a store whose table has no row of its own and at a version no row holds yet.
 	const versionTables = seams.versionTables ?? {};
-	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, healthRules: triggerHealthRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, modelPools: triggerModelPools, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, machineAsks, sizeRows, skillsDirs, forges, repositories, flows, excludedNames, costCaps, councilUncapped, limitedRuns, modelRuns, privateRuns, lockedTriggers, changeGates, mergeGrants, reviewed, mergeFloor, mainAutomations, mainEntries, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
+	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, healthRules: triggerHealthRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, modelPools: triggerModelPools, otherAgents: triggerOtherAgents, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, machineAsks, sizeRows, skillsDirs, forges, repositories, flows, excludedNames, costCaps, councilUncapped, limitedRuns, modelRuns, privateRuns, lockedTriggers, changeGates, mergeGrants, reviewed, mergeFloor, mainAutomations, mainEntries, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
 	// This host's `git --version`, asked once and only where something needs it; null where git did not answer. The hardening
 	// flags lead even here, where no repository is read, because the bolt that pins every host-side git argv to them
 	// (`prepare-local.test.mjs`) is worth more unbroken than one `--version` is without them.
@@ -4015,6 +4019,7 @@ export async function collectChecks(shellVars, seams) {
 	checks.push(...(await relayChecksOf(env, { cwd, provider, image: jobImage, localUsed, podmanUsed, dockerCode, spawn, extra: service.extra, rows: () => subscriptionCredentials.status?.() ?? null, ask: seams.askRelay })));
 	if (subscriptionDefault.managed) checks.push(...(await smallJobsOnLoginChecks({ provider, image: jobImage, bins: [...(localUsed && dockerCode === 0 ? ["docker"] : []), ...(podmanUsed ? ["podman"] : [])], spawn })));
 	checks.push(...antigravityChecks(env, { find: seams.findAntigravity, there: seams.programAt }));
+	if (triggerOtherAgents.length > 0) checks.push(...otherAgentChecks(await (seams.readAgentStandings ?? defaultReadAgentStandings)(valkeyUsable ? valkeyTalkUrl : null, { env, cwd, home: safeHomeDir(), image: jobImage, agents: triggerOtherAgents })));
 	// Issue #1057: each ChatGPT connection this host owns whose calls are notional for want of a declared credit.
 	checks.push(...(await notionalChatgptChecks(env, { connections: () => subscriptionCredentials.status?.() ?? null })));
 
@@ -7725,6 +7730,36 @@ export function antigravityChecks(env, { find = findAntigravity, there = program
 	return found === null ? [] : [{ ok: true, label: `Antigravity is on this host (${printable(found)}), and its limits are not shown yet: to show them, put ${line ?? "PI_ANTIGRAVITY_BIN, with that path,"} in the worker's .env and start the worker again` }];
 }
 
+/** Issue #1843: how this host stands with each agent beside pi that the triggers file gives work to, `[{ agent, state, loads }]` (`AGENT_STANDINGS`), as its worker says it on its row, `loads` whether its jobs load extensions or packages made for pi. Nothing is started and no sign-in is opened. */
+export async function defaultReadAgentStandings(url, { env, cwd, home, image, agents }) {
+	if (!url) return [];
+	try {
+		const { wireAgentRuntime } = await import("./agent-wiring.mjs");
+		const config = { workerName: workerNameFrom(env), backends: parseBackendList(env.PI_BACKENDS), egress: egressArmed(env), jobImage: image, authStoreDir: env.PI_AUTH_STORE_DIR ? resolve(cwd, env.PI_AUTH_STORE_DIR) : null, settingsFile: settingsFilePath(env, home) };
+		// The lists the proxy here keeps for every job, as the worker reads them.
+		const { blocklist } = (await import("./egress-wiring.mjs")).makeEgressWiring({ dir: cwd, armed: config.egress, projects: () => [], triggersPath: null });
+		const loads = loadsMadeForPi(env);
+		return await withDoctorClient(url, async (redis) => { const runtime = wireAgentRuntime({ config, redis, tries: null, cliPath: null, env, blocklist }); return await boundedOp(Promise.all(agents.map(async (agent) => ({ agent, state: (await runtime.standing(agent)).state, loads }))), DOCTOR_VALKEY_OP_TIMEOUT_MS); });
+	} catch { return []; }
+}
+/** Whether a job here loads an extension or a package that only pi can, which its worker counts as a need of every job but one with `"packages": false`. */
+export function loadsMadeForPi(env) {
+	const overlay = env.PI_GLOBAL_PI_DIR || null;
+	return overlay !== null && (packagesNeedPi(readStageManifest({ globalPiDir: overlay, readFile: (p) => readFileSync(p, "utf8"), fileExists: existsSync })?.packages) || overlayHasExtensions(overlay, { allowed: globalExtensionsEnabled(env) }));
+}
+/** A line for each. A job of one that can't start here is refused at its pickup by the reason in its line, so another host or pi has to run it. */
+export function otherAgentChecks(standings) {
+	return standings.map(({ agent, state, loads = false }) => {
+		const { label } = TRIAL_AGENTS[agent], pi = "or choose pi for its models on Spend, Models", refused = (why, reason, fix) => ({ ok: false, warn: true, label: `${why}, so a job with it is refused here (${reason})`, fix: `${fix}, ${pi}` });
+		if (state === "ready") return { ok: true, label: `${label} runs jobs on this host: it passed its trial, and somebody signed in to it for jobs${loads ? `. Not a job that loads the extensions or packages this host has for pi: that one is refused here (agent-guarantee-missing), and "packages": false on its automation leaves them out` : ""}` };
+		if (state === "trial-needed") return { ok: true, label: `${label} is tried out on this host before its first job, which waits for that. It costs nothing, and pi-dispatch agent try ${agent} does it now` };
+		if (state === "signed-out") return refused(`nobody signed in to ${label} for jobs on this host`, "agent-signed-out", `run pi-dispatch agent sign-in ${agent} here, as the account of the worker`);
+		if (state === "trial-failed") return refused(`${label} did not pass its trial on this host`, "agent-trial-failed", `run pi-dispatch agent try ${agent}, which says what it missed`);
+		if (state === "address-blocked") return refused(`a blocklist here closes an address that ${label} needs`, "agent-address-blocked", "take it out of egress-blocklist.conf or Network");
+		return refused(`${label} needs Docker or Podman, and this host runs its jobs in neither`, "agent-venue-unsupported", "let another host take them");
+	});
+}
+
 export async function doctorSubscriptionCredentials(env, { cwd = process.cwd(), home = safeHomeDir(), now = Date.now, configure } = {}) {
 	if (!env.PI_AUTH_CONNECTIONS_FILE) return { check: async () => ({ ok: true, managed: false }) };
 	let auth;
@@ -8218,7 +8253,7 @@ async function boundedLookup(host) {
 }
 
 function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables = {}) {
-	const none = { sizeRows: { entries: [], rows: [] }, privateRuns: [], lockedTriggers: [], councilUncapped: [], mergeGrants: [], reviewed: [], mergeFloor: [], mainAutomations: [], mainEntries: [], changeGates: [], watchSources: {}, watchRules: 0, healthRules: [], dispatchers: {}, modelRoles: {}, modelPools: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], machineAsks: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
+	const none = { sizeRows: { entries: [], rows: [] }, privateRuns: [], lockedTriggers: [], councilUncapped: [], mergeGrants: [], reviewed: [], mergeFloor: [], mainAutomations: [], mainEntries: [], changeGates: [], watchSources: {}, watchRules: 0, healthRules: [], dispatchers: {}, modelRoles: {}, modelPools: {}, otherAgents: [], secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], machineAsks: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
 	try {
 		// Unset falls back to ./triggers.json in cwd, MIRRORING the receiver's own default
 		// (receiver/src/config.mjs) -- the two must read the same file, or doctor preflights a deployment
@@ -8280,6 +8315,8 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			secretBundles,
 			modelRoles,
 			modelPools,
+			// Issue #1843: the agents beside pi that the file gives work to, for this host's line about each.
+			otherAgents: agentsNamedIn(rawDocument),
 			// One that is off (issue #1359) is armed and waits for no close: it is counted on the line for what is off.
 			onceArmed: rawEntries.filter((t) => t?.on?.once === true && t.on.disarmed === undefined && t.off !== true).length,
 			onceSpent: rawEntries.filter((t) => t?.on?.disarmed !== undefined).length,

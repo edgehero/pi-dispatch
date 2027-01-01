@@ -89,7 +89,8 @@ test("the pre-check never throws and always returns undefined, whatever the fs o
 test("run-job.mjs calls the pre-check as a bare guarded statement right before the decided exit line, so it can change neither the code nor the line (#505)", () => {
 	const src = readFileSync(new URL("../run-job.mjs", import.meta.url), "utf8");
 	assert.match(src, /\n\ttry \{\n\t\tprecheckAtExit\(\{ log \}\);\n\t\} catch \{\}\n/, "a bare statement inside its own try, its result discarded");
-	assert.equal(src.match(/precheckAtExit\(/g).length, 1, "called once, on the decided path only");
+	assert.equal(src.match(/precheckAtExit\(/g).length, 2, "called once on each decided path, pi's and another agent's (issue #1843)");
+	assert.match(src, /\n\t\ttry \{ precheckAtExit\(\{ log \}\); \} catch \{\}\n/, "the other agent's as well");
 	assert.doesNotMatch(src, /=\s*precheckAtExit\(|precheckAtExit\([^)]*\)\s*[?|&]/, "its result is never read");
 	assert.match(src, /\} catch \{\}\n(?:\t\/\/[^\n]*\n)*\texitWriter\.writeExit\(\{ \.\.\.capExitMessage\(outcome\), \.\.\.costRefusalField\(outcome, costRefusalWhy\(\), costRefusalNumbers\(\)\), turns: /, "the exit line follows, unchanged");
 	assert.match(src, /\n\treturn outcome\.code;\n\}/, "and the exit code is still the decided outcome's");

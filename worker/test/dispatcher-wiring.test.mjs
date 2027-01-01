@@ -61,7 +61,7 @@ test("issue #1097: a local job that names no folder skips the folder gate, and a
 	assert.deepEqual(credentialRoutes({ ...job, dispatcherDecisionModel: { provider: "anthropic", id: "x" } }).roles, [], "the job's own provider is asked once");
 	const container = readFileSync(new URL("../src/run-container.mjs", import.meta.url), "utf8");
 	assert.match(container, /secondaryProvider: roleModelOf\(job\)\?\.provider \?\? null,/, "the container gets that provider's key");
-	const { roleModelOf } = await import("../src/env-allowlist.mjs");
+	const { roleModelOf } = await import("../src/job-providers.mjs");
 	assert.equal(roleModelOf(job), job.dispatcherDecisionModel);
 	assert.equal(roleModelOf({ ...job, dispatcherDecision: undefined }), null, "only a decision's job");
 });

@@ -58,6 +58,9 @@
  * server names, closed states, the servers' own hosts and instants; never a token, a client or a scope. `[]` is a host that
  * has none, and nothing at all a worker from before the field, which cannot sign in to one.
  *
+ * `agentJobs` (issue #1843) is how this host stands with each agent that is not pi, JSON built and read back by `agents.mjs`: closed words, never whose
+ * sign-in it is. "" is a host that has not looked yet, and nothing at all a worker that runs jobs with pi alone; both read as null.
+ *
  * VALKEY'S CLOCK IS USED ONLY AS A DURATION (issue #737). The reader asks each row's `PTTL` beside its `HGETALL`, and
  * `ttlMs - PTTL` is how long ago the row's last PEXPIRE landed, counted by the server that holds it. That is a length
  * of time, never an instant: no field here is ever compared with Valkey's own time of day. Set beside `beatAt` (an
@@ -67,6 +70,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { parseAgentJobs } from "./agents.mjs";
 import { parseHostDescription } from "./host-labels.mjs";
 import { FORGE_TOKEN_SOURCES } from "./job-credentials-record.mjs";
 import { parseJobsMore, parseLiveJobs } from "./live-jobs.mjs";
@@ -566,6 +570,7 @@ export async function readLiveHosts(redis, { now = () => Date.now(), timeoutMs =
 				...parseSealKey(row.sealKey, row.sealKeyId),
 				// Issue #1264: null for a worker from before the field, which the console tells to update first.
 				mcpSignIns: parseMcpSignIns(row.mcpSignIns),
+				agentJobs: parseAgentJobs(row.agentJobs),
 				// Issue #1359 (row 11): what a Put back of its triggers file would take, null for none.
 				putBack: parsePutBack(row.putBack),
 				// Issue #1321: a person's line about the machine, null for none, a worker before it, or text the rule refuses.

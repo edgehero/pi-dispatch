@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { DOCTOR_RESULTS_TTL_MS } from "../src/doctor-results.mjs";
-import { buildHostLoads, FLOW_BASIS_HEX, FLOW_INPUT_FIELDS, flowBasisOf, flowInputOf, flowProbes, flowTierOf, HOST_LOADS_CAPS, HOST_LOADS_MAX_BYTES, HOST_LOADS_OLD_INTERVALS, HOST_LOADS_PARTS, HOST_LOADS_STARTERS_MAX, HOST_LOADS_VERSION, hostLoadsKey, hostsAgree, LOADS_EXTENSION_KINDS, LOADS_FLOW_TIERS, LOADS_IGNORE_FILES, LOADS_REPO_STATES, loadsFreshness, mcpRowsOf, parseHostLoads, pathIsThere, publishHostLoads, readHostLoads, readOverlayExtensionRows, readOverlaySkillNames } from "../src/host-loads.mjs";
+import { buildHostLoads, FLOW_BASIS_HEX, FLOW_INPUT_FIELDS, flowBasisOf, flowInputOf, flowProbes, flowTierOf, HOST_LOADS_CAPS, HOST_LOADS_MAX_BYTES, HOST_LOADS_OLD_INTERVALS, HOST_LOADS_PARTS, HOST_LOADS_STARTERS_MAX, HOST_LOADS_VERSION, hostLoadsKey, hostsAgree, LOADS_EXTENSION_KINDS, LOADS_FLOW_TIERS, LOADS_IGNORE_FILES, LOADS_REPO_STATES, loadsFreshness, mcpRowsOf, parseHostLoads, pathIsThere, publishHostLoads, readHostLoads, overlayHasExtensions, readOverlayExtensionRows, readOverlaySkillNames } from "../src/host-loads.mjs";
 import { ABSENT_CODES, parseOverlayMcp } from "../src/mcp-config.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -665,4 +665,12 @@ test("each applied starter's digest rides the record as an optional list: an ear
 	assert.equal(many.starters.length, HOST_LOADS_STARTERS_MAX);
 	assert.equal(many.startersMore, 3);
 	assert.ok(Buffer.byteLength(JSON.stringify(many)) < HOST_LOADS_MAX_BYTES);
+});
+
+test("whether the overlay has extensions of its own: none where the machine leaves them out, and a folder that does not say counts as some (issue #1843)", () => {
+	const at = (files) => { const overlay = tempDir("overlay-own-"); for (const [name, text] of Object.entries(files)) { mkdirSync(dirname(join(overlay, name)), { recursive: true }); writeFileSync(join(overlay, name), text); } return overlay; };
+	const one = at({ "extensions/guard.ts": "export default () => {};" });
+	assert.deepEqual([overlayHasExtensions(one), overlayHasExtensions(one, { allowed: false })], [true, false]);
+	assert.deepEqual([overlayHasExtensions(at({ "packages/x": "" })), overlayHasExtensions(at({ "extensions/notes.md": "" })), overlayHasExtensions(null), overlayHasExtensions("")], [false, false, false, false]);
+	assert.equal(overlayHasExtensions(at({ "extensions/.gitignore": "guard.ts\n" })), true, "only pi's own matcher knows what such a file leaves out");
 });

@@ -10,8 +10,8 @@
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { get as httpGet, Agent } from "node:http";
-import { buildContainerEnv, providerKeyCandidates, roleModelOf } from "./env-allowlist.mjs";
-import { jobProviders } from "./job-credentials.mjs";
+import { buildContainerEnv, providerKeyCandidates } from "./env-allowlist.mjs";
+import { jobProviders, roleModelOf } from "./job-providers.mjs";
 import { isOAuthTokenValue } from "./provider-key.mjs";
 import { KEYLESS_ENV_NAME } from "./reserved-env.mjs";
 import { composedCost } from "./model-endpoints.mjs";

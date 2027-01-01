@@ -23,6 +23,8 @@ import { resolveBackendName } from "./backend-registry.mjs";
 import { UNATTRIBUTED_BACKEND } from "./backends.mjs";
 import { billingValid } from "./billing-class.mjs";
 import { MODEL_REF_PATTERN, splitModelEntry } from "./model-ref.mjs";
+import { AGENT_NAME_RE, DEFAULT_AGENT } from "./agents.mjs";
+import { TRIAL_AGENTS } from "./agent-trial-record.mjs";
 
 /**
  * session-store.mjs -- the host side of a resumable session (INT-SESSION-STORE-CONTRACT).
@@ -103,6 +105,17 @@ const VENUE_FILE = "venue";
  */
 export const PARKED_FILE = "parked";
 export const MODEL_SELECTION_FILE = "model-selection";
+/**
+ * Issue #1843: the talk of an agent that is not pi, beside the session file its run wrote in pi's form. The agent goes on from this one, which came from its own user and never went through the job's hands. Only a session such an agent wrote has one.
+ */
+export const AGENT_TALK_FILE = "agent-talk";
+const AGENT_TALK_MAX_BYTES = 96 * 1024 * 1024;
+/**
+ * What wrote a session, in `PI_VERSION_FILE`: pi's version, or `antigravity@1.6.7`. No pi has such a version, so the one gate that every release has keeps each agent out of another's talk, and a newer version of it out of an older one's.
+ */
+export const talkStamp = (agent, piVersion) => (agent === undefined || agent === DEFAULT_AGENT ? piVersion : `${agent}@${TRIAL_AGENTS[agent]?.version ?? "unknown"}`);
+/** The agent such a stamp names: pi for each that names no other. */
+export const agentOfStamp = (stamp) => { const [name, version] = String(stamp ?? "").split("@"); return version !== undefined && AGENT_NAME_RE.test(name) ? name : DEFAULT_AGENT; };
 /**
  * What the venue stamp reads while a promotion is swapping the transcript under it. It matches no venue:
  * parentheses are outside the charset every backend name is validated against (a test pins every name this
@@ -363,8 +376,11 @@ export function makeSessionStore({
 			// The identity is split off the verdict rather than carried on it: this return is spread onto the
 			// session object the processor holds for the WHOLE run, and an inode number is bookkeeping for the
 			// next few lines, not state a promotion an hour later should be able to read.
-			const { ident: judged = null, dirIdent: judgedDir = null, ...judgedVerdict } = readCanonical(key, piVersion, modelId, venue);
+			const { ident: judged = null, dirIdent: judgedDir = null, ...judgedVerdict } = readCanonical(key, talkStamp(job.agent, piVersion), modelId, venue);
 			let verdict = judgedVerdict;
+			// Without its own talk another agent can't go on, though the file in pi's form is there.
+			const other = job.agent !== undefined && job.agent !== DEFAULT_AGENT, agentTalk = other && verdict.resume ? readAgentTalk(key, job.agent, judged) : null;
+			if (other && verdict.resume && agentTalk === null) verdict = COLD("agent-talk-missing");
 			if (verdict.resume) {
 				// THE BYTES COME OFF THE DESCRIPTOR THAT WAS JUDGED, never off the path a second time.
 				//
@@ -452,7 +468,7 @@ export function makeSessionStore({
 			const modelSelectionBound = !job.modelSelectionContinuation || verdict.resume && binding?.ref === job.modelSelectionContinuation.ref && binding?.transcriptIdentity === judged && binding?.transcriptIdentity === job.modelSelectionContinuation.transcriptIdentity
 				&& binding?.parkedSource?.runId === job.modelSelectionContinuation.parkedSource?.runId && binding?.parkedSource?.at === job.modelSelectionContinuation.parkedSource?.at
 				&& binding?.billing === job.modelSelectionContinuation.billing && binding?.binding === job.modelSelectionContinuation.binding;
-			return { hostDir, key, modelId, venue, ...verdict, ...(parkedSource ? { parkedSource } : {}), ...(job.modelSelectionContinuation ? { modelSelectionBound } : {}) };
+			return { hostDir, key, modelId, venue, ...verdict, ...(other ? { agent: job.agent, agentTalk: verdict.resume ? agentTalk : null } : {}), ...(parkedSource ? { parkedSource } : {}), ...(job.modelSelectionContinuation ? { modelSelectionBound } : {}) };
 		} catch (err) {
 			// A history fault must never fail the prepare that asked.
 			log("session_store_failed", { phase: "resolve", reason: err?.message });
@@ -562,7 +578,7 @@ export function makeSessionStore({
 		return st.isDirectory() ? `${st.dev}:${st.ino}` : null;
 	}
 
-	function promoteSession(session, { piVersion = null, context = null, parked = false, parkedSource = null, modelSelectionRef = null, modelSelectionBilling = null, modelSelectionBinding = null } = {}) {
+	function promoteSession(session, { piVersion = null, agentTalk = null, context = null, parked = false, parkedSource = null, modelSelectionRef = null, modelSelectionBilling = null, modelSelectionBinding = null } = {}) {
 		// The second DI-seam backstop, and unreachable for the same reason as the `!sessionsDir` return
 		// above: sessionKeyFor is total and binary (null, or 32 hex chars), so resolveSession returns null
 		// rather than a keyless session, and processor.mjs only calls this when prepare handed it one. Kept
@@ -721,7 +737,10 @@ export function makeSessionStore({
 				// file is refused by `readSidecar`'s own size check and reads as `null`, so a promotion that knows no
 				// version INVALIDATES the stamp. Skipping instead would leave a PREVIOUS version beside a transcript
 				// written by an unknown pi, and the next matching job would resume it.
-				writeSidecar(dir, PI_VERSION_FILE, session.key, String(piVersion ?? ""));
+				writeSidecar(dir, PI_VERSION_FILE, session.key, String(talkStamp(session.agent, piVersion) ?? ""));
+				// A talk that could not be kept leaves none, and the next run starts anew: an older one here would not know what this run did.
+				removeSidecar(dir, AGENT_TALK_FILE, session.key);
+				if (session.agent !== undefined && agentTalk !== null) writeSidecar(dir, AGENT_TALK_FILE, session.key, JSON.stringify({ v: 1, agent: session.agent, transcriptIdentity: readIdentity(canonicalFile(session.key)), talk: agentTalk }));
 				// The chain and context sidecars, immediately after the swap and under the same lock. NOT part of
 				// the swap itself, which is one rename and cannot be widened: what the lock buys them is that no
 				// other job can interleave, and what the ordering buys them is that they never describe a
@@ -867,7 +886,7 @@ export function makeSessionStore({
 		const file = join(dir, name);
 		const tmp = `${file}.incoming`;
 		removeTemp(tmp);
-		fs.writeFileSync(tmp, value);
+		fs.writeFileSync(tmp, value, { mode: 0o600 });
 		fs.renameSync(tmp, file);
 	}
 
@@ -1608,19 +1627,31 @@ export function makeSessionStore({
 	}
 
 	/**
-	 * Issue #1778: whether this machine keeps the talk a job goes on in. pi had every talk that is kept, since no other agent takes jobs yet, so a task with one stays with pi
-	 * whatever a person chose for its models since: no agent reads the talk of another. Whether it is there and not past the days a talk is kept: `resolveSession` judges whether it
-	 * can still be used, and a talk that can't be is still work pi began. A pull request's key needs its head branch, which only the prepare step reads, so it answers false for one.
+	 * Issue #1778: whose talk this machine keeps of what a job goes on in, an agent's name, or null where it keeps none. A task stays with the agent that had it whatever a person chose for its
+	 * models since: no agent reads the talk of another. Whether it is there and not past the days a talk is kept: `resolveSession` judges whether it
+	 * can still be used, and a talk that can't be is still work that agent began. A pull request's key needs its head branch, which only the prepare step reads, so it answers null for one
+	 * unless `sessionKey` names it, as an approval does.
 	 */
-	function keepsTalk(job) {
-		if (!sessionsDir || job?.resume !== true) return false;
+	function talkAgent(job, { sessionKey = null } = {}) {
+		if (!sessionsDir || (sessionKey === null && job?.resume !== true)) return null;
 		try {
-			const key = sessionKeyFor(job);
-			const kept = key === null ? null : fs.lstatSync(canonicalFile(key));
-			return kept?.isFile() === true && !(ttlDays > 0 && now() - kept.mtimeMs > ttlDays * 86400000);
+			const key = sessionKey ?? sessionKeyFor(job);
+			const kept = key === null || !(SESSION_KEY_PATTERN.test(key) || FORK_SESSION_KEY_PATTERN.test(key)) ? null : fs.lstatSync(canonicalFile(key));
+			return kept?.isFile() === true && !(ttlDays > 0 && now() - kept.mtimeMs > ttlDays * 86400000) ? agentOfStamp(readSidecar(key, PI_VERSION_FILE)) : null;
 		} catch {
-			return false;
+			return null;
 		}
 	}
-	return { keepsTalk, resolveSession, promoteSession, reapSessions, isParked, readParkedInfo, readModelSelectionBinding, stageRecovered };
+	/** The talk of `agent` that belongs to this very session file, `{ conversation, files }`, or null. */
+	function readAgentTalk(key, agent, identity) {
+		try {
+			const file = join(keyDir(key), AGENT_TALK_FILE), st = fs.lstatSync(file);
+			if (!st.isFile() || st.size > AGENT_TALK_MAX_BYTES) return null;
+			const { v, agent: wrote, transcriptIdentity, talk } = JSON.parse(String(fs.readFileSync(file, "utf8")));
+			return v === 1 && wrote === agent && identity !== null && transcriptIdentity === identity && typeof talk?.conversation === "string" && Array.isArray(talk.files) && talk.files.every((one) => typeof one?.at === "string" && typeof one.data === "string") ? { conversation: talk.conversation, files: talk.files.map(({ at, data }) => ({ at, data })) } : null;
+		} catch {
+			return null;
+		}
+	}
+	return { talkAgent, resolveSession, promoteSession, reapSessions, isParked, readParkedInfo, readModelSelectionBinding, stageRecovered };
 }

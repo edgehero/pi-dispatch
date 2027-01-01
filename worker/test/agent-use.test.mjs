@@ -34,6 +34,7 @@ test("a program that is signed out is asked nothing more, so it opens no browser
 	const asked = [], run = (codes) => async (bin, args) => { asked.push(args.join(" ")); return codes[asked.length - 1]; };
 	const read = (codes) => { asked.length = 0; return readAntigravityUse({ bin: "/opt/agy", now: () => NOW, run: run(codes), env: { HOME: "/home/me" }, readFile: (path) => { assert.equal(path, "/home/me/.gemini/antigravity-cli/settings.json"); return '{"useG1Credits":false}'; } }); };
 	assert.deepEqual(await read([{ code: 1, stdout: "" }]), { state: "signed-out", overage: "off", windows: null });
+	assert.deepEqual([(await read([{ code: 1, stdout: "", heard: true }])).state, (await read([{ code: 1, stdout: "", heard: false }])).state], ["signed-out", "failed"], "it ends the same way where Google was away, which is no word on the sign-in");
 	assert.deepEqual(asked, ["login --status"]);
 	assert.equal((await read([{ code: null, stdout: "" }])).state, "failed", "too slow, or not there");
 	assert.deepEqual(asked, ["login --status"]);
@@ -123,6 +124,8 @@ test("nothing it starts is left behind, however it ends, and what holds its outp
 	};
 	assert.deepEqual(await run("process.exit(0)"), { code: 0, stdout: "said", soon: true });
 	assert.deepEqual(await run("process.exit(1)"), { code: 1, stdout: "", soon: true }, "signed out is not a failure");
+	// Issue #1843: whether it said the words it was listened for, and never the words.
+	for (const [said, heard] of [["Error: not signed in (saved credentials are expired or revoked)", true], ["Error: could not verify saved credentials: oauth2: cannot fetch token: 503", false]]) assert.deepEqual(await run(`process.stderr.write(${JSON.stringify(said)}, () => process.exit(1))`, { hear: /not signed in/i }), { code: 1, stdout: "", heard, soon: true });
 	assert.deepEqual(await run("setInterval(() => {}, 1000)", { timeoutMs: 1500 }), { code: null, stdout: "", soon: true });
 	assert.deepEqual(await run('setInterval(() => process.stdout.write("x".repeat(65536)), 1)'), { code: null, stdout: "", soon: true }, "more than an answer is none");
 });

@@ -7,6 +7,9 @@ import { SPEND_PANELS } from "../src/console/panels/spend.mjs";
 
 const rendered = Promise.all(Object.entries(SPEND_DRAW).map(async ([key, draw]) => [key, await draw()])).then(Object.fromEntries);
 const expected = {
+  "spend-other-agent.operator": ["that have none", "Antigravity on mini1", "of a week"],
+  "spend-other-agent.viewer": ["that have none", "Antigravity on mini1", "of a week"],
+  "spend-breakdown-other-agent.operator": ["no list price"],
   "spend-no-dollar-window.viewer": ["no daily cap", "Charged to the limits", "There is no daily limit"],
   "spend-partial-money.viewer": ["1 run could not be priced", "≥$7.00"],
   "spend-unknown-money.viewer": ["Paid, 7 days not known", "1 run could not be priced"],

@@ -67,10 +67,12 @@ export const PICKUP_BOUNDS = Object.freeze([
 		refuses: ["auth-route-unbounded", "model-selection-policy-changed", "model-pool-unknown", "model-role-unknown", "model-role-provider-conflict", "model-role-unheld", "model-roles-invalid", "agent-not-allowed", "model-selection-no-candidate", "model-failover-no-candidate"],
 		refusalAfter: "host-room",
 	}),
-	row("subscription", "models", "auth-connections", { holds: ["subscription-quota", "subscription-reserve", "subscription-auth", "subscription-owner", "subscription-usage", "login-choice", "login-signed-out"], refuses: [
+	// Issue #1843: a job of an agent that is not pi asks at that agent's own door, in the very place where one of pi's asks for its login.
+	row("subscription", "models", "auth-connections", { holds: ["agent-limit", "agent-busy", "agent-trial", "subscription-quota", "subscription-reserve", "subscription-auth", "subscription-owner", "subscription-usage", "login-choice", "login-signed-out"], refuses: [
 		"auth-mixed-billing", "auth-binding-changed", "auth-reauth-required", "auth-connection-missing", "login-automation-changed", "login-project-unknown", "login-pin-missing", "login-not-allowed", "login-group-unknown", "auth-credit-cap-required", "auth-refresh-uncertain", "auth-model-not-offered", "auth-model-unverified", "auth-venue-unsupported", "auth-capability-unsupported", "auth-endpoint-unsupported",
 		"auth-adapter-unavailable", "auth-adapter-disabled", "auth-adapter-unsupported", "auth-adapter-unapproved", "auth-adapter-conflicting", "auth-policy-invalid", "auth-policy-google-client", "auth-policy-unpaid-terms", "auth-policy-next-terms", "auth-policy-credit", "auth-store-unavailable", "auth-snapshot-too-short", "auth-usage-unavailable", "subscription-usage-unread", "login-sign-in-expired", "plan-credit-closed", "plan-credit-after-tools", "auth-owner-host",
 		"subscription-extra-usage", "subscription-stale-binding", "subscription-observation-required", "local-folder-holds-subscription-auth",
+		"agent-venue-unsupported", "agent-address-blocked", "agent-trial-failed", "agent-signed-out",
 	], refusalAfter: "host-room" }),
 	// The next two hold a job whose model is picked at pickup: a pool's draw and a fallback list's walk. A model the rule, the
 	// deployment or a role of one names is not looked up here, and a full window refuses it under `dollars-model`. A role that

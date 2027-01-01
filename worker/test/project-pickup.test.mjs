@@ -156,8 +156,11 @@ test("BY SHAPE: below the pickup gate every record goes through the one bound re
 	// The rule is one closure (`recordAfterGate`), not a field each call site has to remember. A bare `recordRun({`
 	// below its definition would record without the pickup project, and start.mjs would then resolve the LIVE ref.
 	const src = readFileSync(new URL("../src/index.mjs", import.meta.url), "utf8");
-	const at = src.indexOf("const recordAfterGate = (args) => recordRun({ ...args, ...(pausedMs > 0 ? { pausedMs } : {}), project, size, capacity, earlier, maxTurns: pickupMaxTurns, limits: limitsRecord, ...(startedNow ? { startedNow } : {}), ...(ranAgent !== null ? { agent: ranAgent } : {}) });");
-	assert.notEqual(at, -1, "the recorder is bound once, carrying the pickup project, the size resolved beside it (#596), the capacity set at admission, the earlier attempts read at pickup (#599), the limits set at admission (#888) and what a person's Start now skipped (#1336), and the agent where it is not pi (#1778)");
+	const at = src.indexOf("const recordAfterGate = (args) => recordRun({ ...args, ...(pausedMs > 0 ? { pausedMs } : {}), ...(planUsedRan === null ? {} : { planUsed: planUsedRan }), project, size, capacity, earlier, maxTurns: pickupMaxTurns, limits: limitsRecord, ...(startedNow ? { startedNow } : {}), ...(ranAgent !== null ? { agent: ranAgent } : {}) });");
+	assert.notEqual(at, -1, "the recorder is bound once, carrying the pickup project, the size resolved beside it (#596), the capacity set at admission, the earlier attempts read at pickup (#599), the limits set at admission (#888) and what a person's Start now skipped (#1336), the agent where it is not pi (#1778) and what this try took of that one's plan (#1843)");
+	// The worker hands both on to the task's record, each of this try alone.
+	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
+	for (const line of ["afterRecord({ job, record, result, error, endedAt, projectId, pausedMs, planUsed });", "runId: runIdOf(job), project: projectId, pausedMs, planUsed });"]) assert.ok(start.includes(line), line);
 	assert.ok(at > src.indexOf("const size = resolveJobSize({ project, limits, env: jobSizeEnv, trigger: triggerSize });"), "the size is resolved from the same limits snapshot and pickup project, before the recorder");
 	// One read of the projects ref per pickup (issue #504 part B reuses the same snapshot for the resolved folder).
 	assert.ok(at > src.indexOf(PICKUP_PROJECT), "and after the pickup resolution");

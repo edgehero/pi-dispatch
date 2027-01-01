@@ -33,6 +33,7 @@
     {"el":"breakdown empty, for a viewer","kind":"state","status":"new","panel":"p-wsbk-state","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownStates","golden":["panels/spend-breakdown-empty.viewer"],"shows":"Try 30 days"},
     {"el":"whatif flow, for a viewer","kind":"state","status":"new","panel":"p-wsbk-ifflow","source":"admin/src/console/panels/spend.mjs#whatIf","golden":["panels/spend-whatif-flow.viewer"],"shows":"about $0.20"},
     {"el":"whatif unknown, for a viewer","kind":"state","status":"new","panel":"p-wsbk-ifflow","source":"admin/src/console/panels/spend.mjs#whatIf","golden":["panels/spend-whatif-unknown.viewer"],"shows":"No price is known for acme/missing."},
-    {"el":"whatif seeded, for a viewer","kind":"state","status":"new","panel":"p-wsbk-ifflow","source":"admin/src/console/panels/spend.mjs#whatIf","golden":["panels/spend-whatif-seeded.viewer"],"shows":["a guess","no priced run yet"]}
+    {"el":"whatif seeded, for a viewer","kind":"state","status":"new","panel":"p-wsbk-ifflow","source":"admin/src/console/panels/spend.mjs#whatIf","golden":["panels/spend-whatif-seeded.viewer"],"shows":["a guess","no priced run yet"]},
+    {"el":"Antigravity ran some of it","kind":"state","status":"new","panel":"p-wsbk-by","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownBy","golden":["panels/spend-breakdown-other-agent.operator"],"shows":["no list price"]}
   ]
 }

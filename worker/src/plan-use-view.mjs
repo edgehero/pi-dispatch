@@ -105,8 +105,18 @@ export const AGENT_FAILED_WORDS = Object.freeze({
 	"not-there": "There is no program where its machine was told that it is, so nothing was asked.",
 	"no-answer": "It could not be run, or gave no answer in time.",
 });
-/** Said wherever it is drawn: a limit among the plans' reads as one that jobs draw from. */
-export const AGENT_NO_JOBS = "No job runs with it yet.";
+/**
+ * What jobs have to do with it, by how its machine stands with that agent (`agentJobs` on its row, issue #1843): said wherever it is drawn, since the limits shown are those of whoever signed in to the program on the
+ * machine itself, and jobs have a sign-in of their own.
+ */
+export const agentJobsWords = (state) => (Object.hasOwn(AGENT_JOBS_WORDS, String(state)) ? AGENT_JOBS_WORDS[state] : "Whether jobs run with it there is not known.");
+const JOBS_RUN = "Jobs sign in apart, without credits, and can share these limits.";
+const AGENT_JOBS_WORDS = Object.freeze({
+	ready: JOBS_RUN, "trial-needed": JOBS_RUN,
+	"signed-out": "No job runs with it there: nobody signed in to it for jobs.",
+	"trial-failed": "No job runs with it there: it did not pass its trial.",
+	"no-venue": "No job runs with it there: that needs Docker or Podman.",
+});
 /** What came of asking a program that says nobody is signed in: its own word, and of then, since a machine without a network may say the same. */
 export const AGENT_SIGNED_OUT = "It said that nobody is signed in to it there.";
 /** What it does once a limit is full, by its own setting: said always, since it can cost money. */

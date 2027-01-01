@@ -212,8 +212,9 @@ export const waitsForLogin = async (over = {}, { ran = ["qwen/qwen3-coder"], ove
   const snapshot = await tasksSnapshot({ parked: [], running: [], waiting, over: { subscriptionAuth: status } });
   return drawTask(item, { snapshot: { ...snapshot, runs: [...runs, ...(snapshot.runs ?? [])], ...more?.(snapshot) }, beside: { loginText: async () => text }, ...opts });
 };
+const AGENT_FULL = Object.freeze({ why: "agent-limit", connection: undefined, provider: "google-ai-ultra", model: "gemini-4-neon", credit: undefined });
 const SIGNED_OUT = Object.freeze({ why: "login-signed-out", resetAt: null, credit: undefined, giveUpAt: TASKS_NOW + 6 * 24 * HOUR });
-export const OTHER_AGENT_TASK = Object.freeze({ records: { [gh("api", 77)]: recordOf(gh("api", 77), "api", { runs: [run("gh-7701", { flow: "fix", cause: "answer", outcome: "failed", reason: "agent-tool-refused", agent: "antigravity", settledMicros: 0, workedMs: 16 * MIN, endedAt: ago(HOUR) }), run("gh-7700", { flow: "fix", reason: null, agent: "antigravity", settledMicros: 0, workedMs: 32 * MIN, endedAt: ago(3 * HOUR) })], since: ago(4 * HOUR) }) } });
+export const OTHER_AGENT_TASK = Object.freeze({ records: { [gh("api", 77)]: recordOf(gh("api", 77), "api", { runs: [run("gh-7701", { flow: "fix", cause: "answer", outcome: "failed", reason: "agent-tool-refused", agent: "antigravity", settledMicros: 0, planUsed: [{ window: "five-hour", used: 4 }, { window: "seven-day", used: 1 }], workedMs: 16 * MIN, endedAt: ago(HOUR) }), run("gh-7700", { flow: "fix", reason: null, agent: "antigravity", settledMicros: 0, planUsed: [{ window: "five-hour", used: 8 }, { window: "seven-day", used: 2 }], workedMs: 32 * MIN, endedAt: ago(3 * HOUR) })], since: ago(4 * HOUR) }) } });
 
 /** Two pictures a person added to the task that asks (issue #1697), as the store that keeps them says they are. */
 export const CAME = Object.freeze([
@@ -233,6 +234,9 @@ export const TASK_DRAW = Object.freeze({
   "task-waits-plan-models.operator": () => waitsForLogin({}, { ran: ["qwen/qwen3-coder", "deepseek/deepseek-v3.2"] }),
   // Issue #1751: only the limit for Fable is full, and why the plan's credit does not help, with the button that does.
   "task-waits-plan-credit.operator": () => waitsForLogin({ trigger: 0, connection: "claude-own", host: "mini2" }, { ran: [], logins: fableFull }),
+  // Issue #1843: it began with another agent, whose plan is full: pi does not take it over by itself.
+  "task-waits-agent.operator": () => waitsForLogin(AGENT_FULL),
+  "task-waits-agent.viewer": () => waitsForLogin(AGENT_FULL, { role: "viewer" }),
   "task-waits-sign-in.operator": () => waitsForLogin(SIGNED_OUT),
   "task-waits-sign-in.viewer": () => waitsForLogin(SIGNED_OUT, { role: "viewer" }),
   "task-planned.operator": () => plannedTask(),

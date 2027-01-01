@@ -6,23 +6,18 @@
  * Closed words and variable names. No value, no reference and no length of one goes in, and the record rebuilds it from the same
  * lists (`recordedCredentials`), so a source that held more could still not write it.
  */
-import { providerKeyCandidates, roleModelOf } from "./env-allowlist.mjs";
+import { providerKeyCandidates } from "./env-allowlist.mjs";
+import { jobProviders } from "./job-providers.mjs";
 import { KEYLESS_ENV_NAME } from "./reserved-env.mjs";
 import { FORGE_TOKEN_SOURCES } from "./job-credentials-record.mjs";
 import { RELAY_PROVIDERS } from "./model-relay-contract.mjs";
 
-/** Every provider a job may call: its own, its role's, its auxiliary models' and the ones its models list allows. */
-export function jobProviders(job) {
-	const role = roleModelOf(job);
-	const refs = [...(Array.isArray(job?.auxiliaryModels) ? job.auxiliaryModels : []), ...(Array.isArray(job?.models) ? job.models : [])];
-	return [...new Set([job?.provider, role?.provider, ...refs.map((ref) => (typeof ref === "string" && ref.includes("/") ? ref.slice(0, ref.indexOf("/")) : null))])].filter((name) => typeof name === "string" && name !== "");
-}
-
 const has = (env, name) => typeof env?.[name] === "string" && env[name] !== "";
 
 /** The facts of one attempt, from the environment its container is about to get. `relayed` are the providers whose key went to the relay. */
-export function jobCredentials({ env = {}, job = {}, relayed = [], subscriptionAuth = [], secrets = {}, forwardEnv = [], forge = null, mcpGrants = [] } = {}) {
+export function jobCredentials({ env = {}, job = {}, relayed = [], subscriptionAuth = [], secrets = {}, forwardEnv = [], forge = null, mcpGrants = [], agent = null } = {}) {
 	const model = jobProviders(job).flatMap((provider) => {
+		if (agent !== null && provider === job.provider) return [{ provider, held: "apart" }];
 		if (relayed.includes(provider)) return [{ provider, held: "relay" }];
 		if (subscriptionAuth.some((row) => row?.provider === provider)) return [{ provider, held: "lease" }];
 		if (provider === job.provider && Object.hasOwn(env, KEYLESS_ENV_NAME)) return [{ provider, held: "keyless" }];

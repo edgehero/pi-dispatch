@@ -12,7 +12,7 @@ import { plansPart } from "../src/console/panels/plans-part.mjs";
 import { explainWait } from "../src/console/wait-words.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { subscriptionAuthForAgent, subscriptionAuthView } from "../src/subscription-auth-view.mjs";
-import { drawLogins } from "./helpers/logins-goldens.mjs";
+import { agentsReady, drawLogins } from "./helpers/logins-goldens.mjs";
 import { loginsFixture } from "./helpers/logins-fixture.mjs";
 import { drawModels, modelsSnapshot } from "./helpers/models-goldens.mjs";
 import { agentsOff, agentsUsed, chatgptFull, plansUsed } from "./helpers/plan-use-fixture.mjs";
@@ -149,16 +149,20 @@ test("a login's machine that is off keeps its last number, grey, with its time",
 test("REQ-AGENT-USE-SHOWN: Antigravity's limits stand by its machine, apart from every login, on Subscriptions, Models and in the terminal (#1778)", async () => {
   const page = await drawLogins({ logins: agentsUsed() }), own = wordsOf(panel(page, "p-wlgc-agent"));
   assert.match(own, /Antigravity on mini1.*5 hours, Gemini models only.*82%.*Week, Gemini models only.*35%.*it stops: Google AI credits are off/);
-  assert.match(own, /Antigravity on mini2.*It gave no number that could be read, so how much is used is not known\. No job runs with it yet\. When a limit is full it goes on with Google AI credits\./);
-  assert.match(own, /Antigravity on mini9.*asked .*, its machine is off.*It said that nobody is signed in to it there\. No job runs with it yet\. Whether it goes on with Google AI credits when a limit is full is not known\./);
-  assert.equal(own.split("No job runs with it yet.").length, 4);
+  assert.match(own, /Antigravity on mini2.*It gave no number that could be read, so how much is used is not known\. When a limit is full it goes on with Google AI credits\. Whether jobs run with it there is not known\./);
+  assert.match(own, /Antigravity on mini9.*asked .*, its machine is off.*It said that nobody is signed in to it there\. Whether it goes on with Google AI credits when a limit is full is not known\. Whether jobs run with it there is not known\./);
+  assert.equal(own.split("Whether jobs run with it there is not known.").length, 4);
+  // Issue #1843: what each machine says of its jobs, which have a sign-in of their own there.
+  const told = wordsOf(panel(await drawLogins({ logins: agentsUsed(), work: agentsReady }), "p-wlgc-agent"));
+  assert.match(told, /Antigravity on mini1.*Jobs sign in apart, without credits, and can share these limits\./);
+  assert.match(told, /Antigravity on mini2.*No job runs with it there: nobody signed in to it for jobs\./);
   assert.equal(bars(panel(page, "p-wlgc-agent")).length, 2, "no bar without a number");
   assert.doesNotMatch(wordsOf(panel(page, "p-wlgc-each")), /Antigravity|82%/, "never in the row of a login");
   const listed = wordsOf(panel(await models("models-all", agentsUsed()), "p-wm2-plans"));
-  for (const words of [/Antigravity on mini1/, /82%/, /No job runs with it yet/, /Google AI credits are off/]) assert.match(listed, words);
+  for (const words of [/Antigravity on mini1/, /82%/, /Whether jobs run with it there is not known/, /Google AI credits are off/]) assert.match(listed, words);
   const said = plansApi(data(agentsUsed())).plans.filter((plan) => plan.name.startsWith("Antigravity"));
   assert.deepEqual(said.map((plan) => [plan.name, plan.provider]), [["Antigravity on mini1", "google"], ["Antigravity on mini2", "google"], ["Antigravity on mini9", "google"]]);
-  assert.match(said[0].lines.join("; "), /5 hours, Gemini models only: 82%.*; Week, Gemini models only: 35%.*; No job runs with it yet\. When a limit is full it stops/);
+  assert.match(said[0].lines.join("; "), /5 hours, Gemini models only: 82%.*; Week, Gemini models only: 35%.*; When a limit is full it stops: Google AI credits are off\. Whether jobs run with it there is not known/);
   assert.match(said[2].lines[0], /nobody is signed in/); assert.equal(said[2].lines[1], "its machine is off");
 });
 
@@ -180,7 +184,7 @@ test("an answer of Antigravity that nobody can read is not known, one that nobod
 
 test("Antigravity that is on a machine and not turned on is said with the line that does it, to an operator alone (#1841)", async () => {
   const page = await drawLogins({ logins: agentsOff({ only: true }) }), own = panel(page, "p-wlgc-agent");
-  assert.match(wordsOf(own), /Antigravity is on mini1 ?Its limits are not shown yet\. Put this line in the ?\.env of mini1 and start its worker again\. ?PI_ANTIGRAVITY_BIN=\/Users\/me\/\.local\/bin\/agy ?Copy ?The worker then asks it how full it is, while a page like this one is open\. No job runs with it yet\./);
+  assert.match(wordsOf(own), /Antigravity is on mini1 ?Its limits are not shown yet\. Put this line in the ?\.env of mini1 and start its worker again\. ?PI_ANTIGRAVITY_BIN=\/Users\/me\/\.local\/bin\/agy ?Copy ?The worker then asks it how full it is, while a page like this one is open\./);
   assert.doesNotMatch(wordsOf(own), /%|not read yet|could not be read|month that pi draws from/);
   // No line of it where no path may be shown, was read, or fits on one.
   const viewer = wordsOf(panel(await drawLogins({ role: "viewer", logins: agentsOff({ only: true }) }), "p-wlgc-agent"));

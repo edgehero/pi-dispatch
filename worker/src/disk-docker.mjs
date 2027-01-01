@@ -52,7 +52,7 @@ export async function dropImageClaims({ run, by }) {
 	return names.length === 0 || (await run(["volume", "rm", ...names])).code === 0;
 }
 
-/** One bounded run of the CLI: `{ code, stdout, stderr, ended }`, `ended` `close`, `timeout`, `error` or `overflow`. */
+/** One bounded run of the CLI: `{ code, stdout, stderr, ended }`, `ended` `close`, `timeout`, `error` or `overflow`, with `missing` true where that CLI is not on this machine. */
 export function makeDockerExec({ spawn = nodeSpawn, bin = "docker", env = undefined } = {}) {
 	return (args, { timeoutMs = DISK_READ_TIMEOUT_MS } = {}) => new Promise((resolve) => {
 		let child;
@@ -62,11 +62,11 @@ export function makeDockerExec({ spawn = nodeSpawn, bin = "docker", env = undefi
 			return resolve({ code: null, stdout: "", stderr: "", ended: "error" });
 		}
 		let stdout = "", stderr = "", done = false;
-		const finish = (code, ended) => {
+		const finish = (code, ended, more = {}) => {
 			if (done) return;
 			done = true;
 			clearTimeout(timer);
-			resolve({ code, stdout, stderr, ended });
+			resolve({ code, stdout, stderr, ended, ...more });
 		};
 		const kill = (why) => { try { child.kill("SIGKILL"); } catch { /* it is gone */ } finish(null, why); };
 		const timer = setTimeout(() => kill("timeout"), timeoutMs);
@@ -74,7 +74,7 @@ export function makeDockerExec({ spawn = nodeSpawn, bin = "docker", env = undefi
 		child.stderr?.setEncoding?.("utf8");
 		child.stdout?.on("data", (d) => { stdout += d; if (stdout.length > OUTPUT_MAX) kill("overflow"); });
 		child.stderr?.on("data", (d) => { if (stderr.length < 65_536) stderr += d; });
-		child.on("error", () => finish(null, "error"));
+		child.on("error", (error) => finish(null, "error", error?.code === "ENOENT" ? { missing: true } : {}));
 		child.on("close", (code) => finish(code, "close"));
 	});
 }

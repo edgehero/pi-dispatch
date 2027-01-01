@@ -16,6 +16,7 @@
  * dies between the two make one job. A job whose claim is not on the record is refused at pickup, so nothing but a
  * claim can start one.
  */
+import { TRIAL_AGENT_NAMES } from "./agent-trial-record.mjs";
 import { issueBranch } from "./branch.mjs";
 import { labelsMatchRequires, requiresOf } from "./deferred-start.mjs";
 import { FOLLOW_UPS_KEPT, FOLLOW_UP_AGAIN_MS, FOLLOW_UP_CHECKS_WAIT_MS, FOLLOW_UP_HELD, FOLLOW_UP_MACHINE_GONE_MS, FOLLOW_UP_OFF_REASON, FOLLOW_UP_STALE_REASON, FOLLOW_UP_STOPS, checksSignature, conflictSignature, followUpChecksOf, followUpDeliveryId, followUpFindingsOf, followUpMachineOf, followUpPolicyOf, followUpsOf, isFixable, judgeFollowUp, pastItemLimit, roundToCome, taskEndOf, verdictAt } from "./follow-up.mjs";
@@ -62,6 +63,8 @@ export function followUpJobFields({ found, made, number, item, policy, followUp,
 	return {
 		repo: made.repo,
 		target: { type: "issue", number, title: item.title, body: item.body },
+		// Issue #1843: it goes back to a change that another agent made, so it is that agent's, unless its automation was kept with pi since.
+		...(TRIAL_AGENT_NAMES.includes(made.agent) && found.entry.run.agent === undefined && { agent: made.agent }),
 		...run,
 		...(policy.cap !== undefined && { maxCostUsd: policy.cap }),
 		queuedBy: queuedByOf(found.entry),
@@ -473,7 +476,7 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 		// a follow-up is the trigger's: what comes of that one is theirs.
 		if (own && data.newTask?.options === undefined && data.command === undefined && typeof data.flow === "string" && typeof data.repo === "string") {
 			// Whether a person started it (issue #1241): a follow-up's run says what the run it goes back to said, so drive's and a bot's stay theirs.
-			made = { runId, repo: data.repo, flow: data.flow, matched: Object.fromEntries(MATCHED_KEYS.filter((key) => matched[key] !== undefined).map((key) => [key, matched[key]])), ...(standsOnPerson(data) && { byPerson: true }) };
+			made = { runId, repo: data.repo, flow: data.flow, matched: Object.fromEntries(MATCHED_KEYS.filter((key) => matched[key] !== undefined).map((key) => [key, matched[key]])), ...(standsOnPerson(data) && { byPerson: true }), ...(TRIAL_AGENT_NAMES.includes(data.agent) && { agent: data.agent }) };
 			try {
 				const live = policyOf(ref.kind, made);
 				// A run without a session is followed up only where its trigger says so (issue #1569, `policy.fresh`).

@@ -14,6 +14,7 @@
  * job nobody resolved refuses it rather than draw from nothing.
  */
 import { MODEL_POOL_NAME_RE, copyModelSelection, modelSelectionProblem, modelSelectionWeight, namedPoolOf } from "./model-ref.mjs";
+import { DEFAULT_AGENT } from "./agents.mjs";
 import { isProjectId } from "./project-id.mjs";
 
 /** A row's most pools and the most rows, as `modelRoles` has them. */
@@ -110,6 +111,10 @@ export function poolsNamedBy(run) {
 
 /** Whether two pools draw alike: the same models, each with the same weight and the same split between its agents (issue #1778), in whatever order they are written. */
 export function samePoolDraw(a, b) {
-	const split = (pool, ref) => (object(pool.agents) && Object.hasOwn(pool.agents, ref) ? JSON.stringify(Object.entries(pool.agents[ref]).sort(([x], [y]) => (x < y ? -1 : 1))) : null);
-	return a.candidates.length === b.candidates.length && a.candidates.every((ref) => b.candidates.includes(ref) && modelSelectionWeight(a, ref) === modelSelectionWeight(b, ref) && split(a, ref) === split(b, ref));
+	return sameModels(a, b) && a.candidates.every((ref) => modelSelectionWeight(a, ref) === modelSelectionWeight(b, ref) && splitOf(a, ref) === splitOf(b, ref));
 }
+const splitOf = (pool, ref) => (object(pool.agents) && Object.hasOwn(pool.agents, ref) ? JSON.stringify(Object.entries(pool.agents[ref]).sort(([x], [y]) => (x < y ? -1 : 1))) : null);
+const sameModels = (a, b) => a.candidates.length === b.candidates.length && a.candidates.every((ref) => b.candidates.includes(ref));
+
+/** Whether the same models are in both, and the share of one of them is another where an agent that is not pi has a part in it, before or after (issue #1843). Its shares are written as its split, so they change along, and the weights of the others may be another too: a person who gives a model to an agent often sets both at once. */
+export const poolChangedHands = (a, b) => sameModels(a, b) && a.candidates.some((ref) => splitOf(a, ref) !== splitOf(b, ref) && [a, b].some((pool) => object(pool.agents) && Object.keys(pool.agents[ref] ?? {}).some((agent) => agent !== DEFAULT_AGENT)));

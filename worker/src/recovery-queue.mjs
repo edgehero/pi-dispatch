@@ -79,8 +79,8 @@ export const RECOVERY_EXTEND_MS = 3600 * 1000;
  */
 export const RECOVERY_STRIPPED_KEYS = Object.freeze(["faultAgain", "podmanRestartHoldSinceMs", "podmanRestartHoldLastMs", "netnsKeeperHoldSinceMs", "netnsKeeperHoldLastMs", "netnsKeeperHoldStartedMs", "netnsKeeperLoopSeen", "loginSignInHeldMs", "loginSignInLastMs", "subscriptionUsageHeldMs", "loginMissingSinceMs", "loginMissingLastMs", "subscriptionUsageLastMs", "enqueueNonce"]);
 
-/** Keys index.mjs writes through `updateData` that a recovery deliberately KEEPS. None today; the test reads this list. */
-export const RECOVERY_KEPT_HOLD_KEYS = Object.freeze([]);
+/** Keys index.mjs writes through `updateData` that a recovery deliberately KEEPS: whose work it is (issue #1843), and the version that says so. The test reads this list. */
+export const RECOVERY_KEPT_HOLD_KEYS = Object.freeze(["agent", "dataVersion"]);
 
 /**
  * The recovery's data: the original's, less every per-attempt key, plus the recovery fields: `recoveryOf`, `recovery`,

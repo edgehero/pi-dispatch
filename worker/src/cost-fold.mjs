@@ -24,7 +24,7 @@
  */
 
 import { dayKey } from "./budget.mjs";
-import { fromNewerRelease, readableRecords } from "./run-history.mjs";
+import { fromNewerRelease, readableRecords, recordedAgent } from "./run-history.mjs";
 
 /** Every class a typed dollar can carry. Note what is NOT here: "free". A $0 is always "zero-rated"
  * (a rate table said zero), "plan" (prepaid) or "subscription" (issue #1008: the record says a subscription with no
@@ -374,6 +374,8 @@ export function classifiedRows(record, subscriptions, pricing) {
 	const subs = Array.isArray(subscriptions) ? subscriptions : [];
 	// One payer a run (issue #1606): a credit's run called one provider, on the credit's key, so every row is the credit's, a declared plan or not.
 	if (recordCreditMicros(record) !== null) return attributionRows(record).map((row) => ({ ...row, class: "plan-credit", planId: null }));
+	// Issue #1843: another agent runs on a sign-in of its own, whose plan was billed for none of it: never a declared plan's, never a rate table's.
+	if (recordedAgent(record?.agent) !== null) return attributionRows(record).map((row) => ({ ...row, class: "subscription", planId: null }));
 	const notional = recordNotionalProviders(record);
 	if (hasLedger(record) || notional === null) return attributionRows(record).map((row) => ({ ...row, ...classifyRow(row, subs, pricing, hasLedger(record) ? notional : null) }));
 	const [whole] = attributionRows(record);

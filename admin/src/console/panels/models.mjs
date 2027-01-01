@@ -16,6 +16,7 @@ import { NO_PLAN_REPORTED, PLAN_MAY_BE_MISSING, isPlanName, joinNames, providerP
 import { poolTitleOf, poolTotals } from "../../pool-names.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
+import { midSentence } from "../pool-mix.mjs";
 import { loginsDrawn, loginsOf, planOf } from "./logins.mjs";
 import { signInStands } from "../../sign-in-view.mjs";
 import { signInButton, signInMark, signInWords } from "./sign-in-lines.mjs";
@@ -195,7 +196,7 @@ export function modelsPoolLogins(view) {
     if (c.onExtraUsage) return html`full${until(c.planUntil)}, on paid extra usage${Number.isSafeInteger(c.upToMicros) ? html` up to ${usd(c.upToMicros)} a job` : null}`;
     if (c.onCredit) return html`full${until(c.planUntil)}, on its included credit`;
     const stop = stopOf(c);
-    if (stop !== null) return html`${c.stoppedCode === "plan-window-full" ? "full" : stop.charAt(0).toLowerCase() + stop.slice(1)}${until(c.stoppedUntil)}, left out`;
+    if (stop !== null) return html`${c.stoppedCode === "plan-window-full" ? "full" : midSentence(stop)}${until(c.stoppedUntil)}, left out`;
     return m.cooldownsUnread === true ? "whether it can run is not known" : isPlanName(String(c.ref).split("/")[0], c.planOrKey) ? "can run" : "paid, as in any pool";
   };
   const tables = apart.map((pools) => {

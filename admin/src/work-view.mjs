@@ -9,6 +9,7 @@
  */
 import { folderTaskFacts } from "@edgehero/pi-dispatch/folder-tasks";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
+import { recordedAgent, sumPlanUsed } from "@edgehero/pi-dispatch/run-history";
 import { LOCAL_ITEM_RE } from "@edgehero/pi-dispatch/local-item";
 import { WORK_CAUSES, WORK_FORGE_ITEM_RE, WORK_ITEM_RE, YOURS_UNASKED, makeWorkStore, parseWorkDueMember, workAliasKey, workDueKey, workFactsKey } from "@edgehero/pi-dispatch/work-record";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
@@ -315,6 +316,8 @@ export function agentWorkRecord(r) {
       ...(typeof run?.provider === "string" && typeof run?.model === "string" && splitModelEntry(`${run.provider}/${run.model}`) !== null
         ? { provider: run.provider, model: run.model, ...(run.notional === true ? { notional: true } : {}) }
         : {}),
+      // Issue #1843: who worked on it where that was not pi, and what it took of its own plan.
+      ...(recordedAgent(run?.agent) === null ? {} : { agent: run.agent, ...(int(run.agentMs) === null ? {} : { agentMs: int(run.agentMs) }), ...(sumPlanUsed([run.planUsed]) ? { planUsed: sumPlanUsed([run.planUsed]) } : {}) }),
     })),
     spentMicros: int(r.spentMicros),
     ...creditPart(r),

@@ -8,6 +8,8 @@ import { wfCard } from "./automation-page.mjs";
 import { canaryTriggersFor } from "../../updates-view.mjs";
 import { actForm } from "./config-ui.mjs";
 import { ageText, canAct, hostAskBlocked, hostOperation, hostSettingForm, settingHosts, timeHtml } from "./common.mjs";
+import { placesOf } from "../../agent-places.mjs";
+import { listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 
 const data = (view) => view.data?.updates ?? null;
@@ -250,10 +252,10 @@ export function updatesAgent(view) {
 }
 
 /** The value of its line: what is known of each agent that can be tried. */
-function agentStanding(trials) {
+function agentStanding(trials, places) {
 	if (!Array.isArray(trials)) return "not known";
 	const rows = Object.values(triedAgents(trials)), tried = rows.filter((r) => r.trial !== null);
-	return tried.length === 0 ? `${rows.map((r) => r.label).join(", ")}: not tried` : `${tried.map((r) => r.label).join(", ")}: tried, no job runs with it`;
+	return tried.length === 0 ? `${rows.map((r) => r.label).join(", ")}: not tried` : Object.entries(triedAgents(trials)).filter(([, r]) => r.trial !== null).map(([name, r]) => { const at = (places.stands(name) ?? []).filter((one) => one.state === "ready").map((one) => one.host); return `${r.label}: ${at.length > 0 ? `runs jobs on ${listed(at)}` : places.nowhere(name) ? "tried, no machine can run a job with it now" : "tried"}`; }).join(", ");
 }
 
 export function updatesHow(view) {
@@ -406,7 +408,7 @@ export function updatesRest(view) {
 		{ icon: "rerun", title: "pi-dispatch itself", small: typeof own === "string" && own !== "" ? `${own}, on Fleet` : "on Fleet", href: hrefOf("fleet") },
 		{ icon: "box", title: "Every version", small: v.stagedUnreadable ? "pi; the extensions could not be read" : `pi and ${v.packages.length} extension${v.packages.length === 1 ? "" : "s"}`, href: "#p-wupc-xall" },
 		{ icon: "fleet", title: "pi on each machine", small: hosts, href: "#p-wupc-xhosts" },
-		{ icon: "play", title: "Try another agent", small: agentStanding(v.agentTrials), href: "#p-wupc-xagent" },
+		{ icon: "play", title: "Try another agent", small: agentStanding(v.agentTrials, placesOf(view.data?.snapshot)), href: "#p-wupc-xagent" },
 		{ icon: "done", title: "Adopted lately", small: v.recentUnread === true ? "not known" : String(v.recent.length), href: "#p-wupc-xrecent" },
 	]) });
 }

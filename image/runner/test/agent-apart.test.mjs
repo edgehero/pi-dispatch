@@ -5,11 +5,16 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, 
 import { createConnection } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { test } from "node:test";
+import { after, test as plain } from "node:test";
 import { fileURLToPath } from "node:url";
 import { AGENT_BINS, AGENT_HOMES, AGENT_UID, TALK_MAX_BYTES, filesBelow, holdAgent, openAbove, openApart } from "../src/agent-apart.mjs";
 import { apartHere } from "./helpers/apart-here.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+
+/** Where a proof or a right is missing the other end may wait for ever: then a test fails, and does not hang. */
+const test = (name, run) => plain(name, { timeout: 60_000 }, run);
+// And what it then left open would keep this process for ever.
+after(() => { setTimeout(() => process.exit(process.exitCode || 1), 10_000).unref(); });
 
 /** A program that plays the agent: `body` is a shell script. */
 const program = (root, body) => { const at = join(root, "agent"); writeFileSync(at, `#!/bin/sh\n${body}\n`); chmodSync(at, 0o755); return at; };
@@ -131,7 +136,7 @@ test("one that never comes is said within its time, and one that goes ends every
 	await assert.rejects(openApart({ ask: () => {}, waitMs: 60 }), (error) => error.code === "agent-apart-late");
 	const root = tempDir("apart-"), stop = new AbortController();
 	let held;
-	const apart = await openApart({ ask: (given) => { held = holdAgent({ given, bin: program(root, "echo $$; sleep 60"), base: root, open: () => null, signal: stop.signal }); } }), lines = [];
+	const apart = await openApart({ ask: (given) => { held = holdAgent({ given, bin: program(root, "echo $$; exec sleep 60"), base: root, open: () => null, signal: stop.signal }); } }), lines = [];
 	const run = apart.start(() => ({ files: [], args: [], env: { PATH: process.env.PATH } }), { onLine: (line) => { lines.push(line); }, onError: () => {} });
 	await until(() => lines.length === 1);
 	// The worker that started it is gone: so is its stdin, and with it everything of the agent.
@@ -170,7 +175,7 @@ test("the holder starts as its own user alone, for an agent there is", () => {
 	const holder = fileURLToPath(new URL("../agent-holder.mjs", import.meta.url)), start = (...args) => { const got = spawnSync(process.execPath, [holder, ...args], { input: "{}\n", encoding: "utf8" }); return [got.status, got.stderr.trim()]; };
 	assert.notEqual(process.getuid(), AGENT_UID);
 	assert.deepEqual(start("antigravity"), [2, "the agent's holder has to run as the agent's own user"]);
-	for (const args of [[], ["constructor"], ["pi"]]) assert.deepEqual(start(...args), [2, "usage: agent-holder.mjs <agent>"]);
+	for (const args of [[], ["constructor"], ["pi"]]) assert.deepEqual(start(...args), [2, "usage: agent-holder.mjs <agent> [--tell]"]);
 	assert.deepEqual(Object.keys(AGENT_BINS), ["antigravity"]);
 	// It is handed the sign-in, so it loads Node and one file of ours, and nothing a package could have changed.
 	for (const file of ["../agent-holder.mjs", "../src/agent-apart.mjs"]) for (const [, from] of readFileSync(new URL(file, import.meta.url), "utf8").matchAll(/^import .* from "([^"]+)";$/gm)) assert.ok(from.startsWith("node:") || from === "./src/agent-apart.mjs", from);

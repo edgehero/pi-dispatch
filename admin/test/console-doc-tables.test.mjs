@@ -312,6 +312,8 @@ const exclusionWorld = ({ live = ["mini1"], loads = [exclusionHost()], run = {},
 
 /** The hosts' published subscription status with one Claude login, as trigger-environment-plans.test.mjs has it. */
 const claudeStatus = ({ active = true, extraUsageCreditMicros = null } = {}) => ({ state: "ready", partial: false, connections: [{ id: "claude-main", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "mini2", active, state: "connected", compatibility: "verified", extraUsageCreditMicros }] });
+/** Issue #1843: a model that was set to run with Antigravity, and what its one machine says of that. */
+const otherAgent = ({ state, run = {} }) => plannerWorld({ doc: { version: 29, modelAgents: { "google-ai-ultra": "antigravity" }, triggers: [CRON, { on: COMMENT_ON, run: { kind: "github", flow: "fix", provider: "google-ai-ultra", model: "gemini-4-neon", ...run } }] }, deps: { checkModelsKnown: () => ({ ok: true }), readHosts: async () => ({ hosts: [{ name: "mini1", triggersVersion: "29", jobDataVersion: "39", agentJobs: { antigravity: { state, venue: "local" } } }] }) } }).preview({ model: "gemini-4-argon" });
 const WARNINGS = Object.freeze({
   "is a model this deployment does not know": () => plannerWorld({ run: MODEL_RUN }).preview({ model: "claude-typo" }),
   "could not be read or used for": () => plannerWorld({ run: MODEL_RUN, overlay: LOCAL_MODEL, failing: "models.json", failingCode: "EACCES" }).preview({ model: "claude-sonnet-5-5" }),
@@ -319,7 +321,8 @@ const WARNINGS = Object.freeze({
   "is not on the models they may call here": () => plannerWorld({ run: { provider: "anthropic", model: "claude-sonnet-5-5" }, env: { PI_ALLOWED_MODELS: SONNET } }).preview({ model: "claude-haiku-4-5" }),
   "is outside this host's allowed models": () => plannerWorld({ env: { PI_ALLOWED_MODELS: HAIKU }, deps: { readHosts: async () => ({ hosts: [] }) } }).preview({ modelSelection: { strategy: "random", candidates: [HAIKU, SONNET] } }),
   "beside models an API key pays for": () => plannerWorld({ run: { modelSelection: { strategy: "random", candidates: [HAIKU, "openai/gpt-5"] }, models: [HAIKU, "openai/gpt-5"], maxCostUsd: "5" }, deps: { readHosts: async () => ({ hosts: [] }), readSubscriptionStatus: async () => claudeStatus() } }).preview({ maxCostUsd: null }),
-  "yet, and no setting changes that": () => plannerWorld({ doc: { version: 29, modelAgents: { "google-ai-ultra": "antigravity" }, triggers: [CRON, { on: COMMENT_ON, run: { kind: "github", flow: "fix", provider: "google-ai-ultra", model: "gemini-4-neon" } }] }, deps: { checkModelsKnown: () => ({ ok: true }), readHosts: async () => ({ hosts: [{ name: "mini1", triggersVersion: "29", jobDataVersion: "36" }] }) } }).preview({ model: "gemini-4-argon" }),
+  "No machine can run a job with": () => otherAgent({ state: "signed-out" }),
+  "which is asked here": () => otherAgent({ state: "ready", run: { maxCostUsd: "2.00" } }),
   "its pool has no share with pi": () => plannerWorld({ doc: { version: 29, triggers: [CRON, { on: COMMENT_ON, run: { kind: "github", flow: "fix", agent: "pi", models: ["google-ai-ultra/gemini-4-neon"], maxCostUsd: "2.00", modelSelection: { strategy: "random", candidates: ["google-ai-ultra/gemini-4-neon"], agents: { "google-ai-ultra/gemini-4-neon": { antigravity: 2 } } } } }] }, deps: { checkModelsKnown: () => ({ ok: true }), readHosts: async () => ({ hosts: [{ name: "mini1", triggersVersion: "29", jobDataVersion: "36" }] }) } }).preview({ modelSelection: { strategy: "random", candidates: ["google-ai-ultra/gemini-4-neon"], agents: { "google-ai-ultra/gemini-4-neon": { antigravity: 3 } } } }),
   "every fallback must be on the allowed list": () => plannerWorld({ run: MODEL_RUN }).preview({ fallbackModels: [SONNET] }),
   "On this host a job cannot use": () => plannerWorld({ run: { provider: "anthropic", model: "claude-opus-5-5" }, env: { PI_ALLOWED_MODELS: `${HAIKU},${SONNET}` } }).preview({ fallbackModels: [SONNET], model: "claude-typo" }),
@@ -433,7 +436,8 @@ const WARNING_TODO = Object.freeze({
   "declares fallback models the allowed list does not name": { says: /Add (?:it|them) to the list/, shared: true },
   "is outside this host's allowed models": { says: /Choose an allowed candidate, or review `?PI_ALLOWED_MODELS`? on the worker/, shared: true },
   "beside models an API key pays for": { says: /Give it a number, or No limit/, shared: true },
-  "yet, and no setting changes that": { says: /[Kk]eep the automation with pi, or give it another model/, shared: true },
+  "No machine can run a job with": { says: /[Kk]eep the automation with pi, or give it another model/, shared: true },
+  "which is asked here": { says: /[Kk]eep the automation with pi, or give it another model/, shared: true },
   "its pool has no share with pi": { says: /[Tt]ake the split between agents out of that pool, or give it another model/, shared: true },
   "every fallback must be on the allowed list": { says: /`?run\.models`?[^|]*`?PI_ALLOWED_MODELS`? when the trigger has (?:no list|none)/, shared: true },
   "On this host a job cannot use": { says: /Correct the model it names/ },
@@ -524,7 +528,12 @@ test("every warning the planner can say is in that table: a new sentence has to 
   // Not read here, on purpose: `denied`, the answer to a tool or a viewer, which no person at an operator's form meets; and the summary's lines of a host's
   // release and of the file's stamp, which are not warnings: the paragraph after the table quotes each, and the test of what the docs quote holds it to the real preview.
   const cannot = /const cannot = "([^"]+)"/.exec(source)[1];
-  const literals = [...source.matchAll(/(?:\b(?:warnings|toolWords|exclusionWords)\.(?:push|add)\((?:\[|failedRead \? )?|\bservers\.map\(\(name\) => |\bthin\.add\(|\bcould\(|\bnotRead = |\bonHost\("[^"]+", |\bnote: |\blacking\.length > 0 \? \[|\bunjudged\.length > 0 \? \[)(?:`((?:[^`\\]|\\.)*)`|"((?:[^"\\]|\\.)*)")/g)].map((m) => m[1] ?? m[2]).filter((literal) => literal !== "" && !literal.startsWith("${unresolved.project")).map((literal) => literal.replace("${cannot}", cannot));
+  const literals = [...source.matchAll(/(?:\b(?:warnings|toolWords|exclusionWords)\.(?:push|add)\((?:\[|failedRead \? )?|\bservers\.map\(\(name\) => |\bthin\.add\(|\bcould\(|\bnotRead = |\bonHost\("[^"]+", |\bnote: |\blacking\.length > 0 \? \[|\bunjudged\.length > 0 \? \[)(?:`((?:[^`\\]|\\.)*)`|"((?:[^"\\]|\\.)*)")/g)].map((m) => m[1] ?? m[2]).filter((literal) => literal !== "" && !literal.startsWith("${unresolved.project") && !literal.startsWith("${agents.map((agent) => shutText(")).map((literal) => literal.replace("${cannot}", cannot));
+  // Issue #1843: why no job starts with an agent is said by `shutText`, whose sentences the page shares. A template stands in a template there, so each is held by its own words, and a new one makes this line wrong.
+  // The one of an agent this release runs no job with has no scenario: there is no such agent.
+  const shut = /export const shutText = .*/.exec(read("admin/src/agent-places.mjs"))[0];
+  assert.equal(shut.split("`").length - 1, 4, "two sentences of its own, and `nowhereText`'s"); for (const said of ["in this release", "nowhereText(", "which is asked here"]) assert.ok(shut.includes(said), said);
+  literals.push("which is asked here", "No machine can run a job with");
   // The other branch of the one sentence that chooses between two.
   literals.push(...[...source.matchAll(/failedRead \? `[^`]*` : `((?:[^`\\]|\\.)*)`/g)].map((m) => m[1]));
   assert.ok(source.includes("this trigger's model could not be resolved (${unresolved.reason})"));

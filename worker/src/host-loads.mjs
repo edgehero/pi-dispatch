@@ -576,6 +576,14 @@ function ownEntries(dir, fs) {
 }
 
 /**
+ * Whether a job with pi loads an extension of the overlay's own (issue #1843): another agent can't, and a guard may be one of them. A folder that does not say is taken for one that has some.
+ */
+export function overlayHasExtensions(overlay, { allowed = true, fs = nodeFs } = {}) {
+	if (!allowed) return false;
+	try { const rows = readOverlayExtensionRows(overlay, { fs }); return rows === null || rows.length > 0; } catch { return true; }
+}
+
+/**
  * The overlay's `extensions/` as `{ name, kind }` rows, by the rule a job discovers them by (image/runner/src/loader.mjs
  * `discoverExtensionEntries`): one level, skipping dot entries and `node_modules`, a `*.ts` or `*.js` file, or a folder with
  * its own entries; a folder that is itself a package is that package. Each row's name is a first path segment, the name a

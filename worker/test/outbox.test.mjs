@@ -613,6 +613,7 @@ test("a chained child inherits the PARENT'S thinking level with its model, never
 	assert.equal(Object.hasOwn(await collectWith({}), "requires"), false);
 	// Issue #1778: and what keeps the parent with pi, off its data or what its pickup read, never the request file's.
 	assert.deepEqual([(await collectWith({ agent: "pi" })).agent, Object.hasOwn(await collectWith({}), "agent")], ["pi", false]);
+	assert.equal((await collectWith({ agent: "antigravity" })).agent, "antigravity", "a task that follows keeps the model and the agent of the one that made it (#1843)");
 	const kept = makeCapture();
 	await makeCollectChain({ queue: kept.queue, enqueue: kept.enqueue, readFlowGate: makeGate().gate, config: { chainMaxPerJob: 2, chainDepthMax: 1 }, fs })({ job: localJob(), prepared: PREPARED, parentAgent: "pi" });
 	assert.equal(kept.enqueued[0].args.agent, "pi");

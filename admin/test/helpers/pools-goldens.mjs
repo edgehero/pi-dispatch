@@ -49,8 +49,12 @@ const DRAWN = Object.freeze([
   [2, "billing", "fix-billing", [[SONNET, 14, 18], [SOL, 8, 11], [GEMINI, 3, 4], [QWEN, 5, 8]]],
 ]);
 
-/** The view over a file: `entries` and `pools` are the file's, `signedOut` takes the Claude login away, `comparison: false` a run store nobody read. */
-export function poolsView({ entries = POOLS_ENTRIES, pools = POOLS_FILE, signedOut = true, cooldowns = [], roles = { default: { planner: { model: OPUS, fallbackModels: [SONNET] } } }, drawn = DRAWN, comparison = true, days = 30, waiting = [], change = () => {}, connections = null, hosts = null, budgets = null, projectRows = null, loginGroups = null, antigravity = null, modelAgents = {}, trials = [] } = {}) {
+/** The machines' own word of the agents that are not pi (issue #1843). */
+/** How each machine of a view stands with Antigravity, for the snapshot beside it: one load has both. */
+const STANDS = new WeakMap();
+export const jobsOn = (state, names = ["mini1"]) => names.map((name) => ({ name, agentJobs: state === null ? null : { antigravity: { state, venue: "local" } } }));
+/** The view over a file, `jobs` how mini1 stands with Antigravity once it was tried: `entries` and `pools` are the file's, `signedOut` takes the Claude login away, `comparison: false` a run store nobody read. */
+export function poolsView({ entries = POOLS_ENTRIES, pools = POOLS_FILE, signedOut = true, cooldowns = [], roles = { default: { planner: { model: OPUS, fallbackModels: [SONNET] } } }, drawn = DRAWN, comparison = true, days = 30, waiting = [], change = () => {}, connections = null, hosts = null, budgets = null, jobs = "signed-out", projectRows = null, loginGroups = null, antigravity = null, modelAgents = {}, trials = [] } = {}) {
   const plans = [SONNET, SOL, GEMINI, HAIKU, OPUS];
   const runs = drawn.map(([index, project, flow, rows], i) => followed(work(rows), { now: NOW, from: 1 + i * 1000, prices: PRICES, plan: plans, over: { triggerIndex: index, flow, project, target: `acme/${project}#1`, modelWhy: "random", modelSelection: { strategy: "random", ...pools.default.strong, pool: "strong" } } }));
   const records = runs.flatMap((r) => r.records), outcomes = runs.flatMap((r) => r.outcomes);
@@ -71,9 +75,10 @@ export function poolsView({ entries = POOLS_ENTRIES, pools = POOLS_FILE, signedO
   });
   const projects = parseProjects(JSON.stringify({ version: projectRows === null ? 1 : projectsVersionFor(projectRows), projects: projectRows ?? PROJECTS.map(({ id, members }) => ({ id, members })) }), "/projects.json");
   const input = { entries, modelRoles: roles, modelPools: pools, projects, deployment: { provider: "anthropic", model: "claude-sonnet-5-5" }, envList: null };
-  const view = modelsViewOf({ ...input, modelAgents, trials, cooldowns, subscriptionAuth, records, now: NOW, snapshot: { subscriptionAuth: published, waiting: { rows: waiting }, doctor: { hosts: [] }, ...(budgets === null ? {} : { hostBudgets: budgets }), ...(loginGroups === null ? {} : { triggers: { loginGroups } }) }, status: () => ({ known: true, priced: true, reason: null, api: "openai" }) });
+  const view = modelsViewOf({ ...input, modelAgents, trials, cooldowns, subscriptionAuth, records, now: NOW, snapshot: { subscriptionAuth: published, waiting: { rows: waiting }, doctor: { hosts: [] }, ...(budgets === null && trials === null ? {} : { hostBudgets: budgets ?? jobsOn(jobs) }), ...(loginGroups === null ? {} : { triggers: { loginGroups } }) }, status: () => ({ known: true, priced: true, reason: null, api: "openai" }) });
   view.comparison = comparison ? compareModels({ records, report: { ...computeOutcomes({ outcomes, records, nowMs: NOW, windowDays: 90, coverage: { fromMs: NOW - 90 * DAY, touchFromMs: NOW - 90 * DAY } }), state: "ready" }, pools: comparedPools(entries, collectModelPolicies(input).runs), roles: [], join: Object.fromEntries(records.map((r) => [r.jobId, { index: r.triggerIndex }])), now: NOW, days }) : { unreadRuns: true, groups: [], advice: [], state: "ready", days };
   view.subscriptionAuth = subscriptionAuth;
+  STANDS.set(view, trials === null ? [] : budgets ?? jobsOn(jobs));
   view.keyReads = [{ provider: "openrouter", key: "OPENROUTER_API_KEY", state: "read", scope: "workspace", limitMicros: 50_000_000, spendMicros: 18_400_000, remainingMicros: 31_600_000, resetsAt: NOW + 9 * DAY, host: "mini1", at: NOW - 600_000 }];
   change(view);
   return view;
@@ -84,10 +89,11 @@ export const poolsSnapshot = (entries = POOLS_ENTRIES, pools = POOLS_FILE) => ({
   projects: { projects: PROJECTS.map(({ id, repositories }) => ({ id, repositories })) },
   triggers: { count: entries.length, triggers: list(rowsOf(entries, pools).triggers).map((row) => ({ ...row, project: PROJECT_OF[entries[row.index].name] })) },
 });
+const standing = (snapshot, rows) => ({ ...snapshot, hostBudgets: [...snapshot.hostBudgets.map((host) => ({ ...host, ...rows.find((row) => row.name === host.name) })), ...rows.filter((row) => !snapshot.hostBudgets.some((host) => host.name === row.name))] });
 export async function drawPools(name, { role = "operator", readOnly = false, query = {}, view = poolsView(), entries = POOLS_ENTRIES, data = {} } = {}) {
   role = readerOf(name, role);
   const agent = role === "agent";
-  const all = { now: NOW, models: agent ? modelsForAgent(view) : view, snapshot: agent ? null : poolsSnapshot(entries), modelChoices: [], ...data };
+  const all = { now: NOW, models: agent ? modelsForAgent(view) : view, snapshot: agent ? null : standing(poolsSnapshot(entries), STANDS.get(view) ?? []), modelChoices: [], ...data };
   return (await renderPage(name, { session: { name: role === "operator" ? "ops" : "watcher", role }, data: all, query, readOnly })).html;
 }
 
@@ -164,6 +170,11 @@ export const POOLS_DRAW = Object.freeze({
   "pools-both-pay-agent.viewer": () => models({ role: "agent", ...bothPay() }),
   "pools-refused.operator": () => models(refusedPool()),
   "pools-refused.viewer": () => models({ role: "viewer", ...refusedPool() }),
+  // Issue #1843: a machine that runs jobs with it, with what is asked for and it can't do, and one where nobody signed in beside it.
+  "pools-agents-ready.operator": () => models(tried({ modelAgents: CHOSEN, jobs: "ready" })),
+  "pools-agents-ready.viewer": () => models({ role: "viewer", ...tried({ modelAgents: CHOSEN, jobs: "ready" }) }),
+  "models-edit-agent-ready.operator": () => agentEdit(tried({ budgets: [...jobsOn("ready"), ...jobsOn("signed-out", ["build3"])] })),
+  "pool-agents-ready.operator": () => pool({}, tried({ pools: SPLIT, jobs: "ready" })),
   "models-edit-agent.operator": () => agentEdit(tried()),
   "models-edit-agent-chosen.operator": () => agentEdit(tried({ modelAgents: CHOSEN })),
   "models-edit-agent-unknown.operator": () => agentEdit(tried({ antigravity: null, modelAgents: CHOSEN, trials: null })),

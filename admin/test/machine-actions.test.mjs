@@ -108,7 +108,7 @@ test("no answer to an apply is not known, never nothing; one taken back is nothi
 
 test("the preview of a trial says that it costs nothing, reaches nothing and changes no job (issue #1320)", async () => {
   const out = await act("host-agent-try").preview(BODIES["host-agent-try"], world().ctx);
-  assert.match(out.summary.join("\n"), /^Try Antigravity 1\.6\.7 on mini1 now\n[^]*no network, no login, no token[^]*costs nothing[^]*every automation goes on with pi/);
+  assert.match(out.summary.join("\n"), /^Try Antigravity 1\.6\.7 on mini1 now\n[^]*no network, no login, no token[^]*costs nothing[^]*changes no choice of yours/);
   const going = (plan, over = {}) => act("host-agent-try").preview(BODIES["host-agent-try"], world({ plan: () => ({ state: "planned", reason: "ready", digest: D, plan: { ...PLANS["agent-try"], ...plan }, ...over }) }).ctx);
   assert.match((await going({ running: true })).summary.join("\n"), /starts no second one/);
   assert.match((await going({ last: { at: 1_000, agent: "antigravity", state: "refused", reason: "image-older" } })).summary.join("\n"), /The last trial there, of Antigravity, was/);

@@ -11,12 +11,12 @@ import { createModelPoolActions } from "../src/model-pool-plans.mjs";
 import { modelsForAgent, readModelsView } from "../src/models-view.mjs";
 import { modelPoolDigest } from "../src/trigger-edit-core.mjs";
 import { agentTrial } from "./helpers/agent-trial.mjs";
+import { jobsOn } from "./helpers/pools-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const NOW = Date.parse("2026-12-30T08:00:00Z"), NEON = "google-ai-ultra/gemini-4-neon", GPT = "openai/b";
 const operator = { surface: "console", role: "operator" };
 const entry = (label, run) => ({ name: `Fix ${label}`, on: { type: "label", any: [label] }, run: { kind: "github", flow: "fix", ...run } });
-// Its trial saw that a command can use its model behind our back, so a limit of turns is nothing it keeps: only an automation with none can go without pi.
 const doc = () => ({
   version: 28,
   modelPools: { default: { strong: { candidates: [NEON, GPT], weights: { [NEON]: 3 } } } },
@@ -27,7 +27,9 @@ const doc = () => ({
     entry("other", { provider: "openai", model: "b" }),
   ],
 });
-function fixture({ document = doc(), jobs = [], incomplete = false, trials = [agentTrial({ at: NOW })], under = {}, planned = new Set(["openai", "google-ai-ultra"]) } = {}) {
+/** What each machine says of Antigravity for jobs (issue #1843): mini1, and nobody signed in to it there unless a test says so. */
+const hostsOf = (state) => async () => ({ hosts: jobsOn(state) });
+function fixture({ document = doc(), jobs = [], incomplete = false, trials = [agentTrial({ at: NOW })], under = {}, planned = new Set(["openai", "google-ai-ultra"]), standing = "signed-out" } = {}) {
   const dir = tempDir("model-agents-"), paths = { triggersPath: join(dir, "triggers.json"), projectsFile: null, settingsFile: join(dir, "settings.json"), globalPiDir: null };
   nodeFs.writeFileSync(paths.triggersPath, `${JSON.stringify(document, null, 2)}\n`);
   const read = () => JSON.parse(nodeFs.readFileSync(paths.triggersPath, "utf8")), env = { PI_PROVIDER: "openai", PI_MODEL: "b" };
@@ -36,7 +38,7 @@ function fixture({ document = doc(), jobs = [], incomplete = false, trials = [ag
     for (const job of jobs) { const said = await judge(job.data, { hosts: [], whole: true }, job); if (said?.unknown) incomplete = true; if (said?.refused) rows.push({ jobId: job.id, reason: said.refused }); }
     return { rows, incomplete };
   };
-  const service = createModelAgentActions({ paths, env, now: () => NOW, readLine, trials: async () => { if (trials === null) throw new Error("no answer"); return trials; }, settingUnder: (key) => under[key], planProviders: async () => planned });
+  const service = createModelAgentActions({ paths, env, now: () => NOW, readLine, trials: async () => { if (trials === null) throw new Error("no answer"); return trials; }, settingUnder: (key) => under[key], planProviders: async () => planned, readHosts: hostsOf(standing) });
   return { paths, env, service, read, text: () => nodeFs.readFileSync(paths.triggersPath, "utf8"), write: (next) => nodeFs.writeFileSync(paths.triggersPath, JSON.stringify(next)) };
 }
 const choose = (f, over = {}) => ({ op: "choose", provider: "google-ai-ultra", agent: "antigravity", rest: "pi", expected: modelAgentsDigest(f.read().modelAgents), ...over });
@@ -46,7 +48,7 @@ const refused = async (f, body, words, status = 409) => { const out = await f.se
 test("a choice is one write: the agent, and pi on each automation that needs what it can't do; Undo puts both back", async () => {
   const f = fixture(), before = f.text(), out = await f.service.preview(choose(f), operator), said = out.summary.join(" ");
   assert.equal(f.text(), before, "a preview writes nothing");
-  assert.match(said, /^Antigravity runs the models of Google AI Ultra, once it may take jobs\. No job runs with Antigravity yet, and no setting changes that\./);
+  assert.match(said, /^Antigravity runs the models of Google AI Ultra\. No machine can run a job with Antigravity now: nobody signed in to it on mini1\. Until that changes, nothing starts with it\./);
   // The pool's automation has a limit in dollars, which no other agent keeps to: it stays with pi, and so does the one that uses pi's own things, and the one that would have nothing left.
   assert.match(said, /Fix neon, Fix pool and Fix steered stay with pi, whatever is chosen here\./);
   assert.match(said, /The file gets version 29/);
@@ -90,7 +92,7 @@ test("a limit the deployment sets is a need of every automation, and one that ha
 test("the jobs in line that would stop are named, those that were tried may, and a line nobody read says so", async () => {
   const neon = { provider: "google-ai-ultra", model: "gemini-4-neon" }, f = fixture({ jobs: [{ id: "gh-1", data: neon }, { id: "gh-2", data: neon, attemptsMade: 1 }, { id: "gh-3", data: { ...neon, agent: "pi" } }, { id: "gh-4", data: { modelSelection: { strategy: "random", pool: "strong" } } }, { id: "gh-5", data: { ...neon, fallbackModels: [GPT] } }, { id: "gh-7", data: { ...neon, fallbackModels: ["openrouter/x"] } }] });
   const out = await f.service.preview(choose(f), operator);
-  assert.match(out.summary.join(" "), /2 jobs in line stop, and nothing is spent on them: gh-1 \(an agent that takes no jobs yet\) and gh-7 \(/, "a key does not take over what a plan paid"); assert.doesNotMatch(out.summary.join(" "), /gh-2/);
+  assert.match(out.summary.join(" "), /2 jobs in line stop, and nothing is spent on them: gh-1 \(nobody signed in to the agent of its model\) and gh-7 \(/, "a key does not take over what a plan paid"); assert.doesNotMatch(out.summary.join(" "), /gh-2/);
   assert.match(out.summary.join(" "), /Not every job in line could be read, so more of them may stop/, "which model one that was tried worked on, nobody here knows");
   const role = fixture({ jobs: [{ id: "gh-6", data: { model: "role:strong" } }] }); assert.match((await role.service.preview(choose(role), operator)).summary.join(" "), /Not every job in line could be read/);
 });
@@ -116,7 +118,7 @@ test("a pool keeps and takes a split between agents, and its change says so", as
   const bad = await pools.preview({ op: "change", scope: "default", name: "strong", candidates: [GPT], agents: { [GPT]: { antigravity: 1 } }, expected: modelPoolDigest(before) }, operator); assert.match(bad.refusal, /names an agent that can't run this model/);
 });
 
-const view = (f, trials) => readModelsView({ paths: f.paths, env: f.env, now: NOW, snapshot: null, history: false, reads: { cooldowns: async () => [], status: () => ({ known: true, priced: true, api: "openai", reason: null }), ...(trials === undefined ? {} : { trials: async () => trials }) } });
+const view = (f, trials) => readModelsView({ paths: f.paths, env: f.env, now: NOW, snapshot: { hostBudgets: jobsOn("signed-out") }, history: false, reads: { cooldowns: async () => [], status: () => ({ known: true, priced: true, api: "openai", reason: null }), ...(trials === undefined ? {} : { trials: async () => trials }) } });
 test("the Models view has a word of an agent only once one was tried or chosen, and leaves its line out of who draws now", async () => {
   const f = fixture(); assert.equal((await view(f, [])).agentChoices, undefined);
   const tried = (await view(f, [agentTrial({ at: NOW })])).agentChoices[0];
@@ -127,12 +129,12 @@ test("the Models view has a word of an agent only once one was tried or chosen, 
   assert.deepEqual([neon.share, neon.agents], [82, [{ agent: "antigravity", weight: 35, open: false }, { agent: "pi", weight: 10, open: true }]]);
   assert.equal(neon.shareNow, neon.stoppedBy === null ? 50 : 0); assert.equal(seen.agentChoices[0].trialsUnread, true);
   document.modelAgents = { "google-ai-ultra": "antigravity" }; document.modelPools.default.strong = { candidates: [NEON, GPT] }; f.write(document);
-  const shut = await view(f, null); assert.deepEqual([shut.sharedPools[0].candidates[0].shareNow, shut.sharedPools[0].candidates[0].stoppedBy, shut.sharedPools[0].candidates[1].shareNow], [0, "No job runs with Antigravity yet", 100]);
-  assert.deepEqual(modelsForAgent(shut).agentChoices, [{ provider: "google-ai-ultra", agent: "antigravity", chosen: "antigravity", tried: false }]);
+  const shut = await view(f, null); assert.deepEqual([shut.sharedPools[0].candidates[0].shareNow, shut.sharedPools[0].candidates[0].stoppedBy, shut.sharedPools[0].candidates[1].shareNow], [0, "No machine can run a job with Antigravity now", 100]);
+  assert.deepEqual(modelsForAgent(shut).agentChoices, [{ provider: "google-ai-ultra", agent: "antigravity", chosen: "antigravity", tried: false, nowhere: true }]);
 });
 
 const at = (index, label, run) => ({ kind: "github", repo: "acme/web", flow: "fix", ...run, target: { type: "issue", number: 7 }, trigger: { matched: { index, type: "label", label } } }), RUN = { provider: "google-ai-ultra", model: "gemini-4-neon" };
-const poolsAt = (f, readLine) => createModelPoolActions({ paths: f.paths, env: f.env, now: () => NOW, checkModelsKnown: () => ({ ok: true }), planProviders: async () => new Set(["google-ai-ultra"]), redis: () => ({ get: async () => null }), ...(readLine ? { readLine } : {}) });
+const poolsAt = (f, readLine, standing = "signed-out") => createModelPoolActions({ readHosts: hostsOf(standing), paths: f.paths, env: f.env, now: () => NOW, checkModelsKnown: () => ({ ok: true }), planProviders: async () => new Set(["google-ai-ultra"]), redis: () => ({ get: async () => null }), ...(readLine ? { readLine } : {}) });
 
 test("a job of an automation that is kept with pi, and one that began in any way, is never said to stop", async () => {
   const f = fixture({ jobs: [{ id: "kept", data: at(2, "steered", RUN) }, { id: "approval", data: { ...at(0, "neon", RUN), approvalRequestId: "a" } }, { id: "question", data: { ...at(0, "neon", RUN), questionContinuation: {} } }, { id: "recovery", data: { ...at(0, "neon", RUN), recoveryOf: "x" } }, { id: "parked", data: { ...at(0, "neon", RUN), parkedReply: true } }, { id: "stalled", data: at(0, "neon", RUN), stalledCounter: 1 }] });
@@ -171,22 +173,45 @@ test("a pool's change says whose part nobody draws, who starts nothing by it, wh
   const f = fixture(), expected = modelPoolDigest(f.read().modelPools.default.strong), job = { modelSelection: { strategy: "random", pool: "strong" }, maxCostUsd: "2.00" };
   const readLine = async (judge) => { const rows = []; for (const [id, more, of] of [["gh-1", {}, {}], ["gh-2", { agent: "pi" }, {}], ["gh-3", { parkedReply: true }, {}]]) { const said = await judge({ ...at(1, "pool", job), ...more }, { hosts: [], whole: true }, { id, name: "fix", data: {}, timestamp: NOW, queueName: "q", ...of }); if (said?.refused) rows.push({ jobId: id, reason: said.refused }); } return { rows, incomplete: false }; };
   const alone = await poolsAt(f, readLine).preview({ op: "change", scope: "default", name: "strong", candidates: [NEON], agents: { [NEON]: { antigravity: 1 } }, expected }, operator), said = alone.summary.join(" ");
-  assert.match(said, /No job runs with Antigravity yet, and no setting changes that: its part of google-ai-ultra\/gemini-4-neon is not drawn\./);
+  assert.match(said, /No machine can run a job with Antigravity now: nobody signed in to it on mini1\. Its part of google-ai-ultra\/gemini-4-neon is not drawn\./);
   assert.match(said, /Fix pool starts nothing: no model of the pool is left to draw\./);
-  assert.match(said, /gh-1 as agent-not-allowed/); assert.doesNotMatch(said, /gh-3/);
+  assert.match(said, /gh-1 as agent-signed-out/); assert.doesNotMatch(said, /gh-3/);
   const document = f.read(); document.version = 29; document.modelPools.default.strong = { candidates: [NEON, GPT], agents: { [NEON]: { antigravity: 3, pi: 1 } } }; f.write(document);
   const plain = await poolsAt(f).preview({ op: "change", scope: "default", name: "strong", candidates: [NEON, GPT], weights: { [NEON]: 4 }, expected: modelPoolDigest(document.modelPools.default.strong) }, operator);
   assert.match(plain.summary.join(" "), /google-ai-ultra\/gemini-4-neon is not shared between agents any more: what is chosen on Models runs it\./);
-  assert.doesNotMatch(plain.summary.join(" "), /No job runs with/);
+  assert.doesNotMatch(plain.summary.join(" "), /No machine can run/);
   const fresh = await poolsAt(f).preview({ op: "new", scope: "default", name: "both", candidates: [NEON, GPT], agents: { [NEON]: { antigravity: 1, pi: 1 } } }, operator);
-  assert.match(fresh.summary.join(" "), /its part of google-ai-ultra\/gemini-4-neon is not drawn/);
+  assert.match(fresh.summary.join(" "), /Its part of google-ai-ultra\/gemini-4-neon is not drawn/);
+  // Where a machine can run it: its automation has a limit in dollars, which Antigravity can't stop at, so its part is left out for that one alone.
+  const ready = (await poolsAt(f, readLine, "ready").preview({ op: "change", scope: "default", name: "strong", candidates: [NEON], agents: { [NEON]: { antigravity: 1 } }, expected: modelPoolDigest(document.modelPools.default.strong) }, operator)).summary.join(" ");
+  assert.match(ready, /Antigravity can't stop at your limit in dollars and count what its helpers spend, which Fix pool needs\. Its part of google-ai-ultra\/gemini-4-neon is not drawn there\. Fix pool starts nothing/);
+  assert.match(ready, /gh-1 as agent-guarantee-missing \(it needs what the agent of its model can't do\)/);
+  const free = f.read(); free.triggers[1].run.maxCostUsd = "none"; f.write(free);
+  const open = (await poolsAt(f, readLine, "ready").preview({ op: "change", scope: "default", name: "strong", candidates: [NEON], agents: { [NEON]: { antigravity: 1 } }, expected: modelPoolDigest(document.modelPools.default.strong) }, operator)).summary.join(" ");
+  assert.doesNotMatch(open, /not drawn|starts nothing/);
 });
+
+test("where a machine can run it the choice says so, and only what it can't do keeps an automation from it (issue #1843)", async () => {
+  const jobs = [{ id: "gh-1", data: { ...RUN, maxTurns: 40 } }, { id: "gh-2", data: { ...RUN, steer: true } }];
+  const f = fixture({ standing: "ready", jobs }), said = (await f.service.preview(choose(f, { rest: "leave" }), operator)).summary.join(" ");
+  assert.match(said, /^Antigravity runs the models of Google AI Ultra\. mini1 runs jobs with it\. A job waits while a limit of its plan is full\. Fix steered starts nothing: it has no other model to go on with\. Fix pool goes on without these models/);
+  assert.match(said, /1 job in line stops, and nothing is spent on it: gh-2 \(it needs what the agent of its model can't do\)/);
+  const kept = await confirm(f, choose(f));
+  assert.deepEqual(f.read().triggers.map((one) => one.run.agent ?? null), [null, "pi", "pi", null], "the one that asks nothing it can't do goes to it");
+  assert.doesNotMatch(kept.summary.join(" "), /starts? nothing/);
+  const trial = fixture({ standing: "trial-needed" });
+  assert.match((await trial.service.preview(choose(trial), operator)).summary.join(" "), /mini1 tries it out before the first job\. It costs nothing, and the job waits for it\./);
+  const unread = fixture({ standing: null });
+  assert.match((await unread.service.preview(choose(unread), operator)).summary.join(" "), /Whether mini1 can run it is not known\. Its worker is older, or has just started\./);
+  for (const [standing, reason] of [["trial-failed", /it did not pass its trial on mini1/], ["address-blocked", /a blocklist closes an address it needs on mini1/], ["no-venue", /mini1 runs no job in Docker or Podman, which it needs/]]) { const at_ = fixture({ standing }); assert.match((await at_.service.preview(choose(at_), operator)).summary.join(" "), reason); }
+});
+
 
 test("a project with its own version of a pool is counted by itself: pi is kept where that helps any version, and the one it does not help is named", async () => {
   const dir = tempDir("model-agents-scope-"), triggersPath = join(dir, "triggers.json"), projectsFile = join(dir, "projects.json");
   nodeFs.writeFileSync(projectsFile, JSON.stringify({ version: 1, projects: [{ id: "ops", members: ["github:acme/ops"] }, { id: "web", members: ["github:acme/web"] }] }));
   nodeFs.writeFileSync(triggersPath, JSON.stringify({ version: 29, modelPools: { default: { p: { candidates: [NEON] } }, ops: { p: { candidates: [NEON], agents: { [NEON]: { antigravity: 1 } } } } }, triggers: [entry("all", { modelSelection: { strategy: "random", pool: "p" }, maxTurns: "none" })] }));
-  const service = createModelAgentActions({ paths: { triggersPath, projectsFile, settingsFile: null, globalPiDir: null }, env: { PI_PROVIDER: "openai", PI_MODEL: "b" }, now: () => NOW, readLine: async () => ({ rows: [], incomplete: false }), trials: async () => [agentTrial({ at: NOW })], settingUnder: () => undefined, planProviders: async () => null });
+  const service = createModelAgentActions({ paths: { triggersPath, projectsFile, settingsFile: null, globalPiDir: null }, env: { PI_PROVIDER: "openai", PI_MODEL: "b" }, now: () => NOW, readLine: async () => ({ rows: [], incomplete: false }), readHosts: hostsOf("signed-out"), trials: async () => [agentTrial({ at: NOW })], settingUnder: () => undefined, planProviders: async () => null });
   const out = await service.preview({ op: "choose", provider: "google-ai-ultra", agent: "antigravity", rest: "pi", expected: modelAgentsDigest(undefined) }, operator), said = (out.summary ?? [JSON.stringify(out)]).join(" ");
   assert.match(said, /Fix all stays with pi, whatever is chosen here\./);
   assert.match(said, /Fix all starts nothing for ops: the version of the pool there gives these models to Antigravity alone\. Take that split out of it\./);

@@ -59,7 +59,7 @@ const REFRESH_MS = 24 * 3_600_000;
  * Why a job waits that a person or a known time holds up (defer-reasons.mjs): quiet hours and pauses, a day it waits for, a plan or a model's
  * dollars that are used up until they are not, a sign-in, a fault with a request of its own, and a machine that a person has to upgrade.
  */
-export const HELD_WHYS = Object.freeze(["pause-window", "dispatcher-paused", "deferred-start", "deferred-start-reread", "wait-after", "wait-hold", "subscription-quota", "subscription-reserve", "model-window", "login-signed-out", "fault", "newer-release"]);
+export const HELD_WHYS = Object.freeze(["pause-window", "dispatcher-paused", "deferred-start", "deferred-start-reread", "wait-after", "wait-hold", "subscription-quota", "subscription-reserve", "agent-limit", "model-window", "login-signed-out", "fault", "newer-release"]);
 
 /** Why a follow-up waits (follow-up.mjs `FOLLOW_UP_HELD`) that a person or a known time holds up: dispatch is paused, a request is open or put off, its item was closed. */
 export const FOLLOW_UP_STILL = Object.freeze(["paused", "asked", "on-hold", "item-closed"]);

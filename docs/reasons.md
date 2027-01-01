@@ -46,10 +46,10 @@ request as too long (`container-infra-exit` with `context-overflow`) is not one 
 | `runtime` | the container runtime of a machine, or what the image or the automation asks of it | `container-never-started`, `container-exit-unknown`, `container-detached`, `podman-service-restart-hold-expired`, `recovery-cap`, `recovery-checkpoint-absent`, `recovery-unsafe-extensions`, `recovery-failed` |
 | `network` | the network of a machine | `egress-proxy-missing`, `egress-proxy-stopped`, `netns-keeper-not-holding`, `netns-keeper-crash-loop` |
 | `image` | the job image on a machine | `job-image-missing` |
-| `provider` | an AI provider, or the plan or key that pays for it | `container-infra-exit`, `provider-auth-refused`, `provider-unconfigured`, `credential-expired`, `subscription-usage-unread`, `auth-reauth-required`, `auth-refresh-uncertain`, `auth-store-unavailable`, `auth-usage-unavailable`, `auth-snapshot-too-short`, `auth-adapter-unavailable` |
+| `provider` | an AI provider, or the plan or key that pays for it | `container-infra-exit`, `provider-auth-refused`, `provider-unconfigured`, `credential-expired`, `subscription-usage-unread`, `auth-reauth-required`, `auth-refresh-uncertain`, `auth-store-unavailable`, `auth-usage-unavailable`, `auth-snapshot-too-short`, `auth-adapter-unavailable`, `agent-signed-out` |
 | `secrets` | the source of a secret, on a machine, or what one automation asks of it | `secret-unresolved`, `secret-resolver-unreachable` |
 | `forge` | a forge | none of its own, only where the worker knows it |
-| `setup` | the setup of a machine, for what one automation asks for; a broken settings file and a container runtime that may not be used, for every job there | `config-refused`, `model-relay-refused`, `settings-overlay-invalid`, `backend-unblessed`, `backend-floor-unobserved`, `job-user-unmappable`, `podman-conf-widens-job`, `egress-lists-unenforced`, `egress-helper-outdated`, `private-endpoint-unknown`, `private-endpoint-proxy-outdated`, `openshell-gateway-not-local`, `openshell-global-policy`, `openshell-landlock-missing`, `openshell-gateway-untested`, `openshell-bind-mounts-disabled`, `openshell-ptrace-scope-unprotected`, `openshell-ptrace-scope-too-strict`, `secret-profile-unknown`, `secret-profile-ambiguous`, `secret-bundle-profile-unknown`, `secret-bundle-profile-ambiguous`, `sessions-dir-unset`, `recover-store-unset`, `skills-dir-missing`, `skills-dir-unreadable`, `mcp-config-invalid`, `mcp-server-unknown`, `mcp-sign-in-needed`, `mcp-sign-in-ended`, `mcp-sign-in-changed`, `mcp-sign-in-unconfirmed`, `mcp-unavailable`, `mcp-command-missing`, `job-image-forge-unsupported`, `job-image-replicas-unsupported`, `job-image-commands-unsupported`, `job-image-exclude-tools-unsupported`, `job-image-load-exclusions-unsupported`, `job-image-model-policy-unsupported`, `job-image-model-failover-unsupported`, `job-image-model-roles-unsupported`, `job-image-merge-policy-unsupported`, `job-image-subscription-auth-unsupported`, `job-image-subscription-roles-unsupported`, `job-image-subscription-allowance-unsupported`, `job-image-cost-cap-unsupported`, `job-image-any-uid-unsupported`, `job-image-mcp-unsupported`, `job-image-mcp-sign-in-unsupported`, `job-image-forge-mcp-unsupported`, `job-image-notes-unsupported`, `job-image-view-propose-unsupported`, `job-image-await-input-unsupported`, `job-image-questions-unsupported`, `job-image-approval-gates-unsupported`, `job-image-approval-auth-unsupported`, `job-image-model-relay-unsupported`, `job-image-progress-unsupported`, `job-image-recover-unsupported`, `job-image-secret-files-unsupported`, `job-image-steer-unsupported`, `job-image-main-check-unsupported`, `job-image-run-thinking-level-unsupported`, `job-image-sandbox-layout-unsupported`, `job-image-observable-runner-unsupported` |
+| `setup` | the setup of a machine, for what one automation asks for; a broken settings file and a container runtime that may not be used, for every job there | `config-refused`, `model-relay-refused`, `settings-overlay-invalid`, `backend-unblessed`, `backend-floor-unobserved`, `job-user-unmappable`, `podman-conf-widens-job`, `egress-lists-unenforced`, `egress-helper-outdated`, `private-endpoint-unknown`, `private-endpoint-proxy-outdated`, `openshell-gateway-not-local`, `openshell-global-policy`, `openshell-landlock-missing`, `openshell-gateway-untested`, `openshell-bind-mounts-disabled`, `openshell-ptrace-scope-unprotected`, `openshell-ptrace-scope-too-strict`, `secret-profile-unknown`, `secret-profile-ambiguous`, `secret-bundle-profile-unknown`, `secret-bundle-profile-ambiguous`, `sessions-dir-unset`, `recover-store-unset`, `skills-dir-missing`, `skills-dir-unreadable`, `mcp-config-invalid`, `mcp-server-unknown`, `mcp-sign-in-needed`, `mcp-sign-in-ended`, `mcp-sign-in-changed`, `mcp-sign-in-unconfirmed`, `mcp-unavailable`, `mcp-command-missing`, `job-image-forge-unsupported`, `job-image-replicas-unsupported`, `job-image-commands-unsupported`, `job-image-exclude-tools-unsupported`, `job-image-load-exclusions-unsupported`, `job-image-model-policy-unsupported`, `job-image-model-failover-unsupported`, `job-image-model-roles-unsupported`, `job-image-merge-policy-unsupported`, `job-image-subscription-auth-unsupported`, `job-image-subscription-roles-unsupported`, `job-image-subscription-allowance-unsupported`, `job-image-cost-cap-unsupported`, `job-image-any-uid-unsupported`, `job-image-mcp-unsupported`, `job-image-mcp-sign-in-unsupported`, `job-image-forge-mcp-unsupported`, `job-image-notes-unsupported`, `job-image-view-propose-unsupported`, `job-image-await-input-unsupported`, `job-image-questions-unsupported`, `job-image-approval-gates-unsupported`, `job-image-approval-auth-unsupported`, `job-image-model-relay-unsupported`, `job-image-progress-unsupported`, `job-image-recover-unsupported`, `job-image-secret-files-unsupported`, `job-image-steer-unsupported`, `job-image-main-check-unsupported`, `job-image-run-thinking-level-unsupported`, `job-image-sandbox-layout-unsupported`, `job-image-observable-runner-unsupported`, `agent-trial-failed` |
 | `unknown` | something the worker has no word for | `worker-error` |
 
 Where the worker knows more, the cause is a more exact one: a `worker-error` of a forge that did not answer is `forge`.
@@ -1269,14 +1269,15 @@ tried for it, or the worker does not have an agent by that name. The run's page 
 it works", for example; for an agent the worker does not have, the comment on the item names that agent instead. Nothing was spent, the job is not tried again, and no other agent took it over, since that one would
 draw from another limit.
 
-pi is the only agent of this release and can do all of it, so you only meet this for a job that was made by hand.
+pi can do all of it. Antigravity can't stop at a limit in dollars, for example, or take a message while it works: [agents](agents.md#what-each-agent-can-do) has the whole table.
 
 What to do: take what is missing out of the automation, or run it with pi. See [agents](agents.md).
 
 ### agent-not-allowed
 
-An agent other than pi was chosen for this job's model, on Models or as `modelAgents` in the triggers file, or its pool gives the model to that agent alone (`agents`), and pi-dispatch lets no job run with that agent yet. No setting
-changes that. Nothing was spent, the job is not tried again, and pi did not take it over, since it would draw from another limit.
+An agent other than pi was chosen for this job's model, on Models or as `modelAgents` in the triggers file, or its pool gives the model to that agent alone (`agents`), and the worker that took the job runs none with that agent: it has neither
+Docker nor Podman, or it is of an older release. You also meet this where `run.agent` holds the automation to pi and its pool has no share with pi. Nothing was spent, the job is not tried again, and pi did not take it over, since it would
+draw from another limit.
 
 A pool does not meet this while it has another model: it leaves this one out and draws from the rest. A list of other models goes on with its next one, except from a plan to a model an
 API key pays for.
@@ -1289,9 +1290,61 @@ What to do: let pi run those models again, on Spend > Models > What runs each mo
 An agent other than pi said it was done, but a tool it had asked for was refused. That is not done: a part of the work may be missing. The run's page names the tool. What it
 changed is kept, and the job is not tried again, since the next try would meet the same refusal.
 
-pi does not end this way: a tool it may not use is not there for it, so it works without. No job of this release runs with another agent, so you do not meet this yet.
+pi does not end this way: a tool it may not use is not there for it, so it works without.
 
 What to do: allow the tool in the automation where the work needs it, or run it with pi.
+
+### agent-venue-unsupported
+
+The model of this job is set to run with an agent other than pi. Such an agent runs in Docker or Podman, on the machine's own job image, which is the one its trial used. This job was to run in a sandbox of another kind (`run.backend`) or on an
+image of its own (`run.image`). Nothing was spent, and pi did not take it over, since it would draw from another limit.
+
+What to do: take `run.backend` or `run.image` out of the automation, or run its model with pi.
+
+### agent-address-blocked
+
+The model of this job is set to run with Antigravity. Its program needs `oauth2.googleapis.com`, `daily-cloudcode-pa.googleapis.com` and `www.googleapis.com`. A job that runs with it gets these three by itself, but a blocklist always wins, and
+everyone's blocklist or the one of the job's project names one of them. Nothing was spent, and pi did not take the job over.
+
+What to do: take the address off the blocklist, on Fleet > Network or on the project's page, or run the model with pi. See [egress](egress.md).
+
+### agent-trial-failed
+
+Before a machine runs a job with an agent other than pi, it tries that very version out on its own job image, with a stand-in model and without a network. The trial costs nothing and starts by itself. Here it saw something that must not be, or
+the job image is of a release that can't be tried, or three trials in a row ended well and left no record that the worker could find. Nothing was spent, and pi did not take the job over.
+
+What to do: run `pi-dispatch agent try antigravity` on that machine and read what it says. An older job image can't be tried: rebuild it from this release. Until it passes, run the model with pi.
+
+### agent-signed-out
+
+The agent this job runs with has a sign-in of its own for each machine. Nobody signed it in on the machine that took the job, or its provider takes that sign-in no more. The worker sees that before anything is spent. If the sign-in ends while a run
+works, that try ends with this reason too, what it changed is kept, and the next try is refused before it starts. pi does not take the job over, since it would draw from another limit.
+
+What to do: on that machine, run `pi-dispatch agent sign-in antigravity`, then run the job again. Or run its model with pi.
+
+### agent-did-nothing
+
+An agent other than pi said it was done, and had not used one tool. It read nothing and it changed nothing, so its word is not taken. The job is not tried again.
+
+What to do: read what it said on the run's page, and say in the task what has to be done. If an answer alone is what you want, run it with pi, which may end that way.
+
+### agent-stopped
+
+An agent other than pi used something of its own that pi-dispatch takes from it, or something in the job answered in its place. The run was ended there. What it changed is kept, and the job is not tried again.
+
+What to do: look at the last lines of the run. If you see nothing wrong, run it again or run it with pi. If it keeps happening, please report it: a newer version of the agent may work in another way.
+
+### agent-tools-lost
+
+An agent other than pi works with the tools pi-dispatch hands it. It lost them while it worked, so it could not finish. What it changed is kept, and the job is not tried again, since part of the work may be done.
+
+What to do: look at what is changed, then run it again. If it keeps happening, run it with pi.
+
+### agent-model-unknown
+
+An agent other than pi was to run a model it does not have, in the account it is signed in with. Nothing was changed, and the job is not tried again.
+
+What to do: choose another model on the automation or on Models, or run this one with pi.
 
 ### backend-floor-unobserved
 
@@ -1418,7 +1471,7 @@ The subscription the job's AI model runs on refused it for a limit, after the jo
 it again would do from the beginning what it may have done already: a second push, a second comment, a second deployment.
 So it ends here, and its record keeps what it cost. It ends like this when a fresh reading of the plan confirms the limit,
 and when nothing rules it out: the plan's usage could not be read, say, or the job image is too old to say whether a tool
-ran. When the reading shows room, the job is tried again as before. The issue is told:
+ran. With [Antigravity](agents.md#run-jobs-with-antigravity) Google's own refusal is enough, since the numbers it shows run behind. When the reading shows room, the job is tried again as before. The issue is told:
 
 > Failed: the subscription this job's AI model runs on refused it for a limit after the job had begun to work, so it is not
 > started again from the beginning, which could do the same work twice. Partial work may exist. Look at what it left, then

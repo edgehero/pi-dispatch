@@ -52,6 +52,27 @@ test("issue #1309: a run's cause comes from the job's closed fields, an answer's
 	for (const [, cause] of cases) assert.ok(WORK_CAUSES.includes(cause));
 });
 
+test("issue #1843: what each attempt took of its agent's plan is added up once on the run, and pi's runs have no such field", () => {
+	const record = (attempt, week, over = {}) => runRecord({ attempt, agent: "antigravity", planUsed: [{ window: "seven-day", used: week, after: 50 }], ...over });
+	// The record holds what all its tries took, and the recorder is told this one's share beside it (`took`).
+	const add = (current, r, final, took = r.planUsed) => mergeWorkRun(current, workRunOf({ job: forgeJob(), record: r, final, runId: "gh-d-1", planUsed: took ?? null }), 1);
+	const first = add(emptyWorkRecord("github:acme/web#12", 1), record(1, 1.2), false);
+	assert.deepEqual(first.runs[0].planUsed, [{ window: "seven-day", used: 1.2 }]);
+	const again = add(first, record(1, 1.2), true);
+	assert.deepEqual(again.runs[0].planUsed, [{ window: "seven-day", used: 1.2 }], "the same attempt twice took it once");
+	assert.deepEqual(add(first, record(2, 3.2), true, [{ window: "seven-day", used: 2, after: 52 }]).runs[0].planUsed, [{ window: "seven-day", used: 3.2 }], "never what the record says of both");
+	assert.deepEqual(add(first, record(2, 1.2, { agent: undefined, planUsedBy: "antigravity" }), true, null).runs[0].planUsed, [{ window: "seven-day", used: 1.2 }], "nor again where pi did the next one");
+	// One that pi could not start and another agent did is that one's.
+	const waited = add(emptyWorkRecord("github:acme/web#12", 1), runRecord({ attempt: 1, budgetReserved: false, tokens: null, exitCode: null }), false), then = add(waited, record(2, 2, { provider: "google-ai-ultra", model: "gemini-4-neon", exitCode: 0 }), true).runs[0];
+	assert.deepEqual([waited.runs[0].agent, then.agent, then.model, then.planUsed], [undefined, "antigravity", "gemini-4-neon", [{ window: "seven-day", used: 2 }]]);
+	assert.deepEqual(add(first, record(2, 2, { planUsed: undefined }), true).runs[0].planUsed, [{ window: "seven-day", used: 1.2 }], "one that did not say takes nothing away");
+	// Two agents did the tries of one run: how long each of them worked is known.
+	const timed = (attempt, minutes, over) => record(attempt, 2, { startedAt: new Date(0).toISOString(), endedAt: new Date(minutes * 60_000).toISOString(), exitCode: 0, budgetReserved: true, ...over });
+	const pis = add(emptyWorkRecord("github:acme/web#12", 1), timed(1, 30, { agent: undefined, planUsed: undefined }), false), both = add(pis, timed(2, 5), true).runs[0];
+	assert.deepEqual(["agentMs" in pis.runs[0], both.agent, both.workedMs, both.agentMs], [false, "antigravity", 35 * 60_000, 5 * 60_000]);
+	assert.equal("planUsed" in add(emptyWorkRecord("github:acme/web#12", 1), record(1, 1, { agent: undefined }), true).runs[0], false);
+});
+
 test("issue #1309: what a run record adds to its item, and the runs that are on no item", () => {
 	const fact = workRunOf({ job: forgeJob(), record: runRecord(), final: true, runId: "gh-d-1" });
 	assert.deepEqual(fact, { item: "github:acme/web#12", type: "issue", project: null, pullRequest: null, attempt: "1", micros: 420000, final: true, run: { runId: "gh-d-1", flow: "fix", triggerIndex: 0, outcome: "completed", reason: "ok", ran: false, cause: "start", endedAt: Date.parse("2026-12-12T10:07:30.000Z") } });

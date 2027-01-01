@@ -39,7 +39,11 @@ until it is running, so both commands you already run say it before a single job
 
 `PI_UPDATES_LOOK=1` (off by default) has each worker host read `registry.npmjs.org` and `api.github.com` once a day, from the host and never from a job. This policy governs jobs, so it does not cover those requests: `PI_UPDATES_PROXY` is what sends them through a proxy, with no direct fallback. Each is bounded to five seconds and 1 MiB and follows no redirect. See [Updates](console.md#updates).
 
-A trial of [another agent](agents.md#try-another-agent) fetches that agent once, while its image is built, from `storage.googleapis.com`. A person starts it. The trial itself has no network.
+A trial of [another agent](agents.md#try-another-agent) fetches that agent once, while its image is built, from `storage.googleapis.com`. A person starts it, or the first job that was set to that agent. The trial itself has no network.
+
+A job that runs with **Antigravity** reaches three addresses beside your list: `oauth2.googleapis.com`, `www.googleapis.com` and `daily-cloudcode-pa.googleapis.com`. They are open for that job alone, and `egress-blocklist.conf` still wins: a job that needs one you block is refused before it starts ([`agent-address-blocked`](reasons.md#agent-address-blocked)). The commands of the job can reach the three too, and `www.googleapis.com` serves more of Google than the sign-in. So think of that one before you set a job with private data to it. What Antigravity reports about itself, to `play.googleapis.com`, is refused and not listed as a refusal.
+
+Before and after such a job a small container asks Antigravity how full its limits are. It holds the sign-in and nothing of a job, and it does **not** go through the egress proxy. Only Google's own program runs in it, and its reports to `play.googleapis.com` are closed there as well.
 
 ## Inspect connections in the console
 

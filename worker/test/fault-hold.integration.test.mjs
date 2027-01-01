@@ -733,6 +733,8 @@ test("what a job uses, and which jobs count", () => {
 	const facts = (data, effective = null) => factsOf({ id: "x", data }, { host: "m1", image: "img", venue: "local", effective });
 	const none = { secrets: undefined, bundle: undefined, provider: undefined, providerHere: undefined, payer: undefined };
 	assert.deepEqual(facts(forge), { ...none, machine: "m1", venue: "m1|local", image: "m1|img", automation: "a", automationHere: "m1|a", forge: "github", forgeHere: "m1|github" });
+	const ran = (agent) => facts(forge, { ...forge, provider: "google-ai-ultra", model: "gemini-4-neon", ...(agent === undefined ? {} : { agent }) });
+	assert.deepEqual([ran("antigravity"), ran("pi"), ran()].map(({ provider, payer }) => [provider, payer]), [[undefined, "m1|antigravity"], ["google-ai-ultra", "m1|google-ai-ultra"], ["google-ai-ultra", "m1|google-ai-ultra"]], "another agent asks its maker itself, so pi's jobs on that provider are no part of its fault (issue #1843)");
 	assert.equal(factsOf({ id: "x", data: forge }, { host: "m1", bundle: "vault" }).bundle, "m1|vault", "what its project gives it");
 	const folder = (more) => of({ kind: "local", folder: "/x", flow: "docs", ...more });
 	assert.deepEqual([folder({}) === folder({}), folder({}) === folder({ flow: "other" }), folder({ folderTask: { item: "local:web#4", n: 1, scratch: "/s" } })], [true, false, "local:web#4"]);

@@ -26,6 +26,8 @@
  * with its pages, the fleet reader, the insights assembler and its pricing, and the live hub, and for #642 the write
  * planners and the action deps) are loaded here and nowhere else, by `loadModules`; `runCli` takes them injected, so its tests run on fakes, and `--help` loads none.
  */
+import { overlayHasExtensions } from "@edgehero/pi-dispatch/host-loads";
+import { packagesNeedPi } from "@edgehero/pi-dispatch/sign-in-packages";
 import { publishRedactor } from "@edgehero/pi-dispatch/doctor-results";
 import * as nodeFs from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -1042,8 +1044,11 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     });
     // Issue #1683: the shared pools. Its preview asks the worker's own functions of each job in line, and of one that drew a model already its
     // stored choice. Which providers a plan pays for comes from the machines' own word, and is not known where none gave it.
+    // Issue #1843: what each machine says of the agents it can run, what the deployment sets for a job, and whether pi packages are staged.
+    const readHostsNow = () => m.readModel.readHosts({ url: side.paths.valkeyUrl, now, prune: false }), settingHere = (key) => m.readModel.settingUnder(key, side.env, { deploymentDir: config.dir, fs });
+    const packagesHere = () => packagesNeedPi(m.readModel.readStagedPackages({ globalPiDir: side.paths.globalPiDir, fs }).packages) || overlayHasExtensions(side.paths.globalPiDir, { allowed: side.env.PI_GLOBAL_ALLOW_EXTENSIONS !== "0", fs });
     const modelPools = m.modelPoolPlans?.createModelPoolActions({
-      paths: side.paths, env: side.env, fs, now,
+      paths: side.paths, env: side.env, fs, now, readHosts: readHostsNow, settingUnder: settingHere, packagesStaged: packagesHere,
       checkModelsKnown: m.modelCatalog?.checkModelsKnown,
       readLine: async (judge) => fleet.modelRoleSkew(await fleet.waiting(), judge),
       redis: () => redis ?? null,
@@ -1056,9 +1061,10 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     const modelAgents = m.modelAgentPlans?.createModelAgentActions({
       paths: side.paths, env: side.env, fs, now,
       trials: async () => { const read = await m.updatesView.readAgentTrials(redis); if (read === null) throw new Error("the trials could not be read"); return read; },
-      settingUnder: (key) => m.readModel.settingUnder(key, side.env, { deploymentDir: config.dir, fs }),
-      packagesStaged: () => m.readModel.readStagedPackages({ globalPiDir: side.paths.globalPiDir, fs }).packages.length > 0,
+      settingUnder: settingHere,
+      packagesStaged: packagesHere,
       planProviders: async () => m.subscriptionAuthView.planProvidersOf(await m.readModel.readSubscriptionStatusOf({ url: side.paths.valkeyUrl, now }), { now: now() }),
+      readHosts: readHostsNow,
       readLine: async (judge) => fleet.modelRoleSkew(await fleet.waiting(), judge),
     });
     let actionDeps;
@@ -1515,7 +1521,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // Here and nowhere a tool's context is built, so a person's page is the only way to it (DES-ADMIN-VIA-PI-EXTENSION).
     const triggerEnvironment = m.triggerEnvironmentPlans?.createTriggerEnvironmentActions({
       paths: side.paths, env: side.env, fs, now,
-      readHosts: () => m.readModel.readHosts({ url: side.paths.valkeyUrl, now, prune: false }),
+      readHosts: readHostsNow, packagesStaged: packagesHere,
       readHostLoads: () => pageDeps.hostLoads(),
       readSkew: async (index, proposedFs) => fleet.triggerSkew(index, await fleet.waiting(), { fs: proposedFs }),
       // Issue #1140: the open questions the trigger asked under the digest the change moves, read off the question store.

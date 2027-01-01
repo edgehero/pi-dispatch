@@ -21,6 +21,7 @@ import { decideJobUser, JOB_USER_FIX, makeDaemonFactsReader, relabelsPrivateMoun
 import { DEFAULT_EGRESS_PROXY, NETWORK_SUFFIX, createJobNetwork, egressArmed, egressEnv, egressProxyName, networkEndpoints, networkExists, networkNameFor, removeJobNetwork, removeNetworkOrSay } from "./egress.mjs";
 import { NETNS_KEEPER, makeDetachGate, runtimeFromFacts } from "./netns-keeper.mjs";
 import { NETNS_KEEPER_START } from "./podman-stack.mjs";
+import { storeInFolder } from "./private-store-boundary.mjs";
 import { makePodmanServiceReader, observeRootfulConf, rootfulConfRefusal } from "./runtime-observations.mjs";
 import { isSandboxTombstone, readManifest, readRetained, sandboxEntryName } from "./sandbox-store.mjs";
 import { SANDBOX_LAUNCHERS, SANDBOX_OPEN_GRACE_MS, sandboxLauncher, sandboxSyncRefusal, sandboxVenueOf, sandboxVenuePolicy, sandboxVenueRefusal, sandboxVenues, sandboxWindowRefusal } from "./sandbox-policy.mjs";
@@ -956,6 +957,8 @@ export async function openSandbox({
 	onGrantsUnchecked = () => {},
 	// Issue #1360: whether a host port to publish is taken. Seamed, so no test listens on a real port.
 	portInUse = hostPortInUse,
+	// Issue #1843: this machine's private stores (`standingStores`), which no shell in a kept folder may see either.
+	stores = {},
 }) {
 	// The posture is REQUIRED, and a boolean. Every other part of this function defaults safely; this one would
 	// default to the open bridge, which is the dropped part this function exists to stop a caller dropping.
@@ -965,6 +968,19 @@ export async function openSandbox({
 	const pinning = typeof pin === "function";
 	const resolved = resolveSandbox({ jobId, sandboxDir, retentionHours, publish, blessed, now, pin: pinning, ...(fs ? { fs } : {}), ...(fileExists ? { fileExists } : {}) });
 	if (resolved.refused) return resolved;
+	// A clone stands in the kept run's own folder, which holds no store of this machine, also where nobody can say where those are.
+	const clone = typeof resolved.manifest.workspace === "string" && insideDir(resolved.manifest.dir, resolved.manifest.workspace);
+	const storeRefusal = () => {
+		let held;
+		try { held = storeInFolder(resolved.manifest.workspace, stores, fs ? { fs } : {}); } catch (error) {
+			if (clone) return null;
+			if (error?.unknownStores === true) return { refused: "auth-store-unavailable", message: `whether the folder of ${jobId} holds this machine's sign-ins or keys is not known: ${error.message}. Put that right (pi-dispatch doctor says how it is read), then open it again` };
+			held = "auth-store-unavailable";
+		}
+		return held === null ? null : { refused: held, message: `the folder of ${jobId} holds a store of this machine's sign-ins or keys, or whether it does could not be read, and a program that the run left there could read it in this shell: move the store out of it (PI_AUTH_STORE_DIR), or sign out first` };
+	};
+	const holdsStore = storeRefusal();
+	if (holdsStore !== null) return holdsStore;
 	if (resolved.manifest.origin === "prepared") {
 		const saved = resolved.manifest.sandboxEgress;
 		if (typeof saved?.armed !== "boolean" || typeof saved.proxy !== "string" || saved.proxy !== egress.proxy || (egress.armed && !saved.armed)) return { refused: "sandbox-egress-changed", message: "The prepared sandbox's egress settings changed. Prepare it again with this deployment's current settings." };
@@ -1242,6 +1258,9 @@ export async function openSandbox({
 		// THE CALLER'S BANNER, AFTER THE LAST REFUSAL (issue #462): the CLI prints "opening ..." from here, and it ran before
 		// the network was created, so a leftover network printed the banner and then refused. Inside the `try`, so a hook
 		// that throws still has this session's network removed by the `finally`.
+		// Issue #1843: its network may have taken a while, and somebody may have signed in meanwhile.
+		const holdsNow = storeRefusal();
+		if (holdsNow !== null) return holdsNow;
 		await beforeLaunch({ resolved, args, network, runtime: bin });
 		if (monitorSession) {
 			try { sessionWatch = await monitorSession({ resolved, args, network, runtime: bin, admittedRuntime: jobUser?.runtime ?? null }); }
