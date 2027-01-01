@@ -801,6 +801,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// Issue #1605: what the run record says of the job's logins, once a container starts on them or where an earlier attempt did.
 		// Up here because `carryLiveSkip` reads it at every end, one before any login was looked at too.
 		let loginsRan = null;
+		// Whether this job's own pin was written by this attempt: its record then no longer says that the logins it names are only those it would have used.
+		let loginsPinned = false;
 		// Issue #1843: what the run took from each limit of another agent's plan, in percent, where both answers could be had.
 		let planUsedRan = null;
 		const carryLiveSkip = (target) => {
@@ -818,6 +820,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				if (selectedEffective?.modelSelectionInfo) target.modelSelectionInfo = selectedEffective.modelSelectionInfo;
 				if (randomSelection) job[MODEL_SELECTION_FINISH] = { attempt: randomSelection.attempt, revision: randomSelection.revision };
 				if (loginsRan?.length) target.logins = loginsRan;
+				if (loginsRan?.length && loginSource?.own !== true && !loginsPinned) target.loginsIdle = true;
 				if (providerFailureRan) target.providerFailure = providerFailureRan;
 				if (providerMessageRan) target.providerMessage = providerMessageRan;
 				if (modelRolesRan) target.modelRoles = modelRolesRan;
@@ -1988,6 +1991,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		let chosenOnPlan = false;
 		// And whether a try before this one may have done some of the work. `attemptMark` is the model this try's container was asked for with, null before that.
 		let chosenWorked = false, attemptMark = null;
+		// Issue #1869: a recovery begins on the model of its checkpoint, which says nothing of the list. Whether that was kept to its plans is what the run before it says.
+		const keptToPlans = () => (job.data?.recoveryOf ? loginSource?.onPlan === true : chosenOnPlan);
 		const writeAttempt = (more) => writeModelAttempt(redis, modelAttemptId, { ref: attemptMark, modelWhy: selectedEffective?.modelWhy, onPlan: chosenOnPlan, ...more });
 		// Issue #1580: the fault that kept a candidate of a pool or a fallback list out, for a job it left none.
 		let faultOfPool = null;
@@ -3163,7 +3168,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				} : {}),
 				// Issue #1605: whether the logins above are still the right ones now that the conversation this run resumes is known, which a
 				// pull request's is only after the mint. Else they are written down as they should be and the job is taken up again.
-				...(loginSource !== null && deps?.settleLogins ? { settleLogins: (session) => deps.settleLogins(job, { ...loginSource, payers: selectedEffective?.payers ?? loginSource.payers, extra: onExtraUsage }, session, { project: loginProject }) } : {}),
+				...(loginSource !== null && deps?.settleLogins ? { settleLogins: (session) => deps.settleLogins(job, { ...loginSource, payers: selectedEffective?.payers ?? loginSource.payers, onPlan: keptToPlans(), extra: onExtraUsage }, session, { project: loginProject }) } : {}),
 				...(Object.keys(loginSource?.chosen ?? {}).length > 0 ? { chosenLogins: loginSource.chosen, heldProviders: Object.keys(loginSource.allowed ?? {}) } : {}),
 				// Issue #1309 part 4: the closed item check with the two facts only this pickup holds: when the job was asked for
 				// (its queue time, or a later Start now), and whether an attempt of it was made already. Deps, never job fields.
@@ -3236,7 +3241,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						const payers = { ...loginSource.payers, ...selectedEffective?.payers };
 						payerWritten = JSON.stringify(payers) !== JSON.stringify(loginSource.payers ?? {});
 						ranWritten = Object.values(payers).includes("credit") && !hasNoTools(effectiveJob);
-						try { await deps.writeLoginPin(job, { ...loginSource, logins: started, payers, onPlan: chosenOnPlan, extra: onExtraUsage, ran: ranWritten, fresh: false }); freshWritten = isNewWork(loginSource); }
+						try { await deps.writeLoginPin(job, { ...loginSource, logins: started, payers, onPlan: keptToPlans(), extra: onExtraUsage, ran: ranWritten, fresh: false }); freshWritten = isNewWork(loginSource); loginsPinned = true; }
 						catch (cause) { throw new InfraRetry("the run's logins could not be written down", { cause, reason: "container-never-started", budgetReserved: false }); }
 						loginsRan = recordedLoginsOf(selectedEffective ?? job.data, { ...loginSource, logins: selectedEffective?.logins ?? loginSource.logins });
 					}
@@ -3305,7 +3310,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						// Issue #1606: a run on the credit that may have used its tools is not started again on it, whatever it failed of.
 						if (ctx.planCredit) {
 							creditAfterTools = !noToolRan(effectiveJob, r);
-							if (!creditAfterTools && ranWritten && r?.code !== 0) await pinWithout({ payers: { ...loginSource.payers, ...selectedEffective?.payers }, onPlan: chosenOnPlan });
+							if (!creditAfterTools && ranWritten && r?.code !== 0) await pinWithout({ payers: { ...loginSource.payers, ...selectedEffective?.payers }, onPlan: keptToPlans() });
 						}
 						if (r?.exitAuth === "verified" && r?.exitLineCode === r?.code && r?.aborted !== true && typeof r.providerMessage === "string" && r.providerMessage !== "") {
 							providerMessageRan = r.providerMessage;

@@ -94,6 +94,40 @@ test("a job that was never held to its plans goes on with a key after an answer 
 	assert.deepEqual(await idle.looks(1), WAITS, "its own try keeps it on a plan, as its mark says");
 });
 
+test("a recovery and a reply on a pull request say of their list what the run before them said (issue #1869)", async () => {
+	const manifest = { v: 1, runId: "gh-1", seq: 4, attempt: 1, host: "h", kind: "live", quiesced: "frozen", at: 1, transcript: { bytes: 1, sha256: "0".repeat(64) }, workspace: { commit: "c".repeat(40), baseSha: "b".repeat(40), objectFormat: "sha1", partial: false, ignoredDropped: false, counts: {}, git: {} }, piVersion: "1.2.0", imageDigest: null, venue: "local", provider: "anthropic", model: CLAUDE.split("/")[1] };
+	const RECOVERY = { id: "gh-1.r1", data: { recover: true, recoveryOf: "gh-1", recovery: 1 }, deps: { hostName: "h",
+		imagePreflight: async () => ({ ok: true, image: "job:current", piVersion: "1.2.0", imageDigest: `sha256:${"d".repeat(64)}`, capabilities: ["exitAuth", "modelPolicy", "modelRoles", "modelFailover", "subscriptionAuth", "costCap", "recover"] }),
+		prepareWorkspace: async () => ({ workspaceDir: "/w", workspace: "/j/workspace", jobDir: "/j", sha: "b".repeat(40) }),
+		workspaceCheckpointer: { readManifest: async () => ({ ok: true, manifest, transcriptPath: "/store/t.jsonl" }), restore: async () => ({ written: 1, removed: 0 }), primeBase: async () => ({ ok: true }), baseSourceUrl: (id) => `file:///store/${id}/repo.git`, remove: async () => ({ removed: true }) },
+		runBudgetLedger: { claimSlot: async () => "carried", nextSeq: async () => 5, settleHold: async () => ({ moved: true, statuses: [] }), releaseHold: async () => ({ moved: true, statuses: [] }), settleCrashed: async () => ({ settled: [] }), remove: async () => ({ ok: true }) },
+		readCheckpointPointer: async () => ({ v: 1, host: "h", hostQueue: null, seq: 4, attempt: 1, at: 1, jobDir: "job-abc" }), removeCheckpointPointer: async () => true, stageRecovered: async () => ({ hostDir: "/j/session", key: null, resume: true, reason: "recovered", bytes: 1 }), resetTrustPaths: async () => ({ deleted: 0, written: 0 }), baseHasExtensions: async () => false, enqueueRecovery: async () => ({ enqueued: true, jobId: "gh-1.r2", n: 2 }) } };
+	// Its talk is known once its branch was read, after its logins were taken.
+	const reply = (at) => ({ id: "gh-2", data: { parkedReply: true, resume: true, target: { type: "pull_request", number: 1 } }, deps: { isParked: () => true, sessionsDir: "/s", prepareWorkspace: async () => ({ workspaceDir: "/w", jobDir: "/j", session: { resume: true, parkedSource: { runId: "gh-1", at } } }) } });
+	const pin = async (s, id) => (await s.w.pinned(id)).onPlan;
+	for (const held of [true, false]) {
+		const begun = async () => { const s = await machine({ refs: [NEON, CLAUDE, KEY], choice: held ? AGY : null }); Object.assign(s, { full: true, without: "google-ai-ultra" }); assert.deepEqual(await s.look(), on(ON_CLAUDE)); s.choice = null; s.records.length = 0; return s; };
+		const dies = await begun();
+		assert.deepEqual([await dies.look(0, RECOVERY), await pin(dies, "gh-1.r1")], [on(ON_CLAUDE), held ? true : undefined], "a recovery");
+		const talks = await begun(), own = reply(talks.w.clock.at - 1000);
+		talks.claudeFull();
+		for (let n = 0; n < 5; n++) { const { ran } = await talks.look(0, own); talks.w.clock.at += 61_000; if (ran.length > 0) break; }
+		assert.deepEqual(talks.ran.slice(1), held ? [] : [`${KEY} pi key`], "a reply");
+		// One that is no reply goes on with the talk alone: it is a new request, by its list as it stands.
+		const asks = await begun(), { parkedReply, ...data } = own.data;
+		asks.claudeFull();
+		assert.deepEqual(await asks.look(0, { ...own, data }), WAITS);
+		asks.w.clock.at += 61_000;
+		assert.deepEqual(await asks.look(0, { ...own, data }), on(`${KEY} pi key`), "a new request");
+	}
+	// Nothing changed: its own walk holds it as the run before was held, so it starts at its first look.
+	for (const refs of [[CLAUDE, KEY], [NEON, CLAUDE, KEY]]) {
+		const same = await machine({ refs, choice: AGY });
+		same.full = true;
+		assert.deepEqual([await same.look(), await same.look(0, reply(same.w.clock.at - 1000)), await pin(same, "gh-2")], [on(ON_CLAUDE), on(ON_CLAUDE), true]);
+	}
+});
+
 test("a container that could not start did no work, whatever its exit says (issue #1869)", async () => {
 	const NEVER = { code: 125, aborted: false };
 	const s = await machine({ refs: [CLAUDE, GPT], bindings: BOTH });

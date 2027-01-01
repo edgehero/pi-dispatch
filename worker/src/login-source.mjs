@@ -25,6 +25,7 @@
 import { loginsAskedOf } from "./login-choice.mjs";
 import { choiceBy, chooseLogins, loginAllowed, loginsAllowed, onlyLoginsAskedOf } from "./login-limits.mjs";
 import { LOGIN_PIN_FINISHED_TTL_MS, LOGIN_PIN_TTL_MS, readLoginPin, writeLoginPin } from "./login-pins.mjs";
+import { agentJobGoesOn } from "./model-agents.mjs";
 import { subscriptionRoutes } from "./model-ref.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 
@@ -89,8 +90,8 @@ export function makeLoginSource({ redis, findLogins, projects = () => [], source
 			return stays ? held(own, { own: true, fresh: true, chosen: decided.chosen, allowed: decided.allowed, prefer: decided.prefer }) : decided;
 		}
 		if (own && own.moved === null) return held(own, { own: true, ran: own.ran === true });
-		// The attempt before this one says it ran on a login, and what holds this one to it is gone.
-		if (own === null && Array.isArray(priorRecord?.logins) && priorRecord.logins.length > 0) return { refused: "login-pin-missing" };
+		// The attempt before this one says it ran on a login, and what holds this one to it is gone. One that says no container of this job had begun on it (`loginsIdle`) lost nothing.
+		if (own === null && Array.isArray(priorRecord?.logins) && priorRecord.logins.length > 0 && priorRecord.loginsIdle !== true) return { refused: "login-pin-missing" };
 		const decided = await decide(job, { project, goesOnWith, was });
 		return own === null || decided.newer || decided.refused || decided.wait ? decided : await movedOf(own, decided);
 	}
@@ -198,6 +199,8 @@ export const isNewWork = (source) => source.fresh === true || Boolean(source.mov
  *
  * What pays is settled the same way (issue #1606): `source.payers` is what this attempt was admitted on. A conversation nobody can say
  * the payer of goes on on the plan, and one that is not resumed after all is new work, which asks the plan first.
+ *
+ * And whether its list is kept to its plans (issue #1869), for a job that goes on with that run: a new request which finds its conversation is not held.
  */
 export function makeSettleLogins({ redis, loginsOf, host = null }) {
 	return async function settleLogins(job, source, session, { project = null } = {}) {
@@ -210,7 +213,7 @@ export function makeSettleLogins({ redis, loginsOf, host = null }) {
 		const asked = await loginsOf(job, { project, goesOnWith: parked === null ? null : { runId: parked, at: session.parkedSource.at } });
 		if (asked.newer || asked.refused || asked.wait) return asked;
 		const right = unknown ? { ...asked, payers: onPlans() } : asked;
-		if (sameLogins(right.logins, source.logins) && samePayers(right, source) && sameLimits(right, source)) return false;
+		if (sameLogins(right.logins, source.logins) && samePayers(right, source) && sameLimits(right, source) && !(right.onPlan === true && source.onPlan !== true && agentJobGoesOn(job.data))) return false;
 		await writeLoginPin(redis, pinOfSource(job, { ...right, logins: wholeLogins(right.logins), fresh: isNewWork(right) }, host));
 		return true;
 	};
