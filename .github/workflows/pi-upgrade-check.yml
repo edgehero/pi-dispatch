@@ -598,6 +598,16 @@ jobs:
           docker pull -q "$(sed -nE 's/^ {4}image: (ubuntu\/squid@sha256:[0-9a-f]{64})$/\1/p' deploy/docker-compose.yml)"
           node --test worker/test/closed-sites-proxy.integration.test.mjs
 
+      # REQ-EGRESS-ANY-SITE (issue #1876): what a job with any site may not reach (this machine, its network, a public name that leads there) is
+      # held by rules only the real proxy reads, and the rest of the suite can only compare their words. No request leaves the runner: the
+      # "public" site is a container on an internal network with a public range of its own.
+      - name: "Any site stays on the public internet, on the real proxy (issue #1876)"
+        timeout-minutes: 8
+        env:
+          PI_DISPATCH_PROXY_TESTS: "1"
+          VALKEY_TEST_URL: "redis://127.0.0.1:6379"
+        run: node --test worker/test/any-site-proxy.integration.test.mjs
+
   console-browsers:
     name: the console holds in a real browser
     # LONG, and part of the required check: see pinned-assumptions above.

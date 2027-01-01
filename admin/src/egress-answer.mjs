@@ -193,19 +193,23 @@ export function sitesStillOpen(record, hosts, files) {
   const found = record.mode === "page" ? null : makeCheckQuestionPolicy({ triggersPath: files.triggersPath, parseTriggers, fs: files.fs ?? nodeFs })(record);
   // One a person typed is on no list of closed sites, and is looked up the same.
   const sites = hosts.map((host) => (record.closedSites ?? []).find((site) => site.host === host) ?? { host });
-  return closedSitesNow({ ...record, closedSites: sites }, files).filter((site) => site.open !== undefined || askerNow(found, site, files.entries) === null).map((site) => site.host);
+  // On a machine that can give any site it is open, whatever the others can.
+  return closedSitesNow({ ...record, closedSites: sites }, { ...files, anySite: true }).filter((site) => site.open !== undefined || askerNow(found, site, files.entries) === null).map((site) => site.host);
 }
 
 /**
  * To do `record`'s closed sites as the lists have them NOW, each with `open` where the automation that works on it may reach it by now: since a person
  * opened it, or another hand did. `{ level, index?, project?, pageDigest?, names? }`, the narrowest list, `names` only where the list has it by its own
- * name, which is the body that closes it again, and beside an automation's the `mark` it is known by (`sites-opened.mjs`). One a list blocks is not open, and where a file or the automation is not known nothing is said.
+ * name, which is the body that closes it again, and beside an automation's the `mark` it is known by (`sites-opened.mjs`); `level` is "any-site" where its project reaches every site and every machine can give it (`anySiteHeld`). One a list blocks is not open, and where a file or the automation is not known nothing is said.
  */
-export function closedSitesNow(record, { entries, projects, everyone, triggersPath, fs = nodeFs }) {
+export function closedSitesNow(record, { entries, projects, everyone, triggersPath, anySite = false, fs = nodeFs }) {
   const closed = Array.isArray(record?.closedSites) ? record.closedSites : [];
   if (closed.length === 0 || entries === null || projects === null || !everyone?.allow || !everyone.block) return closed;
   const scope = scopeOf(record);
-  const held = scope === null ? [] : listProjectsOf(scope, projects).map(({ project }) => project);
+  const of = scope === null ? [] : listProjectsOf(scope, projects);
+  const held = of.map(({ project }) => project);
+  // Issue #1876: a project whose jobs reach any site has it open with no list that names it.
+  const any = anySite !== true ? undefined : of.find(({ project, allows }) => allows && project.anySite)?.project;
   const found = record.mode === "page" ? null : makeCheckQuestionPolicy({ triggersPath, parseTriggers, fs })(record);
   const lists = listsOf({ everyone, projects, entries });
   return closed.map((site) => {
@@ -214,8 +218,34 @@ export function closedSitesNow(record, { entries, projects, everyone, triggersPa
     const own = at === null ? null : lists.automations.find((l) => l.index === at) ?? null;
     const levels = [...(own === null ? [] : [[own.allow, { level: "automation", index: own.index, pageDigest: own.pageDigest }]]), ...held.map((project) => [project.egress?.allow ?? [], { level: "project", project: project.id }]), [everyone.allow, { level: "everyone" }]];
     const [list, where] = levels.find(([names]) => egressListed(names, site.host) !== null) ?? [];
+    if (where === undefined && any !== undefined) return { ...site, open: { level: "any-site", project: any.id } };
     return where === undefined ? site : { ...site, open: { ...where, ...(list.includes(site.host) ? { names: site.host } : {}) }, ...(where.level === "automation" ? { mark: markOf(entries, where.index) } : {}) };
   });
+}
+
+/**
+ * To do `todo` of `record` as a page draws it: its closed sites as the lists have them now (`closedSitesNow`), and beside them each site it asks for itself that no
+ * run was refused, where that is open by now (issue #1876): without that its line would still say that it is on no list.
+ */
+export function todoNow(todo, record, files) {
+  const closed = closedSitesNow(record, files);
+  const rest = (todo.egressHosts ?? []).filter((host) => !(record.closedSites ?? []).some((site) => site.host === host));
+  const open = closedSitesNow({ ...record, closedSites: rest.map((host) => ({ host, count: 0, runs: 0, reason: "unlisted", from: null })) }, files).filter((site) => site.open !== undefined);
+  return todo.closedSites === undefined && open.length === 0 ? todo : { ...todo, closedSites: [...(closed ?? []), ...open] };
+}
+
+/**
+ * The request fields of `record` as a page draws them: without the sites it asks for where its project reaches any site by now (issue
+ * #1876), which a run before the switch still asked. There is none to open then, so its question is answered in words.
+ */
+export function requestNow(request, record, files) {
+  const hosts = request?.egressHosts;
+  if (!Array.isArray(hosts) || hosts.length === 0) return request;
+  const at = closedSitesNow({ ...record, closedSites: hosts.map((host) => ({ host })) }, files);
+  const left = hosts.filter((_host, i) => at[i].open?.level !== "any-site");
+  if (left.length === hosts.length) return request;
+  const { egressHosts: _were, ...rest } = request;
+  return left.length > 0 ? { ...rest, egressHosts: left } : rest;
 }
 
 /**

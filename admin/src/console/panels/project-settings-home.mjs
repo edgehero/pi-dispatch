@@ -29,13 +29,14 @@ import { spendWords } from "./project-list-parts.mjs";
 import { card, note, projectOf, says, sizeText } from "./project-parts.mjs";
 import { NOT_AGENTS, dayLimitText, jobGetsText } from "./project-sections.mjs";
 import { sizePress } from "./project-size.mjs";
+import { sinceHtml } from "./network-any.mjs";
 import { windowWhen } from "./settings.mjs";
 
 /** The card's own words, for its ledger. */
 export const PROJECT_SETTINGS_HOME_WORDS = Object.freeze({
   look: "Needs a look",
   may: "What pi may do here",
-  mayHelp: "Each is on for every project unless it is off here. They are kept in projects.json, so losing Valkey turns none back on. Follow-ups are a few rounds a task, and the relay counts only where the machine has one.",
+  mayHelp: "Each is on for every project unless it is off here, and Any site is off unless it is on here. They are kept in projects.json, so losing Valkey turns none back on. Follow-ups are a few rounds a task, and the relay counts only where the machine has one.",
   spend: "What it may spend",
   change: "Change",
   kept: "What pi does not ask again",
@@ -46,13 +47,15 @@ export const PROJECT_SETTINGS_HOME_WORDS = Object.freeze({
 });
 const W = PROJECT_SETTINGS_HOME_WORDS;
 
-/** The switches, in the card's order: `[action, name, what it does, the word of the project's opt-out list (null: its follow-ups)]`. */
+/** The switches, in the card's order: `[action, name, what it does, the word of the project's opt-out list (null: its follow-ups, `anySite`: the field of that name)]`. */
 export const PROJECT_SWITCHES = Object.freeze([
   ["project-follow-ups", "Follow-ups", "pi fixes its own failed checks and conflicts", null],
   ["project-fix-drafts", "Draft a fix", "pi drafts a sentence for an automation, and you add it", "fix-drafts"],
   ["project-custom-views", "Custom views", "a page that pi drew may show as a view here", "custom-views"],
   ["project-merge-shadow", "Merging back to shadow", "the Assistant may do it. Turning merging on stays yours", "merge-shadow"],
   ["project-model-relay", "The model relay", "a job holds no model key where its machine has the relay", "model-relay"],
+  // Issue #1876: the one that is off until a person turns it on.
+  ["project-any-site", "Any site", "its jobs reach every public site, and pi never asks for one", "anySite"],
 ].map((row) => Object.freeze(row)));
 
 const sectionHref = (p, page) => hrefOf(page, { id: p.id });
@@ -130,14 +133,17 @@ export function settingsLook(v) {
 
 // ---- what pi may do here ------------------------------------------------------------------------------------------------------------
 
-/** `p-wpsc-may`: the five switches. Off that only narrows applies at once with an Undo; anything that lets pi do more is previewed. */
+/** Since when a project reaches any site, by whom, and the way to what it reached. */
+const anySiteSince = (v, p) => html`<small>On ${sinceHtml(p.anySite, v.now)}. <a class="link" href="${hrefOf("network", { list: `project-${p.id}` })}">What it reached</a></small>`;
+
+/** `p-wpsc-may`: the six switches. Off that only narrows applies at once with an Undo; anything that lets pi do more is previewed. */
 export function settingsMay(v) {
   const p = projectOf(v);
   if (p === null || v.role === "agent") return null;
   const row = ([action, label, what, word]) => {
-    const on = word === null ? p.followUps !== false : !optedOutOf(p, word);
+    const on = word === null ? p.followUps !== false : word === "anySite" ? Boolean(p.anySite) : !optedOutOf(p, word);
     const sw = changesOffered(v) ? ui.switchHtml({ action, hidden: [["project", p.id], ["on", !on, "json"]], on, label }) : ui.switchHtml({ on, label });
-    return html`<li class="setr"><span><b>${label}</b><small>${what}</small></span>${sw}</li>`;
+    return html`<li class="setr"><span><b>${label}</b><small>${what}</small>${word === "anySite" && on ? anySiteSince(v, p) : null}</span>${sw}</li>`;
   };
   return card({ title: W.may, help: { what: W.may, body: W.mayHelp, docs: "docs/console.md#one-project" }, body: html`<ul class="setl">${PROJECT_SWITCHES.map(row)}</ul>` });
 }

@@ -162,8 +162,9 @@ function choicesHtml(choices) {
   if (choices === null) return null;
   return html`<h3 class="wf-h3">${choices.title}</h3>${opsHtml(choices)}<h3 class="wf-h3">What happens</h3>`;
 }
+/** The choices of a preview. One with an `act` is another action, for the project in its `value` (issue #1876), and opens that one's own preview. */
 function opsHtml(choices, cls = "ops") {
-  return html`<ul class="${cls}" aria-label="${choices.title}">${choices.rows.map((row) => { const on = row.value === choices.picked; return html`<li><button class="op${on ? " op--on" : ""}" type="button" aria-pressed="${on ? "true" : "false"}" data-put="${choices.name}" data-put-value="${row.value}"><span class="op__r" aria-hidden="true"></span><span><b>${row.label}</b><small>${row.small}</small></span></button></li>`; })}</ul>`;
+  return html`<ul class="${cls}" aria-label="${choices.title}">${choices.rows.map((row) => { const on = row.value === choices.picked; return html`<li><button class="op${on ? " op--on" : ""}" type="button" aria-pressed="${on ? "true" : "false"}" ${row.act === undefined ? html`data-put="${choices.name}" data-put-value="${row.value}"` : html`data-instead="${row.act}" data-instead-of="${row.value}"`}><span class="op__r" aria-hidden="true"></span><span><b>${row.label}</b><small>${row.small}</small></span></button></li>`; })}</ul>`;
 }
 
 /**

@@ -68,6 +68,14 @@ export function automationNow(automation, entries) {
 }
 
 /**
+ * Whether every live machine said that its proxies give a project's jobs any site (issue #1876), or has no policy to hold anything with. A machine with an
+ * older proxy, or with OpenShell, keeps its jobs to the lists, and one that could not be read may: a site on no list is then not called open, since a
+ * job there may still be refused it.
+ */
+export const anySiteHeld = (machines) => Array.isArray(machines) && machines.length > 0 && machines.every((h) => Array.isArray(h?.egressLists)
+  && (h.egressLists.length === 0 || (!h.egressLists.some((l) => l.runtime === "openshell") && Array.isArray(h.egressAnySite) && h.egressAnySite.length > 0 && h.egressAnySite.every((l) => l.able === true))));
+
+/**
  * What `role` is given: `{ counts }`, and for an operator the rows, the ones past a day's 500 (`more`), the ones of no single job
  * (`untied`), each row's Allow (`allow`, the body `egress-allow` takes for its automation, or null where a list cannot open it: a port,
  * a block, a host part of which is hidden) and what pi-dispatch proposes, without the hosts a list has by now.
@@ -86,8 +94,11 @@ export function refusedFor(role, got, { entries = [], projects = [], machines = 
     const now = found.is === "here" ? found : null;
     const project = projectOf(row);
     const holds = (list) => egressListed(list ?? [], row.host) !== null;
+    // Issue #1876: its jobs reach every public site by now, but for an always-on automation's, which keeps to its own list. What no list opens (a name that
+    // leads into the own network, a port) stays as it was refused.
+    const any = project?.anySite !== undefined && anySiteHeld(machines) && row.reason === "unlisted" && (now === null || projectsHeldTo(entries[now.index], projects)?.of.find((p) => p.id === project.id)?.allows !== false);
     // A block wins over every allow, so it is asked first.
-    const since = row.hidden ? null : holds(everyone?.block) || holds(project?.egress?.block) ? "blocked" : holds(everyone?.allow) || holds(project?.egress?.allow) || holds(now === null ? [] : entries[now.index].run?.egress?.allow) ? "allowed" : null;
+    const since = row.hidden ? null : holds(everyone?.block) || holds(project?.egress?.block) ? "blocked" : any || holds(everyone?.allow) || holds(project?.egress?.allow) || holds(now === null ? [] : entries[now.index].run?.egress?.allow) ? "allowed" : null;
     const opens = !row.hidden && row.reason === "unlisted" && egressNameProblem(row.host) === null;
     const shuts = !row.hidden && since !== "blocked" && !["blocked-everyone", "blocked-project", "model-relay"].includes(row.reason) && egressNameProblem(row.host, { list: "block" }) === null;
     return {
@@ -182,7 +193,7 @@ export function listsOf({ everyone, projects, entries }) {
   const names = (list) => (Array.isArray(list) ? list.filter((name) => typeof name === "string") : []);
   return {
     everyone,
-    projects: projects === null ? null : projects.map((p) => ({ id: p.id, allow: names(p.egress?.allow), block: names(p.egress?.block) })),
+    projects: projects === null ? null : projects.map((p) => ({ id: p.id, allow: names(p.egress?.allow), block: names(p.egress?.block), ...(p.anySite && { anySite: p.anySite }) })),
     automations: entries === null ? null : entries.map((entry, index) => ({ index, heldTo: projectsHeldTo(entry, projects), type: entry?.on?.type ?? null, flow: typeof entry?.run?.flow === "string" ? entry.run.flow : null, pageDigest: fileFormValueDigest(entry), allow: names(entry?.run?.egress?.allow) })),
   };
 }

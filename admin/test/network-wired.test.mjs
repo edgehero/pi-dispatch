@@ -10,7 +10,8 @@ import { request } from "node:http";
 import { join } from "node:path";
 import { requestKeyOf } from "@edgehero/pi-dispatch/request-address";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
-import { makeRefusalStore } from "@edgehero/pi-dispatch/egress-refusals";
+import { makeRefusalStore, reachedKeyFor } from "@edgehero/pi-dispatch/egress-refusals";
+import { makeHostRegistry } from "@edgehero/pi-dispatch/host-registry";
 import { askerRunDigest } from "@edgehero/pi-dispatch/pickup-file-gates";
 import { makeQuestionStore } from "@edgehero/pi-dispatch/question-record";
 import { makeRunMirror } from "@edgehero/pi-dispatch/run-mirror";
@@ -19,6 +20,7 @@ import { parseTriggers } from "@edgehero/pi-dispatch/triggers";
 import { runCli } from "../src/console/cli.mjs";
 import { makeTodoSite } from "../src/console/todo-site-actions.mjs";
 import { makeEgressActions } from "../src/console/egress-actions.mjs";
+import { todoClosedSites } from "../src/console/todo-part.mjs";
 import { openedOn } from "../src/egress-view.mjs";
 import { createFleetReader } from "../src/read-model.mjs";
 import { cardDocument, cardText } from "./helpers/card-structure.mjs";
@@ -61,7 +63,7 @@ const RUN = "gh-77b1", BAD = "<b>canary</b>.example.com";
 const mine = new Set();
 /** Deletes this file's own keys: its week's refusals, its run, its questions and the jobs that answer them. */
 async function forget(direct) {
-  const day = (key) => { const at = /^egress:refused:(\d{4}-\d\d-\d\d)$/.exec(key); return at !== null && Math.abs(Date.parse(at[1]) - NOW) < 9 * 1440 * MIN; };
+  const day = (key) => { const at = /^egress:(?:refused|reached):(\d{4}-\d\d-\d\d)$/.exec(key); return at !== null && Math.abs(Date.parse(at[1]) - NOW) < 9 * 1440 * MIN; };
   const own = [];
   for (const key of await direct.keys("*")) {
     const job = /^bull:pi-jobs:((?:gh-|console-)[^:]+)$/.exec(key)?.[1];
@@ -95,7 +97,7 @@ async function world(t, { project = {}, member = (repo) => `github:${repo}`, tri
   const entry = { name: "Fix frontend issues", on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "frontend-fix", awaitInput: true, secrets: { TOKEN: "op://vault/ref" } } };
   const files = { triggers: join(dir, "triggers.json"), projects: join(dir, "projects.json") };
   writeFileSync(files.triggers, JSON.stringify({ version: 24, triggers: triggers(entry) }));
-  writeFileSync(files.projects, JSON.stringify({ version: 5, projects: [{ id: "web", members: [member(repo)], ...project }] }));
+  writeFileSync(files.projects, JSON.stringify({ version: project.anySite ? 10 : 5, projects: [{ id: "web", members: [member(repo)], ...project }] }));
   writeFileSync(join(dir, "egress-allowlist.conf"), "api.anthropic.com\n");
   const env = { PATH: process.env.PATH, HOME: dir, VALKEY_URL: databaseUrl(), PI_LOGS_DIR: join(dir, "logs"), PI_TRIGGERS_FILE: files.triggers, PI_PROJECTS_FILE: files.projects, PI_CONSOLE_LISTEN: "127.0.0.1:0", PI_WORKER_NAME: "mini1", ...(packages === null ? {} : { PI_GLOBAL_PI_DIR: join(dir, "overlay") }) };
   if (packages !== null) {
@@ -485,6 +487,142 @@ test("pi's own search is named as that on the page and in its preview, which ask
   }
 });
 
+test("the last choice of a To do for a site is any site for its project, in one press with the answer, and never a page's (#1876)", live, async (t) => {
+  const w = await world(t, { project: { egress: { allow: ["cdn.example.com"] } } }), at = await todoOn(w), body = { ...at, sites: [SITE], level: "any-site" };
+  // The answer says that the site is open, so it is refused while no machine can give it, and so it is where one of them can't.
+  const none = await press(w.one, "todo-site", "preview", body);
+  assert.deepEqual([none.status, /No machine runs now/.test(none.text)], [409, true], none.text);
+  await machine(t, "mini1", true);
+  writeFileSync(join(w.dir, ".env"), "PI_FORWARD_ENV=NPM_TOKEN\n", { mode: 0o600 });
+  const project = () => JSON.parse(readFileSync(w.files.projects, "utf8")).projects[0];
+  const offered = JSON.parse((await press(w.one, "todo-site", "preview", { ...body, level: "" })).text).html;
+  assert.match(offered, /data-put-value="everyone".*data-put="level" data-put-value="any-site".*?Any site, for project web<\/b><small>pi never asks web for a site again/);
+  // A page a job wrote is offered none, and is refused where it asks for it.
+  const headers = { "x-pi-dispatch-asked-by": "id=gh-9575&name=report.html&host=mini1" };
+  const paged = await w.one.call("/api/act/todo-site/preview", { cookie: w.one.cookies[0], body: { ...body, level: "project" }, headers });
+  assert.equal(paged.status, 200, paged.text);
+  assert.doesNotMatch(JSON.parse(paged.text).html, /any-site/);
+  assert.equal((await w.one.call("/api/act/todo-site/preview", { cookie: w.one.cookies[0], body, headers })).status, 403);
+
+  const seen = await press(w.one, "todo-site", "preview", body);
+  assert.equal(seen.status, 200, seen.text);
+  const { ask, html, ticket } = JSON.parse(seen.text);
+  assert.match(html, /<h2>Let web reach any site\?<\/h2>/);
+  assert.deepEqual(ask.lines.slice(0, 4).map((l) => l.words), ["Every public site opens, within 30 seconds", "What its jobs hold can be sent anywhere", "Who may write an issue there is not known", "These stay shut"]);
+  assert.match(ask.lines[1].small, /NPM_TOKEN/, "what this machine hands to every job, from the deployment's own .env");
+  assert.equal(project().anySite, undefined, "a preview opens nothing");
+  const old = await machine(t, "old1", false);
+  const late = await press(w.one, "todo-site", "confirm", { ticket });
+  assert.deepEqual([late.status === 200, /old1 can't give any site yet/.test(late.text), project().anySite, await answersOf(w)], [false, true, undefined, []], late.text);
+  assert.match((await press(w.one, "todo-site", "preview", body)).text, /old1 can't give any site yet.*Open the site for project web alone/);
+  await old();
+  const done = await press(w.one, "todo-site", "confirm", { ticket: JSON.parse((await press(w.one, "todo-site", "preview", body)).text).ticket });
+  assert.equal(done.status, 200, done.text);
+  assert.equal(typeof project().anySite.since, "string");
+  assert.deepEqual(project().egress, { allow: ["cdn.example.com"] }, "no list was changed");
+  assert.match((await answersOf(w))[0], /^This is no work for a person: look it up yourself\./);
+});
+
+/** A machine with one egress proxy, as it registers itself: `any` whether that proxy said it can give a job any site. */
+async function machine(t, name, any, held = "docker=held") {
+  // A connection of its own: the world closes its own one first, and a row that stays is a machine in the next test.
+  const redis = makeRedisClient(databaseUrl()), registry = makeHostRegistry({ redis, name });
+  await registry.start({ egressLists: held, egressAnySite: `docker=${any ? "yes" : "no"}`, pid: "1", started: String(Date.now()) });
+  let gone = false;
+  const close = async () => { if (gone) return; gone = true; await registry.close(); redis.disconnect(); };
+  t.after(close);
+  return close;
+}
+
+test("a site that was closed to a To do is open by now where its project reaches any site, but not one that is blocked (#1876)", live, async (t) => {
+  const w = await world(t, { project: { anySite: {}, egress: { block: [SEEN] } } }), at = await todoOn(w);
+  await machine(t, "mini1", true);
+  const reader = createFleetReader({ valkeyUrl: databaseUrl(), logsDir: join(w.dir, "logs"), triggersPath: w.files.triggers, projectsFile: w.files.projects, deploymentDir: w.dir }, { readOnly: true, nowFn: () => NOW });
+  t.after(() => reader.dispose());
+  const { todo } = (await reader.requestTexts({ questions: [at.questionId] })).texts[at.questionId];
+  assert.deepEqual(todo.closedSites.map((site) => [site.host, site.open]), [[SITE, { level: "any-site", project: "web" }], [SEEN, undefined]]);
+  const drawn = String(todoClosedSites(todo, { project: "web" }).html);
+  assert.match(drawn, /<a class="link" href="[^"]*list=project-web">web reaches any site<\/a>/);
+  assert.equal(drawn.match(/reaches any site/g).length, 1);
+
+  // Its line has the press to look again (#1872), which opens nothing and says why it need not.
+  const [look] = formsOf(await w.one.page(`/tasks/${encodeURIComponent(`github:${w.repo}#7`)}`), "todo-site").filter((form) => form.level === "any-site");
+  const again = await press(w.one, "todo-site", "preview", look);
+  assert.equal(again.status, 200, again.text);
+  assert.deepEqual([JSON.parse(again.text).ask.title, JSON.parse(again.text).ask.lines[1].words], ["Let pi read parcels.example.com?", "web reaches any site already"]);
+  // So has the chat's /open, which names no list: nothing is put on one.
+  const typed = await press(w.one, "todo-site", "preview", { ...at, site: SITE });
+  assert.equal(typed.status, 200, typed.text);
+  assert.match(cardText(JSON.parse(typed.text).html), /web reaches any site already|Any site is on for web already/);
+  // And a page that a job wrote: what is open needs no list, and turning it on is still no page's.
+  const headers = { "x-pi-dispatch-asked-by": "id=gh-9575&name=report.html&host=mini1" };
+  const paged = await w.one.call("/api/act/todo-site/preview", { cookie: w.one.cookies[0], body: { ...at, sites: [SITE] }, headers });
+  assert.equal(paged.status, 200, paged.text);
+  assert.match(cardText(JSON.parse(paged.text).html), /web reaches any site already|Any site is on for web already/);
+  const all = await press(w.one, "todo-look", "preview", { host: SITE, questions: [[at.questionId, 1, "any-site"]] });
+  assert.equal(all.status, 200, all.text);
+
+  // A question that asked for a site before the switch went on has none to open by now, so it is answered in words; a blocked one it still names.
+  const sites = async (questionId) => (await reader.requestTexts({ questions: [questionId] })).texts[questionId];
+  const plain = await w.ask([SITE], { runId: "gh-8", over: { key: "other", target: { type: "issue", number: 8 } } });
+  const both = await w.ask([SITE, SEEN], { runId: "gh-9", over: { key: "both", target: { type: "issue", number: 9 } } });
+  assert.deepEqual([(await sites(plain.record.id)).request?.egressHosts, (await sites(both.record.id)).request.egressHosts], [undefined, [SEEN]]);
+
+  // A To do that asked for a site itself, which no run was refused, has it open as well.
+  const own = await w.ask(undefined, { runId: "gh-10", number: 10, over: { key: "own", cue: "action", options: "todo", text: "Can someone ask?", request: { todo: { steps: ["Mail them"], egressHosts: ["shop.example.com"] } } } });
+  assert.equal(own.refused, undefined, JSON.stringify(own));
+  mine.add(own.record.id);
+  const asks = (await sites(own.record.id)).todo;
+  assert.deepEqual(asks.closedSites?.map((site) => [site.host, site.open]), [["shop.example.com", { level: "any-site", project: "web" }]], JSON.stringify(asks));
+
+  // One machine with an older proxy keeps its jobs to the lists, so the site is not called open any more, and the question asks for it again.
+  await machine(t, "old1", false);
+  assert.deepEqual((await sites(at.questionId)).todo.closedSites.map((site) => site.open), [undefined, undefined]);
+  assert.deepEqual((await sites(plain.record.id)).request.egressHosts, [SITE]);
+  // No answer then says that it is open: not for one To do, not for several, and one that names no list is for the project's.
+  const shut = await press(w.one, "todo-site", "preview", look);
+  assert.deepEqual([shut.status, /old1 can't give any site yet/.test(shut.text)], [409, true], shut.text);
+  assert.equal((await press(w.one, "todo-look", "preview", { host: SITE, questions: [[at.questionId, 1, "any-site"]] })).status, 409);
+  const plainly = await press(w.one, "todo-site", "preview", { ...at, site: SITE });
+  assert.equal(JSON.parse(plainly.text).ask.lines.some((line) => /reaches any site already/.test(line.words)), false, plainly.text);
+});
+
+test("a project that reaches any site says so on Network, since when and by whom; what it reached is an operator's, with a Block (#1876)", live, async (t) => {
+  const since = new Date(NOW - 3 * 1440 * MIN).toISOString();
+  const w = await world(t, { project: { anySite: { since, by: "ops" }, egress: { block: ["gist.example.com"] } } });
+  const reached = (host, at, over = {}) => ({ row: { host, reason: "any-site", project: "web", automation: { mark: automationMark(w.entry), type: "label", flow: "frontend-fix" }, ...over }, jobId: "gh-5", at, first: true });
+  const store = makeRefusalStore({ redis: w.direct, host: "mini1", keyFor: reachedKeyFor, runKeyFor: null });
+  await machine(t, "mini1", true);
+  await store.record({ rows: [reached("docs.example.org", NOW - MIN), reached("registry.example.net", NOW - 2 * 1440 * MIN), reached("gist.example.com", NOW - 2 * 1440 * MIN), reached("other.example.net", NOW - MIN, { project: "api" })], untied: 0, held: 0 }, NOW);
+  const path = "/fleet/network?list=project-web", page = await w.one.page(path), card = text(page, "p-wnc-open");
+  assert.match(card, /web reaches any site/);
+  assert.match(card, /since .*, by ops/);
+  assert.match(card, /Reached in 7 days\s*3 sites, 1 new today/);
+  assert.ok(card.indexOf("docs.example.org") < card.indexOf("registry.example.net"), "the new ones first");
+  assert.match(card, /gist\.example\.com\s*you block it by now/);
+  assert.doesNotMatch(page.slice(page.indexOf("p-wnc-open"), page.indexOf("p-wnc-ref")), /other\.example\.net/, "no other project's");
+  assert.deepEqual(formsOf(page, "project-any-site"), [{ project: "web", on: false }]);
+  const block = formsOf(page, "egress-block").filter((form) => form.names === "docs.example.org" && form.levels === "project everyone");
+  assert.equal(block.length, 1);
+  assert.equal((await press(w.one, "egress-block", "preview", block[0])).status, 200);
+  assert.match(text(page, "p-wnc-lists"), /web\s*any site, since/);
+  // What was refused there before is open by now, so no line of it asks for an Allow.
+  assert.deepEqual(formsOf(page, "egress-allow").filter((form) => form.project === "web" && form.names !== ""), []);
+  // A viewer reads that it does and since when; an agent none of it.
+  const viewer = await w.one.page(path, 1);
+  assert.match(text(viewer, "p-wnc-open"), /web reaches any site.*since/);
+  assert.match(text(viewer, "p-wnc-lists"), /any site, since/);
+  for (const who of [1, 2]) {
+    const got = await w.one.page(path, who);
+    assert.doesNotMatch(got, /docs\.example\.org|registry\.example\.net/, String(who));
+    assert.deepEqual(formsOf(got, "project-any-site"), []);
+  }
+  const off = await w.both("project-any-site", { project: "web", on: false });
+  assert.equal(off.confirm.status, 200, off.confirm.text);
+  assert.doesNotMatch(await w.two.page(path), /p-wnc-open"[^>]*>\s*<[^>]*>.*reaches any site/, "switched off, it is gone");
+  assert.deepEqual(JSON.parse(readFileSync(w.files.projects, "utf8")).projects[0].egress, { block: ["gist.example.com"] });
+});
+
 test("an automation's own list can be picked for a site, and a site a person writes counts as theirs (#1745)", live, async (t) => {
   const w = await world(t), at = await todoOn(w);
   const seen = await press(w.one, "todo-site", "preview", { ...at, site: "tracking.example.com", level: "automation", note: "Their help page has a table" });
@@ -655,6 +793,40 @@ test("the two halves of one press: an answer that is refused shuts the site agai
   const unread = await pressed({ answer: { ok: true }, lineUnread: true });
   assert.equal(unread.out.status, 503);
   assert.deepEqual(unread.did, [], "before a list is even looked at");
+});
+
+test("any site, turned on with an answer that is refused, is off again; another person's is left, and one whose answer may have gone stays on and says so (#1876)", live, async (t) => {
+  const w = await world(t), at = await todoOn(w);
+  const pressed = async ({ answer, sinceNow = "then", filledIn = false, on = false, offStops = false, went = false }) => {
+    const did = [];
+    const anySite = {
+      unheld: async () => null,
+      preview: async (body) => (did.push(`${body.on ? "on" : "off"}?`), body.on && on && !went ? { unchanged: "on already" } : { plan: { project: "web", on: body.on, since: body.on ? "then" : sinceNow }, target: "x", payload: {}, summary: ["It opens"] }),
+      apply: async (entry) => { did.push(entry.plan?.on === false ? "off" : "on"); if (offStops && entry.plan?.on === false) throw new Error("no write"); return { ok: true }; },
+    };
+    const act = makeTodoSite({ allow: { needs: [] }, remove: {}, anySite, report: { needs: [], preview: async () => ({ payload: { plan: {}, keep: null }, summary: ["Told"] }), apply: async () => (did.push("answer"), answer) } });
+    const projects = () => JSON.parse(readFileSync(w.files.projects, "utf8")).projects.map((p) => (on ? { ...p, anySite: {} } : p));
+    const ctx = { filledIn, a: { paths: { valkeyUrl: databaseUrl(), triggersPath: w.files.triggers, projectsFile: w.files.projects }, rm: { readProjects: () => ({ projects: projects() }) } }, config: { dir: w.dir }, now: () => NOW, session: { name: "ops" } };
+    const out = await act.preview({ ...at, sites: [SITE], ...(filledIn ? {} : { level: "any-site" }) }, ctx);
+    return { did, out, ended: out.payload ? await act.apply({ payload: out.payload }, ctx) : null };
+  };
+  const again = { invalid: "This To do was asked again." };
+  const refused = await pressed({ answer: again });
+  assert.equal(refused.ended.invalid, "The answer was not sent: This To do was asked again. Any site was on for a moment and is off again.");
+  assert.deepEqual(refused.did.slice(-4), ["on", "answer", "off?", "off"]);
+  for (const left of [await pressed({ answer: again, sinceNow: "later" }), await pressed({ answer: again, offStops: true })]) {
+    assert.equal(left.ended.partial, true);
+    assert.match(left.ended.invalid, /^Any site is on for web now\. The answer did not go with it, and the To do may still be open: This To do was asked again\./);
+  }
+  const maybe = await pressed({ answer: { invalid: "Valkey did not answer", partial: true } });
+  assert.match(maybe.ended.invalid, /^Any site is on for web now\. Whether the answer went with it is not known: Valkey did not answer\./);
+  assert.equal(maybe.did.at(-1), "answer", "it is not taken back from under an answer that may have gone");
+  // A page a job wrote, where the switch is on already: its answer goes, and nothing is turned on.
+  const page = await pressed({ answer: { ok: true }, filledIn: true, on: true });
+  assert.deepEqual([page.out.payload?.level, page.ended, page.did.includes("on")], ["any-site", { ok: true }, false]);
+  // Switched off while its preview was made, that page would show one that turns it on.
+  const late = await pressed({ answer: { ok: true }, filledIn: true, on: true, went: true });
+  assert.deepEqual([late.out.status, late.out.payload, late.did.includes("on")], [403, undefined, false]);
 });
 
 test("everyone's list is each machine's own file: what this folder has is not taken for the others, and a machine that lacks the site is asked to open it (#1872)", live, async (t) => {

@@ -52,6 +52,7 @@ export function whyRefused(row) {
   if (row.reason === "model-relay") return "its model calls go through the model relay";
   if (row.reason === "port") return "another port than 443, or 80 for plain HTTP";
   if (row.reason === "proxy") return "by the proxy's own rules, whatever the lists say";
+  if (row.reason === "not-public") return "its name leads into your own network, which stays shut with any site on";
   return "on no list";
 }
 
@@ -97,7 +98,7 @@ export function listAt(view, key) {
   if (level === "project") {
     if (lists.projects === null) return { unread: true };
     const p = lists.projects.find((row) => row.id === id);
-    return p ? { level, project: p.id, allow: p.allow, block: p.block } : null;
+    return p ? { level, project: p.id, allow: p.allow, block: p.block, ...(p.anySite && { anySite: p.anySite }) } : null;
   }
   if (lists.automations === null) return { unread: true };
   const a = lists.automations.find((row) => row.index === Number(id));

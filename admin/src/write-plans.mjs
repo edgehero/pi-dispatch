@@ -1388,10 +1388,14 @@ export function planProjectAdd({ params, paths, env, fs = nodeFs }) {
  */
 function egressMoves(cur, joining, leaving) {
   const [allow, block] = [cur.egress?.allow?.length ?? 0, cur.egress?.block?.length ?? 0];
-  if (allow + block === 0 || joining.length + leaving.length === 0) return "";
+  if (joining.length + leaving.length === 0) return "";
+  const these = (members) => members.map((m) => escapeInterpreted(m)).join(", ");
+  // Issue #1876: a project whose jobs reach any site gives that to what joins it, which is more than any list does.
+  const wide = !cur.anySite ? "" : `${joining.length > 0 ? `\nThe jobs of ${these(joining)} may reach any public site then, the ones that run now too: ${cur.id} has Any site on.` : ""}${leaving.length > 0 ? `\nThe jobs of ${these(leaving)} may no longer reach any site, only what a list allows.` : ""}`;
+  if (allow + block === 0) return wide;
   const counted = [...(allow > 0 ? [`${allow} allowed`] : []), ...(block > 0 ? [`${block} blocked`] : [])].join(" and ");
   const hosts = `${counted} ${allow + block === 1 ? "host" : "hosts"}`;
-  return `${joining.length > 0 ? `\nThe jobs of ${joining.map((m) => escapeInterpreted(m)).join(", ")} get ${cur.id}'s ${hosts}, the ones that run now too.` : ""}${leaving.length > 0 ? `\nThe jobs of ${leaving.map((m) => escapeInterpreted(m)).join(", ")} lose ${cur.id}'s ${hosts}, the ones that run now too${block > 0 ? ": what it blocks is open to them again wherever another list allows it" : ""}.` : ""}`;
+  return `${joining.length > 0 ? `\nThe jobs of ${joining.map((m) => escapeInterpreted(m)).join(", ")} get ${cur.id}'s ${hosts}, the ones that run now too.` : ""}${leaving.length > 0 ? `\nThe jobs of ${leaving.map((m) => escapeInterpreted(m)).join(", ")} lose ${cur.id}'s ${hosts}, the ones that run now too${block > 0 ? ": what it blocks is open to them again wherever another list allows it" : ""}.` : ""}${wide}`;
 }
 
 /**
@@ -1440,6 +1444,8 @@ export function planProjectEdit({ params, paths, env, fs = nodeFs }) {
     ...(cur.logins ? { logins: cur.logins } : {}),
     // Issue #1778: nor what holds its work to them, whose loss would let a full plan move it to another login.
     ...(cur.onlyLogins ? { onlyLogins: cur.onlyLogins } : {}),
+    // Issue #1876: nor its switch for any site, a person's own action.
+    ...(cur.anySite ? { anySite: cur.anySite } : {}),
   };
   const mutate = (list) => list.map((p) => (p.id === cur.id ? merged : p));
   const judged = projectsPlanned(paths, env, mutate, fs);

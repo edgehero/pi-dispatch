@@ -5,7 +5,7 @@
  * its loader. A person's alone: no tool plans one (`action-policy.mjs`).
  */
 import * as nodeFs from "node:fs";
-import { EGRESS_LIST_MAX, coveringEntry, egressListed, egressNameProblem, storedEgress } from "@edgehero/pi-dispatch/egress-names";
+import { EGRESS_LIST_MAX, coveringEntry, egressListed, egressNameProblem, storedAnySite, storedEgress } from "@edgehero/pi-dispatch/egress-names";
 import { confirmOf, triggerEntryDigest } from "./trigger-edit-core.mjs";
 import { projectAt, projectPlan, projectsPlanned, triggerToMark } from "./write-plans.mjs";
 
@@ -87,6 +87,39 @@ export function planProjectEgress({ params, paths, env, fs = nodeFs }) {
     title: `${change === "remove" ? "Take" : list === "allow" ? "Allow" : "Block"} ${listed(edit.changed)} ${change === "remove" ? `off ${cur.id}'s ${list} list` : `for ${cur.id}`}`,
     message: said.join("\n"),
     extra: { level: "project", project: cur.id, list, change, names: edit.changed },
+  });
+}
+
+/**
+ * Issue #1876: whether the jobs of project `params.id` may reach any public site. `since` and `by` go into the file with it, for the pages to say. Its
+ * own lists are not touched: what it blocks holds with the switch on, and what it allows holds again once it is off.
+ */
+export function planProjectAnySite({ params, paths, env, fs = nodeFs }) {
+  const { id, on, since, by } = params;
+  const at = projectAt(paths, id, fs);
+  if (at.refusal) return { refusal: at.refusal };
+  const cur = at.cur;
+  if (Boolean(cur.anySite) === on) return { unchanged: `${cur.id} ${on ? "may reach any site" : "is held to its lists"} already; nothing was changed` };
+  const { anySite: _was, ...kept } = cur;
+  const merged = on ? { ...kept, anySite: storedAnySite({ since, by }) } : kept;
+  const mutate = (rows) => rows.map((p) => (p.id === cur.id ? merged : p));
+  const judged = projectsPlanned(paths, env, mutate, fs);
+  if (judged.refusal) return judged;
+  const blocks = cur.egress?.block?.length ?? 0, allows = cur.egress?.allow?.length ?? 0;
+  return projectPlan({
+    paths, env, mutate, planned: judged.planned, fs,
+    title: on ? `Let ${cur.id} reach any site` : `Hold ${cur.id} to its lists again`,
+    message: (on ? [
+      `The jobs of ${cur.id} reach every public site by name within 30 seconds, on port 443 and on 80 for plain HTTP, the ones that run now too. pi asks for no site there any more`,
+      `These stay shut: what everyone${blocks > 0 ? ` or ${cur.id}` : ""} blocks, your own network, also where a public name points into it, this machine, a bare IP address, and every other port. A private address that a list names stays as it is`,
+      `It counts for ${cur.id} alone. An always-on automation keeps to the hosts in its own entry`,
+      `${allows > 0 ? `${cur.id}'s own list is kept, and holds` : "The lists hold"} again once this is off, at any time`,
+      "It holds on every machine whose worker reads this file: machines that keep their own copy need it there too. A machine from before this release refuses it whole",
+    ] : [
+      `The jobs of ${cur.id} reach only what a list allows: everyone's${allows > 0 ? `, ${cur.id}'s own` : ""} and their automation's. One that runs now within 30 seconds`,
+      "A connection that is already open stays open until it ends",
+    ]).join("\n"),
+    extra: { project: cur.id, on, since: on ? since : (cur.anySite?.since ?? null), subject: { id: cur.id, members: cur.members }, projects: judged.planned.projects.map(({ id: of, members }) => ({ id: of, members })) },
   });
 }
 

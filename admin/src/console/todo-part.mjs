@@ -300,6 +300,8 @@ function laterHtml(question, todo, { now, act, href }) {
 const times = (n) => (n === 1 ? "once" : `${n} times`);
 /** Where a site is closed, with the way to the list that shuts it, or, once somebody opened it, to the list that lets it in. */
 function closedBy(site, project) {
+  // Issue #1876: its project reaches every site, so it stands on no list.
+  if (site.open?.level === "any-site") return html`<a class="link" href="${hrefOf("network", { list: `project-${site.open.project}` })}">${site.open.project} reaches any site</a>`;
   if (site.open !== undefined) return html`On <a class="link" href="${hrefOf("network", { list: site.open.level === "automation" ? `automation-${site.open.index}` : site.open.level === "project" ? `project-${site.open.project}` : "everyone" })}">${{ automation: "the list of its automation", project: `the list of ${site.open.project}`, everyone: "everyone's list" }[site.open.level]}</a>`;
   if (site.reason === "unlisted") return "It is on no list";
   const own = site.reason === "blocked-project";

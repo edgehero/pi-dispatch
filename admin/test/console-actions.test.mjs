@@ -501,7 +501,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     // Issue #1581: main after a merge.
     "main-test": "main-test", "main-let-go": "main-let-go", "main-set": "main-set",
     // Issue #1309: a trigger's follow-ups and a project's opt-out, each audited as the edit of its file it is.
-    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-merge-shadow": "project-edit", "project-fix-drafts": "project-edit", "project-custom-views": "project-edit", "project-model-relay": "project-edit", "project-task-kinds": "project-edit", "part-save": "project-edit", "parts-add": "project-edit", "parts-remove": "project-edit", "parts-draft": "parts-draft", "parts-draft-stop": "parts-draft-stop", "plan-draft": "plan-draft", "plan-draft-stop": "plan-draft-stop", "steps-draft": "steps-draft", "steps-draft-stop": "steps-draft-stop", "part-remove": "project-edit", "part-mark": "part-mark", "project-repair": "project-edit",
+    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-merge-shadow": "project-edit", "project-fix-drafts": "project-edit", "project-custom-views": "project-edit", "project-model-relay": "project-edit", "project-any-site": "project-any-site", "project-task-kinds": "project-edit", "part-save": "project-edit", "parts-add": "project-edit", "parts-remove": "project-edit", "parts-draft": "parts-draft", "parts-draft-stop": "parts-draft-stop", "plan-draft": "plan-draft", "plan-draft-stop": "plan-draft-stop", "steps-draft": "steps-draft", "steps-draft-stop": "steps-draft-stop", "part-remove": "project-edit", "part-mark": "part-mark", "project-repair": "project-edit",
     // Issue #1674: a goal's own, each audited under its own name.
     ...Object.fromEntries(GOAL_SET_ACTION_NAMES.map((name) => [name, name])),
     // And pi's look at them: asked, stopped, its proposal kept or left, taken back, and what it may do alone.
@@ -677,7 +677,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
     "main-test": ["id"], "main-let-go": ["id", "on"], "main-set": [...MAIN_FORM_FIELDS, "id", "entry", "at", "expectedDigest"],
     "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"], "health-set": [...HEALTH_FORM_FIELDS, "source", "rule", "at"],
-    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-merge-shadow": ["project", "on"], "project-custom-views": ["project", "on"], "project-model-relay": ["project", "on"], "merge-floor-add": ["path"], "merge-grant-person": ["index", "pageDigest", "folder"], "learned-later": ["id", "on"], "project-task-kinds": ["project", "kind", "label", "automation", "at"], "part-save": ["project", "part", "at", "name", "test", "label", "files", "repo", "check"], "part-remove": ["project", "part"], "parts-add": ["project", ...Array.from({ length: 10 }, (_, i) => ["add", "name", "test", "label", "files", "repo"].map((key) => `${key}${i + 1}`)).flat()], "parts-remove": ["project", "parts"], "parts-draft": ["project", "again"], "parts-draft-stop": ["draft"], "plan-draft": ["project", "goal", "by", "again"], "plan-draft-stop": ["draft"], "steps-draft": ["questionId", "generation", "again"], "steps-draft-stop": ["draft"], "part-mark": ["project", "part", "on"], "project-repair": ["project", "label", "on"], "goal-make": GOAL_FORM_FIELDS, "goal-change": ["goal", ...GOAL_FORM_FIELDS], "goal-help": ["goal", "helps", "stop"], "goal-reached": ["goal", "on", "later"], "goal-end": ["goal", "again"], "goal-task": ["ref", "goal"], "goal-place": ["project", "ref", "goal", "lane", "position", "above", "below", "back"], "goal-unmake": ["goal"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "settled-rule-change": ["project", "id", "rule"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"], "project-fix-drafts": ["project", "on"],
+    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-merge-shadow": ["project", "on"], "project-custom-views": ["project", "on"], "project-model-relay": ["project", "on"], "project-any-site": ["project", "on"], "merge-floor-add": ["path"], "merge-grant-person": ["index", "pageDigest", "folder"], "learned-later": ["id", "on"], "project-task-kinds": ["project", "kind", "label", "automation", "at"], "part-save": ["project", "part", "at", "name", "test", "label", "files", "repo", "check"], "part-remove": ["project", "part"], "parts-add": ["project", ...Array.from({ length: 10 }, (_, i) => ["add", "name", "test", "label", "files", "repo"].map((key) => `${key}${i + 1}`)).flat()], "parts-remove": ["project", "parts"], "parts-draft": ["project", "again"], "parts-draft-stop": ["draft"], "plan-draft": ["project", "goal", "by", "again"], "plan-draft-stop": ["draft"], "steps-draft": ["questionId", "generation", "again"], "steps-draft-stop": ["draft"], "part-mark": ["project", "part", "on"], "project-repair": ["project", "label", "on"], "goal-make": GOAL_FORM_FIELDS, "goal-change": ["goal", ...GOAL_FORM_FIELDS], "goal-help": ["goal", "helps", "stop"], "goal-reached": ["goal", "on", "later"], "goal-end": ["goal", "again"], "goal-task": ["ref", "goal"], "goal-place": ["project", "ref", "goal", "lane", "position", "above", "below", "back"], "goal-unmake": ["goal"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "settled-rule-change": ["project", "id", "rule"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"], "project-fix-drafts": ["project", "on"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
     "fault-try": ["fault"], "fault-go-on": ["fault"],
@@ -752,7 +752,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1736: what an agent's session may do with a person's requests, given and stopped.
   // Issue #1870: a machine's sign-in to an agent, for its jobs, and its end.
   // Issue #1872: pi looks again for every To do that a site stopped.
-  assert.equal(ACTIONS.length, 348 + SETUP_ACTION_NAMES.length);
+  // Issue #1876: a project's switch for every public site.
+  assert.equal(ACTIONS.length, 349 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -948,6 +949,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["project-merge-shadow", { plan: { project: "web", on: true } }, twice("Keep Back to shadow for a person again for web"), { action: "project-merge-shadow", body: { project: "web", on: false } }, "Let agents do it", "Agents may put merging back in shadow for web"],
     ["project-model-relay", { plan: { project: "web", on: false } }, twice("Use the model relay again for web; a job that already holds the key keeps it"), { action: "project-model-relay", body: { project: "web", on: true } }, "Put the key in its jobs", "Jobs of web hold the model key themselves from now on"],
     ["project-model-relay", { plan: { project: "web", on: true } }, twice("Put the model key in the jobs of web again"), { action: "project-model-relay", body: { project: "web", on: false } }, "Use the model relay", "Jobs of web use the model relay from now on"],
+    ["project-any-site", { plan: { project: "web", on: true } }, twice("Hold web to its lists again"), { action: "project-any-site", body: { project: "web", on: false } }, "Let web reach any site", "web may reach any site from now on"],
+    ["project-any-site", { plan: { project: "web", on: false } }, twice("Let web reach any site again"), { action: "project-any-site", body: { project: "web", on: true } }, "Hold it to its lists", "web is held to its lists again"],
     ["merge-gate-stop", {}, twice("Resume merging, a person's alone"), { action: "merge-gate-resume", body: {} }, "Stop all merging", "Stopped all merging, on every worker"],
     ["merge-gate-resume", {}, twice("Stop all merging again"), { action: "merge-gate-stop", body: {} }, "Resume merging", "Resumed merging, on every worker whose own switch allows it"],
     // Issue #1254: a person's changes to a roadmap.
@@ -8970,6 +8973,109 @@ test("issue #1311: a person puts the model key in a project's jobs and takes it 
   assert.deepEqual([back.preview.danger, back.confirm.status, held()], [false, 200, ["merge-shadow"]], "its Undo, which takes nothing away");
 });
 
+test("issue #1876: a person lets a project's jobs reach any site after a preview that names what they hold and who may write what they read, and off is at once", async () => {
+  const { paths } = deployment();
+  const LISTS = { allow: ["cdn.example.com"], block: ["gist.example.com"] };
+  writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 5, projects: [{ id: "web", members: ["github:acme/web"], egress: LISTS }, { id: "api", members: ["gitlab:acme/api"] }] }, null, 2)}\n`);
+  writeFileSync(paths.triggersPath, JSON.stringify({ version: 24, triggers: [
+    { name: "Fix it", on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", secrets: { API_TEST_KEY: "op://a/b" }, secretFiles: { DB_URL: "op://c/d" } } },
+    { name: "Theirs", on: { type: "label", any: ["pi"] }, run: { kind: "gitlab", repo: "acme/api", flow: "fix", secrets: { THEIR_KEY: "op://e/f" } } },
+  ] }));
+  const held = () => JSON.parse(read(paths.projectsFile)).projects[0];
+  const asks = (who) => elsewhereFake({ "issue-writers:plan": () => ({ state: "planned", reason: "ready", digest: HOST_DIGEST, plan: { rows: [{ repo: "github:acme/web", who }] } }) });
+  const any = { mini1: [{ runtime: "docker", able: true }], old1: [{ runtime: "docker", able: false }] };
+  const fleet = { snapshot: async () => ({ hostBudgets: Object.entries(any).map(([name, egressAnySite]) => ({ name, githubLogin: "app", egressLists: HELD, egressAnySite })), queue: {} }) };
+  const machine = asks("anyone"), c = await start({ paths, a: { fleet, hostRequests: machine, readHostEnv: () => ({ env: {}, unread: [] }) } });
+  const on = { project: "web", on: true };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("project-any-site", on, await c.cookieFor(token))).status, 403, "an operator alone");
+  assert.equal((await (await start({ paths, readOnly: true })).act("project-any-site", on)).status, 403);
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  assert.equal((await c.post("/api/act/project-any-site/preview", on, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, "nor a page a job wrote");
+  for (const bad of [{ project: "web" }, { project: "web", on: "true" }, { on: true }, { ...on, since: "2027-01-01" }, { project: "nope", on: true }]) assert.ok((await c.act("project-any-site", bad)).status >= 400, JSON.stringify(bad));
+  assert.equal(held().anySite, undefined, "nothing was written by any of them");
+
+  const { preview, confirm } = await c.both("project-any-site", on);
+  assert.deepEqual([preview.danger, preview.paid, preview.atOnce ?? false, preview.confirmLabel], [false, false, false, "Let web reach any site"]);
+  const said = preview.summary.join("\n");
+  assert.match(said, /can be sent anywhere: .*the GitHub access of acme\/web.*API_TEST_KEY.*DB_URL/);
+  assert.doesNotMatch(said, /THEIR_KEY|op:\/\//, "no other project's, and never where a secret stands");
+  assert.match(said, /Anyone may write an issue in acme\/web, and pi reads it/);
+  assert.match(said, /These stay shut: what everyone or web blocks, your own network, also where a public name points into it, this machine, a bare IP address, and every other port/);
+  assert.equal(said.match(/always-on automation/g)?.length, 1, said);
+  assert.match(said, /An always-on automation keeps to the hosts in its own entry/);
+  assert.match(said, /What another machine hands to every job, its PI_FORWARD_ENV, is not in this list/);
+  assert.match(said, /On old1 the proxy is from before this, so its jobs keep to the lists there/);
+  assert.match(preview.html, /<h2>Let web reach any site\?<\/h2>/);
+  assert.match(preview.html, /Every public site opens, within 30 seconds<\/b><small>pi never asks web for a site again/);
+  assert.match(preview.html, /What its jobs hold can be sent anywhere<\/b><small>the GitHub access of acme\/web, API_TEST_KEY and DB_URL/);
+  assert.match(preview.html, /Anyone may write an issue there<\/b><small>and pi reads it/);
+  // The stored page of this preview (`project-any-site-preview`).
+  const kept = new URL("./fixtures/console/any-site-preview.json", import.meta.url);
+  if (process.env.UPDATE_CONSOLE_FIXTURES === "1") writeFileSync(kept, `${JSON.stringify({ html: preview.html }, null, 2)}\n`);
+  assert.equal(JSON.parse(readFileSync(kept, "utf8")).html, preview.html, "run with UPDATE_CONSOLE_FIXTURES=1, then draw the goldens again");
+  assert.deepEqual(machine.asked.filter((q) => q.op === "issue-writers").map((q) => [q.phase, q.input]).slice(0, 1), [["plan", { repos: ["github:acme/web"] }]]);
+  assert.equal(confirm.status, 200, confirm.text);
+  assert.equal(JSON.parse(read(paths.projectsFile)).version, 10, "a worker from before this refuses the file, and never reads a closed list");
+  assert.match(held().anySite.since, /^\d{4}-\d\d-\d\dT/);
+  assert.equal(typeof held().anySite.by, "string");
+  assert.deepEqual(held().egress, LISTS, "its own lists are kept");
+  assert.deepEqual(JSON.parse(read(paths.projectsFile)).projects[1], { id: "api", members: ["gitlab:acme/api"] }, "and no other project has it");
+  assert.equal(lastWrite(c).kind, "project-any-site");
+  assert.match((await c.act("project-any-site", on)).text, /may reach any site already; nothing was changed/);
+
+  const off = await c.both("project-any-site", confirm.json().change.inverse.body);
+  assert.deepEqual([off.preview.atOnce, off.confirm.status], [true, 200], "off is at once");
+  assert.deepEqual([held().anySite, held().egress], [undefined, LISTS]);
+  assert.deepEqual(off.confirm.json().change.inverse.body, on, "with an Undo");
+
+  // What could not be read is said, and never left out.
+  const closed = await start({ paths, a: { fleet, hostRequests: asks("members") } });
+  assert.match((await closed.act("project-any-site", on)).json().summary.join("\n"), /Only who was let in may write an issue in acme\/web/);
+  const silent = await start({ paths, a: { fleet, hostRequests: elsewhereFake({ "issue-writers:plan": { state: "refused", reason: "unsupported" } }) } });
+  assert.match((await silent.act("project-any-site", on)).json().html, /Who may write an issue there is not known<\/b><small>take it that anyone may, and pi reads it/);
+});
+
+test("issue #1876: the preview of any site names a machine's own login, a folder task's GitHub token, what every job is handed and a bundle no run recorded, and says what it could not read", async () => {
+  const { paths } = deployment();
+  const folder = join(tempDir("any-site-"), "ops");
+  mkdirSync(folder, { recursive: true });
+  const projects = (members) => writeFileSync(paths.projectsFile, JSON.stringify({ version: 5, projects: [{ id: "ops", members }] }));
+  const triggers = (run, more = {}) => writeFileSync(paths.triggersPath, JSON.stringify({ version: 24, triggers: [{ name: "Look", on: { type: "cron", schedule: "0 6 * * *" }, run: { kind: "local", folder, prompt: "look", ...run } }], ...more }));
+  const host = (name, githubLogin) => ({ name, ...(githubLogin && { githubLogin }), egressLists: HELD, egressAnySite: [{ runtime: "docker", able: true }] });
+  const held = async (hosts, { env = {}, bundles, unread } = {}) => {
+    const fleet = { snapshot: async () => ({ hostBudgets: hosts, queue: {}, ...(bundles && { secretBundles: { bundles } }) }) };
+    const c = await start({ paths, a: { fleet, hostRequests: elsewhereFake({ "issue-writers:plan": { state: "refused", reason: "unsupported" } }), readHostEnv: (keys) => { if (env === null) throw new Error("unread"); return { env: Object.fromEntries(keys.filter((key) => key in env).map((key) => [key, env[key]])), unread: unread ?? [] }; } } });
+    const got = (await c.act("project-any-site", { project: "ops", on: true })).json();
+    assert.ok(Array.isArray(got.summary), JSON.stringify(got).slice(0, 400));
+    return { said: got.summary.find((line) => line.startsWith("What its jobs hold")), all: got.summary.join("\n"), html: got.html };
+  };
+  projects([folder]);
+  triggers({});
+  assert.match((await held([host("mini1", "pat")])).said, /anywhere: the files of its folder; and what a job has for its model$/, "no token where its automation asks for none");
+  triggers({ github: true });
+  const own = await held([host("mini1", "pat"), host("old1", "app")]);
+  assert.match(own.said, /the GitHub login of mini1 itself, which may reach more than the folder and goes on after the job; the files of its folder/);
+  assert.match(own.html, /<small>a machine&#39;s own GitHub login and the files of its folder/);
+  assert.match((await held([host("mini1", "app")])).said, /the GitHub access of its folder tasks, which ends with the job/);
+  assert.match((await held([host("mini1")])).said, /the machine's own GitHub login, .* goes on after the job \(no machine says whose login it is, so take it for that\)/);
+
+  projects(["github:acme/ops", "gitlab:acme/ops"]);
+  triggers({}, { secretBundles: { shop: { project: "ops", profile: "op", environment: "shop" } } });
+  const handed = await held([host("mini1", "gh")], { env: { PI_FORWARD_ENV: "NPM_TOKEN, MAPS_KEY" }, bundles: [{ id: "shop", last: null }] });
+  assert.match(handed.said, /the GitHub login of mini1 itself, which may reach more than acme\/ops .*the machine's own GitLab login, .*NPM_TOKEN; MAPS_KEY; the secrets of shop;/);
+  assert.doesNotMatch(handed.all, /another machine hands/, "one machine, and its list is read");
+  for (const how of [{ env: null }, { unread: ["PI_FORWARD_ENV"] }]) {
+    const lost = await held([host("mini1", "gh")], how);
+    assert.match(lost.said, /what this machine hands to every job, its PI_FORWARD_ENV, which could not be read/);
+    assert.match(lost.html, /secrets that could not be read/);
+  }
+  assert.match((await held([host("mini1", "gh")], { bundles: [{ id: "shop", last: { variables: ["SHOP_KEY"] } }] })).said, /; SHOP_KEY;/);
+  writeFileSync(paths.triggersPath, "{ not json");
+  const torn = await held([host("mini1", "gh")]);
+  assert.match(torn.said, /secrets that could not be read/);
+  assert.match(torn.html, /secrets that could not be read/);
+});
+
 test("issue #1674: no viewer, agent, page a job wrote or read-only console changes a goal, and no action writes a goal of projects.json", async () => {
   const { paths } = deployment();
   const GOAL = { name: "Billing launch", date: "2027-01-15" };
@@ -10891,6 +10997,10 @@ test("a line of Network asks with its choices: one short preview under it, each 
   const drawn = await html("egress-allow", line);
   assert.match(drawn, /<h2 class="pg-say">Allow pkg\.example\.com\?<\/h2>/);
   assert.deepEqual(picked(drawn), ["[project]", "automation", "everyone"]);
+  // Issue #1876: the last choice is no list: it opens the preview of the project's own switch.
+  assert.match(drawn, /aria-pressed="false" data-instead="project-any-site" data-instead-of="web"><span class="op__r" aria-hidden="true"><\/span><span><b>Any site, for project web<\/b><small>pi never asks web for a site again<\/small><\/span><\/button><\/li><\/ul>/);
+  assert.doesNotMatch(await html("egress-block", line), /project-any-site/, "a block has none");
+  assert.doesNotMatch(await html("egress-allow", { ...line, levels: "automation everyone", level: "automation" }), /project-any-site/, "and neither has a site of no project");
   assert.match(drawn, /For project web<\/b><small>every automation and task of web</);
   assert.match(drawn, /btn--primary" type="button" data-confirm>Allow it<.*data-instead="egress-block">Block it instead<.*href="\/run\?id=gh-1a2b">.*Open the run<.*data-cancel>Cancel</);
   assert.match(drawn, /What its jobs hold can then be sent there\. It opens within 30 seconds, and you can close it again\./);

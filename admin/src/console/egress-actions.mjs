@@ -65,6 +65,7 @@ function askOf(name, body, level = body.level) {
  * button opens is one thing to read and to confirm. Null where the body offers none, or one. An automation that moved or changed since the page was drawn
  * is offered no more; picked, its own preview says why it can't be. Whoever sends `levels` gives no right with it: each choice is a preview of its own.
  */
+export const anySiteChoice = (project) => ({ label: `Any site, for project ${project}`, small: `pi never asks ${project} for a site again` });
 function choicesOf(body, ask, ctx) {
   const offered = typeof body.levels === "string" ? SITE_LEVELS.filter((level) => body.levels.split(" ").includes(level) && (level !== "automation" || ask.list === "allow")) : [];
   if (offered.length === 0) return null;
@@ -75,7 +76,9 @@ function choicesOf(body, ask, ctx) {
   }
   const said = { project: [`For project ${body.project}`, `every automation and task of ${body.project}`], automation: entry === null ? null : [`For ${automationName(entry, Number(body.index))}`, "its jobs only"], everyone: ["For everyone", "every job of every project"] };
   const rows = offered.filter((level) => said[level] !== null && (level !== "project" || PROJECT_RE.test(String(body.project)))).map((level) => ({ value: level, label: said[level][0], small: said[level][1] }));
-  return rows.length === 0 ? null : { name: "level", title: "For whom", picked: ask.level, rows };
+  // Issue #1876: the last one is the switch for every public site, with a preview of its own. Where it is on already no line of that project is here.
+  const any = ask.list === "allow" && rows.some((row) => row.value === "project") ? [{ value: String(body.project), act: "project-any-site", ...anySiteChoice(body.project) }] : [];
+  return rows.length === 0 ? null : { name: "level", title: "For whom", picked: ask.level, rows: [...rows, ...any] };
 }
 
 /** A line's preview in its short form (`previewBarHtml`'s `inLine`): the question, one sentence, its button, the other act, and the run that asked. */

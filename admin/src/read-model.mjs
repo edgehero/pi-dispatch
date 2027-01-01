@@ -123,17 +123,17 @@ import { danglingProjectRows, dollarKeyPrefixFor, isModelScope, isProjectScope, 
 // The projects parser, for the same anti-drift reason: a `project:<id>` row is written only when the id is a project the
 // worker would load (issue #499 part B).
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
-import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, mergeShadowFreed, followUpsOptedOut, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedCouncil, storedGoal, storedLogins, storedOnlyLogins, storedEgress, storedProgress, storedTaskKinds, storedRoadmap } from "@edgehero/pi-dispatch/projects";
+import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, mergeShadowFreed, followUpsOptedOut, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedAnySite, storedCouncil, storedGoal, storedLogins, storedOnlyLogins, storedEgress, storedProgress, storedTaskKinds, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { BUNDLE_FORMATS, parseSecretBundleProfiles, parseSecretProfiles, withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
 import { RUN_AGENT_NAMES, agentJobsOf } from "@edgehero/pi-dispatch/agents";
 import { ABSENT, BACKEND_NAMES, BACKENDS, CREDENTIAL_CUSTODY, OBSERVATIONS, OPENSHELL_BACKENDS, PROPERTY_NAMES, SERVES, UNATTRIBUTED_BACKEND, declarationOf, effectiveWord, meets, isDeclaration, parseBackendList, parseHostBackends, servesOf } from "@edgehero/pi-dispatch/backends";
 import { automationIndex, automationOfRun } from "@edgehero/pi-dispatch/run-automation";
 import { localEventDigest } from "@edgehero/pi-dispatch/local-event";
 import { readLocalEventStatus } from "@edgehero/pi-dispatch/local-event-store";
-import { closedSitesNow, sitesStillOpen } from "./egress-answer.mjs";
+import { requestNow, sitesStillOpen, todoNow } from "./egress-answer.mjs";
 import { withTools } from "./tool-hosts.mjs";
-import { everyoneListsOf, listsOf, makeRefusedRead, openedOn, refusedCountsOf, refusedFloorOf, refusedFor } from "./egress-view.mjs";
-import { readRunRefusals } from "@edgehero/pi-dispatch/egress-refusals";
+import { anySiteHeld, everyoneListsOf, listsOf, makeRefusedRead, openedOn, refusedCountsOf, refusedFloorOf, refusedFor } from "./egress-view.mjs";
+import { reachedKeyFor, readRefusals, readRunRefusals } from "@edgehero/pi-dispatch/egress-refusals";
 import { automationName, automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { readPollerStatus } from "@edgehero/pi-dispatch/poller-status";
 import { readReceiverStatus } from "@edgehero/pi-dispatch/receiver-status";
@@ -1955,13 +1955,14 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   // Issue #1240: and its council, whose caps, mandate and notes no write here may drop (`storedCouncil`).
   // Issue #1416: and its egress lists, whose loss would open a blocked host again (`storedEgress`).
   // Issue #1605: and its logins, whose loss would have another plan pay for its work (`storedLogins`), with what holds its work to them (issue #1778, `storedOnlyLogins`).
+  // Issue #1876: and its switch for any site, whose loss would shut sites on its jobs with no word, and who turned it on with it.
   // Issue #1309 part 3: its opt-out of follow-ups too, stored only when it opts out: dropped, the paid jobs it stops start.
   // Issue #1315: and what it keeps for a person (`optOut`).
   // Issue #1572: and the rules that say what its tasks were for (`taskKinds`).
   // Issue #1668: and its parts, whose loss would end their weeks (`progress`).
   // Issue #1363: and its goal, as the writer in front of this one hands it on: one that says none takes it away, which is refused by
   // no version, so every writer that rebuilds an entry keeps it (write-plans.mjs).
-  const rows = next.map((p) => ({ ...(p?.name === null || p?.name === undefined ? { id: p?.id, members: p?.members } : { id: p.id, name: p.name, members: p.members }), ...(p?.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p?.followUps === false ? { followUps: false } : {}), ...(p?.council ? { council: storedCouncil(p.council) } : {}), ...(p?.goal ? { goal: storedGoal(p.goal) } : {}), ...(storedEgress(p?.egress) ? { egress: storedEgress(p.egress) } : {}), ...(p?.optOut?.length > 0 ? { optOut: p.optOut } : {}), ...(p?.taskKinds?.length > 0 ? { taskKinds: storedTaskKinds(p.taskKinds) } : {}), ...(p?.progress ? { progress: p.progress } : {}), ...(p?.logins === undefined || p.logins === null ? {} : { logins: p.logins }) , ...(p?.onlyLogins === undefined || p.onlyLogins === null ? {} : { onlyLogins: p.onlyLogins }) }));
+  const rows = next.map((p) => ({ ...(p?.name === null || p?.name === undefined ? { id: p?.id, members: p?.members } : { id: p.id, name: p.name, members: p.members }), ...(p?.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p?.followUps === false ? { followUps: false } : {}), ...(p?.council ? { council: storedCouncil(p.council) } : {}), ...(p?.goal ? { goal: storedGoal(p.goal) } : {}), ...(storedEgress(p?.egress) ? { egress: storedEgress(p.egress) } : {}), ...(p?.optOut?.length > 0 ? { optOut: p.optOut } : {}), ...(p?.taskKinds?.length > 0 ? { taskKinds: storedTaskKinds(p.taskKinds) } : {}), ...(p?.progress ? { progress: p.progress } : {}), ...(p?.logins === undefined || p.logins === null ? {} : { logins: p.logins }) , ...(p?.onlyLogins === undefined || p.onlyLogins === null ? {} : { onlyLogins: p.onlyLogins }), ...(p?.anySite === undefined || p.anySite === null ? {} : { anySite: p.anySite }) }));
   // The LOWEST version the rows need (issue #761, `projectsVersionFor`), never a literal: both are 1 today, and a literal
   // would either stamp every file with a version older builds refuse or fail to stamp the field that needs it.
   const text = `${JSON.stringify({ version: projectsVersionFor(rows), projects: rows }, null, 2)}\n`;
@@ -1973,7 +1974,7 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   }
   // Written in the STORED spelling the loader just produced (members resolved and qualified as `projectOf` matches
   // them, the name trimmed), so the file says what the worker will read rather than what was typed.
-  const stored = written.map((p) => ({ ...(p.name === null ? { id: p.id, members: p.members } : { id: p.id, name: p.name, members: p.members }), ...(p.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p.followUps === false ? { followUps: false } : {}), ...(p.council ? { council: storedCouncil(p.council) } : {}), ...(p.goal ? { goal: storedGoal(p.goal) } : {}), ...(p.egress ? { egress: storedEgress(p.egress) } : {}), ...(p.optOut ? { optOut: p.optOut } : {}), ...(p.taskKinds ? { taskKinds: storedTaskKinds(p.taskKinds) } : {}), ...(p.progress ? { progress: storedProgress(p.progress) } : {}), ...(p.logins ? { logins: storedLogins(p.logins) } : {}) , ...(p.onlyLogins ? { onlyLogins: storedOnlyLogins(p.onlyLogins) } : {}) }));
+  const stored = written.map((p) => ({ ...(p.name === null ? { id: p.id, members: p.members } : { id: p.id, name: p.name, members: p.members }), ...(p.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p.followUps === false ? { followUps: false } : {}), ...(p.council ? { council: storedCouncil(p.council) } : {}), ...(p.goal ? { goal: storedGoal(p.goal) } : {}), ...(p.egress ? { egress: storedEgress(p.egress) } : {}), ...(p.optOut ? { optOut: p.optOut } : {}), ...(p.taskKinds ? { taskKinds: storedTaskKinds(p.taskKinds) } : {}), ...(p.progress ? { progress: storedProgress(p.progress) } : {}), ...(p.logins ? { logins: storedLogins(p.logins) } : {}) , ...(p.onlyLogins ? { onlyLogins: storedOnlyLogins(p.onlyLogins) } : {}), ...(p.anySite ? { anySite: storedAnySite(p.anySite) } : {}) }));
   const finalText = `${JSON.stringify({ version: projectsVersionFor(stored), projects: stored }, null, 2)}\n`;
   const kept = new Set(written.map((p) => p.id));
   const removed = current.map((p) => p.id).filter((id) => !kept.has(id));
@@ -6038,6 +6039,8 @@ function hostRowOf(h) {
     // Issue #1416: whether its egress proxy holds the allow and block lists and records what it refuses, a word a runtime: `[]` with
     // no policy, null where it does not say.
     egressLists: Array.isArray(h?.egressLists) ? h.egressLists.filter((l) => HELD_RUNTIMES.includes(l?.runtime) && HELD_WORDS.includes(l?.word)).map(({ runtime, word }) => ({ runtime, word })) : null,
+    // Issue #1876: which of those proxies can hold a job with any site to the public internet: `[]` with no policy, null where it does not say.
+    egressAnySite: Array.isArray(h?.egressAnySite) ? h.egressAnySite.filter((l) => HELD_RUNTIMES.includes(l?.runtime) && typeof l?.able === "boolean").map(({ runtime, able }) => ({ runtime, able })) : null,
     // Issue #1311: its model relay and whose GitHub login its jobs get, through the worker's own rules again; null where it says neither.
     modelRelay: parseRelayField(h?.modelRelay),
     githubLogin: FORGE_TOKEN_SOURCES.includes(h?.githubLogin) ? h.githubLogin : null,
@@ -7405,8 +7408,19 @@ export function createFleetReader(
     try { const raw = JSON.parse(fs.readFileSync(paths.triggersPath, "utf8"))?.triggers; entries = Array.isArray(raw) ? raw : null; } catch { /* not read */ }
     return { projects: Array.isArray(got?.projects) ? got.projects : got?.missing || got?.unset ? [] : null, entries, everyone: everyoneListsOf({ dir: paths.deploymentDir ?? null, fs }) };
   };
+  // Issue #1876: and whether the machines give a project any site, asked only where one has it on.
+  const egressNow = async () => {
+    const files = egressFiles();
+    if (!(files.projects ?? []).some((p) => p?.anySite)) return files;
+    const live = await withTimeout(readLiveHostsFn(redis, { timeoutMs: REFUSED_READ_MS, prune: false }).catch(() => null), REFUSED_READ_MS, null);
+    return { ...files, anySite: Array.isArray(live?.hosts) && !live.unreachable && !live.incomplete && anySiteHeld(live.hosts) };
+  };
   /** A To do's closed sites as an operator reads them (issue #1872): each as the lists have it now, and with the tool of pi whose address it is. */
-  const sitesShown = (record, files) => withTools(closedSitesNow(record, { ...files, triggersPath: paths.triggersPath, fs }), () => readStagedPackages({ globalPiDir: paths.globalPiDir, fs }).packages);
+  const todoShown = (todo, record, files) => {
+    const now = todoNow(todo, record, { ...files, triggersPath: paths.triggersPath, fs });
+    return now.closedSites === undefined ? now : { ...now, closedSites: withTools(now.closedSites, () => readStagedPackages({ globalPiDir: paths.globalPiDir, fs }).packages) };
+  };
+  const hasSites = (todo) => todo?.closedSites !== undefined || todo?.egressHosts !== undefined;
   // Issue #1449: and the last one that was known, `{ at, got }`, for a page that may not read (`keptCount`).
   let needsLast = null;
   // After any change made on this console: the count, and what the sidebar says of the projects and the machines beside it.
@@ -7540,16 +7554,19 @@ export function createFleetReader(
     async refusedHosts(role, { timeoutMs = REFUSED_READ_MS } = {}) {
       const { projects, entries, everyone } = egressFiles();
       // Which machines record what their proxies refuse, off one registry read that writes nothing.
-      const [live, got] = await Promise.all([
+      // Issue #1876: the projects whose jobs reach any site, for every person, and what those jobs reached, for an operator.
+      const open = (projects ?? []).filter((p) => p?.anySite).map((p) => ({ id: p.id, ...p.anySite }));
+      const [live, got, reached] = await Promise.all([
         withTimeout(readLiveHostsFn(redis, { timeoutMs, prune: false }).catch(() => null), timeoutMs, null),
         withTimeout(refusedRead(), timeoutMs, { unreachable: true }),
+        role === "operator" && open.length > 0 ? withTimeout(readRefusals(redis, { now: nowFn, keyFor: reachedKeyFor }).catch(() => null), timeoutMs, null) : null,
       ]);
       const machines = Array.isArray(live?.hosts) && !live.unreachable ? [...live.hosts, ...(live.incomplete ? [{}] : [])] : null;
       const out = refusedFor(role, got, { machines, entries, projects, everyone });
       if (role !== "operator" && role !== "viewer") return out;
       // A machine's own word of whether it records is Fleet's, for every person; a list is an operator's.
-      const said = machines === null ? null : machines.map((h) => ({ name: typeof h?.name === "string" ? h.name : null, lists: Array.isArray(h?.egressLists) ? h.egressLists.map(({ runtime, word }) => ({ runtime, word })) : null }));
-      return { ...out, floor: refusedFloorOf(got), machines: said, ...(role === "operator" ? { lists: listsOf({ everyone, projects, entries }) } : {}) };
+      const said = machines === null ? null : machines.map((h) => ({ name: typeof h?.name === "string" ? h.name : null, lists: Array.isArray(h?.egressLists) ? h.egressLists.map(({ runtime, word }) => ({ runtime, word })) : null, anySite: Array.isArray(h?.egressAnySite) ? h.egressAnySite.map(({ runtime, able }) => ({ runtime, able })) : null }));
+      return { ...out, floor: refusedFloorOf(got), machines: said, ...(open.length > 0 && { anySite: open }), ...(reached !== null && { reached }), ...(role === "operator" ? { lists: listsOf({ everyone, projects, entries }) } : {}) };
     },
     // Issue #1745: which list a site stands on that was opened in place of a To do, for its Close the site again. Files alone, an operator's.
     siteOpenedOn(hosts, project = null) {
@@ -8794,8 +8811,8 @@ export function createFleetReader(
         const choices = withText ? questionChoicesOf(got.record) : null;
         // Issue #1566: the questions of a set, with their choices, which `pi-dispatch chat` answers one by one.
         const set = withText ? questionSetOf(questionRequestOf(got.record)) : null;
-        const todo = withText ? questionTodoOf(got.record) : null;
-        if (todo?.closedSites !== undefined) todo.closedSites = sitesShown(got.record, egressFiles());
+        let todo = withText ? questionTodoOf(got.record) : null;
+        if (hasSites(todo)) todo = todoShown(todo, got.record, await egressNow());
         // Issue #1166: a resident's question has no item or flow; no run record names one, and this read never makes one up.
         if (got.record.mode === "page") return { question: { ...view, kind: null, target: null, flow: null, ...(withText && typeof got.record.text === "string" ? { text: got.record.text } : {}), ...(choices !== null ? { choices } : {}) } };
         // Issue #1357: an operator's read says where its new run never went on, since a person can withdraw it then.
@@ -8851,9 +8868,9 @@ export function createFleetReader(
           // Issue #1495: and its request fields, an operator's as its words are, where its latest ask wrote any.
           const request = resident !== null ? questionRequestOf(record) : null;
           // Issue #1462: and a To do's steps, day, cost, ticks, hold and report, an operator's as a job's To do's are (`questionTodoOf`).
-          const todo = resident !== null ? questionTodoOf(record) : null;
+          let todo = resident !== null ? questionTodoOf(record) : null;
           // Issue #1872: and which of the sites that were closed to it are open by now, as a job's To do says it.
-          if (todo?.closedSites !== undefined) todo.closedSites = sitesShown(record, files ??= egressFiles());
+          if (hasSites(todo)) todo = todoShown(todo, record, files ??= await egressNow());
           if (resident !== null) words[id] = { text: resident.text, item: resident.item, ...(request !== null ? { request } : {}), ...(todo !== null ? { todo } : {}) };
         }
         return { choices, words };
@@ -8949,7 +8966,7 @@ export function createFleetReader(
             const returned = record && record.newer !== true ? questionReturnedOf(record) : null;
             const value = record && record.newer !== true ? { ...(typeof record.text === "string" ? { text: record.text } : {}), ...(request ? { request } : {}), ...(questionTodoOf(record) !== null ? { todo: questionTodoOf(record) } : {}), ...(returned !== null ? { returned } : {}) } : null;
             // One begun before a person's write is handed on and never kept (`forgetQuestions`).
-            const shut = value?.todo?.closedSites !== undefined ? record : null;
+            const shut = hasSites(value?.todo) || value?.request?.egressHosts !== undefined ? record : null;
             if (epoch === questionsEpoch) requestTextsKept.set(id, { at: t, value, shut });
             if (value !== null) texts[id] = value;
             if (shut !== null) shutOf.set(id, shut);
@@ -8975,8 +8992,11 @@ export function createFleetReader(
         }
       }
       if (shutOf.size > 0) {
-        const files = egressFiles();
-        for (const [id, record] of shutOf) texts[id] = { ...texts[id], todo: { ...texts[id].todo, closedSites: sitesShown(record, files) } };
+        const files = { ...(await egressNow()), triggersPath: paths.triggersPath, fs };
+        for (const [id, record] of shutOf) {
+          const text = texts[id], { todo, request } = text;
+          texts[id] = { ...text, ...(request !== undefined && { request: requestNow(request, record, files) }), ...(hasSites(todo) && { todo: todoShown(todo, record, files) }) };
+        }
       }
       // The keep is bounded: entries past their time go as new ones come.
       for (const [id, hit] of requestTextsKept) if (t - hit.at >= REQUEST_TEXTS_KEEP_MS) requestTextsKept.delete(id);

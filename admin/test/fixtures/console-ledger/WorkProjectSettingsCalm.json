@@ -1,7 +1,7 @@
 {
   "card": "WorkProjectSettingsCalm",
   "pr": 1709,
-  "words": "0788e97f48fd0781e2d3477a97d85589cc364e8b9cbf2cd8d5f685bb5e2d384a",
+  "words": "5cc6e8084f811fa56672edb934cb5aeada65e8443d1e28298b02ea1e9487458e",
   "elements": [
     {
       "el": "p-wpsc-look",
@@ -27,9 +27,10 @@
         "panels/project-settings.viewer"
       ],
       "shows": [
-        "What pi may do here"
-      ],
-      "reason": "The switch Any site comes with #1876."
+        "What pi may do here",
+        "Any site",
+        "its jobs reach every public site, and pi never asks for one"
+      ]
     },
     {
       "el": "p-wpsc-spend",
