@@ -193,6 +193,7 @@ import { gitDirty, localRepoProblem } from "./git-dirty.mjs";
 import { readFlowGate } from "./flow-gate.mjs";
 import { headOf } from "./folder-git.mjs";
 import { manualTriggerJobId } from "./job-id.mjs";
+import { agentSignIns } from "./agent-sign-in.mjs";
 import { clearLeftLogin, makeAuthOperations, makeHostLogins } from "./host-auth.mjs";
 import { wiredHostUpgrade } from "./host-upgrade.mjs";
 import { makeWorkerRestart } from "./worker-restart.mjs";
@@ -1291,6 +1292,7 @@ export async function startWorker(
 		// Issue #1293 (PR 6b): this host's subscription sign-in sessions, a seam so a wiring test sees what the session is
 		// handed (its CLI entry, folder and publish) and starts no child.
 		makeHostLogins: makeHostLoginsFn = makeHostLogins,
+		agentSignIns: agentSignInsFn = agentSignIns,
 		bootRestartNeeded: bootRestartNeededFn = bootRestartNeeded,
 		// Issue #1293 (PR 5, INT-HOST-SEAL-KEY): this host's seal key, made in the deployment folder at the first start, a seam
 		// so a wiring test makes no file in its working folder.
@@ -6344,8 +6346,11 @@ export async function startWorker(
 			// granted when a person asks. The sign-in is a bounded session of the worker's own `auth login --frames` child, its
 			// frames published under `host:login:<host>:<session>`; the rest are this process's own subscription service, as
 			// the CLI's `auth` runs them. A host that configures no connection answers each `auth-unconfigured`.
-			const hostLogins = subscriptions || mcpAuth
-				? makeHostLoginsFn({ host: config.workerName, cliPath: fileURLToPath(new URL("./cli.mjs", import.meta.url)), cwd: deployDir, env, publish: (key, value, ttlMs) => Promise.race([redis.set(key, value, "PX", ttlMs), new Promise((_, reject) => setTimeout(reject, 3_000, new Error("login publish did not answer")).unref?.())]), mcpChanged: () => registry.publish(), log })
+			const agentSignedIn = agentSignInsFn({ config, env, now });
+			/** What its row says of an agent, asked again at once, for the page that is told to look. */
+			const agentChanged = async () => { await agentStandings.again(); await registry.publish(); };
+			const hostLogins = subscriptions || mcpAuth || agentSignedIn
+				? makeHostLoginsFn({ host: config.workerName, cliPath: fileURLToPath(new URL("./cli.mjs", import.meta.url)), cwd: deployDir, env, publish: (key, value, ttlMs) => Promise.race([redis.set(key, value, "PX", ttlMs), new Promise((_, reject) => setTimeout(reject, 3_000, new Error("login publish did not answer")).unref?.())]), mcpChanged: () => registry.publish(), agentChanged, log })
 				: null;
 			if (hostLogins) void clearLeftLogin(redis, config.workerName);
 			if (hostLogins) extraClosers.push({ close: () => hostLogins.close() });
@@ -6356,6 +6361,8 @@ export async function startWorker(
 				mcp: mcpAuth,
 				// Its row is what a console reads them from, so it is written as one ends or starts, not at the next beat.
 				mcpChanged: () => registry.publish(),
+				// Issue #1870: this host's sign-ins to agents that are not pi, for its jobs.
+				agents: agentSignedIn, agentChanged,
 				seal: hostSeal,
 				now,
 				auth: subscriptions

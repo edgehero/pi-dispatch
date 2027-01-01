@@ -9,7 +9,7 @@ export const FAULT_CHANGE_KINDS = Object.freeze({
   yes: Object.freeze(kinds(`
     trigger-add trigger-edit trigger-delete trigger-off trigger-on trigger-run-set trigger-put-back trigger-arm main-set triggers-copy triggers-put-back answer-rule-set watch-set watch-rule-set watch-source-set dispatcher-set
     setting-set setting-unset host-env-set host-env-unset host-setting-set host-setting-unset project-add project-edit project-delete project-bundle-set project-bundle-unset
-    secret-profile-add secret-profile-remove secret-bundle-add secret-bundle-remove host-secret-add host-secret-replace host-webhook-secret setup-provider-key setup-provider-key-replace host-auth-login host-auth-logout host-mcp-login host-mcp-logout
+    secret-profile-add secret-profile-remove secret-bundle-add secret-bundle-remove host-secret-add host-secret-replace host-webhook-secret setup-provider-key setup-provider-key-replace host-auth-login host-auth-logout host-mcp-login host-mcp-logout host-agent-login host-agent-logout
     host-auth-add host-auth-edit host-auth-remove host-auth-default host-auth-next host-auth-credit host-auth-credit-count host-auth-credit-stop host-auth-extra host-auth-extra-stop host-auth-link host-auth-unlink login-choose login-group plan-credit-use
     github-app-write github-app-installation github-app-share github-app-end package-canary package-adopt package-undo model-role-edit model-pool-edit model-agent-edit starter-apply starter-undo starter-upgrade starter-rollback
     sandbox-prepare sandbox-pin sandbox-host-set egress-allow egress-block egress-remove egress-answer todo-site egress-start host-proxy-reload host-proxy-rules setup-egress-start valkey-listen setup-talk-github setup-talk-apply setup-talk-undo setup-ready-again

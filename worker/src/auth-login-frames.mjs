@@ -48,6 +48,12 @@ export const LOGIN_NOTICES = Object.freeze({
 		label: "What it is, and those terms",
 		url: "https://github.com/edgehero/pi-dispatch/blob/main/docs/subscription-auth.md#claude-community-compatibility",
 	}),
+	// Issue #1870: the first sign-in to another agent on a machine, before its image is made (`agent-sign-in.mjs`).
+	"agent-image": Object.freeze({
+		text: "This machine first makes an image with Antigravity in it, from Google. That takes a few minutes, once. The link comes after it.",
+		label: "What that image is",
+		url: "https://github.com/edgehero/pi-dispatch/blob/main/docs/agents.md#try-another-agent",
+	}),
 	// Issue #1264: an MCP server whose vendor registers no client by itself (`mcp-auth.mjs`), before the two questions.
 	"mcp-own-client": Object.freeze({
 		text: "This server's vendor takes only an OAuth app you create there. Give it the return address http://127.0.0.1:47264/callback, then enter its client id and secret here.",

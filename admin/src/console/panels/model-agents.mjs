@@ -9,7 +9,7 @@
 import { DEFAULT_AGENT } from "@edgehero/pi-dispatch/agents";
 import { agentLabel, agentsOfProvider } from "@edgehero/pi-dispatch/model-agents";
 import { subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
-import { lackedWords, nowhereText, placeLines } from "../../agent-places.mjs";
+import { lackedWords, nowhereText } from "../../agent-places.mjs";
 import { payerList } from "../../pool-cost-words.mjs";
 import { lackWords, scaledSplit } from "../../model-agent-reach.mjs";
 import { listed } from "../../words.mjs";
@@ -17,6 +17,7 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { shortOf } from "../pool-mix.mjs";
+import { agentPlaceLines } from "./agent-sign-in.mjs";
 import { AGENTS_HREF, TRY_HREF } from "./agents.mjs";
 import { plural, triggerNameAt } from "./common.mjs";
 import { agentDraws } from "../../run-agent.mjs";
@@ -150,7 +151,7 @@ export function modelsAgentChange(view) {
   const gone = row.tried !== null || row.chosen === DEFAULT_AGENT ? null : say(`${row.label} is chosen now. ${row.trialsUnread ? "Whether it was tried could not be read just now" : "It was not tried at the version this release takes"}, so only pi can be chosen here.`);
   const until = row.nowhere ? " until one can" : "", starts = row.chosen === row.agent ? `${without.length === 1 ? "starts" : "start"} nothing${until}${row.tried === null ? `. Choose pi to have ${without.length === 1 ? "it" : "them"} start again` : `, unless ${without.length === 1 ? "it stays" : "they stay"} with pi`}.` : `would start nothing${until}, unless ${without.length === 1 ? "it stays" : "they stay"} with pi.`;
   const warn = !row.nowhere && without.length === 0 ? null : html`<p class="wf-say tone-attention">${ui.mark("fix")} <span>${row.nowhere ? html`<b>${nowhereText(row.agent, row.stands)}</b> ` : null}${without.length === 0 ? "Choose it now only to have it ready." : `${then(without)} ${starts}`}</span></p>`;
-  const places = row.stands === null ? note(MODEL_AGENT_WORDS.unread) : row.stands.length === 0 ? null : html`<h3 class="wf-h4">${MODEL_AGENT_WORDS.where}</h3>${ui.lineList(placeLines(row.agent, row.stands).map((line) => ({ ...line, ...(line.mark === "refused" ? { href: TRY_HREF } : {}) })), { say: true })}`;
+  const places = row.stands === null ? note(MODEL_AGENT_WORDS.unread) : row.stands.length === 0 ? null : html`<h3 class="wf-h4">${MODEL_AGENT_WORDS.where}</h3>${agentPlaceLines(view, row.agent, row.stands, { refused: TRY_HREF })}`;
   return card(title, html`${warn}${places}${gone}${row.tried === null && alone.length > 0 ? say(`${then(alone)} ${alone.length === 1 ? "draws" : "draw"} from a pool that gives these models to ${row.label} alone. Take that split out of the pool.`) : null}<form class="act" data-action="model-agent-edit" autocomplete="off">${ui.hiddenFields([["op", "choose"], ["provider", row.provider], ["expected", row.digest]])}<div class="wf-opts" role="radiogroup" aria-label="${title}">${option({ name: "wma-agent", key: "agent", value: DEFAULT_AGENT, on: row.chosen === DEFAULT_AGENT || row.tried === null, title: DEFAULT_AGENT, body: html`${limitsOf(view, row, DEFAULT_AGENT)}<small>It draws from ${agentDraws(row.provider, DEFAULT_AGENT)}. It does everything your automations need.</small>` })}${other}</div>${other === null || reach.length === 0 ? null : touched}${acts(ui.btn({ type: "submit", kind: ["sm", "primary"], label: "Preview the change", icon: "eye", scripted: true }), ui.btn({ label: "Leave it", href: `${hrefOf("models")}#p-wpls-agents`, kind: ["sm", "ghost"] }))}</form>${note(MODEL_AGENT_WORDS.undo)}`);
 }
 

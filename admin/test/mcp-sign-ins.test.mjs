@@ -273,6 +273,10 @@ test("what is left for the person after a sign-out leads its banner, which asks 
   assert.match(left, /tone-attention/);
   assert.match(cardText(left), /Your turn: remove pi-dispatch there\. Changed by ops/);
   assert.doesNotMatch(banner({ says: "Nothing is left to do." }), /tone-attention/);
+  // Issue #1870: Google's page is a link, and no other address in such a text is one.
+  const google = banner({ todo: "Your turn: Google still lists it. End its access at https://myaccount.google.com/connections" });
+  assert.match(google, /End its access at <a class="link" href="https:\/\/myaccount\.google\.com\/connections" rel="noreferrer noopener" target="_blank">myaccount\.google\.com\/connections<\/a>\.<\/b>/);
+  for (const other of ["https://example.com/connections", "https://myaccount.google.com/connections?next=x", "https://myaccount.google.com/connections <b>now</b>"]) assert.doesNotMatch(banner({ todo: `Your turn: go to ${other}` }), /href="https:|<b>now/);
 });
 
 // ---- the calm page (issue #1717) -----------------------------------------------------------------------------------------

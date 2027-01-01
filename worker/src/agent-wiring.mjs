@@ -103,14 +103,18 @@ export function refuseExposedAgentAuth(config) {
 /** How a machine stands with each other agent, for its row (`agentJobsField`): the last answer at once, and asked again at most once a minute, off the beat. Null before the first. */
 export function makeAgentStandings({ runtime, now = Date.now, everyMs = 60_000, names = AGENT_NAMES }) {
 	let last = null, at = null, running = false;
-	return () => {
+	const look = async (from) => { last = Object.fromEntries(await Promise.all(names.filter((name) => name !== DEFAULT_AGENT).map(async (name) => [name, await from.standing(name)]))); };
+	const standings = () => {
 		const from = runtime();
 		if (from !== null && !running && (at === null || Number(now()) - at >= everyMs)) {
 			[running, at] = [true, Number(now())];
-			void (async () => { last = Object.fromEntries(await Promise.all(names.filter((name) => name !== DEFAULT_AGENT).map(async (name) => [name, await from.standing(name)]))); })().catch(() => {}).finally(() => { running = false; });
+			void look(from).catch(() => {}).finally(() => { running = false; });
 		}
 		return last;
 	};
+	/** Asked again at once: a person signed in or out (issue #1870), and the row that is published next says it. */
+	standings.again = async () => { const from = runtime(); if (from !== null) { at = Number(now()); await look(from); } };
+	return standings;
 }
 
 /** The runtime of this worker's jobs of another agent. `tries` is the machine's one spawner of trials, and `blocklist(job)` what the egress proxy keeps shut for a job. */

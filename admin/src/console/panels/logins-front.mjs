@@ -13,6 +13,7 @@ import { listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { agentJobLines } from "./agent-sign-in.mjs";
 import { wfCard } from "./automation-page.mjs";
 import { canAct, clockHtml, dayText, deploymentUnread, hostRowOf, waitingFloor, waitingOf, plural } from "./common.mjs";
 import { jobTitle, moreLink, note, tableOf } from "./fleet-parts.mjs";
@@ -88,11 +89,15 @@ export function loginsEach(view) {
   return wfCard({ title: "Each login", end: fullPart("Each in full"), body: html`${said}<ul class="lgc">${shown.map((login) => loginTile(view, m, login))}</ul>${moreLink(m.logins.length - shown.length, "#p-wlgc-all")}${reserve ? html`<p class="lgc-k"><i></i>from here only work you marked for the reserve starts</p>` : null}` });
 }
 
-/** `p-wlgc-agent` (issue #1778): Google's own agent on each machine that has it, with its own limits. A person's: it says who is signed in where. */
+/**
+ * `p-wlgc-agent` (issue #1778): Google's own agent on each machine that has it, with its own limits, and who signed in where for its jobs, with the button (issue #1870). A person's: it says who is signed in where.
+ * The two are apart: the limits are read with the sign-in of the program on the machine, and the jobs have one of their own, which needs no such program.
+ */
 export function loginsAgent(view) {
   const m = loginsOf(view), agents = m.agent ? [] : m.auth.agents ?? [], off = m.agent ? [] : m.auth.agentsOff ?? [];
-  if (agents.length + off.length === 0) return html``;
-  return wfCard({ title: "Antigravity", sub: "Google's own agent, on limits of its own", body: html`<ul class="plu">${agents.map((at) => agentItem(at, m.now, { mends: agentMends(view, at) }))}${off.map((at) => agentOff(view, at))}</ul>${agents.length === 0 ? null : note("They are apart from the month that pi draws from.")}` });
+  const jobs = m.agent ? null : agentJobLines(view, "antigravity"), limits = agents.length + off.length > 0;
+  if (!limits && jobs === null) return html``;
+  return wfCard({ title: "Antigravity", sub: "Google's own agent, on limits of its own", body: html`${limits ? html`<ul class="plu">${agents.map((at) => agentItem(at, m.now, { mends: agentMends(view, at), jobs: jobs === null }))}${off.map((at) => agentOff(view, at))}</ul>` : null}${agents.length === 0 ? null : note("They are apart from the month that pi draws from.")}${jobs === null ? null : html`<h3 class="wf-h4">For jobs</h3>${jobs}${note(agents.length === 0 ? LOGIN_AGENT_WORDS.jobs : LOGIN_AGENT_WORDS.both)}`}` });
 }
 /** Where the program is on its machine, as that machine said it: an operator's alone (`readSubscriptionStatus`, `text`), and null for anybody else or where it was not read. */
 const agentPath = (view, at, field = "path") => (view.role === "operator" ? view.data?.loginText?.agentUse?.[at.host]?.[at.agent]?.[field] ?? null : null);
@@ -117,6 +122,11 @@ function agentMends(view, at) {
   const line = agentLine(agentPath(view, at, "found"));
   return pathPart(html`<p class="plu-q">${at.host} has ${code(path)} in its ${code(".env")}. ${line === null ? html`Correct ${code("PI_ANTIGRAVITY_BIN")} there, or take the line out, and start its worker again.` : "This one is there. Put it in its place, and start the worker again."}</p>${line}`);
 }
+
+const LOGIN_AGENT_WORDS = Object.freeze({
+  jobs: "Jobs need a sign-in of their own. An agy that you use there yourself has another one.",
+  both: "Jobs have a sign-in of their own, apart from agy above. On the same account they share its limits. They never use credits.",
+});
 
 const ROWS = 4;
 const pill = (tone, name, small = null) => html`<span class="${tone === "s" ? "fm-n" : `fm-n fm-n--${tone}`}"><b>${name}</b>${small === null ? null : html`<small>${small}</small>`}</span>`;

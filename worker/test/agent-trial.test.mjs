@@ -256,7 +256,7 @@ test("each promise gets its word from the probes, money never a yes, and what no
 	for (const name of ["cost", "account"]) assert.equal(trialSafety(record({}, { no: [name] })).filter((s) => s.ok === false).length, 1, `${name} alone keeps it out of every job`);
 	for (const { words } of trialSafety(record({}, { unknown: TRIAL_PROBE_NAMES }))) assert.match(words, /^Whether /, "one that nobody could tell says what is not known");
 	assert.match(trialText(record({}, { unknown: ["signIn"] })), /\?   Whether what it runs can read its sign-in is not known\./);
-	assert.match(trialText(record()), /It passed.*agent sign-in antigravity.*Models/);
+	assert.match(trialText(record()), /It passed.*in the console, on Connections, Subscriptions.*Models.*agent sign-in antigravity/);
 	assert.match(trialText(record({}, { no: ["signIn"] })), /It did not pass, so no job on this machine runs with it\. Every automation goes on with pi\./);
 });
 

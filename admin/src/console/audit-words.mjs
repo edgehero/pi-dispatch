@@ -111,6 +111,8 @@ goals-undo: took changes to the goals back
 health-set: changed a health target
 held-cancel-all: cancelled a held job, one of several
 held-change: changed when a held job starts
+host-agent-login: started a sign-in to an agent on %|started a sign-in to an agent
+host-agent-logout: signed out of an agent on %|signed out of an agent
 host-auth-add: added a login on %|added a login
 host-auth-credit: set the credit of a login on %|set the credit of a login
 host-auth-credit-count: set what was spent of a login's credit on %|set what was spent of a login's credit

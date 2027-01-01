@@ -83,6 +83,8 @@ test("issue #1843: the wired runtime looks at this machine's own image, trial an
 	const { did, spawnFn } = runtime((args) => (args.at(-1) === "pi-job:x" ? { out: `sha256:${ID}\n` } : { out: `antigravity@${VERSION}\n` })), rows = {};
 	const runtimeOf = wireAgentRuntime({ config, redis: { hgetall: async (key) => (assert.equal(key, agentTrialKey("antigravity")), rows) }, tries: { isRunning: () => true }, cliPath: "x", spawnFn });
 	const job = { agent: "antigravity", provider: "google-ai-ultra", model: "gemini-3-pro" };
+	assert.equal((await runtimeOf.check(job)).reason, "agent-signed-out", "nobody signed in on this machine");
+	makeAgentAuth({ dir: agentAuthDir(config) }).keep("antigravity", SIGN_IN);
 	assert.equal((await runtimeOf.check(job)).wait, "agent-trial", "no trial on this machine yet");
 	assert.deepEqual(did[0].args, ["image", "inspect", "--format", "{{.Id}}", "pi-job:x"]);
 	assert.equal((await runtimeOf.check({ ...job, backend: "openshell" })).reason, "agent-venue-unsupported");
@@ -217,4 +219,7 @@ test("issue #1843: a machine's word for its row is the last one it had, looked a
 	said();
 	await settle();
 	assert.deepEqual([looks, said()], [2, { antigravity: { state: "ready", venue: "local" } }], "one that could not be asked keeps the last");
+	from = { standing: async () => ({ state: "signed-out", venue: "local" }) };
+	await said.again();
+	assert.deepEqual(said(), { antigravity: { state: "signed-out", venue: "local" } }, "asked again at once where a person signed in or out (issue #1870)");
 });

@@ -32,6 +32,9 @@
  *                 own vendor: it is held to `site`, the one origin the person's preview named, here and again by the
  *                 console that reads the record, and the digest ends a sign-in whose server names another by then.
  *
+ *   agent-login, agent-logout (issue #1870)  this host's sign-in to an agent that is not pi, for its jobs, and its end. The same session once more, its child `pi-dispatch agent sign-in <agent> --frames`, which may take longer
+ *                 (`HOST_LIMITS.agentLoginBoundMs`): the first one on a host makes an image. Refused while something runs that has a folder above the place where the sign-in is kept, and the child looks again before it keeps one.
+ *
  * Each is a plan and an apply bound to the plan's digest; every dependency is injected (`start.mjs` wires the real ones).
  */
 import { spawn as nodeSpawn } from "node:child_process";
@@ -69,7 +72,7 @@ export const loginSealKey = ({ connection, session, ask }) => `${connection}/${s
 export const LOGIN_RECORD_VERSION = 1;
 const SESSION_RE = /^[a-f0-9]{32}$/;
 const CODE_RE = /^[A-Z0-9-]{4,16}$/;
-const FAILED_RE = /^(?:auth|mcp-auth|subscription)-[a-z-]{1,60}$/;
+const FAILED_RE = /^(?:auth|mcp-auth|agent-auth|subscription)-[a-z-]{1,60}$/;
 const LABEL_RE = /^[^\u0000-\u001f\u007f-\u009f]{1,60}$/;
 const OUTPUT_MAX = 64 * 1024;
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -155,7 +158,7 @@ export function parseLoginRecord(raw, { host, session } = {}) {
 /** How long a stopping worker waits for a killed sign-in child to be reaped (issue #1293 PR 6c), the bound on that wait. */
 const CLOSE_REAP_MS = 2_000;
 
-export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath = process.execPath, spawn = nodeSpawn, publish = async () => {}, mcpChanged = async () => {}, now = Date.now, random = randomBytes, setTimer = setTimeout, clearTimer = clearTimeout, boundMs = HOST_LIMITS.loginBoundMs, keepMs = HOST_LIMITS.loginKeepMs, killGraceMs = 2000, platform = process.platform, killGroup = (pid, sig) => process.kill(-pid, sig), log = () => {} } = {}) {
+export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath = process.execPath, spawn = nodeSpawn, publish = async () => {}, mcpChanged = async () => {}, agentChanged = async () => {}, now = Date.now, random = randomBytes, setTimer = setTimeout, clearTimer = clearTimeout, boundMs = HOST_LIMITS.loginBoundMs, agentBoundMs = HOST_LIMITS.agentLoginBoundMs, keepMs = HOST_LIMITS.loginKeepMs, killGraceMs = 2000, platform = process.platform, killGroup = (pid, sig) => process.kill(-pid, sig), log = () => {} } = {}) {
 	let current = null;
 	// Set by `close()` (the worker stopping): no sign-in starts after it, since a child started then would outlive the worker
 	// (security review of #1293 PR 6b: a start waiting in its status read while the closers ran spawned after them).
@@ -187,15 +190,16 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 		s.endedAt = Number(now());
 		clearTimer(s.timer);
 		log("host_login_ended", { session: s.id, connection: s.connection, state: s.state, code: outcome.t === "failed" ? outcome.code : null });
-		if (s.site !== null && s.state === "done") void Promise.resolve().then(mcpChanged).catch(() => {}).then(() => push(s));
+		const changed = { "mcp-login": mcpChanged, "agent-login": agentChanged }[s.op];
+		if (changed !== undefined && s.state === "done") void Promise.resolve().then(changed).catch(() => {}).then(() => push(s));
 		else push(s);
 		// A child that wrote its last frame exits on its own; one that does not, within the grace, is killed.
 		const later = setTimer(() => kill(s), killGraceMs);
 		later?.unref?.();
 	}
 
-	/** `mcp` (issue #1264): `{ site, expect }` where `connection` is an MCP server's name, null for a subscription's. */
-	function start(connection, { mcp = null } = {}) {
+	/** `mcp` (issue #1264): `{ site, expect }` where `connection` is an MCP server's name, null for a subscription's. `agent` (issue #1870): `connection` is an agent's name. */
+	function start(connection, { mcp = null, agent = false } = {}) {
 		if (!connectionName(connection)) return { refusal: "invalid-request" };
 		if (closed) return { refusal: "worker-stopping" };
 		if (current?.state === "running") return { refusal: "login-busy" };
@@ -203,13 +207,13 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 		const id = random(16).toString("hex");
 		let child;
 		try {
-			child = spawn(execPath, [cliPath, ...(mcp ? ["mcp", "login", connection, "--frames", "--expect", mcp.expect] : ["auth", "login", connection, "--frames"])], { cwd, env, stdio: ["pipe", "pipe", "ignore"], ...(grouped ? { detached: true } : {}) });
+			child = spawn(execPath, [cliPath, ...(agent ? ["agent", "sign-in", connection, "--frames"] : mcp ? ["mcp", "login", connection, "--frames", "--expect", mcp.expect] : ["auth", "login", connection, "--frames"])], { cwd, env, stdio: ["pipe", "pipe", "ignore"], ...(grouped ? { detached: true } : {}) });
 		} catch {
 			return { refusal: "process-failed" };
 		}
-		const at = Number(now());
+		const at = Number(now()), within = agent ? agentBoundMs : boundMs;
 		let exited;
-		const s = { id, op: mcp ? "mcp-login" : "auth-login", connection, site: mcp?.site ?? null, child, frames: [], ask: null, asks: 0, state: "running", outcome: null, startedAt: at, endsAt: at + boundMs, endedAt: null, timer: null, bytes: 0, buffer: "", closed: false, cancelled: false, done: new Promise((resolve) => { exited = resolve; }) };
+		const s = { id, op: agent ? "agent-login" : mcp ? "mcp-login" : "auth-login", connection, site: mcp?.site ?? null, child, frames: [], ask: null, asks: 0, state: "running", outcome: null, startedAt: at, endsAt: at + within, endedAt: null, timer: null, bytes: 0, buffer: "", closed: false, cancelled: false, done: new Promise((resolve) => { exited = resolve; }) };
 		current = s;
 		child.stdout?.setEncoding?.("utf8");
 		child.stdout?.on?.("data", (chunk) => {
@@ -253,7 +257,7 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 		s.timer = setTimer(() => {
 			finish(s, { t: "failed", code: "auth-login-timeout" });
 			kill(s);
-		}, boundMs);
+		}, within);
 		s.timer?.unref?.();
 		log("host_login_started", { session: id, connection });
 		push(s);
@@ -360,9 +364,10 @@ function windowOf(w) {
  * `logout(id, { signal })`, `usage(id, { signal })`, `quota(row)` the quota status read for the row's identity, and
  * `grantTrial(row, expectedVersion)`. `logins` is `makeHostLogins`' (null: a start is `unsupported`, and no session is
  * this host's); `seal` the host's opener (null: `no-seal-key`, since no answer could be opened). `mcp` is the host's
- * sign-ins to MCP servers (issue #1264, `mcp-auth-config.mjs`: `status`, `inspect`, `logout`), null without an overlay.
+ * sign-ins to MCP servers (issue #1264, `mcp-auth-config.mjs`: `status`, `inspect`, `logout`), null without an overlay. `agents`
+ * is its sign-ins to agents that are not pi (issue #1870, `agentSignIns`), null where it runs no job in Docker or Podman.
  */
-export function makeAuthOperations({ host, auth = null, mcp = null, mcpChanged = async () => {}, logins = null, seal = null, now = Date.now, callMs = HOST_LIMITS.authCallMs, boundMs = HOST_LIMITS.loginBoundMs } = {}) {
+export function makeAuthOperations({ host, auth = null, mcp = null, mcpChanged = async () => {}, agents = null, agentChanged = async () => {}, logins = null, seal = null, now = Date.now, callMs = HOST_LIMITS.authCallMs, boundMs = HOST_LIMITS.loginBoundMs, agentBoundMs = HOST_LIMITS.agentLoginBoundMs } = {}) {
 	const provider = (row) => (SUBSCRIPTION_ROUTE_PROVIDERS.includes(row.provider) ? row.provider : null);
 	const stateOf = (row) => (AUTH_STATES.includes(row.state) ? row.state : "unknown");
 	/** What a plan binds of a connection: which one, its provider and adapter, its owner; never a credential. */
@@ -414,9 +419,38 @@ export function makeAuthOperations({ host, auth = null, mcp = null, mcpChanged =
 		return { plan, digest: hash({ op: "mcp-logout", host, connection: input.connection, state: row.state === "connected" || row.state === "refresh-uncertain" ? "held" : row.state, signedInAt: row.signedInAt }) };
 	}
 
+	/** Since when a person is signed in to this agent for the jobs here, null where nobody is, or a closed refusal. `broken` is one that is there and can't be used: it counts as none, and a sign-out takes it away. */
+	function agentRowOf(agent) {
+		if (!agents) return { refusal: "agent-no-runtime" };
+		if (!agents.knows(agent)) return { refusal: "agent-unknown" };
+		try { return { since: agents.since(agent), broken: false }; } catch (error) { return error?.code === "agent-auth-invalid" ? { since: null, broken: true } : { refusal: "unavailable" }; }
+	}
+	async function agentStartPlan(input) {
+		const got = agentRowOf(input.connection);
+		if (got.refusal) return refused(got.refusal);
+		if (!logins) return refused("unsupported");
+		if (!seal) return refused("no-seal-key");
+		if (logins.busy() === true) return refused("login-busy");
+		if (agents.exposed()) return refused("agent-auth-exposed");
+		const plan = { step: "start", connection: input.connection, since: got.since, boundSec: Math.round(agentBoundMs / 1000), busy: false };
+		let above;
+		try { above = await bounded(agents.above(), INSPECT_MS); } catch { return refused("unavailable"); }
+		if (above.length > 0) return refused("agent-auth-at-work", { plan: { ...plan, above: [...new Set(above)].slice(0, HOST_LIMITS.jobsListed) } });
+		return { plan, digest: hash({ op: "agent-login", step: "start", host, agent: input.connection, since: got.since, boundMs: agentBoundMs, keyId: seal.keyId }) };
+	}
+	function agentLogoutPlan(input) {
+		const got = agentRowOf(input.connection);
+		if (got.refusal) return refused(got.refusal);
+		const plan = { connection: input.connection, since: got.since };
+		if (got.since === null && !got.broken) return { state: "unchanged", reason: "ready", plan };
+		// Bound to which sign-in it is, not to its last renewal, as an MCP server's.
+		return { plan, digest: hash({ op: "agent-logout", host, agent: input.connection, since: got.since }) };
+	}
+
 	async function loginPlan(op, input) {
 		if (input.step === "start") {
 			if (op === "mcp-login") return mcpStartPlan(input);
+			if (op === "agent-login") return agentStartPlan(input);
 			const got = await rowOf(input.connection);
 			if (got.refusal) return refused(got.refusal);
 			if (!logins) return refused("unsupported");
@@ -466,7 +500,7 @@ export function makeAuthOperations({ host, auth = null, mcp = null, mcpChanged =
 		return { row, quota, plan, digest: hash({ op, host, connection: binding(row), accountGroup: row.accountGroup ?? null, generation: Number.isSafeInteger(row.generation) ? row.generation : null, blocked, trialAvailable: plan.trialAvailable }) };
 	}
 
-	const planOf = (op, input) => (loginOp(op) ? loginPlan(op, input) : op === "mcp-logout" ? mcpLogoutPlan(input) : connectionPlan(op, input));
+	const planOf = (op, input) => (loginOp(op) ? loginPlan(op, input) : op === "mcp-logout" ? mcpLogoutPlan(input) : op === "agent-logout" ? agentLogoutPlan(input) : connectionPlan(op, input));
 
 	/** A sign-in's answer, opened for this request and this question, written to the child; the buffer zeroed after. */
 	function sendAnswer(op, input, meta) {
@@ -508,7 +542,7 @@ export function makeAuthOperations({ host, auth = null, mcp = null, mcpChanged =
 					if (done.refusal) return refused(done.refusal);
 					return done.unchanged ? { state: "unchanged", reason: "ready" } : { state: "applied", reason: "ready", effects: ["stop-login"] };
 				}
-				const started = logins.start(input.connection, got.mcp ? { mcp: got.mcp } : {});
+				const started = logins.start(input.connection, got.mcp ? { mcp: got.mcp } : op === "agent-login" ? { agent: true } : {});
 				if (started.refusal) return refused(started.refusal, started.refusal === "login-busy" ? { plan: { ...got.plan, busy: true } } : {});
 				return { state: "applied", reason: "ready", effects: ["start-login"], plan: { ...got.plan, session: started.session } };
 			}
@@ -519,6 +553,12 @@ export function makeAuthOperations({ host, auth = null, mcp = null, mcpChanged =
 				catch { return { state: "unknown", reason: "unavailable" }; }
 				await Promise.resolve().then(mcpChanged).catch(() => {});
 				return { state: "applied", reason: "ready", effects: ["sign-out"], plan: { ...got.plan, state: "disconnected", revoked: typeof out.revoked === "boolean" ? out.revoked : null } };
+			}
+			if (op === "agent-logout") {
+				// Google is told nothing: it lists the access until the person ends it there, and the console says where.
+				try { agents.drop(input.connection); } catch { return { state: "unknown", reason: "unavailable" }; }
+				await Promise.resolve().then(agentChanged).catch(() => {});
+				return { state: "applied", reason: "ready", effects: ["sign-out"], plan: { ...got.plan, since: null } };
 			}
 			if (op === "auth-logout") {
 				let out;

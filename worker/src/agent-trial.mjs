@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { framesInteraction, lineAnswers } from "./auth-login-frames.mjs";
 import { parseBackendList } from "./backends.mjs";
 import { jobImageFrom, loadConfig, workerName } from "./config.mjs";
 import { makeRedisClient } from "./connection.mjs";
@@ -24,6 +25,7 @@ import { makeDockerExec } from "./disk-docker.mjs";
 import { PODMAN_PINNED_FLAGS } from "./docker-run.mjs";
 import { CAPABILITIES_LABEL } from "./image-preflight.mjs";
 import { cliDeploymentEnv } from "./service-env.mjs";
+import { HOST_LIMITS } from "./setup-contract.mjs";
 import { DEFAULT_VALKEY_URL } from "./valkey-endpoint.mjs";
 import { AGENT_APART_CAPABILITY, AGENT_UID, holderAsked, startHolder } from "./agent-holder.mjs";
 import { GUARANTEES } from "./agents.mjs";
@@ -225,14 +227,16 @@ export function trialText(record) {
 	lines.push("", "Before any job may run with it:");
 	for (const { ok, words } of trialSafety(record)) lines.push(`  ${ok === true ? "ok  " : ok === false ? "NO  " : "?   "}${words}${ok === null ? " is not known" : ""}.`);
 	return `${lines.join("\n")}\n\n${trialProven(record)
-		? `It passed, so jobs on this machine can run with it: sign in with "pi-dispatch agent sign-in ${record.agent}", and give it models on Models. Until then pi runs them all.`
+		? `It passed, so jobs on this machine can run with it: sign in to it for this machine in the console, on Connections, Subscriptions, and give it models on Models. "pi-dispatch agent sign-in ${record.agent}" does the same here. Until then pi runs them all.`
 		: "It did not pass, so no job on this machine runs with it. Every automation goes on with pi."}\n`;
 }
 
+/** How long a sign-in that nobody waits for any more has to take its container away. */
+const LEFT_MS = 10_000;
 /** The command. `open` gives a connection to Valkey, `config` what this deployment's worker reads: its name, its image and its runtimes. */
-export async function runAgent(args, { config, open, settings = null, signIn = null, write = (s) => process.stdout.write(s), writeErr = (s) => process.stderr.write(s), trial = runTrial, env, on = (name, fn) => process.on(name, fn), off = (name, fn) => process.off(name, fn) } = {}) {
-	const [verb, agent, ...more] = args;
-	if (!["try", "sign-in", "sign-out"].includes(verb) || !TRIAL_AGENT_NAMES.includes(agent) || more.length > 0) {
+export async function runAgent(args, { config, open, settings = null, signIn = null, write = (s) => process.stdout.write(s), writeErr = (s) => process.stderr.write(s), trial = runTrial, env, on = (name, fn) => process.on(name, fn), off = (name, fn) => process.off(name, fn), input = process.stdin, exitProcess = (code) => process.exit(code) } = {}) {
+	const [verb, agent, ...more] = args, frames = verb === "sign-in" && more.length === 1 && more[0] === "--frames";
+	if (!["try", "sign-in", "sign-out"].includes(verb) || !TRIAL_AGENT_NAMES.includes(agent) || (more.length > 0 && !frames)) {
 		writeErr(`usage: pi-dispatch agent <try|sign-in|sign-out> <${TRIAL_AGENT_NAMES.join("|")}>\n`);
 		return 2;
 	}
@@ -240,18 +244,27 @@ export async function runAgent(args, { config, open, settings = null, signIn = n
 	const stopped = new AbortController(), stop = () => stopped.abort();
 	for (const name of ["SIGTERM", "SIGINT", "SIGHUP"]) on(name, stop);
 	if (verb !== "try") {
-		const { signInAgent, signInFault, signOutAgent } = signIn ?? (await import("./agent-sign-in.mjs"));
+		const { signInAgent, signInCode, signInFault, signOutAgent } = signIn ?? (await import("./agent-sign-in.mjs"));
+		// The console's button (issue #1870): stdout has the frames and nothing else, and who started it going away ends it, as of every other sign-in (`auth-cli.mjs`).
+		const send = (frame) => write(`${JSON.stringify(frame)}\n`);
+		let settled = false;
+		const { authSelectAnswer } = frames ? await import("./auth-cli.mjs") : {};
+		const answers = frames ? lineAnswers(input, { onCancel: stop, onEnd: () => { if (settled) return; stop(); setTimeout(() => exitProcess(1), LEFT_MS).unref(); } }) : null;
 		try {
 			const mine = settings();
 			if (verb === "sign-out") { signOutAgent(agent, { config: mine, write }); return 0; }
 			const { bin } = config();
 			if (bin === null) throw failed("no-runtime");
-			await signInAgent(agent, { config: mine, bin, write, env, signal: stopped.signal });
+			await signInAgent(agent, { config: mine, bin, write: frames ? () => {} : write, env, signal: stopped.signal, ...(frames ? { interaction: framesInteraction({ send, answers, select: authSelectAnswer }), timeoutMs: HOST_LIMITS.agentLoginBoundMs - LEFT_MS } : {}) });
+			if (frames) send({ t: "done", state: "connected" });
 			return 0;
 		} catch (error) {
+			if (frames) send({ t: "failed", code: error?.reason === "no-runtime" ? "agent-auth-no-runtime" : signInCode(error) });
 			writeErr(`${error?.piDispatchConfig === true ? `error: ${error.message}` : signInFault(error)}\n`);
 			return 1;
 		} finally {
+			settled = true;
+			answers?.close();
 			for (const name of ["SIGTERM", "SIGINT", "SIGHUP"]) off(name, stop);
 		}
 	}

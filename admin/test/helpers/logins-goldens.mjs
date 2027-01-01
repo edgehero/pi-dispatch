@@ -35,7 +35,7 @@ export async function drawLogins({ role = "operator", readOnly = false, logins =
 
 const only = (id) => (s) => { s.connections = s.connections.filter((row) => row.id === id); for (const m of Object.values(s.hosts)) m.logins = Object.fromEntries(Object.entries(m.logins).filter(([key]) => key === id)); };
 /** Issue #1843: how each machine stands with it for jobs, which is another sign-in than the one its limits were read with. */
-export const agentsReady = (s, by = { mini1: "ready", mini2: "signed-out" }) => { s.hostBudgets = s.hostBudgets.map((h) => (by[h.name] === undefined ? h : { ...h, agentJobs: { antigravity: { state: by[h.name], venue: "local" } } })); };
+export const agentsReady = (s, by = { mini1: "ready", mini2: "signed-out" }) => { s.hostBudgets = s.hostBudgets.map((h) => (by[h.name] === undefined ? h : { ...h, agentJobs: { antigravity: { state: by[h.name], venue: "local", ...(["signed-out", "no-venue"].includes(by[h.name]) ? {} : { since: NOW - 3 * 3_600_000 }) } } })); };
 const LONG = "Claude for the whole platform team and its night shift, two";
 const twelve = (s, { row }) => {
   for (let n = 1; n <= 8; n += 1) {
@@ -137,6 +137,11 @@ export const LOGINS_DRAW = Object.freeze({
   "connections-sign-in-away.operator": () => signIn({ logins: (s, { row }) => { s.partial = true; Object.assign(row("claude-own"), { state: "other-host", quota: undefined, credit: undefined, loginEnds: undefined }); delete s.hosts.mini2; }, query: OWN }),
   "connections-sign-in-gone.operator": () => signIn({ query: "host=mini2&connection=claude-old" }),
   "connections-sign-in-unread.operator": () => signIn({ logins: (s) => { Object.assign(s, { state: "unavailable", partial: true, connections: [], hosts: undefined }); }, text: null, query: OWN }),
+  // Issue #1870: a machine's sign-in to an agent, for its jobs: nobody signed in yet, one in use, and a worker that says nothing of it.
+  "connections-sign-in-antigravity.operator": () => signIn({ work: agentsReady, query: "host=mini2&agent=antigravity" }),
+  "connections-sign-in-antigravity.viewer": () => signIn({ role: "viewer", work: agentsReady, query: "host=mini2&agent=antigravity" }),
+  "connections-sign-in-antigravity-again.operator": () => signIn({ work: agentsReady, query: "host=mini1&agent=antigravity" }),
+  "connections-sign-in-antigravity-older.operator": () => signIn({ query: "host=mini2&agent=antigravity" }),
   "connections-sign-in-twelve.operator": () => signIn({ logins: twelve }),
   "connections-subscriptions-soon.operator": () => drawLogins({ logins: soon }),
   "system-sign-in-soon.operator": () => well("system", { logins: soon }),
@@ -168,6 +173,9 @@ export const LOGINS_DRAW = Object.freeze({
   "connections-plans-agent-off.viewer": () => drawLogins({ role: "viewer", logins: agentsOff({ only: true }) }),
   "connections-plans-agent-today.operator": () => drawLogins({ logins: agentsUsed({ states: false }) }),
   "connections-plans-agent-unused.operator": () => drawLogins({ logins: agentsUsed({ unused: true }), work: (s) => agentsReady(s, { mini1: "trial-needed" }) }),
+  // Issue #1870: no machine has the program, and each says who signed in for its jobs.
+  "connections-agent-jobs.operator": () => drawLogins({ work: (s) => agentsReady(s, { mini1: "trial-needed", mini2: "signed-out" }) }),
+  "connections-agent-jobs.viewer": () => drawLogins({ role: "viewer", work: (s) => agentsReady(s, { mini1: "trial-needed", mini2: "signed-out" }) }),
   "connections-plans.viewer": () => drawLogins({ role: "viewer", logins: plansUsed }),
   "connections-plans-full.operator": () => drawLogins({ logins: chatgptFull }),
   "connections-plans-states.operator": () => drawLogins({ logins: plansStates }),

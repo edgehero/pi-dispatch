@@ -484,6 +484,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "host-auth-login": "host-auth-login", "host-auth-logout": "host-auth-logout", "host-auth-usage": "host-auth-usage", "host-auth-trial": "host-auth-trial",
     // Issue #1264: a host's sign-in to an MCP server and its end.
     "host-mcp-login": "host-mcp-login", "host-mcp-logout": "host-mcp-logout",
+    // Issue #1870: a machine's sign-in to an agent, for its jobs.
+    "host-agent-login": "host-agent-login", "host-agent-logout": "host-agent-logout",
     "github-app-create": "github-app-create", "github-app-callback": "github-app-callback", "github-app-write": "github-app-write", "github-app-installation": "github-app-installation", "github-app-share": "github-app-share", "github-app-end": "github-app-end",
     "cancel-active": "cancel-active",
     "run-enqueue": "run-enqueue",
@@ -646,6 +648,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
     "host-mcp-login": ["host", "server"], "host-mcp-logout": ["host", "server"],
+    "host-agent-login": ["host", "agent"], "host-agent-logout": ["host", "agent"],
     "github-app-create": ["shape", "webhookUrl", "org", "name"], "github-app-callback": ["id", "address"], "github-app-write": ["id"], "github-app-installation": ["id", "installation"], "github-app-share": ["id", "host"], "github-app-end": ["id"],
     "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"], "start-now": ["jobId", "queue"], "held-change": ["jobId", "queue", "after", "shown", "check"], "cooldown-clear": ["model"],
     "task-draft": ["project", "repository", "folder", "words", "pictures", "again"],
@@ -747,7 +750,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1778: a group of logins.
   // Issue #1778: a group of logins, and which agent runs a provider's models.
   // Issue #1736: what an agent's session may do with a person's requests, given and stopped.
-  assert.equal(ACTIONS.length, 345 + SETUP_ACTION_NAMES.length);
+  // Issue #1870: a machine's sign-in to an agent, for its jobs, and its end.
+  assert.equal(ACTIONS.length, 347 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -759,7 +763,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-credit", "host-auth-credit-count", "host-auth-credit-stop", "host-auth-default", "host-auth-extra", "host-auth-extra-stop", "host-auth-logout", "host-auth-next", "host-auth-remove", "host-disk-clean", "host-forge-connect", "host-join-drop", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "login-choose", "login-group", "merge-grant-on", "pause-window-delete", "plan-credit-use", "plan-remove", "project-bundle-unset", "project-view-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-receiver-uninstall", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "setup-worker-uninstall", "split-remove", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-agent-logout", "host-auth-credit", "host-auth-credit-count", "host-auth-credit-stop", "host-auth-default", "host-auth-extra", "host-auth-extra-stop", "host-auth-logout", "host-auth-next", "host-auth-remove", "host-disk-clean", "host-forge-connect", "host-join-drop", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "login-choose", "login-group", "merge-grant-on", "pause-window-delete", "plan-credit-use", "plan-remove", "project-bundle-unset", "project-view-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-receiver-uninstall", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "setup-worker-uninstall", "split-remove", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -1136,6 +1140,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     // Issue #1264: a host's sign-in to an MCP server.
     ["host-mcp-login", { target: "mini2/notion", payload: { host: "mini2", server: "notion" } }, twice("Sign out of the server on that host."), null, "Start the sign-in", "Started the sign-in to notion on mini2; go on in its box on this page"],
     ["host-mcp-logout", { target: "mini2/notion", payload: { host: "mini2", server: "notion" } }, twice("Signing out cannot be taken back; signing in again is a new sign-in."), null, "Sign out", "Signed out of notion on mini2"],
+    ["host-agent-login", { target: "mini2/antigravity", payload: { host: "mini2", agent: "antigravity" } }, twice("Nothing to undo until it is done. To take the new sign-in back, sign out."), null, "Start the sign-in", "Started the sign-in to Antigravity on mini2; go on with its steps on this page"],
+    ["host-agent-logout", { target: "mini2/antigravity", payload: { host: "mini2", agent: "antigravity" } }, twice("Signing out cannot be taken back; signing in again is a new sign-in."), null, "Sign out", "Signed out of Antigravity on mini2"],
     // Issue #1293 (PR 4): a host's settings: Undo is the inverse write with the value the plan saw, under the same restart.
     ["host-env-set", { target: "mini1", payload: { host: "mini1", key: "PI_CONCURRENCY", restart: "drained", before: { set: true, value: "3" } } }, twice("Set PI_CONCURRENCY back to 3 on mini1"), { action: "host-env-set", body: { host: "mini1", key: "PI_CONCURRENCY", value: "3", restart: "drained" } }, "Set it", "Set PI_CONCURRENCY on mini1; it applies at the next restart"],
     ["host-env-set", { target: "mini1", danger: true, payload: { host: "mini1", key: "PI_EGRESS", restart: "later", before: { set: false, value: null } } }, twice("Unset PI_EGRESS again on mini1"), { action: "host-env-unset", body: { host: "mini1", key: "PI_EGRESS", restart: "later" } }, "Confirm the wider setting", "Set PI_EGRESS on mini1; it applies at the next restart"],
@@ -15090,6 +15096,9 @@ const AUTH_PLANS = Object.freeze({
   // Issue #1264: a host's sign-in to an MCP server, whose plan names the one site its links may go to.
   "mcp-login": (input) => ({ step: "start", connection: input.connection, where: "mcp.notion.com", state: "disconnected", site: "https://mcp.notion.com", tokenSite: "https://mcp.notion.com", client: "automatic", revocable: true, scopes: null, boundSec: 300, busy: false }),
   "mcp-logout": (input) => ({ connection: input.connection, where: "mcp.notion.com", state: "connected", revocable: true }),
+  // Issue #1870: a machine's sign-in to an agent, for its jobs.
+  "agent-login": (input) => ({ step: "start", connection: input.connection, since: null, boundSec: 900, busy: false }),
+  "agent-logout": (input) => ({ connection: input.connection, since: T0 - 3_600_000 }),
   "auth-usage": (input) => ({ connection: input.connection, provider: "anthropic", state: "connected" }),
   "auth-trial": (input) => ({ connection: input.connection, provider: "anthropic", blocked: true, trialAvailable: false }),
 });
@@ -15110,6 +15119,7 @@ function authFake({ answer = {}, keyId = AUTH_KEY_ID } = {}) {
         const base = { version: 1, id: "b".repeat(32), op: req.op, phase: "apply", state: "applied", reason: "ready", transport: "queue" };
         if (req.op === "auth-login") return req.input.step === "start" ? { ...base, effects: ["start-login"], plan: { ...AUTH_PLANS["auth-login"](req.input), session: AUTH_SESSION }, sealKeyId: keyId } : { ...base, effects: [req.input.step === "answer" ? "send-login-answer" : "stop-login"], sealKeyId: keyId };
         if (req.op === "mcp-login") return { ...base, effects: ["start-login"], plan: { ...AUTH_PLANS["mcp-login"](req.input), session: AUTH_SESSION }, sealKeyId: keyId };
+        if (req.op === "agent-login") return { ...base, effects: ["start-login"], plan: { ...AUTH_PLANS["agent-login"](req.input), session: AUTH_SESSION }, sealKeyId: keyId };
         if (req.op === "mcp-logout") return { ...base, effects: ["sign-out"], plan: { ...AUTH_PLANS["mcp-logout"](req.input), state: "disconnected", revoked: false } };
         if (req.op === "auth-usage") return { ...base, effects: ["read-usage"], plan: { ...AUTH_PLANS["auth-usage"](req.input), observedAt: T0, quota: "available", windows: [{ window: "five-hour", scope: "account", usedPercent: 42, resetAt: Date.UTC(2026, 11, 10, 18, 0), state: "available" }, { window: "seven-day", scope: "account", usedPercent: null, resetAt: null, state: "unknown" }] } };
         return { ...base, effects: [req.op === "auth-logout" ? "sign-out" : "grant-trial"] };
@@ -15221,7 +15231,7 @@ test("an auth operation refuses in words before anything changes: another host's
   assert.deepEqual([other.status, other.asked], [409, ["plan"]]);
   assert.match(other.error, /^claude-work is owned by another host, so mini2 does not sign it in or out/);
   assert.match((await words({ plan: { state: "refused", reason: "no-seal-key" } })).error, /^mini2's worker publishes no seal key, so what the provider asks could not be sent to it sealed\./);
-  assert.match((await words({ plan: { state: "refused", reason: "login-busy" } })).error, /^A sign-in is already under way on mini2; it ends when it finishes, when it is cancelled, or at 5 minutes\./);
+  assert.match((await words({ plan: { state: "refused", reason: "login-busy" } })).error, /^A sign-in is already under way on mini2; it ends when it finishes, when it is cancelled, or when its time is up\./);
   assert.match((await words({ plan: { state: "refused", reason: "host-takes-no-requests", version: "5.6.1" } })).error, /^mini2's worker \(version 5\.6\.1\) takes no requests from the console/);
   assert.match((await words({ plan: { state: "refused", reason: "auth-usage-unsupported" } }, "host-auth-usage")).error, /adapter reads no usage/);
   assert.match((await words({ plan: { state: "unchanged", reason: "trial-not-needed" } }, "host-auth-trial")).error ?? "", /^$/);
@@ -15299,18 +15309,23 @@ test("a sign-in's session: read by the person who started it alone, its answer s
 });
 
 test("the console keeps a sign-in's owner for the host's bound and its record's keep, at most 32, and a session past them is no one's (#1293 PR 6b)", async () => {
-  const { makeHostAuth, HOST_LOGINS_KEEP_MS, HOST_LOGINS_MAX } = await import("../src/console/host-auth.mjs");
-  assert.equal(HOST_LOGINS_KEEP_MS, 300_000 + 120_000);
+  const { makeHostAuth, loginKeepMsOf, HOST_LOGINS_MAX } = await import("../src/console/host-auth.mjs");
+  assert.equal(loginKeepMsOf("auth-login"), 300_000 + 120_000);
+  assert.equal(loginKeepMsOf("agent-login"), 900_000 + 120_000, "one that may have to make an image first");
   let t = T0;
   const records = { readLogin: async () => ({ gone: true }) };
   const a = makeHostAuth({ hostRequests: records, now: () => t });
   const id = (n) => n.toString(16).padStart(32, "0");
   a.started({ person: "alice", host: "mini2", connection: "claude-work", session: id(1), keyId: AUTH_KEY_ID });
   assert.equal((await a.read({ person: "alice", host: "mini2", session: id(1) })).state, "gone");
-  t += HOST_LOGINS_KEEP_MS;
+  a.started({ person: "alice", host: "mini2", connection: "antigravity", session: id(2), keyId: AUTH_KEY_ID, op: "agent-login" });
+  t += loginKeepMsOf("auth-login");
   assert.equal((await a.read({ person: "alice", host: "mini2", session: id(1) })).state, "gone", "kept to the end of its keep");
   t += 1;
   assert.equal((await a.read({ person: "alice", host: "mini2", session: id(1) })).status, 404, "past it, no one's");
+  assert.equal((await a.read({ person: "alice", host: "mini2", session: id(2) })).state, "gone", "an agent's is kept as long as it may take");
+  assert.equal(a.busyOn("mini2")?.connection, "antigravity", "and is under way until then");
+  t += 900_000; assert.equal(a.busyOn("mini2"), null);
   for (let n = 0; n < HOST_LOGINS_MAX + 3; n++) a.started({ person: "alice", host: "mini2", connection: "claude-work", session: id(100 + n), keyId: AUTH_KEY_ID });
   assert.equal(a.size(), HOST_LOGINS_MAX);
   assert.equal((await a.read({ person: "alice", host: "mini2", session: id(100) })).status, 404, "the oldest goes first");
@@ -15339,6 +15354,27 @@ test("a sign-in to an MCP server and its end over their routes: a person's, audi
   assert.equal(logout.confirm.json().change.todo, "Your turn: remove pi-dispatch in your account at the vendor, which did not confirm that it took the access back.");
   assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["host-mcp-logout", "mini2/notion", "ok"]);
   assert.equal((await c.act("host-mcp-login", { host: "mini2", server: "../x" })).status, 400);
+});
+
+test("a machine's sign-in to an agent and its end over their routes: a person's, audited by the host and the agent, and the banner says what is left to do at Google (#1870)", async () => {
+  const { c, hostRequests } = await authStart();
+  const login = await c.both("host-agent-login", { host: "mini2", agent: "antigravity" });
+  assert.deepEqual([login.preview.agent.mode, login.preview.danger, login.preview.confirmLabel, login.preview.atOnce], ["person", false, "Start the sign-in", true]);
+  assert.equal(login.confirm.status, 200, login.confirm.text);
+  assert.deepEqual([login.confirm.json().loginSession, login.confirm.json().loginOp, login.confirm.json().connection], [AUTH_SESSION, "agent-login", "antigravity"]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["host-agent-login", "mini2/antigravity", "ok"]);
+  const url = "/api/host/login?host=mini2&connection=antigravity&op=agent-login", record = { host: "mini2", session: AUTH_SESSION, connection: "antigravity", site: null, state: "running", frames: [{ t: "link", url: "https://accounts.google.com/o/oauth2/auth?x=1" }], ask: { n: 1, kind: "text", hint: "code" }, outcome: null };
+  hostRequests.records.set(`mini2/${AUTH_SESSION}`, { ...record, site: "https://evil.example" });
+  assert.equal((await getWith(c, url)).status, 409, "a record that names a site is not this sign-in's");
+  hostRequests.records.set(`mini2/${AUTH_SESSION}`, record);
+  assert.equal((await getWith(c, url)).json().session, AUTH_SESSION);
+  assert.deepEqual((await getWith(c, "/api/host/login?host=mini2&connection=antigravity")).json(), { none: true }, "a login of that name is another");
+  const logout = await c.both("host-agent-logout", { host: "mini2", agent: "antigravity" });
+  assert.equal(logout.preview.danger, true, "its jobs stop until someone signs in again");
+  assert.equal(logout.confirm.json().change.summary, "Signed out of Antigravity on mini2");
+  assert.equal(logout.confirm.json().change.todo, "Your turn: Google still lists it. End its access at https://myaccount.google.com/connections");
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["host-agent-logout", "mini2/antigravity", "ok"]);
+  for (const body of [{ host: "mini2", agent: "../x" }, { host: "a:b", agent: "antigravity" }, { host: "mini2" }]) assert.equal((await c.act("host-agent-login", body)).status, 400);
 });
 
 test("a sign-in's answer leaves the request's body before anything else reads it (#1293 PR 6b)", async () => {

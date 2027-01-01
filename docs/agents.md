@@ -51,7 +51,11 @@ follows, a verdict, notes and views. They are the tools pi has, with the same wo
 
 Google gives Antigravity 5 hours and a week of its own, beside the month that apps such as pi draw from. So the same plan does more work when both are used. Nothing changes until you do these three things:
 
-1. **Sign in on each machine that should run them**: `pi-dispatch agent sign-in antigravity`, as the account that runs the worker. It prints an address. Open it in any browser, and type the code you get. Then it asks which plan to use: type its number. It is another sign-in than that of an `agy` you may have there yourself, which is not touched. `pi-dispatch agent sign-out antigravity` takes it away again. It is kept in `agent-auth/` beside your settings file. A job whose folder holds that place, such as your home folder, is refused from then on, and nobody is signed in while one is at work there. That holds for a job that sleeps on a question too: when it wakes up, it is refused.
+1. **Sign in for each machine that should run them.** In the console, open Settings > Connections > Subscriptions. Under Antigravity, press **Sign in** beside the machine, then **Start**. Sign in at Google in the new tab, with the account whose plan the jobs may use, and paste the code it shows. If the account has more than one plan, choose one. The first time, the machine makes an image before it asks anything, which can take some minutes.
+
+   It is another sign-in than that of an `agy` you may have on the machine yourself, which is not touched. **Sign out**, in the same place, takes it away again. Google still lists it then: [end its access there](https://myaccount.google.com/connections) too. `pi-dispatch agent sign-in antigravity` and `pi-dispatch agent sign-out antigravity` do the same at a terminal, as the account that runs the worker.
+
+   It is kept in `agent-auth/` beside your settings file. A job whose folder holds that place, such as your home folder, is refused from then on, and nobody is signed in while one is at work there. That holds for a job that sleeps on a question too: when it wakes up, it is refused.
 2. **Choose it for the models**: Spend > Models > [What runs each model](#which-agent-runs-a-model). Or give it a [share of a pool](#a-model-with-each-of-its-agents-in-a-pool).
 3. **Nothing more.** The machine tries it out before the first job, on a stand-in and at no cost, and that job waits for it. You can [do that yourself](#try-another-agent) before.
 

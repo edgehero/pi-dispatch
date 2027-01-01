@@ -178,6 +178,7 @@ ${Array.from({ length: 22 }, (_, i) => `.bc .bc-w${i + 3} { flex: ${i + 3}; }`).
 [id^="p-wsia-"] .nt-s .tk__acts, [id^="p-wsia-"] .nt-s .lgn-in__live:not(:empty), [data-host-login-start] { margin: 8px 0 6px; }
 [id^="p-wsia-"] .nt-s li > span { min-width: 0; overflow-wrap: anywhere; }
 [id^="p-wsia-"] .ask1__t { margin: 0 0 12px; }
+[id^="p-wsia-"] .lgn-in__ask { display: grid; gap: 8px; justify-items: start; } [id^="p-wsia-"] .lgn-in__ask .input { width: 100%; }
 [data-host-login-start][hidden], [data-host-login-done][hidden] { display: none; }
 @media (max-width: 760px) {
   .sia li { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; padding: 14px 0; }

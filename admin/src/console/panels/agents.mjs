@@ -8,11 +8,12 @@
 import { AGENTS, AGENT_NAMES, DEFAULT_AGENT, GUARANTEES, GUARANTEE_NAMES, agentFor, agentNeedsOf } from "@edgehero/pi-dispatch/agents";
 import { triedAgents, trialSafety } from "@edgehero/pi-dispatch/agent-trial-record";
 import { recordedAgentLacks } from "@edgehero/pi-dispatch/run-history";
-import { placeLines, placesOf } from "../../agent-places.mjs";
+import { placesOf } from "../../agent-places.mjs";
 import { listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { agentPlaceLines } from "./agent-sign-in.mjs";
 import { wfCard } from "./automation-page.mjs";
 import { timeHtml } from "./common.mjs";
 import { note, tableOf } from "./fleet-parts.mjs";
@@ -50,7 +51,7 @@ const nowOf = (view) => (Number.isFinite(view.data?.now) ? view.data.now : Date.
 const triedLine = (view, row) => html`${row.label} ${row.version}, tried ${timeHtml(row.trial.at, nowOf(view))} on ${row.trial.host}`;
 
 /** How each machine stands with it for a job, and nothing where they were not read. */
-const placesPart = (view, name) => { const stands = placesOf(view.data?.snapshot).stands(name); return stands === null || stands.length === 0 ? null : html`<h4 class="wf-h4">${AGENTS_WORDS.where}</h4>${ui.lineList(placeLines(name, stands), { say: true })}`; };
+const placesPart = (view, name) => { const stands = placesOf(view.data?.snapshot).stands(name); return stands === null || stands.length === 0 ? null : html`<h4 class="wf-h4">${AGENTS_WORDS.where}</h4>${agentPlaceLines(view, name, stands)}`; };
 
 /**
  * `p-wvc-agents`: every guarantee, and each agent's own word for it, which is what a job gets. `agents` is this release's table, and another one in a test. An agent beside pi has its
