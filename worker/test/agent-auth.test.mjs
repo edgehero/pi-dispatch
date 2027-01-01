@@ -41,6 +41,18 @@ test("a renewed sign-in takes the place of the one that was handed out, and neve
 	assert.deepEqual([auth.renew("antigravity", '{"token":"PERSON"}', '{"token":"D"}'), auth.read("antigravity")], [false, null], "one a person took away does not come back");
 });
 
+test("a renewal of the real program is kept, also where it leaves out the plan's name or the account's address (issue #1871)", () => {
+	// Both as Antigravity 1.6.7 wrote them, with made-up values.
+	const { auth } = place(), token = (access) => ({ access_token: access, token_type: "Bearer", refresh_token: "R", expiry: "2027-01-01T08:38:32Z" });
+	const made = JSON.stringify({ token: token("A"), auth_method: "consumer", unified: true, id_token_email: "lab@example.com", tier_display_name: "Ultra" });
+	auth.keep("antigravity", made);
+	const first = JSON.stringify({ token: token("B"), auth_method: "consumer", unified: true, id_token_email: "lab@example.com" }), second = JSON.stringify({ token: token("C"), auth_method: "consumer", unified: true });
+	assert.equal(auth.renew("antigravity", made, first), true);
+	assert.equal(auth.renew("antigravity", first, second), true);
+	assert.equal(auth.read("antigravity").signIn, second);
+	for (const bad of [{ token: token("D"), auth_method: "consumer" }, { token: { ...token("D"), refresh_token: "" }, auth_method: "consumer", unified: true }, { auth_method: "consumer", unified: true }]) assert.equal(auth.renew("antigravity", second, JSON.stringify(bad)), false, JSON.stringify(bad));
+});
+
 test("what renews nothing leaves the one that is there: an error, or a file that was emptied (issue #1843)", () => {
 	const { auth } = place(), was = '{"token":{"access_token":"A","expiry":"x"},"id":"me"}';
 	auth.keep("antigravity", was);

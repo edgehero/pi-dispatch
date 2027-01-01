@@ -32,7 +32,7 @@ import { TRIAL_AGENTS, TRIAL_AGENT_NAMES, TRIAL_FAULTS, parseTrialRecord, parseT
 /** What the job image has to declare: its runner carries the trial, of an agent that is a user of its own. */
 export const AGENT_TRIAL_CAPABILITY = AGENT_APART_CAPABILITY;
 /** The made-up sign-in the agent's user is handed. The image looks for these words where a job's command can reach (`TRIAL_SIGN_IN_WORDS` there, held equal by a test). */
-export const TRIAL_SIGN_IN = JSON.stringify({ token: { access_token: "TRIAL-MADE-UP-SIGN-IN", token_type: "Bearer", refresh_token: "TRIAL-MADE-UP-SIGN-IN", expiry: "2099-01-01T00:00:00Z" }, auth_method: "consumer" });
+export const TRIAL_SIGN_IN = JSON.stringify({ token: { access_token: "TRIAL-MADE-UP-SIGN-IN", token_type: "Bearer", refresh_token: "TRIAL-MADE-UP-SIGN-IN", expiry: "2099-01-01T00:00:00Z" }, auth_method: "consumer", unified: true });
 /** What a derived image says it is. Ours alone, so one of an earlier job image or version is known by it and removed. */
 export const TRIAL_IMAGE_LABEL = "dev.pi-dispatch.agent-trial";
 export const TRIAL_REPOSITORY = "pi-dispatch-agent-trial";

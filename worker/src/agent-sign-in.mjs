@@ -59,7 +59,7 @@ export async function signInAgent(agent, { config, bin, write, signal = null, sp
 	async function signIn() {
 		await nobodyAbove();
 		const { tag } = await imageReady({ agent, bin, image: config.jobImage, spawnFn, env, signal, say: (line) => write(`${line}\n`) });
-		write(`Sign in with the account whose plan this machine's jobs use. ${pin.label} prints an address: open it in any browser, and type the code you get here.\n\n`);
+		write(`Sign in with the account whose plan this machine's jobs use. ${pin.label} prints an address: open it in any browser, and type the code you get here. Then it asks which plan to use: type its number.\n\n`);
 		const name = agentAskName(), parts = [];
 		let size = 0;
 		const gone = () => makeDockerExec({ spawn: spawnFn, bin, env })(["rm", "-f", name]);
@@ -73,8 +73,9 @@ export async function signInAgent(agent, { config, bin, write, signal = null, sp
 			child.once("close", (ended) => { clearTimeout(late); resolve(ended); });
 		});
 		if (code !== 0) await gone();
-		let kept = null;
-		try { if (code === 0 && size <= ANSWER_MAX) ({ signIn: kept } = JSON.parse(Buffer.concat(parts).toString("utf8"))); } catch { /* Said below. */ }
+		let kept = null, elsewhere = false;
+		try { if (code === 0 && size <= ANSWER_MAX) ({ signIn: kept, elsewhere } = JSON.parse(Buffer.concat(parts).toString("utf8"))); } catch { /* Said below. */ }
+		if (elsewhere === true) throw refused(`${pin.label} says that you are signed in, but it kept that where this release of pi-dispatch does not look. So no job here can use it. End its access at ${GOOGLE_ACCESS}, and report this with the version: ${pin.version}.`);
 		if (!signInShaped(kept)) throw refused(`Nobody was signed in, and nothing was changed. ${signal?.aborted ? "It was stopped." : `Ask again: ${pin.label} gives a new address each time.`}`);
 		await nobodyAbove();
 		auth.keep(agent, kept);

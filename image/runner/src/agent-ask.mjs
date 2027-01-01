@@ -27,7 +27,7 @@ async function inFolder({ agent, base, open, signIn = null }, work) {
 	try {
 		for (const one of ["home", "temp", dirname(keeps.signInAt)]) mkdirSync(at(one), { recursive: true });
 		writeFileSync(at(keeps.settingsAt), JSON.stringify(keeps.settings));
-		if (signIn !== null) writeFileSync(at(keeps.signInAt), signIn);
+		if (signIn !== null) { writeFileSync(at(keeps.signInAt), signIn); for (const one of keeps.signInBeside) writeFileSync(at(one), ""); }
 		const env = { ...Object.fromEntries(PASSED.filter((name) => process.env[name]).map((name) => [name, process.env[name]])), HOME: at("home"), TMPDIR: at("temp"), NO_BROWSER: "1", NO_COLOR: "1", AGY_CLI_DISABLE_AUTO_UPDATE: "1" };
 		return await work({ cwd: at("home"), env, kept: () => { try { return signInText(readFileSync(at(keeps.signInAt), "utf8")); } catch { return null; } } });
 	} finally {
@@ -58,12 +58,16 @@ export const askUse = ({ agent, signIn, bin = AGENT_BINS[agent], base = AGENT_HO
 	return { signedIn, usage, signIn: kept() };
 });
 
-/** Signs in: the program prints an address and waits for the code that a person gets there. `input` is what they type and `say` hears what it prints. Resolves with the sign-in it kept, or null. */
+/**
+ * Signs in: the program prints an address, waits for the code that a person gets there, and asks which plan it is for. `input` is what they type and `say` hears what it prints. Resolves with `{ signIn, elsewhere }`: the sign-in it kept,
+ * or null, and whether it ended well and kept none where it is looked for (issue #1871). Then Google counts the person as signed in, and nobody here has it.
+ */
 export const askSignIn = ({ agent, input, say, bin = AGENT_BINS[agent], base = AGENT_HOMES, open = openAbove, spawnFn = nodeSpawn, signal = null }) => inFolder({ agent, base, open }, async ({ cwd, env, kept }) => {
 	const child = spawnFn(bin, AGENT_KEEPS[agent].signIn, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
 	child.stdin?.on("error", () => {});
 	for (const from of [child.stdout, child.stderr]) from?.on("data", (part) => say(String(part)));
 	if (child.stdin) input.pipe(child.stdin);
 	signal?.addEventListener("abort", () => child.kill("SIGTERM"), { once: true });
-	return (await ended(child)) === 0 ? kept() : null;
+	const well = (await ended(child)) === 0, signIn = well ? kept() : null;
+	return { signIn, elsewhere: well && signIn === null };
 });

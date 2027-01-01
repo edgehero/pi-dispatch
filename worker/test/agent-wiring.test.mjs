@@ -178,6 +178,10 @@ test("issue #1843: a person signs in with the agent's own program, and what it k
 		return /Nobody was signed in/.test(signInFault(error));
 	});
 	assert.equal(auth.read("antigravity").signIn, SIGN_IN, "one that failed leaves the earlier one");
+	// The program said "Signed in", and its sign-in is not where this looks: Google counts that person as signed in, so this is no "nobody" (issue #1871).
+	await assert.rejects(go(() => ({ out: '{"signIn":null,"elsewhere":true}' })), (error) => /says that you are signed in, but it kept that where this release of pi-dispatch does not look.*https:\/\/myaccount\.google\.com\/connections.*1\.6\.7/.test(signInFault(error)));
+	assert.equal(auth.read("antigravity").signIn, SIGN_IN);
+	assert.match(said[0], /type the code you get here\. Then it asks which plan to use: type its number\./);
 	for (const root of ["jobsDir", "globalPiDir", "sandboxDir"]) await assert.rejects(go(() => ({}), { config: { ...config, [root]: join(dir, "state") } }), (error) => /folder that jobs can read/.test(signInFault(error)), root);
 	signOutAgent("antigravity", { config, write });
 	signOutAgent("antigravity", { config, write });

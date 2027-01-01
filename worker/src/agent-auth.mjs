@@ -33,9 +33,11 @@ export function signInShaped(text) {
 }
 
 /** Whether what `was` held is still held in `next`, field by field. What the fields say is nobody's business here. */
-const kept = (was, next) => (typeof was === "string" ? was === "" || (typeof next === "string" && next !== "") : was === null || typeof was !== "object" || Object.keys(was).length === 0 || (next !== null && typeof next === "object" && Object.keys(was).every((key) => kept(was[key], next[key]))));
+const kept = (was, next) => (typeof was === "string" ? was === "" || (typeof next === "string" && next !== "") : was === true ? next === true : was === null || typeof was !== "object" || Object.keys(was).length === 0 || (next !== null && typeof next === "object" && Object.keys(was).every((key) => kept(was[key], next[key]))));
+/** What a sign-in says for a person to read. Its program leaves it out of a renewal (measured with Antigravity 1.6.7, issue #1871), and asks for it again. */
+const FOR_PEOPLE = ["tier_display_name", "id_token_email"];
 /** Whether `next` can be what its program made of `was`: each field that held something still does. An error, or a file that was emptied in part, renews nothing. */
-const renews = (was, next) => kept(JSON.parse(was), JSON.parse(next));
+const renews = (was, next) => kept(Object.fromEntries(Object.entries(JSON.parse(was)).filter(([name]) => !FOR_PEOPLE.includes(name))), JSON.parse(next));
 
 const lives = (pid) => { try { process.kill(pid, 0); return true; } catch (error) { return error?.code !== "ESRCH"; } };
 /** Whether the process that wrote `text` in such a file left it behind, `ageMs` ago. One of another machine is known by its age alone, and one that was cut off while it wrote its name too. */
