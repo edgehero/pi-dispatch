@@ -112,8 +112,11 @@ export async function hostsAsked({ url, id, generation, triggersPath, projects, 
   return { record, hosts, inside: blocks.inside, index: found.index, digestOf: digestIn(raw) };
 }
 
-/** Where a site may open, the narrowest first. The first one that is there is what a preview opens it for until a person picks another. */
-export const SITE_LEVELS = Object.freeze(["automation", "project", "everyone"]);
+/**
+ * Where a site may open, as a preview offers it. The first one that is there is what it opens for until a person picks another: the project (issue
+ * #1875), since the next automation of it would meet the same site.
+ */
+export const SITE_LEVELS = Object.freeze(["project", "automation", "everyone"]);
 /** The repository a To do is about: its own, or the one of the item an always-on automation named. */
 const scopeOf = (record) => {
   if (record.mode !== "page") return { kind: record.kind, repo: record.repo };

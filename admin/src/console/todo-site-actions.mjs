@@ -6,7 +6,7 @@
  * WHERE THE NAME COMES FROM. A ticked name is one of the record's, counted by the worker or asked for by the agent (`sitesAsked`); nothing a page sends
  * beside it is believed. The preview says where pi had it from, since a name can stand in a stranger's comment, and says so too where that is not known.
  *
- * FOR WHOM is the person's choice in the preview, the narrowest first: the automation that works on it, its project, or everyone. Each is that list's own
+ * FOR WHOM is the person's choice in the preview: the task's project, which is picked (issue #1875), the automation that works on it, or everyone. Each is that list's own
  * preview, so what it widens is said by the act that widens it.
  *
  * THE CONFIRM LOOKS AGAIN at everything the preview stood on, right before a list is written: the To do open and the same, the sites, the automation as it
@@ -72,13 +72,15 @@ export function makeTodoSite({ allow, remove, report }) {
       const who = typeof says.payload.plan?.resident === "string" ? says.payload.plan.resident : "pi";
       const automationSays = automation === null ? null : automationName(automation.entry, automation.index);
       const whom = { automation: automationSays, project: project === null ? null : `Project ${project.id}`, everyone: "Everyone" };
-      const origins = sites.map((site) => ({ host: site.host, ...siteFrom(site, typed.includes(site.host)) }));
+      // A kept page that asks fills the field itself: what stands there was written by a job, and by no person.
+      const wrote = (site) => ctx.filledIn !== true && typed.includes(site.host);
+      const origins = sites.map((site) => ({ host: site.host, ...siteFrom(site, wrote(site)) }));
       const wide = opens.plan ? opens.danger === true : false;
       return {
         ...says,
-        // Its own automation is what the card draws calm: every line of the preview says what opens. Wider than that is marked as Network marks it, and
+        // Its project and its own automation are what the card draws calm: every line of the preview says what opens. Everyone is marked, and
         // so is a site whose name may be a stranger's, unless the person wrote it.
-        danger: wide && (level !== "automation" || sites.some((site) => !typed.includes(site.host) && !closedSiteTrusted(site))),
+        danger: wide && (level === "everyone" || sites.some((site) => !wrote(site) && !closedSiteTrusted(site))),
         // What a person picks from in the preview itself: each a list of its own.
         choices: { name: "level", title: "For whom", picked: level, rows: levels.map((key) => ({ value: key, label: whom[key], small: { automation: "its jobs only", project: `every automation and task of ${project?.id}`, everyone: "every job of every project" }[key] })) },
         payload: { ...says.payload, body: { questionId: record.id, generation: record.generation, ...(body.sites !== undefined ? { sites: hosts.filter((host) => !typed.includes(host)) } : {}), ...(typed.length > 0 ? { site: typed.join(" ") } : {}), level, ...(typeof body.note === "string" ? { note: body.note } : {}), ...(body.keep !== undefined && body.keep !== null ? { keep: body.keep, rule: body.rule } : {}) }, says: says.payload, automation: automation === null ? null : { index: automation.index, digest: automation.digest }, opens: opens.plan ? { target: opens.target, expect: opens.expect, payload: opens.payload, beforeDigest: opens.beforeDigest, afterDigest: opens.afterDigest, back: listBack(opens)?.body ?? null } : null, hosts, level, whom: whom[level], who, resident: record.mode === "page", project: project?.id ?? null, origins, rule: says.payload.keep?.rule?.answer ?? null },

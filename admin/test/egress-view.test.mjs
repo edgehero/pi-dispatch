@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { readTriggers } from "../src/read-model.mjs";
 import { stateOf } from "../src/console/live.mjs";
-import { everyoneListsOf, listsOf, refusedFloorOf, RECORDED_WORDS, REFUSED_KEEP_MS, makeRefusedRead, recordedOf, refusedCountsOf, refusedFor } from "../src/egress-view.mjs";
+import { RECORDED_WORDS, REFUSED_KEEP_MS, everyoneListsOf, listsOf, makeRefusedRead, recordedOf, refusedCountsOf, refusedFloorOf, refusedFor, refusedSites } from "../src/egress-view.mjs";
 import { hostReasonWords } from "../src/console/host-actions.mjs";
 import { egressNamesOf } from "../src/egress-plans.mjs";
 import { wideningFieldRefusal } from "../src/write-plans.mjs";
@@ -55,7 +55,7 @@ test("a refusal stays with its own automation when the rows move, and one that d
   const first = { name: "First", on: { type: "label", any: ["one"] }, run: { kind: "github", flow: "triage" } }, second = { ...first, name: "Second", on: { type: "label", any: ["two"] } };
   const of = (automation, entries) => { const got = refusedFor("operator", { rows: [row("pkg.example.com", { automation })], more: 0, untied: 0, total: 9 }, { entries, projects: [{ id: "web" }] }); return [got.rows[0].of, got.rows[0].index, got.rows[0].allowFor, got.suggestions.length]; };
   const mine = { mark: automationMark(first), type: "label", flow: "triage" };
-  const all = ["automation", "project", "everyone"], rest = ["project", "everyone"];
+  const all = ["project", "automation", "everyone"], rest = ["project", "everyone"];
   assert.deepEqual(of(mine, [first, second]), ["here", 0, all, 1]);
   assert.deepEqual(of(mine, [second, first]), ["here", 1, all, 1], "it goes where its row goes");
   assert.deepEqual(of(mine, [second]), ["gone", null, rest, 0], "the one in its place is not it");
@@ -73,7 +73,7 @@ test("a row says since when a list has its host, a block before an allow, and fo
   const everyone = { allow: [".cdn.example"], block: ["bad.example"] }, projects = [{ id: "web", egress: { allow: ["own.example"], block: [".shut.example"] } }];
   const entries = [{ ...ENTRIES[0], run: { ...ENTRIES[0].run, egress: { allow: ["mine.example", "a.shut.example"] } } }];
   const of = (r) => refusedFor("operator", { rows: [r], more: 0, untied: 0, total: 9 }, { entries, projects, everyone }).rows[0];
-  const all = ["automation", "project", "everyone"], shut = ["project", "everyone"];
+  const all = ["project", "automation", "everyone"], shut = ["project", "everyone"];
   for (const [r, since, allowFor, blockFor] of [
     [row("new.example"), null, all, shut], [row("a.cdn.example"), "allowed", [], shut], [row("own.example"), "allowed", [], shut], [row("mine.example"), "allowed", [], shut],
     [row("bad.example"), "blocked", [], []], [row("a.shut.example"), "blocked", [], []],
@@ -84,6 +84,33 @@ test("a row says since when a list has its host, a block before an allow, and fo
   // A file that was not read is not an empty one.
   for (const over of [{ entries: null }, { projects: null }, { everyone: { allow: null, block: [] } }, { everyone: { allow: [], block: null } }, { everyone: null }]) assert.equal(refusedFor("operator", GOT, { entries: ENTRIES, ...over }).suggestions, null, JSON.stringify(over));
   assert.deepEqual([refusedFloorOf(GOT), refusedFloorOf({ more: 0, untied: 1 }), refusedFloorOf({ more: 0, untied: 0 })], [{ requests: true, hosts: true }, { requests: false, hosts: true }, { requests: false, hosts: false }]);
+});
+
+test("one line a site: what is still closed first, what a request waits for before what most runs missed, and the one to open it for (#1875)", () => {
+  const entries = ENTRIES, projects = [{ id: "web", egress: { allow: ["own.example"], block: [] } }], everyone = { allow: [], block: ["bad.example"] };
+  const sites = (rows, waits) => refusedSites(refusedFor("operator", { rows, more: 0, untied: 0, total: 9 }, { entries, projects, everyone }).rows, waits);
+  const got = sites([
+    row("often.example", { runs: 12 }), row("seldom.example", { runs: 1, count: 900 }), row("waited.example", { runs: 1 }), row("bad.example", { runs: 30 }), row("own.example", { runs: 40 }),
+    // Open for one project by now and shut for another: still closed, for that other.
+    row("own.example", { runs: 2, project: null }),
+    // One run that met two rules is one run.
+    row("twice.example", { runs: 3 }), row("twice.example", { runs: 2, reason: "port" }),
+  ], [{ host: "waited.example", title: "A" }, { host: "bad.example", title: "B" }]);
+  assert.deepEqual(got.map((s) => [s.host, s.state, s.runs, s.waits.length]), [
+    ["waited.example", "closed", 1, 1], ["often.example", "closed", 12, 0], ["twice.example", "closed", 3, 0], ["own.example", "closed", 2, 0], ["seldom.example", "closed", 1, 0], ["bad.example", "blocked", 30, 0],
+  ]);
+  assert.equal(got.find((s) => s.host === "own.example").top.project, null, "the one it is still shut to");
+  assert.equal(got.find((s) => s.host === "twice.example").top.reason, "unlisted", "the one an Allow helps");
+  // Two projects missed it, and the request is of the one that missed it less: the line, and the list its Allow opens, are that one's.
+  const two = [row("waited.example", { project: "web", runs: 1 }), row("waited.example", { project: "api", runs: 9 })];
+  const mine = sites(two, [{ host: "waited.example", title: "A", project: "web" }])[0];
+  assert.deepEqual([mine.top.project, mine.runs, mine.waits.length], ["web", 10, 1]);
+  const gone = sites(two, [{ host: "waited.example", title: "A", project: "docs" }])[0];
+  assert.deepEqual([gone.top.project, gone.waits.length], ["api", 0], "one whose project missed nothing here is not said beside another's Allow");
+  assert.deepEqual(sites(two, [{ host: "waited.example", title: "desk", project: null }])[0].waits.length, 0, "whose project is not known is not said beside either's Allow");
+  assert.equal(sites(two.slice(1), [{ host: "waited.example", title: "desk", project: null }])[0].waits.length, 1, "with one shut out it can only be that one");
+  assert.deepEqual(sites([row("own.example")]).map((s) => s.state), ["open"]);
+  assert.deepEqual(sites([row("own.example", { reason: "port" })]).map((s) => s.state), ["closed"], "no list opens a port");
 });
 
 test("everyone's lists are this folder's two files, and one that cannot be read is null: no blocklist blocks nothing, no allowlist is not nothing allowed (#1416)", () => {

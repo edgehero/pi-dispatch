@@ -93,7 +93,7 @@ export function refusedFor(role, got, { entries = [], projects = [], machines = 
     return {
       ...row, index: now?.index ?? null, of: found.is, since, listedSince: since !== null,
       allow: now !== null && opens ? { level: "automation", index: now.index, pageDigest: now.pageDigest, names: [row.host] } : null,
-      allowFor: opens && since === null ? [...(now === null ? [] : ["automation"]), ...(project === null ? [] : ["project"]), "everyone"] : [],
+      allowFor: opens && since === null ? [...(project === null ? [] : ["project"]), ...(now === null ? [] : ["automation"]), "everyone"] : [],
       blockFor: shuts ? [...(project === null ? [] : ["project"]), "everyone"] : [],
     };
   });
@@ -101,6 +101,34 @@ export function refusedFor(role, got, { entries = [], projects = [], machines = 
   const read = entries !== null && projects !== null && everyone?.allow != null && everyone.block != null;
   const suggestions = !read ? null : rows.filter((row) => row.allow !== null && !row.listedSince && proposed.has(JSON.stringify([row.host, row.project, row.automation]))).slice(0, EGRESS_LIST_MAX);
   return { counts, rows, more: count(got.more), untied: count(got.untied), suggestions };
+}
+
+/**
+ * The rows of `refusedFor` as one line a site, whoever asked for it (issue #1875): `{ host, state, runs, rows, top, waits }`. `state` is `closed` while it
+ * is shut to ANY of them, `blocked` where a person's block list has it, and `open` where a list allows it to each by now. A port no list opens leaves
+ * a site closed. `top` is the one of them an Allow opens it for, among those it is still shut to: one an open request waits for, else the one that most
+ * runs missed. `waits` are those requests (`{ host, project, title }`), of `waiting`.
+ *
+ * THE ORDER: what a person's answer is waiting for, then what most runs missed. Requests are not counted here: one page asks for the same font every minute.
+ */
+export function refusedSites(rows, waiting = []) {
+  const by = new Map();
+  for (const row of rows) by.set(row.host, [...(by.get(row.host) ?? []), row]);
+  const shut = (row) => row.since !== "blocked" && (row.since !== "allowed" || row.reason === "port");
+  // One run is in the rows of two reasons where a list changed while it ran, so an asker's runs are its most and never their sum.
+  const runsOf = (own) => { const most = new Map(); for (const row of own) { const key = JSON.stringify([row.project, row.automation]); most.set(key, Math.max(most.get(key) ?? 0, row.runs)); } return [...most.values()].reduce((a, b) => a + b, 0); };
+  const sites = [...by].map(([host, own]) => {
+    const closed = own.filter(shut), lead = closed.length > 0 ? closed : own;
+    // Of a request in a project the site is waited for THERE, so its line is that project's and so is its Allow: another that missed it more often is not the one that
+    // waits. One whose own project is open by now, or is in no line, is not said on a line that would open the site for another, nor one of no known project
+    // (an always-on automation's) where more than one is shut out.
+    const waits = closed.length > 0 ? waiting.filter((w) => w.host === host && (typeof w.project === "string" ? closed.some((row) => row.project === w.project) : new Set(closed.map((row) => row.project)).size === 1)) : [];
+    const theirs = new Set(waits.map((w) => w.project ?? null));
+    const top = [...lead].sort((a, b) => (theirs.has(b.project) && waits.length > 0) - (theirs.has(a.project) && waits.length > 0) || (b.allowFor.length > 0) - (a.allowFor.length > 0) || b.runs - a.runs || (b.last ?? 0) - (a.last ?? 0))[0];
+    return { host, state: closed.length > 0 ? "closed" : own.some((row) => row.since === "blocked") ? "blocked" : "open", runs: runsOf(lead), rows: lead, top, waits: waits.sort((a, b) => ((b.project ?? null) === top.project) - ((a.project ?? null) === top.project)) };
+  });
+  const place = { closed: 0, blocked: 1, open: 2 };
+  return sites.sort((a, b) => place[a.state] - place[b.state] || (b.waits.length > 0) - (a.waits.length > 0) || b.runs - a.runs || (b.top.last ?? 0) - (a.top.last ?? 0) || (a.host < b.host ? -1 : 1));
 }
 
 /**

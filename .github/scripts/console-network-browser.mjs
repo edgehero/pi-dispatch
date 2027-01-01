@@ -1,6 +1,6 @@
 /**
  * Fleet > Network in a real browser (issue #1416), run by console-width-check in the same browser and CSP: the page and its tables fit
- * from a phone to a desktop, each table in the part that a line opens (issue #1714), no button of a row is out of view, the pick of whom an Allow is for opens and sends the fields it draws, and
+ * from a phone to a desktop, each table in the part that a line opens (issue #1714), no button of a row is out of view, what Allow opens stands under its line with room (issue #1875) and its form sends the fields it draws, a search finds a site that is far down, and
  * a request's Allow and answer sends the question alone. The actions' own HTTP answers are canned here: `network-wired.test.mjs` posts the
  * same forms to a real console.
  */
@@ -41,21 +41,37 @@ export async function checkNetworkBrowser({ browser, docs, origin, openPage, clo
 			ensure(got.buttons > 0 && got.cut === 0, `${got.cut} of a row's controls are out of view`);
 		}, { width, theme, hash: `#${part}` });
 	}
-	for (const width of [390, 1440]) await run(`whom-an-allow-is-for-${width}`, "panels.network-refused.operator", async ({ evaluate }) => {
-		const got = await evaluate(`(() => {const d=[...${REFUSED}.querySelectorAll('.wnet-pick')].find(e=>e.querySelector('form[data-action="egress-allow"]'));d.querySelector('summary').click();const r=[...d.querySelectorAll('button')].map(b=>b.getBoundingClientRect());return {open:d.open,inside:r.every(b=>b.width>0&&b.left>=0&&b.right<=innerWidth),n:r.length};})()`);
-		ensure(got.open && got.inside && got.n === 3, `the pick: ${JSON.stringify(got)}`);
-		const posted = await evaluate(sent(`${REFUSED}.querySelector('.wnet-pick[open] form[data-action="egress-allow"]')`), true);
+	// Issue #1875: what Allow opens stands under its own line, as wide as the part, and the line stays as it was; and so for a row of the full list.
+	const line = (host) => `document.querySelector('#p-wnc-ref li[data-site="${host}"]')`, row = `[...${REFUSED}.querySelectorAll('tr')].find(r=>r.textContent.includes('registry.yarnpkg.com'))`;
+	for (const width of [390, 1440]) for (const [name, at, face, hash] of [["line", line("registry.yarnpkg.com"), `${line("registry.yarnpkg.com")}.querySelector('a')`, ""], ["row", row, row, "#p-wnc-all"]]) await run(`allow-under-its-${name}-${width}`, "panels.network-refused.operator", async ({ evaluate }) => {
+		const box = (what) => `(()=>{const r=(${what}).getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round)})()`;
+		const before = await evaluate(box(face)), posted = await evaluate(sent(`${at}.querySelector('form[data-action]')`), true);
 		ensure(posted?.url === "/api/act/egress-allow/preview", `the form sent ${JSON.stringify(posted)}`);
-		const { pageDigest, ...rest } = posted.body;
-		ensure(/^[a-f0-9]{16,}$/.test(pageDigest) && JSON.stringify(Object.entries(rest).sort()) === JSON.stringify([["index", 0], ["level", "automation"], ["names", "registry.yarnpkg.com"]]), `the form sent ${JSON.stringify(posted.body)}`);
-	}, { width, hash: "#p-wnc-all" });
-	// The page's own list has the same pick, on the line of a host that no list has.
-	for (const width of [390, 1440]) await run(`allow-on-a-line-${width}`, "panels.network-refused.operator", async ({ evaluate }) => {
-		const got = await evaluate(`(() => {const d=document.querySelector('#p-wnc-ref .wnet-pick');d.querySelector('summary').click();const r=[...d.querySelectorAll('button')].map(b=>b.getBoundingClientRect());return {open:d.open,inside:r.every(b=>b.width>0&&b.left>=0&&b.right<=innerWidth),n:r.length};})()`);
-		ensure(got.open && got.inside && got.n > 1, `the pick: ${JSON.stringify(got)}`);
-		const posted = await evaluate(sent(`document.querySelector('#p-wnc-ref .wnet-pick[open] form[data-action="egress-allow"]')`), true);
-		ensure(posted?.url === "/api/act/egress-allow/preview" && typeof posted.body.names === "string", `the form sent ${JSON.stringify(posted)}`);
+		const { pageDigest, run: ran, ...rest } = posted.body;
+		ensure(/^[a-f0-9]{16,}$/.test(pageDigest) && typeof ran === "string" && JSON.stringify(Object.entries(rest).sort()) === JSON.stringify([["index", 0], ["level", "project"], ["levels", "project automation everyone"], ["names", "registry.yarnpkg.com"], ["project", "web"]]), `the form sent ${JSON.stringify(posted.body)}`);
+		const slot = "document.getElementById('confirm-slot')", got = await evaluate(`({face:${box(face)},slot:${box(slot)},part:${box(`${at}.closest('ul,table')`)},shown:!${slot}.hidden,page:document.scrollingElement.scrollWidth})`);
+		ensure(got.shown && got.face[2] === before[2] && got.face[3] === before[3], `the line was ${before} and is ${got.face}`);
+		ensure(got.slot[2] >= 260 && Math.abs(got.slot[2] - got.part[2]) <= 2 && got.slot[0] === got.part[0], `it is ${got.slot[2]}px wide in a list of ${got.part[2]}px`);
+		ensure(got.slot[1] >= got.face[1] + got.face[3] && got.slot[1] - got.face[1] - got.face[3] < 80, `it opens at ${got.slot[1]}, under a line that ends at ${got.face[1] + got.face[3]}`);
+		ensure(got.page <= width, `the page is ${got.page}px wide`);
+		await evaluate(`${slot}.querySelector('[data-close]').click()`);
+		ensure(await evaluate(`${slot}.hidden&&document.querySelectorAll('.wnet-slot').length===0`), "closed, it leaves nothing in the list");
+	}, { width, hash });
+	// The same with the preview the console answers: its choices side by side where there is room, none under 260 px, its button and its way out in view.
+	for (const width of [390, 1440]) await run(`what-allow-opens-${width}`, "panels.network-allow.operator", async ({ evaluate }) => {
+		const got = await evaluate(`(() => {const s=document.querySelector('#p-wnc-ref .cslot');const list=s.closest('ul').getBoundingClientRect();return {wide:Math.round(s.getBoundingClientRect().width-list.width),ops:[...s.querySelectorAll('.op')].map(o=>Math.round(o.getBoundingClientRect().width)),out:[...s.querySelectorAll('button,a')].filter(b=>{const r=b.getBoundingClientRect();return r.width>0&&(r.left<0||r.right>innerWidth)}).length,picked:s.querySelector('[aria-pressed=true]').dataset.putValue,page:document.scrollingElement.scrollWidth};})()`);
+		ensure(Math.abs(got.wide) <= 2 && got.ops.length === 3 && got.ops.every((w) => w >= 260) && got.out === 0 && got.picked === "project" && got.page <= width, `what Allow opens: ${JSON.stringify(got)}`);
 	}, { width });
+	// A search goes through every site, not the lines in sight alone, and the address says nothing of it.
+	await run("find-a-site", "panels.network-many.operator", async ({ evaluate }) => {
+		const find = (words) => evaluate(`(() => {const e=document.querySelector('#p-wnc-ref [data-find-site]');e.value=${JSON.stringify(words)};e.dispatchEvent(new Event('input',{bubbles:true}));return {seen:[...document.querySelectorAll('#p-wnc-ref li[data-site]')].filter(l=>l.offsetParent).map(l=>l.dataset.site),none:!document.querySelector('[data-find-none]').hidden,at:location.search};})()`);
+		const all = await evaluate("[...document.querySelectorAll('#p-wnc-ref li[data-site]')].map(l=>l.dataset.site)"), far = all.at(-1);
+		const [first, found, none, again] = [await find(""), await find(` ${far.toUpperCase()} `), await find("no such site"), await find("")];
+		ensure(all.length > 100 && first.seen.length === 4 && !first.seen.includes(far), `before: ${JSON.stringify(first)}`);
+		ensure(JSON.stringify(found.seen) === JSON.stringify([far]) && !found.none && found.at === "", `found: ${JSON.stringify(found)}`);
+		ensure(none.seen.length === 0 && none.none, `none: ${JSON.stringify(none)}`);
+		ensure(JSON.stringify(again.seen) === JSON.stringify(first.seen) && !again.none, `after: ${JSON.stringify(again)}`);
+	});
 	await run("a-link-to-the-open-list", "panels.network-refused.operator", async ({ evaluate }) => {
 		ensure(await evaluate(`(() => {const r=document.getElementById('p-wnc-edit').getBoundingClientRect();return r.top>=0&&r.top<innerHeight;})()`), "the open list is not in view at its own anchor");
 	}, { hash: "#p-wnc-edit" });

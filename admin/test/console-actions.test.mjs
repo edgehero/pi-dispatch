@@ -642,7 +642,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "integration-add": ["name", "url", "host", "write"], "mcp-server-add": ["name", "server", "description", "header", "readValue", "writeValue", "signInHost", "readTools", "writeTools", "allTools", "host"], "integration-remove": ["name", "host", "close"],
     "host-settings-read": ["host"], "host-bundle-try": ["host", "bundle"], "host-updates-look": ["host"], "host-global-read": ["host"], "host-global-write": ["host", "file", "name", "was", "text", "remove"], "host-endpoint-set": ["host", "list", "id", "address", "slots", "keyless", "remove"], "host-forge-connect": ["host", "forge", "url", "botId", "value"],
     "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-jobs-move": ["host"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-agent-try": ["host", "agent"], "host-metrics-timer": ["host", "on", "everyMin"], "dollar-counter-restore": ["window"], "plan-save": [...PLAN_FORM_FIELDS], "plan-remove": ["id"], "model-checks-save": ["seen", "anthropic", "openai", "proxyUrl", "noticeDays", "replacements", "routes"], "portfolio-manager-setup": [...MANAGER_FIELDS], "split-remove": [], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
-    "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"], "egress-answer": ["questionId", "generation"], "todo-site": ["questionId", "generation", "sites", "site", "level", "note", "keep", "rule"],
+    "egress-allow": ["level", "project", "index", "pageDigest", "names", "host", "levels", "run"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host", "levels", "run"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"], "egress-answer": ["questionId", "generation"], "todo-site": ["questionId", "generation", "sites", "site", "level", "note", "keep", "rule"],
     "host-auth-add": ["host", "connection", "provider", "name", "plan", "client", "terms"], "host-auth-edit": ["host", "connection", "name", "plan", "was"], "host-auth-default": ["host", "connection", "was"], "host-auth-next": ["host", "provider", "logins", "terms", "was"], "host-auth-credit": ["host", "connection", "usd", "renews", "nextBilling", "usedBy", "spent", "key", "confirmed"], "host-auth-credit-stop": ["host", "connection", "was"], "host-auth-credit-count": ["host", "connection", "spent"], "host-auth-extra": ["host", "connection", "usd", "confirmed"], "host-auth-extra-stop": ["host", "connection", "was"], "host-auth-remove": ["host", "connection"], "host-auth-link": ["host", "connection", "provider", "owner", "terms"], "host-auth-unlink": ["host", "connection"], "login-choose": ["level", "project", "index", "pageDigest", "provider", "login", "only", "was"], "login-group": ["op", "name", "provider", "logins", "expected", "prefer", "hours", ...Array.from({ length: 8 }, (_, i) => ["from", "to", "days", "tz", "first"].map((box) => `${box}_${i}`)).flat()], "plan-credit-use": ["index", "pageDigest", "on"],
     "host-env-set": ["host", "key", "value", "restart", "seen"], "host-env-unset": ["host", "key", "restart", "seen"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "setting-everywhere": ["key", "value", "unset"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
@@ -10875,6 +10875,51 @@ test("the log of an automation that moved: read on the machine its page names, f
 const egressFleet = (hosts, queue = {}) => ({ snapshot: async () => ({ hostBudgets: Object.entries(hosts).map(([name, egressLists]) => ({ name, egressLists })), queue }) });
 const HELD = [{ runtime: "docker", word: "held" }];
 const triggerDigest = (paths, index = 0) => createHash("sha256").update(JSON.stringify(JSON.parse(read(paths.triggersPath)).triggers[index])).digest("hex");
+
+test("a line of Network asks with its choices: one short preview under it, each choice a preview of its own, and the block it may be instead (#1875)", async () => {
+  const { paths } = deployment();
+  const machine = () => elsewhereFake({ "egress-lists:plan": { state: "planned", reason: "ready", digest: HOST_DIGEST, plan: { names: ["pkg.example.com"], covered: [], folded: [], shut: [], proxies: ["docker"] } } });
+  const c = await start({ paths, a: { fleet: egressFleet({ mini1: HELD }), hostRequests: machine() } });
+  const line = { level: "project", levels: "project automation everyone", project: "web", index: 0, pageDigest: triggerDigest(paths), run: "gh-1a2b", names: "pkg.example.com" };
+  const html = async (name, body) => { const got = await c.act(name, body); assert.equal(got.status, 200, got.text); return got.json().html; };
+  const picked = (drawn) => [...drawn.matchAll(/aria-pressed="(true|false)" data-put="level" data-put-value="(\w+)"/g)].map(([, on, level]) => (on === "true" ? `[${level}]` : level));
+  const drawn = await html("egress-allow", line);
+  assert.match(drawn, /<h2 class="pg-say">Allow pkg\.example\.com\?<\/h2>/);
+  assert.deepEqual(picked(drawn), ["[project]", "automation", "everyone"]);
+  assert.match(drawn, /For project web<\/b><small>every automation and task of web</);
+  assert.match(drawn, /btn--primary" type="button" data-confirm>Allow it<.*data-instead="egress-block">Block it instead<.*href="\/run\?id=gh-1a2b">.*Open the run<.*data-cancel>Cancel</);
+  assert.match(drawn, /What its jobs hold can then be sent there\. It opens within 30 seconds, and you can close it again\./);
+  assert.match(drawn, /<details class="pv-d"><summary>Every detail<\/summary>/, "everything else is one press away");
+  assert.doesNotMatch(drawn, /pv--stop|class="nt-s"|attention/);
+  // The choice is the same form with another level, and so is the block.
+  const own = await html("egress-allow", { ...line, level: "automation" });
+  assert.deepEqual(picked(own), ["project", "[automation]", "everyone"]);
+  const wide = await c.act("egress-allow", { ...line, level: "everyone" });
+  assert.equal(wide.status, 200, wide.text);
+  assert.match(wide.json().html, /btn--danger" type="button" data-confirm>Allow it</, "every job of every project is marked");
+  assert.match(wide.json().html, /What any job holds can then be sent there/);
+  const shut = await html("egress-block", { ...line, level: "automation" });
+  assert.match(shut, /Block pkg\.example\.com\?/);
+  assert.deepEqual(picked(shut), ["[project]", "everyone"], "an automation's list only adds");
+  assert.doesNotMatch(shut, /data-instead/);
+  // An automation that changed since the page was drawn is offered no more, and says why where it is asked for.
+  const stale = { ...line, pageDigest: "0".repeat(64) };
+  assert.deepEqual(picked(await html("egress-allow", stale)), ["[project]", "everyone"]);
+  assert.equal((await c.act("egress-allow", { ...stale, level: "automation" })).status, 409);
+  // What a page sends gives no right: a choice nobody has is not drawn, and an address is the console's own.
+  assert.deepEqual(picked(await html("egress-allow", { ...line, levels: "project nobody" })), ["[project]"]);
+  assert.doesNotMatch(await html("egress-allow", { ...line, run: "a b/../c" }), /Open the run/);
+  // Without choices it is the preview it was, for a person, a tool and a request alike.
+  const { levels: _l, run: _r, ...plain } = line;
+  assert.doesNotMatch(await html("egress-allow", plain), /pv--in|data-put=/);
+  // A machine whose proxy can't hold the list yet refuses the project's jobs: that stands in the short form too.
+  const old = await start({ paths, a: { fleet: egressFleet({ mini1: HELD, build3: [{ runtime: "docker", word: "rules" }] }), hostRequests: machine() } });
+  const warned = (await old.act("egress-allow", line)).json().html;
+  assert.match(warned, /pv-w">.*Not every machine can hold this yet.*its jobs are refused there until its proxy is ready/);
+  const confirmed = await c.both("egress-allow", line);
+  assert.equal(confirmed.confirm.status, 200, confirmed.confirm.text);
+  assert.deepEqual(JSON.parse(read(paths.projectsFile)).projects.find((p) => p.id === "web").egress, { allow: ["pkg.example.com"] });
+});
 
 test("the egress lists of an automation and a project: written to their own files, one Undo, and what a machine does not hold said (#1416)", async () => {
   const { paths } = deployment();

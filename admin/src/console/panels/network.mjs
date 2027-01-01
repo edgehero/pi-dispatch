@@ -9,8 +9,8 @@
  *
  * Nothing connects to a job from outside, so there is nothing inbound to allow or block, and the page says that it changes nothing there.
  *
- * THE PAGE (issue #1714, the WorkNetworkCalm card): `p-wnc-ref`, the hosts refused most, each as a bar with Allow…, which asks for whom
- * and offers Block and the run too; `p-wnc-reach`, what one job may reach, added up; `p-wnc-lists`, each list with something on it;
+ * THE PAGE (issues #1714 and #1875, the WorkNetworkCalm card): `p-wnc-ref`, each site that is still closed on a line of its own, what a To do
+ * waits for first and then by the runs that missed it, with Allow…, whose preview opens under that line; a search over every site of the seven days; `p-wnc-reach`, what one job may reach, added up; `p-wnc-lists`, each list with something on it;
  * `p-wnc-in`, that nothing comes in. What its lines open, on this page and only while the address names it: every refused host as a
  * table, what is worth a look, the lists in full, one list open, how they come together, From outside in full, and the machines.
  */
@@ -24,11 +24,12 @@ import { hostHref, linkHost, list, moreLink, note, operatorOf, said, tableOf } f
 import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
 import { NETWORK_WORDS, ago, automationNamed, code, hostsText, listAt, listEditor, listNoChange, networkHref, networkOf, whyRefused } from "./network-parts.mjs";
 import { projectTag } from "./runs.mjs";
+import { refusedSites } from "../../egress-view.mjs";
 
 /** The page's own words, for the ledger and the tests. */
 export const NETWORK_PAGE_WORDS = Object.freeze({
   refused: "Refused in the last 7 days",
-  about: ["A run that asks the same host again and again counts once a minute. Allow and Block ask for whom, and each opens a preview first.", "Secrets are taken out of a host before it is stored, and only operators read one."],
+  about: ["A run that asks the same host again and again counts once a minute. Allow and Block open a preview first, which asks for whom.", "Secrets are taken out of a host before it is stored, and only operators read one."],
   viewer: "Which hosts, from which run and automation, is an operator's to read.",
   hidden: "a part of it may be a secret, so it was taken out",
   nothing: "Every proxy records what it refuses, and none has refused a request in 7 days.",
@@ -38,31 +39,31 @@ export const NETWORK_PAGE_WORDS = Object.freeze({
   unknown: "Nothing is recorded in 7 days, and whether the proxies record what they refuse is not known.",
   tooLow: "Not every machine records what its proxy refuses, so these numbers may be too low. The machines below say which.",
   suggest: "pi-dispatch counts: 3 runs of one automation refused at one host. Nothing opens before a person confirms it.",
+  maybeOpen: "A file that holds lists could not be read, so a site that is open by now may stand here as closed.",
   listsNotKnown: "Not known: a file that holds lists could not be read, so whether a list has a refused host by now is not known either.",
   noSuggest: "No host that is known was refused to 3 runs of one automation without a list having it.",
   inbound: "Nothing connects to a job from outside, so there is nothing inbound to allow or block. This page changes nothing about that.",
 });
 const DRAWN = 50;
 const DRAWN_MOST = 500;
-const LEVEL_WORDS = Object.freeze({
-  automation: (row, view) => [`For ${automationNamed(view, { index: row.index, ...row.automation })}`, "its jobs only"],
-  project: (row) => [`For project ${row.project}`, `every automation and task of ${row.project}`],
-  everyone: () => ["For everyone", "every job of every project"],
-});
-
-/** Allow or Block for each level a row offers, each a press that opens its preview after the panel `slotTo`. */
-function levelForms(view, row, change, levels, slotTo) {
-  return levels.map((level) => {
-    const [title, small] = LEVEL_WORDS[level](row, view);
-    const where = level === "project" ? [["project", row.project]] : level === "automation" ? [["index", row.allow.index, "int"], ["pageDigest", row.allow.pageDigest]] : [];
-    return ui.actForm({ action: `egress-${change}`, hidden: [["level", level], ...where, ["names", row.host]], label: html`<b>${title}</b><small>${small}</small>`, kind: [], slotTo });
+/**
+ * Allow… or Block… on a line (issue #1875): one press, whose preview opens under that line with for whom to open it, the narrowest thing that
+ * helps the next job picked: the project, else the automation, else everyone. Its form sends what each choice of it needs, so picking another
+ * is the same form with another `level` (`egress-actions.mjs` `choicesOf`). Null where no list can take the host.
+ */
+function lineForm(view, row) {
+  const change = row.allowFor.length > 0 ? "allow" : "block", levels = change === "allow" ? row.allowFor : row.blockFor;
+  if (levels.length === 0 || !changesOffered(view)) return null;
+  return ui.actForm({
+    action: `egress-${change}`, label: html`${change === "allow" ? "Allow…" : "Block…"}<span class="sr"> ${row.host}</span>`,
+    hidden: [["level", levels[0]], ["levels", levels.join(" ")], ...(row.project === null ? [] : [["project", row.project]]), ...(levels.includes("automation") ? [["index", row.allow.index, "int"], ["pageDigest", row.allow.pageDigest]] : []), ...(RUN_ID_RE.test(String(row.lastRun)) ? [["run", row.lastRun]] : []), ["names", row.host]],
   });
 }
-/** Allow or Block on a row of the table: for whom is asked first. */
-function pick(view, row, change, levels) {
-  if (levels.length === 0) return null;
-  const forms = levelForms(view, row, change, levels, "p-wnc-all");
-  return html`<details class="wnet-pick"><summary class="btn btn--sm">${ui.icon(change === "allow" ? "plus" : "refused", { size: "sm" })}${change === "allow" ? "Allow" : "Block"}<span class="sr"> ${row.host}</span></summary><div class="wnet-menu">${forms}</div></details>`;
+const openRun = (row) => (RUN_ID_RE.test(String(row.lastRun)) ? ui.btn({ kind: ["ghost", "sm"], label: html`Open the run<span class="sr"> ${row.lastRun}</span>`, href: hrefOf("run", { id: row.lastRun }) }) : null);
+/** The list that shuts a host out, as a button to it, or null. */
+function itsList(row) {
+  const list = row.reason === "blocked-everyone" ? "everyone" : row.reason === "blocked-project" && row.project ? `project-${row.project}` : null;
+  return list === null ? null : ui.btn({ kind: ["ghost", "sm"], label: html`Its list<span class="sr">, which blocks ${row.host}</span>`, href: networkHref({ list }, "#p-wnc-edit") });
 }
 
 /** What a row says of an automation it cannot link: that it is gone only where the triggers file was read. */
@@ -75,11 +76,9 @@ const stacks = (table) => html`<div class="wnet-rows">${table}</div>`;
 
 function rowCells(view, row) {
   const flags = [row.hidden ? NETWORK_PAGE_WORDS.hidden : null, row.since === "allowed" && row.reason !== "port" ? "a list allows it by now" : row.since === "blocked" && !String(row.reason).startsWith("blocked") ? "a list blocks it by now" : null].filter(Boolean);
-  const blockList = row.reason === "blocked-everyone" ? "everyone" : row.reason === "blocked-project" && row.project ? `project-${row.project}` : null;
-  const buttons = changesOffered(view) ? [pick(view, row, "allow", row.allowFor), pick(view, row, "block", row.blockFor)] : [];
   return [
     html`${code(row.host)}${flags.map((words) => html`<small class="wnet-flag">${words}</small>`)}`, said(whyRefused(row)), fromHtml(view, row), under("Refused", String(row.count)), under("Runs", String(row.runs)), html`${under("Last", ago(view, row.last))}${Number.isSafeInteger(row.first) && row.last - row.first >= 60_000 ? html`<small class="wnet-flag wnet-first">first ${ago(view, row.first)}</small>` : null}`,
-    html`<div class="wnet-acts">${buttons}${blockList === null ? null : ui.btn({ kind: ["ghost", "sm"], icon: "edit", label: "Open the blocklist", href: networkHref({ list: blockList }, "#p-wnc-edit") })}${RUN_ID_RE.test(String(row.lastRun)) ? ui.btn({ kind: ["ghost", "sm"], icon: "chev-r", label: html`Open the run<span class="sr"> ${row.lastRun}</span>`, href: hrefOf("run", { id: row.lastRun }) }) : null}</div>`,
+    html`<div class="wnet-acts" data-slot-line>${lineForm(view, row) ?? itsList(row)}${openRun(row)}</div>`,
   ];
 }
 
@@ -97,27 +96,18 @@ const HEADS = Object.freeze(["Host", "Why", "From", { words: "Refused", num: tru
 const emptyWords = (recorded) => ({ all: NETWORK_PAGE_WORDS.nothing, some: NETWORK_PAGE_WORDS.some, none: NETWORK_PAGE_WORDS.none, off: NETWORK_PAGE_WORDS.off })[recorded] ?? NETWORK_PAGE_WORDS.unknown;
 
 const REFUSED_FIRST = 4;
+const GROUPS_FIRST = 8;
+/** The most sites the search looks through: seven days keep 3,500 hosts at most, and a line of one is about a kilobyte. */
+const SITES_SEARCHED = 1500;
 const LISTS_FIRST = 5;
-/** Allow… on a line: for whom to allow it, for whom to block it instead, and the run that asked last. No address holds the host (network-parts.mjs). */
-function choose(view, row) {
-  const blockList = row.reason === "blocked-everyone" ? "everyone" : row.reason === "blocked-project" && row.project ? `project-${row.project}` : null;
-  if (blockList !== null) return ui.btn({ kind: ["ghost", "sm"], label: html`Its list<span class="sr">, which blocks ${row.host}</span>`, href: networkHref({ list: blockList }, "#p-wnc-edit") });
-  const allow = changesOffered(view) ? levelForms(view, row, "allow", row.allowFor, "p-wnc-ref") : [];
-  const block = changesOffered(view) ? levelForms(view, row, "block", row.blockFor, "p-wnc-ref") : [];
-  const run = RUN_ID_RE.test(String(row.lastRun)) ? ui.btn({ kind: ["ghost", "sm"], label: "Open the run", href: hrefOf("run", { id: row.lastRun }) }) : null;
-  if (allow.length + block.length === 0) return run;
-  const part = (title, forms) => (forms.length === 0 ? null : html`<b class="wnet-menu__h">${title}</b>${forms}`);
-  return html`<details class="wnet-pick"><summary class="btn btn--sm">${allow.length > 0 ? "Allow…" : "Block…"}<span class="sr"> ${row.host}</span></summary><div class="wnet-menu">${part("Allow it", allow)}${part("Block it instead", block)}${run}</div></details>`;
-}
-/** The refused hosts added up by project or automation, the most refused first. */
-function added(view, rows, by) {
+/** The sites that are still closed, added up by the project or automation that missed them, the one that missed most first. */
+function added(view, sites, by) {
   const groups = new Map();
-  for (const row of rows) {
+  for (const { host, rows } of sites) for (const row of rows) {
     const name = by === "project" ? row.project ?? "No project" : row.index !== null ? automationNamed(view, { index: row.index, ...row.automation }) : row.automation ? lostWords(view, row) : "Runs no automation started";
-    const g = groups.get(name) ?? { name, count: 0, hosts: new Set() };
-    g.count += row.count; g.hosts.add(row.host); groups.set(name, g);
+    groups.set(name, (groups.get(name) ?? new Set()).add(host));
   }
-  return [...groups.values()].sort((a, b) => b.count - a.count);
+  return [...groups].map(([name, hosts]) => ({ name, sites: hosts.size })).sort((a, b) => b.sites - a.sites);
 }
 
 /** The machines whose proxy does not hold every list, or answers no to every host (`proxyTile`'s words): what is refused there is not what the lists say. */
@@ -142,17 +132,30 @@ export function networkShort(view) {
   const by = view.query?.by ?? null;
   const keep = view.query?.list ? { list: view.query.list } : {};
   const seg = ui.seg([[null, "All"], ["project", "By project"], ["automation", "By automation"]].map(([value, label]) => ({ label, href: networkHref({ ...(value === null ? {} : { by: value }), ...keep }), on: by === value })), { label: "Group by" });
-  const from = (row) => {
-    const runs = plural(row.runs, "run");
-    if (String(row.reason).startsWith("blocked")) return `${row.reason === "blocked-project" && row.project ? row.project : "everyone's list"} blocks it, ${runs}`;
-    return row.automation === null ? `started by hand${row.project ? ` in ${row.project}` : ""}, ${runs}` : `${row.index === null ? lostWords(view, row) : automationNamed(view, { index: row.index, ...row.automation })}, ${runs}`;
+  const sites = refusedSites(net.rows, list(view.data?.networkWaits));
+  const closed = sites.filter((site) => site.state === "closed"), open = sites.filter((site) => site.state === "open").length, blocked = sites.length - closed.length - open;
+  const who = (row) => (row.automation === null ? `started by a person${row.project ? ` in ${row.project}` : ""}` : row.index === null ? lostWords(view, row) : automationNamed(view, { index: row.index, ...row.automation }));
+  const small = ({ state, top, rows, waits }) => {
+    if (waits.length > 0) return `${waits[0].title}${waits.length > 1 ? ` and ${waits.length - 1} more` : ""} waits for it`;
+    const asked = new Set(rows.map(who)).size - 1;
+    return `${state === "open" ? "open by now, " : state === "blocked" ? "you block it, " : ""}${who(top)}${asked > 0 ? ` and ${asked} more` : ""}${top.hidden ? `, ${NETWORK_PAGE_WORDS.hidden}` : ""}`;
   };
-  const all = by === null ? [...net.rows].sort((a, b) => b.count - a.count).map((row) => ({ name: row.host, small: `${from(row)}${row.hidden ? `, ${NETWORK_PAGE_WORDS.hidden}` : ""}`, count: row.count, act: choose(view, row) })) : added(view, net.rows, by).map((g) => ({ name: g.name, small: plural(g.hosts.size, "host"), count: g.count, act: null }));
-  const most = Math.max(1, ...all.map((row) => row.count));
-  const shown = all.slice(0, REFUSED_FIRST);
-  const line = ({ name, small, count, act }) => html`<li><a href="#p-wnc-all"><span>${name}<small>${small}</small></span><svg height="10" width="100%" aria-hidden="true"><rect class="bz-t" width="100%" height="10" rx="5"/><rect class="bz-f" width="${Math.max(2, Math.round((count / most) * 100))}%" height="10" rx="5"/></svg><b>${count}</b></a>${act}</li>`;
+  const bar = (share) => html`<svg height="10" width="100%" aria-hidden="true"><rect class="bz-t" width="100%" height="10" rx="5"/><rect class="bz-f" width="${Math.max(2, Math.round(share * 100))}%" height="10" rx="5"/></svg>`;
+  const most = Math.max(1, ...closed.map((site) => site.runs));
+  const first = by === null ? REFUSED_FIRST : 0;
+  const line = (site, i) => html`<li data-site="${site.host}"${i < first && site.state === "closed" ? html` data-first` : html` hidden`}><a href="#p-wnc-all"><span>${site.host}<small>${small(site)}</small></span>${bar(Math.min(1, site.runs / most))}<b>${site.runs}</b></a><div class="bz-act" data-slot-line>${lineForm(view, site.top) ?? itsList(site.top) ?? openRun(site.top)}</div></li>`;
+  const searched = sites.slice(0, SITES_SEARCHED);
+  const groups = by === null ? [] : added(view, closed, by);
+  const shown = by === null ? Math.min(closed.length, first) : groups.length;
   const worth = list(net.suggestions).length;
-  return wfCard({ title, sub, end: seg, body: html`${shown.length === 0 ? note("Which hosts is not known: none could be tied to a run.") : html`<ul class="bz bz--a" data-slot-above>${shown.map(line)}</ul>`}<div class="flt">${all.length > shown.length ? moreLink(all.length - shown.length, "#p-wnc-all") : shown.length === 0 ? null : html`<a class="cl-more" href="#p-wnc-all">In full</a>`}${worth === 0 ? null : html`<a class="cl-more" href="#p-wnc-suggest">${worth} worth a look</a>`}${low}</div>` });
+  // A list that was not read opens nothing here, so a site that is open by now can stand among the closed ones.
+  const unread = Array.isArray(net.suggestions) ? null : html`<p class="wf-sys__l">${NETWORK_PAGE_WORDS.maybeOpen}</p>`;
+  const counts = [open > 0 ? `${open} ${open === 1 ? "is" : "are"} open by now` : null, blocked > 0 ? `${blocked} you block` : null].filter(Boolean).join(", ");
+  const find = sites.length <= REFUSED_FIRST ? null : html`<input class="wf-box wf-box--sm" type="search" aria-label="Find a site" placeholder="Find a site" autocomplete="off" spellcheck="false" data-find-site>`;
+  return wfCard({
+    title, sub: by === null ? `by how many runs missed it${net.floor?.requests ? ", at least" : ""}` : "by how many sites it missed", end: html`${find}${seg}`,
+    body: html`${unread}${sites.length === 0 ? note("Which hosts is not known: none could be tied to a run.") : shown === 0 ? html`<p class="wf-sys__l" data-find-off>No site is closed to a job that asked for it.</p>` : null}${groups.length === 0 ? null : html`<ul class="bz" data-find-off>${groups.slice(0, GROUPS_FIRST).map((g) => html`<li><a href="#p-wnc-all"><span>${g.name}</span>${bar(g.sites / groups[0].sites)}<b>${g.sites}</b></a></li>`)}</ul>`}${searched.length === 0 ? null : html`<ul class="bz bz--a">${searched.map(line)}</ul>`}<p class="wf-sys__l" data-find-none hidden>No site of these 7 days has that in its name.${sites.length > searched.length ? ` Only the first ${SITES_SEARCHED} of ${sites.length} are looked through.` : ""}</p><div class="flt" data-find-off>${by === null ? (closed.length > shown ? moreLink(closed.length - shown, "#p-wnc-all") : sites.length === 0 ? null : html`<a class="cl-more" href="#p-wnc-all">In full</a>`) : groups.length > GROUPS_FIRST ? moreLink(groups.length - GROUPS_FIRST, "#p-wnc-all") : null}${counts === "" ? null : html`<a class="cl-more" href="#p-wnc-all">${counts}</a>`}${worth === 0 ? null : html`<a class="cl-more" href="#p-wnc-suggest">${worth} worth a look</a>`}${low}</div>`,
+  });
 }
 
 /**

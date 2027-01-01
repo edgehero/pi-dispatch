@@ -5633,6 +5633,8 @@ export async function previewAction(ctx, action) {
   if (!plainBody(body)) return refuse(ctx, "preview", 400, `the request body is nested too deep or holds too much (at most ${BODY_DEPTH_MAX} levels, ${BODY_KEYS_MAX} keys per object and 256 items per list)`);
   const unknown = unknownFieldRefusal(action, body);
   if (unknown !== null) return refuse(ctx, "preview", 400, unknown.text, null, unknown.html);
+  // Issue #1875: a page a job wrote, or a card of the Assistant, filled this in: no word of it is known to be the person's own.
+  actx.filledIn = asked !== null;
   let out;
   let meta;
   try {
@@ -5753,7 +5755,7 @@ export async function previewAction(ctx, action) {
     confirmLabel,
     ask: { title: ask.title, lines: ask.lines, button: ask.go, undoable: meta.undoable },
     undo: meta.undo,
-    html: String(previewBarHtml({ ask, choices: session.role === "agent" ? null : out.choices ?? null, clock: session.role === "agent" ? null : holdClock(action, out), from, policy: html`<b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}`, title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: [reserveText(out.reserve) ?? out.costNote ?? null, leftText(left, out.holds?.length)].filter((t) => t !== null).join(" ") || null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, look: session.role === "agent" ? null : out.look ?? null, waits: session.role === "agent" ? null : out.waits ?? null, paid: paid && !meta.danger, danger: meta.danger, widens: out.widens === true && !paid && !meta.danger, expiresAt, now: clockOf(deps), ...(out.wayOut === "Keep it" ? { wayOut: out.wayOut } : {}) })),
+    html: String(previewBarHtml({ ask, choices: session.role === "agent" ? null : out.choices ?? null, clock: session.role === "agent" ? null : holdClock(action, out), from, policy: html`<b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}`, title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: [reserveText(out.reserve) ?? out.costNote ?? null, leftText(left, out.holds?.length)].filter((t) => t !== null).join(" ") || null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, look: session.role === "agent" ? null : out.look ?? null, waits: session.role === "agent" ? null : out.waits ?? null, paid: paid && !meta.danger, danger: meta.danger, widens: out.widens === true && !paid && !meta.danger, expiresAt, now: clockOf(deps), ...(out.wayOut === "Keep it" ? { wayOut: out.wayOut } : {}), ...(session.role !== "agent" && out.inLine ? { inLine: out.inLine } : {}) })),
   });
 }
 
