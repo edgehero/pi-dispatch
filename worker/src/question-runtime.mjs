@@ -890,7 +890,8 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 					const behind = published.role === "next";
 					out.question = { id: published.record.id, generation: behind ? published.generation : published.record.generation, role: "ask", mode, cue: behind ? ask.cue : published.record.cue };
 					if (published.role === "opened" || published.role === "reopened") out.opened = published.record;
-					if (published.role === "kept") out.kept = true;
+					// The record is another run's still, whose sandbox may wait on it.
+					if (behind || published.role === "kept") out.kept = true;
 					out.superseded = published.superseded;
 				}
 			}

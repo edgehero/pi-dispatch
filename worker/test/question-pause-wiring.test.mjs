@@ -145,6 +145,7 @@ test("issue #1857: a run that may wait finds an answer another run works on: it 
 			const out = await w.result;
 			const record = await w.record();
 			assert.deepEqual([out.outcome, out.question.generation, record.state, record.text, record.next], ["completed", 2, started ? "claimed" : "answered", "An earlier question?", true]);
+			assert.equal((await w.view())?.state, undefined, "and it writes no line where that answer's own sandbox may say that it waits");
 		} finally {
 			await valkey.del(key);
 		}

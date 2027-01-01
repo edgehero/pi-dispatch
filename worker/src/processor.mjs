@@ -4750,8 +4750,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				} else if (parked) await comment(job, changeAsked === "asked" ? PROTECTED_CHANGE_COMMENT : approvalParked ? (approvalChoices ? APPROVAL_CHOICE_COMMENT : APPROVAL_COMMENTS["awaiting-approval"]) : taken?.taken === "here" || taken?.taken === "other" || Number(taken?.resumed) > 0 ? HELD_TAKEN_COMMENT : parkedComment(job.target, { set: askedSet }));
 				// Issue #1136: the park's `parked` line in the job lifecycle feed, once the park sequence is done, under the queue
 				// job's id (this `job` is its data). The feed never throws.
-				// Issue #1567: why a question that might have waited paused did not, for the line under it.
-				if (pausePlan !== null && !wasWaiting && questionFacts?.question && exitReason === "awaiting-input") await pausePlan.noPause(questionFacts.question, asksTodo ? "todo" : pauseWhy ?? pauseSkipped ?? "failed");
+				// Issue #1567: why a question that might have waited paused did not, for the line under it. Not where it stands behind another run's (issue #1857): that line is that run's.
+				if (pausePlan !== null && !wasWaiting && questionFacts?.question && !questionFacts.kept && exitReason === "awaiting-input") await pausePlan.noPause(questionFacts.question, asksTodo ? "todo" : pauseWhy ?? pauseSkipped ?? "failed");
 				if (parked) deps.lifecycleFeed?.write("parked", { jobId: deps.queueJobId ?? sourceRunId, ...lifecycleJobFields(job) });
 				return {
 					outcome: "completed",
