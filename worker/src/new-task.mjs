@@ -34,6 +34,7 @@ import { automationNameProblem } from "./automation-name.mjs";
 import { automationDigest } from "./trigger-identity.mjs";
 import { triedListOf } from "./came-back.mjs";
 import { picturesDigestParts, taskPicturesOf } from "./task-pictures.mjs";
+import { todoFromOf } from "./todo-tasks.mjs";
 
 export const NEW_TASKS_KEY = "tasks:new";
 export const newTaskSameKey = (digest, key = NEW_TASKS_KEY) => `${key}:same:${digest}`;
@@ -393,6 +394,8 @@ export function askOf(text) {
 	// Issue #1698, It came back: what this task was before, for its own record. An earlier release's host makes the task all the same, whose text says it too.
 	const back = a.back === undefined ? null : triedListOf(a.back);
 	if (a.back !== undefined && (back === null || settled || onItem || adds)) return null;
+	// Issue #1860: the To do it is made from. Nothing waits for it, so one that is none is left out and the task is made all the same, as an earlier release's host makes it.
+	const todo = onItem ? null : todoFromOf(a.todo);
 	let words = {};
 	if (!settled && !onItem) {
 		const got = makeFieldsOf({ title: adds ? "-" : a.title, body: a.body, member: a.member }, { stored: true });
@@ -417,6 +420,7 @@ export function askOf(text) {
 		...words,
 		...(pictures !== null && { pictures }),
 		...(back !== null && { back }),
+		...(todo !== null && { todo }),
 		...(typeof a.host === "string" && a.host.length <= 64 && { host: a.host }),
 		...Object.fromEntries(["takenAt", "madeAt", "settledAt"].filter((k) => timeOf(a[k]) !== null).map((k) => [k, a[k]])),
 		...(REF_RE.test(a.ref ?? "") && { ref: a.ref }),

@@ -654,9 +654,9 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "task-draft": ["project", "repository", "folder", "words", "pictures", "again"],
     "task-draft-stop": ["draft"],
     "task-start": ["item", "with"], "start-elsewhere": ["jobId", "host"], "start-other-model": ["jobId", "model", "others"], "task-tell": ["item", "on"],
-    "folder-task-create": ["project", "folder", "title", "body", "doneWhen", "pictures", "same", "back", "flow", "model", "maxTurns", "image", "uncommitted", "pauseHours", "goal"],
+    "folder-task-create": ["project", "folder", "title", "body", "doneWhen", "pictures", "same", "back", "todo", "flow", "model", "maxTurns", "image", "uncommitted", "pauseHours", "goal"],
     "folder-task-again": ["item", "n", "on", "note", "uncommitted", "pauseHours"], "folder-task-apply": ["item"], "folder-task-put-back": ["item"], "folder-task-drop": ["item"],
-    "task-create": ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "pictures", "same", "back", "third", "goal", "start", "only", "flow", "model", "maxTurns", "image"], "task-add": ["project", "ref", "title", "body", "doneWhen", "pictures"],
+    "task-create": ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "pictures", "same", "back", "third", "todo", "goal", "start", "only", "flow", "model", "maxTurns", "image"], "task-add": ["project", "ref", "title", "body", "doneWhen", "pictures", "todo"],
     "plan-create": [...GOAL_FIELDS], "plan-close": ["project", "plan"], "plan-task-again": ["project", "plan", "task"],
     "retry-failed": ["jobId", "queue"], "remove-failed": ["jobId", "queue"], "retry-all-failed": ["queue", "repo"], "remove-all-failed": ["queue", "repo"],
     "run-fork": ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
@@ -19381,4 +19381,67 @@ test("#1606 a retry of a run that went on a plan's included credit holds that cr
   assert.equal((await c.act("retry-all-failed", {})).json().confirmLabel, "Retry 1 for up to $1.50 of included credit");
   paid = new Map([["gh-credit", { unread: true }]]);
   assert.equal((await c.act("retry-failed", { jobId: "gh-credit" })).json().confirmLabel, "Retry (reserve unknown)");
+});
+
+// ---- Make a task of a To do (issue #1860, REQ-LOOK-FIRST): what the three ways to make one say of it, and what they send along --------------------
+
+const TODO_FROM = Object.freeze({ id: "a".repeat(64), generation: 2 });
+const TODO_FIELD = `${TODO_FROM.id}:2`;
+
+test("issue #1860: a task that is made of a To do says so before anything is made, and its ask names the To do; one that waits no more is named by no task, and one that could not be read makes none", live, async (t) => {
+  let stands = true;
+  const todoTasks = { stands: async (from) => (assert.deepEqual(from, TODO_FROM), stands), note: async () => assert.fail("a worker writes it, once the issue is there") };
+  const { c, body, asks } = await newTaskConsole(t, { a: { todoTasks } });
+  const p = (await c.act("task-create", body({ todo: TODO_FIELD }))).json();
+  assert.match(p.summary.join("\n"), /The To do it comes from stays open, and names this task once it is there/);
+  assert.equal((await c.confirm("task-create", p.ticket)).status, 200);
+  assert.deepEqual((await asks()).map((a) => a.todo), [TODO_FROM]);
+  assert.ok(!JSON.stringify(c.audit.rows).includes(TODO_FROM.id), "the audit log says what was made, as ever");
+  stands = false;
+  const late = (await c.act("task-create", body({ title: "Late", todo: TODO_FIELD }))).json();
+  assert.match(late.summary.join("\n"), /is not open any more, so it does not name this task/);
+  assert.equal((await c.confirm("task-create", late.ticket)).status, 200);
+  assert.deepEqual((await asks()).find((a) => a.title === "Late").todo, undefined);
+  assert.ok(!/To do/.test((await c.act("task-create", body({ title: "Plain" }))).json().summary.join("\n")), "one that comes from none says nothing of one");
+  stands = { unreadable: true };
+  const away = await c.act("task-create", body({ title: "Away", todo: TODO_FIELD }));
+  assert.deepEqual([away.status, /could not be read.*Nothing was made/.test(away.json().error)], [503, true]);
+  for (const bad of ["x", TODO_FROM.id, `${TODO_FROM.id}:0`, `${TODO_FROM.id}:2:3`, { id: TODO_FROM.id, generation: 2 }, 5, null, [TODO_FIELD]]) assert.equal((await c.act("task-create", body({ title: "Bad", todo: bad }))).status, 400, JSON.stringify(bad));
+  assert.equal((await asks()).length, 2);
+});
+
+test("issue #1860: words of a To do that go to a task there is, and a task of it on a folder, whose console tells the To do itself", live, async (t) => {
+  const told = [];
+  let note = "ok";
+  const todoTasks = { stands: async () => true, note: async (from, task) => (told.push({ from, ...task }), note) };
+  const { c, asks } = await addConsole(t, { a: { todoTasks } });
+  const p = (await c.act("task-add", { ...ADD, todo: TODO_FIELD })).json();
+  assert.match(p.summary.join("\n"), /The To do it comes from stays open, and names this task once it is there/);
+  assert.equal((await c.confirm("task-add", p.ticket)).status, 200);
+  assert.deepEqual([(await asks()).map((a) => [a.mode, a.todo]), told], [[["add", TODO_FROM]], []]);
+  const { paths } = deployment();
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 1, projects: [{ id: "ops", members: ["/srv/site"] }] }));
+  const added = [];
+  const onFolder = await start({ paths, a: { env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-5-5" }, todoTasks, folderTasks: { sameAs: async () => ({ item: null }), look: async () => FOLDER_LOOK, add: async (fields) => (added.push(fields), { outcome: "added", item: "local:ops#16" }) } } });
+  const ask = { project: "ops", folder: 0, title: "Shrink the images", flow: "tidy", todo: TODO_FIELD };
+  for (const [title, says, said] of [["One", "ok", null], ["Two", { error: "ECONNRESET" }, /the To do it comes from could not be told/], ["Three", "full", /the To do it comes from could not be told/]]) {
+    note = says;
+    const q = (await onFolder.act("folder-task-create", { ...ask, title })).json();
+    assert.match(q.summary.join("\n"), /The To do it comes from stays open/);
+    assert.deepEqual(told.splice(0), [], "a preview tells nobody");
+    const done = await onFolder.confirm("folder-task-create", q.ticket);
+    assert.equal(done.status, 200, done.text);
+    assert.deepEqual(told.splice(0), [{ from: TODO_FROM, how: "made", item: "local:ops#16" }]);
+    if (said === null) assert.ok(!done.text.includes("could not be told")); else assert.match(done.text, said, "the task is there all the same");
+  }
+  assert.ok(added.length === 3 && added.every((fields) => fields.todo === undefined), "the folder's machine is told nothing of it");
+});
+
+test("issue #1860: no agent token makes a task of a To do, and none of the ways takes it where the console is read-only", live, async (t) => {
+  const todoTasks = { stands: async () => assert.fail("nobody asks after it"), note: async () => assert.fail("nothing is told") };
+  const { c, body } = await newTaskConsole(t, { a: { todoTasks } });
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  for (const [name, fields] of [["task-create", body({ todo: TODO_FIELD })], ["task-add", { ...ADD, todo: TODO_FIELD }], ["folder-task-create", { project: "ops", folder: 0, title: "x", todo: TODO_FIELD }]]) assert.equal((await c.act(name, fields, agent)).status, 403, name);
+  const shut = await newTaskConsole(t, { a: { todoTasks }, readOnly: true });
+  assert.equal((await shut.c.act("task-create", shut.body({ todo: TODO_FIELD }))).status, 403);
 });

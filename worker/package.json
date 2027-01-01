@@ -98,6 +98,7 @@
     "./folder-changes": "./src/folder-apply-operation.mjs",
     "./new-task": "./src/new-task.mjs",
     "./came-back": "./src/came-back.mjs",
+    "./todo-tasks": "./src/todo-tasks.mjs",
     "./same-task": "./src/same-task.mjs",
     "./same-task-asks": "./src/same-task-asks.mjs",
     "./finish-line": "./src/finish-line.mjs",

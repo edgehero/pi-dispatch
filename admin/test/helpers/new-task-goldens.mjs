@@ -8,6 +8,7 @@ import { taskAutomationsOf } from "@edgehero/pi-dispatch/new-task";
 import { TASK_DRAFT_WHY } from "@edgehero/pi-dispatch/task-draft";
 import { GOAL_SAME_WORDS, backAnswer, goalBackAnswer, goalSameAnswer, goalUseAnswer, sameTasksAnswer } from "../../src/console/panels/same-tasks.mjs";
 import { TASKS_NOW, tasksFleet, tasksSnapshot } from "./task-goldens.mjs";
+import { BARE, TODO_ID, todoRecord, todoRow, todoTexts } from "./todo-acts-goldens.mjs";
 
 // New task (issue #1358, the WorkNewTaskCalm card) in each of its states: the form on the card's own project; one with every
 // choice a form can have; each thing that stands in its place; and every end an ask has. Each is drawn by the page's own load
@@ -70,13 +71,13 @@ const CLEAN = Object.freeze({ count: 0, files: [], filesMore: 0, left: [], leftM
 const MANY = Object.freeze({ count: 5_200, files: Array.from({ length: 50 }, (_, i) => ({ path: `assets/generated/a-rather-long-name-of-a-file-${String(i).padStart(4, "0")}.json` })), filesMore: 5_150, left: [], leftMore: 0, over: true });
 
 /** The page's data, as a load for an operator reads it. */
-export async function newTaskData({ goals = null, taskStart = null, query = "", triggers = NEW_TASK_TRIGGERS, projects = PROJECTS, snapshot = {}, asked = null, drafted = null, drafter = DRAFTER, look = LOOK, role = "operator", readOnly = false, env = {}, who = { role, readOnly }, roadmap = { unreadable: "none" }, titles = {}, chatState = null, work = {} } = {}) {
+export async function newTaskData({ goals = null, taskStart = null, query = "", triggers = NEW_TASK_TRIGGERS, projects = PROJECTS, snapshot = {}, asked = null, drafted = null, drafter = DRAFTER, look = LOOK, role = "operator", readOnly = false, env = {}, who = { role, readOnly }, roadmap = { unreadable: "none" }, titles = {}, chatState = null, work = {}, fleet = {} } = {}) {
   const parsed = parsePageQuery("task-new", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   const s = await tasksSnapshot({ over: { ...DAY, ...(projects === null ? {} : { projects: { projects } }), ...snapshot } });
   const fs = { readFileSync: () => { if (triggers === null) throw Object.assign(new Error("x"), { code: "EACCES" }); return JSON.stringify({ version: triggersFileVersionFor({ triggers }), triggers }); } };
   const deps = {
-    fleet: { ...tasksFleet(s), newTask: { read: async () => (asked === "unread" ? { unreadable: "ETIMEDOUT" } : { ask: asked }) }, ...Object.fromEntries(["taskDrafts", "planDrafts"].map((of) => [of, { read: async () => (drafted === "unread" ? { unreadable: "ETIMEDOUT" } : { draft: drafted }) }])) }, now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" }, env,
+    fleet: { ...tasksFleet(s), ...fleet, newTask: { read: async () => (asked === "unread" ? { unreadable: "ETIMEDOUT" } : { ask: asked }) }, ...Object.fromEntries(["taskDrafts", "planDrafts"].map((of) => [of, { read: async () => (drafted === "unread" ? { unreadable: "ETIMEDOUT" } : { draft: drafted }) }])) }, now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" }, env,
     // Issue #1310: a work record of an item, by its item (`work`), as the plan page reads whether each of its issues started.
     work: { ofItem: async (item) => (work[item] === "unread" ? { unread: true } : work[item] ? { record: work[item] } : { none: true, item }) },
     roadmap: { placeOf: async () => ({ lane: null }) },
@@ -188,12 +189,18 @@ export { GOAL_SAME_WORDS };
 /** What became of words that were added to an issue that is there. */
 const ADDED = { mode: "add", ref: "github:acme/web#528", automation: { index: 2, name: "On a comment", digest: "a".repeat(64), flow: "fix" }, options: undefined };
 
+/** Issue #1860: a To do on acme/web of the card's words, whose first step is done, and the page as it is made from it. */
+export const FORM_TODO = todoRecord({ repo: "acme/web", target: { type: "issue", number: 534 }, askedRunId: "gh-2d7f", flow: "fix", ticks: [{ step: 1, at: TASKS_NOW - 14 * 60_000, by: "ops" }] });
+export const fromTodo = (record = FORM_TODO, { row = {}, texts = todoTexts(record, null), ...opts } = {}) => ({ query: `todo=${record.id}`, snapshot: { parked: [todoRow(record, row)] }, fleet: { requestTexts: async () => ({ texts }) }, ...opts });
+
 export const NEW_TASK_DRAW = Object.freeze({
   "task-new.operator": () => drawNewTask({ query: "project=web" }),
   // Issue #1674: the goal it is for, filled in where one fits, and to pick where none does.
   "task-new-for-goal.operator": () => drawNewTask({ query: "project=web", goals: NEW_TASK_GOALS }), "task-new-for-none.operator": () => drawNewTask({ query: "project=web", goals: NEW_TASK_GOALS.slice(1) }),
   "task-new.viewer": () => drawNewTask({ role: "viewer" }),
   "task-new-read-only.operator": () => drawNewTask({ readOnly: true }),
+  // Issue #1860: made from a To do: its words and the steps that are left, one whose sentence is all it has, and one that is not open any more.
+  "task-new-todo.operator": () => drawNewTask(fromTodo()), "task-new-todo-bare.operator": () => drawNewTask(fromTodo(BARE)), "task-new-todo-gone.operator": () => drawNewTask({ query: `project=web&todo=${TODO_ID}` }),
   // Two repositories, two automations, one it does not offer for each reason; a second one is a pick of the first's.
   "task-new-choices.operator": () => drawNewTask({ query: "project=billing&automation=4", triggers: NEW_TASK_MANY, snapshot: { hostBudgets: [] } }),
   "task-new-azure.operator": () => drawNewTask({ query: "project=a-project-of-thirty-two-letters1&repository=azure%3APlatform+and+operations%2Frunbooks", triggers: NEW_TASK_MANY, projects: WIDE }),

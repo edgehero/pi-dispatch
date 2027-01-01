@@ -67,6 +67,7 @@ import { makeStepsDraftService } from "./steps-draft-view.mjs";
 import { makeTaskDraftService } from "./task-draft-view.mjs";
 import { makeTaskPictureService } from "./task-picture-view.mjs";
 import { makeSameTaskService } from "./same-task-view.mjs";
+import { makeTodoTaskService } from "./todo-task-view.mjs";
 import { makeFolderTaskService } from "./folder-task-view.mjs";
 import { itemOfFolderJob, localItemOfRecord, parseLocalItem } from "@edgehero/pi-dispatch/local-item";
 import { folderAnswerRefusal } from "./folder-question.mjs";
@@ -7724,6 +7725,8 @@ export function createFleetReader(
     taskPictures: makeTaskPictureService({ redis, aliasOf: makeWorkStore({ redis }).aliasOf }),
     // Issue #1698: the tasks that look like the one a person is writing (same-task-view.mjs).
     sameTasks: makeSameTaskService({ redis, folderTasks: folderTaskService, envOf: probeEnvFn }),
+    // Issue #1860: and the tasks a To do became (todo-task-view.mjs).
+    todoTasks: makeTodoTaskService({ redis }),
     // Issue #1668: and of a project's parts (parts-draft-view.mjs).
     partsDrafts: makePartsDraftService({ redis }),
     // Issue #1707: and of a goal's tasks (plan-draft-view.mjs).

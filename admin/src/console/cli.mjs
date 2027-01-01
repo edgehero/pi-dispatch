@@ -1611,6 +1611,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     taskDrafts: fleet.taskDrafts,
     taskPictures: fleet.taskPictures,
     sameTasks: fleet.sameTasks,
+    todoTasks: fleet.todoTasks,
     partsDrafts: fleet.partsDrafts,
     planDrafts: fleet.planDrafts,
     stepsDrafts: { ...fleet.stepsDrafts, terms: () => stepsTermsOf(draftSettings()) },

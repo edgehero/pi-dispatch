@@ -66,6 +66,7 @@ import { WEEK_NOW, weekShown } from "../week-view.mjs";
  * every screen now uses the same kit (#750).
  */
 import { triggerOn, triggerRun, triggerEdit, triggerAdd, triggerKindHelp, triggerForgeWords, triggerRefusals } from "./panels/trigger.mjs";
+import { todoForForm } from "../todo-task-view.mjs";
 import { workItemOfRun } from "../work-view.mjs";
 import { workItemOf } from "@edgehero/pi-dispatch/work-record";
 import { OUTCOME_KINDS, OUTCOME_REPO_RE } from "@edgehero/pi-dispatch/outcome-record";
@@ -962,7 +963,7 @@ const PAGE_PARAMS = Object.freeze({
   task: ["item", "draft", "change", "do", "lines"],
   // Issue #1358: what the form is for, or the ask whose outcome the page shows. `options`: the automation the person's options were
   // set for, which they did not pick.
-  "task-new": ["project", "repository", "folder", "automation", "options", "goal", "of", "ask", "draft", "plan", "tasks"],
+  "task-new": ["project", "repository", "folder", "automation", "options", "goal", "of", "ask", "draft", "plan", "tasks", "todo"],
   // Issue #1357: which page of the list; never `page`, which the event stream's own address takes.
   parked: ["project", "goal", "q", "part", "kind", "pick"],
   // Issue #1580: the fault, by its id; none, the one that is open longest.
@@ -1833,7 +1834,10 @@ export function parsePageQuery(name, searchParams) {
       if (plan !== null && (!/^[a-f0-9]{16}$/.test(plan) || goal === null || project === null)) return { refusal: "plan must be a plan's id (16 of 0-9 and a-f), with goal=1 and its project" };
       const tasks = one("tasks");
       if (tasks !== null && !/^[1-8]$/.test(tasks)) return { refusal: "tasks must be how many tasks the form shows, 1 to 8" };
-      return { query: Object.freeze({ ...(plan === null ? {} : { plan }), ...(of === null ? {} : { of }), ...(tasks === null ? {} : { tasks: Number(tasks) }), ...(project === null ? {} : { project }), ...(repository === null ? {} : { repository }), ...(folder === null ? {} : { folder: Number(folder) - 1 }), ...(automation === null ? {} : { automation: Number(automation) - 1 }), ...(options === null ? {} : { options: Number(options) - 1 }), ...(goal === null ? {} : { goal: true }), ...(ask === null ? {} : { ask }), ...(draft === null ? {} : { draft }) }) };
+      // Issue #1860: the To do a person makes a task of, by its id and no word of it.
+      const todo = one("todo");
+      if (todo !== null && (!/^[a-f0-9]{64}$/.test(todo) || goal !== null)) return { refusal: "todo must be a To do's id (64 of 0-9 and a-f), without goal" };
+      return { query: Object.freeze({ ...(todo === null ? {} : { todo }), ...(plan === null ? {} : { plan }), ...(of === null ? {} : { of }), ...(tasks === null ? {} : { tasks: Number(tasks) }), ...(project === null ? {} : { project }), ...(repository === null ? {} : { repository }), ...(folder === null ? {} : { folder: Number(folder) - 1 }), ...(automation === null ? {} : { automation: Number(automation) - 1 }), ...(options === null ? {} : { options: Number(options) - 1 }), ...(goal === null ? {} : { goal: true }), ...(ask === null ? {} : { ask }), ...(draft === null ? {} : { draft }) }) };
     }
     case "parked": {
       const part = one("part");
@@ -1893,7 +1897,7 @@ export function pageQueryString(name, query) {
     if (q.change === true) p.set("change", "1");
   }
   if (name === "task-new") {
-    for (const k of ["project", "repository", "of", "ask", "draft", "plan"]) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
+    for (const k of ["project", "repository", "of", "ask", "draft", "plan", "todo"]) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
     for (const k of ["folder", "automation", "options"]) if (Number.isSafeInteger(q[k])) p.set(k, String(q[k] + 1));
     if (q.goal === true) p.set("goal", "1");
     if (Number.isSafeInteger(q.tasks)) p.set("tasks", String(q.tasks));
@@ -2513,6 +2517,9 @@ const ASSISTANT_STATE = new WeakMap();
 
 /** The pages that draw how full a plan is (issue #1746), so opening one asks for a new number. */
 export const PLAN_PAGES = Object.freeze(["connections", "connections-subscriptions", "models", "models-all", "models-edit", "insights"]);
+
+/** Issue #1860: the pages that say which tasks were made from a To do: its own, a task's or an always-on automation's, and Needs you. */
+const TODO_TASKS_ON = Object.freeze(["parked", "task", "resident"]);
 
 /**
  * Read what screen `name` shows for `query` (a `parsePageQuery` result's `query`). `deps`:
@@ -4720,6 +4727,26 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const got = await askedOr(() => Promise.resolve().then(() => chat.conversation(person, conv)).catch(() => null), null);
     data.draftFromCard = draftCardHolds(got, call, q.draft);
   };
+  // Issue #1860: the To do New task's form is filled from, as an operator reads it on its own page. A live load draws no form, and the chat's model reads no words of one.
+  let snapshotOf = null;
+  const snapshotOnce = () => (snapshotOf ??= snapshotReads());
+  const todoForTask = async (id) => {
+    if (who?.role !== "operator" || who?.chat === true || who?.readOnly === true) return null;
+    await snapshotOnce();
+    if (!data.snapshot) return { unread: true };
+    const row = (Array.isArray(data.snapshot.parked) ? data.snapshot.parked : []).find((p) => p?.question?.id === id) ?? null;
+    const got = row === null ? null : await askedOr(() => Promise.resolve().then(() => (typeof row.resident === "string" ? deps.fleet.questionChoices([id]) : deps.fleet.requestTexts({ questions: [id] }))).catch(() => null), null);
+    return todoForForm(row, (typeof row?.resident === "string" ? got?.words : got?.texts)?.[id] ?? null);
+  };
+  // Issue #1860: which tasks were made from the To dos this page draws in full, for an operator's page alone. References, in a read of its own: a session that reads
+  // requests for a person gets their words and not this.
+  const todoTasksRead = async () => {
+    if (!TODO_TASKS_ON.includes(name) || !wordsLoad(who) || typeof deps.fleet?.todoTasks?.of !== "function") return;
+    await snapshotOnce();
+    if (!data.snapshot) return;
+    const ids = (Array.isArray(data.snapshot.parked) ? data.snapshot.parked : []).filter((p) => isTodo(p?.question) && p.question.state === "open" && (name !== "resident" || p.resident === q.name)).map((p) => p.question.id);
+    if (ids.length > 0) data.todoTasks = await askedOr(() => deps.fleet.todoTasks.of(ids).catch(() => null), null);
+  };
   // Issue #1358: New task: where a task may go and what may pick it up, from the files alone; for an address that names an ask,
   // what became of it instead, one read of Valkey. Read unless the load is for a viewer or an agent alone: the live hub names
   // no role where an operator's stream shows the page.
@@ -4743,8 +4770,12 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       const picked = query?.repository !== undefined || query?.folder !== undefined;
       const own = away ? { project: query.project } : { project: d?.project, ...(picked || folder !== null ? {} : { repository: d?.member }) };
       const here = !away && folder === null && (picked ? query.repository : d?.member) === d?.member;
-      const places = await Promise.resolve().then(() => deps.newTask?.(d === null ? query ?? {} : { ...query, ...own, ...(folder !== null && { draftOf: { project: d.project, folder } }), ...(here && d.automation ? { suggested: d.automation } : {}), ...(here && d.state === "drafted" ? { placed: false } : {}) }) ?? null).catch(() => null);
+      // Issue #1860: and the To do a person makes it of: its words, on its own project. Another project they picked keeps the To do, and takes no word of it from here.
+      const todo = typeof query?.todo === "string" ? await todoForTask(query.todo) : null;
+      const ofTodo = todo?.id === undefined ? {} : { todoOf: { project: todo.project, item: todo.item }, ...(query?.project === undefined && d === null && { project: todo.project }) };
+      const places = await Promise.resolve().then(() => deps.newTask?.(d === null ? { ...query, ...ofTodo } : { ...query, ...own, ...(folder !== null && { draftOf: { project: d.project, folder } }), ...(here && d.automation ? { suggested: d.automation } : {}), ...(here && d.state === "drafted" ? { placed: false } : {}) }) ?? null).catch(() => null);
       data.newTask = places === null || drafted === null ? places : { ...places, drafted: folder === null ? drafted : { draft: draftOnFolder(d, places.draftOf ?? null) } };
+      if (todo !== null && data.newTask !== null) data.newTask = { ...data.newTask, todo: todo.id === undefined || todo.project === data.newTask.project?.id ? todo : { ...todo, title: "", body: "" } };
     }
   };
   /**
@@ -5072,9 +5103,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (items.length > 0) data.workTitles = await askedOr(() => titlesInParts(deps.fleet, items), { unreachable: true });
   };
   await together([
-    councilsRead, watchRead, dispatchersRead, answererRead, suggestionsRead, gatewayRead, sandboxesRead, pausedSandboxesRead, sandboxRunRead, hostLoadsRead, intakeRead, zeroTouchRead, outcomesRead, questionGroupsRead, ...(name === "runs" || name === "project-runs" ? [runsLinesRead] : [snapshotReads, runsPageRead]),
+    councilsRead, watchRead, dispatchersRead, answererRead, suggestionsRead, gatewayRead, sandboxesRead, pausedSandboxesRead, sandboxRunRead, hostLoadsRead, intakeRead, zeroTouchRead, outcomesRead, questionGroupsRead, ...(name === "runs" || name === "project-runs" ? [runsLinesRead] : [snapshotOnce, runsPageRead]),
     updatesRead, fireCheckRead, mergeStopRead, editorRead, hostHistoryRead, hostProbesRead, machineRead, fleetChangeReads, hostCapacityRead, locksRead, networkRead, projectRefusedRead, refusalsRead, subscriptionsRead, windowRead, recordReads,
-    transcriptRead, inboxRead, insightsRead, auditRead, agentWritesRead, doingsRead, notifySwitchRead, parkedCountRead, residentReads, keptFilesRead, artifactEntryRead, pinsRead, weekSpendRead, fleetChatRead, startersRead, newTaskRead, draftCardRead,
+    transcriptRead, inboxRead, insightsRead, auditRead, agentWritesRead, doingsRead, notifySwitchRead, parkedCountRead, residentReads, keptFilesRead, artifactEntryRead, pinsRead, weekSpendRead, fleetChatRead, startersRead, newTaskRead, todoTasksRead, draftCardRead,
   ]);
   await councilWentRead();
   await setupTalkRead();

@@ -20,6 +20,7 @@ import { turnsText } from "../no-limit-words.mjs";
 import { poolTitleOf } from "../pool-names.mjs";
 import { cameBackFor, nearlySameLines } from "../same-task-view.mjs";
 import { PICTURES_ON_ISSUE, picturesOfForm } from "../task-picture-view.mjs";
+import { todoTaskFor } from "../todo-task-view.mjs";
 import { escapeInterpreted } from "../panel.mjs";
 import { textHtml } from "./confirm-view.mjs";
 import { html } from "./html.mjs";
@@ -87,7 +88,7 @@ export const NEW_TASK_ACTIONS = [
     movesTask: true,
     needs: Object.freeze(["rm", "paths", "newTask"]),
     async preview(body, ctx) {
-      const { pictures, same: shown, back, third } = body ?? {};
+      const { pictures, same: shown, back, third, todo } = body ?? {};
       // The third time a person says on the spot whether pi starts at all (the owner's decision of 30 Dec): asked of a start alone.
       const wants = body?.only !== "open" && body?.start === true;
       let plan, projects;
@@ -103,11 +104,14 @@ export const NEW_TASK_ACTIONS = [
       const { place } = plan;
       const again = await cameBackFor(back, { ...plan.words, member: place.member, project: projects.find((p) => p?.id === plan.ask.project) }, ctx);
       if (again?.refusal) return again;
+      // Issue #1860: the To do it is made from, which names it once it is there.
+      const from = await todoTaskFor(todo, ctx);
+      if (from?.refusal) return from;
       const words = again === null ? plan.words : { ...plan.words, body: again.body };
       // Issue #1697: what came with it, as it is kept now. Before anything is asked of it, since other pictures make another task.
       const came = await picturesOfForm(pictures, ctx.a.taskPictures);
       if (came.refusal) return came;
-      const ask = { ...plan.ask, ...(again !== null && { body: again.body, back: again.tried }), ...(came.pictures !== null && { pictures: came.pictures }) };
+      const ask = { ...plan.ask, ...(again !== null && { body: again.body, back: again.tried }), ...(came.pictures !== null && { pictures: came.pictures }), ...(from?.from && { todo: from.from }) };
       const starts = ask.mode === "start";
       const forge = FORGE_WORDS[place.kind];
       if (starts && plan.options.model !== undefined && modelKnown(ctx, plan.options.provider, plan.options.model) === false) return { refusal: `no price is known here for ${plan.options.provider}/${plan.options.model}, and a run needs one: pick a model on Models, or leave it to the automation. Nothing was made` };
@@ -139,6 +143,7 @@ export const NEW_TASK_ACTIONS = [
         ...(marks.mentions.length === 0 ? [] : [line(`It names ${marks.mentions.join(", ")}, whom ${forge} tells`)]),
         // Issue #1698: what the form showed as nearly the same and open, so that nobody makes a second one without having read of it.
         ...(await nearlySameLines(shown, projects.find((p) => p?.id === ask.project), ctx)).map((text) => line(text)),
+        ...(from === null ? [] : [line(from.said)]),
         line("A machine that holds this project takes it within 5 minutes, or nothing is made"),
       ];
       return {
@@ -171,7 +176,7 @@ export const NEW_TASK_ACTIONS = [
 /** Its write rules; `paidLabel` is the table's own, so this paid confirm names its cost as every other one does. */
 export const newTaskWriteRules = (paidLabel) => ({
   "task-create": {
-    fields: ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "pictures", "same", "back", "third", "goal", "start", "only", "flow", "model", "maxTurns", "image"],
+    fields: ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "pictures", "same", "back", "third", "todo", "goal", "start", "only", "flow", "model", "maxTurns", "image"],
     danger: false,
     undo: (out) => (out.free ? "The issue stays on its forge, where nothing is deleted from here: close it there." : "The issue stays on its forge, where nothing is deleted from here; cancel its run on its task."),
     inverse: () => null,

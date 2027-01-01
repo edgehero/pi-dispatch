@@ -1,0 +1,170 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { renderPage, loadPageData, parsePageQuery } from "../src/console/pages.mjs";
+import { agentReadProjection } from "../src/agent-read.mjs";
+import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
+import { TODO_TITLE_MAX, makeTodoTaskService, todoFieldOf, todoForForm, todoTaskFor, todoWords } from "../src/todo-task-view.mjs";
+import { ASK, FORM_TODO, NEW_TASK_MANY, drawNewTask, fromTodo, newTaskData } from "./helpers/new-task-goldens.mjs";
+import { needsData } from "./helpers/needs-goldens.mjs";
+import { DOCS93, MADE_TASKS, TODO_ID, drawTodo, inList, onBoard, onHome, todoFleet, todoRecord, todoRow, todoSnapshot, todoTexts } from "./helpers/todo-acts-goldens.mjs";
+import { Event, fakeStorage, runConsoleScript } from "./helpers/script-dom.mjs";
+
+// Issue #1860 (REQ-LOOK-FIRST, DES-LOOK-FIRST, the WorkTodoCalm and WorkNewTaskCalm cards): a To do becomes a task from New task, and its own page and the list say
+// which one. What the three ways to make one send is console-actions.test.mjs's, and what the worker writes new-task.integration.test.mjs's.
+
+const WAY = /\/tasks\/new\?todo=/;
+const SAYS = /[Mm]ade into|[Aa]dded to (?:<a|docs)/;
+const made = (tasks) => ({ todoTasks: { of: async () => (tasks === null ? null : { [TODO_ID]: tasks }) } });
+
+// ---- what came of it ---------------------------------------------------------------------------------------------------------
+
+test("a To do that became a task, or words on one, says which one on its own page and in the list, each a link there; one nothing came of says nothing new", async () => {
+  const page = await drawTodo(todoRecord(), { over: made(MADE_TASKS) });
+  assert.match(page, /Made into <a class="link" href="\/tasks\/github%3Aacme%2Fdocs%23171">docs#171<\/a>\. Added to <a class="link" href="\/tasks\/github%3Aacme%2Fdocs%23166">docs#166<\/a>\./);
+  const list = await inList(todoRecord(), { over: made(MADE_TASKS) });
+  assert.match(list, /<small>[^]*?by Tue 13 Oct, made into docs#171, added to docs#166/, "its row, which is itself the link to it");
+  assert.match(list, /Made into <a class="link" href="[^"]+">docs#171<\/a>/, "and open beside it");
+  for (const plain of [await drawTodo(todoRecord()), await inList(todoRecord())]) assert.ok(!SAYS.test(plain));
+  // And nowhere else, whatever a read there holds: the board, Home, another task's page.
+  const over = made(MADE_TASKS);
+  const snapshot = await todoSnapshot(todoRecord());
+  for (const [where, html] of Object.entries({ board: await onBoard(todoRecord(), { fleet: todoFleet(snapshot, todoRecord(), [], over), query: `open=${encodeURIComponent(DOCS93)}` }), home: await onHome(todoRecord()) })) assert.ok(!SAYS.test(html) && !WAY.test(html), `${where} names none, so it offers none either`);
+  // More than a page names, and a read that failed.
+  const many = await drawTodo(todoRecord(), { over: made(Array.from({ length: 7 }, (_, i) => ({ how: "made", item: `github:acme/docs#${201 + i}` }))) });
+  assert.match(many, /Made into <a [^>]*>docs#203<\/a>, [^]*and <a [^>]*>docs#207<\/a>\. And 2 more\./);
+  assert.match(await drawTodo(todoRecord(), { over: made(null) }), /Which tasks were made of it could not be read\./);
+});
+
+test("the way to it is an operator's, of an open To do with a project, on a console that takes changes; no viewer, agent or kept page has it or what came of it", async () => {
+  const over = made(MADE_TASKS);
+  assert.match(await drawTodo(todoRecord(), { over }), WAY);
+  for (const [who, html] of Object.entries({
+    viewer: await drawTodo(todoRecord(), { over, role: "viewer" }), "a viewer's list": await inList(todoRecord(), { over, role: "viewer" }),
+    "read-only": await drawTodo(todoRecord(), { over, readOnly: true }),
+    reported: await drawTodo(todoRecord(), { over, row: { answering: "gh-console-0123456789abcdef", answeringBy: "ops" } }),
+    "no project": await drawTodo(todoRecord(), { over, row: { project: null } }),
+    "words not read": await drawTodo(todoRecord(), { over: { ...over, requestTexts: async () => ({ unreachable: true }) } }),
+  })) assert.ok(!WAY.test(html), who);
+  for (const role of ["viewer", "agent"]) {
+    const snapshot = await todoSnapshot(todoRecord());
+    const { data } = await needsData({ snapshot, role, query: "kind=do", fleet: todoFleet(snapshot, todoRecord(), [], { todoTasks: { of: async () => assert.fail("nobody reads it for them") } }) });
+    assert.equal(data.todoTasks, undefined, role);
+  }
+  // The chat's model reads none of it, and an agent's copy of any data leaves it out.
+  const snapshot = await todoSnapshot(todoRecord());
+  const chat = await needsData({ snapshot, chat: true, query: "kind=do", fleet: todoFleet(snapshot, todoRecord(), [], { todoTasks: { of: async () => assert.fail("nor for the chat's model") } }) });
+  assert.equal(chat.data.todoTasks, undefined);
+  assert.ok(!JSON.stringify(agentReadProjection({ snapshot, todoTasks: { [TODO_ID]: MADE_TASKS } })).includes("docs#171"));
+});
+
+test("a To do keeps its tasks while pi asks the same again, and another To do under its name has none of them", async () => {
+  const asked = { ...todoRecord(), generation: 5 };
+  const service = (record, list, more = {}) => makeTodoTaskService({ redis: null, notes: { on: async () => new Map([[TODO_ID, list]]), ...more }, questions: { readMany: async (ids) => ({ ok: true, records: ids.map((id) => [id, record]) }), read: async () => ({ ok: true, record }) } });
+  const list = [{ how: "added", item: "github:acme/docs#166", generation: 3 }, { how: "made", item: "github:acme/docs#171", generation: 4 }, { how: "added", item: "github:acme/docs#171", generation: 5 }, { how: "made", item: "github:acme/docs#180", generation: 5 }];
+  assert.deepEqual(await service({ ...asked, same: { from: 4, to: 5 } }, list).of([TODO_ID]), { [TODO_ID]: [{ how: "made", item: "github:acme/docs#171" }, { how: "made", item: "github:acme/docs#180" }] }, "one it made is made, however often words were added to it");
+  assert.deepEqual(await service(asked, list.slice(0, 2)).of([TODO_ID]), {});
+  assert.deepEqual(await service(null, list).of([TODO_ID]), {});
+  assert.deepEqual([await service({ ...asked, same: { from: 4, to: 5 } }, []).stands({ id: TODO_ID, generation: 4 }), await service(asked, []).stands({ id: TODO_ID, generation: 4 }), await service({ ...asked, state: "answered" }, []).stands({ id: TODO_ID, generation: 5 }), await service({ ...asked, options: undefined, cue: "question" }, []).stands({ id: TODO_ID, generation: 5 })], [true, false, false, false]);
+  const away = makeTodoTaskService({ redis: null, notes: { on: async () => { throw new Error("redis://secret@host"); } }, questions: { read: async () => ({ ok: false }) } });
+  assert.deepEqual([await away.of([TODO_ID]), await away.stands({ id: TODO_ID, generation: 1 })], [null, { unreadable: true }]);
+  for (const bad of [undefined, "", "x:1", `${TODO_ID}:01`, `${TODO_ID}:-1`, `${TODO_ID.toUpperCase().replace(/9/g, "A")}:1`]) assert.equal(todoFieldOf(bad), null);
+  assert.equal(await todoTaskFor(undefined, { a: {} }), null);
+  assert.equal((await todoTaskFor(`${TODO_ID}:1`, { a: {} })).status, 503, "a console with no such service makes none that it could not link");
+});
+
+// ---- New task, filled from it --------------------------------------------------------------------------------------------------
+
+test("a To do's words become a title and a text, with the steps that are still to do, and nothing that is only the To do's", () => {
+  assert.deepEqual(todoWords({ text: "Rotate the key.", todo: {} }), { title: "Rotate the key", body: "" });
+  assert.deepEqual(todoWords({ text: "Is v1.2 out? Then\n rotate the key", todo: { steps: [{ text: "a", done: true }, { text: "b\n c" }, { text: "" }, null] } }), { title: "Is v1.2 out?", body: "Is v1.2 out? Then\n rotate the key\n\n- b c" });
+  const long = todoWords({ text: `${"word ".repeat(60)}end`, todo: {} });
+  assert.ok([...long.title].length <= TODO_TITLE_MAX && long.title.endsWith("word…") && long.body.endsWith("end"));
+  assert.ok(!/\ud83d$/.test(todoWords({ text: "😀".repeat(200), todo: {} }).title.slice(0, -1)), "no half of a character");
+  assert.deepEqual(todoWords({}), { title: "", body: "" });
+  const row = todoRow(FORM_TODO), words = todoTexts(FORM_TODO, null)[TODO_ID];
+  const form = todoForForm(row, words);
+  assert.deepEqual([form.id, form.generation, form.project, form.item], [TODO_ID, 1, "web", "github:acme/web#534"]);
+  for (const only of ["batteries.example", "opens a pull request", "order number", "Buy 2 batteries"]) assert.ok(!JSON.stringify(form).includes(only), only);
+  assert.deepEqual([todoForForm(null, words), todoForForm({ ...row, question: { ...row.question, state: "answered" } }, words), todoForForm({ ...row, project: null }, words), todoForForm({ ...row, question: { ...row.question, options: "free-text", cue: "question" } }, words)], Array.from({ length: 4 }, () => ({ gone: true })));
+  assert.deepEqual([todoForForm(row, null), todoForForm(row, { text: "x" })], [{ unread: true }, { unread: true }]);
+});
+
+test("the address names it by its id alone, and the form is its own project's, on its own repository", async () => {
+  const q = (qs) => parsePageQuery("task-new", new URLSearchParams(qs));
+  assert.deepEqual(q(`todo=${TODO_ID}`).query, { todo: TODO_ID });
+  for (const bad of ["todo=x", `todo=${TODO_ID}&goal=1`, `todo=${TODO_ID}&todo=${TODO_ID}`]) assert.ok(q(bad).refusal, bad);
+  const record = { ...FORM_TODO, repo: "acme/billing-ui", kind: "gitlab" };
+  const on = { snapshot: { parked: [{ ...todoRow(record), kind: "gitlab", project: "billing" }] }, fleet: { requestTexts: async (ask) => (assert.deepEqual(ask, { questions: [TODO_ID] }), { texts: todoTexts(record, null) }) }, triggers: NEW_TASK_MANY, projects: [{ id: "web", members: ["github:acme/web"] }, { id: "billing", members: ["github:acme/billing", "gitlab:acme/billing-ui"] }] };
+  const got = (await newTaskData({ query: `todo=${TODO_ID}`, ...on })).data.newTask;
+  assert.deepEqual([got.project.id, got.repository.member, got.todo.title], ["billing", "gitlab:acme/billing-ui", "The UPS battery is worn out: it holds mini1 for 4 minutes, not 20"]);
+  // Another project the person picked: the task is still made of it, and none of its words are drawn into that one.
+  const other = await drawNewTask({ query: `project=web&todo=${TODO_ID}`, ...on });
+  const form = /<form [^>]*data-new-task[^]*?<\/form>/.exec(other)[0];
+  assert.ok(!/UPS battery/.test(form) && form.includes(`name="todo" value="${TODO_ID}:1"`) && form.includes('name="project" value="web"'));
+  // Gone, not read, and for anybody who may not read its words.
+  const none = await drawNewTask({ query: `project=web&todo=${TODO_ID}` });
+  assert.ok(/That To do is not open any more/.test(none) && !/name="todo"/.test(none));
+  assert.ok(/That To do could not be read/.test(await drawNewTask({ ...fromTodo(FORM_TODO, { texts: {} }), query: `project=web&todo=${TODO_ID}` })));
+  for (const who of [{ role: "viewer" }, { role: "agent" }, { role: "operator", readOnly: true }, { role: "operator", chat: true }]) {
+    const { data } = await newTaskData({ ...fromTodo(), who: { readOnly: false, ...who }, fleet: { requestTexts: async () => assert.fail("nobody reads its words for them") } });
+    assert.ok(!data.newTask?.todo, JSON.stringify(who));
+  }
+});
+
+test("pi's draft stands over the To do's words, its links keep the To do, and what became of the task leads back to the same form", async () => {
+  const page = await drawNewTask(fromTodo());
+  const form = /<form [^>]*data-new-task[^]*?<\/form>/.exec(page)[0];
+  assert.match(form, new RegExp(`data-nt-todo="${TODO_ID}"`));
+  assert.match(page, new RegExp(`<form id="wn-add"[^]*?name="todo" value="${TODO_ID}:1"`), "Add this to it names it too");
+  assert.ok(!/data-nt-start="/.test(form), "what to start from is the To do");
+  for (const [state, mode] of [["refused", "start"], ["refused", "add"]]) {
+    const after = await drawNewTask({ query: "ask=0123456789abcdef", asked: { ...ASK, state, mode, why: "forge-refused", status: 403, settledAt: ASK.at, ref: "github:acme/web#528", todo: { id: TODO_ID, generation: 1 } } });
+    assert.match(after, new RegExp(`href="/tasks/new\\?[^"]*todo=${TODO_ID}`), mode);
+  }
+});
+
+// ---- the tab -----------------------------------------------------------------------------------------------------------------
+
+const KEY = "pd-new-task";
+const open = (markup, url, sessionStorage) => runConsoleScript(CONSOLE_SCRIPT, markup, { url, sessionStorage });
+const field = (w, name) => w.document.querySelector(`form[data-new-task] [name="${name}"]`);
+const type = (w, name, value) => { w.type(field(w, name), value); field(w, name).dispatchEvent(new Event("input", { bubbles: true })); };
+const TODO_URL = `/tasks/new?todo=${TODO_ID}`, PLAIN_URL = "/tasks/new?project=web";
+const TITLE = "The UPS battery is worn out: it holds mini1 for 4 minutes, not 20";
+
+test("what the person was writing is put by for a To do's form, said there, and comes back: at the press, on Cancel, once the task is there", async () => {
+  const plain = await drawNewTask({ query: "project=web" }), filled = await drawNewTask(fromTodo());
+  const started = (tab) => { const w = open(plain, PLAIN_URL, tab); type(w, "title", "Mine"); type(w, "body", "My own words"); return tab; };
+  const form = (tab) => open(filled, TODO_URL, tab);
+  // Nothing was there: nothing is said.
+  assert.equal(form(fakeStorage()).document.querySelector("[data-nt-aside]").hidden, true);
+  const tab = started(fakeStorage());
+  const w = form(tab);
+  assert.deepEqual([field(w, "title").value, /^The UPS battery/.test(field(w, "body").value), w.document.querySelector("[data-nt-aside]").hidden], [TITLE, true, false]);
+  type(w, "title", "Two new batteries for mini1");
+  assert.equal(field(form(tab), "title").value, "Two new batteries for mini1", "what was changed in it stands, on a reload too");
+  // Once it is made: the page that says so puts the person's own words back, and reading that page again does not take them.
+  const done = await drawNewTask({ query: "ask=0123456789abcdef", asked: { ...ASK, state: "started", ref: "github:acme/web#530", settledAt: ASK.at, jobId: "gh-console-task-0123456789abcdef", todo: { id: TODO_ID, generation: 1 } } });
+  for (let i = 0; i < 2; i += 1) open(done, "/tasks/new?ask=0123456789abcdef", tab);
+  const again = open(plain, PLAIN_URL, tab);
+  assert.deepEqual([field(again, "title").value, field(again, "body").value], ["Mine", "My own words"]);
+  // The button puts them back at once.
+  const second = started(fakeStorage());
+  const at = form(second);
+  at.document.querySelector("[data-nt-aside-back]").click();
+  assert.equal(JSON.parse(second.getItem(KEY)).fields.title, "Mine");
+  assert.ok(at.location.assigned.length === 1 && !at.location.assigned[0].includes("todo="), JSON.stringify(at.location.assigned));
+});
+
+test("a To do nobody changed a word of leaves nothing behind in the tab, and its changed words lead back to it and to no other task", async () => {
+  const plain = await drawNewTask({ query: "project=web" }), filled = await drawNewTask(fromTodo());
+  const tab = fakeStorage();
+  open(filled, TODO_URL, tab);
+  const w = open(plain, PLAIN_URL, tab);
+  assert.deepEqual([field(w, "title").value, field(w, "body").value, w.location.assigned.length], ["", "", 0], "New task is empty, as it would have been");
+  // Changed, then New task opened by itself: back to the form that names the To do.
+  const changed = fakeStorage();
+  type(open(filled, TODO_URL, changed), "title", "Two new batteries");
+  const back = open(plain, PLAIN_URL, changed);
+  assert.match(String(back.location.replaced?.at(-1) ?? back.location.assigned.at(-1)), new RegExp(`todo=${TODO_ID}`));
+});

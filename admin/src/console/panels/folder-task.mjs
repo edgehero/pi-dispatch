@@ -21,7 +21,7 @@ import { canAct, doneHtml, plural } from "./common.mjs";
 import { hrefTo } from "./overview.mjs";
 import { draftShown, tile } from "./task-draft.mjs";
 import { sameHold } from "./same-tasks.mjs";
-import { NEW_TASK_WORDS, box, code, costsLine, footBar, goalLine, limitOf, taskCard, wcard, whenHtml, wordsCard } from "./new-task.mjs";
+import { NEW_TASK_WORDS, box, code, costsLine, footBar, goalLine, limitOf, taskCard, todoInput, todoMark, wcard, whenHtml, wordsCard } from "./new-task.mjs";
 
 /** The pages' words for a task with no forge, the card's, for the ledger and the tests. */
 export const FOLDER_TASK_WORDS = Object.freeze({
@@ -129,7 +129,7 @@ export function folderForm(nt, view, steps) {
   const hidden = html`<input type="hidden" name="project" value="${nt.project.id}"><input type="hidden" name="folder" value="${String(folder.at)}" data-type="int">`;
   const next = wcard({ id: "p-wntc-next", title: NEW_TASK_WORDS.next, body: html`${steps}${no}${sets}${no !== null ? null : html`<div class="nt-along">${workPart(look)}<p class="wf-sys__l">${FOLDER_TASK_WORDS.never}</p></div>`}` });
   const create = no !== null ? null : ui.btn({ type: "submit", kind: "primary", icon: "plus", label: NEW_TASK_WORDS.create });
-  return html`<form class="wf-stack" data-action="folder-task-create" data-new-task${draft === null ? null : html` data-nt-draft="${draft.id}"`} autocomplete="off">${hidden}<div class="nt"><div class="nt-l">${wordsCard(nt, view)}${sameHold({ short: true })}${taskCard(nt, 255)}</div>${next}</div>${footBar(view, { lead: no !== null ? html`<span></span>` : html`<span class="nt-f">Creating it starts pi.</span>`, buttons: create })}</form>`;
+  return html`<form class="wf-stack" data-action="folder-task-create" data-new-task${draft === null ? null : html` data-nt-draft="${draft.id}"`}${todoMark(nt)} autocomplete="off">${hidden}${todoInput(nt)}<div class="nt"><div class="nt-l">${wordsCard(nt, view)}${sameHold({ short: true })}${taskCard(nt, 255)}</div>${next}</div>${footBar(view, { lead: no !== null ? html`<span></span>` : html`<span class="nt-f">Creating it starts pi.</span>`, buttons: create })}</form>`;
 }
 
 /** What happens when it is created, on a folder. */

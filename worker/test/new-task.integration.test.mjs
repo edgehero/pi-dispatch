@@ -1314,3 +1314,56 @@ test("issue #1698: what a task that came back was before is kept for its issue b
 	for (const back of [[], [{}], "x"]) await assert.rejects(() => w.ask({ title: `Half ${JSON.stringify(back)}`, back }), /does not read back/);
 	await assert.rejects(() => w.ask({ mode: "add", ref: "github:acme/web#1", automation: undefined, title: undefined, body: "More", back: TRIED }), /does not read back/, "one that is added to a task came back from nothing");
 });
+
+test("issue #1860: the To do a task was made from is told once the issue or the comment is there, and of nothing that is not there", { skip }, async (t) => {
+	const w = await world(t);
+	const todo = { id: "a".repeat(64), generation: 2 };
+	const told = [];
+	const todoTasks = { note: async (from, task) => (told.push({ from, ...task, jobs: (await w.jobs()).length }), "ok") };
+	const { ask } = await w.ask({ todo });
+	await w.host("mini1", { todoTasks }).tick();
+	assert.deepEqual(told, [{ from: todo, how: "made", item: "github:acme/web#530", jobs: 0 }], "before its run is in line, so a worker that stops there is taken over and tells it again");
+	assert.deepEqual([(await w.state(ask.id)).state, (await w.state(ask.id)).todo], ["started", todo]);
+	assert.ok(!JSON.stringify([await w.jobs(), w.issues, w.logs]).includes(todo.id), "it is in no job, no text on the forge and no log");
+	// Only opened, and made by a host that tells nobody or cannot: the task is there all the same.
+	for (const [title, over] of [["Later", { todoTasks: { note: async () => ({ error: "ECONNRESET" }) } }], ["Full", { todoTasks: { note: async () => "full" } }], ["Later still", {}]]) {
+		const { ask: other } = await w.ask({ mode: "open", automation: undefined, title, todo });
+		await w.host("mini1", over).tick();
+		assert.equal((await w.state(other.id)).state, "opened", title);
+	}
+	assert.deepEqual(w.logs.filter((l) => l.event === "new_task_todo_unwritten").map((l) => l.code), ["ECONNRESET", "full"]);
+	// Refused, and not known to be made.
+	for (const [title, error, state] of [["No", Object.assign(new Error("x"), { status: 403 }), "refused"], ["Silent", new Error("socket"), "unknown"]]) {
+		w.forge = () => { throw error; };
+		const { ask: bad } = await w.ask({ title, todo });
+		await w.host("mini1", { todoTasks }).tick();
+		assert.equal((await w.state(bad.id)).state, state);
+	}
+	w.forge = null;
+	assert.equal(told.length, 1, "a task that may not be there is named nowhere");
+	// A forge that answers after the ask was given up on: it is there, so it is told.
+	const { ask: slow } = await w.ask({ title: "Slow", todo });
+	let answer;
+	w.forge = () => new Promise((resolve) => { answer = () => resolve({ number: 777, actor: String(BOT) }); });
+	const tick = w.host("mini3", { todoTasks }).tick();
+	for (let i = 0; i < 200 && !answer; i += 1) await new Promise((r) => setTimeout(r, 5));
+	w.at += NEW_TASK_TAKEN_MS + 1;
+	await w.host("mini2").tick();
+	answer();
+	await tick;
+	assert.deepEqual([(await w.state(slow.id)).state, told.at(-1).item, told.at(-1).how], ["unstarted", "github:acme/web#777", "made"]);
+});
+
+test("issue #1860: words that were added to a task tell the To do too, and a comment the forge refused tells it nothing", { skip }, async (t) => {
+	const w = await world(t, { file: TALK });
+	const todo = { id: "a".repeat(64), generation: 2 };
+	const told = [];
+	const todoTasks = { note: async (from, task) => (told.push({ from, ...task }), "ok") };
+	const { ask } = await addTo(w, { todo, automation: undefined });
+	await adder(w, { todoTasks }).tick();
+	assert.equal((await w.state(ask.id)).state, "opened");
+	assert.deepEqual(told, [{ from: todo, how: "added", item: REF.toLowerCase() }]);
+	const { ask: no } = await addTo(w, { todo, automation: undefined, body: "Other words" });
+	await adder(w, { todoTasks, addComment: async () => { throw Object.assign(new Error("x"), { status: 403 }); } }).tick();
+	assert.deepEqual([(await w.state(no.id)).state, told.length], ["refused", 1]);
+});

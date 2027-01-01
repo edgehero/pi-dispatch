@@ -20,6 +20,7 @@ import { memberIssueOf } from "../same-task-view.mjs";
 import { PICTURES_ON_ISSUE, picturesOfForm } from "../task-picture-view.mjs";
 import { escapeInterpreted } from "../panel.mjs";
 import { shortRef } from "../words.mjs";
+import { todoTaskFor } from "../todo-task-view.mjs";
 import { textHtml } from "./confirm-view.mjs";
 import { byOf } from "./roadmap-actions.mjs";
 import { startModels } from "./task-start-actions.mjs";
@@ -41,7 +42,7 @@ const alone = (heard, lane, member) => {
 export const makeSameTaskActions = ({ snapshotOf }) => Object.freeze([{
   name: TASK_ADD_ACTION, kind: TASK_ADD_ACTION, paid: true, bulk: false, mayBeFree: true, movesTask: true, needs: Object.freeze(["rm", "paths", "newTask"]),
   async preview(body, ctx) {
-    const { project: id, ref: named, title, body: text, doneWhen, pictures } = body ?? {};
+    const { project: id, ref: named, title, body: text, doneWhen, pictures, todo } = body ?? {};
     const projects = projectsRead(ctx.a.rm.readProjects?.({ projectsPath: ctx.a.paths?.projectsFile ?? null, ...(ctx.fs ? { fs: ctx.fs } : {}) }));
     if (projects === null) return refuse("the projects file could not be read", 503);
     const project = typeof id === "string" ? projects.find((p) => p?.id === id) : undefined;
@@ -49,6 +50,9 @@ export const makeSameTaskActions = ({ snapshotOf }) => Object.freeze([{
     if (at === null) return refuse("ref must name an issue of this project, such as github:owner/repo#12", 400);
     const { member, ref, item } = at;
     const { kind, repo } = memberRepo(member);
+    // Issue #1860: the To do these words come from, which names the task once they are on it.
+    const from = await todoTaskFor(todo, ctx);
+    if (from?.refusal) return { ...from, refusal: from.refusal.replace("Nothing was made", "Nothing was added") };
     const words = addedWordsOf({ title, body: text, doneWhen, member });
     if (words.refusal) return refuse(words.refusal, 400);
     const triggers = readTaskTriggers({ path: ctx.a.paths.triggersPath, fs: ctx.fs });
@@ -71,7 +75,7 @@ export const makeSameTaskActions = ({ snapshotOf }) => Object.freeze([{
     const lane = snapshot.snapshot?.work?.byItem?.[item] ?? null;
     const why = alone(heard, lane, repo);
     const { run } = heard?.entry ?? {};
-    const ask = { mode: "add", project: project.id, member, ref, body: words.body, ...(why === null && { automation: { index: heard.index, ...(heard.name !== undefined && { name: heard.name }), digest: heard.digest, flow: heard.flow } }), ...(came.pictures !== null && { pictures: came.pictures }) };
+    const ask = { mode: "add", project: project.id, member, ref, body: words.body, ...(why === null && { automation: { index: heard.index, ...(heard.name !== undefined && { name: heard.name }), digest: heard.digest, flow: heard.flow } }), ...(came.pictures !== null && { pictures: came.pictures }), ...(from?.from && { todo: from.from }) };
     const same = await ctx.a.newTask.sameAs(ask);
     if (same?.unreadable) return { ...refuse("the deployment's Valkey did not answer, so whether this was added already is not known", 503), state: "valkey" };
     if (same?.id) return { ...refuse(`you added these same words a moment ago: see what became of it at /tasks/new?ask=${same.id}`), refusalHtml: html`You added these same words a moment ago: <a class="link" href="${`/tasks/new?ask=${same.id}`}">see what became of it</a>.` };
@@ -88,6 +92,7 @@ export const makeSameTaskActions = ({ snapshotOf }) => Object.freeze([{
       ...(mentions.length === 0 ? [] : [`It names ${mentions.join(", ")}, whom ${FORGE_WORDS[kind]} tells`]),
       why === null ? `Then ${name} starts on it: ${models}; ${run.maxTurns === undefined ? "the deployment's turns" : turnsText(run.maxTurns)}` : `Nothing starts from it: ${why}`,
       ...(why === null && snapshot.refusal !== undefined ? ["What runs now could not be read: where something works on it already, only the comment is added"] : []),
+      ...(from === null ? [] : [from.said]),
       "A machine that holds this project takes it within 5 minutes, or nothing is added",
     ];
     return {
@@ -113,7 +118,7 @@ export const makeSameTaskActions = ({ snapshotOf }) => Object.freeze([{
 
 export const sameTaskWriteRules = (paidLabel) => Object.freeze({
   [TASK_ADD_ACTION]: {
-    fields: ["project", "ref", "title", "body", "doneWhen", "pictures"], danger: false,
+    fields: ["project", "ref", "title", "body", "doneWhen", "pictures", "todo"], danger: false,
     undo: (out) => (out.free ? "The comment stays on its forge, where nothing is deleted from here: take it away there." : "The comment stays on its forge, where nothing is deleted from here; cancel its run on its task."),
     inverse: () => null,
     confirmLabel: (out) => (out.free ? "Add the comment" : paidLabel("Add it and start", out.reserve)),

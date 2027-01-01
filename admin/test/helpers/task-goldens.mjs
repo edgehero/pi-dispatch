@@ -177,6 +177,7 @@ export function tasksFleet(snapshot, { titles = TITLES, openers = {}, texts = TE
     questionChoices: async (ids) => ({ choices: ids.includes(QUESTION_ID) ? { [QUESTION_ID]: [{ key: "per-key", label: "Per API key" }, { key: "per-account", label: "Per account" }] } : {}, words: ids.includes(RESIDENT_ID) ? { [RESIDENT_ID]: { text: "Support issue 88 names two products. Which team owns it?", item: null } } : {} }),
     requestTexts: async () => ({ texts }),
     requestImages: async () => TASK_IMAGES_KEPT,
+    todoTasks: { of: async () => ({}) },
   };
 }
 
