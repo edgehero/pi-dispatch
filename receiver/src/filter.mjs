@@ -48,7 +48,7 @@
  */
 import { selectedLocks } from "@edgehero/pi-dispatch/triggers";
 import { findCloseRule } from "./close.mjs";
-import { firstMatchingRule, flowOverrideOf, heldCandidateOr, labelSet, matchedLabel, matchesRule, removalWakes, steerModeOf } from "./predicate.mjs";
+import { addedMayOpen, flowOverrideOf, heldCandidateOr, labelSet, matchedLabel, matchesRule, removalWakes, steerModeOf } from "./predicate.mjs";
 import { hasParkedLabel } from "@edgehero/pi-dispatch/parked";
 import { routeCommentOrAnswer } from "./off-comment.mjs";
 import { commentDeferredStart, isDateLabel, labelDeferredStart } from "@edgehero/pi-dispatch/deferred-start";
@@ -294,7 +294,9 @@ function routeIssueLabel(subset, triggers) {
 	const L = labelSet(subset.issue?.labels);
 	const stale = staleDateLabel(subset, L, { type: "issue", number: subset.issue?.number });
 	if (stale !== null) return stale;
-	const rule = firstMatchingRule(triggers.label, L);
+	// Issue #1852: the label this event added opens a rule of its own, never the first rule some label on the item fits.
+	const added = subset.label?.name;
+	const rule = (triggers.label ?? []).find((one) => addedMayOpen(added, one.predicate) && matchesRule(L, one.predicate));
 	if (rule === undefined) {
 		return { enqueue: false, reason: "no-allowlisted-label" };
 	}
@@ -322,7 +324,7 @@ function routeIssueLabel(subset, triggers) {
 		recover: rule.recover,
 		steer: rule.steer,
 		replicas: rule.replicas,
-		matched: { index: rule.index, type: "label", label: matchedLabel(L, rule.predicate) },
+		matched: { index: rule.index, type: "label", label: typeof added === "string" && L.has(added) && !isDateLabel(added) ? added : matchedLabel(L, rule.predicate) },
 		// Issue #1126: a `pi:after:` label on the item dates the job, whichever label's event fired the rule.
 		deferredStart: labelDeferredStart(subset.issue?.labels, rule.predicate),
 		target: { type: "issue", number: subset.issue?.number, title: subset.issue?.title, body: subset.issue?.body },
@@ -522,7 +524,7 @@ function routePullRequest(subset, triggers, action, reviewAuthors) {
 	for (const rule of triggers.pullRequest ?? []) {
 		if (!rule.actions.has(action)) continue;
 		if (action === "labeled") {
-			if (!matchesRule(L, rule.predicate)) continue;
+			if (!addedMayOpen(subset.label?.name, rule.predicate) || !matchesRule(L, rule.predicate)) continue; // issue #1852, as on an issue
 		} else {
 			// Auto action or review -- author_association is the hard gate; the predicate (if any) narrows.
 			if (!authorOk) continue;

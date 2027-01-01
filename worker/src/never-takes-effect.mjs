@@ -4,7 +4,8 @@
  * prove it does not say: a wrong "never" sends a person to repair something that works.
  *
  *   - `earlier-rule`: an earlier rule, or several together, takes every event this one names. Proven over every label set by
- *     the filters' own predicate (`matchesRule`), per action and per review verdict;
+ *     the filters' own predicate (`matchesRule`), per action and per review verdict, and on GitHub per label an event added
+ *     (issue #1852);
  *   - `labels-contradict`: no set of labels satisfies the rule, since each way to match it needs a label it forbids;
  *   - `no-next-run`: a schedule whose pattern has no next run;
  *   - `job-cap-over-window`: its job cap is above a dollar window that applies, and every model a job can draw reserves
@@ -74,23 +75,31 @@ function smallestSets({ any, all, none }) {
  * larger one, so each of those is tried. Nothing else can matter, so no label has to be listed. `spend` answers false when
  * the proof has looked at too many sets, and the answer is then undefined: nothing is known. `takers` collects the earlier
  * rules the proof met.
+ *
+ * `byAdded` (issue #1852): on GitHub only a label of a rule's own opens it, so the proof is made for each label of this rule
+ * that an event may add, against the earlier rules that same label opens (`addedMayOpen`, receiver/src/predicate.mjs). A date
+ * label opens every rule the item's labels fit, and a set that escapes them all escapes these fewer ones too.
  */
-function escapeFrom(rule, earlier, { spend, takers }) {
-	const walk = (labels) => {
+function escapeFrom(rule, earlier, { spend, takers, byAdded }) {
+	const walk = (labels, rivals) => {
 		if (!spend()) return undefined;
-		const taker = earlier.find((other) => matchesRule(labels, other.test));
+		const taker = rivals.find((other) => matchesRule(labels, other.test));
 		if (taker === undefined) return labels;
 		takers.add(taker.index);
 		for (const label of taker.test.none) {
 			if (rule.none.includes(label)) continue;
-			const found = walk(new Set([...labels, label]));
+			const found = walk(new Set([...labels, label]), rivals);
 			if (found !== null) return found;
 		}
 		return null;
 	};
+	const own = ({ any, all }) => [...any, ...all];
 	for (const start of smallestSets(rule)) {
-		const found = walk(start);
-		if (found !== null) return found;
+		const opens = byAdded ? own(rule).filter((label) => start.has(label)) : [null];
+		for (const added of opens.length === 0 ? [undefined] : opens) {
+			const found = walk(start, added === null ? earlier : earlier.filter(({ test }) => own(test).length === 0 || own(test).includes(added)));
+			if (found !== null) return found;
+		}
 	}
 	return null;
 }
@@ -126,7 +135,7 @@ function takersOf(rule, earlier, stepsMax) {
 		const spend = () => ++steps <= stepsMax;
 		for (const event of events) {
 			const rivals = event === null ? others : others.filter(({ entry }) => takesEvent(entry.on, event));
-			if (escapeFrom(rule.test, rivals, { spend, takers }) !== null) return null;
+			if (escapeFrom(rule.test, rivals, { spend, takers, byAdded: rule.lane.startsWith("github ") && (event === null || event.action === "labeled") }) !== null) return null;
 		}
 		return [...takers].sort((a, b) => a - b);
 	};

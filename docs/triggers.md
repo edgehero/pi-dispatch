@@ -149,7 +149,8 @@ The event checker is a hypothetical read available to viewers too. It uses the r
 and explains first-wins precedence, comment flow overrides, spent rules and special steering/parked routes.
 Entered permissions are assumptions. The check verifies no delivery signature, makes no forge request,
 starts no job and reserves no money. It saves and logs no comment text. Normal receiver and worker gates
-remain authoritative when an event arrives.
+remain authoritative when an event arrives. On GitHub the label that was added picks the rule, so give the labels the item
+had before (`previousLabels`) beside its labels now. Without them, every label counts as just added and the first rule answers.
 
 The JSON checker accepts `closeActor` for a GitHub closed issue or PR, using an exact lowercase login
 such as `reconciliation-app[bot]`, to test a local `on.closeActors` grant. The browser form does not
@@ -204,10 +205,12 @@ Two matching behaviours to know before you turn on a paid trigger:
   default rather than a fixed pairing. On a rule that names `run.command` this channel is inert. Trailing
   words never retarget or suppress the command. They reach a forge job only as data in `/job/event.json`,
   and never reach a local event command.
-- **Label triggers match differently per forge.** GitHub and Forgejo match the issue's **whole current
-  label set**. Reopening an already-labelled issue, or adding an unrelated label to one, fires
-  again. GitLab and Azure match only the labels **that event added**. This is exactly why they do not
-  re-fire that way. The one exception: adding a `pi:after:` date label matches against the whole current set
+- **The label that was added picks the trigger.** On GitHub, GitLab and Azure a label starts a trigger only when it is
+  one of that trigger's own `any` or `all` labels. Another label on the item starts nothing, and two job labels
+  put on together start both jobs. The rest of the predicate (`all`, `none`) still reads every label on the item on
+  GitHub, and the labels that event added on GitLab and Azure. **Forgejo is different**: its event does not say which label
+  was added, so it matches the **whole current label set**, and there an unrelated label on an item that carries a job
+  label starts that job again. The one exception: adding a `pi:after:` date label matches against the whole current set
   on every forge, so a date put on an item that already carries its job label dates that job.
 - **A request can wait for a date** (issue #1126). A `pi:after:2026-12-01` label beside the job label, or
   `<phrase> after 2026-12-01` in a comment, holds the job until that date; it then reads the item again and
@@ -612,8 +615,8 @@ does not release the window. The new job still passes every permission, configur
 before the container starts always says why on the item: its own comment, or, where it has none, the same words
 [reasons.md](reasons.md) gives for its reason (issue #969), but for the few that have nothing to say there, such as a
 job dropped because its item closed (below). The label that started the job stays on: once the
-cause is fixed, remove it and add it again to start a new job. On GitHub and Forgejo another label event on the item
-(an unrelated label, a reopen) can also start one, as described under the label matching above. If the worker
+cause is fixed, remove it and add it again to start a new job. On Forgejo another label put on the item
+can also start one, as described under the label matching above. If the worker
 logs `stop_did_not_take` or `run_client_killed`, inspect the runtime before starting more work: cancellation was
 recorded, but the old container's exit could not be confirmed and its existing resource holds remain.
 
@@ -688,7 +691,7 @@ forges, and needs no setting and no permission beyond the one the status comment
 
 It decides nothing for pi-dispatch: no trigger and no gate reads it, and the label event pi-dispatch writes as itself
 starts no job, like every event its own identity causes. A person who adds it by hand makes a label event like any
-other, though: on GitHub and Forgejo, which match a rule against every label the issue carries, that event matches the
+other, though: on Forgejo, which matches a rule against every label the issue carries, that event matches the
 issue's trigger label again and can start a job (see the label matching above). A label write the forge refuses is
 logged as `working_label_failed` with its HTTP status, and the job runs on. A drained stop whose runs end within its
 deadline (`pi-dispatch service restart --drain`, the console's restart when it waits for jobs, an upgrade) lets them end

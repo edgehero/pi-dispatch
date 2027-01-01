@@ -6470,7 +6470,7 @@ ${FIT_JS}
       checkCondition("reviewAuthor", review);
       checkCondition("comment", event === "issue-comment" || event === "pull-request-comment");
       checkCondition("labels", !(forge === "azure" && prEvent));
-      checkCondition("previousLabels", (forge === "gitlab" && ["issue-labeled", "issue-closed", "pull-request"].indexOf(event) >= 0) || (forge === "azure" && event === "issue-labeled"));
+      checkCondition("previousLabels", (forge === "gitlab" && ["issue-labeled", "issue-closed", "pull-request"].indexOf(event) >= 0) || (event === "issue-labeled" && (forge === "azure" || forge === "github")) || (forge === "github" && pr && action === "labeled"));
     }
     function checkInput() {
       var out = {};

@@ -1361,6 +1361,40 @@ test("the worker's own pi-working label event starts no job, though the issue st
 	const r = filter("issues", subset, cfg, SELF_ID, "d-working-self");
 	assert.equal(r.enqueue, false);
 	assert.equal(r.reason, "self");
+	// Since issue #1852 a person's event for it starts none either: the label is no rule's own.
 	const byPerson = filter("issues", { ...subset, sender: { id: 7 } }, cfg, SELF_ID, "d-working-person");
-	assert.equal(byPerson.enqueue, true, "the same event from a person matches: the guard is what keeps the marker inert");
+	assert.deepEqual([byPerson.enqueue, byPerson.reason], [false, "no-allowlisted-label"]);
+	const byGuard = filter("issues", { ...subset, label: { name: "pi:frontend" } }, cfg, SELF_ID, "d-working-trigger");
+	assert.deepEqual([byGuard.enqueue, byGuard.reason], [false, "self"], "and its own trigger label stays the guard's");
+});
+
+// Issue #1852: on GitHub the label an event added picks the rule. The rest of a rule still reads every label on the item.
+const ADDED_RULES = [
+	{ index: 0, predicate: { any: ["review-please"] }, flow: "review" },
+	{ index: 1, predicate: { any: ["test-please"] }, flow: "bench" },
+	{ index: 2, predicate: { all: ["ready", "checked"], none: ["hold"] }, flow: "ship" },
+];
+const addedCfg = { triggers: { github: { comment: [], label: ADDED_RULES, pullRequest: ADDED_RULES.map((rule) => ({ ...rule, actions: new Set(["labeled"]) })) }, knownFlows: new Set() } };
+/** The flow a label starts on an item that carries `labels`, or null. `added` undefined: an event that names no label. */
+const startedBy = (event, added, labels) => {
+	const item = { number: 7, title: "T", body: "B", labels: labels.map((name) => ({ name })) };
+	const base = event === "issues" ? issuesSubset({ issue: item }) : prSubset({ action: "labeled", labels });
+	const { label: _, ...bare } = base;
+	const r = filter(event, { ...bare, ...(added === undefined ? {} : { label: { name: added } }) }, addedCfg, SELF_ID, `d-${event}-${added}`);
+	return r.enqueue ? r.job.flow : null;
+};
+for (const event of ["issues", "pull_request"]) test(`${event}: the label that was added picks the automation, and another label on the item starts nothing (issue #1852)`, () => {
+	const flows = (rows) => rows.map(([added, labels]) => startedBy(event, added, labels));
+	assert.deepEqual(flows([["test-please", ["test-please"]], ["test-please", ["review-please", "test-please"]], ["documentation", ["review-please", "documentation"]]]), ["bench", "bench", null]);
+	const both = ["review-please", "test-please"];
+	assert.deepEqual(both.map((added) => startedBy(event, added, both)).sort(), ["bench", "review"], "two put on together start both");
+	assert.deepEqual(flows([["checked", ["ready", "checked"]], ["ready", ["ready", "checked"]], ["ready", ["ready"]], ["ready", ["ready", "checked", "hold"]]]), ["ship", "ship", null, null], "the other conditions read the whole set");
+	assert.equal(startedBy(event, undefined, ["documentation", "test-please"]), "bench", "an event that names no label keeps the whole-set rule");
+	assert.equal(startedBy(event, "pi:after:2099-01-01", ["test-please", "pi:after:2099-01-01"]), "bench", "a date label dates the job label already there");
+});
+
+test("the record of a label job names the label that was added, where a rule takes several (issue #1852)", () => {
+	const one = { triggers: { github: { comment: [], label: [{ index: 4, predicate: { any: ["a", "b"] }, flow: "fix" }], pullRequest: [] }, knownFlows: new Set() } };
+	const matched = (added) => filter("issues", { ...issuesSubset({ issue: { number: 7, title: "T", body: "B", labels: [{ name: "a" }, { name: "b" }, { name: "pi:after:2099-01-01" }] } }), label: { name: added } }, one, SELF_ID, "d-m").job.trigger.matched.label;
+	assert.deepEqual(["a", "b", "pi:after:2099-01-01"].map(matched), ["a", "b", "a"]);
 });
