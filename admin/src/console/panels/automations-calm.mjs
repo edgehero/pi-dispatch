@@ -170,13 +170,13 @@ export function drawsOf(view, row) {
     const title = `${poolTitleOf(t.modelPool.name)}${scope === "default" ? "" : `, in ${scope}`}`;
     if (t.modelPool.missing === true) return { title: `${title} is gone`, sub: "it starts nothing", href: automationPickHref(row.index, "shared") };
     const pool = known ? list(m.sharedPools).find((p) => p.name === t.modelPool.name && p.scope === scope) ?? null : null;
-    const parts = pool === null ? namedParts(view, t.modelSelection) : partsOf(m, pool);
+    const parts = pool === null ? namedParts(view, t.modelSelection, { of: t }) : partsOf(m, pool);
     return { title, bar: parts.length === 0 ? null : mixThin(parts, title), sub: trouble(parts, pool), href: poolHref({ name: t.modelPool.name, scope }) };
   }
   const href = `${hrefOf(row.kind === "watch" ? "watch" : "trigger-edit", row.kind === "watch" ? null : { index: row.index })}${row.kind === "watch" ? "" : "#p-wae-pool"}`;
   if (t.modelSelection?.kind === "random" || t.modelSelection?.strategy === "random") {
     const pool = known ? list(m.randomPools).find((p) => p.index === row.index && !p.shared && p.part !== "review") ?? null : null;
-    const parts = pool === null ? namedParts(view, t.modelSelection) : partsOf(m, pool);
+    const parts = pool === null ? namedParts(view, t.modelSelection, { of: t }) : partsOf(m, pool);
     return { title: "Its own pool", bar: parts.length === 0 ? null : mixThin(parts, `${row.name}, its own pool`), sub: trouble(parts, pool), href };
   }
   const model = typeof t.model === "string" ? t.model : null;

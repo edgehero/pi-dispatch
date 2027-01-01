@@ -279,7 +279,7 @@ export function automationModels(view) {
   if (t.modelPool?.missing === true) return wfCard({ title: W.models, end: another, body: html`<p class="wf-say tone-attention">${ui.mark("fix")} <span><b>${rowPoolTitle(t)} is gone.</b> It starts nothing until ${person(view)} ${you(view) ? "choose" : "chooses"} a pool.</span></p>` });
   if (t.modelSelection === undefined) return oneModel(view, t, another);
   const m = modelsOf(view), row = drawRow(view, t), known = row !== undefined && m.state !== "unreadable";
-  const parts = known ? partsOf(m, row) : namedParts(view, t.modelSelection), candidates = known ? list(row.candidates) : [];
+  const parts = known ? partsOf(m, row) : namedParts(view, t.modelSelection, { of: t }), candidates = known ? list(row.candidates) : [];
   const stops = known ? agentStops(view, t.index, { runs: parts.some((p) => p.now !== 0) }) : null;
   const shared = typeof t.modelPool?.name === "string" ? list(m.sharedPools).find((p) => p.name === t.modelPool.name && p.scope === (t.modelPool.scope ?? "default")) ?? null : null;
   const title = rowPoolTitle(t) ?? "Its own pool", others = shared === null ? 0 : shared.uses.filter((u) => u.index !== t.index || u.part === "review").length;

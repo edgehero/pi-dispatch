@@ -4,6 +4,7 @@
  */
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { providerPlanOrKey } from "../pool-cost-words.mjs";
+import { onlyPlanPays } from "../login-reach.mjs";
 import { notionalBoundProviders } from "../subscription-auth-view.mjs";
 import { hrefOf } from "./addresses.mjs";
 import { html } from "./html.mjs";
@@ -14,9 +15,25 @@ const list = (v) => (Array.isArray(v) ? v : []);
 export const automationPickHref = (index, pick) => `${hrefOf("trigger-edit", { index, pick })}#p-wae-pool`;
 const poolHref = ({ name, scope }) => hrefOf("model-pool", { name, scope });
 
-/** The mix of a pool a row or a job only names, from what the page holds already: a provider a login pays for is a plan, and no more is asked. `plans` are those providers where the page knows them otherwise. */
-export function namedParts(view, selection, plans = notionalBoundProviders(view.data?.snapshot?.subscriptionAuth, { now: view.now })) {
-  return mixParts({ candidates: list(selection?.candidates).map((ref) => { const provider = ref.split("/")[0]; return { ref, planOrKey: providerPlanOrKey(provider, { notional: plans }) }; }), weights: selection?.weights ?? null, agents: selection?.agents }, { known: false });
+/**
+ * Issue #1868: whether the groups of logins that hold a model of an automation's pool could not be read, as the pool's own read says it (`models-view.mjs`), and where a page lacks that by what the automation asks for
+ * itself. `part` is the part of it that draws.
+ */
+function unreadOf(view, t, part) {
+  if (t === null || view.data?.snapshot?.triggers?.loginGroupsUnread !== true) return () => ({});
+  const row = list(view.data?.models?.randomPools).find((p) => p.index === t.index && (p.part ?? "work") === part);
+  return (ref) => {
+    const c = list(row?.candidates).find((one) => one.ref === ref), provider = ref.split("/")[0];
+    return c !== undefined ? { payerUnread: c.payerUnread === true, loginUnread: c.loginUnread === true } : typeof t.onlyLogins?.[provider] === "string" ? { [onlyPlanPays(provider) ? "loginUnread" : "payerUnread"]: true } : {};
+  };
+}
+/**
+ * The mix of a pool a row or a job only names, from what the page holds already: a provider a login pays for is a plan, and no more is asked. `plans` are those providers where the page knows them otherwise, and `of` is the
+ * automation whose `part` draws from it.
+ */
+export function namedParts(view, selection, { plans = notionalBoundProviders(view.data?.snapshot?.subscriptionAuth, { now: view.now }), of = null, part = "work" } = {}) {
+  const unread = unreadOf(view, of, part);
+  return mixParts({ candidates: list(selection?.candidates).map((ref) => { const provider = ref.split("/")[0]; return { ref, planOrKey: providerPlanOrKey(provider, { notional: plans }), ...unread(ref) }; }), weights: selection?.weights ?? null, agents: selection?.agents }, { known: false });
 }
 /** A row's pool as a page names it: Strong, or Light of ops where its project has a version of its own; null for a row that names none. */
 export const rowPoolTitle = (t) => (typeof t?.modelPool?.name !== "string" ? null : `${poolTitleOf(t.modelPool.name)}${typeof t.modelPool.scope === "string" && t.modelPool.scope !== "default" ? ` of ${t.modelPool.scope}` : ""}`);
@@ -36,10 +53,10 @@ export function reviewOfRow(t) {
 export function poolNamedRows(view, t) {
   const work = rowPoolTitle(t), review = reviewOfRow(t), rows = list(view.data?.snapshot?.triggers?.sharedPools);
   const lines = [];
-  if (work !== null) lines.push(t.modelPool.missing === true ? { mark: ui.mark("fix"), title: `${work} is gone`, small: "it starts nothing until you choose a pool", href: automationPickHref(t.index, "shared") } : poolNamedLine({ title: work, small: "its work draws from it", href: rowPoolHref(t), mix: mixLine(namedParts(view, t.modelSelection)) }));
+  if (work !== null) lines.push(t.modelPool.missing === true ? { mark: ui.mark("fix"), title: `${work} is gone`, small: "it starts nothing until you choose a pool", href: automationPickHref(t.index, "shared") } : poolNamedLine({ title: work, small: "its work draws from it", href: rowPoolHref(t), mix: mixLine(namedParts(view, t.modelSelection, { of: t })) }));
   if (typeof review?.pool === "string") {
     const found = rows.find((p) => p.name === review.pool && p.scope === (t.modelPool?.scope ?? "default")) ?? rows.find((p) => p.name === review.pool && p.scope === "default") ?? rows.find((p) => p.name === review.pool);
-    lines.push(poolNamedLine({ title: poolTitleOf(review.pool), small: "its review draws from it", href: poolHref({ name: review.pool, scope: found?.scope ?? "default" }), mix: found === undefined ? html`<small>not in the file</small>` : mixLine(namedParts(view, found)) }));
+    lines.push(poolNamedLine({ title: poolTitleOf(review.pool), small: "its review draws from it", href: poolHref({ name: review.pool, scope: found?.scope ?? "default" }), mix: found === undefined ? html`<small>not in the file</small>` : mixLine(namedParts(view, found, { of: t, part: "review" })) }));
   }
   return ui.lineList(lines, { say: true, cls: "cl--pool" });
 }
@@ -51,7 +68,7 @@ const poolWord = (name, scope) => html`<a class="link" href="${poolHref({ name, 
 export function poolDrawnHtml(view, r) {
   const said = r?.modelSelection;
   if (typeof said?.pool !== "string") return null;
-  return html`${poolWord(said.pool, r.project)} ${mixDrawn(namedParts(view, said, new Set(list(r.notionalProviders))), `${r.provider}/${r.model}`)}`;
+  return html`${poolWord(said.pool, r.project)} ${mixDrawn(namedParts(view, said, { plans: new Set(list(r.notionalProviders)) }), `${r.provider}/${r.model}`)}`;
 }
 
 /** On a job in line or one that goes on: the pool it draws from as that stands now, and what a paid model of it may cost. Null for a job that names none. */

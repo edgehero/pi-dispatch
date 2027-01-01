@@ -7,6 +7,7 @@
  */
 import { windowText } from "../../window-words.mjs";
 import { pauseHoldOfEverything, pauseWindowApplies } from "@edgehero/pi-dispatch/pause-windows";
+import { namesRepository, onlyRepositoryOf } from "../../skills-view.mjs";
 import { quietIntervals } from "../../trigger-list.mjs";
 import { html } from "../html.mjs";
 import { clockHtml } from "../when.mjs";
@@ -27,17 +28,29 @@ const hiddenFolder = (t) => typeof t?.folder === "string" && typeof t.repository
 /** Whether a quiet time may be over an automation and this read can't say: one whose place was left out, or an agent's folder of the same last name. */
 export const quietMaybe = (q, t) => typeof q?.scope !== "string" || (hiddenFolder(t) && q.scope === t.folder);
 
+const forgeOf = (t) => t?.forge ?? t?.runKind ?? "github";
+/**
+ * The repository all jobs of an automation are in, as its jobs name it, or null. A comment rule of Azure DevOps takes those of every repository (issue #1865), and a rule for work items names it by its last part alone,
+ * where a job has its project's name before it. That one is judged by its runs, as a rule that names none.
+ */
+function fixedRepository(t) {
+  const only = onlyRepositoryOf({ type: t?.type, forge: forgeOf(t), repository: t?.repository });
+  return only === undefined || (forgeOf(t) === "azure" && !only.includes("/")) ? null : only;
+}
+
 /** Whether a quiet time is over a repository a rule of this forge may work on, whatever its runs were. */
 function quietElsewhere(w, t) {
   if (w.scope.startsWith("/") || !w.scope.includes("/") || /^[A-Za-z]:[\\/]/.test(w.scope)) return false;
   const kind = /^([a-z]+):/.exec(w.scope)?.[1];
-  return kind === undefined || kind === (t?.forge ?? t?.runKind ?? "github");
+  const only = onlyRepositoryOf({ type: t?.type, forge: forgeOf(t), repository: t?.repository });
+  return (kind === undefined || kind === forgeOf(t)) && (only === undefined || namesRepository(forgeOf(t), only, w.scope.slice(kind === undefined ? 0 : kind.length + 1)));
 }
 
 /** Where an automation's jobs run, as a quiet window is matched: its folder, its repository, or those its runs worked on (`runs`). Empty where nothing says it. */
 export function placesOf(t, runs = []) {
   if (typeof t?.folder === "string" && typeof t.repository !== "string") return hiddenFolder(t) ? [] : [{ kind: "local", folder: t.folder }];
-  if (typeof t?.repository === "string") return [{ kind: t.forge ?? t.runKind ?? "github", repo: t.repository }];
+  const repo = fixedRepository(t);
+  if (repo !== null) return [{ kind: forgeOf(t), repo }];
   const seen = new Map();
   for (const r of list(runs)) {
     if (typeof r?.target !== "string" || typeof r.kind !== "string" || r.kind === "local") continue;
@@ -63,7 +76,7 @@ export function quietOver(snapshot, t, runs = []) {
   const file = snapshot?.pauseWindows ?? null;
   const all = Array.isArray(file?.windows) ? file.windows : file?.missing === true ? [] : null;
   if (all === null) return { known: false, windows: [], some: false, ran: [] };
-  const places = placesOf(t, runs), fixed = typeof t?.folder === "string" || typeof t?.repository === "string";
+  const places = placesOf(t, runs), fixed = typeof t?.folder === "string" || fixedRepository(t) !== null;
   // An agent's read leaves out what a window is over: whether it holds this automation is then not known, and never that none does.
   if (all.some((w) => quietMaybe(w, t))) return { known: false, hidden: true, windows: [], some: false, ran: [] };
   const windows = all.filter((w) => w.scope === "*" || (places.length > 0 && places.every((place) => pauseWindowApplies(w, place))));

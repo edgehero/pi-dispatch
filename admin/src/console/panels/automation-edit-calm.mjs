@@ -566,7 +566,7 @@ export const editWhere = card("where");
 /** `p-waec-model`: its pool first, as its mix, then the lines. */
 export const editModel = (view) => drawn(view, "model", (lines, { t, d }) => {
   const pools = list(view.data?.models?.sharedPools), pool = t.modelPool === undefined ? null : pools.find((p) => p.name === t.modelPool.name && p.scope === t.modelPool.scope) ?? null;
-  const known = view.data?.snapshot?.subscriptionAuth != null, models = list(t.modelSelection?.candidates).length, parts = models === 0 || agentOf(view) ? null : namedParts(view, t.modelSelection);
+  const known = view.data?.snapshot?.subscriptionAuth != null, models = list(t.modelSelection?.candidates).length, parts = models === 0 || agentOf(view) ? null : namedParts(view, t.modelSelection, { of: t });
   // An agent's read of the file leaves the weights out: a shared pool is drawn from the pools' own read, and one of its own is counted, never drawn as equal shares.
   const mix = parts === null ? null : known ? mixLine(parts) : mixDrawn(parts, null);
   const dep = view.data?.triggerEditor?.defaults ?? {}, ref = [t.provider ?? dep.provider, t.model ?? dep.model].filter((v) => typeof v === "string").join("/");

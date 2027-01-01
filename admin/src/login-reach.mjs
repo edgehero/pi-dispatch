@@ -263,13 +263,15 @@ export function loginsOfWork({ status, on, run, projects, deployment = null, gro
   return { logins: [...out.values()], unsure, lost, refused, shut, bare, free };
 }
 
+/** Whether a plan is all that can pay for a provider's models: pi has no key variable for it, as for Google AI Ultra. */
+export const onlyPlanPays = (provider) => SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) && subscriptionRoute(provider).keyEnv.length === 0;
+
 /**
  * What pays for the calls of `{ on, run }` to `provider` (issue #1844): `["plan"]`, `["key"]`, or both, where one of its projects has a login and another has none, or where one machine that takes it has a default and
  * another signs in with its key. Null where that is not known. `hosts` are the machines that are there, as they say which keys they hold (`credProviders`).
  */
 export function payersOfWork({ status, on, run, projects, deployment = null, groups = null, hosts = null }, provider) {
-  // A plan that pi has no key variable for, as Google AI Ultra, is all that can pay for its models.
-  if (SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) && subscriptionRoute(provider).keyEnv.length === 0) return ["plan"];
+  if (onlyPlanPays(provider)) return ["plan"];
   const work = loginsOfWork({ status, on, run, projects, deployment, groups }, provider);
   if (work === null) return null;
   // With no login of it anywhere a key pays, whatever a file that was not read would say.

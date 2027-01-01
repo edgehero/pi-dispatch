@@ -86,8 +86,8 @@ const CHECK_SAYS = Object.freeze({ "can-run": "Can run, by its key's budget", "l
 const CHECK_STOPS = Object.freeze({ "budget-spent": "Its key's budget is spent", "key-refused": "Its key is refused by its provider", "call-failed": "Its last check's call failed" });
 /** What stops a candidate now, or null: the read's own words, and for an agent's copy, which holds none, what its state and its share say. */
 export const stopOf = (c) => c.stoppedBy ?? STATE_STOPS[c.state] ?? CHECK_STOPS[c.check?.text ? null : c.check?.state] ?? (c.stoppedBy === undefined && c.shareNow === 0 && (c.leftOut ?? c.share !== 0) ? "It cannot run now; an operator reads why" : null);
-/** What has to be put right before anybody knows who pays for a candidate (issue #1868), or null. It may still be drawn, so it is no stop of it. */
-export const payerStop = (c) => (c.payerUnread === true ? "The groups of logins could not be read" : null);
+/** What has to be put right before anybody knows who pays for a candidate, or on which login it runs (issue #1868), or null. It may still be drawn, so it is no stop of it. */
+export const payerStop = (c) => (c.payerUnread === true || c.loginUnread === true ? "The groups of logins could not be read" : null);
 /** What becomes of a run whose pool can run none of its models: refused where all of them are an agent's that takes no jobs (issue #1778), and waiting for the rest. */
 export const noneRuns = (candidates, differs = null) => (list(candidates).length > 0 && list(candidates).every((c) => c.agentShut === true) ? `so its runs are refused${differs === "agents" ? ", but not those of an automation that stays with pi" : ""}` : runsRefused(candidates) ? "so its runs are refused" : "so its runs wait");
 /** Whether every job of it is refused for its logins (issue #1844): a login that is left out for one provider stops them all, beside a model whose agent takes no jobs. */
@@ -202,7 +202,7 @@ export function modelsPoolLogins(view) {
     if (c.onCredit) return html`full${until(c.planUntil)}, on its included credit`;
     const stop = stopOf(c);
     if (stop !== null) return html`${c.stoppedCode === "plan-window-full" ? "full" : midSentence(stop)}${until(c.stoppedUntil)}, left out`;
-    return m.cooldownsUnread === true || c.payerUnread === true ? "whether it can run is not known" : isPlanName(String(c.ref).split("/")[0], c.planOrKey) ? "can run" : "paid, as in any pool";
+    return m.cooldownsUnread === true || payerStop(c) !== null ? "whether it can run is not known" : isPlanName(String(c.ref).split("/")[0], c.planOrKey) ? "can run" : "paid, as in any pool";
   };
   const tables = apart.map((pools) => {
     const shown = pools.slice(0, COLUMNS), refs = shown[0].candidates.map((c) => c.ref), name = shortNames(refs), shares = poolShares(shown[0]);

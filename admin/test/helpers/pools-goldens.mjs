@@ -97,10 +97,10 @@ export async function drawPools(name, { role = "operator", readOnly = false, que
   return (await renderPage(name, { session: { name: role === "operator" ? "ops" : "watcher", role }, data: all, query, readOnly })).html;
 }
 
-/** An automation of the story on its own pages, with the pools of this file and a published ChatGPT and Google login: `run` is what its entry adds. `sawFile` is handed the file it was drawn from. */
+/** An automation of the story on its own pages, with the pools of this file and a published ChatGPT and Google login: `run` is what its entry adds. `sawFile` is handed the file it was drawn from, and `groupsUnread` is a file whose groups of logins don't read (issue #1868). */
 export const drawPoolAutomation = (over = {}) => (page) => drawAutomation({
   page, logins: (status) => { status.connections = poolsView().subscriptionAuth.connections; }, ...over, file: { pools: POOLS_FILE, roles: { default: { planner: OPUS } }, ...over.file },
-  models: (doc) => { over.sawFile?.(doc); return poolsView({ entries: doc.triggers, pools: doc.modelPools, roles: doc.modelRoles, drawn: [], comparison: false, ...(over.modelAgents ? { modelAgents: over.modelAgents } : {}), ...(over.tried ? { trials: [agentTrial({ at: NOW - DAY })] } : {}) }); },
+  models: (doc) => { over.sawFile?.(doc); return poolsView({ entries: doc.triggers, pools: doc.modelPools, roles: doc.modelRoles, drawn: [], comparison: false, ...(over.modelAgents ? { modelAgents: over.modelAgents } : {}), ...(over.tried ? { trials: [agentTrial({ at: NOW - DAY })] } : {}), ...(over.groupsUnread ? { loginGroups: "unread", hosts: ON_MINI1, signedOut: false } : {}) }); },
   state: { ...over.state },
 });
 
@@ -134,8 +134,9 @@ const fixedTo = (worker) => AGENT_ENTRIES.map((entry) => (entry.name === "Fix bi
 const HELD_BILLING = Object.freeze({ projectRows: PROJECTS.map(({ id, members }) => ({ id, members, ...(id === "billing" ? { logins: { anthropic: "claude-work" }, onlyLogins: { anthropic: true } } : {}) })) });
 const REFUSED_ENTRIES = Object.freeze(AGENT_ENTRIES.map((entry) => (entry.name === "Fix billing issues" ? { on: { type: "cron", id: "billing", pattern: "0 6 * * 2" }, name: entry.name, run: { ...entry.run, repository: "acme/billing", task: "Fix the oldest billing issue.", modelSelection: { strategy: "random", candidates: [SONNET, SOL] }, models: [SONNET, SOL], logins: { anthropic: "claude-other" }, onlyLogins: { anthropic: true } } } : entry)));
 const bothPay = () => tried({ entries: fixedTo("mini2"), hosts: ON_MINI1 }), refusedPool = () => ({ view: poolsView({ signedOut: false, entries: REFUSED_ENTRIES, hosts: ON_MINI1, drawn: DRAWN.slice(0, 2), ...HELD_BILLING }), entries: REFUSED_ENTRIES });
-const IN_A_GROUP = Object.freeze(AGENT_ENTRIES.map((entry) => (entry.run.modelSelection === undefined ? entry : { ...entry, run: { ...entry.run, onlyLogins: { anthropic: "team" } } })));
-export const payerUnread = (loginGroups = "unread") => ({ entries: IN_A_GROUP, view: poolsView({ signedOut: false, entries: IN_A_GROUP, hosts: ON_MINI1, loginGroups }) });
+const inAGroup = (onlyLogins) => AGENT_ENTRIES.map((entry) => (entry.run.modelSelection === undefined ? entry : { ...entry, run: { ...entry.run, onlyLogins } }));
+const IN_A_GROUP = Object.freeze(inAGroup({ anthropic: "team" }));
+export const payerUnread = (loginGroups = "unread", held = null, entries = held === null ? IN_A_GROUP : inAGroup(held)) => ({ entries, view: poolsView({ signedOut: false, entries, hosts: ON_MINI1, loginGroups }) });
 const agentEdit = (view, more = {}) => drawPools("models-edit", { ...view, query: { agent: "google-ai-ultra" }, ...more, data: { modelChecks: null } });
 const longAutomation = drawPoolAutomation({ query: "", file: { pools: { default: { ...POOLS_FILE.default, [LONG]: LONG_POOL } }, run: { ...SHARED, modelSelection: { strategy: "random", pool: LONG }, mergeGrant: { ...GRANT, review: { ...GRANT.review, pool: LONG } } } } });
 const edit = (query, run, over = {}, page = "trigger-edit") => drawPoolAutomation({ query, ...over, file: { ...over.file, run } })(page);

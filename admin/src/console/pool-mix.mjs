@@ -36,7 +36,7 @@ export function mixParts(pool, { known = true } = {}) {
   const shares = refs.length === 0 ? new Map() : new Map(modelSelectionShares({ strategy: "random", candidates: refs, ...(weights === null || weights === undefined ? {} : { weights }) }).map((row) => [row.ref, row.share]));
   // An agent's copy says only whether a model runs on a plan (`onPlan`): the plan's own name follows from it.
   const on = (c) => c.payerUnread === true ? "who pays is not known" : c.planOrKey ?? providerPlanOrKey(c.ref.split("/")[0], { subscription: c.onPlan === true });
-  return rows.map((c, i) => ({ letter: letterOf(i), ref: c.ref, name: name(c.ref), on: on(c), kind: c.payerUnread === true ? "rest" : c.onExtraUsage ? "paid" : planKind(c.ref, on(c)), set: least(Number.isFinite(c.share) ? c.share : shares.get(c.ref) ?? 0), now: known && Number.isFinite(c.shareNow) ? (leftOut(c) ? 0 : least(c.shareNow)) : null, stop: c.stoppedBy ?? null, ...(c.payerUnread === true ? { payerUnread: true } : {}) }));
+  return rows.map((c, i) => ({ letter: letterOf(i), ref: c.ref, name: name(c.ref), on: on(c), kind: c.payerUnread === true ? "rest" : c.onExtraUsage ? "paid" : planKind(c.ref, on(c)), set: least(Number.isFinite(c.share) ? c.share : shares.get(c.ref) ?? 0), now: known && Number.isFinite(c.shareNow) ? (leftOut(c) ? 0 : least(c.shareNow)) : null, stop: c.stoppedBy ?? null, ...(c.payerUnread === true ? { payerUnread: true } : {}), ...(c.loginUnread === true ? { loginUnread: true } : {}) }));
 }
 /** The same of a pool nobody read the state of: a run's record, a proposal. */
 export const mixOfRefs = (candidates, weights = null) => mixParts({ candidates: candidates.map((ref) => ({ ref, planOrKey: providerPlanOrKey(ref.split("/")[0], { subscription: false }) })), weights });
