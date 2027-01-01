@@ -558,6 +558,25 @@ do](console.md#a-session-that-handles-your-requests) says what it can never do. 
 **Update every worker.** A question that waits behind an answer makes that record version 10. An older worker leaves the record alone, and the answer with it, until a worker of this version takes it. An older console says that a newer release wrote it. To go back, answer what is open first and let
 those runs end.
 
+### Fixes of the worker, the receiver and the services (#1845, #1846, #1849, #1852, #1864, #1877)
+
+**Two things to do:**
+
+- **On a Mac with Homebrew's Node, install the services once more**: `pi-dispatch service install --force`, and the same with `--receiver` and `--console` where you have those. They name Homebrew's fixed link from now on, so the next `brew upgrade` leaves them working ([service](service.md)). `pi-dispatch doctor` names the ones that need it.
+  The **metrics timer** is not one of those services: turn it off and on again in the console. On each computer where you installed the
+  sandbox opener, run `pi-dispatch opener install --config sandbox-hosts.json` again.
+- **On GitHub, look at how you start a job by label.** The label you add now [picks the trigger](triggers.md#trigger-types-what-fires-each-one-and-what-it-runs). Until now any label on an item that carried a job label started that job again. If you used that to run a job again, take the job label off and put it back.
+
+What else is different:
+
+- **Two job labels put on together start both jobs.** The first trigger in the file used to take both.
+- **A job that used its tools ends at any limit of its subscription**, also when the plan shows room right after ([a limit while a job runs](subscription-auth.md#a-limit-while-a-job-runs)). Starting it again could push or comment twice.
+- **A ChatGPT plan that says in words alone that it is full counts as full.** Its model rests, and a pool draws another one without losing an attempt.
+- **A container that hung while it was starting is tried again**, where it ended as `idle` before.
+- **A failed folder run that an event started leaves Needs you** once the same automation worked there again.
+
+There is nothing to move. An older worker or receiver keeps its own rule, so update them together.
+
 ## 5.9.1: goals with subgoals, the tasks you have already, pictures with a task, and when it is done
 
 5.9.1 ships everything since 5.9.0. First what to do and in which order, then what changes by itself and how to go back. Each new thing has a part of

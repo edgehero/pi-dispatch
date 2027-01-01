@@ -99,8 +99,9 @@ test("the same account signed in again while a job runs cannot be told from anot
 	assert.deepEqual([ran.starts, ran.end.reason], [1, "subscription-limit-after-tools"]);
 });
 
-test("a token renewed while a job runs is the same sign-in: the plan is read, and room starts it again", async () => {
-	for (const [used, starts] of [[20, 2], [100, 1]]) {
+test("a token renewed while a job runs is the same sign-in: the plan is read under it, and the job ends whatever it shows", async () => {
+	// Since issue #1845 room in the plan starts it no second time: the tools ran.
+	for (const used of [20, 100]) {
 		const w = world();
 		await w.auth.login("claude");
 		const before = await w.row("anthropic");
@@ -111,7 +112,7 @@ test("a token renewed while a job runs is the same sign-in: the plan is read, an
 		} });
 		const after = await w.row("anthropic");
 		assert.deepEqual([after.signInId, after.generation], [before.signInId, before.generation + 1], "renewed, and the same sign-in");
-		assert.equal(ran.starts, starts, `${used}% used`);
+		assert.deepEqual([ran.starts, ran.end.reason], [1, "subscription-limit-after-tools"], `${used}% used`);
 	}
 });
 

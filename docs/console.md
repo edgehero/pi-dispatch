@@ -5039,7 +5039,9 @@ the console read it, so a host whose clock runs behind reads as beating to a scr
 scheduler's `name` in `schedulers` is its cron trigger's id, or null for a schedule whose id the console does not take
 (never its job name).
 Each failed job in `failed.rows` carries `supersededBy`: the id of a later run of the same work that completed after
-it failed, or null (both roles; a job with one is not counted as to fix).
+it failed, or null (both roles; a job with one is not counted as to fix). The same work is a schedule's next run, a run for
+the same issue or pull request with the same flow, or, in a folder, a run of the same automation an event started there
+(issue #1877). A task a person ran in a folder is its own work, and no later run stands in for it.
 Whether a park is being answered is not in `/api/state`; `/api/run` says it per run (`pendingRunOnTarget`).
 The question of a [To do](questions.md#a-to-do) (`options: "todo"`) carries `todo`: how many `steps` it has and how many
 are `ticked`, the day it is `neededBy`, and its `hold` (`{kind, until}`), for every role. The task of one that is held

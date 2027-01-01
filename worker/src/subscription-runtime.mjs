@@ -369,12 +369,25 @@ export function makeSubscriptionRuntime({ auth, quota, credits = null, now = Dat
 		return null;
 	}
 	/**
+	 * When the limit of the job's own plan is known to reset, off what is stored of it, or null (issue #1846): for a refusal in words, which
+	 * names no time. Of several full windows the last one, since the plan is shut until then.
+	 */
+	async function knownReset(job, snapshots) {
+		const snapshot = snapshots.find((row) => row.provider === job.provider);
+		if (!snapshot) return null;
+		const status = await quota.read(subscriptionIdentity(snapshot));
+		const resets = (status?.windows ?? []).filter((row) => row.state === "exhausted" && row.resetAt > now()).map((row) => row.resetAt);
+		return resets.length === 0 ? null : Math.max(...resets);
+	}
+	/**
 	 * Records what a verified refusal says of a connection the attempt ran on, and answers what became of its limit:
 	 * - `{ quotaExhausted: true }`: the root's limit is confirmed, which may also grant a random draw another candidate;
 	 * - `{ limitStands: true }` (issue #1592): a limit of a connection of this attempt that is confirmed on an auxiliary, or
 	 *   that nothing here rules out (another binding by now, a reading that names no state, a refusal that could not be
-	 *   recorded). It never grants a draw: it only says that the job must not be started again after its tools ran;
+	 *   recorded). It never grants a draw;
 	 * - nothing: no such limit, or a fresh reading that shows room, which makes the refusal a passing throttle.
+	 * None of them says whether the job may be started again after its tools ran: since issue #1845 no limit of a
+	 * subscription lets it (subscription-limit.mjs `limitOfSubscription`), whatever the plan shows now.
 	 * The reading is judged for the models the attempt could call, as admission judges it (`statusForModel`): a week that
 	 * counts for another model alone is no limit of this job. The root's own model alone confirms the root's limit.
 	 * A read or a write that fails throws, and the caller reads that as not ruled out.
@@ -577,5 +590,5 @@ export function makeSubscriptionRuntime({ auth, quota, credits = null, now = Dat
 	 * cannot be read: the check that follows then meets the same file and answers why, as it always did.
 	 */
 	const defaults = async () => { try { return await auth.defaults(); } catch { return null; } };
-	return { defaults, check, inspectPolicy, prepare, validate, signedOut, observe, settleTrial, releaseUnstartedTrial, usage, status, extend, current, watch: (snapshot, changed) => auth.watch?.(snapshot.connectionId, changed) };
+	return { defaults, check, inspectPolicy, prepare, validate, signedOut, observe, knownReset, settleTrial, releaseUnstartedTrial, usage, status, extend, current, watch: (snapshot, changed) => auth.watch?.(snapshot.connectionId, changed) };
 }

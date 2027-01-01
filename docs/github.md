@@ -199,7 +199,7 @@ A `pi:after:2026-12-01` label beside a job label, or `<phrase> after 2026-12-01`
 date ([wait-for.md](wait-for.md#dated-requests)). GitHub sends a date change as two deliveries, `unlabeled` and
 `labeled`, in either order: while both labels are on, the later date holds, so the order does not matter. Removing the
 date label or the job label (an `unlabeled` delivery, or the poller's `unlabeled` entry) wakes the held job, which
-reads the item and ends. GitHub re-fires a label rule whenever any label is added to a labelled item: a re-fire with
+reads the item and ends. A date label put on an item that carries its job label fires that label's rule again: a re-fire with
 the same date joins the held job silently, and one after the date label was removed ends `deferred-start-pending`
 rather than running.
 

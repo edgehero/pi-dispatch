@@ -35,6 +35,20 @@ export function firstMatchingRule(rules, L) {
 }
 
 /**
+ * Whether the label a `labeled` event added may open a rule (issue #1852): one of the rule's own `any` or `all` labels. The
+ * rest of the rule still reads every label on the item. Without this, any label put on an item that carries a job label
+ * already started that job again, and a second job label started the first one's job.
+ *
+ * True for an event that names no label, which keeps the rule it had, and for a date label (issue #1126), which dates the
+ * job label already there. And for a rule with no positive label, which no label can open more than another.
+ */
+export function addedMayOpen(added, predicate) {
+	if (typeof added !== "string" || isDateLabel(added)) return true;
+	const wanted = [...(predicate?.any ?? []), ...(predicate?.all ?? [])];
+	return wanted.length === 0 || wanted.includes(added);
+}
+
+/**
  * The label that satisfied a matched rule's positive selector, for `trigger.matched.label`: the first
  * `any` entry present in `L`, else `all[0]` (all ⊆ L holds whenever the rule matched, so membership is
  * guaranteed), else null. Deterministic in rule order -- honest about WHICH label opened the gate, not

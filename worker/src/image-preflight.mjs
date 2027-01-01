@@ -134,7 +134,7 @@ export function makeImagePreflight({ image, spawnFn = spawn, bin = "docker", cop
 /** The capability of a runner that opens a job's login where no pi session does (issue #1840, image/runner/src/login-alone.mjs). */
 export const LOGIN_ALONE_CAPABILITY = "loginAlone";
 /** Whether `job` asks its model straight on the runner's runtime, with no pi session: the modes run-job.mjs returns from before it builds a loader. */
-const asksWithNoSession = (job) => Boolean(job?.questionGrouping || job?.modelPoolCheck || job?.dispatcherDecision || job?.council || job?.taskDraft || job?.fixDraft);
+export const asksWithNoSession = (job) => Boolean(job?.questionGrouping || job?.modelPoolCheck || job?.dispatcherDecision || job?.council || job?.taskDraft || job?.fixDraft);
 
 /**
  * The image capability gates, ONE table (issues #501, #502 made it one; each row predates them). A row is a

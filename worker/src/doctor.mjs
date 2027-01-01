@@ -143,7 +143,9 @@ import { checkDisplays, displayTargets } from "./doctor-display.mjs";
 import { COMPOSE_VALKEY_OVERRIDE, VALKEY_PASSWORD_KEY, VALKEY_PASSWORD_HOWTO, VALKEY_PORT_KEY, isLoopbackHost, valkeyContainerOwner, valkeyPasswordProblem, valkeyPortConflict } from "./valkey-auth.mjs";
 import { urlShown, valkeyContextFromResolution, valkeyPasswordFor, valkeyUrlProblem } from "./valkey-endpoint.mjs";
 import { SANDBOX_TOMBSTONE_STUCK_MS, isSandboxTombstone, sandboxTombstoneAge } from "./sandbox-store.mjs";
-import { installedConsoleUnitPath, installedUnitPaths, readUnitSeam, readUnitUser, unitSetsUmask } from "./service.mjs";
+import { homebrewLinkOf } from "./node-path.mjs";
+import { metricsTimerNode, metricsTimerPaths } from "./machine-ops.mjs";
+import { installedConsoleUnitPath, installedUnitPaths, readUnitNode, readUnitSeam, readUnitUser, unitSetsUmask } from "./service.mjs";
 import { CONTAINER_HOME, SHIPPED_IMAGE_UID, SIZE_LABEL_CPU, SIZE_LABEL_MEM } from "./container-spec.mjs";
 import { DEFAULT_JOB_SIZE, codemodeWorkersOf, cpuCeilingCenti, formatCpus, formatMemory, jobSizeDefaults, resolveJobSize } from "./job-size.mjs";
 import { projectFlows } from "./trigger-projects.mjs";
@@ -2118,6 +2120,7 @@ export async function collectChecks(shellVars, seams) {
 	const services = await installedServices(seams);
 	checks.push(...(await envSetupChecks(env, seams, envSetupSources(env, services))));
 	checks.push(...serviceUmaskChecks(services));
+	checks.push(...serviceNodeChecks([...services, ...metricsTimerService(seams)], fileExists));
 	// Issue #481 (PR #485's final review): WHICH script may supply a value, by one strict rule. A value missing from this
 	// shell and the `.env` is one an --env-setup script may export, invisible to doctor by design (docs/secrets.md), so
 	// its refusal is softened to a ⚠ naming the script, but ONLY where every installed service of this folder that READS
@@ -10598,7 +10601,7 @@ async function installedServices(seams) {
 			if (seam.deployDir !== cwd) continue;
 			// Issue #1371: whether the unit sets the service's umask, and whether it is a console granted host setup (the
 			// reinstall's flag), read off the same text.
-			found.push({ which, source: path, setup: seam.setup, umask: unitSetsUmask(text, platform), hostSetup: which === "console" && /(?:^|\s|>)--host-setup(?:\s|<|$)/m.test(text) });
+			found.push({ which, source: path, setup: seam.setup, umask: unitSetsUmask(text, platform), node: readUnitNode(text, platform), hostSetup: which === "console" && /(?:^|\s|>)--host-setup(?:\s|<|$)/m.test(text) });
 		}
 	}
 	return found;
@@ -10617,8 +10620,37 @@ function serviceUmaskChecks(services) {
 		ok: false,
 		warn: true,
 		label: `the ${s.which}'s service unit (${s.source}) sets no umask, so under a session umask of 002 the files it writes are writable by its group`,
-		fix: `install it again with this release: pi-dispatch service install --force${s.which === "worker" ? "" : ` --${s.which}`}${s.hostSetup ? " --host-setup" : ""}`,
+		fix: `install it again with this release: ${reinstallOf(s)}`,
 	}));
+}
+
+const reinstallOf = (s) => `pi-dispatch service install --force${s.which === "worker" ? "" : ` --${s.which}`}${s.hostSetup ? " --host-setup" : ""}`;
+
+/** The metrics timer of this user as such a service: it names a Node of its own, and it is the console that writes it. */
+function metricsTimerService({ platform, home }) {
+	if (platform !== "linux" && platform !== "darwin") return [];
+	return [{ which: "metrics timer", source: metricsTimerPaths({ platform, home })[0], node: metricsTimerNode({ platform, home }), fix: "turn the metrics timer off and on again in the console" }];
+}
+
+/**
+ * Issue #1849: a service whose Node is gone, or stands in a version's folder that Homebrew's next update removes. A running service holds
+ * its open files, so it shows at the next restart alone, perhaps weeks later. The first also covers nvm, fnm and the like, which have no
+ * fixed link. A warning: the service may still run.
+ */
+function serviceNodeChecks(services, fileExists) {
+	return services.filter((s) => s.node).flatMap((s) => {
+		const link = homebrewLinkOf(s.node);
+		const gone = !fileExists(s.node);
+		if (!gone && (link === null || !fileExists(link))) return [];
+		return [{
+			ok: false,
+			warn: true,
+			label: gone
+				? `the ${s.which}'s service (${s.source}) starts ${s.node}, which is not there any more, so it cannot start again`
+				: `the ${s.which}'s service (${s.source}) starts one version of Homebrew's Node (${s.node}), and an update of Node removes that folder`,
+			fix: s.fix ?? `install it again with the Node you have now: ${reinstallOf(s)}`,
+		}];
+	});
 }
 
 /**

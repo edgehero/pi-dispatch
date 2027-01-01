@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { IDLE_BEFORE_WORK_COMMENT } from "../src/comment-tables.mjs";
 import { DAEMON_APPLIES_BOUNDS, DOCKER_ENDPOINT_LOCAL, OBSERVATIONS, PODMAN_ADDS_NO_MOUNTS, PODMAN_BOUNDS_DELEGATED, PODMAN_SERVICE_LOCAL, RUNTIME_ADDS_NO_MOUNTS } from "../src/backends.mjs";
 import { test } from "node:test";
 import { budgetCapsFor, parseScopedLimits, scopeKeyPrefix } from "../src/scoped-limits.mjs";
@@ -517,6 +518,20 @@ test("issue #888: a worker stop names its limit -- idle, stalled, the ceiling, a
 		assert.equal(r.outcome, "policy", "never retried");
 		assert.deepEqual(posted, [TERMINAL_COMMENTS[reason]]);
 	}
+});
+
+test("an idle stop before the run began to work says that there is no partial work, and every other stop keeps its words (issue #1864)", async () => {
+	const told = async (answer, more = {}) => {
+		const posted = [];
+		const { deps: d } = deps({ runContainer: async () => ({ code: 137, aborted: true, ...answer }), comment: async (_j, t) => posted.push(t), ...more });
+		assert.equal((await runJob(ghJob, d)).outcome, "policy");
+		return posted;
+	};
+	assert.deepEqual(await told({ abortReason: "idle", unbegun: true }), [IDLE_BEFORE_WORK_COMMENT]);
+	assert.doesNotMatch(IDLE_BEFORE_WORK_COMMENT, /may exist/);
+	assert.deepEqual(await told({ abortReason: "idle" }), [TERMINAL_COMMENTS.idle]);
+	assert.deepEqual(await told({ abortReason: "idle", unbegun: true }, { ranBefore: true }), [TERMINAL_COMMENTS.idle], "an earlier attempt may have left something");
+	assert.deepEqual(await told({ abortReason: "max-minutes", unbegun: true }), [TERMINAL_COMMENTS["max-minutes"]]);
 });
 
 test("issue #888: the runner's own idle or stalled stop is a policy exit under its own name, with its own comment", async () => {

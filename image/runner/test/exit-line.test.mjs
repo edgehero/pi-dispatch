@@ -573,7 +573,9 @@ test("`loaded` rides every path a run can end on: the decided line, the catch li
 	assert.equal(bodyOf(linedWith({ code: 0, reason: "stop", turns: 0, retryTurns: 0, toolsStarted: 0, replaySafe: false })).loaded.at, "ready", "the classifier's shape");
 	const src = readFileSync(new URL("../run-job.mjs", import.meta.url), "utf8");
 	assert.equal(src.match(/exitWriter\.note\(\{ loaded/g)?.length, 1);
-	assert.equal(src.match(/\bwriteAllSync\(/g)?.length, 1, "one write, inside the one writer: no exit line skips what is noted");
+	// The other such write says that a model was asked while the job loads (issue #1864), and is no exit line.
+	const writes = src.match(/\bwriteAllSync\(.*/g) ?? [];
+	assert.deepEqual([writes.length, writes.filter((write) => !write.includes('event: "model_asked"')).length], [2, 1], "one write of an exit line, inside the one writer: none skips what is noted");
 });
 
 test("the supervisor's own line names no `loaded`: its writer notes nothing, which is how the worker can tell the runner never said", async () => {

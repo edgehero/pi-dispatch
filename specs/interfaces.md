@@ -629,7 +629,8 @@ Evidence convention as in `constitution.md`.
 - **The spent line (AMENDED 2026-12-24, #1603)**: while a job is at work its runner writes `{ "event": "spent", "jobId", "tokens" }`,
   signed under the exit line's key (`writeSpent`, `image/runner/src/spent.mjs`), at most every `SPENT_EVERY_MS` (10 s) and only when an
   amount changed. `tokens` holds the meter's `SPENT_FIELDS` alone, child runs included as the exit line's are. It is FOR A PAGE AND NEVER
-  FOR A SETTLEMENT: nothing is stopped, refused or booked by it, and a run settles from its exit line as before. A runner without a key
+  FOR A SETTLEMENT: nothing is stopped, refused or booked by it, and a run settles from its exit line as before. AMENDED 2027-01-01 (#1864): that one came at
+  all is one of the signs that a run had begun to work; its amount is none. A runner without a key
   writes none, since an amount any tool could have written is no amount; none follows the exit line; a resident's runner writes none. No
   code is new. An older worker reads past it (`event` is inside the signed bytes), and an older image writes none. Where the worker
   keeps it: `INT-RUN-SPENT-KEY`.
@@ -4832,6 +4833,19 @@ a sandbox not confirmed gone marks the run's result `lingering`, its exit code u
     ends the attempt as any close does, and the aborted result gains `clientKilled: true` and `started`: `true` on any
     stdout byte (only the container's own output reaches the CLI's stdout), any record that verified under the attempt's
     key or any activity reading; `false` when the activity watch was armed and none came back; `null` without the watch.
+    **AMENDED 2027-01-01 (#1864)**: with the watch armed, on a run that says so before it asks a model, a byte
+    is no evidence by itself: the runner writes `usage_meter` while it still loads. That line carries `firstCall: "said"` when
+    both halves of the meter stand, which promises `model_asked {}` at the first call the meter sees, or BEFORE the first
+    program that the runner's process starts (`watchProgramStarts`: it may be a pi, or start one, and a synchronous start blocks
+    the loop that would see it), or at the first pi process or child ledger that the child watch finds, until `activity_watch` is
+    written. It is written at once and past `process.stdout`, which an extension shares. A call an extension makes around the meter
+    is not said, as it is counted nowhere. There the evidence is
+    one of those two lines, a verified `spent` line, the exit line of a runner that ended by itself, a verified record or a reading. Any byte stays the
+    evidence where the first meter line makes no such promise (an older image), and where a model may be asked with no watch
+    line before it: a mode with no pi session (`asksWithNoSession`), a watch, another agent's job. An aborted result of such a
+    run with none of a work line, a record and a reading also has `unbegun: true`, killed client
+    or not, and an `idle` stop of it is told in words that name no partial work (`IDLE_BEFORE_WORK_COMMENT`), but for a recovery run and
+    a job that an earlier attempt ran for (`ranBefore`), which say what they said.
     Every other result has neither key, but `started: false` alone on one stopped before the runtime was asked for a container (AMENDED
     2026-12-15, #1470: an answer's run needs to know it). After a kill, each runtime step of the teardown (the job network's detach and
     removal, its runtime read) is killed at 2.5 s (`TEARDOWN_STEP_AFTER_KILL_MS`), leaving the network for the boot
@@ -5431,7 +5445,7 @@ contract governs the argv of one container, this governs the estate that argv jo
     | proxy in any other state (`restarting`, `stopping`, `removing`, Podman's `stopped` between restarts, a word no runtime prints yet; issue #453) | INFRA, pre-spend, **retried once, then failed** (the queue's two attempts), the message naming the proxy and its state: a state on its way somewhere is not a policy, and a crash loop fails its jobs rather than holding them. `pi-dispatch doctor` says ✗ for a crash loop, docker's `restarting` and, since PR #456's final check, Podman's `stopped` and `restarting`, because every job fails; ⚠ only for a transient word |
     | proxy running but not this deployment's (another squid digest, entrypoint, command or mount) | **admitted**: the gate reads the status word alone and is no guarantee of which proxy it is. `pi-dispatch doctor` says ✗ for a running stale shipped proxy and `pi-dispatch up` offers to replace it (issue #453), whose image, entrypoint or command alone is ground enough while a mount cannot be compared on this host (PR #456's final check); one stale on its mounts alone is not offered then, and doctor's fix names the commands instead |
     | daemon silent | INFRA `container-never-started`, **retried**, reservation refunded |
-    | runtime silent at the stop (issue #1104: a time limit stopped a watched container that never wrote a line, and the CLI child had to be killed) | INFRA `container-never-started`, reservation refunded, under the conditions `INT-CONTAINER-RUNTIME-CONTRACT` names ("A CLI child that outlives the abort"); **retried** while attempts are left, once the host budget's sweep has removed the container (a scheduled tick has none, and its next tick waits on the folder); the job network's detach and removal each killed at 2.5 s, a network left for the boot reaper |
+    | runtime silent at the stop (issue #1104: a time limit stopped a watched container that never wrote a line, or since #1864 none past its runner's loading, and the CLI child had to be killed) | INFRA `container-never-started`, reservation refunded, under the conditions `INT-CONTAINER-RUNTIME-CONTRACT` names ("A CLI child that outlives the abort"); **retried** while attempts are left, once the host budget's sweep has removed the container (a scheduled tick has none, and its next tick waits on the folder); the job network's detach and removal each killed at 2.5 s, a network left for the boot reaper |
     | `podman` venue, Podman 4.x or an unreported version, proxy up, the rootless network keeper not holding (not running, or running off its own bridge network) | INFRA `netns-keeper-not-holding`, **retried**, pre-spend, the message naming the keeper and what to run (issue #458). "Holding" is also running for 3 s and not started more than 15 s after the proxy (a joint start measured 4 to 63 ms apart); one that started later asks for the PROXY's restart, and a keeper not running under a proxy up longer than that is told both steps, since a teardown while it was down may have cut the proxy's route out. Read on every armed job after the proxy, never cached; on 5.x never read. A job that runs out of retries gets a comment naming the keeper |
     | `podman` venue, as above, the keeper running on its own bridge network and not started out of order, but up for under 3 s (issue #476: every joint start of the stack reads it at under a second) | **held, not retried**: moved to the delayed set until it is 3 s old plus 1 s (`moveToDelayed` and `DelayedError`, the podman.service hold's move), no attempt spent, nothing recorded, then judged again by every rule above. The keeper start it waited on is stored on the job; at a later check within 30 s of the last, a new start or no keeper on its bridge is a crash loop, as is still being held 30 s after the hold began: INFRA `netns-keeper-crash-loop`, **retried**, pre-spend, recorded, the message naming both starts and `journalctl --user -u pi-dispatch-netns-keeper.service`, and a job that runs out of retries gets a comment naming the loop. The starts seen are kept on the job outside that window (`netnsKeeperLoopSeen`), so a later attempt of it that fails on the keeper for any reason is `netns-keeper-crash-loop` too. An operator's cancel acknowledged before the hold's move, or before any retry, ends the job as `operator-cancel` instead (`INT-CANCEL-CHANNEL-CONTRACT`) |
     | network create fails | INFRA `container-never-started`, retried; a network the proxy could not join is torn down rather than left half-built |
@@ -6516,6 +6530,11 @@ different shape rather than an extension of this one.)*
   - `issue.labels[].name` and `pull_request.labels[].name` are consumed as a **set**, evaluated by the
     `{any, all, none}` trigger predicate (`REQ-TRIGGER-AUTHOR-GATE`) — this changes *how* the field is
     used, not which fields are read.
+  - **AMENDED 2027-01-01 (#1852): `label.name` picks the rule of a `labeled` delivery**, on `issues` and `pull_request`
+    (`addedMayOpen`, `receiver/src/predicate.mjs`): a rule is matched only when the name is in its own `any` or `all`, and its
+    whole predicate then reads the item's set. A date label and a delivery with no `label.name` match by the set alone, as
+    before. `trigger.matched.label` is the added label where it opened the rule. Before, the first rule in the file that
+    any label of the item fitted took the delivery, so a second job label started the first one's job.
   - **AMENDED 2026-11-28 (#1126): `label.name`, and the `unlabeled` action on `issues` and `pull_request`.** The label
     a `labeled` or `unlabeled` delivery added or took off, its name only, is projected (present only when the payload
     carries one). An `unlabeled` delivery never builds a job: when the removed label is a date label or a positive
@@ -25945,6 +25964,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | Date | Change |
 |---|---|
 | 2026-12-29 (#1746, how full each plan is) | **NEW `INT-PLAN-USE-KEY`**: `dispatch:plan-use`, `dispatch:plan-use-looked` and Google's answer. **`INT-CONSOLE-STATE-API` AMENDED**: `GET /api/plans`. **`INT-SUBSCRIPTION-QUOTA-KEY` AMENDED**: a scoped window's `name`, for display alone; an older worker leaves it out. **`INT-HOST-REQUESTS` AMENDED**: the answer of `auth-usage` has the window `monthly`. |
+| 2027-01-01 (#1852, #1864) | **`INT-WEBHOOK-PAYLOAD-SUBSET` AMENDED**: `label.name` picks the rule of a `labeled` delivery. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**, "A CLI child that outlives the abort": the evidence of a start, and `unbegun`. |
 | 2026-12-28 (#1716, Spend and Change models, calm) | **`INT-DOCTOR-RESULTS-KEY` AMENDED**: `retires`, the day of a retirement. `INT-CONSOLE-STATE-API` UNCHANGED, checked: `/api/spend` gives what it gave. |
 | 2026-12-28 (#1715, a machine's pages, calm) | **`INT-FLEET-UPGRADE` AMENDED**: a machine's `began`. `INT-HOST-REQUESTS` UNCHANGED, checked: Move them asks nothing of a machine. |
 | 2026-12-28 (#1688, days left of a part of the work) | **`INT-ROADMAP-ITEMS` AMENDED**: 400 items a project, the pages of each forge with it, Azure's items in calls of 200, and `itemsWhole` on a row cut by links alone. **`INT-ROADMAP-CONTRACT` AMENDED**: `items-unread` also with items on the path; the snapshot at most 256 KiB, the update 128 KiB and 400 waits. No version moved. **`INT-GOALS` UNCHANGED, checked**: `goalsNow` asks it of every project a goal names, has a part in or a task in, its subgoals' with them, and of one that holds a task kept as its own (`goals:items`, `own` in `goals:now`) which no read holds. A look at the forge between two updates keeps a read that holds every item over facts that do not, and that is no event. `shut` in `goals:items` is new, and nothing released reads that key yet. |

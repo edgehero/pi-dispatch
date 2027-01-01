@@ -1,4 +1,5 @@
 import { canaryLoadOf } from "./src/package-canary.mjs";
+import { watchProgramStarts } from "./src/program-start.mjs";
 import { installSubscriptionCredentials } from "./src/subscription-credentials.mjs";
 import { subscriptionRefreshFetch } from "./src/subscription-refresh-fetch.mjs";
 import { subscriptionRoute } from "./src/subscription-routes.mjs";
@@ -630,7 +631,19 @@ async function main() {
 	// guard, which admits their calls without a charge. Empty unless the entry, the admission and the model list are all
 	// there (notionalProviders says why), so a doubt counts the call against the cap.
 	const notional = notionalProviders({ subscriptions: subscriptionEntries, subscriptionAdmission, allowedModels: cfg.allowedModels });
+	// Issue #1864: the worker reads from the lines of a start whether a model was asked yet. `activity_watch`, below, is written before the
+	// first prompt, but an extension may ask one while it loads: the first such call is said here, and so is the first program one starts,
+	// which may be a pi or start one. Written at once and whole, past a `process.stdout.write` that an extension put its own over.
+	let loading = true;
+	let unwatchStarts = null;
+	const noteAsked = () => {
+		if (!loading) return;
+		loading = false;
+		unwatchStarts?.();
+		writeAllSync(1, `\n${JSON.stringify({ event: "model_asked", jobId: process.env.PI_JOB_ID })}\n`);
+	};
 	const meter = createUsageMeter({
+		onChange: noteAsked,
 		maxTokens: cfg.maxTokens,
 		maxCostMicros: cfg.maxCostMicros,
 		allowedModels: cfg.allowedModels,
@@ -664,7 +677,7 @@ async function main() {
 	// children.
 	// Issue #1098: with the job's notional set, since a pi child holds a subscription admission of its own: its notional calls
 	// leave the cap and join `costNotional` and the allowance, as this runner's own do.
-	childWatch = createChildWatch({ dir: childLedger.dir ?? null, meter, guard: () => policyGuard, log, notional: subscriptionEntries.length > 0 ? notional : null });
+	childWatch = createChildWatch({ dir: childLedger.dir ?? null, meter, guard: () => policyGuard, log, onChild: noteAsked, notional: subscriptionEntries.length > 0 ? notional : null });
 	// Issue #1008: the subscription allowance is the guard's third part, only when the trigger set one. It judges the
 	// same notional set against the meter's own settled notional total, the number the exit line's costNotional carries.
 	// Issue #1136: a resident's guard carries the two bounds its segment settles by (`unansweredBoundMicros`,
@@ -676,7 +689,8 @@ async function main() {
 	const jobRefusal = () => childWatch.refusal() ?? (policyGuard?.refusedWhy() ? { why: policyGuard.refusedWhy(), numbers: policyGuard.refusal() } : null);
 	costRefusalWhy = () => jobRefusal()?.why ?? null;
 	costRefusalNumbers = () => jobRefusal()?.numbers ?? null;
-	const usageMeter = await installProcessUsageMeter({ ModelRuntime, runtime: modelRuntime, meter, log, guard: policyGuard, children: childWatch });
+	const usageMeter = await installProcessUsageMeter({ ModelRuntime, runtime: modelRuntime, meter, log, guard: policyGuard, children: childWatch, saysFirstCall: true });
+	unwatchStarts = watchProgramStarts(noteAsked);
 	// The price table the meter pinned from this runtime, before any extension loads, handed to pi children (issue #587's
 	// review): a child prices every capped call from it. A table that cannot be written leaves a child with none, which
 	// refuses its capped calls.
@@ -1428,6 +1442,8 @@ async function main() {
 	const unsubscribeActivity = activity ? session.subscribe((event) => activity.observe(event)) : () => {};
 	activityExitFields = () => (activity ? { activity: activity.fields() } : {});
 	activityStopAtExit = () => (activityStop === null ? null : { code: EXIT_POLICY, reason: activityStop });
+	loading = false;
+	unwatchStarts();
 	if (activity) log("activity_watch", { idleMs: activityLimits.idleMs, stallMs: activityLimits.stallMs, sampleMs: activity.interval });
 	// The recovery counts (issue #645), on every exit line of a recovering run once recovery has run: integers only.
 	let recovery = null;

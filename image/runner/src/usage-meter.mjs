@@ -1909,6 +1909,7 @@ export async function installProcessUsageMeter({
 	children: childrenHook = null,
 	isStopped = null,
 	prices,
+	saysFirstCall = false,
 }) {
 	// The price table (pinPriceTable, issue #587's review), pinned HERE, before any extension loads: `prices` when the
 	// caller hands one over (a pi child, the parent's table), else the job runtime's, else none.
@@ -2197,6 +2198,9 @@ export async function installProcessUsageMeter({
 		costCapped: meter.costCap !== null,
 		listed: meter.allowed !== null,
 		brake: hardStop !== null,
+		// Issue #1864: the caller writes `model_asked` at the first call this meter sees while the job still loads, so a worker may
+		// read its absence. Not with one half alone, whose calls nobody would see.
+		...(saysFirstCall && accepted ? { firstCall: "said" } : {}),
 	});
 
 	const timer = setInterval(() => {

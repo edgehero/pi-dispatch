@@ -21,10 +21,10 @@ const named = (labels) => labels.map((name) => ({ name }));
 
 /** The index of the rule that takes an event, by the forge's own filter, or null. */
 const takes = {
-	github(groups, { event, action, labels = [], number = 1, verdict }) {
+	github(groups, { event, action, labels = [], number = 1, verdict, added }) {
 		const item = { number, labels: named(labels), author_association: "OWNER", head: {}, base: {} };
 		const review = event === "pull_request" && action === "review_submitted";
-		const subset = { action: review ? "submitted" : action, sender: { id: 2 }, repository: { full_name: "acme/web" }, issue: item, pull_request: item, ...(review ? { review: { state: verdict, body: "words", author_association: "OWNER" } } : {}) };
+		const subset = { action: review ? "submitted" : action, sender: { id: 2 }, repository: { full_name: "acme/web" }, issue: item, pull_request: item, ...(added === undefined ? {} : { label: { name: added } }), ...(review ? { review: { state: verdict, body: "words", author_association: "OWNER" } } : {}) };
 		return filter(review ? "pull_request_review" : event, subset, { triggers: groups }, 1, "d", true);
 	},
 	gitlab: (groups, { event, action, labels = [], number = 1 }) => filterGitLab({ objectKind: event === "pull_request" ? "merge_request" : "issue", action: event === "issues" ? "update" : action, user: { id: 2 }, project: { id: 1, path: "acme/web" }, target: { iid: number, labels: named(labels) }, labelChanges: { previous: [], current: named(labels) } }, groups.gitlab, groups.knownFlows, 1, true, "d"),
@@ -67,7 +67,9 @@ const TESTS = twoLabels.flatMap((any) => twoLabels.flatMap((all) => twoLabels.ma
 const positive = (test) => test.any !== undefined || test.all !== undefined;
 
 for (const forge of FORGES) {
-	const events = LABEL_SETS.map((labels) => ({ event: "issues", action: LABEL_ACTION[forge], labels }));
+	// Issue #1852: GitHub says which label an event added, and the filter asks for it, so every label of a set is tried as that one.
+	const each = (event) => (forge === "github" && event.action === "labeled" ? event.labels.map((added) => ({ ...event, added })) : [event]);
+	const events = LABEL_SETS.flatMap((labels) => each({ event: "issues", action: LABEL_ACTION[forge], labels }));
 
 	test(`${forge}: over every pair of label rules on two labels, the proof says exactly what the filter does`, () => {
 		let claimed = 0;
@@ -93,13 +95,14 @@ for (const forge of FORGES) {
 			off += entries.filter((e) => e.off === true).length;
 			together += got.claims.filter((n) => n.by?.length > 1).length;
 		}
-		assert.ok(together > 10 && off > 500, `${together} rules are taken by several together, beside ${off} switched off`);
+		// GitHub's are fewer since issue #1852: only the rules the added label belongs to can share in taking one.
+		assert.ok(together >= (forge === "github" ? 8 : 11) && off > 500, `${together} rules are taken by several together, beside ${off} switched off`);
 	});
 
 	test(`${forge}: over pull request rules, per action, and on GitHub per review verdict`, () => {
 		const { next, pick } = seeded(11);
 		const actions = [...PR_ACTIONS[forge]].filter((action) => action !== CLOSE[forge]);
-		const prEvents = actions.flatMap((action) => (action === "review_submitted" ? [...REVIEW_STATES] : [undefined]).flatMap((verdict) => LABEL_SETS.map((labels) => ({ event: "pull_request", action, labels, verdict }))));
+		const prEvents = actions.flatMap((action) => (action === "review_submitted" ? [...REVIEW_STATES] : [undefined]).flatMap((verdict) => LABEL_SETS.flatMap((labels) => each({ event: "pull_request", action, labels, verdict }))));
 		let claimed = 0;
 		for (let file = 0; file < 1200; file++) {
 			const entries = Array.from({ length: 2 + next(3) }, () => {

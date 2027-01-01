@@ -70,6 +70,16 @@ test("all four forge label decisions equal their actual receiver filters, with l
   }
 });
 
+test("on GitHub the label that was added picks the rule, as the receiver does it (issue #1852)", () => {
+  const f = setup([label("github", "review", { any: ["review-please"] }), label("github", "bench", { any: ["test-please"] })]);
+  const flow = (labels, previousLabels) => f.check({ ...base, labels, previousLabels }).matched?.flow ?? null;
+  assert.equal(flow(["review-please", "test-please"], ["review-please"]), "bench");
+  assert.equal(flow(["review-please", "docs"], ["review-please"]), null);
+  assert.equal(flow(["review-please"], ["review-please"]), null, "a label that was there already starts nothing");
+  assert.equal(flow(["review-please", "test-please"], undefined), "review", "several at once: the first rule one of them starts");
+  assert.equal(f.check({ ...base, event: "issue-opened", previousLabels: [] }).refusal?.code ?? f.check({ ...base, event: "issue-opened", previousLabels: [] }).code, "input-invalid");
+});
+
 test("first match wins even with equal flows; isolated matches explain shadowing, not two paid starts", () => {
   const f = setup([label("github", "same", { any: ["go"], none: ["blocked"] }), label("github", "same", { all: ["go"] })]);
   const first = f.check();

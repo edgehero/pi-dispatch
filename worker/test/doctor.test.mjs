@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { parseDiskRecord } from "../src/disk-guard.mjs";
 import { test } from "node:test";
+import { metricsTimerFiles } from "../src/machine-ops.mjs";
 import { readPackagedGrantHelper } from "../src/egress-conf-copy.mjs";
 import assert from "node:assert/strict";
 import { chmodSync, closeSync, cpSync, existsSync, fstatSync, lstatSync, mkdtempSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
@@ -1932,11 +1933,15 @@ function setupScript({ mode = 0o755, dirMode = 0o755, name = "setup-env.sh" } = 
 }
 
 // A unit of this release sets the service's umask (issue #1371); `umask: false` plants one installed before it.
+/** The Node the units below start. It is there, so doctor says nothing of it (#1849). */
+const UNIT_NODE = join(tempDir("pi-unit-node-"), "node");
+writeFileSync(UNIT_NODE, "");
+
 const linuxUnit = (deployDir, setup, umask = true) =>
 	`[Service]\n${umask ? "UMask=0022\n" : ""}WorkingDirectory=${deployDir}\nEnvironmentFile=${deployDir}/.env\n` +
 	(setup
-		? `ExecStart=/bin/sh -c 'set -a; . "${setup}" || exit 1; set +a; exec "/usr/bin/node" "/opt/x/cli.mjs" "worker"'\n`
-		: `ExecStart=/usr/bin/node /opt/x/cli.mjs worker\n`);
+		? `ExecStart=/bin/sh -c 'set -a; . "${setup}" || exit 1; set +a; exec "${UNIT_NODE}" "/opt/x/cli.mjs" "worker"'\n`
+		: `ExecStart=${UNIT_NODE} /opt/x/cli.mjs worker\n`);
 
 const darwinUnit = (deployDir, setup, umask = true) =>
 	`<dict>\n${umask ? "\t<key>Umask</key>\n\t<integer>18</integer>\n" : ""}\t<key>WorkingDirectory</key>\n\t<string>${deployDir}</string>\n\n\t<key>EnvironmentVariables</key>\n\t<dict>\n` +
@@ -1995,6 +2000,30 @@ test("doctor: a launchd plist carries the same seam, read out of its Environment
 	const code = await runDoctor(seamEnv(), seamDeps(out, { cwd: deployDir, home, platform: "darwin" }));
 	assert.equal(code, 0);
 	assert.match(text(), new RegExp(`✓ env-setup script present \\(${rx(setup)}, named by ${rx(path)}\\)`));
+});
+
+test("doctor: a service whose Node is gone is named, and one on a version's folder of Homebrew before the update removes it (#1849)", async () => {
+	const deployDir = tempDir("pi-deploy-"), prefix = tempDir("pi-brew-"), home = tempDir("pi-unit-home-");
+	const version = join(prefix, "Cellar", "node", "26.12.0"), link = join(prefix, "opt", "node");
+	mkdirSync(join(version, "bin"), { recursive: true });
+	writeFileSync(join(version, "bin", "node"), "");
+	const { path } = installUnit({ platform: "linux", deployDir, home });
+	const said = async (node) => {
+		writeFileSync(path, linuxUnit(deployDir).replace(UNIT_NODE, node));
+		const { out, text } = capture();
+		assert.equal(await runDoctor(seamEnv(), seamDeps(out, { cwd: deployDir, home, platform: "linux" })), 0, "a warning, never a failure");
+		return text().split("\n").filter((line) => line.includes("'s service (")).join("\n");
+	};
+	assert.match(await said(join(prefix, "gone", "bin", "node")), new RegExp(`⚠ the worker's service \\(${rx(path)}\\) starts ${rx(join(prefix, "gone", "bin", "node"))}, which is not there any more, so it cannot start again`));
+	assert.equal(await said(join(version, "bin", "node")), "", "a version's folder that no link of Homebrew stands beside is some other folder");
+	mkdirSync(join(prefix, "opt"));
+	symlinkSync(version, link);
+	assert.match(await said(join(version, "bin", "node")), /starts one version of Homebrew's Node \(.*\), and an update of Node removes that folder/);
+	assert.equal(await said(join(link, "bin", "node")), "", "the link stays");
+	// The metrics timer names a Node of its own, and the console writes it.
+	const [timer] = metricsTimerFiles({ platform: "linux", home, dir: deployDir, execPath: join(prefix, "gone", "bin", "node"), cliPath: "/w/cli.mjs", everyMin: 5 });
+	writeFileSync(timer.path, timer.text);
+	assert.match(await said(join(link, "bin", "node")), new RegExp(`the metrics timer's service \\(${rx(timer.path)}\\) starts .*gone.*, which is not there any more`));
 });
 
 test("doctor: a unit of this folder that sets no umask is named with its reinstall; one that sets it, or another folder's, is not (#1371)", async () => {

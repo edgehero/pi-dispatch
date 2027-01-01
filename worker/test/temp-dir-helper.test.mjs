@@ -149,7 +149,10 @@ test("runs after the failed write", async () => { await new Promise((resolve) =>
 for (const helper of HELPERS) {
 	const name = helper.slice(root.length);
 	test(`${name}: a file whose reader is gone when it writes leaves none of its directories, and still ends as failed (#1669)`, async () => {
-		assert.deepEqual(await unreadChild(helper), { code: 7, by: null, before: 3, left: 0 });
+		// Node's own test runner ends such a file: with 7 on Node 22, with 1 since Node 24 (issue #1851). Both are a failure.
+		const { code, ...rest } = await unreadChild(helper);
+		assert.deepEqual(rest, { by: null, before: 3, left: 0 });
+		assert.ok([1, 7].includes(code), `ended with ${code}`);
 	});
 }
 

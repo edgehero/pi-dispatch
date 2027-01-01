@@ -45,6 +45,7 @@
  * verbs read them, so the drain works even when the rest of the config is broken. It is not the fleet's pause: a
  * peer's own queue is neither paused nor waited for.
  */
+import { lastingNodePath } from "./node-path.mjs";
 import { CONSUMER_SHUTDOWN_MS } from "./consumer-supervision.mjs";
 import { spawn as nodeSpawn } from "node:child_process";
 import { accessSync, constants as fsConstants, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
@@ -499,6 +500,26 @@ export function readUnitSeam(text, platform) {
 }
 
 /**
+ * The Node program an installed unit starts (issue #1849), or null where this cannot tell: another program, or a line somebody wrote by hand
+ * in a form no render has. It reads what `composeEnvSetupExec`, `renderLinuxUnit` and `renderPlist` write. Not nssm's, which is no file.
+ */
+export function readUnitNode(text, platform) {
+	if (typeof text !== "string") return null;
+	let path = null;
+	if (platform === "darwin") {
+		const words = [...(/<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(text)?.[1] ?? "").replace(/<!--[\s\S]*?-->/g, "").matchAll(/<string>([^<]*)<\/string>/g)].map((found) => xmlUntext(found[1]));
+		path = words[0] === "/bin/sh" ? words[2] : words[0];
+	} else if (platform === "linux") {
+		const line = [...text.matchAll(/^ExecStart=(.+?)\r?$/gm)].at(-1)?.[1] ?? "";
+		const word = /^"((?:[^"\\]|\\.)*)"|^([^\s"']+)/;
+		const from = /^\/bin\/sh -c '.*; exec "\$\$@"' sh (.*)$/.exec(line)?.[1] ?? /^\/bin\/sh -c '.*; exec (".*)'$/.exec(line)?.[1] ?? line;
+		const found = word.exec(from);
+		path = found === null ? null : found[2] ?? found[1].replace(/\\(.)/g, "$1").replace(/%%/g, "%").replace(/\$\$/g, () => "$");
+	}
+	return typeof path === "string" && /^\/.*\/node$/.test(path) ? path : null;
+}
+
+/**
  * The account a SYSTEM unit runs the worker as (`User=`), or `null` when it names none (issue #341). Only systemd has
  * one: a user-scope unit, a launchd agent and an nssm service run as whoever installed them. Separate from
  * `readUnitSeam` because it is not part of the render round trip (a `--system` render writes the invoking user, a
@@ -642,7 +663,10 @@ export async function runService(argv = [], deps = {}) {
 		env,
 		platform,
 		euid,
-		execPath,
+		// Issue #1849: what a unit names is the path that an update of Homebrew's Node leaves standing. `execPathNow` is this process' own,
+		// which a unit of an earlier release names.
+		execPath: lastingNodePath(execPath, { realpath }),
+		execPathNow: execPath,
 		deployDir: cwd,
 		cliPath: join(moduleDir, "cli.mjs"),
 		templatesDir,
@@ -909,7 +933,10 @@ async function setupServicePlan(ctx, operation) {
 			if (foreign.found.length || foreign.unknown.length) return no("unsafe-dependencies");
 		}
 	}
-	const text = ctx.platform === "linux" ? renderLinuxUnit(ctx, stack?.plan.start ?? [], venue.venues ?? null, venue.openshell) : renderPlist(ctx, { pathDirs: openshellPathDirs(ctx, venue) });
+	const drawn = (own) => (own.platform === "linux" ? renderLinuxUnit(own, stack?.plan.start ?? [], venue.venues ?? null, venue.openshell) : renderPlist(own, { pathDirs: openshellPathDirs(own, venue) }));
+	const text = drawn(ctx);
+	// Issue #1849: a unit an earlier release rendered names the version's folder of Homebrew's Node, and is setup's own all the same.
+	const owns = ctx.execPathNow === ctx.execPath ? [ctx] : [ctx, { ...ctx, execPath: ctx.execPathNow }];
 	let before = null;
 	if (ctx.fs.existsSync(paths.installPath)) {
 		try {
@@ -921,7 +948,7 @@ async function setupServicePlan(ctx, operation) {
 		// rendered before the worker's PI_SERVICE_MANAGED marker (and the plist header's lines on it, which the receiver's and
 		// the console's plists share) differs by those alone and is still setup's own.
 		// Issue #1371: one rendered before the umask lines too (`setupOwnRenders`).
-		if (!setupOwnRenders(text).includes(before)) return no("foreign-service");
+		if (!owns.some((own) => setupOwnRenders(drawn(own)).includes(before))) return no("foreign-service");
 	}
 	if (operation === "install" && before !== null) return no("service-exists");
 	if (operation !== "install" && before === null) return no("missing-service");
@@ -937,7 +964,7 @@ async function setupServicePlan(ctx, operation) {
 			try {
 				if (properties.LoadState !== "loaded" || !properties.FragmentPath || ctx.realpath(properties.FragmentPath) !== ctx.realpath(paths.installPath) || properties.DropInPaths !== "" || !properties.WorkingDirectory || ctx.realpath(properties.WorkingDirectory) !== ctx.realpath(ctx.deployDir)) return no("foreign-service");
 				const argv = /(?:^|[ ;])argv\[\]=([^;]*);/.exec(properties.ExecStart ?? "")?.[1]?.trim();
-				if (argv !== execArgvFor(ctx).join(" ")) return no("foreign-service");
+				if (!owns.some((own) => argv === execArgvFor(own).join(" "))) return no("foreign-service");
 			} catch { return no("foreign-service"); }
 		} else if (properties.LoadState && properties.LoadState !== "not-found") return no("foreign-service");
 		loaded = properties.LoadState === "loaded";
@@ -953,7 +980,7 @@ async function setupServicePlan(ctx, operation) {
 				const directory = /^\s*working directory = (.+)$/m.exec(status.stdout)?.[1];
 				const argumentsText = /arguments = \{\s*\n([\s\S]*?)\n\s*\}/.exec(status.stdout)?.[1];
 				const argv = argumentsText?.split("\n").map((line) => line.trim()).filter(Boolean);
-				if (!before || !source || ctx.realpath(source) !== ctx.realpath(paths.installPath) || !directory || ctx.realpath(directory) !== ctx.realpath(ctx.deployDir) || JSON.stringify(argv) !== JSON.stringify(["/bin/sh", ctx.wrapperSh, ...execArgvFor(ctx)])) return no("foreign-service");
+				if (!before || !source || ctx.realpath(source) !== ctx.realpath(paths.installPath) || !directory || ctx.realpath(directory) !== ctx.realpath(ctx.deployDir) || !owns.some((own) => JSON.stringify(argv) === JSON.stringify(["/bin/sh", ctx.wrapperSh, ...execArgvFor(own)]))) return no("foreign-service");
 			} catch { return no("foreign-service"); }
 		}
 		active = status.code === 0 && /state = running/.test(status.stdout);

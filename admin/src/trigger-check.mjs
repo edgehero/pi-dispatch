@@ -46,7 +46,7 @@ export function parseTriggerCheckInput(input) {
     if (value !== undefined && (!Array.isArray(value) || value.length > CHECK_LIMITS.labels || value.some((v) => typeof v !== "string" || !v || v.length > CHECK_LIMITS.label || /[\x00-\x1f\x7f]/.test(v)))) return refusal("input-invalid", "labels and previousLabels take at most 32 names, each at most 128 characters.");
   }
   if (input.forge === "azure" && input.event.startsWith("pull-request") && input.labels !== undefined) return refusal("input-invalid", "Azure pull request events carry no labels or tags.");
-  const hasPrevious = input.forge === "gitlab" ? ["issue-labeled", "issue-closed", "pull-request"].includes(input.event) : input.forge === "azure" && input.event === "issue-labeled";
+  const hasPrevious = input.forge === "gitlab" ? ["issue-labeled", "issue-closed", "pull-request"].includes(input.event) : input.event === "issue-labeled" && ["github", "azure"].includes(input.forge) || input.forge === "github" && input.event === "pull-request" && input.action === "labeled";
   if (input.previousLabels !== undefined && !hasPrevious) return refusal("input-invalid", "previousLabels is only used by this forge's label-change events.");
   if (input.event === "pull-request") {
     if (!CHECK_PR_ACTIONS[input.forge].includes(input.action)) return refusal("input-invalid", "action must use this forge's pull-request vocabulary.");
@@ -107,6 +107,10 @@ function triggerCheckFilterResult(input, groups) {
       comment: { body: input.comment, author_association: authorized ? "COLLABORATOR" : "NONE" },
       pull_request: isPr && !isComment ? { ...target, author_association: input.prAuthor === "write" ? "COLLABORATOR" : "NONE", head: {}, base: {} } : undefined,
       review: review ? { authorLogin: input.reviewAuthor, state: input.reviewState, body: input.reviewBody === "empty" ? "" : "described review", author_association: authorized ? "COLLABORATOR" : "NONE" } : undefined };
+    // Issue #1852: GitHub sends an event per label and names it. The one this description added is named, and where it added
+    // several none is, so the first rule that fits any of them answers. Where it added none, no label of a rule came.
+    const added = input.labels.filter((name) => !(input.previousLabels ?? []).includes(name));
+    if (input.forge === "github" && action === "labeled" && added.length < 2) subset.label = { name: added[0] ?? "" };
     return finish(input.forge === "github" ? filter(event, subset, { triggers: groups }, 1, "hypothetical", authorized) : filterForgejo(event, subset, groups.forgejo, groups.knownFlows, 1, authorized, "hypothetical"), event, subset);
   }
   if (input.forge === "gitlab") {

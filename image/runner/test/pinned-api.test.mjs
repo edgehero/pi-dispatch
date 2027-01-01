@@ -658,7 +658,7 @@ test("the runner never imports pi-ai directly -- a static import makes the meter
 	// first call goes unmetered. Without the arm() after createAgentSession, an api id an extension
 	// registered in the legacy registry during session construction stays unwrapped until the meter's own
 	// interval catches it.
-	assert.match(runJob, /installProcessUsageMeter\(\{ ModelRuntime, runtime: modelRuntime, meter, log, guard: policyGuard, children: childWatch \}\)/, "run-job.mjs must install the process-wide meter on the class it imports and the instance the session uses");
+	assert.match(runJob, /installProcessUsageMeter\(\{ ModelRuntime, runtime: modelRuntime, meter, log, guard: policyGuard, children: childWatch, saysFirstCall: true \}\)/, "run-job.mjs must install the process-wide meter on the class it imports and the instance the session uses");
 	assert.ok(runJob.indexOf("createJobModelRuntime({") < runJob.indexOf("installProcessUsageMeter({"), "the meter installs after the runtime exists");
 	assert.ok(runJob.indexOf("installProcessUsageMeter({") < runJob.indexOf("createAgentSession({"), "the meter installs before the session exists");
 	assert.ok(runJob.indexOf("installProcessUsageMeter({") < runJob.indexOf("await buildLoadedResourceLoader({"), "the meter installs before any extension loads (issue #543)");

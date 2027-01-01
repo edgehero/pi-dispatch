@@ -124,8 +124,8 @@ then never returns. The worker does not wait on it:
   job inside the worker: its credential renewals, its activity checks and its live transcript stop, and the job is
   recorded and leaves the queue's active jobs. The stop itself is given 10 seconds too, and then killed.
 - The run is recorded as `container-never-started`, with nothing charged, when all of these hold: the job image watches
-  the job's activity (`idleWatch`, which writes its first line before its first call to a model), the container wrote
-  nothing, a time limit stopped it (not a cancel or a shutdown), nobody asked to cancel the job meanwhile, the worker
+  the job's activity (`idleWatch`, which says so before its first call to a model), the container did not get that far
+  (what it writes while it starts does not count), a time limit stopped it (not a cancel or a shutdown), nobody asked to cancel the job meanwhile, the worker
   was not shutting down, and the worker has a host budget and counts itself the only host that can pick the job up
   again: the job is on this host's own queue, or the worker declares no fleet (no `PI_WORKER_NAME`). Several workers
   draining the shared queue with no `PI_WORKER_NAME` are an undeclared fleet, which `pi-dispatch doctor` already warns

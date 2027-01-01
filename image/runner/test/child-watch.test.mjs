@@ -105,6 +105,28 @@ test("with no children the exit line is the one it was, plus the three child key
 	assert.deepEqual(stopOf(dir), { v: 1, reason: TOKEN_BUDGET }, "the directory and its STOP stay: the container ends right after");
 });
 
+test("the first pi process beside the runner's own is told once (#1864)", () => {
+	let told = 0;
+	const table = { live: [], alive: new Set([41, 42]), cpu: {}, environ: {} };
+	const proc = { scan: () => [...table.live], alive: (pid) => table.alive.has(pid), cpuMs: () => 0, environ: () => null };
+	const { hook } = watch({ meter: createUsageMeter({ maxTokens: null, rootSessionId: "root" }), proc, onChild: () => { told += 1; } });
+	hook.sample();
+	assert.equal(told, 0);
+	table.live = [41, 42];
+	hook.sample();
+	hook.sample();
+	assert.equal(told, 1);
+	// One that came and went between two ticks is known by what it wrote.
+	let late = 0;
+	const gone = watch({ meter: createUsageMeter({ maxTokens: null, rootSessionId: "root" }), onChild: () => { late += 1; } });
+	gone.hook.sample();
+	assert.equal(late, 0);
+	writeLedger(gone.dir, 41, ledger({ calls: 1, each: 100 }));
+	gone.hook.sample();
+	gone.hook.sample();
+	assert.equal(late, 1);
+});
+
 test("each tick folds the ledgers into the meter: totals, rows and the three keys (issue #500)", () => {
 	const meter = createUsageMeter({ maxTokens: null, rootSessionId: "root" });
 	const { dir, hook } = watch({ meter });

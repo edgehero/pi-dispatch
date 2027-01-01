@@ -1914,10 +1914,12 @@ passing, on the record — issue #80.)
   the reason `subscription-limit-after-tools`, its cost and usage kept in its record. That end is not a policy result:
   nobody's rule was met, and the work may be asked for again. It holds only where the host itself reads it so:
   a verified exit line whose code is the container's own, not a stopped run; a limit (`quota-exhausted` or
-  `rate-limited`) of a subscription the attempt ran on; tools that ran or are not proven not to have; and a limit that a
-  fresh reading confirms or that nothing rules out. A reading that shows room makes the refusal a passing throttle,
-  which is retried as before, and so is every limit of an attempt that provably used no tool. A recovery's own
-  container keeps the ends the next paragraph gives it.
+  `rate-limited`) of a subscription the attempt ran on; and tools that ran or are not proven not to have, in the root
+  session or in another one. A limit of an attempt that provably used no tool is retried as before. A recovery's own
+  container keeps the ends the next paragraph gives it. **AMENDED 2027-01-01 (#1845)**: until then a fresh reading that showed
+  room made the refusal a passing throttle, and the job started again. A reading says something of the plan and nothing of
+  what the tools did, so it decides nothing here any more. The cost is that a throttle that would have passed ends the job
+  too. That is the better mistake: the session asks again by itself first, and a person can look at what was done.
   **A durable run is continued, not retried, and only through an explicit, capped job (issue #645).** A forge
   trigger that sets `run.recover` (`REQ-RUN-RECOVERY`) has its jobs checkpointed: at quiet points the worker freezes
   the container and stores the transcript and the workspace on its own host (`DES-RUN-CHECKPOINT-PAIRED`). When such
@@ -1985,10 +1987,10 @@ passing, on the record — issue #80.)
   comment; a policy exit, a completed run and a worker abort queue none; a third loss of the same run queues none
   (a recovery's infrastructure exit then returns `recovery-failed`); a never-started fault of a recovery job is held
   60 s without spending its attempt (`worker/test/processor-durable.test.mjs`, `worker/test/recovery-queue.test.mjs`,
-  `worker/test/start-wiring.test.mjs`). Given a job whose tools ran and whose subscription's limit is confirmed, or
-  could not be read, its container starts once and it ends `subscription-limit-after-tools` with its cost, also when
+  `worker/test/start-wiring.test.mjs`). Given a job whose tools ran, in its root session or in another, and that met a limit of its subscription, whatever a
+  reading of the plan then shows, its container starts once and it ends `subscription-limit-after-tools` with its cost, also when
   the queue lost the job's lock and hands a scheduled one back (`worker/test/lost-lock.test.mjs`); given the
-  same job and a reading that shows room, or no tool, the attempt throws and is retried
+  same job and no tool, the attempt throws and is retried
   (`worker/test/subscription-limit.test.mjs`).
 
 ## CONST-PERSONA-IN-CACHED-PREFIX
@@ -2282,6 +2284,7 @@ passing, on the record — issue #80.)
 | Date | Change |
 |---|---|
 | 2026-12-31 (#1698, it came back) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, Keep the goal moving: an issue that was there and takes a task's place holds up no task before it. UNCHANGED, checked: once in the plan's life, never past the Now limit, and never over what a person moved. |
+| 2027-01-01 (#1845, a limit after the tools ran, whatever the plan shows) | **`CONST-RETRY-INFRA-ONLY` AMENDED**, the Why and the Acceptance: a fresh reading that shows room no longer starts a job again whose tools ran, and another session than the root counts. |
 | 2026-12-31 (#1698, looks like one you have) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**: AN OPERATOR START gains ADD THIS TO IT, a person's own words as a comment on an open issue and the run its one automation of comments starts, on an operator's confirm alone. A comment pi-dispatch writes still starts nothing by itself. |
 | 2026-12-30 | Issue #1739. `CONST-ISOLATION-CONTAINER-PER-JOB` **AMENDED**: the process limit of a job follows its memory, 512 to 4096, where it was 512 for every size. Still on every argv: the builder refuses a spec without it. |
 | 2026-12-30 (#1320, try an agent) | **`CONST-PI-VERSION-PINNED` AMENDED**: the program of an agent that is not pi is pinned by version, address and checksum. `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: a trial calls no paid model and has no network, and no job runs with that agent. `CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked. |

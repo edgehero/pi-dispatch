@@ -221,7 +221,7 @@ import { PACKAGES_SUBDIR, STAGE_MANIFEST, readStageManifest, readStagedSkills } 
 import { checkLimits, selectEntries, keepOnlyDeclaredSkills, PI_LIMITS } from "@edgehero/pi-dispatch/materialize";
 import { FORGES, RUN_KINDS, isForgeKind, parseSemanticItem, semanticItemOfId } from "@edgehero/pi-dispatch/forges";
 import { hasControls, scrubControls } from "./panel.mjs";
-import { RUN_MODEL_RE, RUN_PROVIDER_RE, parseRunFilter, runMatches, runVenueOf, triggerFilterValueOf, triggerValueOf } from "./run-filter.mjs";
+import { RUN_MODEL_RE, RUN_PROVIDER_RE, localEventFilterValue, parseRunFilter, runMatches, runVenueOf, triggerFilterValueOf, triggerValueOf } from "./run-filter.mjs";
 import { TIMES_KEPT } from "@edgehero/pi-dispatch/task-times";
 import { recordMatchesTrigger } from "./trigger-match.mjs";
 import { cronJobId, forgeTriggerMismatch, isCronTriggerOf, isForgeTriggerOf, mainRunOf, queuedByRows, recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
@@ -9677,8 +9677,10 @@ export function refusalsIn(runs, nowMs) {
  * Issue #897: what makes two runs THE SAME WORK, for a failed job's supersession (`supersededFailures`), or null for a run
  * no later run can stand in for. A cron trigger's runs share its id, minted by its scheduler (`repeat:`) or fired by
  * hand (`manual:`) alike (`cronRunOf`, the run id grammar's one owner). A forge run's work is its target (`targetKeyOf`,
- * the one rule for "the same target") and its flow: a later review of an issue is not its delivery. Any other run (a
- * local `run --task`, whose prompt is its own) is never superseded.
+ * the one rule for "the same target") and its flow: a later review of an issue is not its delivery. A run an event started
+ * in a folder (issue #1877) is its automation's work there: the event's forge and id, which no two automations of a file
+ * share, and the folder as its record names it. One such run may stand for several events, so a later one did their work
+ * too. Any other run (a local `run --task`, whose prompt is its own) is never superseded.
  *
  * REJECTED: the trigger's index, which moves when the triggers file is edited, so a deleted row would hand its failures
  * to whatever slid into its place; and the job id's prefix alone, which gives a forge run no target.
@@ -9686,6 +9688,10 @@ export function refusalsIn(runs, nowMs) {
 function workKeyOf(r) {
   const cron = cronRunOf(r?.jobId);
   if (cron !== null) return `cron\u0000${cron.id}`;
+  if (r?.kind === "local") {
+    const event = localEventFilterValue(r.localEvent);
+    return event === null || typeof r.target !== "string" || r.target === "" ? null : `event\u0000${event}\u0000${r.target}`;
+  }
   if (!isForgeKind(r?.kind)) return null;
   const target = targetKeyOf(r.kind, r.target);
   if (target === null) return null;

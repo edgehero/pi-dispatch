@@ -287,6 +287,9 @@ export function createChildWatch({
 	meter,
 	guard = () => null,
 	log = () => {},
+	// Issue #1864: called once, at the first pi process beside the runner's own, alive or known by its ledger alone: what it asks a
+	// model is not in this meter yet.
+	onChild = null,
 	// Issue #1098: the job's notional providers (usage-meter.mjs notionalProviders, the runner's own set), or null outside
 	// a subscription job. A child's calls on them are notional, as the runner's own: no charge against the cap or in SPENT.
 	notional = null,
@@ -403,12 +406,20 @@ export function createChildWatch({
 
 	const offList = (row) => row.provider !== null && row.model !== null && !meter.allowed.some((entry) => entry.provider === row.provider && entry.model === row.model);
 
+	let childTold = false;
+	const tellChild = () => {
+		if (childTold) return;
+		childTold = true;
+		onChild?.();
+	};
+
 	/** Step 3: the children into the meter, then the stop rules (first stop wins: meter.stop keeps the first). */
 	function judge({ final = false } = {}) {
 		const view = current();
 		count = unmeteredCount(view);
 		const ledgered = ledgerPids(view);
 		const detected = [...noLedger].filter((pid) => !ledgered.has(pid)).length;
+		if (view.processes + detected > 0) tellChild();
 		meter.setChildren({ ...view, processes: view.processes + detected, unmetered: count });
 		if (meter.costCap !== null) {
 			const own = guard()?.spend?.() ?? { spentMicros: 0 };
@@ -538,6 +549,7 @@ export function createChildWatch({
 		peak = Math.max(peak, live.length);
 		for (const pid of live) {
 			if (!seen.has(pid)) {
+				tellChild();
 				seen.set(pid, ticks);
 				seenAt.set(pid, now());
 				if (!ledgered.has(pid)) pending.add(pid);

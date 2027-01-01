@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFil
 import { join } from "node:path";
 import { publishRedactor } from "../src/doctor-results.mjs";
 import { releaseBefore, writeUpgradeRecord } from "../src/host-upgrade.mjs";
-import { makeImagePull, makeMetricsTimer, makeServiceLog, makeVenueCheck, metricsTimerFiles, metricsTimerNow, officialImageOf } from "../src/machine-ops.mjs";
+import { makeImagePull, makeMetricsTimer, makeServiceLog, makeVenueCheck, metricsTimerFiles, metricsTimerNode, metricsTimerNow, officialImageOf } from "../src/machine-ops.mjs";
 import { validHostResult } from "../src/setup-contract.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -215,6 +215,14 @@ for (const platform of ["linux", "darwin"]) test(`metrics-timer: on, changed and
 	assert.match(files().map((p) => readFileSync(p, "utf8")).join("\n"), /metrics/);
 	assert.deepEqual(metricsTimerNow({ platform, home, fs }), { on: true, everyMin: 5 });
 	assert.equal((await op.plan({ on: true, everyMin: 5 })).state, "unchanged");
+	// Issue #1849: the same timer is no "unchanged" where it starts a Node that this worker does not, and writing it again sets that right.
+	const moved = makeMetricsTimer({ host: "worker-a", dir, home, platform, uid: 501, fs, execPath: "/opt/homebrew/opt/node/bin/node", cliPath: "/w/cli.mjs", managed: true, run: async () => ({ code: 0 }) });
+	assert.equal(metricsTimerNode({ platform, home, fs }), "/usr/bin/node");
+	const again = await moved.plan({ on: true, everyMin: 5 });
+	assert.equal(again.state, "planned", JSON.stringify(again));
+	assert.equal((await moved.apply({ on: true, everyMin: 5 }, again.digest)).state, "applied");
+	assert.equal(metricsTimerNode({ platform, home, fs }), "/opt/homebrew/opt/node/bin/node");
+	assert.equal((await moved.plan({ on: true, everyMin: 5 })).state, "unchanged");
 	const every = await op.plan({ on: true, everyMin: 60 });
 	assert.deepEqual(every.plan.before, { on: true, everyMin: 5 });
 	assert.equal((await op.apply({ on: true, everyMin: 60 }, every.digest)).state, "applied");

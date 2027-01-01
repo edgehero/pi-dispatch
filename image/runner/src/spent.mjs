@@ -3,7 +3,8 @@
  * stdout while the run is still at work, so its page can show an amount before the exit line does.
  *
  * FOR A PAGE, NEVER FOR A SETTLEMENT. The worker settles what a run cost from its exit line alone; nothing is stopped,
- * refused or booked by this one, so a line that is lost, late or never written costs a number on a page.
+ * refused or booked by this one, so a line that is lost, late or never written costs a number on a page. That there is one at
+ * all also tells the worker that the run had begun to work (issue #1864), beside what else says so; its amount never does.
  *
  * SIGNED, OR NOT SAID. The line goes out through the exit writer, under the exit line's key, since a job's tools can write to
  * the same stdout. A runner that holds no key says nothing: an unsigned amount is one any tool could have written.

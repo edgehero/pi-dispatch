@@ -23,7 +23,7 @@ import { extensionsNotHere, leavesOut, leftOutOf, rebuildLoaded } from "./loaded
 import { withCanaryPath } from "./package-canary.mjs";
 import { parsePackageCanary } from "./package-canary-record.mjs";
 import { EXCLUDABLE_TOOL_NAMES } from "./triggers.mjs";
-import { resolveJobImage } from "./image-preflight.mjs";
+import { asksWithNoSession, resolveJobImage } from "./image-preflight.mjs";
 import { LIVE_FILE_NAME, stageLiveFile } from "./live-transcript.mjs";
 import { steerTargetOf } from "./inbox-relay.mjs";
 import { InfraRetry } from "./processor.mjs";
@@ -66,6 +66,10 @@ const NOT_COUNTED = Object.freeze({ started() {}, ended() {} });
 export const RUN_CLIENT_KILL_MS = 10_000;
 /** The most of an unfinished stdout line that is held for a wait's signed line (issue #1567); the runner writes none near it. */
 const WAITING_LINE_MAX = 256 * 1024;
+/** The runner's own lines a run's start is read by (issue #1864), up to the word each event is told by. Its writer puts `event` first. */
+const METER_LINE = '{"event":"usage_meter"', ASKED_LINE = '{"event":"model_asked"', WATCH_LINE = '{"event":"activity_watch"', EXIT_LINE = '{"event":"exit"';
+/** How much of a start is held to find them in. Nothing a start writes comes near it, and more is taken for a run that works. */
+const START_TEXT_MAX = 256 * 1024;
 
 /**
  * The bound on each runtime step of the teardown after a killed client (issue #1104): the job network's detach and
@@ -1361,6 +1365,14 @@ export function makeRunContainer({
 		// (`started` in the close handler): any stdout byte (nothing but the container's own output reaches the CLI's
 		// stdout), any record that verified under this attempt's key, or any activity reading. Set by the listeners below.
 		let sawOutput = false;
+		// Issue #1864: a byte shows that the container ran, not that its runner got as far as a model. The runner writes
+		// `usage_meter` while it loads, and one that hung there ended as `idle` with no second try. It says `activity_watch` last,
+		// before its first prompt, and `model_asked` at a call an extension makes while it loads. So where its meter line promises
+		// that one (`firstCall`), only those two, or the exit line of a runner that ended by itself, are the evidence. An image
+		// that promises nothing keeps the old rule, and so does a run that asks its model with no watch line: a mode with no pi
+		// session, a watch (its deciding model is asked before one) and another agent's job. A paid call may be behind any byte there.
+		let sawWorkLine = false, sawExitLine = false, saysFirstCall = false;
+		const saysWatchFirst = agentStart === null && !job.watch && !asksWithNoSession(job);
 		let sawRecord = false;
 		const recorded = (fn) => (...args) => {
 			sawRecord = true;
@@ -1525,8 +1537,18 @@ export function makeRunContainer({
 			// spawn seam need not have `once`.
 			child.stdout?.on("data", containerUp);
 			// Issue #1104: a stdout byte is the container's own (`sawOutput` says why), so its evidence that it ran.
+			let startText = "";
 			child.stdout?.on("data", (chunk) => {
 				if (chunk?.length > 0) sawOutput = true;
+				if (sawWorkLine || !saysWatchFirst) return;
+				// Read from the start, since a chunk can end inside a word. Glued to another write these words count too.
+				startText += String(chunk);
+				sawWorkLine = startText.length > START_TEXT_MAX || startText.includes(WATCH_LINE) || startText.includes(ASKED_LINE);
+				sawExitLine = startText.includes(EXIT_LINE);
+				// The first meter line is the runner's own: no extension is loaded before it, so none can write one that promises more.
+				const meterAt = startText.indexOf(METER_LINE), meterEnd = meterAt < 0 ? -1 : startText.indexOf("\n", meterAt);
+				if (meterEnd > 0) saysFirstCall = startText.slice(meterAt, meterEnd).includes('"firstCall":"said"');
+				if (sawWorkLine) startText = "";
 			});
 			// Issue #1843: the one line that asks for the agent's own user. The first that carries this attempt's signature counts, and none after it.
 			if (agentStart !== null) {
@@ -1545,7 +1567,7 @@ export function makeRunContainer({
 			}
 			// Issue #1567: the signed line a wait begins with, and the one that says its answer was read, each handed over once per wait, whole lines only and off a bounded buffer. What does
 			// not carry this attempt's signature is a tool's own output and hands over nothing.
-			// Issue #1603: and what the run has spent so far, said the same way (image/runner/src/spent.mjs), for its page alone.
+			// Issue #1603: and what the run has spent so far, said the same way (image/runner/src/spent.mjs): the amount for its page alone, and that it was said as a sign of a start (#1864).
 			const spent = exitKey !== null && exitKey !== undefined && typeof openRunSpent === "function" && jobId !== null && jobId !== undefined ? openRunSpent({ runId: jobId, goesOn: recovering === true || waking !== null, capMicros: job.maxCostMicros ?? null, ...(planCredit !== null ? { credit: true } : {}) }) : null;
 			if (answerDir !== null || spent !== null) {
 				let held = "";
@@ -1561,7 +1583,10 @@ export function makeRunContainer({
 					held = held.slice(cut + 1);
 					for (const text of lines.split("\n")) {
 						const amounts = spent === null ? null : spentLine(text, exitKey);
-						if (amounts !== null) spent.said(amounts);
+						if (amounts !== null) {
+							sawWorkLine = true; // issue #1864: an amount is a call that was made
+							spent.said(amounts);
+						}
 						if (answerDir === null) continue;
 						const read = text.includes('{"event":"answered"') ? answeredWait(text, exitKey) : null;
 						if (read !== null && !readWaits.has(read)) {
@@ -1679,10 +1704,16 @@ export function makeRunContainer({
 				// writes its first line before its first model call, so its runner never reached one), and `null` without the
 				// watch, where silence proves nothing. Spread only for a killed client, so every other run resolves the object it
 				// always did.
+				// Issue #1864: where the run says that it asks a model, what it wrote without saying so is no evidence. Nothing written is none anywhere.
+				const worked = sawRecord || (backstop?.state?.readings ?? 0) > 0 || sawWorkLine;
 				const ranEvidence = sawOutput || sawRecord || (backstop?.state?.readings ?? 0) > 0;
+				const startSaid = backstop !== null && saysWatchFirst && (saysFirstCall || !sawOutput);
+				const evidence = startSaid ? worked || sawExitLine : ranEvidence;
+				// And a stopped run that never got that far has no partial work, whether its client was killed or not.
+				const unbegun = aborted && startSaid && !worked ? { unbegun: true } : {};
 				// Issue #1422: the same evidence against an exit code that says "never started", which is also what a client answers
 				// whose daemon died under a running container (measured: 125, "unexpected EOF").
-				const killed = clientKilled ? { clientKilled: true, started: ranEvidence ? true : backstop !== null ? false : null } : {};
+				const killed = clientKilled ? { clientKilled: true, started: evidence ? true : backstop !== null ? false : null } : {};
 				const startedAnyway = ranEvidence && (neverStartedExits ?? []).includes(code) ? { wrote: true } : {};
 				// Issue #686 part 3, review round 2: the venue's box ended and confirmed gone first (see `settleRun`).
 				let settled = null;
@@ -1927,7 +1958,7 @@ export function makeRunContainer({
 				const loadedShown = lineLoaded !== null || leavesOut(loadedKnown.leftOut) ? { loaded: rebuildLoaded(lineLoaded, loadedKnown) } : {};
 				// Issue #1409: the level the session ran at, only when the line said one, so every other run resolves the object it always did.
 				const liveShown = { ...(liveSkipped !== null ? { liveSkipped } : {}), ...(canaryLoad !== null ? { canaryLoad } : {}), ...loadedShown, ...(ranThinking !== null ? { thinkingLevel: ranThinking } : {}), ...(refusedTools !== null ? { refusedTools } : {}), ...(pauseSkipped !== null ? { pauseSkipped } : {}), ...(closing !== null ? { asleep: closing.asleep === true } : {}) };
-				resolve(aborted ? { code: code ?? 137, aborted: true, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...why, ...used, ...auth, ...ranProgress, ...ranSteps, ...talkResult, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...killed } : { code: code ?? 1, aborted: false, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...asked, ...approved, ...lined, ...said, ...waited, ...why, ...used, ...auth, ...ranProgress, ...ranSteps, ...talkResult, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...startedAnyway });
+				resolve(aborted ? { code: code ?? 137, aborted: true, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...why, ...used, ...auth, ...ranProgress, ...ranSteps, ...talkResult, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...killed, ...unbegun } : { code: code ?? 1, aborted: false, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...asked, ...approved, ...lined, ...said, ...waited, ...why, ...used, ...auth, ...ranProgress, ...ranSteps, ...talkResult, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...startedAnyway });
 			});
 		});
 
