@@ -221,7 +221,7 @@ export const makeOpenNow = ({ readItem, projectIdOf }) => async ({ member, ref }
  * (`makeItemAsked`), both for Add this to it. `cameBack` is `makeCameBack`'s, which keeps what a task that came back was before. One look at a time, and `tick`
  * never throws.
  */
-export function makeNewTaskTaker({ tasks, host = "worker", projects, readTriggers, serves, makeItem, labelItem, projectIdOf, work, queueFor, enqueue, hasJob, asks, giveGoal = null, pictures = null, consoleUrl = null, readItem = null, busyRefs = null, addComment = null, asked = null, cameBack = null, now = Date.now, log = () => {} }) {
+export function makeNewTaskTaker({ tasks, host = "worker", projects, readTriggers, serves, makeItem, labelItem, projectIdOf, work, queueFor, enqueue, hasJob, asks, giveGoal = null, pictures = null, consoleUrl = null, readItem = null, busyRefs = null, addComment = null, asked = null, cameBack = null, todoTasks = null, now = Date.now, log = () => {} }) {
 	let timer = null;
 	// When each issue that still waits for its job was last tried, so a forge or a queue that answers nothing is asked every
 	// ten seconds and not at every look.
@@ -294,6 +294,7 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 				await settle(late, row.ask.mode === "open" ? "opened" : "unstarted", { ...made, ...(row.ask.mode === "start" && { why: "not-finished" }) });
 				await notePictures({ ...row.ask, ...made }).catch((error) => log("new_task_pictures_unwritten", { ask: row.id, code: codeOf(error) }));
 				await noteCameBack({ ...row.ask, ...made });
+				await noteTodo({ ...row.ask, ...made }, "made");
 				await noteOpened({ ...row.ask, ...made }, null);
 			}
 		}
@@ -356,6 +357,14 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 		if (got !== "ok") log("new_task_came_back_unwritten", { ask: ask.id, code: got.error });
 	}
 
+	/** Issue #1860: the To do it came from names it from here on. Nothing waits for this: a To do that could not be told says nothing. */
+	async function noteTodo(ask, how) {
+		if (ask.todo === undefined || todoTasks === null) return;
+		const m = memberRepo(ask.member);
+		const got = await todoTasks.note(ask.todo, { how, item: workItemOf(m.kind, m.repo, { type: "issue", number: numberOf(ask) }) });
+		if (got !== "ok") log("new_task_todo_unwritten", { ask: ask.id, code: got.error ?? got });
+	}
+
 	/** Issue #1674: the goal the person picked for it. What the goals say never holds up a task: one that could not be written is said in the log, and the task has none until somebody gives it one. */
 	async function noteGoal({ id, ask }) {
 		if (ask.goal === undefined || giveGoal === null) return;
@@ -376,6 +385,7 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 		const { ask } = row;
 		await notePictures(ask);
 		await noteCameBack(ask);
+		await noteTodo(ask, "made");
 		await noteGoal(row);
 		if (ask.mode === "open") {
 			await noteOpened(ask, null);
@@ -530,9 +540,11 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 				// It was said to be not known meanwhile, and it is known now. Nothing starts: the person was told to look.
 				const late = (await tasks.rows()).find((r) => r.id === held.id);
 				if (late?.ask?.state === "unknown") await settle(late, ask.automation === undefined ? "opened" : "unstarted", { madeAt, ...(ask.automation !== undefined && { why: "not-finished" }) });
+				await noteTodo(ask, "added");
 				return null;
 			}
 		}
+		await noteTodo(ask, "added");
 		const item = workItemOf(kind, repo, { type: "issue", number: numberOf(ask) });
 		if (ask.pictures !== undefined) {
 			const got = await pictures.attachMore(item, ask.pictures);

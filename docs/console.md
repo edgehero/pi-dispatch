@@ -2495,11 +2495,11 @@ open and in line with a link to the task and the issue, or why not. **Only open 
 and no run. How it is made exactly once, and what an unknown answer means, is in [work items](work.md#one-press-one-run).
 
 What you write is kept in this browser tab until the issue is there: another page, a reload and a change of project or automation keep it, **Cancel** and
-signing out drop it, and another person who signs in on the tab does not see it. It is in no address. Escape closes an open preview, and never leaves the page.
+signing out drop it, what was put by for a To do too, and another person who signs in on the tab does not see it. It is in no address. Escape closes an open preview, and never leaves the page.
 
 An automation edited or removed after the page was drawn refuses the preview, and one edited after the confirm starts
 nothing: the worker holds the automation to the one you saw. `?project=<id>`, `?repository=<forge:owner/name>` and `?automation=<row>` choose what the
-form starts with, and `?ask=<id>` shows what became of one, for a day.
+form starts with, `?todo=<id>` fills it from a [To do](questions.md#make-a-task-of-it) (`<id>:<number>` only while it still asks what it asked then), and `?ask=<id>` shows what became of one, for a day.
 
 #### A goal, as several tasks
 

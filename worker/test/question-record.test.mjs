@@ -786,6 +786,7 @@ test("issue #1462: a resident's To do is ticked, held and reported by an operato
 	// The page reworded with the same steps and day keeps the tick and the hold, as a job's To do asked again does.
 	const reworded = await store.publish(residentTodo(name, { text: "Could an owner add acme/web to the App?", runId: DIGEST("b") }), { fence });
 	assert.deepEqual([reworded.role, reworded.record.ticks?.length, reworded.record.hold?.kind], ["re-asked", 1, "ordered"]);
+	assert.deepEqual(publicQuestion(reworded.record).same, { from: 1, to: 2 }, "and the console knows that it is the same asking (issue #1860)");
 	// Its entry stopping asking ends it only once its day has come, as a changed trigger ends a job's.
 	assert.deepEqual(await store.withdraw({ id, cause: "policy", fence }), { refused: "question-held" });
 	assert.deepEqual(await store.answer({ id, generation: 2, decisionId: "console-r0", report: { outcome: "done" }, actor: { kind: "forge", id: "h" }, by: "rob" }), { refused: "question-actor" }, "a person reports it, at a console");

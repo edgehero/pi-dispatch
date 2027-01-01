@@ -24,7 +24,8 @@
  */
 import { TODO_HOLD_MAX_MS, TODO_HOLD_NOTE_MAX, TODO_NOTE_MAX, TODO_REFERENCE_MAX, isTodo, todoCameBack, todoDayMs, todoDayOf, todoHeld, todoSaidText, todoWay } from "@edgehero/pi-dispatch/question-todo";
 import { firstSitesOf } from "../egress-answer.mjs";
-import { reasonWords } from "../words.mjs";
+import { TODO_TASKS_SHOWN } from "../todo-task-view.mjs";
+import { listed, reasonWords, shortRef } from "../words.mjs";
 import { html, linesOf } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { FOLDER_ASK_WORDS, inFolder, startFold } from "./folder-question-part.mjs";
@@ -80,6 +81,11 @@ export const TODO_WORDS = Object.freeze({
   noWork: "no work for you",
   see: "See what happens",
   tried: "What pi tried first",
+  // Issue #1860: New task filled with what it asks, and what came of that.
+  make: "Make a task of it",
+  made: "Made into",
+  added: "Added to",
+  tasksUnread: "Which tasks were made of it could not be read.",
   other: "Another site",
   own: "Your words to pi",
   rule: "The rule, in your words",
@@ -325,6 +331,25 @@ export function todoFacts(question, todo, { now = null, act = false, full = fals
     ...(todo.outsideCost ? [["Costs outside", html`${said(costText(todo.outsideCost))}. ${TODO_WORDS.never}`]] : []),
     ...(full ? [["For", typeof todo.for === "string" ? todo.for : `anyone on ${project ?? "the project"}`]] : []),
   ];
+}
+
+/** The tasks made from it, by what was done: `[["Made into", [item]], ["Added to", [item]]]`, the newest `TODO_TASKS_SHOWN`, and how many more there are. */
+function todoTasksOf(tasks) {
+  const shown = (tasks ?? []).slice(-TODO_TASKS_SHOWN);
+  return { parts: [[TODO_WORDS.made, "made"], [TODO_WORDS.added, "added"]].map(([words, how]) => [words, shown.filter((t) => t.how === how).map((t) => t.item)]).filter(([, items]) => items.length > 0), more: (tasks ?? []).length - shown.length };
+}
+/** The same on its row in a list, where the row itself is the link: "made into api#171", or null where nothing came of it. */
+export function todoTasksText(tasks) {
+  const { parts, more } = todoTasksOf(tasks);
+  return parts.length === 0 ? null : `${parts.map(([words, items]) => `${words.toLowerCase()} ${listed(items.map(shortRef))}`).join(", ")}${more > 0 ? `, and ${more} more` : ""}`;
+}
+/** On its own page and where the list has it open (issue #1860): which tasks came of it, each a link, and the way to make one. Null where there is neither; `tasks` null is not read, which it says. */
+export function todoTasksHtml({ tasks = [], make = null, taskHref = () => null }) {
+  const { parts, more } = todoTasksOf(tasks);
+  if (parts.length === 0 && make === null && tasks !== null) return null;
+  const named = (item) => { const href = taskHref(item); return href === null ? shortRef(item) : html`<a class="link" href="${href}">${shortRef(item)}</a>`; };
+  const list = (items) => items.map((item, i) => html`${i === 0 ? null : i === items.length - 1 ? " and " : ", "}${named(item)}`);
+  return html`<p class="ny__s">${tasks === null ? `${TODO_WORDS.tasksUnread} ` : null}${parts.map(([words, items]) => html`${words} ${list(items)}. `)}${more > 0 ? `And ${more} more. ` : null}${make === null ? null : html`<a class="link" href="${make}">${TODO_WORDS.make}</a>`}</p>`;
 }
 
 /** The same on a card in a lane, two short lines: how far and by when, and the cost outside on a line of its own. */

@@ -166,6 +166,7 @@ def new_calm():
         state_tile(None, "No automation takes it", "None of web starts on a label. Open the issue alone, or add one.", btn("New automation", "", "plus")),
         state_tile(None, "Its automation has No limit", "Costs at most says so, with what still stops a run: $10.00 for any run here.", ""),
         state_tile("fix", "Not a git folder", "billing-jobs is no git folder, so there is nothing to copy. Run git init there and commit.", ""),
+        state_tile(None, "It comes from a To do", "From web#534: the To do stays open, and names this task once it is there. What you were writing is kept, and comes back.", btn("Go back to it", "ghost")),
         state_tile(None, "A goal, as several tasks", "The second tab: up to 8 tasks in order, each read before one Confirm (WorkGoalTasksCalm).", ""),
         state_tile(None, "As a viewer", "New task is not there. Only an operator adds one.", "")), id_="p-wntc-states")
     return calm("Tasks", "New task", "", f'<div class="nt"><div class="nt-l">{words}{same}{draft}</div>{nxt}</div>{foot}', crumbs=("Tasks",), tabs=views(["One task", "A goal, as several tasks"], "One task", "Kind of task"),
@@ -220,6 +221,7 @@ README31 = {
                           "- **In quiet hours** the task waits until they end, and says so. **Start it now** lets this one through (#1693, decided on 28 Dec).\n"
                           "- **A folder with no forge** has the same page: a skill in place of an automation, a copy of the folder, how long pi may wait for an answer, and what goes along of the work that is not committed.\n"
                           "- **A goal, as several tasks** is the second tab (WorkGoalTasksCalm).\n"
+                          "- **From a To do** (#1860) the fields hold its words and the steps that are left, and a line says which To do. What you were writing before stays at hand, and comes back with Cancel or once the task is there.\n"
                           "- **Looks like one you have is one line that opens** where the page says more already: on a folder, where pi's draft stands, and where there is something to know of it. While you look at Add this to it, only that task stays.\n"
                           "- **On a phone** the order is: words, draft, what happens, the bar. Create task is as wide as the page.\n"
                           "- **Its other states** stand under the page on this card, never on it.",

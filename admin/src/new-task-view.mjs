@@ -10,7 +10,7 @@
 import { isOver } from "@edgehero/pi-dispatch/goal-steps";
 import { isEnded, isGoalId } from "@edgehero/pi-dispatch/goals";
 import { partsOf } from "@edgehero/pi-dispatch/project-parts";
-import { workLabelOf } from "@edgehero/pi-dispatch/work-record";
+import { repositoryOfItem, workLabelOf } from "@edgehero/pi-dispatch/work-record";
 import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
 import { foldersOf } from "./folder-task-view.mjs";
 import { poolTotals } from "./pool-names.mjs";
@@ -115,7 +115,8 @@ function mixOf(run, poolOfRun) {
  * the one the person's options are for, and not one they picked. A project or a
  * repository the address names and the deployment does not have is null, never another in its place: the person picks again. `query.draftOf` is
  * the folder a draft of pi's is for, `{ project, folder }` with its path: the form is on it where nothing else was picked, and `draftOf` says
- * which of the project's folders it is, by its place.
+ * which of the project's folders it is, by its place. `query.todoOf` is the To do the form is filled from, `{ project, item }`: the form is on its project and on the repository its task is in, or on its `folder`, where nothing else
+ * was picked.
  * `projects` null where
  * projects.json could not be read; `triggersUnread` where the triggers file could not. `reserveOf(run)` is the worker's own
  * estimate of a run (`estimateReserve`): what the chosen one may spend and what it holds. `poolOf(run)` is the shared pool a run
@@ -134,11 +135,15 @@ export function taskPlaces({ projects, triggers, query = {}, reserveOf = () => n
   const repositories = project?.repositories ?? [];
   // A folder of the project (issue #1358): the one the address names by its place, or, where no repository is there to take a task, the first.
   const folders = project?.folders ?? [];
-  const { draftOf } = query;
+  const { draftOf, todoOf } = query;
+  // A To do's own repository (issue #1860), where its task is an issue of one of the project's.
+  const ofTodo = typeof todoOf?.item === "string" && project?.id === todoOf.project && query.folder === undefined ? repositories.find((r) => r.member.toLowerCase() === repositoryOfItem(todoOf.item)) : undefined;
   const ofDraft = draftOf === undefined ? null : foldersOf(projects.find((p) => p?.id === draftOf.project)).find((f) => f.folder === draftOf.folder) ?? null;
-  const at = query.folder ?? (query.repository === undefined && draftOf !== undefined && project?.id === draftOf.project ? ofDraft?.at ?? -1 : undefined);
+  // A folder's To do stays on its folder: the one it names, or the only one there is. Where neither says it the person picks, and never a repository on a forge for them.
+  const todoFolder = todoOf?.folder !== undefined && draftOf === undefined && project?.id === todoOf.project && query.repository === undefined ? (folders.length === 1 ? folders[0] : foldersOf(projects.find((p) => p?.id === project.id)).find((f) => f.folder === todoOf.folder || f.name === todoOf.folder))?.at ?? -1 : undefined;
+  const at = query.folder ?? (query.repository === undefined && draftOf !== undefined && project?.id === draftOf.project ? ofDraft?.at ?? -1 : todoFolder);
   const folder = query.repository !== undefined ? null : Number.isSafeInteger(at) ? folders.find((f) => f.at === at) ?? null : repositories.length === 0 ? folders[0] ?? null : null;
-  const repository = folder !== null || at !== undefined ? null : repositories.find((r) => r.member === query.repository) ?? (query.repository === undefined ? repositories.find(takes) ?? repositories.find((r) => offered(r.member).length > 0) ?? repositories[0] : undefined) ?? null;
+  const repository = folder !== null || at !== undefined ? null : repositories.find((r) => r.member === query.repository) ?? (query.repository === undefined ? ofTodo ?? repositories.find(takes) ?? repositories.find((r) => offered(r.member).length > 0) ?? repositories[0] : undefined) ?? null;
   const found = repository === null ? [] : taskAutomationsOf(entries, repository.member);
   const placed = (run) => ({ ...run, kind: repository.kind, repo: repository.repo });
   const automations = found.map((a) => shownAutomation(a, (run) => mixOf(run, (own) => poolOf(placed(own)))));

@@ -364,6 +364,7 @@ import { makeNewTasks } from "./new-task.mjs";
 import { makeGiveGoal } from "./new-task-goal.mjs";
 import { makeItemComment, makeLabelJob, makeNewTaskTaker, makeOpenNow, makeTaskStartCheck } from "./new-task-taker.mjs";
 import { makeCameBack } from "./came-back.mjs";
+import { makeTodoTasks } from "./todo-tasks.mjs";
 import { makeOwnPlacement, makeOwnQueuePaused, taskQueueOf } from "./job-placement.mjs";
 import { folderTaskFacts, makeFolderTasks } from "./folder-tasks.mjs";
 import { parseLocalItem } from "./local-item.mjs";
@@ -4521,6 +4522,8 @@ export async function startWorker(
 		readItem: (scope, number) => readItemNow({ ...scope, target: { type: "issue", number } }), busyRefs,
 		// Issue #1698, Add this to it: the person's words as one comment, and whether somebody is asked something on that issue.
 		addComment: commentItemNow, asked: makeItemAsked(waitStores), cameBack,
+		// Issue #1860: the To do a person made it from, which names it from then on.
+		todoTasks: makeTodoTasks({ redis }),
 	}).start());
 	// Issue #1581: the look at the default branch after a merge, once a minute, one worker at a time for each automation.
 	const mainFixes = makeMainFixes({

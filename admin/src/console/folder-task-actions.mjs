@@ -22,6 +22,7 @@ import { textHtml } from "./confirm-view.mjs";
 import { html } from "./html.mjs";
 import { applyIt, taskChange, whoOf } from "./goals-actions.mjs";
 import { cameBackFor } from "../same-task-view.mjs";
+import { todoTaskFor } from "../todo-task-view.mjs";
 import { goalLines, goalNamed, modelKnown, modelOf } from "./new-task-actions.mjs";
 import { byOf } from "./roadmap-actions.mjs";
 
@@ -129,7 +130,7 @@ export const FOLDER_TASK_ACTIONS = [
     movesTask: true,
     needs: Object.freeze(["rm", "paths", "folderTasks"]),
     preview: planned(async (body, ctx) => {
-      const { pictures, same: shown, back } = body ?? {};
+      const { pictures, same: shown, back, todo } = body ?? {};
       const read = ctx.a.rm.readProjects?.({ projectsPath: ctx.a.paths?.projectsFile ?? null, ...(ctx.fs ? { fs: ctx.fs } : {}) });
       const projects = projectsRead(read);
       const { fields: asked, folder, goal } = planFolderTask(body, { projects });
@@ -137,6 +138,9 @@ export const FOLDER_TASK_ACTIONS = [
       if (came.refusal) return came;
       const again = await cameBackFor(back, { title: asked.title, body: asked.body ?? null, member: null, project: projects?.find((p) => p?.id === asked.project) }, ctx);
       if (again?.refusal) return again;
+      // Issue #1860: the To do it is made from, which names it once it is there.
+      const from = await todoTaskFor(todo, ctx);
+      if (from?.refusal) return from;
       const fields = { ...asked, ...(again !== null && { body: again.body }), ...(came.pictures !== null && { pictures: came.pictures }) };
       const same = await ctx.a.folderTasks.sameAs(fields);
       if (same.unreadable) return UNREAD;
@@ -167,8 +171,9 @@ export const FOLDER_TASK_ACTIONS = [
         // Issue #1698: what the form showed as nearly the same and open.
         ...(await nearlySameLines(shown, projects?.find((p) => p?.id === fields.project), ctx)).map((text) => line(text)),
         line("What it changed waits in In review until a person applies it to the folder, or drops it"),
+        ...(from === null ? [] : [line(from.said)]),
       ];
-      return { ...said({ summary: `Make a task of ${fields.project} on the folder ${folder.name}, and start pi on it`, lines }), target: fields.project, payload: { fields: { ...fields, ...(fields.uncommitted === true && { work: look.work.digest }) }, ...(goal !== undefined && { goal }), ...(again !== null && { back: again.tried }) }, reserve: cost.reserve, holds: [{ data: { ...fields.options, kind: "local", folder: folder.folder, flow: fields.flow }, reserve: cost.reserve }], ...(fields.body !== undefined && { diff: textHtml(fields.body) }) };
+      return { ...said({ summary: `Make a task of ${fields.project} on the folder ${folder.name}, and start pi on it`, lines }), target: fields.project, payload: { fields: { ...fields, ...(fields.uncommitted === true && { work: look.work.digest }) }, ...(goal !== undefined && { goal }), ...(from?.from && { todo: from.from }), ...(again !== null && { back: again.tried }) }, reserve: cost.reserve, holds: [{ data: { ...fields.options, kind: "local", folder: folder.folder, flow: fields.flow }, reserve: cost.reserve }], ...(fields.body !== undefined && { diff: textHtml(fields.body) }) };
     }),
     async apply(entry, ctx) {
       const out = await ctx.a.folderTasks.add({ ...entry.payload.fields, by: byOf(ctx) });
@@ -180,7 +185,8 @@ export const FOLDER_TASK_ACTIONS = [
       const kept = entry.payload.goal === undefined ? true : await giveGoal(out.item, entry.payload.goal, ctx);
       // What it came from is kept a year, so the next time says that it came back before.
       const noted = entry.payload.back === undefined ? "ok" : await Promise.resolve().then(() => ctx.a.sameTasks.noteCameBack(out.item, entry.payload.back)).catch(() => null);
-      const notes = [kept ? null : "its goal could not be kept: give it one on its own page", noted === "ok" ? null : "that it came back could not be kept, so the next time it is not counted"].filter((note) => note !== null);
+      const told = entry.payload.todo === undefined ? "ok" : await Promise.resolve().then(() => ctx.a.todoTasks.note(entry.payload.todo, { how: "made", item: out.item })).catch(() => null);
+      const notes = [kept ? null : "its goal could not be kept: give it one on its own page", noted === "ok" ? null : "that it came back could not be kept, so the next time it is not counted", told === "ok" ? null : "the To do it comes from could not be told, so it does not name this task"].filter((note) => note !== null);
       return { ok: true, folderTask: out.item, ...(notes.length > 0 && { note: notes.join("; ") }) };
     },
   },
@@ -320,7 +326,7 @@ export const FOLDER_TASK_ACTIONS = [
 /** Their write rules; `paidLabel` is the table's own, so a paid confirm names its cost as every other one does. */
 export const folderTaskWriteRules = (paidLabel) => ({
   "folder-task-create": {
-    fields: ["project", "folder", "title", "body", "doneWhen", "pictures", "same", "back", "flow", "model", "maxTurns", "image", "uncommitted", "pauseHours", "goal"],
+    fields: ["project", "folder", "title", "body", "doneWhen", "pictures", "same", "back", "todo", "flow", "model", "maxTurns", "image", "uncommitted", "pauseHours", "goal"],
     danger: false,
     undo: () => "Cancel its run on its task, or drop the task. The folder is not changed by it.",
     inverse: () => null,

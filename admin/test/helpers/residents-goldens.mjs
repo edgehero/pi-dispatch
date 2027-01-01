@@ -377,7 +377,7 @@ export const RESIDENT_TODO_ID = residentQuestionId("triage", TODO_BLOCK.key);
 const withPage = (read, page = LIVE_HEAD, over = {}) => Object.freeze({ ...read, residents: read.residents.map((r) => (r.name === "triage" ? { ...r, page, ...over } : r)) });
 
 /** The page's deps over the canned inputs `draw` names, and its parsed query: for a drawing, and for a test's own load. */
-async function depsFor(page, { stepsDrafts = null, question = null, name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null, fleetChat = null, thread = null, local = null, forgeReads = null, segment = null, machineAudit = null, log = null, message = null, params = null, todoDo = null, asks = null, loginText = null, requestImages = null } = {}) {
+async function depsFor(page, { stepsDrafts = null, todoTasks = null, question = null, name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null, fleetChat = null, thread = null, local = null, forgeReads = null, segment = null, machineAudit = null, log = null, message = null, params = null, todoDo = null, asks = null, loginText = null, requestImages = null } = {}) {
   const w = world(file, { egressLost, kept });
   const residents = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => read });
   // Issue #1359: its open questions are the very rows Home and the board read (`readParkedRuns`' resident rows), with their
@@ -391,7 +391,7 @@ async function depsFor(page, { stepsDrafts = null, question = null, name = "tria
   assert.ok(parsed.query, parsed.refusal);
   const deps = {
     now: () => NOW,
-    fleet: fleet ?? { ...machineAudit, snapshot: async () => snapshot, runsPage: async () => ({ runs: [], mirror: "ok", next: null }), parkedCount: async () => 0, ...(livingPage ? { residentLivingPage: livingPage, runById: async (id) => (id === "gh-03a9" ? { record: { jobId: id }, source: "local" } : { record: null }) } : {}), ...(open.length > 0 ? { questionChoices } : {}), ...(requestImages ? { requestImages } : {}), ...(thread ? { residentThread: thread } : {}), ...(forgeReads ? { residentForgeReads: forgeReads } : {}) },
+    fleet: fleet ?? { ...machineAudit, ...(todoTasks === null ? {} : { todoTasks }), snapshot: async () => snapshot, runsPage: async () => ({ runs: [], mirror: "ok", next: null }), parkedCount: async () => 0, ...(livingPage ? { residentLivingPage: livingPage, runById: async (id) => (id === "gh-03a9" ? { record: { jobId: id }, source: "local" } : { record: null }) } : {}), ...(open.length > 0 ? { questionChoices } : {}), ...(requestImages ? { requestImages } : {}), ...(thread ? { residentThread: thread } : {}), ...(forgeReads ? { residentForgeReads: forgeReads } : {}) },
     killSwitchPlan: () => null,
     // Issue #1359: the console's own machine, which New always-on automation fills in.
     selfHost: () => selfHost,
@@ -588,6 +588,12 @@ const KEEPS = { build3: ["1536", "75", "2"], mini1: ["2048", "100", "2"], mini2:
 const SEVEN_BUDGETS = () => FLEET_CARD_SNAPSHOT().hostBudgets.map((h) => (KEEPS[h.name] ? { ...h, residentMemMiB: KEEPS[h.name][0], residentCpuCenti: KEEPS[h.name][1], residentCount: KEEPS[h.name][2] } : h));
 const SEVEN = Object.freeze({ file: SEVEN_FILE, read: SEVEN_READ, over: { hostBudgets: SEVEN_BUDGETS(), parked: [askedRow("triage", "e")] } });
 
+/** Issue #1860: triage's To do with what came of it as tasks; its entry names `project`, or none. */
+export const drawResidentTodo = ({ project = "web", tasks = [{ how: "made", item: "github:acme/web#171" }], page = "resident" } = {}) => {
+  const { triage } = PAGES_FILE.residents;
+  return draw(page, { file: { ...PAGES_FILE, residents: { ...PAGES_FILE.residents, triage: { ...triage, ...(project === null ? {} : { project }) } } }, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, TODO_RECORDS(), TODO_PAGE), kept: 10, todoTasks: { of: async (ids) => Object.fromEntries(ids.map((id) => [id, tasks])) } });
+};
+
 export const RESIDENTS_DRAW = Object.freeze({
   // Issue #1792: Always on with seven of them, those that do not run alone, and as a viewer reads it.
   "residents-seven.operator": () => draw("residents", SEVEN),
@@ -752,6 +758,7 @@ export const RESIDENTS_DRAW = Object.freeze({
   // Issue #1462: triage asks for a To do on its page (version 2), drawn in Needs you as a task's is, with its steps and its form; its
   // first step ticked and Done pressed on a row, which opens the form with Done picked; and reported, in its inbox since.
   "resident-page-todo.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, TODO_RECORDS(), TODO_PAGE), kept: 10 }),
+  "resident-page-todo-tasks.operator": () => drawResidentTodo(),
   "resident-page-todo-steps.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, new Map(residentPageQuestions(STEPS_PAGE).map((q) => [q.key, record(q)])), STEPS_PAGE), kept: 10, stepsDrafts: { terms: () => ({ capMicros: 200_000 }), latest: async () => ({ draft: null }) } }),
   // Issue #1704: the To do with a picture, one that was not there, and a table; a viewer reads how many; and with its picture gone.
   "resident-page-shown.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, SHOWN_RECORDS, SHOWN_PAGE), kept: 10, requestImages: SHOWN_KEPT({ state: "kept", files: { "ask-access.png": { type: "image/png", size: 48_211 } } }) }),

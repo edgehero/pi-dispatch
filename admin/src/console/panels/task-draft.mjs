@@ -84,7 +84,7 @@ export function draftOffer(nt, view) {
   // While one is on its way or over, its own panel has the button, so it is right however the draft ends.
   if (typeof view.query?.draft !== "string") return html`${askButton("Draft it", nt.drafter, true)}<a class="btn btn--sm btn--ghost" href="#p-wntc-draft" data-nt-hand>${TASK_DRAFT_WORDS.ownFree}</a>`;
   if (draftShown(nt) === null) return null;
-  return html`${askButton("Draft again", nt.drafter)}<a class="btn btn--sm btn--ghost" href="${hrefTo(view, "task-new", { project: nt.project.id, ...(nt.repository ? { repository: nt.repository.member } : { folder: nt.folder.at + 1 }) }) ?? "/tasks/new"}" data-nt-own>${TASK_DRAFT_WORDS.own}</a>`;
+  return html`${askButton("Draft again", nt.drafter)}<a class="btn btn--sm btn--ghost" href="${hrefTo(view, "task-new", { project: nt.project.id, ...(nt.repository ? { repository: nt.repository.member } : { folder: nt.folder.at + 1 }), todo: view.query?.todo ?? null }) ?? "/tasks/new"}" data-nt-own>${TASK_DRAFT_WORDS.own}</a>`;
 }
 
 /** Under that: what pi reads for a draft and with which model, said before anything is pressed, or why there is none to ask for. */
@@ -111,7 +111,8 @@ export const draftHelp = (nt) => {
 export function draftFields(nt) {
   const d = nt?.drafted?.draft ?? null;
   const shown = draftShown(nt);
-  return shown === null ? { words: d?.words ?? "", title: "", body: null, doneWhen: "" } : { words: shown.words, title: shown.title, body: shown.body, doneWhen: shown.doneWhen.join("\n") };
+  // Issue #1860: the words of the To do it is made from, until pi has drafted it from them.
+  return shown === null ? { words: d?.words ?? nt?.todo?.body ?? "", title: nt?.todo?.title ?? "", body: null, doneWhen: "" } : { words: shown.words, title: shown.title, body: shown.body, doneWhen: shown.doneWhen.join("\n") };
 }
 
 /**
@@ -218,7 +219,7 @@ export function taskDraftPanel(view) {
   return {
     pending: () => at("hourglass", `Waiting for ${machine}`, `${d.folder === undefined ? "One" : "It"} takes it within ${wait} minutes, or nothing is spent. You can write it yourself meanwhile.`, stop),
     running: () => at("edit", `pi is drafting${elsewhere}`, html`Up to ${usd(d.capMicros)}, about half a minute. You can write it yourself meanwhile.`, stop),
-    drafted: () => html`<template data-nt-ready>${at("done", `pi's draft${elsewhere} is ready`, "It opens in place of what you wrote here, which stays at hand.", html`<a class="btn btn--sm" href="${hrefTo(view, "task-new", { draft: d.id }) ?? `/tasks/new?draft=${d.id}`}" data-nt-use="${elsewhere === "" ? "here" : "elsewhere"}">Use pi's draft</a>`)}</template>`,
+    drafted: () => html`<template data-nt-ready>${at("done", `pi's draft${elsewhere} is ready`, "It opens in place of what you wrote here, which stays at hand.", html`<a class="btn btn--sm" href="${hrefTo(view, "task-new", { draft: d.id, todo: view.query?.todo ?? null }) ?? `/tasks/new?draft=${d.id}`}" data-nt-use="${elsewhere === "" ? "here" : "elsewhere"}">Use pi's draft</a>`)}</template>`,
     failed: () => fix(...failedSaid(d)),
     stopped: () => alone(tile("You stopped the draft", `It had not begun, so nothing was spent. ${TASK_DRAFT_WORDS.kept}`, { acts: again })),
     expired: () => alone(tile("No machine took it", `${d.folder === undefined ? "None" : "None that has the folder"} answered within ${wait} minutes, so nothing was spent. ${TASK_DRAFT_WORDS.kept}`, { fix: true, acts: again })),

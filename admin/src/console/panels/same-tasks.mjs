@@ -20,6 +20,7 @@ import { CAUSE_FIRST } from "@edgehero/pi-dispatch/came-back";
 import { SAME_REPOS_MAX } from "@edgehero/pi-dispatch/same-task-asks";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { cameBackSaid } from "../../same-task-view.mjs";
+import { todoField } from "../../todo-task-view.mjs";
 import { shortRef } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -196,4 +197,4 @@ export const sameHold = ({ short = false } = {}) => html`<div id="wn-same" data-
  * The form Add this to it sends, apart from the task's own since it makes no task: which one is its button's (`ref`), and the words and pictures are those
  * of the form as they stand there, which the browser script takes along (`nt-field`, `nt-pics`).
  */
-export const sameAddForm = (nt) => html`<form id="wn-add" data-action="task-add" data-slot-to="wn-same" hidden><input type="hidden" name="project" value="${nt.project.id}">${["title", "body", "doneWhen"].map((name) => html`<input type="hidden" name="${name}" data-type="nt-field">`)}<input type="hidden" name="pictures" data-type="nt-pics"></form>`;
+export const sameAddForm = (nt) => html`<form id="wn-add" data-action="task-add" data-slot-to="wn-same" hidden><input type="hidden" name="project" value="${nt.project.id}">${["title", "body", "doneWhen"].map((name) => html`<input type="hidden" name="${name}" data-type="nt-field">`)}<input type="hidden" name="pictures" data-type="nt-pics">${typeof nt.todo?.id === "string" ? html`<input type="hidden" name="todo" value="${todoField(nt.todo)}">` : null}</form>`;

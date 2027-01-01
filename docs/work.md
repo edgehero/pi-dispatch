@@ -355,6 +355,8 @@ most 3 of them under your words, open and closed. With none, nothing is there. Y
 account, whom an `@name` in it tells, and what starts. That is the [automation that listens to comments](triggers.md) on that forge, with its own model, limits and budgets, as if somebody had
 written its phrase there. Your words need no phrase.
 
+**From a To do**: [Make a task of it](questions.md#make-a-task-of-it) on a To do opens New task with its words, and the To do names the task you make or add to.
+
 The task keeps its own **Done when**. pi reads the lines you add with it, and no review goes by them: change the list [on the task's page](#when-a-task-is-done) where they should count.
 On GitLab a line that begins with a command, such as `/close` or `/assign`, is refused, because GitLab would carry it out. A path such as `/api/health` is none.
 

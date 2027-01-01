@@ -48,6 +48,11 @@ export const TOOK_KEPT_MS = 180 * 86_400_000;
  * times and titles, and nothing that anything waits for.
  */
 export const CAME_BACK_KEPT_MS = 366 * 86_400_000;
+/**
+ * Which tasks were made from a To do (issue #1860, `todo:tasks:*`), in MILLISECONDS after the last of them: a year, since a To do may wait for months, and its page names
+ * them for as long as it is there. References and times alone.
+ */
+export const TODO_TASKS_KEPT_MS = 366 * 86_400_000;
 
 /**
  * How long it is kept that a person was told of the end of a sign-in, in MILLISECONDS (`needs:told:*`, needs-person.mjs, issue #1756). A login that

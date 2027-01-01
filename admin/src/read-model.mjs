@@ -67,6 +67,7 @@ import { makeStepsDraftService } from "./steps-draft-view.mjs";
 import { makeTaskDraftService } from "./task-draft-view.mjs";
 import { makeTaskPictureService } from "./task-picture-view.mjs";
 import { makeSameTaskService } from "./same-task-view.mjs";
+import { makeTodoTaskService } from "./todo-task-view.mjs";
 import { makeFolderTaskService } from "./folder-task-view.mjs";
 import { itemOfFolderJob, localItemOfRecord, parseLocalItem } from "@edgehero/pi-dispatch/local-item";
 import { folderAnswerRefusal } from "./folder-question.mjs";
@@ -7724,6 +7725,8 @@ export function createFleetReader(
     taskPictures: makeTaskPictureService({ redis, aliasOf: makeWorkStore({ redis }).aliasOf }),
     // Issue #1698: the tasks that look like the one a person is writing (same-task-view.mjs).
     sameTasks: makeSameTaskService({ redis, folderTasks: folderTaskService, envOf: probeEnvFn }),
+    // Issue #1860: and the tasks a To do became (todo-task-view.mjs).
+    todoTasks: makeTodoTaskService({ redis }),
     // Issue #1668: and of a project's parts (parts-draft-view.mjs).
     partsDrafts: makePartsDraftService({ redis }),
     // Issue #1707: and of a goal's tasks (plan-draft-view.mjs).
@@ -11833,7 +11836,7 @@ export async function readApprovalDeadlines(redis, limit = PARKED_APPROVALS_MAX)
 export function questionViewOf(record, asked = null) {
   if (record && record.newer !== true && typeof record.id === "string") {
     // Issue #1166: a resident's question names its resident, and no item or run.
-    return { id: record.id, state: asked ? questionStateForRun(record, asked) : record.state, ...(typeof record.resident === "string" ? { resident: record.resident } : {}), runs: Array.isArray(record.runs) ? [...record.runs] : [], mode: record.mode, cue: record.cue, cueWords: questionCueWords(record.cue), options: record.options, ...(Array.isArray(record.choiceKeys) ? { choiceKeys: [...record.choiceKeys] } : {}), ...(record.todo ? { todo: { ...record.todo } } : {}), askCount: record.askCount, generation: record.generation, askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, ...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}), expiresAt: record.expiresAt, ...(record.returned ? { returned: { ...record.returned } } : {}), ...(record.unsaved === true ? { unsaved: true } : {}), ...(typeof record.main === "string" ? { main: record.main } : {}), ...(record.review === true ? { review: true } : {}), ...(record.answer ? { answer: { ...record.answer } } : {}), ...(record.closed ? { closed: { ...record.closed } } : {}) };
+    return { id: record.id, state: asked ? questionStateForRun(record, asked) : record.state, ...(typeof record.resident === "string" ? { resident: record.resident } : {}), runs: Array.isArray(record.runs) ? [...record.runs] : [], mode: record.mode, cue: record.cue, cueWords: questionCueWords(record.cue), options: record.options, ...(Array.isArray(record.choiceKeys) ? { choiceKeys: [...record.choiceKeys] } : {}), ...(record.todo ? { todo: { ...record.todo } } : {}), askCount: record.askCount, generation: record.generation, ...(record.same?.to === record.generation && Number.isSafeInteger(record.same?.from) ? { sameFrom: record.same.from } : {}), askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, ...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}), expiresAt: record.expiresAt, ...(record.returned ? { returned: { ...record.returned } } : {}), ...(record.unsaved === true ? { unsaved: true } : {}), ...(typeof record.main === "string" ? { main: record.main } : {}), ...(record.review === true ? { review: true } : {}), ...(record.answer ? { answer: { ...record.answer } } : {}), ...(record.closed ? { closed: { ...record.closed } } : {}) };
   }
   const state = record?.newer === true ? "newer" : asked?.state ?? "unknown";
   return { id: asked?.id ?? record?.id ?? null, state, mode: asked?.mode ?? null, cue: asked?.cue ?? null, cueWords: questionCueWords(asked?.cue) };

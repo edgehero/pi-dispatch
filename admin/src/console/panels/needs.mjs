@@ -34,7 +34,7 @@ import { workIsPeoples } from "../../work-view.mjs";
 import { shortRef } from "../../words.mjs";
 import { taskMatcher } from "../search.mjs";
 import { cardOf, cardOfQuestion, goalKeeps, goalsOfTask, requestsOf } from "../task-board.mjs";
-import { todoDayText, todoReportedText } from "../todo-part.mjs";
+import { todoDayText, todoReportedText, todoTasksText } from "../todo-part.mjs";
 import { comesFirst } from "../pause-part.mjs";
 import { answererNotes } from "./answerer.mjs";
 import { canAct, clockHtml, count, plural, snapshotMissingText, timeHtml } from "./common.mjs";
@@ -368,7 +368,7 @@ function rowHtml(view, it, on) {
   const s = view.data.snapshot;
   const at = Number.isFinite(it.at) ? timeHtml(it.at, view.now, { since: it.since ?? "Since" }) : null;
   const drafted = it.request && draftReady(it.request, view) ? "answer drafted" : null;
-  const small = lineOf([at, drafted, passedText(view, it), holdsText(view, it), picturesText(it)]);
+  const small = lineOf([at, drafted, passedText(view, it), holdsText(view, it), todoTasksText(it.todoOf?.tasks), picturesText(it)]);
   return html`<li><a class="qi${on ? " qi--on" : ""}" href="${listHref(view, { pick: needKeyOf(it) })}#${NEED_ANCHOR}"${on ? html` aria-current="true"` : null}>${itemMark(it, { viewer: !operatorOf(view) })}<span><b>${rowTitle(view, it)}</b><small>${ptagOf(it.project, s)}${askerHtml(view, it)}<span>${small}</span></small></span></a></li>`;
 }
 

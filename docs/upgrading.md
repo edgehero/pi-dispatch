@@ -486,6 +486,10 @@ Look at the task's page where you think one of them is quoted.
 Where Google's agent Antigravity is on a machine and `PI_ANTIGRAVITY_BIN` is not set, Subscriptions and `pi-dispatch doctor` now name it and give [the line that shows its limits](subscription-auth.md#antigravity-on-a-machine).
 Nothing is started until you add that line. A path that names no program is a warning of `doctor`. An older console shows neither.
 
+### A To do names the task you make of it (#1860)
+
+[Make a task of it](questions.md#make-a-task-of-it) on a To do opens New task with its words, and the To do then links to the task. It stays open. **Upgrade the workers together with the console**: an older worker makes the task as well, and the To do gets no link to it. To go back needs nothing.
+
 ### A review's finding may be a comment on an issue you have (#1835)
 
 What a review finds beside a task's lines opened an issue each time. Where the same issue is open already it is now [a comment on that one](work.md#one-that-is-there-already), written with the account that opens issues. So that account needs the right to comment

@@ -33,6 +33,8 @@ import { folderBefore, folderForm } from "./folder-task.mjs";
 import { TASK_DRAFT_WORDS, draftAsk, draftFields, draftHelp, draftHint, draftNotes, draftOffer, draftPlaced, draftShown, draftTells, tile } from "./task-draft.mjs";
 import { PICTURES_HELP, picturesPart } from "./task-pictures.mjs";
 import { sameAddForm, sameHold } from "./same-tasks.mjs";
+import { todoField } from "../../todo-task-view.mjs";
+import { shortRef } from "../../words.mjs";
 import { mixBar, mixOfRefs } from "../pool-mix.mjs";
 import { poolTitleOf } from "../../pool-names.mjs";
 import { goalAfter, goalForm } from "./goal.mjs";
@@ -77,6 +79,11 @@ export const NEW_TASK_WORDS = Object.freeze({
   pickText: "The address names one this deployment does not have now. Pick another: your words are kept.",
   noneTitle: "No automation takes it",
   triggersUnreadTitle: "Not known which automation takes it",
+  // Issue #1860: a form that is filled from a To do.
+  fromTodo: "the To do stays open, and names this task once it is there.",
+  todoGone: "That To do does not ask this any more, so no To do names this task.",
+  todoUnread: "That To do could not be read, so no To do names this task. Reload to try again.",
+  asideTitle: "What you were writing is kept", asideText: "It comes back once this task is made, or when you press Cancel.", asideBack: "Go back to it",
   composer: "What should pi do next?",
   composerFor: "Describe a task in a sentence",
   composerGo: "Write the task",
@@ -97,8 +104,23 @@ const listed = (words) => (words.length < 2 ? html`${words}` : html`${words.slic
 /** This page's address with the choices of `over` put over the ones it was asked with. */
 function newTaskHref(view, over = {}) {
   const q = view?.query ?? {};
-  const kept = { project: q.project ?? null, repository: q.repository ?? null, folder: over.repository === undefined && Number.isSafeInteger(q.folder) ? q.folder + 1 : null, automation: q.automation ?? null, draft: q.draft ?? null, ...over };
+  const kept = { project: q.project ?? null, repository: q.repository ?? null, folder: over.repository === undefined && Number.isSafeInteger(q.folder) ? q.folder + 1 : null, automation: q.automation ?? null, draft: q.draft ?? null, todo: q.todo ?? null, ...over };
   return hrefTo(view, "task-new", { ...kept, automation: Number.isSafeInteger(kept.automation) ? kept.automation + 1 : null }) ?? "/tasks/new";
+}
+/** The To do the form is filled from (issue #1860), or null. Its words are its own project's: where the person picked another they stay in the tab and are not drawn from here. */
+export const todoOn = (nt) => (typeof nt?.todo?.id === "string" ? nt.todo : null);
+/** What a form says of it to the browser script, and what it sends. */
+export const todoMark = (nt) => (todoOn(nt) !== null ? html` data-nt-todo="${nt.todo.id}" data-nt-todo-at="${String(nt.todo.generation)}" data-nt-todo-from="${String(nt.todo.since ?? nt.todo.generation)}"` : nt?.todo?.unread === true ? html` data-nt-todo-unread` : null);
+export const todoInput = (nt) => (todoOn(nt) === null ? null : html`<input type="hidden" name="todo" value="${todoField(nt.todo)}">`);
+/** Under the words: which To do they are from and what becomes of it, and what the person was writing before, which the browser script shows. */
+function todoNote(nt, view) {
+  const t = nt.todo ?? null;
+  const said = (text) => html`<p class="wf-sys__l">${text}</p>`;
+  const aside = html`<div data-nt-aside hidden>${ui.lineList([{ mark: "edit", title: NEW_TASK_WORDS.asideTitle, small: NEW_TASK_WORDS.asideText, button: html`<button class="btn btn--sm" type="button" data-nt-aside-back>${NEW_TASK_WORDS.asideBack}</button>` }], { say: true })}</div>`;
+  if (t === null) return aside;
+  if (todoOn(nt) === null) return html`${said(t.gone === true ? NEW_TASK_WORDS.todoGone : NEW_TASK_WORDS.todoUnread)}${aside}`;
+  const at = t.item === null ? null : hrefTo(view, "task", { item: t.item });
+  return html`${said(html`From ${at === null ? "a To do" : html`<a class="link" href="${at}">${shortRef(t.item)}</a>`}: ${NEW_TASK_WORDS.fromTodo}`)}${aside}`;
 }
 export const closeHref = (view) => hrefTo(view, "tasks") ?? "/tasks";
 
@@ -233,8 +255,8 @@ export function wordsCard(nt, view) {
   const drafted = draftShown(nt) !== null;
   const first = !drafted && typeof view.query?.draft !== "string";
   const words = area({ label: NEW_TASK_WORDS.words, name: drafted ? null : "body", value: draftFields(nt).words, rows: first ? 4 : 3, hint: NEW_TASK_WORDS.wordsFor, cls: " wf-grow", attrs: html` data-nt-words` });
-  const chips = first ? html`<div class="gl-pick" role="group" aria-label="Start from" data-nt-starts hidden>${STARTS.map(([, label, text]) => html`<button type="button" class="chip" data-nt-start="${text}">${label}</button>`)}</div>` : null;
-  return wcard({ id: "p-wntc-words", title: NEW_TASK_WORDS.ask, help: PICTURES_HELP, body: html`${first ? html`<div class="nt-w--big">${words}</div>` : words}${picturesPart("pictures", nt.drafted?.draft ?? null)}<div class="nt-r">${placePills(nt, view)}${draftOffer(nt, view)}</div>${chips}${draftHint(nt, view)}` });
+  const chips = first && todoOn(nt) === null ? html`<div class="gl-pick" role="group" aria-label="Start from" data-nt-starts hidden>${STARTS.map(([, label, text]) => html`<button type="button" class="chip" data-nt-start="${text}">${label}</button>`)}</div>` : null;
+  return wcard({ id: "p-wntc-words", title: NEW_TASK_WORDS.ask, help: PICTURES_HELP, body: html`${first ? html`<div class="nt-w--big">${words}</div>` : words}${picturesPart("pictures", nt.drafted?.draft ?? null)}<div class="nt-r">${placePills(nt, view)}${draftOffer(nt, view)}</div>${chips}${draftHint(nt, view)}${todoNote(nt, view)}` });
 }
 
 /** The task's own fields: pi's, to change, or empty ones to write it by hand. `titleMax` the longest title its forge takes. */
@@ -270,7 +292,7 @@ function formHtml(nt, view, steps) {
   const enter = a === null ? null : html`<button type="submit" data-enter hidden></button>`;
   const azure = r.kind === "azure" ? tile(NEW_TASK_WORDS.azureTitle, NEW_TASK_WORDS.azureText) : null;
   const next = wcard({ id: "p-wntc-next", title: NEW_TASK_WORDS.next, body: html`${steps}${noneTile(nt, view)}${azure}${setsHtml(nt, view)}` });
-  return html`<form class="wf-stack" data-action="task-create" data-new-task${draft === null ? null : html` data-nt-draft="${draft.id}"`} autocomplete="off">${enter}${hidden}<div class="nt"><div class="nt-l">${wordsCard(nt, view)}${sameHold({ short: draft === null ? typeof view.query?.draft === "string" : draftTells(nt) })}<input type="hidden" name="third">${taskCard(nt, titleMaxOf(r.member))}</div>${next}</div>${footBar(view, { lead: start, buttons: html`${only}${a === null ? null : ui.btn({ type: "submit", kind: "primary", icon: "plus", label: NEW_TASK_WORDS.create })}` })}</form>`;
+  return html`<form class="wf-stack" data-action="task-create" data-new-task${draft === null ? null : html` data-nt-draft="${draft.id}"`}${todoMark(nt)} autocomplete="off">${enter}${hidden}${todoInput(nt)}<div class="nt"><div class="nt-l">${wordsCard(nt, view)}${sameHold({ short: draft === null ? typeof view.query?.draft === "string" : draftTells(nt) })}<input type="hidden" name="third">${taskCard(nt, titleMaxOf(r.member))}</div>${next}</div>${footBar(view, { lead: start, buttons: html`${only}${a === null ? null : ui.btn({ type: "submit", kind: "primary", icon: "plus", label: NEW_TASK_WORDS.create })}` })}</form>`;
 }
 
 /** A list's first entry where nothing is chosen, so that picking any of them is a change. */
@@ -332,7 +354,7 @@ function addedHtml(a, view) {
   const http = Number.isSafeInteger(a.status) ? ` (HTTP ${a.status})` : "";
   const board = ui.btn({ kind: ["sm", "primary"], icon: "layers", label: "Open the task", href: `${hrefTo(view, "tasks", { open: `${a.member}#${numberOf(a.ref)}`.toLowerCase() })}#task-open` });
   const look = at === null ? null : ui.outLink({ href: at, label: html`Look on ${forge}`, btn: ["sm", "primary"] });
-  const back = (first = false) => ui.btn({ kind: first ? ["sm", "primary"] : ["sm"], icon: "edit", label: "Back to your words", href: newTaskHref(view, { project: a.project, repository: a.member, automation: null, draft: null }) });
+  const back = (first = false) => ui.btn({ kind: first ? ["sm", "primary"] : ["sm"], icon: "edit", label: "Back to your words", href: newTaskHref(view, { project: a.project, repository: a.member, automation: null, draft: null, todo: a.todo?.id ?? null }) });
   const [title, text, more = {}] = {
     pending: () => ["Waiting for a machine", html`A machine that holds ${a.project} and reaches ${forge} takes it within 5 minutes, or nothing is added.`],
     taken: () => ["Adding it", html`${a.host} is writing it on ${its}.`],
@@ -380,8 +402,8 @@ function afterHtml(asked, view) {
   const http = Number.isSafeInteger(a.status) ? ` (HTTP ${a.status})` : "";
   const board = made === null ? null : `${hrefTo(view, "tasks", { open: a.ref.toLowerCase() })}#task-open`;
   // The one thing to do where nothing was made; beside Look on the forge, which comes first where that is not known.
-  const again = ui.btn({ kind: a.state === "unknown" ? ["sm"] : ["sm", "primary"], icon: "edit", label: "Edit it and try again", href: newTaskHref(view, { project: a.project, repository: a.member, automation: a.automation?.index ?? null, draft: null }) });
-  const another = ui.btn({ kind: ["sm", "ghost"], icon: "plus", label: "Another task", href: newTaskHref(view, { project: a.project, repository: null, automation: null, draft: null }) });
+  const again = ui.btn({ kind: a.state === "unknown" ? ["sm"] : ["sm", "primary"], icon: "edit", label: "Edit it and try again", href: newTaskHref(view, { project: a.project, repository: a.member, automation: a.automation?.index ?? null, draft: null, todo: a.todo?.id ?? null }) });
+  const another = ui.btn({ kind: ["sm", "ghost"], icon: "plus", label: "Another task", href: newTaskHref(view, { project: a.project, repository: null, automation: null, draft: null, todo: null }) });
   const look = issueHref(view, a.member);
   const lookAt = look === null ? null : ui.outLink({ href: look, label: html`Look on ${forge}`, btn: ["sm", "primary"] });
   const onBoard = board === null ? null : ui.btn({ kind: ["sm", "primary"], icon: "layers", label: "Open the task", href: board });

@@ -19,7 +19,7 @@ import { NEED_FLAGGED, NEED_KINDS, NEED_READ_ONLY_TEXT, figuresHtml, heldUnnamed
 import { listed } from "../words.mjs";
 import { RESIDENT_WORDS_WHOLE, timeHtml } from "./panels/common.mjs";
 import { requestTableHtml } from "./request-table.mjs";
-import { TODO_WORDS, todoBackText, todoFacts, todoForOne, todoHoldNoteHtml, todoReturnedHtml } from "./todo-part.mjs";
+import { TODO_WORDS, todoBackText, todoFacts, todoForOne, todoHoldNoteHtml, todoReturnedHtml, todoTasksHtml } from "./todo-part.mjs";
 
 /** The headings of a request in full, for the ledger and the tests. */
 export const CALM_WORDS = Object.freeze({
@@ -146,11 +146,14 @@ export function needCalmHtml(item, { now = null, viewer = false, heading = true,
     picture,
   ].filter((x) => x !== null);
   const todos = todo === null || item.answered === true ? [] : todoFacts(todo.question, todo.words, { now, act: todo.act, full: true, project: item.project, author: typeof todo.resident === "string" ? todo.resident : null, env: todo.env, href: todo.href });
+  // Issue #1860: what came of it as a task, and the way to make one: under what there is to do.
+  const became = todo === null || item.answered === true ? null : todoTasksHtml(todo);
   const small = (said) => (said === null ? null : [html`<p class="ny__s">${said}</p>`]);
   const links = linksHtml(bits.links);
   const found = [
     ...(parts.found ? [parts.found] : []),
     ...todos.map(([k, v]) => html`<h3>${k === "Steps" ? CALM_WORDS.steps : k}</h3>${k === "Steps" || k === TODO_WORDS.tried ? v : html`<p>${v}</p>`}`),
+    ...(became === null ? [] : [became]),
     ...details.map((d) => html`<h3>${d.title}</h3>${requestTableHtml(d.table, { label: d.title, now }) ?? words(d.body)}${figuresHtml(imagesOf(d), bits.run)}${small(imagesCounted(d))}`),
     ...(small(heldUnnamedText(bits.held ?? 0)) ?? []),
     ...(drawn < 0 ? [] : small(needImagesWhole(bits.run, bits.maker))),

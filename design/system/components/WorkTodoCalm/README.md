@@ -13,6 +13,7 @@ A To do on its task, calm: do I have to do this, or is there a better way?
 - **I don't agree** is an answer of every To do, and each of its reasons leads somewhere: a site that opens, a run that tries it itself, another way in your words, or on without it. I can't do it is one of them.
 - **The preview** says where pi has the site from, for whom it opens, what that lets out, what the next run may cost, and that the To do ends. The project is picked (#1875), since its next automation would meet the same site. Any site, for that project, is the last choice (#1876).
 - **Do this every time** keeps the answer as a rule of the project, so the next run looks before it asks.
+- **Make a task of it** (#1860) is one quiet line, for an operator. It opens New task with the words of the To do and the steps that are left, and no word of it is in the address. The To do stays open, and names the task once it is there: Made into web#560.
 - **Then pi goes on**, and the page says so. When the site did not have it, pi names what it read before it asks for the work again.
 
 **Panels.** `p-wtdc-ask`, `p-wtdc-done`, `p-wtdc-rest`, `p-wtdc-tried`, `p-wtdc-no`, `p-wtdc-sure`, `p-wtdc-on`, `p-wtdc-rule`, `p-wtdc-states`.

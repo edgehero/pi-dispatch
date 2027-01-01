@@ -130,7 +130,7 @@ const awaitTexts = await tasksFleet(CARD).requestTexts();
 export const onBoard = async (record, { query = "", role = "operator", also = [], inLine = false, ...opts } = {}) => { const snapshot = await todoSnapshot(record, { also, inLine }); return drawTasks({ snapshot, role, query, fleet: todoFleet(snapshot, record, also, inLine ? REPORTED.over : {}), ...opts }); };
 /** Both lists on their second tab (issue #1573): a To do is something to do. */
 const DO_TAB = "kind=do";
-export const inList = async (record, { role = "operator", also = [], inLine = false, ...opts } = {}) => { const snapshot = await todoSnapshot(record, { also, inLine }); return drawNeeds({ snapshot, role, query: DO_TAB, fleet: { ...needsFleet(snapshot), ...todoFleet(snapshot, record, also) }, ...opts }); };
+export const inList = async (record, { role = "operator", also = [], inLine = false, over = {}, ...opts } = {}) => { const snapshot = await todoSnapshot(record, { also, inLine }); return drawNeeds({ snapshot, role, query: DO_TAB, fleet: { ...needsFleet(snapshot), ...todoFleet(snapshot, record, also, over) }, ...opts }); };
 /** Home over the same deployment, `first` what has to be over before `record` can be reported. */
 export const onHome = async (record, { role = "operator", readOnly = false, inLine = false, first } = {}) => {
   const drawn = await todoSnapshot(record, { also: [FOR_SAM], inLine });
@@ -145,7 +145,15 @@ export const onHome = async (record, { role = "operator", readOnly = false, inLi
 };
 const OPEN = `open=${encodeURIComponent(DOCS93)}`;
 
+/** Issue #1860: what came of docs#93 as tasks: one that was made of it, and one its words were added to. */
+export const MADE_TASKS = Object.freeze([{ how: "made", item: gh("docs", 171) }, { how: "added", item: gh("docs", 166) }]);
+const made = (tasks) => ({ todoTasks: { of: async (ids) => (ids.includes(TODO_ID) ? { [TODO_ID]: tasks } : {}) } });
+
 export const TODO_ACTS_DRAW = Object.freeze({
+  "task-todo-tasks.operator": () => drawTodo(todoRecord(), { over: made(MADE_TASKS) }),
+  "task-todo-tasks-read-only.operator": () => drawTodo(todoRecord(), { over: made(MADE_TASKS), readOnly: true }),
+  "task-todo-tasks-many.operator": () => drawTodo(todoRecord(), { over: made([...MADE_TASKS, ...[201, 202, 203, 204, 205].map((n) => ({ how: "made", item: gh("a-repository-with-a-long-name-of-its-own", n) }))]) }),
+  "needs-todo-tasks.operator": () => inList(todoRecord(), { also: [BARE], over: made(MADE_TASKS) }),
   "task-todo.operator": () => drawTodo(todoRecord()),
   "task-todo.viewer": () => drawTodo(todoRecord({ ticks: TICKED }), { role: "viewer" }),
   "task-todo-read-only.operator": () => drawTodo(todoRecord({ ticks: TICKED }), { readOnly: true }),
