@@ -128,7 +128,7 @@ export function canRun(c, m = {}, all = null) {
   if (c.onCredit) return said(html`On its plan's included credit<small class="wt-n">The plan is full${Number.isSafeInteger(c.planUntil) ? html` until ${wholeTime(c.planUntil)}` : null}, and the model stays in the draw.</small>`);
   const credit = creditWhy(c, m.now);
   if (stop !== null) return said(html`${ui.mark("fix")} ${stop}${Number.isSafeInteger(until) ? html` until ${wholeTime(until)}` : null}${credit === null ? null : html`<small class="wt-n">${credit}</small>`}${c.check?.how && stop === c.check.text ? html`<small class="wt-n">${c.check.how}</small>` : null}`);
-  if (payerStop(c) !== null) return said(small(html`${ui.mark("fix")} ${payerStop(c)}`, "They say which logins may pay for it. Put them right in the triggers file."));
+  if (payerStop(c) !== null) return said(small(html`${ui.mark("fix")} ${payerStop(c)}`, "They say which logins may pay for it."));
   const from = all === null ? null : paidFrom(all, c, m);
   if (c.check?.state === "worked" && Number.isSafeInteger(c.check.at)) return said(from === null ? html`Worked ${timeHtml(c.check.at, m.now)}` : small(html`Worked ${timeHtml(c.check.at, m.now)}`, from));
   if (c.check?.state === "run-failed" && Number.isSafeInteger(c.check.at)) return said(small(html`${ui.mark("fix")} Its provider failed its last run, ${timeHtml(c.check.at, m.now)}`, c.check.how));

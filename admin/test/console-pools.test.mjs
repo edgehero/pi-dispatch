@@ -347,11 +347,11 @@ test("beside a login that stops a pool, a spare one that is out and one that end
 test("issue #1868: where the groups of logins can't be read, each page says that nobody knows who pays for the model, names the groups, and names no plan and no key in their place", async () => {
   const at = payerUnread(), list = await drawPools("models", at), own = await drawPools("model-pool", { ...at, query: { name: "strong" } }), full = await drawPools("models-all", at);
   assert.match(said(list, "p-wpls-pools"), /43% on plans, 14% on OpenRouter\. Who pays for claude-sonnet-5-5 is not known, since the groups of logins could not be read\./);
-  assert.match(said(list, "p-wpls-look"), /The groups of logins could not be read Who pays is not known for some of Strong and Light\. Put the groups right in the triggers file\./);
+  assert.match(said(list, "p-wpls-look"), /The groups of logins could not be read Who pays is not known for some of Strong and Light\./);
   assert.match(panel(list, "p-wpls-look"), /href="\/settings\/connections\/subscriptions#p-wlgc-groups"/);
   assert.match(said(own, "p-wpl-mix"), /Plans 43% OpenRouter 14% Who pays is not known 43%/);
   assert.match(said(own, "p-wpl-models"), /claude-sonnet-5-5 who pays is not known, 43% the groups of logins could not be read/);
-  assert.match(said(full, "p-wm2-pools"), /claude-sonnet-5-5 who pays is not known 43% you gave it 43% The groups of logins could not be read They say which logins may pay for it\. Put them right in the triggers file\./);
+  assert.match(said(full, "p-wm2-pools"), /claude-sonnet-5-5 who pays is not known 43% you gave it 43% The groups of logins could not be read They say which logins may pay for it\./);
   for (const page of [said(list, "p-wpls-pools"), said(own, "p-wpl-models"), said(full, "p-wm2-pools")]) assert.doesNotMatch(page, /claude-sonnet-5-5,? (Claude|Anthropic)\b/);
   const copy = modelsForAgent(at.view), agent = await drawPools("models", { ...at, role: "agent" });
   assert.deepEqual(copy.sharedPools.find((p) => p.name === "strong").candidates.map((c) => c.payerUnread ?? false), [true, false, false, false]);
