@@ -297,6 +297,13 @@ test("a line of Done when that the person changed stays changed, pi's draft gets
   assert.equal(again.field("doneWhen").value, "a test in button.test.ts fails without the fix");
   // pi wrote its own Done when: what is kept is of the person's words, so the draft gets the line too, and once.
   const { draft, url } = DRAFTED;
+  // The press that asks for a draft notes which one it is, so that what was said of these words holds for it (issue #1881). Of one this tab did not ask for it says nothing.
+  const other = fakeStorage(), kept = p.storage.getItem("pd-new-task");
+  other.setItem("pd-new-task", kept);
+  p.storage.setItem("pd-new-task", JSON.stringify({ ...JSON.parse(kept), asked: new URL(url, "http://x").searchParams.get("draft") }));
+  const apart = open(await drawNewTask(draft), { answer: backs, storage: other, url });
+  await apart.after(0);
+  assert.ok(!apart.field("doneWhen").value.split("\n").includes(DONE));
   const drafted = open(await drawNewTask(draft), { answer: backs, storage: p.storage, url });
   await drafted.after(0);
   const lines = drafted.field("doneWhen").value.split("\n");

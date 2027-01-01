@@ -3,8 +3,9 @@ import { test } from "node:test";
 import { TASK_DRAFT_WHY } from "@edgehero/pi-dispatch/task-draft";
 import { pagePanels, pageQueryString, parsePageQuery } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
-import { DRAFT, DRAFTER, NEW_TASK_DRAW, NEW_TASK_MANY, drawNewTask, newTaskData } from "./helpers/new-task-goldens.mjs";
+import { DRAFT, DRAFTER, NEW_TASK_DRAW, NEW_TASK_MANY, drawNewTask, fromTodo, newTaskData } from "./helpers/new-task-goldens.mjs";
 import { Event, fakeStorage, runConsoleScript } from "./helpers/script-dom.mjs";
+import { TODO_ID } from "./helpers/todo-acts-goldens.mjs";
 
 // pi's draft of a task on New task's page (issue #1358 part 2, REQ-TASK-DRAFT): where it stands, what it fills and says, and the
 // browser's part: what a press sends, and that nothing a person wrote is replaced or lost. The pictures are the goldens'.
@@ -269,14 +270,311 @@ test("what is changed in a draft is kept in the tab as an edit of that draft, an
     const list = world.document.querySelector(`[data-new-task-go="${go}"]`);
     list.value = value;
     list.dispatchEvent(new Event("change", { bubbles: true }));
-    return [world.location.assigned.at(-1), JSON.parse(t.getItem("pd-new-task"))];
+    return [world.location.assigned.at(-1), JSON.parse(t.getItem("pd-new-task")), JSON.parse(t.getItem("pd-new-task-left"))?.drafts];
   };
   const [automation, kept] = pick("automation", "1");
   assert.deepEqual([automation, kept.draft.of, kept.fields.title], [`/tasks/new?draft=${ID}&project=billing&repository=github%3Aacme%2Fbilling&automation=2`, ID, "Better"]);
-  const [project, left] = pick("project", "web");
+  const [project, left, waits] = pick("project", "web");
   assert.deepEqual([project, left.draft, left.fields.title], ["/tasks/new?project=web", undefined, undefined]);
   assert.equal(left.fields.body, DRAFT.words);
-  assert.deepEqual([left.left.draft.of, left.left.fields.title], [ID, "Better"], "what they changed in the draft stays with the draft");
+  assert.deepEqual(waits.map((d) => [d.draft.of, d.fields.title]), [[ID, "Better"]], "what they changed in the draft stays with the draft");
+});
+
+test("a changed draft takes nothing from New task, and New task nothing from a changed draft (issue #1881)", async () => {
+  const plain = await drawNewTask({ query: "project=web" });
+  const done = await draw("done");
+  const OTHER = "0000000000000001";
+  const at = (id) => `/tasks/new?draft=${id}`;
+  const tab = fakeStorage();
+  const own = () => open(plain, "/tasks/new?project=web", { sessionStorage: tab });
+  const drafted = (id = ID) => open(done.replaceAll(ID, id), at(id), { sessionStorage: tab });
+  const first = own();
+  typed(first, field(first, "title"), "Mine");
+  const one = drafted();
+  typed(one, field(one, "title"), "Better");
+  const two = drafted(OTHER);
+  assert.match(field(two, "title").value, /^Export button/, "an edit of one draft is none of another");
+  typed(two, field(two, "title"), "Other");
+  // New task without a draft has what was being written there, and a letter more keeps it all.
+  const back = own();
+  assert.equal(field(back, "title").value, "Mine");
+  typed(back, field(back, "title"), "Mine too");
+  assert.equal(field(own(), "title").value, "Mine too");
+  // And each draft is as it was left, whichever was opened last.
+  assert.deepEqual([field(drafted(), "title").value, field(drafted(OTHER), "title").value], ["Better", "Other"]);
+  assert.equal(field(own(), "title").value, "Mine too");
+  // Once the words are given up, the drafts still have theirs; once a draft is, its own go with it.
+  const given = own();
+  click(given, given.document.querySelector("[data-new-task-drop]"));
+  assert.equal(field(own(), "title").value, "");
+  const gone = drafted();
+  assert.equal(field(gone, "title").value, "Better");
+  click(gone, gone.document.querySelector("[data-new-task-drop]"));
+  assert.match(field(drafted(), "title").value, /^Export button/);
+  assert.equal(field(drafted(OTHER), "title").value, "Other");
+});
+
+test("Cancel in a draft, or the task made of it, gives up that draft's words alone, and a sentence on Home leaves a changed draft as it is (issue #1881)", async () => {
+  const plain = await drawNewTask({ query: "project=web" }), done = await draw("done");
+  const own = (tab) => open(plain, "/tasks/new?project=web", { sessionStorage: tab });
+  // A page of the same person's, with another part in the place of the form.
+  const instead = (part) => String(plain).replace(/<form [^>]*data-new-task[^]*?<\/form>/, part);
+  const begun = (changes) => {
+    const tab = fakeStorage(), first = own(tab);
+    typed(first, field(first, "title"), "Mine");
+    const world = open(done, AT, { sessionStorage: tab });
+    if (changes) typed(world, field(world, "title"), "Better");
+    return { tab, world };
+  };
+  for (const changes of [true, false]) {
+    const { tab, world } = begun(changes);
+    click(world, world.document.querySelector("[data-new-task-drop]"));
+    assert.equal(field(own(tab), "title").value, "Mine", `changed: ${changes}`);
+    assert.match(field(open(done, AT, { sessionStorage: tab }), "title").value, /^Export button/, "what was changed in the draft is given up");
+  }
+  const made = begun(true), kept = JSON.parse(made.tab.getItem("pd-new-task"));
+  made.tab.setItem("pd-new-task", JSON.stringify({ ...kept, ask: "0".repeat(16) }));
+  open(instead('<section data-new-task-end="made"></section>'), `/tasks/new?ask=${"0".repeat(16)}`, { sessionStorage: made.tab });
+  assert.equal(field(own(made.tab), "title").value, "Mine");
+  // The words the draft was asked for with are that task, and do not come back once it is made or given up.
+  const asked = fakeStorage();
+  asked.setItem("pd-new-task", JSON.stringify({ person: "ops.operator", fields: { title: "Said", body: DRAFT.words }, asked: ID }));
+  const of = open(done, AT, { sessionStorage: asked });
+  click(of, of.document.querySelector("[data-new-task-drop]"));
+  assert.deepEqual([field(own(asked), "title").value, field(own(asked), "body").value], ["", ""]);
+  const { tab } = begun(true);
+  const home = open(instead('<form data-new-task-from action="/tasks/new"><input data-nt-said></form>'), "/", { sessionStorage: tab });
+  home.document.querySelector("[data-nt-said]").value = "Something new";
+  home.submit(home.document.querySelector("form[data-new-task-from]"));
+  assert.equal(field(own(tab), "body").value, "Something new");
+  assert.equal(field(open(done, AT, { sessionStorage: tab }), "title").value, "Better");
+  // So does the way back to what is put by.
+  const by = fakeStorage(), put = (title, aside) => ({ person: "ops.operator", fields: { title }, ...(aside ? { aside } : {}) });
+  by.setItem("pd-new-task", JSON.stringify(put("Mine", put("Earlier"))));
+  const there = open(done, AT, { sessionStorage: by });
+  typed(there, field(there, "title"), "Better");
+  click(there, there.document.querySelector("[data-nt-aside-back]"));
+  assert.equal(field(own(by), "title").value, "Earlier");
+  assert.equal(field(open(done, AT, { sessionStorage: by }), "title").value, "Better");
+  const again = own(by);
+  click(again, again.document.querySelector("[data-nt-aside-back]"));
+  assert.equal(field(own(by), "title").value, "Mine");
+});
+
+/** One tab of one person: New task, pi's draft in it, and the page that says that a task was made. */
+async function tabOf() {
+  const plain = await drawNewTask({ query: "project=web" }), done = await draw("done"), tab = fakeStorage(), OTHERS = ["1", "2", "3", "4", "5", "6"].map((n) => n.padStart(16, "0"));
+  const own = () => open(plain, "/tasks/new?project=web", { sessionStorage: tab });
+  const drafted = (id = ID) => open(done.replaceAll(ID, id), `/tasks/new?draft=${id}`, { sessionStorage: tab });
+  const made = (id) => open(String(plain).replace(/<form [^>]*data-new-task[^]*?<\/form>/, '<section data-new-task-end="made"></section>'), `/tasks/new?ask=${id}`, { sessionStorage: tab });
+  /** What a press on Create leaves: the words on top are that ask's from then on (the preview's own tests hold that it does). */
+  const sent = (id) => tab.setItem("pd-new-task", JSON.stringify({ ...JSON.parse(tab.getItem("pd-new-task")), ask: id }));
+  const write = (world, name, value) => typed(world, field(world, name), value);
+  const drop = (world) => click(world, world.document.querySelector("[data-new-task-drop]"));
+  const offers = (world) => world.document.querySelector("[data-nt-mine]").hidden === false;
+  return { tab, own, drafted, made, sent, write, drop, offers, OTHERS, title: (world) => field(world, "title").value };
+}
+const SENT = "a".repeat(16);
+
+test("words that were sent, given up or cleared in New task are offered by no draft again (issue #1881)", async () => {
+  for (const end of ["sent", "given up", "cleared"]) {
+    const t = await tabOf();
+    t.write(t.own(), "title", "Mine");
+    const one = t.drafted();
+    assert.equal(t.offers(one), true);
+    t.write(one, "title", "Better");
+    const back = t.own();
+    assert.equal(t.title(back), "Mine");
+    if (end === "sent") { t.sent(SENT); t.made(SENT); }
+    else if (end === "given up") t.drop(back);
+    else t.write(back, "title", "");
+    const again = t.drafted();
+    assert.deepEqual([t.title(again), t.offers(again)], ["Better", false], end);
+    t.drop(again);
+    assert.equal(t.title(t.own()), "", end);
+  }
+});
+
+test("a task that is made takes its own words with it and no others, wherever they wait by then (issue #1881)", async () => {
+  // A draft was sent, and New task opened before the page that says so.
+  const t = await tabOf();
+  t.write(t.own(), "title", "Mine");
+  t.write(t.drafted(), "title", "Better");
+  t.sent(SENT);
+  assert.equal(t.title(t.own()), "Mine");
+  t.made(SENT);
+  assert.equal(t.title(t.own()), "Mine", "not what was sent");
+  const after = t.drafted();
+  assert.match(t.title(after), /^Export button/, "the draft's changes are that task");
+  // The person's own were sent, and the draft opened before that page: they are that task, and the draft is not.
+  const u = await tabOf();
+  u.write(u.own(), "title", "Mine");
+  u.sent(SENT);
+  u.write(u.drafted(), "title", "Better");
+  u.made(SENT);
+  const on = u.drafted();
+  assert.deepEqual([u.title(on), u.offers(on)], ["Better", false]);
+  // And with the draft left at its own address by then.
+  const v = await tabOf();
+  v.write(v.own(), "title", "Mine");
+  v.write(v.drafted(), "title", "Better");
+  v.own();
+  v.sent(SENT);
+  v.write(v.drafted(v.OTHERS[0]), "title", "Other");
+  v.made(SENT);
+  assert.deepEqual([v.offers(v.drafted(v.OTHERS[0])), v.title(v.own())], [false, ""]);
+  assert.equal(v.title(v.drafted()), "Better");
+});
+
+test("what a draft was asked with, and what was put back in it, are that draft's task and go with it once it is made (issue #1881)", async () => {
+  const words = (t) => { const world = t.own(); return [t.title(world), field(world, "body").value]; };
+  // The sentence it was asked with. New task is opened before the page that says so.
+  const t = await tabOf();
+  t.tab.setItem("pd-new-task", JSON.stringify({ person: "ops.operator", fields: { body: DRAFT.words }, asked: ID }));
+  t.write(t.drafted(), "title", "Better");
+  t.sent(SENT);
+  assert.deepEqual(words(t), ["", DRAFT.words], "it is not made yet");
+  t.made(SENT);
+  assert.deepEqual(words(t), ["", ""]);
+  // Words put back in the draft: sent from it after a look at New task, and looked at after it was sent.
+  for (const looks of ["before", "after"]) {
+    const u = await tabOf();
+    u.write(u.own(), "title", "Mine");
+    const draft = u.drafted();
+    click(draft, draft.document.querySelector("[data-nt-put-back]"));
+    assert.equal(u.title(draft), "Mine");
+    if (looks === "before") { u.own(); assert.equal(u.offers(u.drafted()), false, "they stand in it"); }
+    u.sent(SENT);
+    if (looks === "after") assert.equal(u.title(u.own()), "Mine");
+    u.made(SENT);
+    assert.deepEqual(words(u), ["", ""], looks);
+  }
+  // Sent from a draft that was left once before, and another To do opened since: no older copy of what was sent comes back.
+  const v = await tabOf();
+  v.write(v.drafted(), "title", "Better");
+  v.own();
+  v.write(v.drafted(), "title", "Best");
+  v.sent(SENT);
+  open(await drawNewTask(fromTodo()), `/tasks/new?todo=${TODO_ID}`, { sessionStorage: v.tab });
+  v.made(SENT);
+  assert.match(v.title(v.drafted()), /^Export button/);
+});
+
+test("a picture added in New task, and a field emptied there, are what the draft puts by as it is opened again (issue #1881)", async () => {
+  const PICTURE = [{ id: "c".repeat(32), name: "late.png" }];
+  const kept = (t) => JSON.parse(t.tab.getItem("pd-new-task"));
+  const add = (t) => t.tab.setItem("pd-new-task", JSON.stringify({ ...kept(t), fields: { ...kept(t).fields, pictures: PICTURE } }));
+  for (const putBack of [true, false]) {
+    const t = await tabOf();
+    if (putBack) t.write(t.own(), "title", "Mine");
+    else t.tab.setItem("pd-new-task", JSON.stringify({ person: "ops.operator", fields: { body: DRAFT.words }, asked: ID }));
+    const draft = t.drafted();
+    if (putBack) click(draft, draft.document.querySelector("[data-nt-put-back]"));
+    else t.write(draft, "title", "Better");
+    t.own();
+    add(t);
+    const again = t.drafted();
+    assert.equal(t.offers(again), true, `put back: ${putBack}`);
+    assert.deepEqual(kept(t).draft.mine.pictures, PICTURE);
+  }
+  const u = await tabOf();
+  u.write(u.own(), "title", "Mine");
+  u.write(u.own(), "body", "A text");
+  const draft = u.drafted();
+  click(draft, draft.document.querySelector("[data-nt-put-back]"));
+  u.write(u.own(), "body", "");
+  u.drafted();
+  const back = u.own();
+  assert.deepEqual([u.title(back), field(back, "body").value], ["Mine", ""]);
+});
+
+test("Write it yourself takes nothing along that was said of the draft (issue #1881)", async () => {
+  const t = await tabOf();
+  t.write(t.own(), "title", "Mine");
+  t.write(t.drafted(), "title", "Better");
+  const kept = JSON.parse(t.tab.getItem("pd-new-task"));
+  t.tab.setItem("pd-new-task", JSON.stringify({ ...kept, back: { one: { ref: "github:acme/web#97" }, of: "x" }, not: ["github:acme/web#12"] }));
+  const draft = t.drafted();
+  click(draft, draft.document.querySelector("a[data-nt-own]"));
+  const mine = JSON.parse(t.tab.getItem("pd-new-task"));
+  assert.deepEqual([mine.fields.title, mine.back, mine.not], ["Mine", undefined, undefined]);
+});
+
+test("a draft's own sentence never goes under a title of the person's, and giving the draft up leaves theirs (issue #1881)", async () => {
+  const t = await tabOf();
+  t.write(t.own(), "title", "Mine");
+  t.drafted();
+  const back = t.own();
+  assert.deepEqual([t.title(back), field(back, "body").value], ["Mine", ""]);
+  t.write(back, "title", "Mine too");
+  const world = t.drafted();
+  t.write(world, "title", "Better");
+  t.drop(world);
+  assert.deepEqual([t.title(t.own()), field(t.own(), "body").value], ["Mine too", ""]);
+});
+
+test("what was said of a draft is said of no other words: not the task that came back, nor what is not the same (issue #1881)", async () => {
+  const t = await tabOf();
+  t.write(t.own(), "title", "Mine");
+  t.write(t.drafted(), "title", "Better");
+  const kept = JSON.parse(t.tab.getItem("pd-new-task")), back = { one: { ref: "github:acme/web#97" }, of: "x" };
+  t.tab.setItem("pd-new-task", JSON.stringify({ ...kept, back, not: ["github:acme/web#12"] }));
+  assert.equal(field(t.own(), "doneWhen").value, "", "no line of it stands under Done when");
+  const mine = JSON.parse(t.tab.getItem("pd-new-task"));
+  assert.deepEqual([mine.back, mine.not], [undefined, undefined]);
+  t.drafted();
+  const again = JSON.parse(t.tab.getItem("pd-new-task"));
+  assert.deepEqual([again.back?.one, again.not], [back.one, ["github:acme/web#12"]], "and the draft still has both");
+  t.own();
+  assert.equal(JSON.parse(t.tab.getItem("pd-new-task")).back, undefined);
+});
+
+test("only a draft that was changed takes a place among the last few, and it is there again after five more that were only read (issue #1881)", async () => {
+  const t = await tabOf();
+  t.write(t.drafted(), "title", "Better");
+  for (const id of t.OTHERS) { t.own(); t.drafted(id); }
+  t.own();
+  assert.equal(JSON.parse(t.tab.getItem("pd-new-task-left")).drafts.length, 1);
+  assert.equal(t.title(t.drafted()), "Better");
+  for (const id of t.OTHERS) { t.own(); t.write(t.drafted(id), "title", `Changed ${id}`); }
+  t.own();
+  assert.deepEqual(JSON.parse(t.tab.getItem("pd-new-task-left")).drafts.map((one) => one.draft.of), t.OTHERS.slice(-5), "five at most");
+});
+
+test("the changed drafts of a tab are one person's: another finds none and leaves none of them behind, and a sign-out takes them along (issue #1881)", async () => {
+  const t = await tabOf();
+  t.write(t.drafted(), "title", "Better");
+  t.own();
+  // As a tab somebody else worked in before this person.
+  t.tab.setItem("pd-new-task-left", JSON.stringify({ ...JSON.parse(t.tab.getItem("pd-new-task-left")), person: "sam.operator" }));
+  assert.match(t.title(t.drafted()), /^Export button/);
+  assert.equal(t.tab.getItem("pd-new-task-left"), null, "nor do they stay in the tab");
+  const u = await tabOf();
+  u.write(u.drafted(), "title", "Better");
+  const world = u.own();
+  assert.ok(u.tab.getItem("pd-new-task-left").includes("Better"));
+  const out = world.document.getElementById("logout");
+  assert.ok(out, "the page has its Sign out");
+  click(world, out);
+  await world.fetch.open("/logout").answer(200, { ok: true });
+  await settle(8);
+  assert.deepEqual([u.tab.getItem("pd-new-task"), u.tab.getItem("pd-new-task-left")], [null, null]);
+});
+
+test("a tab that was open since before an upgrade keeps the one draft it had left (issue #1881)", async () => {
+  const t = await tabOf();
+  t.tab.setItem("pd-new-task", JSON.stringify({ person: "ops.operator", fields: { title: "Mine" }, left: { fields: { title: "Better" }, draft: { of: ID, words: DRAFT.words, mine: null } } }));
+  assert.equal(t.title(t.own()), "Mine");
+  assert.equal(t.title(t.drafted()), "Better");
+});
+
+test("New task after a draft that was asked for there has the words it was asked with (issue #1881)", async () => {
+  const tab = fakeStorage();
+  tab.setItem("pd-new-task", JSON.stringify({ person: "ops.operator", fields: { body: DRAFT.words }, asked: ID }));
+  const world = open(await draw("done"), AT, { sessionStorage: tab });
+  typed(world, field(world, "title"), "Better");
+  const plain = open(await drawNewTask({ query: "project=web" }), "/tasks/new?project=web", { sessionStorage: tab });
+  assert.deepEqual([field(plain, "title").value, field(plain, "body").value], ["", DRAFT.words]);
 });
 
 test("Write it yourself and Draft again bring back the person's own words and what they wrote before, never pi's text, and what they changed in the draft waits at it", async () => {
