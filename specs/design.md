@@ -15332,7 +15332,8 @@ a tunnel.
   (`RUN_CLIENT_KILL_MS`: the stop's 5 s grace plus 5 s for a slow runtime), logs
   `run_client_killed { container, afterMs }`, and the child's ordinary `close` ends the attempt, its result carrying
   `clientKilled: true` and `started` (`true` on any stdout byte, verified record or activity reading; `false` when the
-  watch was armed and nothing came back; `null` without the watch). After a kill each runtime step of the teardown (the
+  watch was armed and nothing came back; `null` without the watch; since #1864 what the runner writes while it loads is no
+  evidence on a run that says `model_asked` or `activity_watch` before it asks a model). After a kill each runtime step of the teardown (the
   job network's detach and removal) is bounded at 2.5 s (`TEARDOWN_STEP_AFTER_KILL_MS`), a network left for the boot
   reaper. `makeStopContainer` is bounded at 10 s (`STOP_TIMEOUT_MS`, never above the kill) and kills its own child; the
   OpenShell venue's stop already ran through the reaper's 30 s bound. This bound is now the last resort behind that
@@ -15342,7 +15343,7 @@ a tunnel.
   manager's SIGKILL; a test pins that order. A copying venue's own teardown (its stage's delete, 30 s) is not in it, and
   a kill there may reach this bound and be classified as before. A killed client is a stop that did not take: the hold
   becomes an orphan marked `killedClient`, which `DES-HOST-BUDGET`'s sweep removes. **The classification**: such a stop
-  is `container-never-started`, refunded, only when its client was killed, its watched container wrote nothing, a time
+  is `container-never-started`, refunded, only when its client was killed, its watched container had not begun to work (#1864), a time
   limit stopped it, no person asked for the job to end as well (a cancel the poll handed on after the stop leaves the
   signal's reason the time limit's, so the processor is told separately, and a request waiting unread is read once
   before the classification, within the poll's own bound, a read that fails or runs past it counting as a request), the
@@ -15352,9 +15353,9 @@ a tunnel.
   with no fleet), since the orphan is in this host's memory alone (`isNeverStartedExit`, so the dollar settlement and
   the refund give one answer). It is retried while the job has attempts left; a scheduled tick has none and fails there,
   refunded, its next tick waiting on the folder. **Rejected: retrying every killed client**, since a container that
-  wrote anything may have spent, and a job a person asked to end must not come back. **Rejected: inferring "never
+  began to work may have spent, and a job a person asked to end must not come back. **Rejected: inferring "never
   started" from silence alone**, since only an image that honours the watch promises a first line before its first model
-  call. **Residuals**: a container the runtime starts late runs until the sweep's first listing that answers removes it
+  call, and only one whose meter line says `firstCall` promises one before a call made while it loads (#1864). **Residuals**: a container the runtime starts late runs until the sweep's first listing that answers removes it
   (the sweep asks every 5 s, one listing at a time, each bounded at 30 s), and what it spends in that time is not in the
   refunded attempt's record; a cancel request that lands after the classification is not acknowledged, as for any
   request that lands while an outcome is decided.
@@ -16327,7 +16328,7 @@ several machines that kept a browser from finishing the job on any other.
   only after BullMQ's terminal decision, an operator's retry clears `finishedOn` and ends with a later receipt for that
   id, so the protocol says the newest receipt per job id is its end, which a consumer already orders by (v1 asks it to
   check chronology). Its sentence says the label stays on and how to ask again, which #969 asked of a refused label job;
-  it does not say nothing else can start one, since on GitHub another label event on the item can. Rejected: a marker
+  it does not say nothing else can start one, since on Forgejo another label event on the item can, and on GitHub a reopen (#1852). Rejected: a marker
   in each human comment (moves their bytes, posts before the transition, and needs every call site); a new v1 field
   (v1 pins its whole body and has no outcome field, and a lax consumer reading `job=` would take a stop for a
   completion, so the ended receipt has its own marker name); a retry hint in the marker (it would be a second
@@ -26794,7 +26795,13 @@ read the row as invalid).
   `limitStands`: a limit of a connection of the attempt that is confirmed on an auxiliary route, or that nothing rules
   out (the binding is another one by now, the fresh reading names no state, the refusal could not be recorded, a used-up
   quota with no code or no provider named). It grants no random draw another candidate, which stays `quotaExhausted`
-  alone. A reading of `available` is the only one that answers nothing for a limit on a route with a usage read. It is
+  alone. **AMENDED 2027-01-01 (#1845)**: none of the three answers decides any more whether the job starts again after its tools ran. Any
+  limit of a subscription of the attempt ends it (`limitOfSubscription`), a throttle that names no connection included where the
+  root runs on one, since room in a plan does not undo what the tools did; the reading still feeds the quota state and a
+  random draw. And `replaySafe: false` counts as tools that may have run, since `toolsStarted` speaks for the root session
+  alone. **A refusal in words (#1846)**: `limitInWords` turns ChatGPT's one sentence into the coded refusal it stands for before any
+  of this, so the quota state, the cooldown and the draw need no second way. The free draw after it is a wait of a second
+  (`PlanLimitRedraw`), as the refusal of a plan's credit is. A reading of `available` is the only one that answers nothing for a limit on a route with a usage read. It is
   judged as admission judges it, for each model the attempt could call (`statusForModel`): a used-up Fable week is no
   limit of a job on another Claude model, and only the root's own model confirms the root's limit. A throttle that names no connection
   stays no evidence, and so does one on a route with no usage read: there only a used-up quota counts as a limit.
@@ -29851,6 +29858,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | Date | Change |
 |---|---|
 | 2026-12-28 (#1723, a goal is completed, and then proven) | **`DES-GOALS` AMENDED**, NEW bullets: why two steps, from which day the 7 count, why time alone proves nothing, a task that comes later, where the question stands, and how the Roadmap shows whose task it is. |
+| 2027-01-01 (#1845, #1846, limits of a subscription) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, the bullet "A limit after the tools ran": the three answers of `observe` no longer decide about a second start, and a refusal in words becomes the coded one. **`DES-CONTAINER-BACKEND-REGISTRY` AMENDED** (#1864): what `started` is read from. |
 | 2026-12-29 (#1746, how full each plan is) | **NEW `DES-PLAN-USE-SHOWN`**: a store apart from the quota evidence, one function and one part for every page, a read that a page asks for, and why Google's number holds no job. **The random pool's check line AMENDED**: a run is a check. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` and `DES-MODEL-FAILOVER` UNCHANGED, checked**: Google's refusals alone still close its plan. |
 | 2026-12-28 (#1722, five pages of Settings, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Five pages of Settings, calm": one table of words for the audit log, an address for the defaults, and who was last here read from the log. |
 | 2026-12-28 (#1674, pi organises the goals) | **`DES-GOALS` AMENDED**, NEW bullets: why a look is a draft's job, what it may do alone and why, what makes a proposal out of date, why a failed look waits, and why a new task's goal is found by rules. |

@@ -677,7 +677,11 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   allowlist is a `{any, all, none}` predicate over the label set: `any` is an OR requirement, `all` a
   stricter AND requirement, and `none` is **suppress-only** — it can never cause a trigger, only prevent
   one. A label rule (and a `labeled` PR rule) shall carry at least one positive selector (a non-empty
-  `any` or `all`). For a `pull_request`: `action: labeled` is gated by the label predicate (a
+  `any` or `all`). **The label that was added picks the rule (AMENDED 2027-01-01, #1852)**: where the event says which label
+  was added (GitHub's `label.name`, GitLab's and Azure DevOps' difference), a rule matches only when that label is one of its
+  own `any` or `all`, so another label on an item that carries a job label starts nothing, and two job labels put on together
+  start both jobs. On GitHub the rest of the predicate reads the whole set. A date label (`REQ-DEFERRED-START`) matches by
+  the whole set, and so does an event that names no label, which is every one of Forgejo's. For a `pull_request`: `action: labeled` is gated by the label predicate (a
   collaborator-applied label is the approval); `action ∈ {opened, synchronize, reopened}` is gated by the
   PR `author_association ∈ {OWNER, MEMBER, COLLABORATOR}`; and `action: review_submitted` (the
   `pull_request_review` event's `submitted` action) is gated by the **reviewer's**
@@ -822,9 +826,9 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   close) and gives back its scope, endpoint and queue slots; its host budget room stays held, as an orphan marked as a
   killed client, until the venue has removed the container, by its exact name in any state, the first time the runtime
   answers (the sweep asks through the registry, so every venue). The attempt is `container-never-started`, refunded,
-  only when ALL hold: the client had to be killed; the activity watch was armed and the container wrote nothing (no
-  stdout byte, no verified record, no activity reading: an image honouring the watch writes its first line before its
-  first model call); a time limit stopped it (`job-timeout-30m`, `max-minutes`, `idle`, `stalled`); no person asked for
+  only when ALL hold: the client had to be killed; the activity watch was armed and the container did not begin to work (no
+  verified record, no activity reading, and no `model_asked`, `activity_watch`, `spent` or exit line, AMENDED 2027-01-01, #1864: what else the
+  runner writes while it loads is no start. Where a run may ask a model with no such line before it, any stdout byte is one); a time limit stopped it (`job-timeout-30m`, `max-minutes`, `idle`, `stalled`); no person asked for
   the job to end as well (no cancel the poll handed on after that stop, none waiting unread, read within the poll's own
   1 s bound, a read that fails or runs past it counting as a request); the worker was not shutting down when it
   classified the stop (a shutdown after the stop leaves the time limit's reason, and the orphan dies with the process);
@@ -1165,7 +1169,7 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   task draft are no run of the issue and write nothing. Always on, no setting, like the parked marker.
 - **It decides nothing**: no gate and no route reads it, and the label event the worker's own identity writes starts
   no job (every receiver's self guard, `REQ-TRIGGER-AUTHOR-GATE`). A person who adds it by hand makes an ordinary label
-  event, which on GitHub and Forgejo matches the issue's trigger label again. A write that fails is logged by its status
+  event, which on Forgejo matches the issue's trigger label again (on GitHub it did until #1852). A write that fails is logged by its status
   and job id and changes no outcome, and neither a forge nor a Valkey that does not answer holds the container's start or
   the run's end for longer than 15 seconds (`working_label_slow` says when a bound ran out). A job already stopped, or a
   stopping worker, puts no marker on, and a stopping worker sends the removal without waiting for it, so the shutdown's
@@ -4901,7 +4905,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
       either, "The host registry could not be read and the queue sees no worker connected, so failing doctors are not
       counted and whether a worker is online is not known.".
       AMENDED 2026-12-20. A later completed run of the same cron trigger or forge target and flow that started after
-      a failure still settles that failure (#897, `supersededText`). Separately, Needs you asks about only the newest
+      a failure still settles that failure (#897, `supersededText`). AMENDED 2027-01-01 (#1877): a folder run that an event
+      started is its automation's work in that folder, so a later completed run of the same automation (the event's forge and
+      id) in the same folder settles it. A task a person ran in a folder has no later run of its own. Separately, Needs you asks about only the newest
       eligible failure of the same work. It sets retry suggestions aside while another job runs or waits for that work,
       the matching automation is switched off, or this is a follow-up the project or automation has switched off or
       put in shadow mode. An upcoming scheduled fire alone settles nothing. Unknown work stays visible. Home, the
@@ -15621,7 +15627,9 @@ only one, its own ladder, OpenShell's pinned release first, then `.env`, `up`, `
 - **Scope**: Deployment setup, repair, and process supervision on the operator's own host —
   `pi-dispatch service <render|install|uninstall|status|start|stop|restart [--drain]>` renders the
   shipped deploy/ templates with computed absolutes (`process.execPath`, the real repo root — the
-  shipped `/usr/bin/node` literal does not exist on an nvm host) and installs **user-level** by
+  shipped `/usr/bin/node` literal does not exist on an nvm host; AMENDED 2027-01-01, #1849: for a Node in a version's folder of
+  Homebrew its fixed link, `<prefix>/opt/<formula>/bin/node`, where that is the same file, since an update removes the folder;
+  doctor warns of a unit whose Node is gone or stands in such a folder) and installs **user-level** by
   default; system-wide stays a printed sudo command, never executed. It addresses one service per
   invocation: the worker, the receiver (`--receiver`) or, since issue #708, the operator console (`--console`,
   `pi-dispatch-console serve --deployment <folder>`); the two flags are mutually exclusive. `install --console`
@@ -16472,14 +16480,16 @@ What the page of a task says once it is done (issue #1699, NEW 2026-12-31). `DES
   `worker/test/subscription-config.test.mjs` (each login's package), `worker/test/auth-policy.test.mjs` (version 2),
   `worker/test/subscription-status.test.mjs` (what is published, and to whom), `worker/test/resident-supervisor.test.mjs`
   (a resident's lease).
-- **A limit after the tools ran never repeats the work (2026-12-24, #1592)**: a job that used its tools, or whose job
-  image does not prove that it did not, and then met a limit of a subscription it ran on is not started again from the
-  beginning while that limit is confirmed or cannot be ruled out. With `run.recover` and a checkpoint it goes on from
+- **A limit after the tools ran never repeats the work (2026-12-24, #1592; AMENDED 2027-01-01, #1845)**: a job that used its
+  tools, in its root session or in another, or whose job image does not prove that it did not, and then met a limit of a
+  subscription it ran on is not started again from the beginning, whatever a fresh reading of the plan shows. With `run.recover` and a checkpoint it goes on from
   there (`REQ-RUN-RECOVERY`), and that recovery waits for the plan without spending its one attempt. Any other job ends
   `failed` as `subscription-limit-after-tools`: its record keeps the cost and the usage, its item gets one comment, the
-  failure hook is called once, the model cools down, and a random pool draws no other model for it. A fresh reading
-  that shows room for the job's own models, under a token renewed during the run too, and a job that provably used no
-  tool, keep the retry they had. A connection signed in again during the run, to another account or to the same one, says
+  failure hook is called once, the model cools down, and a random pool draws no other model for it. A job that provably
+  used no tool keeps the retry it had. **A full ChatGPT plan may say so in words alone (#1846)**: its one sentence, whole, on a
+  verified line of a job whose own model runs on a ChatGPT login, is the same refusal as a coded one. Its reset is the one
+  the plan's stored state knows, else an hour ahead. Where the line also proves that no tool ran and nothing was spent, a
+  random pool draws again at once, and the job keeps its attempt and its place among the day's jobs. A connection signed in again during the run, to another account or to the same one, says
   nothing of the limit that was met: a job that used its tools ends, and that sign-in keeps no trace of the refusal. A new
   sign-in alone stops no job, no resident and no run that slept. A scheduled job that ended so is not run again after the queue lost its lock, and its
   next occurrence runs. Acceptance: `worker/test/subscription-sign-in.test.mjs`, `worker/test/lost-lock.test.mjs`, `worker/test/subscription-usage.test.mjs` (the
@@ -18226,6 +18236,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | Date | Change |
 |---|---|
 | 2026-12-31 (#1835, pi looks first) | **NEW `REQ-LOOK-FIRST`**: before an issue that nobody asked for opens, whether the same one is there. **`REQ-FINISH-LINE` AMENDED**: a finding may be a comment on the issue that is open. **`REQ-MAIN-AFTER-MERGE` AMENDED**, The fix: it says what was tried. **`REQ-SAME-TASK` AMENDED**: what is not in it. UNCHANGED, checked: `REQ-WATCH-TRIGGER`, which keeps one issue for each fault by itself, and `REQ-RESIDENT-SERVICES`, whose proposals open nothing. |
+| 2027-01-01 (#1845, #1846, #1849, #1852, #1864, #1877, open bugs) | **`REQ-TRIGGER-AUTHOR-GATE` AMENDED**: the label an event added picks the rule. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**: a limit after the tools ran ends the job whatever a reading shows; ChatGPT's refusal in words alone. **`REQ-JOB-ACTIVITY-LIMITS` AMENDED**: what a runner writes while it loads is no start. **`REQ-DEPLOYMENT-BOOTSTRAP` AMENDED**: a unit names Homebrew's fixed link. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, (a2), #1877: a folder run an event started is settled by its automation's next good run there. |
 | 2026-12-31 (#1844, who pays) | **`REQ-LOGIN-LIMITS` AMENDED**, On the console: who pays is named by the rule of the pickup, both where both do; a pool whose jobs are refused says so of each of its models; jobs that wait are not called refused. The Models read gains `payers` and `refused`. UNCHANGED, checked: what the worker starts, refuses and lets wait. |
 | 2026-12-31 (#1841, Antigravity can be shown) | **`REQ-AGENT-USE-SHOWN` AMENDED**: a machine that has it and does not show it says so, with the line that does; a wrong path and a program without an answer have their own words; a path is an operator's alone. |
 | 2026-12-31 (#1837, a quoted Done when) | **`REQ-FINISH-LINE` AMENDED**: a list in a comment or a block of code is no finish line, by one reader for all who read or write it, and a task that already works to such a list keeps it. UNCHANGED, checked: `REQ-NEW-TASK` and `REQ-SAME-TASK`, whose lines go to the list that reader finds. |

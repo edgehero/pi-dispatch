@@ -100,7 +100,10 @@ What to do: check the worker log for the shutdown. Run the job again if its work
 Too little happened in the run for its idle limit: no reply from the AI, no output from a tool, and no work in the
 container (CPU or network) that the AI might have been waiting on, or [too little of it](job-limits.md#what-is-enough-in-the-background),
 as a browser that was left running gives. A command waiting for input that never comes, or a
-long silent sleep with nothing behind it, ends this way. Partial work may exist, and the run is not retried.
+long silent sleep with nothing behind it, ends this way. Partial work may exist, and the run is not retried. Where the run
+had not begun to work when it was stopped (its container hung while it was still starting), the comment says that instead.
+When the container's runtime did not answer the stop either, such a run is [never started](#container-never-started) and is
+tried again.
 
 What to do: read the job log for what it was waiting on. If a command really needs longer in silence, raise the
 trigger's `run.idleTimeoutMinutes` or the deployment's `PI_JOB_IDLE_MINUTES`, or make the command print as it goes
@@ -786,8 +789,8 @@ What to do: nothing. Put the labels back as the rule asks to ask for the job aga
 
 ### deferred-start-cancelled
 
-The date label was removed before its date, which cancels the dated request. The job label stays on the item. On GitLab
-and Azure DevOps it starts nothing more by itself. On GitHub and Forgejo, a label rule fires again whenever any label is
+The date label was removed before its date, which cancels the dated request. The job label stays on the item. On GitHub,
+GitLab and Azure DevOps it starts nothing more by itself, but on GitHub reopening the item does. On Forgejo, a label rule fires again whenever any label is
 added to an item that carries its job label, so adding another label later starts the job at once. Nothing is posted.
 
 What to do: to run it now, remove the job label and add it again; to hold it again, add a date label.
@@ -1424,12 +1427,14 @@ The container runtime never handed control to the job. It could not create or st
 it (an image probe, an egress probe, a secret read) could not run. Nothing was spent, and the job was retried.
 
 It also ends a run that a time limit (`idle`, `stalled`, `max-minutes` or the 30-minute limit) stopped while its
-container had not yet written a line, on a runtime that did not answer the stop, when the job image watches the job's
+container had not begun to work, on a runtime that did not answer the stop, when the job image watches the job's
 activity, nobody asked to cancel the job, the worker was not shutting down, and no other host could pick it up again.
-The worker then killed the command that was starting the container, and because such an image writes its first line
-before its first call to a model, nothing was spent. A job with attempts left runs again only once the worker has
+The worker then killed the command that was starting the container, and because such an image writes a line of its own
+before its first call to a model, and before the first program that is started while the job loads (by an extension, or as one of the job's
+own MCP servers), nothing was spent that pi-dispatch counts. A request that an extension sends to a provider by itself, past pi, is not counted in any job. An image from before
+this release does not write that line for an extension, so there any line counts as work. A job with attempts left runs again only once the worker has
 removed that container; a scheduled cron run has none and ends here, and the trigger's next run waits for the same
-removal. A job someone also cancelled, a shutdown, or a container that wrote anything keeps the result it had before
+removal. A job someone also cancelled, a shutdown, or a container that had begun to work keeps the result it had before
 ([job-limits.md](job-limits.md#when-the-runtime-does-not-answer)).
 
 What to do: run `pi-dispatch doctor` on the worker and check the container runtime. See
@@ -1469,9 +1474,10 @@ the job again if every attempt was used. For a used-up quota, wait for the limit
 
 The subscription the job's AI model runs on refused it for a limit, after the job had begun to work with its tools. Starting
 it again would do from the beginning what it may have done already: a second push, a second comment, a second deployment.
-So it ends here, and its record keeps what it cost. It ends like this when a fresh reading of the plan confirms the limit,
-and when nothing rules it out: the plan's usage could not be read, say, or the job image is too old to say whether a tool
-ran. With [Antigravity](agents.md#run-jobs-with-antigravity) Google's own refusal is enough, since the numbers it shows run behind. When the reading shows room, the job is tried again as before. The issue is told:
+So it ends here, and its record keeps what it cost. It ends like this after any limit of that subscription, also when the
+plan shows room right after, and also when only an agent the job started may have used tools, or the job image is too old to
+say whether a tool ran. A job of which the record proves that no tool ran is tried again. Where something may have
+run unseen, such as a call an extension made while it loaded, the job counts as one that used tools. The issue is told:
 
 > Failed: the subscription this job's AI model runs on refused it for a limit after the job had begun to work, so it is not
 > started again from the beginning, which could do the same work twice. Partial work may exist. Look at what it left, then

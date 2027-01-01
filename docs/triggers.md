@@ -207,7 +207,8 @@ Two matching behaviours to know before you turn on a paid trigger:
   and never reach a local event command.
 - **The label that was added picks the trigger.** On GitHub, GitLab and Azure a label starts a trigger only when it is
   one of that trigger's own `any` or `all` labels. Another label on the item starts nothing, and two job labels
-  put on together start both jobs. The rest of the predicate (`all`, `none`) still reads every label on the item on
+  put on together start both jobs. Reopening an item on GitHub is another event: it is matched against every label the
+  item carries, so it starts the job of a label that is still on. The rest of the predicate (`all`, `none`) still reads every label on the item on
   GitHub, and the labels that event added on GitLab and Azure. **Forgejo is different**: its event does not say which label
   was added, so it matches the **whole current label set**, and there an unrelated label on an item that carries a job
   label starts that job again. The one exception: adding a `pi:after:` date label matches against the whole current set
@@ -615,8 +616,8 @@ does not release the window. The new job still passes every permission, configur
 before the container starts always says why on the item: its own comment, or, where it has none, the same words
 [reasons.md](reasons.md) gives for its reason (issue #969), but for the few that have nothing to say there, such as a
 job dropped because its item closed (below). The label that started the job stays on: once the
-cause is fixed, remove it and add it again to start a new job. On Forgejo another label put on the item
-can also start one, as described under the label matching above. If the worker
+cause is fixed, remove it and add it again to start a new job. On GitHub reopening the item can also
+start one, and on Forgejo a reopen or another label put on it, as described under the label matching above. If the worker
 logs `stop_did_not_take` or `run_client_killed`, inspect the runtime before starting more work: cancellation was
 recorded, but the old container's exit could not be confirmed and its existing resource holds remain.
 
