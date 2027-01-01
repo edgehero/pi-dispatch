@@ -53,12 +53,13 @@ export async function readModelAttempt(redis, id) {
 	let row;
 	try { row = JSON.parse(raw); } catch { throw new Error("invalid model attempt"); }
 	if (!splitModelEntry(row?.ref) || typeof row.safe !== "boolean" || (row.safe && !providerFailureOf(row.failure))) throw new Error("invalid model attempt");
-	return { ref: row.ref, safe: row.safe && providerFailureOf(row.failure) !== null, failure: providerFailureOf(row.failure), ...(MODEL_WHY.includes(row.modelWhy) ? { modelWhy: row.modelWhy } : {}) };
+	return { ref: row.ref, safe: row.safe && providerFailureOf(row.failure) !== null, failure: providerFailureOf(row.failure), ...(MODEL_WHY.includes(row.modelWhy) ? { modelWhy: row.modelWhy } : {}), ...(row.onPlan === true ? { onPlan: true } : {}) };
 }
 
-export async function writeModelAttempt(redis, id, { ref, safe = false, failure = null, modelWhy = null }) {
+/** `onPlan` (issue #1869): a plan was to pay for this try, whichever model of its list it took, so no later try of the job is a key's. */
+export async function writeModelAttempt(redis, id, { ref, safe = false, failure = null, modelWhy = null, onPlan = false }) {
 	if (!splitModelEntry(ref)) throw new Error("invalid model attempt ref");
-	await redis.set(modelAttemptKey(id), JSON.stringify({ ref, safe: safe === true, failure: providerFailureOf(failure), ...(MODEL_WHY.includes(modelWhy) ? { modelWhy } : {}) }));
+	await redis.set(modelAttemptKey(id), JSON.stringify({ ref, safe: safe === true, failure: providerFailureOf(failure), ...(MODEL_WHY.includes(modelWhy) ? { modelWhy } : {}), ...(onPlan === true ? { onPlan: true } : {}) }));
 }
 
 export async function checkFailoverCandidate(job, { models = null, endpoints = [], credential, egress = false, allowlist = [], lookup = builtinModel } = {}) {
@@ -113,19 +114,28 @@ export const planPaysHere = (job, check) => async (ref) => {
 const TURN_AFTER_MS = 60 * 60_000;
 
 /** Only opt-in jobs enter here. Every candidate keeps its root and declared auxiliaries beneath the reviewed ceiling. */
-export async function selectFailoverJob(job, { limitAgain = null, ...parts } = {}) {
-	const got = await walkList(job, parts, limitAgain);
+export async function selectFailoverJob(job, { limitAgain = null, planLeft = true, ...parts } = {}) {
+	const got = await walkList(job, parts, limitAgain, planLeft);
+	// Issue #1869: its try started no container, and no plan pays for any model of its list since. Nothing was billed to one, so it follows the file as a new job does.
+	if (got.noPlanLeft) return selectFailoverJob(job, { ...parts, limitAgain, planLeft: false });
 	// Issue #1843: a plan that was full as the last try began has room again, and no other model of the list may take the job over. It is that plan's turn once more.
-	return got.again === undefined ? got : selectFailoverJob(job, { ...parts, limitAgain: got.again });
+	return got.again === undefined ? got : selectFailoverJob(job, { ...parts, planLeft, limitAgain: got.again });
 }
-async function walkList(job, { redis, id, closed = [], agentOf = () => undefined, retry = false, recoveryModel = null, retryNeverStarted = false, retryIdle = retryNeverStarted, models = null, limits = [], now = () => Date.now(), checkCandidate, subscriptionCheck = null, reservationFor = (candidate) => candidate.maxCostMicros, acquireEndpoints = async () => true, modelView = (ref) => failoverModelView(ref, { models }), log = () => {} }, limitAgain) {
+async function walkList(job, { redis, id, closed = [], agentOf = () => undefined, retry = false, recoveryModel = null, retryNeverStarted = false, retryIdle = retryNeverStarted, models = null, limits = [], now = () => Date.now(), checkCandidate, subscriptionCheck = null, reservationFor = (candidate) => candidate.maxCostMicros, acquireEndpoints = async () => true, modelView = (ref) => failoverModelView(ref, { models }), log = () => {} }, limitAgain, planLeft) {
 	if (!failoverListUsable(job)) return { refused: "model-failover-no-candidate" };
 	const primary = `${job.provider}/${job.model}`;
 	const previous = retry ? await readModelAttempt(redis, id) : null;
 	if (retry && !previous && !retryNeverStarted && !recoveryModel) return { refused: "model-failover-no-candidate" };
+	const primaryAuth = subscriptionCheck ? await subscriptionCheck({ ...job, agent: agentOf(primary), models: [...new Set([primary, ...(job.auxiliaryModels ?? [])])] }) : null;
+	// Changing models cannot make a local mount stop exposing the host's refresh store.
+	if (primaryAuth?.reason === LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH) return { refused: LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH };
+	let subscriptionPrimary = planned(primaryAuth);
+	// Issue #1869: a job whose last try a plan was to pay for stays on a plan, also where somebody changed since what runs or pays for its first model. Who pays for that one now says nothing of it.
+	const toPlan = planLeft && previous?.onPlan === true && !subscriptionPrimary;
+	if (toPlan) subscriptionPrimary = true;
 	// Issue #1778: a retry whose try started no container (`retryIdle`) is not held to a model that is in `closed` now, and takes the list's next. One of which nobody knows what it did stays on its model,
-	// and is refused where that is closed: another model would do its work a second time.
-	const at = previous?.ref ?? primary, locked = recoveryModel ?? (retry && previous?.safe !== true && !(retryIdle && closed.includes(at)) ? at : null);
+	// and is refused where that is closed: another model would do its work a second time. Nor is one held to a model that is a key's since, where a plan was to pay (issue #1869).
+	const at = previous?.ref ?? primary, locked = recoveryModel ?? (retry && previous?.safe !== true && !(retryIdle && (toPlan || closed.includes(at))) ? at : null);
 	const needsLarger = !locked && previous?.failure?.kind === "context-overflow";
 	const largerThan = needsLarger ? modelView(previous.ref)?.contextWindow : null;
 	let why = previous?.failure?.kind === "context-overflow" ? "fallback-context" : "fallback-unavailable";
@@ -143,10 +153,8 @@ async function walkList(job, { redis, id, closed = [], agentOf = () => undefined
 	// Issue #1843: whether another model of the list can go within the hour. The plan that refused this job may do so again though its numbers say that it has room, for they run behind, and each of those starts is a try.
 	let soon = false;
 	const held = (ref, blocker, freeAt = null) => { if (blocker === "endpoint" || Number.isSafeInteger(freeAt) && freeAt - now() <= TURN_AFTER_MS) soon = true; if (splitModelEntry(ref)) states.push({ ref, blocker, freeAt: Number.isSafeInteger(freeAt) ? freeAt : null }); };
-	const primaryAuth = subscriptionCheck ? await subscriptionCheck({ ...job, agent: agentOf(primary), models: [...new Set([primary, ...(job.auxiliaryModels ?? [])])] }) : null;
-	// Changing models cannot make a local mount stop exposing the host's refresh store.
-	if (primaryAuth?.reason === LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH) return { refused: LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH };
-	let subscriptionPrimary = planned(primaryAuth);
+	// Whether a plan pays for a model of the list, and whether one was left out because a key does.
+	let plans = false, keyLeft = false;
 	for (const ref of [...new Set(locked ? [locked] : [primary, ...job.fallbackModels])]) {
 		const split = splitModelEntry(ref);
 		// Issue #1778: `closed` are the models whose agent takes no jobs. Nothing of theirs is waited for, their login included. They keep their billing: a list that begins on a
@@ -158,12 +166,15 @@ async function walkList(job, { redis, id, closed = [], agentOf = () => undefined
 		const candidate = { ...plain, ...(agent === undefined ? {} : { agent }), provider: split.provider, model: split.model, models: [...new Set([ref, ...(job.auxiliaryModels ?? [])])] };
 		// The candidate's own subscription check, handed to `reservationFor` (issue #1008): null without one.
 		let checked = null;
-		if (subscriptionCheck) {
-			const subscription = await subscriptionCheck(candidate);
+		if (subscriptionCheck || toPlan) {
+			// A machine with no login and no other agent has keys alone.
+			const subscription = subscriptionCheck ? await subscriptionCheck(candidate) : { ok: true, managed: false };
 			checked = subscription;
 			if (subscription.unavailable) throw new Error("subscription state unavailable");
 			if (ref === primary && planned(subscription)) subscriptionPrimary = true;
+			if (planned(subscription)) plans = true;
 			if (subscriptionPrimary && !planned(subscription)) {
+				keyLeft = true;
 				held(ref, "other-class");
 				log("model_candidate_skipped", { model: ref, reason: "auth-mixed-billing" });
 				continue;
@@ -196,9 +207,10 @@ async function walkList(job, { redis, id, closed = [], agentOf = () => undefined
 		if (modelDollarRows(limits, [ref]).length > 0 && !Number.isSafeInteger(reservationJob.maxCostMicros)) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: "model-cost-cap-missing" }); continue; }
 		if (!(await modelWindowHasRoom(redis, ref, reservationJob, limits, now()))) { if (ref === primary) why = "fallback-window"; wait ??= "model-window"; held(ref, "window"); log("model_candidate_skipped", { model: ref, reason: "model-window" }); continue; }
 		if (!(await acquireEndpoints(candidate))) { wait ??= "endpoint"; held(ref, "endpoint"); log("model_candidate_skipped", { model: ref, reason: "endpoint-busy" }); continue; }
-		return { job: { ...candidate, modelWhy: ref === primary ? "primary" : locked ? previous?.modelWhy ?? "fallback-unavailable" : why }, ref };
+		return { job: { ...candidate, modelWhy: ref === primary ? "primary" : locked ? previous?.modelWhy ?? "fallback-unavailable" : why }, ref, ...(subscriptionPrimary ? { onPlan: true } : {}) };
 	}
+	if (toPlan && retryIdle && !plans) return { noPlanLeft: true };
 	// This one can go now, and no other can before long.
 	if (again !== null && !(wait && soon)) return { again };
-	return wait ? { wait, until: now() + MODEL_RECHECK_MS, ...(resets.length ? { resetAt: Math.min(...resets) } : {}), strategy: "failover", models: states, ...(typeof connection === "string" ? { connection } : {}), ...(credit === undefined ? {} : { credit }) } : { refused: (locked && closed.includes(locked)) || closed.includes(primary) && subscriptionPrimary && !otherWhy ? AGENT_NOT_ALLOWED : "model-failover-no-candidate" };
+	return wait ? { wait, until: now() + MODEL_RECHECK_MS, ...(resets.length ? { resetAt: Math.min(...resets) } : {}), strategy: "failover", models: states, ...(typeof connection === "string" ? { connection } : {}), ...(credit === undefined ? {} : { credit }) } : { refused: (locked && closed.includes(locked)) || closed.includes(primary) && subscriptionPrimary && !otherWhy ? AGENT_NOT_ALLOWED : toPlan && keyLeft ? "auth-mixed-billing" : "model-failover-no-candidate" };
 }

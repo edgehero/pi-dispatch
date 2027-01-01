@@ -1981,6 +1981,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		};
 		let failoverSnapshot = null;
 		let chosenModel = null;
+		// Issue #1869: whether a plan is to pay for this try of a list, which each later try of the job keeps to.
+		let chosenOnPlan = false;
 		// Issue #1580: the fault that kept a candidate of a pool or a fallback list out, for a job it left none.
 		let faultOfPool = null;
 		// Issue #1030: the failover walk's primary as `provider/model`, for the processor to keep its declared key out of a
@@ -2234,10 +2236,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					}), checksStart ? (candidate) => mayStart(candidate) : null);
 					selectedEffective = selection.job ?? null;
 					chosenModel = selection.ref ?? null;
+					chosenOnPlan = selection.onPlan === true;
 					randomSelection = selection.selection ?? null;
 					if (selection.newer) priorRecordNewer = true;
 					// Issue #1843: a later try is noted right before its container (below) and not as it is picked: one that then has to wait has run nothing, and would be held to that model from there on, whatever else of its list has room.
-					if (chosenModel && !random && !retry) await writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy });
+					if (chosenModel && !random && !retry) await writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy, onPlan: chosenOnPlan });
 					selectionRefused = selection.refused ?? null;
 					selectionWait = selection.wait ? selection : null;
 				}
@@ -3235,7 +3238,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						if (!armed.ok) throw new InfraRetry("the selected model could not be armed", { reason: "container-never-started" });
 						randomSelection = armed.state;
 					} else if (chosenModel && !goesOn) {
-						try { await writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy }); }
+						try { await writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy, onPlan: chosenOnPlan }); }
 						catch (cause) { throw new InfraRetry("the model attempt could not be recorded", { cause, reason: "container-never-started" }); }
 					}
 					// `jobId` (issue #643) names the live transcript stream. Since issue #645 it is the RUN id (`runIdOf`): a recovery
@@ -3312,7 +3315,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 								}
 							};
 							try {
-								if (chosenModel && !randomSelection) await step(() => writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy, safe: r.toolsStarted === false && r.replaySafe === true && !!r.providerFailure, failure: r.providerFailure }));
+								if (chosenModel && !randomSelection) await step(() => writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy, onPlan: chosenOnPlan, safe: r.toolsStarted === false && r.replaySafe === true && !!r.providerFailure, failure: r.providerFailure }));
 								// A reading that throws is one of a connection the attempt ran on, so its limit is not ruled out.
 								// Another agent's own provider said it, on a signed line, and what its limits show runs behind that. So it stands (issue #1843).
 								const full = others && SUBSCRIPTION_LIMIT_KINDS.includes(r.providerFailure?.kind);

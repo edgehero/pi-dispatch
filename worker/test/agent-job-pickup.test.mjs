@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DelayedError } from "bullmq";
 import { agentBinding } from "../src/agents.mjs";
-import { markModelCooldown, modelCooldownKey } from "../src/model-failover.mjs";
+import { markModelCooldown, modelAttemptKey, modelCooldownKey } from "../src/model-failover.mjs";
 import { buildRecord, planUsedWith } from "../src/run-history.mjs";
 import { deployment } from "./helpers/agent-deployment.mjs";
 
@@ -340,6 +340,59 @@ test("a list whose plan was full before anything was done takes its turn again o
 	for (const key of [...alone.redis.store.keys()].filter((key) => /cooldown/i.test(key))) alone.redis.store.delete(key);
 	const ended = await alone.go("j1", {}, { attemptsMade: 1, opts: { attempts: 3 } });
 	assert.deepEqual([ended.reason, work(alone)], ["model-failover-no-candidate", [`${KEY} pi`]]);
+});
+
+test("a list that began on a plan goes on with no key where who runs or pays for its first model changed between two tries (issue #1869)", async () => {
+	const KEY = "openai/gpt-5", failed = { code: 1, exitLineCode: 1, exitAuth: "verified", aborted: false }, safe = { ...failed, toolsStarted: false, replaySafe: true, providerFailure: { kind: "quota-exhausted" } };
+	const cold = (d) => { for (const key of [...d.redis.store.keys()].filter((key) => /cooldown/i.test(key))) d.redis.store.delete(key); }, full = () => no({ wait: "agent-limit", until: NOW + 60_000, resetAt: NOW + HOUR });
+	const busy = { ok: false, managed: [{ provider: "anthropic" }], rootManaged: true, wait: "subscription-quota", status: { state: "exhausted", until: NOW + 90 * HOUR, bindingValid: true }, binding: "b".repeat(64) };
+	// The list is Neon and then Claude. Antigravity is full, so its first try runs on Claude's plan. Then Neon is given back to pi, on a machine with only a key for Google.
+	for (const [name, result, later, ends, next] of [
+		["Claude's plan has room", failed, plans("anthropic"), null, [`${SONNET} pi`]],
+		["Claude's plan is full", safe, { ...plans("anthropic"), check: async (job) => (job.provider === "anthropic" ? busy : plans().check(job)) }, "waits", []],
+		["Claude did not answer", { ...safe, providerFailure: { kind: "overloaded" } }, plans("anthropic"), "auth-mixed-billing", []],
+		["Claude is a key's too, and nobody knows what it did", failed, plans(), "auth-mixed-billing", []],
+		["Claude is a key's too, and it did nothing", safe, plans(), "auth-mixed-billing", []],
+	]) {
+		let logins = plans("anthropic"), now = result;
+		const d = pickup({ run: list(NEON, SONNET), check: full, result: () => now, deps: { subscriptionRuntime: { ...logins, observe: async () => ({ quotaExhausted: true }), check: (job) => logins.check(job) } } });
+		await assert.rejects(d.go("j1", {}, { opts: { attempts: 3 } }), { name: "InfraRetry" }, name);
+		assert.deepEqual(work(d), [`${SONNET} pi`], name);
+		now = { code: 0, aborted: false }; logins = later; cold(d); d.write(null);
+		const again = d.go("j1", {}, { attemptsMade: 1, opts: { attempts: 3 } });
+		if (ends === "waits") await assert.rejects(again, DelayedError, name); else assert.equal((await again).reason ?? null, ends, name);
+		assert.deepEqual(work(d).slice(1), next, name);
+	}
+	// A third try knows it too.
+	let now = failed;
+	const d = pickup({ run: list(NEON, SONNET, KEY), check: full, result: () => now, deps: { subscriptionRuntime: plans("anthropic") } });
+	await assert.rejects(d.go("j1", {}, { opts: { attempts: 4 } }), { name: "InfraRetry" });
+	d.write(null);
+	now = safe;
+	await assert.rejects(d.go("j1", {}, { attemptsMade: 1, opts: { attempts: 4 } }), { name: "InfraRetry" });
+	cold(d); now = { code: 0, aborted: false };
+	await d.go("j1", {}, { attemptsMade: 2, opts: { attempts: 4 } });
+	assert.deepEqual(work(d), Array(3).fill(`${SONNET} pi`));
+});
+
+test("a list that names a key's model on purpose goes on with it, and so does one whose try never began and that has no plan left (issue #1869)", async () => {
+	const KEY = "openai/gpt-5", safe = { code: 1, exitLineCode: 1, exitAuth: "verified", aborted: false, toolsStarted: false, replaySafe: true, providerFailure: { kind: "overloaded" } };
+	// Its first model is a key's. The plan that had a try after it changes nothing of that.
+	let now = safe;
+	const d = pickup({ run: list(KEY, SONNET, "openai/gpt-5-mini"), modelAgents: null, result: () => now, deps: { subscriptionRuntime: plans("anthropic") } });
+	await assert.rejects(d.go("j1", {}, { opts: { attempts: 4 } }), { name: "InfraRetry" });
+	await assert.rejects(d.go("j1", {}, { attemptsMade: 1, opts: { attempts: 4 } }), { name: "InfraRetry" });
+	now = { code: 0, aborted: false };
+	await d.go("j1", {}, { attemptsMade: 2, opts: { attempts: 4 } });
+	assert.deepEqual(work(d), [`${KEY} pi`, `${SONNET} pi`, "openai/gpt-5-mini pi"]);
+	// No container of the first try started, and a person took the plans away since.
+	for (const [on, next] of [[[], `${NEON} pi`], [["anthropic"], `${SONNET} pi`]]) {
+		const never = { schemaVersion: 1, jobId: "j1", attempt: 1, startedAt: new Date(NOW).toISOString(), endedAt: new Date(NOW).toISOString(), outcome: "failed", reason: "container-never-started", budgetReserved: false, exitCode: null };
+		const idle = pickup({ run: list(NEON, SONNET), modelAgents: null, processor: { previousRecord: async () => never }, deps: { subscriptionRuntime: plans(...on) } });
+		await idle.redis.set(modelAttemptKey("github:j1"), JSON.stringify({ ref: NEON, safe: false, failure: null, modelWhy: "primary", onPlan: true }));
+		await idle.go("j1", {}, { attemptsMade: 1, opts: { attempts: 3 } });
+		assert.deepEqual(work(idle), [next], next);
+	}
 });
 
 test("work that Antigravity began goes on with pi where its automation has a model since that Antigravity can't run (issue #1843)", async () => {

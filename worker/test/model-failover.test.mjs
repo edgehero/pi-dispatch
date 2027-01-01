@@ -245,6 +245,21 @@ test("retries switch only with persisted safe provider failure; crashes and tool
 	assert.equal((await select(redis, { retry: true, recoveryModel: primary })).ref, primary, "checkpoint model outranks cooldown and safe retry");
 });
 
+test("issue #1869: a try says whether a plan was to pay for it, and a later one keeps to that, also on a machine that has keys alone", async () => {
+	const redis = fakeRedis(), plan = async (candidate) => ({ ok: true, managed: candidate.provider === "openai" ? [{ id: "chatgpt", provider: "openai" }] : [] }), keys = async () => ({ ok: true, managed: [] });
+	assert.deepEqual([(await select(redis, { subscriptionCheck: plan })).onPlan, "onPlan" in (await select(redis, { subscriptionCheck: keys })), "onPlan" in (await select(redis))], [true, false, false]);
+	await writeModelAttempt(redis, "queue:j", { ref: primary, modelWhy: "primary", onPlan: true });
+	assert.deepEqual(await readModelAttempt(redis, "queue:j"), { ref: primary, safe: false, failure: null, modelWhy: "primary", onPlan: true });
+	for (const subscriptionCheck of [keys, null]) assert.deepEqual(await select(redis, { retry: true, subscriptionCheck }), { refused: "auth-mixed-billing" });
+	assert.equal((await select(redis, { retry: true, subscriptionCheck: plan })).ref, primary);
+	// Nothing of it ran, and every model is a key's since: it is a new job, and its next try is a key's.
+	for (const subscriptionCheck of [keys, null]) { const got = await select(redis, { retry: true, retryNeverStarted: true, subscriptionCheck }); assert.deepEqual([got.ref, "onPlan" in got], [primary, false]); }
+	// One that an older worker wrote says nothing, and is read as before.
+	await writeModelAttempt(redis, "queue:j", { ref: primary, modelWhy: "primary" });
+	assert.equal("onPlan" in (await readModelAttempt(redis, "queue:j")), false);
+	assert.equal((await select(redis, { retry: true, subscriptionCheck: keys })).ref, primary);
+});
+
 test("context overflow requires strictly larger known context, never a global cooldown", async () => {
 	const redis = fakeRedis();
 	await writeModelAttempt(redis, "queue:j", { ref: primary, safe: true, failure: { kind: "context-overflow" } });
@@ -709,7 +724,7 @@ test("a signed ChatGPT usage-limit exit takes the existing road: a safe attempt,
 	const fixture = pickupFixture({ extraDeps: { subscriptionRuntime: runtime }, container: async () => ++attempt === 1 ? { code: 1, exitLineCode: 1, exitAuth: "verified", aborted: false, providerFailure: failure, toolsStarted: false, replaySafe: true } : { code: 0, aborted: false } });
 	await assert.rejects(fixture.run, { name: "InfraRetry", reason: "container-infra-exit" });
 	assert.deepEqual(observed, [failure], "the connection's quota state is written from the signed code");
-	assert.deepEqual(await readModelAttempt(fixture.redis, modelAttemptIdOf("pi-jobs", "j")), { ref: primary, safe: true, failure, modelWhy: "primary" });
+	assert.deepEqual(await readModelAttempt(fixture.redis, modelAttemptIdOf("pi-jobs", "j")), { ref: primary, safe: true, failure, modelWhy: "primary", onPlan: true });
 	assert.deepEqual(await readModelCooldown(fixture.redis, primary, { now: () => NOW }), { ref: primary, kind: "quota-exhausted", until: NOW + MODEL_COOLDOWN_MAX_MS });
 	assert.deepEqual(fixture.records[0].error.providerFailure, failure);
 	fixture.queueJob.attemptsMade = 1;
