@@ -115,8 +115,9 @@ ROUTES = {
         ("The message says that it needs my computer", "WorkTaskCalm", PART, r"web has something for you to do.*on your computer", None),
         ("The first step: the whole command, where to run it, and what I see then", "WorkTaskCalm", PART, r"let the live test sign in.*in terminal.*gh secret set.*at the end you see", "Copy"),
         ("The second step opens the page itself", "WorkTaskCalm", PART, r"see that both names stand there.*on github\.com", "Open the secrets of acme/web"),
-        ("Both are ticked, and Done is picked", "WorkTaskCalm", PART, r"once both steps are ticked.*2 of 2 done", "Tell pi"),
-        ("pi looks if it is there, and goes on", "WorkTaskCalm", PART, r"pi looks, and goes on.*both names are there", "Tell me when it is done"),
+        ("Both are ticked, and the page says that pi doesn't know it yet", "WorkTaskCalm", PART, r"once both steps are ticked.*2 of 2 done.*pi doesn.t know it yet", "Done, tell pi"),
+        ("I left without pressing it: in my list it is one press", "WorkTodo", CARD, r"in your list.*one press.*pi doesn.t know it yet", "Done, tell pi"),
+        ("pi looks if it is there, and goes on, and so does the task that waited for this", "WorkTaskCalm", PART, r"pi looks, and goes on.*both names are there.*test the shop before each release.*it waited for this", "Tell me when it is done"),
     ],
     "I don't agree with what pi asks, until it does it itself": [
         ("What pi tried, the site that was closed to it, and the mail that is ready", "WorkTodoCalm", PAGE, r"could not open parcels\.example.*let pi read parcels\.example.*i don.t agree", "Open in your mail"),

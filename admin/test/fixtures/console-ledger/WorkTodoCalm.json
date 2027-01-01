@@ -1,9 +1,9 @@
 {
   "card": "WorkTodoCalm",
   "pr": 1745,
-  "words": "964ac3f255798dd5f93feb483b4d07c962a2ebfdf4364e2c4b87a425cf40d2e8",
+  "words": "f5b47f35b9405002eb5242f982e530227da06ccc5d0c5b2c9f1bf19e3b01c2da",
   "elements": [
-    {"el": "p-wtdc-ask", "kind": "panel", "status": "new", "as": "p-wkc-ask", "source": "admin/src/console/todo-part.mjs#TODO_WORDS", "golden": ["panels/task-todo-site.operator"], "shows": ["What pi tried first", "It could not open parcels.example", "Let pi read parcels.example", "no work for you", "I don't agree"]},
+    {"el":"p-wtdc-ask","kind":"panel","status":"new","as":"p-wkc-ask","source":"admin/src/console/todo-part.mjs#TODO_WORDS","golden":["panels/task-todo-site.operator"],"shows":["What pi tried first","It could not open parcels.example","Let pi read parcels.example","no work for you","I don't agree"],"reason":"Done under the step, with the place for the carrier's words, comes with #1872. Today it is a choice in the form with the other answers."},
     {"el": "p-wtdc-done", "kind": "panel", "status": "new", "as": "p-wkc-done", "source": "admin/src/console/panels/task.mjs#taskWhen", "golden": ["panels/task-todo-site.operator"], "shows": "When is it done?"},
     {"el": "p-wtdc-rest", "kind": "panel", "status": "new", "as": "p-wkc-rest", "source": "admin/src/console/panels/task.mjs#taskRest", "golden": ["panels/task-todo-site.operator"], "shows": ["What was closed to pi", "1 site, 4 times"]},
     {"el": "p-wtdc-no", "kind": "panel", "status": "new", "as": "p-wkc-ask", "source": "admin/src/console/todo-part.mjs#TODO_WORDS", "golden": ["panels/task-todo-no.operator"], "shows": ["What should pi do?", "Look it up itself", "Do it itself", "Do it another way", "Leave it out", "closed to it 4 times", "Another site", "See what happens"]},

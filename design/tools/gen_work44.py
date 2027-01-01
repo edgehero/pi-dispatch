@@ -6,7 +6,7 @@ answer, and I don't agree is an answer with reasons, each of which leads somewhe
 from gen_work43 import *
 from gen_work38 import own, PCD
 
-TDC = "**Built by #1745**, part of #1675, wherever a To do stands: on its task, in Needs you, on the page of an always-on automation and in the terminal. Not built: the state that names a rule that keeps a right from pi. pi-dispatch counts the sites that were refused and no rights, so a To do names one only in the words of the agent. Do this every time is not ticked by itself, as the issue says."
+TDC = "**Built by #1745**, part of #1675, wherever a To do stands: on its task, in Needs you, on the page of an always-on automation and in the terminal. Not built: the state that names a rule that keeps a right from pi. pi-dispatch counts the sites that were refused and no rights, so a To do names one only in the words of the agent. Do this every time is not ticked by itself, as the issue says. **Not built yet: #1872**, that a To do ends with one button under its steps, with the other answers beside them: today all of them are one form."
 
 
 def pick(rows, on=0, name="answer"):
@@ -53,6 +53,7 @@ README44 = {
                        "- **What pi tried first** stands under what it is about: what it did itself, and where it was stopped. pi-dispatch counts the sites that were closed to its runs, so this is there also when pi leaves it out.\n"
                        "- **A site that was closed to it is the first answer**, with the words no work for you. One press opens its preview.\n"
                        "- **The message is ready**: to whom, its subject, all of its text and its files. It opens in the person's own mail. pi never sends one.\n"
+                       "- **Done, tell pi** stands under the step, with a place for what the carrier writes (#1872). The other answers stand beside it, and each opens its own form.\n"
                        "- **I don't agree** is an answer of every To do, and each of its reasons leads somewhere: a site that opens, a run that tries it itself, another way in your words, or on without it. I can't do it is one of them.\n"
                        "- **The preview** says where pi has the site from, for whom it opens, what that lets out, what the next run may cost, and that the To do ends.\n"
                        "- **Do this every time** keeps the answer as a rule of the project, so the next run looks before it asks.\n"
@@ -64,7 +65,7 @@ README44 = {
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS44:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), CSS_ALL40 + PLN_CSS + DO_CSS + CSS43 + CSS44)
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), CSS_ALL40 + PLN_CSS + DO_CSS + END_CSS + CSS43 + CSS44)
     for name, text in README44.items():
         readme(name, text)
     print("work first, a To do you don't agree with, calm, written")
