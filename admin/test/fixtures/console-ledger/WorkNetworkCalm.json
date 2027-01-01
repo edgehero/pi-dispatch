@@ -1,7 +1,7 @@
 {
   "card": "WorkNetworkCalm",
   "pr": 1714,
-  "words": "7c7957bce5be58fd816a9fc917e73e0b363f8acb45d27a2ec9bbda3a1560f06f",
+  "words": "3970e2c27b337fb6d48fece28cb31566dbc3cf275e7997a6d0408b71f4e9ce78",
   "elements": [
     {"el":"p-wnc-ref","kind":"panel","status":"new","source":"admin/src/console/panels/network.mjs#networkShort","golden":["panels/network-waits.operator","panels/network-refused.operator","panels/network-refused.viewer"],"shows":"Refused in the last 7 days"},
     {"el":"p-wnc-reach","kind":"panel","status":"new","source":"admin/src/console/panels/network.mjs#networkSum","golden":["panels/network-refused.operator","panels/network-refused.viewer"],"shows":"What a job may reach"},

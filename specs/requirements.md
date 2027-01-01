@@ -3512,6 +3512,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `worker/test/machine-moves.integration.test.mjs`, `console-addresses.test.mjs`, the goldens and the five cards' ledgers.
 - **AMENDED 2026-12-25 (#1416), Network from its card.** `/fleet/network`, a tab of Fleet drawn as its card draws it (since #1714 WorkNetworkCalm), viewer-readable and
   not live, shall show:
+  - **AMENDED 2027-01-01 (#1875)**: `p-wnc-ref`, one line for each site that no list opens by now and that nobody blocks, whoever asked for it: first what an
+    open request waits for, with the task it is of, then by how many runs missed it. Requests are not counted there. What is open by now and what is
+    blocked is a count at its foot, which opens `p-wnc-all`. A search shall find a site by any part of its name among every site of the seven days, up to 1500, and not
+    among the lines in sight alone, and shall put nothing in an address. What Allow opens shall stand under its own line, or its own row of `p-wnc-all`, as wide as
+    the list and at least 260 px at any width, the line as high as before. It is the action's one preview: for whom, with the project picked before the automation and
+    everyone, what it lets out, which machines cannot take it, and one button. Which choices a line offers (`levels`) gives no right: each choice is a preview of its own.
   - `p-wnc-all`: each refused host of the last seven days with why, its automation and project, its machines, how often, in how many runs, and when first and
     last; grouped by project or automation on `?by=`; with Allow and Block for the levels that can take it, each previewed. What was counted
     without a host is said with why, and a number that may be too low says "at least".
@@ -18242,6 +18248,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2027-01-01 (#1875, Allow has room) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, Network: the list of what is still closed, its order, its search, and what Allow opens, under its line with the project picked. |
 | 2027-01-01 (#1872, an always-on automation's To do anywhere) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the bullet of an always-on automation's forms: its To do is done with in Needs you, on Tasks and on its task's page too, where it was drawn with its steps and no way to report it; an address says which To do its choice is about. |
 | 2027-01-01 (#1881, a changed draft is the draft's) | **`REQ-OPERATOR-CONSOLE-SCREENS` UNCHANGED, checked**: the words of New task are kept in the tab as it says. What is changed in a draft of pi's is kept with that draft now, and no longer in the place of them. |
 | 2026-12-31 (#1835, pi looks first) | **NEW `REQ-LOOK-FIRST`**: before an issue that nobody asked for opens, whether the same one is there. **`REQ-FINISH-LINE` AMENDED**: a finding may be a comment on the issue that is open. **`REQ-MAIN-AFTER-MERGE` AMENDED**, The fix: it says what was tried. **`REQ-SAME-TASK` AMENDED**: what is not in it. UNCHANGED, checked: `REQ-WATCH-TRIGGER`, which keeps one issue for each fault by itself, and `REQ-RESIDENT-SERVICES`, whose proposals open nothing. |

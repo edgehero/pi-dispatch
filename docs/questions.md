@@ -594,7 +594,7 @@ each answer ends the To do and starts one run, which reads it:
 | **I can't do it** | What Can't do this said before: plan again from what stops you |
 
 **The site comes first.** Where a site was closed to pi, the first answer of the To do is **Let pi read** that site, with **no work for you**. It and Look it up
-itself open the same preview: where pi has the site from, for whom it opens (the automation that works on this, its project or everyone, as you pick), that what
+itself open the same preview: where pi has the site from, for whom it opens (the project, which is picked, the automation that works on this, or everyone), that what
 those jobs hold can then be sent there, what the run may cost, and that the To do ends. **Allow it, and let pi go on** opens the site and sends the answer. One
 to four sites go in one press, and you can type one pi did not name.
 

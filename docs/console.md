@@ -1292,11 +1292,18 @@ says under **Runs in** what its own jobs need of one, and a run that was refused
 Fleet's Network tab (`/fleet/network`) shows what jobs may reach and what they were refused ([allow and block a
 host](egress.md#allow-and-block-a-host)).
 
-**Refused in the last 7 days** has a line for each host: which automation asked, in how many runs, and how often, as a bar. A host opens
-the table, with one row for each host, reason, project and automation, on which machines, and when first and last. All, By project and
-By automation group it. A job that asks the same host again counts once a minute. **Allow** opens on the host's own line and asks for whom: this automation, its project or everyone. **Block it instead** stands under it (its project or everyone). Each opens a preview
-that says who it reaches and which machines cannot take it. There is no Allow for a host on a blocklist, for another port than 443
-or 80, or for a name part of which was taken out as a secret. A host a list has by now says so.
+**Refused in the last 7 days** has a line for each site that is still closed, whoever asked for it. What a request waits for stands first
+and says which task waits. Then comes the site that most runs missed: the number and the bar are runs, since one page can ask for the same site every
+minute. How many are open by now, and how many you block, is a count under the list. It opens the table of every refused host, with one row for each host,
+reason, project and automation, on which machines, and when first and last. By project and By automation count how many sites each one misses.
+
+**Find a site** looks through every site of the 7 days by any part of its name, and not only the lines you see (of more than 1500, the first 1500, and the page
+says so). What you type is in no address.
+
+**Allow** opens right under its line and asks for whom. The project is picked, since its next automation would meet the same site. The others are
+the automation that asked, which is the one that queued the run, also when a review started it, and everyone. One button does it. **Block it instead**,
+**Open the run** and **Every detail**, with which machines cannot take it, stand beside it. In the table it opens the same way, under its row. There is no Allow for a host on a blocklist, for another port than 443
+or 80, or for a name part of which was taken out as a secret.
 
 **A number says what it leaves out.** A request that was not certainly one run's is counted without its host, and the page says how many
 and why. A machine whose proxy is from before this release records nothing: it is named with the command that replaces it, and the page says
