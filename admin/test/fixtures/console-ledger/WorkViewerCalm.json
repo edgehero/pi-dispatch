@@ -1,7 +1,7 @@
 {
   "card": "WorkViewerCalm",
   "pr": 1734,
-  "words": "76dfd70106ad111700c52bc0c7612987359a574810f6dea2cae7e4a3327c27a1",
+  "words": "da08007dcb05c4db14577c78e62d5a19e730921565854e7e01933d0979bfff1d",
   "elements": [
     {"el":"p-wvwc-work","kind":"panel","status":"new","as":"p-whc-work","source":"admin/src/console/panels/home.mjs#homeFlow","golden":["panels/overview-looks.viewer"],"shows":["In line","Waits","Ready to merge"]},
     {"el":"p-wvwc-goals","kind":"panel","status":"new","as":"p-whc-goals","source":"admin/src/console/panels/home.mjs#homeGoals","golden":["panels/overview-looks.viewer"],"shows":["A goal by 14 Nov","days of slack"]},

@@ -1,7 +1,7 @@
 {
   "card": "WorkRunTimelineCalm",
   "pr": 1721,
-  "words": "3ce82f5decfb1407cce7b840358fedd0c6b473b3afa5c34ba58deac6af47b59c",
+  "words": "79d6f769ffdb8dc830f0a3c5bf9c7e1314e464cd8593978bcb62d21016cf599f",
   "elements": [
     {"el":"p-wrtc-chart","kind":"panel","status":"new","source":"admin/src/console/panels/timeline-hours.mjs#hoursChart","golden":["panels/hours-titles.operator","panels/hours-titles.viewer","panels/hours-many.operator","panels/hours-week.operator"],"shows":"What ran, what runs, and what is next","reason":"The line of reviews and its colour come with #1884. Today a review is drawn as any other run."},
     {"el":"p-wrtc-one","kind":"panel","status":"new","source":"admin/src/console/panels/timeline-hours.mjs#hoursOne","golden":["panels/hours-titles.operator","panels/hours-titles.viewer"],"shows":"the bar you picked"},

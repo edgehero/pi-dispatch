@@ -1035,12 +1035,12 @@ def run_summary(runs=HOME_RUNS, reviews=(), more=None):
     for p in dict.fromkeys(r[0] for r in runs):
         mine = [r for r in runs if r[0] == p]
         looks = [r for r in reviews if r[0] == p]
-        h = max((max(r[1] for r in mine) + 1) * pitch + 9, 34) + 22 if looks else max((max(r[1] for r in mine) + 1) * pitch + 9, 28 if reviews else 0)
+        h = (max(r[1] for r in mine) + 1) * pitch + 23 if looks else max((max(r[1] for r in mine) + 1) * pitch + 9, 28 if reviews else 0)
         off = 5 if reviews and not looks and h == 28 and max(r[1] for r in mine) == 0 else 0  # one line of bars stands beside the middle of its tag
         marks = []
         for _, a, b, rid, what in looks:
             tip = f"{rid}: {what}" + ("" if b else ", at work")
-            marks.append(f'<a href="#" aria-label="{tip}"><rect class="rsum-rv" x="{pc(a):.2f}%" y="{h - 15}" width="{max((pc(b) if b else now) - pc(a), 0.6):.2f}%" height="6" rx="3"><title>{tip}</title></rect></a>')
+            marks.append(f'<a href="#" aria-label="{tip}"><rect class="rsum-rv" x="{pc(a):.2f}%" y="{h - 12}" width="{max((pc(b) if b else now) - pc(a), 0.6):.2f}%" height="6" rx="3"><title>{tip}</title></rect></a>')
         for _, lane, kind, a, b, rid, what in mine:
             y = 6 + off + lane * pitch
             tip = f"{rid}, in line: {what}" if kind == "next" else f"{rid}: {what}"
@@ -1058,7 +1058,7 @@ def run_summary(runs=HOME_RUNS, reviews=(), more=None):
         fut = f'<rect class="tl-future" x="{now:.2f}%" y="0" width="{100 - now:.2f}%" height="100%"/>'
         nl = f'<line class="tnow" x1="{now:.2f}%" x2="{now:.2f}%" y1="0" y2="100%"/>'
         cut = f'<a class="rsum-m" href="#">{more[p]} more</a>' if more and p in more else ""
-        lbl = f'<span class="rsum__lbl rsum__lbl--rv"><span>{ptag(p)}{cut}</span><small>reviews</small></span>' if looks else f'<span class="rsum__lbl">{ptag(p)}{cut}</span>'
+        lbl = f'<span class="rsum__lbl">{ptag(p)}{cut}</span>'
         rows.append(f'{lbl}<svg class="rsum__r" height="{h}" role="img" aria-label="{p} runs">{fut}{grid}{nl}{"".join(marks)}</svg>')
     # A narrow card keeps the whole hours that stand clear of now; the rest come back where there is room.
     near = lambda t: abs(ov.m(t) - ov.m("15:39")) < 30

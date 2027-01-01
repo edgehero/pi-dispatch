@@ -21260,15 +21260,17 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     - *Rejected:* that pi proposes it. What pi reads could then ask for it.
     **AMENDED 2027-01-01 (#1884): a review can be seen on Today and on the Timeline, and Home counts what has no room.** Both drew a
     review as any other run, since a day's run row carries neither its flow nor its purpose. With 3 runs at work and 2 requests that
-    wait, Home left out 6 of 11 finished runs and never drew `row.more`. Reviews get a line of their own under the other runs of
-    their project, at most two rows of bars, beside the four the project has, and a colour of their own, teal; the requests that wait share one; and Home says
-    "3 more". Done is drawn in `--line-strong`, in the key too. Not built yet.
+    wait, Home left out 6 of 11 finished runs and never drew `row.more`. Reviews are teal and the last
+    line of their project, at most two rows of bars beside the four the project has. The requests that wait share one, and Home
+    says "3 more". Done is drawn in `--line-strong`, in the key too. Not built yet.
     The colour is for a review that is done or at work. One that failed stays red and one that waits for a person violet. `review` is
     `#006d77` in light and `#5fd8d8` in dark: at least 9 (OKLab x 100) from every other mark of these charts, also with protanopia,
     deuteranopia and tritanopia, and 6.1 and 10.5 to 1 against the page. It joins `tokens.json` and the console's copy with the build.
     - *Rejected:* amber, which the lane In review has. It is Held on these charts.
     - *Rejected:* pink, magenta and a lighter teal. With deuteranopia each comes within 2 to 8 of the grey of a finished run.
     - *Rejected:* the colour without the line. A person who does not see it would be where he is today, and a busy project would drop them.
+    - *Rejected:* the word "reviews" beside the line, which the first drawing had. The colour says it, and the word made each row taller.
+      The key, the place, and the name of each bar on hover and for a screen reader say it without the colour.
     - *Rejected:* knowing a review by its title or by a name of a label. An operator names both, so a page would guess.
     - *Rejected:* a switch that shows reviews. The owner asked to see them, and a switch is one more thing to find.
     **AMENDED 2026-12-30 (#1792): a task's story begins with the people.** The worker reads the comments on the look it makes
@@ -30936,4 +30938,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2027-01-01 (#1872, a To do ends where its last step ends) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": one button right under the steps on every page that shows a To do, and why neither a tick nor a press without a preview sends it; and a closed site has its button on its own line. The design and its check alone: no page of the console changes. |
 | 2027-01-01 (#1875 and #1876, a site that is closed to pi) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": what a button opens stands under its line and has at least 260 px, a list of what went wrong has what is still wrong, and a project can have one switch for any site. The design and its check alone: no page of the console changes, and no list of the proxy does. |
 | 2027-01-01 (#1857, #1856, #1859, two requests that were lost and a preview that was too low) | **`DES-REQUEST-HISTORIES` AMENDED**: its advices 3 and 4 are built, and what the replay counts since. **`DES-OPERATOR-CONSOLE` AMENDED**, Paid actions and the reserve: the models a job's roles add. |
-| 2027-01-01 (#1884, the review runs on Today) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": on Home's Today and on the Timeline the reviews of a project have a line of their own, the requests that wait share one, and Home says how many runs had no room. The design alone: no page of the console changes, and no record of a run does. |
+| 2027-01-01 (#1884, the review runs on Today) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": on Home's Today and on the Timeline the reviews of a project are teal and its last line, the requests that wait share one, and Home says how many runs had no room. The design alone: no page of the console changes, and no record of a run does. |
