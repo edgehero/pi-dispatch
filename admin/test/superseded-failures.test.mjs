@@ -43,6 +43,22 @@ test("a forge run's work is its target and its flow: the same issue in any case,
   assert.equal(supersededFailures([failedRow("gh-poll-e1")], [{ ...later, flow: null }, noFlow]).get("gh-poll-e1"), "gh-poll-e2", "no flow on both is the same work");
 });
 
+// Issue #1877: a run an event started in a folder is its automation's work there, so its next good run did it.
+test("a folder run an event started is superseded by a later run of the same automation in the same folder, and by no other", () => {
+  const event = { id: "deploy-after-merge", forge: "github", type: "pull_request", digest: "a".repeat(64) };
+  const run = (jobId, over = {}) => ({ ...rec(jobId, { from: 600, to: 900, ...over }), localEvent: "localEvent" in over ? over.localEvent : event });
+  const failed = run("local-event-1", { outcome: "failed", from: -60, to: 0 });
+  const by = (...later) => supersededFailures([failedRow("local-event-1")], [...later, failed]).get("local-event-1") ?? null;
+  assert.equal(by(run("local-event-2")), "local-event-2");
+  assert.equal(by(run("local-event-2", { localEvent: { ...event, digest: "b".repeat(64) } })), "local-event-2", "an automation that was edited since is the same one");
+  assert.equal(by(run("local-event-2", { target: "local:other" })), null, "another folder");
+  assert.equal(by(run("local-event-2", { localEvent: { ...event, id: "deploy" } })), null, "another automation");
+  assert.equal(by(run("local-event-2", { localEvent: { ...event, forge: "gitlab" } })), null, "the same name on another forge");
+  assert.equal(by(run("local-event-2", { outcome: "failed" })), null, "one that failed too");
+  assert.equal(by(run("local-event-2", { localEvent: null })), null, "a task a person ran in that folder");
+  for (const broken of [{ ...event, id: "../x" }, { ...event, forge: "svn" }, "deploy-after-merge"]) assert.equal(by(run("local-event-2", { localEvent: broken })), null, JSON.stringify(broken));
+});
+
 test("only a later run that COMPLETED and STARTED after the failure ended stands in for it", () => {
   const job = "repeat:nightly:1";
   for (const outcome of ["failed", "policy", "aborted", "awaiting-input", null]) {
