@@ -273,6 +273,36 @@ test("today's spend: whether the hold is spent is the worker's word (the ledger'
   assert.equal(agentResidents(spent).rows[0].spend.spent, true);
 });
 
+test("a day gone to a crash says so on its page, in Needs a look and in its segments, apart from a day that was used up (#1889)", async () => {
+  const { triggersPath } = deployment();
+  const read = (triage) => readResidentsView({ triggersPath, redis: {}, now: NOW, read: async () => ({ residents: [{ ...RESIDENTS_READ.residents[0], ...triage }, RESIDENTS_READ.residents[1]], unreadable: null }) });
+  const spend = { day: "2026-10-08", settledMicros: 4_000_000, heldMicros: 0, crashedMicros: 3_960_000, spent: false };
+  const crashed = await read({ spend });
+  const day = { day: "2026-10-08", holdMicros: 4_000_000, settledMicros: 4_000_000, heldMicros: 0, spent: true };
+  assert.deepEqual(residentsForRole(crashed, "operator").rows[0].spend, { ...day, crashed: true });
+  assert.match(textOf(residentAsk(viewOf(crashed))), /Its day is counted as spent after a crash, AI off until 00:00 UTC\./);
+  const look = textOf(residentsLook(viewOf(crashed)));
+  assert.match(look, /triage's day, \$4\.00, is counted as spent after a crash/);
+  assert.match(look, /AI off until 00:00 UTC/);
+  assert.doesNotMatch(look, /spent its day/);
+  // A crash is an operator's to read: a viewer and an agent read a spent day, which is what it means for them.
+  assert.deepEqual(residentsForRole(crashed, "viewer").rows[0].spend, day);
+  assert.deepEqual(agentResidents(crashed).rows[0].spend.crashed, undefined);
+  assert.equal(agentResidents(crashed).rows[0].spend.spent, true);
+  // Its row in the list of all says the same as Needs a look, to an operator alone.
+  assert.match(textOf(residentsTable(viewOf(crashed))), /a crash took its day/);
+  assert.doesNotMatch(textOf(residentsTable(viewOf(crashed, { role: "viewer" }))), /crash took/);
+  // Its day hold raised after the crash: still without its key, and still for that reason.
+  const raised = await read({ spend: { ...spend, settledMicros: 3_000_000, crashedMicros: 3_000_000 }, status: { ...RESIDENTS_READ.residents[0].status, reason: "hold-spent", at: "2026-10-08T15:39:00.000Z" } });
+  assert.equal(residentsForRole(raised, "operator").rows[0].spend.crashed, true);
+  // Used up, whatever crashed before it, and a day with its key still out: as before.
+  for (const over of [{ spent: true }, { settledMicros: 3_960_000, heldMicros: 40_000 }]) {
+    const other = await read({ status: { ...RESIDENTS_READ.residents[0].status, reason: null }, spend: { ...spend, ...over } });
+    assert.equal(residentsForRole(other, "operator").rows[0].spend.crashed, undefined);
+    assert.doesNotMatch(textOf(residentAsk(viewOf(other))) + textOf(residentsLook(viewOf(other))), /after a crash/);
+  }
+});
+
 test("a status past its worker's write cadence, or a running one whose lease is gone, is what its worker last said: no live beat, no growing uptime (#1136)", async () => {
   const { triggersPath } = deployment();
   const at = (ms, lease = { generation: 7, host: "build3" }) => readResidentsView({ triggersPath, redis: {}, now: NOW, read: async () => ({ residents: [{ ...RESIDENTS_READ.residents[0], status: { ...RESIDENTS_READ.residents[0].status, at: new Date(ms).toISOString() }, lease }, RESIDENTS_READ.residents[1]], unreadable: null }) });

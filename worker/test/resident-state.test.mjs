@@ -328,9 +328,12 @@ test("a restart read or ask Valkey does not answer is said, never thrown (#1191)
 	assert.deepEqual(await readResidentRestarts(down, []), { restarts: {}, unreadable: null }, "no names, no read");
 });
 
+/** Long enough for every write of a test on a busy computer; where a test needs it gone, it deletes the lease. */
+const LEASE_MS = 30_000;
+
 test("live Valkey: the status and segment writes are fenced, kept a day and 35 days, and the list keeps the newest 20 (#1136)", { skip }, async () => {
 	const name = await live();
-	const lease = makeResidentLease({ redis, name, host: "mini2", ttlMs: 300, now: () => T0 });
+	const lease = makeResidentLease({ redis, name, host: "mini2", ttlMs: LEASE_MS, now: () => T0 });
 	await lease.acquire();
 	assert.equal((await writeResidentStatus(lease, name, status())).ok, true);
 	assert.deepEqual(parseResidentStatus(await redis.get(residentStatusKey(name))), residentStatusRow(status()));
@@ -343,7 +346,7 @@ test("live Valkey: the status and segment writes are fenced, kept a day and 35 d
 	const segmentsTtl = await redis.pttl(residentSegmentsKey(name));
 	assert.ok(segmentsTtl > RESIDENT_STATE_TTL_MS - 60_000, String(segmentsTtl));
 	// Expired and taken by another holder: the old holder's writes land nowhere.
-	await new Promise((resolve) => setTimeout(resolve, 450));
+	await redis.del(residentLeaseKey(name));
 	const next = makeResidentLease({ redis, name, host: "mini3", now: () => T0 });
 	assert.equal((await next.acquire()).held, true);
 	assert.deepEqual(await writeResidentStatus(lease, name, status({ state: "stopped" })), { ok: false, fenced: true });
@@ -422,7 +425,7 @@ const pageSha = (page) => createHash("sha256").update(JSON.stringify(page)).dige
 
 test("live Valkey: a full read handed the digest and page it read before reads only the small fields while the stored digest is the same, and the page with its own digest once it moved (#1166)", { skip }, async () => {
 	const name = await live();
-	const lease = makeResidentLease({ redis, name, host: "mini2", ttlMs: 300, now: () => T0 });
+	const lease = makeResidentLease({ redis, name, host: "mini2", ttlMs: LEASE_MS, now: () => T0 });
 	await lease.acquire();
 	const judged = judgeResidentPage(Buffer.from(PAGE_TEXT));
 	const sha = pageSha(judged.page);
@@ -449,7 +452,7 @@ test("live Valkey: the living page is written behind the fence, 35 days on each 
 	const name = await live();
 	assert.equal(RESIDENT_PAGE_PREFIX, "resident:page:");
 	assert.equal(residentPageKey(name), `resident:page:${name}`);
-	const lease = makeResidentLease({ redis, name, host: "mini2", ttlMs: 300, now: () => T0 });
+	const lease = makeResidentLease({ redis, name, host: "mini2", ttlMs: LEASE_MS, now: () => T0 });
 	await lease.acquire();
 	const judged = judgeResidentPage(Buffer.from(PAGE_TEXT));
 	const sha = pageSha(judged.page);
@@ -481,7 +484,7 @@ test("live Valkey: the living page is written behind the fence, 35 days on each 
 	await redis.hset(residentPageKey(name), "page", JSON.stringify({ ...JSON.parse(PAGE_TEXT), blocks: [{ type: "chart" }] }));
 	assert.deepEqual(await readResidentPage(redis, name, { full: true }).then((r) => [r.page, r.unknown]), [null, true]);
 	// Expired and taken by another holder: the old holder's writes land nowhere, its delete included.
-	await new Promise((resolve) => setTimeout(resolve, 450));
+	await redis.del(residentLeaseKey(name));
 	const next = makeResidentLease({ redis, name, host: "mini3", now: () => T0 });
 	assert.equal((await next.acquire()).held, true);
 	assert.deepEqual(await writeResidentPage(lease, name, { ...judged, sha: "f".repeat(64), at: iso(T0) }), { ok: false, fenced: true });

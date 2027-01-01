@@ -5552,6 +5552,9 @@ test("resident-resume over its route: confirm, its preview names the kind and wh
   await setResidentPaused(w.redis, w.name, { by: "alice", kind: "person", now: () => T0 });
   spend = { day: "2026-10-15", settledMicros: 3_890_000, heldMicros: 0, spent: true };
   assert.equal((await c.act("resident-resume", { name: w.name })).json().summary[3], "Today's (UTC 2026-10-15) $4.00 day hold is spent, so it starts again without its model key until 00:00 UTC, when a new $4.00 hold opens");
+  // Issue #1889: gone to a crash, which the ledger marks no day spent for: no key either, and why.
+  spend = { day: "2026-10-15", settledMicros: 4_000_000, heldMicros: 0, crashedMicros: 4_000_000, spent: false };
+  assert.equal((await c.act("resident-resume", { name: w.name })).json().summary[3], "Today's (UTC 2026-10-15) $4.00 day hold was counted as spent after a crash, AI off until 00:00 UTC, so it starts again without its model key until a new $4.00 hold opens");
   // Settled plus held at the whole hold, not marked spent (a segment that still held its key): it may spend what is left, $0.00.
   spend = { day: "2026-10-15", settledMicros: 2_040_000, heldMicros: 1_960_000, spent: false };
   assert.match((await c.act("resident-resume", { name: w.name })).json().summary[3], /^It can spend up to \$0\.00 left today/);

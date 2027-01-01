@@ -217,6 +217,10 @@ test("a model-side resident gets one more line: today's hold, what its segments 
 	const lines = residentDoctorChecks({ entries: model, workerName: "mini2", read: read({ triage: { day: "2026-11-30", settledMicros: 1_250_000, heldMicros: 500_000 } }), egress: null });
 	assert.deepEqual(lines.map((l) => l.label), ["Resident triage: running, 0 restarts in the window", "Resident triage: today (UTC 2026-11-30) hold $4.00, settled $1.25, held $0.50", "Resident labeler: running, no heartbeat, 0 restarts in the window"], "one spend line, for the model side only");
 	assert.equal(lines[1].ok, true);
+	// Issue #1889: a day a crash took says so, and one that was used up does not.
+	const dayLine = (over) => residentDoctorChecks({ entries: model, workerName: "mini2", read: read({ triage: { day: "2026-11-30", settledMicros: 4_000_000, heldMicros: 0, crashedMicros: 3_000_000, spent: false, ...over } }), egress: null })[1].label;
+	assert.equal(dayLine(), "Resident triage: today (UTC 2026-11-30) hold $4.00, settled $4.00, held $0.00, counted as spent after a crash, AI off until 00:00 UTC");
+	assert.equal(dayLine({ spent: true }), "Resident triage: today (UTC 2026-11-30) hold $4.00, settled $4.00, held $0.00");
 	const unread = residentDoctorChecks({ entries: model, workerName: "mini2", read: read({ triage: { day: "2026-11-30", unreadable: "ETIMEDOUT" } }), egress: null });
 	assert.equal(unread[1].label, "Resident triage: today's spend against its $4.00 day hold could not be read");
 	assert.equal(unread[1].warn, true);

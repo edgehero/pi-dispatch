@@ -789,6 +789,8 @@ cut stream:
   `inflightBoundMicros` and `R` the reservation. Its basis is `per-call`.
 - A counter the runner cannot account call by call (a pi child it could not meter, a call it could not judge) settles at
   the reservation, and so does a counter the line does not carry.
+- A segment the worker stopped because it lost its lease settles from its line too, once the same worker process holds
+  the lease again and no other worker settled it first (#1889).
 - Without a verified line (a crash, a kill, a worker that died), it settles at the reservation (`settled-crashed`), and
   the next holder of the resident's lease settles a hold still open the same way. The day's first segment reserves the
   whole day hold, so one crash can spend the rest of the day's hold and leave the resident keyless until 00:00:00 UTC.

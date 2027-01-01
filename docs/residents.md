@@ -237,8 +237,15 @@ its answered calls, plus, for each call that got no answer or was still in fligh
 bound, and those bounds never take it above the reservation. A few cases the runner cannot account call by call (a pi
 child process it could not meter, a call it could not judge) cost the whole reservation. Without a signed line (a crash,
 a kill, a worker that died), the segment costs its whole reservation. The first segment of a day reserves the whole day
-hold, so one crash can spend the rest of the day's hold and leave the resident keyless until 00:00:00 UTC. Each segment's record keeps its day, reservation,
-settlement and how it was settled ([costs](costs.md#a-residents-day-hold)).
+hold, so one crash can spend the rest of the day's hold and leave the resident keyless until 00:00:00 UTC. `resident
+list`, doctor and its page then say "counted as spent after a crash, AI off until 00:00 UTC", however little of the hold
+was left for the crash to take. A day that was used up with no crash never says it. A lease the worker lost and took
+again costs no day (a short Valkey outage, a computer that slept): the worker stopped the container itself, kept its
+signed line in memory, and settles the segment from that line. It costs the whole reservation only where there is no
+such line, the worker process ended meanwhile, or another worker held the lease in between. A start that lost the lease
+before its container ran costs nothing. History names a segment that lost its lease as ended by a crash, with what it
+really cost. Each segment's record keeps its day, reservation, settlement and how it was settled
+([costs](costs.md#a-residents-day-hold)).
 
 **A spent hold.** When the cap has no room for a call (what was spent, what is in flight and the call's own bound would
 pass it, judged again on the request as finally built), the runner ends the segment itself (`resident-hold-spent`),
@@ -1171,8 +1178,8 @@ A resident's page (issue #1359, drawn calm since #1712) has four views, each its
 and, while it runs, on which machine and for how long. Then:
 
 - **How it stands**, only where something is wrong or holds it, on top and with the button that helps: a crash loop, a pause and
-  whose, the Assistant's pause and for whom, a refusal and what to fix, a lease held elsewhere, a spent day, a grant a check found
-  not holding, a status that is only what its worker last said. One that runs and is fine says nothing here.
+  whose, the Assistant's pause and for whom, a refusal and what to fix, a lease held elsewhere, a spent day (an operator
+  reads here when a crash took it), a grant a check found not holding, a status that is only what its worker last said. One that runs and is fine says nothing here.
 - **Needs you**, only while one of its questions waits: each question is the very item Home and Tasks draw, from
   the one record, so answering here, on Home or on Tasks settles it everywhere ([Its questions](#its-questions)).
   A question with a priority, a recommendation, details or links shows them; one with only its words and choices still
@@ -1197,7 +1204,7 @@ and, while it runs, on which machine and for how long. Then:
 - **Its week**: a line for each day of the last seven, 24 hours wide by UTC. Blue is when it ran, a dashed blue when it ran
   without its models because its day was spent, grey when it stood still. A purple dot still waits for you, a dark one is answered,
   and red is a crash. The sum of a day is red where all of it was spent. Beside it, what happened and why, newest first. A crash
-  counts what was reserved as spent. Its store keeps its newest 20 starts, so a week that holds more says "at least". Why it stopped
+  with no signed last line counts what was reserved as spent. Its store keeps its newest 20 starts, so a week that holds more says "at least". Why it stopped
   is an operator's: a viewer's week has no crash and no reason in it.
 - **The rest of it**: the files it keeps in `/pages`, each with its time and size, Pin and Open; what was answered today, by whom and
   with what (an operator's), and whether its worker wrote it into its inbox yet; and what `page.json` may hold and how its page works.

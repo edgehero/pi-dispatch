@@ -544,7 +544,7 @@ export function historyStarts(view) {
     const last = list(r.segments)[0] ?? null;
     const why = operator && last !== null ? { "restart-asked": "a person restarted it", restart: "it crashed before", crashed: "it crashed before", "missed-heartbeat": "it gave no beat before", "entry-changed": "its settings were changed" }[last.reason] ?? null : null;
     const keyless = r.side === "model" && r.spend?.spent === true;
-    rows.push(row({ mark: runMark("work"), title: `It runs since ${sameDay(Date.parse(r.segment.startedAt), view.now) ? "" : `${WEEKDAYS[new Date(r.segment.startedAt).getUTCDay()]} `}${hhmm(Date.parse(r.segment.startedAt))}`, small: keyless ? "without its models: its day is spent" : why, cost: r.side !== "model" ? null : Number.isSafeInteger(r.spend?.heldMicros) && r.spend.heldMicros > 0 ? `holds ${usd(r.spend.heldMicros)}` : null, age: ageText(view.now - Date.parse(r.segment.startedAt)), href: operator ? "#p-wrhc-log" : "#p-wrhc-all" }));
+    rows.push(row({ mark: runMark("work"), title: `It runs since ${sameDay(Date.parse(r.segment.startedAt), view.now) ? "" : `${WEEKDAYS[new Date(r.segment.startedAt).getUTCDay()]} `}${hhmm(Date.parse(r.segment.startedAt))}`, small: keyless ? `without its models: its day is ${r.spend.crashed === true ? "counted as spent after a crash" : "spent"}` : why, cost: r.side !== "model" ? null : Number.isSafeInteger(r.spend?.heldMicros) && r.spend.heldMicros > 0 ? `holds ${usd(r.spend.heldMicros)}` : null, age: ageText(view.now - Date.parse(r.segment.startedAt)), href: operator ? "#p-wrhc-log" : "#p-wrhc-all" }));
   }
   const closed = list(r.segments);
   for (const s of closed.slice(0, SEGS_MAX - rows.length)) {

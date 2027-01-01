@@ -2254,6 +2254,177 @@ test("a lost lease settles nothing (the next holder's walk floors it); the next 
 	assert.ok(next.names().indexOf("spend-walk") < next.names().indexOf("run"));
 });
 
+test("the same process that lost the lease and takes it again settles from the signed line it kept, before the walk, and starts with its models (#1889)", async () => {
+	const h = harness({ entries: modelBlock(), money: true });
+	await h.sup.boot();
+	h.renewLost = true;
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	assert.ok(!h.names().includes("spend-settle") && !h.names().includes("record-close"), "nothing is written without the lease");
+	h.renewLost = false;
+	h.t += RESIDENT_TICK_MS;
+	const from = h.calls.length;
+	await h.sup.tick();
+	assert.deepEqual(h.calls.slice(from).filter((c) => ["spend-settle", "record-close", "spend-walk", "run"].includes(c[0])).map((c) => c.slice(0, 4)), [["spend-settle", 1, true], ["record-close", 1, "crashed", "verified"], ["spend-walk"], ["run", "triage", 2, nextUtcMidnight(T0)]]);
+	assert.deepEqual(h.closeFields.at(-1).hold, { day: "2026-11-29", seq: 1, reservedMicros: 1_500_000, settledMicros: 400_000, basis: "per-call", state: "settled" });
+	assert.equal(h.runArgs.at(-1).maxCostMicros, 1_500_000);
+	// Settled once: the next loss settles its own segment, not this one again.
+	h.renewLost = true;
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	h.renewLost = false;
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	assert.deepEqual(h.calls.filter((c) => c[0] === "spend-settle").map((c) => c[1]), [1, 2]);
+});
+
+test("a container that had ended by itself when the lease went settles from its own line too; one without a signed line is floored as before (#1889)", async () => {
+	for (const [line, verified] of [[{ event: "exit", code: 1, reason: "x" }, true], [null, null]]) {
+		const h = harness({ entries: modelBlock(), money: true });
+		await h.sup.boot();
+		h.handles.at(-1).finish(1, line);
+		await flush();
+		h.heldFor = false;
+		h.t += RESIDENT_TICK_MS;
+		await h.sup.tick();
+		h.heldFor = true;
+		h.openRecords[1].hold = { day: "2026-11-29", seq: 1, reservedMicros: 1_500_000, settledMicros: null, basis: null, state: "held" };
+		h.t += RESIDENT_TICK_MS;
+		await h.sup.tick();
+		assert.deepEqual(h.calls.find((c) => c[0] === "spend-settle"), ["spend-settle", 1, verified]);
+	}
+});
+
+test("a kept line whose settlement Valkey does not take starts nothing and floors nothing until it is asked again, and is given up after a minute of asking (#1889)", async () => {
+	for (const answers of [3, Infinity]) {
+		const h = harness({ entries: modelBlock(), money: true });
+		await h.sup.boot();
+		h.renewLost = true;
+		h.t += RESIDENT_TICK_MS;
+		await h.sup.tick();
+		h.renewLost = false;
+		h.settleAnswer = { settledMicros: null, basis: null, state: "held", day: "2026-11-29", todayMicros: null };
+		const from = h.calls.length;
+		let ticks = 0;
+		while (!h.names(from).includes("spend-walk") && ticks < 30) {
+			if (ticks === answers) h.settleAnswer = null;
+			assert.ok(!h.names(from).includes("run"));
+			ticks += 1;
+			h.t += RESIDENT_TICK_MS;
+			await h.sup.tick();
+		}
+		assert.equal(ticks, answers === 3 ? 4 : 12);
+		assert.equal(h.closeFields.at(-1).hold?.settledMicros ?? null, answers === 3 ? 400_000 : null);
+		assert.equal(h.logs.some(([event]) => event === "resident_unsettled_dropped"), answers !== 3);
+		assert.ok(h.names(from).includes("run"), "and then it starts");
+	}
+});
+
+/** Act on the harness `h` once, in the middle of its next call named `name`. */
+const during = (h, name, act) => {
+	const calls = h.calls;
+	calls.push = (...rows) => {
+		const n = Array.prototype.push.apply(calls, rows);
+		if (rows[0][0] === name) {
+			delete calls.push;
+			act();
+		}
+		return n;
+	};
+};
+/** One tick later. */
+const nextTick = async (h) => {
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+};
+
+test("a start that loses its lease before its container ran gives its hold back once it holds the lease again, and starts with its models (#1889)", async () => {
+	for (const [at, opened] of [["models-prepare", false], ["spend-open", false], ["egress-open", false], ["record-open", true]]) {
+		const h = harness({ entries: modelBlock(), money: true });
+		during(h, at, () => (h.heldFor = false));
+		await h.sup.boot();
+		assert.ok(!h.names().includes("run") && !h.names().includes("spend-release") && !h.names().includes("record-discard"), `${at}: nothing is written without the lease`);
+		await nextTick(h);
+		h.heldFor = true;
+		const from = h.calls.length;
+		await nextTick(h);
+		const held = at !== "models-prepare";
+		assert.deepEqual(h.names(from).filter((n) => ["spend-settle", "spend-release", "record-discard", "record-close", "spend-walk", "run"].includes(n)), [...(held ? ["spend-release"] : []), ...(opened ? ["record-discard"] : []), "spend-walk", "run"], at);
+		assert.equal(h.runArgs.at(-1).maxCostMicros, 1_500_000);
+	}
+});
+
+test("a kept line settles only behind a held lease: one that goes while the left container is stopped writes nothing, and one that goes during the settlement records nothing and settles no second time (#1889)", async () => {
+	const lost = async () => {
+		const h = harness({ entries: modelBlock(), money: true });
+		await h.sup.boot();
+		h.renewLost = true;
+		await nextTick(h);
+		h.renewLost = false;
+		return h;
+	};
+	const h = await lost();
+	h.listed = [{ container: "pi-resident-triage", name: "triage" }];
+	during(h, "stop", () => (h.heldFor = false));
+	await nextTick(h);
+	assert.ok(h.names().filter((n) => n === "stop").length === 2 && !h.names().includes("spend-settle"));
+	h.listed = [];
+	await nextTick(h);
+	h.heldFor = true;
+	await nextTick(h);
+	assert.deepEqual(h.calls.filter((c) => c[0] === "spend-settle"), [["spend-settle", 1, true]], "and it is still there for the next lease");
+
+	const g = await lost();
+	g.openRecords[1].hold = { day: "2026-11-29", seq: 1, reservedMicros: 1_500_000, settledMicros: null, basis: null, state: "held" };
+	during(g, "spend-settle", () => (g.heldFor = false));
+	await nextTick(g);
+	assert.ok(!g.names().includes("record-close") && g.names().filter((n) => n === "run").length === 1);
+	await nextTick(g);
+	g.heldFor = true;
+	await nextTick(g);
+	assert.deepEqual(g.calls.filter((c) => c[0] === "spend-settle").map((c) => c[2]), [true, null], "what is left is the record alone, and its hold moved already");
+});
+
+test("a container that ended while its lease was in doubt keeps its line too, whether the lease was gone before its settlement or went during it, and it settles before the next start (#1889)", async () => {
+	for (const [at, settles] of [["egress-close", 1], ["spend-settle", 2]]) {
+		const h = harness({ entries: modelBlock(), money: true });
+		await h.sup.boot();
+		h.handles.at(-1).finish(1, { event: "exit", code: 1, reason: "x" });
+		await flush();
+		during(h, at, () => {
+			h.heldFor = false;
+			h.settleAnswer = { settledMicros: null, basis: null, state: "held", day: "2026-11-29", todayMicros: null };
+		});
+		await nextTick(h);
+		h.settleAnswer = null;
+		// A renew that was under way is answered after all: the same lease, with no new acquire.
+		h.heldFor = true;
+		for (let i = 0; i < 4; i += 1) await nextTick(h);
+		const money = h.calls.filter((c) => ["spend-settle", "spend-open"].includes(c[0])).map((c) => c[0]);
+		assert.deepEqual(money, ["spend-open", ...Array(settles).fill("spend-settle"), "spend-open"], at);
+		assert.ok(h.calls.filter((c) => c[0] === "spend-settle").every((c) => c[1] === 1 && c[2] === true), at);
+	}
+});
+
+test("a planned end whose lease was in doubt for a moment settles its line before the next container starts, and that container is left alone (#1889)", async () => {
+	for (const at of ["entry-changed", "segment-end"]) {
+		const h = harness({ entries: modelBlock(), money: true });
+		await h.sup.boot();
+		// The lease is in doubt once, as the network goes: a renew that was under way is answered before the step is over.
+		let doubts = 1;
+		during(h, "egress-close", () => Object.defineProperty(h, "heldFor", { get: () => doubts-- <= 0 }));
+		if (at === "entry-changed") h.entries = modelBlock({ memory: "2g" });
+		else h.t = nextUtcMidnight(T0);
+		for (let i = 0; i < 4; i += 1) {
+			await nextTick(h);
+			h.listed = h.names().filter((n) => n === "run").length > 1 ? [{ container: "pi-resident-triage", name: "triage" }] : [];
+		}
+		assert.deepEqual(h.calls.filter((c) => ["spend-settle", "spend-open", "run"].includes(c[0])).map((c) => c[0]), ["spend-open", "run", "spend-settle", "spend-open", "run"], at);
+		assert.equal(h.names().filter((n) => n === "stop").length, 1, `${at}: only the first container was stopped`);
+		assert.equal(h.sup.snapshot()[0].state, "running");
+	}
+});
+
 // ── the writer side (issue #1136): a renewable forge token through the drop, withdrawn before every stop ───────────────
 
 /** A writer entry: the operator's renewable profile, no heartbeat (so a test may move the clock an hour). */

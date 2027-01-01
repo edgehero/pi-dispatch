@@ -47,7 +47,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { RESIDENT_MESSAGE_TEXT_MAX_BYTES, RESIDENT_MESSAGES_KEPT, RESIDENT_MESSAGES_PEOPLE_OPEN_MAX, residentMessageExpired, residentMessageText } from "@edgehero/pi-dispatch/resident-messages";
-import { RESIDENT_STATUS_STALE_MS, residentEntryDigest } from "@edgehero/pi-dispatch/resident-view";
+import { RESIDENT_DAY_CRASHED_TEXT, RESIDENT_STATUS_STALE_MS, residentDayCrashed, residentEntryDigest } from "@edgehero/pi-dispatch/resident-view";
 import { TOKEN_NAME_RE } from "@edgehero/pi-dispatch/console-tokens";
 import { killSwitchOver, residentNameRefusal, residentPauseWords } from "../residents-view.mjs";
 import { textHtml } from "./confirm-view.mjs";
@@ -151,6 +151,7 @@ function forOf(ctx) {
  */
 function spendLine(entry, spend) {
   const hold = entry.dayHoldMicros;
+  if (residentDayCrashed(spend, hold)) return `Today's (UTC ${spend.day}) ${usd(hold)} day hold was ${RESIDENT_DAY_CRASHED_TEXT}, so it starts again without its model key until a new ${usd(hold)} hold opens`;
   if (spend?.spent === true) return `Today's (UTC ${spend.day}) ${usd(hold)} day hold is spent, so it starts again without its model key until 00:00 UTC, when a new ${usd(hold)} hold opens`;
   if (!spend || spend.unreadable || spend.unknown || !Number.isSafeInteger(spend.settledMicros) || !Number.isSafeInteger(spend.heldMicros)) {
     return `It starts spending again against today's ${usd(hold)} day hold; what is left of it could not be read (${spend?.unreadable ? codeOf(spend.unreadable) : "unknown"}), so it may spend up to ${usd(hold)} before 00:00 UTC`;
@@ -168,6 +169,7 @@ function spendLine(entry, spend) {
  */
 function restartSpendLine(entry, spend) {
   const hold = entry.dayHoldMicros;
+  if (residentDayCrashed(spend, hold)) return `Today's (UTC ${spend.day}) ${usd(hold)} day hold was ${RESIDENT_DAY_CRASHED_TEXT}, so it starts again without its model key until a new ${usd(hold)} hold opens`;
   if (spend?.spent === true) return `Today's (UTC ${spend.day}) ${usd(hold)} day hold is spent, so it starts again without its model key until 00:00 UTC, when a new ${usd(hold)} hold opens`;
   if (!spend || spend.unreadable || spend.unknown || !Number.isSafeInteger(spend.settledMicros) || !Number.isSafeInteger(spend.heldMicros)) {
     return `It starts a new segment against today's ${usd(hold)} day hold; what is left of it could not be read (${spend?.unreadable ? codeOf(spend.unreadable) : "unknown"}), so it may spend up to ${usd(hold)} before 00:00 UTC`;
