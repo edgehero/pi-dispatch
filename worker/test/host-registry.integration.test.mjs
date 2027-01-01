@@ -121,7 +121,7 @@ test("a proxy that holds the read of a host's row lets every other hash through,
 	assert.equal((await row).name, name);
 });
 
-test("through a real Valkey whose connection holds every row's read,the registry read ends within its one bound and says it is not whole (#1062)", { skip, timeout: 20_000 }, async (t) => {
+test("through a real Valkey whose connection holds every row's read, the registry read ends within its one bound and says it is not whole (#1062)", { skip, timeout: 20_000 }, async (t) => {
 	const w = await world(t);
 	const mine = ["held-a", "held-b", "held-c"].map((what) => w.host(what));
 	for (const { reg } of mine) await reg.start({ routes: "true" });
