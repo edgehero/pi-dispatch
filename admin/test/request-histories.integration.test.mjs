@@ -6,7 +6,7 @@ import { after, before, test } from "node:test";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { bytesGit } from "../../worker/src/protected-patch.mjs";
 import { makeNeedsPerson, NEEDS_TOLD_PREFIX } from "../../worker/src/needs-person.mjs";
-import { askedEventOf } from "../../worker/src/needs-person-events.mjs";
+import { askedEventOf, openedNeedOf } from "../../worker/src/needs-person-events.mjs";
 import { runJob } from "../../worker/src/processor.mjs";
 import { makeQuestionStore, questionId, residentQuestionId } from "@edgehero/pi-dispatch/question-record";
 import { makeQuestionRuntime, questionContinuationJobId } from "../../worker/src/question-runtime.mjs";
@@ -76,7 +76,8 @@ function world(name) {
   const w = { store, repo, requests, means, down: false, told, minute: (m) => { at = T0 + m * MIN; } };
   // The real "once a request", on a client that remembers what it claimed, so that this test can take it away again.
   const needs = makeNeedsPerson({ redis: { set: (...args) => (claims.push(args[0]), redis.set(...args)) }, fire: (f) => told.push(f.jobId), now });
-  const runtime = makeQuestionRuntime({ store, now, host: "mini1", checkPolicy: () => ({ ok: true }), enqueueContinuation: async (record) => ({ jobId: questionContinuationJobId(record) }) });
+  const saying = [];
+  const runtime = makeQuestionRuntime({ store, now, onOpened: (record) => saying.push(needs.say(openedNeedOf(record))), host: "mini1", checkPolicy: () => ({ ok: true }), enqueueContinuation: async (record) => ({ jobId: questionContinuationJobId(record) }) });
   const jobOf = (n, over = {}) => ({ kind: "github", repo, target: { type: "issue", number: n, title: "t", body: "b" }, flow: "fix", provider: "anthropic", model: "m", maxTurns: 20, awaitInput: true, trigger: { deliveryId: `d-${n}`, sender: { id: 7 }, matched: { index: 0, type: "label", label: "pi:new" } }, ...over });
   const ran = (id, n, over = {}) => runs.splice(0, runs.length, { v: 1, jobId: id, kind: "github", target: `${repo}#${n}`, project: "web", outcome: "completed", reason: null, startedAt: new Date(at - 5 * MIN).toISOString(), endedAt: new Date(at).toISOString(), ...over }, ...runs.filter((r) => r.jobId !== id));
   /** One run of a job, start to end, by the processor. Its container leaves what pi asked or took back, and its last line is signed. */
@@ -117,6 +118,10 @@ function world(name) {
     const { record } = await store.read(idOf(n, key));
     under = questionContinuationJobId(record);
     assert.equal((await store.claim({ id: record.id, generation: record.generation, jobId: under })).ok, true);
+    // Its container starts, and has output: what the worker says then (`wentOn`).
+    assert.equal((await runtime.started({ record, jobId: under })).ok, true);
+    await runtime.wentOn({ questionContinuation: { id: record.id, generation: record.generation } });
+    await Promise.all(saying.splice(0));
   };
   w.forgets = async (n, key = "limit") => {
     const keys = (await redis.keys(`${prefix}*`)).filter((k) => k.endsWith(idOf(n, key)));
@@ -135,10 +140,11 @@ function world(name) {
   w.residentLeaves = ({ key = "export" } = {}) => store.withdraw({ id: residentQuestionId("triage", key), cause: "page", fence: lease });
   /**
    * A run proposes a change to a workflow file, by the worker's own steps on a real git server (`protectedWorld`): published, recorded, and
-   * told as the processor tells it, once. What follows is `makeProtectedChanges`, which `start.mjs` gives nothing to tell anybody with.
+   * told as the processor tells it, once. What follows is `makeProtectedChanges`, which tells of one that came back as `start.mjs` does.
    */
   w.asksChange = async (id) => {
     w.change = await protectedWorld(redis);
+    w.change.tell = ({ runId, requestId, n }) => needs.say({ event: "approval", cue: "change", jobId: runId, id: requestId, generation: n });
     w.change.clock.at = at;
     const { requestId } = await w.change.park(w.change.site.patchOf({ [YML]: WORKFLOW.replace("npm test", "npm run all") }));
     requests.push(requestId);
@@ -251,8 +257,8 @@ const HISTORIES = {
   "another decision while the answer waits for its run": [
     asksA,
     repliesA,
-    ["a run that began after the answer asks something else under the key", async (w) => { w.minute(12); await w.asks("gh-2", 1, { startedAt: T0 + 11 * MIN, is: "b", text: "The old exports take 40 GB. Delete them?" }); }, { did: "asks", id: "q", is: "b" }, { rows: [], badge: 0, next: "pi", told: 1 }, { open: ["b"], news: 1 }],
-    ["pi goes on from the answer and is done", async (w) => { w.minute(20); await w.goesOn(1); await w.job("gh-3", 1); }, null, { rows: [], badge: 0, next: "nobody", told: 1 }, { open: ["b"], news: 0 }],
+    ["a run that began after the answer asks something else under the key", async (w) => { w.minute(12); await w.asks("gh-2", 1, { startedAt: T0 + 11 * MIN, is: "b", text: "The old exports take 40 GB. Delete them?" }); }, { did: "asks", id: "q", is: "b" }, { rows: [], badge: 0, next: "pi", told: 1 }, { open: ["b"], news: 1, later: true }],
+    ["pi goes on from the answer and is done", async (w) => { w.minute(20); await w.goesOn(1); await w.job("gh-3", 1); }, null, { rows: ["gh-2 on b since 20"], badge: 1, next: "person", told: 2 }, { open: ["b"], news: 0, now: true }],
   ],
   "the same decision again while the answer waits for its run": [
     asksA,
@@ -308,7 +314,7 @@ const HISTORIES = {
       assert.deepEqual(await w.change.changes.carry(await w.change.request(id)), { step: "ask", last: "moved" });
       assert.deepEqual([(await w.change.change(id)).head, was === tip, w.change.site.tip()], [tip, false, tip], "a new commit to approve, and nothing was pushed on the old yes");
       w.heads.push(tip);
-    }, { did: "asks", id: "change@2", is: "change@2" }, { rows: ["gh-1 on change@2 since 0"], badge: 1, next: "person", told: 1 }, { open: ["change@2"], news: 1 }],
+    }, { did: "asks", id: "change@2", is: "change@2" }, { rows: ["gh-1 on change@2 since 7"], badge: 1, next: "person", told: 2 }, { open: ["change@2"], news: 1 }],
   ],
 };
 
@@ -333,9 +339,11 @@ for (const [title, steps] of Object.entries(HISTORIES)) {
           was[way] = prompts;
           // One event in a step, so one message at most: a message for nothing new never hides a decision nobody was told of.
           assert.ok(more >= 0 && more <= 1 && truth.news <= 1, `${name}: ${way}, one event`);
-          if (more > truth.news) sum[way].again += 1;
-          if (more < truth.news) sum[way].unsaid += 1;
-          if (open !== null) for (const is of truth.open) if (!open.includes(is)) sum[way].hidden.add(is);
+          // Issue #1857: a decision the worker keeps until the answer before it is used is told of, and has its row, a step later.
+          const news = way !== "today" ? truth.news : truth.later ? 0 : truth.now ? 1 : truth.news;
+          if (more > news) sum[way].again += 1;
+          if (more < news) sum[way].unsaid += 1;
+          if (open !== null && !(way === "today" && truth.later)) for (const is of truth.open) if (!open.includes(is)) sum[way].hidden.add(is);
         }
       }
       sums[title] = sum;
@@ -346,9 +354,9 @@ for (const [title, steps] of Object.entries(HISTORIES)) {
 test("today against the two timelines: a message for nothing new, a new decision nobody was told of, and one that no row shows", live, () => {
   assert.deepEqual(Object.keys(sums), Object.keys(HISTORIES), "each history was replayed to its end");
   const where = (way, what) => Object.keys(sums).filter((title) => (what === "hidden" ? sums[title][way].hidden.size : sums[title][way][what]) > 0);
-  const EVIDENCE = "after the answer, a report that still waits for evidence", TWICE = "one problem, from a run and from an always-on automation in other words", KEPT = "another decision while the answer waits for its run", SHARED = "another decision under a key that is still open", KEEPS = "the same, by runs that keep their conversation";
+  const EVIDENCE = "after the answer, a report that still waits for evidence", TWICE = "one problem, from a run and from an always-on automation in other words", SHARED = "another decision under a key that is still open", KEEPS = "the same, by runs that keep their conversation";
   assert.deepEqual(Object.fromEntries(WAYS.map((way) => [way, Object.fromEntries(COUNTS.map((what) => [what, where(way, what)]))])), {
-    today: { again: ["a report is edited while it waits, by a run that keeps its conversation", EVIDENCE, TWICE], unsaid: [SHARED, KEPT, "an approved change whose branch moved"], hidden: [SHARED, KEEPS, KEPT, "a record that is gone"] },
+    today: { again: ["a report is edited while it waits, by a run that keeps its conversation", EVIDENCE, TWICE], unsaid: [SHARED], hidden: [SHARED, KEEPS, "a record that is gone"] },
     // What the console can prove by itself ends no second prompt but a conversation's, and makes one where a run could not know of the answer.
     proof: { again: [EVIDENCE, "the same decision again while the answer waits for its run", TWICE], unsaid: [SHARED, KEEPS], hidden: [SHARED, KEEPS] },
     // With the asker's two facts both prompts end, and a new decision that names an answered request is lost.

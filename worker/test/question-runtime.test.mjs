@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { questionOpenComment } from "../src/comment-tables.mjs";
 import { randomBytes } from "node:crypto";
 import { symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -272,8 +273,9 @@ async function world({ policy = () => ({ ok: true }), readItem = null, residentP
 	const enqueued = [];
 	const comments = [];
 	const checked = [];
+	const opened = [];
 	const runtime = makeQuestionRuntime({
-		store, now: clock.now, host: "host-1",
+		store, now: clock.now, host: "host-1", onOpened: (record) => opened.push(record),
 		checkPolicy: (ref) => (checked.push(ref), policy(ref)),
 		...(residentPolicy ? { checkResidentPolicy: residentPolicy } : {}),
 		...(pauses ? { pauses } : {}),
@@ -281,7 +283,7 @@ async function world({ policy = () => ({ ok: true }), readItem = null, residentP
 		readItem,
 		comment: async (job, text) => comments.push([job, text]),
 	});
-	return { store, runtime, clock, repo, enqueued, comments, checked, prefix };
+	return { store, runtime, clock, repo, enqueued, comments, checked, opened, prefix };
 }
 test.after(async () => {
 	if (!redis) return;
@@ -680,4 +682,59 @@ test("issue #1567: a run may wake under its own automation as it was, alone; an 
 	assert.equal(await goes("bull:q:run-1"), false, "and nothing may run with it now");
 	const cont = { ...w.enqueued[0].fields, id: w.enqueued[0].jobId };
 	assert.equal((await w.runtime.before(cont, {})).continuation.record.state, "claimed");
+});
+
+/** A question a person answered at +10 and whose run waits, and what another run, begun at +11, asks under its key at +20. */
+async function behindAnAnswer(over = {}) {
+	const w = await world(over);
+	const first = await w.runtime.afterRun({ job: asker(w.repo), runId: "run-1", startedAt: AT - 60_000, handoff: handoff(), parked: true });
+	w.clock.set(AT + 10_000);
+	const { answered } = await w.runtime.before(reply(w.repo, "@pi /approve"), { queuedAt: AT + 9_000 });
+	w.clock.set(AT + 20_000);
+	const data = { questionContinuation: { id: first.question.id, generation: 1 } };
+	const ask = (more = {}) => w.runtime.afterRun({ job: asker(w.repo), runId: "run-2", startedAt: AT + 11_000, handoff: handoff({ question: "And delete the old one?" }), parked: true, ...more });
+	return { ...w, id: first.question.id, jobId: answered.continuation, data, ask, record: async () => (await w.store.read(first.question.id)).record };
+}
+
+test("issue #1857: a question asked behind an answer says nothing until that answer's run is under way, and is then a person's as any other", { skip }, async () => {
+	const w = await behindAnAnswer();
+	const out = await w.ask();
+	assert.deepEqual([out.question, out.opened, out.failed, w.comments.length], [{ id: w.id, generation: 2, role: "ask", mode: "fresh", cue: "owner-decision" }, null, null, 0]);
+	assert.equal(await w.runtime.wentOn(w.data), false, "the answer's run still waits");
+	const taken = (await w.runtime.before({ ...w.enqueued[0].fields, id: w.jobId })).continuation;
+	assert.equal(taken.record.text, "Merge the owner-only change?", "that run gets the question it answers");
+	assert.equal(await w.runtime.wentOn(w.data), false);
+	w.clock.set(AT + 30_000);
+	assert.equal((await w.runtime.started(taken)).ok, true);
+	assert.equal(await w.runtime.wentOn(w.data), true);
+	const record = await w.record();
+	assert.deepEqual([record.state, record.generation, record.text, record.askedRunId], ["open", out.question.generation, "And delete the old one?", "run-2"]);
+	assert.deepEqual([w.opened.map((r) => [r.id, r.generation]), w.comments.map(([job, text]) => [job.target.number, text])], [[[w.id, 2]], [[1360, questionOpenComment("approve-decline")]]]);
+	assert.equal(await w.runtime.wentOn(w.data), false, "once");
+	assert.equal(await w.runtime.wentOn({}), false, "a run that answers nothing");
+	// And it is answered as any other.
+	w.clock.set(AT + 40_000);
+	assert.equal((await w.runtime.before(reply(w.repo, "@pi /decline"), { queuedAt: AT + 35_000 })).answered.record.answer.decision, "declined");
+});
+
+test("issue #1857: the sweep opens it where nobody else did: once the answer's run started, and where a person withdrew the answered one", { skip }, async () => {
+	const ran = await behindAnAnswer();
+	await ran.ask();
+	const taken = (await ran.runtime.before({ ...ran.enqueued[0].fields, id: ran.jobId })).continuation;
+	await ran.runtime.started(taken);
+	const ended = await behindAnAnswer();
+	await ended.ask();
+	await ended.store.withdraw({ id: ended.id, cause: "operator", by: "ops" });
+	for (const [w, later] of [[ran, 31 * 60_000], [ended, 60_000]]) {
+		w.clock.set(AT + 20_000 + later);
+		await w.runtime.sweep();
+		assert.deepEqual([(await w.record()).state, (await w.record()).text, w.opened.length, w.comments.length], ["open", "And delete the old one?", 1, 1]);
+	}
+});
+
+test("issue #1857: a run that would wait paused is not kept waiting behind an answer: it ends, and asks then", { skip }, async () => {
+	const w = await behindAnAnswer();
+	const waits = await w.ask({ waits: true });
+	assert.deepEqual([waits.question.generation, (await w.record()).next], [1, undefined]);
+	assert.equal((await w.ask()).question.generation, 2);
 });

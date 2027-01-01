@@ -34,7 +34,7 @@ import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { approvalActor } from "./approval-policy.mjs";
-import { COUNCIL_GIVEN_BACK_COMMENT, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, REVIEW_TODO_COMMENT, mainAskComment, QUESTION_LOST_COMMENT, TODO_GIVEN_BACK_COMMENT } from "./comment-tables.mjs";
+import { COUNCIL_GIVEN_BACK_COMMENT, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, REVIEW_TODO_COMMENT, mainAskComment, QUESTION_LOST_COMMENT, questionOpenComment, TODO_GIVEN_BACK_COMMENT } from "./comment-tables.mjs";
 import { ANSWER_TEXT_MAX_BYTES, consoleAnswerBy, consoleForOf, consoleQuestionOf, scrubAnswerText } from "./console-answer.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { askDigestOf, parseQuestionFile, QUESTION_DEFAULT_CUE, QUESTION_DEFAULT_KEY, QUESTION_DEFAULT_OPTIONS, QUESTION_FILE, QUESTION_FILE_MAX_BYTES, questionChoiceLabel } from "./question-contract.mjs";
@@ -44,6 +44,7 @@ import { RECOVERY_FIELDS } from "./job-data-version.mjs";
 import { folderTaskJobId, localItemOfRecord, runOfFolderJob } from "./local-item.mjs";
 import { laneFlowOf } from "./new-task-job.mjs";
 import { isNoLimit } from "./no-limit.mjs";
+import { todoPlaceOf } from "./needs-person-events.mjs";
 import { askStands, QUESTION_CHECKS_PER_TICK, QUESTION_PAGE_MODE, questionAskerOf, questionId, questionItemOf, questionTaskOf } from "./question-record.mjs";
 import { ownWordsIn } from "./question-set.mjs";
 import { isTodo, normalizeTodoReport, todoDayOf, todoRecordHeld, todoReportText, todoStepOf } from "./question-todo.mjs";
@@ -678,8 +679,35 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 		return { reopened: true };
 	};
 
+	/**
+	 * Issue #1857: the question that waits behind `record`, whose answer went on or which ended, is its person's now: its item and its person hear of
+	 * it as of any that opens. True where it opened here. What refused it is asked again by the sweep.
+	 */
+	const openNext = async ({ id, generation }) => {
+		const opened = await store.openNext({ id, generation });
+		if (!opened.ok) {
+			if (opened.error) log("question_next_failed", { code: opened.error });
+			return false;
+		}
+		const { record } = opened;
+		log("question_next_opened", { id });
+		try { onOpened(record); } catch { /* telling a person decides nothing here */ }
+		// One that keeps its conversation had its comment as its run parked.
+		if (record.mode === "fresh" || isTodo(record)) await Promise.resolve(comment(itemJob(record), questionOpenComment(record.options, { unsaved: questionAskerOf(record)?.unsaved === true, set: (record.request?.questions?.length ?? 0) > 1, where: todoPlaceOf(record)?.where }))).catch(() => {});
+		return true;
+	};
+
 	return {
 		store,
+		/**
+		 * Issue #1857: the run `data` is the job of has output, or ended, so the answer it took is used and nothing gives it back: what was asked behind
+		 * it opens. For every run that goes on from an answer; it does nothing where nothing waits, and never throws.
+		 */
+		async wentOn(data) {
+			const { id, generation } = data?.questionContinuation ?? {};
+			if (typeof id !== "string" || !Number.isSafeInteger(generation)) return false;
+			try { return await openNext({ id, generation }); } catch { return false; }
+		},
 		/** Issue #1567: `reopenLost` for the worker that finds a lost run's job (question-pause-ends.mjs). */
 		reopenLost,
 		/**
@@ -720,7 +748,10 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 				// Of the ask this run was queued for alone: one asked again since is another's, and this run's own refusal says so.
 				const older = { woken: { woken: true }, lost: { woken: true }, live: { busy: true }, unread: { error: "question-state-unavailable" } };
 				const left = record?.id === id && record.generation === generation ? await settlePaused(record) : older[await pauses.standing(id, generation)] ?? {};
-				if (left.woken === true) return { woken: true, record };
+				if (left.woken === true) {
+					if (record?.next === true) await openNext(record);
+					return { woken: true, record };
+				}
 				if (left.reopened === true) return { reopened: true, record };
 				if (left.error !== undefined) return { error: left.error };
 				if (left.busy === true || left.back === true) return { busy: true };
@@ -821,6 +852,8 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 					...(job.projectId !== undefined ? { projectId: job.projectId } : {}),
 					...(job.azure !== undefined ? { azure: job.azure } : {}),
 					flow: job.flow, key: ask.key, cue: ask.cue, options: ask.options, mode, runId, at: now(),
+					// Issue #1857: not for a run that would wait paused: behind another question nobody can answer it yet, so it ends, and asks then.
+					...(Number.isSafeInteger(startedAt) && !waits && item.kind !== "local" ? { startedAt } : {}),
 					...(Array.isArray(ask.choices) ? { choices: ask.choices } : {}),
 					...(typeof ask.question === "string" ? { text: ask.question } : {}),
 					// Issue #1238: the ask's request fields, scrubbed by readQuestionHandoff; absent clears an earlier ask's.
@@ -838,7 +871,9 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 					out.failed = "question-state-unavailable";
 				} else {
 					if (item.kind === "local") await Promise.resolve(onAsked({ job, record: published.record })).catch(() => log("question_task_untold", { id: published.record.id }));
-					out.question = { id: published.record.id, generation: published.record.generation, role: "ask", mode, cue: published.record.cue };
+					// One that waits behind an answer opens under the generation after it.
+					const behind = published.role === "next";
+					out.question = { id: published.record.id, generation: published.record.generation + (behind ? 1 : 0), role: "ask", mode, cue: behind ? ask.cue : published.record.cue };
 					if (published.role === "opened" || published.role === "reopened") out.opened = published.record;
 					out.superseded = published.superseded;
 				}
@@ -1029,7 +1064,7 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 					if (left.error !== undefined) counts.failures++;
 					if (left.reopened === true || left.back === true) counts.returned++;
 					// It read it, so there is nothing left to look at.
-					if (left.woken === true) await store.checked(id);
+					if (left.woken === true && !(record.next === true && await openNext(record))) await store.checked(id);
 					continue;
 				}
 				// Issue #1474: a folder task's next run is its folder's host's to make and to give the answer back for; here only its task is asked after.
@@ -1044,10 +1079,14 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 						if (given.say !== null) await Promise.resolve(comment(itemJob(given.record), given.say)).catch(() => {});
 					}
 					// A container of it did start, so there is nothing left to look at.
-					if (given.why === "question-started") await store.checked(id);
+					if (given.why === "question-started" && !(record.next === true && await openNext(record))) await store.checked(id);
 					if (given.ok || given.error || record.state === "claimed") continue;
 				}
-				if (record.state !== "open" && record.state !== "answered") continue;
+				if (record.state !== "open" && record.state !== "answered") {
+					// Issue #1857: it ended with another one behind it, which is opened here whoever ended it: a console tells nobody.
+					if (record.next === true) await openNext(record);
+					continue;
+				}
 				const policy = await policyOf(checkPolicy, record);
 				if (record.state === "answered") {
 					// A file that cannot be read now, or one a newer release wrote, says nothing of the trigger: the next check asks again.

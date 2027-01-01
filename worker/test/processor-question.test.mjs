@@ -994,6 +994,24 @@ test("issue #1470: a container that never started uses no answer: both attempts,
 	}
 });
 
+test("issue #1857: what was asked behind an answer opens when its run ran, and not when no container of it came", { skip }, async () => {
+	for (const [what, run, opens] of [
+		["it ended well", async () => ({ code: 0, aborted: false, exitAuth: "verified" }), true],
+		["it stopped at its cap", async () => ({ code: 2, aborted: false, exitAuth: "verified", exitReason: "cost-cap" }), true],
+		["it crashed", async () => ({ code: 1, aborted: false, exitAuth: "verified" }), true],
+		["exit 125", async () => ({ code: 125, aborted: false }), false],
+		["stopped before the runtime was asked", async () => ({ code: 137, aborted: true, started: false }), false],
+	]) {
+		const w = await answeredAsk("a question");
+		const { version: _v, ...had } = (await w.d.store.read(w.id)).record;
+		const behind = await w.d.store.publish({ kind: had.kind, repo: had.repo, target: had.target, flow: had.flow, key: had.key, cue: had.cue, options: "free-text", mode: "fresh", text: "And the old exports?", runId: "run-behind", at: had.answer.at + 2, startedAt: had.answer.at + 1, continueJob: had.continueJob });
+		assert.equal(behind.role, "next", what);
+		await pickUp(w, { neverStartedExits: () => [125, 126, 127], runContainer: run }).catch((error) => assert.ok(error instanceof InfraRetry, String(error)));
+		const { record } = await w.d.store.read(w.id);
+		assert.deepEqual([record.text === "And the old exports?", record.next], opens ? [true, undefined] : [false, true], what);
+	}
+});
+
 test("issue #1470: an answer's run that started keeps the answer, whatever came of it, and one whose start cannot be written down does not start", { skip }, async () => {
 	for (const kind of KINDS) {
 		const { d, id, jobId, fields, resume } = await answeredAsk(kind);

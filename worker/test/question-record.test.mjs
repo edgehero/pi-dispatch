@@ -49,7 +49,7 @@ test("the id is a digest of the item, flow and key: the repository's case does n
 });
 
 test("a newer record reads as newer, a broken one as nothing, and the public shape carries no text or private field", () => {
-	assert.deepEqual(exposedQuestion(JSON.stringify({ version: 10, id: "a".repeat(64) })), { newer: true, id: "a".repeat(64) });
+	assert.deepEqual(exposedQuestion(JSON.stringify({ version: 11, id: "a".repeat(64) })), { newer: true, id: "a".repeat(64) });
 	assert.equal(exposedQuestion("{"), null);
 	assert.equal(exposedQuestion(JSON.stringify({ version: 1, id: "x" })), null);
 	const record = { version: 1, id: "b".repeat(64), state: "open", mode: "fresh", kind: "github", repo: "o/r", target: { type: "issue", number: 1 }, flow: "f", key: "k", cue: "decision", options: "free-text", generation: 1, askCount: 1, askedRunId: "run-1", askedAt: AT, expiresAt: AT + 1, runs: ["run-1"], text: "PRIVATE", commentId: "42", continueJobJson: "{\"kind\":\"github\"}", sessionKey: "s" };
@@ -200,6 +200,80 @@ test("a re-ask while an answer waits for its continuation keeps the answer", { s
 	assert.equal(kept.record.generation, 1);
 });
 
+/** An answered question whose run waits for a slot, and what another run asks under its key. */
+async function answeredAt10() {
+	const all = await setup();
+	const { store, clock, repo } = all;
+	const { record } = await store.publish(ask(repo));
+	clock.set(AT + 10);
+	await store.answer({ id: record.id, generation: 1, decisionId: "job-1", actor: { kind: "forge", id: "h1" }, text: "yes", continuation: "cont-1" });
+	clock.set(AT + 20);
+	const other = (over = {}) => store.publish(ask(repo, { runId: "run-2", text: "Delete the old exports?", startedAt: AT + 11, ...over }));
+	return { ...all, id: record.id, other, raw: async () => JSON.parse(await redis.get(keys.record(record.id))) };
+}
+
+test("issue #1857: another question of a run that began after the answer waits behind it, and opens once the run that took the answer started", { skip }, async () => {
+	const { store, clock, id, other, raw } = await answeredAt10();
+	const held = await other();
+	assert.deepEqual([held.role, held.record.state, held.record.generation, held.record.text, held.record.next], ["next", "answered", 1, ask("r").text, true]);
+	assert.equal((await raw()).version, 10, "an older build leaves it alone");
+	assert.equal(JSON.stringify(held.record).includes("Delete the old exports?"), false, "its words are nobody's to read yet");
+	assert.ok(await redis.pttl(keys.record(id)) > 0, "the answer's own time still runs");
+	assert.deepEqual(await store.openNext({ id, generation: 1 }), { refused: "question-not-started" }, "the answer's run waits");
+	await store.claim({ id, generation: 1, jobId: "cont-1" });
+	assert.deepEqual(await store.openNext({ id, generation: 1 }), { refused: "question-not-started" }, "taken, and its container may still not start");
+	clock.set(AT + 30);
+	await store.claim({ id, generation: 1, jobId: "cont-1", started: true });
+	assert.ok(await redis.zscore(keys.check, id), "the sweep looks at it, should nobody else open it");
+	assert.deepEqual(await store.openNext({ id, generation: 2 }), { refused: "question-stale" });
+	clock.set(AT + 40);
+	const { role, record } = await store.openNext({ id, generation: 1 });
+	assert.deepEqual([role, record.state, record.generation, record.askCount, record.text, record.askedRunId, record.askedAt, record.openedAt, record.answer, record.next], ["reopened", "open", 2, 1, "Delete the old exports?", "run-2", AT + 40, AT + 40, undefined, undefined]);
+	assert.deepEqual([await redis.zscore(keys.open, id), await redis.pttl(keys.record(id))], [String(AT + 40), -1]);
+	assert.deepEqual(await store.openNext({ id, generation: 2 }), { refused: "question-none-next" }, "once");
+});
+
+test("issue #1857: what a run that could not know of the answer asks is dropped as before, and so is the same question again", { skip }, async () => {
+	const { other, raw } = await answeredAt10();
+	for (const over of [{ startedAt: AT + 9 }, { startedAt: AT + 10 }, { startedAt: undefined }, { text: ask("r").text }]) {
+		assert.equal((await other(over)).role, "kept", JSON.stringify(over));
+		assert.deepEqual([(await raw()).next, (await raw()).version], [undefined, 1]);
+	}
+	assert.equal((await other({ startedAt: "soon" })).refused, "question-invalid");
+});
+
+test("issue #1857: an answer that is given back comes first, and what waits behind it stays there", { skip }, async () => {
+	const { store, id, other } = await answeredAt10();
+	await other();
+	await store.claim({ id, generation: 1, jobId: "cont-1" });
+	const back = await store.giveBack({ id, jobId: "cont-1", reason: "budget" });
+	assert.deepEqual([back.record.state, back.record.generation, back.record.text, back.record.next], ["open", 1, ask("r").text, true]);
+	assert.deepEqual(await store.openNext({ id, generation: 1 }), { refused: "question-not-started" }, "a person is asked the first one again");
+	// A later run asks the one that waits: it is asked now, and not once more later.
+	const asked = await other({ runId: "run-3", startedAt: AT + 19 });
+	assert.deepEqual([asked.role, asked.record.text, asked.record.next], ["re-asked", "Delete the old exports?", undefined]);
+});
+
+test("issue #1857: it opens where the answer ended without a run, and goes with the item, with its place, and where a flow takes it back", { skip }, async () => {
+	for (const end of [(s, id) => s.withdraw({ id, cause: "operator", by: "ops" }), (s, id) => s.cancel({ id, jobId: "cont-1" })]) {
+		const { store, clock, id, other } = await answeredAt10();
+		await other();
+		assert.equal((await end(store, id)).record.state, "withdrawn");
+		assert.equal(await redis.zscore(keys.check, id), String(clock.now?.() ?? AT + 20), "the sweep's at once");
+		assert.equal((await store.openNext({ id, generation: 1 })).record.text, "Delete the old exports?");
+	}
+	const closed = await answeredAt10();
+	await closed.other();
+	await closed.store.giveBack({ id: closed.id, jobId: "cont-1", reason: "item-closed" });
+	assert.equal((await closed.store.close({ id: closed.id, cause: "merged" })).record.next, undefined);
+	assert.equal(await redis.zscore(keys.check, closed.id), null);
+	const taken = await answeredAt10();
+	await taken.other();
+	assert.deepEqual(await taken.store.withdraw({ id: taken.id, cause: "flow", flow: "review", startedAt: AT + 15, by: "run-3" }), { refused: "question-already-answered" }, "a run that began before it was asked");
+	const gone = await taken.store.withdraw({ id: taken.id, cause: "flow", flow: "review", startedAt: AT + 21, by: "run-3" });
+	assert.deepEqual([gone.record.state, gone.record.next], ["answered", undefined], "the answer still goes to its run");
+});
+
 test("withdraw: a flow withdraws only after its ask and only its own flow; an operator withdraws any open one; both end it", { skip }, async () => {
 	const { store, clock, repo } = await setup();
 	const { record } = await store.publish(ask(repo));
@@ -321,7 +395,7 @@ test("item checks are claimed across a fleet: a claimed id is not handed out aga
 test("a record of a newer version is read as newer and never changed", { skip }, async () => {
 	const { store, repo } = await setup();
 	const id = questionId(ask(repo));
-	await redis.set(keys.record(id), JSON.stringify({ version: 10, id, state: "open" }));
+	await redis.set(keys.record(id), JSON.stringify({ version: 11, id, state: "open" }));
 	assert.deepEqual(await store.read(id), { ok: true, newer: true, record: null });
 	assert.deepEqual(await store.publish(ask(repo)), { refused: "question-newer" });
 	assert.deepEqual(await store.withdraw({ id, cause: "operator", by: "h" }), { refused: "question-newer" });
@@ -418,7 +492,7 @@ test("issue #1165: the public shape carries the choice keys alone, an operator's
 		"an answer naming a key it does not list": { answer: { ...base.answer, choice: "later" } },
 	};
 	for (const [why, over] of Object.entries(broken)) assert.equal(exposedQuestion(JSON.stringify({ ...base, ...over })), null, why);
-	assert.deepEqual(exposedQuestion(JSON.stringify({ ...base, version: 10 })), { newer: true, id: base.id }, "a version above 9 is newer");
+	assert.deepEqual(exposedQuestion(JSON.stringify({ ...base, version: 11 })), { newer: true, id: base.id }, "a version above 10 is newer");
 });
 
 // --- issue #1166: a resident's question, asked by its living page and answered on a console into its /inbox ---

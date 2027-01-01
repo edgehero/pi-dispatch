@@ -3026,6 +3026,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// clone and the image checks before it count, as they count for the timer. Only when the timer is armed.
 				...(maxDeadlineAt !== null ? { timeLimit: { limitMs: jobLimitsNow.maxMinutes * minuteMs, left: () => maxDeadlineAt - now() } } : {}),
 				onActivityArmed: () => {
+					// Issue #1857: the run that goes on from an answer is under way, so a question asked behind that one opens.
+					if (job.data?.questionContinuation !== undefined) void deps?.questionRuntime?.wentOn?.(job.data);
 					clearTimeout(timer);
 					timer = null;
 					if (limitsRecord !== null) limitsRecord = { ...limitsRecord, basis: "activity" };

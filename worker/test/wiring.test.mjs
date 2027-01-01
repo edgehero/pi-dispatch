@@ -235,6 +235,25 @@ test("issue #888, part 3: without the image's capability, or without a way to re
 	}
 });
 
+test("issue #1857: once the run that goes on from an answer has output, what was asked behind that answer opens; no other run says so", { skip }, async () => {
+	for (const questionContinuation of [{ id: "a".repeat(64), generation: 1 }, undefined]) {
+		const went = [];
+		let begun;
+		const begins = new Promise((resolve) => (begun = resolve));
+		const record = { id: "a".repeat(64), generation: 1, state: "claimed", options: "free-text", mode: "fresh", kind: "github", repo: "o/r", target: { type: "issue", number: 1 }, answer: { text: "yes" } };
+		const { processor } = watchedProcessor({
+			onStart: (a) => { a.onActivityArmed?.(); begun(); },
+			extraDeps: { questionRuntime: { before: async () => ({ continuation: { record, jobId: "j9", question: {}, commentBody: "yes" } }), started: async () => ({ ok: true, at: 1 }), notStarted: async () => {}, settles: async () => ({ own: null, entries: [] }), giveBack: async () => ({ kept: true }), wentOn: async (data) => went.push(data.questionContinuation) } },
+		});
+		const ac = new AbortController();
+		const running = processor({ id: "j9", data: { kind: "github", repo: "o/r", target: { type: "issue", number: 1 }, ...(questionContinuation ? { questionContinuation } : {}) } }, "tok", ac.signal).catch(() => {});
+		assert.notEqual(await within(begins, 10_000), "bound", "the container never started");
+		assert.deepEqual(went, questionContinuation ? [questionContinuation] : []);
+		ac.abort();
+		await running;
+	}
+});
+
 test("issue #888: a ceiling cancels as max-minutes, whatever the watch does", { skip }, async () => {
 	const { processor, cancelled } = watchedProcessor({ timeoutMs: 60_000, jobLimits: () => ({ maxMinutes: 1 }), minuteMs: 20, onStart: (a) => a.onActivityArmed?.() });
 	const ac = new AbortController();

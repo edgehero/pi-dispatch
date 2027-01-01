@@ -86,7 +86,7 @@ import { WORKER_NAME_RE } from "./worker-name.mjs";
  * The highest record version this build reads (DES-STORE-VERSION-WHEN-NEEDED). A record is written at the LOWEST version
  * its content needs (`questionRecordVersionFor`), so a record of today's content stays at 1 and an older build reads it.
  */
-export const QUESTION_RECORD_VERSION = 9;
+export const QUESTION_RECORD_VERSION = 10;
 /**
  * The record version each answer option needs, beside 1 for the rest (issue #1165): an older build refuses an option it
  * does not know, and one unreadable record fails a console's whole read of the store, where a newer one is skipped.
@@ -161,11 +161,17 @@ const asksPhoto = (todo) => todo?.report?.photo !== undefined;
  */
 export const QUESTION_RESIDENT_PHOTO_VERSION = 9;
 
-/** The version a record of these fields needs: the highest its item, its options, its cue, its subject, a resident's To do or pictures, a photo, a step that is an object, a returned answer and a kept job's lifted limit need, else 1. */
-export function questionRecordVersionFor({ kind, options, cue, resident, sends, continueJob, todo, request, closedSites, answer, returned } = {}) {
+/**
+ * The version of a record that holds its next question (issue #1857): one that another run asked under the same key while the answer to this
+ * one waited for its run. An older build would take the answer and never open it.
+ */
+export const QUESTION_NEXT_VERSION = 10;
+
+/** The version a record of these fields needs: the highest its item, its options, its cue, its subject, a resident's To do or pictures, a photo, a step that is an object, a returned answer, one waiting behind it and a kept job's lifted limit need, else 1. */
+export function questionRecordVersionFor({ kind, options, cue, resident, sends, continueJob, todo, request, closedSites, answer, returned, next } = {}) {
 	const of = (table, value) => (typeof value === "string" && Object.hasOwn(table, value) ? table[value] : 1);
 	const residentOf = resident !== undefined && resident !== null;
-	return Math.max(waysIn({ options, todo, request, closedSites, answer, returned }) ? QUESTION_WAYS_VERSION : 1, of(QUESTION_OPTION_VERSIONS, options), of(QUESTION_CUE_VERSIONS, cue), residentOf ? QUESTION_SUBJECT_VERSIONS.resident : 1, residentOf && options === QUESTION_TODO_OPTIONS ? QUESTION_RESIDENT_TODO_VERSION : 1, residentOf && showsImages(request) ? QUESTION_RESIDENT_IMAGES_VERSION : 1, sends !== undefined ? QUESTION_RETURNED_VERSION : 1, isNoLimit(continueJob?.maxTurns) || isNoLimit(continueJob?.maxCostUsd) ? QUESTION_LIFTED_VERSION : 1, kind === LOCAL_KIND ? QUESTION_FOLDER_TASK_VERSION : 1, options === QUESTION_TODO_OPTIONS && (asksPhoto(todo) || asksPhoto(request?.todo)) ? (residentOf ? QUESTION_RESIDENT_PHOTO_VERSION : QUESTION_PHOTO_VERSION) : 1, options === QUESTION_TODO_OPTIONS && (holdsSteps(todo) || holdsSteps(request?.todo)) ? QUESTION_STEPS_VERSION : 1);
+	return Math.max(next !== undefined ? QUESTION_NEXT_VERSION : 1, waysIn({ options, todo, request, closedSites, answer, returned }) ? QUESTION_WAYS_VERSION : 1, of(QUESTION_OPTION_VERSIONS, options), of(QUESTION_CUE_VERSIONS, cue), residentOf ? QUESTION_SUBJECT_VERSIONS.resident : 1, residentOf && options === QUESTION_TODO_OPTIONS ? QUESTION_RESIDENT_TODO_VERSION : 1, residentOf && showsImages(request) ? QUESTION_RESIDENT_IMAGES_VERSION : 1, sends !== undefined ? QUESTION_RETURNED_VERSION : 1, isNoLimit(continueJob?.maxTurns) || isNoLimit(continueJob?.maxCostUsd) ? QUESTION_LIFTED_VERSION : 1, kind === LOCAL_KIND ? QUESTION_FOLDER_TASK_VERSION : 1, options === QUESTION_TODO_OPTIONS && (asksPhoto(todo) || asksPhoto(request?.todo)) ? (residentOf ? QUESTION_RESIDENT_PHOTO_VERSION : QUESTION_PHOTO_VERSION) : 1, options === QUESTION_TODO_OPTIONS && (holdsSteps(todo) || holdsSteps(request?.todo)) ? QUESTION_STEPS_VERSION : 1);
 }
 /**
  * The record-only ask mode of a resident's question (issue #1166): no run parks and no continuation runs, so it is none
@@ -440,7 +446,8 @@ function normalizedAsk(ask) {
 	// question is.
 	const choices = ask.options === "choice" ? normalizeChoices(ask.choices) : null;
 	if ((ask.options === "choice") !== (choices !== null) || (ask.options !== "choice" && ask.choices !== undefined)) return null;
-	const out = { ...item, flow: ask.flow, key: ask.key, cue: ask.cue, options: ask.options, mode: ask.mode, runId: ask.runId, at: ask.at, needed: questionRecordVersionFor(ask) };
+	if (ask.startedAt !== undefined && !instant(ask.startedAt)) return null;
+	const out = { ...item, flow: ask.flow, key: ask.key, cue: ask.cue, options: ask.options, mode: ask.mode, runId: ask.runId, at: ask.at, needed: questionRecordVersionFor(ask), ...(ask.startedAt !== undefined ? { startedAt: ask.startedAt } : {}) };
 	if (choices !== null) {
 		out.choices = normalizeChoices(choices.map((choice) => ({ key: choice.key, label: scrubAnswerText(choice.label) })));
 		if (out.choices === null) return null;
@@ -604,6 +611,9 @@ local function terminal(rec, state, cause, by)
  rec.state = state; rec.closed = {cause = cause, at = at}
  if by and by ~= '' then rec.closed.by = by end
  unindex(rec.id)
+ -- Issue #1857: what was asked behind it goes with its item or its place, and is the sweep's to open at once where only this one ended.
+ if state == 'closed' or state == 'superseded' then rec.next = nil
+ elseif type(rec.next) == 'table' then redis.call('ZADD', KEYS[5], at, rec.id) end
 end
 local function save(key, rec, final)
  redis.call('SET', key, cjson.encode(rec))
@@ -691,6 +701,15 @@ if bad then return {'refused', bad} end
 -- Issue #1166: a write a resident's lease holder makes runs behind that lease (KEYS[6], its value in p.lease), as the
 -- holder's other writes do: a holder that lost its lease changes nothing, however late its write arrives.
 if p.lease ~= nil and redis.call('GET', KEYS[6]) ~= p.lease then return {'refused', 'question-fenced'} end
+-- Issue #1857: the question another run asked while this one's answer waited opens once the run that took the answer is under way, or once
+-- this one ended without one. From here on it is published as any ask is, under the next generation, and waits since now.
+if op == 'next' then
+ if not r then return {'refused', 'question-missing'} end
+ if type(r.next) ~= 'table' then return {'refused', 'question-none-next'} end
+ if r.generation ~= p.generation then return {'refused', 'question-stale'} end
+ if r.state ~= 'withdrawn' and r.state ~= 'expired' and not (r.state == 'claimed' and type(r.answer) == 'table' and r.answer.startedAt) then return {'refused', 'question-not-started'} end
+ p = r.next; r.next = nil; op = 'publish'
+end
 if op == 'publish' then
  local role
  local page = p.mode == 'page' and resident
@@ -711,6 +730,15 @@ if op == 'publish' then
   if r.askedRunId == p.runId then return {'ok', cjson.encode(r), 'unchanged', '[]'} end
   role = 're-asked'
  elseif r and r.state == 'answered' and at < claimBy(r) then
+  -- Issue #1857: a run that began after the answer knew of it, or could have, so what else it asks is a question of its own. It is kept
+  -- here until the answer's run is under way: opened now it would take the place of an answer nobody used yet. The newest one alone, as an
+  -- open question's own next ask takes its place.
+  if p.startedAt and p.startedAt > r.answer.at and not sameAsk(r, p) then
+   p.at = at; r.next = p
+   if r.version < ${QUESTION_NEXT_VERSION} then r.version = ${QUESTION_NEXT_VERSION} end
+   redis.call('SET', KEYS[1], cjson.encode(r), 'KEEPTTL')
+   return {'ok', cjson.encode(r), 'next', '[]'}
+  end
   return {'ok', cjson.encode(r), 'kept', '[]'}
  elseif r then role = 'reopened'
  else role = 'opened' end
@@ -723,6 +751,8 @@ if op == 'publish' then
   if opened >= opensMax then return {'refused', 'question-rate'} end
   redis.call('HSET', KEYS[7], 'since', since, 'opened', opened + 1)
  end
+ -- Issue #1857: a run that asks what waits behind this one asks it here, so it is not asked a second time.
+ if type(r) == 'table' and type(r.next) == 'table' and (role == 'reopened' or sameAsk(r.next, p)) then r.next = nil end
  if role == 're-asked' then
   r.generation = r.generation + 1; r.askCount = r.askCount + 1
  elseif role == 'reopened' then
@@ -909,7 +939,7 @@ elseif op == 'claim' then
  if r.state == 'claimed' and r.answer and r.answer.continuation == p.jobId then
   -- Issue #1470: the same job says that its container starts now (p.started): from here on its run did something with the
   -- answer, so nothing puts the question back to be answered again.
-  if p.started == true and not r.answer.startedAt then r.answer.startedAt = at; redis.call('ZREM', KEYS[5], r.id); save(KEYS[1], r, true); return {'ok', cjson.encode(r), 'wrote'} end
+  if p.started == true and not r.answer.startedAt then r.answer.startedAt = at; if type(r.next) == 'table' then redis.call('ZADD', KEYS[5], at + interval, r.id) else redis.call('ZREM', KEYS[5], r.id) end; save(KEYS[1], r, true); return {'ok', cjson.encode(r), 'wrote'} end
   -- That start was written for nothing (p.unstarted, the instant it wrote): no container came of it. Only its own writer says so,
   -- by that instant, so an attempt that never started leaves the start of an earlier one that ran.
   if p.unstarted and r.answer.startedAt == p.unstarted then r.answer.startedAt = nil; redis.call('ZADD', KEYS[5], at + interval, r.id); save(KEYS[1], r, true) end
@@ -993,6 +1023,11 @@ elseif op == 'withdraw' then
  -- (policy), never by an operator or a flow; and only a resident's question leaves a page.
  if r.mode == 'page' and p.cause ~= 'page' and p.cause ~= 'policy' then return {'refused', 'question-resident'} end
  if r.mode ~= 'page' and p.cause == 'page' then return {'refused', 'question-mode'} end
+ -- Issue #1857: a flow that began after the question behind this one was asked takes that one back too.
+ if p.cause == 'flow' and type(r.next) == 'table' and r.flow == p.flow and p.startedAt > r.next.at then
+  r.next = nil
+  if r.state ~= 'open' then redis.call('SET', KEYS[1], cjson.encode(r), 'KEEPTTL'); return {'ok', cjson.encode(r)} end
+ end
  if p.cause == 'policy' or p.cause == 'operator' then
   -- A changed trigger, or an operator, also ends an ANSWERED record its continuation has not claimed: the sweep then
   -- queues nothing again, and a continuation still queued refuses at its pickup. A claimed record ran: it stays.
@@ -1238,6 +1273,7 @@ export function exposedQuestion(raw, reads = QUESTION_RECORD_VERSION) {
 	if ((record.options === "choice") !== (choices !== null) || (record.options !== "choice" && record.choices !== undefined)) return null;
 	if (record.answer?.choice !== undefined && !choices?.some((c) => c.key === record.answer.choice)) return null;
 	if (!todoFieldsOk(record) || !returnedOk(record)) return null;
+	if (record.next !== undefined && (record.mode === QUESTION_PAGE_MODE || !isObject(record.next) || !RUN_ID.test(record.next.runId ?? ""))) return null;
 	// Issue #1474: a folder task's answer says by whom and where its next run starts; no other record's does.
 	if (record.kind === LOCAL_KIND) {
 		if (record.mode !== "fresh" || (record.answer !== undefined && (normalizedAnswerBase(record.answer.base) === null || typeof record.answer.by !== "string" || !BY.test(record.answer.by)))) return null;
@@ -1245,6 +1281,8 @@ export function exposedQuestion(raw, reads = QUESTION_RECORD_VERSION) {
 	const out = { ...record, runs: Array.isArray(record.runs) ? record.runs.filter((id) => RUN_ID.test(id ?? "")) : [] };
 	if (choices !== null) out.choices = choices;
 	delete out.continueJobJson;
+	// Issue #1857: that one waits behind it, and none of its words, which are nobody's to answer yet.
+	if (record.next !== undefined) out.next = true;
 	if (typeof record.continueJobJson === "string") {
 		try {
 			out.continueJob = JSON.parse(record.continueJobJson);
@@ -1498,6 +1536,15 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		if (record?.newer === true) return { ok: true, newer: true, record: null };
 		return record ? { ok: true, record } : { refused: "state-invalid" };
 	});
+	const publishedOf = (result) => {
+		const out = decode(result);
+		if (!out.ok) return out;
+		let superseded = [];
+		try {
+			superseded = JSON.parse(result[3]);
+		} catch {}
+		return { ...out, role: result[2], superseded: Array.isArray(superseded) ? superseded.filter((x) => ID.test(x)) : [] };
+	};
 	const besideOf = (list) => list.map(({ key, was, next }) => ({ key, was: sha1(was), ...(typeof next === "string" ? { next } : {}) }));
 	// Each move reads the record first, so the item set key comes from the record itself, never from the caller.
 	// `job` (issue #1357), a question's taker: KEYS[6] on are then its continuation's job, which the script asks for.
@@ -1522,7 +1569,8 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		/** Issue #1357: whether the job of a claimed question's new run is gone from its queue, `{ ok, gone }`. A read alone. */
 		taken: (record) => safe(async () => ({ ok: true, gone: record?.state === "claimed" && startsJob(record) && (await redis.exists(...takerKeys(record).all)) === 0 })),
 		/**
-		 * Publish an ask: `{ ok, record, role, superseded }`, role one of opened, reopened, re-asked, unchanged, kept. A
+		 * Publish an ask: `{ ok, record, role, superseded }`, role one of opened, reopened, re-asked, unchanged, kept, and next (issue #1857):
+		 * asked by a run that began (`startedAt`) after the answer that still waits for its run, and kept behind it until `openNext`. A
 		 * resident's ask (issue #1166, mode `page`) comes from its holder with its lease's `fence`, and is refused without one.
 		 */
 		publish: (ask, { fence = null } = {}) => safe(async () => {
@@ -1532,14 +1580,18 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 			if (page && fenceOf(fence) === null) return { refused: "question-fenced" };
 			const id = page ? residentQuestionId(fields.resident, fields.key) : questionId(fields);
 			if (clock() === null) return { refused: "clock-invalid" };
-			const result = await run("publish", id, fields, { ...fields, id }, page ? fenceOf(fence) : null);
-			const out = decode(result);
-			if (!out.ok) return out;
-			let superseded = [];
-			try {
-				superseded = JSON.parse(result[3]);
-			} catch {}
-			return { ...out, role: result[2], superseded: Array.isArray(superseded) ? superseded.filter((x) => ID.test(x)) : [] };
+			return publishedOf(await run("publish", id, fields, { ...fields, id }, page ? fenceOf(fence) : null));
+		}),
+		/**
+		 * Issue #1857: open the question that waits behind `id` at `generation`, now that the run which took the answer is under way, or the one before
+		 * it ended: as `publish` answers, `reopened`. Refused `question-not-started` before that, and `question-none-next` where there is none.
+		 */
+		openNext: ({ id, generation } = {}) => safe(async () => {
+			const got = await read(id);
+			if (!got.ok || got.newer) return got.newer ? { refused: "question-newer" } : got;
+			if (!got.record) return { refused: "question-missing" };
+			if (clock() === null) return { refused: "clock-invalid" };
+			return publishedOf(await run("next", id, got.record, { generation }));
 		}),
 		/**
 		 * Bind an answer: a decision (`approved`, `declined`) on an approve-decline question, a `choice` key on a choice one
