@@ -72,6 +72,7 @@ import { goalsDraftWeighed } from "../goals-draft-view.mjs";
 import { stepsTermsOf } from "../steps-draft-view.mjs";
 import { draftTermsOf, draftTermsSeen, goalsTermsOf, makeDraftNeeds, makeDraftSees } from "../task-draft-view.mjs";
 import { makePassedService } from "../needs-passed.mjs";
+import { makeSitesOpened } from "../sites-opened.mjs";
 import { makeTaskTimes } from "../task-times.mjs";
 import { makeDoneAsks } from "@edgehero/pi-dispatch/needs-done";
 import { makeAutomationChanged } from "../automation-changed.mjs";
@@ -1243,6 +1244,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       ...(redis && { lastHere: makeLastHere({ redis, now }), automationChanged: makeAutomationChanged({ redis, now, log }) }),
       // Issue #1706: who a request was passed to, and who it can go to, for an operator's pages.
       passed: redis ? makePassedService({ redis, readTokens, now }) : null,
+    sitesOpened: redis ? makeSitesOpened({ redis, now }) : null,
       doneAsks: redis ? makeDoneAsks({ redis, now }) : null,
       // Issue #1699: how long the tasks at work take, of what a worker measured.
       taskTimes: redis ? makeTaskTimes({ redis }) : null,
@@ -1636,6 +1638,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // Issue #1192: the pins Overview shows, over the same held client.
     pins: makePinsService({ redis, now }),
     passed: redis ? makePassedService({ redis, readTokens, now }) : null,
+    sitesOpened: redis ? makeSitesOpened({ redis, now }) : null,
     doneAsks: redis ? makeDoneAsks({ redis, now }) : null,
     // Issue #1699: how long the tasks at work take, of what a worker measured.
     taskTimes: redis ? makeTaskTimes({ redis }) : null,

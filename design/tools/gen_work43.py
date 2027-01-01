@@ -8,7 +8,7 @@ The owner again, 1 Jan: he does what is asked, and then does not send it, so the
 ends where its last step ends (#1872): one button, the same on every page, and a list that says so while nobody pressed it (do_end)."""
 from gen_work42 import *
 
-TDN = "**Its steps are built (#1743)**, part of #1675, wherever a request with steps stands: on its task, in Needs you, on the page of an always-on automation and in the terminal. **Not built yet: #1872**, how a To do ends. Today the answer is a form beside the steps, where Done is picked once all are ticked. A To do of an always-on automation has that form on the page of that automation alone: in Needs you and on a task's page it has no answer at all. Also not built: a line that says that a command's file changed since. The step links to its lines as they were when pi asked."
+TDN = "**Its steps are built (#1743)**, part of #1675, wherever a request with steps stands: on its task, in Needs you, on the page of an always-on automation and in the terminal. **How it ends is built by #1872**, on every one of those pages, whoever asked. As built, one step that was ticked before can be taken back, and what pi asked to have back leads from a list to where the To do stands in full, since a list has no place to fill it in. Not built: a line that says that a command's file changed since. The step links to its lines as they were when pi asked."
 Q = lambda n, t, w: f'<li><i>{n}</i><span><b>{t}</b><small>{w}</small></span></li>'
 
 

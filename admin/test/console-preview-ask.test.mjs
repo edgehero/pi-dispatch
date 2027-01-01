@@ -23,9 +23,23 @@ test("every action of the console has words of its own, and no words are left of
 
 test("a report to an always-on automation names it, and says that the photo goes along (issue #1653)", () => {
   const said = (report, more = [], plan = { resident: "triage" }) => askOf("todo-report", { out: { target: "b".repeat(64), free: true, payload: { plan: { ...plan, report } }, summary: ["Report the To do triage asked on its page as done, as ops", ...more] }, label: "Report it", undo: "Its own worker writes it into its inbox." }).lines.map((l) => l.words);
-  assert.deepEqual(said({ outcome: "done", photo: "a".repeat(64) }, ["1 of its 2 steps is ticked; triage reads which.", "2 of its 3 steps are ticked; triage reads which."]), ["triage goes on with your word", "Your photo goes with it", "It reads which steps you ticked", "No Undo"]);
-  assert.deepEqual(said({ outcome: "done" }, ["triage asked to have back: the meter. Your report has none, and goes as it is."]), ["triage goes on with your word", "triage asked for something you left empty", "No Undo"]);
+  assert.deepEqual(said({ outcome: "done", photo: "a".repeat(64) }, ["1 of its 2 steps is ticked; triage reads which.", "2 of its 3 steps are ticked; triage reads which."]), ["triage goes on with your word", "Your photo goes with it", "No Undo"]);
+  assert.deepEqual(said({ outcome: "done" }, ["triage asked to have back: the meter. Your report has none, and goes as it is."]), ["triage asked for something you left empty", "triage goes on with your word", "No Undo"]);
   assert.deepEqual(said({ outcome: "done" }, [], {}), ["pi goes on with your word", "No Undo"], "a task's is pi's, as it was");
+});
+
+test("Done asks about the step nobody ticked by its words, about more of them by number, and about none where all are ticked (issue #1872)", () => {
+  const ask = (plan, outcome = "done") => askOf("todo-report", { out: { target: "b".repeat(64), payload: { plan: { ...plan, report: { outcome } } }, summary: [`Report the To do on web#552 as ${outcome === "done" ? "done" : "something that cannot be done"}, as ops`] }, label: "Report it", undo: "Withdraw", undoable: true });
+  const open = (...ns) => ns.map((n) => ({ n, words: `Do thing ${n}` }));
+  const one = ask({ steps: 2, ticked: 1, open: open(2) });
+  assert.deepEqual([one.title, one.go], ["Tell pi that both are done?", "Yes, tell pi"]);
+  assert.deepEqual(one.lines[0], { icon: "attention", words: "Step 2 has no tick yet", small: "is it done as well? Do thing 2" });
+  assert.deepEqual(ask({ steps: 4, ticked: 1, open: open(2, 3, 4) }).lines[0], { icon: "attention", words: "3 steps have no tick yet", small: "are they done as well? Steps 2, 3, 4" });
+  const all = ask({ steps: 3, ticked: 3, open: [], resident: "triage" });
+  assert.deepEqual([all.title, all.go, all.lines.some((line) => line.icon === "attention")], ["Tell triage that all 3 are done?", "Yes, tell triage", false]);
+  assert.equal(ask({ steps: 1, ticked: 0, open: [] }).title, "Tell pi that it is done?");
+  const cannot = ask({ steps: 2, ticked: 1, open: open(2) }, "cannot");
+  assert.ok(cannot.go === "Report" && !cannot.lines.some((line) => /tick/.test(line.words)), "what cannot be done asks about no step");
 });
 
 test("the most it may pay is on the button as the action says it, and in a line", () => {
@@ -54,7 +68,7 @@ test("whether there is an Undo is always the last line, and what lets a job do m
       try { ask = askOf(name, { out: { summary: ["Change it"], targets: [{}, {}], target: "x" }, label: "Change it for up to $2.00", undo: "Put it back", undoable, widens: true, paid: true }); } catch { continue; }
       const last = ask.lines.at(-1);
       assert.equal(last.icon, "rerun", name);
-      assert.match(last.words, /Undo|undoes|Withdraw/, name);
+      assert.match(last.words, /Undo|undoes|Withdraw|take (?:it|each) back/, name);
       assert.ok(ask.lines.length <= ASK_LIMITS.lines, name);
       assert.ok(ask.lines.some((l) => l.icon === "spend"), `${name}: the money`);
       assert.ok(PREVIEW_ASKS[name].wide === true || ask.lines.some((l) => l.words === "It lets its jobs do more than now"), `${name}: that it widens`);
@@ -102,7 +116,7 @@ test("what a limit does to a job is what the worker does: one on runs or dollars
 test("a way back is promised only where there is one, and what an older machine can't read is said", () => {
   const last = (name, undoable, undo) => askOf(name, { out: { summary: ["Do it"], plan: {}, payload: {} }, label: "Do it", undo, undoable }).lines.at(-1);
   assert.deepEqual(last("todo-report", false, "Its own worker writes it into its inbox."), { icon: "rerun", words: "No Undo", small: "Its own worker writes it into its inbox" });
-  assert.equal(last("todo-report", true, "Withdraw").words, "Withdraw takes it back");
+  assert.equal(last("todo-report", true, "Withdraw").words, "You can take it back");
   assert.equal(last("triggers-copy", false, "take it out there").words, "No Undo");
   const older = "The triggers file goes to version 24. A worker, receiver or poller of an earlier release does not read that: upgrade every machine first.";
   assert.ok(askOf("standing-answer-add", { out: { summary: ["Adopt \"Which key?\" for web", older], plan: {} }, label: "Adopt", undoable: false }).lines.some((l) => l.words === "Upgrade every machine first"));

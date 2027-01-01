@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "fa58234c91efe0d769927f68c91f294fda88b745825d816c32302d13ef15fc6d";
+export const PULSE_CSS_SHA256 = "d07438526cd943f255d58cf83f2842f9a3d243c18c4aa2440ddba6ed21e74980";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -3547,6 +3547,17 @@ a.pn__n:hover { text-decoration: underline; }
 .do-tr .ic { margin-top: 2px; color: var(--ink-muted); }
 .do-tr b { font-weight: 600; }
 .do-tr small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.qi-1:has(> .qi--on) { border-radius: 14px; background: var(--surface); }
+/* How a To do ends (#1872): one button right under the last step, the other answers beside the steps, and on a line that says what stopped pi the button that takes that away. */
+.do-e { display: grid; gap: 4px; margin-top: 4px; padding: 16px 0 4px; border-top: 1px solid var(--line); } .do-p + .do-e, [data-todo-steps] + .do-e { margin-top: 14px; }
+.do-e .do-e__h { margin: 0; font-size: 15.5px; line-height: 22px; font-weight: 750; } .do-e .do-e__w { margin: 0; color: var(--ink-muted); font-size: 13.5px; line-height: 20px; }
+.do-e .tk__acts { margin-top: 10px; } .do-e .textarea { width: 100%; margin-top: 8px; } .do-e .do-v { margin-top: 8px; }
+.do-e--now { padding: 16px 18px 18px; border: 0; border-radius: 16px; background: var(--parked-tint); } .do-e--now .do-e__w { color: var(--ink); } .do-p:has(+ .do-e--now), [data-todo-steps]:has(+ .do-e--now) > .do-p { border-top: 0; padding-top: 4px; }
+.do-k > summary { list-style: none; } .do-k > summary::-webkit-details-marker { display: none; } .do-k[open] { order: -1; flex-basis: 100%; } .do-k[open] > summary { display: none; }
+.rq-2 :is(a, button).op { justify-content: space-between; } .rq-2 :is(a, button).op .ic { flex: none; margin-top: 3px; color: var(--ink-muted); } .rq-2 :is(a, button).op .chip { margin-left: 8px; }
+.rq-2 :is(a, button).op:hover { background: var(--surface-2); } a.op { color: var(--ink); text-decoration: none; }
+.do-tr li:has(> :is(.btn, form)) { grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; } .do-tr li > .ic { align-self: start; } .do-tr .btn .ic { margin-top: 0; color: inherit; } .do-tr .chip { margin: 2px 0; } .do-tr b:has(+ .chip) { margin-right: 8px; }
+@media (max-width: 560px) { .do-tr li:has(> :is(.btn, form)) { grid-template-columns: 20px minmax(0, 1fr); } .do-tr li > :is(.btn, form) { grid-column: 2; justify-self: start; margin-bottom: 4px; } .do-tr .chip { display: table; margin: 3px 0; } }
 /* No to a To do (#1745): the row that opens the ways on, a site's tick beside the box for another, and a rule that shows once it is asked for. */
 .ny__opt--to { color: var(--ink); text-decoration: none; }
 .ny__opt--to:hover b { text-decoration: underline; text-underline-offset: 3px; }

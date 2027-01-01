@@ -17,11 +17,13 @@
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { closedSiteTrusted } from "@edgehero/pi-dispatch/closed-sites";
+import { withTools } from "../tool-hosts.mjs";
 import { listed } from "../egress-plans.mjs";
 import { asksStill, SITE_LEVELS, sitesAsked } from "../egress-answer.mjs";
 import { plural } from "./confirm-view.mjs";
+import { shortRef } from "../words.mjs";
 import { listBack, takeOffList } from "./egress-actions.mjs";
-import { siteFrom } from "./todo-ways.mjs";
+import { LOOK_MAX, siteFrom } from "./todo-ways.mjs";
 
 const NOTHING = "Nothing was changed.";
 const sentence = (text) => String(text).replace(/\s*Nothing was changed\.$/, "").replace(/([^.!?])$/, "$1.");
@@ -34,19 +36,24 @@ export function makeTodoSite({ allow, remove, report }) {
     const asked = await sitesAsked({ url: paths.valkeyUrl, id: body.questionId, generation: Number(body.generation), ticked, typed: body.site ?? null, triggersPath: paths.triggersPath, projects, dir: ctx.config?.dir ?? null, fs: ctx.fs, now: ctx.now, ...(ctx.a.redisFn ? { redisFn: ctx.a.redisFn } : {}) });
     if (asked.refusal) return asked;
     const { record, hosts, levels, automation, project } = asked;
+    const sites = withTools(asked.sites, () => rm.readStagedPackages({ globalPiDir: paths.globalPiDir, fs: ctx.fs }).packages);
     if (body.level !== undefined && body.level !== "" && !SITE_LEVELS.includes(body.level)) return { refusal: `level must be automation, project or everyone. ${NOTHING}`, status: 400 };
-    const level = body.level ? body.level : levels[0];
+    const level = body.level ? body.level : asked.openAt ?? levels[0];
     if (!levels.includes(level)) return { refusal: `${level === "project" ? "This task is in no project" : "Which automation works on this is not known"} now, so the site can't open for ${level === "project" ? "one" : "it"} alone. ${NOTHING}`, status: 409 };
     const says = await report.preview({ questionId: record.id, generation: record.generation, outcome: "lookup", ...(typeof body.note === "string" ? { note: body.note } : {}), ...(body.keep !== undefined && body.keep !== null ? { keep: body.keep, rule: body.rule } : {}) }, ctx, { hosts });
     if (!says.payload) return says;
     // A report that may wait in line already would leave the site open for an answer that is refused.
     if (says.payload.plan?.lineUnread === true) return { refusal: `Whether an answer to this To do waits in line already could not be read, so no site was opened for one. Try again in a moment. ${NOTHING}`, status: 503 };
-    const opens = await allow.preview({ level, names: hosts, ...(level === "automation" ? { index: automation.index, pageDigest: automation.digest } : level === "project" ? { project: project.id } : {}) }, ctx);
+    // On the list it stands open on, nothing has to change. Everyone's is a file on each machine, and this console reads its own alone: each is asked, and only where
+    // none runs is that the answer.
+    const stands = level === asked.openAt;
+    let opens = stands && level !== "everyone" ? {} : await allow.preview({ level, names: hosts, ...(level === "automation" ? { index: automation.index, pageDigest: automation.digest } : level === "project" ? { project: project.id } : {}) }, ctx);
+    if (stands && opens.noList === true) opens = {};
     if (opens.refusal) return opens;
     if (level === "automation" && record.mode !== "page" && opens.plan && !asksStill({ record, index: automation.index, after: opens.policyEvidence.after, triggersPath: paths.triggersPath })) {
       return { refusal: `Another automation asks the same way as the one that asked this, or it stands elsewhere in the file by now, so a change of its list would withdraw the To do. Open the site for ${project === null ? "everyone" : "its project"} instead. ${NOTHING}`, status: 409, insteadLevel: project === null ? "everyone" : "project" };
     }
-    return { ...asked, level, says, opens };
+    return { ...asked, sites, level, says, opens };
   };
   return {
     name: "todo-site",
@@ -80,10 +87,10 @@ export function makeTodoSite({ allow, remove, report }) {
         ...says,
         // Its project and its own automation are what the card draws calm: every line of the preview says what opens. Everyone is marked, and
         // so is a site whose name may be a stranger's, unless the person wrote it.
-        danger: wide && (level === "everyone" || sites.some((site) => !wrote(site) && !closedSiteTrusted(site))),
+        danger: wide && (level === "everyone" || origins.some((from) => from.stranger)),
         // What a person picks from in the preview itself: each a list of its own.
         choices: { name: "level", title: "For whom", picked: level, rows: levels.map((key) => ({ value: key, label: whom[key], small: { automation: "its jobs only", project: `every automation and task of ${project?.id}`, everyone: "every job of every project" }[key] })) },
-        payload: { ...says.payload, body: { questionId: record.id, generation: record.generation, ...(body.sites !== undefined ? { sites: hosts.filter((host) => !typed.includes(host)) } : {}), ...(typed.length > 0 ? { site: typed.join(" ") } : {}), level, ...(typeof body.note === "string" ? { note: body.note } : {}), ...(body.keep !== undefined && body.keep !== null ? { keep: body.keep, rule: body.rule } : {}) }, says: says.payload, automation: automation === null ? null : { index: automation.index, digest: automation.digest }, opens: opens.plan ? { target: opens.target, expect: opens.expect, payload: opens.payload, beforeDigest: opens.beforeDigest, afterDigest: opens.afterDigest, back: listBack(opens)?.body ?? null } : null, hosts, level, whom: whom[level], who, resident: record.mode === "page", project: project?.id ?? null, origins, rule: says.payload.keep?.rule?.answer ?? null },
+        payload: { ...says.payload, body: { questionId: record.id, generation: record.generation, ...(hosts.length > typed.length ? { sites: hosts.filter((host) => !typed.includes(host)) } : {}), ...(typed.length > 0 ? { site: typed.join(" ") } : {}), level, ...(typeof body.note === "string" ? { note: body.note } : {}), ...(body.keep !== undefined && body.keep !== null ? { keep: body.keep, rule: body.rule } : {}) }, says: says.payload, automation: automation === null ? null : { index: automation.index, digest: automation.digest }, opens: opens.plan ? { target: opens.target, expect: opens.expect, payload: opens.payload, beforeDigest: opens.beforeDigest, afterDigest: opens.afterDigest, back: listBack(opens)?.body ?? null } : null, hosts, level, whom: whom[level], who, resident: record.mode === "page", item: record.item ?? null, project: project?.id ?? null, origins, rule: says.payload.keep?.rule?.answer ?? null },
         summary: [
           // Of an always-on automation's To do the site opens for the one that works on the issue, so that one is named and not who asked.
           record.mode === "page" ? `Open ${listed(hosts)} for ${whom[level] ?? "its automation"}` : `Let ${who} read ${listed(hosts)}, for ${whom[level] ?? "its automation"}`,
@@ -104,6 +111,7 @@ export function makeTodoSite({ allow, remove, report }) {
       if (!now.says) return stopped(now.trail ?? now.refusal ?? "The To do could not be looked at again.");
       if (JSON.stringify(now.hosts) !== JSON.stringify(hosts)) return stopped("The sites of this To do are others than the preview showed. Look at it again.");
       if (level === "automation" && (now.automation?.index !== automation?.index || now.automation?.digest !== automation?.digest)) return stopped("The automation this opens for changed since the preview, its list or another setting of it. Look at the To do again.");
+      if (opens === null && now.opens.plan) return stopped(`${one ? "The site was" : "The sites were"} open at the preview and ${one ? "is" : "are"} closed by now.`);
       if (opens !== null) {
         const opened = await allow.apply({ ...entry, ...opens }, ctx);
         if (opened?.ok !== true) return typeof opened?.invalid === "string" && opened.partial !== true ? stopped(opened.invalid) : opened;
@@ -123,6 +131,56 @@ export function makeTodoSite({ allow, remove, report }) {
       }
       const why = typeof answered?.invalid === "string" ? answered.invalid.replace(/[.\s]+$/, "") : "Valkey did not answer";
       return { invalid: `${plural(hosts.length, "site")} ${one ? "is" : "are"} open now. ${refused ? "The answer did not go with it, and the To do may still be open" : "Whether the answer went with it is not known"}: ${why}. Look at the To do again, or close ${one ? "it" : "them"} on Fleet > Network.`, partial: true };
+    },
+  };
+}
+
+/**
+ * `todo-look` (issue #1872): a site that stopped several To dos is open by now, and pi looks again for all of them in one press. Each is `todo-site` for that one To do, with
+ * its preview and its look again at the Confirm, and it opens nothing: one that the site is not open for any more is left out and said so. A bulk act, so each has
+ * its own audit row and ends by itself; the report of each is taken back on its own task.
+ */
+export function makeTodoLook({ site, reserveOf }) {
+  return {
+    name: "todo-look", kind: "todo-site", paid: true, mayBeFree: true, bulk: true, forgetsQuestions: true, answers: true, needs: site.needs,
+    async preview(body, ctx) {
+      const { host, questions } = body;
+      if (typeof host !== "string" || host === "" || host.length > 253) return { refusal: `host must name one site. ${NOTHING}`, status: 400 };
+      if (!Array.isArray(questions) || questions.length === 0 || questions.length > LOOK_MAX || !questions.every((q) => Array.isArray(q) && /^[a-f0-9]{64}$/.test(q[0]) && Number.isSafeInteger(q[1]) && SITE_LEVELS.includes(q[2])) || new Set(questions.map(([id]) => id)).size !== questions.length) return { refusal: `questions must name 1 to ${LOOK_MAX} To dos that met the site. ${NOTHING}`, status: 400 };
+      const looked = [];
+      // One after the other: each reads the lists, the record and the line, and 20 at once would crowd a slow Valkey.
+      for (const [questionId, generation, level] of questions) looked.push(await site.preview({ questionId, generation, sites: [host], level }, ctx));
+      const goes = looked.filter((out) => out.payload && out.payload.opens === null);
+      const why = looked.find((out) => !out.payload);
+      const left = looked.length - goes.length;
+      if (goes.length === 0) return { refusal: why ? why.refusal ?? why.unchanged ?? `None of them can be looked at again now. ${NOTHING}` : `${host} is open for none of them now. ${NOTHING}`, status: 409 };
+      // A person knows a To do by its task, and not by its record's id.
+      const nameOf = (plan, item) => (typeof plan?.resident === "string" ? `A To do of ${plan.resident}${typeof item === "string" ? ` on ${shortRef(item)}` : ""}` : typeof plan?.target === "string" && plan.target !== "" ? shortRef(plan.target) : "A To do");
+      const targets = goes.map((out) => ({ jobId: out.target, name: nameOf(out.payload.says?.plan, out.payload.item), payload: out.payload, reserve: out.free === true ? { free: true, dollarsMicros: 0 } : out.reserve ?? null, resident: out.payload.says?.plan?.resident ?? null }));
+      const paid = targets.filter((t) => t.reserve?.free !== true);
+      return {
+        target: host,
+        targets,
+        payload: { host, count: targets.length, left, inbox: targets.filter((t) => t.resident !== null).length, names: targets.map((t) => t.name) },
+        reserve: paid.length === 0 ? null : reserveOf(paid.map((t) => t.reserve)),
+        ...(paid.length === 0 ? { free: true } : { holds: goes.flatMap((out) => out.holds ?? []) }),
+        summary: [
+          `Let pi look again on ${host}, for ${plural(targets.length, "To do")}`,
+          ...goes.map((out) => String(out.about ?? out.target)),
+          ...(left > 0 ? [`Left out: ${plural(left, "To do")} that ${left === 1 ? "was" : "were"} answered since, or that the site is not open for.`] : []),
+          "It is open already, so no list changes. Each is answered with Look it up yourself, which names the site.",
+          "Each is re-checked and answered alone.",
+        ],
+      };
+    },
+    async apply(entry, ctx) {
+      const results = [];
+      for (const t of entry.targets) {
+        let out;
+        try { out = await site.apply({ ...entry, target: t.jobId, payload: t.payload }, ctx); } catch { out = { invalid: "sending it ended in an error", partial: true }; }
+        results.push(out?.ok === true ? { jobId: t.jobId, name: t.name, ok: true, ...(typeof out.jobIds?.[0] === "string" ? { sent: out.jobIds[0] } : {}) } : { jobId: t.jobId, name: t.name, ok: false, ...(out?.partial === true ? { partial: true } : {}), reason: out?.unreachable !== undefined ? "Valkey did not answer" : String(out?.invalid ?? "refused") });
+      }
+      return { ok: true, results };
     },
   };
 }

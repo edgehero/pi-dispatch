@@ -35,7 +35,7 @@ The Needs you item: one request as an automation, a run and the lists beside the
 
 **Changed by #1706.** Home, Tasks and a task draw a request calm: a line in the list, the first one open, and in full with everything a person decides by (WorkTasksCalm, WorkTaskCalm). This component stays for an automation's and an always-on automation's page, a dispatcher's starts and a run's page, until those are drawn calm too.
 
-**Changes with #1872.** A To do in full ends with Done, tell pi right under its steps, here too, as WorkTodo draws it. Until then its Done is a choice in the form.
+**Changed by #1872.** A To do in full ends with Done, tell pi right under its steps, here too, as WorkTodo draws it.
 
 **Added for #1462.** Where it shows, with the automation pages, as the owner asked on 14 Dec. Those rows wait for #1462 and the Automations pages (#1359). Home's row of an always-on automation's question quotes its words, as the board and Tasks > Needs you do, as the owner decided on 15 Dec: with its cue alone, five questions of one automation were five rows alike.
 

@@ -14,7 +14,7 @@
  */
 import { otherAgentOf, piMayGoOn, planUsedParts, workersOf } from "../../run-agent.mjs";
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
-import { todoClosedSites, todoWordsOf } from "../todo-part.mjs";
+import { TODO_WORDS, todoClosedSites, todoPlace, todoWordsOf } from "../todo-part.mjs";
 import { isProtectedChange } from "../../protected-change-view.mjs";
 import { councilHas } from "../../council-view.mjs";
 import { followUpAsksEnd, followUpEndLeft, followUpFactText, followUpItemText, followUpMachineText, followUpStoppedText, followUpWhyText, isAsked, meanwhileText } from "../../follow-up-words.mjs";
@@ -57,12 +57,15 @@ import { awayWaitSaid, taskCut } from "./host-away.mjs";
 import { loginWaitSaid } from "./login-wait.mjs";
 import { SET_WORDS, setParts, setSay, setSpent } from "../set-part.mjs";
 import { setOfItem } from "../../work-set-view.mjs";
-import { answeringJobOf, answersOf, approvalEndsHtml, draftStateOf, requestParts, residentTodoParts, withdrawQuestionHtml } from "./request.mjs";
+import { answeringJobOf, answersOf, approvalEndsHtml, blockItemOf, draftStateOf, requestParts, residentTodoParts, withdrawQuestionHtml } from "./request.mjs";
 import { workBody } from "./run.mjs";
 import { FIX_MARK, NO_MARK, READY_MARK, TASK_WORDS, actsOf, activeRow, closedWhileWorking, doingWords, endedHtml, stepLead, factsOf, followActs, followUpOf, hoodOf, itemParts, laneTime, needOf, openedByOf, progressOf, ptagOf, pullRequestOf, sayOf, settledHere, stepsPart, storyOf, taskStepOf, titleOf, triggerWords, waitActs, waitLine } from "./tasks.mjs";
 
 /** The page's own words, the WorkTaskCalm card's, for the ledger and the tests. */
 export const TASK_PAGE_WORDS = Object.freeze({
+  // Issue #1872: the other way round, the task that a To do holds up.
+  waitsTodo: "It waits for something to do",
+  waitsTodoSmall: "once that is done and told, this goes on",
   itsGoal: "Its goal",
   fresh: "Your answer starts a new run of the flow that asked.",
   // Issue #1719: of the answers about main, the others only change what waits or what is merged.
@@ -453,14 +456,6 @@ export function blocksNamed(item, view, own) {
     return at === null ? b : { ...b, title: titleOf(view, at), href: card === null ? null : hrefTo(view, "task", { item: at }), tag: ptagOf(card?.project ?? null, view.data.snapshot) };
   }) };
 }
-/** The task a blocked reference (`web#12`, `#12`, `acme/web#12`) is, among the ones the console keeps; null where none or two are. */
-function blockItemOf(view, own, ref) {
-  const cards = view.data?.snapshot?.work?.cards;
-  const all = Array.isArray(cards) ? cards : Object.values(cards ?? {}).flat();
-  const wanted = ref.startsWith("#") ? (own === null ? null : `${own.slice(0, own.lastIndexOf("#"))}${ref}`) : null;
-  const found = all.filter((c) => typeof c?.item === "string" && (wanted !== null ? c.item === wanted : c.item === ref || c.item.endsWith(`:${ref}`) || shortRef(c.item) === ref));
-  return found.length === 1 ? found[0].item : null;
-}
 /** The change to a protected file that is all this task asks, or null: what happened then stands in the request, as a reader of its lines needs it there (issue #1719). */
 function loneChange(view) {
   const { card, requests } = taskOf(view);
@@ -489,6 +484,23 @@ function cutHere({ s, item, card, record }) {
 }
 
 function askCard(view) {
+  const own = askCardOf(view), waits = askingNow(view).length > 0 ? null : waitsForTodos(view);
+  return waits === null ? own : html`<div class="wf-stack">${waits}${own}</div>`;
+}
+/** The To dos this task waits for (issue #1872), each with the way to it: what pi said its To do blocks, and nothing else of it. Null for none, and where that was not read. */
+function waitsForTodos(view) {
+  // A To do is an operator's, and a live page reads for whoever watches it.
+  if (!operatorOf(view)) return null;
+  const item = itemOf(view);
+  const rows = (view.data?.todoBlocks ?? []).filter((one) => one.item !== item && one.refs.some((ref) => blockItemOf(view, one.item, ref) === item)).slice(0, TODOS_SHOWN);
+  if (rows.length === 0) return null;
+  return wfCard(TASK_PAGE_WORDS.waitsTodo, null, ui.lineList(rows.map((one) => {
+    const href = todoPlace((over) => (one.resident !== null ? hrefTo(view, "resident", { name: one.resident, question: one.id, ...over }) : hrefTo(view, "task", { item: one.item, ...over })), one.id);
+    return { mark: ui.icon("box", { size: "sm" }), title: (one.item === null ? null : titleOf(view, one.item) ?? shortRef(one.item)) ?? `A To do of ${one.resident}`, href, small: TASK_PAGE_WORDS.waitsTodoSmall, button: href === null ? null : ui.btn({ href, kind: ["sm"], icon: "chev-r", label: TODO_WORDS.open }) };
+  })));
+}
+const TODOS_SHOWN = 3;
+function askCardOf(view) {
   const { s, item, card, record, work, requests } = taskOf(view);
   const operator = operatorOf(view);
   if (s === null) return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${snapshotMissingText(view)}</p>`);

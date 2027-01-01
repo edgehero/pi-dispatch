@@ -1,6 +1,6 @@
 The steps of a To do: what do I do, where, and how do I see that it worked?
 
-**Its steps are built (#1743)**, part of #1675, wherever a request with steps stands: on its task, in Needs you, on the page of an always-on automation and in the terminal. **Not built yet: #1872**, how a To do ends. Today the answer is a form beside the steps, where Done is picked once all are ticked. A To do of an always-on automation has that form on the page of that automation alone: in Needs you and on a task's page it has no answer at all. Also not built: a line that says that a command's file changed since. The step links to its lines as they were when pi asked.
+**Its steps are built (#1743)**, part of #1675, wherever a request with steps stands: on its task, in Needs you, on the page of an always-on automation and in the terminal. **How it ends is built by #1872**, on every one of those pages, whoever asked. As built, one step that was ticked before can be taken back, and what pi asked to have back leads from a list to where the To do stands in full, since a list has no place to fill it in. Not built: a line that says that a command's file changed since. The step links to its lines as they were when pi asked.
 
 **How a person uses it.**
 - **What to do** is one line that begins with a verb, with a box to tick.

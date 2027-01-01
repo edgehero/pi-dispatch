@@ -59,7 +59,7 @@ function costLine(label, reserve) {
 function undoLine(back, undo, undoable) {
   // An entry's "No Undo" is for the preview that has none: a run in line can be cancelled again, one that began cannot. And its way
   // back is for the preview that has one: an answer in a resident's own inbox is not withdrawn, and a file that never was not put back.
-  const stands = Array.isArray(back) && (/^No Undo/.test(back[0]) ? !undoable : undoable || !/^(?:Undo|Withdraw|There is an Undo)\b/.test(back[0]));
+  const stands = Array.isArray(back) && (/^No Undo/.test(back[0]) ? !undoable : undoable || !/^(?:Undo|Withdraw|You can take (?:it|each) back|There is an Undo)\b/.test(back[0]));
   const [words = null, small = null] = stands ? back : [null, null];
   const own = String(undo ?? "").replace(/^No undo: /, "").replace(/\.$/, "");
   return ["rerun", words ?? (undoable ? "There is an Undo" : "No Undo"), small ?? (own.length <= ASK_LIMITS.small ? shortRef(own) : "")];

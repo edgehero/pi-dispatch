@@ -550,7 +550,7 @@ A command, a page or a message that held a key says that too, and has no Copy, s
 **On the page** each step says where it is done and has its own button: Copy, the page, or Open in your mail with **Copy the text** beside it, since
 some mail programs cut a long message. A message's files are there to download; pi-dispatch sends nothing. A value you fill in goes into each later command, quoted
 for the shell, and Copy waits for it. It never leaves the page: it is not sent, kept or logged. **It is over already** at a step ends the steps after it, which pi reads as not needed.
-When every step is ticked, Done is chosen for you.
+When every step is ticked, **Done, tell pi** right under them is the filled button, and the page says that pi doesn't know it yet. A tick alone tells pi nothing.
 
 **On a phone** a step for a computer says so, folds its command, and offers a time of today to be reminded. The steps for a page work there.
 
@@ -593,7 +593,7 @@ each answer ends the To do and starts one run, which reads it:
 | **Leave it out** | Go on without it, and say so where it reports its work |
 | **I can't do it** | What Can't do this said before: plan again from what stops you |
 
-**The site comes first.** Where a site was closed to pi, the first answer of the To do is **Let pi read** that site, with **no work for you**. It and Look it up
+**The site comes first.** Where a site was closed to pi, its line under What pi tried first has the button **Let pi read it**, with **no work for you**. It and Look it up
 itself open the same preview: where pi has the site from, for whom it opens (the project, which is picked, the automation that works on this, or everyone), that what
 those jobs hold can then be sent there, what the run may cost, and that the To do ends. **Allow it, and let pi go on** opens the site and sends the answer. One
 to four sites go in one press, and you can type one pi did not name.
@@ -601,10 +601,12 @@ to four sites go in one press, and you can type one pi did not name.
 - **Nothing opens by itself**, and no other answer opens a site: no comment, [council](council.md), [answer rule](answer-rules.md), tool or agent's token. The Assistant can write one of the
   other answers on a card, and never a site.
 - **A site a stranger may have named is never first.** Anybody can write a name in an issue and so have pi try it. A site stands first only where its name is in a file of the default branch, in the
-  comment that started the run, in what you sent with an answer to an earlier To do, or in an issue opened by a person who may write to the repository. Any other stands under I don't agree alone, with who wrote it, or that it is not known. Where pi works with your own account, your issues and pi's look the same, and pi may copy a name from anybody: a site that only
-  your issue names then stands under I don't agree. A comment of yours counts, and with an account of its own for pi your issues do too. Words you quote from somebody, or that GitHub copied from a discussion, count as theirs. A name such as `.example.com` opens every site
+  comment that started the run, in what you sent with an answer to an earlier To do, or in an issue opened by a person who may write to the repository. Any other has the button **Check this site**, and its preview says first who wrote the name, or that it is not known. Where pi works with your own account, your issues and pi's look the same, and pi may copy a name from anybody: a site that only
+  your issue names then has Check this site. A comment of yours counts, and with an account of its own for pi your issues do too. Words you quote from somebody, or that GitHub copied from a discussion, count as theirs. A name such as `.example.com` opens every site
   under it, so a file has to name it with its dot.
-- **A blocked site has no button.** The page says which list blocks it.
+- **A blocked site opens nowhere here.** The line says for whom you block it, and **Open that list** leads there.
+- **Where pi could not search**, the button is **Let pi search**. pi-dispatch knows the site behind the web search of `pi-web-access`, and says so only where your jobs load that package.
+- **A site that is open by now** says since when and by whom, where that is known, with **Let pi look again**. Where more To dos met it, one press is for all of them.
 - **Where the answer is refused after the site was opened**, the site goes off the list again, as with [Allow and answer](#hosts-it-asks-to-reach), and the message says what stands.
 - **It stays open** after the run, until a person takes it off on [Network](console.md#network). Until the run starts, the task has **Close the site again** beside Withdraw. Withdraw takes the answer back and not the site: the To do that asks again says it is open now, and **What was closed to pi** under it has Close the site again.
 - **The comment on the issue** says that you chose another way, and not which one, and names no site.

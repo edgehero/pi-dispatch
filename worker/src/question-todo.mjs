@@ -169,6 +169,8 @@ export function todoWayLine({ outcome, hosts, note }) {
 export function todoReportText(report, { steps = [], ticks = [], photo = null } = {}) {
 	const marks = new Map((Array.isArray(ticks) ? ticks : []).map((tick) => [tick?.step, tick]));
 	const done = new Set([...marks].filter(([, tick]) => tick?.skip === undefined).map(([step]) => step));
+	// Issue #1872: one step has no box, so that it is done is what the report itself says.
+	if (report.outcome === "done" && steps?.length === 1 && !marks.has(1)) done.add(1);
 	// Issue #1743: a step a person said is over already, and the steps after it, which nobody had to do then.
 	const said = (step, i) => {
 		const over = marks.get(i + 1)?.skip;
@@ -256,9 +258,9 @@ export const TODO_COMMANDS = Object.freeze([
 	"/tick 1 3 ticks steps, /untick 1 takes a tick back",
 	"/over 2 says that it is over already at step 2, so the steps after it are not needed",
 	"/ordered 2026-12-20 [note] says that it arrives that day, /remind 2026-12-20 [note] asks again then, /now takes either off",
-	"/done [note] reports it; lines that start with reference: or date: are sent as those",
+	"/done [note] tells pi that it is done; lines that start with reference: or date: are sent as those",
 	"/cannot why says that it cannot be done",
-	"/open parcels.example [for project, or for everyone] [note] lets pi read a site that was closed to it, and tells it to look there itself",
+	"/open parcels.example [for automation, or for everyone] [note] lets pi read a site that was closed to it, and tells it to look there itself",
 	"/lookup [note] tells pi to look it up itself, /self [note] to do it itself, /another how to do it another way, /leave [note] to leave it out",
 	"/again sends the last report once more, where its run did not start",
 ]);
@@ -295,8 +297,8 @@ export function parseTodoInput(text, { id, generation, last = null }) {
 	if (name === "cannot") return words === "" ? { refusal: "/cannot takes why it cannot be done: pi plans again from your words." } : { action: "todo-report", body: { ...at, outcome: "cannot", note: words } };
 	if (name === "open") {
 		// Issue #1745: the page's own act, which looks at the site again and names what opens, for whom, before anything is sent.
-		const [, site, whom, note] = /^(\S+)(?:\s+for\s+(project|everyone)(?=\s|$))?\s*([\s\S]*)$/.exec(words) ?? [];
-		if (site === undefined) return { refusal: "/open takes one site by its name, such as /open parcels.example. It opens for the automation that works on this, unless you say for project or for everyone." };
+		const [, site, whom, note] = /^(\S+)(?:\s+for\s+(automation|project|everyone)(?=\s|$))?\s*([\s\S]*)$/.exec(words) ?? [];
+		if (site === undefined) return { refusal: "/open takes one site by its name, such as /open parcels.example. It opens for the project of this task, unless you say for automation or for everyone." };
 		return { action: "todo-site", body: { ...at, site, ...(whom === undefined ? {} : { level: whom }), ...(note === "" ? {} : { note }) } };
 	}
 	if (name === "another" && words === "") return { refusal: "/another takes how pi is to do it, in your words." };

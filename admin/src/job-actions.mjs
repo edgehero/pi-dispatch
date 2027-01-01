@@ -3620,7 +3620,7 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
     if (record.kind === "local") {
       const leftOut = leftOutOf(record, report);
       // Awaited here: it reads on this connection, which the end of this block closes.
-      return await folderPlan(record, { redis, who, folder, now, timeoutMs, random, inputs: { overlay, env, modelEndpoints, builtinModel, notional, pools }, answer: { report }, body: reportShown(report), more: { todo: true, leftOut, steps: record.todo?.steps?.length ?? 0, ticked: record.ticks?.length ?? 0, ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }) } });
+      return await folderPlan(record, { redis, who, folder, now, timeoutMs, random, inputs: { overlay, env, modelEndpoints, builtinModel, notional, pools }, answer: { report }, body: reportShown(report), more: { todo: true, leftOut, ...stepsOfReport(record), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }) } });
     }
     const inLine = await reportInLine(record, { url, queueFn, parseConnectionFn, timeoutMs });
     if (inLine.refusal) return { refusal: inLine.refusal };
@@ -3641,10 +3641,9 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
       trigger: { event: "issue_comment", action: "created", deliveryId, sender: { id: null }, comment: { body: reportShown(report) } },
     };
     const leftOut = leftOutOf(record, report);
-    const steps = record.todo?.steps?.length ?? 0;
     // Issue #1573: what a report does for the merge, in pi-dispatch's own words, where a review asked.
     const reviewSays = questionAskerOf(record)?.review === true ? questionTodoOf(record).effects?.[report.outcome] : undefined;
-    return { ask: record.text, settles: todoSettles(record), plan: { kind: "question-answer", todo: true, id: record.id, generation: record.generation, ...(record.same ? { same: record.same } : {}), said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, report, leftOut, steps, ticked: record.ticks?.length ?? 0, ...(reviewSays !== undefined ? { reviewSays } : {}), ...(inLine.unread ? { lineUnread: true } : {}), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: await continuedReserve(redis, goesOnFrom(record), next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional, pools, timeoutMs, forge: record.kind }) } };
+    return { ask: record.text, settles: todoSettles(record), plan: { kind: "question-answer", todo: true, id: record.id, generation: record.generation, ...(record.same ? { same: record.same } : {}), said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, report, leftOut, ...stepsOfReport(record), ...(reviewSays !== undefined ? { reviewSays } : {}), ...(inLine.unread ? { lineUnread: true } : {}), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: await continuedReserve(redis, goesOnFrom(record), next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional, pools, timeoutMs, forge: record.kind }) } };
   } catch (err) {
     return { refusal: `could not read the To do (${boundedText(err?.message ?? String(err))}); nothing was queued` };
   } finally {
@@ -3661,7 +3660,17 @@ function planResidentReport(record, { who, report, random }) {
   const asks = questionTodoOf(record)?.report ?? {};
   const leftOut = report.outcome === "done" ? Object.entries(asks).filter(([part]) => report[part] === undefined).map(([part, name]) => (name === true ? `a ${part}` : name)) : [];
   const { note = "", ...closed } = report;
-  return { ask: record.text, item: record.item, settles: todoSettles(record), plan: { kind: "question-answer", todo: true, resident: record.resident, id: record.id, generation: record.generation, decisionId: consoleDeliveryId(random), cue: record.cue, options: record.options, report, closed, text: note, leftOut, steps: record.todo?.steps?.length ?? 0, ticked: record.ticks?.length ?? 0, by: who, target: null, free: true } };
+  return { ask: record.text, item: record.item, settles: todoSettles(record), plan: { kind: "question-answer", todo: true, resident: record.resident, id: record.id, generation: record.generation, decisionId: consoleDeliveryId(random), cue: record.cue, options: record.options, report, closed, text: note, leftOut, ...stepsOfReport(record), by: who, target: null, free: true } };
+}
+
+/**
+ * How far a To do is, for the preview of its report: `steps` and `ticked`, how many, and `open` (issue #1872) the ones nobody ticked, `[{ n, words }]`, which the
+ * preview names and asks about. One of one step has none: it has no box to tick, so its report is what says that it is done.
+ */
+function stepsOfReport(record) {
+  const steps = Array.isArray(record.todo?.steps) ? record.todo.steps : [];
+  const ticks = new Set((record.ticks ?? []).map((tick) => tick.step));
+  return { steps: steps.length, ticked: ticks.size, open: steps.length < 2 ? [] : steps.flatMap((step, i) => (ticks.has(i + 1) ? [] : [{ n: i + 1, words: oneLine(requestStepDo(step)) }])) };
 }
 
 /** Where a To do stands, for a rule that a person keeps with their answer to it (issue #1745, `project-keep.mjs`), or null for one on no item. */

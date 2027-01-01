@@ -34,7 +34,7 @@ import { TODO_WAY_WORDS, todoReportDone } from "../todo-ways.mjs";
 import { forgeLinkOf, questionOpenSince } from "../../read-model.mjs";
 import { askedAgainAt, waitingSinceOf, workItemOfRun } from "../../work-view.mjs";
 import { comesFirst, runPauseOf, waitsPaused } from "../pause-part.mjs";
-import { answeredWords, capitalised, FORGE_LABELS, shortItem } from "../../words.mjs";
+import { answeredWords, capitalised, FORGE_LABELS, shortItem, shortRef } from "../../words.mjs";
 import { FOLDER_ASK_WORDS, inFolder, nothingSoFar, startFold } from "../folder-question-part.mjs";
 import { html, linesOf } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -44,11 +44,18 @@ import { councilBeside, councilFactHtml, councilFold, councilHref, councilOutcom
 import { explainWait, waitContextOf, waitShort } from "../wait-words.mjs";
 import { ANSWERER_PASS_WORDS, draftDecidedHtml, draftFactsHtml, offeredAnswerDraft, standingAnswerEditor } from "./answerer.mjs";
 import { RUN_ID_RE, canAct, changesOffered, count, moneyHtml, plural, clockHtml, exactTimeHtml, withCreditHtml } from "./common.mjs";
-import { COUNCILS_UNREAD_TEXT, hrefTo, needsItemsOf } from "./overview.mjs";
+import { COUNCILS_UNREAD_TEXT, askItemOf, hrefTo, needsItemsOf } from "./overview.mjs";
+import { titleOf } from "./tasks.mjs";
 import { PARKED_FRESH_QUESTION_WHERE, PARKED_QUESTION_WHERE, expiryFromText, questionStateText } from "./parked.mjs";
 
 /** The page's words for a request, the WorkTaskCalm card's, for the ledger and the tests. */
 export const REQUEST_WORDS = Object.freeze({
+  // Issue #1872: what a person reads once they said that it is done.
+  didIt: "You did it",
+  goesOn: "pi looks, and goes on",
+  inLine: "in line",
+  waited: "it waited for this",
+  asksOnce: (many) => `pi asks once more${many ? ", for that one alone" : ""}.`,
   elsewhere: "This question cannot be answered here",
   elsewhereApproval: "This approval cannot be decided here",
   somethingElse: "Something else",
@@ -395,6 +402,29 @@ export function sentDraftOf(runId, view) {
   return typeof by === "string" && Number.isSafeInteger(row.sentAt) ? { by, at: row.sentAt } : null;
 }
 
+/** The task a blocked reference (`web#12`, `#12`, `acme/web#12`) is, among the ones the console keeps; null where none or two are. */
+export function blockItemOf(view, own, ref) {
+  const cards = view.data?.snapshot?.work?.cards;
+  const all = Array.isArray(cards) ? cards : Object.values(cards ?? {}).flat();
+  const wanted = ref.startsWith("#") ? (own === null ? null : `${own.slice(0, own.lastIndexOf("#"))}${ref}`) : null;
+  const found = all.filter((c) => typeof c?.item === "string" && (wanted !== null ? c.item === wanted : c.item === ref || c.item.endsWith(`:${ref}`) || shortRef(c.item) === ref));
+  return found.length === 1 ? found[0].item : null;
+}
+
+/** The tasks that waited for a To do of `own`, by what its `request` says that it blocks, each by its title: the first two. */
+export const waitedFor = (view, own, request) => (Array.isArray(request?.blocks) ? request.blocks : []).filter((b) => typeof b?.ref === "string").slice(0, 2).map((b) => { const item = blockItemOf(view, own, b.ref); return item === null ? shortRef(b.ref) : titleOf(view, item) ?? shortRef(item); });
+
+/**
+ * After Done (issue #1872): that the person did it, that pi goes on, and the tasks that waited for this To do, by what pi said that it blocks. What pi finds is not known
+ * here, so nothing says that it is there: where a thing is not, pi asks once more.
+ */
+function todoSent(p, view, { at, started }) {
+  const own = askItemOf(view, p);
+  const many = (todoWordsOf(view, p.question.id)?.steps?.length ?? 0) > 1;
+  const waited = waitedFor(view, own, view.data?.requestTexts?.texts?.[p.question.id]?.request).map((title) => ({ state: "to", title, small: REQUEST_WORDS.waited }));
+  return html`${ui.stepRow([{ state: "done", title: REQUEST_WORDS.didIt, small: Number.isSafeInteger(at) ? clockHtml(at, view.now) : null }, { state: started ? "now" : "to", title: REQUEST_WORDS.goesOn, small: started ? "now" : REQUEST_WORDS.inLine }, ...waited])}<p class="ask1__t"><b>${many ? "If one is not there," : "If it is not there,"}</b> ${REQUEST_WORDS.asksOnce(many)}</p>`;
+}
+
 /**
  * A request that was answered and whose answer's run has not ended, to an operator: what was said, who sent it, where it is
  * and its audit row, and Withdraw until a worker takes it. `view.data.requestAnswers[jobId]` is the withdraw planner's own
@@ -423,7 +453,7 @@ export function answeredHtml(p, view) {
     // Issue #1745: a site that was let in stays open for the next job too, so its way back stands here, beside the answer's own.
     const opened = got?.opened ?? null;
     const shut = opened === null || !canAct(view) ? null : html`<div>${ui.actForm({ action: "egress-remove", hidden: Object.entries(opened).map(([k, v]) => (k === "index" ? [k, v, "int"] : [k, v])), label: TODO_WAY_WORDS.shut, kind: ["sm", "ghost"], icon: "cancel" })}</div>`;
-    const goes = !todoWay(answer?.report?.outcome) ? null : html`<div class="td-on"><p>${answer.report.hosts ? TODO_WAY_WORDS.looks : TODO_WAY_WORDS.goes}</p>${shut}</div>`;
+    const goes = todo && operator && answer?.report?.outcome === "done" ? todoSent(p, view, { at: answer.at, started: active !== null }) : !todoWay(answer?.report?.outcome) ? null : html`<div class="td-on"><p>${answer.report.hosts ? TODO_WAY_WORDS.looks : TODO_WAY_WORDS.goes}</p>${shut}</div>`;
     const by = chat ? html`${given.by} confirmed it on the Assistant's card, ${exactTimeHtml(given.at)}: the Assistant drafted it. Only operators read this. ` : answer === null ? null : html`Sent by ${answer.by}. `;
     const row = answer === null ? null : html` ${auditRowHtml(got.auditSeq, view)}`;
     const run = runLinkOf(view, id);
@@ -590,7 +620,10 @@ export function requestFull(p, view, { id, at, stays = false, facts = {}, top = 
     shown.more = item.more === null ? null : { ...item.more, effects: [], change: null };
     shown.checked = checkedOf(p, view, facts);
     // Issue #1470: a To do's own form stands where a question's answer does, and what holds or put it back in the form's place.
-    if (isTodo(p.question)) shown.ways = html`${todoWays(p, view, todoWordsOf(view, p.question.id), { id, address: at, stays, limits })}${withdrawQuestionHtml(p, view)}`;
+    if (isTodo(p.question)) {
+      const todo = shown.todoAnswer = todoWays(p, view, todoWordsOf(view, p.question.id), { id, address: at, stays, limits });
+      shown.ways = html`${todo.named === null ? null : html`<h3 class="wf-h3">${todo.named}</h3>`}${todo.ways}${withdrawQuestionHtml(p, view)}`;
+    }
     else {
       const drew = { set: false };
       const [opens, ways] = [hostsHtml(p, item, view), waysOf(p, item, view, { id, at, drew })];
@@ -622,9 +655,9 @@ export function requestFull(p, view, { id, at, stays = false, facts = {}, top = 
 export function residentTodoParts(it, view, { id, address, stays = false, mine = undefined }) {
   const p = it.request;
   if (typeof p?.resident !== "string" || !isTodo(p.question) || p.question.state !== "open" || !it.todoOf || it.answered === true || !canAct(view)) return { item: it, parts: {} };
-  const ways = todoWays(p, view, it.todoOf.words, { id, address, stays, bare: true, mine });
+  const todo = todoWays(p, view, it.todoOf.words, { id, address, stays, mine });
   // Another day, beside the moments of a day, opens this form and not the automation's own page.
-  return { item: { ...it, acts: null, after: null, answerHref: null, todoOf: { ...it.todoOf, href: (what) => todoPlace(address, p.question.id, what) } }, parts: { ways } };
+  return { item: { ...it, acts: null, after: null, answerHref: null, todoOf: { ...it.todoOf, href: (what) => todoPlace(address, p.question.id, what) } }, parts: { todo } };
 }
 
 /**
@@ -651,7 +684,7 @@ export function requestParts(p, view, { id, at, stays = false, mine = undefined,
   const act = canAct(view);
   // A To do behind an approval on its task says what comes first, whatever the check of its report came back with.
   const first = comesFirst(p, view);
-  if (isTodo(p.question)) parts.ways = todoWays(p, view, todoWordsOf(view, p.question.id), { id, address: at, stays, limits: first === null ? limits : { refusal: answerFirstText(first, { report: true }) }, bare: true, mine });
+  if (isTodo(p.question)) parts.todo = todoWays(p, view, todoWordsOf(view, p.question.id), { id, address: at, stays, limits: first === null ? limits : { refusal: answerFirstText(first, { report: true }) }, mine });
   else {
     const [opens, ways] = [hostsHtml(p, item, view), waysOf(p, item, view, { id, at, drew })];
     parts.ways = opens === null ? ways : html`${opens}${ways}`;

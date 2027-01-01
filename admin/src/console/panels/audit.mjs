@@ -149,7 +149,7 @@ function unknownWordsNote(entry, state) {
  * kinds of the actions with `bulk: true` and `AUDIT_WAITING_KINDS` the resumes', both held to the action table by the
  * test; a count on any other kind is said as it is stored.
  */
-export const AUDIT_BULK_KINDS = Object.freeze(["held-cancel-all", "failed-retry-all", "failed-remove-all", "fleet-upgrade-rerun"]);
+export const AUDIT_BULK_KINDS = Object.freeze(["held-cancel-all", "failed-retry-all", "failed-remove-all", "fleet-upgrade-rerun", "todo-site"]);
 export const AUDIT_WAITING_KINDS = Object.freeze(["fleet-resume", "queue-resume"]);
 
 /** A row's `count` in words, `alone` when no reason comes before it (see `AUDIT_BULK_KINDS`). */

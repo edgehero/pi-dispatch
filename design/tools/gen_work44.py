@@ -9,7 +9,7 @@ them from there. So the button stands on the line that says what was closed (#18
 from gen_work43 import *
 from gen_work38 import own, PCD
 
-TDC = "**Built by #1745**, part of #1675, wherever a To do stands: on its task, in Needs you, on the page of an always-on automation and in the terminal. Not built: the state that names a rule that keeps a right from pi. pi-dispatch counts the sites that were refused and no rights, so a To do names one only in the words of the agent. Do this every time is not ticked by itself, as the issue says. **Not built yet: #1872**, that a To do ends with one button under its steps, with the other answers beside them, and that a closed site has its button on its line. **Not built yet: #1895**, that a mail ends with I sent it and the task then waits for the answer: today all of them are one form, and a To do of an always-on automation has that form on its own page alone."
+TDC = "**Built by #1745**, part of #1675, wherever a To do stands: on its task, in Needs you, on the page of an always-on automation and in the terminal. Not built: the state that names a rule that keeps a right from pi. pi-dispatch counts the sites that were refused and no rights, so a To do names one only in the words of the agent. Do this every time is not ticked by itself, as the issue says. **Built by #1872**: a To do ends with one button under its steps, with the other answers beside them, and a closed site has its button on its line, on every page that shows the To do. **Not built yet: #1895**, that a mail ends with I sent it and the task then waits for the answer. As built, a site's line says who opened it only where the list that lets it in is the one they put it on."
 
 
 def pick(rows, on=0, name="answer"):

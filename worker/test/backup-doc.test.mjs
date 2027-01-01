@@ -256,6 +256,7 @@ const KEY_FAMILIES = new Map([
 	["faults", [["worker/src/fault-store.mjs", 'FAULTS_KEY = "faults"']]],
 	// Issue #1734: the messages a person switched off.
 	["notify:off", [["worker/src/host-seen.mjs", 'NOTIFY_OFF_KEY = "notify:off"']]],
+	["egress:opened", [["admin/src/sites-opened.mjs", 'SITES_OPENED_KEY = "egress:opened"']]],
 	["egress:refused:*", [["worker/src/egress-refusals.mjs", 'REFUSAL_KEY_PREFIX = "egress:refused:"']]],
 	// Issue #1361: the fleet's upgrade from the console, and which console drives it.
 	["fleet:*", [["worker/src/machine-names.mjs", 'FLEET_UPGRADE_KEY = "fleet:upgrade"'], ["admin/src/fleet-upgrade.mjs", 'FLEET_UPGRADE_LEASE_KEY = "fleet:upgrade:lease"']]],

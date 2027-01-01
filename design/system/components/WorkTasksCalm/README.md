@@ -1,6 +1,6 @@
 Tasks, calm: what needs you, with the first request in full, and the board under it.
 
-**Built (#1706), by the rules of #1675**, at `/tasks` and `/parked`. It took the place of WorkBoard and WorkRequests. As built, the picked request is in the address, so a link opens it. A goal that waits for decisions is a line of the list, and its decisions open in full there. The list says Show for what a protected change needs first. **Not built yet: #1872**, that a To do ends with one button under its steps, and that one of an always-on automation can be answered here: today it has no answer on this page.
+**Built (#1706), by the rules of #1675**, at `/tasks` and `/parked`. It took the place of WorkBoard and WorkRequests. As built, the picked request is in the address, so a link opens it. A goal that waits for decisions is a line of the list, and its decisions open in full there. The list says Show for what a protected change needs first. **Built by #1872**: a To do ends with one button under its steps, and one of an always-on automation is answered here too.
 
 **How a person uses it.**
 - **The more it needs you, the more it says.** Needs you leads, in purple: the list at the left, and the one you picked in full beside it. The first is open.

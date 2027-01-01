@@ -13,8 +13,10 @@ import { A_RUNS, ABOUT, inNeeds, KEEPER, keyOf, MAIL, onItsTask, onTasks, PRINT 
 const runs = (node) => (node.nodeType === 3 ? [node.data] : node.childNodes.flatMap(runs));
 const textOf = (el) => runs(el).join(" ").replace(/\s+/g, " ").replace(/ ([.,:;?…])/g, "$1").trim();
 const formOf = (page, record) => parseDocument(page).querySelector(`#todo-${record.id.slice(0, 12)}`);
-const picked = (form) => form.querySelectorAll('input[type="radio"]').find((r) => r.hasAttribute("checked"))?.getAttribute("data-posts") ?? null;
-const hrefs = (form) => form.querySelectorAll("a").map((a) => a.getAttribute("href"));
+/** Which answer's form stands at a To do's own place: done, no, or a day; and the request it is in. */
+const opens = (form) => (form.hasAttribute("data-todo-end") ? "done" : form.getAttribute("data-action") === "todo-hold" ? form.querySelector('input[name="hold"]').getAttribute("value") : "no");
+const around = (form) => { let at = form; while (at.querySelectorAll("a.op, [data-confirm-slot]").length === 0 && at.parentElement) at = at.parentElement; return at; };
+const hrefs = (form) => around(form).querySelectorAll("a").map((a) => a.getAttribute("href"));
 const TASK = `/tasks/${encodeURIComponent(ABOUT)}`;
 const PLACES = [
   ["Needs you", inNeeds, (record) => `pick=${keyOf(record)}`, (record, what) => `/tasks?pick=${keyOf(record)}&do=${what}#todo-${record.id.slice(0, 12)}`],
@@ -27,18 +29,18 @@ for (const [where, draw, query, address] of PLACES) {
     const form = formOf(await draw([MAIL, PRINT], { query: query(PRINT) }), PRINT);
     assert.ok(form, "its form stands there");
     assert.equal(form.getAttribute("data-action"), "todo-report");
-    assert.deepEqual(form.querySelectorAll('input[type="radio"]').map((r) => r.getAttribute("data-posts")), ["ordered", "done"], "held until a day, and done");
-    assert.match(textOf(form), new RegExp(`Tell ${KEEPER}`), "told to the one that asked, by its name");
-    assert.match(textOf(form), /no run starts/);
+    assert.equal(form.getAttribute("data-todo-end"), PRINT.id);
+    assert.match(textOf(form), new RegExp(`Done, tell ${KEEPER}`), "told to the one that asked, by its name");
+    assert.match(textOf(form), /No run starts\./);
     for (const what of ["no", "remind"]) assert.ok(hrefs(form).includes(address(PRINT, what)), `${what}: ${hrefs(form)}`);
-    assert.equal(picked(form), null, "nothing is chosen for a person");
   });
 
   test(`in ${where}, the site that was closed to its runs is opened where the To do stands`, async () => {
-    const form = formOf(await draw([MAIL, PRINT], { query: query(MAIL) }), MAIL);
-    const site = form.querySelectorAll('input[type="radio"]').find((r) => r.getAttribute("value") === "_site");
+    const page = parseDocument(await draw([MAIL, PRINT], { query: query(MAIL) }));
+    const site = page.querySelector(`[data-todo-sites="${MAIL.id}"] form[data-action="todo-site"]`);
     assert.ok(site, "the way that takes no work");
-    assert.match(textOf(form), new RegExp(`Let ${KEEPER} read parcels\\.example`));
+    assert.match(textOf(site.closest("li")), /^It could not open parcels\.example no work for you .* Let pi read it$/);
+    assert.deepEqual(site.querySelectorAll("input").map((i) => [i.getAttribute("name"), i.getAttribute("value")]).slice(0, 2), [["questionId", MAIL.id], ["generation", String(MAIL.generation)]]);
   });
 
   test(`in ${where}, nobody but an operator gets a control, and one whose words could not be read says so`, async () => {
@@ -51,24 +53,22 @@ for (const [where, draw, query, address] of PLACES) {
 
 test("a press on one of two To dos opens that one's form alone, and the other stays as it was", async () => {
   const at = (query) => onItsTask([MAIL, PRINT], { query });
-  const page = await at(`do=done&question=${PRINT.id}`);
-  assert.equal(picked(formOf(page, PRINT)), "done");
-  assert.equal(picked(formOf(page, MAIL)), null, "the other one was not pressed");
-  const no = await at(`do=no&question=${PRINT.id}`);
-  assert.match(textOf(formOf(no, PRINT)), /Back/);
-  assert.equal(picked(formOf(no, MAIL)), null);
+  const of = async (query) => { const page = await at(query); return [MAIL, PRINT].map((record) => opens(formOf(page, record))); };
+  assert.deepEqual(await of(""), ["done", "done"], "each has its own end");
+  assert.deepEqual(await of(`do=no&question=${PRINT.id}`), ["done", "no"]);
+  assert.match(textOf(formOf(await at(`do=no&question=${PRINT.id}`), PRINT)), /Back/);
+  assert.deepEqual(await of(`do=ordered&question=${PRINT.id}`), ["done", "ordered"]);
   // An address of before names no To do: where there is one it is that one, and where there are two it is nobody's.
-  assert.equal(picked(formOf(await onItsTask([PRINT], { query: "do=done" }), PRINT)), "done");
-  const old = await at("do=done");
-  assert.deepEqual([picked(formOf(old, MAIL)), picked(formOf(old, PRINT))], [null, null]);
+  assert.equal(opens(formOf(await onItsTask([PRINT], { query: "do=no" }), PRINT)), "no");
+  assert.deepEqual(await of("do=no"), ["done", "done"]);
 });
 
 test("a run's To do and an always-on automation's on one task are each done with by themselves, and every link says which", async () => {
   const both = [A_RUNS, PRINT];
   const page = await onItsTask(both);
   for (const record of both) assert.ok(hrefs(formOf(page, record)).includes(`${TASK}?do=no&question=${record.id}#todo-${record.id.slice(0, 12)}`), `${record.id}: ${hrefs(formOf(page, record))}`);
-  const done = await onItsTask(both, { query: `do=done&question=${A_RUNS.id}` });
-  assert.deepEqual(both.map((r) => picked(formOf(done, r))), ["done", null]);
+  const no = await onItsTask(both, { query: `do=no&question=${A_RUNS.id}` });
+  assert.deepEqual(both.map((r) => opens(formOf(no, r))), ["no", "done"]);
 });
 
 /** What a choice opens where its link leads: the page of that address, with the same To dos, and the form it was pressed on. */
@@ -79,7 +79,7 @@ async function opened(href, records, record) {
   const forms = parseDocument(page).querySelectorAll(at.hash);
   assert.ok(forms.length > 0, `${href}: no form stands there`);
   const what = at.searchParams.get("do");
-  return forms.every((form) => (what === "done" || what === "ordered" ? picked(form) === what : hrefs(form).some((back) => !/[?&]do=/.test(back ?? "do=")) && form.querySelectorAll('input[type="radio"]').every((r) => !["ordered", "done"].includes(r.getAttribute("data-posts"))) || /Back/.test(textOf(form))));
+  return forms.every((form) => opens(form) === (what === "cannot" ? "no" : what === "day" ? opens(form) : what) && (what !== "day" || ["ordered", "remind"].includes(opens(form))));
 }
 const choices = (page) => [...new Set(parseDocument(page).querySelectorAll("a").map((a) => a.getAttribute("href")).filter((href) => /[?&]do=/.test(href ?? "")))];
 
@@ -123,12 +123,12 @@ test("another day for an always-on automation's To do is set where it stands, an
 });
 
 test("in Needs you a choice in the address is that of the To do it was pressed on, and of no other that stands there once it is gone", async () => {
-  assert.equal(picked(formOf(await onTasks([MAIL, PRINT], { query: `pick=${keyOf(PRINT)}&do=done` }), PRINT)), "done");
-  const gone = await onTasks([MAIL], { query: `pick=${keyOf(PRINT)}&do=done` });
-  assert.equal(picked(formOf(gone, MAIL)), null);
-  const run = await onTasks([A_RUNS], { query: `pick=${keyOf(PRINT)}&do=done` });
+  assert.equal(opens(formOf(await onTasks([MAIL, PRINT], { query: `pick=${keyOf(PRINT)}&do=no` }), PRINT)), "no");
+  const gone = await onTasks([MAIL], { query: `pick=${keyOf(PRINT)}&do=no` });
+  assert.equal(opens(formOf(gone, MAIL)), "done");
+  const run = await onTasks([A_RUNS], { query: `pick=${keyOf(PRINT)}&do=no` });
   assert.ok(formOf(run, A_RUNS), "a run's To do stands there now");
-  assert.equal(picked(formOf(run, A_RUNS)), null, "and nothing of it was pressed");
+  assert.equal(opens(formOf(run, A_RUNS)), "done", "and nothing of it was pressed");
 });
 
 test("the task's address takes the To do it is about, by its record's id alone", () => {

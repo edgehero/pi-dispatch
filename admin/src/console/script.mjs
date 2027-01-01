@@ -4515,7 +4515,10 @@ ${FIT_JS}
   // ---- what a step holds (issue #1743) ----
   document.addEventListener("click", function (ev) {
     var btn = ev.target ? closestOf(ev.target, "form[data-do-over] button") : null;
-    if (btn && !btn.disabled) { btn.disabled = true; tickPressed(btn.form, true); }
+    if (btn && !btn.disabled) { btn.disabled = true; tickPressed(btn.form, true); return; }
+    // Issue #1872: a To do of one step has no box, so what was ticked of it before is taken back by a button.
+    btn = ev.target ? closestOf(ev.target, "form[data-do-back] button") : null;
+    if (btn && !btn.disabled) { btn.disabled = true; tickPressed(btn.form, false); }
   });
   // WHAT A PERSON FILLS IN STAYS ON THIS PAGE: it is kept here, by its To do and its name, and goes nowhere but into the commands after it,
   // quoted for a shell. A box has no name a form sends. What a tick or an update draws anew gets it back.
@@ -4627,19 +4630,19 @@ ${FIT_JS}
     var details = fold ? fold.parentNode : null, part = details ? closestOf(details, "[data-todo-steps]") : null;
     if (part) doOpen[part.getAttribute("data-todo-steps") + ":" + details.getAttribute("data-do-fold") + (closestOf(details, "li").classList.contains("do-s--done") ? ":done" : "")] = !details.open;
   });
-  // Every step ticked picks Done, which the person still sends; taking one back lets go of it again, where the person had picked nothing.
-  // It is what the server draws for the same steps (\`defaultChecked\`), not a choice of theirs, so it holds no update back (changedIn).
+  // Issue #1872: what ends the To do stands right under its steps and is drawn with the page, so it follows a tick here: every step ticked turns it purple, with the
+  // words that nobody was told yet and the one filled button, and one taken back turns it back. What was written in it stays, and nothing is sent.
   function doPick(part) {
-    var form = document.getElementById("todo-" + part.getAttribute("data-todo-steps").slice(0, 12));
-    var done = form ? form.querySelector('input[type=radio][value="_done"]') : null;
-    if (!done) return;
-    var all = part.querySelector("[data-todo-all]") !== null;
-    var rows = form.querySelectorAll("input[type=radio]"), some = false;
-    for (var i = 0; i < rows.length; i++) if (rows[i].checked) some = true;
-    if (all && !some) { done.defaultChecked = true; done.checked = true; form.setAttribute("data-do-picked", ""); }
-    else if (!all && done.checked && form.hasAttribute("data-do-picked")) { done.defaultChecked = false; done.checked = false; form.removeAttribute("data-do-picked"); }
-    else return;
-    needBoxes(form);
+    var id = part.getAttribute("data-todo-steps"), said = part.querySelector("[data-todo-said]");
+    var end = document.querySelector('[data-todo-end="' + id + '"]'), says = end ? end.querySelector("[data-end-says]") : null;
+    if (!says || !said || !said.hasAttribute("data-end-all")) return;
+    var all = said.hasAttribute("data-todo-all"), own = end.id === "todo-" + id.slice(0, 12);
+    says.textContent = said.getAttribute(all ? "data-end-all" : "data-end-open");
+    end.classList.toggle("do-e--now", all);
+    // Where another answer's form is open, the filled button is that one's.
+    var send = end.querySelector("button[type=submit]"), sites = document.querySelector('[data-todo-sites="' + id + '"]'), site = sites ? sites.querySelector("[data-todo-first] button") : null;
+    if (send && own) send.classList.toggle("btn--answer", all);
+    if (site && own) site.classList.toggle("btn--answer", !all);
   }
   try { doInit(document); } catch (e) { /* the steps stand open, and a Copy that waits stays off */ }
   // A press takes two requests, and the page that left could not send the second one: so leaving asks while any is on its way.

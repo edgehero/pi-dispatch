@@ -136,8 +136,8 @@ import { FOLLOW_UP_COST_MOVED } from "../follow-up-words.mjs";
 import { FOLLOW_UP_ASK_ACTIONS, FOLLOW_UP_ASK_ACTION_NAMES, FOLLOW_UP_ASK_WRITE_RULES } from "./follow-up-ask-actions.mjs";
 import { FINISH_ACTIONS, FINISH_ACTION_NAMES, FINISH_WRITE_RULES } from "./finish-actions.mjs";
 import { dropKept, keepAsked, keepBar, keepNow, keptByAnswer, ruleAsked } from "./project-keep.mjs";
-import { makeTodoSite } from "./todo-site-actions.mjs";
-import { todoReportDone, todoReportTitle, todoWayLines } from "./todo-ways.mjs";
+import { makeTodoLook, makeTodoSite } from "./todo-site-actions.mjs";
+import { openStepsLines, TODO_NOT_YET, todoReportDone, todoReportTitle, todoWayLines } from "./todo-ways.mjs";
 import { DECISION_ACTIONS, DECISION_ACTION_NAMES, DECISION_WRITE_RULES } from "./decision-actions.mjs";
 import { JOIN_ACTIONS, JOIN_WRITE_RULES } from "./join-actions.mjs";
 import { SETUP_TALK_WRITE_RULES, makeSetupTalkActions } from "./setup-talk-actions.mjs";
@@ -2002,7 +2002,7 @@ const todoReader = (p) => (typeof p.resident === "string" ? p.resident : "pi");
  * it reaches its /inbox, starting no run and spending nothing, as a resident's answer does. Its words in the preview alone.
  */
 function residentReportPreview(p, got, ctx, kept) {
-  const unticked = p.report.outcome === "done" && p.ticked < p.steps ? [`${p.ticked} of its ${p.steps} ${p.steps === 1 ? "step is" : p.ticked === 1 ? "steps is" : "steps are"} ticked; ${p.resident} reads which.`] : [];
+  const unticked = openStepsLines(p, { words: ctx.session.role !== "agent" });
   return {
     target: p.id,
     payload: { plan: p, keep: kept.keep },
@@ -2010,6 +2010,7 @@ function residentReportPreview(p, got, ctx, kept) {
     reserve: null,
     free: true,
     afterDigest: sha256(reportShown(p.report)),
+    ...(p.report.outcome === "done" && { wayOut: TODO_NOT_YET }),
     summary: [
       `${todoReportTitle(p.report.outcome, `the To do ${p.resident} asked on its page`, p.resident)}, as ${ctx.session.name}`,
       ...(todoWay(p.report.outcome) ? todoWayLines(p.report.outcome, { held: false }) : [`pi-dispatch cannot check it: ${p.resident} goes on with your word.`]),
@@ -3103,7 +3104,7 @@ const jobActions = [
       if (p.folder === true) return folderReportPreview(got, ctx, kept);
       const report = String(p.job?.trigger?.comment?.body ?? "");
       const item = shortItem(p.target);
-      const unticked = p.report.outcome === "done" && p.ticked < p.steps ? [`${p.ticked} of its ${p.steps} ${p.steps === 1 ? "step is" : p.ticked === 1 ? "steps is" : "steps are"} ticked; pi reads which.`] : [];
+      const unticked = openStepsLines(p, { words: ctx.session.role !== "agent" });
       return {
         target: p.id,
         payload: { plan: p, keep: kept.keep },
@@ -3111,6 +3112,7 @@ const jobActions = [
         reserve: p.reserve ?? null,
         holds: holdsOf(p),
         afterDigest: sha256(report),
+        ...(p.report.outcome === "done" && { wayOut: TODO_NOT_YET }),
         summary: [
           todoReportTitle(p.report.outcome, `the To do on ${item}`),
           ...(askLine(got.ask, p) === null ? answeredWhere(p) : []),
@@ -3964,6 +3966,13 @@ function bulkPaidLabel(verb, out) {
 
 const say = (sentence) => () => sentence;
 const none = () => null;
+/** The way back of `todo-look`: each To do's own, on its page, and none for what goes into the inbox of an always-on automation. */
+const lookUndo = (out) => {
+  const inbox = (out.targets ?? []).filter((t) => t.resident).length;
+  if (out.free === true) return "Each is written into the inbox of its automation; no run starts, so there is nothing to withdraw.";
+  const words = `Take each report back on its own To do, until its run starts.${inbox > 0 ? ` ${inbox === 1 ? "The one that goes" : `The ${inbox} that go`} into an inbox can't be taken back.` : ""}`;
+  return { bar: words, after: words, elsewhere: true };
+};
 const confirmWord = () => "Confirm";
 
 /** Whether a re-run's answer names the job it queued, and where: what its cancel needs (`WRITE_RULES` `rerun`). */
@@ -4500,6 +4509,7 @@ const WRITE_RULES = {
   "todo-site": { fields: ["questionId", "generation", "sites", "site", "level", "note", "keep", "rule"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentReport : `${reportUndo(result, out.payload.plan.heldUntil).replace(/\.$/, "")}. ${out.payload.hosts.length === 1 ? "The site stays" : "The sites stay"} open until a person closes ${out.payload.hosts.length === 1 ? "it" : "them"} on Fleet > Network`), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? `Allow it, and let ${out.payload.who} go on` : paidLabel("Allow it, and let pi go on", out.reserve)), done: (out) => `Opened ${plural(out.payload.hosts.length, "site")}, and told ${out.payload.who} to look it up itself` },
   "question-withdraw": { fields: ["questionId", "generation", ...REQUEST_SAID_FIELDS], danger: false, undo: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? UNDO_SENTENCES.todoWithdrawn : UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? "Withdraw the To do" : "Withdraw the question"), done: (out) => `Withdrew the ${out.payload.plan?.cue === QUESTION_TODO_CUE ? "To do" : "question"} on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },
   // Issue #1470: a report's Undo is Withdraw, as an answer's is; a tick's is its own opposite, and a hold's is to take it off.
+  "todo-look": { fields: ["host", "questions"], danger: false, undo: lookUndo, inverse: none, confirmLabel: (out) => (out.free === true ? "Look again" : bulkPaidLabel("Look again", out)), done: (out, _body, { done, count }) => `pi looks again on ${out.payload.host} for ${done === count ? plural(count, "To do") : `${done} of ${count} To dos; the rest are below`}` },
   "todo-report": { fields: ["questionId", "generation", "outcome", "reference", "date", "note", "photo", "keep", "rule", "fromFolder", "fromEarlier", "uncommitted", ...REQUEST_SAID_FIELDS], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentReport : toFolder(out) ? FOLDER_ANSWER_UNDO : reportUndo(result, out.payload.plan.heldUntil)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the report" : paidLabel("Report it", out.reserve)), done: (out) => todoReportDone(out.payload.plan.report.outcome, todoNamed(out.payload.plan), todoReader(out.payload.plan)) },
   // A tick's way back is its own opposite for the steps it changed, which the confirm alone knows: one somebody else ticked in
   // between, or had ticked before, is theirs. Nothing changed, nothing to take back.
@@ -5275,6 +5285,8 @@ const EGRESS_ACTIONS = makeEgressActions({ fileAction, writeProjects: writeProje
 EGRESS_ACTIONS.push(makeEgressAnswer({ allow: EGRESS_ACTIONS[0], remove: EGRESS_ACTIONS.find((a) => a.name === "egress-remove"), fresh: jobActions.find((a) => a.name === "question-answer"), resumed: jobActions.find((a) => a.name === "parked-answer") }));
 // Issue #1745: and the one that opens a site in place of a To do, for whom the person says.
 EGRESS_ACTIONS.push(makeTodoSite({ allow: EGRESS_ACTIONS[0], remove: EGRESS_ACTIONS.find((a) => a.name === "egress-remove"), report: jobActions.find((a) => a.name === "todo-report") }));
+// Issue #1872: and the one that lets pi look again for every To do that met a site, once that is open.
+EGRESS_ACTIONS.push(makeTodoLook({ site: EGRESS_ACTIONS.find((a) => a.name === "todo-site"), reserveOf: bulkReserve }));
 /** Issue #1323: outside tools, asked of every machine that runs. */
 const INTEGRATION_ACTIONS = makeIntegrationActions({ snapshotOf: (ctx) => snapshotOf(ctx, {}, 3000) });
 /** Issue #1362: one runtime setting on every machine that runs. */
@@ -5755,7 +5767,7 @@ export async function previewAction(ctx, action) {
     confirmLabel,
     ask: { title: ask.title, lines: ask.lines, button: ask.go, undoable: meta.undoable },
     undo: meta.undo,
-    html: String(previewBarHtml({ ask, choices: session.role === "agent" ? null : out.choices ?? null, clock: session.role === "agent" ? null : holdClock(action, out), from, policy: html`<b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}`, title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: [reserveText(out.reserve) ?? out.costNote ?? null, leftText(left, out.holds?.length)].filter((t) => t !== null).join(" ") || null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, look: session.role === "agent" ? null : out.look ?? null, waits: session.role === "agent" ? null : out.waits ?? null, paid: paid && !meta.danger, danger: meta.danger, widens: out.widens === true && !paid && !meta.danger, expiresAt, now: clockOf(deps), ...(out.wayOut === "Keep it" ? { wayOut: out.wayOut } : {}), ...(session.role !== "agent" && out.inLine ? { inLine: out.inLine } : {}) })),
+    html: String(previewBarHtml({ ask, choices: session.role === "agent" ? null : out.choices ?? null, clock: session.role === "agent" ? null : holdClock(action, out), from, policy: html`<b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}`, title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: [reserveText(out.reserve) ?? out.costNote ?? null, leftText(left, out.holds?.length)].filter((t) => t !== null).join(" ") || null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, look: session.role === "agent" ? null : out.look ?? null, waits: session.role === "agent" ? null : out.waits ?? null, paid: paid && !meta.danger, danger: meta.danger, widens: out.widens === true && !paid && !meta.danger, expiresAt, now: clockOf(deps), ...(["Keep it", TODO_NOT_YET].includes(out.wayOut) ? { wayOut: out.wayOut } : {}), ...(session.role !== "agent" && out.inLine ? { inLine: out.inLine } : {}) })),
   });
 }
 
@@ -6088,10 +6100,11 @@ async function confirmBulk(ctx, action, entry, { actor, tag, actx, flight = { ab
       deps.log(`console: audit append failed (${codeOf(e)}) after a ${action.kind} job did not land; the log's last row for ticket ${tag} says ok and is wrong`);
     }
   };
-  const written = [];
+  const written = [], seqOf = new Map();
   for (const t of targets) {
     try {
-      audit.append({ ...rowOf(t.jobId), outcome: "ok" });
+      const seq = audit.append({ ...rowOf(t.jobId), outcome: "ok" })?.seq;
+      if (Number.isSafeInteger(seq)) seqOf.set(t.jobId, seq);
       written.push(t.jobId);
     } catch (e) {
       deps.log(`console: audit append failed (${codeOf(e)}), so the ${action.kind} action was refused`);
@@ -6120,7 +6133,13 @@ async function confirmBulk(ctx, action, entry, { actor, tag, actx, flight = { ab
     for (const id of written) compensate(id, why);
     return result?.unreachable ? refuse(ctx, "confirm", 503, VALKEY_UNREACHABLE, "valkey") : refuse(ctx, "confirm", 409, why, "changed");
   }
-  const results = Array.isArray(result.results) ? result.results : [];
+  // The job an answer queued is for this console alone (issue #1872): its row, for the page that says the answer while it waits.
+  const results = (Array.isArray(result.results) ? result.results : []).map(({ sent, ...r }) => {
+    if (action.answers === true && r.ok && typeof sent === "string" && seqOf.has(r.jobId)) deps.actionDeps?.fleet?.answerRecorded?.(sent, seqOf.get(r.jobId));
+    return r;
+  });
+  // As for one (`confirmOne`): every outcome but a clean refusal of all drops the question reads.
+  if (action.forgetsQuestions === true && results.some((r) => r.ok || r.partial === true)) forgetKept(deps, "forgetQuestions");
   for (const r of results) if (!r.ok) compensate(r.jobId ?? "-", r.reason ?? "refused", r.partial === true);
   // A receipt for each job that landed, whoever confirmed it (issue #1072, `auditedWrite`'s fifth step): an agent's since
   // #766, a person's since #1072, so the audit page can tell a job whose outcome was never written from one that landed.

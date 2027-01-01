@@ -737,6 +737,10 @@ function commandLines(command, width, measure) {
 	return [`   Do not copy it here: this window is too narrow, so a line goes on below itself, set in. Make it ${widest + 2} columns wide, or copy it on the task's page.`, "", ...broken, ""];
 }
 
+/** Said in the terminal once its last step is ticked and nobody told pi (issue #1872), as the console's pages say it. */
+const TODO_ALL_TICKED = "All of it is ticked, and pi doesn't know it yet.";
+const allTicked = (todo) => Array.isArray(todo?.steps) && todo.steps.length > 1 && todo.steps.every((step) => step.done === true || step.skip !== undefined);
+
 /** What pi tried before it asked (issue #1745): what was closed to it, as pi-dispatch counted it, and then what pi says it did. */
 function triedLines(todo) {
 	const sites = (Array.isArray(todo.closedSites) ? todo.closedSites : []).filter((site) => site.count > 0);
@@ -744,8 +748,8 @@ function triedLines(todo) {
 	if (sites.length === 0 && tried.length === 0) return [];
 	const why = { unlisted: "it is on no list", "blocked-everyone": "everyone's block list has it", "blocked-project": "its project's block list has it" };
 	// As on the page: a name a stranger may have chosen is never offered as it stands (`closedSiteTrusted`).
-	const opening = (site) => (closedSiteTrusted(site) ? `. /open ${site.host} lets pi read it` : `. Its name may come from somebody who may not start a job, so look at it yourself before you type /open ${site.host}`);
-	return ["", "What pi tried first:", ...sites.map((site) => `- It could not open ${site.host}: ${why[site.reason] ?? "it is closed"}. ${site.count === 1 ? "Once" : `${site.count} times`}${site.runs > 1 ? `, in ${site.runs} runs` : ""}${site.reason === "unlisted" ? opening(site) : ""}`), ...tried.map((one) => `- ${one.did}: ${one.ended}`)];
+	const opening = (site) => (site.tool !== undefined || closedSiteTrusted(site) ? `. /open ${site.host} lets pi ${site.tool === undefined ? "read it" : "search"}` : `. Its name may come from somebody who may not start a job, so look at it yourself before you type /open ${site.host}`);
+	return ["", "What pi tried first:", ...sites.map((site) => site.open !== undefined ? `- ${site.host} is open now, and pi has not looked since. /open ${site.host} lets it look again` : `- It could not ${site.tool === undefined ? `open ${site.host}` : `${site.tool.does}, which needs ${site.host}`}: ${why[site.reason] ?? "it is closed"}. ${site.count === 1 ? "Once" : `${site.count} times`}${site.runs > 1 ? `, in ${site.runs} runs` : ""}${site.reason === "unlisted" ? opening(site) : ""}`), ...tried.map((one) => `- ${one.did}: ${one.ended}`)];
 }
 
 function stepLines(step, i, steps, width, measure) {
@@ -753,7 +757,8 @@ function stepLines(step, i, steps, width, measure) {
 	const over = typeof step.over === "string" ? step.over : "it is over already";
 	const mark = step.skip !== undefined ? "-" : step.done === true ? "x" : " ";
 	const said = step.skip === n ? ` (${step.by}: ${over})` : step.skip !== undefined ? ` (not needed since step ${step.skip})` : step.done === true ? ` (${step.by})` : "";
-	const out = [`${n}. [${mark}] ${step.text}${said}`];
+	// Issue #1872: one step has no box, since /done says it all.
+	const out = [steps.length === 1 ? `${step.text}${said}` : `${n}. [${mark}] ${step.text}${said}`];
 	if (step.where !== undefined) out.push(`   ${todoWhereText(step.where)}`);
 	for (const [k, part] of (step.parts ?? []).entries()) out.push(`   ${n}.${k + 1} ${part}`);
 	if (typeof step.deletes === "string") out.push(`   Careful: ${step.deletes}`);
@@ -774,7 +779,7 @@ function stepLines(step, i, steps, width, measure) {
 	}
 	if (typeof step.changes === "string") out.push(`   Changes: ${step.changes}`);
 	if (typeof step.then === "string") out.push(`   Then: ${step.then}`);
-	if (typeof step.over === "string" && step.done !== true) out.push(`   If "${step.over}", type /over ${n}`);
+	if (typeof step.over === "string" && step.done !== true && steps.length > 1) out.push(`   If "${step.over}", type /over ${n}`);
 	return out;
 }
 
@@ -860,6 +865,16 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 					const fresh = now?.status === 200 ? now.json : null;
 					if (fresh?.todo) last = fresh.todo.returned ?? null;
 					if (fresh?.todo) screen.addBlock("the To do now", (width) => todoLines({ ...fresh.todo, text: null }, { width, measure: pi.visibleWidth }).trim());
+					// Issue #1872: a tick tells pi nothing. After the last one it is asked at once, by the report's own preview, whose no leaves the To do as it is. Where pi
+					// asked for something back, the person types that with /done.
+					if (typed.action === "todo-tick" && typed.body.done === true && allTicked(fresh?.todo)) {
+						if (Object.keys(fresh.todo.report ?? {}).length > 0) return screen.setNotice(`${TODO_ALL_TICKED} Type /done with what pi asked for.`, "accent");
+						lines.length = 0;
+						got = await client.act("todo-report", { questionId: todo.id, generation: todo.generation, outcome: "done" }, { print: (l) => lines.push(l), confirm: () => screen.confirm(lines) });
+						if (got.refusal) return screen.setNotice(got.refusal, "bad");
+						if (got.declined) return screen.setNotice(`${TODO_ALL_TICKED} /done tells it.`, "accent");
+						return finish({ answered: true, result: got.result ?? {} });
+					}
 					return screen.setNotice(`${got.unchanged ? lines[0] ?? "Nothing was changed" : got.result?.change?.summary ?? "done"}. It is still open: report it once it is done.`, "accent");
 				}
 			}

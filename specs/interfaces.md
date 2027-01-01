@@ -5480,6 +5480,18 @@ contract governs the argv of one container, this governs the estate that argv jo
   refresh, or writes neither; given endpoints declared under rules that predate #503, `up`, `doctor` and `egress
   render` each say the rules refresh is needed, and nothing replaces the proxy.
 
+## INT-SITES-OPENED-KEY
+
+**console to Valkey, and Valkey to console.** Who opened a site and when (issue #1872, `REQ-QUESTION-LIFECYCLE`), for the line of a To do that met it.
+
+- **Contract**: one hash, `egress:opened`. A field is a host as the list has it, its value `{ v: 1, level, of?, by, at }`: `level` `automation`, `project` or `everyone`, `of` the
+  project's id or the automation's `automationMark`, since its row may become another's (nothing is kept, and no name said, where two entries have one mark), `by` a name of the tokens file, `at` in milliseconds. The newest opening of a host alone. A host that is closed on that very list from this console loses its field, and one closed on another keeps it. Each opening drops the fields older than
+  30 days and gives the hash 30 days more.
+- **Written** after the list is, by every act of the console that puts hosts on a list or takes them off (`egress-allow`, `egress-remove`, `egress-answer`, `todo-site`), within 3 seconds and never as a condition: a list is changed whether this is kept or not.
+- **Read** for an operator's page alone, and used only where the list that lets the host in now is the one in the value: another hand may have put the host on another list since, and no name is better than a wrong one. One that was taken off and put back on the same list by hand keeps the name of its last opening from a console. An agent's copy and a viewer's page hold none of it.
+- **Not the audit log**, whose rows name who and never the host (`INT-CONSOLE-AUDIT-LOG`).
+- **Acceptance**: `admin/test/sites-opened.test.mjs`.
+
 ## INT-EGRESS-REFUSALS-KEY
 
 **worker to Valkey, and Valkey to console.** What the egress proxies refused (issue #1416, `REQ-EGRESS-ALLOWLIST`), counted.
@@ -19359,7 +19371,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     name, `trigger-fire`, `parked-answer`, (issue #646) `steer-withdraw` and (issue #737, PR 3a) `cancel-queued`, a job that
     never started taken out of its queue, `target` its job id; (issue #1240, AMENDED 2026-12-14) `council-take-over`,
     Decide now, `target` the council's job id; (issue #1470, AMENDED 2026-12-15) `todo-report`, `todo-tick`, `todo-hold` and
-    `todo-release` (and `todo-site`, issue #1745, AMENDED 2026-12-29, a site opened in place of the work, whose row names no site), what a person did about a To do, from a page, from `pi-dispatch chat` or (the first and the third) on the fleet chat's card with its `asked`, `target` its question record's id and never a word of it, a tick's row as any other's though its page confirms it itself; (issue #1357, AMENDED 2026-12-13) `answer-withdraw`, an
+    `todo-release` (and `todo-site`, issue #1745, AMENDED 2026-12-29, a site opened in place of the work, whose row names no site; AMENDED 2027-01-01, #1872: `todo-look` writes one such row for each To do), what a person did about a To do, from a page, from `pi-dispatch chat` or (the first and the third) on the fleet chat's card with its `asked`, `target` its question record's id and never a word of it, a tick's row as any other's though its page confirms it itself; (issue #1357, AMENDED 2026-12-13) `answer-withdraw`, an
     answer given at a console taken back before its run started, `target` the answer's job id; (issues #1336, #1337, AMENDED 2026-12-09) `start-now`, a
     held or dated job started now, `target` its job id, and `cooldown-clear`, `target` the model's reference; (issue #1309, AMENDED
     2026-12-14) `follow-up-stop` and `follow-up-resume`, `target` the item (and `follow-up-again` until 2026-12-23); (issue #1568, AMENDED 2026-12-23)
@@ -25973,6 +25985,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 
 | Date | Change |
 |---|---|
+| 2027-01-01 (#1872, Done under the steps) | **NEW `INT-SITES-OPENED-KEY`**: `egress:opened`, who opened a site and when. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: a row of `todo-site` for each To do of a `todo-look`. UNCHANGED, checked: `INT-QUESTION-STATE-CONTRACT` and the job's data, whose versions stay. |
 | 2027-01-01 (#1875, the automation of a refusal) | **`INT-EGRESS-REFUSALS-KEY` AMENDED**, `mark`: where two automations fit a run, the one that queued its job is the one it was refused for. |
 | 2026-12-29 (#1746, how full each plan is) | **NEW `INT-PLAN-USE-KEY`**: `dispatch:plan-use`, `dispatch:plan-use-looked` and Google's answer. **`INT-CONSOLE-STATE-API` AMENDED**: `GET /api/plans`. **`INT-SUBSCRIPTION-QUOTA-KEY` AMENDED**: a scoped window's `name`, for display alone; an older worker leaves it out. **`INT-HOST-REQUESTS` AMENDED**: the answer of `auth-usage` has the window `monthly`. |
 | 2027-01-01 (#1852, #1864) | **`INT-WEBHOOK-PAYLOAD-SUBSET` AMENDED**: `label.name` picks the rule of a `labeled` delivery. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**, "A CLI child that outlives the abort": the evidence of a start, and `unbegun`. |

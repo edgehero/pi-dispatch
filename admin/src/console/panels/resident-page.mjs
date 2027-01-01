@@ -32,6 +32,7 @@ import { onItsTask, wholeWithin } from "../needs-you.mjs";
 import { photoHref, todoWays } from "../todo-part.mjs";
 import { isTodo, todoSaidText, todoWay } from "@edgehero/pi-dispatch/question-todo";
 import { needsItemsOf, needsOf, projectsByJob } from "./overview.mjs";
+import { waitedFor } from "./request.mjs";
 import { pinControl } from "./pins.mjs";
 import { ELSEWHERE_WORDS, askLines, elsewhereAskOf } from "./elsewhere-parts.mjs";
 import { ELSEWHERE_LIMITS } from "@edgehero/pi-dispatch/setup-contract";
@@ -202,13 +203,13 @@ export function residentNeedsYou(view) {
     const words = open && q.options === "free-text" ? ui.questionAnswerForms({ questionId: q.id, generation: q.generation, options: "free-text", id: `lp-question-${i + 1}`, hint: NEEDS_YOU_AFTER_TEXT }) : open && it.residentAnswer ? choicesForm(it, `lp-question-${i + 1}`) : null;
     // Issue #1462: a To do is ticked, held and reported here, its home, as a job's is on its task (`todoWays`): its report reaches its
     // inbox and starts no run. Its form's address is this page's with the question named, so a row's Done… lands on it.
-    const todo = isTodo(q) && it.todoOf ? todoWays(it.request, view, it.todoOf.words, { id: `lp-todo-${i + 1}`, address: (over) => tabHref("resident", name, { question: q.id, ...over }), bare: true }) : null;
-    const ways = todo ?? words;
+    const todo = isTodo(q) && it.todoOf ? todoWays(it.request, view, it.todoOf.words, { id: `lp-todo-${i + 1}`, address: (over) => tabHref("resident", name, { question: q.id, ...over }) }) : null;
+    const ways = todo === null ? words : null;
     // On its own page its reference names it and leads nowhere: this is where it leads.
-    const here = { ...onItsTask(it), refHref: null, title: todo !== null ? `${name} has something for you` : `${name} asks`, answerHref: null, ...(ways !== null ? { acts: null, after: null } : {}) };
+    const here = { ...onItsTask(it), refHref: null, title: todo !== null ? `${name} has something for you` : `${name} asks`, answerHref: null, ...(ways !== null || todo !== null ? { acts: null, after: null } : {}) };
     // Where a question stands on its forge is said where it is about something there; the automation itself is this page.
     const held = (it.checked ?? []).find(([what]) => what === "Held back")?.[1] ?? null;
-    return needCalmHtml(here, { now: view.now, viewer: !operator, who: name, readers: allAnswerers(view), out: it.linkedRef ? null : html``, parts: ways === null ? {} : { ways }, under: held === null ? null : html`<p class="ny__s">Held back: ${held}.</p>`, id: /^[a-f0-9]{64}$/.test(q.id ?? "") ? `lp-q-${q.id.slice(0, 12)}` : null });
+    return needCalmHtml(here, { now: view.now, viewer: !operator, who: name, readers: allAnswerers(view), out: it.linkedRef ? null : html``, parts: todo !== null ? { todo } : ways === null ? {} : { ways }, under: held === null ? null : html`<p class="ny__s">Held back: ${held}.</p>`, id: /^[a-f0-9]{64}$/.test(q.id ?? "") ? `lp-q-${q.id.slice(0, 12)}` : null });
   });
   const heading = view.role === "viewer" ? `Waits for ${anyAnswerer(view)}` : "Needs you";
   if (drawn.length === 0) {
@@ -265,7 +266,9 @@ export function residentAnswered(view, { count = false } = {}) {
     const who = operator && q.answer ? html`${verb}${answerWords(q)}, by ${q.answer.by ?? "a person"}${through(q) ? ` ${RESIDENT_ANSWERED_THROUGH_CHAT}` : ""} at ${clockHtml(at(q))}` : html`answered${q.photo === true ? ", with a photo," : ""} at ${clockHtml(at(q))}`;
     // It is in the inbox from the moment its worker wrote it there; what left its page is not in this list any more.
     const where = Number.isFinite(q.deliveredAt) ? html`in ${name}'s inbox since ${clockHtml(q.deliveredAt)}` : q.state === "claimed" ? `in ${name}'s inbox` : "its worker writes it to its inbox within a few seconds";
-    return [q.state === "claimed" ? "done" : "clock", title, html`${who} · ${where}`];
+    // Issue #1872: and which tasks go on then, because they waited for it, as a task's own page says it.
+    const waited = operator && q.answer?.report?.outcome === "done" ? waitedFor(view, q.item ?? null, q.request) : [];
+    return [q.state === "claimed" ? "done" : "clock", title, html`${who} · ${where}${waited.length === 0 ? null : ` · ${waited.join(" and ")} waited for this`}`];
   });
   return html`${next(rows)}${note(`An answer starts no run and spends nothing; a stopped ${name} finds it at its next start.`)}`;
 }

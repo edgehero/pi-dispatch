@@ -325,14 +325,5 @@ REQ_CSS = """
 """
 # a step's styles are bundle.css's since #1743 built it; the name stays for the cards that add it
 DO_CSS = ""
-# the end of a To do is not built yet (#1872), so its styles stand on the cards that draw it
-END_CSS = """
-.do-e { display: grid; gap: 4px; margin-top: 4px; padding: 16px 0 4px; border-top: 1px solid var(--line); } .do-p + .do-e { margin-top: 14px; }
-.do-e .do-e__h { margin: 0; font-size: 15.5px; line-height: 22px; font-weight: 750; } .do-e .do-e__w { margin: 0; color: var(--ink-muted); font-size: 13.5px; line-height: 20px; }
-.do-e .tk__acts { margin-top: 10px; } .do-e .textarea { width: 100%; margin-top: 8px; } .do-e .do-v { margin-top: 8px; }
-.do-e--now { padding: 16px 18px 18px; border: 0; border-radius: 16px; background: var(--parked-tint); } .do-e--now .do-e__w { color: var(--ink); } .do-p:has(+ .do-e--now) { border-top: 0; padding-top: 4px; }
-.rq-2 button.op { justify-content: space-between; } .rq-2 button.op .ic { flex: none; margin-top: 3px; color: var(--ink-muted); } .rq-2 button.op .chip { margin-left: 8px; }
-.rq-2 button.op:hover { background: var(--surface-2); }
-.do-tr li:has(> .btn) { grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; } .do-tr li > .ic { align-self: start; } .do-tr .btn .ic { margin-top: 0; color: inherit; } .do-tr .chip { margin-left: 8px; }
-@media (max-width: 560px) { .do-tr li:has(> .btn) { grid-template-columns: 20px minmax(0, 1fr); } .do-tr li > .btn { grid-column: 2; justify-self: start; margin-bottom: 4px; } .do-tr .chip { display: table; margin: 3px 0; } }
-"""
+# the end of a To do is built (#1872): its styles are in bundle.css, and this stays for the cards that name it
+END_CSS = ""

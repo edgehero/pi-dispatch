@@ -5,7 +5,8 @@ import { questionTodoOf } from "@edgehero/pi-dispatch/question-record";
 import { forgeFileLinkOf } from "../src/read-model.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { STEP_WORDS, mailHrefOf, todoAllDone, todoStepsInner } from "../src/console/todo-steps.mjs";
-import { todoStepsHtml, todoUntilText } from "../src/console/todo-part.mjs";
+import { html } from "../src/console/html.mjs";
+import { todoFacts, todoUntilText } from "../src/console/todo-part.mjs";
 import { Event, parseDocument, runConsoleScript } from "./helpers/script-dom.mjs";
 import { TASKS_NOW } from "./helpers/task-goldens.mjs";
 import { DOCS93, TODO_ID, drawTodo, todoRecord } from "./helpers/todo-acts-goldens.mjs";
@@ -103,7 +104,7 @@ test("a step that is ticked keeps its line with who and when and folds the rest;
 });
 
 test("a time to be asked again stands under steps that need a computer, and nowhere else", () => {
-  const of = (rec, opts = {}) => String(todoStepsHtml({ id: TODO_ID, generation: 1, options: "todo", state: "open", todo: {} }, questionTodoOf(rec), { now: TASKS_NOW, act: true, href: () => "/tasks/x", ...opts }));
+  const of = (rec, opts = {}) => String(html`${todoFacts({ id: TODO_ID, generation: 1, options: "todo", state: "open", todo: {} }, questionTodoOf(rec), { now: TASKS_NOW, act: true, full: true, href: () => "/tasks/x", ...opts }).find(([name]) => name === "Steps")[1]}`);
   assert.match(of(record()), /data-do-evening/);
   for (const [why, markup] of [["no computer", of(record([STEPS[4]]))], ["read only", of(record(), { act: false })], ["done already", of(record([STEPS[0]], { ticks: [{ step: 1, at: 1, by: "ops" }] }))]]) assert.ok(!markup.includes("data-do-evening"), why);
   assert.deepEqual([todoUntilText(Date.parse("2026-12-20T00:00:00Z")), todoUntilText(Date.parse("2026-12-20T18:00:00Z"))], ["Sun 20 Dec", "Sun 20 Dec, 18:00 UTC"]);
@@ -189,7 +190,7 @@ test("a value goes with the box that asked for it: steps written anew that ask f
   assert.equal(w.step(1).querySelector("[data-do-value]").value, "");
 });
 
-test("what was filled in and what was opened stay through a tick, and the last tick picks Done, which nothing sends", async () => {
+test("what was filled in and what was opened stay through a tick, and the last tick makes Done the button to press, which nothing sends", async () => {
   const w = await page(record(STEPS.slice(1, 3)));
   w.fill(1, "it's");
   const box = w.step(1).querySelector("input[type=checkbox]");
@@ -199,14 +200,16 @@ test("what was filled in and what was opened stay through a tick, and the last t
   const steps = (ticks) => ({ row: inner(record(STEPS.slice(1, 3), { ticks })), full: inner(record(STEPS.slice(1, 3), { ticks }), { full: true }) });
   await w.fetch.open("/api/act/todo-tick/confirm").answer(200, { ok: true, stepsHtml: steps([{ step: 1, at: TASKS_NOW, by: "ops" }]) });
   assert.match(linesOf(w.step(2))[0], /--role-name 'it'\\''s' --policy/);
-  const done = w.document.querySelector('#todo-939393939393 input[value="_done"]');
-  assert.equal(done.checked, false, "one is left");
+  const end = w.document.querySelector("#todo-939393939393");
+  const says = () => [textOf(end.querySelector("[data-end-says]")), end.classList.contains("do-e--now"), end.querySelector("button[type=submit]").classList.contains("btn--answer")];
+  assert.deepEqual(says(), ["When both are done", false, false], "one is left");
   w.step(2).querySelector("form[data-do-over] button").dispatchEvent(new Event("click", { bubbles: true }));
   const asked = w.fetch.open("/api/act/todo-tick/preview");
   assert.deepEqual([asked.body.steps, asked.body.done, asked.body.over], [2, true, true]);
   await asked.answer(200, { ok: true, ticket: "u", atOnce: true, paid: false });
   await w.fetch.open("/api/act/todo-tick/confirm").answer(200, { ok: true, stepsHtml: steps([{ step: 1, at: TASKS_NOW, by: "ops" }, { step: 2, at: TASKS_NOW, by: "ops", skip: 2 }]) });
-  assert.equal(done.checked, true);
+  assert.deepEqual(says(), ["Nothing is left to do, and pi doesn't know it yet", true, true]);
+  assert.ok(!w.fetch.calls.some((call) => call.url.startsWith("/api/act/todo-report")), "a person tells pi, and no tick does");
 });
 
 test("where the browser does not let a page copy, no press says Copied", async () => {
@@ -214,10 +217,10 @@ test("where the browser does not let a page copy, no press says Copied", async (
   assert.notEqual(textOf(await w.copy(1)), "Copied");
 });
 
-test("a page drawn with every step ticked has Done picked, and one with a step left has nothing picked", async () => {
-  const picked = async (ticks) => parseDocument(await drawTodo(record(STEPS.slice(0, 2), { ticks }))).querySelectorAll("#todo-939393939393 input[type=radio]").filter((r) => r.hasAttribute("checked")).map((r) => r.getAttribute("value"));
-  assert.deepEqual(await picked([{ step: 1, at: 1, by: "ops" }, { step: 2, at: 1, by: "ops" }]), ["_done"]);
-  assert.deepEqual(await picked([{ step: 1, at: 1, by: "ops" }]), []);
+test("a page drawn with every step ticked says that pi doesn't know it yet, with the filled button, and one with a step left has neither", async () => {
+  const of = async (ticks) => { const end = parseDocument(await drawTodo(record(STEPS.slice(0, 2), { ticks }))).querySelector("#todo-939393939393"); return [textOf(end.querySelector("[data-end-says]")), end.classList.contains("do-e--now"), end.querySelector("button[type=submit]").classList.contains("btn--answer")]; };
+  assert.deepEqual(await of([{ step: 1, at: 1, by: "ops" }, { step: 2, at: 1, by: "ops" }]), ["Both are ticked, and pi doesn't know it yet", true, true]);
+  assert.deepEqual(await of([{ step: 1, at: 1, by: "ops" }]), ["When both are done", false, false]);
 });
 
 test("a step that only names another place has a button to it, and one button for all of them that asks pi for the steps, or where that stands", () => {

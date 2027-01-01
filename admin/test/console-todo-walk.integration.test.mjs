@@ -186,15 +186,15 @@ test("a To do, from the run that asks to the run that goes on: ticked, ordered f
 
   // It asks a person, everywhere, and nothing is picked.
   const first = await w.get(w.taskAt());
-  for (const said of ["Needs you", "The UPS battery is worn out", "0 of 3 done", "Tue 13 Oct: until then mini1 has 4 minutes on battery", "about €38 for both, paid by you", "Ordered, not in yet", "pi writes the date on mini1's page", "with a limit of $1.00"]) assert.ok(panel(first, "p-wkc-ask").includes(said), `${said}: ${panel(first, "p-wkc-ask")}`);
-  assert.ok(!/type="radio"[^>]* checked/.test(first) && /type="radio"[^>]* required/.test(first));
+  for (const said of ["Needs you", "The UPS battery is worn out", "0 of 3 done", "Tue 13 Oct: until then mini1 has 4 minutes on battery", "about €38 for both, paid by you", "Ordered, not in yet", "pi writes the date on mini1's page", "When all 3 are done", "At most $1.00 .", "Done, tell pi"]) assert.ok(panel(first, "p-wkc-ask").includes(said), `${said}: ${panel(first, "p-wkc-ask")}`);
+  assert.ok(!/type="radio"/.test(first), "nothing has to be picked before Done");
   assert.match(panel(await w.get("/"), "p-whc-you"), /The UPS battery is worn out.*Details/);
   assert.match(panel(await w.get("/parked"), "p-wtc-you"), /The UPS battery is worn out\..* docs [^,]+, by Tue 13 Oct .*0 of 3 done/);
 
   // Ticked: at once, kept with who and when, and taken back by the same press.
   const ticked = await w.act("todo-tick", { ...at, steps: 1, done: true });
   assert.deepEqual([ticked.preview.atOnce, ticked.preview.paid, ticked.confirm.changed], [true, false, [1]]);
-  assert.match(ticked.confirm.stepsHtml.full, /1 of 3 done · pi/);
+  assert.match(ticked.confirm.stepsHtml.full, /1 of 3 done/);
   await w.act("todo-tick", { ...at, steps: 2, done: true }, "sam");
   await w.act("todo-tick", { ...at, steps: 2, done: false }, "sam");
   assert.deepEqual((await w.store.read(at.questionId)).record.ticks.map((t) => [t.step, t.by]), [[1, "ops"]]);
@@ -326,7 +326,7 @@ test("nobody needs it any more: withdrawn, and a reminder that is taken back", {
   const at = await w.at();
   await w.act("todo-hold", { ...at, hold: "remind", day: "2026-10-12", note: "" }, "sam");
   const held = await w.get(w.taskAt());
-  assert.match(panel(held, "p-wkc-ask"), /Reminded later Asked by sam, now ?\. It asks again on Mon 12 Oct\..*Done… Another day Show it now/);
+  assert.match(panel(held, "p-wkc-ask"), /Reminded later Asked by sam, now ?\. It asks again on Mon 12 Oct\..*Done Another day Show it now/);
   // A viewer and an agent read the day and the counts; no name, word or control.
   for (const who of ["vic", "bot"]) {
     const page = await w.get(w.taskAt(), who);
