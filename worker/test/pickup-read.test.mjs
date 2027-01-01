@@ -67,15 +67,49 @@ test("issue #1683: a shared pool is asked as it stands in the job's project, and
 	assert.deepEqual([gone.state, gone.reason], ["refuses", "model-pool-unknown"]);
 });
 
-test("issue #1778: a model of another agent refuses in a read as it does at pickup, and a pool leaves its lines out", async () => {
-	const NEON = "google-ai-ultra/gemini-4-neon", modelAgents = { "google-ai-ultra": "antigravity" };
-	const [one] = await readModelWorlds(job(on(NEON)), facts({ modelAgents }), { hosts: [HOST] });
-	assert.deepEqual([one.state, one.reason], ["refuses", "agent-not-allowed"]);
-	const [pis] = await readModelWorlds(job({ ...on(NEON), agent: "pi" }), facts({ modelAgents }), { hosts: [HOST] });
-	assert.notEqual(pis.reason, "agent-not-allowed");
+test("issue #1843: a model of another agent goes as its machine stands with that agent, and a pool leaves its lines out where it can't", async () => {
+	const NEON = "google-ai-ultra/gemini-4-neon", modelAgents = { "google-ai-ultra": "antigravity" }, cooldowns = new Map([[NEON, null], ...FREE]), stands = (state, venue = "local", more = {}) => ({ hosts: [{ ...HOST, credProviders: ["openrouter"], agentJobs: { antigravity: { state, venue } }, ...more }] }), free = { maxCostUsd: undefined };
+	const one = async (where, run = {}, more = {}) => (await readModelWorlds(job({ ...on(NEON), ...free, ...run }), facts({ modelAgents, settings: { ...facts().settings, maxCostUsd: null }, ...more }), where))[0];
+	const said = ({ state, reason, why, agent }) => [state, reason ?? why ?? agent];
+	assert.deepEqual(said(await one(stands("ready"))), ["go", "antigravity"]);
+	assert.deepEqual(said(await one(stands("trial-needed"))), ["holds", "agent-trial"]);
+	assert.deepEqual(said(await one(stands("trial-failed"))), ["refuses", "agent-trial-failed"]);
+	assert.deepEqual(said(await one(stands("signed-out"))), ["refuses", "agent-signed-out"]);
+	assert.deepEqual(said(await one(stands("no-venue", null))), ["refuses", "agent-venue-unsupported"]);
+	assert.deepEqual(said(await one(stands("ready", "podman"))), ["refuses", "agent-venue-unsupported"], "it was tried in the other runtime");
+	for (const run of [{ backend: "openshell" }, { image: "mine:1" }]) assert.deepEqual(said(await one(stands("ready"), run)), ["refuses", "agent-venue-unsupported"]);
+	assert.deepEqual((await one({ hosts: [HOST] })).missing, ["agents"], "a machine that says nothing is not known");
+
+	const ready = await one(stands("ready"));
+	assert.deepEqual([ready.keyless, ready.plans, ready.reserve.billed, ready.reserve.rows, ready.lacks], [[], [], false, [], []], "it needs no key of the machine, and holds no dollars");
+	const asks = (run, more) => one(stands("ready"), run, more).then((w) => w.lacks.map((need) => need.guarantee));
+	assert.deepEqual(await asks({ maxCostUsd: "2.00" }), ["costCapPerCall", "childMetering"]);
+	assert.deepEqual(await asks({}, { packages: true }), ["piExtensions"]);
+	assert.deepEqual(await asks({ packages: false }, { packages: true }), []);
+	const pis = await one(stands("signed-out"), { agent: "pi" });
+	assert.ok(pis.agent === undefined && !String(pis.reason).startsWith("agent-"), "one that stays with pi hears nothing of it");
+
 	const split = pool([NEON, KEY], { modelSelection: { strategy: "random", candidates: [NEON, KEY], agents: { [NEON]: { antigravity: 3 } } } });
-	const worlds = await readModelWorlds(split, facts(), { hosts: [HOST] });
-	assert.deepEqual(worlds.map((w) => [w.ref, w.left.map((l) => [l.ref, l.reason])]), [[KEY, [[NEON, "agent-not-allowed"]]], [KEY, [[NEON, "agent-not-allowed"]]]]);
+	const worlds = async (state, data = split) => (await readModelWorlds(data, facts({ cooldowns }), stands(state))).map((w) => [w.ref, w.agent, w.left.map((l) => [l.ref, l.reason])]);
+	assert.deepEqual(await worlds("ready"), [NEON, KEY].map(() => [KEY, undefined, [[NEON, "agent-guarantee-missing"]]]), "a pool with a key's model has a limit in dollars, which that agent can't stop at");
+	const listed = job({ ...on(NEON), ...free, fallbackModels: [KEY], models: [NEON, KEY] });
+	assert.deepEqual((await readModelWorlds(listed, facts({ modelAgents, cooldowns }), stands("ready"))).map((w) => [w.ref, w.agent, w.lacks.length]), [[NEON, "antigravity", 2]], "its next model is a key's, which never follows a plan's, so the refusal names what is missing");
+	const both = pool([NEON], { ...free, modelSelection: { strategy: "random", candidates: [NEON], agents: { [NEON]: { pi: 1, antigravity: 3 } } } });
+	const google = (quota) => ({ state: "ready", connections: [{ id: "ultra", provider: "google-ai-ultra", adapter: "google-ai-ultra", ownerHost: "mini1", active: true, state: "connected", quota: { ...QUOTA, ...quota } }], hosts: { mini1: { bound: { "google-ai-ultra": { id: "ultra", ownerHost: "mini1" } } } } });
+	const drawn = async (quota, state) => (await readModelWorlds(both, facts({ cooldowns, loginCooldowns: new Map([[NEON, new Map()]]), status: google(quota), settings: { ...facts().settings, maxCostUsd: null } }), stands(state))).map((w) => [w.at.agent, w.state === "go" ? w.agent ?? "pi" : w.why ?? w.reason ?? w.missing]);
+	assert.deepEqual(await drawn({}, "ready"), [["pi", "pi"], ["antigravity", "antigravity"]], "each of its two agents is drawn once");
+	assert.deepEqual(await drawn({ state: "exhausted", until: NOW + HOUR }, "ready"), [["pi", "antigravity"], ["antigravity", "antigravity"]], "pi's plan is full, and the other one's is another");
+	assert.deepEqual(await drawn({}, "signed-out"), [["pi", "pi"], ["antigravity", "pi"]]);
+
+	// Work that goes on keeps the agent it had: pi's own walks past a model that is Antigravity's since, and Antigravity's goes to pi only for a model that it can't run.
+	const GPT = "openai/gpt-5.6-luna", plans = google({});
+	plans.connections.push({ id: "chatgpt", provider: "openai", adapter: "openai-chatgpt", ownerHost: "mini1", active: true, state: "connected", quota: QUOTA });
+	plans.hosts.mini1.bound.openai = { id: "chatgpt", ownerHost: "mini1" };
+	const goesOn = (run) => one(stands("ready"), { parkedReply: {}, ...run }, { cooldowns: new Map([[NEON, null], [GPT, null]]), loginCooldowns: new Map([[NEON, new Map()], [GPT, new Map()]]), status: plans }).then((w) => [w.state, w.ref ?? w.reason, w.agent ?? "pi"]);
+	assert.deepEqual(await goesOn({ fallbackModels: [GPT], models: [NEON, GPT] }), ["go", GPT, "pi"]);
+	assert.deepEqual(await goesOn({ models: [NEON] }), ["go", NEON, "pi"], "with no other model it stays with pi");
+	assert.deepEqual(await goesOn({ agent: "antigravity", models: [NEON] }), ["go", NEON, "antigravity"]);
+	assert.deepEqual(await goesOn({ agent: "antigravity", ...on(GPT), models: [GPT] }), ["go", GPT, "pi"]);
 });
 
 test("a model server that may be full is asked both ways, and a wait for its slot is the run's to ask", async () => {

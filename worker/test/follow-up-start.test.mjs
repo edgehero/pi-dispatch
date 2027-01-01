@@ -123,6 +123,22 @@ test("a follow-up says whether a person started the run it goes back to, however
 	assert.deepEqual([old.queued.length, old.queued[0].data.followUp.byPerson, standsOnPerson(old.queued[0].data)], [1, undefined, false]);
 });
 
+test("issue #1843: a follow-up goes back to a change that another agent made, so it is that agent's, unless its automation was kept with pi since, which its pickup reads there", async () => {
+	const by = (agent) => ({ kind: "forgejo", repo: "acme/web", flow: "fix", resume: true, target: { type: "issue", number: 12 }, trigger: { sender: { id: 7 }, matched: { index: 0, type: "label", label: "pi:fix" } }, ...(agent === undefined ? {} : { agent }) });
+	for (const [agent, made, kept] of [["antigravity", "antigravity"], [undefined, undefined], ["pi", undefined], ["a-name-of-nobody", undefined], ["antigravity", undefined, true]]) {
+		const w = followUpWorld();
+		await w.endRun({ data: by(agent) });
+		w.openPr(); w.fail("test"); w.wait(5 * MIN);
+		if (kept) w.file[0].run.agent = "pi";
+		await w.look();
+		assert.deepEqual([w.queued.length, w.queued[0]?.data.agent], [1, made], String(agent));
+		if (kept) continue;
+		// And the one after that goes back to the follow-up's own run.
+		await w.runFollowUp(w.queued[0], { after: () => w.fail("test-2") }); w.wait(30 * MIN); await w.look();
+		assert.deepEqual([w.queued.length, w.queued[1]?.data.agent], [2, made], `${agent}, again`);
+	}
+});
+
 test("the second of two looks, of two workers at once, and of a worker that died after its claim, queues nothing more", async () => {
 	const w = await redWorld();
 	const [one, two] = [w.makeEngine(), w.makeEngine()];

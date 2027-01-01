@@ -1,6 +1,7 @@
 import { resolveBackendName } from "./backend-registry.mjs";
 import { MODEL_WHY, providerFailureOf } from "./model-failover-protocol.mjs";
 import { failoverListUsable, modelListProblem, modelOnList, splitModelEntry } from "./model-ref.mjs";
+import { DEFAULT_AGENT } from "./agents.mjs";
 import { AGENT_NOT_ALLOWED } from "./model-agents.mjs";
 import { modelDollarRows } from "./scoped-limits.mjs";
 import { dayKey, weekKey, monthKey } from "./budget.mjs";
@@ -98,17 +99,26 @@ export async function modelWindowHasRoom(redis, ref, job, limits, at) {
 /** The payer whose cooldown holds a candidate: its login's credit where `checked` let it start on that (issue #1606), else its login or key. */
 export const payerCooled = (candidate, checked) => heldLogin(paidByCredit(checked) ? pinLogins(candidate, checked.managed) : candidate, candidate.provider);
 
+const planned = (got) => Boolean(got?.rootManaged ?? (got?.managed === true || Array.isArray(got?.managed) && got.managed.length > 0));
 /** Whether a plan pays for a model of a job here, as `check` (the subscription runtime's) has it. */
 export const planPaysHere = (job, check) => async (ref) => {
 	const { provider, model } = splitModelEntry(ref), got = await check({ ...job, provider, model, models: [...new Set([ref, ...(job.auxiliaryModels ?? [])])] });
-	const pays = got.rootManaged ?? (got.managed === true || Array.isArray(got.managed) && got.managed.length > 0);
+	const pays = planned(got);
 	// A login that can't be read just now still says that a plan pays. One that says nothing is no proof of a key.
 	if (got.unavailable && !pays) throw new Error("subscription state unavailable");
 	return pays;
 };
 
+/** How long a list waits for another of its models before the plan that refused the job has its turn again. */
+const TURN_AFTER_MS = 60 * 60_000;
+
 /** Only opt-in jobs enter here. Every candidate keeps its root and declared auxiliaries beneath the reviewed ceiling. */
-export async function selectFailoverJob(job, { redis, id, closed = [], retry = false, recoveryModel = null, retryNeverStarted = false, retryIdle = retryNeverStarted, models = null, limits = [], now = () => Date.now(), checkCandidate, subscriptionCheck = null, reservationFor = (candidate) => candidate.maxCostMicros, acquireEndpoints = async () => true, modelView = (ref) => failoverModelView(ref, { models }), log = () => {} } = {}) {
+export async function selectFailoverJob(job, { limitAgain = null, ...parts } = {}) {
+	const got = await walkList(job, parts, limitAgain);
+	// Issue #1843: a plan that was full as the last try began has room again, and no other model of the list may take the job over. It is that plan's turn once more.
+	return got.again === undefined ? got : selectFailoverJob(job, { ...parts, limitAgain: got.again });
+}
+async function walkList(job, { redis, id, closed = [], agentOf = () => undefined, retry = false, recoveryModel = null, retryNeverStarted = false, retryIdle = retryNeverStarted, models = null, limits = [], now = () => Date.now(), checkCandidate, subscriptionCheck = null, reservationFor = (candidate) => candidate.maxCostMicros, acquireEndpoints = async () => true, modelView = (ref) => failoverModelView(ref, { models }), log = () => {} }, limitAgain) {
 	if (!failoverListUsable(job)) return { refused: "model-failover-no-candidate" };
 	const primary = `${job.provider}/${job.model}`;
 	const previous = retry ? await readModelAttempt(redis, id) : null;
@@ -119,7 +129,7 @@ export async function selectFailoverJob(job, { redis, id, closed = [], retry = f
 	const needsLarger = !locked && previous?.failure?.kind === "context-overflow";
 	const largerThan = needsLarger ? modelView(previous.ref)?.contextWindow : null;
 	let why = previous?.failure?.kind === "context-overflow" ? "fallback-context" : "fallback-unavailable";
-	let wait = null;
+	let wait = null, again = null;
 	let connection = null;
 	let credit;
 	// The earliest known reset among the candidates a subscription wait blocked (an exhausted window's, or the quota
@@ -130,26 +140,30 @@ export async function selectFailoverJob(job, { redis, id, closed = [], retry = f
 	const states = [];
 	// Issue #1778: whether a model that is open was left out for anything but its billing.
 	let otherWhy = false;
-	const held = (ref, blocker, freeAt = null) => { if (splitModelEntry(ref)) states.push({ ref, blocker, freeAt: Number.isSafeInteger(freeAt) ? freeAt : null }); };
-	const primaryAuth = subscriptionCheck ? await subscriptionCheck({ ...job, models: [...new Set([primary, ...(job.auxiliaryModels ?? [])])] }) : null;
+	// Issue #1843: whether another model of the list can go within the hour. The plan that refused this job may do so again though its numbers say that it has room, for they run behind, and each of those starts is a try.
+	let soon = false;
+	const held = (ref, blocker, freeAt = null) => { if (blocker === "endpoint" || Number.isSafeInteger(freeAt) && freeAt - now() <= TURN_AFTER_MS) soon = true; if (splitModelEntry(ref)) states.push({ ref, blocker, freeAt: Number.isSafeInteger(freeAt) ? freeAt : null }); };
+	const primaryAuth = subscriptionCheck ? await subscriptionCheck({ ...job, agent: agentOf(primary), models: [...new Set([primary, ...(job.auxiliaryModels ?? [])])] }) : null;
 	// Changing models cannot make a local mount stop exposing the host's refresh store.
 	if (primaryAuth?.reason === LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH) return { refused: LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH };
-	let subscriptionPrimary = primaryAuth?.rootManaged ?? (primaryAuth?.managed === true || Array.isArray(primaryAuth?.managed) && primaryAuth.managed.length > 0);
+	let subscriptionPrimary = planned(primaryAuth);
 	for (const ref of [...new Set(locked ? [locked] : [primary, ...job.fallbackModels])]) {
 		const split = splitModelEntry(ref);
 		// Issue #1778: `closed` are the models whose agent takes no jobs. Nothing of theirs is waited for, their login included. They keep their billing: a list that begins on a
 		// plan does not go on to a key because its first model was given to another agent (`primaryAuth`).
 		if (closed.includes(ref)) { held(ref, "unavailable"); log("model_candidate_skipped", { model: split ? ref : null, reason: AGENT_NOT_ALLOWED }); continue; }
 		if (!split || !modelOnList(job.models, split.provider, split.model)) { held(ref, "unavailable"); log("model_candidate_skipped", { model: split ? ref : null, reason: "model-not-allowed" }); continue; }
-		const candidate = { ...job, provider: split.provider, model: split.model, models: [...new Set([ref, ...(job.auxiliaryModels ?? [])])] };
+		// Issue #1843: the agent of this very model, which is the one that is asked whether it has room. pi's is named by nothing.
+		const { agent: _agent, ...plain } = job, agent = agentOf(ref);
+		const candidate = { ...plain, ...(agent === undefined ? {} : { agent }), provider: split.provider, model: split.model, models: [...new Set([ref, ...(job.auxiliaryModels ?? [])])] };
 		// The candidate's own subscription check, handed to `reservationFor` (issue #1008): null without one.
 		let checked = null;
 		if (subscriptionCheck) {
 			const subscription = await subscriptionCheck(candidate);
 			checked = subscription;
 			if (subscription.unavailable) throw new Error("subscription state unavailable");
-			if (ref === primary && (subscription.rootManaged ?? (subscription.managed === true || Array.isArray(subscription.managed) && subscription.managed.length > 0))) subscriptionPrimary = true;
-			if (subscriptionPrimary && !(subscription.rootManaged ?? (subscription.managed === true || Array.isArray(subscription.managed) && subscription.managed.length > 0))) {
+			if (ref === primary && planned(subscription)) subscriptionPrimary = true;
+			if (subscriptionPrimary && !planned(subscription)) {
 				held(ref, "other-class");
 				log("model_candidate_skipped", { model: ref, reason: "auth-mixed-billing" });
 				continue;
@@ -170,9 +184,13 @@ export async function selectFailoverJob(job, { redis, id, closed = [], retry = f
 		if (bad) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: bad }); continue; }
 		if (needsLarger && (!Number.isFinite(largerThan) || !(modelView(ref)?.contextWindow > largerThan))) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: "context-too-small" }); continue; }
 		if (!locked) {
-			const cooldown = await readModelCooldown(redis, ref, { now, login: payerCooled(candidate, checked) });
-			const failedHere = previous?.safe === true && previous.ref === ref && previous.failure?.kind !== "context-overflow";
-			if (cooldown || failedHere) { if (ref === primary) why = "fallback-cooldown"; if (!failedHere) wait ??= "model-cooldown"; held(ref, cooldown ? "cooldown" : "unavailable", cooldown?.until ?? null); log("model_candidate_skipped", { model: ref, reason: failedHere ? "previous-attempt" : "cooldown" }); continue; }
+			// Issue #1843: what a provider told pi says nothing of another agent's plan, which its own door has asked for.
+			const cooldown = agent === undefined || agent === DEFAULT_AGENT ? await readModelCooldown(redis, ref, { now, login: payerCooled(candidate, checked) }) : null;
+			const failedHere = previous?.safe === true && previous.ref === ref && previous.failure?.kind !== "context-overflow" && ref !== limitAgain;
+			// Its turn comes again once its plan has room, which a cooldown with no time of the provider's own may say later than the plan does.
+			const turns = failedHere && previous.failure?.kind === "quota-exhausted" && planned(checked);
+			if (turns && !cooldown) again = ref;
+			if (cooldown || failedHere) { if (ref === primary) why = "fallback-cooldown"; if (!failedHere || turns && cooldown) wait ??= "model-cooldown"; held(ref, cooldown ? "cooldown" : "unavailable", cooldown?.until ?? null); log("model_candidate_skipped", { model: ref, reason: failedHere && !(turns && cooldown) ? "previous-attempt" : "cooldown" }); continue; }
 		}
 		const reservationJob = { ...candidate, maxCostMicros: reservationFor(candidate, checked) };
 		if (modelDollarRows(limits, [ref]).length > 0 && !Number.isSafeInteger(reservationJob.maxCostMicros)) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: "model-cost-cap-missing" }); continue; }
@@ -180,5 +198,7 @@ export async function selectFailoverJob(job, { redis, id, closed = [], retry = f
 		if (!(await acquireEndpoints(candidate))) { wait ??= "endpoint"; held(ref, "endpoint"); log("model_candidate_skipped", { model: ref, reason: "endpoint-busy" }); continue; }
 		return { job: { ...candidate, modelWhy: ref === primary ? "primary" : locked ? previous?.modelWhy ?? "fallback-unavailable" : why }, ref };
 	}
+	// This one can go now, and no other can before long.
+	if (again !== null && !(wait && soon)) return { again };
 	return wait ? { wait, until: now() + MODEL_RECHECK_MS, ...(resets.length ? { resetAt: Math.min(...resets) } : {}), strategy: "failover", models: states, ...(typeof connection === "string" ? { connection } : {}), ...(credit === undefined ? {} : { credit }) } : { refused: (locked && closed.includes(locked)) || closed.includes(primary) && subscriptionPrimary && !otherWhy ? AGENT_NOT_ALLOWED : "model-failover-no-candidate" };
 }

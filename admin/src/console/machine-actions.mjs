@@ -334,7 +334,7 @@ export function machineLines(name, host, plan, now = Date.now(), held = null, mi
   if (name === "host-agent-try") { const agent = TRIAL_AGENTS[plan.agent]; return [
     `Try ${agent.label} ${plan.version} on ${host} now`,
     `Its worker builds an image from ${host}'s own job image, with ${agent.label} from ${agent.maker} in it (about 400 MB, once), and runs it in one container on a stand-in model.`,
-    "That container has no network, no login, no token and no repository of yours, so a trial costs nothing. No job runs with it afterwards either: every automation goes on with pi.",
+    "That container has no network, no login, no token and no repository of yours, so a trial costs nothing. It changes no choice of yours: it is what this machine needs to have passed before a job can run with it.",
     ...(plan.running ? ["A trial is going there now: confirming starts no second one."] : []), ...lastText(plan.last, now, `The last trial there, of ${TRIAL_AGENTS[plan.last?.agent]?.label ?? "an agent"}, was`, trialFault(plan.last?.reason)), audited(name),
   ]; }
   if (name === "host-venue-check") return [`Check ${venueText(plan.venue)} on ${host} now`, `Its worker runs doctor's live check of that venue alone${/^openshell/.test(plan.venue) ? ": it asks OpenShell and its gateway, starts no sandbox" : ": it starts a small container there"}, and stops after ${plan.boundSec} seconds at most. No model is called.`, ...(plan.running ? ["A check is going there now: confirming starts no second one."] : []), ...lastText(plan.last, now, `The last check, of ${venueText(plan.last?.venue)}, was`), audited(name)];

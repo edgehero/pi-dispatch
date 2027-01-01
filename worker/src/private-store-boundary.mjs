@@ -19,11 +19,11 @@ export function mcpAuthStoreDir({ authStoreDir = null, settingsFile }) {
 }
 
 /**
- * That folder where it exists, or where one is about to: `asked()` says whether mcp.json gives this host a sign-in, since a
- * person may sign in while a job runs. Null otherwise: a host that keeps none has nothing a job's folder could expose, so a
+ * Such a folder where it exists, or where one is about to: `asked()` says whether something here asks for a sign-in, as mcp.json does for a server and a
+ * person's choice for an agent that is not pi (issue #1843), since one may be made while a job runs. Null otherwise: a host that keeps none has nothing a job's folder could expose, so a
  * job whose folder is above it (a home folder) goes on running as before.
  */
-export function heldMcpAuthStore(dir, { fs = realFs, asked = () => false } = {}) {
+export function heldPrivateStore(dir, { fs = realFs, asked = () => false } = {}) {
 	if (asked() === true) return dir;
 	try { fs.lstatSync(dir); return dir; } catch (error) { return ["ENOENT", "ENOTDIR"].includes(error?.code) ? null : dir; }
 }
@@ -94,4 +94,16 @@ export function privateStoreExposed(folder, storeDir, { fs = realFs, resolvedFol
 		if (identityAt(ancestor, fs) === mountedId) return true;
 		if (dirname(ancestor) === ancestor) return false;
 	}
+}
+
+/**
+ * Which of this machine's private stores a job in `folder` could read, by the reason it is refused for, or null. Asked as a job is prepared and again right before each of its containers, since a sign-in may be made in between, or while a job sleeps (issue #1843).
+ * The last three are asked per job: an MCP sign-in, one of an agent that is not pi and the relay's first use each make their folder while a worker runs (issues #1264, #1843, #1311).
+ */
+export function storeInFolder(folder, { authStoreDir = null, mcpAuthStore = null, agentAuthStore = null, modelRelayFolder = null } = {}, { fs = realFs, resolvedFolder = null } = {}) {
+	const holds = (store) => privateStoreExposed(folder, store, { fs, resolvedFolder });
+	if (holds(authStoreDir)) return LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH;
+	if (holds(mcpAuthStore?.() ?? null)) return LOCAL_FOLDER_HOLDS_MCP_SIGN_INS;
+	if (holds(agentAuthStore?.() ?? null)) return LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH;
+	return holds(modelRelayFolder?.() ?? null) ? LOCAL_FOLDER_HOLDS_MODEL_KEYS : null;
 }

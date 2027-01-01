@@ -497,8 +497,13 @@ export const MODEL_ROLE_REFUSAL_WHY = Object.freeze({
   "model-roles-invalid": "fallbacks on both its role and its trigger, or more than 16 models",
   // Issue #1683: a shared pool, looked up beside the role step.
   "model-pool-unknown": "a shared pool that is not there",
-  // Issue #1778: the agent a person chose for its models, whose jobs do not run in this release.
-  "agent-not-allowed": "an agent that takes no jobs yet",
+  // Issues #1778 and #1843: the agent a person chose for its models.
+  "agent-not-allowed": "it is kept with pi, and its pool has no share for pi",
+  "agent-signed-out": "nobody signed in to the agent of its model",
+  "agent-trial-failed": "the agent of its model did not pass its trial",
+  "agent-address-blocked": "a blocklist closes an address the agent of its model needs",
+  "agent-venue-unsupported": "the agent of its model needs Docker or Podman",
+  "agent-guarantee-missing": "it needs what the agent of its model can't do",
   "auth-route-unbounded": "a plan and an API key in one pool, and no limit on what it may cost",
 });
 

@@ -789,10 +789,10 @@ export function directoriesOverlap(a, b, { fs = nodeFs } = {}) {
  * `skillsDirs` every trigger's `run.skillsDir`, which other populations' jobs load. A partner's shared directories are
  * its exchange's by design, so the pair's `out` and `in` are not an overlap with each other.
  */
-export function residentFolderRefusal(name, residents, { deployment = null, triggers = null, logs = null, jobs = null, sessions = null, residents: residentsDir = null, overlay = null, authStore = null, mcpAuthStore = null, sandboxes = null, envelope = null, artifacts = null, settings = null, triggerFolders = [], skillsDirs = [], scriptRoots = [] } = {}, { fs = nodeFs } = {}) {
+export function residentFolderRefusal(name, residents, { deployment = null, triggers = null, logs = null, jobs = null, sessions = null, residents: residentsDir = null, overlay = null, authStore = null, mcpAuthStore = null, agentAuthStore = null, sandboxes = null, envelope = null, artifacts = null, settings = null, triggerFolders = [], skillsDirs = [], scriptRoots = [] } = {}, { fs = nodeFs } = {}) {
 	const entry = residents[name];
 	const own = ownDirectories(entry);
-	const fixed = [["deployment", deployment], ["triggers", triggers], ["logs", logs], ["jobs", jobs], ["sessions", sessions], ["residents", residentsDir], ["overlay", overlay], ["auth-store", authStore], ["auth-store", mcpAuthStore], ["sandboxes", sandboxes], ["envelope", envelope], ["artifacts", artifacts], ["settings", settings], ...triggerFolders.map((folder) => ["trigger-folder", folder]), ...skillsDirs.map((dir) => ["skills", dir]), ...scriptRoots.map((dir) => ["scripts", dir])].filter(([, path]) => typeof path === "string" && path !== "");
+	const fixed = [["deployment", deployment], ["triggers", triggers], ["logs", logs], ["jobs", jobs], ["sessions", sessions], ["residents", residentsDir], ["overlay", overlay], ["auth-store", authStore], ["auth-store", mcpAuthStore], ["auth-store", agentAuthStore], ["sandboxes", sandboxes], ["envelope", envelope], ["artifacts", artifacts], ["settings", settings], ...triggerFolders.map((folder) => ["trigger-folder", folder]), ...skillsDirs.map((dir) => ["skills", dir]), ...scriptRoots.map((dir) => ["scripts", dir])].filter(([, path]) => typeof path === "string" && path !== "");
 	for (const mine of own) {
 		try {
 			for (const [kind, path] of fixed) if (directoriesOverlap(mine.path, path, { fs })) return { reason: "folder-overlap", field: mine.field, with: kind };

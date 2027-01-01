@@ -6,7 +6,6 @@
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { connectionRowFields } from "@edgehero/pi-dispatch/auth-policy";
 import { renderEnvValue } from "@edgehero/pi-dispatch/env-file";
-import { AGENT_NO_JOBS } from "@edgehero/pi-dispatch/plan-use-view";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "@edgehero/pi-dispatch/subscription-routes";
 import { extraUsageOf } from "../../login-reach.mjs";
 import { choiceHead, machineChangesLogins } from "../../logins-view.mjs";
@@ -93,7 +92,7 @@ export function loginsEach(view) {
 export function loginsAgent(view) {
   const m = loginsOf(view), agents = m.agent ? [] : m.auth.agents ?? [], off = m.agent ? [] : m.auth.agentsOff ?? [];
   if (agents.length + off.length === 0) return html``;
-  return wfCard({ title: "Antigravity", sub: "Google's own agent, on limits of its own", body: html`<ul class="plu">${agents.map((at) => agentItem(at, m.now, { mends: agentMends(view, at) }))}${off.map((at) => agentOff(view, at))}</ul>${agents.length === 0 ? null : note("They are apart from the month that pi draws from. pi runs every job.")}` });
+  return wfCard({ title: "Antigravity", sub: "Google's own agent, on limits of its own", body: html`<ul class="plu">${agents.map((at) => agentItem(at, m.now, { mends: agentMends(view, at) }))}${off.map((at) => agentOff(view, at))}</ul>${agents.length === 0 ? null : note("They are apart from the month that pi draws from.")}` });
 }
 /** Where the program is on its machine, as that machine said it: an operator's alone (`readSubscriptionStatus`, `text`), and null for anybody else or where it was not read. */
 const agentPath = (view, at, field = "path") => (view.role === "operator" ? view.data?.loginText?.agentUse?.[at.host]?.[at.agent]?.[field] ?? null : null);
@@ -107,7 +106,7 @@ const pathPart = (what) => html`<aside data-agent-path>${what}</aside>`;
 function agentOff(view, at) {
   const line = agentLine(agentPath(view, at));
   const how = view.role !== "operator" ? "An operator can turn that on." : line === null ? html`Set ${code("PI_ANTIGRAVITY_BIN")} in the ${code(".env")} of ${at.host} to where it is, and start its worker again.` : html`Put this line in the ${code(".env")} of ${at.host} and start its worker again.`;
-  return html`<li><div class="plu-h"><b>Antigravity is on ${at.host}</b></div><p class="plu-q">Its limits are not shown yet. ${how}</p>${line === null ? null : pathPart(line)}${line === null ? null : html`<p class="plu-q">The worker then asks it how full it is, while a page like this one is open. ${AGENT_NO_JOBS}</p>`}</li>`;
+  return html`<li><div class="plu-h"><b>Antigravity is on ${at.host}</b></div><p class="plu-q">Its limits are not shown yet. ${how}</p>${line === null ? null : pathPart(line)}${line === null ? null : html`<p class="plu-q">The worker then asks it how full it is, while a page like this one is open.</p>`}</li>`;
 }
 /** What an operator can do about one that gave no answer: the line with the right path, or the question to ask it by hand. */
 function agentMends(view, at) {

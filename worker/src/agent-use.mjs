@@ -12,8 +12,8 @@
  * IT IS OFF UNTIL A PERSON NAMES THE PROGRAM (`PI_ANTIGRAVITY_BIN`). Until then the worker looks whether it is there and starts nothing (`findAntigravity`, issue #1841), so a page can
  * give the line that turns it on. That page is a person's: the path often holds the name of an account, and only an operator gets it (`text`, subscription-status.mjs).
  *
- * NO JOB READS IT and no job runs it: it is run by the worker, on the machine itself, for a page that is open, at most once in five minutes. What a job
- * would do with a number is part of the switch that lets a job run with this agent, and none does.
+ * NO JOB READS IT and no job runs it: it is run by the worker, on the machine itself, for a page that is open, at most once in five minutes. A job of this agent
+ * has a sign-in of its own, and that one is asked right before its start (`agent-runtime.mjs`).
  *
  * GOOGLE DOES NOT DOCUMENT THE FIELDS of the answer. `normalizeAntigravityUse` takes the shape that was seen, and any other is no number: a page
  * then says "not known", and never that there is room.
@@ -74,12 +74,12 @@ export function overageOf(text) {
  * It leads a process group of its own, which is ended whole however it ended, as a health probe's is (health-probe.mjs): this program starts a server of its own beside it, and
  * one left behind every five minutes would fill the machine. `exit` is what counts and not `close`, since what it left behind can hold its output open.
  */
-export const runAgent = (bin, args, { env = process.env, timeoutMs = RUN_MS, signal = null, spawnFn = spawn } = {}) => new Promise((resolve) => {
+export const runAgent = (bin, args, { env = process.env, timeoutMs = RUN_MS, signal = null, spawnFn = spawn, hear = null } = {}) => new Promise((resolve) => {
 	const none = { code: null, stdout: "" };
 	if (signal?.aborted) return resolve(none);
-	let child, bytes = 0, done = false, tail = null;
+	let child, bytes = 0, done = false, tail = null, said = "";
 	const chunks = [];
-	try { child = spawnFn(bin, args, { cwd: "/", env: environmentOf(env), stdio: ["ignore", "pipe", "ignore"], shell: false, detached: true, windowsHide: true }); } catch { return resolve(none); }
+	try { child = spawnFn(bin, args, { cwd: "/", env: environmentOf(env), stdio: ["ignore", "pipe", hear === null ? "ignore" : "pipe"], shell: false, detached: true, windowsHide: true }); } catch { return resolve(none); }
 	const endGroup = () => { try { if (Number.isSafeInteger(child.pid)) process.kill(-child.pid, "SIGKILL"); } catch { /* It is gone, which is what this wants. */ } };
 	// With no file left to open there is no pipe, and the error comes after this.
 	if (!child.stdout) { child.on("error", () => {}); endGroup(); return resolve(none); }
@@ -91,15 +91,20 @@ export const runAgent = (bin, args, { env = process.env, timeoutMs = RUN_MS, sig
 		signal?.removeEventListener("abort", stop);
 		endGroup();
 		child.stdout.destroy();
+		child.stderr?.destroy();
 		resolve(answer);
 	};
 	const stop = () => finish(none), timer = setTimeout(stop, timeoutMs);
 	signal?.addEventListener("abort", stop, { once: true });
 	child.on("error", stop);
 	child.stdout.on("error", stop);
+	child.stderr?.on("error", () => {});
+	child.stderr?.on("data", (chunk) => { if (said.length < 4096) said += chunk.toString("utf8").slice(0, 4096); });
 	child.stdout.on("data", (chunk) => { bytes += chunk.length; if (bytes > LIMITS.answerBytes) stop(); else chunks.push(chunk); });
 	child.on("exit", (code) => {
 		if (done) return;
+		// Its words come beside its end, so they get a moment. Only whether they hold `hear` is kept: they may name an account.
+		if (code !== 0 && hear !== null) return void setTimeout(() => finish({ code, stdout: "", heard: hear.test(said) }), 50);
 		if (code !== 0) return finish({ code, stdout: "" });
 		endGroup();
 		const answer = () => finish({ code: 0, stdout: Buffer.concat(chunks).toString("utf8") });
@@ -110,6 +115,8 @@ export const runAgent = (bin, args, { env = process.env, timeoutMs = RUN_MS, sig
 	});
 });
 
+/** How it says that nobody is signed in. */
+const SIGNED_OUT = /not signed in/i;
 /**
  * Ask the program on this machine. `{ state, overage, windows }`, `windows` null for an answer in another shape than the one that was seen, and never thrown.
  */
@@ -117,8 +124,9 @@ export async function readAntigravityUse({ bin, now = Date.now, run = runAgent, 
 	// env-internal HOME: the folder of the account that runs the worker, where Antigravity keeps its own settings.
 	let settings = "";
 	try { settings = readFile(join(env.HOME || homedir(), ".gemini", "antigravity-cli", "settings.json"), "utf8"); } catch { /* It says nothing, so unknown. */ }
-	const overage = overageOf(settings), signed = await run(bin, ["login", "--status"], { env, signal });
-	if (signed.code === 1) return { state: "signed-out", overage, windows: null };
+	const overage = overageOf(settings), signed = await run(bin, ["login", "--status"], { env, signal, hear: SIGNED_OUT });
+	// It ends with 1 as well where Google did not answer whether its sign-in still counts, and says that in other words (seen with 1.6.7, issue #1843).
+	if (signed.code === 1 && signed.heard !== false) return { state: "signed-out", overage, windows: null };
 	if (signed.code !== 0) return { state: "failed", overage, windows: null };
 	const got = await run(bin, ["usage", "--json"], { env, signal });
 	if (got.code !== 0) return { state: "failed", overage, windows: null };

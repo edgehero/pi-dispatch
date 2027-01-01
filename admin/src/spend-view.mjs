@@ -25,6 +25,8 @@ export function moneyOf(row, short = false) {
     planRuns: count(row.planRuns) ?? 0, planListMicros: amount(row.planListMicros) ?? 0, planListAtLeast: (row.planListUnknown ?? 0) > 0 || short,
     // Only once a credit paid for one, as in `paidOf`.
     ...(row.creditRuns > 0 ? { creditRuns: count(row.creditRuns), creditMicros: amount(row.creditMicros), creditAtLeast: short } : {}),
+    // Issue #1843: only once another agent than pi ran some of `planRuns`, which have no list price.
+    ...(row.agentRuns > 0 ? { agentRuns: count(row.agentRuns) } : {}),
   };
 }
 
@@ -105,7 +107,9 @@ export function spendNumbers(p, { fullPaths = false, lacking = false } = {}) {
     byRepository: rows(paid?.repository, (r) => { const at = placeOf(r.key, fullPaths); return { name: at.name, folder: at.folder, projects: (p?.repoProjects?.[r.key ?? "(no target)"] ?? []).filter((id) => typeof id === "string" && ID.test(id)) }; }),
     byModel: rows(paid?.model, (r) => ({ model: r.key })),
     // A plan's own calls are paid to nobody: runs and their list price, and no paid number.
-    byPlan: Array.isArray(paid?.plan) ? paid.plan.map((r) => ({ plan: r.key, runs: count(r.runs), planListMicros: amount(r.planListMicros), planListAtLeast: (r.planListUnknown ?? 0) > 0 || short })) : null,
+    byPlan: Array.isArray(paid?.plan) ? paid.plan.map((r) => ({ plan: r.key, runs: count(r.runs), planListMicros: amount(r.planListMicros), planListAtLeast: (r.planListUnknown ?? 0) > 0 || short, ...(r.agentRuns > 0 ? { agentRuns: count(r.agentRuns) } : {}) })) : null,
+    // Issue #1843: what another agent took of its own plan, in percent of each of its limits and at least; null where no run says. No field where no run was with one.
+    ...(Array.isArray(paid?.agents) && paid.agents.length > 0 ? { agentUse: paid.agents.map((r) => ({ agent: r.agent, machine: r.host, runs: count(r.runs), unsaid: count(r.unsaid) ?? 0, used: r.used === null ? null : r.used.map(({ window, used }) => ({ window, percent: used })) })) } : {}),
     byLogin: Array.isArray(paid?.login) ? paid.login.map((r) => ({ login: r.key, machine: r.host, provider: r.provider, runs: count(r.runs), planListMicros: amount(r.planListMicros), planListAtLeast: (r.planListUnknown ?? 0) > 0 || short })) : null,
     byCredit: Array.isArray(paid?.credit) ? paid.credit.map((r) => ({ login: r.key, machine: r.host, runs: count(r.runs), creditMicros: amount(r.creditMicros), creditAtLeast: short })) : null,
     bySkill: rows(paid?.flow, (r) => ({ skill: r.key })),

@@ -5,6 +5,7 @@
  * COLOUR SAYS WHO PAYS: blue runs on a plan, ink costs dollars, a dashed outline is left out now. No colour stands for a model: its name
  * does, and its letter where the name has no room. The order is the pool's own and never changes.
  */
+import { MODEL_AGENT_NAMES, agentLabel } from "@edgehero/pi-dispatch/model-agents";
 import { modelSelectionShares, modelShareText } from "@edgehero/pi-dispatch/model-ref";
 import { isPlanName, joinNames, providerPlanOrKey } from "../pool-cost-words.mjs";
 import { poolTitleOf, poolTotals } from "../pool-names.mjs";
@@ -15,6 +16,8 @@ export { poolTitleOf };
 export const MIX_NAMES_MAX = 6;
 const LEAST_PX = 4;
 const list = (v) => (Array.isArray(v) ? v : []);
+/** What stops a model, after its name: with a small letter, but for an agent's own name. */
+export const midSentence = (stop) => (Object.values(MODEL_AGENT_NAMES).flat().some((agent) => stop.startsWith(`${agentLabel(agent)} `)) ? stop : stop.charAt(0).toLowerCase() + stop.slice(1));
 export const letterOf = (i) => String.fromCharCode(65 + i);
 /** A model by the last part of its name, and by more of it where two of the names beside it end the same. */
 export function shortOf(refs) {

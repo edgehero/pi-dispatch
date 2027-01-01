@@ -13,7 +13,7 @@ import { checkResidentFolders } from "./resident-folder-guard.mjs";
 import { checkSecretFilesPlacement } from "./secret-files-placement.mjs";
 import { readLocalWorkspaceIdentity } from "./local-workspace.mjs";
 import { FORGE_KINDS, LOCAL_EVENT_ID_RE } from "./triggers.mjs";
-import { LOCAL_FOLDER_HOLDS_MCP_SIGN_INS, LOCAL_FOLDER_HOLDS_MODEL_KEYS, LOCAL_FOLDER_HOLDS_SCRIPTS, LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH, privateStoreExposed, scriptsExposed } from "./private-store-boundary.mjs";
+import { LOCAL_FOLDER_HOLDS_SCRIPTS, scriptsExposed, storeInFolder } from "./private-store-boundary.mjs";
 export { LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH } from "./private-store-boundary.mjs";
 
 const exec = promisify(execFile);
@@ -52,7 +52,7 @@ export const LOCAL_FOLDER_HOLDS_ENVELOPE = "local-folder-holds-envelope";
  * default keeps a directly-constructed call (tests, older wiring) honest: a job with no derived
  * context is a manual run.
  */
-export async function prepareLocalWorkspace({ folder: named, task, jobDir, git = defaultGit, event = { source: "manual" }, fs = realFs, jobPaths = null, envelopeFile = null, sandboxDir = null, authStoreDir = null, mcpAuthStore = null, modelRelayFolder = null, scriptRoots = [], residentDirectories = null, portfolio = null, roadmap = null, watch = null, watchDecisionModel = null, watchSecrets = null, localWorkspace = null, secretFilesJobsDir = null }) {
+export async function prepareLocalWorkspace({ folder: named, task, jobDir, git = defaultGit, event = { source: "manual" }, fs = realFs, jobPaths = null, envelopeFile = null, sandboxDir = null, authStoreDir = null, agentAuthStore = null, mcpAuthStore = null, modelRelayFolder = null, scriptRoots = [], residentDirectories = null, portfolio = null, roadmap = null, watch = null, watchDecisionModel = null, watchSecrets = null, localWorkspace = null, secretFilesJobsDir = null }) {
 	requirePath(fs, named, `local folder does not exist: ${named}`, "the local folder");
 	// Issue #504 part B: the folder is RESOLVED here, once, and the resolved path is the one everything below reads and the
 	// one the container mounts (`workspace`). The raw string was mounted before, so a link below a job path swapped after
@@ -77,11 +77,8 @@ export async function prepareLocalWorkspace({ folder: named, task, jobDir, git =
 		return { outcome: "policy", reason: "local-event-invalid" };
 	}
 	try {
-		if (privateStoreExposed(named, authStoreDir, { fs, resolvedFolder: folder })) return { outcome: "policy", reason: LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH };
-		// Issue #1264: asked per job, since the folder is made by the first sign-in, which a worker need not restart for.
-		if (privateStoreExposed(named, mcpAuthStore?.() ?? null, { fs, resolvedFolder: folder })) return { outcome: "policy", reason: LOCAL_FOLDER_HOLDS_MCP_SIGN_INS };
-		// Issue #1311: asked per job too, since the relay's first use makes the folder.
-		if (privateStoreExposed(named, modelRelayFolder?.() ?? null, { fs, resolvedFolder: folder })) return { outcome: "policy", reason: LOCAL_FOLDER_HOLDS_MODEL_KEYS };
+		const store = storeInFolder(named, { authStoreDir, mcpAuthStore, agentAuthStore, modelRelayFolder }, { fs, resolvedFolder: folder });
+		if (store !== null) return { outcome: "policy", reason: store };
 		// Issue #1362: nor a folder this machine runs scripts from, or one in it. What a job leaves there outlives the job, and
 		// could be chosen later as a script the worker itself runs, when no trigger names the folder any more.
 		if (scriptsExposed(named, scriptRoots, { fs, resolvedFolder: folder })) return { outcome: "policy", reason: LOCAL_FOLDER_HOLDS_SCRIPTS };
@@ -230,7 +227,9 @@ export async function prepareLocalWorkspace({ folder: named, task, jobDir, git =
 	// `portfolio: true` only when the snapshot was written (issue #505): the plan collector requires prepare to have
 	// agreed, beside the pickup and the live file at collection, so a job that ran without the facts writes no plan.
 	// `roadmap` likewise, the project it keeps, only when its snapshot was written (issue #1254).
-	return { workspace: folder, jobDir, outboxDir, sha, materialised: written, ...(typeof snapshot?.body === "string" ? { portfolio: true } : {}), ...(typeof roadmapSnapshot?.body === "string" ? { roadmap: roadmap.project } : {}) };
+	// Issue #1843: asked again before each container of this job, which may come long after this (`run-container.mjs`).
+	const storeHeld = (workspace) => storeInFolder(workspace, { authStoreDir, mcpAuthStore, agentAuthStore, modelRelayFolder }, { fs });
+	return { workspace: folder, jobDir, outboxDir, sha, storeHeld, materialised: written, ...(typeof snapshot?.body === "string" ? { portfolio: true } : {}), ...(typeof roadmapSnapshot?.body === "string" ? { roadmap: roadmap.project } : {}) };
 }
 
 /**

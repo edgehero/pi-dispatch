@@ -14025,6 +14025,7 @@ test("BY SHAPE: every function of doctor.mjs that opens a Valkey client is the d
 		defaultReadHosts: "readHosts",
 		defaultDollarKeysExist: "dollarKeysExist",
 		defaultReadAppliedSplit: "readAppliedSplit",
+		defaultReadAgentStandings: "readAgentStandings",
 		defaultReadModelCooldowns: "readModelCooldowns",
 		defaultPublishDoctor: "publishDoctor",
 		defaultReadCapacity: "readCapacity",

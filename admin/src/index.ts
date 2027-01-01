@@ -178,6 +178,7 @@ import { getPricedModel, isZeroRated, listPricedModels, piAiVersion, reprice } f
 import { clipData, escapeInterpreted, scrubControls, scrubControlsPerLine, setGlyphs } from "./panel.mjs";
 import { gateDialogs } from "./dialog-gate.mjs";
 import { grantsDirOf, openSandbox, sandboxEgress, sandboxVenuePolicy } from "@edgehero/pi-dispatch/sandbox";
+import { deploymentStores, standingStores } from "@edgehero/pi-dispatch/private-stores";
 import { makeSandboxMonitor } from "@edgehero/pi-dispatch/sandbox-session-watch";
 import { sizeBits, renderStatus, renderRuns, renderBudget, renderScopedLimits, renderTriggers, renderSettingsView, renderAllocations } from "./render.mjs";
 import { makeDashboard, createDashboardDeps, switchCommandHalf, switchCommandLost, switchFailure, switchShortRow, withAuditedWrites } from "./dashboard.ts";
@@ -2305,8 +2306,12 @@ export async function openSandboxSession(paths: any, jobId: string, io: any = {}
   // The runtime the run's venue launches through, learned in `beforeLaunch`; "docker" only before that point, where
   // no line below reads it.
   let runtime = "docker";
+  // Issue #1843: where its sign-ins are is the deployment's own to say, in its `.env`: pi's environment may not have it.
+  const pointed = io.deploymentDir ?? pointerState().deploymentDir ?? null, deployment = pointed ?? process.cwd();
+  const settingsFile = paths.settingsFile ?? "settings.json";
   const result = await openSandbox({
     jobId,
+    stores: pointed === null ? standingStores({ authStoreDir: env.PI_AUTH_STORE_DIR ? resolvePath(env.PI_AUTH_STORE_DIR) : null, settingsFile: resolvePath(settingsFile) }) : deploymentStores(pointed, { env, settingsFile }),
     sandboxDir: paths.sandboxDir,
     retentionHours: paths.sandboxRetentionHours,
     // env-internal TERM: the operator's own terminal type, passed through to the sandbox shell.
@@ -2325,7 +2330,7 @@ export async function openSandboxSession(paths: any, jobId: string, io: any = {}
     onNetworkKept: (network: string, reason: string) => write(`\nthe egress network ${network} was kept (${reason}): start the rootless network keeper, and the worker's retention sweep removes it\n`),
     // Issue #918: the deployment folder's grant folder, never the pi process's working directory, so a private endpoint
     // grant a gone network left in this sandbox's subnet is cleared before the shell opens; said when it cannot be.
-    grantsDirFor: (bin: string) => grantsDirOf(io.deploymentDir ?? pointerState().deploymentDir ?? process.cwd(), bin),
+    grantsDirFor: (bin: string) => grantsDirOf(deployment, bin),
     onGrantsUnchecked: (dir: string) => write(`\nwarning: ${dir} is not here, so whether a private endpoint grant left by a job network that is gone sits in this sandbox's subnet could not be checked\n`),
     // Issue #446: the clock the past-window refusal reads, seamed like the rest. No `pin`: the panel offers none, so a
     // run past its window is refused here with the CLI command that pins it.

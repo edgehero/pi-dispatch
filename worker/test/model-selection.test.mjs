@@ -6,6 +6,7 @@ import { readModelSelection, modelSelectionKey, armModelSelection, allowModelSel
 import { modelCooldownKey } from "../src/model-cooldowns.mjs";
 import { parseScopedLimits, modelDollarRows } from "../src/scoped-limits.mjs";
 import { dayKey } from "../src/budget.mjs";
+import { agentBinding } from "../src/agents.mjs";
 import { modelSelectionRedis } from "./helpers/model-selection-redis.mjs";
 
 const NOW = 1_800_000_000_000;
@@ -464,4 +465,28 @@ test("an exhausted auxiliary does not grant a selected root permission to change
 	const waited = await select(redis, { subscriptionPolicyCheck: policy, subscriptionCheck: async () => ({ ...exhausted(NOW + 120_000), rootManaged: false, auxiliary: true }) }, override);
 	assert.equal(waited.wait, "subscription-quota");
 	assert.equal((await readModelSelection(redis, "job")).phase, "selected");
+});
+
+// Issue #1843: one model with a line for pi and one for another agent. Each has a plan and limits of its own, so each can be full by itself.
+test("issue #1843: a line that can't start leaves the draw, whichever agent's it is, and the others keep their shares exactly", async () => {
+	const NEON = "google-ai-ultra/gemini-4-neon", KEY = "openrouter/a", OTHER = "openrouter/b", MINE = "a".repeat(64);
+	const modelSelection = { strategy: "random", candidates: [NEON, KEY, OTHER], weights: { [KEY]: 3, [OTHER]: 2 }, agents: { [NEON]: { antigravity: 4, pi: 1 } } };
+	const plan = (ref, { full }) => (candidate) => (`${candidate.provider}/${candidate.model}` !== ref ? { ok: true, managed: false } : full ? exhausted(NOW + 60_000) : { ok: true, managed: [{}], rootManaged: true, binding: MINE });
+	const run = ({ room = { ok: true }, full = false, selection = modelSelection }) => (randomInt) => selectRandomModelJob({ provider: "x", model: "y", models: [NEON, KEY, OTHER], modelSelection: selection, maxCostUsd: "2.00", maxCostMicros: 2_000_000 }, {
+		redis: modelSelectionRedis(), id: "job", now: () => NOW, randomInt, checkCandidate: async () => null, agentRoom: async () => room, reservationFor: () => 0,
+		subscriptionPolicyCheck: async () => ({ ok: true, classes: Object.fromEntries(selection.candidates.map((ref) => [ref, ref === NEON ? "subscription" : "api"])), bindings: { [NEON]: MINE } }),
+		subscriptionCheck: async (candidate) => (candidate.agent === "antigravity" ? { ok: true, managed: [], rootManaged: true, binding: agentBinding("antigravity") } : plan(NEON, { full })(candidate)),
+	});
+	const shares = async (case_) => (await exactShares(async (randomInt) => { const got = await run(case_)(randomInt); return got.wait ?? got.refused ?? `${got.ref} ${got.job.agent ?? "pi"}`; })).shares;
+	const wait = { ok: false, wait: "agent-limit", until: NOW + 30_000, resetAt: NOW + 30_000 };
+	assert.deepEqual(await shares({}), { [`${NEON} antigravity`]: "2/5", [`${NEON} pi`]: "1/10", [`${KEY} pi`]: "3/10", [`${OTHER} pi`]: "1/5" });
+	assert.deepEqual(await shares({ full: true }), { [`${NEON} antigravity`]: "4/9", [`${KEY} pi`]: "1/3", [`${OTHER} pi`]: "2/9" }, "pi's plan is full, and the other agent's has room");
+	assert.deepEqual(await shares({ room: wait }), { [`${NEON} pi`]: "1/6", [`${KEY} pi`]: "1/2", [`${OTHER} pi`]: "1/3" }, "and the other way round");
+	assert.deepEqual(await shares({ room: wait, full: true }), { [`${KEY} pi`]: "3/5", [`${OTHER} pi`]: "2/5" });
+
+	const alone = { ...modelSelection, candidates: [NEON], weights: undefined };
+	const both = await run({ room: wait, full: true, selection: alone })(() => 0);
+	assert.deepEqual([both.wait, both.resetAt, both.models.map((row) => row.ref)], ["subscription-quota", NOW + 30_000, [NEON]], "it waits for the first of the two that has room again");
+	const [one] = [await run({ full: true, selection: alone })(() => 0)];
+	assert.equal(one.job.agent, "antigravity");
 });

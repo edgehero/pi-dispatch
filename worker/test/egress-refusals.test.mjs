@@ -442,6 +442,25 @@ test("the run's page: its address from the grant, or asked beside the start wher
 	assert.deepEqual(tied.rows.map(({ row }) => row.automation), [{ mark: "b2".repeat(8), type: "label", flow: "fix" }]);
 });
 
+test("issue #1843: a job of another agent reaches what that agent needs, that job alone, under every block; and what it reports about itself is refused and asked of nobody", () => {
+	const HOSTS = ["daily-cloudcode-pa.googleapis.com", "oauth2.googleapis.com", "www.googleapis.com"], projects = (egress) => () => [{ id: "shop", members: ["github:acme/web"], egress }];
+	const listsOf = (job, egress, automation = { ok: true, allow: ["own.example"] }, before) => makeJobEgress({ projects: projects(egress), triggerEgress: () => automation, heldBy: async () => ({ held: true }), book: null }).listsOf(job, before);
+	const other = { ...JOB, repo: "acme/web", agent: "antigravity" };
+	assert.deepEqual(listsOf(other, {}), { allow: [HOSTS[0], HOSTS[1], "own.example", HOSTS[2]], block: [], triggerAllow: ["own.example"] });
+	for (const agent of [undefined, "pi", "nobody"]) assert.deepEqual(listsOf({ ...other, agent }, {}).allow, ["own.example"], String(agent));
+	assert.deepEqual(listsOf(other, { block: [HOSTS[2]] }).block, [HOSTS[2]], "a block is handed on, and the proxy judges it first");
+	// A file caught mid-edit takes nothing away, and the agent's own never become the automation's.
+	assert.deepEqual(listsOf(other, {}, { ok: false }, { triggerAllow: ["kept.example"] }), { allow: [HOSTS[0], "kept.example", HOSTS[1], HOSTS[2]], block: [], triggerAllow: ["kept.example"] });
+	const refused = (agent, everyone = { allow: [], block: [] }) => {
+		const book = makeRefusalBook({ now: () => T0 });
+		book.open({ bin: "docker", network: NETWORK, job: { ...JOB, ...(agent === undefined ? {} : { agent }) }, jobId: "one" }).at([{ address: "10.77.1.9" }]);
+		return tieRefusals(["play.googleapis.com", "new.example"].map((host) => ({ ...parseRefusal(line(host)), at: T0 + 60_000 })), { bin: "docker", book, everyone, clock: { at: T0, began: T0, ended: T0 } }).rows.map(({ row }) => [row.host, row.reason]);
+	};
+	assert.deepEqual(refused("antigravity"), [["new.example", "unlisted"]]);
+	assert.deepEqual(refused(undefined), [["play.googleapis.com", "unlisted"], ["new.example", "unlisted"]], "any other job is told");
+	assert.deepEqual(refused("antigravity", { allow: [], block: ["play.googleapis.com"] }), [["play.googleapis.com", "blocked-everyone"], ["new.example", "unlisted"]], "a block that a person wrote is said as it is");
+});
+
 // ── the counts ───────────────────────────────────────────────────────────────────────────────────────
 
 /** The hash commands the store uses, as Valkey answers them. */

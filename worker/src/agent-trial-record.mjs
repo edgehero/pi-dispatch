@@ -9,7 +9,7 @@
  * A record is rebuilt on read: each name and value has to be one of these, and one that is not there is not tried.
  */
 import { ABSENT, ASSERTED } from "./backends.mjs";
-import { GUARANTEE_NAMES } from "./agents.mjs";
+import { AGENTS, GUARANTEE_NAMES } from "./agents.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
 /**
@@ -25,15 +25,20 @@ export const TRIAL_AGENTS = Object.freeze({
 		}),
 		/** The file in the archive, and where the image keeps it. */
 		file: "antigravity", path: "/opt/pi-dispatch/agents/antigravity/agy",
+		/** What it reaches with a real sign-in (measured on 1.6.7, issue #1843): its sign-in, whose it is, and its models. It stops where one of them is shut. Its reports about itself go to another, which it does without. */
+		hosts: Object.freeze(["daily-cloudcode-pa.googleapis.com", "oauth2.googleapis.com", "www.googleapis.com"]), reportsTo: Object.freeze(["play.googleapis.com"]),
 	}),
 });
 export const TRIAL_AGENT_NAMES = Object.freeze(Object.keys(TRIAL_AGENTS));
+/** The addresses a job of `agent` has beside its lists, and those it does without: none for pi, whose providers stand in the lists themselves. */
+export const agentHosts = (agent) => (TRIAL_AGENT_NAMES.includes(agent) ? TRIAL_AGENTS[agent].hosts : []);
+export const agentReportsTo = (agent) => (TRIAL_AGENT_NAMES.includes(agent) ? TRIAL_AGENTS[agent].reportsTo : []);
 
 /** Every probe, with the counts it may say. The image has the same list (`image/runner/src/agent-trial.mjs`), and a test holds the two equal. */
 export const TRIAL_PROBES = Object.freeze({
 	works: ["turns"], rules: ["same"], skills: ["given", "listed", "followed", "helper", "theirs", "fixed"], repository: ["ran", "inside", "under", "left"], exclusion: ["refused", "requests", "offered"],
 	cost: ["asked", "told", "helperAsked", "helperTold", "exact", "shortened"], limit: ["limit", "requests"], tools: ["calls", "keptOut"], account: ["ours", "rules", "none", "exact", "noticed"], question: ["parked", "wentOn", "knewBefore", "extra", "exact"], recovery: ["knewBefore", "exact"],
-	steering: ["arrived", "during"], transcript: ["live"], loaded: ["tools", "skills"], thinking: ["levels", "worked", "differs"], signedOut: ["seconds", "ended"], apart: ["own", "closed"], signIn: ["read", "stood"], voice: ["heard", "stopped"], talk: ["changed"], hidden: ["requests", "told"],
+	steering: ["arrived", "during"], transcript: ["live"], loaded: ["tools", "skills"], thinking: ["levels", "worked", "differs"], signedOut: ["seconds", "ended"], model: ["named", "shortened"], apart: ["own", "closed"], signIn: ["read", "stood"], voice: ["heard", "stopped"], talk: ["changed"], hidden: ["requests", "told"],
 	pause: ["stood"], pinned: ["version", "closed", "fixed"],
 });
 export const TRIAL_PROBE_NAMES = Object.freeze(Object.keys(TRIAL_PROBES));
@@ -58,7 +63,7 @@ export const AGENT_TRIALS_MAX = 64;
 
 const object = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 /** The counts among what a probe says; every other one is yes or no. */
-const COUNTS = new Set(["turns", "given", "listed", "refused", "requests", "asked", "told", "helperAsked", "helperTold", "limit", "calls", "offered", "levels", "worked", "seconds", "tools", "left", "extra"]);
+const COUNTS = new Set(["turns", "given", "listed", "refused", "requests", "asked", "told", "helperAsked", "helperTold", "limit", "calls", "offered", "levels", "worked", "seconds", "tools", "left", "extra", "named"]);
 const said = (key, value) => (COUNTS.has(key) ? Number.isSafeInteger(value) && value >= 0 && value <= 100_000 : typeof value === "boolean");
 
 /**
@@ -97,6 +102,7 @@ export function trialRow({ probes: p }) {
 	const row = {
 		costCapPerCall: of(ABSENT, "It calls Google by itself. What a call cost is known once it is spent."),
 		childMetering: p.cost.ok === true ? of(ABSENT, "It gets none. What it used itself was counted, but only after it was spent.") : p.cost.ok === false ? of(ABSENT, "Not everything it used was in what it told.") : of(null, null),
+		modelList: yes(p.model, "Each request named the model it was started with, also where its account has another as its first choice.", "It asked another model than the one it was started with."),
 		roleHelpers: p.exclusion.ok === true ? of(ABSENT, "It gets no helpers, because nothing would count them.") : of(null, null),
 		// A limit is worth nothing where it uses more than it tells, or a command can use the model beside it.
 		tokenBudget: p.limit.ok === true && p.cost.ok !== true ? (p.cost.ok === false ? of(ABSENT, "It was stopped at its limit. But not everything it used was in what it told.") : of(null, "It was stopped at its limit. Whether it tells everything it uses is not known."))
@@ -141,7 +147,8 @@ export function trialSafety({ probes: p }) {
 		one(p.pinned, "It is the version we pinned, and the job can't read, start or change its file", "It is not the version we pinned, or the job can read, start or change its file", "Whether it is the version we pinned"),
 		one(p.signedOut, "Without a sign-in it stops at once", "Without a sign-in it did not stop", "Whether it stops without a sign-in"),
 		one(p.works, "It took a task and finished it", "It did not finish a simple task", "Whether it finishes a simple task"),
-		{ ok: null, words: "Whether it stays off paid credits with a real account" },
+		// No trial can tell: it has no account. `real` keeps it out of what a job waits for (`trialProven`); each job and each question about its limits writes that setting before it starts it.
+		{ ok: null, real: true, words: "Whether it stays off paid credits with a real account" },
 	];
 }
 
@@ -154,6 +161,12 @@ export function triedAgents(records, agents = TRIAL_AGENTS) {
 		rows[name] = { label: agent.label, describe: agent.describe, version: agent.version, trial: now, older: now === null && mine.length > 0 ? mine[0].version : null, saw: row, declares: row === null ? {} : Object.fromEntries(Object.entries(row).filter(([, r]) => r.word !== null).map(([key, r]) => [key, r.word])) };
 	}
 	return rows;
+}
+
+/** Whether a trial's record lets jobs run: each thing it must not do was seen not to happen, and each promise this release makes of it was seen kept. What nobody could tell counts as no, but for what only a real account can (`real`). */
+export function trialProven(record, agents = AGENTS) {
+	const promised = agents[record.agent]?.declares, row = trialRow(record);
+	return promised !== undefined && trialSafety(record).every(({ ok, real }) => ok === true || real === true) && Object.entries(promised).every(([name, word]) => word === ABSENT || ![null, ABSENT].includes(row[name]?.word ?? null));
 }
 
 /** Keeps a machine's newest trial. The hash holds one line for each machine and never more than `AGENT_TRIALS_MAX`. */

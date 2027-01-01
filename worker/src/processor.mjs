@@ -18,8 +18,9 @@ import { validateFork, forkBranch, forkArchiveFact, FORK_THINKING_LEVELS, THINKI
 import { sessionKeyFor } from "./session-key.mjs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { jobProviders } from "./job-credentials.mjs";
-import { AGENTS, AGENT_NAME_RE, DEFAULT_AGENT, agentNeedsOf, agentShortfall } from "./agents.mjs";
+import { jobProviders } from "./job-providers.mjs";
+import { AGENTS, AGENT_NAME_RE, DEFAULT_AGENT } from "./agents.mjs";
+import { jobShortfall } from "./agent-needs.mjs";
 import { ABSENT, OPENSHELL_BIND_LINGERING, backendFor, DAEMON_APPLIES_BOUNDS, DEFAULT_BACKEND, DOCKER_ENDPOINT_LOCAL, DOCKER_NEVER_STARTED_EXITS, PODMAN_ADDS_NO_MOUNTS, PODMAN_BACKEND, PODMAN_BOUNDS_DELEGATED, PODMAN_CONF_WIDENS_JOB, OPENSHELL_GATEWAY_LOCAL, PODMAN_SERVICE_LOCAL, RUNTIME_ADDS_NO_MOUNTS } from "./backends.mjs";
 import { resolveBackendName } from "./backend-registry.mjs";
 import { lstatSync, mkdirSync, writeFileSync } from "node:fs";
@@ -1683,8 +1684,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// drops a limit, a tool or a message in silence is the one thing the table exists against. Free and determinate, so it
 		// stands with the venue's own check, before anything is minted, cloned or reserved, and is returned, never retried. pi does
 		// all of it, so no job of pi reaches the refusal. No other agent takes the job over: it would draw from another limit.
-		const agentNeeds = agentNeedsOf(job, { capped: Number.isSafeInteger(job.maxCostMicros), subscription: jobProviders(job).some((provider) => typeof job.logins?.[provider] === "string"), packages: packagesStaged() });
-		const agentMisses = agentShortfall(job.agent, agentNeeds, agents);
+		const agentMisses = jobShortfall(job, { packages: packagesStaged(), agents });
 		if (agentMisses === null || agentMisses.length > 0) {
 			const agent = typeof job.agent === "string" && AGENT_NAME_RE.test(job.agent) ? job.agent : job.agent === undefined ? DEFAULT_AGENT : null;
 			await comment(job, agentRefusalComment(agent, agentMisses));
@@ -1826,7 +1826,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// image refuses without minting a credential it will not use, cloning a repo it will not read, or
 		// burning a cap slot. Jobs run with --pull=never (docker-run.mjs), so an absent image is never
 		// fetched -- this refusal IS the whole diagnosis, not a race with a background pull.
-		const needsSubscriptionAuth = await subscriptionAuthRequired(job);
+		// Issue #1843: another agent brings its own sign-in, which its own runtime asks for, so pi's logins and keys are nothing to it.
+		const others = job.agent !== undefined && job.agent !== DEFAULT_AGENT;
+		const needsSubscriptionAuth = others ? false : await subscriptionAuthRequired(job);
 		if (typeof needsSubscriptionAuth !== "boolean") throw new Error("the subscription image requirement is unavailable");
 		// Issue #1397: which providers of the job's routes this host binds, asked only when one is bound: a route's token mode
 		// (a Google AI Ultra plan's bearer) needs an image capability of its own (image-preflight.mjs `subscriptionHeaderTokens`).
@@ -2170,7 +2172,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 
 		// The decision model on another provider, as the job asked with it (`credentialRoutes`, one list with the console's
 		// model role edit preview, issue #1155).
-		const credentialJobs = [job, ...credentialRoutes(job).roles.map((ref) => ({ ...job, ...ref }))];
+		const credentialJobs = [...(others ? [] : [job]), ...credentialRoutes(job).roles.map((ref) => ({ ...job, ...ref }))];
 		// Issue #967: the run secret the MAIN job's verdict declares as its credential (`declaredProviderKey`), or null. Handed
 		// to the resolver, re-checked against the resolved values, and passed to the container as an argument of its own,
 		// never as a job field. Issue #997: the role model's verdict the same way (`roleDeclared`, with the job the gate was
@@ -2225,6 +2227,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 
 		// Access-only handoff is prepared after local determinate gates and before any paid work.
 		let subscriptionAuth = [];
+		// Another agent works on its plan alone and is told to take no paid credits, so nothing of it is a dollar (issue #1843).
+		const notionalOf = () => (others ? new Set([job.provider]) : notionalSnapshotProviders(subscriptionAuth));
 		if (prepareSubscriptionAuth) {
 			// These are host facts, never a queued switch. Existing images keep the
 			// full lifetime guarantee because their request guard still needs five minutes.
@@ -2370,7 +2374,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			// (zero-rated, or every route notional, issue #1008) never exceeds what the person confirmed. Nor does one on the credit of its
 			// login's plan (issue #1606): no dollar window holds it, its limit is the one the person confirmed, and that credit's own setting
 			// said that it is for such work.
-			if (expected !== null && creditSpend === null && reserveVerdict(job, { notional: notionalSnapshotProviders(subscriptionAuth), modelEndpoints, builtinModel }).reserve === "cap" && (expected === 0 || !Number.isSafeInteger(job.maxCostMicros) || job.maxCostMicros > expected)) return await forkRefusal("fork-reservation-changed");
+			if (expected !== null && creditSpend === null && reserveVerdict(job, { notional: notionalOf(), modelEndpoints, builtinModel }).reserve === "cap" && (expected === 0 || !Number.isSafeInteger(job.maxCostMicros) || job.maxCostMicros > expected)) return await forkRefusal("fork-reservation-changed");
 			const sourceKey = sessionKeyFor({ ...job, fork: undefined });
 			if (sourceKey !== job.fork.rootKey) return await forkRefusal("fork-source-target-mismatch");
 			// A recovery continues THIS fork's checkpoint; selecting the parent's original point again loses its work.
@@ -3092,7 +3096,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// minted, cloned or reserved. A relay that is due and silent holds the job: it is never handed the key itself instead.
 		// The key of a plan's credit is read when its money is set aside, long after this. It is an API key like another, so its place is asked for.
 		const creditName = creditSpend === null ? null : apiKeyVariable(providerKeyCandidates(job.provider));
-		const askRelay = () => askModelRelay(job, { secrets: creditName === null || secrets[creditName] !== undefined ? secrets : { ...secrets, [creditName]: "not-read-yet" }, subscriptionAuth, modelEndpoints, mainCredential: creditName ?? mainDeclared, secondaryCredential: roleDeclared });
+		// Issue #1843: another agent signs in by itself, so there is no key to keep from its job.
+		const askRelay = async () => others ? { relay: false, why: "off" } : askModelRelay(job, { secrets: creditName === null || secrets[creditName] !== undefined ? secrets : { ...secrets, [creditName]: "not-read-yet" }, subscriptionAuth, modelEndpoints, mainCredential: creditName ?? mainDeclared, secondaryCredential: roleDeclared });
 		const modelRelay = await askRelay();
 		if (modelRelay.wait !== undefined) {
 			log("model_relay_wait", { why: modelRelay.wait });
@@ -3361,7 +3366,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 
 		// The archive's base is copied before agent-written git state exists, so from a forge job's fresh clone alone: a cron job on a
 		// folder has a session key as well, and its folder is one that jobs work in. Never mount the archive itself.
-		if (forkStore && sourceRunId && job.kind !== "local" && (job.resume === true || job.fork !== undefined) && sessionKeyFor(job) && prepared.sha && !isRecovery) {
+		// Issue #1843: a fork goes on in pi's own talk, and another agent keeps its talk in a form of its own.
+		if (!others && forkStore && sourceRunId && job.kind !== "local" && (job.resume === true || job.fork !== undefined) && sessionKeyFor(job) && prepared.sha && !isRecovery) {
 			let primed;
 			try { primed = await forkStore.primeBase({ runId: sourceRunId, workspace: prepared.workspace, baseSha: prepared.sha }); } catch { primed = { refused: "fork-source-unavailable" }; }
 			sourcePrimed = primed?.ok === true;
@@ -3643,7 +3649,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// usage, reserve-estimate.mjs `notionalConnection`). Their calls bill nothing: their model rows leave the ledgers
 		// (`billedModelRows`), so no model window reserves or settles for them, and a job that reaches no billed route
 		// reserves nothing at all (`reserveVerdict` below).
-		const notional = notionalSnapshotProviders(subscriptionAuth);
+		const notional = notionalOf();
 		const billedModelDollars = billedModelRows(modelDollars, notional);
 		// Every dollar ledger this job reserves in: the deployment's windows, its repo or folder row's, and each model
 		// row it may reach (scoped-limits.json version 2). ONE reservation over all of them, so a refusal in any window
@@ -4028,7 +4034,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		const containerArgs = () => ({ job: containerJob, token, prepared, ...(forgeTokenSource !== null ? { forgeTokenSource } : {}), ...(modelRelay.relay === true ? { modelRelay: { mode: modelRelay.mode } } : {}), checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(creditSpend !== null ? { mainCredential: creditName, planCredit: creditSpend.login } : mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(mcpHeld.length > 0 ? { mcpGrants: mcpHeld } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), ...(stepFacts.value !== null ? { skillSteps: stepFacts.value } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, noteNoStep: deps.noteNoStep ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) });
 		// Issue #1567 (DES-QUESTION-PAUSE): whether a question of this run may wait paused in its sandbox (`run.pauseHours`, read live at
 		// pickup by index.mjs), and where it may not, why, for the page. A To do and an approval never wait: they are a person's for days.
-		const pausePlan = job.awaitInput === true && deps.questionRuntime && sourceRunId !== null ? deps.questionPause ?? null : null;
+		// Issue #1843: nor does a job of another agent: its question ends the run, and the answer starts one that goes on in the same talk.
+		const pausePlan = !others && job.awaitInput === true && deps.questionRuntime && sourceRunId !== null ? deps.questionPause ?? null : null;
 		let pauseWhy = pausePlan === null ? null : pausePlan.why ?? ((img.capabilities ?? []).includes(QUESTION_PAUSE_CAPABILITY) && exitAuth ? null : "image");
 		// What the last question that waited was published as, so that a sandbox closed on it says nothing twice.
 		let waited = null;
@@ -4207,7 +4214,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			if (!(await settledWithin(deps.working.add, deps.workingLabelBoundMs))) log("working_label_slow", { jobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, step: "on" });
 		}
 		containerAsked = true;
-		const { canaryLoad: canaryLoadOfRun = null, refusedTools = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, cutShort = false, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, mainVerdictDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, providerFailure = null, providerRefusal = null, refusedCalls = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, pauseClosed = false, pauseSkipped = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => (pauseAsk === null ? startContainer(containerArgs()) : runWithPauses({ ...deps.questionPause.run, start: startPausing, ask: pauseAsk, touch: () => (keepJobDirYoung(prepared.jobDir), stillAsks()) }).finally(() => asks(false))), credentialFacts);
+		const { canaryLoad: canaryLoadOfRun = null, agentTalk = null, refusedTools = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, cutShort = false, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, mainVerdictDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, providerFailure = null, providerRefusal = null, refusedCalls = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, pauseClosed = false, pauseSkipped = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => (pauseAsk === null ? startContainer(containerArgs()) : runWithPauses({ ...deps.questionPause.run, start: startPausing, ask: pauseAsk, touch: () => (keepJobDirYoung(prepared.jobDir), stillAsks()) }).finally(() => asks(false))), credentialFacts);
 		// Issue #1470: stopped while the runtime had not been asked for a container yet (a cancel, the job's time), so the answer this
 		// run took is given back with the refusal. One stopped later may have run, and keeps it.
 		if (questionStartedAt !== null && aborted === true && clientKilled !== true && started === false) {
@@ -4564,7 +4571,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// Issue #1470: a To do waits for a person's report in the console, and for nothing on the forge: no label routes a
 				// plain reply to it, no held reply is taken as its answer, no draft and no council is asked about it.
 				const asksTodo = !approvalParked && exitReason === "awaiting-input" && askMode !== null && isTodo(handoff?.ask);
-				const promoted = prepared.session ? promoteSession(prepared.session, { piVersion, context, parked: parks, ...(job.modelSelection ? { modelSelectionRef: `${job.provider}/${job.model}`, modelSelectionBilling: job.modelSelectionBilling ?? null, modelSelectionBinding: job.modelSelectionBinding ?? null } : {}), ...(sourceRunId ? { parkedSource: { runId: sourceRunId, ...(asksTodo ? { todo: true } : {}) } } : {}) }) : null;
+				const promoted = prepared.session ? promoteSession(prepared.session, { piVersion, context, parked: parks, ...(others ? { agentTalk } : {}), ...(job.modelSelection ? { modelSelectionRef: `${job.provider}/${job.model}`, modelSelectionBilling: job.modelSelectionBilling ?? null, modelSelectionBinding: job.modelSelectionBinding ?? null } : {}), ...(sourceRunId ? { parkedSource: { runId: sourceRunId, ...(asksTodo ? { todo: true } : {}) } } : {}) }) : null;
 				// Issue #1470: a conversation that could not be kept (too large, locked, a full disk) has no answer to wait for, and its
 				// question was published nowhere: its item was told to reply, and a reply met a run that knew nothing of the question. So
 				// it is asked as fresh mode asks: the record keeps the question, and its answer starts the trigger's next run with both.

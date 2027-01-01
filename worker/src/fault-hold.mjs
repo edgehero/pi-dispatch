@@ -1,3 +1,4 @@
+import { AGENT_NAMES, DEFAULT_AGENT } from "./agents.mjs";
 import { QUEUE_KEY, leftBehind, queueKeyOf } from "./bullmq-internals.mjs";
 import { DEFER_FIELDS, deferKey, dueOfScore, parseDefer, recordMatchesDue } from "./defer-reasons.mjs";
 import { FAULT_WINDOW_MS, faultHost, laterRun, needsAll, openFaults } from "./fault-judge.mjs";
@@ -65,7 +66,8 @@ const WAITED = ["subscriptionUsageHeldMs", "subscriptionUsageLastMs", "podmanRes
  */
 export function factsOf(job, { host, image, venue, bundle = null, effective = null }) {
 	const d = effective ?? job.data;
-	const provider = effective && typeof d.provider === "string" ? d.provider : undefined;
+	// Another agent calls its maker itself, on a sign-in of its own: what is wrong with it keeps no job of pi's, and the other way round (issue #1843).
+	const own = AGENT_NAMES.includes(d.agent) && d.agent !== DEFAULT_AGENT ? d.agent : null, provider = effective && own === null && typeof d.provider === "string" ? d.provider : undefined;
 	const key = provider === undefined ? undefined : providerKeyCandidates(provider).map((name) => d.secrets?.[name] ?? d.secretFiles?.[name]).find((ref) => ref !== undefined);
 	// A login pays before any key (subscription-runtime.mjs `check`), so it is asked first.
 	const login = provider === undefined ? null : heldLogin(d, provider);
@@ -76,7 +78,7 @@ export function factsOf(job, { host, image, venue, bundle = null, effective = nu
 		machine: host, venue: here(d.backend ?? venue), image: here(d.image ?? image),
 		automation, automationHere: here(automation), forge, forgeHere: here(forge),
 		secrets: d.secrets || d.secretFiles ? here(d.secretsProfile ?? "default") : undefined, bundle: here(bundle),
-		provider, providerHere: here(provider), payer: provider === undefined ? undefined : payer,
+		provider, providerHere: here(provider), payer: own !== null && effective ? here(own) : provider === undefined ? undefined : payer,
 	};
 }
 /** Whether a stopped run can go again by itself: one whose start used up a one-time word of a person, or that went on from another run, cannot. */

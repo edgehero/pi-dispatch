@@ -7,7 +7,10 @@ import { isAbsolute, join, win32 } from "node:path";
 import { homedir } from "node:os";
 import { deploymentServiceEnv } from "./service-env.mjs";
 import { workerName } from "./config.mjs";
+import { PRIVATE_STORE_KEYS } from "./private-stores.mjs";
 
+/** How the handoff names the line that leaves open where the stores are. It is this program's own word to itself, and no setting. */
+export const STORES_UNREAD = "PI_DISPATCH_STORES_UNREAD";
 export const SANDBOX_DEPLOYMENT_KEYS = Object.freeze([
 	"PI_WORKER_NAME", "PI_SANDBOX_DIR", "PI_JOBS_DIR", "PI_SANDBOX_RETENTION_HOURS", "PI_SANDBOX_PIN_DAYS", "PI_SANDBOX_IDLE_MINUTES",
 	"PI_BACKENDS", "PI_BACKEND_FLOOR", "PI_EGRESS", "PI_EGRESS_PROXY", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH",
@@ -38,11 +41,14 @@ export function sandboxDeploymentEnv({ dir, env = process.env, expectedHost = nu
 	const refuse = (message) => ({ refused: "sandbox-deployment", message });
 	if (typeof dir !== "string" || !isAbsolute(dir) || /[\x00-\x1f\x7f]/.test(dir)) return refuse("--deployment must name an absolute deployment directory");
 	// One descriptor-backed read. Ambient values are compared afterwards, never used as defaults for authority.
-	const resolved = read({ dir, env: {}, keys: preparing ? [...SANDBOX_DEPLOYMENT_KEYS, ...SANDBOX_PREPARATION_KEYS] : SANDBOX_DEPLOYMENT_KEYS, platform, fs, uid });
+	const resolved = read({ dir, env: {}, keys: [...SANDBOX_DEPLOYMENT_KEYS, ...PRIVATE_STORE_KEYS, ...(preparing ? SANDBOX_PREPARATION_KEYS : [])], platform, fs, uid });
 	if (resolved.unreadable || resolved.untrusted || resolved.hazard) return refuse("the deployment .env cannot be trusted or read as its service reads it; run pi-dispatch doctor");
 	if (!resolved.path || (resolved.fromFile && Object.keys(resolved.fromFile).length === 0 && resolved.env && !fs.existsSync(resolved.path))) return refuse("the deployment .env is missing; point --deployment at the installed deployment");
 	const unread = [...(resolved.unread ?? []).map((u) => u.key), ...(resolved.hazardSkipped ?? [])];
 	if (unread.some((key) => SANDBOX_DEPLOYMENT_KEYS.includes(key))) return refuse("a sandbox setting cannot be read the way the deployment service reads it; run pi-dispatch doctor");
+	// Issue #1843: where its sign-ins are, so no shell opens in a folder that holds them. The deployment's own word alone: what this shell says of it is neither used nor compared, for it decides nothing here.
+	// A line that only the service's own shell can expand (`$HOME/settings.json`) is handed on as not known, and refuses nothing by itself: a clone opens all the same.
+	const unreadStore = unread.find((key) => PRIVATE_STORE_KEYS.includes(key));
 	const unreadPlan = unread.find((key) => SANDBOX_PREPARATION_KEYS.includes(key));
 	if (unreadPlan) return refuse(`the deployment's ${unreadPlan} line cannot be read the way its service reads it; run pi-dispatch doctor before preparing`);
 	const clean = { ...resolved.env };
@@ -75,7 +81,8 @@ export function sandboxDeploymentEnv({ dir, env = process.env, expectedHost = nu
 	for (const key of OS_KEYS) if (typeof env[key] === "string") result[key] = env[key];
 	// env-internal HOME: compare the launching account's home to the OS identity before opening a rootless store.
 	if (platform !== "win32" && env.HOME && env.HOME !== home) return refuse("HOME is not this account's home; open the sandbox as the worker's account");
-	for (const key of preparing ? [...SANDBOX_DEPLOYMENT_KEYS, ...SANDBOX_PREPARATION_KEYS] : SANDBOX_DEPLOYMENT_KEYS) if (typeof clean[key] === "string") result[key] = clean[key];
+	for (const key of [...SANDBOX_DEPLOYMENT_KEYS, ...PRIVATE_STORE_KEYS, ...(preparing ? SANDBOX_PREPARATION_KEYS : [])]) if (typeof clean[key] === "string") result[key] = clean[key];
+	if (unreadStore !== undefined) result[STORES_UNREAD] = unreadStore;
 	if (typeof result.PATH === "string" && (/[\x00-\x1f\x7f]/.test(result.PATH) || result.PATH.split(platform === "win32" ? ";" : ":").some((part) => !part || !(platform === "win32" ? win32.isAbsolute(part) : isAbsolute(part))))) return refuse("the sandbox runtime PATH must contain only absolute tool directories; correct PATH in the deployment .env");
 	try {
 		if (expectedHost !== null && workerName(result) !== expectedHost) return refuse("the deployment worker name does not match the opener host; check Fleet and the local opener configuration");

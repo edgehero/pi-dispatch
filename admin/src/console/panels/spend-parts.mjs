@@ -73,7 +73,11 @@ export const marked = (micros, { atLeast = false, estimated = false } = {}) => (
 export const creditOf = (micros) => `${usd(micros)} of included credit`;
 /** What a sum paid, in words, and what its plans carried, or nothing where they carried nothing. */
 export const paidText = (row) => (row === null || row === undefined ? NOT_KNOWN : marked(row.paidMicros, row));
-export const listText = (row) => (row?.planListMicros > 0 ? marked(row.planListMicros, { atLeast: row.planListAtLeast }) : row?.planRuns > 0 ? NOT_KNOWN : "");
+export const listText = (row) => (row?.planListMicros > 0 ? marked(row.planListMicros, { atLeast: row.planListAtLeast }) : row?.planRuns > 0 ? (row.agentRuns === row.planRuns ? NO_LIST_PRICE : NOT_KNOWN) : "");
+/** What another agent than pi ran on its own plan (issue #1843): its provider names no price for it. */
+const NO_LIST_PRICE = "no list price";
+/** The same as a part of a sentence: `$1.20 at list price`, and `with no list price` where there is none to name. */
+export const atListText = (row) => { const words = listText(row); return words === NO_LIST_PRICE ? `with ${words}` : `${words} at list price${row.agentRuns > 0 && row.planListMicros > 0 ? `, without the ${row.agentRuns} that ${row.agentRuns === 1 ? "has" : "have"} none` : ""}`; };
 export const compact = (n) => (!Number.isFinite(n) || n < 0 ? NOT_KNOWN : n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 10_000 ? `${(n / 1000).toFixed(1)}k` : n.toLocaleString("en-US"));
 export const pctOf = (used, cap) => (Number.isFinite(used) && cap > 0 ? `${Math.round((100 * used) / cap)}%` : NOT_KNOWN);
 const msOf = (value) => (typeof value === "string" ? Date.parse(value) : value);

@@ -1,6 +1,6 @@
 import { PIDS_CEILING, pidsLimitOf } from "@edgehero/pi-dispatch/job-size";
-import { recordedSecretFiles, modelRolesTelemetryOf, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
-import { didBy, otherAgentOf, refusedToolsText } from "../../run-agent.mjs";
+import { planUsedAgent, recordedSecretFiles, modelRolesTelemetryOf, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
+import { didBy, otherAgentOf, planUsedText, refusedToolsText } from "../../run-agent.mjs";
 import { leftNoChange } from "../../outcomes-view.mjs";
 import { OUTCOME_STEP_DELAYS_MS, OUTCOME_UNFOLLOWED_PURPOSES, outcomePending } from "@edgehero/pi-dispatch/outcome-record";
 import { CI_FILES_TEXT, NO_CHANGE_WORD, OUTCOME_NEWER_TEXT, OUTCOME_UNREAD_TEXT, emptyText, isMergedOutcome, notFollowedText, outcomeAfterText, outcomeChangeText, outcomeChecksText, outcomeFirstPassText, outcomeReviewText, unknownText } from "../outcome-words.mjs";
@@ -22,6 +22,7 @@ import { BUNDLE_SKIPPED_TEXT, CUSTODY_TEXT, LIVE_SKIPPED_TEXT, SERVES_TEXT, STEE
 import { CHAIN_MAX_PER_JOB_DEFAULT } from "@edgehero/pi-dispatch/config";
 import { RECOVERY_CAP } from "@edgehero/pi-dispatch/recovery-queue";
 import { recordedProgress } from "@edgehero/pi-dispatch/run-history";
+import { agentLabel } from "@edgehero/pi-dispatch/model-agents";
 import { sessionKeyOfRecord } from "@edgehero/pi-dispatch/session-key";
 import { localShort, parseLocalItem } from "@edgehero/pi-dispatch/local-item";
 import { cronRunOf } from "@edgehero/pi-dispatch/bullmq-internals";
@@ -284,7 +285,7 @@ export function costParts(r, view) {
   return { cost, attempts: each, meter, pairs: [
       ...(billingLine ? [["Model and billing", billingLine]] : []),
       ["Cost", usedText(cost)],
-      ["Cost class", credit !== null ? "included credit: in neither what was paid nor what ran on plans" : cost ? `${cost.class}${cost.floor ? " (a floor: the meter could not see all of it)" : ""}` : "not metered"],
+      ["Cost class", credit !== null ? "included credit: in neither what was paid nor what ran on plans" : cost?.class === "agent-plan" ? "the plan of its agent: nobody was billed, and it has no list price" : cost ? `${cost.class}${cost.floor ? " (a floor: the meter could not see all of it)" : ""}` : "not metered"],
       ["Input tokens", t ? count(t.input) : "-"],
       ["Output tokens", t ? count(t.output) : "-"],
       ["Total tokens", t ? count(t.total) : "-"],
@@ -485,7 +486,9 @@ export function runSecrets(view) {
  * telling an answer draft, a question grouping and a drafted fix from a trigger's job.
  */
 export function mainCredentialText(record) {
-  const c = recordedMainCredential(record?.mainCredential);
+  const c = recordedMainCredential(record?.mainCredential), other = otherAgentOf(record);
+  // Issue #1843: another agent has a sign-in of its own on its machine, which no job of pi's is handed.
+  if (other !== null) return `the sign-in of ${other} on its machine`;
   if (c === null) return null;
   if (c.source === "run-secret") {
     const owner = record.purpose === "answer-draft" ? "the answer rule's" : ["zero-touch-grouping", "fix-draft"].includes(record.purpose) ? "the zeroTouch block's" : "the trigger's";
@@ -1298,6 +1301,9 @@ export function runEndedProps(view) {
     ["Turns", turns],
     ["Model", html`${[r.provider, r.model].filter(Boolean).join(" / ") || "-"}${onLogin(r, view)}${role === null ? "" : `, for the role ${role}`}`],
     ["Agent", otherAgentOf(r)],
+    ["Took of its plan", otherAgentOf(r) === null ? null : planUsedText(r.planUsed) ?? "not known"],
+    // An earlier try of this job ran with another agent.
+    ...(otherAgentOf(r) !== null || planUsedAgent(r) === null ? [] : [[`Took of the plan of ${agentLabel(planUsedAgent(r))}`, `${planUsedText(r.planUsed)}, in an earlier try`]]),
     ["Tools it was refused", refusedToolsText(r)],
     ["Drew from", poolDrawnHtml(view, r)],
     ["Used", operator ? usedText(cost.cost) : null],

@@ -3,14 +3,14 @@
  * the same change keeps with pi. Built as model-pool-plans.mjs is: a preview over one reading of every input, a Confirm that rebuilds it and compares, and the triggers file's
  * locked writer. Only a person reaches it; no tool, chat or agent does.
  *
- * IT MAKES NO JOB RUN WITH ANOTHER AGENT. Which agents take jobs is this release's own list (`JOB_AGENTS`), and no field or setting adds to it. So the preview says first that none
- * does yet, and then what that means for each automation: which start nothing, and which go on without these models.
+ * WHETHER A JOB THEN STARTS IS EACH MACHINE'S TO SAY: which agents take jobs at all is this release's own list (`JOB_AGENTS`), and a machine needs a sign-in and a trial that passed
+ * (`agent-places.mjs`). So the preview says how each stands, and then what that means for each automation: which start nothing, and which go on without these models.
  *
- * NO CHOICE WITHOUT A TRIAL at the version this release pins: what the agent can't do is said from what was seen, never from its maker's pages.
+ * NO CHOICE WITHOUT A TRIAL at the version this release pins, on one machine at least.
  */
 import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
-import { DEFAULT_AGENT, agentOpen } from "@edgehero/pi-dispatch/agents";
+import { DEFAULT_AGENT } from "@edgehero/pi-dispatch/agents";
 import { triedAgents } from "@edgehero/pi-dispatch/agent-trial-record";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, allowedModelsFrom } from "@edgehero/pi-dispatch/config";
@@ -22,6 +22,7 @@ import { readOverlay } from "@edgehero/pi-dispatch/runtime-settings";
 import { subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { heldAgentOf, triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
+import { agentFactsOf, allowedFor, nowhereText, placeSentences, refusalOf } from "./agent-places.mjs";
 import { agentReach, modelAgentsDigest } from "./model-agent-reach.mjs";
 import { capturePolicy, envDigest } from "./model-role-plans.mjs";
 import { collectModelPolicies } from "./models-view.mjs";
@@ -73,7 +74,7 @@ function restored(raw, body) {
 
 /**
  * `trials()` answers the kept trials of the agents, or throws; `settingUnder(key)` what the deployment sets for a job; `packagesStaged()` whether a machine has pi packages staged;
- * `readLine(judge)` as the pools' preview has it.
+ * `readLine(judge)` as the pools' preview has it; `readHosts()` the machines' own rows.
  */
 /** Which providers a plan pays for here, or null where that is not known or comes late. */
 async function plannedOf(read, ms) {
@@ -84,21 +85,21 @@ async function plannedOf(read, ms) {
   } catch { return null; } finally { clearTimeout(timer); }
 }
 
-export function createModelAgentActions({ paths, env = {}, fs = nodeFs, now = Date.now, versions = {}, trials = async () => { throw new Error("no trials were read"); }, settingUnder = () => undefined, packagesStaged = () => false, planProviders = async () => null, readLine = async () => ({ rows: [], incomplete: true }), jobsReadMs = JOBS_READ_MS } = {}) {
+export function createModelAgentActions({ paths, env = {}, fs = nodeFs, now = Date.now, versions = {}, trials = async () => { throw new Error("no trials were read"); }, settingUnder = () => undefined, packagesStaged = () => false, planProviders = async () => null, readHosts = async () => null, readLine = async () => ({ rows: [], incomplete: true }), jobsReadMs = JOBS_READ_MS } = {}) {
   /** The jobs in line that this change stops: those a model could run as the file stands, and that have none left under it. */
-  async function line({ before, after, projects, deployment, planned }) {
+  async function line({ before, after, projects, deployment, planned, other, facts }) {
     const stops = (data, document) => {
       const project = projectOf(data, projects), choice = document.modelAgents;
       const { data: found, refused } = data.modelSelection === undefined ? { data } : resolveModelPool(data, document.modelPools, project);
       if (refused) return null;
       // As the worker has it: the agent it is held to is its automation's in the file of that moment, so one the same change keeps with pi goes on.
-      const held = heldAgentOf(document.triggers, found), job = held === undefined ? found : { ...found, agent: held };
-      if (job.modelSelection !== undefined) return openPool(job.modelSelection, { job, choice }).open.size === 0;
+      const held = heldAgentOf(document.triggers, found), job = held === undefined ? found : { ...found, agent: held }, allowed = allowedFor(facts.places, data, facts);
+      if (job.modelSelection !== undefined) return openPool(job.modelSelection, { job, choice, allowed }).open.size === 0;
       const model = job.model ?? deployment.model;
       // A role's model is the machine's to find at the start.
       if (typeof model === "string" && model.startsWith("role:")) return null;
       const refs = [`${job.provider ?? deployment.provider}/${model}`, ...(job.fallbackModels ?? [])];
-      const shut = refs.filter((ref) => agentShut(agentOfJob(job, splitModelEntry(ref)?.provider, { choice })));
+      const shut = refs.filter((ref) => agentShut(agentOfJob(job, splitModelEntry(ref)?.provider, { choice }), allowed));
       return openIfPlanned(refs, shut, { planned }) ? null : openOfList(refs, shut, { planned }).length === 0;
     };
     const judge = async (data, _hosts, job) => {
@@ -107,7 +108,7 @@ export function createModelAgentActions({ paths, env = {}, fs = nodeFs, now = Da
       if (!plain(data) || agentJobGoesOn(data)) return {};
       const [was, will] = [stops(data, before), stops(data, after)];
       if (was === false && will === true && (agentJobRetried(job) || data.resume === true)) return { unknown: true };
-      return will === null || was === null ? { unknown: true } : will && !was ? { refused: AGENT_NOT_ALLOWED } : {};
+      return will === null || was === null ? { unknown: true } : will && !was ? { refused: refusalOf(facts.places, other, data, facts) ?? AGENT_NOT_ALLOWED } : {};
     };
     let timer;
     try {
@@ -149,7 +150,7 @@ export function createModelAgentActions({ paths, env = {}, fs = nodeFs, now = Da
 
     const deployment = { provider: overlay.provider ?? env.PI_PROVIDER ?? DEFAULT_PROVIDER, model: overlay.model ?? env.PI_MODEL ?? DEFAULT_MODEL };
     const cap = overlay.maxCostUsd ?? settingUnder("maxCostUsd");
-    const facts = { provider, saw: row?.saw ?? null, capped: cap !== undefined && cap !== null && cap !== "" && cap !== "none", packages: packagesStaged() === true, planned: await plannedOf(planProviders, jobsReadMs) };
+    const [asked, planned] = await Promise.all([agentFactsOf({ readHosts, packagesStaged, cap, ms: jobsReadMs }), plannedOf(planProviders, jobsReadMs)]), facts = { ...asked, provider, agent: other, planned }, stands = facts.places.stands(other);
     const reach = (document, parsed) => {
       const entries = document.triggers ?? [], { runs } = collectModelPolicies({ entries, modelRoles: parsed.modelRoles, modelPools: parsed.modelPools, projects, deployment, envList: allowedModelsFrom(env), resolveFolder: (path) => readFs.realpathSync(path) });
       return agentReach({ ...facts, entries, runs, choice: parsed.modelAgents });
@@ -176,12 +177,12 @@ export function createModelAgentActions({ paths, env = {}, fs = nodeFs, now = Da
     const rowName = (index) => automationName(raw.triggers[index], index, () => `Row ${index + 1}`), names = (list) => few(list.map((one) => rowName(one.index)));
     const after = reach(next, nextLoaded), was = new Map(base.map((one) => [one.index, one.standing])), live = after.filter((one) => !one.off);
     const rows = (raw.triggers ?? []).flatMap((entry, index) => (same(entry, next.triggers[index]) ? [] : [index])), kept = rows.filter((index) => next.triggers[index].run.agent === DEFAULT_AGENT);
-    const chosen = nextLoaded.modelAgents[provider] ?? DEFAULT_AGENT, shut = !agentOpen(chosen);
+    const chosen = nextLoaded.modelAgents[provider] ?? DEFAULT_AGENT, nowhere = facts.places.nowhere(chosen);
     const none = live.filter((one) => one.standing === "none"), some = live.filter((one) => one.standing === "some"), withPi = some.filter((one) => one.part), perhaps = some.filter((one) => !one.part && one.ifPlanned), others = some.filter((one) => !one.part && !one.ifPlanned), alone = none.filter((one) => one.noPi), bare = none.filter((one) => !one.noPi), all = bare.filter((one) => one.noneFor === undefined), again = live.filter((one) => one.standing === "all" && was.get(one.index) !== "all");
-    const queued = jobs ? await line({ before: loaded, after: nextLoaded, projects, deployment, planned: facts.planned }) : { rows: [], incomplete: false };
+    const queued = jobs ? await line({ before: loaded, after: nextLoaded, projects, deployment, planned: facts.planned, other, facts }) : { rows: [], incomplete: false };
     const summary = [
-      body.op === "restore" ? `Puts back what ran the models of ${company} before.` : chosen === DEFAULT_AGENT ? `pi runs the models of ${company} again.` : `${agentLabel(chosen)} runs the models of ${company}, once it may take jobs.`,
-      shut ? `No job runs with ${agentLabel(chosen)} yet, and no setting changes that. Until a later release lets it, nothing starts with it.` : null,
+      body.op === "restore" ? `Puts back what ran the models of ${company} before.` : chosen === DEFAULT_AGENT ? `pi runs the models of ${company} again.` : `${agentLabel(chosen)} runs the models of ${company}.`,
+      ...(chosen === DEFAULT_AGENT ? [] : nowhere ? [`${nowhereText(chosen, stands)} Until that changes, nothing starts with it.`] : placeSentences(chosen, stands)),
       ...[[(one) => was.get(one.index) === "none", " still"], [(one) => was.get(one.index) !== "none", ""]].map(([of, still]) => { const ones = alone.filter((one) => one.noneFor === undefined && of(one)); return ones.length === 0 ? null : `${names(ones)}${still} ${ones.length === 1 ? "starts" : "start"} nothing: the pool gives these models to ${label} alone. Take that split out of the pool.`; }),
       ...alone.filter((one) => one.noneFor !== undefined).map((one) => `${rowName(one.index)} starts nothing for ${few(one.noneFor)}: the version of the pool there gives these models to ${label} alone. Take that split out of it.`),
       ...bare.filter((one) => one.noneFor !== undefined).map((one) => `${rowName(one.index)} starts nothing for ${few(one.noneFor)}: it has no other model there${one.keyOnly ? " a plan pays for" : " to go on with"}.`),
@@ -202,7 +203,7 @@ export function createModelAgentActions({ paths, env = {}, fs = nodeFs, now = Da
     const inverseBody = { op: "restore", before: sliceOf(raw, rows), after: sliceOf(next, rows) };
     return {
       target: paths.triggersPath, expect: captured.expect, beforeText: textOf(raw), afterText: textOf(next), beforeDigest: sha(beforeText), afterDigest: sha(nextText), summary, inverseBody,
-      plan: { op: body.op, provider, agent: chosen, label: agentLabel(chosen), company, stops: none.length, inverseBody },
+      plan: { op: body.op, provider, agent: chosen, label: agentLabel(chosen), company, stops: none.length, ...(nowhere ? { nowhere } : {}), inverseBody },
       payload: { body: structuredClone(body), envDigest: envDigest(env), effectDigest: sha(after) }, next,
     };
   }

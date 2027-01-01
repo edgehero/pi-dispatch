@@ -16,7 +16,9 @@ import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, allowedModelsFrom } from "@edgehero/pi-dispatch/config";
 import { checkModelsKnown as catalogCheck } from "@edgehero/pi-dispatch/model-catalog";
 import { readOverlayModels } from "@edgehero/pi-dispatch/model-endpoints";
+import { DEFAULT_AGENT } from "@edgehero/pi-dispatch/agents";
 import { AGENT_NOT_ALLOWED, agentJobGoesOn, agentLabel, agentShut, linesOf, openPool } from "@edgehero/pi-dispatch/model-agents";
+import { agentFactsOf, allowedFor, lackedWords, lacksOf, refusalOf, reviewAsks, shutText } from "./agent-places.mjs";
 import { isModelPoolName, modelPoolVersions, poolsNamedBy, resolveModelPool, samePoolDraw } from "@edgehero/pi-dispatch/model-pools";
 import { modelSelectionProblem, modelSelectionWeight, namedPoolOf, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { makeCheckModelSelectionPolicy } from "@edgehero/pi-dispatch/model-selection-policy";
@@ -271,9 +273,9 @@ export function poolMixes(pool, plans) {
  * `redis()` a client to read a job's stored choice with; `planProviders()` the providers a subscription pays for on this deployment, or
  * null where that is not known.
  */
-export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Date.now, checkModelsKnown = catalogCheck, versions = {}, readLine = async () => ({ rows: [], incomplete: true }), redis = () => null, planProviders = async () => null, jobsReadMs = JOBS_READ_MS } = {}) {
+export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Date.now, checkModelsKnown = catalogCheck, versions = {}, readLine = async () => ({ rows: [], incomplete: true }), redis = () => null, planProviders = async () => null, readHosts = async () => null, settingUnder = () => undefined, packagesStaged = () => false, jobsReadMs = JOBS_READ_MS } = {}) {
   /** The jobs in line under the file as it stands and as it would be: `{ uses, rows, incomplete }`. */
-  async function line({ beforeText, afterText, before, after, projects, envList, plans }) {
+  async function line({ beforeText, afterText, before, after, projects, envList, plans, facts }) {
     const policy = (text) => makeCheckModelSelectionPolicy({ triggersPath: paths.triggersPath, allowedModels: envList, fs: { readFileSync: () => text } });
     const [was, will] = [policy(beforeText), policy(afterText)];
     let uses = 0;
@@ -291,7 +293,7 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
       const [oldPool, newPool] = [old.data.modelSelection, now_.data.modelSelection];
       if (samePoolDraw(oldPool, newPool)) return {};
       // Issue #1778: a pool that leaves a job no model an agent may run starts nothing. One that began goes on with pi, and one that drew keeps what it drew below.
-      const noneLeft = (document, pool) => { const held = heldAgentOf(document.triggers, data); return openPool(pool, { job: held === undefined ? data : { ...data, agent: held }, choice: document.modelAgents }).open.size === 0; };
+      const noneLeft = (document, pool) => { const held = heldAgentOf(document.triggers, data); return openPool(pool, { job: held === undefined ? data : { ...data, agent: held }, choice: document.modelAgents, allowed: allowedFor(facts.places, data, facts) }).open.size === 0; };
       const stops = !agentJobGoesOn(data) && noneLeft(after, newPool) && !noneLeft(before, oldPool);
       // A job keeps the limit it was queued with: one without is not saved by the limit this change gives its automation.
       if (!poolMixes(oldPool, plans) && poolMixes(newPool, plans) && !capped(data.maxCostUsd)) return { refused: "auth-route-unbounded" };
@@ -303,7 +305,7 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
         if (state?.invalid || state?.newer) return { unknown: true };
       }
       if (state !== null && !unstartedChoice(state)) return newPool.candidates.includes(state.ref) ? {} : { refused: "model-selection-policy-changed", why: "it ran on a model that leaves the pool" };
-      if (stops) return { refused: AGENT_NOT_ALLOWED };
+      if (stops) return { refused: refusalOf(facts.places, newPool.candidates.flatMap((ref) => linesOf(newPool, ref, { job: data, choice: after.modelAgents }).map((one) => one.agent)).find((agent) => agent !== DEFAULT_AGENT), data, facts) ?? AGENT_NOT_ALLOWED };
       uses += 1;
       return {};
     };
@@ -329,7 +331,7 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
     if (captured.refusal) return captured;
     const readFs = captured.fs;
     const resolveFolder = (path) => readFs.realpathSync(path);
-    let raw, loaded, beforeText, projects, deployment, envList, models, reading = "triggers";
+    let raw, loaded, beforeText, projects, deployment, overlayCap, envList, models, reading = "triggers";
     try {
       beforeText = readFs.readFileSync(paths.triggersPath, "utf8");
       loaded = parseTriggersDocument(beforeText, paths.triggersPath, versions);
@@ -339,6 +341,7 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
       reading = "settings";
       const settings = paths.settingsFile ? readOverlay(paths.settingsFile, { fs: readFs }) : { overlay: {} };
       if (settings.invalid) return refuse("The settings file does not load. Correct it before changing a pool.", 409);
+      overlayCap = settings.overlay.maxCostUsd;
       deployment = { provider: settings.overlay.provider ?? env.PI_PROVIDER ?? DEFAULT_PROVIDER, model: settings.overlay.model ?? env.PI_MODEL ?? DEFAULT_MODEL };
       envList = allowedModelsFrom(env);
       reading = "models";
@@ -407,7 +410,8 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
 
     // The pools and what moved, and nothing else of the file: an automation's secrets and instructions are no part of this change.
     const textOf = (document, indexes) => `${JSON.stringify({ modelPools: document.modelPools ?? {}, ...(indexes.length > 0 ? { automations: Object.fromEntries(indexes.map((index) => [indexes.some((other) => other !== index && rowName(other) === rowName(index)) ? `${rowName(index)} (row ${index + 1})` : rowName(index), said(document.triggers[index])])) } : {}) }, null, 2)}\n`;
-    const queued = jobs ? await line({ beforeText, afterText: nextText, before: loaded, after: nextLoaded, projects, envList, plans }) : { uses: 0, rows: [], incomplete: false };
+    const facts = await agentFactsOf({ readHosts, packagesStaged, cap: overlayCap ?? settingUnder("maxCostUsd"), ms: jobsReadMs });
+    const queued = jobs ? await line({ beforeText, afterText: nextText, before: loaded, after: nextLoaded, projects, envList, plans, facts }) : { uses: 0, rows: [], incomplete: false };
     const running = moved.filter((use) => !use.off);
     const own = rows.filter((index) => namedPoolOf(raw.triggers[index].run.modelSelection) !== null && modelSelectionProblem(next.triggers[index].run.modelSelection) === null);
     // An Undo can take an automation back to the one model it had, which is no draw.
@@ -416,17 +420,19 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
     // A review that leaves its pool runs on what the work runs on.
     const follows = rows.filter((index) => reviewOf(raw.triggers[index])?.pool !== undefined && plain(reviewOf(next.triggers[index])) && reviewOf(next.triggers[index]).pool === undefined);
     const workOf = (run) => (namedPoolOf(run.modelSelection) !== null ? `a model from ${namedPoolOf(run.modelSelection)}` : run.modelSelection !== undefined ? "a model from the pool of its work" : modelOf(run));
-    // Issue #1778: what an agent that takes no jobs has of the pools this change writes, and who has nothing left by it.
+    // Issue #1778: what an agent has of the pools this change writes that can't take their jobs, and who has nothing left by it.
     const asJob = (use) => (use.index === undefined ? {} : next.triggers[use.index].run), choice = nextLoaded.modelAgents, given = nextLoaded.modelPools?.[body.scope]?.[body.name];
     const pools = [...moved, ...(given === undefined || moved.some((use) => use.versions.some((version) => version.scope === body.scope)) ? [] : [{ versions: [{ scope: body.scope, pool: given }] }])];
-    const shutLines = pools.flatMap((use) => use.versions.flatMap(({ pool }) => pool.candidates.flatMap((ref) => linesOf(pool, ref, { job: asJob(use), choice }).filter((line) => agentShut(line.agent)).map((line) => ({ ref, label: agentLabel(line.agent) })))));
-    const idle = running.filter((use) => use.versions.some(({ pool }) => openPool(pool, { job: asJob(use), choice }).open.size === 0));
+    const asksOf = (use) => (use.index === undefined ? {} : use.part === "review" ? reviewAsks(asJob(use), use.cap ?? undefined) : asJob(use)), allowedOf = (use) => (use.index === undefined ? facts.places.allowed : allowedFor(facts.places, asksOf(use), facts));
+    const shutLines = pools.flatMap((use) => use.versions.flatMap(({ pool }) => pool.candidates.flatMap((ref) => linesOf(pool, ref, { job: asJob(use), choice }).filter((line) => agentShut(line.agent, allowedOf(use))).map((line) => ({ ref, said: facts.places.allowed(line.agent) ? `${agentLabel(line.agent)} can't ${lackedWords(lacksOf(line.agent, asksOf(use), facts))}, which ${use.said} needs` : shutText(facts.places, line.agent).slice(0, -1) })))));
+    const shutSaid = [...new Set(shutLines.map((one) => one.said))].map((said) => `${said}. Its part of ${list([...new Set(shutLines.filter((one) => one.said === said).map((one) => one.ref))])} is not drawn${said.startsWith("No ") ? "" : " there"}.`);
+    const idle = running.filter((use) => use.versions.some(({ pool }) => openPool(pool, { job: asJob(use), choice, allowed: allowedOf(use) }).open.size === 0));
     const before = raw.modelPools?.[body.scope]?.[body.name]?.agents ?? (body.op === "own" ? usesBefore.find((use) => use.index === body.index && use.part === "work")?.versions[0]?.pool.agents ?? raw.triggers[body.index]?.run?.modelSelection?.agents : undefined) ?? {};
     const joined = ["change", "own"].includes(body.op) ? Object.keys(before).filter((ref) => (body.candidates ?? []).includes(ref) && body.agents?.[ref] === undefined) : [];
     const summary = [
       headline(body),
       ...(joined.length > 0 ? [agentsJoinedText(joined)] : []),
-      ...(shutLines.length > 0 ? [`No job runs with ${list([...new Set(shutLines.map((one) => one.label))])} yet, and no setting changes that: its part of ${list([...new Set(shutLines.map((one) => one.ref))])} is not drawn.`] : []),
+      ...shutSaid,
       ...(idle.length > 0 ? [`${list(idle.map((use) => use.said))} ${idle.length === 1 ? "starts" : "start"} nothing: no model of the pool is left to draw.`] : []),
       ...single.map((index) => `${rowName(index)} runs on ${modelOf(next.triggers[index].run)} from its next run, and draws from no pool.`),
       ...follows.map((index) => `The review of ${rowName(index)} runs on ${workOf(next.triggers[index].run)} from its next run.`),

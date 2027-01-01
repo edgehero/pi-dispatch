@@ -340,5 +340,11 @@
 	"workflow-steps-spent",
 	"workflow-wait-invalid",
 	"workflow-wait-unproven",
-	"workflow-wakes-bound"
+	"workflow-wakes-bound",
+	"agent-venue-unsupported",
+	"agent-address-blocked",
+	"agent-did-nothing",
+	"agent-stopped",
+	"agent-tools-lost",
+	"agent-model-unknown"
 ]

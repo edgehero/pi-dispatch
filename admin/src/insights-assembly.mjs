@@ -51,7 +51,7 @@ import { costsSinceMs, foldCosts, foldTriggerCosts, recordInProject, recordInRep
 import { sizeBits, outsideEdit, expectedOther, historyBehind, splitTotalMicros } from "./render.mjs";
 import { escapeInterpreted } from "./panel.mjs";
 import { valkeyEndpointTag } from "@edgehero/pi-dispatch/dollar-budget";
-import { heldMoneyOf, inProject, paidOf, recordInstant, recordSpendOf, spendChartsOf, spendSummaryOf } from "@edgehero/pi-dispatch/spend-money";
+import { agentUseOf, heldMoneyOf, inProject, paidOf, recordInstant, recordSpendOf, spendChartsOf, spendSummaryOf } from "@edgehero/pi-dispatch/spend-money";
 import { parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { SUGGEST_WINDOW_DAYS } from "@edgehero/pi-dispatch/size-suggest";
 import { coverageNotes, historyNotes, hostCaveats, hostFacts, noRunText, notSharedWhy } from "@edgehero/pi-dispatch/capacity-cli";
@@ -827,6 +827,8 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
   const paidWith = (subscriptions) => {
     if (!Array.isArray(costs?.records)) return;
     out.paid = { window: paidOf(costs.records, { subscriptions, pricing }), ...paidTables(costs.records, { subscriptions, pricing, join: costs.triggerJoin ?? null }) };
+    const agents = agentUseOf(costs.records);
+    if (agents.length > 0) out.paid.agents = agents;
     // By the name every page calls it (issue #1359): the skill and its row where the file gives none.
     const rows = io.triggers({ triggersPath: paths.triggersPath })?.triggers ?? [];
     for (const row of out.paid.trigger ?? []) if (Number.isInteger(row.index)) row.label = automationName(rows.find((t) => t.index === row.index), row.index);

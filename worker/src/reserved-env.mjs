@@ -184,6 +184,8 @@ export const CONTAINER_ENV_NAMES = new Set([
 	// take a fresh run for one that slept.
 	"PI_QUESTION_PAUSE",
 	"PI_WAKE",
+	// Issue #1843: a trigger binding it would start another agent than the one the worker checked and paid for.
+	"PI_AGENT",
 	"PI_MODEL_ROLES_FILE",
 	"PI_AGENTS_FILE",
 	// Issue #545: tells the runner the exit line's key waits on stdin. A trigger setting it would block its own runner

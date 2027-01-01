@@ -93,7 +93,7 @@ test("a pool says who draws what: its automation's name, each model's plan or ke
   assert.match(pools, /Pools Answer @pi in comments 2 of 4 are left out now; the others keep their shares\. OpenRouter up to \$2\.00 a run, plans up to \$20\.00 at list price\./);
   assert.match(pools, /claude-haiku-4-5 Claude left out you gave it 33% Needs signing in again 14 0 today/);
   assert.match(pools, /gpt-5 ChatGPT left out you gave it 17% Cooling down until 2026-10-08 15:48 UTC 0 0 today/);
-  assert.match(pools, /gh-random This run used openai\/gpt-5, chosen randomly after the previous selection reached a subscription limit\./);
+  assert.match(pools, /gh-random This run used openai\/gpt-5, chosen randomly after the one before it had no room in its plan or could not start\./);
   assert.match(said(await MODELS_DRAW["models-pool-all-out.operator"](), "p-wm2-pools"), /Every model is left out now/);
   const m = consoleModelsFixture(AT); m.cooldownsUnread = true;
   const unread = said(await render(m), "p-wm2-pools");

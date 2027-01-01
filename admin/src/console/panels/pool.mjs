@@ -12,8 +12,9 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { agentLabel } from "@edgehero/pi-dispatch/model-agents";
-import { letterOf, mixChange, mixFull, mixLine, poolTitleOf } from "../pool-mix.mjs";
+import { letterOf, midSentence, mixChange, mixFull, mixLine, poolTitleOf } from "../pool-mix.mjs";
 import { canAct, changesOffered, noChangeText, plural } from "./common.mjs";
+import { nowhereText } from "../../agent-places.mjs";
 import { agentBoxes, agentLines, agentsDrawNone } from "./model-agents.mjs";
 import { ptagHtml } from "./frame.mjs";
 import { clockHtml } from "../when.mjs";
@@ -44,10 +45,13 @@ const goneCard = (view) => card("Not here", html`${say(`There is no pool ${view.
 
 // ---- what it is, and what it did ----------------------------------------------------------------------------------------------------
 
-/** What another agent has of a pool while no job may run with it (issue #1778): its part is drawn by nobody, so who draws now differs from what was set. */
-function agentsShut(pool, parts) {
-  const shut = list(pool.candidates).flatMap((c, i) => list(c.agents).filter((one) => !one.open).map((one) => ({ name: parts[i].name, label: agentLabel(one.agent) })));
-  return shut.length === 0 ? null : note(`No job runs with ${said([...new Set(shut.map((one) => one.label))])} yet, so its part of ${said([...new Set(shut.map((one) => one.name))])} is left out now.`);
+/** What another agent has of a pool while it can't take its jobs (issue #1778): its part is drawn by nobody, so who draws now differs from what was set. */
+function agentsShut(view, pool, parts) {
+  const shut = list(pool.candidates).flatMap((c, i) => list(c.agents).filter((one) => !one.open).map((one) => ({ name: parts[i].name, agent: one.agent }))), nowhere = list(modelsOf(view).agentChoices).filter((row) => row.nowhere);
+  return [...new Set(shut.map((one) => one.agent))].map((agent) => {
+    const row = nowhere.find((one) => one.agent === agent), parts = said([...new Set(shut.filter((one) => one.agent === agent).map((one) => one.name))]);
+    return note(row === undefined ? `${agentLabel(agent)} can't do what ${pool.uses.length === 1 ? "its automation needs" : "its automations need"}, so its part of ${parts} is left out.` : `${nowhereText(agent, row.stands)} Its part of ${parts} is left out.`);
+  });
 }
 export function poolMix(view) {
   if (isNew(view)) return html``;
@@ -57,7 +61,7 @@ export function poolMix(view) {
   const parts = partsOf(m, pool), title = poolTitleOf(pool.name), none = parts.every((p) => p.now === 0);
   const back = list(pool.candidates).map((c) => c.stoppedUntil).filter(Number.isSafeInteger);
   const help = { what: "Pool", body: "A few models under one name. Each run draws one by chance when it starts, by the shares you set, among those that can run then.", docs: "docs/model-pools.md#a-pool-in-the-file" };
-  return card("Its mix", html`${mixFull(parts, title)}${none ? note(html`None of its models can run now${back.length > 0 ? html`; the first is back ${wholeTime(Math.min(...back))}` : null}, ${noneRuns(pool.candidates, pool.differs)}.`) : null}${agentsShut(pool, parts)}${m.cooldownsUnread === true ? note("Who draws now is not known, since the cooldowns could not be read.") : null}${pool.differs ? note(`Who draws now differs by automation, ${differsWhy(pool)}. This is what work ${pool.differs === "agents" ? "that does not stay with pi" : "on the default logins"} meets.`) : null}${canAct(view) && !editOffered(view) ? note(noChangeText(view)) : null}`,
+  return card("Its mix", html`${mixFull(parts, title)}${none ? note(html`None of its models can run now${back.length > 0 ? html`; the first is back ${wholeTime(Math.min(...back))}` : null}, ${noneRuns(pool.candidates, pool.differs)}.`) : null}${agentsShut(view, pool, parts)}${m.cooldownsUnread === true ? note("Who draws now is not known, since the cooldowns could not be read.") : null}${pool.differs ? note(`Who draws now differs by automation, ${differsWhy(pool)}. This is what work ${pool.differs === "agents" ? "that does not stay with pi" : "on the default logins"} meets.`) : null}${canAct(view) && !editOffered(view) ? note(noChangeText(view)) : null}`,
     { help, end: editOffered(view) && !view.query?.change ? ui.btn({ label: "Change it", href: `${poolHref(pool, { change: "weights" })}#p-wpl-change`, kind: "sm", icon: "edit" }) : null });
 }
 
@@ -102,7 +106,7 @@ export function poolModels(view) {
   const full = `${hrefOf("models-all")}#p-wm2-pools`;
   const lines = partsOf(m, pool).map((p, i) => {
     const c = pool.candidates[i], stop = stopOf(c), n = runs(p.ref);
-    const short = stop === null ? null : /sign/i.test(stop) ? "sign in again" : `${stop.charAt(0).toLowerCase()}${stop.slice(1)}`;
+    const short = stop === null ? null : /sign/i.test(stop) ? "sign in again" : midSentence(stop);
     return html`<li><a href="${full}">${stop === null ? ui.icon(p.now === null ? "info" : "done", { size: "sm" }) : ui.mark("fix")}<span class="mr__n"><b><span class="mx-l" aria-hidden="true">${p.letter}</span>${p.name}</b><small>${p.on}, ${modelShareText(p.set)}${agentShares(c)}${c.onExtraUsage ? ", on paid extra usage" : c.onCredit ? ", on its included credit" : null}</small></span><span class="mr__d">${short === null ? null : html`<b>${short}</b>`}${Number.isSafeInteger(c.stoppedUntil) ? html`<small>until ${clockHtml(c.stoppedUntil, m.now ?? null)}</small>` : null}${n === null ? null : html`<small>${plural(n, "run")}</small>`}</span></a></li>`;
   });
   return card("Its models", html`<div class="mr mr--3 mr--one"><ul>${lines}</ul></div>`, { end: html`<a class="link" href="${hrefOf("models-all", { days: String(comparisonDays(view)) })}#p-wm2-compare">Compare in full</a>` });

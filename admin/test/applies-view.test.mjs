@@ -829,17 +829,27 @@ test("a mapped label depends on the repository and considers only its own lock",
   assert.deepEqual(appliesNeeds(factsOf(entry, opts), { index: 0, event: EVENT }).locks, ["web"]);
 });
 
-test("issue #1778: a model whose agent takes no jobs yet stops a job where it is the only one, and a pool draws from the rest", async () => {
+test("issue #1843: a job of another agent hears whether its machine can run it, what it can't do, and that its own plan is asked before a start", async () => {
   const NEON = "google-ai-ultra/gemini-4-neon", QWEN = "openrouter/qwen/qwen3-coder", chosen = { version: 29, modelAgents: { "google-ai-ultra": "antigravity" } };
-  const single = { ...LABEL, run: { ...LABEL.run, provider: "google-ai-ultra", model: "gemini-4-neon" } };
-  const alone = await judge(single, chosen);
-  assert.equal(rowOf(alone, "drawn").state, "refuses");
-  assert.match(rowOf(alone, "drawn").says, /no job runs with the agent chosen for it yet/);
-  assert.match(JSON.stringify(alone), /Antigravity is chosen for a model of it, and no job runs with it yet, which is asked with its models/);
-  const kept = await judge({ ...single, run: { ...single.run, agent: "pi" } }, chosen);
-  assert.doesNotMatch(JSON.stringify(kept), /Antigravity|agent chosen/, "one that stays with pi hears nothing of it");
-  const pool = await judge(poolOf([NEON, QWEN]), chosen);
-  assert.notEqual(rowOf(pool, "drawn").state, "refuses");
-  const both = await judge(poolOf([QWEN, NEON], { modelSelection: { strategy: "random", candidates: [QWEN, NEON], agents: { [NEON]: { antigravity: 2, pi: 1 } } } }), { version: 29 });
-  assert.match(JSON.stringify(both), /Antigravity is chosen for a model of it/);
+  const single = { ...LABEL, run: { ...LABEL.run, provider: "google-ai-ultra", model: "gemini-4-neon", maxCostUsd: undefined } };
+  const stands = (state) => ({ ...chosen, env: {}, snapshot: { hostBudgets: [{ ...HOST, agentJobs: { antigravity: { state, venue: "local" } } }] } });
+  const said = async (state, entry = single) => { const all = await judge(entry, stands(state)); return { all, drawn: rowOf(all, "drawn"), agent: all.rows.find((row) => row.key === "agent"), key: rowOf(all, "key") }; };
+  const ready = await said("ready");
+  assert.deepEqual([ready.drawn.state, ready.agent.state], ["clear", "clear"]);
+  assert.match(ready.drawn.says, /gemini-4-neon, with Antigravity on its own plan\. Whether that has room is asked right before a start/);
+  assert.match(ready.agent.says, /^Antigravity, which can do all it asks for/);
+  assert.match(ready.key.says, /its agent signs in for it/);
+  for (const [state, does, words] of [["signed-out", "refuses", /nobody signed in to its agent there/], ["trial-failed", "refuses", /did not pass the trial there/], ["trial-needed", "holds", /tried there first, which costs nothing/]]) {
+    const { drawn } = await said(state);
+    assert.equal(drawn.state, does, state);
+    assert.match(drawn.says, words);
+  }
+  assert.match(rowOf(await judge(single, { ...chosen, env: {} }), "drawn").says, /no machine says whether it can run its agent/);
+  const capped = await said("ready", { ...single, run: { ...single.run, maxCostUsd: "2.00" } });
+  assert.equal(capped.agent.state, "refuses");
+  assert.match(capped.agent.says, /^Antigravity can't .*dollars.*Refused before it spends anything$/);
+  const kept = await said("ready", { ...single, run: { ...single.run, agent: "pi" } });
+  assert.doesNotMatch(JSON.stringify(kept.all), /Antigravity|its agent/, "one that stays with pi hears nothing of it");
+  const pool = await said("ready", poolOf([NEON, QWEN]));
+  assert.notEqual(pool.drawn.state, "refuses");
 });

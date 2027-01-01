@@ -26,11 +26,12 @@ const byList = (a, b) => b.planListMicros - a.planListMicros || b.runs - a.runs 
 /** Several `paidOf` sums of different runs as one, by its own rule: a cost that is not known is counted and makes the sum a floor, never a zero. */
 export function paidSum(sums) {
   const add = (field) => sums.reduce((n, s) => n + (s[field] ?? 0), 0);
-  const [runs, paidUnpriced, creditRuns] = [add("runs"), add("paidUnpriced"), add("creditRuns")];
+  const [runs, paidUnpriced, creditRuns, agentRuns] = [add("runs"), add("paidUnpriced"), add("creditRuns"), add("agentRuns")];
   return {
     runs, paidMicros: runs > 0 && paidUnpriced === runs ? null : add("paidMicros"), paidFloor: sums.some((s) => s.paidFloor === true), paidEstimated: sums.some((s) => s.paidEstimated === true), paidUnpriced,
     planRuns: add("planRuns"), planListMicros: add("planListMicros"), planListUnknown: add("planListUnknown"),
     ...(creditRuns > 0 ? { creditRuns, creditMicros: sums.some((s) => s.creditMicros === null) ? null : add("creditMicros") } : {}),
+    ...(agentRuns > 0 ? { agentRuns } : {}),
   };
 }
 
@@ -52,7 +53,7 @@ export function spendPartOf(record, opts) {
     models: [...models].map(([model, parts]) => {
       const list = parts.reduce((n, p) => n + p.listMicros, 0);
       const unpriced = parts.some((p) => p.paidMicros === null);
-      return { model, paid: { ...paid, paidMicros: unpriced ? null : parts.reduce((n, p) => n + p.paidMicros, 0), paidUnpriced: unpriced ? 1 : 0, planListMicros: list, planRuns: list > 0 ? 1 : 0, planListUnknown: 0, ...(credited ? { creditRuns: 1, creditMicros: parts.reduce((n, p) => n + (p.creditMicros ?? 0), 0) } : {}) } };
+      return { model, paid: { ...paid, paidMicros: unpriced ? null : parts.reduce((n, p) => n + p.paidMicros, 0), paidUnpriced: unpriced ? 1 : 0, planListMicros: list, planRuns: list > 0 || paid.agentRuns > 0 ? 1 : 0, planListUnknown: 0, ...(credited ? { creditRuns: 1, creditMicros: parts.reduce((n, p) => n + (p.creditMicros ?? 0), 0) } : {}) } };
     }),
   };
 }
@@ -96,7 +97,8 @@ export function paidTables(records, { subscriptions = [], pricing, join = null }
       row.paidFloor ||= single.paidFloor;
       row.paidEstimated ||= single.paidEstimated;
       row.planListMicros += part.listMicros;
-      if (part.listMicros > 0) row.planRuns++;
+      if (part.listMicros > 0 || part.agentPlan) row.planRuns++;
+      if (part.agentPlan) row.agentRuns = (row.agentRuns ?? 0) + 1;
       if (part.creditMicros !== undefined) { row.creditRuns = (row.creditRuns ?? 0) + 1; row.creditMicros = (row.creditMicros ?? 0) + part.creditMicros; }
       models.set(part.key, row);
     }
@@ -105,6 +107,7 @@ export function paidTables(records, { subscriptions = [], pricing, join = null }
       row.runs++;
       row.planListMicros += part.listMicros;
       if (single.planListUnknown > 0) row.planListUnknown++;
+      if (part.agentPlan) row.agentRuns = (row.agentRuns ?? 0) + 1;
       plans.set(part.key, row);
     }
     for (const part of parts.logins ?? []) {

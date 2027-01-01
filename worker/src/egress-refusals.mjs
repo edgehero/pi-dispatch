@@ -30,6 +30,7 @@
  */
 import { spawn as nodeSpawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { agentHosts, agentReportsTo } from "./agent-trial-record.mjs";
 import { hasLists, jobListsOf, NO_LISTS, refusalReasonOf } from "./egress-lists.mjs";
 import { REFUSAL_LOG_PATH } from "./egress-proxy-state.mjs";
 import { makeHostScrub } from "./egress-refusal-scrub.mjs";
@@ -250,6 +251,8 @@ export function tieRefusals(lines, { bin, book, clock, everyone, listsOf = () =>
 		}
 		const { host, hidden } = clean;
 		const reason = refusalReasonOf(line, { everyone, lists: listsOf(entry.job), relayed: entry.relayed });
+		// Issue #1843: what another agent reports about itself is shut on purpose and costs the job nothing, so nobody is asked to allow it.
+		if (reason === "unlisted" && agentReportsTo(entry.job?.agent).includes(host)) continue;
 		const what = `${reason} ${host}`;
 		const minute = Math.floor(line.at / 60_000);
 		if (entry.counted.get(what) === minute) continue;
@@ -441,8 +444,10 @@ export function makeJobEgress({ projects, triggerEgress, heldBy, book, projectOf
 		listsOf(job, before = NO_LISTS) {
 			const automation = triggerEgress(job);
 			// A triggers file caught mid-edit takes nothing from a job that runs: what it has of it stays until the file reads again.
-			const lists = jobListsOf(job, { projects: projects(), triggerAllow: automation.ok ? automation.allow : (before.triggerAllow ?? []) });
-			return hasLists(lists) ? { ...lists, triggerAllow: automation.ok ? automation.allow : (before.triggerAllow ?? []) } : NO_LISTS;
+			const triggerAllow = automation.ok ? automation.allow : (before.triggerAllow ?? []);
+			// Issue #1843: and what its agent needs to reach its maker, for this job alone. What everyone or its project blocks stays shut to it too.
+			const lists = jobListsOf(job, { projects: projects(), triggerAllow: [...triggerAllow, ...agentHosts(job?.agent)] });
+			return hasLists(lists) ? { ...lists, triggerAllow } : NO_LISTS;
 		},
 		held: heldBy,
 		helperOld,

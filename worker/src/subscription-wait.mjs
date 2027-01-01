@@ -1,3 +1,5 @@
+import { AGENT_WAITS } from "./agents.mjs";
+
 /**
  * A job whose login a person must sign in to again (issue #1605): it waits, names that login and goes on by itself after the sign-in, for
  * the host's default as for one that was chosen. The two reasons say so of a stored sign-in: there is none or its provider ended it, or
@@ -23,7 +25,7 @@ export function signInHold({ held, last, now, recovery = false }) {
 /** Host-only control flow for a determinate, free subscription admission delay. Never queued authority. */
 export class SubscriptionWait extends Error {
 	constructor({ wait, until, status = null, auxiliary = false, resetAt = null, connection = null, credit = null }) {
-		if (!["subscription-auth", "subscription-quota", "subscription-owner", "subscription-reserve", "subscription-usage", LOGIN_SIGNED_OUT_WAIT].includes(wait) || !Number.isSafeInteger(until) || until < 0 || until > 253_402_300_799_999) throw new TypeError("invalid subscription admission wait");
+		if (!["subscription-auth", "subscription-quota", "subscription-owner", "subscription-reserve", "subscription-usage", LOGIN_SIGNED_OUT_WAIT, ...AGENT_WAITS].includes(wait) || !Number.isSafeInteger(until) || until < 0 || until > 253_402_300_799_999) throw new TypeError("invalid subscription admission wait");
 		super("subscription admission must wait");
 		this.name = "SubscriptionWait";
 		this.wait = wait;

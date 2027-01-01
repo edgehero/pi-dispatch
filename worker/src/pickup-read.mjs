@@ -26,7 +26,9 @@ import { choiceBy } from "./login-limits.mjs";
 import { modelsAsked, nextPublished } from "./login-next.mjs";
 import { pickPaidLast } from "./what-pays.mjs";
 import { resolveModelPool } from "./model-pools.mjs";
-import { AGENT_NOT_ALLOWED, agentJobGoesOn, closedModels, closedOnGoing } from "./model-agents.mjs";
+import { AGENT_LACKS, jobShortfall, leftForNeeds, poolAgentRoom } from "./agent-needs.mjs";
+import { DEFAULT_AGENT, agentAnswerOf, agentOpen } from "./agents.mjs";
+import { AGENT_NOT_ALLOWED, agentJobGoesOn, agentOfJob, closedModels, closedOnGoing, linesOf, piAlone } from "./model-agents.mjs";
 import { loginOf, loginsAtPickup, withLogins } from "./job-logins.mjs";
 import { mainModelEndpoints } from "./model-endpoints.mjs";
 import { checkFailoverCandidate, planPaysHere, selectFailoverJob } from "./model-failover.mjs";
@@ -47,7 +49,7 @@ import { publishedConnection, publishedDefaults, publishedSubscriptions } from "
 /** What an answer can turn on, in the order a page names them. */
 export const PICKUP_OPEN = Object.freeze(["repository", "machine", "model", "server"]);
 /** The facts a world can miss (`missing`). */
-export const PICKUP_FACTS = Object.freeze(["settings", "plans", "usage", "keys", "cooldowns", "windows", "models-file"]);
+export const PICKUP_FACTS = Object.freeze(["settings", "plans", "usage", "keys", "cooldowns", "windows", "models-file", "agents"]);
 
 class NotRead extends Error {}
 const READ_ID = "a read of the pickup";
@@ -91,8 +93,8 @@ function storeOf({ now, limits, cooldowns, loginCooldowns, spentOf }, unread) {
 }
 
 /**
- * The step in ONE world: `at` is `{ host, project, first, slots }`, the machine that takes the job, its project, the pool
- * candidate drawn first (null without a pool) and whether a model server's slot is free. `data` is a new job's data as its
+ * The step in ONE world: `at` is `{ host, project, first, agent, slots }`, the machine that takes the job, its project, the pool
+ * candidate drawn first (null without a pool), with which of its agents where it has a line for more than one (issue #1843) and whether a model server's slot is free. `data` is a new job's data as its
  * trigger makes it. `facts` are the deployment's:
  *   - `now`, `settings` (effective), `allowedModels`, `modelRoles`, `modelPools` (issue #1683), `limits` (null when unread), `quotaReserve`
  *     (`run.quotaReserve`), `planCredit` (`run.planCredit`, issue #1606);
@@ -103,12 +105,12 @@ function storeOf({ now, limits, cooldowns, loginCooldowns, spentOf }, unread) {
  *   - `jobLogins(data, { project })` (issue #1605), the logins the job uses, as the pickup asks for them (index.mjs), null
  *     for each host's default, awaited. Never `data`'s own. `movable` false where no list moves such a job (issue #1778). `jobLimits(data, { project })` (issue #1778) what holds it to some logins,
  *     `{ allowed }` or `{ refused }` (login-limits.mjs `chooseLogins`).
- * `host` is `{ name, venue, credProviders, reservePercent }`, `credProviders` null where it says nothing.
+ * `host` is `{ name, venue, credProviders, reservePercent, agentJobs }`, `credProviders` and `agentJobs` (issue #1843, how it stands with each agent that is not pi) null where it says nothing.
  *
  * Answers `{ at, state, ... , left, servers }`: `state` `go` with `job` and `checked`, `holds` with `why` and `until`
  * (and `credit`, why the credit of a full plan does not help, plan-credit.mjs `CREDIT_WHYS`), `refuses` with `reason`, or `unread` with `missing`. `left` is each model the walk passed over with the worker's reason.
  * `usage` is missing where the plan's own reading is the fact that is old. A job that goes on also has `gate` (its model gates' refusal or null), `keyless` (the providers it holds no key for,
- * null where the host does not say) and `reserve`: `{ billed, amountMicros, rows }`, the model windows it would hold in. One of its `plans`
+ * null where the host does not say), `agent` and `lacks` where another agent than pi runs it, `lacks` what it can't do of what the job asks, and `reserve`: `{ billed, amountMicros, rows }`, the model windows it would hold in. One of its `plans`
  * says `credit: true` where that login's credit would pay, and then it holds in none.
  */
 export async function readModelStep(queued, facts, at) {
@@ -134,6 +136,7 @@ export async function readModelStep(queued, facts, at) {
 	const missing = new Set();
 	const left = new Map();
 	const servers = new Set();
+	let drawnFrom = null;
 	const unread = (what) => {
 		missing.add(what);
 		throw new NotRead(what);
@@ -150,6 +153,8 @@ export async function readModelStep(queued, facts, at) {
 	};
 	const clock = () => now;
 	const log = (event, fields) => {
+		// Issue #1843: an agent that can't start here leaves its lines out, and a model with no other line is passed over for it.
+		if (event === "model_agent_skipped") for (const ref of drawnFrom?.modelSelection?.candidates ?? []) if (!left.has(ref) && linesOf(drawnFrom.modelSelection, ref, { job: drawnFrom, choice: facts.modelAgents ?? {} }).every((line) => line.agent === fields.agent)) left.set(ref, { ref, reason: fields.reason, freeAt: null });
 		if (event === "model_candidate_skipped" && typeof fields?.model === "string" && !left.has(fields.model)) left.set(fields.model, { ref: fields.model, reason: fields.reason, freeAt: null });
 	};
 	try {
@@ -160,7 +165,10 @@ export async function readModelStep(queued, facts, at) {
 			// A connected row's adapter is the verified one its host loaded (auth-connections.mjs `safe`).
 			packageRootFor: () => ({ root: "published" }),
 		});
-		const subscriptionCheck = (candidate) => runtime.check(candidate);
+		// Issue #1843: another agent than pi brings its own sign-in and its own limits, and its machine says how it stands with it. pi's login or key is nothing to it.
+		const isOthers = (j) => j.agent !== undefined && j.agent !== DEFAULT_AGENT && agentOpen(j.agent);
+		const agentRoom = (j) => agentAnswerOf(host.agentJobs, j.agent, j.backend ?? host.venue ?? "local", { image: j.image !== undefined && j.image !== null }) ?? unread("agents");
+		const subscriptionCheck = (candidate) => (isOthers(candidate) ? agentRoom(candidate) : runtime.check(candidate));
 		// The key gate's answer for one provider: null where the host does not say which it holds.
 		const keyHeld = async (job) => {
 			const checked = await published.auth.check(job.provider, { login: loginOf(job, job.provider) });
@@ -184,21 +192,25 @@ export async function readModelStep(queued, facts, at) {
 		if (roles.refused) return answer({ state: "refuses", reason: roles.refused });
 		let job = withLogins(roles.job, logins, { payers: {} });
 		// Issue #1778: the agent comes with the model, and one whose jobs do not run refuses first (index.mjs).
-		const listed = job.modelSelection === undefined ? [`${job.provider}/${job.model}`, ...(job.fallbackModels ?? [])] : [], goesOn = agentJobGoesOn(data), closed = goesOn && listed.length > 0 ? await closedOnGoing(job, listed, { choice: facts.modelAgents ?? {}, onPlan: subscriptionCheck ? planPaysHere(job, subscriptionCheck) : null }) : closedModels(job, listed, { choice: facts.modelAgents ?? {} });
+		const listed = job.modelSelection === undefined ? [`${job.provider}/${job.model}`, ...(job.fallbackModels ?? [])] : [], goesOn = agentJobGoesOn(data), closed = goesOn && listed.length > 0 ? await closedOnGoing(job, listed, { choice: facts.modelAgents ?? {}, ...(data.agent === undefined ? { allowed: piAlone } : {}), onPlan: subscriptionCheck ? planPaysHere(job, subscriptionCheck) : null }) : closedModels(job, listed, { choice: facts.modelAgents ?? {} });
 		if (listed.length > 0 && closed.length === listed.length) return answer({ state: "refuses", reason: AGENT_NOT_ALLOWED });
+		const agentOf = (ref) => { const own = agentOfJob(job, splitModelEntry(ref)?.provider, { choice: goesOn ? {} : facts.modelAgents ?? {} }); return own === DEFAULT_AGENT && data.agent === undefined ? undefined : own; };
+		if (listed.length === 1 && (isOthers({ agent: agentOf(listed[0]) }) || isOthers(job))) job = { ...job, agent: agentOf(listed[0]) };
 		if (modelPickedLater(job)) {
 			needLimits();
 			const models = overlay();
 			const random = job.modelSelection !== undefined;
 			// The candidate this world draws first, and then the others in their own order: an unweighted shuffle that swaps
 			// nothing, and a weighted one that always takes the first left.
-			const asked = random ? { ...job, modelSelection: { ...job.modelSelection, candidates: [at.first, ...job.modelSelection.candidates.filter((ref) => ref !== at.first)] } } : job;
+			const asked = random ? { ...job, modelSelection: { ...job.modelSelection, candidates: [at.first, ...job.modelSelection.candidates.filter((ref) => ref !== at.first)], ...(at.agent === undefined ? {} : { agents: { ...job.modelSelection.agents, [at.first]: { [at.agent]: job.modelSelection.agents[at.first][at.agent], ...job.modelSelection.agents[at.first] } } }) } } : job;
+			drawnFrom = asked;
+			const leftOut = leftForNeeds(job, { choice: facts.modelAgents ?? {}, packages: facts.packages === true, agentOf });
 			const picked = await pickPaidLast((subscriptionCheck) => (random ? selectRandomModelJob : selectFailoverJob)(asked, {
 				redis, id: READ_ID, models, limits, now: clock, log, subscriptionCheck,
-				...(random ? { agentChoice: facts.modelAgents ?? {}, goesOn } : { closed }), randomInt: job.modelSelection?.weights === undefined && job.modelSelection?.agents === undefined ? (n) => n - 1 : () => 0,
+				...(random ? { agentChoice: facts.modelAgents ?? {}, goesOn, agentRoom: poolAgentRoom(leftOut, agentRoom) } : { closed, agentOf }), randomInt: job.modelSelection?.weights === undefined && job.modelSelection?.agents === undefined ? (n) => n - 1 : () => 0,
 				subscriptionPolicyCheck: (candidate) => runtime.inspectPolicy(candidate),
-				reservationFor: (candidate, checked = null) => candidateWindowReservation(candidate, checked, { modelEndpoints: { endpoints, models, set: [] }, builtinModel: lookup }),
-				checkCandidate: async (candidate) => checkFailoverCandidate(candidate, { models, endpoints, credential, lookup }),
+				reservationFor: (candidate, checked = null) => isOthers(candidate) ? 0 : candidateWindowReservation(candidate, checked, { modelEndpoints: { endpoints, models, set: [] }, builtinModel: lookup }),
+				checkCandidate: async (candidate) => isOthers(candidate) ? (leftOut(candidate) ? AGENT_LACKS : null) : checkFailoverCandidate(candidate, { models, endpoints, credential, lookup }),
 				acquireEndpoints: async (candidate) => {
 					const set = mainModelEndpoints({ models, job: candidate, endpoints });
 					for (const endpoint of set) servers.add(endpoint.id);
@@ -223,11 +235,12 @@ export async function readModelStep(queued, facts, at) {
 			const moved = await nextOf(true);
 			if (moved.logins !== own) { const got = await readModelStep(queued, facts, { ...at, moved: moved.logins, how: moved.how }); return { ...got, at }; }
 		}
+		const others = isOthers(job);
 		const gates = await pickupModelGates(job, { checkModelsKnown: (refs) => checkModelsKnown(refs, { readOverlay: overlay }) });
 		if (gates.unavailable) return unread("models-file");
 		// Asked of the chosen model alone, so a host that says nothing of its keys leaves this one answer open and no other.
 		let keyless = [];
-		for (const provider of hostCredentialProviders(job, { candidatesOf: providerKeyNames })) {
+		for (const provider of others ? [] : hostCredentialProviders(job, { candidatesOf: providerKeyNames })) {
 			const held = await keyHeld({ ...job, provider });
 			if (held === null) { keyless = null; break; }
 			if (!held) keyless.push(provider);
@@ -239,11 +252,13 @@ export async function readModelStep(queued, facts, at) {
 		if (reread.length > 0 && !gates.refused && !(keyless?.length > 0)) return unread("usage");
 		const notional = notionalProvidersOf(checked);
 		const onCredit = paidByCredit(checked);
-		const billed = !onCredit && reserveVerdict(job, { notional, modelEndpoints: { endpoints, models: endpoints.length > 0 ? overlay() : null }, builtinModel: lookup }).reserve === "cap";
+		const lacks = others ? jobShortfall(job, { packages: facts.packages === true }) : [];
+		const billed = !others && !onCredit && reserveVerdict(job, { notional, modelEndpoints: { endpoints, models: endpoints.length > 0 ? overlay() : null }, builtinModel: lookup }).reserve === "cap";
 		return answer({
 			state: "go", job, ref, plans: (Array.isArray(checked.managed) ? checked.managed : []).map((row) => ({ id: row.connectionId, provider: row.provider, ...(row.onCredit === true ? { credit: true } : {}), ...(how[row.provider] === undefined ? {} : { how: how[row.provider] }) })),
+			...(others ? { agent: job.agent, lacks: lacks.map(({ guarantee, from }) => ({ guarantee, from })) } : {}),
 			gate: gates.refused ? { reason: gates.refused, why: gates.why ?? null } : null, keyless,
-			reserve: { billed, amountMicros: job.maxCostMicros ?? null, rows: onCredit ? [] : billedModelRows(modelDollarRows(limits, job.models ?? null), notional) },
+			reserve: { billed, amountMicros: job.maxCostMicros ?? null, rows: onCredit || others ? [] : billedModelRows(modelDollarRows(limits, job.models ?? null), notional) },
 		});
 	} catch (error) {
 		if (missing.size > 0) return answer({});
@@ -269,7 +284,7 @@ function situationsOf(hosts, status, logins) {
 			const row = publishedConnection(status, host.name, provider, { login: loginOf({ logins }, provider) });
 			return row === null ? null : [row.managed, row.ok, row.reason ?? null, row.connectionId ?? null];
 		});
-		const key = JSON.stringify([host.venue ?? null, host.credProviders ?? null, host.reservePercent ?? null, plans]);
+		const key = JSON.stringify([host.venue ?? null, host.credProviders ?? null, host.reservePercent ?? null, plans, ...(host.agentJobs === undefined ? [] : [host.agentJobs])]);
 		if (byFacts.has(key)) byFacts.get(key).names.push(host.name);
 		else byFacts.set(key, { ...host, names: [host.name] });
 	}
@@ -285,12 +300,17 @@ export async function readModelWorlds(data, facts, { hosts, projects = [null] })
 	const worlds = [];
 	for (const project of projects) {
 		for (const host of situationsOf(hosts, facts.status, (await facts.jobLogins?.(data, { project })) ?? null)) {
-			for (const first of resolveModelPool(data, facts.modelPools ?? {}, project).data?.modelSelection?.candidates ?? [null]) {
-				const free = await readModelStep(data, facts, { project, host, first, slots: true });
-				worlds.push(free);
-				if (free.servers.length === 0) continue;
-				const full = await readModelStep(data, facts, { project, host, first, slots: false });
-				if (full.why !== "endpoint") worlds.push(full);
+			const pool = resolveModelPool(data, facts.modelPools ?? {}, project).data?.modelSelection;
+			for (const first of pool?.candidates ?? [null]) {
+				const lines = first === null ? [] : linesOf(pool, first, { job: data, choice: facts.modelAgents ?? {} });
+				for (const { agent } of lines.length > 1 ? lines : [{}]) {
+					const at = { project, host, first, ...(agent === undefined ? {} : { agent }) };
+					const free = await readModelStep(data, facts, { ...at, slots: true });
+					worlds.push(free);
+					if (free.servers.length === 0) continue;
+					const full = await readModelStep(data, facts, { ...at, slots: false });
+					if (full.why !== "endpoint") worlds.push(full);
+				}
 			}
 		}
 	}
@@ -302,13 +322,16 @@ export async function readModelWorlds(data, facts, { hosts, projects = [null] })
  * models themselves allow. Whether the machine that is left can run the job is asked of that machine, never of these.
  */
 export function handedOver(worlds) {
-	const same = (a, b) => a.at.project === b.at.project && a.at.first === b.at.first && a.at.slots === b.at.slots;
+	const same = (a, b) => a.at.project === b.at.project && drawnAt(a.at) === drawnAt(b.at) && a.at.slots === b.at.slots;
 	return worlds.filter((world) => world.why !== "subscription-owner" || !worlds.some((other) => same(world, other) && other.why !== "subscription-owner"));
 }
 
+/** What a pool gave first in a world: the model, and its agent where the pool shares it between two. */
+export const drawnAt = (at) => (at.agent === undefined ? at.first : `${at.first} ${at.agent}`);
+
 /** Which of `PICKUP_OPEN` an answer turns on: two worlds that differ in it alone and that `answerOf` tells apart. */
 export function dependsOnOf(worlds, answerOf) {
-	const axes = { repository: (at) => at.project, machine: (at) => at.host.name, model: (at) => at.first, server: (at) => at.slots };
+	const axes = { repository: (at) => at.project, machine: (at) => at.host.name, model: drawnAt, server: (at) => at.slots };
 	return PICKUP_OPEN.filter((open) => {
 		const others = PICKUP_OPEN.filter((other) => other !== open).map((other) => axes[other]);
 		const said = new Map();

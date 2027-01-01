@@ -216,6 +216,6 @@ test("BY SHAPE: a check's provider failure writes no cooldown, and every other j
 	const sites = [...index.matchAll(/=> markModelCooldown\(/g)];
 	assert.equal(sites.length, 1, "one site");
 	const line = index.slice(index.lastIndexOf("\n", sites[0].index), index.indexOf("\n", sites[0].index));
-	assert.match(line, /if \(r\.providerFailure && !effectiveJob\.modelPoolCheck && !closesCredit\) await step\(\(\) => markModelCooldown\(/);
+	assert.match(line, /if \(r\.providerFailure && !others && !effectiveJob\.modelPoolCheck && !closesCredit\) await step\(\(\) => markModelCooldown\(/);
 	assert.match(index, /if \(isModelPoolCheck\(job\.data\)\) \{\n\t+if \(!deps\.modelPoolCheckRuntime\) return \{ outcome: "policy", reason: "model-pool-check-unavailable", budgetReserved: false \};/);
 });

@@ -34,6 +34,8 @@ export async function drawLogins({ role = "operator", readOnly = false, logins =
 }
 
 const only = (id) => (s) => { s.connections = s.connections.filter((row) => row.id === id); for (const m of Object.values(s.hosts)) m.logins = Object.fromEntries(Object.entries(m.logins).filter(([key]) => key === id)); };
+/** Issue #1843: how each machine stands with it for jobs, which is another sign-in than the one its limits were read with. */
+export const agentsReady = (s, by = { mini1: "ready", mini2: "signed-out" }) => { s.hostBudgets = s.hostBudgets.map((h) => (by[h.name] === undefined ? h : { ...h, agentJobs: { antigravity: { state: by[h.name], venue: "local" } } })); };
 const LONG = "Claude for the whole platform team and its night shift, two";
 const twelve = (s, { row }) => {
   for (let n = 1; n <= 8; n += 1) {
@@ -158,14 +160,14 @@ export const LOGINS_DRAW = Object.freeze({
   // How full each plan is (issue #1746, the WorkPlanUse card): read, ChatGPT full, and each way a number is not there.
   "connections-plans.operator": () => drawLogins({ logins: plansUsed }),
   // Google's own agent, with limits of its own (issue #1778): in every state, as a viewer reads it, and what a machine says today.
-  "connections-plans-agent.operator": () => drawLogins({ logins: agentsUsed() }),
-  "connections-plans-agent.viewer": () => drawLogins({ role: "viewer", logins: agentsUsed() }),
+  "connections-plans-agent.operator": () => drawLogins({ logins: agentsUsed(), work: agentsReady }),
+  "connections-plans-agent.viewer": () => drawLogins({ role: "viewer", logins: agentsUsed(), work: agentsReady }),
   // Issue #1841: on a machine and not turned on, with a wrong path, and without an answer.
   "connections-plans-agent-off.operator": () => drawLogins({ logins: agentsOff() }),
   "connections-plans-agent-silent.operator": () => drawLogins({ logins: agentsOff({ silent: true }) }),
   "connections-plans-agent-off.viewer": () => drawLogins({ role: "viewer", logins: agentsOff({ only: true }) }),
   "connections-plans-agent-today.operator": () => drawLogins({ logins: agentsUsed({ states: false }) }),
-  "connections-plans-agent-unused.operator": () => drawLogins({ logins: agentsUsed({ unused: true }) }),
+  "connections-plans-agent-unused.operator": () => drawLogins({ logins: agentsUsed({ unused: true }), work: (s) => agentsReady(s, { mini1: "trial-needed" }) }),
   "connections-plans.viewer": () => drawLogins({ role: "viewer", logins: plansUsed }),
   "connections-plans-full.operator": () => drawLogins({ logins: chatgptFull }),
   "connections-plans-states.operator": () => drawLogins({ logins: plansStates }),

@@ -1,7 +1,8 @@
 import { randomInt as cryptoRandomInt } from "node:crypto";
-import { samePoolDraw } from "./model-pools.mjs";
-import { AGENT_NOT_ALLOWED, drawnAgent, openPool, staysWithPi } from "./model-agents.mjs";
-import { DEFAULT_AGENT, agentOpen } from "./agents.mjs";
+import { poolChangedHands, samePoolDraw } from "./model-pools.mjs";
+import { LOGIN_SIGNED_OUT_WAIT } from "./subscription-wait.mjs";
+import { AGENT_NOT_ALLOWED, drawnAgent, linesOf, openPool, staysWithPi } from "./model-agents.mjs";
+import { DEFAULT_AGENT, agentBinding, agentOpen } from "./agents.mjs";
 import { drawnModels, modelSelectionProblem, modelSelectionWeight, modelListProblem, modelOnList, splitModelEntry } from "./model-ref.mjs";
 import { modelWindowHasRoom, payerCooled } from "./model-failover.mjs";
 import { modelDollarRows } from "./scoped-limits.mjs";
@@ -92,7 +93,7 @@ function waiting(blockers, at, states = []) {
 const REDRAW_ON = Object.freeze(["cooldown", "window", "endpoint"]);
 
 /** Read-only admission precedes endpoint leases and the durable CAS; a losing pickup releases its own leases. */
-export async function selectRandomModelJob(job, { redis, id, retry = false, retryNeverStarted = false, lockedModel = null, recoveryModel = null, attempt = 1, agentChoice = {}, agentAllowed = agentOpen, goesOn = false, limits = [], now = Date.now, randomInt = cryptoRandomInt, checkCandidate, subscriptionCheck = null, subscriptionPolicyCheck = null, reservationFor = (candidate) => candidate.maxCostMicros, acquireEndpoints = async () => true, releaseEndpoints = async () => {}, loginTurns = false, log = () => {} } = {}) {
+export async function selectRandomModelJob(job, { redis, id, retry = false, retryNeverStarted = false, lockedModel = null, recoveryModel = null, attempt = 1, agentChoice = {}, agentAllowed = agentOpen, agentRoom = null, goesOn = false, limits = [], now = Date.now, randomInt = cryptoRandomInt, checkCandidate, subscriptionCheck = null, subscriptionPolicyCheck = null, reservationFor = (candidate) => candidate.maxCostMicros, acquireEndpoints = async () => true, releaseEndpoints = async () => {}, loginTurns = false, log = () => {} } = {}) {
 	// Internal decision jobs and canaries have independently reviewed fixed routes, not this ordinary-flow policy.
 	if (staysWithPi(job)) return { refused: "model-selection-no-candidate" };
 	if (modelSelectionProblem(job?.modelSelection) !== null || modelListProblem(job.models) !== null) return { refused: "model-selection-no-candidate" };
@@ -132,25 +133,53 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 			bindings[ref] = checked.binding ?? null;
 		}
 	}
+	const isPis = (agent) => agent === undefined || agent === DEFAULT_AGENT;
+	/** What stands for the login of a line: another agent's plan is never pi's, whatever pi has here (issue #1843). */
+	const classFor = (ref, agent) => (isPis(agent) ? classes[ref] : "subscription"), bindingFor = (ref, agent) => (isPis(agent) ? bindings[ref] : agentBinding(agent)), knows = (ref, agent) => !isPis(agent) || Object.hasOwn(bindings, ref);
+	const linesFor = (ref) => linesOf(job.modelSelection, ref, { job, choice: agentChoice });
+	const classesOf = (ref) => { const open = linesFor(ref).filter(({ agent }) => agentAllowed(agent)); return open.length === 0 ? [classes[ref]] : open.map(({ agent }) => classFor(ref, agent)); };
 	// Issue #968: a pool whose candidates fall in BOTH classes on this host may draw an API-key candidate, so it needs the
 	// trigger's own positive cap, decided here, before continuity, the state, the shuffle, a lease or a commit, so it
 	// costs nothing and refuses the same whatever a draw would have been. The loader cannot decide it: a candidate's
 	// class depends on this host's connections, and the receiver and the poller load the same file without them. A
 	// continuation and a recovery are refused alike, since their pool is the same pool. A pool of one class, API keys
 	// alone included, needs no cap, as before.
-	if (new Set(candidates.map((ref) => classes[ref]).filter((value) => value !== undefined)).size > 1 && !triggerCapped(job)) return { refused: "auth-route-unbounded" };
+	if (new Set(candidates.flatMap(classesOf).filter((value) => value !== undefined)).size > 1 && !triggerCapped(job)) return { refused: "auth-route-unbounded" };
 	if (continuity) {
-		if (continuity.ref !== locked || !billingValid(continuity.billing, continuity.binding) || classOf(continuity.billing) !== (classes[locked] ?? null)) return { refused: "model-selection-continuation-unavailable" };
-		if (Object.hasOwn(bindings, locked) && bindings[locked] !== continuity.binding) return { refused: "auth-binding-changed" };
+		if (continuity.ref !== locked || !billingValid(continuity.billing, continuity.binding) || classOf(continuity.billing) !== (classFor(locked, job.agent) ?? null)) return { refused: "model-selection-continuation-unavailable" };
+		if (knows(locked, job.agent) && bindingFor(locked, job.agent) !== continuity.binding) return { refused: "auth-binding-changed" };
 		// Issue #1606: what was stored with the model and what the run's own logins say paid for it are one fact. Where they differ nobody
 		// can tell which key it ran on.
 		const payer = payerOf(job, splitModelEntry(locked).provider);
 		if (classOf(continuity.billing) === "subscription" && (payer === "credit") !== (continuity.billing === "credit")) return { refused: "model-selection-continuation-unavailable" };
 	}
+	// Issue #1843: whether each other agent of this pool can start now, asked once and before any draw. One that can't leaves its lines out, as a model that is limited does, and the others keep their shares. Where nothing else is
+	// open its own answer is the job's: until when it waits, or why it ends.
+	const rooms = new Map();
+	// A job that goes on without naming an agent is pi's: another one can't read what pi and the person said, so that one's lines are no way on for it.
+	const mayRun = (agent) => agentAllowed(agent) && !(goesOn && job.agent === undefined && !isPis(agent)), allowed = (agent) => mayRun(agent) && !rooms.has(agent);
+	if (agentRoom !== null) for (const ref of candidates) for (const { agent } of linesFor(ref)) {
+		if (isPis(agent) || rooms.has(agent) || !mayRun(agent)) continue;
+		const room = await agentRoom({ ...candidateJob(job, ref), agent });
+		if (room.unavailable) throw new Error("subscription state unavailable");
+		if (!room.ok) { rooms.set(agent, room); log("model_agent_skipped", { agent, reason: room.wait ?? room.reason }); }
+	}
+	/** Why none of `agents` can take this job: the first of them that will have room again, else why one of them never does. */
+	const noneOf = (agents) => {
+		const said = agents.map((agent) => rooms.get(agent)).filter(Boolean), first = said.filter((room) => room.wait).sort((a, b) => a.until - b.until)[0];
+		return first === undefined ? { refused: said[0]?.reason ?? AGENT_NOT_ALLOWED } : { wait: first.wait, until: first.until, resetAt: first.resetAt ?? null, strategy: "random", models: candidates.map((ref) => ({ ref, blocker: linesFor(ref).some(({ agent }) => rooms.has(agent)) ? first.wait : "unavailable", freeAt: first.resetAt ?? null })) };
+	};
+	// Issue #1843: whether this goes on with a talk of pi's in a pool, and how far it had to look for a line, see `poolOf`.
+	const ofPi = goesOn && job.agent === undefined;
+	let reach = 0;
 	for (let pass = 0; pass < 4; pass++) {
 		let state = await readModelSelection(redis, id);
 		// Issue #1683: a choice of a shared pool that changed since, on which no run could have started. It is drawn again (`replaced`).
 		let replaced = null;
+		// Issue #1843: whether the choice that is drawn again was one a plan was to pay for, and only who runs the models changed since. A person who gives a model to another agent moves no work to a key by that.
+		let onPlan = false;
+		// A talk of pi can only go on with a plan that pi has.
+		const planHeld = (held) => classOf(held.billing) === "subscription" && candidates.some((ref) => (ofPi ? [classes[ref]] : classesOf(ref)).includes("subscription"));
 		if (state?.newer) return { newer: true };
 		if (state?.invalid || !state && retry && !retryNeverStarted && !locked) return { refused: "model-selection-state-unavailable" };
 		if (state && locked && state.ref !== locked) return { refused: "model-selection-policy-changed" };
@@ -163,11 +192,12 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 				const claimed = await reuseModelSelection(redis, id, state, { attempt });
 				if (!claimed.ok) continue;
 				replaced = claimed.state;
+				onPlan = state.pool === shared && poolChangedHands(state, job.modelSelection) && planHeld(state);
 				state = null;
 			} else if (!candidates.includes(state.ref) && !(phase === "quota-reselectable" && !locked)) return { refused: "model-selection-policy-changed" };
 		}
 		// Issue #1778: the hours of a group turned, so another login pays now. A choice nothing ran on is drawn again for that one; the clock alone ends no job.
-		if (state && loginTurns && !locked && !continuity && unstartedChoice(state) && state.binding && Object.hasOwn(bindings, state.ref) && bindings[state.ref] !== state.binding) {
+		if (state && loginTurns && !locked && !continuity && unstartedChoice(state) && state.binding && knows(state.ref, state.agent) && bindingFor(state.ref, state.agent) !== state.binding) {
 			const claimed = await reuseModelSelection(redis, id, state, { attempt });
 			if (!claimed.ok) continue;
 			replaced = claimed.state;
@@ -175,7 +205,7 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 		}
 		// The committed ref's CURRENT class against the one it was drawn under: a class change of a candidate the run never
 		// drew is nothing to this run, and does not refuse it.
-		if (state && candidates.includes(state.ref) && (state.billing !== null && (classes[state.ref] ?? null) !== classOf(state.billing) || state.binding && Object.hasOwn(bindings, state.ref) && bindings[state.ref] !== state.binding)) return { refused: "auth-binding-changed" };
+		if (state && candidates.includes(state.ref) && (state.billing !== null && (classFor(state.ref, state.agent) ?? null) !== classOf(state.billing) || state.binding && knows(state.ref, state.agent) && bindingFor(state.ref, state.agent) !== state.binding)) return { refused: "auth-binding-changed" };
 		if (state && continuity && (classOf(state.billing) !== classOf(continuity.billing) || state.binding !== continuity.binding)) return { refused: "model-selection-continuation-unavailable" };
 		// Issue #1778: the model a job worked on, or goes on with, keeps the agent it had there, which is in its stored choice, and pi where that names none. Every other model has the
 		// lines that are open now, also for a job that was tried before: that pi worked on one model says nothing of the next. A choice nothing ran on follows the file as every job in
@@ -183,34 +213,61 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 		// and stays in that class (`reselect`), so work a plan was to pay for never goes to a key by this. Only a shared pool stores that a run started (`ran`), so of an own pool a retry says it.
 		const inPhase = state?.phase === "finished" ? state.phaseBeforeFinish : state?.phase;
 		const worked = locked ?? (state && !["selected", "quota-reselectable"].includes(inPhase) ? state.ref : null), kept = worked === null ? null : { ref: worked, agent: state?.agent ?? job.agent ?? DEFAULT_AGENT };
-		if (locked && !agentAllowed(kept.agent)) return { refused: AGENT_NOT_ALLOWED };
-		const lines = { choice: agentChoice, allowed: agentAllowed, kept };
-		let pool = openPool(job.modelSelection, { job, ...lines });
-		// One that goes on with no model named worked on one of these with pi, so where all of them are closed since, it has pi's part of them.
-		if (goesOn && pool.open.size === 0 && job.agent === undefined) pool = openPool(job.modelSelection, { job: { ...job, agent: DEFAULT_AGENT }, ...lines });
+		// It waits for that agent and goes to no other.
+		if (kept !== null && !isPis(kept.agent) && agentRoom !== null && !rooms.has(kept.agent) && agentAllowed(kept.agent)) {
+			const room = await agentRoom({ ...candidateJob(job, kept.ref), agent: kept.agent });
+			if (room.unavailable) throw new Error("subscription state unavailable");
+			if (!room.ok) rooms.set(kept.agent, room);
+		}
+		if (locked && !allowed(kept.agent)) return noneOf([kept.agent]);
+		const poolOf = (allowed) => {
+			const lines = { choice: agentChoice, allowed, kept }, made = openPool(job.modelSelection, { job, ...lines });
+			if (!ofPi || !candidates.some((ref) => linesFor(ref).some(({ agent }) => !isPis(agent)))) return made;
+			// One that goes on with no model named worked on one of these with pi, and some of them are another agent's since. It goes on with one that a plan pays for, else with pi's part of those, and with a key
+			// only where no plan is left that pi can wait for: it never had one for any of them, or a person has to sign in to it again first (`reach`). One who moved to another agent may never do that.
+			const onPlans = { ...lines, fits: (ref, agent) => ref === kept?.ref || classFor(ref, agent) === "subscription" }, pis = { ...job, agent: DEFAULT_AGENT };
+			// A pool may give a model to another agent alone. pi's is then the whole of its share.
+			const { agents: _split, ...rest } = job.modelSelection, its = _split === undefined ? job.modelSelection : { ...rest, weights: Object.fromEntries(rest.candidates.map((ref) => [ref, modelSelectionWeight(job.modelSelection, ref)])) };
+			const ways = [openPool(job.modelSelection, { job, ...onPlans }), openPool(its, { job: pis, ...onPlans }), made, openPool(its, { job: pis, ...lines })];
+			const at = ways.findIndex((way, n) => n >= reach && way.open.size > 0);
+			return at === -1 ? made : { ...ways[at], further: ways.findIndex((way, n) => n > at && way.open.size > 0) };
+		};
+		const pool = poolOf(allowed), file = rooms.size === 0 ? pool : poolOf(mayRun), its = state?.agent ?? DEFAULT_AGENT;
 		const began = inPhase === "quota-reselectable" && shared === null && retry && !retryNeverStarted;
-		if (state && kept === null && !continuity && unstartedChoice(state) && !began && !pool.open.has(state.ref)) {
+		if (state && kept === null && !continuity && unstartedChoice(state) && !began && !file.open.get(state.ref)?.some((line) => line.agent === its)) {
 			const claimed = await reuseModelSelection(redis, id, state, { attempt });
 			if (!claimed.ok) continue;
 			replaced = claimed.state;
+			onPlan = planHeld(state);
 			state = null;
 		}
 		if (state) {
 			const reused = await reuseModelSelection(redis, id, state, { attempt, locked: !!locked });
 			if (!reused.ok) continue;
 			state = reused.state;
+			// Issue #1843: its agent has no room now. What a plan was to pay for stays on a plan, as it does where pi's own plan is full before the start: the next draw is among the lines of its class, and it waits where none has room.
+			if (kept === null && !continuity && state.phase === "selected" && rooms.has(its)) {
+				const again = await allowModelSelectionQuotaReselection(redis, id, state, { beforeStart: true, quotaConfirmed: true });
+				if (!again.ok) continue;
+				state = again.state;
+			}
 			// A prior run record cannot clear a newer armed token. The host's positive never-started result
 			// resets only its own exact token at the failure boundary (markModelSelectionNeverStarted).
 		}
 		const reselect = state?.phase === "quota-reselectable" && !locked;
 		// Issue #1778: a line whose agent takes no jobs is not drawn, and its model leaves the draw where it has no other line.
-		if (state && !reselect && (!agentAllowed(state.agent ?? DEFAULT_AGENT) || !locked && !pool.open.has(state.ref) && candidates.includes(state.ref))) return { refused: AGENT_NOT_ALLOWED };
-		const drawn = (ref) => (ref === kept?.ref ? kept.agent : drawnAgent(pool.open.get(ref), randomInt));
+		if (state && !reselect && (!allowed(state.agent ?? DEFAULT_AGENT) || !locked && !pool.open.has(state.ref) && candidates.includes(state.ref))) return noneOf([state.agent ?? DEFAULT_AGENT]);
+		// Drawn once in a pass, as its model is looked at: which login is asked for hangs on it (issue #1843).
+		const agents = new Map();
+		const drawn = (ref) => {
+			if (!agents.has(ref)) agents.set(ref, ref === kept?.ref ? kept.agent : state && !reselect && ref === state.ref ? state.agent ?? DEFAULT_AGENT : drawnAgent(pool.open.get(ref), randomInt));
+			return agents.get(ref);
+		};
 		if (!locked && (!state || reselect)) for (const ref of pool.shut) log("model_candidate_skipped", { model: ref, reason: AGENT_NOT_ALLOWED });
-		if (!locked && (!state || reselect) && pool.open.size === 0) return { refused: AGENT_NOT_ALLOWED };
+		if (!locked && (!state || reselect) && pool.open.size === 0) return noneOf(candidates.flatMap((ref) => linesFor(ref).map(({ agent }) => agent)));
 		// Nothing of its class is open: no wait ends that.
-		const inClass = (ref) => state.billing === null || classes[ref] === classOf(state.billing);
-		if (reselect && pool.shut.some(inClass) && ![...pool.open.keys()].some(inClass)) return { refused: AGENT_NOT_ALLOWED };
+		const inClass = (ref) => (onPlan ? classesOf(ref).includes("subscription") : state.billing === null || classesOf(ref).includes(classOf(state.billing)));
+		if ((reselect || onPlan) && pool.shut.some(inClass) && ![...pool.open.keys()].some(inClass)) return noneOf(pool.shut.flatMap((ref) => linesFor(ref).map(({ agent }) => agent)));
 		// A pool without weights keeps the unweighted shuffle, draw for draw (issue #996).
 		const order = locked ? [locked] : state && !reselect ? [state.ref] : pool.selection.weights === undefined ? shuffledModels(pool.selection.candidates, randomInt) : weightedModels(pool.selection, randomInt);
 		// Issue #1298: a committed choice that was never armed may move to another candidate when its own model is limited
@@ -221,12 +278,12 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 		const redraw = Boolean(state && !reselect && !locked && !continuity && state.phase === "selected");
 		// Judged on the candidate ALONE: an auxiliary paid model would make every candidate "not free" and so put a
 		// zero-rated draw in the paid class (a free model never moves to a paid key).
-		const freeOf = (ref) => (classes[ref] ?? null) !== "subscription" && reservationFor({ ...candidateJob(job, ref), models: [ref] }, null) === 0;
+		const freeOf = (ref) => (classFor(ref, drawn(ref)) ?? null) !== "subscription" && reservationFor({ ...candidateJob(job, ref), models: [ref] }, null) === 0;
 		let redrawn = false;
 		const redrawOthers = (why) => {
 			if (!redraw || redrawn || !REDRAW_ON.includes(why)) return;
 			redrawn = true;
-			const others = pool.selection.candidates.filter((ref) => ref !== state.ref && (classes[ref] ?? null) === classOf(state.billing) && freeOf(ref) === freeOf(state.ref));
+			const others = pool.selection.candidates.filter((ref) => ref !== state.ref && (classFor(ref, drawn(ref)) ?? null) === classOf(state.billing) && freeOf(ref) === freeOf(state.ref));
 			if (others.length === 0) return;
 			order.push(...(pool.selection.weights === undefined ? shuffledModels(others, randomInt) : weightedModels({ ...pool.selection, candidates: others }, randomInt)));
 		};
@@ -234,29 +291,45 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 		// Issue #1298: what held each candidate the walk looked at, for the wait's record.
 		const states = [];
 		const held = (ref, blocker, freeAt = null) => {
-			states.push({ ref, blocker, freeAt: Number.isSafeInteger(freeAt) ? freeAt : null });
+			if (!states.some((one) => one.ref === ref)) states.push({ ref, blocker, freeAt: Number.isSafeInteger(freeAt) ? freeAt : null });
 			if (state && ref === state.ref) redrawOthers(blocker);
+			otherLine(ref);
+		};
+		// Issue #1843: where a model's line can't start and it has one with another agent, that one goes on in the draw with its own share, among the models nobody looked at yet. A choice that stands keeps its line.
+		const looked = new Map();
+		let place = 0;
+		const otherLine = (ref) => {
+			if (locked || (state && !reselect)) return;
+			looked.set(ref, [...(looked.get(ref) ?? []), drawn(ref)]);
+			const more = pool.open.get(ref).filter((line) => !looked.get(ref).includes(line.agent));
+			if (more.length === 0) return;
+			const rest = order.splice(place + 1);
+			agents.set(ref, drawnAgent(more, randomInt));
+			order.push(...weightedModels({ candidates: [...rest, ref], weights: { ...Object.fromEntries(rest.map((other) => [other, modelSelectionWeight(pool.selection, other)])), [ref]: more.reduce((sum, line) => sum + line.weight, 0) } }, randomInt));
 		};
 		let conflicted = false;
-		for (const ref of order) {
+		for (const [at, ref] of order.entries()) {
+			place = at;
 			// Issue #968: a quota reselection stays in the class the first draw billed. A candidate of the other class is
 			// passed over before any auth read of it, keeping the permutation (and so the number of random draws) as it
 			// was, and in a weighted pool the class's own weights decide among its candidates (issue #996); when every
 			// same-class candidate is blocked the job waits, and never crosses to the other class.
-			if (reselect && state.billing !== null && classes[ref] !== classOf(state.billing)) { held(ref, "other-class"); log("model_candidate_skipped", { model: ref, reason: "auth-mixed-billing" }); continue; }
+			const agent = drawn(ref), own = classFor(ref, agent);
+			if (reselect && state.billing !== null && own !== classOf(state.billing) || onPlan && own !== "subscription") { held(ref, "other-class"); log("model_candidate_skipped", { model: ref, reason: "auth-mixed-billing" }); continue; }
 			// The class this attempt is pinned to: a continuation's, the committed choice's, or (a first draw or a
 			// reselection) the candidate's own. `pinned` falls back to the candidate's class only for a choice an unwired
 			// pickup committed with no class, as the whole pool's class did before.
-			const expected = classOf(continuity ? continuity.billing : state && !reselect ? state.billing : classes[ref] ?? null);
-			const pinned = expected ?? classes[ref] ?? null;
-			const candidate = { ...candidateJob(job, ref), modelSelectionBilling: expected, modelSelectionBinding: bindings[ref] ?? null };
+			const expected = classOf(continuity ? continuity.billing : state && !reselect ? state.billing : own ?? null);
+			const pinned = expected ?? own ?? null;
+			const { agent: _held, ...plain } = candidateJob(job, ref);
+			const candidate = { ...plain, ...(isPis(agent) ? (job.agent === undefined ? {} : { agent }) : { agent }), modelSelectionBilling: expected, modelSelectionBinding: bindingFor(ref, agent) ?? null };
 			if (continuity) candidate.modelSelectionBinding = continuity.binding;
 			// A redraw's candidate (issue #1298) carries its own binding; the committed model keeps the one it was drawn under.
 			if (state && !reselect && ref === state.ref) candidate.modelSelectionBinding = state.binding;
 			// The candidate's own subscription check, handed to `reservationFor` (issue #1008): null without one.
 			let checked = null;
 			if (subscriptionCheck) {
-				const subscription = subscriptions.get(ref) ?? await subscriptionCheck(candidate);
+				const subscription = (isPis(agent) ? subscriptions.get(ref) : undefined) ?? await subscriptionCheck(candidate);
 				checked = subscription;
 				if (subscription.unavailable) throw new Error("subscription state unavailable");
 				// A live class other than the pinned one is a race with a binding change since the inspection, never a skip.
@@ -265,7 +338,7 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 				if (!subscription.ok) {
 					if (subscription.wait) {
 						const resetAt = subscription.status?.until ?? subscription.resetAt ?? null;
-						const cooldown = await readModelCooldown(redis, ref, { now, login: heldLogin(candidate, candidate.provider) });
+						const cooldown = isPis(agent) ? await readModelCooldown(redis, ref, { now, login: heldLogin(candidate, candidate.provider) }) : null;
 						blockers.push({ wait: subscription.wait, resetAt: resetAt === null ? null : Math.max(resetAt, cooldown?.until ?? 0), connection: subscription.connection ?? null, credit: subscription.credit });
 						held(ref, subscription.wait, resetAt === null ? null : Math.max(resetAt, cooldown?.until ?? 0));
 					} else held(ref, "unavailable");
@@ -284,7 +357,8 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 			if (pinned === "subscription" && !(typeof candidate.modelSelectionBinding === "string" && /^[a-f0-9]{64}$/.test(candidate.modelSelectionBinding))) return { refused: "auth-binding-changed" };
 			const bad = await checkCandidate(candidate);
 			if (bad) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: bad }); continue; }
-			const cooldown = await readModelCooldown(redis, ref, { now, login: payerCooled(candidate, checked) });
+			// Issue #1843: what a provider told pi says nothing of another agent's plan, which its own door has asked for.
+			const cooldown = isPis(agent) ? await readModelCooldown(redis, ref, { now, login: payerCooled(candidate, checked) }) : null;
 			if (cooldown) { blockers.push({ wait: "model-cooldown", resetAt: cooldown.until }); held(ref, "cooldown", cooldown.until); log("model_candidate_skipped", { model: ref, reason: "cooldown" }); continue; }
 			const reservationJob = { ...candidate, maxCostMicros: reservationFor(candidate, checked) };
 			if (modelDollarRows(limits, [ref]).length > 0 && !Number.isSafeInteger(reservationJob.maxCostMicros)) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: "model-cost-cap-missing" }); continue; }
@@ -306,8 +380,7 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 					log("model_redrawn", { from, to: ref, why: states.find((s) => s.ref === from)?.blocker ?? null });
 				}
 				const info = { strategy: "random", candidates: [...state.candidates], ...(state.previous ? { previous: state.previous } : {}), ...(state.pool === undefined ? {} : { pool: state.pool, ...(state.weights === undefined && state.agents === undefined ? {} : { weights: Object.fromEntries((state.agents === undefined ? Object.keys(state.weights) : state.candidates).map((one) => [one, modelSelectionWeight(state, one)])) }) }) };
-				const agent = state.agent ?? DEFAULT_AGENT;
-				return { job: { ...candidate, ...(agent === DEFAULT_AGENT ? {} : { agent }), modelWhy: state.modelWhy, modelSelectionInfo: info }, ref, selection: state };
+				return { job: { ...candidate, modelWhy: state.modelWhy, modelSelectionInfo: info }, ref, selection: state };
 			} catch (error) {
 				// Acquisition can fail after a partial hold; the owner seam releases everything it accumulated.
 				await releaseEndpoints(candidate);
@@ -315,6 +388,10 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 			}
 		}
 		if (conflicted) continue;
+		// An agent that has no room now is one of those that are waited for, where its line could have been drawn.
+		if (!locked && (!state || reselect)) for (const room of rooms.values()) if (room.wait) blockers.push({ wait: room.wait, resetAt: room.resetAt ?? null });
+		// What a plan was to pay for looks no further than the plans.
+		if (!state && pool.further > 0 && !(onPlan && pool.further > 1) && blockers.every(({ wait }) => wait === LOGIN_SIGNED_OUT_WAIT)) { reach = pool.further; continue; }
 		return blockers.length ? waiting(blockers, now(), states) : { refused: "model-selection-no-candidate" };
 	}
 	return { wait: "model-selection", until: now() + MODEL_RECHECK_MS, resetAt: null };

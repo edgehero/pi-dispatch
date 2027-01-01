@@ -4,7 +4,8 @@ import * as fs from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { SANDBOX_DEPLOYMENT_KEYS, SANDBOX_PREPARATION_KEYS, sandboxDeploymentEnv } from "../src/sandbox-deployment.mjs";
+import { PRIVATE_STORE_KEYS } from "../src/private-stores.mjs";
+import { SANDBOX_DEPLOYMENT_KEYS, SANDBOX_PREPARATION_KEYS, STORES_UNREAD, sandboxDeploymentEnv } from "../src/sandbox-deployment.mjs";
 
 function deployment(text = "PI_WORKER_NAME=mini1\nPI_BACKENDS=podman\nPI_SANDBOX_DIR=/var/lib/pi/sandboxes\nPI_EGRESS=1\nVALKEY_PASSWORD=private_value_not_forwarded_to_container\nPROVIDER_API_KEY=excluded\n") {
 	const dir = fs.realpathSync(tempDir("sandbox-deployment-"));
@@ -25,6 +26,16 @@ test("explicit deployment handoff reads trusted settings and constructs an allow
 	assert.equal(result.env.UNRELATED_SECRET, undefined);
 	assert.equal(result.env.NODE_OPTIONS, undefined);
 	assert.equal(result.env.VALKEY_PASSWORD, "private_value_not_forwarded_to_container", "host session monitor alone needs its Valkey credential");
+});
+
+test("where the deployment keeps its sign-ins goes with the handoff, by its own word alone (issue #1843)", () => {
+	const dir = deployment("PI_WORKER_NAME=mini1\nPI_AUTH_STORE_DIR=/home/x/state/subscription-auth\nPI_SETTINGS_FILE=conf/settings.json\nPI_MODEL_RELAY=off\n");
+	const stores = (result) => PRIVATE_STORE_KEYS.map((key) => result.env[key]);
+	for (const env of [{}, { PI_AUTH_STORE_DIR: "/tmp/elsewhere", PI_SETTINGS_FILE: "/tmp/settings.json", PI_MODEL_RELAY: "auto" }]) assert.deepEqual(stores(sandboxDeploymentEnv({ dir, env, expectedHost: "mini1" })), ["/home/x/state/subscription-auth", "conf/settings.json", "off"]);
+	assert.deepEqual(stores(sandboxDeploymentEnv({ dir: deployment("PI_WORKER_NAME=mini1\n"), env: { PI_AUTH_STORE_DIR: "/tmp/elsewhere" } })), [undefined, undefined, undefined], "nor is what this shell says taken for the deployment's");
+	const unread = sandboxDeploymentEnv({ dir, env: {}, read: () => ({ env: {}, fromFile: { PI_WORKER_NAME: "mini1" }, path: join(dir, ".env"), unread: [{ key: "PI_AUTH_STORE_DIR", line: 2 }] }) });
+	assert.deepEqual([unread.refused, unread.env[STORES_UNREAD], ...stores(unread)], [undefined, "PI_AUTH_STORE_DIR", undefined, undefined, undefined], "it refuses nothing by itself, and says which line it was");
+	assert.equal(sandboxDeploymentEnv({ dir, env: { [STORES_UNREAD]: "PI_AUTH_STORE_DIR" } }).env[STORES_UNREAD], undefined, "which is for this program alone to say");
 });
 
 test("ambient egress bypass absent from the deployment refuses rather than overriding deployment defaults", () => {

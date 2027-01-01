@@ -3129,3 +3129,29 @@ test("issue #1470: a saved conversation says until when it can be resumed, the s
 	assert.equal(keptUntil({ ttlDays: 14, maxAgeDays: 30 }, HEADER.includes("timestamp") ? "{}\n" : HEADER), undefined);
 	assert.equal(keptUntil({ ttlDays: 14 }, undefined, false), undefined, "a run that asked nothing has nothing to wait for");
 });
+
+test("another agent's talk is gone on in by that agent alone, at its own version, and pi starts anew (issue #1843)", () => {
+	const { store, jobDir, sessionsDir } = fixture(), key = sessionKeyFor(ghIssue), other = { ...ghIssue, agent: "antigravity" }, talk = { conversation: "talk-1", files: [{ at: "home/x", data: "QQ==" }] };
+	const run = (job, more = {}) => { const dir = mkdtempSync(join(jobDir, "run-")), s = store.resolveSession(job, { jobDir: dir, piVersion: PI }); writeFileSync(join(s.hostDir, SESSION_FILE_NAME), HEADER); return { s, kept: store.promoteSession(s, { piVersion: PI, ...more }) }; };
+	assert.deepEqual([store.talkAgent({ ...ghIssue, resume: true }), run(other, { agentTalk: talk }).kept.promoted], [null, true]);
+	assert.equal(store.talkAgent({ ...ghIssue, resume: true }), "antigravity");
+	const file = join(sessionsDir, key, "agent-talk");
+	assert.equal((statSync(file).mode & 0o777).toString(8), "600");
+	const again = store.resolveSession(other, { jobDir, piVersion: "9.9.9" });
+	assert.deepEqual([again.resume, again.agent, again.agentTalk], [true, "antigravity", talk], "pi's version is nothing to it");
+	assert.deepEqual([store.resolveSession(ghIssue, { jobDir, piVersion: PI }).reason, Object.hasOwn(store.resolveSession(ghIssue, { jobDir, piVersion: PI }), "agentTalk")], ["pi-version-changed", false]);
+	writeFileSync(join(sessionsDir, key, "pi-version"), "antigravity@1.0.0");
+	assert.equal(store.resolveSession(other, { jobDir, piVersion: PI }).reason, "pi-version-changed");
+	writeFileSync(join(sessionsDir, key, "pi-version"), "antigravity@1.6.7");
+	// A session file of another moment than its talk, and a talk nobody can read.
+	const row = JSON.parse(readFileSync(file, "utf8"));
+	for (const bad of [{ ...row, transcriptIdentity: "1:2" }, { ...row, agent: "pi" }, { ...row, talk: { files: [] } }, "x"]) { writeFileSync(file, JSON.stringify(bad)); assert.deepEqual([store.resolveSession(other, { jobDir, piVersion: PI }).reason, store.resolveSession(other, { jobDir, piVersion: PI }).agentTalk], ["agent-talk-missing", null]); }
+	writeFileSync(file, JSON.stringify(row));
+	// A run whose talk was too large to keep leaves none behind, and never the one before it.
+	assert.equal(run(other).kept.promoted, true);
+	assert.deepEqual([existsSync(file), store.resolveSession(other, { jobDir, piVersion: PI }).reason], [false, "agent-talk-missing"]);
+	run(other, { agentTalk: talk });
+	run(ghIssue);
+	assert.deepEqual([existsSync(file), store.talkAgent({ ...ghIssue, resume: true })], [false, "pi"]);
+	assert.deepEqual([store.talkAgent(ghIssue), store.talkAgent(ghIssue, { sessionKey: key }), store.talkAgent(ghIssue, { sessionKey: "../x" })], [null, "pi", null]);
+});

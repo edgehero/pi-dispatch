@@ -41,7 +41,7 @@ export const creditRunsWord = (row) => (row?.creditRuns > 0 ? `${row.creditRuns}
 export function loginRuns(v) {
   const n = numbersOf(v), rows = n.byLogin ?? [];
   if (rows.length < 2) return null;
-  const m = loginsRead(v), rest = n.paid.planRuns - rows.reduce((sum, r) => sum + r.runs, 0);
+  const m = loginsRead(v), rest = n.paid.planRuns - (n.paid.agentRuns ?? 0) - rows.reduce((sum, r) => sum + r.runs, 0);
   return note(html`On plans: ${rows.map((r, i) => html`${i > 0 ? "; " : null}<b>${nameOf(m, rows, r)}</b> ${runsWord(r.runs)}`)}${rest > 0 ? `; ${plural(rest, "more run")} recorded no login` : null}.`);
 }
 

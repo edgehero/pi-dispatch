@@ -3182,7 +3182,7 @@ test("a waiting job's line is the worker's own sentence filled from its row: tim
     const [text, bar] = said({ ...full, why, bucket });
     assert.ok(!/[{}]/.test(text) && !/[{}]/.test(bar), `${why}: ${text}`);
     assert.notEqual(text, DEFER_BUCKET_WORDS[bucket].title, `${why}: its own sentence`);
-    assert.equal(text.split(/build3|gh-parent|local-gpu|2026-10-15 12:12 UTC|\b[23]\b/).join("{}"), machineWords(sentence).replace(/\{[a-z]+\}/g, "{}") + (why === "subscription-quota" || why === "subscription-reserve" ? ". Reset time unknown" : ""), `${why}: the worker's words, a machine where it says host, plus the explicitly separate reset evidence`);
+    assert.equal(text.split(/build3|gh-parent|local-gpu|2026-10-15 12:12 UTC|\b[23]\b/).join("{}"), machineWords(sentence).replace(/\{[a-z]+\}/g, "{}") + (["subscription-quota", "subscription-reserve", "agent-limit"].includes(why) ? ". Reset time unknown" : ""), `${why}: the worker's words, a machine where it says host, plus the explicitly separate reset evidence`);
   }
 });
 
@@ -8479,7 +8479,7 @@ test("which agent runs a provider's models goes through the ticket, the audit ro
   assert.equal(p.status, 200, p.text);
   assert.deepEqual(JSON.parse(read(paths.triggersPath)), original, "a preview writes nothing");
   assert.match(p.json().html, /Person only/);
-  assert.match(p.json().html, /No job runs with Antigravity yet/);
+  assert.match(p.json().html, /No machine could be asked just now, so whether one can run it is not known\./);
   c.audit.failNext = 1;
   assert.equal((await c.confirm("model-agent-edit", p.json().ticket)).status, 500, "a write the audit log could not take is not made");
   assert.deepEqual(JSON.parse(read(paths.triggersPath)), original);

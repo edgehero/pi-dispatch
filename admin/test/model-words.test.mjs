@@ -14,7 +14,7 @@ test("every selection reason says which physical model ran and why, without inve
     "fallback-unavailable": "an earlier candidate was unavailable",
     "fallback-context": "needed a larger context window",
     random: "chosen randomly from its reviewed candidate pool",
-    "random-subscription-limit": "previous selection reached a subscription limit",
+    "random-subscription-limit": "chosen randomly after the one before it had no room in its plan or could not start",
   };
   assert.deepEqual(Object.keys(reasons), [...MODEL_WHY]);
   for (const [modelWhy, reason] of Object.entries(reasons)) {

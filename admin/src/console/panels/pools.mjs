@@ -13,7 +13,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { clockHtml } from "../when.mjs";
 import { NO_PLAN_REPORTED, PLAN_MAY_BE_MISSING } from "../../pool-cost-words.mjs";
-import { mixLine, mixNow, mixParts, payerOf, poolTitleOf, shortOf, splitOf } from "../pool-mix.mjs";
+import { midSentence, mixLine, mixNow, mixParts, payerOf, poolTitleOf, shortOf, splitOf } from "../pool-mix.mjs";
 import { canAct, changesOffered, noChangeText, plural, waitingFloor } from "./common.mjs";
 import { modelsAgents } from "./model-agents.mjs";
 import { CONFLICT_WORDS, MODELS_WORDS, comparisonDays, differsWhy, editHref, editOffered, list, modelsOf, modelsPlans, noneRuns, poolName, stopOf } from "./models.mjs";
@@ -125,7 +125,7 @@ export function poolsLook(view) {
   }
   // The one login a line is about opens its own steps; more of them, or a reader who has no steps, the page with every login.
   const plans = loginsOf(view), signInOf = (row) => { const out = plans.logins.filter((l) => row.logins.has(l.id) && signInStands(l, view.now)?.kind === "out"); return can && !plans.agent && out.length === 1 ? signInHref(out[0]) : hrefOf("connections-sign-in"); };
-  const stopText = (row) => { const stop = row.on === null ? row.stop : row.stop.replace(/^plan /, ""); return `${row.on ?? shortOf([row.ref])(row.ref)}${row.on === null ? ": " : " "}${stop.charAt(0).toLowerCase()}${stop.slice(1)}`; };
+  const stopText = (row) => { const stop = row.on === null ? row.stop : row.stop.replace(/^plan /, ""); return `${row.on ?? shortOf([row.ref])(row.ref)}${row.on === null ? ": " : " "}${midSentence(stop)}`; };
   const names = (row) => { const all = [...row.pools.keys()]; return all.length > 3 ? `${all.slice(0, 3).join(", ")} and ${all.length - 3} more` : all.length === 1 ? all[0] : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`; };
   for (const b of list(m.banners)) {
     if (b.kind === "role-conflict") {

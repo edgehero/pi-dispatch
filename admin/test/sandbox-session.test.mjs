@@ -432,3 +432,35 @@ test("the panel's sandbox looks for the private endpoint grants in the deploymen
   assert.doesNotMatch(present.written.join(""), /egress-grants/, "an empty grant folder in the deployment: nothing to say, nothing to clear");
   assert.equal(present.launched.length, 1);
 });
+
+test("nor does the panel open a shell in a folder that holds this machine's sign-ins (issue #1843)", async () => {
+  const own = tempDir("admin-sbx-own-"), launches = [];
+  const paths = { ...RETAINED, sandboxDir: retainedRoot({ backend: "local", kind: "local", workspace: own }), settingsFile: join(own, "settings.json") };
+  const open = async (env = {}, deploymentDir = own) => { const { io, written, launched } = panelIo({ env, deploymentDir }); await mod.openSandboxSession(paths, "gh-1", io); launches.push(launched.length); return written.join(""); };
+  assert.doesNotMatch(await open(), /sign-ins/);
+  mkdirSync(join(own, "agent-auth"));
+  writeFileSync(join(own, "agent-auth", "antigravity.json"), "{}");
+  assert.match(await open(), /the folder of gh-1 holds a store of this machine's sign-ins or keys/);
+  // Where the deployment keeps them elsewhere, by a path from its own folder, there is nothing of them here.
+  assert.doesNotMatch(await open({ PI_AUTH_STORE_DIR: "../elsewhere/subscription-auth" }), /sign-ins/);
+  // And where only the deployment's own `.env` says so, pi's environment has nothing of it. Where that can't be read, nobody can say.
+  const dir = tempDir("admin-sbx-dep-"), state = join(own, "state"), says = (text) => writeFileSync(join(dir, ".env"), text, { mode: 0o600 });
+  rmSync(join(own, "agent-auth"), { recursive: true }); mkdirSync(join(state, "agent-auth"), { recursive: true });
+  writeFileSync(join(state, "agent-auth", "antigravity.json"), "{}");
+  says(`PI_AUTH_STORE_DIR=${join(state, "subscription-auth")}\n`);
+  assert.match(await open({}, dir), /holds a store of this machine's sign-ins or keys/);
+  says("PI_AUTH_STORE_DIR=$(pwd)/auth\n");
+  assert.match(await open({}, dir), /sign-ins or keys is not known: the PI_AUTH_STORE_DIR line of this deployment's \.env can't be read/);
+  // What pi's own environment says of it may be old: a deployment that says nothing keeps them below its account's home, as its worker does.
+  says("# PI_SETTINGS_FILE=\n");
+  const home = tempDir("admin-sbx-home-"), was = process.env.HOME;
+  mkdirSync(join(home, ".pi-dispatch", "agent-auth"), { recursive: true }); writeFileSync(join(home, ".pi-dispatch", "agent-auth", "antigravity.json"), "{}");
+  paths.sandboxDir = retainedRoot({ backend: "local", kind: "local", workspace: home });
+  process.env.HOME = home;
+  try { assert.match(await open({ PI_AUTH_STORE_DIR: join(own, "old", "subscription-auth") }, dir), /holds a store of this machine's sign-ins or keys/); } finally { if (was === undefined) delete process.env.HOME; else process.env.HOME = was; }
+  paths.sandboxDir = retainedRoot({ backend: "local", kind: "local", workspace: own });
+  says("PI_AUTH_STORE_DIR=$(pwd)/auth\n");
+  paths.sandboxDir = retainedRoot({ backend: "local" });
+  assert.doesNotMatch(await open({}, dir), /sign-ins/, "a clone stands in the kept run's own folder");
+  assert.deepEqual(launches, [1, 0, 1, 0, 0, 0, 1]);
+});

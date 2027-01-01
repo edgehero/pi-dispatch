@@ -42,12 +42,14 @@ const TILES_SHOWN = 9;
 
 const models = new WeakMap();
 /** The logins as this page read them, worked out once. An agent token reads the closed list alone: no choice, no credit, no name. */
+/** Each agent of a machine, with how that machine stands with it for jobs (`agentJobs` on its row, issue #1843), null where it does not say. */
+const withJobs = (auth, hosts) => (auth.agents === undefined ? auth : { ...auth, agents: auth.agents.map((at) => ({ ...at, jobs: (Array.isArray(hosts) ? hosts : []).find((host) => host?.name === at.host)?.agentJobs?.[at.agent]?.state ?? null })) });
 export function loginsOf(view) {
   if (view && models.has(view)) return models.get(view);
   const data = view?.data ?? {};
   const now = view?.now ?? data.now ?? 0;
   const read = subscriptionAuthView(data.connections?.subscriptionAuth ?? data.models?.subscriptionAuth ?? data.subscriptionAuth ?? data.snapshot?.subscriptionAuth, { now });
-  const agent = view?.role === "agent", auth = agent ? withoutPlanUse(read) : read;
+  const agent = view?.role === "agent", auth = agent ? withoutPlanUse(read) : withJobs(read, data.snapshot?.hostBudgets);
   const m = { now, auth, agent, ...loginsView({ auth, status: agent ? null : data.snapshot?.subscriptionAuth ?? data.subscriptionAuth ?? null, text: view?.role === "operator" ? data.loginText : undefined, files: agent ? null : data.snapshot ?? data.files ?? null, operator: view?.role === "operator" }) };
   if (view) models.set(view, m);
   return m;

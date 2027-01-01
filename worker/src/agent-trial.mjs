@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { parseBackendList } from "./backends.mjs";
-import { jobImageFrom, workerName } from "./config.mjs";
+import { jobImageFrom, loadConfig, workerName } from "./config.mjs";
 import { makeRedisClient } from "./connection.mjs";
 import { HELPER_LABEL_KEY } from "./cpu-reserve.mjs";
 import { makeDockerExec } from "./disk-docker.mjs";
@@ -27,7 +27,7 @@ import { cliDeploymentEnv } from "./service-env.mjs";
 import { DEFAULT_VALKEY_URL } from "./valkey-endpoint.mjs";
 import { AGENT_APART_CAPABILITY, AGENT_UID, holderAsked, startHolder } from "./agent-holder.mjs";
 import { GUARANTEES } from "./agents.mjs";
-import { TRIAL_AGENTS, TRIAL_AGENT_NAMES, TRIAL_FAULTS, parseTrialRecord, parseTrialResult, publishTrial, trialRow, trialSafety } from "./agent-trial-record.mjs";
+import { TRIAL_AGENTS, TRIAL_AGENT_NAMES, TRIAL_FAULTS, parseTrialRecord, parseTrialResult, publishTrial, trialProven, trialRow, trialSafety } from "./agent-trial-record.mjs";
 
 /** What the job image has to declare: its runner carries the trial, of an agent that is a user of its own. */
 export const AGENT_TRIAL_CAPABILITY = AGENT_APART_CAPABILITY;
@@ -113,11 +113,10 @@ function child(spawnFn, bin, args, { input = null, timeoutMs, onLine = () => {},
 }
 
 /**
- * The trial itself. `bin` is the runtime of this machine's jobs, `image` their image. `say` hears a line for a person at each step, `signal` ends it.
- * Resolves with the record; throws an error with a `reason` of `TRIAL_FAULTS`.
+ * The image with the agent in it, of this machine's job image, `{ tag, short }`: the one that is there, or a new one. A trial, a sign-in and every job of that agent use the same (issue #1843). Throws as `runTrial` does.
  */
-export async function runTrial({ agent, bin, image, host, spawnFn = nodeSpawn, env, fs = nodeFs, now = Date.now, say = () => {}, signal = null, runMs = TRIAL_RUN_MS, skills = starterSkills({ fs }), wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
-	const pin = TRIAL_AGENTS[agent], exec = makeDockerExec({ spawn: spawnFn, bin, env }), began = Number(now()), mark = randomBytes(4).toString("hex");
+export async function agentImageReady({ agent, bin, image, spawnFn = nodeSpawn, env, fs = nodeFs, now = Date.now, say = () => {}, signal = null }) {
+	const pin = TRIAL_AGENTS[agent], exec = makeDockerExec({ spawn: spawnFn, bin, env }), mark = randomBytes(4).toString("hex");
 	// Asked before each step, since a stop that came before it was listened for is heard by nobody.
 	const going = () => { if (signal?.aborted) throw failed("stopped"); };
 	const inspect = async (ref) => {
@@ -133,7 +132,7 @@ export async function runTrial({ agent, bin, image, host, spawnFn = nodeSpawn, e
 	if (!String(base.Config?.Labels?.[CAPABILITIES_LABEL] ?? "").split(",").includes(AGENT_TRIAL_CAPABILITY)) throw failed("image-older");
 	const short = id.slice(0, 12), took = () => Number(now()).toString(36), tag = `${TRIAL_REPOSITORY}:${agent}-${pin.version}-${short}`;
 	if ((await inspect(tag))?.Config?.Labels?.[TRIAL_IMAGE_LABEL] !== `${agent}@${pin.version}`) {
-		say(`Building the image for the trial: this machine's job image, with ${pin.label} ${pin.version} from ${pin.maker}. That takes a few minutes, once.`);
+		say(`Building its image: this machine's job image, with ${pin.label} ${pin.version} from ${pin.maker}. That takes a few minutes, once.`);
 		// A builder reads FROM sha256:... as a registry's name, so the image that was looked at gets a tag of its own while it is built on.
 		// An image with no name of its own would be gone with this one, so it then keeps it, by a name that says so.
 		const named = [base.RepoTags, base.RepoDigests].some((names) => Array.isArray(names) && names.some((name) => !name.includes("<none>")));
@@ -157,6 +156,18 @@ export async function runTrial({ agent, bin, image, host, spawnFn = nodeSpawn, e
 			fs.rmSync(empty, { recursive: true, force: true });
 		}
 	}
+	return { tag, short };
+}
+
+/**
+ * The trial itself. `bin` is the runtime of this machine's jobs, `image` their image. `say` hears a line for a person at each step, `signal` ends it.
+ * Resolves with the record; throws an error with a `reason` of `TRIAL_FAULTS`.
+ */
+export async function runTrial({ agent, bin, image, host, spawnFn = nodeSpawn, env, fs = nodeFs, now = Date.now, say = () => {}, signal = null, runMs = TRIAL_RUN_MS, skills = starterSkills({ fs }), wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
+	const pin = TRIAL_AGENTS[agent], exec = makeDockerExec({ spawn: spawnFn, bin, env }), began = Number(now()), mark = randomBytes(4).toString("hex");
+	// Asked before each step, since a stop that came before it was listened for is heard by nobody.
+	const going = () => { if (signal?.aborted) throw failed("stopped"); };
+	const { tag, short } = await agentImageReady({ agent, bin, image, spawnFn, env, fs, now, say, signal });
 	say(`Trying ${pin.label} ${pin.version} on a stand-in model, without a network. It costs nothing.`);
 	// When it starts is in its name, so one that nobody ends any more can be told from one at work. That is now, and not before a build that took a quarter of an hour.
 	const started = Number(now()), name = `${TRIAL_REPOSITORY}-${started.toString(36)}-${mark}`;
@@ -213,19 +224,37 @@ export function trialText(record) {
 	for (const [name, { word, words }] of Object.entries(row)) lines.push(`  ${`${MARK[word] ?? "not tried"}:`.padEnd(16)}${GUARANTEES[name].can}${words === null ? "" : `\n${" ".repeat(18)}${words}`}`);
 	lines.push("", "Before any job may run with it:");
 	for (const { ok, words } of trialSafety(record)) lines.push(`  ${ok === true ? "ok  " : ok === false ? "NO  " : "?   "}${words}${ok === null ? " is not known" : ""}.`);
-	return `${lines.join("\n")}\n\nNo job runs with it. Every automation goes on with pi.\n`;
+	return `${lines.join("\n")}\n\n${trialProven(record)
+		? `It passed, so jobs on this machine can run with it: sign in with "pi-dispatch agent sign-in ${record.agent}", and give it models on Models. Until then pi runs them all.`
+		: "It did not pass, so no job on this machine runs with it. Every automation goes on with pi."}\n`;
 }
 
 /** The command. `open` gives a connection to Valkey, `config` what this deployment's worker reads: its name, its image and its runtimes. */
-export async function runAgent(args, { config, open, write = (s) => process.stdout.write(s), writeErr = (s) => process.stderr.write(s), trial = runTrial, env, on = (name, fn) => process.on(name, fn), off = (name, fn) => process.off(name, fn) } = {}) {
+export async function runAgent(args, { config, open, settings = null, signIn = null, write = (s) => process.stdout.write(s), writeErr = (s) => process.stderr.write(s), trial = runTrial, env, on = (name, fn) => process.on(name, fn), off = (name, fn) => process.off(name, fn) } = {}) {
 	const [verb, agent, ...more] = args;
-	if (verb !== "try" || !TRIAL_AGENT_NAMES.includes(agent) || more.length > 0) {
-		writeErr(`usage: pi-dispatch agent try <${TRIAL_AGENT_NAMES.join("|")}>\n`);
+	if (!["try", "sign-in", "sign-out"].includes(verb) || !TRIAL_AGENT_NAMES.includes(agent) || more.length > 0) {
+		writeErr(`usage: pi-dispatch agent <try|sign-in|sign-out> <${TRIAL_AGENT_NAMES.join("|")}>\n`);
 		return 2;
 	}
 	// Whoever stops this command, or the worker that started it, gets the container taken away too: it is no child of this process.
 	const stopped = new AbortController(), stop = () => stopped.abort();
 	for (const name of ["SIGTERM", "SIGINT", "SIGHUP"]) on(name, stop);
+	if (verb !== "try") {
+		const { signInAgent, signInFault, signOutAgent } = signIn ?? (await import("./agent-sign-in.mjs"));
+		try {
+			const mine = settings();
+			if (verb === "sign-out") { signOutAgent(agent, { config: mine, write }); return 0; }
+			const { bin } = config();
+			if (bin === null) throw failed("no-runtime");
+			await signInAgent(agent, { config: mine, bin, write, env, signal: stopped.signal });
+			return 0;
+		} catch (error) {
+			writeErr(`${error?.piDispatchConfig === true ? `error: ${error.message}` : signInFault(error)}\n`);
+			return 1;
+		} finally {
+			for (const name of ["SIGTERM", "SIGINT", "SIGHUP"]) off(name, stop);
+		}
+	}
 	try {
 		const { host, image, bin } = config();
 		if (bin === null) throw failed("no-runtime");
@@ -242,10 +271,10 @@ export async function runAgent(args, { config, open, write = (s) => process.stdo
 		for (const name of ["SIGTERM", "SIGINT", "SIGHUP"]) off(name, stop);
 	}
 }
-/** What the command reads of this deployment, by the rule every such command keeps (`cliDeploymentEnv`): `{ config, open }`. */
+/** What the command reads of this deployment, by the rule every such command keeps (`cliDeploymentEnv`): `{ config, open, settings }`, `settings` the whole of it for a sign-in, which has to know the folders jobs can read. */
 export function agentTrialParts({ env, cwd = process.cwd() }) {
-	const settled = () => {
-		const got = cliDeploymentEnv(env, ["PI_WORKER_NAME", "PI_JOB_IMAGE", "PI_BACKENDS", "VALKEY_URL"], { cwd });
+	const settled = (more = []) => {
+		const got = cliDeploymentEnv(env, ["PI_WORKER_NAME", "PI_JOB_IMAGE", "PI_BACKENDS", "VALKEY_URL", ...more], { cwd });
 		if (got.problem) throw new Error(got.problem);
 		return got.env;
 	};
@@ -255,6 +284,7 @@ export function agentTrialParts({ env, cwd = process.cwd() }) {
 			return { host: workerName(mine), image: jobImageFrom(mine), bin: venues.includes("local") ? "docker" : venues.includes("podman") ? "podman" : null };
 		},
 		open: () => makeRedisClient(settled().VALKEY_URL || DEFAULT_VALKEY_URL),
+		settings: () => loadConfig(settled(["PI_AUTH_STORE_DIR", "PI_SETTINGS_FILE", "PI_GLOBAL_PI_DIR", "PI_JOBS_DIR", "PI_SANDBOX_DIR"])),
 	};
 }
 

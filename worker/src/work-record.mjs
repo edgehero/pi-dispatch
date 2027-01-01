@@ -45,7 +45,7 @@ import { isProjectId } from "./project-id.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
 import { reviewFindingsOf, reviewSignature } from "./review-stage.mjs";
 import { WORK_KEPT_MS } from "./retention.mjs";
-import { recordedAgent } from "./run-history.mjs";
+import { recordedAgent, recordedPlanUsed, sumPlanUsed } from "./run-history.mjs";
 import { FINISH_LINES_MAX, finishOf, finishText } from "./finish-line.mjs";
 import { personTestsOf, personTestsText, testsTogether } from "./person-tests.mjs";
 import { mergeSettled, projectEntries, projectSettledOf, replacedBy, SETTLED_VERSION, settledNewer, settledOf } from "./settled.mjs";
@@ -346,7 +346,7 @@ const containerRan = (record) => record.reason !== "container-never-started" && 
  * where the change is. `pullRequest` is the run's item when that is a pull request, which `noteRun` follows to the
  * issue it joined.
  */
-export function workRunOf({ job, record, final, runId, project = null, pausedMs = 0 }) {
+export function workRunOf({ job, record, final, runId, project = null, pausedMs = 0, planUsed = null }) {
 	const data = job?.data ?? {};
 	if (record === null || typeof record !== "object") return null;
 	if (WORK_UNFOLLOWED_PURPOSES.includes(record.purpose) || WORK_UNFOLLOWED_PURPOSES.includes(data.purpose)) return null;
@@ -390,8 +390,8 @@ export function workRunOf({ job, record, final, runId, project = null, pausedMs 
 			...(typeof record.provider === "string" && typeof record.model === "string" && splitModelEntry(`${record.provider}/${record.model}`) !== null
 				? { provider: record.provider, model: record.model, ...(Array.isArray(record.notionalProviders) && record.notionalProviders.includes(record.provider) ? { notional: true } : {}) }
 				: {}),
-			// Issue #1778: the agent that worked on it, where that was not pi.
-			...(recordedAgent(record.agent) !== null && { agent: record.agent }),
+			// Issue #1778: the agent that worked on it, where that was not pi. What this try took of its plan (issue #1843) comes beside the record, which holds what the earlier tries took too.
+			...(recordedAgent(record.agent) !== null && { agent: record.agent, ...(recordedPlanUsed(planUsed) ? { planUsed: recordedPlanUsed(planUsed) } : {}) }),
 			endedAt: msOf(record.endedAt),
 			// Issue #1706: when this attempt began, for how long pi worked on a task. One that started no container worked not at all.
 			...(containerRan(record) && msOf(record.startedAt) !== null ? { startedAt: msOf(record.startedAt), ...(Number.isSafeInteger(pausedMs) && pausedMs > 0 ? { pausedMs } : {}) } : {}),
@@ -427,7 +427,7 @@ export function mergeWorkRun(current, { run, attempt, micros, creditMicros = 0, 
 	const runs = current.runs.map((r) => ({ ...r, attempts: [...r.attempts] }));
 	let entry = runs.find((r) => r.runId === run.runId);
 	if (entry === undefined) {
-		const { pausedMs: _counted, ...rest } = run;
+		const { pausedMs: _counted, planUsed: _used, ...rest } = run;
 		entry = { ...rest, settledMicros: 0, attempts: [], final: false };
 		runs.push(entry);
 	}
@@ -438,11 +438,17 @@ export function mergeWorkRun(current, { run, attempt, micros, creditMicros = 0, 
 		entry.attempts.push(attempt);
 		entry.settledMicros += micros;
 		if (creditMicros > 0) entry.creditMicros = (entry.creditMicros ?? 0) + creditMicros;
+		// Issue #1843: what each attempt took of its agent's plan, counted once as its spend is.
+		if (run.planUsed !== undefined) entry.planUsed = sumPlanUsed([entry.planUsed, run.planUsed]);
+		// An agent that worked in any of its tries is who the run is said to be of, with the model it had there: what it took of its plan is said beside its name.
+		if (run.agent !== undefined && run.ran && entry.agent === undefined) Object.assign(entry, { agent: run.agent, ...(run.provider === undefined ? {} : { provider: run.provider, model: run.model }) });
 		// Issue #1706: the time each attempt worked, counted once as its spend is, and when the first of them began.
 		if (Number.isSafeInteger(run.startedAt) && Number.isSafeInteger(run.endedAt) && run.endedAt > run.startedAt) {
 			// What it waited for a person in its own sandbox (#1567) is no work, and is kept beside it.
 			const paused = Math.min(run.pausedMs ?? 0, run.endedAt - run.startedAt);
 			entry.workedMs = (entry.workedMs ?? 0) + (run.endedAt - run.startedAt - paused);
+			// Issue #1843: how much of that was not pi's, for a run whose tries two agents did.
+			if (run.agent !== undefined) entry.agentMs = (entry.agentMs ?? 0) + (run.endedAt - run.startedAt - paused);
 			if (paused > 0) entry.pausedMs = (entry.pausedMs ?? 0) + paused;
 		}
 		if (Number.isSafeInteger(run.startedAt)) entry.startedAt = Math.min(entry.startedAt ?? run.startedAt, run.startedAt);
@@ -1220,9 +1226,9 @@ export function makeReviewedBefore({ store }) {
  * item, final })` runs between the two (issue #1309 part 3): what the run pushed is noted before the look that judges it.
  */
 export function makeWorkRecorder({ store, onRun = null, log = () => {}, now = Date.now }) {
-	return async ({ job, record, final, runId, project = null, pausedMs = 0 }) => {
+	return async ({ job, record, final, runId, project = null, pausedMs = 0, planUsed = null }) => {
 		try {
-			const fact = workRunOf({ job, record, final, runId, project, pausedMs });
+			const fact = workRunOf({ job, record, final, runId, project, pausedMs, planUsed });
 			if (fact === null) return;
 			const answer = await store.noteRun(fact);
 			if (answer !== "ok" && answer !== "unchanged") {

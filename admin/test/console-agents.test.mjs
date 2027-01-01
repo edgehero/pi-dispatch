@@ -7,6 +7,7 @@ import { updatesAgent, updatesRest } from "../src/console/panels/updates.mjs";
 import { resolveSearch } from "../src/console/search.mjs";
 import { modelRunRecord } from "../src/read-model.mjs";
 import { agentTrial } from "./helpers/agent-trial.mjs";
+import { jobsOn } from "./helpers/pools-goldens.mjs";
 import { tasksSnapshot } from "./helpers/task-goldens.mjs";
 
 // Issue #1320: the agent table on Fleet, what an automation needs of its agent, and what one could not do on a run.
@@ -36,7 +37,7 @@ test("an agent that was tried stands beside pi with what its trial saw, one that
   const card = (agentTrials) => String(venuesAgents({ data: { now: 60_000, agentTrials } }));
   const tried = card([trial()]);
   assert.match(tried, /<th[^>]*>Antigravity/);
-  for (const [name, said] of [["mcpTools", "yes, by itself"], ["steer", "no"], ["costCapPerCall", "no"], ["mcpServers", "not tried"]]) {
+  for (const [name, said] of [["mcpTools", "yes, by itself"], ["steer", "no"], ["costCapPerCall", "no"], ["mcpServers", "no"], ["recoverTranscript", "no Its trial saw it. No job does it yet."]]) {
     const row = [...tried.matchAll(/<tr>.*?<\/tr>/g)].map((m) => text(m[0])).find((r) => r.startsWith(upper(GUARANTEES[name].can)));
     assert.ok(row.slice(upper(GUARANTEES[name].can).length).replace(/^ (yes, by itself|yes)/, "").trim().startsWith(said), `${name}: ${row}`);
   }
@@ -48,33 +49,39 @@ test("an agent that was tried stands beside pi with what its trial saw, one that
   assert.ok(!text(card(null)).includes("was not tried"));
 });
 
-test("Updates offers the trial to an operator alone, says what it saw, and never that a job may run with it", () => {
+test("Updates offers the trial to an operator alone, says what it saw, and how each machine stands with it for jobs", () => {
   const host = { name: "mini1", live: true, version: "5.9.0", requests: true };
   const view = (role, agentTrials) => ({ role, csrf: "x", data: { now: 60_000, updates: { state: "looking", hosts: [], packages: [], recent: [], backups: {}, agentTrials }, snapshot: { hosts: { rows: [host] } } } });
   const never = text(updatesAgent(view("viewer", [])));
   assert.ok(never.includes("It was not tried yet") && never.includes("costs nothing"));
   assert.ok(!String(updatesAgent(view("viewer", []))).includes("host-agent-try"));
   const tried = text(updatesAgent(view("viewer", [trial()])));
-  assert.match(tried, /It can do \d+ of the 18 things a job may ask for/);
+  assert.match(tried, /A job with it gets 11 of the 19 things it may ask for/);
   assert.ok(tried.includes(AGENTS_WORDS.before) && tried.includes(AGENTS_WORDS.noJob));
   assert.match(text(updatesAgent(view("viewer", null))), /could not be read just now/);
   const lineOf = (trials) => text(updatesRest(view("viewer", trials)));
   assert.match(lineOf([]), /Try another agent Antigravity: not tried/);
-  assert.match(lineOf([trial()]), /Try another agent Antigravity: tried, no job runs with it/);
+  assert.match(lineOf([trial()]), /Try another agent Antigravity: tried(?!,)/, "no machine says anything");
+  for (const [state, line, words] of [["ready", "runs jobs on mini1", /Where it can run a job mini1 runs jobs with it/], ["signed-out", "tried, no machine can run a job with it now", /Nobody signed in to it on mini1 Run pi-dispatch agent sign-in antigravity there/], ["trial-needed", "tried", /mini1 tries it out before the first job It costs nothing/]]) {
+    const at = view("viewer", [trial()]); at.data.snapshot.hostBudgets = jobsOn(state);
+    assert.ok(text(updatesRest(at)).includes(`Try another agent Antigravity: ${line}`), state);
+    assert.match(text(updatesAgent(at)), words);
+    assert.match(text(venuesAgents({ data: { now: 60_000, agentTrials: [trial()], snapshot: { hostBudgets: jobsOn(state) } } })), words);
+  }
   assert.match(lineOf(null), /Try another agent not known/);
 });
 
 test("an automation lists what its own fields and its deployment ask, and no more", () => {
   const items = (run, added) => [...String(agentNeedsHtml(run, added)).matchAll(/<li>(.*?)<\/li>/g)].map((m) => text(m[1]));
   assert.deepEqual(items({ maxTurns: "none" }), ["Keep to the rules you set for every job: yes"]);
-  assert.deepEqual(items({ maxTurns: "none", steer: true, flow: "fix" }, { capped: true }), ["Stop at your limit in dollars, or keep to the models you allow: yes", "Count what its helpers spend: yes", "Take a message while it works: yes", "Keep to the rules you set for every job: yes", "Use your skills: yes, by itself"]);
+  assert.deepEqual(items({ maxTurns: "none", steer: true, flow: "fix" }, { capped: true }), ["Stop at your limit in dollars: yes", "Count what its helpers spend: yes", "Take a message while it works: yes", "Keep to the rules you set for every job: yes", "Use your skills: yes, by itself"]);
   assert.ok(String(agentNeedsHtml({})).includes(`href="${AGENTS_HREF}"`));
   assert.match(text(agentNeedsHtml({}, {}, { subscriptionAuth: "where a plan pays", piExtensions: "where its machine has some" })), /Only known when a job starts, and not in this list: Run on a subscription, where a plan pays Run your pi extensions and their commands, where its machine has some /);
   assert.ok(!text(agentNeedsHtml({}, { subscription: true }, { subscriptionAuth: "where a plan pays" })).includes("Only known when"), "what is known is not said twice");
 });
 
 test("a run says what its agent could not do in the table's order, and a record's unknown words reach no page and no model", () => {
-  assert.equal(agentLacksText({ agentLacks: ["steer", "<b>x</b>", "costCapPerCall"] }), "stop at your limit in dollars, or keep to the models you allow and take a message while it works");
+  assert.equal(agentLacksText({ agentLacks: ["steer", "<b>x</b>", "costCapPerCall"] }), "stop at your limit in dollars and take a message while it works");
   for (const none of [{}, null, { agentLacks: [] }, { agentLacks: "steer" }, { agentLacks: ["later"] }]) assert.equal(agentLacksText(none), null);
   assert.deepEqual(modelRunRecord({ jobId: "a", agentLacks: ["steer", "/etc/passwd"] }).agentLacks, ["steer"]);
   assert.deepEqual(agentReadProjection({ agentLacks: ["steer", "/etc/passwd"] }).agentLacks, ["steer"], "an agent's own read too");

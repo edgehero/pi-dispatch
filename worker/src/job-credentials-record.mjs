@@ -6,8 +6,9 @@
 /**
  * What a job held for a model provider: a token of its own for this machine's relay, the key itself, a placeholder its venue fills in
  * outside the sandbox, a subscription's access token (never the sign-in that renews it), or nothing, for an endpoint that takes no key.
+ * `apart` (issue #1843): nothing either, because the agent signs in by itself, as a user of its own that the job can't look into.
  */
-export const MODEL_CREDENTIALS_HELD = Object.freeze(["relay", "key", "placeholder", "lease", "keyless"]);
+export const MODEL_CREDENTIALS_HELD = Object.freeze(["relay", "key", "placeholder", "lease", "keyless", "apart"]);
 /** Whose forge token it was: the GitHub App's own, minted for the run, a token the operator made, or the host's own `gh` login. */
 export const FORGE_TOKEN_SOURCES = Object.freeze(["app", "pat", "gh"]);
 /** As many names as a record keeps of each kind; `more` counts the rest. */

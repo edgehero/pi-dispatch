@@ -5,6 +5,7 @@
  */
 import { FILE_WORDS } from "../../file-case.mjs";
 import { normFold } from "../../spend-slices.mjs";
+import { agentLabel } from "@edgehero/pi-dispatch/model-agents";
 import { PLAN_WINDOWS_MAX, PLAN_WINDOW_PERS, PLAN_WINDOW_UNITS } from "../../subscription-plans.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
@@ -13,7 +14,7 @@ import { canAct, changesOffered, noChangeText, plural } from "./common.mjs";
 import { moreLink } from "./fleet-parts.mjs";
 import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
 import { creditRan, creditText, loginRows, loginRuns } from "./spend-credit.mjs";
-import { BREAKDOWN_WAYS, NOT_KNOWN, acts, box, card, coverageNote, dayName, dayWords, daysChart, facts, field, fold, followedNote, key, link, listText, marked, mergedKey, modelParts, noRun, noneSaid, note, numbersOf, offPlans, paidInPart, paidText, payload, pctOf, pick, ptag, rangeOf, rangeSaid, rangeShort, runsWord, say, send, stats, table, tick, usd, wholeTime } from "./spend-parts.mjs";
+import { BREAKDOWN_WAYS, NOT_KNOWN, acts, atListText, box, card, coverageNote, dayName, dayWords, daysChart, facts, field, fold, followedNote, key, link, listText, marked, mergedKey, modelParts, noRun, noneSaid, note, numbersOf, offPlans, paidInPart, paidText, payload, pctOf, pick, ptag, rangeOf, rangeSaid, rangeShort, runsWord, say, send, stats, table, tick, usd, wholeTime } from "./spend-parts.mjs";
 
 const RECORDS_UNREAD = "The run records could not be read, so no money is drawn.";
 export const foldOf = (v) => normFold(payload(v).fold);
@@ -36,13 +37,13 @@ export function breakdownTop(v) {
     ["Automation", n.byAutomation === null ? ["not known", "", ""] : first(n.byAutomation, (r) => automationCell(v, r))],
     ["Repository", first(n.byRepository, placeCell)],
     ["Model", first(n.byModel, modelCell)],
-    ["Plan", n.byPlan.length === 0 ? null : [n.byPlan[0].plan, "nothing", marked(n.byPlan[0].planListMicros, { atLeast: n.byPlan[0].planListAtLeast })]],
+    ["Plan", n.byPlan.length === 0 ? null : [agentLabel(n.byPlan[0].plan), "nothing", n.byPlan[0].agentRuns > 0 ? listText({ ...n.byPlan[0], planRuns: n.byPlan[0].runs }) : marked(n.byPlan[0].planListMicros, { atLeast: n.byPlan[0].planListAtLeast })]],
     ["Skill", first(n.bySkill, (r) => r.skill ?? "no skill")],
   ].filter(([, cells]) => cells !== null);
   return card("The same in one table", html`${stats([
     ["Paid", paidText(n.paid), n.paid.notPriced > 0 ? `${plural(n.paid.notPriced, "run")} could not be priced` : `in ${rangeSaid(v)}`],
     ["Runs", String(n.paid.runs), p ? `${Math.max(0, p.runsTotal - p.runsUnledgered - p.runsUnmetered)} with every call recorded` : null],
-    ["On plans", runsWord(n.paid.planRuns), n.paid.runs === 0 ? null : n.paid.planRuns === 0 ? offPlans(n) : `${listText(n.paid)} at list price, not paid`],
+    ["On plans", runsWord(n.paid.planRuns), n.paid.runs === 0 ? null : n.paid.planRuns === 0 ? offPlans(n) : `${atListText(n.paid)}, not paid`],
     ...(n.paid.creditRuns > 0 ? [["On included credit", runsWord(n.paid.creditRuns), "each login's own, below"]] : []),
     ["Most", top?.skill ?? (top !== null ? "no skill" : paidInPart(n) ? NOT_KNOWN : "nothing paid"), top === null ? null : `${paidText(top)}, ${pctOf(top.paidMicros, n.paid.paidMicros)} of what was paid`],
   ])}${rows.length === 0 ? null : table("The top of each", ["By", "Top", ["Paid", "num"], ["On plans, at list price", "num"]], rows.map(([by, cells]) => [by, ...cells]))}${loginRuns(v)}${coverageNote(v)}`);
@@ -91,7 +92,7 @@ export function breakdownRows(v) {
   const failed = new Map((foldOf(v)?.byTrigger ?? []).map((r) => [r.key, r.outcomes.failed]));
   const file = payload(v).fold?.triggersFile;
   const paths = v.role === "operator" ? html`<a class="link" href="${link(v, hrefOf("insights-breakdown"), { paths: v.query?.paths === "full" ? null : "full" })}">${v.query?.paths === "full" ? "Last folder" : "Full paths"}</a>` : null;
-  return card("Every row", html`${h3("By automation")}${n.byAutomation === null ? say(`The triggers file ${FILE_WORDS[file] ?? FILE_WORDS.unreadable}, so what each automation paid is not known.`) : n.byAutomation.length === 0 ? none : table("By automation", ["", ["Failed", "num"], ...money], n.byAutomation.map((r) => [automationCell(v, r), String(failed.get(r.key) ?? 0), ...cells(r)]))}${h3("By repository")}${n.byRepository.length === 0 ? none : table("By repository", ["", "Project", ...money], n.byRepository.map((r) => [placeCell(r), r.projects.length === 0 ? (v.role === "agent" ? LEFT_OUT_TEXT : "no project") : html`${r.projects.map((id, i) => html`${i > 0 ? " " : null}${ptag(v, id)}`)}`, ...cells(r)]))}${h3("By model")}${n.byModel.length === 0 ? none : table("By model", ["", ...money], n.byModel.map((r) => [modelCell(r), ...cells(r)]))}${n.byModel.length > 1 ? note("A run that asked two models is in both of their rows, and its money is split between them.") : null}${h3("By plan")}${n.byPlan.length === 0 ? say(noRun(n, "on a plan", rangeSaid(v))) : table("By plan", ["", ["Runs", "num"], ["On plans, at list price", "num"]], n.byPlan.map((r) => [r.plan, String(r.runs), listText({ ...r, planRuns: r.runs })]))}${h3("By skill")}${n.bySkill.length === 0 ? none : table("By skill", ["", ...money], n.bySkill.map((r) => [r.skill ?? "no skill", ...cells(r)]))}${loginRows(v)}`, { end: paths });
+  return card("Every row", html`${h3("By automation")}${n.byAutomation === null ? say(`The triggers file ${FILE_WORDS[file] ?? FILE_WORDS.unreadable}, so what each automation paid is not known.`) : n.byAutomation.length === 0 ? none : table("By automation", ["", ["Failed", "num"], ...money], n.byAutomation.map((r) => [automationCell(v, r), String(failed.get(r.key) ?? 0), ...cells(r)]))}${h3("By repository")}${n.byRepository.length === 0 ? none : table("By repository", ["", "Project", ...money], n.byRepository.map((r) => [placeCell(r), r.projects.length === 0 ? (v.role === "agent" ? LEFT_OUT_TEXT : "no project") : html`${r.projects.map((id, i) => html`${i > 0 ? " " : null}${ptag(v, id)}`)}`, ...cells(r)]))}${h3("By model")}${n.byModel.length === 0 ? none : table("By model", ["", ...money], n.byModel.map((r) => [modelCell(r), ...cells(r)]))}${n.byModel.length > 1 ? note("A run that asked two models is in both of their rows, and its money is split between them.") : null}${h3("By plan")}${n.byPlan.length === 0 ? say(noRun(n, "on a plan", rangeSaid(v))) : table("By plan", ["", ["Runs", "num"], ["On plans, at list price", "num"]], n.byPlan.map((r) => [agentLabel(r.plan), String(r.runs), listText({ ...r, planRuns: r.runs })]))}${h3("By skill")}${n.bySkill.length === 0 ? none : table("By skill", ["", ...money], n.bySkill.map((r) => [r.skill ?? "no skill", ...cells(r)]))}${loginRows(v)}`, { end: paths });
 }
 
 // ---- plans -----------------------------------------------------------------------------------------------------------------------------
@@ -172,7 +173,7 @@ function waysOf(v, way) {
   const words = (r) => (r.row !== null ? r.label ?? `row ${r.row}` : r.kind === "unattributed" ? "Not known which" : "No automation");
   return {
     automation: () => n.byAutomation?.map((r) => ({ ...r, name: words(r) })) ?? null, repository: () => n.byRepository.map((r) => ({ ...r, name: placeCell(r) })), model: () => n.byModel.map((r) => ({ ...r, name: modelParts(r.model).model })),
-    plan: () => n.byPlan.map((r) => ({ ...r, name: r.plan, paidMicros: 0, planRuns: r.runs })), skill: () => n.bySkill.map((r) => ({ ...r, name: r.skill ?? "no skill" })),
+    plan: () => n.byPlan.map((r) => ({ ...r, name: agentLabel(r.plan), paidMicros: 0, planRuns: r.runs })), skill: () => n.bySkill.map((r) => ({ ...r, name: r.skill ?? "no skill" })),
   }[way]();
 }
 /** Paid, and what plans carried at list price: two bars on one scale, each with its own amount, never one sum. */

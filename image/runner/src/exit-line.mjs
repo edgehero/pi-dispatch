@@ -426,9 +426,17 @@ export function createExitWriter({ key = null, jobId, write, exit, shape = (fiel
 		write(`\n${signExitLine(exitLineJson({ event: "spent", jobId, tokens }), key)}\n`, { more: true });
 		return true;
 	}
+	/**
+	 * Issue #1843: asks the worker for the agent's own user, which only it can start (`INT-AGENT-APART`). Signed as the others are, so a job that writes such a line gets nobody. It holds a port and nothing secret: the key of
+	 * the two ends is worked out from this run's, on both sides.
+	 */
+	function writeAgent({ agent, port }) {
+		if (written || !key) throw new Error("only a signed run can ask for an agent");
+		write(`\n${signExitLine(exitLineJson({ event: "agent", jobId, agent, port }), key)}\n`, { more: true });
+	}
 	function terminate(fields = {}) {
 		if (!written) writeExit({ code: EXIT_TERMINATED, reason: "terminated", ...fields });
 		exit(writtenCode);
 	}
-	return { writeExit, writeWaiting, writeAnswered, writeSpent, terminate, written: () => written, exitCode: () => writtenCode, note: (fields) => { noted = { ...noted, ...fields }; } };
+	return { writeExit, writeWaiting, writeAnswered, writeSpent, writeAgent, terminate, written: () => written, exitCode: () => writtenCode, note: (fields) => { noted = { ...noted, ...fields }; } };
 }

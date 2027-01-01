@@ -2,6 +2,8 @@ import { spawn } from "node:child_process";
 import { parseArgs } from "node:util";
 import { loadConfig } from "./config.mjs";
 import { basename } from "node:path";
+import { PRIVATE_STORE_KEYS, standingStores, unknownStores, unreadStoreLine } from "./private-stores.mjs";
+import { STORES_UNREAD } from "./sandbox-deployment.mjs";
 import { fileURLToPath } from "node:url";
 import { SANDBOX_OPEN_GRACE_MS, decideSandboxJobUser, launchSandbox, listRunningSandboxes, openSandbox, parsePublish, resolveSandbox, sandboxContainerName, sandboxLauncher, sandboxVenueOf, sandboxVenueRefusal, sandboxVenues } from "./sandbox.mjs";
 import { listSandboxes, pinSandbox, sandboxDeadline } from "./sandbox-store.mjs";
@@ -174,6 +176,8 @@ export async function runSandbox(argv = [], { env = process.env, deps = {} } = {
 		term: env.TERM,
 		idleSeconds: config.sandboxIdleMinutes * 60,
 		egress: { armed: config.egress, proxy: config.egressProxy },
+		// Issue #1843: what `--deployment` could not read (`sandbox-deployment.mjs`), by its name.
+		stores: PRIVATE_STORE_KEYS.includes(env[STORES_UNREAD]) ? unknownStores(unreadStoreLine(env[STORES_UNREAD])) : standingStores(config),
 		running,
 		launch,
 		spawnNetwork,

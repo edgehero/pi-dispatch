@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { AGENTS, JOB_AGENTS, agentOpen } from "../src/agents.mjs";
 import { TRIAL_AGENTS } from "../src/agent-trial-record.mjs";
 import { jobDataNewer, withJobDataVersion } from "../src/job-data-version.mjs";
-import { AGENT_NOT_ALLOWED, MODEL_AGENT_NAMES, agentJobGoesOn, agentJobRetried, modelOfTry, agentLabel, agentOfJob, agentShut, closedOnGoing, drawnAgent, isModelAgentsNearMiss, linesOf, openPool, validateModelAgents } from "../src/model-agents.mjs";
+import { AGENT_NOT_ALLOWED, MODEL_AGENT_NAMES, agentJobGoesOn, agentJobRetried, modelOfTry, agentLabel, agentOfJob, agentShut, closedOnGoing, drawnAgent, isModelAgentsNearMiss, linesOf, openPool, piAlone, validateModelAgents } from "../src/model-agents.mjs";
 import { samePoolDraw, validateModelPools } from "../src/model-pools.mjs";
 import { makeLastValidTriggers, makeReadModelAgents, makeReadModelPools } from "../src/model-pools-file.mjs";
 import { copyModelSelection, modelSelectionProblem, modelSelectionWeight, authoredSelectionProblem } from "../src/model-ref.mjs";
@@ -27,12 +27,12 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 const NOW = 1_800_000_000_000, NEON = "google-ai-ultra/gemini-4-neon", GPT = "openai/a", CHOICE = { "google-ai-ultra": "antigravity" }, ANY = () => true;
 const SPLIT = { strategy: "random", candidates: [NEON, GPT], weights: { [GPT]: 5 }, agents: { [NEON]: { antigravity: 35, pi: 10 } } };
 
-test("the switch: pi alone runs jobs, and nothing but the code says another may", () => {
-	assert.deepEqual([...JOB_AGENTS], ["pi"]);
+test("the switch: which agents run jobs is the code's to say, and a worker with nothing to run another has pi alone", () => {
+	assert.deepEqual([...JOB_AGENTS], ["pi", "antigravity"]);
 	assert.equal(Object.isFrozen(JOB_AGENTS), true);
-	assert.deepEqual([undefined, "pi", "antigravity"].map(agentOpen), [true, true, false]);
-	assert.deepEqual(["pi", "antigravity", "someone"].map(agentShut), [false, true, false], "a name that is no agent is the later check's");
-	assert.deepEqual(Object.keys(AGENTS), ["pi"], "and there is no way to start another");
+	assert.deepEqual([undefined, "pi", "antigravity", "someone"].map((name) => [agentOpen(name), piAlone(name)]), [[true, true], [true, true], [true, false], [false, false]]);
+	assert.deepEqual(["pi", "antigravity", "someone"].map((name) => [agentShut(name), agentShut(name, piAlone)]), [[false, false], [false, true], [false, false]], "a name that is no agent is the later check's");
+	assert.deepEqual(Object.keys(AGENTS), [...JOB_AGENTS], "each has its row of what it can do");
 });
 
 test("an agent that can run a provider's models is one that is tried, and its provider is one a login has", () => {
@@ -93,9 +93,9 @@ test("whose a job is: its automation's word, then the choice for its model, and 
 test("what is drawn from: a line whose agent takes no jobs leaves the draw, the others keep their shares, and a pool without one is the pool as it was", () => {
 	const plain = { strategy: "random", candidates: [NEON, GPT] };
 	assert.equal(openPool(plain).selection, plain, "the very same, so nothing about its draw changes");
-	assert.deepEqual(openPool(SPLIT).selection, { strategy: "random", candidates: [NEON, GPT], weights: { [NEON]: 10, [GPT]: 5 } });
+	assert.deepEqual(openPool(SPLIT, { allowed: piAlone }).selection, { strategy: "random", candidates: [NEON, GPT], weights: { [NEON]: 10, [GPT]: 5 } });
 	assert.deepEqual(openPool(SPLIT, { allowed: ANY }).selection.weights, { [NEON]: 45, [GPT]: 5 });
-	const shut = openPool(plain, { choice: CHOICE });
+	const shut = openPool(plain, { choice: CHOICE, allowed: piAlone });
 	assert.deepEqual([shut.selection, shut.shut], [{ strategy: "random", candidates: [GPT] }, [NEON]]);
 	assert.deepEqual(openPool({ ...plain, agents: { [NEON]: { antigravity: 3 } } }, { job: { agent: "pi" }, allowed: ANY }).shut, [NEON], "held to pi, and the pool has no line of pi's");
 	const lines = [{ agent: "antigravity", weight: 2 }, { agent: "pi", weight: 1 }];
@@ -105,7 +105,7 @@ test("what is drawn from: a line whose agent takes no jobs leaves the draw, the 
 });
 
 const job = (modelSelection, more = {}) => ({ provider: "ignored", model: "default", models: [...modelSelection.candidates], modelSelection, maxCostMicros: 100, ...more });
-const select = (redis, selection, options = {}, more = {}) => selectRandomModelJob(job(selection, more), { redis, id: "job", now: () => NOW, randomInt: (max) => max - 1, checkCandidate: async () => null, ...options });
+const select = (redis, selection, options = {}, more = {}) => selectRandomModelJob(job(selection, more), { redis, id: "job", now: () => NOW, randomInt: (max) => max - 1, checkCandidate: async () => null, agentAllowed: piAlone, ...options });
 
 test("the draw: over many tries each line has its share, and the switch shuts another agent's", async () => {
 	let seed = 7;
@@ -114,7 +114,7 @@ test("the draw: over many tries each line has its share, and the switch shuts an
 	const open = await count({ agentAllowed: ANY });
 	for (const [line, share] of [["gemini-4-neon antigravity", 0.7], ["gemini-4-neon pi", 0.2], ["a pi", 0.1]]) assert.ok(Math.abs(open[line] / 3000 - share) < 0.03, `${line}: ${open[line]}`);
 	const now = await count({});
-	assert.deepEqual(Object.keys(now).sort(), ["a pi", "gemini-4-neon pi"], "no job of this release runs with it");
+	assert.deepEqual(Object.keys(now).sort(), ["a pi", "gemini-4-neon pi"], "none where nothing can run it");
 	assert.ok(Math.abs(now["a pi"] / 3000 - 1 / 3) < 0.03);
 });
 
@@ -291,13 +291,15 @@ test("when a job goes on or was tried, which model a try worked on, and that a s
 	assert.equal(agentOfJob({ workflowStep: {} }, "google-ai-ultra", { choice: CHOICE }), "pi");
 });
 
-test("triggers check names the automations whose every model is another agent's, and no other", () => {
+test("triggers check names the automations whose every model is an agent's that takes no jobs, and no other", () => {
 	const entry = (run) => ({ on: { type: "label", any: ["fix"] }, run: { kind: "github", flow: "fix", ...run } }), google = { provider: "google-ai-ultra", model: "gemini-4-neon" };
-	const notes = modelAgentNotes([entry(google), entry({ ...google, agent: "pi" }), { ...entry(google), on: { type: "off" } }, entry({ modelSelection: { strategy: "random", pool: "strong" } }), entry({ modelSelection: { ...SPLIT } }), entry({ ...google, fallbackModels: ["anthropic/claude-sonnet-5-5"] }), entry({ ...google, fallbackModels: ["openrouter/x"] }), entry({}), entry({ agent: "pi", modelSelection: { strategy: "random", candidates: [NEON], agents: { [NEON]: { antigravity: 1 } } } })], { modelAgents: CHOICE, modelPools: { default: { strong: { candidates: [NEON] } } } });
+	const rules = [entry(google), entry({ ...google, agent: "pi" }), { ...entry(google), on: { type: "off" } }, entry({ modelSelection: { strategy: "random", pool: "strong" } }), entry({ modelSelection: { ...SPLIT } }), entry({ ...google, fallbackModels: ["anthropic/claude-sonnet-5-5"] }), entry({ ...google, fallbackModels: ["openrouter/x"] }), entry({}), entry({ agent: "pi", modelSelection: { strategy: "random", candidates: [NEON], agents: { [NEON]: { antigravity: 1 } } } })], policy = { modelAgents: CHOICE, modelPools: { default: { strong: { candidates: [NEON] } } } };
+	const notes = modelAgentNotes(rules, { ...policy, allowed: piAlone });
+	assert.deepEqual(modelAgentNotes(rules, policy), [{ index: 8, split: true, agents: [] }], "Antigravity takes jobs, so only a pool without a share for the agent its automation is held to is left");
 	assert.deepEqual(notes, [{ index: 0, agents: ["Antigravity"] }, { index: 3, agents: ["Antigravity"] }, { index: 5, ifPlanned: true, agents: ["Antigravity"] }, { index: 6, agents: ["Antigravity"] }, { index: 8, split: true, agents: [] }]);
 	assert.match(modelAgentNoteText(notes[2], () => "Fix"), /^Fix: its first model runs with Antigravity, .* only on a machine where a plan pays for one of them/);
 	assert.match(modelAgentNoteText(notes[4], () => "Fix"), /^Fix: it is kept with pi, and its pool has no share with pi, .*: take that split out of the pool's agents, or give it a share with pi$/);
-	assert.match(modelAgentNoteText(notes[0], () => "Fix"), /^Fix: its models run with Antigravity, and no job runs with that yet, so its jobs are refused as agent-not-allowed before anything is spent: set run\.agent to "pi"/);
+	assert.match(modelAgentNoteText(notes[0], () => "Fix"), /^Fix: its models run with Antigravity, and this release runs no job with that, so its jobs are refused as agent-not-allowed before anything is spent: set run\.agent to "pi"/);
 	assert.deepEqual(modelAgentNotes([entry(google)], {}), []);
 });
 
@@ -333,9 +335,10 @@ test("a job held to no agent's name is refused also where its model is named, an
 
 test("a job that is answered or approved follows the choice while a plan can go on with it, and else keeps pi for its first model", async () => {
 	const key = "openai/a", plan = "anthropic/claude-sonnet-5-5", paid = async (ref) => ref !== key;
-	for (const [refs, closed] of [[[NEON], []], [[NEON, key], []], [[NEON, plan], [NEON]], [[plan, NEON], [NEON]], [[NEON, "google-ai-ultra/gemini-4-argon"], ["google-ai-ultra/gemini-4-argon"]]]) assert.deepEqual(await closedOnGoing({}, refs, { choice: CHOICE, onPlan: paid }), closed, `${refs}`);
-	assert.deepEqual(await closedOnGoing({}, [NEON, key], { choice: CHOICE }), [NEON], "where no plan pays for the first, a key goes on with it");
-	assert.deepEqual(await closedOnGoing({ agent: "antigravity" }, [NEON], { choice: CHOICE, onPlan: paid }), [NEON]);
+	for (const [refs, closed] of [[[NEON], []], [[NEON, key], []], [[NEON, plan], [NEON]], [[plan, NEON], [NEON]], [[NEON, "google-ai-ultra/gemini-4-argon"], ["google-ai-ultra/gemini-4-argon"]]]) assert.deepEqual(await closedOnGoing({}, refs, { choice: CHOICE, onPlan: paid, allowed: piAlone }), closed, `${refs}`);
+	assert.deepEqual(await closedOnGoing({}, [NEON, key], { choice: CHOICE, allowed: piAlone }), [NEON], "where no plan pays for the first, a key goes on with it");
+	assert.deepEqual(await closedOnGoing({ agent: "antigravity" }, [NEON], { choice: CHOICE, onPlan: paid, allowed: piAlone }), [NEON]);
+	assert.deepEqual(await closedOnGoing({ agent: "antigravity" }, [NEON, key], { choice: CHOICE, onPlan: paid }), [], "one that Antigravity began goes on with it where it runs");
 	assert.deepEqual(await planPaysHere({}, async () => ({ ok: false, managed: ["google-ai-ultra"] }))(NEON), true, "a login that is signed out still pays");
 	assert.deepEqual(await planPaysHere({}, async () => ({ ok: false, managed: true, unavailable: true }))(NEON), true, "and so does one that can't be read just now");
 	await assert.rejects(planPaysHere({}, async () => ({ unavailable: true }))(NEON), /unavailable/);

@@ -5115,6 +5115,10 @@ where the runs were not read. Neither is in `paid`. `credits` is how each credit
 `setAsideMicros`, `leftMicros` (null while the count is not known), `renewsAtMs` and `closed`, and `unsaid`, the logins whose machine did not
 say; it is null where no machine's word was read.
 
+Where [another agent than pi](agents.md#run-jobs-with-antigravity) ran something, `agentRuns` says how many of a sum's `planRuns` have no list price for that, and
+`agentUse` what was used of that agent's own limits: a row for each agent on each `machine`, with its `runs`, how many of them do not say (`unsaid`), and in `used` the `percent` of each
+`window`, at least. Two machines can be signed in to one account, so don't add the rows up. Both fields are left out where no such run is.
+
 Outcomes has `totals` and the same numbers `byProject`, `byAutomation`, `bySkill`, `byModel` and `byForge`, in one body for every
 role. A count is `n`, null where a zero is not known, with `atLeast` true where a run may be missing; `of` is how many a share,
 a time or a mean cost is over, and `notKnown` how many merged ones it leaves out. `costPerMerged.inPart` says that a mean may miss a
@@ -6000,7 +6004,8 @@ overlay; what the worker's own service environment sets cannot be seen from here
 | `declares fallback models the allowed list does not name`, `is not on the models they may call here` | On this host a job with no fallbacks would be refused as `model-not-allowed`. | Add it to the list, or remove the list or choose another model. |
 | `is outside this host's allowed models` | This random candidate cannot run on the observing host. | Choose an allowed candidate, or review `PI_ALLOWED_MODELS` on the worker. |
 | `beside models an API key pays for` | The automation draws from a pool, its own or a shared one, that mixes who pays, and it has no limit of its own, so its jobs are refused as `auth-route-unbounded`. | Give it a number, or No limit. A review takes a number. See [what a shared pool may cost](model-pools.md#what-it-may-cost). |
-| `yet, and no setting changes that` | An agent that takes no jobs was chosen for a model of it, or has a share of its pool ([agents](agents.md#which-agent-runs-a-model)). The line says whether its jobs go on with other models or are refused as `agent-not-allowed`. | Keep the automation with pi, or give it another model. |
+| `No machine can run a job with` | Another agent than pi was chosen for a model of it, or has a share of its pool, and no machine can start it now ([agents](agents.md#which-agent-runs-a-model)). The line says why of each machine, and whether its jobs go on with other models or are refused, with the reason a pickup gives. | Do what the line says on that machine. Or keep the automation with pi, or give it another model. |
+| `which is asked here` | That agent can't do what this automation asks, such as a limit in dollars ([what it can't do](agents.md#what-each-agent-can-do)). Its jobs go on with other models, or are refused as `agent-guarantee-missing`. | Keep the automation with pi, or give it another model. |
 | `its pool has no share with pi` | The automation is kept with pi, and its pool gives its models to another agent alone ([agents](agents.md#which-agent-runs-a-model)). Its jobs are refused as `agent-not-allowed`. | Take the split between agents out of that pool, or give it another model. |
 | `every fallback must be on the allowed list` | On this host every job would be refused as `model-failover-no-candidate`. | Add it to `run.models`, or to `PI_ALLOWED_MODELS` when the trigger has no list. |
 | `On this host a job cannot use`, `and has no model left` | On a trigger with fallbacks, what the file and this host's settings hold against a model the job would otherwise try, with why. A job does not use that model, whatever else it has. With every one of its models held against, it is refused as `model-failover-no-candidate`. Which model a job then starts on is not said: a key, an egress entry, a cooldown or a busy endpoint can decide that, and no preview reads those. | Correct the model it names, or leave it if another host can use it. |

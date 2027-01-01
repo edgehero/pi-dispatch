@@ -16,6 +16,8 @@
  * scope, a window's scope, what a person called a login); a viewer the kind of thing, and a login's id; an agent (`role: "agent"`) the
  * kind and the page, and a login's id where a provider has more than one, never an operator's words.
  */
+import { DEFAULT_AGENT, JOB_AGENTS } from "@edgehero/pi-dispatch/agents";
+import { agentLabel } from "@edgehero/pi-dispatch/model-agents";
 import { namedOn, passedParts } from "../login-how.mjs";
 import { DEFER_DUE_SENTENCE, DEFER_SIZE_LOGIN_SENTENCE, DEFER_TIME_MAX_MS, DEFER_WHYS, DEFER_WHY_RE } from "@edgehero/pi-dispatch/defer-reasons";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
@@ -130,7 +132,7 @@ export function waitWhy(row) {
 		if (line !== null) return line;
 	} else if (why !== null && row.known === true && Object.hasOwn(DEFER_WHYS, why)) {
 		const line = filled(why === "size-never-fits" && typeof row.connection === "string" ? machineWords(DEFER_SIZE_LOGIN_SENTENCE) : waitSentence(why), row);
-		if (line !== null) return why === "subscription-quota" || why === "subscription-reserve" ? [...line, t(`. ${subscriptionResetSentence(row.resetAt).slice(0, -1)}`)] : line;
+		if (line !== null) return why === "subscription-quota" || why === "subscription-reserve" || why === "agent-limit" ? [...line, t(`. ${subscriptionResetSentence(row.resetAt).slice(0, -1)}`)] : line;
 	} else if (why !== null && row.known === false) {
 		return [t("Recorded reason: "), code(why), t(`, ${NO_EXPLANATION}`)];
 	}
@@ -150,6 +152,9 @@ const MODEL_LIMIT_WORDS = Object.freeze({
 	"subscription-owner": "its subscription's machine is away",
 	"subscription-usage": "the worker could not read its plan's usage",
 	"login-signed-out": "its login is signed out",
+	"agent-limit": "its agent's plan is full",
+	"agent-busy": "its agent is at work",
+	"agent-trial": "its agent is being tried out",
 	"other-class": "another billing kind, never moved to",
 	unavailable: "cannot run on this machine",
 });
@@ -499,6 +504,8 @@ const subscriptions = page("See the subscription", "connections-subscriptions");
  * block lifts with no one doing anything; `levers(row)`, what a person can do. Every key of `DEFER_WHYS` is here (a
  * test holds it), so a new reason must say these before it ships.
  */
+/** The agent such a job waits for, by its name while there is one it can be: a waiting row keeps the reason, and not whose. */
+const OTHERS = JOB_AGENTS.filter((name) => name !== DEFAULT_AGENT), THEIR_AGENT = OTHERS.length === 1 ? agentLabel(OTHERS[0]) : "their agent";
 export const WAIT_REASONS = Object.freeze({
 	"local-event-debounce": { short: "collecting events", selfClears: true, levers: () => [] },
 	"workspace-unseeded": { short: "waiting for its machine to start", selfClears: true, levers: hostPage },
@@ -525,6 +532,10 @@ export const WAIT_REASONS = Object.freeze({
 	"subscription-auth": { short: "on a sign-in that is renewing", selfClears: true, levers: () => [subscriptions] },
 	"subscription-reserve": { short: "on a subscription at its reserve", selfClears: true, levers: (row) => [subscriptions, ...editTrigger(row)] },
 	"subscription-usage": { short: "on a subscription whose usage the worker could not read", selfClears: true, levers: (row) => [subscriptions, ...(typeof row.connection === "string" ? [cli("Read it now", `pi-dispatch auth usage ${row.connection}`)] : [])] },
+	// Issue #1843: an agent that is not pi, with its own sign-in and limits.
+	"agent-limit": { short: `on the full plan of ${THEIR_AGENT}`, selfClears: true, levers: (row) => [models, ...editTrigger(row)] },
+	"agent-busy": { short: `behind another job of ${THEIR_AGENT}`, selfClears: true, levers: () => [] },
+	"agent-trial": { short: `waiting until ${THEIR_AGENT} is tried out`, selfClears: true, levers: () => [models] },
 	"model-cooldown": { short: "on models cooling down", selfClears: true, levers: (row) => [models, cooldowns, ...editTrigger(row)] },
 	"model-window": { short: "on a model's full dollar window", selfClears: true, levers: (row) => [limits, models, ...editTrigger(row)] },
 	"model-selection": { short: "choosing a model", selfClears: true, levers: () => [] },

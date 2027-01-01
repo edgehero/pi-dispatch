@@ -117,7 +117,10 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
 
   pi-dispatch agent try antigravity
                            try Google's own agent on this machine, on a stand-in model that costs nothing: it says what
-                           that agent can and can't do. No job runs with it (docs/agents.md)
+                           that agent can and can't do (docs/agents.md)
+  pi-dispatch agent sign-in antigravity
+                           sign in to it for this machine's jobs, with a code from any browser; sign-out takes it away.
+                           Jobs use it for the models you give to it on Models, and for no other
 
   pi-dispatch worker       drain the queue (run this in another terminal, or as a service)
   pi-dispatch relay        hold the model keys of this machine's jobs, each of which gets a token of its own instead
@@ -379,7 +382,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 		return runResident(argv.slice(1), { env, cwd, write, writeErr, valkeyRefusal, now: () => Number(now()), deploymentEnv: cliDeploymentEnv });
 	}
 	if (cmd === "agent") {
-		// Issue #1320: a trial of an agent that is not pi. It reads what this deployment's worker runs its jobs with, and starts no job.
+		// Issue #1320: a trial of an agent that is not pi, and its sign-in for jobs (issue #1843). It reads what this deployment's worker runs its jobs with, and starts no job.
 		const { agentTrialParts, runAgent } = await import("./agent-trial.mjs");
 		return runAgent(argv.slice(1), { env, write, writeErr, ...agentTrialParts({ env, cwd }) });
 	}

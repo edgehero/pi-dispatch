@@ -126,7 +126,7 @@ stopped with the run; one being restored is let finish first, since a volume hal
 | `deployment` | The deployment folder it was taken from |
 | `versions` | The pi-dispatch release that wrote it, the receiver and console releases found beside it, the triggers file's version, and the Valkey image |
 | `entries` | One per file: its store, the path it was copied from, its archive name under `files/<store>/`, size, sha256, mode and modification time. The volume is the entry `valkey.tgz` |
-| `secret` | The archive names of the entries that hold secrets: `.env`, the `*.pem` keys, `host-seal.key`, `console-tokens.json`, `subscription-auth/`, `mcp-auth/` and `valkey.env` |
+| `secret` | The archive names of the entries that hold secrets: `.env`, the `*.pem` keys, `host-seal.key`, `console-tokens.json`, `subscription-auth/`, `mcp-auth/`, `agent-auth/` and `valkey.env` |
 | `facts` | What `restore --check` judges against later: the deployment's dollar window counters and the held jobs (ids and targets, never a title) as Valkey held them |
 
 `specs/interfaces.md` (`INT-BACKUP-MANIFEST`) has the exact shape.
@@ -542,6 +542,7 @@ SET. Stopping first is what buys the group.
    cp -a ~/.pi-dispatch/settings.json   /backup/settings.json
    cp -a ~/.pi-dispatch/subscription-auth /backup/subscription-auth  # secret: keep the backup encrypted
    cp -a ~/.pi-dispatch/mcp-auth        /backup/mcp-auth        # secret too, if you signed in to an MCP server
+   cp -a ~/.pi-dispatch/agent-auth      /backup/agent-auth      # secret too, if you signed in to Antigravity for jobs
    cp -a /path/to/deployment            /backup/deployment      # includes .env, the *.pem and console-tokens.json
    cp -a ~/.config/pi-dispatch          /backup/config-pi-dispatch   # opener hosts; on Podman valkey.env (secret)
    cp -a "$PI_GLOBAL_PI_DIR"            /backup/global-pi       # the overlay and its staged packages

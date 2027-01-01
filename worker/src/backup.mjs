@@ -74,6 +74,7 @@ import { IMAGE_RECORD_FILE } from "./image-record.mjs";
 import { MODEL_ENDPOINTS_INCLUDE_NAME } from "./model-endpoints.mjs";
 import { openerDirectory } from "./opener-cli.mjs";
 import { QUADLET_FILES, quadletDir, valkeyEnvPath, valkeyTarget } from "./podman-stack.mjs";
+import { agentAuthDir } from "./agent-auth.mjs";
 import { mcpAuthStoreDir } from "./private-store-boundary.mjs";
 import { PLAN_CREDIT_DIR } from "./plan-credit-counter.mjs";
 import { creditJournalOf, creditsWithoutJournal, restoreCloses, restoredJournal } from "./plan-credit-restored.mjs";
@@ -162,6 +163,8 @@ export const BACKUP_STORES = Object.freeze([
 	{ id: "settings", kind: "file", at: ({ env, home, cwd }) => resolve(cwd, settingsFilePath(env, home)) },
 	{ id: "subscription-auth", kind: "dir", secret: true, at: ({ env, home, cwd }) => (env.PI_AUTH_STORE_DIR ? resolve(cwd, env.PI_AUTH_STORE_DIR) : join(dirname(resolve(cwd, settingsFilePath(env, home))), "subscription-auth")) },
 	{ id: "mcp-auth", kind: "dir", secret: true, at: ({ env, home, cwd }) => mcpAuthStoreDir({ authStoreDir: env.PI_AUTH_STORE_DIR ? resolve(cwd, env.PI_AUTH_STORE_DIR) : null, settingsFile: resolve(cwd, settingsFilePath(env, home)) }) },
+	// Issue #1843: the sign-in of an agent that is not pi, for this machine's jobs.
+	{ id: "agent-auth", kind: "dir", secret: true, at: ({ env, home, cwd }) => agentAuthDir({ authStoreDir: env.PI_AUTH_STORE_DIR ? resolve(cwd, env.PI_AUTH_STORE_DIR) : null, settingsFile: resolve(cwd, settingsFilePath(env, home)) }) },
 	{ id: "auth-connections", kind: "file", at: setOnly("PI_AUTH_CONNECTIONS_FILE") },
 	{ id: "triggers", kind: "file", at: triggersAt },
 	// Issue #1762: who may sign in to this machine's Valkey, as hashes alone. Without it every machine with a password of its own is shut out.

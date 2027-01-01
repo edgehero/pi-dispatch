@@ -343,7 +343,9 @@ export const ACTIVITY_RUNNER_REASONS = Object.freeze(["idle", "stalled"]);
  * Issue #1778: a run whose agent said it was done after a tool it asked for was refused. pi never ends so: a tool it may not use is not there. Antigravity reports success and
  * exits with 0, so its own word is not taken. A determinate stop: the same task would meet the same refusal.
  */
-export const AGENT_RUNNER_REASONS = Object.freeze(["agent-tool-refused"]);
+export const AGENT_TOOL_REFUSED = "agent-tool-refused";
+/** Every stop of a run with an agent other than pi that would come again (issue #1843, `agentOutcome` in the image). One worth another try ends as any failed container does. */
+export const AGENT_RUNNER_REASONS = Object.freeze([AGENT_TOOL_REFUSED, "agent-did-nothing", "agent-stopped", "agent-tools-lost", "agent-signed-out", "agent-model-unknown"]);
 /** The tools of the agents other than pi, as each names its own (Antigravity 1.6.5), which is what `refusedTools` may hold. Anything else is `other`, so no name a model or a server chose is kept. */
 export const AGENT_TOOL_NAMES = Object.freeze(["ask_question", "call_mcp_tool", "define_subagent", "edit_file", "invoke_subagent", "list_resources", "manage_subagents", "manage_task", "read_file", "read_resource", "run_command", "run_workflow", "schedule", "search_web", "send_message", "swarm", "update_steps", "write_file"]);
 export const OTHER_AGENT_TOOL = "other";
@@ -383,7 +385,7 @@ export function parseExitReason(text) {
 /** Issue #1778: the tools an agent was refused, off the line that ended its run for it: this build's own names, each once, in its order. Null on every other line. */
 export function parseExitRefusedTools(text) {
 	const line = decisiveExitLine(text);
-	return line?.code === 2 && AGENT_RUNNER_REASONS.includes(line?.reason) ? recordedRefusedTools(line.refusedTools) : null;
+	return line?.code === 2 && line?.reason === AGENT_TOOL_REFUSED ? recordedRefusedTools(line.refusedTools) : null;
 }
 
 /** Only authenticated runner metadata, never the model's summary. The worker still checks the declared action. */
@@ -1097,6 +1099,35 @@ export function recordedAgentLacks(missing) {
 export function recordedAgent(name) {
 	return typeof name === "string" && Object.hasOwn(TRIAL_AGENTS, name) ? name : null;
 }
+/**
+ * What a run took from each limit of its agent's plan (issue #1843), `[{ window, used, after }]` in percent, rebuilt: by two answers of the agent's own program, one right before the run and one right
+ * after. Its provider counts some of it later, so `used` is the least it took. Null for anything else, and for a run whose use nobody could tell.
+ */
+export function recordedPlanUsed(value) {
+	if (!Array.isArray(value)) return null;
+	// A limit of another length than these two has no name a page could say.
+	const share = (n) => Number.isFinite(n) && n >= 0 && n <= 100, rows = value.slice(0, 16).filter((row) => row !== null && typeof row === "object" && PLAN_WINDOWS.includes(row.window));
+	if (rows.length === 0 || !rows.every((row) => share(row.used) && share(row.after)) || new Set(rows.map((row) => row.window)).size < rows.length) return null;
+	return rows.map(({ window, used, after }) => ({ window, used, after }));
+}
+/** Whose plan a record's `planUsed` is of: its own agent's, or that of an earlier try where pi did this one (`planUsedBy`). Null where it has none. */
+export const planUsedAgent = (record) => (recordedPlanUsed(record?.planUsed) === null ? null : recordedAgent(record.agent) ?? recordedAgent(record.planUsedBy));
+/** The record of a later try holds what its earlier ones took too: each replaces the record before it, and nothing else counts a share of a plan. `before` is the earlier record's, `now` this try's. */
+export function planUsedWith(before, now) {
+	const was = recordedPlanUsed(before) ?? [], is = recordedPlanUsed(now) ?? [];
+	const rows = PLAN_WINDOWS.flatMap((window) => {
+		const [old, own] = [was, is].map((list) => list.find((row) => row.window === window));
+		return old === undefined && own === undefined ? [] : [{ window, used: Math.min(100, Number(((old?.used ?? 0) + (own?.used ?? 0)).toFixed(2))), after: (own ?? old).after }];
+	});
+	return rows.length === 0 ? null : rows;
+}
+export const PLAN_WINDOWS = Object.freeze(["five-hour", "seven-day"]);
+/** Several `planUsed` as one, `[{ window, used }]`: what each limit gave to all of them, or null where none says. Each is a least, so the sum is one too, and over more than one week it may pass 100. */
+export function sumPlanUsed(list) {
+	const read = list.map((value) => recordedPlanUsed(value) ?? (Array.isArray(value) ? value.filter((row) => PLAN_WINDOWS.includes(row?.window) && Number.isFinite(row.used) && row.used >= 0) : [])).flat();
+	const rows = PLAN_WINDOWS.flatMap((window) => { const own = read.filter((row) => row.window === window); return own.length === 0 ? [] : [{ window, used: Math.round(own.reduce((n, row) => n + row.used, 0) * 10) / 10 }]; });
+	return rows.length === 0 ? null : rows;
+}
 /** The record's `refusedTools` (issue #1778), REBUILT to `AGENT_TOOL_NAMES`, `other` last for whatever is none of them, or null for none. */
 export function recordedRefusedTools(tools) {
 	if (!Array.isArray(tools) || tools.length === 0) return null;
@@ -1660,7 +1691,7 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 	const agentLacks = recordedAgentLacks(source.lacksGuarantees);
 	// Issue #1778: which agent, where it was not pi, and the tools it was refused.
 	const agent = recordedAgent(source.agent ?? ranAgent);
-	const refusedTools = agent !== null && AGENT_RUNNER_REASONS.includes(source.reason) ? recordedRefusedTools(source.refusedTools) : null;
+	const refusedTools = agent !== null && source.reason === AGENT_TOOL_REFUSED ? recordedRefusedTools(source.refusedTools) : null;
 	const secretFiles = recordedSecretFiles(source.secretFiles);
 	// Issue #704: only for a job whose project has a secret bundle, so no other record can carry either key.
 	const bundle = recordedBundle(source.bundle);
@@ -1709,6 +1740,8 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// Issue #1233: which candidate each role took on this host, the class it settled on and the roles left out.
 		...(roleChoiceOf(source.roleChoice) ? { roleChoice: roleChoiceOf(source.roleChoice) } : {}),
 		...(recordedLogins(source.logins) ? { logins: recordedLogins(source.logins) } : {}),
+		// Issue #1843: beside the agent it was, which no record of pi's has.
+		...(recordedPlanUsed(source.planUsed) && (agent !== null || recordedAgent(source.planUsedBy) !== null) ? { planUsed: recordedPlanUsed(source.planUsed), ...(agent === null ? { planUsedBy: recordedAgent(source.planUsedBy) } : {}) } : {}),
 		budgetReserved: source.budgetReserved ?? null,
 		// The ATTEMPT NUMBER, 1-based: the first run of a job is 1, its retry 2 (ledger item, issue #464 round). Every
 		// record is written while the job is still processing, where BullMQ's `attemptsMade` counts the attempts FINISHED

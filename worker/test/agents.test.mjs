@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { AGENTS, AGENT_NAMES, DEFAULT_AGENT, GUARANTEES, GUARANTEE_NAMES, JOB_NEEDS, RUN_NEEDS, agentFor, agentNeedsOf, agentShortfall } from "../src/agents.mjs";
+import { AGENTS, AGENT_NAMES, DEFAULT_AGENT, GUARANTEES, GUARANTEE_NAMES, JOB_AGENTS, JOB_NEEDS, RUN_AGENT_NAMES, RUN_NEEDS, agentFor, agentNeedsOf, agentShortfall } from "../src/agents.mjs";
+import { TRIAL_AGENT_NAMES } from "../src/agent-trial-record.mjs";
 import { ASSERTED, ENFORCED, isDeclaration } from "../src/backends.mjs";
 import { runJob } from "../src/processor.mjs";
 import { DRIVE_RUN_FIELDS } from "../src/roadmap-drive-start.mjs";
@@ -16,11 +17,13 @@ const names = (needs) => needs.map((need) => need.guarantee);
 
 // ── The table ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-test("pi is the only agent, the default, and does everything there is, two by itself; nothing in the table can be written", () => {
-	assert.deepEqual([AGENT_NAMES, DEFAULT_AGENT], [["pi"], "pi"]);
+test("pi is the default and does everything there is, two by itself; the other agent keeps no limit in dollars; nothing in the table can be written", () => {
+	assert.deepEqual([AGENT_NAMES, DEFAULT_AGENT, RUN_AGENT_NAMES], [["pi", "antigravity"], "pi", ["pi"]]);
+	assert.deepEqual([AGENT_NAMES.slice(1), JOB_AGENTS], [TRIAL_AGENT_NAMES, AGENT_NAMES], "one that was measured, and no other");
+	assert.ok(!Object.values(AGENTS.antigravity.declares).includes(ENFORCED), "it was watched and not held");
 	assert.deepEqual(AGENTS.pi.declares, Object.fromEntries(GUARANTEE_NAMES.map((name) => [name, ["skills", "thinkingLevel"].includes(name) ? ASSERTED : ENFORCED])));
 	for (const [name, { can, want }] of Object.entries(GUARANTEES)) assert.ok(isDeclaration(want) && want !== "absent" && /^[a-z].{8,70}$/.test(can) && !/[a-z][A-Z]/.test(can), name);
-	for (const it of [AGENTS, AGENTS.pi, AGENTS.pi.declares, GUARANTEES, GUARANTEES.steer, RUN_NEEDS, RUN_NEEDS.steer, RUN_NEEDS.steer.guarantees]) assert.ok(Object.isFrozen(it));
+	for (const it of [AGENTS, AGENTS.pi, AGENTS.pi.declares, AGENTS.antigravity.declares, GUARANTEES, GUARANTEES.steer, RUN_NEEDS, RUN_NEEDS.steer, RUN_NEEDS.steer.guarantees]) assert.ok(Object.isFrozen(it));
 	assert.equal(agentFor(undefined), AGENTS.pi);
 	for (const none of ["constructor", "toString", "claude", "", 7, null === undefined]) assert.equal(agentFor(none), undefined, String(none));
 	assert.deepEqual(["costCapPerCall", "childMetering"].map((name) => GUARANTEES[name].want), [ENFORCED, ENFORCED], "money takes no word but ours");
@@ -60,9 +63,9 @@ test("what a job needs comes from its fields and from what its deployment adds, 
 
 test("a guarantee nobody tried is not one the agent has, and money takes no word of the agent's own", () => {
 	const agents = { made: { declares: { personaInSystemPrompt: "asserted", tokenBudget: "asserted", costCapPerCall: "asserted", steer: "absent" } } };
-	const short = agentShortfall("made", agentNeedsOf({ steer: true, recover: true, models: ["a/b"] }), agents);
-	assert.deepEqual(short.map(({ guarantee, have }) => [guarantee, have]), [["costCapPerCall", "asserted"], ["childMetering", null], ["steer", "absent"], ["recoverTranscript", null]]);
-	assert.equal(short[2].can, "take a message while it works");
+	const short = agentShortfall("made", agentNeedsOf({ steer: true, recover: true, maxCostUsd: "2.00", models: ["a/b"] }), agents);
+	assert.deepEqual(short.map(({ guarantee, have }) => [guarantee, have]), [["costCapPerCall", "asserted"], ["childMetering", null], ["modelList", null], ["steer", "absent"], ["recoverTranscript", null]]);
+	assert.equal(short[3].can, "take a message while it works");
 	assert.equal(agentShortfall("gone", [], agents), null, "no row is not a row with nothing missing");
 	const all = Object.fromEntries([...Object.keys(RUN_NEEDS), ...Object.keys(JOB_NEEDS)].map((field) => [field, field === "maxTokens" ? 1 : ["x"]]));
 	assert.deepEqual(agentShortfall(undefined, agentNeedsOf(all, { capped: true, subscription: true, packages: true })), [], "pi, asked for everything at once");
@@ -155,13 +158,13 @@ test("what a deployment adds counts: its dollar limit, the job's subscription an
 	assert.deepEqual(await missing({ maxCostMicros: 2_000_000 }), ["costCapPerCall"]);
 	assert.deepEqual(await missing({ logins: { anthropic: "a" } }), ["subscriptionAuth"]);
 	assert.equal(await missing({ logins: { "openai-codex": "a" } }), undefined, "the host's login for a provider this job can't call");
-	assert.deepEqual(await missing({ logins: { "openai-codex": "a" }, models: ["anthropic/m", "openai-codex/x"] }), ["costCapPerCall", "subscriptionAuth"], "and one it may switch to");
+	assert.deepEqual(await missing({ logins: { "openai-codex": "a" }, models: ["anthropic/m", "openai-codex/x"] }), ["subscriptionAuth"], "and one it may switch to");
 	assert.deepEqual(await missing({}, { packagesStaged: () => true }), ["piExtensions"]);
 	assert.equal(await missing({ packages: false }, { packagesStaged: () => true }), undefined);
 });
 
 test("what only a job has counts too: its token limit, its helpers, a test of main, a merge review and a fork", async () => {
-	for (const [job, lacks] of [[{ maxTurns: "none", maxTokens: 50_000 }, ["tokenBudget"]], [{ modelRoles: { build: "a/b" } }, ["childMetering", "roleHelpers"]], [{ mainCheck: { id: "m" } }, ["mcpTools"]], [{ mergeReview: {} }, ["mcpTools"]], [{ fork: {} }, ["resumeTranscript"]], [{ statusComment: true }, ["liveTranscript"]], [{ models: ["a/b"] }, ["childMetering"]]]) {
+	for (const [job, lacks] of [[{ maxTurns: "none", maxTokens: 50_000 }, ["tokenBudget"]], [{ modelRoles: { build: "a/b" } }, ["childMetering", "roleHelpers"]], [{ mainCheck: { id: "m" } }, ["mcpTools"]], [{ mergeReview: {} }, ["mcpTools"]], [{ fork: {} }, ["resumeTranscript"]], [{ statusComment: true }, ["liveTranscript"]], [{ models: ["a/b"] }, ["modelList"]], [{ maxCostMicros: 2_000_000 }, ["childMetering"]]]) {
 		const agents = { made: { declares: Object.fromEntries(GUARANTEE_NAMES.filter((name) => !lacks.includes(name)).map((name) => [name, ENFORCED])) } };
 		assert.deepEqual((await runJob({ ...ISSUE, agent: "made", ...job }, pickup({ agents }).deps)).lacksGuarantees, lacks, JSON.stringify(job));
 	}
@@ -182,11 +185,11 @@ test("a job of pi is asked nothing new and its record holds no new key", async (
 
 // ── The page ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-test("docs/agents.md has the table as this release holds it: each guarantee, the fields that need it, and pi's word", () => {
+test("docs/agents.md has the table as this release holds it: each guarantee, the fields that need it, and each agent's word", () => {
 	const rows = DOC.slice(0, DOC.indexOf("## Try another agent")).split("\n").filter((line) => /^\| (?!It can|---)/.test(line)).map((line) => line.split("|").slice(1, -1).map((cell) => cell.trim()));
 	assert.deepEqual(rows.map((row) => row[0]), GUARANTEE_NAMES.map((name) => GUARANTEES[name].can));
 	for (const [i, name] of GUARANTEE_NAMES.entries()) {
-		assert.equal(rows[i][2], AGENTS.pi.declares[name]);
+		assert.deepEqual(rows[i].slice(2), AGENT_NAMES.map((agent) => AGENTS[agent].declares[name] ?? "not tried"));
 		assert.deepEqual([...rows[i][1].matchAll(/`run\.(\w+)`/g)].map((m) => m[1]).sort(), Object.entries(RUN_NEEDS).filter(([, need]) => need?.guarantees.includes(name)).map(([field]) => field).sort(), name);
 	}
 });

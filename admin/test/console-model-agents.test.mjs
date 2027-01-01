@@ -15,7 +15,7 @@ import { parsePageQuery } from "../src/console/pages.mjs";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import { cardText } from "./helpers/card-structure.mjs";
 import { agentTrial } from "./helpers/agent-trial.mjs";
-import { AGENT_ENTRIES, CHOSEN, GEMINI, POOLS_DRAW, POOLS_ENTRIES, QWEN, SOL, SONNET, SPLIT, drawPoolAutomation, drawPools, poolsView, tried } from "./helpers/pools-goldens.mjs";
+import { AGENT_ENTRIES, CHOSEN, GEMINI, POOLS_DRAW, POOLS_ENTRIES, QWEN, SOL, SONNET, SPLIT, drawPoolAutomation, drawPools, jobsOn, poolsView, tried } from "./helpers/pools-goldens.mjs";
 import { Event, runConsoleScript } from "./helpers/script-dom.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -44,14 +44,16 @@ async function written(at, service, body) {
   parseTriggersDocument(JSON.stringify(at.read()));
   return { after: at.read(), summary: out.summary.join(" ") };
 }
-const pools = (at) => createModelPoolActions({ paths: at.paths, env: at.env, now: () => NOW, checkModelsKnown: () => ({ ok: true }), planProviders: async () => new Set(["anthropic", "openai", "google-ai-ultra"]) });
+/** mini1 as its row says it where nobody signed in to Antigravity for jobs. */
+const signedOut = async () => ({ hosts: [{ name: "mini1", triggersVersion: "29", jobDataVersion: "36", ...jobsOn("signed-out")[0] }] });
+const pools = (at) => createModelPoolActions({ readHosts: signedOut, paths: at.paths, env: at.env, now: () => NOW, checkModelsKnown: () => ({ ok: true }), planProviders: async () => new Set(["anthropic", "openai", "google-ai-ultra"]) });
 
 test("while pi runs every model no page has a word more, and a trial alone opens the choice", async () => {
   for (const name of ["pools-populated.operator", "pool-page.operator", "pool-change-weights.operator"]) assert.doesNotMatch(String(await POOLS_DRAW[name]()), /Antigravity|What runs each model|data-pool-agent/, name);
   const card = said(await POOLS_DRAW["pools-agents.operator"](), "p-wpls-agents");
   assert.match(card, /What runs each model .*Google AI Ultra gemini-4-neon pi the month Google gives apps such as pi Change/);
   assert.match(card, /Everything else Claude, ChatGPT and OpenRouter pi each its own plan or key only pi so far/);
-  assert.doesNotMatch(card, /No job runs with/, "nothing is wrong while pi runs them");
+  assert.doesNotMatch(card, /No machine can run/, "nothing is wrong while pi runs them");
   assert.doesNotMatch(panel(await POOLS_DRAW["pools-agents.viewer"](), "p-wpls-agents"), /class="btn|>Change</, "a person who reads can't change it");
 });
 
@@ -65,15 +67,15 @@ test("a plan that pays has its own name in the table, also where no pool draws f
 test("with the agent chosen, the page says that no job runs with it and names who starts nothing and who goes on without", async () => {
   for (const name of ["pools-agents-chosen.operator", "pools-agents-chosen-agent.viewer"]) {
     const card = said(await POOLS_DRAW[name](), "p-wpls-agents");
-    assert.match(card, /No job runs with Antigravity yet, and no setting changes that\./, name);
+    assert.match(card, name.includes("agent.viewer") ? /No machine can run a job with Antigravity now\./ : /No machine can run a job with Antigravity now: nobody signed in to it on mini1\./, name);
     assert.match(card, /Google AI Ultra gemini-4-neon Antigravity its own 5 hours and week, and not pi's month/, name);
   }
-  assert.match(said(await POOLS_DRAW["pools-agents-chosen.operator"](), "p-wpls-agents"), /Fix docs issues starts nothing\. 5 others go on with their other models\./);
+  assert.match(said(await POOLS_DRAW["pools-agents-chosen.operator"](), "p-wpls-agents"), /Fix docs issues starts nothing\. 5 others go on\./);
 });
 
 test("the choice says what it costs before a press, and its form sends one change the planner takes", async () => {
   const page = String(await POOLS_DRAW["models-edit-agent.operator"]()), card = said(page, "p-wmec-agent");
-  assert.match(card, /No job runs with Antigravity yet, and no setting changes that\. Fix docs issues would start nothing until one does, unless it stays with pi\./);
+  assert.match(card, /No machine can run a job with Antigravity now: nobody signed in to it on mini1\. Fix docs issues would start nothing until one can, unless it stays with pi\./);
   assert.match(card, /4 automations need what it can't do/);
   assert.match(card, /1 automation has no other model to go on with Fix docs issues/);
   assert.match(card, /Keep pi for those 5/);
@@ -86,7 +88,7 @@ test("the choice says what it costs before a press, and its form sends one chang
   assert.deepEqual(body, { op: "choose", provider: "google-ai-ultra", agent: "antigravity", rest: "leave", expected: modelAgentsDigest(undefined) });
   assert.deepEqual((await sent(page, find, (form, { pick }) => pick(as(form, "wma-agent", "pi")))).body, { op: "choose", provider: "google-ai-ultra", agent: "pi", expected: modelAgentsDigest(undefined) }, "what becomes of the rest is asked of the other agent alone");
   const at = world({ version: 28, pools: { default: { strong: { candidates: [SONNET, SOL, GEMINI, QWEN], weights: { [SONNET]: 3, [SOL]: 2 } }, light: SPLIT.default.light } } });
-  const service = createModelAgentActions({ paths: at.paths, env: at.env, now: () => NOW, readLine: async () => ({ rows: [], incomplete: false }), trials: async () => [agentTrial({ at: NOW })], settingUnder: () => undefined });
+  const service = createModelAgentActions({ paths: at.paths, env: at.env, now: () => NOW, readLine: async () => ({ rows: [], incomplete: false }), readHosts: signedOut, trials: async () => [agentTrial({ at: NOW })], settingUnder: () => undefined });
   const { after } = await written(at, service, body);
   assert.deepEqual([after.version, after.modelAgents], [29, CHOSEN]);
 });
@@ -144,7 +146,7 @@ test("a pool that gives a model to one agent alone keeps that until a person cha
 });
 
 test("the forms say whose part of a pool nobody draws, only where one has a part", async () => {
-  assert.match(said(await POOLS_DRAW["pool-agents-change.operator"](), "p-wpl-change"), /No job runs with Antigravity yet, and no setting changes that\. Its part of a pool is not drawn, and the rest is\./);
+  assert.match(said(await POOLS_DRAW["pool-agents-change.operator"](), "p-wpl-change"), /No machine can run a job with Antigravity now: nobody signed in to it on mini1\. Its part of a pool is not drawn, and the rest is\./);
   assert.doesNotMatch(said(await POOLS_DRAW["pool-change-weights.operator"](), "p-wpl-change"), /Its part of a pool/);
 });
 
@@ -167,15 +169,15 @@ test("an automation's own pool keeps its split in both forms that send it", asyn
 
 test("a preview of an automation's own pool says how a model is split", async () => {
   const at = world({ version: 29, pools: {}, triggers: [{ ...POOLS_ENTRIES[0], run: { ...POOLS_ENTRIES[0].run, modelSelection: { strategy: "random", candidates: [SONNET, GEMINI] } } }] });
-  const service = createTriggerEnvironmentActions({ paths: at.paths, env: { ...at.env, PI_ALLOWED_MODELS: `${SONNET},${GEMINI}` }, now: () => NOW, checkModelsKnown: () => ({ ok: true }), readHosts: async () => ({ hosts: [{ name: "mini1", triggersVersion: "29", jobDataVersion: "36" }] }) });
+  const service = createTriggerEnvironmentActions({ paths: at.paths, env: { ...at.env, PI_ALLOWED_MODELS: `${SONNET},${GEMINI}` }, now: () => NOW, checkModelsKnown: () => ({ ok: true }), readHosts: signedOut });
   const out = await service.preview({ index: 0, pageDigest: triggerEntryDigest(at.read().triggers[0]), modelSelection: { strategy: "random", candidates: [SONNET, GEMINI], agents: { [GEMINI]: { antigravity: 3, pi: 1 } } }, provider: null, model: null, fallbackModels: null }, person);
   assert.match(JSON.stringify(out.summary ?? out), /gemini-4-neon runs 3 with Antigravity and 1 with pi of its weight/);
-  assert.match(JSON.stringify(out.warnings ?? out.plan), /No job runs with Antigravity yet, and no setting changes that: its part of the pool is not drawn/);
+  assert.match(JSON.stringify(out.warnings ?? out.plan), /No machine can run a job with Antigravity now: nobody signed in to it on mini1\. So its part of the pool is not drawn\./);
   const split = { strategy: "random", candidates: [SONNET, GEMINI], agents: { [GEMINI]: { antigravity: 3, pi: 1 } } }, had = world({ version: 29, pools: {}, triggers: [{ ...POOLS_ENTRIES[0], run: { ...POOLS_ENTRIES[0].run, modelSelection: split } }] });
-  const edit = (run) => createTriggerEnvironmentActions({ paths: had.paths, env: { ...had.env, PI_ALLOWED_MODELS: `${SONNET},${GEMINI}` }, now: () => NOW, checkModelsKnown: () => ({ ok: true }), readHosts: async () => ({ hosts: [{ name: "mini1", triggersVersion: "29", jobDataVersion: "36" }] }) }).preview({ index: 0, pageDigest: triggerEntryDigest(had.read().triggers[0]), provider: null, model: null, fallbackModels: null, ...run }, person);
+  const edit = (run) => createTriggerEnvironmentActions({ paths: had.paths, env: { ...had.env, PI_ALLOWED_MODELS: `${SONNET},${GEMINI}` }, now: () => NOW, checkModelsKnown: () => ({ ok: true }), readHosts: signedOut }).preview({ index: 0, pageDigest: triggerEntryDigest(had.read().triggers[0]), provider: null, model: null, fallbackModels: null, ...run }, person);
   assert.match(JSON.stringify(await edit({ modelSelection: { strategy: "random", candidates: [SONNET, GEMINI], weights: { [GEMINI]: 4 } } })), /google-ai-ultra\/gemini-4-neon is not shared between agents any more: what is chosen on Models runs it\./);
   const alone = JSON.stringify(await edit({ modelSelection: { strategy: "random", candidates: [GEMINI], agents: { [GEMINI]: { antigravity: 3 } } } }));
-  assert.match(alone, /its jobs are refused \(agent-not-allowed\)\. Take the split between agents out of that pool, or give it another model\./); assert.doesNotMatch(alone, /Keep the automation with pi/);
+  assert.match(alone, /its jobs are refused \(agent-signed-out\)\. Take the split between agents out of that pool, or give it another model\./); assert.doesNotMatch(alone, /Keep the automation with pi/);
 });
 
 test("pi's advice counts a split model whole: one step down leaves a share with each agent, and the form fills that in", async () => {
@@ -196,7 +198,7 @@ test("an automation's Edit tab says what the other agent can't do for it, and th
   const page = async (over) => cardText(String(await drawPoolAutomation({ query: "", ...over })("trigger-edit")));
   const file = { run: { provider: "google-ai-ultra", model: "gemini-4-neon", models: undefined, maxCostUsd: "2.00", maxSubscriptionUsd: "20.00" } };
   const drawn = await page({ file, tried: true });
-  assert.match(drawn, /With Antigravity It can't do this for it, or was not seen to: Stop at your limit in dollars, or keep to the models you allow/);
+  assert.match(drawn, /With Antigravity It can't do this for it: Stop at your limit in dollars/);
   assert.doesNotMatch(drawn, /You keep it with pi/);
   assert.match(await page({ file: { run: { ...file.run, agent: "pi" } }, tried: true }), /You keep it with pi\./);
   assert.doesNotMatch(await page({ file }), /With Antigravity/, "nothing of it while none was tried");
@@ -223,15 +225,15 @@ test("the choice offers pi only where that helps, and says which models a plan d
   assert.match(card, /1 automation draws from a pool that gives them to Antigravity alone Alone\. Take that split out of the pool/);
   assert.match(card, /1 automation has no other model a plan pays for Keyed/); assert.match(card, /Keep pi for that one/);
   const later = said((await drawPools("models-edit", { view: poolsView({ entries, pools: {}, drawn: [], signedOut: false, modelAgents: CHOSEN, trials: [] }), entries, query: { agent: "google-ai-ultra" } })), "p-wmec-agent");
-  assert.match(later, /Keyed starts nothing until one does\. Choose pi to have it start again\./); assert.doesNotMatch(later, /would start nothing|unless/); assert.match(later, /Alone draws from a pool that gives these models to Antigravity alone\./);
+  assert.match(later, /Keyed starts nothing until one can\. Choose pi to have it start again\./); assert.doesNotMatch(later, /would start nothing|unless/); assert.match(later, /Alone draws from a pool that gives these models to Antigravity alone\./);
 });
 
 test("an automation's own page says why its jobs are refused, or what they go on with", async () => {
   const page = async (run) => cardText(String(await drawPoolAutomation({ query: "", file: { run: { provider: "google-ai-ultra", model: "gemini-4-neon", models: undefined, ...run } }, tried: true, modelAgents: CHOSEN })("trigger")));
-  assert.match(await page({}), /No job runs with Antigravity yet, and no setting changes that\. It has no other model, so its jobs are refused\./);
-  assert.match(await page({ fallbackModels: [SONNET] }), /No job runs with Antigravity yet, and no setting changes that\. Its jobs go to its other models\./);
+  assert.match(await page({}), /No machine can run a job with Antigravity now: nobody signed in to it on mini1\. It has no other model, so its jobs are refused\./);
+  assert.match(await page({ fallbackModels: [SONNET] }), /No machine can run a job with Antigravity now: nobody signed in to it on mini1\. Its jobs go to its other models\./);
   assert.match(await page({ fallbackModels: [QWEN] }), /It has no other model a plan pays for, so its jobs are refused\./);
-  assert.doesNotMatch(await page({ agent: "pi" }), /No job runs with/);
+  assert.doesNotMatch(await page({ agent: "pi" }), /No machine can run/);
 });
 
 test("an own pool that one agent runs alone keeps its split where pi's advice filled its number in", async () => {
@@ -254,7 +256,7 @@ test("Change models has the way to the choice once there is one, and a run refus
 test("an automation's page keeps its other line beside the agent's, and goes on is said only where a model can run", async () => {
   const page = async (candidates, over = {}) => cardText(String(await drawPoolAutomation({ query: "", file: { run: { provider: undefined, model: undefined, models: undefined, maxCostUsd: "2.00", maxSubscriptionUsd: "20.00", modelSelection: { strategy: "random", candidates, ...over } } }, tried: true, modelAgents: CHOSEN })("trigger")));
   const out = await page([GEMINI, SONNET]);
-  assert.match(out, /No job runs with Antigravity yet, and no setting changes that\./); assert.match(out, /None of its models can run now/); assert.doesNotMatch(out, /go to its other/);
+  assert.match(out, /No machine can run a job with Antigravity now: nobody signed in to it on mini1\./); assert.match(out, /None of its models can run now/); assert.doesNotMatch(out, /go to its other/);
   const more = await page([GEMINI, SONNET, QWEN]);
   assert.match(more, /Its jobs go to its other models\./); assert.match(more, /needs signing in again\./);
   assert.match(await page([GEMINI], { agents: { [GEMINI]: { antigravity: 3 } } }), /Its pool gives its models to that agent alone, so its jobs are refused\./);
@@ -273,7 +275,7 @@ test("the choice's own form is one the planner takes where one project has its o
   const pools = { default: { strong: { candidates: [GEMINI] } }, ops: { strong: { candidates: [GEMINI], agents: { [GEMINI]: { antigravity: 1 } } } } }, entries = [{ on: { type: "label", any: ["all"] }, name: "Fix all", run: { kind: "github", flow: "all", maxTurns: "none", modelSelection: { strategy: "random", pool: "strong" } } }];
   const view = (more) => poolsView({ entries, pools, drawn: [], signedOut: false, trials: [agentTrial({ at: NOW })], ...more }), draw = async (page, more, over = {}) => String(await drawPools(page, { view: view(more), entries: more.entries ?? entries, query: page === "models-edit" ? { agent: "google-ai-ultra" } : {}, ...over }));
   const page = await draw("models-edit", {}), card = said(page, "p-wmec-agent");
-  assert.match(card, /Fix all would start nothing until one does, unless it stays with pi\./); assert.match(card, /Keep pi for that one/);
+  assert.match(card, /Fix all would start nothing until one can, unless it stays with pi\./); assert.match(card, /Keep pi for that one/);
   const { body } = await sent(page, (doc) => doc.querySelector('#p-wmec-agent form[data-action="model-agent-edit"]'), (form, { pick }) => pick(form.querySelector('input[name="wma-agent"][value="antigravity"]')));
   assert.equal(body.rest, "pi");
   const kept = [{ ...entries[0], run: { ...entries[0].run, agent: "pi" } }], after = { entries: kept, modelAgents: CHOSEN };
@@ -290,5 +292,5 @@ test("a project whose version of a pool has none of these models goes on, so the
   // Before the choice too: only its version for ops has nothing but these models.
   const view = poolsView({ entries, pools: { default: { strong: { candidates: [GEMINI, ...other.candidates] } }, ops: { strong: { candidates: [GEMINI] } } }, drawn: [], signedOut: false, trials: [agentTrial({ at: NOW })] });
   const card = said(String(await drawPools("models-edit", { view, entries, query: { agent: "google-ai-ultra" } })), "p-wmec-agent");
-  assert.match(card, /Fix all for ops would start nothing until one does, unless it stays with pi\./); assert.match(card, /no other model to go on with Fix all for ops/); assert.match(card, /Fix all for ops has no other model/);
+  assert.match(card, /Fix all for ops would start nothing until one can, unless it stays with pi\./); assert.match(card, /no other model to go on with Fix all for ops/); assert.match(card, /Fix all for ops has no other model/);
 });

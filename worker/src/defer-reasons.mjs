@@ -86,6 +86,10 @@ export const DEFER_WHYS = Object.freeze({
 	// Issue #1593: a passing fault of the plan's usage read, before anything was spent. The connection is the record's own.
 	// It says WHO could not read: "could not be read" is the console's phrase for a read of its own, which draws Not live.
 	"subscription-usage": Object.freeze({ bucket: "check", sentence: "The worker could not read how much of its subscription's plan is used, so it does not start yet. Asks again at {until}" }),
+	// Issue #1843: an agent other than pi, which has a sign-in and limits of its own, and a trial it must pass on this machine first.
+	"agent-limit": Object.freeze({ bucket: "check", sentence: "The plan of its agent is full for its five hours or its week, and pi does not take it over. Asks again at {until}" }),
+	"agent-busy": Object.freeze({ bucket: "slot", sentence: "Another job on {host} works with its agent, and one at a time may use that sign-in" }),
+	"agent-trial": Object.freeze({ bucket: "ready", sentence: "{host} tries its agent out first, which costs nothing. Asks again at {until}" }),
 	"model-cooldown": Object.freeze({ bucket: "check", sentence: "No reviewed model is available; a model is cooling down. Asks again at {until}" }),
 	"model-window": Object.freeze({ bucket: "check", sentence: "No reviewed model is available; a model's dollar window is full. Asks again at {until}" }),
 	"model-selection": Object.freeze({ bucket: "check", sentence: "Another pickup is committing this run's model choice. Asks again at {until}" }),
@@ -240,7 +244,7 @@ export const DEFER_MODEL_STRATEGIES = Object.freeze(["fixed", "role", "failover"
  * host or its plan's usage not read (issue #1593), its login signed out (issue #1605), a candidate of another billing class this job may not move to, or one this host cannot run at all (unknown,
  * unpriced, no credential, its host not on the egress list, no cost cap for its window).
  */
-export const DEFER_MODEL_BLOCKERS = Object.freeze(["cooldown", "window", "endpoint", "subscription-quota", "subscription-reserve", "subscription-auth", "subscription-owner", "subscription-usage", "login-signed-out", "other-class", "unavailable"]);
+export const DEFER_MODEL_BLOCKERS = Object.freeze(["cooldown", "window", "endpoint", "subscription-quota", "subscription-reserve", "subscription-auth", "subscription-owner", "subscription-usage", "login-signed-out", "agent-limit", "agent-busy", "agent-trial", "other-class", "unavailable"]);
 
 /** Why a login was passed over: `LOGIN_PASSED` of login-pins.mjs, pinned equal by a test, since this leaf imports nothing. */
 export const DEFER_PASSED_WHYS = Object.freeze(["full", "less-room", "as-much", "later", "reserve", "cooling", "signed-out", "not-known", "not-listed", "not-allowed"]);

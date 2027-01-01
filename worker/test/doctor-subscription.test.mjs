@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { join } from "node:path";
-import { writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { collectChecks, runDoctor } from "./helpers/doctor.mjs";
-import { doctorSubscriptionCredentials, subscriptionCredentialCheck, listedProviderCredentialChecks, notionalCapChecks, notionalChatgptChecks, smallJobsOnLoginChecks, antigravityChecks, notionalRoute, WORKER_SERVICE_KEYS } from "../src/doctor.mjs";
+import { loadsMadeForPi, doctorSubscriptionCredentials, subscriptionCredentialCheck, listedProviderCredentialChecks, notionalCapChecks, notionalChatgptChecks, smallJobsOnLoginChecks, antigravityChecks, defaultReadAgentStandings, otherAgentChecks, notionalRoute, WORKER_SERVICE_KEYS } from "../src/doctor.mjs";
 import { FIELD_SEP } from "../src/image-preflight.mjs";
 import { TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
 
@@ -129,6 +129,40 @@ test("issue #1841: doctor names Antigravity where it is on this host and nothing
 	const checks = await collectChecks({ PATH: "" }, { cwd: root, home: root, out() {}, spawn: (bin, args) => { started.push(String(bin)); return missingBinary(); }, fileExists: () => false, probeValkey: async () => false, nodeVersion: "22.19.0", platform: "linux", agentDir: join(root, "agent"), wallClock: now, findAntigravity: () => "/home/me/agy" });
 	assert.equal(checks.filter((row) => row.label.startsWith("Antigravity is on this host")).length, 1);
 	assert.ok(started.every((bin) => !bin.includes("agy")), started.join());
+});
+
+test("issue #1843: where the triggers file gives another agent work, doctor says how this host stands with it, and nothing of it anywhere else", async () => {
+	const of = (state) => otherAgentChecks([{ agent: "antigravity", state }])[0];
+	assert.deepEqual([of("ready").ok, of("trial-needed").ok], [true, true], "one that is tried out first is no fault");
+	assert.match(of("trial-needed").label, /before its first job, which waits for that\. It costs nothing/);
+	for (const [state, why, reason, fix] of [["signed-out", /^nobody signed in to Antigravity for jobs on this host/, "agent-signed-out", /pi-dispatch agent sign-in antigravity here/], ["trial-failed", /did not pass its trial/, "agent-trial-failed", /pi-dispatch agent try antigravity/], ["address-blocked", /^a blocklist here closes an address that Antigravity needs/, "agent-address-blocked", /take it out of egress-blocklist\.conf or Network/], ["no-venue", /needs Docker or Podman/, "agent-venue-unsupported", /let another host take them/]]) {
+		const line = of(state);
+		assert.deepEqual([line.ok, line.warn], [false, true], state);
+		assert.match(line.label, why); assert.ok(line.label.endsWith(`so a job with it is refused here (${reason})`), line.label); assert.match(line.fix, fix); assert.match(line.fix, /or choose pi for its models on Spend, Models$/);
+	}
+	// Ready, and still no agent for a job that loads what only pi can (the pickup's own rule).
+	const loads = otherAgentChecks([{ agent: "antigravity", state: "ready", loads: true }])[0];
+	assert.ok(loads.ok && /refused here \(agent-guarantee-missing\), and "packages": false on its automation leaves them out$/.test(loads.label), loads.label);
+	assert.ok(!of("ready").label.includes("packages"));
+	const overlay = tempDir("doctor-overlay-"), loaded = (env = {}) => loadsMadeForPi({ PI_GLOBAL_PI_DIR: overlay, ...env });
+	assert.deepEqual([loadsMadeForPi({}), loaded()], [false, false]);
+	mkdirSync(join(overlay, "extensions")); writeFileSync(join(overlay, "extensions", "guard.ts"), "export default () => {};");
+	assert.deepEqual([loaded(), loaded({ PI_GLOBAL_ALLOW_EXTENSIONS: "0" })], [true, false]);
+	// Asked only for the agents that the file names, in each of the places it can.
+	const google = "google-ai-ultra/gemini-4-neon", rule = (run) => ({ on: { type: "cron", id: "tidy", pattern: "0 9 * * 1" }, run: { kind: "github", repository: "acme/web", flow: "tidy", task: "Tidy it.", provider: "google-ai-ultra", model: "gemini-4-neon", ...run } }), split = { strategy: "random", candidates: [google], agents: { [google]: { pi: 1, antigravity: 1 } } };
+	const asked = async (document) => {
+		const root = tempDir("doctor-other-agent-"), said = []; writeFileSync(join(root, "triggers.json"), JSON.stringify(document));
+		const checks = await collectChecks({ PATH: "" }, { cwd: root, home: root, out() {}, spawn: missingBinary, fileExists: existsSync, probeValkey: async () => true, nodeVersion: "22.19.0", platform: "linux", agentDir: join(root, "agent"), wallClock: now, readAgentStandings: async (_url, { agents }) => { said.push(agents); return agents.map((agent) => ({ agent, state: "signed-out" })); } });
+		return [said, checks.filter((row) => /Antigravity for jobs/.test(row.label)).length];
+	};
+	const V = TRIGGERS_FILE_VERSION;
+	assert.deepEqual(await asked({ version: V, triggers: [rule({})] }), [[], 0]);
+	assert.deepEqual(await asked({ version: V, modelAgents: { "google-ai-ultra": "antigravity" }, triggers: [rule({})] }), [[["antigravity"]], 1]);
+	assert.deepEqual(await asked({ version: V, triggers: [rule({ provider: undefined, model: undefined, models: [google], modelSelection: split })] }), [[["antigravity"]], 1]);
+	assert.deepEqual(await asked({ version: V, modelPools: { default: { gemini: { candidates: split.candidates, agents: split.agents } } }, triggers: [rule({})] }), [[["antigravity"]], 1]);
+	// And with no store that answers, nothing is claimed.
+	assert.deepEqual(await defaultReadAgentStandings(null, { env: {}, cwd: "/", home: "/", image: "x", agents: ["antigravity"] }), []);
+	assert.deepEqual(await defaultReadAgentStandings("redis://127.0.0.1:1", { env: {}, cwd: "/", home: "/", image: "x", agents: ["antigravity"] }), []);
 });
 
 test("issue #1840: with a login as the default, doctor names a job image that makes no small job on it, and says nothing of a new one, of one that is missing, or with an API key", async () => {

@@ -401,7 +401,7 @@ test("every exit-line path of run-job.mjs names the cost guard's rule on a cost-
 	// accessor is set from the policy guard once it exists.
 	const src = readFileSync(new URL("../run-job.mjs", import.meta.url), "utf8");
 	const writes = src.match(/exitWriter\.writeExit\([^\n]*/g) ?? [];
-	assert.equal(writes.length, 9, "chat, deterministic watch classifier, a model pool check's one call (issue #1108), a council's votes (issue #1240), a draft of a task (issue #1358), answer classifier/pass, the activity stop that did not settle (issue #888), a resident's own end of its segment on a stop (issue #1136) and throw exit lines");
+	assert.equal(writes.length, 10, "chat, another agent's job (issue #1843), deterministic watch classifier, a model pool check's one call (issue #1108), a council's votes (issue #1240), a draft of a task (issue #1358), answer classifier/pass, the activity stop that did not settle (issue #888), a resident's own end of its segment on a stop (issue #1136) and throw exit lines");
 	for (const line of writes) assert.match(line, /\.\.\.costRefusalField\(outcome, costRefusalWhy\(\), costRefusalNumbers\(\)\)/, line);
 	// Issue #985: the job's first refusal, a child's when its refusal stopped the job, else the guard's own, with its numbers.
 	assert.match(src, /const jobRefusal = \(\) => childWatch\.refusal\(\) \?\? \(policyGuard\?\.refusedWhy\(\) \? \{ why: policyGuard\.refusedWhy\(\), numbers: policyGuard\.refusal\(\) \} : null\);/);

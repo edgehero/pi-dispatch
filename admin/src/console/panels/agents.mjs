@@ -2,12 +2,13 @@
  * What runs a model inside a job, as this release's own table has it (issue #1320, `REQ-AGENT-GUARANTEES`): what each agent can do on
  * Fleet (`p-wvc-agents`), what an automation needs of one on its Edit tab, and what one could not do on a run it was refused for.
  *
- * pi runs every job, so no page says a word more than it did: each of these stands behind a line. A guarantee is named as the thing a
+ * While only pi was tried no page says a word more than it did: each of these stands behind a line. A guarantee is named as the thing a
  * person knows (`GUARANTEES[key].can`), never by its key, and one that nobody tried is "not tried", never "no" and never "yes".
  */
 import { AGENTS, AGENT_NAMES, DEFAULT_AGENT, GUARANTEES, GUARANTEE_NAMES, agentFor, agentNeedsOf } from "@edgehero/pi-dispatch/agents";
 import { triedAgents, trialSafety } from "@edgehero/pi-dispatch/agent-trial-record";
 import { recordedAgentLacks } from "@edgehero/pi-dispatch/run-history";
+import { placeLines, placesOf } from "../../agent-places.mjs";
 import { listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
@@ -25,7 +26,9 @@ export const AGENTS_WORDS = Object.freeze({
   same: "Its own box for each job, the network list, the token of one repository, and no merge by itself. Those are around the agent, and not in it.",
   needs: "What its agent has to do",
   tried: "What its trial saw",
-  noJob: "Every job runs with pi. A trial changes nothing about that.",
+  where: "Where it can run a job",
+  noJob: "A trial chooses nothing: jobs run with the agent chosen on Models, or else with pi.",
+  only: "Its trial saw it. No job does it yet.",
   tryTitle: "Try another agent",
   before: "What has to hold before a job may run with it",
 });
@@ -46,21 +49,24 @@ const nowOf = (view) => (Number.isFinite(view.data?.now) ? view.data.now : Date.
 /** Whose trial, of which version, where and when. */
 const triedLine = (view, row) => html`${row.label} ${row.version}, tried ${timeHtml(row.trial.at, nowOf(view))} on ${row.trial.host}`;
 
+/** How each machine stands with it for a job, and nothing where they were not read. */
+const placesPart = (view, name) => { const stands = placesOf(view.data?.snapshot).stands(name); return stands === null || stands.length === 0 ? null : html`<h4 class="wf-h4">${AGENTS_WORDS.where}</h4>${ui.lineList(placeLines(name, stands), { say: true })}`; };
+
 /**
- * `p-wvc-agents`: every guarantee, and each agent's own word for it. `agents` is this release's table, and another one in a test. An agent that was tried stands
- * beside them, with what its trial saw under each word; one that was not has no column, only the way to try it.
+ * `p-wvc-agents`: every guarantee, and each agent's own word for it, which is what a job gets. `agents` is this release's table, and another one in a test. An agent beside pi has its
+ * column once it was tried, with what its trial saw under each word; one that was not has none, only the way to try it.
  */
 export function venuesAgents(view, agents = AGENTS) {
   const read = view.data?.agentTrials ?? null, others = Object.entries(triedAgents(read ?? [])), tried = others.filter(([, row]) => row.trial !== null);
-  const names = Object.keys(agents);
+  const names = Object.keys(agents).filter((name) => !others.some(([one, row]) => one === name && row.trial === null)), rowOf = (name) => tried.find(([one]) => one === name)?.[1] ?? null;
+  const cell = (agent, name) => { const row = rowOf(agent), word = agents[agent].declares[name], saw = row?.saw[name], words = saw == null ? null : word === "absent" && saw.word === "asserted" ? AGENTS_WORDS.only : saw.words; return html`${agentSays(word)}${words === null ? null : html`<small class="vn-saw">${words}</small>`}`; };
   const rows = GUARANTEE_NAMES.map((name) => [
-    html`<b>${upper(GUARANTEES[name].can)}</b>`, ...names.map((agent) => agentSays(agents[agent].declares[name])),
-    ...tried.map(([, row]) => html`${agentSays(row.saw[name].word)}${row.saw[name].words === null ? null : html`<small class="vn-saw">${row.saw[name].words}</small>`}`),
+    html`<b>${upper(GUARANTEES[name].can)}</b>`, ...names.map((agent) => cell(agent, name)),
   ]);
   const self = names.some((agent) => Object.values(agents[agent].declares).includes("asserted"));
   return wfCard({
     title: AGENTS_WORDS.title,
-    body: html`${note(AGENTS_WORDS.about)}${tableOf(AGENTS_WORDS.title, [{ name: "What" }, ...names, ...tried.map(([, row]) => row.label)], rows, { stack: tried.length > 0 })}${tried.map(([, row]) => note(html`${triedLine(view, row)}. ${AGENTS_WORDS.noJob}`))}${read === null ? note("Which other agents were tried could not be read just now.") : others.filter(([, row]) => row.trial === null).map(([, row]) => note(html`${row.label} was not tried${row.older === null ? "" : ` at ${row.version}`} yet. <a class="link" href="${TRY_HREF}">Try it on Updates</a>. It costs nothing.`))}${self ? note(AGENTS_WORDS.self) : null}<h3 class="wf-h3">${AGENTS_WORDS.sameTitle}</h3>${note(AGENTS_WORDS.same)}`,
+    body: html`${note(AGENTS_WORDS.about)}${tableOf(AGENTS_WORDS.title, [{ name: "What" }, ...names.map((name) => rowOf(name)?.label ?? name)], rows, { stack: tried.length > 0 })}${tried.map(([name, row]) => html`${note(html`${triedLine(view, row)}. ${AGENTS_WORDS.noJob}`)}${placesPart(view, name)}`)}${read === null ? note("Which other agents were tried could not be read just now.") : others.filter(([, row]) => row.trial === null).map(([, row]) => note(html`${row.label} was not tried${row.older === null ? "" : ` at ${row.version}`} yet. <a class="link" href="${TRY_HREF}">Try it on Updates</a>. It costs nothing.`))}${self ? note(AGENTS_WORDS.self) : null}<h3 class="wf-h3">${AGENTS_WORDS.sameTitle}</h3>${note(AGENTS_WORDS.same)}`,
   });
 }
 
@@ -71,10 +77,10 @@ export function venuesAgents(view, agents = AGENTS) {
 export function agentTrials(view, records, tryIt) {
   const rows = Object.entries(triedAgents(records ?? []));
   const one = ([name, row]) => {
-    const says = Object.values(row.saw ?? {}), can = says.filter((s) => s.word === "asserted").length;
+    const promised = AGENTS[name].declares, can = GUARANTEE_NAMES.filter((one) => promised[one] !== undefined && promised[one] !== "absent").length;
     return html`<h3 class="wf-h3">${row.label} ${row.version}</h3>${row.trial === null
       ? note(records === null ? "Whether it was tried could not be read just now." : `${row.describe}. ${row.older === null ? "It was not tried yet." : `Only ${row.older} was tried, and this release takes ${row.version}.`} A stand-in answers for its model, so it costs nothing.`)
-      : html`${note(html`Tried ${timeHtml(row.trial.at, nowOf(view))} on ${row.trial.host}. It can do ${String(can)} of the ${String(says.length)} things a job may ask for. <a class="link" href="${AGENTS_HREF}">See each</a>.`)}<h4 class="wf-h4">${AGENTS_WORDS.before}</h4>${ui.setLines(trialSafety(row.trial).map(({ ok, words }) => ({ name: words, value: ok === true ? "fine" : ok === false ? "keeps it out of jobs" : "not known", strong: ok !== true })))}`}${tryIt(name, row.trial === null ? `Try ${row.label}` : "Try it again")}`;
+      : html`${note(html`Tried ${timeHtml(row.trial.at, nowOf(view))} on ${row.trial.host}. A job with it gets ${String(can)} of the ${String(GUARANTEE_NAMES.length)} things it may ask for. <a class="link" href="${AGENTS_HREF}">See each</a>.`)}<h4 class="wf-h4">${AGENTS_WORDS.before}</h4>${ui.setLines(trialSafety(row.trial).map(({ ok, words }) => ({ name: words, value: ok === true ? "fine" : ok === false ? "keeps it out of jobs" : "not known", strong: ok !== true })))}${placesPart(view, name)}`}${tryIt(name, row.trial === null ? `Try ${row.label}` : "Try it again")}`;
   };
   return wfCard({ title: AGENTS_WORDS.tryTitle, body: html`${note(`${AGENTS_WORDS.about} ${AGENTS_WORDS.noJob}`)}${rows.map(one)}` });
 }

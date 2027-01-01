@@ -28,6 +28,7 @@ import * as nodeFs from "node:fs";
 import { basename, join } from "node:path";
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, allowedModelsFrom, forwardEnvList } from "@edgehero/pi-dispatch/config";
 import { HOST_SET, hostKey } from "@edgehero/pi-dispatch/host-registry";
+import { agentOpen } from "@edgehero/pi-dispatch/agents";
 import { egressArmed } from "@edgehero/pi-dispatch/egress";
 import { parseAllowlist } from "@edgehero/pi-dispatch/egress-allowlist";
 import { triggerJobDataVersion } from "@edgehero/pi-dispatch/job-data-version";
@@ -50,6 +51,7 @@ import { readOverlay } from "@edgehero/pi-dispatch/runtime-settings";
 import { DEFAULT_ON_TOOL_NAMES, EXCLUDABLE_TOOL_NAMES, asWritten, entriesAsWritten, isFreshAskRun, parseTriggers, parseTriggersDocument, triggersFileVersionProblem } from "@edgehero/pi-dispatch/triggers";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { isSubscriptionAdapter } from "@edgehero/pi-dispatch/updates-subscription-adapters";
+import { agentFactsOf, allowedFor, refusalOf, reviewAsks, shutText } from "./agent-places.mjs";
 import { agentsJoinedText } from "./model-agent-reach.mjs";
 import { notionalBoundProviders, planProvidersOf } from "./subscription-auth-view.mjs";
 import { dryRunFs } from "./console/actions.mjs";
@@ -582,7 +584,7 @@ function limitFacts({ paths, readHostEnv, fs }) {
   return { deploymentTurns, dollarRows, ...noLimitFacts(env, overlay) };
 }
 
-export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, now = Date.now, checkModelsKnown = catalogCheck, builtinModel = catalogModel, builtinChatModels = catalogChatModels, readHosts = async () => ({ unreachable: "the live hosts are not wired" }), readHostLoads = async () => ({ hosts: [] }), readSkew = async () => ({ rows: [], incomplete: true }), readQuestionsAsked = async () => ({ unreachable: true }), readParkedApprovals = async () => ({ unreachable: true }), readRunRecords = async () => null, versionTables = {}, jobsReadMs = JOBS_READ_MS, deploymentDir = ".", readHostEnv = () => ({ env, unread: [] }), readEndpoints = () => [], readSubscriptionStatus = async () => null } = {}) {
+export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, now = Date.now, checkModelsKnown = catalogCheck, builtinModel = catalogModel, builtinChatModels = catalogChatModels, readHosts = async () => ({ unreachable: "the live hosts are not wired" }), readHostLoads = async () => ({ hosts: [] }), readSkew = async () => ({ rows: [], incomplete: true }), readQuestionsAsked = async () => ({ unreachable: true }), readParkedApprovals = async () => ({ unreachable: true }), readRunRecords = async () => null, versionTables = {}, jobsReadMs = JOBS_READ_MS, deploymentDir = ".", readHostEnv = () => ({ env, unread: [] }), readEndpoints = () => [], packagesStaged = () => false, readSubscriptionStatus = async () => null } = {}) {
   const triggersTables = versionTables.triggers ?? {};
   const jobDataTables = versionTables.jobData ?? {};
 
@@ -885,17 +887,20 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       const candidates = refsOf(job.modelSelection?.candidates);
       // Issue #1683: a pool that mixes who pays needs a limit of its automation's own, or a pickup refuses each of its jobs.
       if (random && candidates.length > 0 && !hasOwnLimit(job.maxCostUsd) && poolMixes(job.modelSelection, facts.notional ??= await notionalProviders())) warnings.add(`${job.part === "review" ? "The pool of its review" : "Its pool"} holds models a subscription pays for beside models an API key pays for, and without a limit of its own these jobs are refused (auth-route-unbounded). Give it a number${job.part === "review" ? "" : ", or No limit"}.`);
-      // Issue #1778: what an agent that takes no jobs has of its models, which its jobs go on without or are refused for.
-      const asked = { ...job, agent: job.agent ?? entry?.run?.agent }, refs = random ? job.modelSelection.candidates ?? [] : [`${job.provider}/${job.model}`, ...(job.fallbackModels ?? [])], agents = [...new Set(refs.flatMap((ref) => (random ? linesOf(job.modelSelection, ref, { job: asked, choice: policy.modelAgents }).map((line) => line.agent) : [agentOfJob(asked, splitModelEntry(ref)?.provider, { choice: policy.modelAgents })])).filter(agentShut))].map(agentLabel);
-      const pool = random ? openPool(job.modelSelection, { job: asked, choice: policy.modelAgents }) : null;
+      // Issue #1778: what an agent that can't take its jobs has of its models, which its jobs go on without or are refused for.
+      const choice = policy.modelAgents, otherAgents = Object.keys(choice ?? {}).length > 0 || job.modelSelection?.agents !== undefined;
+      if (otherAgents && facts.agentFacts === undefined) facts.agentFacts = await agentFactsOf({ readHosts, packagesStaged, cap: facts.deployment.maxCostUsd, ms: jobsReadMs });
+      const agentFacts = facts.agentFacts, asks = job.part === "review" ? reviewAsks(entry?.run, job.maxCostUsd) : entry?.run ?? {}, allowed = otherAgents ? allowedFor(agentFacts.places, asks, agentFacts) : agentOpen;
+      const asked = { ...job, agent: job.agent ?? entry?.run?.agent }, refs = random ? job.modelSelection.candidates ?? [] : [`${job.provider}/${job.model}`, ...(job.fallbackModels ?? [])], agents = [...new Set(refs.flatMap((ref) => (random ? linesOf(job.modelSelection, ref, { job: asked, choice: policy.modelAgents }).map((line) => line.agent) : [agentOfJob(asked, splitModelEntry(ref)?.provider, { choice: policy.modelAgents })])).filter((agent) => agentShut(agent, allowed)))];
+      const pool = random ? openPool(job.modelSelection, { job: asked, choice, allowed }) : null;
       if (agents.length > 0 || pool?.open.size === 0 && pool.shut.length > 0) {
-        const shut = random ? pool.shut : refs.filter((ref) => agentShut(agentOfJob(asked, splitModelEntry(ref)?.provider, { choice: policy.modelAgents })));
+        const shut = random ? pool.shut : refs.filter((ref) => agentShut(agentOfJob(asked, splitModelEntry(ref)?.provider, { choice }), allowed)), refusal = agents.length === 0 ? "agent-not-allowed" : refusalOf(agentFacts.places, agents[0], asks, agentFacts);
         if (!random && openIfPlanned(refs, shut)) facts.planned = facts.planned === undefined ? (await payersHere()).planned : facts.planned;
         const planned = facts.planned ?? null, none = random ? pool.open.size === 0 : openOfList(refs, shut, { planned }).length === 0, keys = !random && none && shut.length < refs.length;
-        const noPi = random && openPool(job.modelSelection, { job: { ...asked, agent: "pi" }, choice: policy.modelAgents }).open.size === 0;
-        const what = none ? (keys ? "a key pays for its other models, and those don't take its first one's place, so its jobs are refused (agent-not-allowed)" : "none of these models can start, so its jobs are refused (agent-not-allowed)") : random ? "its part of the pool is not drawn" : openIfPlanned(refs, shut, { planned }) ? "its jobs go on with the other models only where a plan pays for them, and are refused (agent-not-allowed) where a key does" : "its jobs go on with the other models";
+        const noPi = random && openPool(job.modelSelection, { job: { ...asked, agent: "pi" }, choice, allowed }).open.size === 0;
+        const what = none ? (keys ? `a key pays for its other models, and those don't take its first one's place, so its jobs are refused (${refusal})` : `none of these models can start, so its jobs are refused (${refusal})`) : random ? "its part of the pool is not drawn" : openIfPlanned(refs, shut, { planned }) ? `its jobs go on with the other models only where a plan pays for them, and are refused (${refusal}) where a key does` : "its jobs go on with the other models";
         const way = !none ? "" : noPi ? " Take the split between agents out of that pool, or give it another model." : " Keep the automation with pi, or give it another model.";
-        if (agents.length > 0) warnings.add(`No job runs with ${agents.join(" or ")} yet, and no setting changes that: ${what}.${way}`);
+        if (agents.length > 0) warnings.add(`${agents.map((agent) => shutText(agentFacts.places, agent, asks, agentFacts)).join(" ")} So ${what.replace(", so its jobs are refused", ", and its jobs are refused")}.${way}`);
         else warnings.add(`It is kept with pi, and its pool has no share with pi, so its jobs are refused (agent-not-allowed).${way}`);
       }
       const main = { provider: job.provider, id: job.model };

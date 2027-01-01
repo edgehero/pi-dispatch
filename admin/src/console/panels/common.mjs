@@ -17,6 +17,7 @@ import { compareVersions } from "@edgehero/pi-dispatch/updates";
 import { replyErrorWords } from "@edgehero/pi-dispatch/reply-error-class";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { recordedLogins } from "@edgehero/pi-dispatch/run-history";
+import { otherAgentOf } from "../../run-agent.mjs";
 import { byWords, namedOn, passedParts } from "../../login-how.mjs";
 import { classifiedRows, recordCreditMicros, refusedBeforeSpend } from "../../costs.mjs";
 import { beatAgeOf } from "../../doctor-view.mjs";
@@ -1555,6 +1556,8 @@ function fromSnapshot(title, render) {
 export function runCost(record, subscriptions = []) {
   const credit = recordCreditMicros(record);
   if (credit !== null) return { usd: 0, class: "plan-credit", floor: false, planId: null, credit: credit / 1e6 };
+  // Issue #1843: another agent than pi runs on its own plan, whatever its meter said of tokens.
+  if (otherAgentOf(record) !== null) return { usd: 0, class: "agent-plan", floor: false, planId: null };
   const tokens = record?.tokens;
   if (tokens === null || typeof tokens !== "object") return null;
   const rows = classifiedRows(record, subscriptions, null).map((row) => ({ ...row, provider: row.provider ?? "unknown", model: row.model ?? "unknown", cost: typeof row.cost === "number" && Number.isFinite(row.cost) ? row.cost : 0 }));

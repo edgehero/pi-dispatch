@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
@@ -115,6 +115,28 @@ test("attach uses the manifest runtime's immutable live container and repairs tr
 	let repaired = false;
 	const c = capture({ inspectSession: async ({ bin }) => (assert.equal(bin, "podman"), { present: true, running: true, containerId, nonce: "b".repeat(32) }), ensureMonitor: async ({ state }) => { assert.equal(state.containerId, containerId); repaired = true; }, attach: async (opts) => (assert.equal(repaired, true), assert.deepEqual(opts, { bin: "podman", containerId }), { code: 9 }), launch: async () => assert.fail("attach must not launch") });
 	assert.equal(await runSandbox(["gh-1", "--attach"], { env: envWith(root, { PI_BACKENDS: "podman" }), deps: c.deps }), 9);
+});
+
+test("no shell opens in a folder that holds this machine's sign-ins, and it says what to do (issue #1843)", async () => {
+	const own = tempDir("sbx-own-"), { root } = retained({ workspace: own });
+	const c = capture({ launch: async () => assert.fail("a shell beside a sign-in") }), env = envWith(root, { PI_EGRESS: "0", PI_AUTH_STORE_DIR: join(own, "state", "subscription-auth") });
+	mkdirSync(join(own, "state", "agent-auth"), { recursive: true });
+	writeFileSync(join(own, "state", "agent-auth", "antigravity.json"), "{}");
+	assert.equal(await runSandbox(["gh-1"], { env, deps: c.deps }), 1);
+	assert.match(c.errText(), /the folder of gh-1 holds a store of this machine's sign-ins or keys.*PI_AUTH_STORE_DIR/);
+	// And where only the deployment's own `.env` says where they are, which is how the console opens one.
+	const dir = realpathSync(tempDir("sbx-own-dep-")), again = capture({ launch: async () => assert.fail("a shell beside a sign-in") });
+	chmodSync(dir, 0o700);
+	writeFileSync(join(dir, ".env"), `PI_SANDBOX_DIR=${root}\nPI_SANDBOX_RETENTION_HOURS=24\nPI_EGRESS=0\nPI_AUTH_STORE_DIR=${join(own, "state", "subscription-auth")}\n`, { mode: 0o600 });
+	const through = (c) => runSandbox(["gh-1", "--deployment", dir], { env: { PATH: process.env.PATH }, deps: { ...c.deps, runDeployment: (argv, handed) => runSandbox(argv, { env: handed, deps: c.deps }) } });
+	assert.equal(await through(again), 1);
+	assert.match(again.errText(), /the folder of gh-1 holds a store of this machine's sign-ins or keys/);
+	// A line that only the service's own shell can expand leaves open where they are. It is named for a folder of somebody's own, and a clone opens.
+	const clone = retained(), says = (at) => writeFileSync(join(dir, ".env"), `PI_SANDBOX_DIR=${at}\nPI_SANDBOX_RETENTION_HOURS=24\nPI_EGRESS=0\nPI_SETTINGS_FILE=$HOME/.pi-dispatch/settings.json\n`, { mode: 0o600 });
+	const open = [];
+	for (const at of [root, clone.root]) { const c = capture({ launch: async () => (open.push(at), { code: 0 }) }); says(at); open.push(await through(c), c.errText()); }
+	assert.deepEqual([open[0], ...open.slice(2)], [1, clone.root, 0, open[4]]);
+	assert.match(open[1], /whether the folder of gh-1 holds this machine's sign-ins or keys is not known: the PI_SETTINGS_FILE line of this deployment's \.env can't be read the way its service reads it\. Put that right \(pi-dispatch doctor/);
 });
 
 test("tracking refusal prevents launch and remains an actionable CLI result", async () => {

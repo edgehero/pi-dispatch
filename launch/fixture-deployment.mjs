@@ -516,6 +516,8 @@ export function hostRows({ liveJobsOf, liveJobsFields, version, hostBackendsFiel
 				hostRequests: "1",
 				notifySwitch: "1",
 				restartNeeded: "[]",
+				// Issue #1843: how two of them stand with the agent of Google; build3 does not say, as an older worker would.
+				...(name === "build3" ? {} : { agentJobs: JSON.stringify({ antigravity: { state: name === "mini1" ? "ready" : "signed-out", venue: "local" } }) }),
 				// A caller without the writer (one from before #712) publishes no `backends`, as an older worker would.
 				...(hostBackendsField ? { backends: hostBackendsField(VENUES[name]) } : {}),
 			},

@@ -62,7 +62,7 @@ import { FORK_THINKING_LEVELS } from "./fork-job.mjs";
 import { expectRefusal } from "./file-expect.mjs";
 import { createHash } from "node:crypto";
 import { automationNameProblem } from "./automation-name.mjs";
-import { AGENT_NAMES } from "./agents.mjs";
+import { RUN_AGENT_NAMES } from "./agents.mjs";
 import { ELSEWHERE_LIMITS } from "./setup-contract.mjs";
 import { loginsAskedOf } from "./login-choice.mjs";
 import { onlyLoginsAskedOf } from "./login-limits.mjs";
@@ -1657,7 +1657,7 @@ const asksItsEntry = (job) => !LOCK_EXEMPT_FIELDS.some((key) => job?.[key] !== u
 export function heldAgentOf(entries, job) {
 	if (job?.agent !== undefined || !asksItsEntry(job)) return job?.agent;
 	const agent = rawEntryOfJob(entries, job)?.run?.agent;
-	return AGENT_NAMES.includes(agent) ? agent : undefined;
+	return RUN_AGENT_NAMES.includes(agent) ? agent : undefined;
 }
 
 /**

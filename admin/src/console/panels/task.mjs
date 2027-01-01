@@ -12,7 +12,7 @@
  * WHAT A ROLE SEES. The same parts; a viewer, and an agent's page, get no title, no words of pi's or a request's, no check
  * names and no buttons. A skill's declared steps are the repository's own words and show to every role (#1355).
  */
-import { otherAgentOf, piMayGoOn, workersOf } from "../../run-agent.mjs";
+import { otherAgentOf, piMayGoOn, planUsedParts, workersOf } from "../../run-agent.mjs";
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { todoClosedSites, todoWordsOf } from "../todo-part.mjs";
 import { isProtectedChange } from "../../protected-change-view.mjs";
@@ -24,6 +24,7 @@ import { forgeLinkOf } from "../../read-model.mjs";
 import { FOUND_MAKING_MS } from "@edgehero/pi-dispatch/finish-line";
 import { forecastEnd } from "@edgehero/pi-dispatch/goal-path";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
+import { sumPlanUsed } from "@edgehero/pi-dispatch/run-history";
 import { folderAsk, folderSoFar, folderWords } from "./folder-task.mjs";
 import { WORK_NEWER, waitingSinceOf, workAskedWord, workedAndWaited } from "../../work-view.mjs";
 import { repositoryPath } from "../../transcript-files.mjs";
@@ -828,10 +829,12 @@ function soFarHtml(view) {
   const { workedMs, waitedMs } = workedAndWaited(record, { now: view.now, started: card?.lane === "work" && !view.data?.questionPauses?.byRun?.[card.jobs[0]] ? activeRow(view, card.jobs[0])?.startedAt ?? null : null, asked: requests.filter((p) => answeringJobOf(p, view) === null).map(waitingSinceOf) });
   const read = operatorOf(view) ? readHtml(view) : null;
   // Issue #1778: what another agent worked on it is said by its name, and is no work of pi's.
-  const others = new Map();
-  for (const run of record?.runs ?? []) { const name = otherAgentOf(run); if (name !== null && run.workedMs > 0) others.set(name, (others.get(name) ?? 0) + run.workedMs); }
+  const others = new Map(), took = new Map();
+  for (const run of record?.runs ?? []) { const name = otherAgentOf(run), its = run.agentMs ?? run.workedMs; if (name !== null && its > 0) others.set(name, (others.get(name) ?? 0) + its); if (name !== null && run.planUsed !== undefined) took.set(name, [...(took.get(name) ?? []), run.planUsed]); }
+  // Issue #1843: and what it took of its own plan, by its week, or its 5 hours where no run says of a week. Never beside money as if it were some.
+  const plans = [...took].flatMap(([name, list]) => planUsedParts(sumPlanUsed(list)).slice(0, 1).map((p) => [`${name}, its ${p.limit}`, p.said]));
   const pis = workedMs - [...others.values()].reduce((n, v) => n + v, 0);
-  const facts = [...[...others].map(([name, v]) => [`${name} worked`, durText(v)]), ...(pis > 0 ? [["pi worked", durText(pis)]] : []), ...(waitedMs > 0 ? [[operatorOf(view) ? "It waited for you" : "It waited for a person", durText(waitedMs)]] : [])];
+  const facts = [...[...others].map(([name, v]) => [`${name} worked`, durText(v)]), ...plans, ...(pis > 0 ? [["pi worked", durText(pis)]] : []), ...(waitedMs > 0 ? [[operatorOf(view) ? "It waited for you" : "It waited for a person", durText(waitedMs)]] : [])];
   return facts.length === 0 && read === null ? null : html`<div class="st-f">${facts.length === 0 ? null : html`<h3>${TASK_PAGE_WORDS.soFar}</h3>${facts.map(([k, v]) => html`<p>${k}<b>${v}</b></p>`)}`}${read}</div>`;
 }
 

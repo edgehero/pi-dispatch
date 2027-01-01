@@ -24,7 +24,7 @@ import { fromNewerRelease } from "../../newer-release.mjs";
 import { stepLine, stepStates } from "../../skill-steps-words.mjs";
 import { workItemOfRun, workMergeText } from "../../work-view.mjs";
 import { isNoLimit } from "../../no-limit-words.mjs";
-import { didBy, refusedToolsText } from "../../run-agent.mjs";
+import { didBy, planUsedParts, refusedToolsText } from "../../run-agent.mjs";
 import { runWhen, toldText } from "../../when-done.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { backOf } from "../away-rows.mjs";
@@ -216,6 +216,11 @@ function paidHtml(r, view) {
   const { cost } = costParts(r, view);
   if (cost === null || cost === undefined) return html`<p class="wk__tot"><span>its cost is not metered</span></p>`;
   if (cost.class === "plan-credit") return html`<p class="wk__tot"><span><b>$0.00</b> paid</span><span><b>${dollars(cost.credit ?? 0, false)}</b> of its plan's credit</span></p>`;
+  if (cost.class === "agent-plan") {
+    // The week alone here, or its 5 hours where the plan has no week that says: In full has each.
+    const [part] = planUsedParts(r.planUsed);
+    return html`<p class="wk__tot"><span><b>$0.00</b> paid</span>${part === undefined || part.none ? html`<span>on the plan of ${didBy(r)}</span>` : html`<span><b>${part.said}</b> of its ${part.limit}</span>`}</p>`;
+  }
   return html`<p class="wk__tot"><span><b>${dollars(cost.usd, cost.floor)}</b> ${cost.class === "estimated" ? "estimated" : "paid"}</span>${cost.notional > 0 ? html`<span><b>${dollars(cost.notional, false)}</b> at list price</span>` : cost.class === "plan" ? html`<span>on a plan</span>` : null}</p>`;
 }
 
