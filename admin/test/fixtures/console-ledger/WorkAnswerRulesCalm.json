@@ -1,7 +1,7 @@
 {
   "card": "WorkAnswerRulesCalm",
   "pr": 1792,
-  "words": "4d0c3054133267c27c9ed93cbc759a988d860693be20356708cadc144e21ee10",
+  "words": "e002328c07daf8f410447b4309491902174171d42268dff3a9e4437b53b8cf11",
   "elements": [
     {"el":"p-warc-may","kind":"panel","status":"new","source":"admin/src/console/panels/rules.mjs#rulesMay","golden":["panels/answerer-rules.operator"],"shows":"When pi asks something you decided before"},
     {"el":"p-warc-did","kind":"panel","status":"new","source":"admin/src/console/panels/rules.mjs#rulesDid","golden":["panels/answerer-rules.operator"],"shows":"In 30 days"},

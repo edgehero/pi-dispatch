@@ -55,6 +55,7 @@ const DESIGN_RULES = Object.freeze({
     "A bound that gets in the way has a switch, which says what it lets out",
     "What a chart leaves out, it counts, and each kind of work has its place",
     "One box takes whatever you have for pi, and what is still to come keeps its place",
+    "Who looks first is one setting, and an answer shows where it was found",
   ],
 });
 

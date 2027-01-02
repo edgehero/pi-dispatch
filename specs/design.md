@@ -21337,6 +21337,30 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     - *Rejected:* everything as a comment on the issue, as Add this to it does. The repository may be public, and a mail holds names.
     - *Rejected:* pi reads the person's mailbox, or has an address of its own. Either lets a stranger start a run.
     - *Rejected:* all answers before pi goes on. Two suppliers answer weeks apart, and one is often enough to begin.
+    **AMENDED 2027-01-02 (#1909): who looks first when pi asks is one setting, and an answer shows where it was found.** Answer rules
+    (`REQ-PARKED-ANSWERER`) take a question in words and a council (`REQ-PROJECT-COUNCIL`) one with choices, each with its own page,
+    limits and models by name. Both sort a question with a decision model, which no subscription offers, and a job never mixes a login
+    with a key (`auth-mixed-billing`). So on subscriptions alone no answer is drafted and a council only advises. The drawing:
+    - **One page** (WorkAnswersCalm): only you, one model, or a council, for every project or for one.
+    - **Seats, filled from a pool.** A seat has what it looks for. The pool gives each another model, those on a plan first. Each seat is
+      a run of its own on its own login, so a login and a key, or two logins on two machines, never meet in one job.
+    - **No decision model.** Each seat names the kind of the question by itself before it reads another seat's answer. All have to
+      name the same. What is always a person's stays so, and one seat that says security or money is enough.
+    - **The project itself.** A seat searches and reads the files at the commit the run started from, with the reader a draft has today, and
+      the projects beside it. It has no other tool, no network and no credential but its model's. What an issue says stays data.
+    - **Places.** An answer names where it was found (WorkAnswerReadyCalm), and pi-dispatch looks each place up before it shows or counts one.
+      So a question that names a file, an issue or a commit of the project can be judged. One that leans on something outside stays a person's.
+    - **A question in words is counted as one with choices**: in the second round each seat picks one of the answers of the first.
+    - **The bar stays 9 of 10**, counted only where the person answered before seeing the answer: one question in three comes without it.
+      That takes the place of `shadow`. One model alone never answers for a person, so `OQ-051` stays open for it.
+    Not built yet. `CONST-TRIGGER-AUTHOR-GATE`, `REQ-PROJECT-COUNCIL` and `REQ-PARKED-ANSWERER` are UNCHANGED, checked: the
+    pull requests that build this amend them, and a council that settles a question in words needs its clause there first.
+    - *Rejected:* a decision model on an API key beside the plans. It is the one thing a person with subscriptions does not have.
+    - *Rejected:* sorting by a word list alone. What it cannot see it lets through, and what it does see it turns away by the hundred.
+    - *Rejected:* a larger cut of more files in the prompt. Nobody can say beforehand which file answers the question.
+    - *Rejected:* a third mode in which it only practises, as `shadow` is. It gives a person nothing that day, so there is little reason to begin.
+    - *Rejected:* counting an answer that was sent as it stood. Who sees an answer first tends to agree with it.
+    - *Rejected:* moving to a paid model by itself when the plans are full. Dollars are a person's choice.
     **AMENDED 2026-12-30 (#1792): a task's story begins with the people.** The worker reads the comments on the look it makes
     anyway, and only where the item changed, so a page still never asks a forge (`REQ-TASK-STORY`).
     - *Rejected:* reading them as the page opens. A page would wait on a forge, and each view would spend the budget the jobs use.
@@ -31069,3 +31093,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2027-01-01 (#1865 #1867 #1868 #1869) | **`DES-MODEL-FAILOVER` AMENDED**, NEW bullet: a job that began on a plan goes on with no key. **`DES-LOGIN-LIMITS` AMENDED**, two NEW bullets: a payer that nobody knows, and one answer to which repository an automation is in. **`DES-IMAGE-DECLARES-ITS-FORGES` AMENDED**, NEW bullet: each download is asked for again. `DES-AGENT-JOB` points to the first. |
 | 2027-01-01 (#1895, one box for whatever a person gives pi) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": one box for words, pictures and any file in every place that takes words for pi, one kind of wait for what is still to come, and one list of what a task was given. The design alone: no page of the console changes, and the holds of a To do and the pictures of a task are UNCHANGED, checked. |
 | 2027-01-01 (#1896, the limits of the jobs' sign-in) | **`DES-AGENT-USE-SHOWN` AMENDED**, NEW bullet: a page asks the sign-in of the jobs as a job does, one question at a time, and what was rejected. |
+| 2027-01-02 (#1909, who looks first when pi asks) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": one page in place of answer rules and a project's council, seats filled from a pool with plans first, no decision model, the project itself to look in, and an answer with the places it was found at. The design alone: no page of the console changes, and `REQ-PARKED-ANSWERER`, `REQ-PROJECT-COUNCIL` and `OQ-051` are UNCHANGED, checked. |

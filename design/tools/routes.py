@@ -135,6 +135,17 @@ ROUTES = {
         ("It stays with the task, with who gave it", "WorkGiveCalm", PART, r"what this task was given.*the answer from parcels.*2 runs read it", "See it"),
         ("It did not come: it asks me once", "WorkGiveCalm", PART, r"it did not come.*did parcels write back\?", "Send a reminder"),
     ],
+    "pi asks something the project already says": [
+        ("Nobody looks first yet: one press", "WorkAnswersCalm", PART, r"nobody looks first yet.*three models on three plans.*paid: nothing", "Let a council look first"),
+        ("I see who is in it, and on which plan", "WorkAnswersCalm", PAGE, r"who is in it.*claude max.*chatgpt pro.*google ai ultra.*from the pool strong", "Change"),
+        ("What they look at is the project itself", "WorkAnswersCalm", PAGE, r"what they look at.*all of the project, and those beside it.*what you decided before", "Change"),
+        ("The question comes with its answer, and where it was found", "WorkAnswerReadyCalm", PAGE, r"three looked, and all say the same.*where they found it.*docs/api/dates\.md, line 12", "Send this answer"),
+        ("They don't agree: I choose, with each one's reason", "WorkAnswerReadyCalm", PART, r"when they don.t agree.*nothing is picked for you", "Write my own"),
+        ("Nothing in the project says it: I name the place", "WorkAnswerReadyCalm", PART, r"nothing in the project says it.*tell them where it is", "Look again"),
+        ("I answer first, and see whether they said the same", "WorkAnswerReadyCalm", PART, r"when you answer first.*is that the same\?", "Yes, the same"),
+        ("It is proven, and may answer for me", "WorkAnswersCalm", PART, r"9 of 10: it may answer for you", "Let it answer"),
+        ("It answered for me, and I can take it back", "WorkAnswerReadyCalm", PART, r"when it answered for you.*the council of api answered", "Take it back"),
+    ],
     "I add another machine": [
         ("One line to copy", "WorkHostAddCalm", PAGE, r"run this on the new machine.*waiting for it.*works once", "Copy"),
         ("The first time, whether it may reach this one", "WorkHostAddCalm", PART, r"may other machines on your network reach mini1", "Let them in"),
