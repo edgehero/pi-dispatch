@@ -1,7 +1,7 @@
 {
   "card": "WorkRunCalm",
   "pr": 1713,
-  "words": "055b61d82b4bda6eeba1232668463dd0c040f04ca04718b89fdf4d3299ad3cc6",
+  "words": "558f967fe4910a82976f24d212d497ad7e7cbb447780a01e3d38d56c532c3d4a",
   "elements": [
     {"el":"p-wrnc-out","kind":"panel","status":"new","source":"admin/src/console/panels/run-calm.mjs#runOut","golden":["panels/run-ended.operator"],"shows":"What came out"},
     {"el":"p-wrnc-look","kind":"panel","status":"new","source":"admin/src/console/panels/run-calm.mjs#runLook","golden":["panels/run-ended.operator"],"shows":"How it looks"},
@@ -63,6 +63,7 @@
     {"el":"Memory and size: the peak against the size given, pressure, swap and what the machine offered","kind":"readme","status":"new","panel":"p-wr-props","source":"admin/src/console/panels/run-ended.mjs#runResources","golden":["panels/run-ended.operator"],"shows":["1,310 MiB at its peak","Memory pressure","Host offered at admission"]},
     {"el":"Related runs: parent, children, depth, refused children, replicas, siblings and recoveries","kind":"readme","status":"new","panel":"p-wrnc-related","source":"admin/src/console/panels/run-ended.mjs#runChain","golden":["panels/run-ended-lineage.operator"],"shows":["href=\"/run?id=gh-5500\"","href=\"/run?id=gh-5521\"","Refused children","href=\"/run?id=gh-5510-r2\""]},
     {"el":"Model roles: the job's model and class, what each role took, and the roles left out","kind":"readme","status":"new","panel":"p-wr-props","source":"admin/src/console/panels/run-ended.mjs#roleChoiceText","golden":["panels/run-ended.operator"],"shows":["strong anthropic/claude-sonnet-5-5","left out: cheap"]},
+    {"el":"A run that its idle or stall limit ended says what it waited on: the open tool, for how long, and what its programs did (#1850)","kind":"readme","status":"new","panel":"p-wr-outcome","source":"admin/src/console/panels/run-ended.mjs#hungHtml","golden":["panels/run-ended-hung.operator","panels/run-ended-hung.viewer"],"shows":["The open tool was","waited on a named pipe with nothing at its other end"]},
     {"el":"The raw log, for operators, fetched when a person presses","kind":"readme","status":"new","panel":"p-wr-props","source":"admin/src/console/run-log-words.mjs#RUN_LOG_WORDS","golden":["panels/run-ended.operator"],"shows":["Raw log","data-run-log","Read its last 200 lines"]},
     {"el":"The raw log of a run of another machine, of one that captured none, and one that could not be looked for","kind":"readme","status":"new","panel":"p-wr-props","source":"admin/src/console/panels/run-ended.mjs#runEndedProps","golden":["panels/run-ended-failed.operator"],"shows":"It ran on build3, and a raw log stays on the machine that wrote it."},
     {"el":"The raw log says what of it was blanked out or cut, and, with no settings file beside the console, that the deployment's keys are not known there","kind":"readme","status":"new","panel":"p-wr-props","source":"admin/src/console/run-log-words.mjs#runLogSaid","holds":"RUN_LOG_WORDS.keysUnknown","golden":["panels/run-ended.operator"],"shows":"data-run-log-said","reason":"said with the answer, which no golden holds: admin/test/console-run-log.test.mjs draws each"},

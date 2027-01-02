@@ -223,6 +223,7 @@ export function activityFileWriter(sessionFile, { fs = nodeFs } = {}) {
  *   - `fields()` is the exit line's `activity`: whole seconds since the last step, since the last activity and since the
  *     idle limit last restarted (`sinceRestartS`, issue #1634: a sign too small to count moves the second and not the third),
  *     and whether each probe could read (`cpu`, `net`); a probe that cannot read never counts as activity.
+ *   - `state.hung` is what the job waited on as it was stopped (issue #1850, hung.mjs), null until then.
  *
  * Every seam is injected (`now`, `timers`, the readers, `meterSignature`, `writeCounters`) so a test drives it with a
  * fake clock and fake readers. Nothing here throws once built: a reader that throws reads as unreadable.
@@ -240,6 +241,8 @@ export function createActivityWatch({
 	readNet = () => readNetBytes(),
 	meterSignature = () => null,
 	writeCounters = () => {},
+	// Issue #1850: `{ observe(event), read() }` (hung.mjs), or null for a job whose tools no event of pi's names.
+	hung = null,
 }) {
 	const idleMs = limits?.idleMs ?? null;
 	const stallMs = limits?.stallMs ?? null;
@@ -262,6 +265,7 @@ export function createActivityWatch({
 		steps: 0,
 		active: 0,
 		stopped: null,
+		hung: null,
 		cpu: null,
 		net: null,
 	};
@@ -349,7 +353,13 @@ export function createActivityWatch({
 		if (state.stopped !== null) return;
 		state.stopped = reason;
 		const at = now();
-		log("activity_stop", { reason, sinceStepS: Math.floor((at - state.lastStepAt) / 1000), sinceActivityS: Math.floor((at - state.lastActivityAt) / 1000), sinceRestartS: Math.floor((at - state.lastRestartAt) / 1000) });
+		// Before the callback, whose abort kills what this names.
+		try {
+			state.hung = hung?.read() ?? null;
+		} catch {
+			state.hung = null;
+		}
+		log("activity_stop", { reason, sinceStepS: Math.floor((at - state.lastStepAt) / 1000), sinceActivityS: Math.floor((at - state.lastActivityAt) / 1000), sinceRestartS: Math.floor((at - state.lastRestartAt) / 1000), ...(state.hung === null ? {} : { hung: state.hung }) });
 		try {
 			onStop?.(reason);
 		} catch {
@@ -360,6 +370,7 @@ export function createActivityWatch({
 	function observe(event) {
 		const type = event?.type;
 		if (typeof type !== "string") return;
+		hung?.observe(event);
 		if (state.stopped !== null) {
 			if (type === "turn_start") {
 				try {

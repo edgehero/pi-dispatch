@@ -35,6 +35,7 @@ import { jobNeeds, parseCaps, secretProfileNeeded } from "./capabilities.mjs";
 import { cronRunPrefixes, scheduledForMillis } from "./bullmq-internals.mjs";
 import { EARLIER_MAX, recordedEarlier } from "./run-earlier.mjs";
 import { activityKinds } from "./job-limit-rules.mjs";
+import { recordedHung } from "./hung.mjs";
 import { recordReasonOf } from "./record-reason.mjs";
 import { recordedArtifacts } from "./artifacts-record.mjs";
 import { WATCH_ID_RE } from "./watch-contract.mjs";
@@ -2268,7 +2269,7 @@ export const LIMITS_UNAVAILABLE = Object.freeze(["venue-copies", "no-capability"
 
 /**
  * A run's limits as a record carries them (issue #888): `{ idleMinutes, stallMinutes, maxMinutes, basis, why?, channel?,
- * unavailable?, lastStepAt?, lastActivityAt?, keptAliveBy? }`, else null. Minutes are safe integers (`maxMinutes` null for none, `stallMinutes`
+ * unavailable?, lastStepAt?, lastActivityAt?, keptAliveBy?, hung? }`, else null. Minutes are safe integers (`maxMinutes` null for none, `stallMinutes`
  * 0 for off); `basis` is `activity` or `wall-clock`; the rest only when known, each a closed value or an ISO instant.
  */
 export function recordedLimits(value) {
@@ -2288,6 +2289,9 @@ export function recordedLimits(value) {
 	// Issue #1634: what kept it going without a step, where it ended without one and its image says.
 	const by = activityKinds(value.keptAliveBy);
 	if (by !== null) out.keptAliveBy = by;
+	// Issue #1850: what it waited on as that limit ended it, where its image says.
+	const hung = recordedHung(value.hung);
+	if (hung !== null) out.hung = hung;
 	return out;
 }
 
@@ -2499,6 +2503,8 @@ function exitFacts(exitText, keyed) {
 	const providerMessage = keyed && exitAuth === "verified" ? parseExitProviderMessage(exitText) : null;
 	const toolsStarted = keyed && exitAuth === "verified" ? parseExitToolsStarted(exitText) : null;
 	const replaySafe = keyed && exitAuth === "verified" ? parseExitReplaySafe(exitText) : null;
+	// Issue #1850: what a run the activity watch stopped was waiting on, off a signed line only.
+	const hung = keyed && exitAuth === "verified" ? recordedHung(decisiveExitLine(exitText)?.hung ?? null) : null;
 	const turns = parseExitTurns(exitText);
 	const tokens = parseExitTokens(exitText);
 	const session = parseExitSession(exitText);
@@ -2523,7 +2529,7 @@ function exitFacts(exitText, keyed) {
 	// `resources` (issue #596) only when the line carried a block, and `exitOomKilled` only when true, for the same reason.
 	// `recovery` (issue #645) only when the line carried one, for the same reason, and `steer` (issue #646) the same.
 	// `providerMessage` (issue #1106) only beside a provider error on a signed line, for the same reason.
-	return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(refusedTools !== null ? { refusedTools } : {}), ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(councilDigest ? { councilDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), ...(mainVerdictDigest ? { mainVerdictDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerRefusal ? { providerRefusal } : {}), ...(refusedCalls !== null ? { refusedCalls } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(["other-calls", "calls-in-flight", "unmetered", "file-unwritten"].includes(pauseSkipped) ? { pauseSkipped } : {}), ...(thinkingLevel !== null ? { thinkingLevel } : {}), ...(keyed ? { exitAuth } : {}) };
+	return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(refusedTools !== null ? { refusedTools } : {}), ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(councilDigest ? { councilDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), ...(mainVerdictDigest ? { mainVerdictDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerRefusal ? { providerRefusal } : {}), ...(refusedCalls !== null ? { refusedCalls } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(["other-calls", "calls-in-flight", "unmetered", "file-unwritten"].includes(pauseSkipped) ? { pauseSkipped } : {}), ...(thinkingLevel !== null ? { thinkingLevel } : {}), ...(hung !== null ? { hung } : {}), ...(keyed ? { exitAuth } : {}) };
 }
 
 /** The wait whose answer the first signed `answered` line in `text` says was read (issue #1567), or null. */

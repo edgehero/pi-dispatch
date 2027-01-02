@@ -29,7 +29,7 @@ const MIN = 60_000;
  * A watch on a fake clock with fake readers. `cpu` is the cgroup's total, `own` the runner's own CPU, `net` the bytes on
  * the interfaces; a test moves them and the clock, then calls `tick()` (one sample at the watch's interval).
  */
-function harness({ idleMs = 15 * MIN, stallMs = null, sampleMs = ACTIVITY_SAMPLE_MS, cpu = 0, own = 0, net = 0, signature = () => "0:0" } = {}) {
+function harness({ idleMs = 15 * MIN, stallMs = null, sampleMs = ACTIVITY_SAMPLE_MS, cpu = 0, own = 0, net = 0, signature = () => "0:0", hung = null } = {}) {
 	const h = { t: 1_000_000, cpu, own, net, stops: [], counters: [], logs: [] };
 	h.watch = createActivityWatch({
 		limits: { idleMs, stallMs },
@@ -41,6 +41,7 @@ function harness({ idleMs = 15 * MIN, stallMs = null, sampleMs = ACTIVITY_SAMPLE
 		readNet: () => h.net,
 		meterSignature: () => signature(h),
 		writeCounters: (c) => h.counters.push({ ...c }),
+		...(hung === null ? {} : { hung: hung(h) }),
 		onStop: (reason) => h.stops.push(reason),
 		log: (event, fields) => h.logs.push({ event, ...fields }),
 	});
@@ -572,4 +573,19 @@ test("issue #1634: a freeze does not make `by` forget what restarted the limit b
 	h.cpu += 2_000_000;
 	h.tick();
 	assert.deepEqual(h.counters.at(-1).by, ["network"]);
+});
+
+test("issue #1850: what the job waited on is read before the stop, kept, and on the stop's log line", () => {
+	const seen = [], value = { tools: ["bash"], openS: 900, programs: [["cat", "pipe"]] };
+	const h = harness({ hung: (self) => ({ observe: (event) => seen.push(event.type), read: () => (assert.deepEqual(self.stops, [], "read before anything is stopped"), value) }) });
+	h.watch.observe({ type: "tool_execution_start", toolCallId: "a", toolName: "bash" });
+	assert.equal(h.watch.state.hung, null);
+	h.run(16 * MIN);
+	assert.deepEqual(h.stops, ["idle"]);
+	assert.deepEqual(seen, ["tool_execution_start"]);
+	assert.equal(h.watch.state.hung, value);
+	assert.equal(h.logs.find((line) => line.event === "activity_stop").hung, value);
+	const broken = harness({ hung: () => ({ observe() {}, read: () => { throw new Error("no"); } }) });
+	broken.run(16 * MIN);
+	assert.deepEqual([broken.stops, broken.watch.state.hung, "hung" in broken.logs.find((line) => line.event === "activity_stop")], [["idle"], null, false], "a reading that fails stops the job all the same");
 });

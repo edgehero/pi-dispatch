@@ -142,11 +142,15 @@ const FAILED = (over = {}) => endedRecord({
   outcome: "failed", reason: "cost-cap", exitCode: 3, artifacts: null, forgeTokenEnd: "rejected", dollars: { reservedMicros: 2_000_000, settledMicros: 1_840_000, basis: "metered" },
   tokens: { ...endedRecord().tokens, cost: 1.84, costChargedMicros: 1_840_000, costWarned: 1 }, usage: { v: 1, models: [{ ...endedRecord().usage.models[0], cost: 1.84 }] }, ...over,
 });
-const FAILED_WORK = () => {
+const FAILED_WORK = (reason = "cost-cap") => {
   const [later, first] = endedWork().runs;
-  return endedWork({ pr: null, checks: null, review: "none", spentMicros: 2_020_000, runs: [later, { ...first, outcome: "failed", reason: "cost-cap", settledMicros: 1_840_000 }] });
+  return endedWork({ pr: null, checks: null, review: "none", spentMicros: 2_020_000, runs: [later, { ...first, outcome: reason === "idle" ? "policy" : "failed", reason, settledMicros: 1_840_000 }] });
 };
 const FAILED_WORK_NONE = () => endedWork({ pr: null, checks: null, review: "none" });
+const HUNG = () => ({
+  record: FAILED({ outcome: "policy", reason: "idle", exitCode: 2, limits: { ...endedRecord().limits, hung: { tools: ["bash"], openS: 1200, programs: [["cat", "fifo"]] } } }),
+  work: { record: FAILED_WORK("idle") }, outcome: { record: NO_CHANGE() },
+});
 const REFUSED = (over = {}) => endedRecord({
   outcome: "policy", reason: "over-budget", budgetReserved: true, exitCode: null, startedAt: new Date(Date.parse(endedRecord().endedAt) - 1_000).toISOString(), turns: null, tokens: null, usage: null, dollars: null, mainCredential: null, artifacts: null, loaded: null, progress: null, skillSteps: null, resources: null, session: null, bundle: null, ...over,
 });
@@ -179,6 +183,9 @@ export const RUN_ENDED_DRAW = Object.freeze({
   // Every read beside the record's own failed: each part says so.
   "run-ended-unread.operator": () => drawEnded({ work: { unread: true }, outcome: { unread: true }, runLog: { state: () => ({ state: "unread" }) }, fleet: { runsPage: async () => UNREAD(), jobStatus: async () => UNREAD(), transcriptMeta: async () => UNREAD(), toolLog: async () => UNREAD(), artifacts: async () => ({ state: "unreadable", counts: { kept: 3 } }), workTitles: async () => ({ unreachable: true }), runTrigger: async () => null } }),
   "run-ended-long-names.operator": () => drawEnded({ id: LONG.id, record: longRecord(), work: { record: endedWork({ item: `github:${LONG.repo}#1234`, project: LONG.project }) }, runLog: { state: () => ({ state: "elsewhere", host: LONG.host }) }, fleet: { workTitles: async (items) => ({ titles: { [items[0]]: "W".repeat(200) }, openedBy: {} }), toolLog: async () => ({ ...TOOL_LOG, calls: [{ tool: "t".repeat(64), line: "l".repeat(200), error: "e".repeat(400), at: NOW }] }) } }),
+  // Issue #1850: its idle limit ended it, and it says what it waited on.
+  "run-ended-hung.operator": () => drawEnded(HUNG()),
+  "run-ended-hung.viewer": () => drawEnded({ role: "viewer", ...HUNG() }),
   // It failed: why, and what to do, stand first; its raw log is on the machine it ran on.
   "run-ended-failed.operator": () => drawEnded({ record: FAILED({ host: "build3" }), work: { record: FAILED_WORK() }, outcome: { record: NO_CHANGE() }, runLog: { state: () => ({ state: "elsewhere", host: "build3" }) } }),
   "run-ended-failed.viewer": () => drawEnded({ role: "viewer", record: FAILED(), work: { record: FAILED_WORK() }, outcome: { record: NO_CHANGE() } }),

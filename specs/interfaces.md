@@ -1461,6 +1461,12 @@ refactor apart.
   (the decided line, the catch path, SIGTERM): whole seconds since the last step, the last activity and the idle limit's last
   restart (`sinceRestartS`, #1634, additive), measured on the runner's monotonic clock, and whether the CPU and network probes could read (`false` where a venue hides them:
   such a probe never counts as activity). The counters the worker's backstop reads are `INT-JOB-ACTIVITY-FILE`.
+  **`hung` (NEW 2027-01-02, issue #1850, additive)** stands beside `activity` on the line of a pi job that the watch stopped, and on no other:
+  `{ tools, openS, programs }`. `tools` is the names of the tool calls that were open, at most 4; `openS` the whole seconds since the oldest began;
+  `programs` at most 6 pairs `[name, waits]`, the programs that wait in those calls' process trees. Every name is of a closed list (`HUNG_TOOLS`,
+  `HUNG_PROGRAMS`) or `other`, and `waits` one of `fifo`, `terminal`, `lock`, `stopped`, `disk`, `network`, `program`, `event`, `timer`, `running`,
+  `pipe`, `child`, `sleeping`. All empty with `openS` 0 means that no call was open. The worker reads it off a signed line alone and rebuilds it
+  (`recordedHung`, `worker/src/hung.mjs`). The `activity_stop` log line carries the same value.
   Since #895 the worker omits `PI_JOB_STALL_MS` by default (`PI_JOB_STALL_MINUTES=0`), so continuing activity alone
   keeps a regular job alive.
   **The time limit's warning (NEW 2026-11-25, issue #1055).** Given `PI_JOB_MAX_MS` and `PI_JOB_LEFT_MS` (both or
@@ -12099,14 +12105,15 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   shared cases' `next.maximal` carries it, so the `next` fixtures were regenerated (`--next-only`); the released shapes
   are untouched.
   **`limits` (issue #888, `REQ-JOB-ACTIVITY-LIMITS`) is what bounded the run**: `{ idleMinutes, stallMinutes, maxMinutes,
-  basis, why?, channel?, unavailable?, lastStepAt?, lastActivityAt?, keptAliveBy? }`, rebuilt by `recordedLimits`
+  basis, why?, channel?, unavailable?, lastStepAt?, lastActivityAt?, keptAliveBy?, hung? }`, rebuilt by `recordedLimits`
   (`worker/src/run-history.mjs`) from closed keys only. The three limits are the effective ones (job-limit-rules.mjs
   `effectiveJobLimits`: the trigger's idle and stall, else the deployment's; the smaller ceiling; 30 for a watch job),
   whole minutes, `stallMinutes` 0 for off and `maxMinutes` null for none. `basis` is `activity` when the activity watch
   took the job's wall clock over, else `wall-clock`, with `why` (`image`: no `idleWatch`; `subscription` or `forge-token`:
   a credential that expires while it runs) or `unavailable` (no channel for the counters: `venue-copies`,
   `no-capability`, `no-exit-key`, `no-transcript`). `channel` (`file` | `stdio`) and the two instants are the worker's
-  backstop's (`INT-JOB-ACTIVITY-FILE`), stamped with the worker's clock. A CONDITIONAL key, TAIL position after
+  backstop's (`INT-JOB-ACTIVITY-FILE`), stamped with the worker's clock. `hung` (#1850, additive) is the signed exit line's, rebuilt from its closed
+  words. A CONDITIONAL key, TAIL position after
   `jobCreatedAt` and the last before `v`: present only for a job that was admitted (`capacity`'s rule), so every refusal
   before a slot and every older record is byte-identical. Integers, fixed enums and instants, so PII-free. Adding it leaves
   `v` at 1. The reasons the limits end a run with, `idle`, `stalled` and `max-minutes`, are in the reason enum above: the
@@ -27049,3 +27056,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2027-01-01 (#1860, a To do names its task) | **`INT-NEW-TASK-ASKS` AMENDED**: an ask's `todo`, and the key `todo:tasks:<question id>`. |
 | 2027-01-01 (#1869, #1888, a later try stays on a plan, and an approved job is not lost) | **`INT-MODEL-COOLDOWN-KEY` AMENDED**: `onPlan` and `worked` in `dispatch:model-attempt:*`, and the reason where only a key is left. **`INT-JOB-LOGINS-KEY` AMENDED**: `onPlan`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `loginsIdle` beside `logins`. |
 | 2027-01-01 (#1896, the limits of the jobs' sign-in) | **`INT-AGENT-USE-KEY` AMENDED**: the field `<machine>:jobs`. |
+| 2027-01-02 (#1850, a run that hung says on what) | **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `hung` beside `activity`, additive. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `limits.hung`. `INT-JOB-ACTIVITY-FILE` UNCHANGED, checked: the counters say nothing of it. |
