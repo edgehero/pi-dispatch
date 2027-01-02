@@ -267,6 +267,8 @@ export const CALM_MORE = Object.freeze({
 	"panels.trigger-image-preview.operator": Object.freeze({ wide: 3100 }), "panels.automation-main-edit.operator": Object.freeze({ words: 560, panels: 10 }),
 	// The whole map drawn, with a name on each of its lines.
 	"panels.automation-map-drawn.operator": Object.freeze({ words: 620 }),
+	// A new goal a link filled in, with what belongs to it open so that its label is in sight (#1912).
+	"panels.goals-new-linked.operator": Object.freeze({ words: 400, phone: 3300 }), "panels.goals-new-linked-gone.operator": Object.freeze({ words: 420 }),
 	// A new goal with its whole form open, and a Roadmap of eight goals.
 	"panels.goals-new.operator": Object.freeze({ words: 380 }), "panels.roadmap-by-goal-many.operator": Object.freeze({ words: 380 }),
 });

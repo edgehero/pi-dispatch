@@ -828,6 +828,18 @@ test("a static file answers 304 with no body to a copy that still matches, and 2
 
 // ---- issue #641: the screens, /api/state and the stream's refusals ----
 
+test("a link that fills in a whole new goal survives a sign-in, as it was sent (issue #1912)", async () => {
+  const c = await start();
+  const link = `/goals?${new URLSearchParams({ form: "new", name: "Customers can pay by invoice", why: "Één café, één rekening: “betaald”. ".repeat(20).slice(0, 599) + ".", day: "2027-02-01", label: "invoices", helps: "g0123456789ab" })}`;
+  assert.ok(link.length > 1024 && link.length < 4096, `a sentence as long as one may be: ${link.length}`);
+  const sent = (await c.send({ path: link })).headers.location;
+  assert.equal(new URLSearchParams(sent.split("?")[1]).get("next"), link);
+  const page = (await c.send({ path: sent })).text;
+  assert.ok(page.includes(`data-next="${link.replaceAll("&", "&amp;")}"`));
+  assert.equal(JSON.parse((await c.post("/login", { token: OP_TOKEN, next: link })).text).next, link);
+  assert.equal(JSON.parse((await c.post("/login", { token: OP_TOKEN, next: link.replace("2027-02-01", "someday") })).text).next, "/", "and one that Goals refuses is no way back");
+});
+
 test("the page asked for survives sign-in: only the page parser's own pages, and only for a page that was asked for (#849)", async () => {
   const c = await start();
   assert.equal((await c.send({ path: "/" })).headers.location, "/login", "/ is where a sign-in lands anyway");

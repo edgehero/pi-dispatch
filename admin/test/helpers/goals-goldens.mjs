@@ -147,6 +147,8 @@ export const ENDS = Object.freeze({
   // One with subgoals, of which one is proven: a task that was given to it since does not take it back.
   over: [ID.launch, { goals: GOALS.map((g) => (g.id === ID.checkout || g.id === ID.signin || g.id === ID.launch ? g : { ...g, helps: g.helps.filter((id) => id !== ID.launch) })), ...keptAs("launch", "completed", 2, { completed: { at: ago(2), on: ID.checkout }, from: ago(2), tested: ago(1), proven: null }) }, { events: [{ at: ago(2), goal: ID.launch, k: "completed", on: ID.checkout }, { at: ago(26), goal: ID.launch, k: "waited", ref: gh("web", 310), ms: 26 * HOUR, line: "Which card?" }], main: MAIN.works }],
 });
+/** The address of a new goal with its fields filled in, as an agent or a person writes it (issue #1912). */
+export const goalLink = (more = {}) => String(new URLSearchParams({ form: "new", name: "Customers can pay by invoice", why: "A customer without a card can still buy.", label: "invoices", ...more }));
 const EMPTY = { goals: [], kept: {}, done: {}, set: {} };
 /** Issue #1840: the default model on a login of a plan, whose machine has an older job image, or which needs a person. */
 const onLogin = ({ state = "connected", loginAlone = true }) => (d) => ({ ...d, snapshot: { ...d.snapshot,
@@ -156,7 +158,10 @@ const down = async () => ({ ...(await goalDepsOf()), goals: { shown: async () =>
 
 export const GOALS_DRAW = Object.freeze({
   ...both("goals", "goals", {}), "goals-late.operator": draw("goals", { query: "show=late" }), "goals-ended.operator": draw("goals", { query: "show=ended&news=back" }), ...both("goals-map", "goals", { query: "view=map" }),
-  "goals-new.operator": draw("goals", { query: "form=new&project=web" }), "goals-none.operator": draw("goals", { sample: EMPTY, told: { events: [] } }), "goals-none.viewer": draw("goals", { sample: EMPTY, told: { events: [] }, role: "viewer" }),
+  "goals-new.operator": draw("goals", { query: "form=new&project=web" }),
+  // Issue #1912: what a link filled in, and one whose day went by and whose goal is over.
+  "goals-new-linked.operator": draw("goals", { query: goalLink({ day: dayOn(60), helps: ID.launch }) }), "goals-new-linked-gone.operator": draw("goals", { query: goalLink({ day: dayOn(-3), helps: ID.old, project: "gone" }) }),
+  "goals-none.operator": draw("goals", { sample: EMPTY, told: { events: [] } }), "goals-none.viewer": draw("goals", { sample: EMPTY, told: { events: [] }, role: "viewer" }),
   // Issue #1674, pi's part of the page.
   "goals-pi.operator": draw("goals", { told: { pi: { looks: [lookOf()] } } }), "goals-pi.viewer": draw("goals", { told: { pi: { looks: [lookOf()] } }, role: "viewer" }),
   "goals-pi-proposed.operator": draw("goals", { query: "form=proposed", told: { pi: { looks: [lookOf()] } } }), "goals-pi-words.operator": draw("goals", { query: "form=proposed", told: { pi: { looks: [lookOf({ auto: false, by: "sam", words: "Put the refunds together." })] } } }),

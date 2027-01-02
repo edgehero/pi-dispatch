@@ -21232,7 +21232,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     printed, read from or written to `.env`. With no pi UI the command refuses before it probes or mints.
   The link may name the page to land on, after the code in the fragment: `login/code#<code>&next=/runs`. Since the
   link's text is anyone's to write, `next` is held to this console's own pages twice: the server's `POST /login/code`
-  answers `next` judged by `returnPathOf` (at most 1024 characters, a single leading `/`, no `//`, no backslash, no
+  answers `next` judged by `returnPathOf` (at most 1024 characters, 4096 on Goals since #1912, a single leading `/`, no `//`, no backslash, no
   control byte, no fragment, this origin, a `PAGES` path, and a query that page's own `parsePageQuery` accepts; else
   `/`), and the script navigates there only when that answer is also one of `PAGES`' paths, else `/`. `/login` and
   `/login/code` are not pages, so a link cannot loop back into sign-in. The code stays in the fragment, so neither it
@@ -29984,6 +29984,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 - **A drop on a row is one action with two writes.** A goal and a lane are kept in two stores, and no write covers both. The goal goes first: a task in the wrong lane is seen on the board, a goal that was not given is not. REJECTED: two actions from the page, with two Undos of which one is forgotten.
 - **pi's suggestion is one of the requests that wait already.** The best of them by the same sum costs nothing and leaves the council's word in force. REJECTED: a model that looks for moves at each page.
 - **A flow says what a move is for and gives no goal.** The flow reads issue text, which is data; a goal decides what a person sees first.
+- **A link fills in the form of a new goal, and does no more (ADDED 2027-01-02, #1912).** An address is something an agent without any access can write and a person can read before they press. It is held to the form's bounds where the address is read, so a wrong one is refused before the page is drawn. REJECTED: a goal made by the link, which anybody who sends one could then make; a draft kept in Valkey under a short id, which a session could not write without a token and which writes something for a page that is only looked at.
 - **pi's look is a draft's job, not a run (ADDED 2026-12-28).** It needs every rule that job has: no session, no tool, no token, one attempt and a cap held first. The titles it reads come from strangers, so what comes back is a closed list of changes about what was sent, and a title that gives an order can at most get one of six changes proposed. REJECTED: a pi run with tools of its own, which reads the same titles with hands.
 - **It gives tasks a goal alone from the start, and nothing else.** That is the work nobody keeps up with, it is undone by one press, and no page says anything but what a task is for. A link, a new goal or a day changes what is late, so a person says those. REJECTED: everything on after a while, which nobody would have said.
 - **It answers in lines and keys, and the worker does the work.** The model sees `t3` and `g1`, never an id or a reference, so it cannot name what it was not sent. Circles, levels, names that are there and days that were are held by the rules a person's change is held to.
@@ -29996,6 +29997,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2027-01-02 (#1912, a link fills in a new goal) | **`DES-GOALS` AMENDED**, NEW bullet: why a link, and what was rejected. **`DES-OPERATOR-CONSOLE` AMENDED**: the longest `next` is 4096 characters on Goals. |
 | 2027-01-02 (#1648, the relay measured where it costs nothing) | **`DES-MODEL-RELAY` AMENDED**, "What it does not do": the 401 of each provider measured. The system service ran under systemd in a container, so `deploy/relay.service` is no longer an untested example. No behavior changes. |
 | 2027-01-02 (#1652, question 8) | **`DES-FIX-DRAFT` AMENDED**, "A verdict is arithmetic": 5 runs before the fix beside the 10 after it. |
 | 2027-01-02 (#1884, built: reviews on Today and on the Timeline) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": the review lines, their colour, the shared line of waiting requests and Home's "3 more" are built. What makes a run a review, where that is worked out, how Home packs its bars, and where the Timeline differs are said there. |
