@@ -25564,7 +25564,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
   worker running the budget is worked out from Docker's facts by the same function, and an unknown one refuses nothing, as at a pickup.
 - **A replay has the skills its run was given** (#1650): the kept folder holds the copy the job read, and the copier that made it copies it again. REJECTED: reading `run.skillsDir` as it is now, which would try a sentence on a skill the kept run never had.
 - **A replay's question is compared by the group's own classifier**, against one question the group still keeps, at the confidence the group is formed with, so "the same question" means what it means on the page. REJECTED: comparing words, which calls a rephrased question a new one and a trial a success.
-- **A verdict is arithmetic** (`fixVerdictOf`): the rate at which the automation's own runs asked, over equal spans, from 10 runs on. The counts alone said "asked more" of an automation that simply ran more.
+- **A verdict is arithmetic** (`fixVerdictOf`): the rate at which the automation's own runs asked, over equal spans, from 10 runs after it and 5 before it on (#1652). The counts alone said "asked more" of an automation that simply ran more.
 - **The store is one** (`draft-store.mjs`), split out of the drafts of a task with their scripts unchanged, since two copies of a compare and set drift.
 
 ## DES-TOUCH-RATE-FROM-RECORDS-AND-AUDIT
@@ -29959,6 +29959,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2027-01-02 (#1652, question 8) | **`DES-FIX-DRAFT` AMENDED**, "A verdict is arithmetic": 5 runs before the fix beside the 10 after it. |
 | 2027-01-02 (#1884, built: reviews on Today and on the Timeline) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": the review lines, their colour, the shared line of waiting requests and Home's "3 more" are built. What makes a run a review, where that is worked out, how Home packs its bars, and where the Timeline differs are said there. |
 | 2027-01-02 (#1889, a lost lease keeps the day) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, "Self-fence" and "Settlement": the line a fence keeps, when it settles, who has the word when another holder came first, the bound on asking, and how a day a crash took is told from one used up. |
 | 2027-01-02 (#1883, done since, past the window) | **`DES-OPERATOR-CONSOLE` AMENDED**, a NEW bullet after "A failed job whose work has since been done asks nothing": what is kept, how far back is read and the bounds, and why no key is written. That bullet's "without its own record in the window" is now "nowhere to be read". |

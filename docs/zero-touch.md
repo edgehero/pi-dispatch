@@ -156,7 +156,7 @@ against the originals. Those numbers belong to exactly that text on exactly that
 
 | Word | When |
 |---|---|
-| Observing | Fewer than 10 runs since the fix, or nothing to compare yet |
+| Observing | Fewer than 10 runs since the fix, fewer than 5 before it in the same time, or nothing to compare yet |
 | Helping | Asked at most half as often as before |
 | No change | Not half as often, and not more |
 | Worse | Asked more often than before |

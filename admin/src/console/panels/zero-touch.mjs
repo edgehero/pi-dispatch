@@ -18,7 +18,7 @@
  */
 import { TRIAL_STOP_WORDS, trialText } from "../../fix-trial-view.mjs";
 import { FIX_DRAFT_RUN_MS, FIX_DRAFT_WAIT_MS } from "@edgehero/pi-dispatch/fix-draft";
-import { FIX_VERDICT_RUNS } from "@edgehero/pi-dispatch/zero-touch-fixes";
+import { FIX_VERDICT_RUNS, FIX_VERDICT_RUNS_BEFORE } from "@edgehero/pi-dispatch/zero-touch-fixes";
 import { FIX_DRAFT_NOT } from "../../fix-draft-view.mjs";
 import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
 import { moneyHtml, plural } from "./common.mjs";
@@ -399,6 +399,9 @@ export function zeroTouchAsks(view) {
 
 /** How often it was asked in a span: `5 of 22 runs`, or that no run of the automation is known from then. */
 const often = (count, runs) => (count === null || runs === null ? "not known" : runs === 0 ? "no run" : `${count} of ${plural(runs, "run")}`);
+/** Whether too few runs came before a fix to compare with (issue #1652), once enough came after it. */
+const fewBefore = (f) => f.subsequentRuns >= FIX_VERDICT_RUNS && f.beforeRuns !== null && f.beforeRuns < FIX_VERDICT_RUNS_BEFORE;
+const onlyBefore = (f) => (f.beforeRuns === 0 ? "No run" : `Only ${plural(f.beforeRuns, "run")}`);
 /** A fix's word (`fixVerdictOf`, by rate), its tone, and the sentence behind it. */
 function verdict(f) {
   const rates = `It was asked in ${often(f.afterCount, f.subsequentRuns)}, against ${often(f.beforeCount, f.beforeRuns)} before.`;
@@ -409,7 +412,7 @@ function verdict(f) {
     worse: { status: "failed", word: "Worse", bar: "failed", text: `${rates} That is more often, so the fix does not help.` },
     "no-change": { status: "attention", word: "No change", bar: "attention", text: `${rates} That is not half as often, and not more.` },
     unknown: { status: "idle", icon: "clock", word: "Unknown", bar: "idle", text: "A part of the days before or after it is not covered, so its counts are not compared." },
-    observing: { status: "idle", icon: "clock", word: "Observing", bar: "idle", text: f.subsequentRuns < FIX_VERDICT_RUNS ? `${f.subsequentRuns} of ${FIX_VERDICT_RUNS} runs so far. Nothing is said of it before that.` : "It was asked in no run before it or after it, so there is nothing to compare yet." },
+    observing: { status: "idle", icon: "clock", word: "Observing", bar: "idle", text: f.subsequentRuns < FIX_VERDICT_RUNS ? `${f.subsequentRuns} of ${FIX_VERDICT_RUNS} runs so far. Nothing is said of it before that.` : fewBefore(f) ? `${onlyBefore(f)} came before it in the same time. It takes ${FIX_VERDICT_RUNS_BEFORE} to compare with.` : "It was asked in no run before it or after it, so there is nothing to compare yet." },
   }[said];
 }
 function beforeAfter(label, value, max, tone = "attention") {
@@ -526,7 +529,7 @@ export function zeroTouchFix(view) {
   if (made.length === 0) return wfCard({ title, end, body: view?.role === "agent" ? line(`Which fixes were made is ${LEFT_OUT_TEXT}.`) : gap ?? line(m.fixes.length > 0 ? "No fix is in use: each one was undone." : "No fix is made yet.") });
   const said = { helping: "It helps", worse: "It is asked more often", "no-change": "No change", unknown: "Not known in full" };
   const row = (f) => {
-    const word = f.status === "observing" ? `${plural(f.subsequentRuns, "run")} since` : said[f.status];
+    const word = f.status === "observing" ? (fewBefore(f) ? `${onlyBefore(f)} before it` : `${plural(f.subsequentRuns, "run")} since`) : said[f.status];
     const tone = f.status === "helping" ? "ok" : ["worse", "no-change"].includes(f.status) ? "no" : null;
     return html`<li><a href="#p-wzc-fixed"><span>${fixedWhat(m, f)}<small>since ${date(f.at)}. ${word}</small></span><span class="fx"><span class="sr">asked before</span><i>${f.beforeCount ?? "?"}</i>${ui.icon("chev-r", { size: "sm" })}<span class="sr">and after</span><i${tone === null ? null : html` class="fx--${tone}"`}>${f.afterCount ?? "?"}</i></span></a></li>`;
   };
