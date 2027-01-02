@@ -784,6 +784,13 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   going (`INT-RUN-NO-STEP-KEY`); it is not stopped, raises nothing on Needs you and sends nothing (#895 stands). Not while it waits for a person.
   Acceptance: `activity.test.mjs` (the measured bursts of a leftover browser end at the limit, within two under one of a few minutes; a build, and a check every minute or two, go on),
   `worker/test/no-step.test.mjs`, `cli-control.test.mjs`, `admin/test/console-no-step.test.mjs`.
+- **A stop says what hung (AMENDED 2027-01-02, #1850)**: a run that its idle or stall limit ended names the tool calls that were open, how long
+  the oldest was, and what the programs below them waited on, read before the stop kills them (`DES-JOB-ACTIVITY-WATCH`, "What hung"). On its
+  signed exit line, in its record (`limits.hung`) and on its page. Names come from closed lists and a command line is never read. With no call
+  open it says that it waited for its model, for pi or for an extension. An image from before and another agent than pi say
+  nothing, and neither does a run whose runner no longer answered when the worker stopped it.
+  Acceptance: `image/runner/test/hung.test.mjs` (real programs on Linux among them), `activity.test.mjs`, `activity.integration.test.mjs`,
+  `exit-line.test.mjs`, `worker/test/hung.test.mjs`, `run-history.test.mjs`, `job-limits.test.mjs`, `admin/test/console-no-step.test.mjs`.
 - **What a run with no turn limit is left with (AMENDED 2026-12-15, #1456)**: the sentence below that spend is bounded by the turn
   budget and the caps holds where they are set. Where a person lifted both (`REQ-RUNNER-TURN-BUDGET`, "No limit"), these limits are
   what ends the run. None of them changes: the idle limit stands at its default, a job on an image with no activity watch keeps
@@ -19305,3 +19312,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2027-01-01 (#1860, a To do names its task) | **`REQ-LOOK-FIRST` AMENDED**, NEW bullet "A To do that is a task": the way from a To do to New task, which was not there, and the tasks its page names. |
 | 2027-01-01 (#1865 #1868, who pays) | **`REQ-LOGIN-LIMITS` AMENDED**, On the console: where the groups can't be read, a pool says that nobody knows who pays and names them; a comment automation of Azure DevOps is counted in every project that has a repository there. UNCHANGED, checked: `REQ-MODEL-POLICY` (#1869: the order of a list and who may be on it are as they were, and a job that may have done some of its work is not given another model), `REQ-AGENT-TRIAL` (#1867). |
 | 2027-01-01 (#1896, the limits of the jobs' sign-in) | **`REQ-AGENT-USE-SHOWN` AMENDED**: who signs in for the jobs in the console sees the limits of that sign-in, with no file to change. |
+| 2027-01-02 (#1850, a run that hung says on what) | **`REQ-JOB-ACTIVITY-LIMITS` AMENDED**, NEW bullet "A stop says what hung". `REQ-OPERATOR-CONSOLE-SCREENS` UNCHANGED, checked: a sentence under why a run ended, no new panel. |

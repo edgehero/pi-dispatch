@@ -265,6 +265,23 @@ Every job that took a slot carries `limits` in its record: the three limits it r
 activity it saw. Its `tokens` say whether the warnings were queued: `turnsWarned`, and `timeWarned` on a run with a
 ceiling; the run page shows them as Turn warning and Time warning. ([`INT-RUN-HISTORY-FILE-CONTRACT`](../specs/interfaces.md))
 
+### What a stopped run was waiting on
+
+A run that ended as `idle` or `stalled` says what hung (#1850), on its page under why it ended: which tool was open and for how long, and
+what its programs were doing. For example: "The open tool was `bash`, for 20 min. `cat` waited on a named pipe with nothing at its other end." Where no tool
+was open, the run waited for its model, for pi or for an extension.
+
+- **Only names from a fixed list are kept**: the common shells, languages, build tools and commands. Any other one is "another program" or
+  "another tool". What was on a command line is never read, since it can hold a secret.
+- **What a program waited on is what the Linux kernel says of it**: a named pipe, someone to type, a lock on a file, the disk, the
+  network, another program, a timer. Some machines hide this, and some waits say nothing. The page then names the program and says that it is not known.
+- **Only programs that the open tool started are looked at**, and of those the ones that started nothing themselves, or that
+  wait for something none of theirs gives them. A program that went on in the background from an earlier command is not named.
+- **The job image says it**, so an older one says nothing, and neither does a job with another agent than pi, or a run whose runner no
+  longer answered when the worker stopped it.
+
+It is in the run record as `limits.hung`, and on the runner's `activity_stop` line in the job log.
+
 ## Claims and cleanup follow the job
 
 A job running in a limited scope (a project's `concurrent`, a model endpoint's `slots`) holds a fleet-wide claim. The

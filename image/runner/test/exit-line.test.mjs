@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { HUNG_PROGRAMS, HUNG_PROGRAMS_MAX, HUNG_TOOLS, HUNG_TOOLS_MAX, HUNG_WAITS } from "../src/hung.mjs";
 import { createExitWriter, drainStdin, EXIT_LINE_LOADED_MAX_BYTES, EXIT_LINE_MAX_BYTES, EXIT_LINE_WITH_MESSAGE_FLOOR_MAX_BYTES, EXIT_LINE_WITH_MESSAGE_MAX_BYTES, EXIT_MESSAGE_FLOOR_BYTES, EXIT_MESSAGE_MAX_BYTES, messageRoom, EXIT_TAIL_BYTES, EXIT_TERMINATED, exitLineJson, exitLineMac, exitLineMaxBytes, readExitKey, signExitLine, SUPERVISOR_LINE_BYTES, writeAllSync } from "../src/exit-line.mjs";
 import { buildLoaded, fitLoaded } from "../src/loaded.mjs";
 import { capExitMessage } from "../src/outcome.mjs";
@@ -875,4 +876,15 @@ test("a long non-ASCII error is held to 2 KiB as written before any form is chos
 	assert.equal(worstForm.message, body.message);
 	const ascii = "m".repeat(1700);
 	assert.equal(bodyOf(linedWith(capExitMessage({ code: 2, reason: "error", message: ascii }))).message, ascii, "what capExitMessage passes in ASCII is untouched");
+});
+
+test("issue #1850: the largest line of a run its idle limit ended, with everything it waited on, keeps every word and verifies", async () => {
+	const { providerFailure, providerRefusal, message, ...rest } = worstFields();
+	const widest = (names, n) => [...names].sort((a, b) => b.length - a.length).slice(0, n);
+	const hung = { tools: widest(HUNG_TOOLS, HUNG_TOOLS_MAX), openS: 2_678_400, programs: widest(HUNG_PROGRAMS, HUNG_PROGRAMS_MAX).map((name) => [name, widest(HUNG_WAITS, 1)[0]]) };
+	const N = 2_678_400;
+	const line = writeOne({ ...rest, code: 2, reason: "idle", activity: { sinceStepS: N, sinceActivityS: N, sinceRestartS: N, cpu: false, net: false }, hung });
+	assert.ok(Buffer.byteLength(line) <= EXIT_LINE_MAX_BYTES, `${Buffer.byteLength(line)} bytes`);
+	assert.deepEqual(JSON.parse(authenticExitLines(line, KEY)).hung, hung);
+	assert.deepEqual((await throughSink(line)).hung, hung);
 });

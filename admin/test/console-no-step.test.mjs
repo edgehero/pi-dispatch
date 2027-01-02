@@ -6,6 +6,8 @@ import { agentReadProjection } from "../src/agent-read.mjs";
 import { noStepLine, readProgress } from "../src/read-model.mjs";
 import { runLiveProgress } from "../src/console/panels/run-live.mjs";
 import { runResources } from "../src/console/panels/run.mjs";
+import { runEndedOutcome } from "../src/console/panels/run-ended.mjs";
+import { runOut } from "../src/console/panels/run-calm.mjs";
 import { sayOf, tasksBoard } from "../src/console/panels/tasks.mjs";
 import { taskBeside } from "../src/console/panels/tasks-calm.mjs";
 import { NOW } from "../../launch/fixture-deployment.mjs";
@@ -87,4 +89,15 @@ test("issue #1634: an agent's copy of a page says it too, in the closed words al
   assert.equal(noStepLine(agentReadProjection(progress, "progress"), AT), LINE);
   assert.equal(noStepLine(agentReadProjection({ "gh-1": progress }, "taskProgress")["gh-1"], AT), LINE);
   assert.deepEqual(agentReadProjection({ limits: { keptAliveBy: ["cpu", "nope"] } }, "record").limits, { keptAliveBy: ["cpu"] });
+});
+
+test("issue #1850: a run its idle limit ended says what it waited on, in both places that say why it ended and in an agent's copy", () => {
+  const record = (limits) => ({ jobId: "gh-1", outcome: "policy", reason: "idle", kind: "github", target: "acme/web#520", flow: "fix", startedAt: new Date(AT - 200 * MIN).toISOString(), endedAt: new Date(AT).toISOString(), exitCode: 2, limits: { idleMinutes: 20, stallMinutes: 0, maxMinutes: null, basis: "activity", ...limits } });
+  const hung = { tools: ["bash"], openS: 1200, programs: [["cat", "fifo"]] };
+  const says = /The open tool was <span class="code">bash<\/span>, for 20 min\. <span class="code">cat<\/span> waited on a named pipe with nothing at its other end\./;
+  for (const panel of [runEndedOutcome, runOut]) for (const role of ["operator", "viewer"]) {
+    assert.match(String(panel(view({ run: { record: record({ hung }) } }, role))), says, `${panel.name} ${role}`);
+    assert.doesNotMatch(String(panel(view({ run: { record: record({}) } }, role))), /open tool|No tool was open|undefined/, "an image that does not say");
+  }
+  assert.deepEqual(agentReadProjection({ limits: { hung: { ...hung, programs: [["cat", "fifo"], ["acme-secret", "x"]] } } }, "record").limits, { hung: { ...hung, programs: [["cat", "fifo"], ["other", "sleeping"]] } });
 });

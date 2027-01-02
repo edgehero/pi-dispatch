@@ -591,6 +591,15 @@ do](console.md#a-session-that-handles-your-requests) says what it can never do. 
 **Update every worker.** A question that waits behind an answer makes that record version 10. An older worker leaves the record alone, and the answer with it, until a worker of this version takes it. An older console says that a newer release wrote it. To go back, answer what is open first and let
 those runs end.
 
+### A run that hung says on what (#1850)
+
+A run that ends as `idle` or `stalled` names the tool that was open and what its programs waited on
+([what it says](job-limits.md#what-a-stopped-run-was-waiting-on)). Nothing to set.
+
+- **It needs the job image, the worker and the console of this release.** Rebuild the images you made from ours. With an older one of the
+  three a run ends as it did, and its page says nothing more.
+- **New in stored state**: `limits.hung` in a run record, closed words only. An older console ignores it. Going back needs nothing.
+
 ### Fixes of the worker, the receiver and the services (#1845, #1846, #1849, #1852, #1864, #1877)
 
 **Two things to do:**

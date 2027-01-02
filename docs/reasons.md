@@ -105,7 +105,10 @@ had not begun to work when it was stopped (its container hung while it was still
 When the container's runtime did not answer the stop either, such a run is [never started](#container-never-started) and is
 tried again.
 
-What to do: read the job log for what it was waiting on. If a command really needs longer in silence, raise the
+What to do: look on the run's page for [what it was waiting on](job-limits.md#what-a-stopped-run-was-waiting-on), or in its job log where an
+older job image did not say. A named pipe with nothing at its other end, a prompt and a lock
+do not end by themselves: have the flow avoid them.
+If a command really needs longer in silence, raise the
 trigger's `run.idleTimeoutMinutes` or the deployment's `PI_JOB_IDLE_MINUTES`, or make the command print as it goes
 ([job-limits.md](job-limits.md)).
 
@@ -115,7 +118,8 @@ The AI took no step for an explicitly configured stall limit, although the conta
 off by default. When enabled, it can end a command that never finishes, such as a test in a loop or a server started
 in the foreground, but also a long build. Partial work may exist, and the run is not retried.
 
-What to do: read the job log for the command that never ended. If the work really needs longer without a step, raise
+What to do: look on the run's page for [the programs that were still at work](job-limits.md#what-a-stopped-run-was-waiting-on), or in its job
+log where an older job image did not say. If the work really needs longer without a step, raise
 `run.stallTimeoutMinutes` or `PI_JOB_STALL_MINUTES` ([job-limits.md](job-limits.md)).
 
 ### credential-expired

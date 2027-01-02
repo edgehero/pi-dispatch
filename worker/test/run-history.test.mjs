@@ -3197,3 +3197,10 @@ test("issue #1843: what a run took of its agent's plan stands beside the agent, 
 	assert.deepEqual(earlier("antigravity", { agent: "antigravity" }), [[five], undefined, "antigravity"]);
 	for (const nobody of ["pi", "<b>", undefined, 4]) assert.deepEqual(earlier(nobody, {}), [undefined, undefined, null]);
 });
+
+test("issue #1850: what a run waited on is read off a signed line alone, in closed words", async () => {
+	const line = { ...GENUINE, code: 2, reason: "idle", hung: { tools: ["bash", "my own"], openS: 1200, programs: [["cat", "pipe"]] } };
+	const hung = { tools: ["bash", "other"], openS: 1200, programs: [["cat", "pipe"]] };
+	assert.deepEqual((await readKeyed(`${signLine(line)}\n`, { exitKey: EXIT_KEY })).hung, hung);
+	for (const [text, options] of [[`${JSON.stringify(line)}\n`, { exitKey: EXIT_KEY }], [`${JSON.stringify(line)}\n`, {}], [`${signLine({ ...line, hung: "bash" })}\n`, { exitKey: EXIT_KEY }], [`${signLine(GENUINE)}\n`, { exitKey: EXIT_KEY }]]) assert.equal(Object.hasOwn(await readKeyed(text, options), "hung"), false, text.slice(0, 60));
+});

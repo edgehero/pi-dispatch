@@ -114,6 +114,7 @@ import { findOrphans, RECOVERY_PROMPT, recoverSession } from "./src/recover.mjs"
 import { ANSWERED_EVENT, answerSleptCall, assertPauseReady, createQuestionWait, onlyCallOfItsMessage, readAnswerFile, WAITING_EVENT, WAKE_PROMPT } from "./src/question-wait.mjs";
 import { NO_TURN_LIMIT, attachTurnBudget } from "./src/turn-budget.mjs";
 import { activityFileWriter, activitySettleMs, createActivityWatch, readActivityLimits } from "./src/activity.mjs";
+import { createHungWatch } from "./src/hung.mjs";
 import { createCredentialRefresher, readCredentialRefreshWanted } from "./src/credential-refresh.mjs";
 import { createToolStartLatch, installProviderFailureObserver, providerReplaySafe } from "./src/provider-failure.mjs";
 import { LAYOUT } from "./src/layout.mjs";
@@ -1408,6 +1409,7 @@ async function main() {
 		? createActivityWatch({
 				limits: activityLimits,
 				log,
+				hung: createHungWatch(),
 				// A change in what the process-wide meter counted is a step: an in-process subagent session and a child pi
 				// process (folded in by the children hook) never reach the root bus. Calls count at start, totals at settle.
 				meterSignature: () => {
@@ -1440,7 +1442,8 @@ async function main() {
 			})
 		: null;
 	const unsubscribeActivity = activity ? session.subscribe((event) => activity.observe(event)) : () => {};
-	activityExitFields = () => (activity ? { activity: activity.fields() } : {});
+	// Issue #1850: what it waited on goes beside it, on the line of a run this watch stopped and no other.
+	activityExitFields = () => (activity ? { activity: activity.fields(), ...(activity.state.hung === null ? {} : { hung: activity.state.hung }) } : {});
 	activityStopAtExit = () => (activityStop === null ? null : { code: EXIT_POLICY, reason: activityStop });
 	loading = false;
 	unwatchStarts();

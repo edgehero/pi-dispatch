@@ -646,6 +646,19 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   #895 stands. Accepted: a silent check every three minutes or less often may be stopped.
 - **Said, not stopped (#1634)**: the worker's backstop knows when the last step was; from an hour on it says so, in one log line and in a key of its own
   (`INT-RUN-NO-STEP-KEY`), with the runner's `by`. Display only: the agent can write the file `by` comes from.
+- **What hung (NEW 2027-01-02, #1850)**: as the watch stops a job it first reads which tool calls are open, by pi's own start and end events, and
+  which programs below the runner they wait on (`image/runner/src/hung.mjs`). First, because the stop's abort kills them. The programs are the
+  ones without a child of their own, in the trees of the runner's children that began with the oldest open call or later, and one with children that
+  waits for what none of them gives (a named pipe, a terminal, a file lock, a stop): a shell that started a server and then read a named pipe was once
+  passed over for the server. What each waits on is the kernel's own word, `/proc/<pid>/task/*/wchan`, in thirteen closed words. MEASURED in the job image on Linux 6.10: an empty named pipe is
+  `wait_for_partner` in `bash`, `cat`, `grep` and a node that reads it with its loop blocked; a node that does not block shows its loop in the main
+  thread and the pipe in a worker thread, so the threads are asked too. A prompt on a terminal
+  sleeps where a connection does (`wait_woken`), so its input is looked at; a program that node started reads a Unix socket, which is another
+  program and not the network; a futex says nothing (a Go program sleeps on one while it waits for a connection), so only a file lock is a lock; and an
+  open pipe comes late in the list, since the end of `build | tail` always waits on one. Names are closed lists, held equal on both sides by a test, and every other
+  name is `other`: the record holds no string a job chose. REJECTED: any short plain name (the owner's choice); the command line or the
+  environment, which can hold a secret; naming every process of the container, a leftover browser among them; asking the worker, which sees no
+  process on Docker Desktop. Another agent than pi is not read: its tools are its own, and "no tool was open" would be untrue.
 - **Why the runner and not the worker alone**: the worker cannot see pi's events, and on Docker Desktop and a Podman
   machine the container's cgroup lives in a VM the worker does not read. The runner sees both, cheaply. It cannot be
   the only judge, because an extension can wedge its event loop; hence the counters and the backstop.
@@ -31096,3 +31109,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2027-01-01 (#1895, one box for whatever a person gives pi) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": one box for words, pictures and any file in every place that takes words for pi, one kind of wait for what is still to come, and one list of what a task was given. The design alone: no page of the console changes, and the holds of a To do and the pictures of a task are UNCHANGED, checked. |
 | 2027-01-01 (#1896, the limits of the jobs' sign-in) | **`DES-AGENT-USE-SHOWN` AMENDED**, NEW bullet: a page asks the sign-in of the jobs as a job does, one question at a time, and what was rejected. |
 | 2027-01-02 (#1909, who looks first when pi asks) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": one page in place of answer rules and a project's council, seats filled from a pool with plans first, no decision model, the project itself to look in, and an answer with the places it was found at. The design alone: no page of the console changes, and `REQ-PARKED-ANSWERER`, `REQ-PROJECT-COUNCIL` and `OQ-051` are UNCHANGED, checked. |
+| 2027-01-02 (#1850, a run that hung says on what) | **`DES-JOB-ACTIVITY-WATCH` AMENDED**, NEW bullet "What hung": read before the stop, from closed lists, and what was rejected. |

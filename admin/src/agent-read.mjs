@@ -11,6 +11,7 @@ import { withoutPlanUse } from "./subscription-auth-view.mjs";
 import { countedCredentials } from "@edgehero/pi-dispatch/job-credentials-record";
 import { FORGE_TOKEN_ENDS } from "@edgehero/pi-dispatch/forge-token-end";
 import { activityKinds } from "@edgehero/pi-dispatch/job-limit-rules";
+import { recordedHung } from "@edgehero/pi-dispatch/hung";
 import { relayOfRecord } from "@edgehero/pi-dispatch/model-relay-record";
 import { LOGINS_ASKED, loginsAskedOf } from "@edgehero/pi-dispatch/login-choice";
 import { ONLY_LOGINS_ASKED, onlyLoginsAskedOf, validateLoginGroups } from "@edgehero/pi-dispatch/login-limits";
@@ -440,6 +441,8 @@ export function agentReadProjection(value, key = "", depth = 0) {
   // Issue #1634: what keeps a run without a step going, or kept one: words of a closed list, which by the rules below came out as none.
   if (key === "noStep") return Number.isSafeInteger(value?.since) ? { since: value.since, by: activityKinds(value.by) } : undefined;
   if (key === "keptAliveBy") return activityKinds(value) ?? undefined;
+  // Issue #1850: what a run waited on as its limit ended it, closed words in pairs.
+  if (key === "hung") return recordedHung(value) ?? undefined;
   // Issue #1233: which candidate each model role took, ids and closed words rebuilt (`roleChoiceOf`), or nothing.
   if (key === "roleChoice") return roleChoiceOf(value) ?? undefined;
   // Issue #1605: a run's logins, or the ones a project, an automation or a resident chose: ids and closed words, or nothing.

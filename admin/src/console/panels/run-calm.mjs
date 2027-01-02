@@ -36,7 +36,7 @@ import { operatorOf } from "./fleet-parts.mjs";
 import { wfCard } from "./frame.mjs";
 import { runRefusedHosts } from "./network-parts.mjs";
 import { ageWords, hrefTo } from "./overview.mjs";
-import { artifactHref, capChargeMicros, continuedAs, costParts, deliveryClause, endedWord, goesOn, loadedText, outcomeRows, relatedText, runCould, runEndedOutcome, runEndedProps, runKeptFiles, runNoLimit, runTerminal, tookText } from "./run-ended.mjs";
+import { artifactHref, capChargeMicros, continuedAs, costParts, deliveryClause, endedWord, goesOn, hungHtml, loadedText, outcomeRows, relatedText, runCould, runEndedOutcome, runEndedProps, runKeptFiles, runNoLimit, runTerminal, tookText } from "./run-ended.mjs";
 import { rerunRefusal, forkOffer, runActionsPanel, runInbox, runQuestion, waitsOnRecord } from "./run-actions.mjs";
 import { requestOfRun } from "./request.mjs";
 import { laterProgress, quietOf, recoveryKey, runAttempt, runCouldRead, runJourney, runLiveFacts, runLiveProgress, runMergeGate, runRecovery, runStateOf, runWorkspace, spentSoFar, standsStill, workingOn } from "./run-live.mjs";
@@ -96,7 +96,7 @@ export function runOut(view) {
     hosts > 0 ? { mark: ui.mark("fix"), title: `${plural(hosts, "host")} refused`, small: "by the network proxy", href: "#p-wr-hosts" } : null,
     tools === null ? null : { mark: ui.mark("fix"), title: `${plural(r.refusedTools.length, "tool")} refused`, small: tools, href: "#p-wr-props" },
   ]);
-  const why = clean ? null : html`${lacked === null || token ? html`<p class="ask1__t">${reasonHtml(view, { token, said, word: outcomeWord(r.outcome, token).word })}</p>` : null}${lacked === null ? null : lacked.sentences.map((sentence) => html`<p class="ask1__t">${sentence}</p>`)}${said?.known && token !== "recovery-enqueued" ? html`<p class="ask1__t"><b>What to do:</b> ${ui.withCode(said.next)}</p>` : null}`;
+  const why = clean ? null : html`${lacked === null || token ? html`<p class="ask1__t">${reasonHtml(view, { token, said, word: outcomeWord(r.outcome, token).word })}</p>` : null}${hungHtml(r, "ask1__t")}${lacked === null ? null : lacked.sentences.map((sentence) => html`<p class="ask1__t">${sentence}</p>`)}${said?.known && token !== "recovery-enqueued" ? html`<p class="ask1__t"><b>What to do:</b> ${ui.withCode(said.next)}</p>` : null}`;
   // pi's own last words, from the operator's stream while its transcript is kept: the panel holds the empty place alone.
   const words = clean && operator && view.data?.transcript?.exists ? html`<p class="ask1__t run-said" data-run-said></p>` : null;
   const votes = councilHrefOf(r) === null ? null : ui.btn({ href: councilHrefOf(r), label: COUNCIL_VOTES, kind: "primary", icon: "fleet" });

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -1472,6 +1473,32 @@ test("exitAuth: a key minted per run goes to stdin with -i and PI_EXIT_AUTH=stdi
 	assert.deepEqual(opened, [["j1", { exitKey: MINTED }]]);
 	assert.equal(result.exitAuth, "verified");
 	assert.equal(result.tokens.total, 5);
+});
+
+test("issue #1850: what a stopped run waited on reaches the caller off a signed line, through the real sink, also where the worker stopped it", { skip }, async () => {
+	const { makeLogSink } = await import("../src/run-history.mjs");
+	const hung = { tools: ["bash"], openS: 1200, programs: [["cat", "fifo"]] };
+	const ran = async ({ key = MINTED, stop = false } = {}) => {
+		const body = JSON.stringify({ event: "exit", jobId: "j1", code: 2, reason: "idle", hung }), ac = new AbortController();
+		const line = `${body.slice(0, -1)},"auth":"${createHmac("sha256", key).update(body).digest("hex")}"}\n`;
+		const spawnFn = () => {
+			const child = new EventEmitter();
+			Object.assign(child, { stdout: new EventEmitter(), stderr: new EventEmitter(), stdin: Object.assign(new EventEmitter(), { end() {} }) });
+			setImmediate(() => {
+				child.stdout.emit("data", Buffer.from(line));
+				if (stop) ac.abort("idle");
+				child.emit("close", stop ? 143 : 2);
+			});
+			return child;
+		};
+		const run = mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, spawnFn, mintExitKey: () => MINTED, openJobLog: makeLogSink({ logsDir: "/nonexistent", enabled: false, fs: { mkdirSync() {} } }), stopContainer: async () => {} });
+		return run({ job: JOB, prepared: PREPARED, name: "j1", signal: ac.signal, exitAuth: true });
+	};
+	const own = await ran();
+	assert.deepEqual([own.exitReason, own.aborted, own.hung], ["idle", false, hung]);
+	const stopped = await ran({ stop: true });
+	assert.deepEqual([stopped.aborted, stopped.hung], [true, hung]);
+	assert.equal("hung" in (await ran({ key: "d4".repeat(32) })), false, "a line this run's key did not sign");
 });
 
 test("exitAuth: a sink that verified nothing (or predates the field) nulls every exit field: tokens unknown, settlement at the floor", { skip }, async () => {

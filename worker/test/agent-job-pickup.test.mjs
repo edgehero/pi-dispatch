@@ -501,3 +501,13 @@ test("a worker with nothing to run it refuses it as it did, and pi's own jobs as
 	await pis.go("j1");
 	assert.deepEqual([work(pis), pis.calls, pis.written.length, "agentStart" in pis.starts[0], pis.records.at(-1).agent, "planUsed" in pis.records.at(-1).result], [[`${NEON} pi`], [], 0, false, undefined, false]);
 });
+
+test("issue #1850: what a run waited on as its idle limit ended it reaches its record through the real pickup", async () => {
+	const hung = { tools: ["bash"], openS: 1200, programs: [["cat", "pipe"]] };
+	for (const [more, kept] of [[{ hung }, hung], [{}, undefined]]) {
+		const d = pickup({ run: list(SONNET), deps: { subscriptionRuntime: plans("anthropic") }, result: { code: 2, exitLineCode: 2, exitReason: "idle", exitAuth: "verified", aborted: false, ...more } });
+		await d.go("j1");
+		const { job, result, limits } = d.records.at(-1), at = new Date(NOW).toISOString();
+		assert.deepEqual(buildRecord({ job, result, limits, startedAt: at, endedAt: at }).limits.hung, kept);
+	}
+});

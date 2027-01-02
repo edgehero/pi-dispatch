@@ -88,6 +88,10 @@ test("a tool that sleeps in silence is stopped as idle, and the job ends though 
 	assert.equal(typeof exit.activity?.sinceActivityS, "number");
 	assert.ok(elapsedMs < 40_000, `stopped in ${elapsedMs} ms, not after the 120 s sleep`);
 	assert.ok(lines.some((line) => line.event === "activity_stop" && line.reason === "idle"));
+	// Issue #1850: the signed line says what hung. The program is readable on Linux alone.
+	assert.deepEqual(exit.hung?.tools, ["bash"]);
+	assert.ok(exit.hung.openS >= 2, JSON.stringify(exit.hung));
+	if (process.platform === "linux") assert.equal(exit.hung.programs[0]?.[0], "sleep", JSON.stringify(exit.hung));
 	assert.ok(counters?.v === 1 && counters.steps >= 1 && counters.active >= counters.steps, JSON.stringify(counters));
 });
 
@@ -103,6 +107,7 @@ test("a job that keeps taking steps runs well past both limits and completes", {
 	assert.equal(exit?.code, 0, `${JSON.stringify(exit)}\n${stderr}`);
 	assert.ok(elapsedMs >= 10_000, `ran ${elapsedMs} ms, twice the stall limit`);
 	assert.equal(typeof exit.activity?.sinceStepS, "number");
+	assert.equal("hung" in exit, false, "a run nothing stopped names nothing");
 });
 
 /**

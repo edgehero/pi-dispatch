@@ -1272,6 +1272,9 @@ IWHANG
 				rm -rf "$iw_dir"
 				[ "$iw_code" = 2 ] && echo "$iw_exit" | grep -q '"reason":"idle"' && echo "$iw_exit" | grep -q '"activity":{' \
 					|| fail "the image declares idleWatch but a job in which nothing happened did not stop as idle (exit $iw_code): $iw_exit"
+				# Issue #1850: and says what it waited on, which is no tool here.
+				echo "$iw_exit" | grep -q '"hung":{"tools":\[\],"openS":0,"programs":\[\]}' \
+					|| fail "a job that its idle limit stopped did not say what it waited on: $iw_exit"
 				echo "$iw_counters" | grep -q '"v":1,"steps":[1-9]' \
 					|| fail "the image declares idleWatch but wrote no activity counters beside the session file: $iw_counters"
 				;;
