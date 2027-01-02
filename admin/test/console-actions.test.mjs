@@ -4283,7 +4283,8 @@ test("remove-all-failed takes the jobs it is given, those a later run did, or th
     planFailedBulk: async (o) => (asked.push(["plan", o.filter, o.limit]), plan),
     listFailedJobs: async (o) => (asked.push(["list", o.filter, o.limit]), plan),
     removeFailedJobs: async ({ jobs }) => (acted.push(jobs), { results: jobs.map((j) => ({ jobId: j.jobId, ok: true })) }) };
-  const c = await start({ paths, a: { rm, fleet: { supersededOf: async () => later } } });
+  let byTime = null;
+  const c = await start({ paths, a: { rm, fleet: { supersededOf: async (rows) => (byTime ? byTime(rows) : later) } } });
   const agent = await c.cookieFor(AGENT_TOKEN);
   const refused = async (body, want, status = 400) => { const got = await c.act("remove-all-failed", body); assert.equal(got.status, status, `${JSON.stringify(body)}: ${got.text}`); assert.match(got.json().error, want); };
   for (const before of ["2026-02-30", "2026-2-3", "yesterday", 5, "", "2026-12-31T00:00:00Z"]) await refused({ before }, /before must be a day, YYYY-MM-DD/);
@@ -4300,6 +4301,15 @@ test("remove-all-failed takes the jobs it is given, those a later run did, or th
   assert.deepEqual((await c.act("remove-all-failed", { jobIds: ["gh-a", "gh-x"] }, agent)).json().rest, { more: 0, atLeast: false, unseen: 0, missing: ["gh-x"] });
   plan = { jobs: [], more: 0, examinedAll: true, missing: ["gh-x"] };
   await refused({ jobIds: ["gh-x"] }, /none of these is a failed job as read now; nothing to do/);
+  // An agent reads these refusals as a person does: with "invalid" alone it can't tell that there is nothing left to do.
+  const told = async (body, want, status = 400) => { const got = await c.act("remove-all-failed", body, agent); assert.equal(got.status, status, got.text); assert.match(got.json().error, want); };
+  await told({ jobIds: ["gh-x"] }, /none of these is a failed job as read now; nothing to do/);
+  await told({ before: "2020-01-01" }, /no failed job matches from before 2020-01-01; nothing to do/);
+  await told({ before: "x" }, /an operator can inspect/);
+  plan = { jobs: [], more: 0, examinedAll: false };
+  await told({ repo: "o/r" }, /no failed job matches for o\/r; only the newest 2000 of each queue were looked at, so an older one may match/);
+  plan = { jobs: [row("gh-a", 5)], more: 0, examinedAll: false };
+  assert.ok((await c.act("remove-all-failed", { repo: "o/r" })).json().summary.includes("Only the newest 2000 failed jobs of each queue were looked at, so older ones may match too"));
 
   // Before a day: that day's first instant, in UTC.
   plan = { jobs: [row("gh-a", 5)], more: 7, examinedAll: false };
@@ -4323,6 +4333,13 @@ test("remove-all-failed takes the jobs it is given, those a later run did, or th
   await refused({ replaced: true }, /no failed job has a later run that completed its work; nothing to do/);
   later = null;
   await refused({ replaced: true }, new RegExp(REPLACED_UNREAD_SENTENCE), 503);
+  await told({ replaced: true }, new RegExp(REPLACED_UNREAD_SENTENCE), 503);
+  // One id that failed on two queues: a run between the two did the older one's work and not the newer one's.
+  plan = { jobs: [{ ...row("gh-two", 900), queue: "pi-jobs" }, { ...row("gh-two", 100), queue: "pi-jobs@mini1" }], more: 0, examinedAll: true };
+  byTime = (rows) => new Map(rows.filter((x) => x.endedAt < 500).map((x) => [x.jobId, "gh-between"]));
+  const two = (await c.act("remove-all-failed", { replaced: true })).json();
+  assert.deepEqual(two.targets.map((t) => [t.jobId, t.queue]), [["gh-two", "pi-jobs@mini1"]]);
+  byTime = null;
   // A retry takes none of these: it would start paid runs by a list nobody read.
   for (const body of [{ jobIds: ["gh-a"] }, { replaced: true }, { before: "2026-12-31" }]) assert.equal((await c.act("retry-all-failed", body)).status, 400);
 });

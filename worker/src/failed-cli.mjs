@@ -35,7 +35,7 @@ function jobLines(j, laterRunsUnread) {
 	const when = plain(j.failedAt).slice(0, 16).replace("T", " ");
 	return [
 		`${plain(j.id)}  ${plain(j.item) || "no item"}${j.flow ? `  ${plain(j.flow)}` : ""}${when ? `  failed ${when} UTC` : ""}`,
-		`    ${j.reason ? plain(j.reason) : "no reason on record"}, ${some(count(j.attempts), "attempt")}. ${laterRunsUnread ? "Whether a later run did it could not be read." : j.laterRun ? `Done since by ${plain(j.laterRun)}.` : "No later run that did it was found."}`,
+		`    ${j.reason ? plain(j.reason) : j.reasonHeld === true ? "its reason is for a person to read" : j.reasonUnread === true ? "its reason could not be read" : "no reason on record"}, ${some(count(j.attempts), "attempt")}. ${laterRunsUnread ? "Whether a later run did it could not be read." : j.laterRun ? `Done since by ${plain(j.laterRun)}.` : "No later run that did it was found."}`,
 	];
 }
 
@@ -76,25 +76,35 @@ export async function runFailed(argv, { env = process.env, out = (l) => process.
 			if (got.status !== 200) return fail(got.status === 404 && typeof got.json?.error !== "string" ? "this console has no list of failed jobs for a program: it is older than this command" : plain(got.json?.error) || `the console answered ${got.status}`);
 			if (!Array.isArray(got.json?.jobs)) return fail("the console's answer has no list of failed jobs");
 			if (values.json) { out(jsonForTerminal(got.json)); return 0; }
-			const { jobs, more, atLeast, laterRunsUnread } = got.json;
+			const { jobs, more, laterRunsUnread } = got.json;
 			if (jobs.length === 0) out("No failed job.");
 			for (const j of jobs) for (const line of jobLines(j, laterRunsUnread === true)) out(line);
-			if (count(more) > 0) out(`${atLeast === true ? "At least " : ""}${more} more failed, older than these.`);
+			if (count(more) > 0) out(`${more} more failed, older than these.`);
 			return 0;
 		}
 
 		const body = ids.length > 0 ? { jobIds: [...new Set(ids)] } : { ...(values.replaced ? { replaced: true } : {}), ...(values.before === undefined ? {} : { before: values.before }) };
 		const who = values.preview ? null : (await client.getJson("/api/whoami")).json;
 		const say = (l) => (values.json ? err : out)(l);
-		let shown = null;
-		const done = await client.act("remove-all-failed", body, { confirm: async (preview) => {
+		let shown = null, sent = false;
+		const act = () => client.act("remove-all-failed", body, { confirm: async (preview) => {
 			shown = { jobs: (Array.isArray(preview.targets) ? preview.targets : []).map((t) => plain(t?.jobId)), rest: preview.rest ?? null };
 			say(`${values.preview ? "This would remove" : "To remove"}: ${some(shown.jobs.length, "failed job")}`);
 			for (const t of preview.targets ?? []) say(`  ${plain(t?.jobId)}${t?.target ? `  ${plain(t.target)}` : ""}`);
 			for (const l of leftLines(shown.rest)) say(l);
 			say(REMOVE_WORDS);
-			return values.preview ? false : who?.role === "agent" ? true : ask(`Remove ${shown.jobs.length === 1 ? "it" : "them"}? [y/N] `);
+			sent = values.preview ? false : who?.role === "agent" ? true : (await ask(`Remove ${shown.jobs.length === 1 ? "it" : "them"}? [y/N] `)) === true;
+			return sent;
 		} });
+		let done;
+		try {
+			done = await act();
+		} catch (e) {
+			if (!sent) throw e;
+			// The console was told to remove them and its answer did not come, so it may have: never said as a plain failure.
+			if (values.json) out(jsonForTerminal({ removed: null, unconfirmed: shown.jobs }));
+			return fail(`${e?.name === "ConsoleError" ? e.message : "the console's answer did not come"}. Not known: these jobs may be gone or not. Look with pi-dispatch failed list before you do this again`);
+		}
 		if (done.refusal) return fail(done.refusal);
 		const left = { more: count(shown?.rest?.more), ...(shown?.rest?.atLeast === true ? { atLeast: true } : {}), ...(count(shown?.rest?.unseen) > 0 ? { unseen: shown.rest.unseen } : {}), ...(shown?.rest?.missing?.length > 0 ? { missing: shown.rest.missing } : {}) };
 		if (!done.ok) {

@@ -219,7 +219,7 @@ import { SIZE_IN_LINE_WORDS, TRIGGER_ENVIRONMENT_EDIT_FIELDS, triggerEntryDigest
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { automationDigest } from "@edgehero/pi-dispatch/trigger-identity";
 import { planAutomationDelete, renumberedLine } from "../automation-delete.mjs";
-import { reportShown } from "../job-actions.mjs";
+import { FAILED_EXAMINE_MAX, reportShown } from "../job-actions.mjs";
 import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS } from "./page-deadline.mjs";
 
 /** The diff moved to the confirm view with the rest of the bar's markup (issue #737); re-exported where it always was. */
@@ -2252,13 +2252,24 @@ export function supersededLeftOut(n) {
 
 /**
  * Issue #897: which of a bulk preview's failed jobs a later run has superseded, off the fleet reader's cached run window
- * (`supersededOf`), as a Map of job id to that run's; null when the reader is not there or could not read the window. Never throws.
+ * (`supersededOf`), as a Map of each such job (the very object of `jobs`) to that run's id; null when the reader is not there or could not read the
+ * window. By the object, not by its id: an id may have failed on two queues at two times, and a run between the two did only the
+ * older one's work (issue #1885). Never throws.
  */
 export async function supersededAmong(ctx, jobs) {
   if (typeof ctx?.a?.fleet?.supersededOf !== "function") return null;
   try {
-    const got = await ctx.a.fleet.supersededOf(jobs.map((j) => ({ jobId: j.jobId, endedAt: Number(j.finishedOn ?? 0) })));
-    return got instanceof Map ? got : null;
+    const out = new Map();
+    // One reading holds an id once: an id's second failure is asked in the next.
+    for (let left = [...jobs]; left.length > 0; ) {
+      const now = new Map();
+      for (const j of left) if (!now.has(j.jobId)) now.set(j.jobId, j);
+      const got = await ctx.a.fleet.supersededOf([...now.values()].map((j) => ({ jobId: j.jobId, endedAt: Number(j.finishedOn ?? 0) })));
+      if (!(got instanceof Map)) return null;
+      for (const [id, run] of got) if (now.has(id)) out.set(now.get(id), run);
+      left = left.filter((j) => now.get(j.jobId) !== j);
+    }
+    return out;
   } catch {
     return null;
   }
@@ -2306,12 +2317,15 @@ function failedAll({ name, kind, verb, fn }) {
       let jobs = read?.jobs ?? [];
       const among = `${queue ? ` in ${queue}` : ""}${repo ? ` for ${repo}` : ""}${only.before !== null ? ` from before ${only.before}` : ""}`;
       const done = only.replaced && jobs.length > 0 ? await supersededAmong(ctx, jobs) : new Map();
-      if (done === null) return { refusal: REPLACED_UNREAD_SENTENCE, status: 503 };
+      // Issue #1885: a search that stopped before the oldest says so, also where it found nothing.
+      const short = read.examinedAll === false;
+      if (done === null) return { refusal: REPLACED_UNREAD_SENTENCE, status: 503, ownWords: true };
       const looked = jobs.length;
-      if (only.replaced) jobs = jobs.filter((j) => done.has(j.jobId));
+      if (only.replaced) jobs = jobs.filter((j) => done.has(j));
       const beyond = Math.max(0, jobs.length - BULK_MAX);
       jobs = jobs.slice(0, BULK_MAX);
-      if (jobs.length === 0) return { refusal: only.jobIds !== null ? `none of these is a failed job as read now; nothing to do` : only.replaced && looked > 0 ? `no failed job${among} has a later run that completed its work; nothing to do` : `no failed job matches${among}; nothing to do` };
+      const unlooked = short ? `; only the newest ${FAILED_EXAMINE_MAX} of each queue were looked at, so an older one may match` : "; nothing to do";
+      if (jobs.length === 0) return { refusal: only.jobIds !== null ? `none of these is a failed job as read now; nothing to do` : only.replaced && looked > 0 ? `no failed job${among} has a later run that completed its work${unlooked}` : `no failed job matches${among}${unlooked}`, ownWords: true };
       const noRetry = verb === "Retry" ? jobs.filter((j) => typeof j.retryRefusal === "string") : [];
       if (noRetry.length) jobs = jobs.filter((j) => typeof j.retryRefusal !== "string");
       if (noRetry.length && jobs.length === 0) return { refusal: noRetry[0].retryRefusal };
@@ -2321,8 +2335,8 @@ function failedAll({ name, kind, verb, fn }) {
       // leaves those out and says how many; Remove takes them, which is how they leave the queue. Where the run records
       // cannot be read, nothing is left out and the preview says it could not tell, as Retry did before.
       const judged = verb === "Retry" ? await supersededAmong(ctx, jobs) : null;
-      const leftOut = judged === null ? 0 : jobs.filter((j) => judged.has(j.jobId)).length;
-      if (judged !== null) jobs = jobs.filter((j) => !judged.has(j.jobId));
+      const leftOut = judged === null ? 0 : jobs.filter((j) => judged.has(j)).length;
+      if (judged !== null) jobs = jobs.filter((j) => !judged.has(j));
       if (jobs.length === 0) return { refusal: `${noRetryLine ? `${noRetryLine} Every other` : "every"} failed job that matches${queue ? ` in ${queue}` : ""}${repo ? ` for ${repo}` : ""} ran again later and completed, so none needs a retry; Remove clears them` };
       const supersededLine = verb !== "Retry" ? null : judged === null ? SUPERSEDED_UNREAD_SENTENCE : leftOut > 0 ? supersededLeftOut(leftOut) : null;
       const more = only.replaced ? beyond : Number(read.more ?? 0);
@@ -2330,11 +2344,11 @@ function failedAll({ name, kind, verb, fn }) {
       const holds = verb === "Retry" ? await retryHolds(ctx, jobs) : null;
       const reserves = holds === null ? null : new Map([...holds].map(([id, h]) => [id, h.reserve]));
       const reserveOf = (j) => (reserves ? reserves.get(j.jobId) : null);
-      const lines = jobs.map((j) => `${failedLine(j)}${done.has(j.jobId) ? `, done since by ${done.get(j.jobId)}` : ""}${reserves ? reserveTail(reserveOf(j)) : ""}`);
+      const lines = jobs.map((j) => `${failedLine(j)}${done.has(j) ? `, done since by ${done.get(j)}` : ""}${reserves ? reserveTail(reserveOf(j)) : ""}`);
       const floor = read.examinedAll === false && !only.replaced;
       // Issue #1885: what this removal leaves, said of the ids it was given and of the failed jobs it did not look at.
       const unseen = only.replaced ? Number(read.more ?? 0) : 0;
-      const restLines = [...(missing.length > 0 ? [`Left alone, as no failed job now: ${missing.join(", ")}`] : []), ...(unseen > 0 ? [`Not looked at: ${read.examinedAll === false ? "at least " : ""}${plural(unseen, "older failed job")}`] : [])];
+      const restLines = [...(floor && more === 0 ? [`Only the newest ${FAILED_EXAMINE_MAX} failed jobs of each queue were looked at, so older ones may match too`] : []), ...(missing.length > 0 ? [`Left alone, as no failed job now: ${missing.join(", ")}`] : []), ...(unseen > 0 ? [`Not looked at: ${read.examinedAll === false ? "at least " : ""}${plural(unseen, "older failed job")}`] : [])];
       // A count the scan stopped short of is a floor, "at least 3 more match and are", never "3 or more more".
       const past = more > 0 ? notInThisAction(`${floor ? "at least " : ""}${plural(more, "more matches and is", "more match and are")}`, ` (at most ${BULK_MAX} per action)`) : null;
       return {
@@ -5720,7 +5734,7 @@ export async function previewAction(ctx, action) {
   // A refusal names its bar's state only where its status cannot (the snapshot's timeout, a 503 that is not Valkey's),
   // and only one of the slot's own states: a planner's answer may carry a field of that name for something else.
   // Issue #1359: a planner that names the control its refusal is about (`field`, a key) has it said there, under that control.
-  if (out?.refusal) return refuse(ctx, "preview", out.status ?? 400, out.refusal, typeof out.state === "string" && Object.hasOwn(REFUSAL_STATES, out.state) ? out.state : null, out.refusalHtml ?? null, false, typeof out.field === "string" && /^[A-Za-z][A-Za-z0-9]{0,40}$/.test(out.field) ? { field: out.field } : null);
+  if (out?.refusal) return refuse(ctx, "preview", out.status ?? 400, out.refusal, typeof out.state === "string" && Object.hasOwn(REFUSAL_STATES, out.state) ? out.state : null, out.refusalHtml ?? null, out.ownWords === true, typeof out.field === "string" && /^[A-Za-z][A-Za-z0-9]{0,40}$/.test(out.field) ? { field: out.field } : null);
   if (out?.unchanged) {
     const summary = [session.role === "agent" ? `${action.name}: no change needed` : String(out.unchanged)];
     return ctx.json(200, { unchanged: true, action: action.name, summary, ...(session.role === "agent" ? {} : out.extra ?? {}), html: String(unchangedBarHtml({ summary, sentenceHtml: session.role === "agent" ? null : out.unchangedHtml ?? null })) });

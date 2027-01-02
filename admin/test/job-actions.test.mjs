@@ -399,6 +399,23 @@ test("the failed jobs by id, from before an instant, and the longer list with ea
   }
 });
 
+test("a day is found past more newer failures than one search looks at, and what is left is exact (issue #1885)", live, async () => {
+  const v = await freshValkey();
+  try {
+    await makeFailed(v, "pi-jobs", [{ id: "gh-real", data: { kind: "github", repo: "o/a", target: { type: "issue", number: 1 } } }]);
+    const pipe = v.redis.pipeline();
+    for (let i = 0; i < 2100; i += 1) pipe.hset(`bull:pi-jobs:n${i}`, "name", "github", "data", JSON.stringify({ kind: "github", repo: "o/a" }), "opts", "{}", "timestamp", 1, "finishedOn", 5000 + i, "attemptsMade", 1, "failedReason", "x").zadd("bull:pi-jobs:failed", 5000 + i, `n${i}`);
+    for (let i = 0; i < 30; i += 1) pipe.hset(`bull:pi-jobs:o${i}`, "name", "github", "data", JSON.stringify({ kind: "github", repo: "o/a" }), "opts", "{}", "timestamp", 1, "finishedOn", 1000 + i, "attemptsMade", 1, "failedReason", "x").zadd("bull:pi-jobs:failed", 1000 + i, `o${i}`);
+    await pipe.exec();
+    const got = await planFailedBulk({ url: URL12, limit: 20, filter: { before: 5000 } });
+    assert.deepEqual([got.jobs.length, got.jobs[0].jobId, got.more, got.examinedAll], [20, "o29", 10, true]);
+    const list = await listFailedJobs({ url: URL12, filter: { before: 5000 } });
+    assert.deepEqual([list.jobs.length, list.more, list.examinedAll], [30, 0, true]);
+  } finally {
+    await v.done();
+  }
+});
+
 test("planFailedBulk is newest first across every fleet queue: the newest failure on a host queue leads, not the first queue's backlog", live, async () => {
   const v = await freshValkey();
   try {

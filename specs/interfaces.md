@@ -19162,8 +19162,8 @@ in.
 ## INT-CONSOLE-FAILED-API
 
 - **ADDED 2027-01-02 (#1885).** `GET /api/failed` answers the failed jobs of every queue the deployment drains, the newest first, 1000 at most. It takes no parameter: any is a 400. **Producer**: `admin/src/console/failed-api.mjs` over `listFailedJobs` (`admin/src/job-actions.mjs`). **Consumer**: `pi-dispatch failed`, or any program with a session.
-- **Who**: an operator and an agent token, the same answer. A viewer is a 403.
-- **The answer**: `{ count, more?, atLeast?, laterRunsUnread?, jobs }`. `more` is how many failed jobs the list leaves out, and `atLeast` says that `count` and `more` are the least they can be. One job: `{ id, queue, kind, item, flow, failedAt, reason, attempts, laterRun? }`, each null where it is not known. `reason` is the run record's closed word. `laterRun` is the id of a later
+- **Who**: an operator and an agent token, the same answer but for `reasonHeld`. A viewer is a 403.
+- **The answer**: `{ count, more?, laterRunsUnread?, jobs }`. `more` is how many failed jobs the list leaves out. One job: `{ id, queue, kind, item, flow, failedAt, reason, attempts, laterRun? }`, each null where it is not known. `reason` is the run record's closed word, null with `reasonUnread` where the record could not be read in time. One that the catalog does not hold is null with `reasonHeld` for an agent, as on its every other read. `laterRun` is the id of a later
   run that completed the same work, or null where none was found; it is absent from every job where `laterRunsUnread` says that this could not be read.
 - **No words of a failure**: the queue's own text of one is never in it, nor a name of a variable, a path or an issue's text.
 - **The removal** is the console's action `remove-all-failed`, whose body takes `queue` and `repo`, and from now on `before` (a day, `YYYY-MM-DD`) and `replaced` (`true`), or `jobIds` (1 to 100) with nothing beside it. Its preview has `rest` for every role: `{ more, atLeast, unseen, missing }`, how many more match, whether that is the least, how many older ones `replaced` did not look at, and the ids that are no failed job.

@@ -643,8 +643,12 @@ test("--preview removes nothing, --before leaves the newer ones, and --replaced 
   assert.deepEqual(await ids(), all.filter((id) => id !== "gh-done"), "a job without a later completed run stays");
   assert.ok(existsSync(join(fdep.logsDir, "gh-done.json")), "its run record stays");
   assert.deepEqual(rows().map((r) => [r.action, r.target, r.actor.name, r.actor.role]), [["write", "gh-done", "the-agent", "agent"], ["write-applied", "gh-done", "the-agent", "agent"]]);
-  const none = await cli(["remove", "--replaced"]);
-  assert.equal(none.code, 1);
+  // An agent is told that there is nothing to do, in the console's own words.
+  for (const [args, words] of [[["--replaced"], /no failed job has a later run that completed its work; nothing to do/], [["gh-nope"], /none of these is a failed job as read now; nothing to do/], [["--all", "--before", "2020-01-01"], /no failed job matches from before 2020-01-01; nothing to do/]]) {
+    const none = await cli(["remove", ...args]);
+    assert.equal(none.code, 1);
+    assert.match(none.err, words);
+  }
 
   const old = await cli(["remove", "--all", "--before", BETWEEN, "--json"]);
   assert.deepEqual(JSON.parse(old.out), { removed: ["gh-old"], stayed: [], left: { more: 0 } });

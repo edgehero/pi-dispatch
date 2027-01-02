@@ -107,7 +107,7 @@ export const BULK_MAX = 100;
 export const FAILED_LIST_MAX = 1000;
 
 /** How many failed jobs a bulk plan examines per queue at most, so a deployment with a huge failed set stays bounded. */
-const FAILED_EXAMINE_MAX = 2000;
+export const FAILED_EXAMINE_MAX = 2000;
 const FAILED_PAGE = 200;
 
 /**
@@ -546,8 +546,9 @@ async function readFailed({ url, filter = {}, limit = BULK_MAX, most, described 
   const onlyIds = filter?.jobIds ?? null;
   if (before !== null && !Number.isSafeInteger(before)) return { invalid: "filter.before must be an instant in ms" };
   if (onlyIds !== null && (!Array.isArray(onlyIds) || onlyIds.length > BULK_MAX || onlyIds.some((id) => typeof id !== "string" || !JOB_ID_RE.test(id)))) return { invalid: `filter.jobIds must be at most ${BULK_MAX} job ids` };
-  // Whether a job can be left out by what it is, so that what was not examined cannot be counted as a match.
-  const choosy = onlyRepo !== null || before !== null;
+  // Whether a job can be left out by what it is, so that what was not examined cannot be counted as a match. A day is no such
+  // thing: the queue holds its failures by when they failed, so the newer ones are counted and passed over (issue #1885).
+  const choosy = onlyRepo !== null;
   const matches = (job) => (onlyRepo === null || job.data?.repo === onlyRepo) && (before === null || (Number.isFinite(job.finishedOn) && job.finishedOn < before));
   const rowOf = (job, name) => {
     const target = targetOf(job.data);
@@ -584,8 +585,9 @@ async function readFailed({ url, filter = {}, limit = BULK_MAX, most, described 
       let exhausted = false;
       // Without a filter a queue gives at most `cap`, so it is read in pages of `cap`; with one, in full pages.
       const pageSize = !choosy ? Math.min(FAILED_PAGE, cap) : FAILED_PAGE;
-      for (let start = 0; ; start += pageSize) {
-        if (start >= FAILED_EXAMINE_MAX) {
+      const newer = before === null ? 0 : await (await q.client).zcount(queueKeyOf(q, QUEUE_KEY.failed), before, "+inf");
+      for (let start = newer; ; start += pageSize) {
+        if (start - newer >= FAILED_EXAMINE_MAX) {
           if (choosy) examinedAll = false;
           break;
         }
@@ -615,7 +617,7 @@ async function readFailed({ url, filter = {}, limit = BULK_MAX, most, described 
       // Without a filter the rest of this queue is counted exactly from its failed count, never read.
       if (!choosy && !exhausted) {
         const total = await q.getFailedCount();
-        leftover += Math.max(0, (Number.isSafeInteger(total) ? total : 0) - read);
+        leftover += Math.max(0, (Number.isSafeInteger(total) ? total : 0) - newer - read);
       }
     }
     candidates.sort(newestFirst);

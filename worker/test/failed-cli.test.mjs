@@ -4,11 +4,11 @@ import { FAILED_USAGE, REMOVE_WORDS, runFailed } from "../src/failed-cli.mjs";
 import { main } from "../src/cli.mjs";
 
 // `pi-dispatch failed` (issue #1885): what it refuses before anything is sent, what it sends, who it asks, and what it says is left.
-// The served console and a real Valkey are admin/test/failed-jobs.integration.test.mjs.
+// The served console and a real Valkey are admin/test/console-run-actions.integration.test.mjs.
 const job = (id, over = {}) => ({ id, queue: "pi-jobs", kind: "github", item: "acme/web#4", flow: "fix", failedAt: "2026-12-30T10:20:30.000Z", reason: "worker-error", attempts: 2, laterRun: null, ...over });
 const target = (jobId) => ({ jobId, queue: "pi-jobs", target: "acme/web#4" });
 
-async function run(argv, { role = "agent", yes = true, list = { count: 1, jobs: [job("gh-1")] }, status = 200, targets = [target("gh-1")], rest = { more: 0, atLeast: false, unseen: 0, missing: [] }, result = null, refusal = null, env = {} } = {}) {
+async function run(argv, { role = "agent", yes = true, list = { count: 1, jobs: [job("gh-1")] }, status = 200, targets = [target("gh-1")], rest = { more: 0, atLeast: false, unseen: 0, missing: [] }, result = null, lost = null, refusal = null, env = {} } = {}) {
 	const out = [], err = [], log = [];
 	const makeClient = () => ({
 		async getJson(path) { log.push(path); return path === "/api/whoami" ? { status: 200, json: { role } } : { status, json: list }; },
@@ -16,6 +16,7 @@ async function run(argv, { role = "agent", yes = true, list = { count: 1, jobs: 
 			log.push([name, body]);
 			if (refusal) return { refusal };
 			if (!(await confirm({ targets, rest }))) return { declined: true };
+			if (lost) throw lost;
 			return { ok: true, result: result ?? { results: targets.map((t) => ({ jobId: t.jobId, ok: true })) } };
 		},
 		async logout() { log.push("logout"); },
@@ -71,10 +72,20 @@ test("what stays, what is left and what is not known is said, in words and in --
 	assert.equal((await run(["remove", "--all"], { refusal: "no failed job matches; nothing to do" })).err, "error: no failed job matches; nothing to do");
 });
 
+test("an answer that never came after the console was told to remove is not known, and said as that; before it nothing was removed", async () => {
+	const lost = Object.assign(new Error("the console at 127.0.0.1:4777 did not answer POST /api/actions/remove-all-failed/confirm within 15 s"), { name: "ConsoleError" });
+	const got = await run(["remove", "--all", "--json"], { lost });
+	assert.equal(got.code, 1);
+	assert.match(got.err, /within 15 s\. Not known: these jobs may be gone or not\. Look with pi-dispatch failed list before you do this again/);
+	assert.deepEqual(JSON.parse(got.out), { removed: null, unconfirmed: ["gh-1"] });
+	assert.ok(got.log.includes("logout"));
+});
+
 test("the list says each job, whether a later run did it, and how many it does not show", async () => {
 	const got = await run(["list"], { list: { count: 7, more: 5, jobs: [job("gh-1", { laterRun: "gh-8" }), job("gh-2", { reason: null, item: null, attempts: 1 })] } });
 	assert.match(got.out, /^gh-1 {2}acme\/web#4 {2}fix {2}failed 2026-12-30 10:20 UTC\n {4}worker-error, 2 attempts\. Done since by gh-8\.\ngh-2 {2}no item[^\n]*\n {4}no reason on record, 1 attempt\. No later run that did it was found\.\n5 more failed, older than these\.$/);
 	assert.match((await run(["list"], { list: { count: 1, laterRunsUnread: true, jobs: [job("gh-1", { laterRun: undefined })] } })).out, /Whether a later run did it could not be read\./);
+	assert.match((await run(["list"], { list: { count: 2, jobs: [job("gh-1", { reason: null, reasonHeld: true }), job("gh-2", { reason: null, reasonUnread: true })] } })).out, /its reason is for a person to read, 2 attempts[^]*its reason could not be read, 2 attempts/);
 	assert.equal((await run(["list"], { list: { count: 0, jobs: [] } })).out, "No failed job.");
 	assert.match((await run(["list"], { status: 404, list: null })).err, /older than this command/);
 	assert.match((await run(["list"], { status: 403, list: { error: "no viewer" } })).err, /no viewer/);

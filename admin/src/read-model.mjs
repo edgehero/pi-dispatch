@@ -8562,20 +8562,23 @@ export function createFleetReader(
     },
     /**
      * Issue #1885: the newest record of each run `ids` names, a Map: the wide window's where it holds them, and by id past it, a few at
-     * a time and `timeoutMs` for all. One that was not read is not in the map, which is not that the run has none. Never throws.
+     * a time and `timeoutMs` for all. One that was not read is in the map's `unread`, since that is not that the run has none. Never throws.
      */
-    async recordsOfRuns(ids, { timeoutMs = 4_000, most = 200, atOnce = 20 } = {}) {
-      const out = new Map();
+    async recordsOfRuns(ids, { timeoutMs = 4_000, atOnce = 20 } = {}) {
+      const out = Object.assign(new Map(), { unread: new Set() });
       const wanted = new Set(ids);
       const until = performance.now() + timeoutMs;
       const window = await withTimeout(wideRuns(), timeoutMs, null).catch(() => null);
       for (const r of window?.runs ?? []) if (wanted.has(r.jobId) && !out.has(r.jobId)) out.set(r.jobId, r);
-      const missing = [...wanted].filter((id) => !out.has(id)).slice(0, most);
+      const missing = [...wanted].filter((id) => !out.has(id));
       for (let i = 0; i < missing.length; i += atOnce) {
         const left = Math.ceil(until - performance.now());
-        if (left <= 0) break;
+        if (left <= 0) {
+          for (const id of missing.slice(i)) out.unread.add(id);
+          break;
+        }
         const got = await Promise.all(missing.slice(i, i + atOnce).map((id) => runByIdRead(id, { timeoutMs: left }).catch(() => null)));
-        for (const g of got) if (g?.record) out.set(g.record.jobId, g.record);
+        got.forEach((g, n) => { if (g?.record) out.set(missing[i + n], g.record); else if (g?.missing !== true) out.unread.add(missing[i + n]); });
       }
       return out;
     },
