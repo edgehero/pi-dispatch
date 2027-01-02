@@ -254,7 +254,7 @@ import { makeTaskEnds } from "./task-end.mjs";
 import { makeSettled } from "./settled.mjs";
 import { makeTaskPictures } from "./task-pictures.mjs";
 import { scrubCredentials } from "./redact.mjs";
-import { makeFindAgent, makeFindQuestionPause, makeCheckAutomationGone, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckOnlyWhenOff, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeFindPlanCredit, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindRequires, makeFindTriggerSize, makeFindKnowledge, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
+import { makeFindAgent, makeFindQuestionPause, makeCheckAutomationGone, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckOnlyWhenOff, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeFindOptionalModels, makeFindPlanCredit, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindRequires, makeFindTriggerSize, makeFindKnowledge, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
 import { makePauseBoard } from "./question-pause.mjs";
 import { makeQuestionPauseStore } from "./question-pause-store.mjs";
 import { makeDefaultBranchLook, makeEndLostPause } from "./question-pause-ends.mjs";
@@ -2238,9 +2238,10 @@ export async function startWorker(
 	const startersDir = startersDirOf(onceTriggersFile);
 	// Issue #1008: the quota reserve's trigger flag is read from that same file, by the owner host that holds the job.
 	const reserveGranted = makeCheckQuotaReserve({ triggersPath: onceTriggersFile });
+	const optionalNamed = makeFindOptionalModels({ triggersPath: onceTriggersFile });
 	// Issue #1606: and so is an automation's mark for the credit that comes with its login's plan.
 	const creditMarked = makeFindPlanCredit({ triggersPath: onceTriggersFile });
-	const subscriptions = configuredSubscriptions({ config, redis, now: () => Number(now()), reserveGranted, creditMarked, log });
+	const subscriptions = configuredSubscriptions({ config, redis, now: () => Number(now()), reserveGranted, optionalNamed, creditMarked, log });
 	// Issue #1605: the logins this host keeps, ids only, for its capability row: work on one of them is sent here.
 	const keptLogins = makeKeptLogins(subscriptions?.auth);
 	const planUse = subscriptions?.runtime ? makePlanUse({ redis, host: config.workerName, runtime: subscriptions.runtime, runsSince: (sinceMs) => readLocalRuns({ logsDir: config.logsDir, sinceMs }).records, now: () => Number(now()), log }) : null;

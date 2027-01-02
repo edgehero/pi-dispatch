@@ -23,11 +23,11 @@ export const TWO = [["anthropic", "claude-a", "claude-b"], ["openai", "chatgpt-a
 export const API = { anthropic: { api: "anthropic-messages", baseUrl: "https://api.anthropic.com" }, openai: { api: "openai-responses", baseUrl: "https://api.openai.com/v1" } };
 export const MODEL = { anthropic: "claude-opus-5-5", openai: "gpt-6.1-sol" };
 export const refOf = (provider) => `${provider}/${MODEL[provider]}`;
-export const plan = (used) => ({ five_hour: { utilization: used, resets_at: new Date(NOW + 5 * HOUR).toISOString() }, seven_day: { utilization: 10, resets_at: new Date(NOW + 90 * HOUR).toISOString() }, extra_usage: { is_enabled: false } });
+export const plan = (used, extra = false) => ({ five_hour: { utilization: used, resets_at: new Date(NOW + 5 * HOUR).toISOString() }, seven_day: { utilization: 10, resets_at: new Date(NOW + 90 * HOUR).toISOString() }, extra_usage: { is_enabled: extra } });
 export const jobOf = (provider, logins) => withLogins({ provider, model: MODEL[provider], models: [refOf(provider)] }, logins);
 export const refused = (provider) => ({ code: 1, exitLineCode: 1, exitAuth: "verified", aborted: false, turns: 1, tokens: { input: 1, output: 0, cost: 0, metered: true, calls: 1, sessions: 1 }, providerFailure: { kind: "quota-exhausted", subscriptionProvider: provider, ...(provider === "openai" ? { subscriptionCode: "usage_limit_reached", resetAt: NOW + 5 * HOUR } : {}) } });
 
-export async function world({ rows = ROWS, bindings = DEFAULTS, host = "h", signIn = rows.filter((row) => row.ownerHost === host).map((row) => row.id), reserve = null, redis = modelSelectionRedis(), credits = null } = {}) {
+export async function world({ rows = ROWS, bindings = DEFAULTS, host = "h", signIn = rows.filter((row) => row.ownerHost === host).map((row) => row.id), reserve = null, redis = modelSelectionRedis(), credits = null, optionalModels = null, optionalNamed = () => null } = {}) {
 	/** What the world is made of; `afterRead`, when set, runs after each read of the connections file. */
 	const made = {};
 	const policy = { version: rows.some((row) => row.credit) ? 2 : 1, connections: rows, bindings: { ...bindings } };
@@ -45,7 +45,7 @@ export async function world({ rows = ROWS, bindings = DEFAULTS, host = "h", sign
 		async validate() {},
 		async login({ connection }) { return mint(connection.provider, connection.id); },
 		async refresh({ credential, connection }) { return note(idIn(`x.${credential.refresh.split(".")[1]}`), mint(connection.provider, connection.id)); },
-		async usage({ access }) { return note(idIn(access), plan(used[idIn(access)] ?? 20)); },
+		async usage({ access }) { return note(idIn(access), plan(used[idIn(access)] ?? 20, made.extra === idIn(access))); },
 	};
 	const auth = createAuthService({ readPolicy: () => { const read = structuredClone(policy); made.afterRead?.(); return read; }, host, now, store, adapters: { "openai-chatgpt": adapter, "pi-anthropic-oauth@0.3.6": adapter } });
 	for (const id of signIn) await auth.login(id);
@@ -53,7 +53,7 @@ export async function world({ rows = ROWS, bindings = DEFAULTS, host = "h", sign
 	const watched = Object.fromEntries(Object.entries(quota).map(([name, fn]) => [name, (identity, ...rest) => note(identity.connectionId, fn(identity, ...rest))]));
 	// Issue #1606: the credits of these logins, made over this world's sign-in service (plan-credit-runtime.mjs), or none.
 	const planCredits = credits === null ? null : credits({ auth, now });
-	const runtime = makeSubscriptionRuntime({ auth, quota: watched, ...(planCredits ? { credits: planCredits } : {}), now, quotaReservePercent: reserve, lookup: (provider) => API[provider], packageRootFor: (_adapter, login) => note(login, policy.connections.filter((row) => row.id === login).map(({ root, digest }) => ({ root, digest }))[0] ?? null) });
+	const runtime = makeSubscriptionRuntime({ auth, quota: watched, ...(planCredits ? { credits: planCredits } : {}), now, quotaReservePercent: reserve, optionalModels, optionalNamed, lookup: (provider) => API[provider], packageRootFor: (_adapter, login) => note(login, policy.connections.filter((row) => row.id === login).map(({ root, digest }) => ({ root, digest }))[0] ?? null) });
 	/** The logins `step` read or wrote anything of. */
 	const touched = async (step) => { seen.clear(); const answer = await step(); return { answer, ids: [...seen].sort() }; };
 	const identity = async (provider, id) => subscriptionIdentity(await auth.check(provider, { login: id }));

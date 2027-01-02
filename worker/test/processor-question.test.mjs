@@ -1210,7 +1210,7 @@ async function waiting({ during = () => {}, after = { ...spent(0.5, 5), code: 0,
 	const w = await deployment({ policy: policy ?? (() => ({ ok: true, entry, index: 0 })) });
 	const pauses = makeQuestionPauseStore({ redis: await client(), now: w.clock.now });
 	const runId = `run-${randomBytes(4).toString("hex")}`;
-	Object.assign(w, { pauses, runId, redis: ledger(), did: [], none: [], tokens: [], mcp: [], after });
+	Object.assign(w, { pauses, runId, redis: ledger(), did: [], none: [], tokens: [], mcp: [], ran: [], after });
 	const holds = { frozen() {}, running() {}, giveBack: async () => {}, take: async () => ({ ok: true }), asleep() {}, sharing: () => false, sharedKept: () => null, gone: () => true, leave: async () => {} };
 	w.view = async () => pauses.read(w.id);
 	w.job = { ...review(w.repo), maxCostMicros: 2 * USD, trigger: { deliveryId: "d", sender: { id: 7 }, matched: { index: 0, type: "label", label: "x" } }, ...jobOver };
@@ -1230,6 +1230,7 @@ async function waiting({ during = () => {}, after = { ...spent(0.5, 5), code: 0,
 			w.did.push(["start", job.maxCostMicros]);
 			w.tokens.push(token);
 			w.mcp.push(mcpGrants.map((grant) => grant.token));
+			w.ran.push(job);
 			if (waking !== null) pausing.onAnswered(waking.wait);
 			if (waking !== null) return Promise.resolve({ aborted: false, exitAuth: "verified", ...w.after });
 			const text = questionFileText(asks);
@@ -1396,6 +1397,27 @@ test("issue #1264: a run that slept starts its next container with an MCP server
 	assert.deepEqual([out.outcome, w.mcp, asked], ["completed", [["notes-token-1"], ["notes-token-7"]], Array(3).fill([["notes"], "b"])]);
 	const [gone, ended] = await sleeps(() => ({ refused: "mcp-sign-in-needed", name: "notes", why: "signed out" }));
 	assert.deepEqual([gone.mcp.length, ended.outcome, (await gone.store.read(gone.id)).record.state, gone.redis.month()], [1, "completed", "answered", 0.2 * USD], "no container, the money back, and the answer waits for its own run, whose pickup says what is missing");
+});
+
+test("issue #1847: a run that slept goes on without an optional helper whose sign-in ended meanwhile, and records it", { skip }, async () => {
+	const board = makePauseBoard();
+	const helper = "openai/h", ended = [], logs = [];
+	// Due for a renewal at once, and its plan has none to give.
+	const lease = { provider: "openai", connectionId: "chatgpt-a", adapter: "openai-chatgpt", generation: 1, optional: true, deadlineAt: Date.now() + 60_000, expiresAt: Date.now() + 3_600_000, env: { OPENAI_API_KEY: "token.openai" } };
+	const w = await waiting({ board, job: { models: ["anthropic/m", helper], auxiliaryModels: [helper] }, policy: () => ({ ok: true, entry: { on: { type: "label", any: ["x"] }, run: { kind: "github", flow: "review", provider: "anthropic", model: "m", maxTurns: 20, awaitInput: true, models: ["anthropic/m", helper], auxiliaryModels: [helper] } }, index: 0 }), during: async (at) => {
+		if ((await at.store.read(at.id)).record.state !== "open") return;
+		board.wanted({ memMiB: 1 });
+		if ((await at.view())?.state === "asleep") await at.answer();
+	}, over: {
+		activityLimits: { idleMinutes: 30, stallMinutes: 0 },
+		imagePreflight: async () => ({ ok: true, piVersion: "1.7.0", capabilities: ["exitAuth", "awaitInput", "questions", "questionPause", "idleWatch", "credentialRefresh", "subscriptionAuth", "modelPolicy", "costCap"] }),
+		subscriptionAuthRequired: async () => true, subscriptionProviders: async () => ["openai"], prepareSubscriptionAuth: async () => ({ ok: true, snapshots: [lease] }), validateSubscriptionAuth: async () => true,
+		extendSubscriptionAuth: async () => null, noteHelperEnded: (provider) => ended.push(provider), log: (event, fields) => logs.push([event, fields?.provider]),
+	} });
+	const out = await w.go();
+	assert.equal(out.outcome, "completed", JSON.stringify(out));
+	assert.deepEqual(w.ran.map((job) => [job.models, job.auxiliaryModels ?? []]), [[["anthropic/m", helper], [helper]], [["anthropic/m"], []]]);
+	assert.deepEqual([ended, logs.filter(([event]) => event === "helper_login_ended")], [["openai"], [["helper_login_ended", "openai"]]]);
 });
 
 test("issue #1567: a wait that ends without an answer is the run that ended on its question: settled once, one comment, the question open, and the answer starts a new run", { skip }, async () => {

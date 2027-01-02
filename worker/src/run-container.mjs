@@ -752,6 +752,7 @@ export function makeRunContainer({
 			// Issue #1843: pi's runner holds pi to the list, call by call. Another agent takes the one model the pickup checked against it, and its runner stops one that takes another.
 			allowedModels: agentStart === null && Array.isArray(job.models) && job.models.length > 0 ? job.models : null,
 			auxiliaryModels: job.auxiliaryModels ?? null,
+			optionalHelpers: agentStart === null ? job.mayMiss ?? null : null,
 			subscriptionAuth,
 			// Issue #888: the activity watch's limits, only with a channel for its counters (above). Without one the runner is
 			// asked for nothing and the job keeps the wall clock, so a counter no one reads is never written.
@@ -1284,6 +1285,7 @@ export function makeRunContainer({
 							requestStop?.("credential-expired");
 						} catch {}
 					},
+					onHelperEnded: credentialRefresh?.onHelperEnded,
 				});
 				refresher.start();
 			}

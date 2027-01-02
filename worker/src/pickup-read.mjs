@@ -18,6 +18,7 @@
  * (`readModelWorlds`), and `dependsOnOf` names what an answer turns on. A fact that was not read makes its world `unread`,
  * whatever the step would have said without it.
  */
+import { withoutHelpers } from "./optional-helpers.mjs";
 import { dayKey, monthKey, weekKey } from "./budget.mjs";
 import { MODEL_COOLDOWN_MAX_MS, loginCooldownsKey, modelCooldownKey } from "./model-cooldowns.mjs";
 import { builtinModel as catalogModel, checkModelsKnown, isTransientOverlayRead, pickupModelGates } from "./model-catalog.mjs";
@@ -97,7 +98,7 @@ function storeOf({ now, limits, cooldowns, loginCooldowns, spentOf }, unread) {
  * candidate drawn first (null without a pool), with which of its agents where it has a line for more than one (issue #1843) and whether a model server's slot is free. `data` is a new job's data as its
  * trigger makes it. `facts` are the deployment's:
  *   - `now`, `settings` (effective), `allowedModels`, `modelRoles`, `modelPools` (issue #1683), `limits` (null when unread), `quotaReserve`
- *     (`run.quotaReserve`), `planCredit` (`run.planCredit`, issue #1606);
+ *     (`run.quotaReserve`), `optionalModels` (`run.optionalModels`, null for none, issue #1847), `planCredit` (`run.planCredit`, issue #1606);
  *   - `endpoints`, and `overlay()`, the overlay models.json (a throw is its own answer, as at a pickup);
  *   - `status`, the published subscriptions; `cooldowns`, ref to its end or null, null when unread, for an API key, and
  *     `loginCooldowns`, ref to a map of a login's id to its end (issue #1605); `spentOf(ref, window)`,
@@ -105,7 +106,7 @@ function storeOf({ now, limits, cooldowns, loginCooldowns, spentOf }, unread) {
  *   - `jobLogins(data, { project })` (issue #1605), the logins the job uses, as the pickup asks for them (index.mjs), null
  *     for each host's default, awaited. Never `data`'s own. `movable` false where no list moves such a job (issue #1778). `jobLimits(data, { project })` (issue #1778) what holds it to some logins,
  *     `{ allowed }` or `{ refused }` (login-limits.mjs `chooseLogins`).
- * `host` is `{ name, venue, credProviders, reservePercent, agentJobs }`, `credProviders` and `agentJobs` (issue #1843, how it stands with each agent that is not pi) null where it says nothing.
+ * `host` is `{ name, venue, credProviders, reservePercent, optionalModels, agentJobs }`, `credProviders` and `agentJobs` (issue #1843, how it stands with each agent that is not pi) null where it says nothing.
  *
  * Answers `{ at, state, ... , left, servers }`: `state` `go` with `job` and `checked`, `holds` with `why` and `until`
  * (and `credit`, why the credit of a full plan does not help, plan-credit.mjs `CREDIT_WHYS`), `refuses` with `reason`, or `unread` with `missing`. `left` is each model the walk passed over with the worker's reason.
@@ -117,7 +118,7 @@ export async function readModelStep(queued, facts, at) {
 	// Issue #1683: the shared pool the job names, as it stands and in this world's project, where the pickup asks for it (index.mjs).
 	const pooled = resolveModelPool(queued, facts.modelPools ?? {}, at.project);
 	const data = pooled.data ?? queued;
-	const { now, settings, allowedModels = null, modelRoles = {}, endpoints = [], lookup = catalogModel, status = null, quotaReserve = false, planCredit = null } = facts;
+	const { now, settings, allowedModels = null, modelRoles = {}, endpoints = [], lookup = catalogModel, status = null, quotaReserve = false, optionalModels = null, planCredit = null } = facts;
 	const creditMarked = async () => (typeof planCredit === "boolean" ? planCredit : null);
 	const limits = facts.limits ?? [];
 	const { host } = at;
@@ -161,7 +162,7 @@ export async function readModelStep(queued, facts, at) {
 		const redis = storeOf({ ...facts, limits }, unread);
 		const published = publishedSubscriptions(status, host.name, { now: clock, unread });
 		const runtime = makeSubscriptionRuntime({
-			...published, credits: publishedCredits({ viewOf: (id) => status?.connections?.find((row) => row.id === id && row.ownerHost === host.name)?.credit ?? null, marked: creditMarked }), now: clock, lookup, defaultBackend: host.venue ?? "local", quotaReservePercent: host.reservePercent ?? null, reserveGranted: async () => quotaReserve,
+			...published, credits: publishedCredits({ viewOf: (id) => status?.connections?.find((row) => row.id === id && row.ownerHost === host.name)?.credit ?? null, marked: creditMarked }), now: clock, lookup, defaultBackend: host.venue ?? "local", quotaReservePercent: host.reservePercent ?? null, reserveGranted: async () => quotaReserve, optionalModels: host.optionalModels ?? null, optionalNamed: async () => optionalModels,
 			// A connected row's adapter is the verified one its host loaded (auth-connections.mjs `safe`).
 			packageRootFor: () => ({ root: "published" }),
 		});
@@ -230,6 +231,8 @@ export async function readModelStep(queued, facts, at) {
 			left.set(ref, { ref, reason: checked.wait ?? checked.reason, freeAt: until });
 			return answer(checked.wait ? { state: "holds", why: checked.wait, until, ...(checked.credit === undefined ? {} : { credit: checked.credit }) } : { state: "refuses", reason: checked.reason });
 		}
+		// Issue #1847: the helpers it would start without, which everything from here on no longer counts.
+		job = withoutHelpers(job, checked.omitted);
 		// Before paid extra usage a next login with room for a model that is full here has the job (login-next.mjs `beforePaid`).
 		if (base !== null && at.moved === undefined && facts.movable !== false && (checked.managed ?? []).some((row) => row.onExtraUsage === true)) {
 			const moved = await nextOf(true);
@@ -255,7 +258,7 @@ export async function readModelStep(queued, facts, at) {
 		const lacks = others ? jobShortfall(job, { packages: facts.packages === true }) : [];
 		const billed = !others && !onCredit && reserveVerdict(job, { notional, modelEndpoints: { endpoints, models: endpoints.length > 0 ? overlay() : null }, builtinModel: lookup }).reserve === "cap";
 		return answer({
-			state: "go", job, ref, plans: (Array.isArray(checked.managed) ? checked.managed : []).map((row) => ({ id: row.connectionId, provider: row.provider, ...(row.onCredit === true ? { credit: true } : {}), ...(how[row.provider] === undefined ? {} : { how: how[row.provider] }) })),
+			state: "go", job, ref, ...(checked.omitted ? { omitted: checked.omitted } : {}), plans: (Array.isArray(checked.managed) ? checked.managed : []).map((row) => ({ id: row.connectionId, provider: row.provider, ...(row.onCredit === true ? { credit: true } : {}), ...(how[row.provider] === undefined ? {} : { how: how[row.provider] }) })),
 			...(others ? { agent: job.agent, lacks: lacks.map(({ guarantee, from }) => ({ guarantee, from })) } : {}),
 			gate: gates.refused ? { reason: gates.refused, why: gates.why ?? null } : null, keyless,
 			reserve: { billed, amountMicros: job.maxCostMicros ?? null, rows: onCredit || others ? [] : billedModelRows(modelDollarRows(limits, job.models ?? null), notional) },
@@ -284,7 +287,7 @@ function situationsOf(hosts, status, logins) {
 			const row = publishedConnection(status, host.name, provider, { login: loginOf({ logins }, provider) });
 			return row === null ? null : [row.managed, row.ok, row.reason ?? null, row.connectionId ?? null];
 		});
-		const key = JSON.stringify([host.venue ?? null, host.credProviders ?? null, host.reservePercent ?? null, plans, ...(host.agentJobs === undefined ? [] : [host.agentJobs])]);
+		const key = JSON.stringify([host.venue ?? null, host.credProviders ?? null, host.reservePercent ?? null, host.optionalModels ?? null, plans, ...(host.agentJobs === undefined ? [] : [host.agentJobs])]);
 		if (byFacts.has(key)) byFacts.get(key).names.push(host.name);
 		else byFacts.set(key, { ...host, names: [host.name] });
 	}

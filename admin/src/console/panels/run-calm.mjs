@@ -26,6 +26,7 @@ import { workItemOfRun, workMergeText } from "../../work-view.mjs";
 import { isNoLimit } from "../../no-limit-words.mjs";
 import { didBy, planUsedParts, refusedToolsText } from "../../run-agent.mjs";
 import { runWhen, toldText } from "../../when-done.mjs";
+import { missingHelpersOf } from "../../missing-helpers.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { backOf } from "../away-rows.mjs";
 import { html } from "../html.mjs";
@@ -37,7 +38,7 @@ import { wfCard } from "./frame.mjs";
 import { runRefusedHosts } from "./network-parts.mjs";
 import { ageWords, hrefTo } from "./overview.mjs";
 import { endedCallText } from "@edgehero/pi-dispatch/hung";
-import { artifactHref, capChargeMicros, continuedAs, costParts, deliveryClause, endedWord, goesOn, hungHtml, loadedText, outcomeRows, relatedText, runCould, runEndedOutcome, runEndedProps, runKeptFiles, runNoLimit, runTerminal, tookText } from "./run-ended.mjs";
+import { artifactHref, capChargeMicros, continuedAs, costParts, deliveryClause, endedWord, goesOn, hungHtml, loadedText, missingHelpersHtml, outcomeRows, relatedText, runCould, runEndedOutcome, runEndedProps, runKeptFiles, runNoLimit, runTerminal, tookText } from "./run-ended.mjs";
 import { rerunRefusal, forkOffer, runActionsPanel, runInbox, runQuestion, waitsOnRecord } from "./run-actions.mjs";
 import { requestOfRun } from "./request.mjs";
 import { laterProgress, quietOf, recoveryKey, runAttempt, runCouldRead, runJourney, runLiveFacts, runLiveProgress, runMergeGate, runRecovery, runStateOf, runWorkspace, spentSoFar, standsStill, workingOn } from "./run-live.mjs";
@@ -87,9 +88,10 @@ export function runOut(view) {
   const add = open && review === "none" && operator && Number.isSafeInteger(t?.index) && reviewOfAutomation(t) === null ? hrefOf("trigger-merging", { index: t.index }) : null;
   const change = pull === null ? pairs.find(([k]) => k === "Change")?.[1] ?? null : null;
   const hosts = view.data?.refusals?.count ?? 0;
-  const never = endedBeforeContainer(r), tools = refusedToolsText(r), hungCall = endedCallText(r.limits?.ended);
+  const never = endedBeforeContainer(r), tools = refusedToolsText(r), hungCall = endedCallText(r.limits?.ended), gone = missingHelpersOf(r);
   const lines = ui.lineList([
     checks === null || never ? null : { mark: ui.mark(checks.mark), title: "Checks", small: checks.text, href: "#p-wr-outcome" },
+    gone.length === 0 ? null : { mark: ui.mark(), title: `Went without ${gone.length === 1 ? "a helper" : plural(gone.length, "helper")}`, small: html`<span>${missingHelpersHtml(r, view)}</span>`, href: "#p-wr-outcome" },
     review === null || never ? null : { mark: ui.mark(reviewMark(review)), title: "Review", small: add === null ? review : "none: add one", href: add ?? (verdict ? "#p-wr-review" : "#p-wr-outcome") },
     merges === null ? null : { mark: ui.mark(merges === "cleanly" ? "ready" : merges === "a conflict" ? "fix" : null), title: "Merges", small: merges, href: "#p-wr-work" },
     after === null ? null : { mark: ui.mark(), title: "After the merge", small: after, href: "#p-wr-outcome" },

@@ -42,6 +42,7 @@ An automation's Edit tab, calm: every setting it can have, a line each, with its
 | Thinking | `run.thinkingLevel` |
 | Signed in as | `run.logins`, `run.onlyLogins` |
 | Side work | `run.auxiliaryModels` |
+| Goes without | `run.optionalModels` |
 | May ask you | `run.awaitInput`, `run.question` |
 | Council first | `run.council` |
 | Waits for an answer | `run.pauseHours`, `run.whilePaused` |

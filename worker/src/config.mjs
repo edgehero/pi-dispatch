@@ -310,6 +310,20 @@ export function allowedModelsFrom(env) {
 	return list;
 }
 
+/**
+ * `PI_OPTIONAL_MODELS` (issue #1847): the helper models (`run.auxiliaryModels`) a job on this machine may go without while their plan has no room
+ * or their sign-in ended, or null. The same grammar and refusals as PI_ALLOWED_MODELS. A model that is no helper of a job counts for nothing there.
+ */
+export function optionalModelsFrom(env) {
+	const raw = env.PI_OPTIONAL_MODELS;
+	if (raw === undefined || raw === "") return null;
+	if (/\s/.test(raw)) throw configError("invalid PI_OPTIONAL_MODELS: write the list with no spaces (a/b,c/d) -- a shell that sources .env cuts an unquoted value at the first space, so the list would be another one");
+	const list = raw.split(",");
+	const problem = modelListProblem(list);
+	if (problem !== null) throw configError(`invalid PI_OPTIONAL_MODELS: the list ${problem}`);
+	return list;
+}
+
 /** `PI_MERGE_GATE` (issue #834): absent, empty or `on` is on, `off` is off, anything else refuses the start. */
 export function mergeGateSwitch(raw) {
 	if (raw === undefined || raw === "" || raw === "on") return true;
@@ -652,6 +666,7 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		// triggers with run.quotaReserve start on a connection this host owns; the rest wait (subscription-runtime.mjs).
 		// Unset or empty is off. ENV ONLY, read on the owner host, like the connection policy it narrows.
 		quotaReservePercent: optionalBoundedInt(env, "PI_QUOTA_RESERVE_PERCENT", 1, 99),
+		optionalModels: optionalModelsFrom(env), // issue #1847: the helpers a job may go without here; an automation's own list wins
 		// Issue #834: the deployment's switch for the merge gate, on unless PI_MERGE_GATE=off. Off, no gate is queued and a
 		// queued one records `stop-switch`. Any other value refuses the start: a typo must not leave the gate on unseen.
 		mergeGate: mergeGateSwitch(env.PI_MERGE_GATE),

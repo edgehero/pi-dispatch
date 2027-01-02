@@ -15,7 +15,7 @@ import { triggerEntryDigest } from "./trigger-edit-core.mjs";
 export const AUTOMATION_CHANGED_KEY = "automation:changed";
 /** What the page calls its models, its limits and its instructions, in the words of the file. */
 export const CHANGE_FIELDS = Object.freeze({
-  models: Object.freeze(["provider", "model", "models", "modelSelection", "fallbackModels", "auxiliaryModels", "thinkingLevel"]),
+  models: Object.freeze(["provider", "model", "models", "modelSelection", "fallbackModels", "auxiliaryModels", "optionalModels", "thinkingLevel"]),
   limits: Object.freeze(["maxTurns", "maxCostUsd", "maxSubscriptionUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes"]),
   instructions: Object.freeze(["instructions", "task"]),
 });

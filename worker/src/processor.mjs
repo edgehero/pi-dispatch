@@ -49,6 +49,7 @@ import { approvalActor } from "./approval-policy.mjs";
 import { SENT_BACK_BY, approvalCarried } from "./approval-state.mjs";
 import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 import { auxiliaryModelsProblem } from "./model-ref.mjs";
+import { withoutHelpers } from "./optional-helpers.mjs";
 import { askedEventOf, todoPlaceOf } from "./needs-person-events.mjs";
 import { credentialRoutes } from "./provider-key.mjs";
 import { pickupModelGates } from "./model-catalog.mjs";
@@ -3961,6 +3962,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					forge: forgeExpires ? { expiresAt: forgeExpiresAt, mint: forgeTokens.renewing(() => deps.refreshForgeToken(job)) } : null,
 					subscriptions: subscriptionAuth,
 					extend: (snapshot, options) => deps.extendSubscriptionAuth(snapshot, options),
+					onHelperEnded: (provider) => deps.noteHelperEnded?.(provider),
 					...(typeof deps.currentSubscriptionAuth === "function" ? { current: deps.currentSubscriptionAuth, watch: deps.watchSubscriptionAuth } : {}),
 					...(mcpHeld.length > 0 ? { mcpCurrent: currentMcpGrant, mcpWatch: watchMcpGrant } : {}),
 				};
@@ -4087,6 +4089,12 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					throw new InfraRetry("the credentials of a run that goes on could not be renewed", { fault: "provider", cause, reason: "container-never-started", budgetReserved: true });
 				}
 				Object.assign(args, { credentialRefresh: renewed.refresh }, renewed.token !== undefined ? { token: renewed.token } : {}, args.subscriptionAuth ? { subscriptionAuth: renewed.refresh.subscriptions } : {});
+				// Issue #1847: a helper this run may go without whose sign-in ended while it slept. The container that goes on does not know it.
+				for (const provider of renewed.ended) {
+					deps.noteHelperEnded?.(provider);
+					deps.log?.("helper_login_ended", { jobId: job.id, provider });
+					args.job = withoutHelpers(args.job, (args.job.auxiliaryModels ?? []).filter((ref) => ref.startsWith(`${provider}/`)).map((model) => ({ model })));
+				}
 			}
 			return startContainer({ ...args, ...(used === null ? {} : { job: withWhatIsLeft(args.job, { ...used, paidMicros: creditSpend?.paidMicros ?? paid.micros }) }), pausing: { ...pausing, asks, expiring: expiringCredential, skipped: (why) => (pauseWhy = why) }, waking });
 		};

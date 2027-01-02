@@ -45,11 +45,11 @@ function ruleOf(t) {
     out.command = words[0];
     out.commandArgs = words.length > 1;
   }
-  out.displayCut = ["any", "all", "none", "action", "reviewState", "reviewAuthors", "closeActors", "models", "fallbackModels", "auxiliaryModels", "mcp", "privateEndpoints", "locks", "requires", "excludeTools", "excludeExtensions", "excludeExtensionTools", "gates", "waitFor"].some((k) => Array.isArray(t[k]) && t[k].length > 64);
+  out.displayCut = ["any", "all", "none", "action", "reviewState", "reviewAuthors", "closeActors", "models", "fallbackModels", "auxiliaryModels", "optionalModels", "mcp", "privateEndpoints", "locks", "requires", "excludeTools", "excludeExtensions", "excludeExtensionTools", "gates", "waitFor"].some((k) => Array.isArray(t[k]) && t[k].length > 64);
   out.task = t.task === true;
   out.instructions = t.instructions === true;
   out.secrets = Number.isSafeInteger(t.secrets) && t.secrets >= 0 ? t.secrets : 0;
-  for (const key of ["any", "all", "none", "action", "reviewState", "reviewAuthors", "closeActors", "models", "fallbackModels", "auxiliaryModels", "mcp", "privateEndpoints", "locks", "requires", "excludeTools", "excludeExtensions", "excludeExtensionTools", "gates"]) if (Array.isArray(t[key])) out[key] = copyStrings(t[key]);
+  for (const key of ["any", "all", "none", "action", "reviewState", "reviewAuthors", "closeActors", "models", "fallbackModels", "auxiliaryModels", "optionalModels", "mcp", "privateEndpoints", "locks", "requires", "excludeTools", "excludeExtensions", "excludeExtensionTools", "gates"]) if (Array.isArray(t[key])) out[key] = copyStrings(t[key]);
   if (t.modelSelection !== undefined && modelSelectionProblem(t.modelSelection) === null) out.modelSelection = copyModelSelection(t.modelSelection);
   // Issue #1683: the shared pool it draws from, by name; the models above are that pool's.
   if (t.modelPool !== undefined) out.modelPool = modelPoolShown(t.modelPool);

@@ -1854,6 +1854,8 @@ refactor apart.
 
 ## INT-CREDENTIAL-DROP
 
+**AMENDED 2027-01-02 (#1847)**: a lease only helpers the job may go without use leaves `subscriptions` when it ends unrenewed, and the job goes on. The shape is UNCHANGED.
+
 - **The model relay's token (AMENDED 2026-12-26, #1311)**: for a job whose key goes through its host's relay and that went on after a wait, and for no other, the file gains `relay`: `{ token }`, the
   `pdr_` token of `INT-MODEL-RELAY`. The one a job started with is withdrawn as it is frozen, and the drop holds a new one before it is thawed. The runner uses the drop's where there is one. A file of any other job is byte for byte what it was, and the version stays 1: the image
   capability `modelRelay` says that the runner reads the key.
@@ -4488,7 +4490,10 @@ a sandbox not confirmed gone marks the run's result `lingering`, its exit code u
     image checks before the container count as they count for the timer (`INT-RUNNER-EXIT-CODE-PROTOCOL`, "The time
     limit's warning"); both written only while that timer is armed and some time is left, the second never more than
     the first, to every image whatever it declares (an older runner ignores them and warns nothing, so no capability
-    gates them), never empty or 0, and reserved likewise. `PI_MAX_COST_MICROS` (issue #501),
+    gates them), never empty or 0, and reserved likewise. `PI_OPTIONAL_HELPERS` (issue #1847), comma-joined
+    `provider/model` entries, the helpers this run may go without, those left out before its start among them: the runner's
+    model guard refuses a call on one that is not on the list, or whose lease is over, and the job goes on; reserved
+    likewise, and absent where there is none. An older runner ignores it and ends such a job. `PI_MAX_COST_MICROS` (issue #501),
     **written by the worker whenever the job has a dollar cap**: the smaller of the trigger's `run.maxCostUsd`
     and the deployment's `maxCostUsd`, each counted only when set (`INT-CONFIG-OVERLAY-CONTRACT`), or `0` for a
     job a dollar window reserves nothing for because every model it may call is local and zero-rated
@@ -8881,6 +8886,10 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `_`, `-`, `.`, a space, a plural, a leading `use`), at any depth, and an edit keeps an entry's existing value. It is
   reviewed trigger content: a person writes it in the file or with the trigger page's person-only form
   (`trigger-run-set`, AMENDED 2026-12-10, #1293 PR 7), whose preview says the endpoints it adds on a line of its own.
+- **`run.optionalModels` (every trigger kind that takes `run.auxiliaryModels`, optional list, 2027-01-02, #1847, `REQ-SUBSCRIPTION-AUTHENTICATION`)**: entries
+  of `run.auxiliaryModels` its jobs may go without; empty needs them all, absent takes the host's `PI_OPTIONAL_MODELS`. Read
+  at pickup from the owner host's file, never carried on a job, so the file version and the job-data version are UNCHANGED: an older loader drops it and
+  its jobs wait as before. A near miss is refused. No tool writes it.
 - **`run.planCredit` (every trigger kind but a watch rule, optional boolean, AMENDED 2026-12-25, #1606, `REQ-PLAN-CREDIT`)**: `true` lets this
   trigger's jobs go on with the credit that comes with their login's plan when the plan is full, where that credit is for marked
   automations. `false` turns the credit off for them, also one that is for every automation, and absent leaves it to the credit's `usedBy` (AMENDED 2026-12-29,
@@ -10876,6 +10885,8 @@ does not offer.
 **Logins (AMENDED 2026-12-24, #1605).** A run that started on a login gains `logins`: `[{ provider, id, why }]`, one row for each
 provider the job may call that had one, `why` as in `INT-JOB-LOGINS-KEY`. Rebuilt by `recordedLogins` or left out whole. Additive,
 no version moves. **AMENDED 2026-12-30 (#1778)**: a row may hold `how`, as in `INT-JOB-LOGINS-KEY`, where the login was one of several. One that is not that shape is left out, and the row stays.
+**AMENDED 2027-01-02 (#1847)**: `helpersMissing`, `[{ model, why, at? }]`, at most 16, `why` one of `full`, `reserve`, `signed-out`, `credit` (the run was on that plan's credit) and `ended`, `at` (epoch ms) only with `ended`. Absent where the run had every helper.
+
 **AMENDED 2027-01-01 (#1888)**: `loginsIdle`, only ever `true`, stands beside `logins` only where no container of this job had begun by the end of this try, so the login is the one it would have used.
 The next try then needs no `INT-JOB-LOGINS-KEY` of its own. Without the word a job with no pin is refused (`login-pin-missing`), as after a record of an earlier release.
 
@@ -25329,7 +25340,8 @@ viewer, agent or `/api/state` reads them. A row of a file that uses none of this
 Private binding digests and generations are removed before publication. Browser presentation may bound the
 combined host rows with an explicit partial/truncated indication. A Claude connection the publishing host owns carries
 `reservePercent`, that host's `PI_QUOTA_RESERVE_PERCENT`, when one is set (AMENDED 2026-11-22, #1008); a row without
-it comes from a host with no reserve or one older than it, which holds no job on one, and the console shows none. The
+it comes from a host with no reserve or one older than it, which holds no job on one, and the console shows none. Any
+connection it owns carries `optionalModels`, that host's `PI_OPTIONAL_MODELS`, when it names some (AMENDED 2027-01-02, #1847). The
 console also reads the key outside a snapshot, through the registry and these keys alone (`readSubscriptionStatusOf`),
 for the trigger page's cap judgement and the paid previews' reserve estimates (AMENDED 2026-11-22, #1008): a bound
 (`active`) row whose `extraUsageCreditMicros` is unset or 0 names its provider as one whose calls the job cap does not
@@ -27061,3 +27073,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2027-01-01 (#1896, the limits of the jobs' sign-in) | **`INT-AGENT-USE-KEY` AMENDED**: the field `<machine>:jobs`. |
 | 2027-01-02 (#1850, a run that hung says on what) | **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `hung` beside `activity`, additive. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `limits.hung`. `INT-JOB-ACTIVITY-FILE` UNCHANGED, checked: the counters say nothing of it. |
 | 2027-01-02 (#1850, the hung call ends before the run) | **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `ended`, additive. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `limits.ended`. `INT-JOB-ACTIVITY-FILE` UNCHANGED, checked: an ended call counts there as a step. |
+| 2027-01-02 (#1847, a helper a job may go without) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.optionalModels`, no new version. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `helpersMissing`. **`INT-CREDENTIAL-DROP` AMENDED**: a lease that leaves the drop. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: `PI_OPTIONAL_HELPERS`. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: a published row's `optionalModels`. |

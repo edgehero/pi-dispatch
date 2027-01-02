@@ -13,6 +13,7 @@ import { subscriptionRoute } from "./subscription-routes.mjs";
 import { whatPays } from "./what-pays.mjs";
 import { SIGN_IN_NEEDED, signedOutWait } from "./subscription-wait.mjs";
 import { loginOf, onPlanOnly, payerOf, pinLogins, snapshotLogin } from "./job-logins.mjs";
+import { missingHelperWhy, optionalHelpersOf, withoutHelpers } from "./optional-helpers.mjs";
 import { LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH } from "./private-store-boundary.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 
@@ -111,10 +112,13 @@ function auxiliaryRoute(job, ref) {
  * the reviewed file), asked only for a job the reserve would hold. Its default grants nothing, so an unwired caller
  * holds every job above the reserve, the direction that spends nothing.
  *
+ * `optionalModels` is this host's `PI_OPTIONAL_MODELS` (issue #1847), null for none, and `optionalNamed(job)` the `run.optionalModels` of the job's
+ * own trigger, null where it has none of its own: the helpers a job may go without (optional-helpers.mjs).
+ *
  * `credits` answers for the credit that comes with a login's plan (issue #1606, plan-credit-runtime.mjs): `look`, and what the start,
  * the settlement and a refusal by the provider need of it. Null by default: then no job of this runtime ever goes on with one.
  */
-export function makeSubscriptionRuntime({ auth, quota, credits = null, now = Date.now, lookup = builtinModel, packageRootFor = () => null, defaultBackend = "local", isPrivateStoreExposed = () => false, quotaReservePercent = null, reserveGranted = () => false } = {}) {
+export function makeSubscriptionRuntime({ auth, quota, credits = null, now = Date.now, lookup = builtinModel, packageRootFor = () => null, defaultBackend = "local", isPrivateStoreExposed = () => false, quotaReservePercent = null, reserveGranted = () => false, optionalModels = null, optionalNamed = () => null } = {}) {
 	/**
 	 * Issue #1605: the connection check of one look at a job, `checkRef(ref)`: the job's own login for each provider, and one
 	 * login a provider for the whole look. Several routes of a job share a provider, and a default that moves between two of
@@ -184,20 +188,28 @@ export function makeSubscriptionRuntime({ auth, quota, credits = null, now = Dat
 	 *   by `creditVerdict`, over every model it may call. Its row then says `onCredit: true`, with `planUntil` when the plan has room again.
 	 * - `extra`: paid extra usage, where the login's owner turned it on and its provider says that it is on. Its row says `onExtraUsage: true`.
 	 *
+	 * A helper the job may go without (issue #1847) is left out before either of the two: nobody pays for what a run can do without. The answer then has
+	 * `omitted`, `[{ model, why }]`, and is about the job without them (`withoutHelpers`), which is the one to start, and `mayMiss`, the models of
+	 * every helper it may go without, for its runner. Where the job itself goes past its plan, its helpers are still held to theirs (`onPlan`), and on
+	 * the credit, which is a key of its own, none of that login comes along.
+	 *
 	 * Else the plan's wait stands, and `credit` in it says why the credit does not help. A run that started on the credit is held to it, and one
 	 * that started on its plan never takes the credit.
 	 */
 	async function check(job, options = {}) {
 		const held = subscriptionRoutes(job).map((ref) => ref.provider).find((provider) => payerOf(job, provider) === "credit");
-		if (held !== undefined) return admitted(job, options, { credit: held });
-		const onPlan = await admitted(job, options, { planAlone: true });
-		if (!planIsFull(onPlan)) return onPlan;
+		const first = held !== undefined ? await onCreditWithout(job, options, held) : await admittedWithout(job, options, { planAlone: true });
+		const onPlan = first.answer;
+		if (held !== undefined || !planIsFull(onPlan)) return first.said(onPlan);
+		const whole = job;
+		job = first.job;
 		const payer = payerOf(job, onPlan.provider);
 		let wait = onPlan;
 		const paid = await whatPays({
 			credit: async () => {
 				if (payer === null || credits === null) return null;
-				const onCredit = payer === "plan" ? await creditLook(job, onPlan.provider, onPlan.connection) : await admitted(job, options, { credit: onPlan.provider });
+				const next = payer === "plan" ? null : await onCreditWithout(whole, options, onPlan.provider, first.omitted);
+				const onCredit = next === null ? await creditLook(job, onPlan.provider, onPlan.connection) : next.said(next.answer);
 				if (payer === "plan") { wait = { ...onPlan, credit: onCredit.why === "none" ? "none" : "held-to-plan" }; return null; }
 				if (onCredit.ok) return { ...onCredit, managed: onCredit.managed.map((row) => (row.onCredit === true ? { ...row, planUntil: Number.isSafeInteger(onPlan.status.until) ? onPlan.status.until : null } : row)) };
 				// What stopped it was the credit, and the plan's own wait is what ends it; anything else is this job's, whoever pays.
@@ -208,15 +220,38 @@ export function makeSubscriptionRuntime({ auth, quota, credits = null, now = Dat
 			// The same login once more, now past its plan. Whatever stops it there is what this job waits for, but a limit is the plan's own wait.
 			extra: async () => {
 				if (onPlan.extraUsage !== true) return null;
-				const onExtra = await admitted(job, options);
-				return planIsFull(onExtra) ? null : onExtra;
+				const next = await admittedWithout(whole, options, {}, first.omitted);
+				return planIsFull(next.answer) ? null : next.said(next.answer);
 			},
 		});
 		return paid?.got ?? wait;
 	}
+	/** The helpers `job` may go without (issue #1847). A job with no helpers asks nobody. */
+	const optionalOf = async (job) => (Array.isArray(job.auxiliaryModels) ? optionalHelpersOf(job, (await optionalNamed(job)) ?? optionalModels, (ref) => auxiliaryRoute(job, { provider: ref.slice(0, ref.indexOf("/")), id: ref.slice(ref.indexOf("/") + 1) })) : []);
+	/** `admitted`, again without each optional helper whose login stops it: `{ answer, job, said }`, `job` without them and `said` what puts their names in an answer that lets it start. */
+	async function admittedWithout(job, options, how, known = []) {
+		const optional = await optionalOf(job);
+		const omitted = [...known];
+		const said = (answer) => (optional.length > 0 && answer.ok === true ? { ...answer, ...(omitted.length > 0 ? { omitted } : {}), mayMiss: optional } : answer);
+		if (optional.length === 0) return { answer: await admitted(job, options, how), job, said, omitted };
+		job = withoutHelpers(job, omitted);
+		for (;;) {
+			let at = null;
+			const answer = await admitted(job, options, { ...how, onPlan: (ref) => optional.includes(`${ref.provider}/${ref.id}`), onRoute: (ref) => (at = `${ref.provider}/${ref.id}`) });
+			const why = missingHelperWhy(answer);
+			if (why === null || !optional.includes(at) || omitted.some(({ model }) => model === at)) return { answer, job, said, omitted };
+			omitted.push({ model: at, why });
+			job = withoutHelpers(job, [{ model: at }]);
+		}
+	}
+	/** `admittedWithout` for a job on the credit of `provider`, which is asked for every model it may call: its helpers on that login stay out from the start. */
+	async function onCreditWithout(job, options, provider, known = []) {
+		const sharing = (await optionalOf(job)).filter((ref) => ref.startsWith(`${provider}/`) && !known.some(({ model }) => model === ref));
+		return admittedWithout(job, options, { credit: provider }, [...known, ...sharing.map((model) => ({ model, why: "credit" }))]);
+	}
 	const creditLook = (job, provider, id) => credits === null ? { ok: false, why: "none", until: null, set: false } : credits.look({ job, provider, routes: subscriptionRoutes(job), id });
-	/** The admission of `check`: `credit` the provider whose calls the credit of its login pays for, `planAlone` no login past its plan. */
-	async function admitted(job, { attemptId = null, consumeTrial = false, onLogin = () => {} } = {}, { credit = null, planAlone = false } = {}) {
+	/** The admission of `check`: `credit` the provider whose calls the credit of its login pays for, `planAlone` no login past its plan, `onPlan(ref)` the models that never go past theirs. */
+	async function admitted(job, { attemptId = null, consumeTrial = false, onLogin = () => {} } = {}, { credit = null, planAlone = false, onPlan = () => false, onRoute = () => {} } = {}) {
 		if (job.auxiliaryModels !== undefined && (auxiliaryModelsProblem(job.auxiliaryModels, job.models) !== null || !Number.isSafeInteger(job.maxCostMicros) || job.maxCostMicros <= 0)) return { ok: false, managed: true, reason: "auth-route-unbounded" };
 		try {
 			if (await isPrivateStoreExposed(job)) return { ok: false, managed: true, reason: LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH };
@@ -230,6 +265,7 @@ export function makeSubscriptionRuntime({ auth, quota, credits = null, now = Dat
 		const checkRef = oneLoginEach(job);
 		for (const ref of subscriptionRoutes(job)) {
 			const model = lookup(ref.provider, ref.id);
+			onRoute(ref);
 			const row = await checkRef(ref);
 			const primary = ref.provider === job.provider && ref.id === job.model;
 			if (primary) rootManaged = row.managed === true;
@@ -266,7 +302,7 @@ export function makeSubscriptionRuntime({ auth, quota, credits = null, now = Dat
 			if (paid && (!Number.isSafeInteger(job.maxCostMicros) || job.maxCostMicros > row.extraUsageCreditMicros)) return withRoot({ ok: false, managed: true, reason: "auth-credit-cap-required" });
 			// Named before the quota is asked, since the asking is what claims a trial: whoever gives it back knows whose it was.
 			if (consumeTrial) onLogin({ provider: ref.provider, connectionId: row.connectionId });
-			const available = await quota.admit(subscriptionIdentity(row), { modelRef: `${ref.provider}/${ref.id}`, attemptId, consumeTrial, windows: row.quotaWindows ?? ["five-hour", "seven-day"], allowExtraUsage: paid, ...(planAlone || onPlanOnly(job, ref.provider) ? { extraUsagePastLimit: false } : {}), maxCreditMicros: row.extraUsageCreditMicros, requireExtraUsageKnownDisabled: route.quota.extraUsage });
+			const available = await quota.admit(subscriptionIdentity(row), { modelRef: `${ref.provider}/${ref.id}`, attemptId, consumeTrial, windows: row.quotaWindows ?? ["five-hour", "seven-day"], allowExtraUsage: paid, ...(planAlone || onPlan(ref) || onPlanOnly(job, ref.provider) ? { extraUsagePastLimit: false } : {}), maxCreditMicros: row.extraUsageCreditMicros, requireExtraUsageKnownDisabled: route.quota.extraUsage });
 			const needsUsage = route.quota.needsUsage && (available.requiresUsage === true || available.status?.fresh === false && available.status?.state !== "exhausted");
 			if (!available.ok && !(consumeTrial === false && needsUsage && available.reason === "subscription-extra-usage" && available.status?.extraUsage?.enabled === null)) return withRoot(available.reason === "subscription-quota" ? { ...available, managed: true, ...(job.auxiliaryModels === undefined ? {} : { auxiliary: !primary }), wait: "subscription-quota", until: available.until ?? now() + 60_000, connection: row.connectionId ?? null, ...(payerOf(job, ref.provider) === null ? {} : { provider: ref.provider }), ...(paid && !onPlanOnly(job, ref.provider) && available.status?.extraUsage?.enabled === true ? { extraUsage: true } : {}) } : { ...available, managed: true });
 			// Issue #1008, the deployment quota reserve: AFTER admission, so an exhausted window keeps its own wait and its
@@ -298,9 +334,16 @@ export function makeSubscriptionRuntime({ auth, quota, credits = null, now = Dat
 	// Null for a caller for which nothing goes before it: a resident uses no credit and no next login.
 	// `onLogin({ provider, connectionId })` (issue #1605) names each login just before this attempt may claim its trial, for
 	// `releaseUnstartedTrial`, also where what follows refuses or throws.
+	// Issue #1847: a helper that had room at the pickup has none now. The job's models were decided there, so it is taken up again, without it.
+	const takenUpAgain = () => ({ ok: false, managed: true, wait: "subscription-quota", until: now() + 1_000 });
+	const onlyOptional = async (job, provider) => {
+		const optional = await optionalOf(job);
+		return optional.length > 0 && subscriptionRoutes(job).every((ref) => ref.provider !== provider || optional.includes(`${ref.provider}/${ref.id}`));
+	};
 	async function prepare(job, { deadlineAt, signal, attemptId, renewable = false, trial = true, onLogin, extraKnown = null } = {}) {
 		const preview = await check(job);
 		if (!preview.ok) return preview;
+		if (preview.omitted) return takenUpAgain();
 		// Issue #1605: the usage read, the claim and the token below are of the logins this look found, whatever becomes of the
 		// host's default between them. A caller that admitted the job before this names them itself (index.mjs).
 		job = pinLogins(job, preview.managed);
@@ -318,6 +361,11 @@ export function makeSubscriptionRuntime({ auth, quota, credits = null, now = Dat
 		}
 		const checked = await check(job, { attemptId, consumeTrial: trial !== false, onLogin });
 		if (!checked.ok) return checked;
+		if (checked.omitted) {
+			// Another helper's or the job's own retest may just have been claimed: kept, it would hold the next pickup.
+			await releaseUnstartedTrial(job, { attemptId }).catch(() => {});
+			return takenUpAgain();
+		}
 		const extra = extraKnown === null ? undefined : checked.managed.find((row) => row.onExtraUsage === true && !extraKnown.includes(row.provider));
 		if (extra !== undefined) return { ok: false, managed: true, wait: "subscription-quota", until: now() + 1_000, resetAt: extra.planUntil, connection: extra.connectionId ?? extra.id };
 		job = pinLogins(job, checked.managed);
@@ -344,6 +392,9 @@ export function makeSubscriptionRuntime({ auth, quota, credits = null, now = Dat
 			// jobs follow above: an ordinary job never compared its binding here, and a policy edit is no reason to refuse
 			// it, only a reason not to trust a stale "no paid extra usage".
 			delete snapshot.notional;
+			delete snapshot.optional;
+			// Issue #1847: a lease that only helpers the job may go without use, which ends without ending the job (credential-refresh.mjs).
+			if (await onlyOptional(job, row.provider)) snapshot.optional = true;
 			if (notionalConnection(row) && typeof row.bindingSignature === "string" && prepared.snapshot.bindingSignature === row.bindingSignature) snapshot.notional = true;
 			snapshots.push(snapshot);
 		}
@@ -556,7 +607,7 @@ export function makeSubscriptionRuntime({ auth, quota, credits = null, now = Dat
 		// host publishes.
 		const reserved = (row) => quotaReservePercent !== null && subscriptionRoute(row.provider).quota.reserve && row.state !== "other-host";
 		const next = typeof auth.next === "function" ? Object.entries(await auth.next()).map(([provider, { logins }]) => [provider, logins]) : [];
-		return { state: "ready", partial: false, ...(next.length === 0 ? {} : { next: Object.fromEntries(next) }), connections: await Promise.all(rows.map(async (row) => ({ ...row, ...(row.accountGroup ? { quota: await quota.read(subscriptionIdentity(row)) } : {}), ...(reserved(row) ? { reservePercent: quotaReservePercent } : {}), ...(await creditSaid(row)) }))) };
+		return { state: "ready", partial: false, ...(next.length === 0 ? {} : { next: Object.fromEntries(next) }), connections: await Promise.all(rows.map(async (row) => ({ ...row, ...(row.accountGroup ? { quota: await quota.read(subscriptionIdentity(row)) } : {}), ...(reserved(row) ? { reservePercent: quotaReservePercent } : {}), ...(optionalModels !== null && row.state !== "other-host" ? { optionalModels } : {}), ...(await creditSaid(row)) }))) };
 	}
 	/**
 	 * Issue #888, part 3: a running job's snapshot renewed, its deadline moved to `deadlineAt` (the credential

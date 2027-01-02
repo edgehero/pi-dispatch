@@ -66,6 +66,7 @@ import { FORGE_MCP_KINDS, FORGE_MCP_SERVER_NAME, MCP_SERVER_NAME_RE } from "./mc
 import { isModelRolesField, validateModelRoles } from "./model-roles.mjs";
 import { isPackageName } from "./package-names.mjs";
 import { validateModelRef } from "./model-ref.mjs";
+import { optionalModelsProblem } from "./optional-helpers.mjs";
 import { isModelPoolsNearMiss, validateModelPools } from "./model-pools.mjs";
 import { isModelAgentsNearMiss, validateModelAgents } from "./model-agents.mjs";
 import { parseUsdMicros } from "./money.mjs";
@@ -953,6 +954,7 @@ function normalizeKind(entry, index, path, state) {
 	try { validateReview(run, on.type); } catch (error) { throw configError(`${at}: ${error.message}: ${path}`); }
 	validateQuotaReserve(run, on.type, at, path);
 	validatePlanCredit(run, on, at, path);
+	validateOptionalModels(run, on.type, at, path);
 	validateRetainSandbox(run, on.type, at, path);
 	validateCouncilSwitch(run, on.type, at, path);
 	validatePauseHours(run, on.type, at, path);
@@ -1883,6 +1885,24 @@ function validateQuotaReserve(run, onType, at, path) {
 	if (run.quotaReserve === undefined) return;
 	if (typeof run.quotaReserve !== "boolean") throw configError(`${at}: run.quotaReserve must be true or false: ${path}`);
 	if (onType === "watch") throw configError(`${at}: run.quotaReserve is not available on a watch rule: ${path}`);
+}
+
+/**
+ * `run.optionalModels` (issue #1847, optional list): the entries of `run.auxiliaryModels` this automation's jobs may go without while their plan has no
+ * room or their sign-in ended (optional-helpers.mjs). An empty list needs every helper, also one the machine's `PI_OPTIONAL_MODELS` names.
+ *
+ * NOT CARRIED, AND NOT NORMALIZED, `run.quotaReserve`'s way: the worker reads it from its own triggers file at each pickup (triggers-file.mjs
+ * `makeFindOptionalModels`), so a change counts for the jobs in line too. No version row: a worker from before it drops it and waits for every
+ * helper, which spends nothing and is what it always did.
+ */
+const OPTIONAL_MODELS_NEAR = new Set(["optionalmodels", "optionalmodel", "optionalhelpers", "optionalhelper", "optionalauxiliarymodels", "optionalauxiliarymodel"]);
+export const isOptionalModelsNearMiss = (key) => key !== "optionalModels" && OPTIONAL_MODELS_NEAR.has(mcpKeySkeleton(key));
+function validateOptionalModels(run, onType, at, path) {
+	for (const key of Object.keys(run)) if (isOptionalModelsNearMiss(key)) throw configError(`${at}: run.${key} is not a field; did you mean run.optionalModels?: ${path}`);
+	if (run.optionalModels === undefined) return;
+	if (onType === "watch") throw configError(`${at}: run.optionalModels is not available on a watch rule: ${path}`);
+	const problem = optionalModelsProblem(run.optionalModels, run.auxiliaryModels);
+	if (problem !== null) throw configError(`${at}: run.optionalModels ${problem}: ${path}`);
 }
 
 /**

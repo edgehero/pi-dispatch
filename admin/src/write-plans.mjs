@@ -26,7 +26,7 @@ import * as nodeFs from "node:fs";
 import { delimitedList } from "@edgehero/pi-dispatch/config";
 import { withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
 import { councilMayAnswer } from "@edgehero/pi-dispatch/council-decide";
-import { ISSUE_ACTIONS, excludeExtensionToolsNearMiss, excludeExtensionsNearMiss, excludeToolsNearMiss, isModelRolesField, isMcpNearMiss, isPlanCreditNearMiss, isPrivateEndpointsNearMiss, isResidentsNearMiss, isSecretFilesNearMiss, runModelFieldNearMiss, validateModelRef } from "@edgehero/pi-dispatch/triggers";
+import { ISSUE_ACTIONS, excludeExtensionToolsNearMiss, excludeExtensionsNearMiss, excludeToolsNearMiss, isModelRolesField, isMcpNearMiss, isOptionalModelsNearMiss, isPlanCreditNearMiss, isPrivateEndpointsNearMiss, isResidentsNearMiss, isSecretFilesNearMiss, runModelFieldNearMiss, validateModelRef } from "@edgehero/pi-dispatch/triggers";
 import { DOLLAR_SETTING_KEYS, formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
@@ -496,6 +496,7 @@ export function wideningFieldRefusal(params, tool) {
     policySeen.add(value);
     for (const [key, entry] of Object.entries(value)) {
       const at = `${path}${key}`;
+      if (key === "optionalModels" || isOptionalModelsNearMiss(key)) return { at, field: "run.optionalModels" };
       const field = runModelFieldNearMiss(key);
       if (field === "run.modelSelection" || field === "run.auxiliaryModels") return { at, field };
       const nested = selectionPath(entry, `${at}.`);
@@ -504,6 +505,7 @@ export function wideningFieldRefusal(params, tool) {
     return null;
   };
   const selection = selectionPath(params);
+  if (selection?.field === "run.optionalModels") return `${tool} cannot set run.optionalModels (sent as ${selection.at}): which helpers a job may go without is a person's to say, on that trigger's page or in the triggers file, never a tool's.`;
   if (selection?.field === "run.auxiliaryModels") return `${tool} cannot set run.auxiliaryModels (sent as ${selection.at}): an auxiliary-model grant is set by hand in the triggers file, never by a tool.`;
   if (selection !== null) return `${tool} cannot set run.modelSelection (sent as ${selection.at}): a random model pool, its own or a shared one, is set by a person on that trigger's page, never by a tool.`;
   // File references are operator-authored grants, including when nested in otherwise unknown tool data.

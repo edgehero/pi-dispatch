@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createPolicyGuard } from "../src/usage-meter.mjs";
+import { createPolicyGuard, HELPER_MISSING } from "../src/usage-meter.mjs";
 import { COST_CAP, MODEL_NOT_ALLOWED } from "../src/outcome.mjs";
 
 const instant = 1_800_000_000_000;
@@ -49,4 +49,25 @@ test("adding a paid auxiliary route retains native subscription registration and
 	const unsealed = createPolicyGuard({ ...options, maxCostMicros: 1_000_000, subscriptionAdmission: () => false });
 	assert.equal(unsealed.admit(call(native)), MODEL_NOT_ALLOWED);
 	assert.equal(unsealed.admit(call(auxiliary)), null, "an unrelated API provider is not a subscription adapter");
+});
+
+test("issue #1847: a call on a helper the run goes without is refused alone, left out before the start or over since, and counts as no refusal", () => {
+	const logs = [];
+	const at = { now: instant };
+	const env = { ...options.env, PI_OPTIONAL_HELPERS: "openai/native-fixture,openrouter/vendor/left-out" };
+	const guard = createPolicyGuard({ ...options, env, now: () => at.now, maxCostMicros: 1_000_000, log: (...line) => logs.push(line) });
+	assert.equal(guard.admit(call(native)), null, "there while its sign-in lasts");
+	for (let i = 0; i < 2; i += 1) assert.equal(guard.admit(call({ ...auxiliary, id: "vendor/left-out" })), HELPER_MISSING);
+	at.now = subscriptions[0].deadlineAt;
+	assert.equal(guard.admit(call(native)), HELPER_MISSING, "its lease is over");
+	assert.equal(guard.admit({ ...call(native), legacy: true }), HELPER_MISSING);
+	assert.equal(guard.snapshot().modelRefused, 0, "a parent stops its job on a child's refusals");
+	assert.deepEqual(logs, [["helper_missing", { method: "streamSimple", model: "openrouter/vendor/left-out" }], ["helper_missing", { method: "streamSimple", model: "openai/native-fixture" }]], "said once each");
+	// Every other reason to refuse still stops the job, of a helper too.
+	at.now = instant;
+	assert.equal(guard.admit(call(native, { apiKey: "another-key" })), MODEL_NOT_ALLOWED);
+	assert.equal(guard.admit(call({ ...auxiliary, id: "vendor/unlisted" })), MODEL_NOT_ALLOWED);
+	const needed = createPolicyGuard({ ...options, now: () => subscriptions[0].deadlineAt, maxCostMicros: 1_000_000 });
+	assert.equal(needed.admit(call(native)), MODEL_NOT_ALLOWED, "a login the run cannot do without");
+	assert.throws(() => createPolicyGuard({ ...options, env: { PI_OPTIONAL_HELPERS: "nonsense" }, maxCostMicros: 1 }), /invalid PI_OPTIONAL_HELPERS/);
 });

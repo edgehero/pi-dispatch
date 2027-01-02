@@ -26,6 +26,7 @@ const NIGHTLY = { on: { type: "cron", id: "sweep", pattern: "0 3 * * *" }, run: 
 const WATCHED = { ...NIGHTLY, run: { ...NIGHTLY.run, onlyWhenOff: { source: "web-health", target: "main-green" } } };
 const TARGETS = { "web-health": { project: "web", health: { intervalMinutes: 60, targets: [{ id: "main-green", measure: "ci-red-hours", repo: "github:acme/web", max: 24 }] } } };
 const BUSY = { id: "gh-91", project: null, memMiB: 8192, cpuCenti: 200 }, WAITS = { id: "gh-92", project: null, memMiB: 12_288, cpuCenti: 200 };
+const HELPED = (own = {}) => L({ ...on(KEY), models: [KEY, PLAN], auxiliaryModels: [PLAN], maxCostUsd: "2.00", ...own });
 const ROLES = (worker) => ({ default: { worker } });
 
 /**
@@ -47,6 +48,13 @@ const CASES = {
   "a plan model whose sign-in's renewal is uncertain": [{ triggers: L({ ...on(PLAN), models: [PLAN] }), plan: { state: "refresh-uncertain" } }, "holds", "login-signed-out"],
   "a plan model over what the deployment keeps back": [{ triggers: L({ ...on(PLAN), models: [PLAN] }), plan: { used: 90, reserve: 80 } }, "holds", "subscription-reserve"],
   "the same, on a rule that may use it": [{ triggers: L({ ...on(PLAN), models: [PLAN], quotaReserve: true }), plan: { used: 90, reserve: 80 } }, "runs"],
+  // Issue #1847: a helper of a key model whose plan has no room, for a job that needs it and for one that may go without.
+  "a helper whose plan is used up": [{ triggers: HELPED(), plan: { used: 100 } }, "holds", "subscription-quota"],
+  "the same, on a machine that goes without it": [{ triggers: HELPED(), env: { PI_OPTIONAL_MODELS: PLAN }, plan: { used: 100 } }, "runs"],
+  "the same, on a rule that goes without it": [{ triggers: HELPED({ optionalModels: [PLAN] }), plan: { used: 100 } }, "runs"],
+  "the same machine, on a rule that needs every helper": [{ triggers: HELPED({ optionalModels: [] }), env: { PI_OPTIONAL_MODELS: PLAN }, plan: { used: 100 } }, "holds", "subscription-quota"],
+  "a helper it may go without, signed out": [{ triggers: HELPED({ optionalModels: [PLAN] }), plan: { state: "reauth-required" } }, "runs"],
+  "a helper it may go without, over what the deployment keeps back": [{ triggers: HELPED({ optionalModels: [PLAN] }), plan: { used: 90, reserve: 80 } }, "runs"],
   "a plan with a credit below what a run may cost": [{ triggers: L({ ...on(PLAN), models: [PLAN] }), plan: { creditMicros: 1_000_000 } }, "refuses", "auth-credit-cap-required"],
   "a plan model, and a key model on the deployment's list": [{ triggers: L(on(PLAN)), env: { PI_ALLOWED_MODELS: `${PLAN},${KEY}` }, plan: {} }, "refuses", "auth-mixed-billing"],
   "a key model, and a plan model on the deployment's list": [{ triggers: L(on(KEY)), env: { PI_ALLOWED_MODELS: `${PLAN},${KEY}` }, plan: {} }, "refuses", "auth-mixed-billing"],

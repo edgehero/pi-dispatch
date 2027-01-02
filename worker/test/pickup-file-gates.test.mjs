@@ -506,6 +506,7 @@ const FILE_READERS = {
 	makeCheckCouncilOff: { not: "whether a trigger leaves its project's council out of a request its run already made (issue #1242), after the run: it holds and refuses no job" },
 	makeLoginDeps: { not: "which login a job runs on (issue #1605): a job in line takes an edit of it. One whose automation is gone or no longer its own is refused by it as `login-automation-changed` where a login was named, and by the skew check in every other case, so the preview counts the same jobs and says the skew check's word" },
 	makeCheckQuotaReserve: { not: "a subscription's quota reserve, which holds a job (a wait), never refuses one" },
+	makeFindOptionalModels: { not: "which helpers a job may go without (issue #1847): it leaves a model out of an attempt, and holds and refuses no job" },
 	makeDisarmOnce: { not: "a one-shot's disarm, written after its run" },
 	makeSwitchedOffSince: { not: "when an automation was switched off (issue #1359), which refuses only a start an earlier release's receiver made after it: no edit the preview judges switches one" },
 	watchSwitches: { not: "the look at the file as it changes (issue #1359), so that moment is known for each row where PI_TRIGGERS_FILE is not set; it judges no job" },

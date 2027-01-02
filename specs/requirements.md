@@ -16590,6 +16590,17 @@ What the page of a task says once it is done (issue #1699, NEW 2026-12-31). `DES
   stale over, stale under, unknown, ChatGPT, a marked trigger, exhaustion first, an auxiliary route, the Fable scope),
   a random pool drawing the API-key candidate, a committed draw waiting, the wait recorded in real Valkey, and the
   setting's bounds held to the worker's own loader.
+- **A helper a job may go without (2027-01-02, #1847)**: a person may name auxiliary models a job can do without, per
+  automation (`run.optionalModels`, entries of `run.auxiliaryModels`, empty for none) and per host (`PI_OPTIONAL_MODELS`,
+  env only); the automation's list counts where it is set, and a doubt about the automation needs every helper. Before a
+  start, such a helper whose route answers a used-up plan, the reserve or a signed-out login is left out of that attempt,
+  before a credit or paid extra usage is tried for it, also where the job's own model then uses one; the next attempt asks again. While a job runs, a lease used only by
+  such helpers that ends unrenewed leaves the drop and does not stop the job. A call on a missing helper is refused, never sent,
+  and ends nothing else, where every other refused model still ends the job. The root, its fallbacks and candidates, the
+  decision and answer models and every model of a council are never left out, and a missing or misconfigured login still
+  refuses. The record names each helper and a closed reason (`full`, `reserve`, `signed-out`, `credit`, `ended` with when), and the
+  run page and the pickup preview say it. Acceptance: `worker/test/optional-helpers.test.mjs`, and one table of cases asked
+  of the worker and the preview (`admin/test/applies-worker.test.mjs`).
 
 - **A ChatGPT usage limit is a quota stop (2026-11-21, #960)**: a ChatGPT subscription past its plan's usage limit (or
   a Business workspace's per-user limit) must be recorded as `quota-exhausted` with its closed code, read from the
@@ -19324,3 +19335,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2027-01-01 (#1896, the limits of the jobs' sign-in) | **`REQ-AGENT-USE-SHOWN` AMENDED**: who signs in for the jobs in the console sees the limits of that sign-in, with no file to change. |
 | 2027-01-02 (#1850, a run that hung says on what) | **`REQ-JOB-ACTIVITY-LIMITS` AMENDED**, NEW bullet "A stop says what hung". `REQ-OPERATOR-CONSOLE-SCREENS` UNCHANGED, checked: a sentence under why a run ended, no new panel. |
 | 2027-01-02 (#1850, the hung call ends before the run) | **`REQ-JOB-ACTIVITY-LIMITS` AMENDED**, NEW bullet "The call before the run". |
+| 2027-01-02 (#1847, a helper a job may go without) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A helper a job may go without": named auxiliary models no longer hold or stop a job. |

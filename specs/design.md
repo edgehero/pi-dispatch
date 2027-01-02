@@ -26997,6 +26997,19 @@ read the row as invalid).
   evidence**: worker/src/subscription-usage-wait.mjs; worker/src/index.mjs -> `prepareSubscriptionAuth`, the
   `SubscriptionWait` branch; worker/src/community-auth-adapters.mjs -> usage; worker/test/subscription-usage-hold.test.mjs;
   worker/test/community-auth-adapters.test.mjs.
+- **A helper a job may go without (2027-01-02, #1847)**: `check()` in `worker/src/subscription-runtime.mjs` is the one
+  place, asked by the pickup, `prepare()` and the console's preview alike. It holds each such helper to its plan, also where
+  the job's own model goes past its own, and answers `omitted: [{ model, why }]`; `withoutHelpers` (`worker/src/optional-helpers.mjs`) then
+  reduces the attempt, so the cost bound, the container and the leases never know the model. A helper that fills between the
+  pickup and its lease answers a one-second wait, and the next pickup leaves it out. A lease is `optional` only where
+  nothing else of the job uses its login; `worker/src/credential-refresh.mjs` takes such a lease out of the drop when it
+  ends, so that what is renewed of the others is all it carries. The worker names the helpers to the runner
+  (`PI_OPTIONAL_HELPERS`, `mayMiss` of the check), whose model guard answers a call on a missing one with `HELPER_MISSING`: an
+  aborted answer with its own words, no stop, and no count as a refusal, which a parent would stop its children's job on.
+  `run.optionalModels` is read at pickup by the owner host from its own triggers file (`makeFindOptionalModels`), for the
+  quota reserve's reasons. Rejected: carrying it on job data (every producer would have to carry it, and an edit would not
+  reach a queued job); going without any helper by itself (a review by two models would silently become one); treating a
+  missing or misconfigured login so (a mistake would never be seen).
 - **Quota reserve (2026-11-22, #1008)**: `check()` judges `PI_QUOTA_RESERVE_PERCENT` right after `quota.admit`
   succeeds, on Claude routes, against the status admission returned (already narrowed to the route's windows by
   `statusForModel`), through one exported rule, `quotaReserveBlock`, which doctor's lines use too. After admission, so
@@ -31123,3 +31136,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2027-01-02 (#1909, who looks first when pi asks) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": one page in place of answer rules and a project's council, seats filled from a pool with plans first, no decision model, the project itself to look in, and an answer with the places it was found at. The design alone: no page of the console changes, and `REQ-PARKED-ANSWERER`, `REQ-PROJECT-COUNCIL` and `OQ-051` are UNCHANGED, checked. |
 | 2027-01-02 (#1850, a run that hung says on what) | **`DES-JOB-ACTIVITY-WATCH` AMENDED**, NEW bullet "What hung": read before the stop, from closed lists, and what was rejected. |
 | 2027-01-02 (#1850, the hung call ends before the run) | **`DES-JOB-ACTIVITY-WATCH` AMENDED**, NEW bullet "The call before the run": how one call is ended, why once, and what was rejected. |
+| 2027-01-02 (#1847, a helper a job may go without) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW bullet: where a named helper is left out, before the start and while the job runs, and what was rejected. |

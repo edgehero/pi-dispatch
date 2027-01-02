@@ -1,7 +1,7 @@
 {
   "card": "WorkAutomationEditCalm",
   "pr": 1710,
-  "words": "694b792abafbcfa1775397b0d0eb2bd4c82993f117858c4aeb1d75a3af1f8008",
+  "words": "a628715297d8a9fc78e70d6cd7eb95a0830f591fcc17ce760c12349fdd1824b5",
   "elements": [
     {
       "el": "p-waec-when",
@@ -512,6 +512,7 @@
       "kind": "readme",
       "status": "illustrative",
       "reason": "#1751 builds it: as built the credit pays when every plan in the list is full, and only for an automation that says so"
-    }
+    },
+    {"el":"Runs: Goes without, the models for side work that a job starts and goes on without (#1847)","kind":"readme","status":"new","panel":"p-waec-model","source":"admin/src/console/panels/automation-edit-calm.mjs#editModel","golden":["panels/automation-edit-helpers.operator"],"shows":["Goes without","openai/gpt-5.5"]}
   ]
 }

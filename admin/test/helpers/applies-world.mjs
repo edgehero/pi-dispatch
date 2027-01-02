@@ -1,4 +1,5 @@
 import { writeFileSync } from "node:fs";
+import { makeFindOptionalModels } from "@edgehero/pi-dispatch/triggers-file";
 import { join } from "node:path";
 import { makeProcessor } from "../../../worker/src/index.mjs";
 import { createAuthService } from "../../../worker/src/auth-connections.mjs";
@@ -120,7 +121,7 @@ export async function deployment({ triggers, modelRoles = {}, env = {}, limits =
       const auth = createAuthService({ policy: { version: 1, connections: [p.row], bindings: { anthropic: p.row.id } }, host, now: () => NOW, adapters: { [p.row.adapter]: {} }, store: { read: () => saved, transaction: async (_id, fn) => fn(saved, async () => {}) } });
       const prepareSnapshot = async (provider) => { const row = await auth.check(provider); return { ok: true, snapshot: { ...row, kind: "subscription", expiresAt: NOW + 8 * HOUR, deadlineAt: NOW + HOUR, env: { ANTHROPIC_OAUTH_TOKEN: "x" } } }; };
       const usage = async () => { const row = await auth.check("anthropic"); return { ...row, kind: "observation", observedAt: NOW, payload: planOf({ ...plan, used: plan.now ?? plan.used }).reading }; };
-      const runtime = makeSubscriptionRuntime({ auth: { ...auth, prepareSnapshot, validateSnapshot: async () => true, usage }, quota, now: () => NOW, lookup: builtinModel, packageRootFor: () => ({ root: "/opt/pi/adapter" }), quotaReservePercent: host === HOST ? p.reserve : null, reserveGranted: async (job) => [triggers].flat()[job.trigger?.matched?.index]?.run.quotaReserve === true });
+      const runtime = makeSubscriptionRuntime({ auth: { ...auth, prepareSnapshot, validateSnapshot: async () => true, usage }, quota, now: () => NOW, lookup: builtinModel, packageRootFor: () => ({ root: "/opt/pi/adapter" }), quotaReservePercent: host === HOST ? p.reserve : null, reserveGranted: async (job) => [triggers].flat()[job.trigger?.matched?.index]?.run.quotaReserve === true, optionalModels: config.optionalModels, optionalNamed: makeFindOptionalModels({ triggersPath }) });
       signIns.set(host, { auth, runtime });
     }
     if (p.state === "connected" && plan.unread !== true) await quota.record(subscriptionIdentity(await signIns.get(HOST).auth.check("anthropic")), normalizeClaudeQuota(p.reading, { observedAt: NOW - (plan.ageMs ?? 0) }));

@@ -30,7 +30,7 @@ export async function verifySubscriptionLease() {
 		assert.equal((await runtime.getAuth(model, {})).auth.apiKey, renewed.token);
 		assert.equal(reader.apply(), false, "the same drop is applied once");
 		at = renewed.deadlineAt;
-		await assert.rejects(runtime.prepareRequest(model, {}), /auth-request-override/, "the renewed local deadline still bounds requests");
+		await assert.rejects(runtime.prepareRequest(model, {}), /auth-lease-ended/, "the renewed local deadline still bounds requests");
 		return true;
 	} finally {
 		guard.uninstall();

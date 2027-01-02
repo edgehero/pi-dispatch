@@ -43,6 +43,7 @@ import { CANCELLED_BEFORE_START_COMMENT, LOCK_COMMENTS, ENDED_AFTER_TOOLS, LOGIN
 import { attemptComment, refusalNetText } from "./refusal-net.mjs";
 import { NETNS_KEEPER_YOUNG_HOLD_MAX_MS, netnsKeeperCrashLoopSentence, netnsKeeperLoopAgainSentence } from "./netns-keeper.mjs";
 import { PODMAN_RESTART_HOLD_EXPIRED, PODMAN_RESTART_HOLD_MAX_MS, PODMAN_RESTART_HOLD_RECHECK_MS } from "./runtime-observations.mjs";
+import { recordedMissingHelpers, withoutHelpers } from "./optional-helpers.mjs";
 import { dueInLineMs, earlierFrom, planUsedAgent, planUsedWith, recordedAgent, recordOfThisJob, recordReadable, targetFor } from "./run-history.mjs";
 import { isPerMachineHost } from "./backends.mjs";
 import { hash16 } from "./fleet-lease.mjs";
@@ -801,6 +802,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// Issue #1605: what the run record says of the job's logins, once a container starts on them or where an earlier attempt did.
 		// Up here because `carryLiveSkip` reads it at every end, one before any login was looked at too.
 		let loginsRan = null;
+		// Issue #1847: the helpers this attempt went without, `[{ model, why, at? }]`, for its record.
+		let helpersMissing = [];
 		// Whether this job's own pin was written by this attempt: its record then no longer says that the logins it names are only those it would have used.
 		let loginsPinned = false;
 		// Issue #1843: what the run took from each limit of another agent's plan, in percent, where both answers could be had.
@@ -820,6 +823,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				if (selectedEffective?.modelSelectionInfo) target.modelSelectionInfo = selectedEffective.modelSelectionInfo;
 				if (randomSelection) job[MODEL_SELECTION_FINISH] = { attempt: randomSelection.attempt, revision: randomSelection.revision };
 				if (loginsRan?.length) target.logins = loginsRan;
+				if (recordedMissingHelpers(helpersMissing)) target.helpersMissing = recordedMissingHelpers(helpersMissing);
 				if (loginsRan?.length && loginSource?.own !== true && !loginsPinned) target.loginsIdle = true;
 				if (providerFailureRan) target.providerFailure = providerFailureRan;
 				if (providerMessageRan) target.providerMessage = providerMessageRan;
@@ -2281,7 +2285,10 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					}
 					// Issue #1605: decided. Everything after this, up to the container's last renewal, asks for these logins by id.
 					else {
-						selectedEffective = pinLogins(selectedEffective, subscription.managed);
+						selectedEffective = withoutHelpers(pinLogins(selectedEffective, subscription.managed), subscription.omitted);
+						if (subscription.mayMiss) selectedEffective = { ...selectedEffective, mayMiss: subscription.mayMiss };
+						helpersMissing = subscription.omitted ?? [];
+						for (const { model, why } of helpersMissing) deps?.log?.("auxiliary_model_omitted", { jobId: job.id, model, why });
 						onExtraUsage = (Array.isArray(subscription.managed) ? subscription.managed : []).filter((row) => row.onExtraUsage === true).map((row) => row.provider);
 						// Issue #1751: money on the bill, so a next login with room for a model that is full here goes before it. The job is on that
 						// one now, and is taken up again at once: its model is chosen for the login it is on.
@@ -3057,6 +3064,10 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					if (limitsRecord !== null) limitsRecord = { ...limitsRecord, basis: "activity" };
 				},
 				requestStop: (reason) => Promise.resolve(cancelJob(job.id, reason, job)).catch(() => {}),
+				// Issue #1847: the sign-in of a helper this run may go without ended, and the run goes on.
+				noteHelperEnded: (provider) => {
+					for (const model of selectedEffective?.auxiliaryModels ?? []) if (model.startsWith(`${provider}/`) && !helpersMissing.some((one) => one.model === model)) helpersMissing = [...helpersMissing, { model, why: "ended", at: now() }];
+				},
 				noteActivity: (fields) => {
 					if (limitsRecord !== null && fields !== null && typeof fields === "object") limitsRecord = { ...limitsRecord, ...fields };
 				},

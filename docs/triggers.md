@@ -1917,6 +1917,23 @@ does not add root candidates or paid fallback authority. All declared auxiliary 
 must pass before any container starts. See [subscription authentication](subscription-auth.md) for credential
 sources and whole-panel admission, and [upgrading](upgrading.md) before enabling this field across a fleet.
 
+### A helper a job may go without
+
+Without more, one of these models whose plan is used up, at its reserve or signed out holds the whole job, and one whose
+sign-in ends while the job runs stops it. `run.optionalModels` names the ones the job can do without:
+
+```json
+"run": { "flow": "review", "models": ["anthropic/claude-opus-5-5", "openai/gpt-5.5"],
+  "auxiliaryModels": ["openai/gpt-5.5"], "optionalModels": ["openai/gpt-5.5"], "maxCostUsd": "5.00" }
+```
+
+- Each entry must also be in `auxiliaryModels`. An empty list says that this automation needs every helper.
+- Leave it out and the list of the machine counts, `PI_OPTIONAL_MODELS`
+  ([a helper whose plan is full](subscription-auth.md#a-helper-whose-plan-is-full)).
+- The worker reads it when the job starts, from its own triggers file, as it reads `quotaReserve`. Where the automation
+  changed or is gone, the job needs every helper, as before.
+- A person sets it here, or on the automation's Edit tab under Its models, Goes without. No tool, chat or agent can set it.
+
 ## A dollar cap per job
 
 Any trigger type can set the most one of its jobs may spend, in US dollars:

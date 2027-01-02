@@ -23,7 +23,7 @@
  */
 import { MODEL_RELAY_SETTINGS } from "./model-relay-contract.mjs";
 import {
-	allowedModelsFrom, backendFloorOf, backendSet, boundedInt, consolePublicUrlOf, delimitedList, egressEnabled, forwardEnvList,
+	allowedModelsFrom, backendFloorOf, backendSet, boundedInt, consolePublicUrlOf, delimitedList, egressEnabled, optionalModelsFrom, forwardEnvList,
 	githubIngestFrom, globalExtensionsEnabled, hostBudgetFrom, jobImageFrom, jobSizeFrom, lifecycleFeedEnabled, outcomesEnabled,
 	liveTranscriptsEnabled, maxTurnsFrom, mergeGateSwitch, modelFrom, nonNegativeInt, optionalBoundedInt, parseAntigravityBin, parseOnFailure, parseOnNeedsPerson, positiveInt,
 	providerFrom, receiptMirrorEnabled, residentMaxFrom, runProgressEnabled, usdSetting,
@@ -160,6 +160,7 @@ const ENTRIES = {
 	PI_AUTH_STORE_DIR: key(W, "Where this host keeps its subscription credentials, never under a job's folders.", { parse: path, ...local(PATH_READ) }),
 	PI_ANTIGRAVITY_BIN: key(W, "Where Google's own agent is on this host, so its worker can say how full its limits are.", { parse: (value) => parseAntigravityBin(value), exact: true, ...local("names a program this host runs; from another host it could make it run anything") }),
 	PI_QUOTA_RESERVE_PERCENT: key(W, "The share of a Claude subscription window above which only jobs of triggers with a quota reserve start.", { parse: on((env) => optionalBoundedInt(env, Object.keys(env)[0], 1, 99)), exact: true }),
+	PI_OPTIONAL_MODELS: key(W, "The helper models a job may start and go on without while their plan is full or signed out.", { parse: on(optionalModelsFrom), exact: true }),
 	PI_MERGE_GATE: key(W, "The merge gate's switch: on unless set to off.", { parse: (value) => mergeGateSwitch(value), exact: true, widens: turnedOn("a merge grant in merge mode may approve and merge again", (value) => { try { return mergeGateSwitch(value ?? undefined); } catch { return undefined; } }) }),
 	PI_PROVIDER: key(W, "The provider a job runs on when its trigger names none.", { parse: on(providerFrom), exact: true }),
 	PI_MODEL: key(W, "The exact model a job runs when its trigger names none.", { parse: on(modelFrom), exact: true }),
