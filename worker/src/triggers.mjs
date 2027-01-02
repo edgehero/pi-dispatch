@@ -447,7 +447,7 @@ function isNonEmptyString(value) {
  */
 // Version 23 leaves room for deployments already using a different version 22.
 // An earlier reader must never silently discard the selector and enqueue an unlocked job.
-export const TRIGGERS_FILE_VERSION = 29;
+export const TRIGGERS_FILE_VERSION = 30;
 
 /**
  * Each `run` key whose ABSENCE an older build would misread, with the version that introduced it. The raw `run` keys
@@ -557,7 +557,8 @@ export const TRIGGER_VALUE_VERSIONS = Object.freeze({
 	// a forge kind as broken; stamped, it defers instead. A file without one keeps the version it had.
 	// Issue #1569: `run.followUp` without `run.resume: true`, at 25, read off the whole `run` for the same reason. An older loader refuses
 	// the pairing as broken, and the whole file with it.
-	run: (run) => run !== null && typeof run === "object" && Object.hasOwn(run, "followUp") && run.resume !== true ? 25 : run !== null && typeof run === "object" && CRON_FORGE_KINDS.includes(run.kind) && Object.hasOwn(run, "repository") && Object.hasOwn(run, "task") ? 17 : isFreshAskRun(run) ? 13 : 1,
+	// Issue #1848: `run.roadmap` beside `run.command`, at 30, read off the whole `run` too: an older loader refuses the pairing, and the whole file.
+	run: (run) => run !== null && typeof run === "object" && Object.hasOwn(run, "roadmap") && Object.hasOwn(run, "command") ? 30 : run !== null && typeof run === "object" && Object.hasOwn(run, "followUp") && run.resume !== true ? 25 : run !== null && typeof run === "object" && CRON_FORGE_KINDS.includes(run.kind) && Object.hasOwn(run, "repository") && Object.hasOwn(run, "task") ? 17 : isFreshAskRun(run) ? 13 : 1,
 });
 
 /** Whether a pool splits a model between its agents (issue #1778), which an older loader refuses as an unknown field, and the whole file with it. */
@@ -1421,8 +1422,8 @@ function normalizeCron(on, run, index, path, state) {
 	// and a command has no committed skill to review. `false` is today's default and is carried, `run.resume`'s rule.
 	const portfolio = validatePortfolio(run, command, `cron trigger "${id}"`, path);
 	// Issue #1254: the roadmap flag, `{ project }`: the job may send its project's roadmap back through
-	// `/outbox/roadmap.json`. Beside a command or the portfolio flag it is refused: one flow's judgement writes one plan.
-	const roadmap = validateRoadmap(run, command, portfolio, `cron trigger "${id}"`, path);
+	// `/outbox/roadmap.json`. Beside the portfolio flag it is refused: one job writes one plan.
+	const roadmap = validateRoadmap(run, portfolio, `cron trigger "${id}"`, path);
 
 	// provider/model/maxTurns stay absent when omitted so the value resolves at job start against the
 	// settings overlay/env, not a default frozen here (INT-CONFIG-OVERLAY-CONTRACT). github/packages/image stay
@@ -1467,15 +1468,16 @@ function validateHealthRepair(run, command, at, path) {
 
 /**
  * `run.roadmap` on a cron trigger (issue #1254): `{ project }`, the project whose roadmap the job keeps, or undefined.
- * Any other shape, a project id that is not one, or the flag beside `run.command` or `run.portfolio: true` refuses the
- * file: a roadmap is written by a flow's judgement, and one job writes one plan.
+ * Any other shape, a project id that is not one, or the flag beside `run.portfolio: true` refuses the file: one job writes one
+ * plan. Beside `run.command` (issue #1848) it loads, and the project says whether that command may: `roadmap.command` in
+ * projects.json, which this file's reader does not hold, so the job is judged by it before its container starts
+ * (roadmap-snapshot.mjs) and again when its plan is taken (roadmap-collect.mjs).
  */
-function validateRoadmap(run, command, portfolio, at, path) {
+function validateRoadmap(run, portfolio, at, path) {
 	const roadmap = run.roadmap;
 	if (roadmap === undefined) return undefined;
 	if (roadmap === null || typeof roadmap !== "object" || Array.isArray(roadmap) || Object.keys(roadmap).some((k) => k !== "project")) throw configError(`${at}: run.roadmap must be { "project": "<id>" }: ${path}`);
 	if (typeof roadmap.project !== "string" || !PROJECT_ID_RE.test(roadmap.project)) throw configError(`${at}: run.roadmap.project must be a project id (lowercase letters, digits and '-', at most 32 characters): ${path}`);
-	if (command !== undefined) throw configError(`${at}: run.roadmap cannot be set beside run.command: a roadmap is written by a flow's judgement, and a command has no committed skill to review: ${path}`);
 	if (portfolio === true) throw configError(`${at}: run.roadmap cannot be set beside run.portfolio: one job writes one plan: ${path}`);
 	return { project: roadmap.project };
 }

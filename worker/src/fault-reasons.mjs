@@ -61,7 +61,7 @@ export const FAULT_REASONS = Object.freeze(Object.fromEntries([
 		"secret-profile-unknown", "secret-profile-ambiguous", "secret-bundle-profile-unknown", "secret-bundle-profile-ambiguous",
 		"sessions-dir-unset", "recover-store-unset", "skills-dir-missing", "skills-dir-unreadable",
 		"mcp-config-invalid", "mcp-server-unknown", "mcp-sign-in-needed", "mcp-sign-in-ended", "mcp-sign-in-changed", "mcp-sign-in-unconfirmed", "mcp-unavailable", "mcp-command-missing",
-		"job-image-forge-unsupported", "job-image-replicas-unsupported", "job-image-commands-unsupported", "job-image-exclude-tools-unsupported",
+		"job-image-forge-unsupported", "job-image-replicas-unsupported", "job-image-commands-unsupported", "job-image-command-source-unsupported", "job-image-exclude-tools-unsupported",
 		"job-image-load-exclusions-unsupported", "job-image-model-policy-unsupported", "job-image-model-failover-unsupported", "job-image-model-roles-unsupported",
 		"job-image-merge-policy-unsupported", "job-image-subscription-auth-unsupported", "job-image-subscription-roles-unsupported",
 		"job-image-subscription-allowance-unsupported", "job-image-cost-cap-unsupported", "job-image-any-uid-unsupported", "job-image-mcp-unsupported",

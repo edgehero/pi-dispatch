@@ -82,7 +82,7 @@ import { freshDispatcher, restoreEnvProxyDispatcher } from "./src/env-proxy.mjs"
 import { installModelRelay } from "./src/model-relay.mjs";
 import { readCgroupUsage } from "./src/cgroup-usage.mjs";
 import { createExitWriter, readExitKey, writeAllSync } from "./src/exit-line.mjs";
-import { createLoadedRecorder, createLoadTee, toolsBroughtByHost } from "./src/loaded.mjs";
+import { createLoadedRecorder, createLoadTee, tierOf, toolsBroughtByHost } from "./src/loaded.mjs";
 import { createJobModelRuntime, loadPiAuthStorage } from "./src/model-runtime.mjs";
 import { countPackageResources, findShadowedSkills, isFlowLoaded, owningRoot } from "./src/packages.mjs";
 import { isNestedRunner, runAsPiCli } from "./src/child-route.mjs";
@@ -1307,11 +1307,17 @@ async function main() {
 	// the verification reads the string exactly as dispatch will.
 	if (cfg.command) {
 		const name = commandName(cfg.command);
-		if (!session.extensionRunner.getCommand(name)) {
+		const registered = session.extensionRunner.getCommand(name);
+		if (!registered) {
 			throw configError(
 				`run.command names "${name}" but no loaded extension registers it -- stage the package that ships it, or fix the trigger`,
 				"command-unregistered",
 			);
+		}
+		// Issue #1848: where the deployment's own command is asked for, one a repository registered under its name is refused. Two of one name
+		// are refused above: pi then answers to `name:1` and `name:2` alone.
+		if (cfg.deploymentCommand && !["package", "overlay"].includes(tierOf(registered.sourceInfo?.path, loadRoots))) {
+			throw configError(`run.command names "${name}", which here comes from the repository: only a command of a staged package or of the deployment's own extensions may write a roadmap`, "command-not-deployment");
 		}
 		// Only when the command will run: after a stop at load the prompt is not sent (below), so nothing dispatches. A
 		// keyless resident's command runs whatever was refused (issue #1136).

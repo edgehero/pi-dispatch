@@ -698,6 +698,8 @@ export function makeRunContainer({
 			// before any spend (command-unregistered). Same guard shape as `flow` directly above, and
 			// mutually exclusive with it by parse -- a job carries one or the other, never both.
 			command: typeof job.command === "string" && job.command.trim() !== "" ? job.command : undefined,
+			// Issue #1848: a command that writes a roadmap is the deployment's own or none.
+			commandSource: job.command !== undefined && job.roadmap !== undefined ? "deployment" : undefined,
 			// Issue #291: the trigger's tool denylist, off `job` like command/flow. The loader guarantees a
 			// non-empty validated array; the guard is the same defensive shape `flow` above wears, so a
 			// hand-built job with junk in the field emits no variable rather than an empty one.

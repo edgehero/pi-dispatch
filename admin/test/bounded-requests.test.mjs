@@ -213,6 +213,39 @@ test("Fire now whose add its client refused before it left says nothing was queu
   assert.ok(res.invalid.includes(ADD_NOT_SENT_WHY));
 });
 
+test("Update now starts a roadmap that a command keeps, with no flow to gate and each other bound of a start as it was; Fire now and a command that keeps none stay refused (#1848)", async () => {
+  const dir = tempDir("pd-1848-fire-");
+  const folder = join(dir, "repo");
+  mkdirSync(folder);
+  const triggersPath = join(dir, "triggers.json");
+  const cron = (id, run) => ({ on: { type: "cron", id, pattern: "0 6 * * *" }, run: { kind: "local", folder, ...run } });
+  writeFileSync(triggersPath, JSON.stringify({ version: 30, triggers: [cron("roadmap-web", { command: "plan web", roadmap: { project: "web" } }), cron("sweep", { command: "sweep" })] }));
+  const now = () => Date.UTC(2026, 0, 2, 12, 0, 10);
+  const added = [], asked = [];
+  const queue = { getJobScheduler: async () => ({ key: "x" }), getJobs: async () => [], close: async () => {}, disconnect() {}, add: async (_name, data, opts) => (added.push(data), { id: opts.jobId, data }), getJob: async (id) => ({ id, data: added.at(-1), getState: async () => "waiting" }) };
+  let counted = 0, roots = dir, dirty = false;
+  const admissionFn = (args) => (asked.push(args), checkDispatchRun({ ...args, env: { ...args.env, PI_DISPATCH_RUN_ROOTS: roots, PI_DISPATCH_RUN_PER_HOUR: "1" }, readFlowGateFn: () => assert.fail("a command has no flow to gate"), localRepoProblemFn: () => null, gitDirtyFn: async () => dirty, revParseHeadFn: () => "a".repeat(40),
+    redisFn: () => ({ status: "ready", get: async () => String(counted), eval: async () => (counted += 1), on() {}, once() {}, connect: async () => {}, disconnect() {} }) }));
+  const options = { index: 0, triggersPath, url: "redis://x", env: {}, grantsEnv: {}, now, queueFn: () => queue, parseConnectionFn: () => ({}), admissionFn, redisFn: () => ({ set: async () => "OK", disconnect() {} }) };
+  assert.match((await planTriggerFire(options)).refusal, /run\.command trigger cannot be fired from the console or a tool/);
+  assert.match((await planTriggerFire({ ...options, index: 1, allowRoadmap: true })).refusal, /run\.command trigger cannot be fired/);
+  const { plan, ...rest } = await planTriggerFire({ ...options, allowRoadmap: true });
+  assert.ok(plan, JSON.stringify(rest));
+  assert.match(plan.summary[1], /^Command plan, on queue /);
+  assert.equal(counted, 0, "the preview uses nothing");
+  // Each other bound of a start: the folders it may run in, a clean folder, and the hour's allowance.
+  roots = "/elsewhere";
+  assert.match((await planTriggerFire({ ...options, allowRoadmap: true })).refusal, /folder not under/);
+  roots = dir; dirty = true;
+  assert.match((await planTriggerFire({ ...options, allowRoadmap: true })).refusal, /uncommitted changes/);
+  dirty = false;
+  const done = await enqueueTriggerFire(plan, options);
+  assert.equal(done.ok, true, JSON.stringify(done));
+  assert.deepEqual([added.length, added[0].command, added[0].roadmap, added[0].dataVersion, counted], [1, "plan web", { project: "web" }, 40, 1]);
+  assert.ok(asked.every((a) => a.command === "plan web" && a.flow === undefined));
+  assert.match((await planTriggerFire({ ...options, allowRoadmap: true })).refusal, /hourly limit/);
+});
+
 /** The durable approval a parked run waits on, as the approval store keeps it, and the answer the console planned for it. */
 const APPROVAL = { version: 1, requestId: "a".repeat(64), runId: "gh-parked", kind: "github", repo: "o/r", target: { type: "issue", number: 7 }, action: "deploy:staging", toolCallId: "call-1", configDigest: "digest", sessionKey: "session-key", host: "host-1", createdAt: 123456, state: "pending" };
 const APPROVAL_PLAN = { ...PARKED_PLAN, job: { ...PARKED_PLAN.job, parkedReply: false, approvalRequestId: APPROVAL.requestId } };

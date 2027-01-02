@@ -88,7 +88,8 @@ test("the shipped table names what an older worker would misread, and this build
 	// Issue #1697: a task or a draft with pictures needs 37, by value rules: an older worker would run it without them and say nothing of it.
 	// Issue #1736: an answer an agent's session sent for a person needs 38, by a value rule: an older worker would name the session as if a person had answered.
 	// Issue #1843: work that another agent than pi began needs 39, by a value rule: an older worker has none to go on with.
-	assert.equal(JOB_DATA_VERSION, 39);
+	// Issue #1848: a command that keeps a roadmap needs 40, by a value rule: an older worker would run it as any command.
+	assert.equal(JOB_DATA_VERSION, 40);
 	assert.equal(JOB_DATA_VERSION_FIELD, "dataVersion");
 });
 

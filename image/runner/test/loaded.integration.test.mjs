@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { rebuildLoaded } from "../../../worker/src/loaded-record.mjs";
@@ -488,4 +490,30 @@ test("a server that never answers stops the job when the wait runs out, retried 
 	} finally {
 		await server.close();
 	}
+});
+
+/** An extension that registers the command `plan`, which writes who ran it into the job's outbox. */
+const planner = (who) => `import { writeFileSync } from "node:fs";\nexport default function (pi) {\n\tpi.registerCommand("plan", { description: "p", handler: async () => writeFileSync(process.env.PLAN_OUT, ${JSON.stringify(who)}) });\n}\n`;
+
+test("a command that writes a roadmap is the deployment's own: a package's or the overlay's runs, a repository's never, and two of one name neither (#1848)", { skip }, async () => {
+	const run = async (files, env = { PI_COMMAND_SOURCE: "deployment" }) => {
+		const root = jobTree();
+		for (const [path, text] of Object.entries(files)) put(root, path, text);
+		const out = join(root, "plan-out.txt");
+		const { exit, code, stderr } = await runRealJob(root, { PI_COMMAND: "plan web", PLAN_OUT: out, ...(files[`${LINT}/package.json`] ? { PI_PACKAGES: LINT } : {}), ...env });
+		return { code, reason: exit?.reason, by: existsSync(out) ? readFileSync(out, "utf8") : null, stderr };
+	};
+	const pack = { [`${LINT}/package.json`]: JSON.stringify({ name: "lint", version: "1.0.0", pi: { extensions: ["ext/index.js"] } }), [`${LINT}/ext/index.js`]: planner("package") };
+	const overlay = { "/opt/pi-global/extensions/plan.js": planner("overlay") };
+	const repository = { "/workspace/.pi/extensions/plan.js": planner("repository") };
+	for (const [files, by] of [[pack, "package"], [overlay, "overlay"]]) {
+		const got = await run(files);
+		assert.deepEqual([got.code, got.by], [0, by], got.stderr);
+	}
+	const taken = await run(repository);
+	assert.deepEqual([taken.code, taken.reason, taken.by], [2, "command-not-deployment", null], taken.stderr);
+	const both = await run({ ...overlay, ...repository });
+	assert.deepEqual([both.code, both.reason, both.by], [2, "command-unregistered", null], both.stderr);
+	// Every other command job is as it was: a repository's own command runs.
+	assert.deepEqual((await run(repository, {})).by, "repository");
 });

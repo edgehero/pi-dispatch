@@ -403,6 +403,13 @@ else
 				docker run --rm --entrypoint grep "$IMAGE_REF" -q "command-completed" /app/image/runner/src/outcome.mjs 2>/dev/null \
 					|| fail "the image declares 'commands' but its baked runner does not classify a headless command run -- a run.command job would be retried as infra forever"
 				;;
+			commandSource)
+				# Issue #1848, the same evidence: the baked runner reads the variable and holds the refusal. A runner that does not would
+				# write a project's roadmap with a command of that name from the repository.
+				docker run --rm --entrypoint grep "$IMAGE_REF" -q "PI_COMMAND_SOURCE" /app/image/runner/src/config.mjs 2>/dev/null \
+					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "command-not-deployment" /app/image/runner/run-job.mjs 2>/dev/null \
+					|| fail "the image declares 'commandSource' but its baked runner never reads PI_COMMAND_SOURCE or refuses a repository's command"
+				;;
 			anyUid)
 				# Issue #341. The claim is that a job run as an ARBITRARY non-root uid with HOME=/home/pi works: the id
 				# took, the home is writable, and pi's agent dir and the tool caches can be created there. uid 4242 has

@@ -106,6 +106,7 @@ export const CONTAINER_ENV_NAMES = new Set([
 	"PI_SESSION_FILE",
 	"PI_FLOW",
 	"PI_COMMAND",
+	"PI_COMMAND_SOURCE",
 	"PI_EXCLUDE_TOOLS",
 	// Issue #800: a trigger binding one through run.secrets could name what its own exclusions leave out, or stop a job.
 	"PI_EXCLUDE_EXTENSIONS",

@@ -99,6 +99,28 @@ test("a roadmap job of a project that is gone or whose roadmap is off is refused
   assert.ok((await snap(projects("advise"))({}, "web")).body);
 });
 
+test("a command writes a roadmap only where its project names it: judged before it spends and again when its plan is taken, and the log names it (#1848)", async () => {
+  const named = (command) => () => projects("keep")().map((p) => ({ ...p, roadmap: { ...p.roadmap, ...(command !== undefined && { command }) } }));
+  const AT = Date.parse("2026-12-06T12:00:00Z");
+  const snap = (p, command) => makeRoadmapSnapshot({ projects: p, store: memoryStore(), readItems: async () => ({ items, repos: [], cut: false }), now: () => AT })({ ...job, command }, "web");
+  const refused = { outcome: "policy", reason: "roadmap-command-not-allowed" };
+  for (const command of ["plan", "plan web --fast"]) assert.ok((await snap(named("plan"), command)).body, command);
+  for (const [allowed, command] of [[undefined, "plan"], ["plan", "other"], ["plan", "planner"], ["plan", "plan:1"], ["plan", "Plan"]]) assert.deepEqual(await snap(named(allowed), command), refused, command);
+  assert.ok((await snap(named("plan"), undefined)).body, "a flow is never held to it");
+  const take = async (p, command) => {
+    const store = memoryStore();
+    const written = [];
+    const write = store.write;
+    store.write = async (id, asked) => { written.push(asked.writer); return write(id, asked); };
+    const got = await makeCollectRoadmap({ store, projects: p, readItems: async () => ({ items }), checkRoadmapFlag: () => "web", now: () => AT })({ job: { ...job, command }, prepared: { outboxDir: outbox({ version: 1, basis: null, lanes: { next: [R(2)] } }) }, project: "web" });
+    return [got.outcome, got.reason, written, (await store.last("web"))?.command];
+  };
+  assert.deepEqual(await take(named("plan"), "plan web"), ["applied", null, [{ kind: "roadmap-job", jobId: "cron-1", command: "plan" }], "plan"]);
+  assert.deepEqual(await take(named("plan"), undefined), ["applied", null, [{ kind: "roadmap-job", jobId: "cron-1" }], undefined]);
+  // A person took the name away while the job ran.
+  assert.deepEqual(await take(named(undefined), "plan web"), ["refused", "roadmap-command-not-allowed", [], "plan"]);
+});
+
 function outbox(plan) {
   const dir = tempDir("roadmap-collect-");
   const out = join(dir, "outbox");

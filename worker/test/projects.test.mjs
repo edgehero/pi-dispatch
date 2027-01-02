@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { followUpsBackOn, mergeShadowKeptBy, EMPTY_PROJECTS_FINGERPRINT, escapeControls, PROJECTS_VERSION, PROJECT_ID_RE, isProjectId, loadProjects, parseProjects, projectOf, projectOptsOut, projectsFingerprint, projectsFingerprintInput, projectsVersionFor, storedAnySite } from "../src/projects.mjs";
+import { followUpsBackOn, mergeShadowKeptBy, EMPTY_PROJECTS_FINGERPRINT, escapeControls, PROJECTS_VERSION, PROJECT_ID_RE, isProjectId, loadProjects, parseProjects, projectOf, projectOptsOut, projectsFingerprint, projectsFingerprintInput, projectsVersionFor, roadmapTakesCommand, storedAnySite, storedRoadmap } from "../src/projects.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const wrap = (projects, version = 1) => JSON.stringify({ version, projects });
@@ -16,7 +16,7 @@ test("parseProjects accepts the issue's example and normalizes each project to {
 	assert.deepEqual(projects, [{ id: "shop", name: "Webshop", members: ["github:acme/web", "forgejo:acme/platform", "/srv/shop-tools"] }]);
 	assert.deepEqual(parse([{ id: "a", members: ["gitlab:grp/sub/repo"] }]), [{ id: "a", name: null, members: ["gitlab:grp/sub/repo"] }], "name absent reads null");
 	assert.deepEqual(parse([]), [], "an empty list is valid: no projects");
-	assert.equal(PROJECTS_VERSION, 10, "issue #1876: any site; issue #1778: only this login; issue #1668: the parts of a project; issue #1329: a project that shows no custom views; issue #1315: what a project keeps for a person; issue #1363: a project's goal and the words of a roadmap's alone; issue #1416: a project's egress lists; issue #1241: a council that decides; issue #1240: a project's council; its opt-out of follow-ups at 3 (issue #1309), its roadmap block at 2 (issue #1254)");
+	assert.equal(PROJECTS_VERSION, 11, "issue #1848: the command that may write a roadmap; issue #1876: any site; issue #1778: only this login; issue #1668: the parts of a project; issue #1329: a project that shows no custom views; issue #1315: what a project keeps for a person; issue #1363: a project's goal and the words of a roadmap's alone; issue #1416: a project's egress lists; issue #1241: a council that decides; issue #1240: a project's council; its opt-out of follow-ups at 3 (issue #1309), its roadmap block at 2 (issue #1254)");
 });
 
 test("a local member is stored resolved, and a qualified member trimmed and NFC", () => {
@@ -29,8 +29,8 @@ test("the version: required, an integer >= 1, and a newer one is refused", () =>
 	assert.throws(() => parseProjects(JSON.stringify({ version: 0, projects: [] }), "p.json"), /must have "version": 1 or higher/);
 	assert.throws(() => parseProjects(JSON.stringify({ version: "1", projects: [] }), "p.json"), /must have "version": 1 or higher/);
 	// Issue #1254 raised the version to 2 (a project's roadmap block), issue #1309 part 3 to 3 (its opt-out of follow-ups), issue
-	// #1240 to 4 (its council), issue #1241 to 5 (a council that decides), as issue #1363 (a goal, and three words of a roadmap's alone) and issue #1416 (egress lists), issue #1315 to 6 (`optOut`), issue #1329 to 7 (`custom-views` in it); issue #1668 to 8 (its parts), issue #1778 to 9 (`onlyLogins`); 10 is newer than this build.
-	refused([], /written by a newer pi-dispatch \(version 11; this build understands 10\)/, 11);
+	// #1240 to 4 (its council), issue #1241 to 5 (a council that decides), as issue #1363 (a goal, and three words of a roadmap's alone) and issue #1416 (egress lists), issue #1315 to 6 (`optOut`), issue #1329 to 7 (`custom-views` in it); issue #1668 to 8 (its parts), issue #1778 to 9 (`onlyLogins`), issue #1876 to 10 (`anySite`), issue #1848 to 11 (a roadmap's `command`); 12 is newer than this build.
+	refused([], /written by a newer pi-dispatch \(version 12; this build understands 11\)/, 12);
 });
 
 test("the shape: an object with a projects array, each project an object", () => {
@@ -281,4 +281,18 @@ test("anySite: version 10, on by being there, with when and by whom; no word in 
 	const print = (extra) => projectsFingerprint(parse([{ ...shop, ...extra }], 10));
 	assert.notEqual(print({}), print({ anySite: {} }));
 	assert.equal(print({ anySite: said }), print({ anySite: {} }));
+});
+
+test("a roadmap's command (#1848): one name and nothing else, at version 11, written back as it is, and matched by the name of the line alone", () => {
+	const row = (roadmap) => [{ id: "shop", members: ["github:acme/web"], roadmap: { mode: "keep", ...roadmap } }];
+	const [read] = parse(row({ command: "plan" }), 11);
+	assert.equal(read.roadmap.command, "plan");
+	assert.equal(storedRoadmap(read.roadmap).command, "plan");
+	assert.equal(projectsVersionFor([read]), 11);
+	assert.ok(projectsVersionFor(parse(row({}), 2)) < 11, "a roadmap without one keeps its version");
+	refused(row({ command: "plan" }), /command needs "version": 11/, 10);
+	for (const command of ["", "/plan", "plan web", "plan:1", " plan", "plan\n", 5, null, "a".repeat(65)]) refused(row({ command }), /command must be the name of one command/, 11);
+	assert.deepEqual(["plan", "plan web", "plan  x", "planner", "plan:1", "Plan", "", undefined].map((line) => roadmapTakesCommand({ command: "plan" }, line)), [true, true, true, false, false, false, false, false]);
+	assert.equal(roadmapTakesCommand({}, "plan"), false);
+	assert.equal(roadmapTakesCommand(null, undefined), false);
 });

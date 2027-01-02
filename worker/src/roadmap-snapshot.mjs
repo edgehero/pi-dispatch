@@ -11,6 +11,7 @@
  * refused before its job spends (`roadmap-snapshot-oversize`), never cut silently.
  */
 import { InfraRetry } from "./processor.mjs";
+import { roadmapTakesCommand } from "./projects.mjs";
 import { keepRoadmapFacts } from "./roadmap-collect.mjs";
 import { decisionsOf, misread, openDecisions } from "./roadmap-decisions.mjs";
 import { ROADMAP_ALONE, ROADMAP_LANES, positionsOf, roadmapId } from "./roadmap-plan.mjs";
@@ -21,6 +22,8 @@ export const ROADMAP_SNAPSHOT_OVERSIZE = "roadmap-snapshot-oversize";
 /** A roadmap job whose project is gone from projects.json, or whose roadmap is off, before it spends. */
 export const ROADMAP_NO_PROJECT = "roadmap-no-project";
 export const ROADMAP_OFF = "roadmap-off";
+/** A roadmap job that runs a command its project does not name (`roadmap.command`, issue #1848), before it spends and when its plan is taken. */
+export const ROADMAP_COMMAND_NOT_ALLOWED = "roadmap-command-not-allowed";
 
 const iso = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
 
@@ -136,6 +139,7 @@ export function makeRoadmapSnapshot({ projects = () => [], store, readItems, goa
 		const entry = (projects() ?? []).find((p) => p.id === project);
 		if (!entry) return { outcome: "policy", reason: ROADMAP_NO_PROJECT };
 		if (!entry.roadmap || entry.roadmap.mode === "off") return { outcome: "policy", reason: ROADMAP_OFF };
+		if (job?.command !== undefined && !roadmapTakesCommand(entry.roadmap, job.command)) return { outcome: "policy", reason: ROADMAP_COMMAND_NOT_ALLOWED };
 		let current, pins, last, decisions, goal;
 		try {
 			[current, pins, last, decisions, goal] = await Promise.all([store.current(project), store.pins(project), store.last(project), store.decisions(project), goalOf(project)]);

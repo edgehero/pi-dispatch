@@ -27,7 +27,7 @@ import { itemMark } from "../needs-you.mjs";
 import { startBody } from "../task-start-part.mjs";
 import { clockHtml, dayText, exactTimeHtml, moneyHtml, plural, snapshotMissingText, timeHtml, withCreditHtml } from "./common.mjs";
 import { SPLIT_EVIDENCE_WHY_WORDS } from "./spend.mjs";
-import { DONE_WORDS, ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, roadmapModel, writerText } from "./roadmap.mjs";
+import { DONE_WORDS, ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, roadmapModel, updateCommand, writerText } from "./roadmap.mjs";
 import { addForm, askWords, asksHtml, councilLine, holdWords, itemTags, laneBadge, makeHtml, roadmapItemHref, whyWaits, workOf } from "./roadmap-tab.mjs";
 
 /** The page's own words, exported for the ledger and the tests. */
@@ -232,7 +232,7 @@ function putThere(x) {
 /** Who made a log row, as the history says it: by a person or an agent, the flow's update and its run, a job or a resident. */
 function whoOf(row) {
   const w = row?.writer;
-  if (w?.kind === "roadmap-job") return html`the flow's update${typeof w.jobId === "string" ? html`, run <a class="link code" href="${hrefOf("run", { id: w.jobId })}">${w.jobId}</a>` : null}`;
+  if (w?.kind === "roadmap-job") return html`${updateCommand(w) === null ? "the flow's update" : html`the command <span class="code">${updateCommand(w)}</span>`}${typeof w.jobId === "string" ? html`, run <a class="link code" href="${hrefOf("run", { id: w.jobId })}">${w.jobId}</a>` : null}`;
   return w?.kind === "person" || w?.kind === "agent" ? html`by ${writerText(row)}` : writerText(row);
 }
 
@@ -606,7 +606,8 @@ export function itemHistory(log, ref, { who = "you" } = {}) {
 /** Who made a change, short: the flow's update opens its run, whose id is no word of the page. */
 function byWhom(row) {
   const w = row?.writer;
-  return w?.kind === "roadmap-job" ? (typeof w.jobId === "string" ? html`<a class="link" href="${hrefOf("run", { id: w.jobId })}">The flow's update</a>` : "The flow's update") : html`By ${writerText(row)}`;
+  const who = updateCommand(w) === null ? html`The flow's update` : html`The command ${updateCommand(w)}`;
+  return w?.kind === "roadmap-job" ? (typeof w.jobId === "string" ? html`<a class="link" href="${hrefOf("run", { id: w.jobId })}">${who}</a>` : who) : html`By ${writerText(row)}`;
 }
 /** One change as a line of the story: what moved, when, by whom, and what became of it. */
 const changeLine = (now) => (l) => ({ at: clockHtml(Date.parse(l.row?.at ?? ""), now), kind: l.icon === "parked" ? "you" : l.icon === "info" ? "flag" : l.icon, title: l.title, text: html`${byWhom(l.row)}${l.extra === null ? null : `: ${l.extra}`}` });

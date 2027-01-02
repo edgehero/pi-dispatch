@@ -62,11 +62,11 @@ export function underDeclared(fields, table, declared) {
  * integer above 1. A rule that THROWS answers 1 too: it runs over a file's raw content, and a value it was not written
  * for (a `null` where it expects a list) is the store's own validator's to judge, never a reason to crash the reader.
  */
-function ruleVersion(valueTable, field, value) {
+function ruleVersion(valueTable, field, value, record) {
 	if (!Object.hasOwn(valueTable, field) || typeof valueTable[field] !== "function") return 1;
 	let needs;
 	try {
-		needs = valueTable[field](value);
+		needs = valueTable[field](value, record);
 	} catch {
 		return 1;
 	}
@@ -82,7 +82,7 @@ export function valueNeededVersion(record, valueTable) {
 	let needed = 1;
 	if (record === null || typeof record !== "object") return needed;
 	for (const field of Object.keys(record)) {
-		const needs = ruleVersion(valueTable, field, record[field]);
+		const needs = ruleVersion(valueTable, field, record[field], record);
 		if (needs > needed) needed = needs;
 	}
 	return needed;
@@ -96,7 +96,7 @@ export function valueUnderDeclared(record, valueTable, declared) {
 	const have = declared === undefined ? 1 : declared;
 	if (record === null || typeof record !== "object") return null;
 	for (const field of Object.keys(record)) {
-		const needs = ruleVersion(valueTable, field, record[field]);
+		const needs = ruleVersion(valueTable, field, record[field], record);
 		if (needs > have) return { field, needs };
 	}
 	return null;

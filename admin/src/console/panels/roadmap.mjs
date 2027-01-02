@@ -17,6 +17,7 @@ import { hrefOf } from "../addresses.mjs";
 import { councilFlagged } from "../../council-view.mjs";
 import { doneItems, itemStatuses, scheduleRoadmap, shortRefOf, statusWordOf } from "../roadmap-status.mjs";
 import { youOf } from "./project-list-parts.mjs";
+import { ROADMAP_COMMAND_RE } from "@edgehero/pi-dispatch/projects";
 import { tidied } from "@edgehero/pi-dispatch/roadmap-asks";
 
 /** What the worker's journal names an item's own links not read whole by (roadmap-drive.mjs `DRIVE_LINKS_UNREAD`, issue #1310). */
@@ -279,11 +280,14 @@ export function listTimelineRows(read, bars) {
   return { groups, rows, unbarred, undecoded };
 }
 
+/** The command that wrote an update (issue #1848), from a log row's writer or the last update; null for a flow. */
+export const updateCommand = (w) => (typeof w?.command === "string" && ROADMAP_COMMAND_RE.test(w.command) ? w.command : null);
+
 /** Who wrote a log row, as What changed says it (a central list's Lists tab says its own rows the same way). */
 export const writerText = (row) => {
   const w = row?.writer;
   const run = (id) => (typeof id === "string" ? html`, run <a class="link code" href="${hrefOf("run", { id })}">${id}</a>` : null);
-  if (w?.kind === "roadmap-job") return html`the flow${run(w.jobId)}`;
+  if (w?.kind === "roadmap-job") return updateCommand(w) !== null ? html`the command <span class="code">${updateCommand(w)}</span>${run(w.jobId)}` : html`the flow${run(w.jobId)}`;
   if (w?.kind === "job") return html`a job${run(w.jobId)}`;
   if (w?.kind === "resident") return html`resident <span class="code">${typeof w.name === "string" ? w.name : "?"}</span>`;
   if (w?.kind === "person") return `${w.by ?? "a person"}`;

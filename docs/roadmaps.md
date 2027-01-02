@@ -1,7 +1,7 @@
 # Roadmaps
 
 A roadmap per project says which open issues and pull requests are worked on now, next, later, or not at all, and
-why. A flow keeps it current; pi-dispatch checks each update, keeps the roadmap, and decides what of an update applies
+why. A flow keeps it current, or [a command of yours](#a-command-that-writes-it) where the order follows from facts; pi-dispatch checks each update, keeps the roadmap, and decides what of an update applies
 on its own and what waits for you. Issue #1254.
 
 This page covers the roadmap job, its modes, what each update becomes, the Roadmap tab where you move, pin and settle
@@ -41,10 +41,39 @@ Add a `roadmap` block to the project in `projects.json`. A file holding one is w
 | `nowLimit` | how many items Now holds at most, 1 to 10 | 2 |
 | `movesPerUpdate` | how many items one update moves to another lane on its own, 0 to 20 | 3 |
 | `alone` | what keep and drive mode change on their own: `reorder`, `next-later`, `add-later`, and, only where you add them, `into-now` with `out-of-now`, and `drop` ([below](#what-the-flow-may-do-in-now)) | the first three |
+| `command` | the one command of this deployment that may write it beside a flow ([below](#a-command-that-writes-it)). You write it in the file; nothing else does | none |
 
 Or open the project's Roadmap tab in the console and choose a mode, the limits and what the flow may change alone under
 Settings; the console writes the same block, with a preview and a confirm. Then add the cron entry to your triggers file, as the example's README says. `run.roadmap` is only for a cron entry on
-a folder (`kind: "local"`), never beside `run.command` or `run.portfolio`.
+a folder (`kind: "local"`), never beside `run.portfolio`. Beside `run.command` the project has to name that command.
+
+### A command that writes it
+
+Where the order follows from facts, such as what blocks what, a date or what is merged, a script can write the same plan each time
+and no model has to copy it. Let a [command](triggers.md) of your deployment do it:
+
+1. **Stage the command.** It is a pi extension command, in a staged package or in the deployment's own `extensions/`. Its handler
+   reads `/job/roadmap.json` and writes `/outbox/roadmap.json`, as a flow does. One that asks no model costs nothing.
+2. **Allow it, in `projects.json`.** Give the project's `roadmap` block `"command": "<name>"`: the name alone, with no `/` and no
+   arguments. The file is then written at `"version": 11`. Only a person writes this: no tool, no agent and no button does.
+3. **Run it from the cron entry**, with `"command": "<name> <arguments>"` in place of `"flow"` and `"task"`. The triggers file is then
+   at `"version": 30`.
+
+```json
+{ "on": { "type": "cron", "id": "roadmap-web", "pattern": "0 6 * * *" },
+  "run": { "kind": "local", "folder": "/srv/roadmap", "command": "plan web", "roadmap": { "project": "web" } } }
+```
+
+- **Any other command is refused** before its container starts and spends nothing (`roadmap-command-not-allowed`, which names the
+  setting). `pi-dispatch doctor` and the Roadmap tab say so before the first run, and Update now is then not offered. If you take the name away while a job runs, its
+  update is refused too.
+- **The command is yours, never the repository's.** If the folder registers a command of that name and your deployment does not, the
+  run stops (`command-not-deployment`). If both do, it stops as well (`command-unregistered`). An extension in the folder still
+  runs inside the job, as it does for a flow, so keep the folder one you trust.
+- **Everything after it stays the same**: the size limits, the moves an update may make, the modes, the pins and the requests for
+  you. What the command puts in Now counts as the flow's, so drive does not start it by itself.
+- **The pages name it.** The Roadmap tab, What changed, an item's page and the update's page say which command wrote a plan.
+- **The job image has to be new enough** to check where a command comes from (`job-image-command-source-unsupported`).
 
 ## The modes
 

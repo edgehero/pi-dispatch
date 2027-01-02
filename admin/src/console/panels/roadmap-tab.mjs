@@ -21,7 +21,7 @@ import { hrefOf } from "../addresses.mjs";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { ROADMAP_ASK_TITLE_MAX, ROADMAP_MAKE_FORGES } from "@edgehero/pi-dispatch/roadmap-asks";
-import { ROADMAP_ALONE_NOW, ROADMAP_DEFAULTS } from "@edgehero/pi-dispatch/projects";
+import { ROADMAP_ALONE_NOW, ROADMAP_COMMAND_RE, ROADMAP_DEFAULTS, commandNameOf, roadmapTakesCommand } from "@edgehero/pi-dispatch/projects";
 import { goalMark, shortOf, stateWord } from "../goals-draw.mjs";
 import { goalDays, goalOnGantt, goalsOfProject } from "../goal-part.mjs";
 import { councilHref, councilViewerText, councilWhy } from "../council-part.mjs";
@@ -102,7 +102,7 @@ export function roadmapHeadline(view) {
 /** Update now, at the head's end: a person starts the project's roadmap trigger once (a paid run, with its own preview). */
 export function roadmapHeadEnd(view) {
   const m = roadmapModel(view);
-  if (!m.act || !m.trigger || m.trigger.off === true || !m.settings || m.settings.mode === "off" || m.unreadable) return null;
+  if (!m.act || !m.trigger || m.trigger.off === true || !m.settings || m.settings.mode === "off" || m.unreadable || commandRefused(m)) return null;
   return ui.actForm({ action: "roadmap-update-now", hidden: [["project", m.id]], label: "Update now", kind: ["sm"], icon: "rerun" });
 }
 
@@ -119,6 +119,8 @@ export function statesHtml(view, m) {
     add("No trigger keeps this roadmap.", html`The mode is ${m.settings.mode}, but no cron trigger names this project in <span class="code">run.roadmap</span>, so no update runs. examples/roadmap has one to copy.`);
   } else if (m.trigger?.off === true) {
     add("This roadmap is not kept now.", html`Its automation, <a class="link" href="${hrefOf("trigger", { index: m.trigger.index })}">${automationName(m.trigger, m.trigger.index)}</a>, is switched off, so no update runs until it is on again.`);
+  } else if (commandRefused(m)) {
+    add("This roadmap is not kept now.", html`Its automation runs the command <span class="code">${commandNameOf(m.trigger.command)}</span>, which this project does not name, so each run is refused before it starts. ${ROADMAP_COMMAND_RE.test(commandNameOf(m.trigger.command)) ? html`A person adds it to projects.json as <span class="code">roadmap.command</span>.` : "projects.json cannot hold that name: give the command one of letters, digits, \".\", \"_\" and \"-\" first."}`);
   } else if (!m.unreadable && m.stored === null && m.last === null) {
     add("The first update has not run yet.", "The roadmap appears here after its trigger's first update; until then there is nothing to keep.");
   }
@@ -782,10 +784,15 @@ function runsWords(m) {
 /** When the roadmap is kept, in short, for its fold: the daily hour, else its automation's. */
 const runsSub = (m) => (Number.isSafeInteger(m.settings?.hour) ? `every day at ${String(m.settings.hour).padStart(2, "0")}:00 UTC` : m.trigger ? "by its automation" : "no automation keeps it yet");
 
+/** Whether the schedule that keeps it runs a command the project does not name (issue #1848), so each of its runs is refused. */
+const commandRefused = (m) => typeof m.trigger?.command === "string" && !roadmapTakesCommand(m.settings, m.trigger.command);
+
 /** The flow its automation runs, where, and on which model: the trigger's own fields, as Automations shows them. */
 function flowWords(m) {
   const t = m.trigger;
   if (!t) return "none: no automation keeps this roadmap";
+  // Issue #1848: a command of the deployment's own, which calls no model unless its handler does.
+  if (typeof t.command === "string") return html`<span class="code">${t.command}</span>${typeof t.folder === "string" ? html` in <span class="code">${t.folder}</span>` : null}, a command of this deployment. Where this page says the flow, it is this command`;
   return html`${typeof t.flow === "string" ? html`<span class="code">${t.flow}</span>` : "its flow"}${typeof t.folder === "string" ? html` in <span class="code">${t.folder}</span>` : null}, on ${typeof t.model === "string" ? html`<span class="code">${t.model}</span>` : "the deployment's model"}`;
 }
 
@@ -856,7 +863,7 @@ export function roadmapKeep(view) {
   const alone = Array.isArray(r.alone) ? r.alone : [];
   // Issue #1363: Last update opens the update's own page (the WorkRoadmapRunCalm card), wherever an update has been recorded.
   const end = m.last === null && lastUpdateRun(m) === null ? null : html`<a class="link" href="${hrefOf("project-roadmap-update", { id: m.id })}">Last update</a>`;
-  const runs = [["Runs", runsWords(m)], ["Flow", flowWords(m)], ["Pinned issue", "one issue the flow writes after each update; pi-dispatch records what the flow says and never reads it back"]];
+  const runs = [["Runs", runsWords(m)], [typeof m.trigger?.command === "string" ? "Command" : "Flow", flowWords(m)], ["Pinned issue", "one issue the flow writes after each update; pi-dispatch records what the flow says and never reads it back"]];
   const never = fold("Never, in any mode", "what no update does", html`<ul class="wf-next">${ROADMAP_NEVER.map((words) => html`<li>${ui.icon("shield", { size: "sm" })}<span>${words}</span></li>`)}</ul>`);
   const chat = fold("The Assistant", "what it may do here", html`<ul class="wf-next">${chatMay(m.you).map(([icon, words]) => html`<li>${ui.icon(icon, { size: "sm" })}<span>${words}</span></li>`)}</ul>`);
   const driving = r.mode === "drive" && !m.unreadable ? driveHtml(m) : null;

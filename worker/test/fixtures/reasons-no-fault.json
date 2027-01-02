@@ -260,6 +260,7 @@
 	"report-progress-shadowed",
 	"repository-altered",
 	"resident-folder",
+	"roadmap-command-not-allowed",
 	"roadmap-drive-off",
 	"roadmap-no-project",
 	"roadmap-off",
