@@ -610,6 +610,11 @@ What else is different:
 
 There is nothing to move. An older worker or receiver keeps its own rule, so update them together.
 
+### A fix needs five runs from before it (#1652)
+
+Zero touch calls a fix Helping, No change or Worse only where at least 5 runs of the automation came before it, in the same time as after it. A fix with fewer reads
+[Observing](zero-touch.md#see-whether-a-fix-helps) from now on, and says how many there were. Where a part of those days is not covered it reads Unknown, as before. Nothing is stored differently.
+
 ## 5.9.1: goals with subgoals, the tasks you have already, pictures with a task, and when it is done
 
 5.9.1 ships everything since 5.9.0. First what to do and in which order, then what changes by itself and how to go back. Each new thing has a part of

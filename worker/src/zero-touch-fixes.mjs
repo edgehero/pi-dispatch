@@ -157,22 +157,25 @@ export function makeZeroTouchFixStore({ redis, now = Date.now, retentionDays = 3
 
 /** With fewer exposed runs than this after a fix nothing is said of it yet (issue #1314). */
 export const FIX_VERDICT_RUNS = 10;
+/** And with fewer than this before it there is too little to compare with (issue #1652): one run that asked is not "it always asked". */
+export const FIX_VERDICT_RUNS_BEFORE = 5;
 export const FIX_VERDICTS = Object.freeze(["observing", "helping", "no-change", "worse", "unknown"]);
 /**
  * One word for a fix (issue #1314, `REQ-ZERO-TOUCH-RATE`): how often a run of its automation still ran into what the fix is for,
  * over the same span before it and after it. A rate and not a count, since an automation that runs twice as often asks twice as
  * often with nothing changed. Fixed code: no setting, and no job, reaches these thresholds, and nothing is undone by a word.
  *
- *   observing  too few runs after it, or it was not asked in either span, so there is nothing to compare; also an undone fix
- *   unknown    a part of one of the spans is not covered, or no run of the automation is known from before it
+ *   observing  too few runs after it or before it, none among them, or it was not asked in either span, so there is nothing to compare; also an
+ *              undone fix
+ *   unknown    a part of one of the spans is not covered, however few runs came before it
  *   worse      it is asked more often than before
  *   helping    it is asked at most half as often
  *   no-change  neither
  */
 export function fixVerdictOf({ before, beforeRuns, after, afterRuns, partial = false, undone = false }) {
 	if (undone || afterRuns < FIX_VERDICT_RUNS) return "observing";
-	if (partial || beforeRuns === 0) return "unknown";
-	if (before === 0 && after === 0) return "observing";
+	if (partial) return "unknown";
+	if (beforeRuns < FIX_VERDICT_RUNS_BEFORE || (before === 0 && after === 0)) return "observing";
 	// Compared across, not divided: 1 of 3 and 2 of 6 are one rate, whatever a float makes of them.
 	const [was, is] = [before * afterRuns, after * beforeRuns];
 	return is > was ? "worse" : is * 2 <= was ? "helping" : "no-change";

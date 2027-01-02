@@ -265,7 +265,7 @@ test("group fixes count unanswered questions, independently of primary touch cau
 test("unclassified questions cannot prove a group fix worked, while complete workload exposure can", () => {
 	const before = record("before", 3, { reason: "awaiting-input" });
 	const after = record("unclassified", 1, { reason: "awaiting-input" });
-	const quiet = Array.from({ length: 10 }, (_, i) => record(`quiet-${i}`, 0.5));
+	const quiet = [...Array.from({ length: 10 }, (_, i) => record(`quiet-${i}`, 0.5)), ...Array.from({ length: 4 }, (_, i) => record(`earlier-${i}`, 3))];
 	const fix = { at: NOW - 2 * DAY, groupId: "g", scopeId: SCOPE };
 	const groups = [{ groupId: "g", runIds: ["before"] }, { id: null, runIds: ["unclassified"] }];
 	const uncertain = compute({ records: [before, after, ...quiet], groups, fixes: [fix] }).fixes[0];
@@ -285,8 +285,12 @@ test("a fix's word is by rate over its own automation's runs, not by count (issu
 	assert.deepEqual([word(5, 10, 0, 9), word(5, 10, 9, 9), word(5, 10, 0, 10)], ["observing", "observing", "helping"], "nothing is said before ten runs");
 	assert.deepEqual([word(4, 10, 2, 10), word(4, 10, 3, 10), word(4, 10, 4, 10), word(4, 10, 5, 10)], ["helping", "no-change", "no-change", "worse"], "half the rate is the line, itself on the helping side");
 	assert.deepEqual([word(2, 10, 4, 40), word(4, 40, 2, 10)], ["helping", "worse"], "more questions of many more runs is less often");
-	assert.deepEqual([word(1, 3, 10, 30), word(1, 3, 5, 30)], ["no-change", "helping"], "thirds compare exactly");
-	assert.deepEqual([word(5, 10, 0, 10, { partial: true }), word(0, 0, 0, 10), word(0, 0, 3, 10)], ["unknown", "unknown", "unknown"], "what is not covered, or has nothing before it, has no word");
+	assert.deepEqual([word(2, 6, 10, 30), word(2, 6, 5, 30)], ["no-change", "helping"], "thirds compare exactly");
+	for (const [why, after, said] of [["at most half as often", 0, "helping"], ["not half as often", 15, "no-change"], ["more often", 29, "worse"]]) {
+		assert.deepEqual([word(2, 4, after, 30), word(3, 5, after, 30)], ["observing", said], `${why}: four runs before it are too few to compare with, five are not (issue #1652)`);
+	}
+	assert.deepEqual([word(1, 1, 0, 10), word(1, 4, 0, 10, { partial: true }), word(0, 4, 0, 10), word(0, 0, 0, 10, { partial: true })], ["observing", "unknown", "observing", "unknown"], "a day that is not covered is said before how few runs there were");
+	assert.deepEqual([word(5, 10, 0, 10, { partial: true }), word(0, 0, 0, 10), word(0, 0, 3, 10)], ["unknown", "observing", "observing"], "what is not covered has no word, and nothing before it is nothing to compare with");
 	assert.equal(word(0, 10, 0, 10), "observing", "never asked in either span is no proof that it helps");
 	assert.equal(word(0, 10, 1, 10), "worse");
 	assert.equal(word(5, 10, 0, 10, { undone: true }), "observing");
@@ -295,13 +299,15 @@ test("a fix's word is by rate over its own automation's runs, not by count (issu
 	const mine = (id, days, more = {}) => record(id, days, { triggerIndex: 3, ...more });
 	const asked = { reason: "awaiting-input" };
 	const others = Array.from({ length: 30 }, (_, i) => record(`other-${i}`, 1, { triggerIndex: 4 }));
-	const runs = [mine("b1", 7, asked), mine("b2", 7), ...Array.from({ length: 9 }, (_, i) => mine(`a${i}`, 1))];
+	const runs = [mine("b1", 7, asked), ...["b2", "b3", "b4", "b5"].map((id) => mine(id, 7)), ...Array.from({ length: 9 }, (_, i) => mine(`a${i}`, 1))];
 	const fix = { at, groupId: "g", scopeId: SCOPE, triggerIndex: 3 };
 	const groups = [{ id: "g", runIds: ["b1"] }];
 	const [few] = compute({ records: [...runs, ...others], groups, fixes: [fix] }).fixes;
-	assert.deepEqual([few.beforeRuns, few.subsequentRuns, few.status], [2, 9, "observing"], "another automation's runs never stand in for its own");
+	assert.deepEqual([few.beforeRuns, few.subsequentRuns, few.status], [5, 9, "observing"], "another automation's runs never stand in for its own");
 	const [ten] = compute({ records: [...runs, mine("a9", 1), ...others], groups, fixes: [fix] }).fixes;
 	assert.deepEqual([ten.subsequentRuns, ten.status], [10, "helping"]);
+	const [thin] = compute({ records: [...runs.filter((r) => r.jobId !== "b5"), mine("a9", 1), ...others], groups, fixes: [fix] }).fixes;
+	assert.deepEqual([thin.beforeRuns, thin.status, thin.worked], [4, "observing", false], "another automation's runs before it count for nothing either");
 });
 
 test("telemetry rejects unknown causes and strips every text-bearing field", () => {
