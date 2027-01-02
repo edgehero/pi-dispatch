@@ -100,7 +100,8 @@ What to do: check the worker log for the shutdown. Run the job again if its work
 Too little happened in the run for its idle limit: no reply from the AI, no output from a tool, and no work in the
 container (CPU or network) that the AI might have been waiting on, or [too little of it](job-limits.md#what-is-enough-in-the-background),
 as a browser that was left running gives. A command waiting for input that never comes, or a
-long silent sleep with nothing behind it, ends this way. Partial work may exist, and the run is not retried. Where the run
+long silent sleep with nothing behind it, ends this way. The first such command of a run is
+[stopped by itself and the run goes on](job-limits.md#the-hung-command-ends-first); the second ends the run. Partial work may exist, and the run is not retried. Where the run
 had not begun to work when it was stopped (its container hung while it was still starting), the comment says that instead.
 When the container's runtime did not answer the stop either, such a run is [never started](#container-never-started) and is
 tried again.

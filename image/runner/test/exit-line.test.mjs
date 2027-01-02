@@ -883,8 +883,14 @@ test("issue #1850: the largest line of a run its idle limit ended, with everythi
 	const widest = (names, n) => [...names].sort((a, b) => b.length - a.length).slice(0, n);
 	const hung = { tools: widest(HUNG_TOOLS, HUNG_TOOLS_MAX), openS: 2_678_400, programs: widest(HUNG_PROGRAMS, HUNG_PROGRAMS_MAX).map((name) => [name, widest(HUNG_WAITS, 1)[0]]) };
 	const N = 2_678_400;
-	const line = writeOne({ ...rest, code: 2, reason: "idle", activity: { sinceStepS: N, sinceActivityS: N, sinceRestartS: N, cpu: false, net: false }, hung });
+	const line = writeOne({ ...rest, code: 2, reason: "idle", activity: { sinceStepS: N, sinceActivityS: N, sinceRestartS: N, cpu: false, net: false }, hung, ended: hung });
 	assert.ok(Buffer.byteLength(line) <= EXIT_LINE_MAX_BYTES, `${Buffer.byteLength(line)} bytes`);
 	assert.deepEqual(JSON.parse(authenticExitLines(line, KEY)).hung, hung);
-	assert.deepEqual((await throughSink(line)).hung, hung);
+	const read = await throughSink(line);
+	assert.deepEqual([read.hung, read.ended], [hung, hung]);
+	// A provider's error after a call was ended: the message gives way, and every other field stands.
+	const failed = writeOne({ ...worstFields(), reason: "error", activity: { sinceStepS: N, sinceActivityS: N, sinceRestartS: N, cpu: false, net: false }, ended: hung });
+	assert.ok(Buffer.byteLength(failed) <= EXIT_LINE_MAX_BYTES, `${Buffer.byteLength(failed)} bytes`);
+	const after = await throughSink(failed);
+	assert.deepEqual([after.exitAuth, after.ended, after.tokens?.cost], ["verified", hung, 99_999.99]);
 });

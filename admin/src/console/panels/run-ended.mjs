@@ -13,7 +13,7 @@ import { notionalBasisText } from "../../notional-basis.mjs";
 import { drawnRunBillingLine } from "../../pool-cost-words.mjs";
 import { modelIdProblem } from "@edgehero/pi-dispatch/model-ref";
 import { noStepWords } from "@edgehero/pi-dispatch/no-step";
-import { hungText } from "@edgehero/pi-dispatch/hung";
+import { endedCallText, hungText } from "@edgehero/pi-dispatch/hung";
 import { recordedEgressProxy, recordedMainCredential, recordedPlanCredit } from "@edgehero/pi-dispatch/run-history";
 import { BACKENDS, SERVES, UNATTRIBUTED_BACKEND, servesOf } from "@edgehero/pi-dispatch/backends";
 import { recordedCredentials } from "@edgehero/pi-dispatch/job-credentials-record";
@@ -336,10 +336,9 @@ function limitsText(l) {
   return `${parts.join(", ")}; ${basis}`;
 }
 
-/** What a run its idle or stall limit ended was waiting on (issue #1850), as a paragraph; null where its record does not say. */
+/** What a run its idle or stall limit ended was waiting on, and the one call that was ended before it (issue #1850), a paragraph each. */
 export function hungHtml(r, cls = null) {
-  const text = hungText(r?.limits?.hung);
-  return text === null ? null : html`<p${cls === null ? null : html` class="${cls}"`}>${ui.withCode(text)}</p>`;
+  return [endedCallText(r?.limits?.ended)?.text ?? null, hungText(r?.limits?.hung)].map((text) => (text === null ? null : html`<p${cls === null ? null : html` class="${cls}"`}>${ui.withCode(text)}</p>`));
 }
 
 /** What time limited the run, its warning and the last signs of work, as pairs. */
@@ -1109,7 +1108,7 @@ export function runEndedOutcome(view) {
   const acts = operator ? html`<div class="tk__acts">${fixActions(r, view, { token, lacked, after: html`${forge}${tryIt}` })}${merges}</div>` : merges;
   // The queue is what would say that this run is at work again: unread, the page says so instead of standing by its last end.
   const queueUnread = view.data?.chat?.unreachable ? html`<p class="warn">The queue could not be read, so whether this run is at work again is not known. The next refresh tries again.</p>` : null;
-  return wfCard({ title: "Outcome", sub, body: html`${startedNowHtml(r, view)}${goesOn(r, view) ? html`<p>This run continues as ${continuedAs(view)}.</p>` : null}${queueUnread}${clean ? null : html`${lacked === null || token ? html`<p>${reasonHtml(view, { token, said, word: outcomeWord(r.outcome, token).word })}</p>` : null}${hungHtml(r)}${lacked === null ? null : lacked.sentences.map((sentence) => html`<p>${sentence}</p>`)}`}${next}${props(pairs)}${queuedChildrenHtml(r, view)}${acts}` });
+  return wfCard({ title: "Outcome", sub, body: html`${startedNowHtml(r, view)}${goesOn(r, view) ? html`<p>This run continues as ${continuedAs(view)}.</p>` : null}${queueUnread}${clean ? hungHtml(r) : html`${lacked === null || token ? html`<p>${reasonHtml(view, { token, said, word: outcomeWord(r.outcome, token).word })}</p>` : null}${hungHtml(r)}${lacked === null ? null : lacked.sentences.map((sentence) => html`<p>${sentence}</p>`)}`}${next}${props(pairs)}${queuedChildrenHtml(r, view)}${acts}` });
 }
 
 /** The failed tool calls kept with the run, as the fold's list; null for a reader who may not have them or a run with none. */

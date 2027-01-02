@@ -360,3 +360,11 @@ test("the starters pages, loaded for an agent token, say how many are applied an
   assert.match(words(one), /An agent reads how many, and not which/);
   assert.doesNotMatch(one.slice(one.indexOf('id="p-wsrc-other"')), /Light dev help|skills\/fix|Back to 5|build3/);
 });
+
+// Issue #1850: a run's `limits.ended` is rebuilt as a reading of what hung; another fact's own `ended` is left as it was.
+test("an agent still reads every other `ended`: of a run's transcript and progress, and of a trial", () => {
+  // `/api/run` passes its transcript and progress on under these names.
+  for (const value of [{ transcriptMeta: { exists: true, ended: false } }, { runProgress: { live: false, ended: true } }]) assert.deepEqual(agentReadProjection(value), value);
+  assert.deepEqual(agentReadProjection({ councils: [{ ended: { at: 5 } }] }), { councils: [{ ended: { at: 5 } }] });
+  assert.deepEqual(agentReadProjection({ limits: { ended: { tools: ["bash"], openS: 60, programs: [["/secret/path", "x"]] } } }, "record").limits, { ended: { tools: ["bash"], openS: 60, programs: [["other", "sleeping"]] } });
+});

@@ -101,3 +101,15 @@ test("issue #1850: a run its idle limit ended says what it waited on, in both pl
   }
   assert.deepEqual(agentReadProjection({ limits: { hung: { ...hung, programs: [["cat", "fifo"], ["acme-secret", "x"]] } } }, "record").limits, { hung: { ...hung, programs: [["cat", "fifo"], ["other", "sleeping"]] } });
 });
+
+test("issue #1850: a run that went on after a call was ended for it says so, done or not", () => {
+  const ended = { tools: ["bash"], openS: 1200, programs: [["grep", "fifo"]] };
+  const record = (over) => ({ jobId: "gh-1", outcome: "completed", kind: "github", target: "acme/web#520", flow: "fix", startedAt: new Date(AT - 200 * MIN).toISOString(), endedAt: new Date(AT).toISOString(), exitCode: 0, limits: { idleMinutes: 20, stallMinutes: 0, maxMinutes: null, basis: "activity", ended }, ...over });
+  const says = /so <span class="code">bash<\/span> was stopped after 20 min and the run went on\. <span class="code">grep<\/span> waited on a named pipe with nothing at its other end\./;
+  const page = (panel, r) => String(panel(view({ run: { record: r } })));
+  assert.match(page(runEndedOutcome, record()), says);
+  assert.match(page(runOut, record()), /A hung call was stopped.*?<span class="code">grep<\/span> waited on a named pipe with nothing at its other end/s);
+  for (const panel of [runEndedOutcome, runOut]) assert.match(page(panel, record({ outcome: "failed", reason: "cost-cap", exitCode: 3 })), says, panel.name);
+  for (const panel of [runEndedOutcome, runOut]) assert.doesNotMatch(page(panel, record({ limits: null })), /call was stopped|went on|undefined/);
+  assert.deepEqual(agentReadProjection({ limits: { ended } }, "record").limits, { ended });
+});

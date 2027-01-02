@@ -3202,5 +3202,7 @@ test("issue #1850: what a run waited on is read off a signed line alone, in clos
 	const line = { ...GENUINE, code: 2, reason: "idle", hung: { tools: ["bash", "my own"], openS: 1200, programs: [["cat", "pipe"]] } };
 	const hung = { tools: ["bash", "other"], openS: 1200, programs: [["cat", "pipe"]] };
 	assert.deepEqual((await readKeyed(`${signLine(line)}\n`, { exitKey: EXIT_KEY })).hung, hung);
+	assert.deepEqual((await readKeyed(`${signLine({ ...GENUINE, ended: line.hung })}\n`, { exitKey: EXIT_KEY })).ended, hung);
+	assert.equal(Object.hasOwn(await readKeyed(`${JSON.stringify({ ...GENUINE, ended: line.hung })}\n`, { exitKey: EXIT_KEY }), "ended"), false);
 	for (const [text, options] of [[`${JSON.stringify(line)}\n`, { exitKey: EXIT_KEY }], [`${JSON.stringify(line)}\n`, {}], [`${signLine({ ...line, hung: "bash" })}\n`, { exitKey: EXIT_KEY }], [`${signLine(GENUINE)}\n`, { exitKey: EXIT_KEY }]]) assert.equal(Object.hasOwn(await readKeyed(text, options), "hung"), false, text.slice(0, 60));
 });

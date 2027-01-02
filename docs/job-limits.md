@@ -265,6 +265,21 @@ Every job that took a slot carries `limits` in its record: the three limits it r
 activity it saw. Its `tokens` say whether the warnings were queued: `turnsWarned`, and `timeWarned` on a run with a
 ceiling; the run page shows them as Turn warning and Time warning. ([`INT-RUN-HISTORY-FILE-CONTRACT`](../specs/interfaces.md))
 
+### The hung command ends first
+
+When the idle limit is reached while a tool is at work, such as a command in the shell, that command is stopped and **not the run** (#1850). The AI
+reads what the command had printed, that it was stopped and after how long, what it was waiting on, and that it may have done part of its work. It can
+then go another way.
+
+- **Once in a run.** If a command hangs again, the limit ends the run as `idle`. So a run can hang for two idle limits at most: 30 minutes with the
+  default of 15.
+- **The run ends at once, as before**, when no tool is at work (the model does not answer), at the stall limit, and for a job with another agent than pi.
+- **The run's page says it**, also when the run is done: "`bash` was stopped after 20 min and the run went on. `grep`
+  waited on a named pipe with nothing at its other end."
+- **A silent command that was really working is stopped too**, as its run was before. Have it print a line now and then, or raise the limit.
+
+There is nothing to set. It needs the job image of 5.10.0 or later.
+
 ### What a stopped run was waiting on
 
 A run that ended as `idle` or `stalled` says what hung (#1850), on its page under why it ended: which tool was open and for how long, and
@@ -280,7 +295,8 @@ was open, the run waited for its model, for pi or for an extension.
 - **The job image says it**, so an older one says nothing, and neither does a job with another agent than pi, or a run whose runner no
   longer answered when the worker stopped it.
 
-It is in the run record as `limits.hung`, and on the runner's `activity_stop` line in the job log.
+It is in the run record as `limits.hung`, and on the runner's `activity_stop` line in the job log. For a command that was stopped while the run went on it
+is `limits.ended` and `activity_call_ended`.
 
 ## Claims and cleanup follow the job
 

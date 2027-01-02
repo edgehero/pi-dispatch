@@ -591,6 +591,14 @@ do](console.md#a-session-that-handles-your-requests) says what it can never do. 
 **Update every worker.** A question that waits behind an answer makes that record version 10. An older worker leaves the record alone, and the answer with it, until a worker of this version takes it. An older console says that a newer release wrote it. To go back, answer what is open first and let
 those runs end.
 
+### A hung command no longer ends the whole run (#1850)
+
+A command that does nothing for the idle limit is now stopped by itself, once in a run, and the AI is told so and goes on
+([how](job-limits.md#the-hung-command-ends-first)). Until now the whole run ended.
+
+- **This is on after the upgrade**, and there is nothing to set.
+- **A run that hangs twice ends after two idle limits**, where it ended after one. If you pay for a slot by the minute, look at `PI_JOB_IDLE_MINUTES`.
+
 ### A run that hung says on what (#1850)
 
 A run that ends as `idle` or `stalled` names the tool that was open and what its programs waited on
@@ -598,7 +606,7 @@ A run that ends as `idle` or `stalled` names the tool that was open and what its
 
 - **It needs the job image, the worker and the console of this release.** Rebuild the images you made from ours. With an older one of the
   three a run ends as it did, and its page says nothing more.
-- **New in stored state**: `limits.hung` in a run record, closed words only. An older console ignores it. Going back needs nothing.
+- **New in stored state**: `limits.hung` and `limits.ended` in a run record, closed words only. An older console ignores it. Going back needs nothing.
 
 ### Fixes of the worker, the receiver and the services (#1845, #1846, #1849, #1852, #1864, #1877)
 
