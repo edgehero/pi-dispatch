@@ -3261,6 +3261,24 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			pictures = got.pictures;
 			if (pictures.length > 0) log("task_pictures", { pictures: pictures.length, gone: pictures.filter((p) => p.gone).length });
 		}
+		// Issue #1895: and what a person gave it since, under the same rule. A file on a machine that does not answer is waited for, without an attempt.
+		let given = null;
+		if (deps.givenFiles && settledItem !== null && !job.answerDraft) {
+			const stranger = async () => {
+				if (job.kind === "local" || job.target?.type !== "pull_request") return false;
+				let head = null;
+				try { head = typeof resolvePullRequestHead === "function" ? await resolvePullRequestHead(job, token) : null; } catch (cause) { throw new InfraRetry("whose pull request this is could not be read", { cause, reason: "container-never-started", budgetReserved: false }); }
+				return typeof head?.headRepo !== "string" || head.headRepo.toLowerCase() !== String(job.repo).toLowerCase();
+			};
+			const got = await deps.givenFiles.forRun({ item: settledItem, stranger });
+			if (got.away !== undefined) throw new GivenHostHold(got.away);
+			if (got.newer === true) throw new NewerReleaseHold("what the task was given");
+			if (got.error !== undefined) throw new InfraRetry("what the task was given could not be read", { reason: "container-never-started", budgetReserved: false });
+			if (got.things.length > 0 || got.withheld > 0) {
+				given = got;
+				log("task_given", { things: got.things.length, files: got.things.reduce((n, thing) => n + thing.files.length, 0), gone: got.things.reduce((n, thing) => n + thing.files.filter((f) => f.bytes === null).length, 0), withheld: got.withheld });
+			}
+		}
 		// Issue #1317: what the project knows, for a run whose trigger asks: judged now, named in the prompt by one fixed sentence, and
 		// written beside the job's other inputs below. A run of a stranger's pull request is told nothing and may propose nothing.
 		let knows = null;
@@ -3275,7 +3293,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				if (deps.canaryFacts) deps.canaryFacts.knowledge = knows.facts;
 			}
 		}
-		prepared = await prepareWorkspace(knows === null ? testedJob : deps.knowledge.named(testedJob, knows.text), token, { piVersion, ...(settledFor !== null ? { settledFor } : {}), ...(finishFor !== null ? { finishFor } : {}), ...(partsFor !== null ? { partsFor } : {}), ...(pictures.length > 0 ? { pictures } : {}), ...(deps.questionTaken ? { answerWords: deps.questionTaken.words ?? null, photo: deps.questionTaken.photo ?? null } : {}), ...(job.purpose === "merge-review" || job.taskDraft?.pictures === true ? { capabilities: img.capabilities ?? [] } : {}), ...((job.questionGrouping || job.answerDraft) && (img.capabilities ?? []).includes(DECISION_RESPONSE_ID_CAPABILITY) ? { responseId: true } : {}), jobUser: { user: jobUser?.user ?? null, home: jobUser?.home ?? null }, ...(typeof jobUser?.store === "string" ? { podmanStore: jobUser.store } : {}), ...(roadmapProject !== null ? { roadmap: roadmapProject } : {}), ...(portfolio ? { portfolio: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(mcpChecked.document ? { mcp: mcpChecked.document } : {}), ...(job.watch ? { watchSecrets: secrets } : {}), ...(isRecovery ? { pin: { sha: manifest.workspace.baseSha, from: workspaceCheckpointer.baseSourceUrl(runId) } } : forkSource ? { pin: { sha: forkSource.manifest.baseSha, from: forkStore.baseSourceUrl(job.fork.fromJob) } } : {}) }); // resolves SHA, clones, materialises .pi/, writes prompt
+		prepared = await prepareWorkspace(knows === null ? testedJob : deps.knowledge.named(testedJob, knows.text), token, { piVersion, ...(settledFor !== null ? { settledFor } : {}), ...(finishFor !== null ? { finishFor } : {}), ...(partsFor !== null ? { partsFor } : {}), ...(pictures.length > 0 ? { pictures } : {}), ...(given !== null ? { given } : {}), ...(deps.questionTaken ? { answerWords: deps.questionTaken.words ?? null, photo: deps.questionTaken.photo ?? null } : {}), ...(job.purpose === "merge-review" || job.taskDraft?.pictures === true ? { capabilities: img.capabilities ?? [] } : {}), ...((job.questionGrouping || job.answerDraft) && (img.capabilities ?? []).includes(DECISION_RESPONSE_ID_CAPABILITY) ? { responseId: true } : {}), jobUser: { user: jobUser?.user ?? null, home: jobUser?.home ?? null }, ...(typeof jobUser?.store === "string" ? { podmanStore: jobUser.store } : {}), ...(roadmapProject !== null ? { roadmap: roadmapProject } : {}), ...(portfolio ? { portfolio: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(mcpChecked.document ? { mcp: mcpChecked.document } : {}), ...(job.watch ? { watchSecrets: secrets } : {}), ...(isRecovery ? { pin: { sha: manifest.workspace.baseSha, from: workspaceCheckpointer.baseSourceUrl(runId) } } : forkSource ? { pin: { sha: forkSource.manifest.baseSha, from: forkStore.baseSourceUrl(job.fork.fromJob) } } : {}) }); // resolves SHA, clones, materialises .pi/, writes prompt
 
 		// A determinate prepare refusal -- sha-gone (the default branch advanced past the resolved tip),
 		// or a `pi-*` materialiser cap breach (the repo's .pi/ is too large to place in /job, issue #60)
@@ -4041,6 +4059,12 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			} catch {
 				throw new InfraRetry("this follow-up's start could not be written down", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: true });
 			}
+		}
+		// Issue #1895: that this run reads what its task was given, for the page that shows it. Words alone, so a failure costs the run nothing. Not for a
+		// command, whose prompt is its own, nor for a recovery, which goes on in the talk it had: neither was told, so the next run still is.
+		if (given !== null && given.things.length > 0 && !job.command && job.recovery === undefined) {
+			const noted = await deps.givenFiles.noteRead({ item: settledItem, run: String(deps.queueJobId ?? ""), things: given.things });
+			if (noted.error !== undefined) log("task_given_read_unsaid", {});
 		}
 		// Issue #1311: whose forge token this job holds, for its record. Never a reason to fail: the token itself was minted already.
 		const forgeTokenSource = typeof token === "string" && typeof deps.forgeTokenSource === "function" ? await Promise.resolve().then(() => deps.forgeTokenSource(job)).catch(() => null) : null;
@@ -5377,6 +5401,18 @@ export class FollowUpHold extends InfraRetry {
 		super("another job of this follow-up's item waits or runs", { reason: "container-never-started", budgetReserved: false });
 		this.name = "FollowUpHold";
 		this.followUpHold = true;
+	}
+}
+
+/**
+ * A run whose task was given a file that is on a machine which does not answer (issue #1895): index.mjs puts it back (`given-host`), named after that
+ * machine, with no attempt spent and nothing recorded or posted. It goes on once the machine answers, or once a person takes the file away.
+ */
+export class GivenHostHold extends InfraRetry {
+	constructor(host) {
+		super("a machine that keeps a file this task was given does not answer", { reason: "container-never-started", budgetReserved: false });
+		this.name = "GivenHostHold";
+		this.givenHost = host;
 	}
 }
 

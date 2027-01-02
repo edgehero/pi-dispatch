@@ -307,6 +307,7 @@ import { folderChange } from "./panels/folder-task.mjs";
 import { parseLocalItem } from "@edgehero/pi-dispatch/local-item";
 import { taskAsk, taskHeadEnd, taskHeadline, taskRest, taskSet, taskStates, taskThen, taskTitle, taskWay, taskWhen } from "./panels/task.mjs";
 import { taskCame } from "./panels/task-pictures.mjs";
+import { taskGiven } from "./panels/given.mjs";
 import { TASK_VIEWS, TASK_WHO, boardAsks, boardRequestIds, cardOf, cardQuestions, cardsToRead, requestsOf } from "./task-board.mjs";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
@@ -607,7 +608,7 @@ const PAGE_PANELS = Object.freeze({
   // open beside it, which the shell draws in its side panel.
   tasks: [["p-wtc-you", needsPanel], ["p-wtc-board", calmBoard], ["p-wtc-goals", boardGoals], ["p-wtc-one", taskBeside]],
   // Issue #1357, the WorkTaskCalm card: what it needs now, its story and its facts, then how a request is written and travels.
-  task: [["p-wt-head", taskHeadEnd], ["p-wkc-states", taskStates], ["p-wkc-ask", taskAsk], ["p-wkc-done", taskWhen], ["p-wkc-then", taskThen], ["p-wkc-way", taskWay], ["p-wkc-pics", taskCame], ["p-wkc-set", taskSet], ["p-wkc-rest", taskRest]],
+  task: [["p-wt-head", taskHeadEnd], ["p-wkc-states", taskStates], ["p-wkc-ask", taskAsk], ["p-wkc-done", taskWhen], ["p-wkc-then", taskThen], ["p-wkc-way", taskWay], ["p-wkc-pics", taskCame], ["p-wkc-given", taskGiven], ["p-wkc-set", taskSet], ["p-wkc-rest", taskRest]],
   // Issue #1358: where pi's draft stands and what happens are its live panels; the form and the board behind it are drawn once
   // (panels/new-task.mjs, panels/task-draft.mjs).
   "task-new": [["p-wntc-drafts", (view) => (view.query?.goal === true ? planDraftPanel(view) : taskDraftPanel(view))], ["p-wntc-steps", newTaskNext]],
@@ -777,7 +778,7 @@ const PAGE_LAYOUT = Object.freeze({
   goal: GOAL_LAYOUT,
   "project-home": PROJECT_HOME_LAYOUT,
   // The WorkSkillsCalm card: the list, what needs a fix and where steps show, and one skill beside them.
-  task: ["p-wkc-states", "p-wkc-ask", "p-wkc-done", "p-wkc-then", "p-wkc-way", "p-wkc-pics", "p-wkc-set", "p-wkc-rest"],
+  task: ["p-wkc-states", "p-wkc-ask", "p-wkc-done", "p-wkc-then", "p-wkc-way", "p-wkc-pics", "p-wkc-given", "p-wkc-set", "p-wkc-rest"],
   fault: [{ cls: "wf-stack", items: ["p-wflc-ask", "p-wflc-waits", "p-wflc-then", "p-wflc-set", "p-wflc-rest"] }],
   "answer-rules": RULES_LAYOUT,
   "project-knowledge": PROJECT_KNOWLEDGE_LAYOUT,
@@ -4419,6 +4420,12 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (name === "task" && typeof deps.fleet?.taskPictures?.listOf === "function") {
       const came = await askedOr(() => deps.fleet.taskPictures.listOf(open), { error: "timeout" });
       data.taskPictures = !Array.isArray(came?.pictures) ? { unread: true } : imagesLoad(who) ? { pictures: came.pictures } : { count: came.pictures.length };
+    }
+    // Issue #1895: and what it was given since, by the same rule, with what became of the run that was asked for with one.
+    if (name === "task" && typeof deps.fleet?.given?.listOf === "function") {
+      const got = await askedOr(() => deps.fleet.given.listOf(open), { error: "timeout" });
+      data.given = !Array.isArray(got?.things) ? { unread: true } : imagesLoad(who) ? { things: got.things, newer: got.newer } : { count: got.things.length + got.newer };
+      if (imagesLoad(who) && got?.things?.length > 0 && typeof deps.fleet.newTask?.givenOf === "function") data.givenAsk = await askedOr(() => deps.fleet.newTask.givenOf(open), { unreadable: "timeout" });
     }
     // Issue #1706: which files the run read, by their paths: words of a model, so an operator's page alone.
     if (name === "task" && imagesLoad(who) && last !== null && typeof deps.fleet?.transcriptFiles === "function") data.taskRead = await askedOr(() => deps.fleet.transcriptFiles(last), { unread: true });

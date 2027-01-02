@@ -57,6 +57,8 @@ import { makeGoalLook } from "./goal-look.mjs";
 import { goalForFlow, goalsForFlow, makeGoalReader, readHolds } from "./goal-read.mjs";
 import { makeGoalStore } from "./goal-store.mjs";
 import { makeProgressLook, makeRunningItems } from "./progress-look.mjs";
+import { makeGiven } from "./given.mjs";
+import { makeGivenFiles } from "./given-files.mjs";
 import { makeWeekPictures } from "./progress-picture.mjs";
 import { makeProgressStore } from "./progress-store.mjs";
 import { makePartTests } from "./progress-tests.mjs";
@@ -323,7 +325,7 @@ import { forgejoRemoteUrl } from "./forgejo-host.mjs";
 import { makeMergeGateStore } from "./merge-gate-store.mjs";
 import { makeAskTimes } from "./ask-time.mjs";
 import { makeItemClosedCheck } from "./item-closed.mjs";
-import { makeReviewedBefore, makeWorkGateNote, makeWorkRecorder, makeWorkReviewNote, makeWorkStore, makeWorkTitleNote, reviewedItemOf, workFactsOf, workItemOf } from "./work-record.mjs";
+import { makeReviewedBefore, makeWorkGateNote, makeWorkRecorder, makeWorkReviewNote, makeWorkStore, makeWorkTitleNote, reviewedItemOf, workFactsOf, workItemOf, workRecordKey } from "./work-record.mjs";
 import { makePersonTests } from "./person-tests.mjs";
 import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook, parseWorkItem } from "./pr-look.mjs";
 import { readRefusals, readRunRefusals } from "./egress-refusals.mjs";
@@ -2552,6 +2554,9 @@ export async function startWorker(
 	// Issue #1568: what a task is done by, for its runs and for the reviews of its change; the issue's own words scrubbed as a title is.
 	// Issue #1697: the pictures a person added to a new task, for its runs and those of its pull request.
 	const taskPictures = makeTaskPictures({ redis, aliasOf: workStore.aliasOf });
+	// Issue #1895: what a person gave a task since, and its files: on this machine's disk, or over the channel from the one that keeps them.
+	const given = makeGiven({ redis, now, aliasOf: workStore.aliasOf });
+	const givenFiles = makeGivenFiles({ redis, given, storeDir: config.artifactsMaxFiles > 0 ? config.artifactsDir : null, host: config.workerName ?? null, marks: { low: config.diskLowPercent, lowGb: config.diskLowGb, critical: config.diskCriticalPercent, criticalGb: config.diskCriticalGb }, now, log, tend: () => given.tend(async (subject) => Number(await redis.pttl(workRecordKey(subject)))) });
 	const finishLines = makeFinishLines({ store: workStore, redact: publishRedactor(secretValuesIn(env)), now, log });
 	// Issue #644: the forge status comment's two calls, the `comment` adapter's shape below (forgeFor, the auth re-resolve,
 	// a token minted per call) and its rule: they NEVER throw, since the comment decides nothing. `statusPost` answers
@@ -3293,7 +3298,7 @@ export async function startWorker(
 			return ITEM_CLOSERS[kind]({ request: await forgeWriteRequest(kind, repo, CLOSE_GITHUB_PERMISSIONS) })(repo, both);
 		},
 	});
-	const workLook = makeWorkLook({ store: workStore, forges: workForges, onLook: async (looked) => {
+	const workLook = makeWorkLook({ store: workStore, forges: workForges, joinGiven: async (pullRequest, item) => { await given.join(pullRequest, item); }, onLook: async (looked) => {
 		const record = await taskEnds.consider(looked);
 		// Issue #1573: what a person merged, they took with the tests that were open on it.
 		if (record?.pr?.state === "merged") await personTests.merged(looked.item, record.pr.number);
@@ -4124,6 +4129,9 @@ export async function startWorker(
 		// Issue #1359 (row 11): where this host's triggers file is a copy a console made, the digests of the file that copy kept
 		// and of the copy (`before:copy`), so a console offers Put back where a person looks later; "" for none.
 		putBack: () => putBackField(keptPutBack(config.triggersFile)),
+		// Issue #1895: that its runs get what their task was given, and whether it keeps the files. A console sends none while a live worker says nothing.
+		// One whose store of such files is not there says that it keeps none, which the page of a task with a file on it shows.
+		given: () => givenFiles.word(),
 		// Issue #1264: `[]` where the file cannot be read too, which its own lines say; "" would read as a worker from before.
 		mcpSignIns: () => { try { return mcpSignInsField(mcpAuth?.status() ?? []); } catch { return "[]"; } },
 		// Issue #1843: whether a job of an agent that is not pi could start here, "" until it was looked at.
@@ -4467,7 +4475,9 @@ export async function startWorker(
 	// Issue #942: the same for a run's kept files, which a console on another host asks this host for by run and name
 	// (artifacts-channel.mjs). Its own subscription and request count, so a download never waits on history browsing, and
 	// (issue #1096) its own retries and lines, so neither channel's failure holds the other's back.
-	extraClosers.push(keepServingFn({ start: () => serveArtifactsFn({ redis, host: config.workerName, storeDir: config.artifactsDir }), log, unavailable: "artifacts_channel_unavailable", recovered: "artifacts_channel_recovered" }));
+	extraClosers.push(keepServingFn({ start: () => serveArtifactsFn({ redis, host: config.workerName, storeDir: config.artifactsDir, givenReady: givenFiles.sayable }), log, unavailable: "artifacts_channel_unavailable", recovered: "artifacts_channel_recovered" }));
+	// Issue #1895: and it takes what a console sends this machine to keep, and removes what a person took away.
+	extraClosers.push(givenFiles.start());
 	// Issue #1355: the console's asks for a project's skills, which this host answers for the repositories of its own
 	// projects.json on the forges it holds a credential for, and for its own overlay, packages and triggers' skills folders.
 	// Beside the processor and never in it: no job, no slot, no money, no model.
@@ -4520,6 +4530,7 @@ export async function startWorker(
 		work: workStore,
 		hasJob: async (jobId, queue) => Boolean(await queueNamed(queue).getJob(jobId)),
 		pictures: taskPictures, consoleUrl: config.consolePublicUrl,
+		givenThere: async (item, id) => { const got = await given.listOf(item); if (got.error !== undefined) throw Object.assign(new Error("what the task was given was not read"), { code: got.error }); return got.newer > 0 || got.things.some((thing) => thing.id === id); },
 		// Issue #1674: the goal the person picked for it on New task.
 		giveGoal: makeGiveGoal({ read: readGoalsNow, store: auditedGoals, now }),
 		// Issue #1724, Start it: the issue as its forge has it now, and what is worked anywhere in the fleet.
@@ -6034,6 +6045,7 @@ export async function startWorker(
 			finishLines,
 			// Issue #1697: and the pictures that came with it.
 			taskPictures,
+			givenFiles,
 			workSets,
 			parkedLabel,
 			// Issue #1508: the issue's working marker, on as a container starts and off when the run ends (processor.mjs).
@@ -7134,6 +7146,8 @@ export async function startWorker(
 					{ name: "week_pictures", reap: async () => weekPictures.sweep() },
 					// Issue #1704: the pictures of an always-on automation's questions, each as long as its question.
 					{ name: "resident_pictures", reap: (options) => residentPictures.sweep({ ...options, records: (ids) => questionStore.readMany(ids) }) },
+					// Issue #1895: what a person gave a task lives as long as the task's own record, and a file that is nobody's any more goes.
+					{ name: "given_files", reap: () => givenFiles.sweep() },
 					// Issue #1422: the images whose time is over. After the sandbox store, whose runs name images.
 					{ name: "disk", reap: () => diskKeeping.guard.sweep() },
 					{ name: "session", reap: (options) => sessionStore.reapSessions(options) },

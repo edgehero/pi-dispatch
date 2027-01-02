@@ -3797,3 +3797,15 @@ button.op.op--on { background: var(--parked-tint); }
 :is(.plu, .lgc) > li { container: plu / inline-size; }
 @container plu (max-width: 430px) { .plu-l { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; } .plu-l .pbar { grid-column: 1 / -1; grid-row: 2; } .plu-r { grid-column: 1 / -1; text-align: left; } }  /* by its own tile: two or three plans side by side leave a line less room than a phone does */
 @media (max-width: 760px) { .plu-2 { grid-template-columns: minmax(0, 1fr); gap: 0; } .plu-2 > .plu + .plu { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; } .plu-l { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; } .plu-l .pbar { grid-column: 1 / -1; grid-row: 2; } .plu-r { grid-column: 1 / -1; text-align: left; } }
+/* What a task was given (#1895): the box that takes words, pictures and any file, beside what happens with it, and the files of one. */
+.gv { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 14px 32px; align-items: start; }
+.gv-l, .gv-r { display: grid; gap: 12px; min-width: 0; align-content: start; }
+.gv .wf-h3, .gv .tk__acts, .gv .nt-pics, .gv .textarea { margin: 0; }
+.gv .textarea { width: 100%; box-sizing: border-box; }
+.gv .nt-pics small { overflow-wrap: anywhere; }
+.gv-f { display: grid; place-items: center; height: 88px; border-radius: 12px; background: var(--surface-2); box-shadow: 0 0 0 1px var(--line); color: var(--ink-muted); }
+.gv-d { margin: 12px 0 0; padding: 0; list-style: none; }
+.gv-d li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14.5px; line-height: 20px; }
+.gv-d b { overflow-wrap: anywhere; }
+.gv-d small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+@media (max-width: 760px) { .gv { grid-template-columns: minmax(0, 1fr); } }

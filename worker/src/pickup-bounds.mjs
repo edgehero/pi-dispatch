@@ -168,6 +168,7 @@ export const PICKUP_NOT_BOUNDS = Object.freeze({
 		"recovery-retry": "a recovery whose own start failed",
 		"mcp-sign-in-host": "its MCP servers, which its own page lists with the host that is signed in to each",
 		"model-relay": "its machine's model relay does not answer, which holds every job whose key it keeps (issue #1311)",
+		"given-host": "a file its task was given is on a machine that does not answer (issue #1895)",
 		retry: "an attempt that failed on infrastructure, asked again",
 	}),
 	refuses: Object.freeze({

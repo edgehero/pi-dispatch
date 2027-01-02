@@ -469,6 +469,25 @@ and nothing changes until a person turns it on.
   that starts does not start. To go back, take each `anySite` out and lower the version.
 - `egress:reached:*` in Valkey is new: which sites such a project reached, one hash a day for seven days ([backup](backup.md)). Nothing older reads it.
 
+### Give a task something (#1895)
+
+A person can give a task words, pictures and any file ([give a task something](work.md#give-a-task-something)). Nothing changes until somebody does.
+
+- **Upgrade every worker first, then the console.** A worker of an earlier release would run such a task without what it was given and say nothing of it. So while one of them is live, the console
+  gives nothing to any task and names that machine.
+- **A machine keeps files where it has a files store** (`PI_ARTIFACTS_DIR`, on by default). They stand under `.given/` there. Add that folder to your backup: no forge and no Valkey has a copy.
+- **To go back**: an earlier release starts nothing from what was given and shows none of it. The files stay, and nothing of an earlier release removes them: delete `.given/` by hand once you will not upgrade again.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `given:*`: what each task was given, and files on their way to a machine, for an hour at most. It starts empty. An earlier release neither reads nor writes it. |
+| `tasks:new` | An ask of the mode `add` may have `given`, the thing its run is for, and then no `body`, at the same version. An earlier worker leaves it alone. |
+| Host registry | NEW `given`: `keeps`, `away` or `reads`. Absent from an earlier worker. |
+| Queued jobs | Job data version 40: a run that was asked for with something its task was given. An earlier worker leaves it in line. |
+| Waiting jobs | NEW reason `given-host`, with the machine in `owner`. An earlier console says that it does not know the reason. |
+| Files store | NEW folder `.given/`, a folder a file. An earlier release leaves it alone. |
+| Audit log | NEW rows `task-give` and `task-given-away`, which name the task, and `given-file`, which names a file by its id, its size and its machine. None has a word, a name or who sent it. |
+
 ### Automations without packages, and pi's small jobs, run on a login (#1840)
 
 **An automation with `"packages": false` whose jobs use a Claude login ran nothing until now: each job was refused as `auth-adapter-disabled`. After the upgrade it runs, and it

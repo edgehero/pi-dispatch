@@ -51,7 +51,7 @@ async function machine() {
 	names.add(from).add(to);
 	const dir = tempDir("machine-rename-");
 	writeFileSync(join(dir, ".env"), `VALKEY_URL=redis://valkey.example:6379\nPI_WORKER_NAME=${from}\nPI_MAX_TURNS=20\n`, { mode: 0o600 });
-	for (const { of, set, fate } of NAME_KEYS) if (typeof of === "function" && fate !== "holds") { if (/^host:(?:h|moving)$/.test(of("").slice(0, -1))) await redis.hset(of(from), "name", from); else await redis.set(of(from), "x"); if (set) await redis.sadd(set, from); }
+	for (const { of, set, fate } of NAME_KEYS) if (typeof of === "function" && fate !== "holds") { if (/^host:(?:h|moving)$/.test(of("").slice(0, -1))) await redis.hset(of(from), "name", from); else if (/^given:(?:look|gone)$/.test(of("").slice(0, -1))) await redis.sadd(of(from), from); else await redis.set(of(from), "x"); if (set) await redis.sadd(set, from); }
 	const name = () => /^PI_WORKER_NAME=(.*)$/m.exec(readFileSync(join(dir, ".env"), "utf8"))[1];
 	const env = (files = fs) => ({ dir, fs: files, uid: process.geteuid?.(), platform: process.platform, processEnv: {}, bootCheck: () => {} });
 	return { dir, from, to, name, env };

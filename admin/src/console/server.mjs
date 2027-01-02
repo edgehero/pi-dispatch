@@ -92,6 +92,7 @@ import { codeKindOf, invitationMatches } from "./login-codes.mjs";
 import { DECIDES_NOTHING } from "./panels/request.mjs";
 import { renderTriggerCheckResult } from "./panels/triggers.mjs";
 import { postWeekPhoto, WEEK_PHOTO_BODY_BYTES, WEEK_PHOTO_PATH } from "./week-photo-api.mjs";
+import { GIVEN_DROP_PATH, GIVEN_PATH, GIVEN_PIECE_LIMIT, GIVEN_PIECE_PATH, getGiven, postGiven, postGivenDrop, postGivenPiece } from "./given-api.mjs";
 import { TASK_OF_PICTURE_PATH, TASK_PICTURE_PATH, getTaskPicture, postTaskPicture, taskOfPicture } from "./task-picture-api.mjs";
 import { getTodoPhoto, postTodoPhoto, TODO_PHOTO_BODY_BYTES, TODO_PHOTO_PATH } from "./todo-photo-api.mjs";
 import { backAnswer, goalBackAnswer, goalSameAnswer, goalUseAnswer, sameTasksAnswer } from "./panels/same-tasks.mjs";
@@ -1493,7 +1494,8 @@ async function postTriggersFileCheck(ctx) {
  * audited. `readOnlyExempt` is for signing in and out only: a read-only console still has to let people in.
  * `readJson: true` is the event check: a viewer read sent as JSON, with the same Origin and body guards but no write,
  * ticket or audit side effect. It remains usable on a read-only console. `bodyLimit` is a route's own bound on its body where
- * it is not `BODY_LIMIT`: the whole-file check's (issue #1359), which carries a triggers file, and a To do's photo (issue #1475). `anyHost` (issue #737) is for the public
+ * it is not `BODY_LIMIT`: the whole-file check's (issue #1359), which carries a triggers file, and a To do's photo (issue #1475). `raw` (issue #1895) is a body
+ * that is bytes and no JSON, a piece of a file: the handler gets it as it came. `anyHost` (issue #737) is for the public
  * files alone, the script, the stylesheet and the favicon: they answer before the Host
  * check (see the header), since they hold nothing a session or a rebound name could use, and the 421 page needs them.
  */
@@ -1581,6 +1583,11 @@ export const ROUTES = Object.freeze([
   // Issue #1697: a picture of a new task, by the same rules (task-picture-api.mjs), and the way from one to its task for the link its issue holds.
   { method: "POST", path: TASK_PICTURE_PATH, auth: "operator", write: true, bodyLimit: TODO_PHOTO_BODY_BYTES, handler: postTaskPicture },
   { method: "GET", path: TASK_PICTURE_PATH, auth: "operator", write: false, handler: getTaskPicture },
+  // Issue #1895: a file of what a person gives pi, in pieces as they are (`raw`), and whether its machine has it.
+  { method: "POST", path: GIVEN_PATH, auth: "operator", write: true, handler: postGiven },
+  { method: "POST", path: GIVEN_PIECE_PATH, auth: "operator", write: true, raw: true, bodyLimit: GIVEN_PIECE_LIMIT, handler: postGivenPiece },
+  { method: "GET", path: GIVEN_PATH, auth: "operator", write: false, handler: getGiven },
+  { method: "POST", path: GIVEN_DROP_PATH, auth: "operator", write: true, handler: postGivenDrop },
   { method: "GET", path: TASK_OF_PICTURE_PATH, auth: "viewer", write: false, handler: getTaskOfPicture },
   // Issue #1668: a photo as this week's picture of a project, an operator's (week-photo-api.mjs).
   { method: "POST", path: WEEK_PHOTO_PATH, auth: "operator", write: true, bodyLimit: WEEK_PHOTO_BODY_BYTES, handler: postWeekPhoto },
@@ -1746,21 +1753,22 @@ function resolveSession(deps, req, { read: readRoute = true } = {}) {
   return { session: null, presented: true, ended: endedReasonOf(deps.sessions.endedOf?.(id) ?? null) };
 }
 
-/** Read and parse a guarded JSON body of at most `limit` bytes: `{body}`, or `{status, sentence}` for 413 or 400. */
-async function readBody(req, limit = BODY_LIMIT) {
+/** Read and parse a guarded JSON body of at most `limit` bytes (`raw`: the bytes as they are): `{body}`, or `{status, sentence}` for 413 or 400. */
+async function readBody(req, limit = BODY_LIMIT, raw = false) {
   const declared = Number.parseInt(req.headers["content-length"] ?? "", 10);
   const tooLarge = { status: 413, sentence: `the request body is larger than ${limit} bytes` };
   if (Number.isInteger(declared) && declared > limit) return tooLarge;
-  let raw;
+  let bytes;
   try {
-    raw = await readRawBody(req, limit);
+    bytes = await readRawBody(req, limit);
   } catch (e) {
     if (e?.code === "E_PAYLOAD_TOO_LARGE") return tooLarge;
     throw e;
   }
+  if (raw) return { body: bytes };
   let body;
   try {
-    body = JSON.parse(raw.toString("utf8") || "{}");
+    body = JSON.parse(bytes.toString("utf8") || "{}");
   } catch {
     return { status: 400, sentence: "the request body is not valid JSON" };
   }
@@ -1846,7 +1854,7 @@ async function dispatch(req, res, deps) {
     ctx.consoleOrigin = deps.consoleOrigin?.() ?? null;
     const checks = [
       ["origin", originRefusal(req.headers, { expectedOrigin: ctx.consoleOrigin })],
-      ["content-type", contentTypeRefusal(req.headers)],
+      ["content-type", contentTypeRefusal(req.headers, { raw: route.raw === true })],
       ["read-only", !route.write || route.readOnlyExempt ? null : readOnlyRefusal(deps.config)],
     ];
     for (const [guard, refusal] of checks) {
@@ -1912,7 +1920,7 @@ async function dispatch(req, res, deps) {
   }
 
   if (route.write || route.readJson) {
-    const read = await readBody(req, route.bodyLimit ?? BODY_LIMIT);
+    const read = await readBody(req, route.bodyLimit ?? BODY_LIMIT, route.raw === true);
     if (!read.body) {
       // Audited like every other refusal of a write: the signed-in session's own row (a valid session is needed, so no
       // anonymous flood), or a rate-limited anonymous one for a sign-in. The row names the fixed sentence, never a byte

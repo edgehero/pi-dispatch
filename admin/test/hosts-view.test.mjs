@@ -602,7 +602,7 @@ test("the tick's snapshot carries each row's live fields through the worker's al
     // Issue #1325: what it reads of each versioned store and the providers it holds a key for, null where it says neither.
     triggersVersion: null, jobDataVersion: null, settingsVersion: null, pauseWindowsVersion: null, credProviders: null,
     // Issue #1264: null for a worker that says nothing of its sign-ins to MCP servers, [] for one with none.
-    mcpSignIns: null, modelRelay: null, githubLogin: null, // issue #1311
+    mcpSignIns: null, modelRelay: null, githubLogin: null, given: null, // issues #1311 and #1895
     agentJobs: null, // issue #1843: how it stands with an agent that is not pi, null where it does not say
     valkeyUser: null, // issue #1762: whose password it has for the queue, null where it does not say
     sandboxes: null, sandboxesMore: null, sandboxRetentionHours: null, budgetFrom: null, cpuReserve: null,

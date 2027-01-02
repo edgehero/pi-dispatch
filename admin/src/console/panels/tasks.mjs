@@ -870,6 +870,8 @@ function laneHint(lane, { own = 0, total }) {
   return own === total ? TASK_WORDS.hintsOwn[lane] : TASK_WORDS.hintsBoth[lane];
 }
 
+/** A run that an add in the console asked for (issues #1471 and #1895): its automation is one for comments, and maybe nobody wrote any. */
+const CONSOLE_RUN_RE = /^[a-z]+-console-/;
 /** Each cause as the subject of a sentence. */
 const CAUSE_SUBJECTS = Object.freeze({ start: "The first run", answer: "The run after an answer", expiry: "The run after an approval's deadline", comment: "The run a comment started", "sent-back": "The run its change was sent back to", "follow-up": "A follow-up", review: "A merge review", drive: "The run the roadmap's drive started", dispatcher: "The run a learning automation started", council: "The run the project's council let go on" });
 
@@ -934,7 +936,7 @@ export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = []
   const add = (ms, text, icon = "info", small = null) => { if (Number.isSafeInteger(ms) && ms > 0) lines.push({ at: ms, text, icon, ...(small === null ? {} : { small }) }); };
   for (const run of Array.isArray(record?.runs) ? record.runs : []) {
     const spent = (Number.isSafeInteger(run.settledMicros) && run.settledMicros > 0) || run.creditMicros > 0 ? html`, ${withCreditHtml(run.settledMicros, run.creditMicros)}` : null;
-    add(run.endedAt, html`${startedAgain(run, record.runs) ? "Another run" : CAUSE_SUBJECTS[run.cause] ?? "A run"} ${run.final === true ? workEndedWord(run) : "ended an attempt"}${otherAgentOf(run) === null ? null : `, with ${otherAgentOf(run)}`}${spent}`, run.final === true && run.outcome === "failed" ? "failed" : run.final === true && run.outcome === "policy" ? "refused" : workAskedWord(run) !== null ? "parked" : "done");
+    add(run.endedAt, html`${startedAgain(run, record.runs) ? "Another run" : run.cause === "comment" && CONSOLE_RUN_RE.test(run.runId ?? "") ? "The run on what was added" : CAUSE_SUBJECTS[run.cause] ?? "A run"} ${run.final === true ? workEndedWord(run) : "ended an attempt"}${otherAgentOf(run) === null ? null : `, with ${otherAgentOf(run)}`}${spent}`, run.final === true && run.outcome === "failed" ? "failed" : run.final === true && run.outcome === "policy" ? "refused" : workAskedWord(run) !== null ? "parked" : "done");
   }
   const pr = card === null ? record?.pr ?? null : card.pr;
   const label = pr === null || (card ?? record) === null ? null : pullRequestOf({ item: (card ?? record).item, type: (card ?? record).type, pr }, view)?.label ?? "Its pull request";

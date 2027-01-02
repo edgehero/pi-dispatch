@@ -51,6 +51,7 @@ import { ForgeRetry, InfraRetry } from "./processor.mjs";
 import { withFinishLine } from "./finish-line.mjs";
 import { withCutOff } from "./prompt-fence.mjs";
 import { settledForRun, withSettled } from "./settled.mjs";
+import { givenForEvent, withGiven } from "./given-prompt.mjs";
 import { picturesForEvent, withPictures } from "./task-pictures.mjs";
 import { createAskpassHelper, defaultHostGit as defaultGit, hardenedCloneArgs as hardened, isCloneRefGone as isShaGone } from "./host-clone.mjs";
 
@@ -108,6 +109,8 @@ export async function prepareGithubWorkspace(
 		partsFor = null,
 		// Issue #1697: the pictures that came with this job's task, `[{ n, type, says, gone }]`. Their files are written by the caller, for every kind of job.
 		pictures = [],
+		// Issue #1895: what a person gave the task since, `{ things, withheld }` (given-prompt.mjs), null for nothing. Its files are written by the caller too.
+		given = null,
 	} = {},
 ) {
 	if (pin !== null && !validPin(pin)) throw new InfraRetry("prepare-github: the recovery pin is not a commit and a checkpoint store", { reason: "container-never-started" });
@@ -222,7 +225,7 @@ export async function prepareGithubWorkspace(
 			// they move together will widen the wrong one.
 			job.mainCheck !== undefined ? buildMainCheckPrompt(job.kind, job.flow, { head: sha, task: job.task, parts: job.mainCheck.parts ?? [] }) : job.command
 				? `/${job.command}`
-				: withCutOff(withSettled(withFinishLine(withPictures(managedForkPrompt(job, buildPrompt({ flow: job.flow, target: job.target, comment: job.trigger?.comment, resumed: session?.resume === true, replica: job.replica, replicas: job.replicas, review: job.trigger?.review, instructions: job.instructions, fork: job.fork, mayMerge: job.mayMerge === true, ...(job.questionInput ? { question: job.questionInput } : {}), ...(job.cron === true ? { schedule: { id: job.trigger?.id, task: job.task } } : {}), ...(followUp !== null ? { followUp } : {}) })), pictures), doneMeans), settled, { except: own }), job.faultAgain),
+				: withCutOff(withSettled(withFinishLine(withGiven(withPictures(managedForkPrompt(job, buildPrompt({ flow: job.flow, target: job.target, comment: job.trigger?.comment, resumed: session?.resume === true, replica: job.replica, replicas: job.replicas, review: job.trigger?.review, instructions: job.instructions, fork: job.fork, mayMerge: job.mayMerge === true, ...(job.questionInput ? { question: job.questionInput } : {}), ...(job.cron === true ? { schedule: { id: job.trigger?.id, task: job.task } } : {}), ...(followUp !== null ? { followUp } : {}) })), pictures), given), doneMeans), settled, { except: own }), job.faultAgain),
 			{ mode: 0o444 },
 		);
 		// The processor revalidates the reviewed trigger before prepare. This separate input selects the
@@ -278,6 +281,8 @@ export async function prepareGithubWorkspace(
 			...(parts !== null && parts.length > 0 ? { parts: parts.map(({ ref, branch }) => ({ ref, branch })) } : {}),
 			// Issue #1697: the pictures a person added to the task, `[{ path, says? }]`, or `{ gone: true, says? }` for one that is not kept any more. The sixth.
 			...(pictures.length > 0 ? { pictures: picturesForEvent(pictures) } : {}),
+			// Issue #1895: what a person gave the task in pi-dispatch, `{ things: [{ by, at, from?, outside?, text?, textPath?, new?, files? }], withheld? }`. The seventh.
+			...(given !== null ? { given: givenForEvent(given) } : {}),
 		};
 		writeFile(join(jobDir, "event.json"), JSON.stringify(subset, null, 2), { mode: 0o444 });
 

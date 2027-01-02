@@ -30,6 +30,7 @@ import { WORK_NEWER, waitingSinceOf, workAskedWord, workedAndWaited } from "../.
 import { repositoryPath } from "../../transcript-files.mjs";
 import { html, linesOf } from "../html.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { givenRest } from "./given.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml, holdIdOf, itemMark, onItsTask, taskHoldId, wholeWithin } from "../needs-you.mjs";
 import { askedIn, needCalmHtml, needsGround } from "../needs-calm.mjs";
@@ -963,6 +964,7 @@ export function taskRest(view) {
     closed === null ? null : { icon: "globe", title: "What was closed to pi", small: `${plural(closed.count, "site")}, ${plural(closed.times, "time")}`, id: "task-closed", body: closed.html },
     lines.length === 0 ? null : { icon: "clock", title: "Everything that happened", small: plural(eventsOf(lines), "event"), id: "task-all", body: html`${storyHtml(lines, view)}${all}` },
     asks.length === 0 ? null : { icon: "shield", title: "What was checked", small: "by pi-dispatch", id: "task-checked", body: asks.map((x) => props(x.checked)) },
+    givenRest(view),
     settled === null ? null : { icon: "done", title: TASK_PAGE_WORDS.settled, small: settled.small, id: "task-settled", body: settled.body },
     { icon: "config", title: operator ? "Cost, model and machine" : "Its facts", small: spent, id: "task-facts", body: html`${props(facts)}${folderWords(view)}${hoodOf(at, item, { card, record, run, runId: runIdOf(view) })}` },
     out === null ? null : { icon: "globe", title: `Open on ${FORGE_LABELS[itemParts(item)?.kind] ?? "its forge"}`, small: shortRef(item), out },

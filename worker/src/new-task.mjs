@@ -34,6 +34,7 @@ import { automationNameProblem } from "./automation-name.mjs";
 import { automationDigest } from "./trigger-identity.mjs";
 import { triedListOf } from "./came-back.mjs";
 import { picturesDigestParts, taskPicturesOf } from "./task-pictures.mjs";
+import { isGivenId } from "./given.mjs";
 import { todoFromOf } from "./todo-tasks.mjs";
 
 export const NEW_TASKS_KEY = "tasks:new";
@@ -111,8 +112,12 @@ export const ITEM_START_WHY = Object.freeze(["not-open", "ran", "label-held", "o
  *   asked       it waits for a person's answer, which these words are not
  *   busy        something works on it already
  *   just-ended  a run of the same skill on it ended a moment ago, which holds the next one back until `until`
+ *   taken-away  what the person gave was taken away again before a machine took this: nothing was written and nothing starts
+ *
+ * Issue #1895, a thing a person gave the task (given.mjs): `given` its id. Then `body` is there only where the person wanted the text on the issue too, and without
+ * it nothing is written there: the ask only starts the run, which gets the thing from pi-dispatch. A release from before it reads no such ask without a `body`.
  */
-export const ITEM_ADD_WHY = Object.freeze(["not-open", "moved", "unread", "asked", "busy", "just-ended"]);
+export const ITEM_ADD_WHY = Object.freeze(["not-open", "moved", "unread", "asked", "busy", "just-ended", "taken-away"]);
 /** Whether something worked on an item before, by its work record: Start it is for one that nothing started, on the page, in its preview and at the worker alike. */
 export const workedOn = (record) => (record?.runs ?? []).length > 0 || Boolean(record?.pr);
 /** The delivery of the run Start it queues: a person's confirm on the console, as Run again has one (index.mjs `confirmedAtOf`). */
@@ -169,7 +174,7 @@ export function addedWordsOf({ title, body, doneWhen, member }) {
 }
 
 /** What makes two asks the same task: the repository, the words and, where it has any, its pictures (issue #1697), whoever asks and whatever starts it. */
-export const taskDigest = ({ mode, ref, member, title, body, pictures = [] }) => sha256(JSON.stringify(mode === "item" ? ["item", String(ref).toLowerCase()] : [...(mode === "add" ? ["add", String(ref).toLowerCase()] : []), String(member).toLowerCase(), title, body ?? "", ...(pictures.length > 0 ? [picturesDigestParts(pictures)] : [])]));
+export const taskDigest = ({ mode, ref, member, title, body, given, pictures = [] }) => sha256(JSON.stringify(mode === "item" ? ["item", String(ref).toLowerCase()] : [...(mode === "add" ? ["add", String(ref).toLowerCase()] : []), String(member).toLowerCase(), title, body ?? "", ...(pictures.length > 0 ? [picturesDigestParts(pictures)] : []), ...(given === undefined ? [] : [{ given }])]));
 
 // ---- the automations -----------------------------------------------------------------------------------------------------
 
@@ -396,8 +401,10 @@ export function askOf(text) {
 	if (a.back !== undefined && (back === null || settled || onItem || adds)) return null;
 	// Issue #1860: the To do it is made from. Nothing waits for it, so one that is none is left out and the task is made all the same, as an earlier release's host makes it.
 	const todo = onItem ? null : todoFromOf(a.todo);
+	const given = adds && isGivenId(a.given) ? a.given : null;
+	if (a.given !== undefined && given === null) return null;
 	let words = {};
-	if (!settled && !onItem) {
+	if (!settled && !onItem && !(given !== null && a.body === undefined)) {
 		const got = makeFieldsOf({ title: adds ? "-" : a.title, body: a.body, member: a.member }, { stored: true });
 		if (got.refusal || (adds && got.body === null)) return null;
 		words = adds ? { body: got.body } : got;
@@ -421,6 +428,7 @@ export function askOf(text) {
 		...(pictures !== null && { pictures }),
 		...(back !== null && { back }),
 		...(todo !== null && { todo }),
+		...(given !== null && { given }),
 		...(typeof a.host === "string" && a.host.length <= 64 && { host: a.host }),
 		...Object.fromEntries(["takenAt", "madeAt", "settledAt"].filter((k) => timeOf(a[k]) !== null).map((k) => [k, a[k]])),
 		...(REF_RE.test(a.ref ?? "") && { ref: a.ref }),
@@ -496,6 +504,7 @@ export const valkeyClock = (redis) => async () => {
  *   `rows()`       every ask as `{ id, raw, ask }`, oldest first, `ask` null for one this release does not read
  *   `read(id)`     one ask as it stands now, or null
  *   `startOf(ref)` the newest ask to start an issue that is there
+ *   `givenOf(ref)` the newest ask for each thing that issue was given (issue #1895)
  *   `add(fields)`  `{ outcome: "added", ask }`, `{ outcome: "same", id }` for words already asked for, or `{ outcome: "full" }`
  *   `swap(row, next)`  whether `next` (null to drop it) took the place of the row as it was read
  */
@@ -506,7 +515,8 @@ export function makeNewTasks({ redis, now = valkeyClock(redis), newId = () => ra
 	}
 	async function swap({ id, raw, ask }, next) {
 		// An issue may be started again once its ask has ended, whatever it ended in: what works on it says whether it may (issue #1724).
-		const free = next !== null && (NEW_TASK_NOTHING_MADE.includes(next.state) || (next.mode === "item" && NEW_TASK_SETTLED.includes(next.state))) ? "1" : "0";
+		// And so may a run for a thing it was given (issue #1895): the thing is kept, whatever became of its run.
+		const free = next !== null && (NEW_TASK_NOTHING_MADE.includes(next.state) || ((next.mode === "item" || next.given !== undefined) && NEW_TASK_SETTLED.includes(next.state))) ? "1" : "0";
 		return Number(await redis.eval(SWAP_SCRIPT, 2, key, newTaskSameKey(ask.same, key), id, raw, next === null ? "" : JSON.stringify(next), String(NEW_TASK_KEEP_MS), free)) === 1;
 	}
 	/**
@@ -551,6 +561,11 @@ export function makeNewTasks({ redis, now = valkeyClock(redis), newId = () => ra
 		async startOf(ref) {
 			const row = (await rows()).findLast((r) => r.ask?.mode === "item" && r.ask.ref === ref);
 			return row === undefined ? null : this.read(row.id);
+		},
+		/** The newest ask for each thing `ref` was given, as they stand now (issue #1895). */
+		async givenOf(ref) {
+			const newest = new Map((await rows()).filter((r) => r.ask?.given !== undefined && r.ask.ref.toLowerCase() === String(ref).toLowerCase()).map((r) => [r.ask.given, r.id]));
+			return (await Promise.all([...newest.values()].map((id) => this.read(id)))).filter((ask) => ask !== null);
 		},
 		async add(fields) {
 			await tidy();

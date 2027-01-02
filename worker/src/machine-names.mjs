@@ -22,6 +22,7 @@ import { HOST_SET, hostKey, readLiveHosts } from "./host-registry.mjs";
 import { SEEN_SET, seenKey } from "./host-seen.mjs";
 import { onlyThere, placeAway, placeJob } from "./job-placement.mjs";
 import { AGENT_USE_KEY, agentJobsUseField } from "./agent-use.mjs";
+import { givenGoneKey, givenLookKey, givenStoreKey, moveGiven } from "./given.mjs";
 import { moveLooks } from "./knowledge-looks.mjs";
 import { markAuditCopyGone } from "./resident-audit-copy.mjs";
 import { moveClaims } from "./machine-claims.mjs";
@@ -72,6 +73,9 @@ export const NAME_KEYS = Object.freeze([
 	place("host:moving", "removed", { of: hostMovingKey }),
 	place("host:changing", "removed", { of: hostChangingKey }),
 	place("host:retry", "holds", { of: hostRetryKey, set: HOST_RETRY_HOSTS_KEY }),
+	// Issue #1895: the files on their way to it (`given:look:<name>`), and those it is to delete (`given:gone:<name>`).
+	// And the id of its store (`given:store:<name>`).
+	place("given:store", "moved", { of: givenStoreKey }), place("given:look", "moved", { of: givenLookKey }), place("given:gone", "moved", { of: givenGoneKey }),
 	place("doctor:h", "removed", { of: doctorKey, set: DOCTOR_HOSTS }),
 	place("doctor:loads", "removed", { of: hostLoadsKey }),
 	place("updates:h", "removed", { of: updatesLookKey, set: UPDATES_HOSTS }),
@@ -118,6 +122,8 @@ export const NAME_VALUES = Object.freeze({
 	// Issue #1317: a rename moves the rows (`moveLooks`). A retired machine's stay: a file it found changed is not told again because the
 	// machine went, and they end once another machine's look is 3 days newer, or a week after no answer names the file.
 	"knowledge:looks": "moved",
+	// Issue #1895: a rename moves them (`moveGiven`). A retired machine's stay: its disk may still have the file, and the task's page says that it does not answer.
+	"given:of and given:f, the machine that keeps a file": "moved",
 	"knowledge:claim and knowledge:reads of its own folders, by the digest of a name": "expires", "project-views-reading, which machine reads": "expires", "project-views-lock, which machine or console writes": "expires",
 	// It keeps the name a person chose, as the runs it shows do.
 	"project-views, a view narrowed to a machine": "kept",
@@ -361,6 +367,7 @@ export async function clearNameKeys(redis, host, { to = null } = {}) {
 	let removed = 0;
 	await markAuditCopyGone(redis, host);
 	if (to !== null) await moveLooks(redis, host, to);
+	if (to !== null) await moveGiven(redis, host, to);
 	await redis.hdel(AGENT_USE_KEY, host, agentJobsUseField(host));
 	for (const { of, set, fate } of NAME_KEYS) {
 		if (typeof of !== "function") continue;

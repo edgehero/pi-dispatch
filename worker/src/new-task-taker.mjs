@@ -119,7 +119,7 @@ export function itemStartJobFields({ ask, base, scope, number, item }) {
  * The job Add this to it queues (issue #1698): the comment automation's own, as the receiver builds it for a comment with its phrase, on the issue as its forge has
  * it now. IT CARRIES NO COMMENT. A job with one is a reply wherever something waits when it is picked up, and may be taken for an answer or a yes; these words
  * are neither, and by then somebody may have been asked something their writer never saw. So they stand under the issue's own text, where every run reads what
- * was asked, as the data it is.
+ * was asked, as the data it is. Without any (issue #1895) the run's words are the issue's alone, and it gets what the person gave as every run of the task does.
  */
 export function itemAddJobFields({ ask, base, scope, number, item }) {
 	const { event, action } = COMMENT_DELIVERY[scope.kind];
@@ -127,10 +127,10 @@ export function itemAddJobFields({ ask, base, scope, number, item }) {
 		repo: scope.repo,
 		...(scope.projectId !== undefined && { projectId: scope.projectId }),
 		...(scope.azure !== undefined && { azure: scope.azure }),
-		target: { type: "issue", number, title: item.title, body: `${item.body ? `${item.body}\n\n` : ""}${ADDED_LATER}\n\n${ask.body}` },
+		target: { type: "issue", number, title: item.title, body: ask.body === undefined ? item.body : `${item.body ? `${item.body}\n\n` : ""}${ADDED_LATER}\n\n${ask.body}` },
 		...driveRunFields(base.run, base.on, scope.repo),
 		queuedBy: queuedByOf(base),
-		trigger: { event, action, deliveryId: itemStartDeliveryId(ask.id), sender: {}, matched: { index: ask.automation.index, type: "comment", phrase: base.on.phrase } },
+		trigger: { event, action, deliveryId: itemStartDeliveryId(ask.id), sender: {}, matched: { index: ask.automation.index, type: "comment", phrase: base.on.phrase }, ...(ask.given !== undefined && { given: ask.given }) },
 	};
 }
 
@@ -218,10 +218,11 @@ export const makeOpenNow = ({ readItem, projectIdOf }) => async ({ member, ref }
  * is being worked, for Start it: without them this host takes no such ask. `pictures` `makeTaskPictures`'s and `consoleUrl` the console's address as its readers
  * reach it, or null (issue #1697): without the first this host takes no task that has any. `addComment(scope, number, text)` writes one comment, throwing as `makeItem`
  * does, and `asked({ kind, repo, number, pullRequest })` says whether something on the issue or its pull request waits for a person
- * (`makeItemAsked`), both for Add this to it. `cameBack` is `makeCameBack`'s, which keeps what a task that came back was before. One look at a time, and `tick`
+ * (`makeItemAsked`), both for Add this to it. `cameBack` is `makeCameBack`'s, which keeps what a task that came back was before. `givenThere(item, id)` says whether a task
+ * still has a thing it was given (issue #1895), and throws where Valkey does not say. One look at a time, and `tick`
  * never throws.
  */
-export function makeNewTaskTaker({ tasks, host = "worker", projects, readTriggers, serves, makeItem, labelItem, projectIdOf, work, queueFor, enqueue, hasJob, asks, giveGoal = null, pictures = null, consoleUrl = null, readItem = null, busyRefs = null, addComment = null, asked = null, cameBack = null, todoTasks = null, now = Date.now, log = () => {} }) {
+export function makeNewTaskTaker({ tasks, host = "worker", projects, readTriggers, serves, makeItem, labelItem, projectIdOf, work, queueFor, enqueue, hasJob, asks, giveGoal = null, pictures = null, consoleUrl = null, readItem = null, busyRefs = null, addComment = null, asked = null, cameBack = null, todoTasks = null, givenThere = null, now = Date.now, log = () => {} }) {
 	let timer = null;
 	// When each issue that still waits for its job was last tried, so a forge or a queue that answers nothing is asked every
 	// ten seconds and not at every look.
@@ -505,6 +506,7 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 	}
 
 	const openNow = makeOpenNow({ readItem, projectIdOf });
+	const isGiven = async (ask) => givenThere === null || (await givenThere(workItemOf(memberRepo(ask.member).kind, memberRepo(ask.member).repo, { type: "issue", number: numberOf(ask) }), ask.given));
 
 	/**
 	 * Add this to it (issue #1698). THE COMMENT IS WRITTEN AT MOST ONCE, as an issue is made once: the ask is claimed first, the forge is asked once, and an answer
@@ -520,14 +522,16 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 		if (ask.state === "taken") {
 			let there;
 			try {
-				there = await openNow(ask);
+				// Issue #1895: what it is for was taken away again meanwhile, so neither its text nor a run is wanted.
+				there = ask.given !== undefined && !(await isGiven(ask)) ? { why: "taken-away" } : await openNow(ask);
 			} catch (error) {
 				log("new_task_failed", { ask: ask.id, code: codeOf(error) });
 				there = { why: "unread" };
 			}
 			if (there.why !== undefined) return settle(row, "refused", { why: there.why });
 			try {
-				await addComment(there.scope, numberOf(ask), withPicturesNote(ask.body, ask.pictures ?? [], consoleUrl));
+				// Issue #1895: without words nothing is written there, and what the person gave stays in pi-dispatch.
+				if (ask.body !== undefined) await addComment(there.scope, numberOf(ask), withPicturesNote(ask.body, ask.pictures ?? [], consoleUrl));
 			} catch (error) {
 				const status = Number.isSafeInteger(error?.status) ? { status: error.status } : {};
 				if (error?.notSent === true) return settle(row, "refused", { why: "no-credential" });

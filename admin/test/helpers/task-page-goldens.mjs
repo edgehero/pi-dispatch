@@ -222,7 +222,26 @@ export const CAME = Object.freeze([
   { id: `task-${"6".repeat(32)}`, digest: "6".repeat(64), type: "image/jpeg", width: 420, height: 200, bytes: 18_000 },
 ]);
 const withPictures = (got, { role = "operator" } = {}) => drawTask(gh("api", 131), { ...only(ASK), role, fleet: (s) => taskFleet(s, { over: { taskPictures: { listOf: async () => got } } }) });
+/** What two suppliers wrote and sent, given to the task that asks (issue #1895), and a board whose machines read and keep such things. */
+const GIVEN_FILE = Object.freeze({ id: "1".repeat(32), name: "table.png", shown: "table.png", size: 84_000, sha256: "a".repeat(64), type: "image/png", host: "mini1" });
+export const GIVEN_THINGS = Object.freeze([
+  { id: "a1".repeat(16), at: ago(3 * HOUR), by: "ops", from: "Parcels", text: "We deliver on Saturday too, before noon.", files: [GIVEN_FILE, { ...GIVEN_FILE, id: "2".repeat(32), name: "delivery-days-2027.xlsx", shown: "delivery days 2027.xlsx", size: 18_400, type: "application/octet-stream", host: "build3" }], runs: ["gh-1", "gh-2"], reads: 2 },
+  { id: "b2".repeat(16), at: ago(20 * MIN), by: "sam", from: null, text: "The express price is for the Netherlands alone.", files: [], runs: [], reads: 0 },
+]);
+export const givenTask = async ({ things = GIVEN_THINGS, hosts = ["mini1", "build3"], ask = null, role = "operator", got = null } = {}) => {
+  const s = await tasksSnapshot({ parked: [ASK] });
+  const rows = hosts.map((name) => ({ ...(s.hostBudgets ?? []).find((h) => h.name === name), name, given: "keeps" }));
+  return drawTask(gh("api", 131), { snapshot: { ...s, hostBudgets: rows }, role, fleet: (x) => taskFleet(x, { over: { given: { listOf: async () => got ?? { things, newer: 0 } }, newTask: { givenOf: async () => ({ asks: ask === null ? [] : [ask] }) } } }) });
+};
 export const TASK_DRAW = Object.freeze({
+  // Issue #1895: what a task was given, to who may see it and to everybody else, with a run that did not start, with a machine that is off, the box of a
+  // task that was given nothing, and where the store said nothing.
+  "task-given.operator": () => givenTask(),
+  "task-given.viewer": () => givenTask({ role: "viewer" }),
+  "task-given-unstarted.operator": () => givenTask({ ask: { given: "b2".repeat(16), state: "unstarted", why: "busy", automation: { index: 0 } } }),
+  "task-given-away.operator": () => givenTask({ hosts: ["mini1"] }),
+  "task-given-none.operator": () => givenTask({ things: [] }),
+  "task-given-unread.operator": () => givenTask({ got: { error: "timeout" } }),
   // Issue #1697: what came with the task, for who may see it, for everybody else, and where the store said nothing.
   "task-pictures.operator": () => withPictures({ pictures: CAME }),
   "task-pictures.viewer": () => withPictures({ pictures: CAME }, { role: "viewer" }),

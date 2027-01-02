@@ -152,6 +152,8 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "plan-task-again": rule("person", "Trying a refused task of a plan again opens an issue recorded as the person's; only a person does it, on the plan."),
   "task-create": rule("person", "A new task opens an issue and starts a paid run; only a person makes one, on New task."),
   "task-add": rule("person", "Adding to an issue writes a comment recorded as the person's and starts a paid run; only a person does it, on New task."),
+  "task-give": rule("person", "What a task is given is recorded as the person's and may start a paid run; only a person gives it, on its task."),
+  "task-given-away": rule("person", "Taking away what a task was given deletes it; only a person does, on its task."),
   "start-elsewhere": rule("person", "Starting a run again on another machine is a paid start and lets go of what it had done; only a person does it."),
   "task-start": rule("person", "Start it starts a paid run on an issue; only a person does, on its task."),
   "folder-task-create": rule("person", "A task on a folder starts a paid run in a person's own folder's copy; only a person makes one, on New task."),
@@ -603,6 +605,7 @@ export function evaluateAgentAction(name, { before, after, plan = null, payload 
   // Issue #1358: Only open the issue, and Create task that starts nothing, start no run, so the line says what they do.
   if (name === "task-create" && payload?.ask?.mode === "open") return { ...base, reason: "A new task opens an issue; only a person makes one, on New task." };
   if (name === "task-add" && payload?.ask !== undefined && payload.ask.automation === undefined) return { ...base, reason: "Adding to an issue writes a comment recorded as the person's; only a person does it, on New task." };
+  if (name === "task-give" && payload?.ask !== undefined && payload.ask?.automation === undefined) return { ...base, reason: "What a task is given is recorded as the person's; only a person gives it, on its task." };
   if (name === "rerun") {
     const p = payload?.plan ?? plan;
     if (p?.agentAdmitted === true && ["local", "cron"].includes(p.kind)) return unattended(base, "The local or cron run passes fresh process-granted admission.");

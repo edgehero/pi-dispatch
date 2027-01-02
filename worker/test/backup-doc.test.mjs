@@ -149,6 +149,8 @@ test("every subfolder the source makes in the run history or the session store i
 // path test above could find it by, as the page names it, pinned by where its name is made: a file and a literal
 // that must occur in its code. The page drops one, or its literal moves, and this fails.
 const FIXED_STORES = new Map([
+	// Issue #1895: the files a person gave a task, which are kept nowhere else.
+	[".given/", [["worker/src/artifacts-record.mjs", 'GIVEN_STORE = ".given"']]],
 	[".secret-files", [["worker/src/secret-files.mjs", 'SECRET_FILES_DIR_SUFFIX = ".secret-files"']]],
 	["model-selection.json", [["worker/src/workspace-checkpoint.mjs", 'CHECKPOINT_MODEL_SELECTION_FILE = "model-selection.json"']]],
 	["model-selection", [["worker/src/session-store.mjs", 'MODEL_SELECTION_FILE = "model-selection"']]],
@@ -284,6 +286,8 @@ const KEY_FAMILIES = new Map([
 	// Issue #1292: each answer card the console drafted, and who answered through the fleet chat (the run page's).
 	["chat:card:*", [["admin/src/chat-service.mjs", 'CHAT_CARD_PREFIX = "chat:card:"']]],
 	["requests:handled:*", [["admin/src/handled-requests.mjs", 'HANDLED_PREFIX = "requests:handled:"']]],
+	// Issue #1895: what a person gave a task, and the files on their way to a disk.
+	["given:*", [["worker/src/given.mjs", 'GIVEN_PREFIX = "given:"']]],
 	["todo:tasks:*", [["worker/src/todo-tasks.mjs", 'TODO_TASKS_PREFIX = "todo:tasks:"']]],
 	["requests:day:*", [["admin/src/request-limits.mjs", 'GRANT_DAY_PREFIX = "requests:day:"']]],
 	["chat:answered:*", [["admin/src/chat-service.mjs", 'CHAT_ANSWERED_PREFIX = "chat:answered:"']]],

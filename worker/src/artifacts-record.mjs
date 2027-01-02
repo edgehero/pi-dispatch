@@ -185,6 +185,16 @@ export const ASK_PICTURES_RE = /^[a-f0-9]{64}\.[a-f0-9]{16}$/;
 export const askPicturesIdOf = (id, digest) => (/^[a-f0-9]{64}$/.test(id ?? "") && /^[a-f0-9]{64}$/.test(digest ?? "") ? `${id}.${digest.slice(0, 16)}` : null);
 export const askPicturesDirOf = (ask) => (typeof ask === "string" && ASK_PICTURES_RE.test(ask) ? `${ASK_PICTURES_STORE}/${ask}` : null);
 
+/**
+ * And what a person gave pi (issue #1895, given-files.mjs), kept as long as what it was given to: one folder a file, named by its id, in the shape
+ * of a run's, its one file marked as an operator's alone. Kept nowhere else, so a backup of this machine takes it along (docs/backup.md).
+ */
+export const GIVEN_STORE = ".given";
+/** Stands in it, so that the empty place of a disk that is not mounted is never taken for the store. */
+export const GIVEN_STORE_MARK = ".store";
+export const GIVEN_FILE_RE = /^[a-f0-9]{32}$/;
+export const givenDirOf = (id) => (typeof id === "string" && GIVEN_FILE_RE.test(id) ? `${GIVEN_STORE}/${id}` : null);
+
 /** The resident's folder under the store, relative (`.residents/<name>`), or null for a name that is no resident's. */
 export function residentPagesDirOf(name) {
 	return typeof name === "string" && RESIDENT_DIR_RE.test(name) && !name.includes("--") && !name.includes("pi-") ? `${RESIDENT_PAGES_STORE}/${name}` : null;

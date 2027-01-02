@@ -1612,6 +1612,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     work: fleet.work,
     taskDrafts: fleet.taskDrafts,
     taskPictures: fleet.taskPictures,
+    // Issue #1895: what a task is given (given-actions.mjs, given-api.mjs).
+    given: fleet.given,
     sameTasks: fleet.sameTasks,
     todoTasks: fleet.todoTasks,
     partsDrafts: fleet.partsDrafts,

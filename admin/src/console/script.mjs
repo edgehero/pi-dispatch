@@ -4,6 +4,9 @@ import { MAX_MODEL_WEIGHT } from "@edgehero/pi-dispatch/model-ref";
 import { TODO_PHOTO_MAX_BYTES, TODO_PHOTO_MAX_SIDE, TODO_PHOTO_REFUSALS } from "@edgehero/pi-dispatch/todo-photo";
 import { TASK_PICTURES_MAX, TASK_PICTURE_DRAWN_SIDE } from "@edgehero/pi-dispatch/task-pictures";
 import { TASK_PICTURE_PATH, TASK_PICTURE_REFUSALS } from "../task-picture-view.mjs";
+import { GIVEN_DROP_PATH, GIVEN_PATH, GIVEN_PIECE_PATH, GIVEN_REFUSALS } from "../given-view.mjs";
+import { GIVEN_FILES_MAX, GIVEN_FILE_MAX_BYTES, GIVEN_THING_MAX_BYTES } from "@edgehero/pi-dispatch/given";
+import { GIVEN_TEXT_MAX } from "@edgehero/pi-dispatch/given-text";
 import { TIMELINE_ZOOMS } from "./timeline.mjs";
 import { historyBrowser, timelineLocalTime } from "./history-browser.mjs";
 import { VIEW_HEIGHT_EVERY_MS, VIEW_HEIGHT_MAX, VIEW_HEIGHT_MIN, VIEW_NUMBERS_EVERY_MS } from "./project-view-snapshot.mjs";
@@ -3917,6 +3920,177 @@ ${FIT_JS}
       if (last && now.contains(last) && now.contains(on) && !on.classList.contains("nt-say")) last.querySelector(".nt-say").focus();
     });
   }
+  // Issue #1895: what a person gives a task (\`data-give\`). Each file goes to the server on its own, in pieces as they are, and the form holds the ids
+  // the server answered with. A piece that did not arrive is sent again, which the server takes as the same one.
+  var GIVE = ${JSON.stringify({ path: GIVEN_PATH, piece: GIVEN_PIECE_PATH, drop: GIVEN_DROP_PATH, files: GIVEN_FILES_MAX, one: GIVEN_FILE_MAX_BYTES, all: GIVEN_THING_MAX_BYTES, text: GIVEN_TEXT_MAX, large: GIVEN_REFUSALS.size, empty: GIVEN_REFUSALS.empty, many: GIVEN_REFUSALS.many, together: GIVEN_REFUSALS.together, lost: "The file could not be sent. Add it again.", slow: "The machine that keeps files did not say that it has this one. Add it again.", long: "Your text is long, so it goes along as a file. The preview says what is left out of it." })};
+  function givePart(form, name) { return form.querySelector("[data-give-" + name + "]"); }
+  function giveRows(form) { return Array.prototype.slice.call(form.querySelectorAll("li[data-given]")); }
+  function giveSay(form, words) { givePart(form, "said").textContent = words; }
+  function giveSize(bytes) { return bytes >= 1048576 ? (bytes / 1048576).toFixed(1).replace(/\\.0$/, "") + " MB" : Math.max(1, Math.round(bytes / 1024)) + " KB"; }
+  function giveDraw(form) {
+    var rows = giveRows(form), busy = Number(form.getAttribute("data-give-busy") || 0);
+    givePart(form, "ids").value = rows.map(function (li) { return li.getAttribute("data-given"); }).join(" ");
+    form.querySelector(".nt-add").hidden = rows.length + busy >= GIVE.files;
+    Array.prototype.forEach.call(form.querySelectorAll("button[type=submit]"), function (b) { b.disabled = busy > 0; });
+  }
+  function givePause(ms) { return new Promise(function (done) { setTimeout(done, ms); }); }
+  function giveJson(res) { return res.json().catch(function () { return {}; }).then(function (body) { return { ok: res.ok, status: res.status, body: body }; }); }
+  function givePiece(id, n, blob, tries) {
+    var headers = { "content-type": "application/octet-stream" };
+    if (pagePerson !== null) headers[PERSON_HEADER] = pagePerson;
+    var path = GIVE.piece + "?id=" + id + "&n=" + n;
+    return fetch(path, { method: "POST", credentials: "same-origin", headers: headers, body: blob }).then(giveJson, function () { return { ok: false, status: 0, body: {} }; }).then(function (r) {
+      // Too much is on its way at once, or the line broke: the same piece again, for two minutes at most.
+      if ((r.status === 429 || r.status === 0 || r.status === 503) && tries < 240) return givePause(500).then(function () { return givePiece(id, n, blob, r.status === 429 ? tries + 1 : tries + 40); });
+      return r;
+    });
+  }
+  function giveSettled(id, until) {
+    var path = GIVE.path + "?id=" + id;
+    return fetch(path, { credentials: "same-origin" }).then(giveJson, function () { return { ok: false, status: 0, body: {} }; }).then(function (r) {
+      if (r.ok && r.body.state !== "sending") return r;
+      if (r.status !== 0 && r.status !== 503 && !r.ok) return r;
+      return Date.now() > until ? { ok: false, status: 0, body: { error: GIVE.slow } } : givePause(300).then(function () { return giveSettled(id, until); });
+    });
+  }
+  function giveOne(form, file) {
+    var picture = /^image\\/(?:png|jpeg|webp)$/.test(file.type);
+    return (picture ? photoSmaller(file, null, PICS.side) : Promise.resolve(file)).then(function (blob) {
+      // A picture that was drawn again is a JPEG, whatever its name said.
+      var name = blob === file ? file.name : String(file.name || "picture").replace(/\\.[A-Za-z0-9]{1,5}$/, "") + ".jpg";
+      if (blob.size === 0) return { why: GIVE.empty };
+      if (blob.size > GIVE.one) return { why: GIVE.large };
+      var sum = giveRows(form).reduce(function (all, li) { return all + Number(li.getAttribute("data-size")); }, 0);
+      if (sum + blob.size > GIVE.all) return { why: GIVE.together };
+      return post(GIVE.path, file.givePaste ? { name: name, size: blob.size, paste: file.givePaste } : { name: name || "file", size: blob.size }, true).then(function (r) {
+        if (signedOut(r)) return { out: true };
+        var id = r.ok && r.body && r.body.file ? r.body.file.id : null, size = r.body ? r.body.piece : 0;
+        if (!/^[a-f0-9]{32}$/.test(String(id)) || !(size > 0)) return { why: errorOf(r) };
+        var send = Promise.resolve({ ok: true });
+        for (var i = 0; i < r.body.file.pieces; i++) (function (n) {
+          send = send.then(function (last) { return last.ok ? givePiece(id, n, blob.slice(n * size, (n + 1) * size), 0) : last; });
+        })(i);
+        return send.then(function (last) {
+          if (!last.ok && !(last.body && last.body.settled)) return { why: last.status === 0 ? GIVE.lost : errorOf(last) };
+          return giveSettled(id, Date.now() + 120000).then(function (got) {
+            return got.ok && got.body.state === "kept" ? { id: id, name: got.body.shown, size: got.body.size, picture: got.body.picture } : { why: got.body.error || GIVE.lost };
+          });
+        });
+      });
+    }).catch(function () { return { why: GIVE.lost }; });
+  }
+  function givePut(form, got, file) {
+    var row = givePart(form, "one").content.cloneNode(true).querySelector("li");
+    row.setAttribute("data-given", got.id);
+    row.setAttribute("data-size", got.size);
+    if (file.givePaste) row.givePasted = file;
+    row.querySelector("small").textContent = got.name + ", " + giveSize(got.size);
+    row.querySelector(".nt-x").setAttribute("aria-label", "Take " + got.name + " away");
+    if (typeof got.picture === "string" && got.picture.indexOf("/api/artifact?given=") === 0) {
+      var img = document.createElement("img");
+      img.alt = got.name;
+      img.src = got.picture;
+      row.querySelector(".gv-f").replaceWith(img);
+    }
+    form.querySelector(".nt-pics").insertBefore(row, form.querySelector(".nt-add"));
+  }
+  function giveOff(form, row) {
+    post(GIVE.drop, { id: row.getAttribute("data-given") }, true).catch(function () { /* it goes within the hour */ });
+    row.remove();
+    giveDraw(form);
+  }
+  function giveAdd(form, files, said) {
+    if (form.getAttribute("data-give") === "words") return;
+    var busy = Number(form.getAttribute("data-give-busy") || 0), room = GIVE.files - giveRows(form).length - busy;
+    var take = Array.prototype.slice.call(files, 0, Math.max(0, room)), why = files.length > take.length ? GIVE.many : "";
+    if (take.length === 0) { giveSay(form, why); return; }
+    var left = take.length;
+    var count = function (by) { form.setAttribute("data-give-busy", String(Number(form.getAttribute("data-give-busy") || 0) + by)); giveDraw(form); };
+    var now = function () { giveSay(form, left === 1 ? "Adding the file\u2026" : "Adding " + left + " files\u2026"); };
+    count(left);
+    now();
+    take.reduce(function (before, file) {
+      return before.then(function () { return giveOne(form, file); }).then(function (got) {
+        left -= 1;
+        if (got.id) givePut(form, got, file);
+        else if (got.why) why = (file.name ? file.name + ": " : "") + got.why;
+        count(-1);
+        if (left > 0) now();
+      });
+    }, Promise.resolve()).then(function () { giveSay(form, why || said || "Added. It goes along with what you choose here."); });
+  }
+  /** The box of this page that takes a file from \`target\`, or null: the one it is in, else the page's one. A field of another form keeps what is pasted in it. */
+  function giveAt(target, pasted) {
+    var own = closestOf(target, "form[data-give]");
+    if (own) return own;
+    if (closestOf(target, "form[data-new-task], form[data-goal]") || (pasted && closestOf(target, "input, textarea, select, [contenteditable]"))) return null;
+    var all = typeof document.querySelectorAll === "function" ? document.querySelectorAll("form[data-give]") : [];
+    return all.length === 1 && all[0].getAttribute("data-give") !== "words" ? all[0] : null;
+  }
+  function giveOpen(form) {
+    for (var fold = closestOf(form, "details"); fold; fold = closestOf(fold.parentElement, "details")) fold.open = true;
+    if (typeof form.scrollIntoView === "function") form.scrollIntoView({ block: "nearest" });
+  }
+  document.addEventListener("click", function (ev) {
+    var form = ev.target && typeof ev.target.closest === "function" ? ev.target.closest("form[data-give]") : null;
+    if (!form) return;
+    if (ev.target.closest("[data-give-add]")) givePart(form, "file").click();
+    var off = ev.target.closest("[data-give-off]");
+    if (!off) return;
+    giveOff(form, off.closest("li"));
+    giveSay(form, "Taken away.");
+    givePart(form, "add").focus();
+  });
+  document.addEventListener("change", function (ev) {
+    var pick = ev.target;
+    if (!pick || typeof pick.hasAttribute !== "function" || !pick.hasAttribute("data-give-file") || !pick.files || pick.files.length === 0) return;
+    var files = Array.prototype.slice.call(pick.files);
+    pick.value = "";
+    giveAdd(pick.form, files);
+  });
+  document.addEventListener("input", function (ev) {
+    var box = ev.target, form = box && box.tagName === "TEXTAREA" && box.name === "text" ? closestOf(box, "form[data-give]") : null;
+    if (!form || box.value.length <= GIVE.text || form.getAttribute("data-give") === "words" || typeof File !== "function") return;
+    var words = box.value;
+    box.value = "";
+    givePasted(form, words);
+  });
+  /** A text that is too long for the box goes as a file, which its machine cleans as the box is: again where the tick for that changes. */
+  function givePasted(form, words) {
+    var file = new File([words], "text.txt", { type: "text/plain" }), whole = form.elements.whole;
+    file.givePaste = whole && whole.checked ? "whole" : "words";
+    giveAdd(form, [file], GIVE.long);
+  }
+  document.addEventListener("change", function (ev) {
+    var tick = ev.target, form = tick && tick.name === "whole" ? closestOf(tick, "form[data-give]") : null;
+    if (!form) return;
+    giveRows(form).filter(function (li) { return li.givePasted; }).forEach(function (li) {
+      var old = li.givePasted;
+      giveOff(form, li);
+      old.text().then(function (words) { givePasted(form, words); });
+    });
+  });
+  document.addEventListener("paste", function (ev) {
+    var data = ev.clipboardData, from = ev.target && ev.target.nodeType === 1 ? ev.target : ev.target ? ev.target.parentElement : null;
+    if (!from || !data || !data.files || data.files.length === 0 || picsHas(data, "text/plain") || picsAt(from)) return;
+    var form = giveAt(from, true);
+    if (!form) return;
+    ev.preventDefault();
+    giveOpen(form);
+    giveAdd(form, data.files);
+  });
+  document.addEventListener("dragover", function (ev) {
+    if (ev.defaultPrevented || !picsHas(ev.dataTransfer, "Files") || !ev.target || ev.target.nodeType !== 1 || !giveAt(ev.target)) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = "copy";
+  });
+  document.addEventListener("drop", function (ev) {
+    var form = !ev.defaultPrevented && picsHas(ev.dataTransfer, "Files") && ev.target && ev.target.nodeType === 1 ? giveAt(ev.target) : null;
+    if (!form) return;
+    ev.preventDefault();
+    giveOpen(form);
+    giveAdd(form, ev.dataTransfer.files);
+  });
   function picsHas(data, kind) { return Boolean(data) && Array.prototype.indexOf.call(data.types || [], kind) >= 0; }
   // Of a goal the part is its task's: the one the paste or the drop is in.
   function picsAt(target) {

@@ -123,6 +123,8 @@ export const DEFER_WHYS = Object.freeze({
 	"deferred-start-reread": Object.freeze({ bucket: "check", sentence: "Its date came and reading its item failed; tries the read again at {until}" }),
 	"podman-restart": Object.freeze({ bucket: "ready", sentence: "Waits for rootful Podman's service on {host} to restart" }),
 	"netns-keeper": Object.freeze({ bucket: "ready", sentence: "Waits for the network keeper on {host} to settle" }),
+	// Issue #1895: a file its task was given is on a machine that does not answer.
+	"given-host": Object.freeze({ bucket: "ready", sentence: "Waits for the machine that keeps a file its task was given; asks again at {until}" }),
 	"newer-release": Object.freeze({ bucket: "ready", sentence: "Queued or configured by a newer pi-dispatch: waits for this host's upgrade" }),
 	retry: Object.freeze({ bucket: "retry", sentence: "Attempt {attempt} of {attempts} at {until}" }),
 });
@@ -148,7 +150,8 @@ export const DEFER_SIZE_LOGIN_SENTENCE = "Its size fits no slot on {host}, the o
  *     failed (absent where the reading named none), and for `login-signed-out`, the login to sign in to. On `size-never-fits` the
  *     login chosen for the job where only this host keeps it (issue #1605): then no other host may take it (`DEFER_SIZE_LOGIN_SENTENCE`).
  *   - `credit`: on a `subscription-quota` wait, why the credit that comes with the plan does not help (`DEFER_CREDIT_WHYS`, issue #1606).
- *   - `owner`: the machine that keeps the login a job was given (issue #1605), for `subscription-owner`, where it is known.
+ *   - `owner`: the machine that keeps the login a job was given (issue #1605), for `subscription-owner`, where it is known, and the one
+ *     that keeps a file its task was given (issue #1895), for `given-host`.
  *   - `payer`: `credit` where the run started on that credit and is held to it (issue #1606), so its plan having room again is not what
  *     ends the wait. Absent for every other job.
  *   - `passed`: on a `subscription-quota` or `subscription-reserve` wait, the other logins the job could not start on and why (`DEFER_PASSED_WHYS`, issue #1778), at
@@ -170,7 +173,7 @@ export const DEFER_SIZE_LOGIN_SENTENCE = "Its size fits no slot on {host}, the o
  * Issue #1339, on `newer-release`, what is newer than this host:
  *   - `newer`: the kind of thing a newer pi-dispatch wrote (`DEFER_NEWER_KINDS`): the job's data, the triggers file, the
  *     settings overlay, the pause windows file, a question record, a run's checkpoint, the previous attempt's run record,
- *     the random model policy or a local event's authority;
+ *     the random model policy, a local event's authority or what its task was given;
  *   - `declared` and `reads`: the version that thing declares and the highest this host reads, where the gate knows them
  *     (the job's data version, today), so a person can tell an upgrade from a mistaken newer writer;
  *   - `release`: the pi-dispatch release this host runs.
@@ -227,7 +230,7 @@ export const DEFER_CPU_CENTI_MAX = 102_400;
  * pause windows file, a question record, a run's checkpoint or a model binding kept with it, the previous attempt's run
  * record, the random model policy, and a local event's generation authority.
  */
-export const DEFER_NEWER_KINDS = Object.freeze(["job-data", "triggers", "settings", "pause-windows", "question", "checkpoint", "run-record", "model-policy", "local-event", "council", "logins"]);
+export const DEFER_NEWER_KINDS = Object.freeze(["job-data", "triggers", "settings", "pause-windows", "question", "checkpoint", "run-record", "model-policy", "local-event", "council", "logins", "given"]);
 
 /** The highest store version a record names: far past any store's today. */
 export const DEFER_STORE_VERSION_MAX = 10_000;
