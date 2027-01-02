@@ -174,6 +174,8 @@ export const RUN_ENDED_DRAW = Object.freeze({
   "run-ended-empty.operator": () => drawEnded({ id: "manual:tidy:1764903600000", record: EMPTY(), work: { none: true }, outcome: { record: null }, runLog: { state: () => ({ state: "none" }) }, fleet: { runTrigger: async () => null, toolLog: async () => ({ absent: true }) } }),
   // Issue #1655: runs under no automation, a task on a folder's and one from a terminal: neither names one's settings.
   "run-ended-folder-task.operator": () => drawEnded({ id: "folder-task-ops-15-1", record: endedRecord({ jobId: "folder-task-ops-15-1", ...BY_HAND, target: "local:ops#15", project: "ops" }), work: { none: true }, outcome: { record: null }, fleet: { runTrigger: async () => null } }),
+  // Issue #1847: a run that went without two helpers: one from its start, one whose sign-in ended while it ran.
+  "run-ended-without-helpers.operator": () => drawEnded({ record: endedRecord({ helpersMissing: [{ model: "openai/gpt-5.5", why: "full" }, { model: "google-ai-ultra/gemini-4-neon", why: "ended", at: Date.parse(endedRecord().endedAt) - 60_000 }] }) }),
   "run-ended-by-hand.operator": () => drawEnded({ id: "local-9b1d2c7e", record: endedRecord({ jobId: "local-9b1d2c7e", ...BY_HAND, target: "local:notes", project: null }), work: { none: true }, outcome: { record: null }, fleet: { runTrigger: async () => null } }),
   // Issue #1778: another agent worked on it, and was refused a tool it asked for; and one that was refused for its agent, whose pool has no share for pi.
   "run-ended-other-agent.operator": () => drawEnded(OTHER_AGENT()),

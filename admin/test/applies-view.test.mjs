@@ -286,6 +286,21 @@ test("a group that goes by room or by the hour says which login it is and why, a
   assert.deepEqual([appliesForRole({ rows: [{ key: "drawn", says: "a model, on max: two is full", toAgent: "a model, on max", bounds: [], setIn: {} }] }, "agent").rows[0].says, appliesForRole({ rows: [{ key: "drawn", says: "a model, on max: two is full", toAgent: "a model, on max", bounds: [], setIn: {} }] }, "viewer").rows[0]], ["a model, on max", { key: "drawn", group: undefined, name: undefined, says: "a model, on max: two is full", state: undefined, bounds: [], setIn: {} }]);
 });
 
+test("a helper without room is named in what a start would go without, and two machines that differ in it are judged apart (#1847)", async () => {
+  const helper = "anthropic/claude-sonnet-5-5", key = "openrouter/qwen/qwen3-coder";
+  const helped = { ...LABEL, run: { ...LABEL.run, provider: "openrouter", model: "qwen/qwen3-coder", models: [key, helper], auxiliaryModels: [helper] } };
+  const full = plan({ quota: EXHAUSTED, optionalModels: [helper] }), [row] = full.connections;
+  const one = await judge(helped, { snapshot: { subscriptionAuth: full } });
+  assert.equal(one.verdict, "clear");
+  assert.match(rowOf(one, "drawn").says, /, without anthropic\/claude-sonnet-5-5, since its plan is full/);
+  // The same login on both, and only mini1's own setting lets a job go without it.
+  const both = { ...full, connections: [row, { ...row, ownerHost: "mini2", active: false, optionalModels: undefined }], hosts: Object.fromEntries(["mini1", "mini2"].map((name) => [name, { bound: { anthropic: { id: "max", ownerHost: name } }, logins: { max: { provider: "anthropic", ownerHost: name } } }])) };
+  for (const names of [["mini1", "mini2"], ["mini2", "mini1"]]) {
+    const two = await judge(helped, { snapshot: { subscriptionAuth: both, hostBudgets: names.map((name) => ({ ...HOST, name })) } });
+    assert.deepEqual([rowOf(two, "drawn").state, rowOf(two, "drawn").on], ["depends", ["machine"]], names.join());
+  }
+});
+
 test("the quota this deployment keeps back holds a job, but not one that may use it", async () => {
   const near = { subscriptionAuth: plan({ reservePercent: 80, quota: { ...USAGE, windows: [{ id: "w", observedAt: NOW, window: "five-hour", scope: "account", usedPercent: 86, resetAt: NOW + HOUR, state: "available" }] } }) };
   const claude = { ...LABEL, run: { ...LABEL.run, provider: "anthropic", model: "claude-sonnet-5-5", models: ["anthropic/claude-sonnet-5-5"] } };

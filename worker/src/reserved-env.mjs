@@ -166,6 +166,8 @@ export const CONTAINER_ENV_NAMES = new Set([
 	// `run.secrets`: a trigger setting its own cap, or its own list, would be the policy choosing itself.
 	"PI_MAX_COST_MICROS",
 	"PI_ALLOWED_MODELS",
+	// Issue #1847: the helpers a run may go without. A trigger binding it through run.secrets would say so for itself.
+	"PI_OPTIONAL_HELPERS",
 	// Issue #1008: the list-price allowance for subscription calls, written by the worker from the trigger's
 	// run.maxSubscriptionUsd. A trigger binding it through run.secrets would choose its own limit, or none.
 	"PI_SUBSCRIPTION_ALLOWANCE_MICROS",

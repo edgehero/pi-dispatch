@@ -212,6 +212,14 @@ export const STOP_MESSAGES = Object.freeze({
 });
 
 /**
+ * The guard's answer for a call on a helper this run goes without (issue #1847, createModelGuard `missing`): the call is never
+ * sent, as with a stop, and nothing else ends. The caller reads the text as the call's error and can go on.
+ */
+export const HELPER_MISSING = Symbol("helper-missing");
+export const HELPER_MISSING_TEXT = "pi-dispatch: this model is a helper that this run goes without, since its plan has no room or its sign-in is over. It answers nothing more in this run. Go on without it.";
+const answerText = (verdict) => (verdict === HELPER_MISSING ? HELPER_MISSING_TEXT : STOP_MESSAGES[verdict]);
+
+/**
  * Coerce a possibly-absent numeric usage field. Never propagates NaN into the totals, and never a negative (issue
  * #500): an extension's provider may report one, and a negative amount would make the totals fall, which a child
  * ledger's fold reads as a shrink and counts the child unmetered. pi-ai's own providers already clamp at 0.
@@ -1316,7 +1324,7 @@ function stopNow(meter, isStopped) {
  * One call's verdict, for both halves: the stop reason that ends it, null to dispatch it unjudged, or ADMITTED.
  *
  * THE GUARD CONTRACT (issues #501, #502). `guard.admit({ method, model, args })` answers null or undefined to let
- * the call through, or a STOP_MESSAGES key to refuse it. Nothing else: a falsy non-null answer (false, 0, "")
+ * the call through, a STOP_MESSAGES key to refuse it and stop the job, or HELPER_MISSING to refuse this call alone. Nothing else: a falsy non-null answer (false, 0, "")
  * reaches meter.stop() and throws, on purpose, because a guard that meant "pass" and said `false` would otherwise
  * stop a job with a reason no table names. `guard.bind(result)`, when the guard has one, is called synchronously
  * with what the call it just admitted returned (a stream, or a promise for the two result methods), so the
@@ -1355,6 +1363,7 @@ function verdictOf({ meter, hardStop, guard, method, model, args, skip, isStoppe
 	const refused = guard.admit({ method, model, args, ...(priced === undefined ? {} : { priced }), ...(twin === undefined ? {} : { twin }), ...(legacy ? { legacy: true } : {}), ...(waitable ? { waitable: true, waiter } : {}) });
 	if (refused === null || refused === undefined) return ADMITTED;
 	if (waitable && refused === COST_WAIT) return DEFERRED;
+	if (refused === HELPER_MISSING) return HELPER_MISSING;
 	meter.stop(refused);
 	return meter.state.stopReason;
 }
@@ -1444,7 +1453,7 @@ export function wrapModelRuntime({ ModelRuntime, meter, hardStop = null, hardSto
 			const attempt = (waiter) => {
 				const verdict = verdictFor(name, model, given, waiter);
 				if (verdict === DEFERRED) return DEFERRED;
-				if (verdict !== null && verdict !== ADMITTED) return hardStop(model, STOP_MESSAGES[verdict]);
+				if (verdict !== null && verdict !== ADMITTED) return hardStop(model, answerText(verdict));
 				// Trap #5: everything this call dispatches, across its awaits, runs under this call's own token, and its
 				// options carry the token, so the compat half can tell this call's re-entry from any other call there.
 				const token = dispatchToken(model);
@@ -1474,7 +1483,7 @@ export function wrapModelRuntime({ ModelRuntime, meter, hardStop = null, hardSto
 			const attempt = (waiter) => {
 				const verdict = verdictFor(name, model, [context, given], waiter);
 				if (verdict === DEFERRED) return DEFERRED;
-				if (verdict !== null && verdict !== ADMITTED) return Promise.resolve(hardStopResult(name, model, STOP_MESSAGES[verdict]));
+				if (verdict !== null && verdict !== ADMITTED) return Promise.resolve(hardStopResult(name, model, answerText(verdict)));
 				const [, prepared] = prepareFor(verdict, name, model, [context, given]);
 				const options = withoutAttribution(prepared);
 				// A token too, though no result method re-enters the compat half: a legacy call made inside it is never its own.
@@ -1563,7 +1572,7 @@ export function wrapProviderStreams({ inner, fallbackModels, meter, hardStop, gu
 			// A legacy call is priced from the same pinned table as the runtime half (pinPriceTable).
 			const verdict = judge({ meter, hardStop, guard, method: kind, model, args: [context, given], skip: reentry, isStopped, legacy: true, priced: guard !== null && hardStop ? priceEntry(prices, model) : undefined, twin: guard !== null && hardStop ? notionalTwinEntry(prices, model?.provider, model?.id) : undefined, waitable, waiter });
 			if (verdict === DEFERRED) return DEFERRED;
-			if (verdict !== null && verdict !== ADMITTED) return hardStop(model, STOP_MESSAGES[verdict]);
+			if (verdict !== null && verdict !== ADMITTED) return hardStop(model, answerText(verdict));
 			const prepared = verdict === ADMITTED && typeof guard.prepare === "function" ? guard.prepare({ method: kind, model, args: [context, given], stop: (reason) => meter.stop(reason), stopped: () => stopNow(meter, isStopped) })[1] : given;
 			// No provider attribution on a legacy call either (withoutAttribution, issue #1119): pi-agent-core's agent loop puts
 			// pi's in every call it makes, so an extension driving its own Agent would send it. The copy keeps the dispatch
@@ -4016,6 +4025,17 @@ export function createModelGuard({ allowedModels, log = () => {}, env = process.
 	// it is the counted `subscription` refusal, judged before any route is read, which would throw (issue #1397). Before
 	// the table such a call was held to Claude's api and endpoint, and refused the same way unless it matched them.
 	const unrouted = (provider) => subscriptionKeys.has(provider) && !SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider);
+	// Issue #1847: the helpers this run may go without, as the worker names them. One is missing where the worker left it out before the start (it is
+	// not on the list) or where its lease is over, and a call on it is then refused alone. Anything else about such a call is judged as any call's.
+	// env-internal PI_OPTIONAL_HELPERS: written by the worker into the job's closed env map, and a child process reads the same.
+	const spare = new Set((parseAllowedModels({ PI_OPTIONAL_HELPERS: env?.PI_OPTIONAL_HELPERS }, "PI_OPTIONAL_HELPERS") ?? []).map((entry) => pairKey(entry.provider, entry.model)));
+	const leaseOver = (provider) => Array.isArray(subscriptions) && subscriptions.some((row) => row?.provider === provider && Number.isSafeInteger(row.deadlineAt) && row.deadlineAt <= now());
+	const missing = (model) => {
+		if (typeof model?.provider !== "string" || typeof model.id !== "string") return false;
+		const pair = pairKey(model.provider, model.id);
+		return spare.has(pair) && (!allowed.has(pair) || leaseOver(model.provider));
+	};
+	const said = new Set();
 	const state = { refused: 0 };
 	let pending = null;
 
@@ -4056,6 +4076,13 @@ export function createModelGuard({ allowedModels, log = () => {}, env = process.
 		// Refresh before reading/injecting the authoritative key; doing this inside prepareRequest
 		// instead would make its override guard reject the old key just injected by this guard.
 		refreshCredentials();
+		if (missing(model)) {
+			pending = null;
+			const ref = `${model.provider}/${model.id}`;
+			if (!said.has(ref)) log("helper_missing", { method, model: ref });
+			said.add(ref);
+			return HELPER_MISSING;
+		}
 		if (unrouted(model?.provider)) return refuse(method, "subscription");
 		// Two refusals are the subscribed provider's route's (subscription-routes.mjs, issue #1397): a legacy pi-ai call on
 		// a community adapter's route would reach pi-ai's own provider past the adapter (`native` false), and a route

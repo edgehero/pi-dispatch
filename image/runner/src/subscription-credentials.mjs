@@ -114,6 +114,8 @@ export function installSubscriptionCredentials({ ModelRuntime, entries, env = pr
 	}
 	// Read once, above; a bearer route's token then leaves the environment (`subscriptionTokenInEnv`).
 	for (const provider of access.keys()) if (!subscriptionTokenInEnv(provider)) delete env[subscriptionRoute(provider).env];
+	// Issue #1847: said in words, since a run may go on after a helper's sign-in ended and its agent then reads this.
+	const leaseEnded = (provider) => entries.some((row) => row.provider === provider && Number.isSafeInteger(row.deadlineAt) && row.deadlineAt <= now());
 	const methods = new Map();
 	for (const name of ["getAuth", "prepareRequest"]) {
 		const original = ModelRuntime.prototype[name];
@@ -124,6 +126,7 @@ export function installSubscriptionCredentials({ ModelRuntime, entries, env = pr
 			if (!access.has(provider)) return original.call(this, model, options);
 			const token = access.get(provider);
 			const injected = subscriptionInjectOptions(provider, token);
+			if (typeof model === "object" && leaseEnded(provider)) throw new Error(`auth-lease-ended: the sign-in this run has for ${provider} is over and was not renewed, so its models answer nothing more in this run. Go on without them.`);
 			if (subscriptionRequestOverrides(options, token) || (typeof model === "object" && !validateSubscriptionRequest(model, entries, { now }))) throw new Error("auth-request-override");
 			const result = await original.call(this, model, { ...options, ...injected });
 			// `getAuth` never carries a header route's token: pi's session copies what it returns into a call's options

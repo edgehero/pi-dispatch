@@ -12,6 +12,7 @@ import { notionalFloorPart, recordNotionalMicros, recordNotionalProviders } from
 import { notionalBasisText } from "../../notional-basis.mjs";
 import { drawnRunBillingLine } from "../../pool-cost-words.mjs";
 import { modelIdProblem } from "@edgehero/pi-dispatch/model-ref";
+import { missingHelpersOf } from "../../missing-helpers.mjs";
 import { noStepWords } from "@edgehero/pi-dispatch/no-step";
 import { endedCallText, hungText } from "@edgehero/pi-dispatch/hung";
 import { recordedEgressProxy, recordedMainCredential, recordedPlanCredit } from "@edgehero/pi-dispatch/run-history";
@@ -1240,6 +1241,12 @@ function modelLines(r) {
   };
 }
 
+/** The helpers it went without (issue #1847), each with why, or null. */
+export function missingHelpersHtml(r, view) {
+  const gone = missingHelpersOf(r);
+  return gone.length === 0 ? null : gone.map(({ model, why, at }, i) => html`${i > 0 ? "; " : null}<span class="code">${model}</span>: ${why}${at === null ? null : html`, at ${clockHtml(at, view.now)}`}`);
+}
+
 /** Related runs' pairs: for a reader who is no operator only what the run's own record says of its replicas, recoveries and fork. */
 function lineagePairs(r, view) {
   const kids = Array.isArray(view.data?.children) ? view.data.children : [];
@@ -1306,6 +1313,7 @@ export function runEndedProps(view) {
     ["Took", html`${tookText(r) ?? "-"}${Number.isFinite(ended) ? html` · ${timeHtml(ended, view.now)}` : null}`],
     ["Turns", turns],
     ["Model", html`${[r.provider, r.model].filter(Boolean).join(" / ") || "-"}${onLogin(r, view)}${role === null ? "" : `, for the role ${role}`}`],
+    ["Went without", missingHelpersHtml(r, view)],
     ["Agent", otherAgentOf(r)],
     ["Took of its plan", otherAgentOf(r) === null ? null : planUsedText(r.planUsed) ?? "not known"],
     // An earlier try of this job ran with another agent.

@@ -19,6 +19,10 @@ import { SUBSCRIPTION_ROUTE_LIMIT, SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRou
  *
  * WHEN A RENEWAL FAILS. It is tried again every minute. When the credential it renews is two minutes from running out,
  * the job is stopped (`credential-expired`, never retried): every call it makes after that would fail on a slot it keeps.
+ *
+ * BUT NOT FOR A HELPER A PERSON SAID IT MAY GO WITHOUT (issue #1847, optional-helpers.mjs). A lease marked `optional` (subscription-runtime.mjs
+ * `prepare`: nothing but such helpers uses it) leaves the drop instead, is not renewed again, and is told once (`onHelperEnded`). The runner
+ * then refuses that provider's calls by itself, since their lease is over, and the job goes on.
  */
 
 /** The folder beside the job directory that holds the drop, and the drop's file in it. */
@@ -89,7 +93,8 @@ export function writeCredentialDrop(dir, payload, { fs = nodeFs } = {}) {
 /**
  * Issue #1567: what a run that slept starts its next container with: a new forge token and each lease that is near its end renewed, since the ones it began
  * with may have run out while it slept. `refresh` is what `makeCredentialRefresher` is given. Answers `{ token, refresh }`, `token` undefined
- * where the forge's does not expire. Throws where one is not to be had: that container is then not started, as one is not thawed.
+ * where the forge's does not expire. Throws where one is not to be had: that container is then not started, as one is not thawed. `ended` are the
+ * providers of the optional leases (issue #1847) that were not to be had, which the next container goes without.
  */
 export async function renewedForStart(refresh, { now = () => Date.now(), renewalTimeout = () => AbortSignal.timeout(CREDENTIAL_RENEW_TIMEOUT_MS) } = {}) {
 	const within = async (ask) => {
@@ -97,17 +102,23 @@ export async function renewedForStart(refresh, { now = () => Date.now(), renewal
 		const late = new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("the renewal took too long")), { once: true }));
 		return Promise.race([ask(signal), late]);
 	};
-	const [minted, subscriptions] = await Promise.all([
+	const ended = [];
+	const [minted, leases] = await Promise.all([
 		refresh.forge ? within((signal) => refresh.forge.mint({ signal })) : null,
 		Promise.all((refresh.subscriptions ?? []).map(async (lease) => {
 			if (now() < lease.deadlineAt - SUBSCRIPTION_RENEW_BEFORE_MS) return lease;
-			const next = await within((signal) => refresh.extend(lease, { deadlineAt: now() + SUBSCRIPTION_DEADLINE_AHEAD_MS, signal }));
-			if (!subscriptionShaped(subscriptionRow(next ?? {})) || next.connectionId !== lease.connectionId || next.provider !== lease.provider || next.deadlineAt <= now() + CREDENTIAL_STOP_BEFORE_MS) throw new Error("no usable lease");
-			return { ...lease, ...next };
+			const got = async () => {
+				const next = await within((signal) => refresh.extend(lease, { deadlineAt: now() + SUBSCRIPTION_DEADLINE_AHEAD_MS, signal }));
+				if (!subscriptionShaped(subscriptionRow(next ?? {})) || next.connectionId !== lease.connectionId || next.provider !== lease.provider || next.deadlineAt <= now() + CREDENTIAL_STOP_BEFORE_MS) throw new Error("no usable lease");
+				return { ...lease, ...next };
+			};
+			if (lease.optional !== true) return got();
+			return got().catch(() => (ended.push(lease.provider), null));
 		})),
 	]);
+	const subscriptions = leases.filter((lease) => lease !== null);
 	if (minted !== null && (!credentialDropTokenAllowed(minted?.token) || !Number.isSafeInteger(minted.expiresAt) || minted.expiresAt <= now() + CREDENTIAL_STOP_BEFORE_MS)) throw new Error("no usable token");
-	return { ...(minted !== null ? { token: minted.token } : {}), refresh: { ...refresh, ...(minted !== null ? { forge: { ...refresh.forge, expiresAt: minted.expiresAt } } : {}), subscriptions } };
+	return { ended, ...(minted !== null ? { token: minted.token } : {}), refresh: { ...refresh, ...(minted !== null ? { forge: { ...refresh.forge, expiresAt: minted.expiresAt } } : {}), subscriptions } };
 }
 
 /**
@@ -126,7 +137,7 @@ export async function renewedForStart(refresh, { now = () => Date.now(), renewal
  *     when a credential that could not be renewed is CREDENTIAL_STOP_BEFORE_MS from running out.
  * Logs `credential_renewed { forge, subscriptions, seq }` and `credential_renew_failed { kind }`, never a value.
  */
-export function makeCredentialRefresher({ dir, forge = null, subscriptions = [], extend = async () => null, current = null, watch = null, mcp = [], mcpCurrent = async () => null, mcpWatch = null, relay = null, now = () => Date.now(), timers = { setInterval, clearInterval }, onExpired = () => {}, onCredentials = () => {}, log = () => {}, renewalTimeout = () => AbortSignal.timeout(CREDENTIAL_RENEW_TIMEOUT_MS), write = (payload) => writeCredentialDrop(dir, payload), checkMs = CREDENTIAL_CHECK_MS }) {
+export function makeCredentialRefresher({ dir, forge = null, subscriptions = [], extend = async () => null, current = null, watch = null, mcp = [], mcpCurrent = async () => null, mcpWatch = null, relay = null, now = () => Date.now(), timers = { setInterval, clearInterval }, onExpired = () => {}, onHelperEnded = () => {}, onCredentials = () => {}, log = () => {}, renewalTimeout = () => AbortSignal.timeout(CREDENTIAL_RENEW_TIMEOUT_MS), write = (payload) => writeCredentialDrop(dir, payload), checkMs = CREDENTIAL_CHECK_MS }) {
 	const state = {
 		seq: 0,
 		forge: forge ? { expiresAt: forge.expiresAt, token: null } : null,
@@ -148,6 +159,8 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 	const pending = new Set();
 	const controllers = new Set();
 	const nextChecks = subscriptions.map(() => 0);
+	/** Issue #1847: the optional leases that ended, by their place. Out of the drop and not renewed again while this container runs. */
+	const gone = new Set();
 	const syncWanted = new Set();
 	const mcpSyncWanted = new Set();
 	const unwatch = [];
@@ -157,7 +170,7 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 		v: 1,
 		seq: state.seq,
 		forge: state.forge?.token ? { token: state.forge.token } : null,
-		subscriptions: state.subscriptions.map(subscriptionRow),
+		subscriptions: state.subscriptions.filter((_lease, i) => !gone.has(i)).map(subscriptionRow),
 		// Absent for a job without one, so every other job's drop is the bytes it was.
 		...(state.mcp.length > 0 ? { mcp: state.mcp.map(mcpRow) } : {}),
 		...(state.relay !== null ? { relay: { token: state.relay } } : {}),
@@ -178,7 +191,15 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 		if (stopped || suspended || state.expired) return;
 		const at = now();
 		if (state.delivered.forge !== null && at >= state.delivered.forge - CREDENTIAL_STOP_BEFORE_MS) return expire("forge-token");
-		if (state.delivered.subscriptions.some((deadline) => at >= deadline - CREDENTIAL_STOP_BEFORE_MS)) return expire("subscription");
+		for (const [i, deadline] of state.delivered.subscriptions.entries()) {
+			if (gone.has(i) || at < deadline - CREDENTIAL_STOP_BEFORE_MS) continue;
+			if (state.subscriptions[i].optional !== true) return expire("subscription");
+			gone.add(i);
+			say("helper_login_ended", { provider: state.subscriptions[i].provider });
+			try {
+				onHelperEnded(state.subscriptions[i].provider);
+			} catch {}
+		}
 		if (state.delivered.mcp.some((ends) => ends !== null && at >= ends - CREDENTIAL_STOP_BEFORE_MS)) expire("mcp-sign-in");
 	}
 	function failed(kind, provider) {
@@ -201,6 +222,7 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 		} catch { failed("drop"); }
 	}
 	async function renew(key, call, accept, kind, provider) {
+		const lane = kind === "subscription" ? Number(key.slice("subscription:".length)) : null;
 		if (pending.has(key)) return;
 		pending.add(key);
 		const controller = new AbortController();
@@ -217,7 +239,7 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 				else signal.addEventListener("abort", abort, { once: true });
 			});
 			const result = await Promise.race([work, cancelled]);
-			if (stopped || state.expired || signal.aborted) return;
+			if (stopped || state.expired || signal.aborted || gone.has(lane)) return;
 			if (accept(result)) {
 				state.seq += 1;
 				state.dirty = true;
@@ -236,7 +258,7 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 		}
 	}
 	async function synchronize(i) {
-		if (!current || stopped || suspended || state.expired) return;
+		if (!current || stopped || suspended || state.expired || gone.has(i)) return;
 		const key = `subscription:${i}`;
 		if (pending.has(key)) { syncWanted.add(i); return; }
 		const before = state.subscriptions[i];
@@ -276,6 +298,7 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 		const work = [];
 		if (state.forge && at >= state.forge.expiresAt - FORGE_RENEW_BEFORE_MS) work.push(renewForge());
 		for (let i = 0; i < state.subscriptions.length; i++) {
+			if (gone.has(i)) continue;
 			const current = state.subscriptions[i];
 			if (at < current.deadlineAt - SUBSCRIPTION_RENEW_BEFORE_MS || at < nextChecks[i]) {
 				// The watch is prompt; periodic reads cover missed events without holding up
@@ -332,12 +355,12 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 		}
 		await Promise.all([
 			...(state.forge ? [renewForge()] : []),
-			...state.subscriptions.map((lease, i) => (at >= lease.deadlineAt - SUBSCRIPTION_RENEW_BEFORE_MS ? renewSubscription(i) : null)),
+			...state.subscriptions.map((lease, i) => (!gone.has(i) && at >= lease.deadlineAt - SUBSCRIPTION_RENEW_BEFORE_MS ? renewSubscription(i) : null)),
 			...state.mcp.map((grant, i) => synchronizeMcp(i, { due: grant.renewAt !== null && at >= grant.renewAt, thawing: true })),
 		]);
 		publish();
 		const soon = now() + CREDENTIAL_STOP_BEFORE_MS;
-		const good = !stopped && !state.expired && !state.dirty && (state.delivered.forge === null || state.delivered.forge > at + FORGE_RENEW_BEFORE_MS) && state.delivered.subscriptions.every((deadline) => deadline > soon) && state.delivered.mcp.every((ends) => ends === null || ends > soon);
+		const good = !stopped && !state.expired && !state.dirty && (state.delivered.forge === null || state.delivered.forge > at + FORGE_RENEW_BEFORE_MS) && state.delivered.subscriptions.every((deadline, i) => deadline > soon || state.subscriptions[i].optional === true) && state.delivered.mcp.every((ends) => ends === null || ends > soon);
 		if (good) suspended = false;
 		return good;
 	}

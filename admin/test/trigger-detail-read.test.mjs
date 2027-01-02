@@ -393,9 +393,9 @@ test("the trigger field inventory is the loader's normalized run contract, inclu
   // Issue #1626: the condition a schedule runs on, set beside the literal because only a schedule has it.
   assert.match(source, /const onlyWhenOff = validateOnlyWhenOff\(/, "the condition's validator must be found");
   keys.add("onlyWhenOff");
-  // Issue #1610: the loader checks a trigger's own size and hands it on to nobody, since only the live file says it.
-  for (const key of ["memory", "cpus"]) assert.ok(!keys.has(key), `${key} is never carried`);
-  for (const key of ["memory", "cpus"]) keys.add(key);
+  // Issue #1610: the loader checks a trigger's own size, and the helpers it may go without (issue #1847), and hands them on to nobody, since only the live file says them.
+  for (const key of ["memory", "cpus", "optionalModels"]) assert.ok(!keys.has(key), `${key} is never carried`);
+  for (const key of ["memory", "cpus", "optionalModels"]) keys.add(key);
   const actual = [...CARD_FIELDS, ...EDIT_FIELDS, ...HAND_FIELDS];
   assert.equal(new Set(actual).size, actual.length, "every run field belongs to exactly one group");
   assert.deepEqual([...actual].sort(), [...keys].sort());

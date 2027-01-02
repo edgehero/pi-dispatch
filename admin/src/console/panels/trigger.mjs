@@ -184,6 +184,8 @@ export const HAND_FIELDS = Object.freeze([
   "onlyLogins",
   // Auxiliary billing is a reviewed file grant, separate from the card's root-model controls.
   "auxiliaryModels",
+  // Issue #1847: which of those its jobs may go without. What a run may do without is a person's to say.
+  "optionalModels",
   // Issue #1394: the named locks its jobs hold one at a time.
   "locks",
   // Issue #1321: the labels a machine must hold to run its jobs.

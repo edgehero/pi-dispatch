@@ -181,7 +181,8 @@ sign-in. The host registers replacement values for literal redaction before publ
 
 A renewal that fails is tried again every minute while there is time. A provider's future refresh instant is an
 expected wait and does not produce `credential_renew_failed`. If a forge token, an MCP server's token, or the subscription's last published
-lease, is two minutes from its end with nothing newer published, the worker stops the job as `credential-expired`.
+lease, is two minutes from its end with nothing newer published, the worker stops the job as `credential-expired`. A lease used only by helpers the job may
+[go without](subscription-auth.md#a-helper-whose-plan-is-full) does not.
 It checks that deadline independently of pending renewal calls, so one hung provider cannot prevent the stop.
 The worker log has `credential_renew_failed` lines saying which kind actually failed. A local subscription lease
 does not shorten the token's provider-side expiry.

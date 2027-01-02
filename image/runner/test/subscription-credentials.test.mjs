@@ -54,7 +54,7 @@ test("actual pinned runtime refuses caller auth/env overrides, alternate routes 
 		}
 		await assert.rejects(runtime.prepareRequest({ ...model, baseUrl: "https://proxy.invalid/v1" }, {}), /auth-request-override/);
 		current = instant + 31 * 60_000;
-		await assert.rejects(runtime.prepareRequest(model, {}), /auth-request-override/);
+		for (const ask of ["prepareRequest", "getAuth"]) await assert.rejects(runtime[ask](model, {}), /auth-lease-ended: the sign-in this run has for openai is over and was not renewed, .* Go on without them\./);
 	} finally { guard.uninstall(); await runtime.refresh({ allowNetwork: false }); }
 });
 

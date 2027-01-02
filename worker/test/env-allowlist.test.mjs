@@ -1123,6 +1123,12 @@ test("PI_MCP_SERVERS is emitted only when the job names servers, comma-joined, n
 	assert.equal(buildContainerEnv({ ...args, mcpServers: ["docs", "files-2"] }).PI_MCP_SERVERS, "docs,files-2");
 });
 
+test("PI_OPTIONAL_HELPERS names the helpers a run may miss, and is absent where there is none (#1847)", { skip }, () => {
+	const args = { provider: "anthropic", model: "m", maxTurns: 10, jobId: "j", hostEnv: { ...HOST, PI_OPTIONAL_HELPERS: "openai/not-this" } };
+	for (const optionalHelpers of [undefined, null, []]) assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(buildContainerEnv({ ...args, optionalHelpers }))), "PI_OPTIONAL_HELPERS"), false);
+	assert.equal(buildContainerEnv({ ...args, optionalHelpers: ["openai/a", "openrouter/x/b"] }).PI_OPTIONAL_HELPERS, "openai/a,openrouter/x/b");
+});
+
 test("PI_ALLOWED_MODELS is emitted only when the job has a list, comma-joined and verbatim, never empty (#502)", { skip }, () => {
 	const args = { provider: "anthropic", model: "m", maxTurns: 10, jobId: "j", hostEnv: HOST };
 	// Null is unrestricted, and the runner refuses an EMPTY value as a config error: an empty allow list read

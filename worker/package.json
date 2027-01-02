@@ -130,6 +130,7 @@
     "./agent-use": "./src/agent-use.mjs",
     "./plan-use": "./src/plan-use.mjs",
     "./plan-use-view": "./src/plan-use-view.mjs",
+    "./optional-helpers": "./src/optional-helpers.mjs",
     "./login-pins": "./src/login-pins.mjs",
     "./login-next": "./src/login-next.mjs",
     "./what-pays": "./src/what-pays.mjs",

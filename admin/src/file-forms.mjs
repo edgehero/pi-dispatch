@@ -190,6 +190,8 @@ const WIDENS = Object.freeze({
   secretsProfile: (b, a) => (!same(a, b) ? `Credentials: its secrets are read by the resolver ${a ?? "named default"}.` : null),
   secretBundle: (b, a) => (b === false && a !== false ? "Credentials: its jobs get their project's secret bundle." : null),
   github: (b, a) => (a === true && b !== true ? "A forge token: its jobs get the per-job GitHub token." : null),
+  // An empty list is a person's word that it needs every helper: taken away, the list of the machine counts again.
+  optionalModels: (b, a) => (Array.isArray(b) && a === undefined ? "Helpers: its jobs may go without the helpers that their machine's PI_OPTIONAL_MODELS names." : added(b, a).length ? `Helpers: its jobs start, and go on, without ${listed(added(b, a))} while its plan is full or it is signed out.` : null),
   auxiliaryModels: (b, a) => (added(b, a).length ? `Billing: its jobs may also bill ${listed(added(b, a))}.` : null),
   // Issue #1409: a higher thinking level is more output tokens on every call its jobs make, so a raise is said on its own
   // line. Absent is pi's default, `medium`, on BOTH sides: removing `low` raises the jobs to `medium`, and indexOf of an

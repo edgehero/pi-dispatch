@@ -23,6 +23,7 @@
  * a 503 with a fixed sentence (the mode would otherwise be judged on half the facts, and a wrong mode is worse than
  * none).
  */
+import { recordedMissingHelpers } from "@edgehero/pi-dispatch/optional-helpers";
 import { WATCH_ID_RE as WATCH_RULE_ID_RE } from "@edgehero/pi-dispatch/watch-contract";
 import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
 import { LIVE_OUTCOMES } from "@edgehero/pi-dispatch/live-transcript";
@@ -178,6 +179,7 @@ function safeRunFields(id, record) {
     // Issue #1605: the logins it ran on, an id and who chose it each, rebuilt by the worker's own rule. An id is all any reader of this
     // route gets: a login's name is in no record.
     ...(recordedLogins(r.logins) ? { logins: recordedLogins(r.logins) } : {}),
+    ...(recordedMissingHelpers(r.helpersMissing) ? { helpersMissing: recordedMissingHelpers(r.helpersMissing) } : {}),
     host: str(r.host, WORKER_NAME_RE),
     backend: str(r.backend, BACKEND_RE),
     project: str(r.project, PROJECT_ID_RE),

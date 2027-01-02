@@ -1,6 +1,7 @@
 /** Closed subscription DTO (#781). Credential documents and provider payloads never cross this boundary. */
 import { notionalConnection } from "@edgehero/pi-dispatch/reserve-estimate";
 import { AGENT_FAILED, AGENT_JOBS_USE_STATES, AGENT_OVERAGES, AGENT_USE_STATES } from "@edgehero/pi-dispatch/plan-use-view";
+import { modelListProblem } from "@edgehero/pi-dispatch/model-ref";
 import { limitName } from "@edgehero/pi-dispatch/subscription-quota";
 import { signInEndSaid } from "@edgehero/pi-dispatch/sign-in-ends";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
@@ -145,6 +146,8 @@ export function subscriptionAuthView(value, { now = Date.now() } = {}) {
       // Issue #1008: the owner host's quota reserve, a whole percent 1-99, published on a Claude connection it owns; null
       // when it publishes none (no reserve set, or a host older than the reserve, which holds nothing either way).
       reservePercent: Number.isInteger(row.reservePercent) && row.reservePercent >= 1 && row.reservePercent <= 99 ? row.reservePercent : null,
+      // Issue #1847: the helpers a job on that machine may go without, where its owner named some.
+      ...(modelListProblem(row.optionalModels) === null ? { optionalModels: [...row.optionalModels] } : {}),
     }];
   });
   // Issue #1746: the plans of a machine that is off now, by the last number it kept. No page says of one that it can run a job.

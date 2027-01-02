@@ -49,10 +49,11 @@ export const overlayPriced = (models) => (ref) => {
 /**
  * `reserveGranted(job)` is the worker's read of a job's `run.quotaReserve` (issue #1008, triggers-file.mjs
  * `makeCheckQuotaReserve`); the reserve itself is `config.quotaReservePercent`. Without the read nothing is granted.
+ * `optionalNamed(job)` is its read of `run.optionalModels` (issue #1847, `makeFindOptionalModels`), beside `config.optionalModels`.
  * `creditMarked(job)` is its read of `run.planCredit` (issue #1606, `makeFindPlanCredit`), and without it only a credit for every
  * automation is used, and no automation can have turned that off. `counter` in the answer counts what was spent of the credits, and `credits` is what the runtime asks.
  */
-export function configuredSubscriptions({ config, redis, now = Date.now, adapters, fetch, reserveGranted, creditMarked, creditKeys = makeCreditKeys({ dir: process.cwd() }), log } = {}) {
+export function configuredSubscriptions({ config, redis, now = Date.now, adapters, fetch, reserveGranted, optionalNamed, creditMarked, creditKeys = makeCreditKeys({ dir: process.cwd() }), log } = {}) {
 	if (!config.authConnectionsFile) return null;
 	const storeDir = storeDirOf(config);
 	for (const root of [config.globalPiDir, config.jobsDir, config.sandboxDir]) if (root && privateStoreExposed(root, storeDir)) throw Object.assign(new Error("the private subscription store must be outside every job or overlay root"), { code: "auth-store-location" });
@@ -63,7 +64,7 @@ export function configuredSubscriptions({ config, redis, now = Date.now, adapter
 	const counter = creditCounterOf({ config, redis, now, log });
 	const credits = makePlanCredits({ creditOf: (id) => auth.creditOf(id), counter, keys: creditKeys, priced: overlayPriced(() => readOverlayModels(config.globalPiDir)), ...(creditMarked ? { marked: creditMarked } : {}), ...(log ? { log } : {}) });
 	const quota = makeSubscriptionQuotaStore({ redis, now });
-	const runtime = makeSubscriptionRuntime({ auth, quota, credits, now, defaultBackend: config.defaultBackend, quotaReservePercent: config.quotaReservePercent ?? null, ...(reserveGranted ? { reserveGranted } : {}), isPrivateStoreExposed: (job) => job.kind === "local" && privateStoreExposed(job.folder, storeDir), lookup: (provider, id) => failoverModelView(`${provider}/${id}`, { models: readOverlayModels(config.globalPiDir) }), packageRootFor: (adapter, login) => {
+	const runtime = makeSubscriptionRuntime({ auth, quota, credits, now, defaultBackend: config.defaultBackend, quotaReservePercent: config.quotaReservePercent ?? null, ...(reserveGranted ? { reserveGranted } : {}), optionalModels: config.optionalModels ?? null, ...(optionalNamed ? { optionalNamed } : {}), isPrivateStoreExposed: (job) => job.kind === "local" && privateStoreExposed(job.folder, storeDir), lookup: (provider, id) => failoverModelView(`${provider}/${id}`, { models: readOverlayModels(config.globalPiDir) }), packageRootFor: (adapter, login) => {
 		// Issue #1605: the job's own login's package, never the first row's with the same adapter.
 		const row = readPolicy().connections.find((entry) => entry.id === login && entry.adapter === adapter && entry.ownerHost === config.workerName);
 		if (!row?.root || !config.globalPiDir || !inside(resolve(config.globalPiDir, "packages"), row.root)) return null;

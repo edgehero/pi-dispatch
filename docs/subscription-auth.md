@@ -422,7 +422,7 @@ drawn candidate is the attempt's only root, so another candidate of the pool tha
 must use the admitted pi runtime so that every call shares the job's cost cap. Separate CLI processes and
 unmetered HTTP requests do not gain subscription admission.
 
-Every declared auxiliary route must pass authentication, model, quota and spend admission before the job
+Unless the job may [go without it](#a-helper-whose-plan-is-full), every declared auxiliary route must pass authentication, model, quota and spend admission before the job
 starts. An exhausted Claude auxiliary therefore holds an OpenAI-root job too; the dispatcher does not silently
 omit a panel member. API credentials come from the host's configured environment or pi API-key login, or a
 declared `run.secrets` value. A project bundle may carry no variable of an auxiliary model's provider, its API key
@@ -454,7 +454,8 @@ Login follows the selected adapter's browser authorization. The browser console 
 or perform renewal; its buttons ask the owner host's worker for each of these ([Signing in from the
 browser](#signing-in-from-the-browser)). Logout disconnects future snapshots and prints `logout.remoteRevocationConfirmed` separately. A false value means remote revocation is unconfirmed, including when an adapter was removed or changed.
 Already running jobs may receive renewed access snapshots for the same connection. A logout or a changed binding
-stops further renewal, so such a job ends as `credential-expired` before its last published lease ends.
+stops further renewal, so such a job ends as `credential-expired` before its last published lease ends. A lease that only helpers
+the job may [go without](#a-helper-whose-plan-is-full) use does not stop it.
 
 OpenAI proactive usage lookup is unavailable on this direct Responses integration unless its adapter publishes
 a supported typed observation. Known quota failures still supply closed exhaustion/reset evidence; other
@@ -657,7 +658,8 @@ use the token; it does not change the bearer token's actual expiry at the provid
 The host extends the lease while the job runs, using the existing token until the provider permits renewal.
 It never rotates a token before `earliestRefreshAt`. A lease that cannot advance until that instant is an expected
 wait, not a failed renewal. A real renewal failure is retried while there is time; if no replacement can be
-published, the worker stops the job as `credential-expired` two minutes before the last published lease ends.
+published, the worker stops the job as `credential-expired` two minutes before the last published lease ends. A lease that only helpers
+the job may [go without](#a-helper-whose-plan-is-full) use does not stop it.
 The runner keeps checking its own lease and expiry on model requests. See [job limits](job-limits.md#credentials-that-expire-while-a-job-runs).
 
 The short lease requires the worker's renewal path and its read-only credential drop to work. If the drop cannot be
@@ -1181,13 +1183,42 @@ its outbox, a watch investigation and an answer draft always wait above it.
   [no other](#claude-community-compatibility).
 - In a random model pool, the first draw passes over a Claude candidate the reserve holds, as it passes over an
   exhausted one, and may draw another candidate. A job that has already drawn its model waits.
-- An auxiliary Claude model the reserve holds holds the whole job, as an exhausted one does.
+- An auxiliary Claude model the reserve holds holds the whole job, as an exhausted one does, unless the job may
+  [go without it](#a-helper-whose-plan-is-full).
 
 `pi-dispatch doctor` names the triggers file the worker reads the flag from and how many triggers set it, and warns
 when the file cannot be used. It then prints a line for each connection the host owns, comparing its windows with the
 reserve. `pi-dispatch auth status` prints the reserve as `reservePercent` on each Claude connection the host owns. The
 Models page shows it, marks each window that holds jobs, and says so in the connection's badge and Pickup line. A host
 from before this release publishes no reserve and holds no job on one.
+
+## A helper whose plan is full
+
+A job can have helpers: the models in its `run.auxiliaryModels`. By default one helper without room holds the whole job,
+though the job's own model has room. Name the helpers your jobs can do without, for a whole machine:
+
+```sh
+PI_OPTIONAL_MODELS=openai/gpt-5.5,google-ai-ultra/gemini-4-neon
+```
+
+or for one automation with [`run.optionalModels`](triggers.md#a-helper-a-job-may-go-without), which counts instead of the
+machine's list where it is set. The list is exact `provider/model` names without spaces, read from the environment only,
+by the host that owns the login. A bad list stops the worker at boot, and doctor names it.
+
+- **Before a job starts**, a named helper whose plan is used up, at its reserve, or signed out is left out of that
+  attempt. The container does not get the model or its sign-in. The next attempt asks again, so a helper with room is back.
+- It is left out before a credit or paid extra usage is spent on it, also where the job's own model goes on with one of them.
+- **While a job runs**, a named helper's sign-in that ends and cannot be renewed no longer stops the job. A
+  sign-in that the job's own model, or a helper you did not name, also uses still stops it.
+- **A call to a helper the run goes without** is refused with the reason, and the job goes on. This needs a job image of
+  5.10.0 or later: an older one ends the run as `model-not-allowed`.
+- Never left out: the job's own model, its fallbacks, what a pool can draw, and the model for its decisions and answers. A
+  council never goes without one of its models.
+- A login that is missing, unknown or wrongly set up still refuses the job: that is a mistake to repair.
+- A job started by hand without an automation, and one that a run chains, have no list of their own, so the machine's counts.
+- An always-on automation has no helpers, so nothing changes for it.
+- The run page says which helper a run went without and why, and the preview on an automation's page says it before a start.
+  The worker logs `auxiliary_model_omitted`, and `helper_login_ended` for one that ended during the run.
 
 ## Paid extra usage
 

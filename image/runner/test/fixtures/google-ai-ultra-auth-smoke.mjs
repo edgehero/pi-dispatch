@@ -119,7 +119,7 @@ export async function verifyGoogleAiUltraAuth() {
 
 		// At the renewed deadline: no call is made.
 		at = renewed.deadlineAt;
-		await assert.rejects(runtime.prepareRequest(model, {}), /auth-request-override/);
+		await assert.rejects(runtime.prepareRequest(model, {}), /auth-lease-ended/);
 		const late = await runtime.complete(model, context(), {});
 		assert.equal(late.stopReason, "error");
 		assert.equal(stub.interactions().length, 2, "no call past the deadline");

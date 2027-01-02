@@ -251,6 +251,18 @@ test("rotated opaque access is registered before publication in live, question a
 	assert.equal(h.prepared.questionRedact(replacement), "[redacted]", "the final transcript consumer sees all credentials after the run ends");
 });
 
+test("a helper a run may miss is named to its runner, and its lease that ends is told and stops nothing (#1847)", { skip }, async () => {
+	const ended = [], helper = { ...leaseSnapshot(), optional: true };
+	const h = watchedRun({ job: { ...leaseJob, mayMiss: ["openai/helper"] }, subscriptionAuth: [helper], activityWatch: { idleMs: 240 * MIN, stallMs: null, keepWallClock: true, why: "subscription" }, credentialRefresh: { subscriptions: [helper], extend: async () => null, onHelperEnded: (provider) => ended.push(provider) } });
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(envOf(h.recorder).PI_OPTIONAL_HELPERS, "openai/helper");
+	h.h.tick(helper.deadlineAt - h.h.t);
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual([ended, h.h.stops], [[helper.provider], []]);
+	h.recorder.close(0);
+	await h.done;
+});
+
 // Issue #1264: the access token of an MCP server the host is signed in to, over the run it is handed to.
 const grant = (more = {}) => ({ server: "my-notes", binding: "b", generation: 1, expiresAt: 1_000_000 + 60 * MIN, renewAt: 1_000_000 + 50 * MIN, token: "notes.token.one", ...more });
 const TOKEN_VAR = "PI_DISPATCH_MCP_TOKEN_MY_NOTES";

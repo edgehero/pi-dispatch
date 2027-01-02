@@ -1,4 +1,5 @@
 import { partsNowCounts, progressCounts } from "./progress-view.mjs";
+import { recordedMissingHelpers } from "@edgehero/pi-dispatch/optional-helpers";
 import { recordedAgentLacks, recordedRefusedTools } from "@edgehero/pi-dispatch/run-history";
 import { dayNumberOf } from "@edgehero/pi-dispatch/project-goal";
 import { ROADMAP_SETTING_ALONE } from "@edgehero/pi-dispatch/projects";
@@ -57,7 +58,7 @@ const WHY_TOKENS = new Set([...REASON_TOKENS, "fallback-unlisted", "unboundable"
 export const agentReasonToken = (value) => typeof value === "string" && REASON_TOKENS.has(value) ? value : null;
 const ID = /^[A-Za-z0-9_][A-Za-z0-9._:@/+#!~-]{0,299}$/;
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
-const STRINGS = new Set(["class", "basis", "field", "rule", "ref", "scopeId", "touchScopeId", "digest", "envelopeDigest", "afterDigest", "beforeDigest", "models", "fallbackModels", "auxiliaryModels", "kept", "members", "memory", "cpus", "hostShare", "modelRole", "role", "property", "word", "assertedBy", "armedBy", "observedBy", "blessed", "default", "format", "sourcesSeen", "sourceStatus", "readStatus", "served", "floor", "coverage", "mirror", "capture", "providerFailure", "modelWhy", "whyKnown", "reasonKey", "stat", "unit", "maxCostUsd", "maxSubscriptionUsd", "dailyCostUsd", "weeklyCostUsd", "monthlyCostUsd", "dayUsd", "weekUsd", "monthUsd", "totalUsd","class", "role", "page", "id", "jobId", "runId", "draftRunId", "sourceRunId", "queue", "unavailableQueues", "host", "worker", "version", "piVersion", "kind", "runKind", "type", "mode", "status", "state", "outcome", "reason", "why", "provider", "model", "backend", "venue", "project", "projectId", "repo", "repository", "target", "flow", "key", "scope", "ledger", "window", "source", "writer", "name", "planId", "action", "cause", "classification", "vocabulary", "triggerType", "cron", "expression", "from", "to", "tz", "date", "at", "startedAt", "endedAt", "finishedAt", "createdAt", "updatedAt", "next", "keptUntil", "retainedUntil", "event", "ts", "survivingJobId", "windowEndsAt", "until",
+const STRINGS = new Set(["class", "basis", "field", "rule", "ref", "scopeId", "touchScopeId", "digest", "envelopeDigest", "afterDigest", "beforeDigest", "models", "fallbackModels", "auxiliaryModels", "optionalModels", "kept", "members", "memory", "cpus", "hostShare", "modelRole", "role", "property", "word", "assertedBy", "armedBy", "observedBy", "blessed", "default", "format", "sourcesSeen", "sourceStatus", "readStatus", "served", "floor", "coverage", "mirror", "capture", "providerFailure", "modelWhy", "whyKnown", "reasonKey", "stat", "unit", "maxCostUsd", "maxSubscriptionUsd", "dailyCostUsd", "weeklyCostUsd", "monthlyCostUsd", "dayUsd", "weekUsd", "monthUsd", "totalUsd","class", "role", "page", "id", "jobId", "runId", "draftRunId", "sourceRunId", "queue", "unavailableQueues", "host", "worker", "version", "piVersion", "kind", "runKind", "type", "mode", "status", "state", "outcome", "reason", "why", "provider", "model", "backend", "venue", "project", "projectId", "repo", "repository", "target", "flow", "key", "scope", "ledger", "window", "source", "writer", "name", "planId", "action", "cause", "classification", "vocabulary", "triggerType", "cron", "expression", "from", "to", "tz", "date", "at", "startedAt", "endedAt", "finishedAt", "createdAt", "updatedAt", "next", "keptUntil", "retainedUntil", "event", "ts", "survivingJobId", "windowEndsAt", "until",
   // Issue #1168: a parked row's resident, by its name (an id an agent reads among the residents), so an agent's Overview
   // and Needs a look count the questions a resident asks on its page, where without it they counted none.
   "resident",
@@ -445,6 +446,8 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "hung" || (key === "ended" && Array.isArray(value?.tools))) return recordedHung(value) ?? undefined;
   // Issue #1233: which candidate each model role took, ids and closed words rebuilt (`roleChoiceOf`), or nothing.
   if (key === "roleChoice") return roleChoiceOf(value) ?? undefined;
+  // Issue #1847: the helpers a run went without: model names, closed words and a time.
+  if (key === "helpersMissing") return recordedMissingHelpers(value) ?? undefined;
   // Issue #1605: a run's logins, or the ones a project, an automation or a resident chose: ids and closed words, or nothing.
   // Issue #1778: what holds work to them: true, or a group by its name.
   if (key === "onlyLogins") return onlyLoginsAskedOf({ [ONLY_LOGINS_ASKED]: value }) ?? undefined;
@@ -600,7 +603,7 @@ export function agentReadProjection(value, key = "", depth = 0) {
     // sets none, and its lifted cap as an amount nobody could read.
     if ((key === "maxTurns" || key === "maxCostUsd") && isNoLimit(value)) return value;
     if (/Usd$/.test(key) || key === "cap") return /^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(value) ? value : null;
-    if (["model", "models", "fallbackModels", "auxiliaryModels"].includes(key)) return /^[A-Za-z0-9@~][A-Za-z0-9_./:@~+-]{0,299}$/.test(value) ? value : null;
+    if (["model", "models", "fallbackModels", "auxiliaryModels", "optionalModels"].includes(key)) return /^[A-Za-z0-9@~][A-Za-z0-9_./:@~+-]{0,299}$/.test(value) ? value : null;
     if (!STRINGS.has(key)) return undefined;
     if (key === "reason") return agentReasonToken(value);
     if (key === "why") return WHY_TOKENS.has(value) ? value : null;

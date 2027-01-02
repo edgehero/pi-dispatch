@@ -318,6 +318,8 @@ export async function drawNew({ query = "", role = "operator", readOnly = false,
 
 /** Issues #1316, #1317, #1328: an automation that is told what its project knows, may propose, and repairs web's health targets. */
 export const KNOWS_RUN = Object.freeze({ knowledge: true, proposeNotes: true, proposeViews: true, healthRepair: { project: "web" } });
+/** Issue #1847: two models for side work, and the one its jobs may go without. */
+export const HELPERS_RUN = Object.freeze({ models: ["openai/gpt-5.5", "openrouter/z-ai/glm-5"], auxiliaryModels: ["openai/gpt-5.5", "openrouter/z-ai/glm-5"], optionalModels: ["openai/gpt-5.5"], maxCostUsd: "5.00" });
 /** Issue #1321: what each machine of the story holds: both are arm64, and mini2 alone has a label of its own. */
 export const LABELS_HELD = Object.freeze({ mini1: ["arch:arm64"], mini2: ["arch:arm64", "gpu"] });
 /** Issue #1724: what the console kept of row `index` of the story's file: who made it (`made`), or its last change with how long ago (`changed`), as the store of `automation-changed.mjs` reads it. */
@@ -403,6 +405,8 @@ export const AUTOMATION_DRAW = Object.freeze({
   // Issue #1567: one that waits for an answer, with a lock it gives back meanwhile.
   "automation-edit-waits.operator": () => drawAutomation({ page: "trigger-edit", file: { grant: null, run: { awaitInput: true, pauseHours: 4, locks: ["staging-stack", { name: "billing-turns", whilePaused: "give-back" }] } } }),
   // Issues #1316, #1317, #1328: what its jobs are told, may propose and repair; each on, for each reader.
+  // Issue #1847: side work on two models, one of which its jobs may go without.
+  "automation-edit-helpers.operator": () => drawAutomation({ page: "trigger-edit", file: { grant: null, run: HELPERS_RUN } }),
   "automation-edit-knows.operator": () => drawAutomation({ page: "trigger-edit", file: { grant: null, run: KNOWS_RUN } }),
   "automation-edit-knows.viewer": () => drawAutomation({ page: "trigger-edit", role: "viewer", file: { grant: null, run: KNOWS_RUN } }),
   "automation-edit-knows-agent.viewer": () => drawAutomation({ page: "trigger-edit", role: "agent", file: { grant: null, run: KNOWS_RUN } }),

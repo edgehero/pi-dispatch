@@ -274,6 +274,7 @@ for what an older receiver queued, and run those jobs again.
 | An older worker, a newer egress proxy | The proxy enforces everyone's allowlist and blocklist. The older worker writes no job's lists and reads no refusals | Upgrade the worker |
 | An older worker, a look at [what became of a run's work](outcomes.md) | Its job is queued at job data version 28, which an older worker holds (`newer-release`) until an upgraded one takes it, spending nothing. The runs an older worker ran are not followed | Finish the window; the numbers say which runs were not followed |
 | An older worker or receiver, a cron trigger on a repository | It needs triggers file version 17, so an older worker or receiver refuses to load such a file and keeps the triggers it had on a live edit. Its jobs are queued at job data version 16, which an older worker defers (`newer-release`) rather than running as a webhook job with no issue | Upgrade the workers and receivers before writing one ([triggers.md](triggers.md#a-cron-trigger-on-a-repository)) |
+| `run.optionalModels` or `PI_OPTIONAL_MODELS` (#1847), and an older worker or job image | An older worker reads neither, so its jobs wait for every helper and stop when a helper's sign-in ends, as before; an older loader drops the key and loads the file. On an older job image, a run that calls a helper it goes without ends as `model-not-allowed` | Upgrade every host that owns a login your helpers use, set the list there, and give it the triggers file ([subscription-auth.md](subscription-auth.md#a-helper-whose-plan-is-full)). Update the job image, and rebuild every image you derived from it, before you name a helper |
 | A quota reserve, a host that owns a Claude connection and runs an older worker | A worker from before the reserve reads no `PI_QUOTA_RESERVE_PERCENT` and starts every job on the connections it owns, however full a window is; only that host's jobs are held or not, since jobs on a connection run only on its owner. `run.quotaReserve` is read by the owner's worker from its own triggers file, so no receiver or poller needs it, and every older loader drops it and loads the file | Upgrade every host that owns a Claude connection, set the reserve there, and give it the triggers file ([subscription-auth.md](subscription-auth.md#quota-reserve)) |
 | A newer console, a run whose files an older worker kept | A worker from before issue #942 does not answer the console's request for a run's files, so the run page's Artifacts card says that host did not answer in time or runs an earlier version, and its files open only on a console that runs on that host. Nothing is stored differently, so nothing moves | Upgrade every worker, then reload the run page ([a run's artifacts](console.md#a-runs-artifacts)) |
 | A newer worker, an older receiver | The receiver drops a `run` field it does not know; the worker refuses such a job before it spends (`trigger-skew`, `wait-skew`) when it can read the triggers file | Receivers right after the workers, in the same `npm install`; run refused jobs again |
@@ -455,6 +456,15 @@ nothing.
 ## 5.10.0
 
 **One thing starts to use a plan without a new setting**, so look at it first: [automations with `"packages": false` on a Claude login](#automations-without-packages-and-pis-small-jobs-run-on-a-login-1840).
+
+### A job may go without a helper (#1847)
+
+Nothing changes until you name a helper: `run.optionalModels` on an automation, or `PI_OPTIONAL_MODELS` on a host
+([a helper whose plan is full](subscription-auth.md#a-helper-whose-plan-is-full)). No file or job version moves. A run
+record may have `helpersMissing`, which an older console does not show. The worker writes
+`PI_OPTIONAL_HELPERS` into such a job and refuses that name anywhere else: a trigger's `run.secrets`, a secret bundle, an
+overlay `mcp.json` server or `PI_FORWARD_ENV`. A near miss such as `run.optional_models`, which
+earlier releases loaded and dropped, is now refused when the file loads.
 
 ### One project can reach any site (#1876)
 

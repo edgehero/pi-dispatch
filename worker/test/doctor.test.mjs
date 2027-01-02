@@ -10872,6 +10872,8 @@ test("doctor.mjs reads no service key from this shell outside the resolver: ever
 		hostBudgetSettings: async (e) => (await import("../src/host-budget.mjs")).hostBudgetSettings(e),
 		resolveJobSize: async (e) => (await import("../src/job-size.mjs")).resolveJobSize({ env: e }),
 		scopedLimitsFilePath: (e) => cfg.scopedLimitsFilePath(e),
+		// Issue #1847: the helpers a job may go without, as the worker's config reads them.
+		optionalModelsFrom: (e) => cfg.optionalModelsFrom(e),
 		modelEndpointsFilePath: (e) => cfg.modelEndpointsFilePath(e),
 		// Issue #503: whether endpoints are declared, read as the service reads PI_MODEL_ENDPOINTS_FILE.
 		// Issue #712: the published record's interval, and the secret values it must not carry (it walks the whole env by

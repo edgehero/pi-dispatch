@@ -330,6 +330,7 @@ export const NON_SECRET_ENV_KEYS = new Set([
 	"PI_WAKE",
 	"PI_AGENT",
 	"PI_ALLOWED_MODELS",
+	"PI_OPTIONAL_HELPERS",
 	"PI_OFFLINE",
 	"PI_EXIT_AUTH",
 	// Issue #686: names the transcript channel (`stderr`), never a secret; on openshell it must ride the exec's --env.

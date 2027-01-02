@@ -1,4 +1,5 @@
 import { makeChainTotals } from "./chain-view.mjs";
+import { recordedMissingHelpers } from "@edgehero/pi-dispatch/optional-helpers";
 import { drawnFrom, piGoesOnRefusal, piMayGoOn } from "./run-agent.mjs";
 import { readConsumerStatus, CONSUMER_READ_TIMEOUT_MS } from "@edgehero/pi-dispatch/consumer-status";
 import { readDiskHolds } from "@edgehero/pi-dispatch/disk-doctor";
@@ -4991,6 +4992,8 @@ function displayByKind(entry) {
     ...(typeof run.planCredit === "boolean" && { planCredit: run.planCredit }),
     // Issue #1008: whether its jobs start while their plan is at its reserve.
     ...(run.quotaReserve === true && { quotaReserve: true }),
+    // Issue #1847: the helpers its jobs may go without; an empty list says that it needs them all.
+    ...(Array.isArray(run.optionalModels) && run.optionalModels.every((m) => typeof m === "string") && { optionalModels: [...run.optionalModels] }),
     ...(Array.isArray(run.egress?.allow) && run.egress.allow.length > 0 && { egress: { allow: run.egress.allow.length } }),
     // Expose the possible names, never the private repository map.
     ...repositoryLockDisplay(entry),
@@ -13116,6 +13119,7 @@ export function modelRunRecord(record, { list = false } = {}) {
   // Issue #1233: rebuilt, or left out whole.
   if (roleChoiceOf(record.roleChoice)) out.roleChoice = roleChoiceOf(record.roleChoice);
   if (recordedLogins(record.logins)) out.logins = recordedLogins(record.logins);
+  if (recordedMissingHelpers(record.helpersMissing)) out.helpersMissing = recordedMissingHelpers(record.helpersMissing);
   if (MODEL_WHY.includes(record.modelWhy)) out.modelWhy = record.modelWhy;
   const providerFailure = providerFailureOf(record.providerFailure);
   if (providerFailure !== null) out.providerFailure = providerFailure;

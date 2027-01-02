@@ -49,6 +49,7 @@ import { jobDataVersionFor } from "@edgehero/pi-dispatch/job-data-version";
 import { resolveJobSize } from "@edgehero/pi-dispatch/job-size";
 import { builtinModel as catalogModel } from "@edgehero/pi-dispatch/model-catalog";
 import { loginCooldownsKey, modelCooldownKey } from "@edgehero/pi-dispatch/model-cooldowns";
+import { withoutText } from "./missing-helpers.mjs";
 import { modelOnList, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { roleEntriesFor, roleRefsOf } from "@edgehero/pi-dispatch/model-roles";
 import { effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/money";
@@ -132,13 +133,15 @@ const rowsOf = (view, key) => (Array.isArray(view?.[key]) ? view[key] : view?.mi
  */
 export function appliesFacts({ triggersPath, snapshot = null, env = null, endpoints = null, overlay = null, builtinModel = catalogModel, fs = nodeFs, now }) {
   if (!Number.isSafeInteger(now)) throw new TypeError("appliesFacts needs the caller's clock");
-  let document = null, reserves = [], credits = [], sizes = [], fileVersion = 1;
+  let document = null, reserves = [], optionals = [], credits = [], sizes = [], fileVersion = 1;
   try {
     const text = fs.readFileSync(triggersPath, "utf8");
     document = parseTriggersDocument(text, "triggers file");
     // `run.quotaReserve` is the live file's alone: the loader checks it and carries it nowhere, so it is read as the worker reads it.
     const raw = JSON.parse(text);
     reserves = raw.triggers.map((entry) => entry?.run?.quotaReserve === true);
+    // Issue #1847: and so is `run.optionalModels`, an empty list included.
+    optionals = raw.triggers.map((entry) => (Array.isArray(entry?.run?.optionalModels) ? entry.run.optionalModels.filter((ref) => typeof ref === "string") : null));
     // Issue #1606: and so is `run.planCredit`.
     credits = raw.triggers.map((entry) => (typeof entry?.run?.planCredit === "boolean" ? entry.run.planCredit : null));
     // Issue #1610: and so is a size of its own.
@@ -163,7 +166,7 @@ export function appliesFacts({ triggersPath, snapshot = null, env = null, endpoi
     // Issue #1778: which agent runs a provider's models, which a pickup asks before it draws one.
     modelAgents: document?.modelAgents ?? {},
     watchSources: document?.watchSources ?? {},
-    reserves, credits,
+    reserves, optionals, credits,
     sizes,
     // What a worker must read of the files every job meets, by the registry's own fields (issue #761): as declared, or as needed.
     versions: { triggersVersion: fileVersion, settingsVersion: read === null || read.invalid ? 1 : settingsVersionFor(read.overlay ?? {}), pauseWindowsVersion: pauseWindowsVersionFor(rowsOf(snapshot?.pauseWindows, "windows") ?? []) },
@@ -212,7 +215,7 @@ function subjectOf(facts, { index, event = null, place = null }) {
   const scope = asked !== null ? { kind: asked.kind ?? entry.run.kind, repo: asked.repo } : automationScope(entry);
   const repository = entry.run.kind === "local" || scope === null ? null : { kind: scope.kind, repo: scope.repo, from: event !== null ? "event" : asked !== null ? "asked" : "file" };
   const differ = entry.on.type === "cron" ? scheduleFilesDiffer(facts.snapshot?.hostBudgets) : null;
-  return { entry, index, off: isOff(loaded) && differ === null, offHere: isOff(loaded), differ, name: automationName(loaded, index, () => null), on: entry.on, run: entry.run, quotaReserve: facts.reserves?.[index] === true, planCredit: facts.credits?.[index] ?? null, size: facts.sizes?.[index] ?? {}, scope, repository, event, project: scope === null || facts.projects === null ? null : projectOf(scope, facts.projects) };
+  return { entry, index, off: isOff(loaded) && differ === null, offHere: isOff(loaded), differ, name: automationName(loaded, index, () => null), on: entry.on, run: entry.run, quotaReserve: facts.reserves?.[index] === true, optionalModels: facts.optionals?.[index] ?? null, planCredit: facts.credits?.[index] ?? null, size: facts.sizes?.[index] ?? {}, scope, repository, event, project: scope === null || facts.projects === null ? null : projectOf(scope, facts.projects) };
 }
 
 /** Its run as a job carries it: the logins it chose (issue #1605) under the name a producer puts them. */
@@ -290,7 +293,7 @@ function pickupHostsOf(facts, machines) {
   const names = machines.place.hosts.length > 0 ? machines.place.hosts.map((h) => h.name) : [plans.find((row) => row.active === true)?.ownerHost ?? "-"];
   return names.map((name) => {
     const host = (s?.hostBudgets ?? []).find((row) => row.name === name);
-    return { name, venue: host?.backends?.default ?? s?.defaultBackend ?? "local", credProviders: Array.isArray(host?.credProviders) ? host.credProviders : null, agentJobs: host?.agentJobs ?? null, reservePercent: plans.find((row) => row.ownerHost === name && Number.isInteger(row.reservePercent))?.reservePercent ?? null };
+    return { name, venue: host?.backends?.default ?? s?.defaultBackend ?? "local", credProviders: Array.isArray(host?.credProviders) ? host.credProviders : null, agentJobs: host?.agentJobs ?? null, reservePercent: plans.find((row) => row.ownerHost === name && Number.isInteger(row.reservePercent))?.reservePercent ?? null, optionalModels: plans.find((row) => row.ownerHost === name && Array.isArray(row.optionalModels))?.optionalModels ?? null };
   });
 }
 
@@ -536,7 +539,7 @@ export async function appliesTo(facts, { index, event = null, place = null, read
 
   // ── Models ──
   const asked = await readModelWorlds(dataOf(subject), {
-    now, settings: facts.settings, allowedModels: facts.allowedModels, modelRoles: facts.modelRoles, modelPools: facts.modelPools, modelAgents: facts.modelAgents, packages: facts.packages, limits: facts.limits, quotaReserve: subject.quotaReserve, planCredit: subject.planCredit ?? null,
+    now, settings: facts.settings, allowedModels: facts.allowedModels, modelRoles: facts.modelRoles, modelPools: facts.modelPools, modelAgents: facts.modelAgents, packages: facts.packages, limits: facts.limits, quotaReserve: subject.quotaReserve, optionalModels: subject.optionalModels ?? null, planCredit: subject.planCredit ?? null,
     endpoints: facts.modelEndpoints?.endpoints ?? [], overlay: facts.modelEndpointsUnread ? () => { throw Object.assign(new Error("model endpoints not read"), { code: "EAGAIN" }); } : facts.overlay,
     jobLogins: (_data, { project }) => loginsFor(facts, subject, project),
     jobLimits: (_data, { project }) => loginLimitsFor(facts, subject, project), movable: listMoves(subject.on, subject.run),
@@ -936,7 +939,9 @@ function modelRows({ facts, subject, worlds, plans, took, add, skip, here }) {
     const refs = [...new Set(chosen.map((w) => w.ref))];
     const by = [...new Set(chosen.map((w) => w.agent))];
     const lead = isPool ? `${pool.role === null ? "it" : pool.role} draws one when a run starts` : by.length === 1 && by[0] !== undefined ? `${listed(refs)}, with ${agentLabel(by[0])} on its own plan. Whether that has room is asked right before a start` : `${listed(refs)}${chosen.every((w) => w.plans.some((plan) => plan.provider === w.job.provider)) ? `, on ${takenFor(refs[0])}${how ? howSaid(chosen) : ""}` : ""}${role !== null ? `, of ${role}` : run.fallbackModels?.length > 0 ? `, the first that can run of ${run.fallbackModels.length + 1}` : ""}`;
-    return `${lead}${tail}${open}`;
+    // Issue #1847: the helpers it would start without. Said only where each machine and each draw says the same.
+    const gone = [...new Set(chosen.map((w) => withoutText(w.omitted)))], short = gone.length === 1 && gone[0] !== "" ? `, ${gone[0]}` : gone.length > 1 ? ", on some without a helper whose plan has no room" : "";
+    return `${lead}${short}${tail}${open}`;
   };
   const cause = { subscription: AT.subscriptions, "model-window": AT.limits }[drawn.bound] ?? (isPool || run.fallbackModels !== undefined || run.model !== undefined ? here : AT.models);
   add("drawn", ["model-choice", "subscription", "model-cooldown", "model-window"], name, says(), drawn.state, left.some((l) => l.reason?.startsWith("subscription-") || l.reason?.startsWith("auth-")) ? AT.subscriptions : cause, { ...asRow(drawn, "model-choice"), ...(says() === says(false) ? {} : { toAgent: says(false) }) });

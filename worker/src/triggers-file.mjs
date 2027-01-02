@@ -1290,6 +1290,22 @@ export function makeCheckQuotaReserve({ triggersPath, fs = nodeFs } = {}) {
 }
 
 /**
+ * Issue #1847: `(job) => string[] | null`, the helpers the job's own trigger lets it go without (`run.optionalModels`), read live and found as
+ * `makeCheckQuotaReserve` says. Null where that trigger has no such list, or the job has no trigger: the machine's own list then counts
+ * (`PI_OPTIONAL_MODELS`). A doubt about WHICH trigger it is, or what it says, answers an empty list: then every helper is needed, as a person may have said there.
+ */
+export function makeFindOptionalModels({ triggersPath, fs = nodeFs } = {}) {
+	const entryOf = makeLiveTriggerEntry({ triggersPath, fs });
+	return function findOptionalModels(job) {
+		if (job?.trigger === null || typeof job?.trigger !== "object") return null;
+		const entry = entryOf(job);
+		if (entry === null) return [];
+		const own = entry.run?.optionalModels;
+		return own === undefined ? null : Array.isArray(own) ? own.filter((ref) => typeof ref === "string") : [];
+	};
+}
+
+/**
  * `(job) => entry | null`: the RAW entry of the live triggers file that queued `job`, or null on every doubt. The one
  * lookup the worker's live reads of a hand-set `run` flag share (`makeCheckQuotaReserve`, `makeCheckRetainSandbox`), so
  * the two cannot come to disagree on which trigger a job is of.
