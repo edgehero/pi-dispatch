@@ -37,7 +37,7 @@ import { pinControl } from "./pins.mjs";
 import { ELSEWHERE_WORDS, askLines, elsewhereAskOf } from "./elsewhere-parts.mjs";
 import { ELSEWHERE_LIMITS } from "@edgehero/pi-dispatch/setup-contract";
 import { NEXT_REFRESH_TEXT, RESIDENT_WORDS_WHOLE, ageText, canAct, changesOffered, clockHtml, count, dayText, exactTimeHtml, residentAuditUnread, residentWordsOf, residentWordsWhole, timeHtml, unreadText } from "./common.mjs";
-import { EGRESS_OFF_TEXT, EGRESS_STAYED_TEXT, HOLD_SPENT_TEXT, PAGE_STATE_WORDS, PAGE_TONE_VIEWER, RESIDENT_LOGIN_WORDS, RESIDENT_STATE_WORDS, residentAction, residentNotionalWords, residentRestart, residentsOf, stateSentence } from "./residents.mjs";
+import { EGRESS_OFF_TEXT, EGRESS_STAYED_TEXT, HOLD_CRASHED_TEXT, HOLD_SPENT_TEXT, PAGE_STATE_WORDS, PAGE_TONE_VIEWER, RESIDENT_LOGIN_WORDS, RESIDENT_STATE_WORDS, residentAction, residentNotionalWords, residentRestart, residentsOf, stateSentence } from "./residents.mjs";
 
 /** The four pages of one always-on automation, by their `PAGES` keys, in the order its views name them. */
 export const RESIDENT_PAGES = Object.freeze(["resident", "resident-messages", "resident-edit", "resident-history"]);
@@ -140,7 +140,8 @@ export function standingLines(view, r) {
   const sentence = stateSentence(r, view, unsure, { running: false });
   if (sentence !== null) lines.push({ key: "state", tone: LINE_TONE[sentence.tone] ?? null, text: sentence.text });
   // Said once: running, what it does without its key; stopped, only until when (no second "its day hold is spent").
-  if (r.side === "model" && r.spend?.spent === true) lines.push({ key: "spent", tone: "attention", text: RESIDENT_KEEPING_STATES.includes(r.state) ? html`<b>Its day is spent.</b> ${HOLD_SPENT_TEXT.charAt(0).toUpperCase()}${HOLD_SPENT_TEXT.slice(1)}.` : html`<b>Its day is spent</b> until 00:00 UTC.` });
+  if (r.side === "model" && r.spend?.crashed === true) lines.push({ key: "spent", tone: "attention", text: html`<b>Its day is ${HOLD_CRASHED_TEXT.split(", ")[0]}</b>, ${HOLD_CRASHED_TEXT.split(", ")[1]}.` });
+  else if (r.side === "model" && r.spend?.spent === true) lines.push({ key: "spent", tone: "attention", text: RESIDENT_KEEPING_STATES.includes(r.state) ? html`<b>Its day is spent.</b> ${HOLD_SPENT_TEXT.charAt(0).toUpperCase()}${HOLD_SPENT_TEXT.slice(1)}.` : html`<b>Its day is spent</b> until 00:00 UTC.` });
   const lost = grantLine(r, view, unsure);
   if (lost !== null) lines.push(lost);
   return lines;
@@ -941,7 +942,7 @@ export function residentSegmentsCard(view) {
   const rows = [];
   const said = residentLastSaid(r, { now: view.now, unknown: unsureOf(view, r) });
   if (r.segment && RESIDENT_KEEPING_STATES.includes(r.state) && !said) {
-    const held = r.side !== "model" ? "none" : r.spend?.spent === true ? html`none<span class="wt__s">it runs without its keys: the day is spent</span>` : Number.isSafeInteger(r.spend?.heldMicros) && r.spend.heldMicros > 0 ? `holds ${usd(r.spend.heldMicros)}` : "not known";
+    const held = r.side !== "model" ? "none" : r.spend?.spent === true ? html`none<span class="wt__s">it runs without its keys: the day is ${r.spend.crashed === true ? "counted as spent after a crash" : "spent"}</span>` : Number.isSafeInteger(r.spend?.heldMicros) && r.spend.heldMicros > 0 ? `holds ${usd(r.spend.heldMicros)}` : "not known";
     rows.push([{ num: true, html: String(r.segment.number) }, timeOf(r.segment.startedAt), ageText(view.now - Date.parse(r.segment.startedAt)), ...(operator ? [ui.badge("running", "Running")] : []), { num: true, html: held }]);
   }
   for (const s of list(r.segments)) rows.push([{ num: true, html: String(s.segment) }, timeOf(s.startedAt), ageText(Date.parse(s.endedAt) - Date.parse(s.startedAt)), ...(operator ? [html`${SEGMENT_REASON_WORDS[s.reason] ?? "Ended"} <span class="code">${s.reason ?? "unknown"}</span>`] : []), { num: true, html: settledCell(s, r.side) }]);

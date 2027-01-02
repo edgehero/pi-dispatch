@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { builtinClassifier, builtinModel } from "@edgehero/pi-dispatch/model-catalog";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
-import { FLEET_CHAT_PAUSE_BY, RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, RESIDENT_LOG_LINES_SHOWN, askResidentRestart, clearResidentPaused, listResidentLogs, readResidentAuditRows, readResidentFeedCopy, readResidentItemFiles, readResidentLogTail, readResidentPage, readResidentPagesManifest, readResidentPauses, readResidentReadsThisHour, readResidentRestart, readResidents, residentElsewhereOf, residentEntryDigest, residentNameProblem, residentPageItemOf, residentPageQuestions, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
+import { FLEET_CHAT_PAUSE_BY, RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, RESIDENT_LOG_LINES_SHOWN, askResidentRestart, clearResidentPaused, listResidentLogs, readResidentAuditRows, readResidentFeedCopy, readResidentItemFiles, readResidentLogTail, readResidentPage, readResidentPagesManifest, readResidentPauses, readResidentReadsThisHour, readResidentRestart, readResidents, residentDayCrashed, residentElsewhereOf, residentEntryDigest, residentNameProblem, residentPageItemOf, residentPageQuestions, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
 import { makeQuestionStore, residentQuestionId, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
@@ -236,9 +236,12 @@ export function residentLastSaid(r, { now, unknown = false } = {}) {
  * `{ day, holdMicros, unknown: true, spent }`, or null without a hold. `spent` is the worker's word, never a sum: true
  * where the day ledger's `spent` mark is set or the status says `hold-spent` on the same UTC day, false where the
  * ledger was read without the mark, null where neither could say. Settled plus held equals the hold while a segment
- * holds its key, and a spent day may have money left over, so no arithmetic stands in for it.
+ * holds its key, and a spent day may have money left over, so no arithmetic stands in for it. `crashed: true` (issue
+ * #1889) is on a day whose hold went to a segment that ended without its signed last line (`residentDayCrashed`): no
+ * segment of it gets a key either, so it reads as spent, and an operator reads why. A viewer and an agent read no crash
+ * here, as in no other fact of a resident.
  */
-function spendOf(row) {
+function spendOf(row, { operator = false } = {}) {
   const hold = row.entry?.dayHoldMicros;
   if (!Number.isSafeInteger(hold)) return null;
   const s = row.spend;
@@ -247,7 +250,9 @@ function spendOf(row) {
   const mark = s && !s.unreadable && typeof s.spent === "boolean" ? s.spent : null;
   const spent = mark === true || said ? true : mark === false ? false : null;
   if (!s || s.unreadable || s.unknown || !Number.isSafeInteger(s.settledMicros) || !Number.isSafeInteger(s.heldMicros)) return { day, holdMicros: hold, unknown: true, spent };
-  return { day, holdMicros: hold, settledMicros: s.settledMicros, heldMicros: s.heldMicros, spent };
+  // `said` with no mark: still without its key for a crash, also after its day hold was raised above what the crash took.
+  const crashed = residentDayCrashed(s, hold) || (said && s.spent === false && s.heldMicros === 0 && s.crashedMicros > 0);
+  return { day, holdMicros: hold, settledMicros: s.settledMicros, heldMicros: s.heldMicros, spent: crashed ? true : spent, ...(crashed && operator ? { crashed: true } : {}) };
 }
 
 /**
@@ -323,7 +328,7 @@ export function residentsForRole(view, role) {
       // Issue #1266: whether its worker delivers its messages, from its status (`messages: { people }`, written only by a
       // worker that does, while its entry declares them), or null: an earlier worker's status, or none. A closed fact.
       messages: s?.messages !== null && typeof s?.messages === "object" ? { people: s.messages.people === true } : null,
-      spend: spendOf(row),
+      spend: spendOf(row, { operator }),
       models: (e.models ?? []).map((m) => ({ ref: m.ref, decision: m.decision })),
       ...(operator ? { credentials: [...(e.keys ?? []), ...(e.secretsProfile ? [e.secretsProfile] : []), ...(e.forge ? [e.forge.profile] : [])], forge: e.forge ? { profile: e.forge.profile, host: e.forge.host } : null, egress: [...(e.egress ?? [])] } : { forge: e.forge ? { host: e.forge.host } : null }),
       exchange: e.exchange ? { with: e.exchange.with } : null,
@@ -393,7 +398,7 @@ export function agentResidents(value) {
       egressLost: lost && time(lost.at) ? { at: time(lost.at), stayed: lost.stayed === true, why: word(lost.why ?? null), detach: lost.detach === "blocked" || lost.detach === "failed" ? lost.detach : null } : null,
       // Issue #1158: a time only.
       egressUnread: unread,
-      spend: spend ? { day: typeof spend.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(spend.day) ? spend.day : null, holdMicros: micros(spend.holdMicros ?? null), ...(spend.unknown ? { unknown: true } : { settledMicros: micros(spend.settledMicros ?? null), heldMicros: micros(spend.heldMicros ?? null) }), spent: typeof spend.spent === "boolean" ? spend.spent : null } : null,
+      spend: spend ? { day: typeof spend.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(spend.day) ? spend.day : null, holdMicros: micros(spend.holdMicros ?? null), ...(spend.unknown ? { unknown: true } : { settledMicros: micros(spend.settledMicros ?? null), heldMicros: micros(spend.heldMicros ?? null) }), spent: typeof spend.spent === "boolean" ? spend.spent : null, ...(spend.crashed === true ? { crashed: true } : {}) } : null,
       models: ((entry ? entry.models : row.models) ?? []).map((m) => ({ ref: typeof m?.ref === "string" && /^[A-Za-z0-9@~][A-Za-z0-9_./:@~+-]{0,299}$/.test(m.ref) ? m.ref : null, decision: m?.decision === true })),
       exchange: (entry ? entry.exchange : row.exchange) ? { with: id((entry ? entry.exchange : row.exchange).with) } : null,
       paused: row.paused ? { kind: RESIDENT_PAUSE_KINDS.includes(row.paused.kind) ? row.paused.kind : null, at: time(row.paused.at) } : null,

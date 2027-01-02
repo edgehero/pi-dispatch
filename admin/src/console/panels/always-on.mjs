@@ -77,6 +77,7 @@ function lookLine(n, view, asks) {
   if (n.kind === "egress-lost") return row(ui.mark("fix"), html`${r.name} ${r.egressLost.stayed ? "may reach more than its own sites" : "reaches no site"}${since(r.egressLost.at)}`, "its own list is not in force until the next check. It keeps running", open());
   if (n.kind === "egress-unread") return row(ui.mark("fix"), html`${r.name}: its list of sites is not confirmed${since(r.egressUnread.since)}`, "the check could not look at its proxy. It keeps running", open());
   if (n.kind === "twin") return row(ui.mark("fix"), `Two machines are called ${r.elsewhere.host}`, html`only one runs ${r.name}. Give each its own <code>PI_WORKER_NAME</code>`, ui.btn({ href: hrefOf("fleet"), kind: ["sm"], icon: "fleet", label: "Open Fleet" }));
+  if (r.spend?.crashed === true) return row("spend", `${r.name}'s day${Number.isSafeInteger(r.spend.holdMicros) ? `, ${usd(r.spend.holdMicros)},` : ""} is counted as spent after a crash`, "AI off until 00:00 UTC", open());
   return row("spend", `${r.name} spent its day${Number.isSafeInteger(r.spend?.holdMicros) ? `, ${usd(r.spend.holdMicros)}` : ""}`, "it runs on without a model until 00:00 UTC", open());
 }
 /** `p-waoc-look`: what needs a person, in `residentNeeds`' order. Not there while nothing does; what was not read is said. */
@@ -105,7 +106,7 @@ function standsOf(r, view, m) {
   if (r.paused) return [r.paused.kind === "exit-2" ? "bad" : "", html`${r.paused.kind === "exit-2" ? "stopped itself" : pausedBy(r.paused, operator)}${at(r.paused.at)}`];
   if ((m.asks.counts.get(r.name) ?? 0) > 0) return ["you", `asks ${residentAsksText(m.asks, r.name)}`];
   if (m.needs.some((n) => n.r === r && (n.kind === "egress-lost" || n.kind === "egress-unread"))) return ["bad", "its sites need a check"];
-  if (m.needs.some((n) => n.r === r && n.reasoned && n.icon === "key")) return ["", "its day is spent"];
+  if (m.needs.some((n) => n.r === r && n.reasoned && n.icon === "key")) return ["", r.spend?.crashed === true ? "a crash took its day" : "its day is spent"];
   return r.state === "running" ? null : ["", wordOf(r)];
 }
 /** Its day: what it settled, of what it may spend, with a bar; or that it calls no model. */

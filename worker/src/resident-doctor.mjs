@@ -13,6 +13,7 @@
  */
 
 import { formatMicros } from "./money.mjs";
+import { RESIDENT_DAY_CRASHED_TEXT, residentDayCrashed } from "./resident-segments.mjs";
 import { RESIDENT_EGRESS_UNREAD_TEXT, residentEgressLostText, residentElsewhereOf } from "./resident-state.mjs";
 
 /** The next step for each closed refusal reason, as doctor's `fix`. A reason not listed points at docs/reasons.md. */
@@ -150,7 +151,7 @@ function spendLine(entry, spend) {
 	if (!spend || spend.unreadable || spend.unknown || !Number.isSafeInteger(spend.settledMicros) || !Number.isSafeInteger(spend.heldMicros)) {
 		return { ok: false, warn: true, label: `${head}: today's spend against its ${usd(hold)} day hold could not be read`, fix: "check Valkey: the supervisor keeps each model-side resident's day in resident:budget:<name>:<day>" };
 	}
-	return { ok: true, label: `${head}: today (UTC ${spend.day}) hold ${usd(hold)}, settled ${usd(spend.settledMicros)}, held ${usd(spend.heldMicros)}` };
+	return { ok: true, label: `${head}: today (UTC ${spend.day}) hold ${usd(hold)}, settled ${usd(spend.settledMicros)}, held ${usd(spend.heldMicros)}${residentDayCrashed(spend, hold) ? `, ${RESIDENT_DAY_CRASHED_TEXT}` : ""}` };
 }
 
 /**

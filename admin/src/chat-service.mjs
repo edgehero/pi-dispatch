@@ -1271,7 +1271,7 @@ function fleetChatStateOf(row, name, now, staleMs) {
   if (!status) return { running: false, state: "stopped", name, sentence: "the Assistant's worker has not started it yet" };
   if (now - Date.parse(status.at) > staleMs) return { running: false, state: "stopped", name, sentence: "the Assistant's worker has gone quiet, so nothing answers now" };
   if (status.state === "paused" && status.reason === "kill-switch") return { running: false, state: "fleet-paused", name, sentence: "everything is paused, and the Assistant with it: resume everything from Fleet" };
-  if ((status.state === "running" || status.state === "restarting") && status.reason === "hold-spent") return { running: false, state: "spent", name, sentence: "the Assistant's day hold is spent: it answers again after 00:00 UTC" };
+  if ((status.state === "running" || status.state === "restarting") && status.reason === "hold-spent") return { running: false, state: "spent", name, sentence: "the Assistant has nothing left to spend today: it answers again after 00:00 UTC" };
   // Issue #1218 (the WorkAssistantCalm card's states): a model login that is not there yet, one that needs signing in again, and a
   // subscription's quota or reserve wait, each in words that say what to do.
   if (status.state === "restarting" && (status.reason === "subscription-quota" || status.reason === "subscription-reserve")) return { running: false, state: "waiting", name, reason: status.reason, sentence: status.reason === "subscription-quota" ? "the Assistant's subscription has reached its limit for now: it answers again when the limit resets" : "the Assistant waits while the subscription keeps its reserve for jobs: it answers again at the reset" };

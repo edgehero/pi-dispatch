@@ -41,7 +41,9 @@
  * grace so the container is gone before the lease can lapse to a successor (15 s, plus at most one 5 s guard tick, plus
  * the withdrawal's bounded wait, plus 5 s, under the 30 s TTL), and writes NOTHING after the network: no record, no
  * summary, no status, no audit, since a successor may already hold the lease.
- * The next holder records that segment `crashed` when it takes the lease (`settleOpen`). An audit row that cannot be
+ * The next holder records that segment `crashed` when it takes the lease (`settleOpen`). A container that ended with its
+ * signed line leaves that line and its hold in this process's memory (`slot.unsettled`, issue #1889), and where this
+ * same process takes the lease again the hold settles from it, before the walk floors what is still held. An audit row that cannot be
  * written refuses a START; a stop never waits on one. Once the worker is stopping, nothing is started or restarted: an
  * exit seen then is recorded `worker-stop`.
  *
@@ -163,6 +165,8 @@ export const RESIDENT_CLIENT_WAIT_MS = 10_000;
  * renew, and this grace after that is still inside `RESIDENT_LEASE_TTL_MS` (resident-lease.mjs; a test pins the sum).
  */
 export const RESIDENT_FENCE_GRACE_S = 5;
+/** How many ticks in a row a kept line's settlement is asked for before its hold is floored after all (issue #1889). */
+const UNSETTLED_TRIES_MAX = 12;
 /** How often a failed boot listing of a venue is said: at most once a minute, while it is asked again every tick. */
 export const RESIDENT_SWEEP_SAY_MS = 60_000;
 /** The bound on the kill switch's read: an answer later than this reads as unreadable, and nothing starts. */
@@ -587,7 +591,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	const slotFor = (name) => {
 		let slot = slots.get(name);
 		if (!slot) {
-			slot = { name, entry: null, digest: null, lease: null, leaseLost: false, orphanChecked: false, walked: false, state: "stopped", reason: null, fitted: false, elsewhereHere: false, noteSeen: null, run: null, restarts: [], backoffMs: 0, refusalBackoffMs: 0, notBefore: 0, egressCheckedAt: 0, pagesReadAt: 0, pagePublished: null, pageCleared: false, pageUnread: null, questionsSynced: null, questionsSyncedAt: 0, questionsWithdrawn: false, messagesFailed: null, outboxFailed: null, outboxCleared: false, refusalSaid: null, heartbeatAgeMs: null, pendingPause: null, pauseFresh: false, busy: null, guarding: null, fencing: null, holdSpentDay: null, today: null };
+			slot = { name, entry: null, digest: null, lease: null, leaseLost: false, orphanChecked: false, walked: false, state: "stopped", reason: null, fitted: false, elsewhereHere: false, noteSeen: null, run: null, restarts: [], backoffMs: 0, refusalBackoffMs: 0, notBefore: 0, egressCheckedAt: 0, pagesReadAt: 0, pagePublished: null, pageCleared: false, pageUnread: null, questionsSynced: null, questionsSyncedAt: 0, questionsWithdrawn: false, messagesFailed: null, outboxFailed: null, outboxCleared: false, refusalSaid: null, heartbeatAgeMs: null, pendingPause: null, pauseFresh: false, busy: null, guarding: null, fencing: null, unsettled: null, holdSpentDay: null, today: null };
 			slots.set(name, slot);
 		}
 		return slot;
@@ -676,14 +680,33 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	};
 
 	/**
+	 * Issue #1889: what a segment that ended without its lease would have settled with, kept in memory alone: its hold as
+	 * it was reserved and the container's signed last line. Without such a line there is nothing to keep, and the hold is
+	 * floored as before. The ledger moves a hold once, so where another holder floored it meanwhile, that answer stands.
+	 */
+	const keepUnsettled = (slot, run, result) => {
+		if (spend === null || !run.hold?.dollarHold || result?.verified !== true || !result.line) return;
+		keep(slot, { segment: run.segment, hold: run.hold, result, tries: 0 });
+	};
+	/** Kept for the next look before a start (`clearOrphan`), also where a renew still under way keeps the lease after all. */
+	const keep = (slot, unsettled) => {
+		slot.unsettled = unsettled;
+		slot.orphanChecked = false;
+	};
+
+	/**
 	 * The settlement, the record, the segment summary and the audit row of a segment that ended: written only behind a
-	 * held fence, so a holder that lost its lease settles nothing (the next holder's walk floors the hold).
+	 * held fence, so a holder that lost its lease settles nothing (`keepUnsettled`, and the next holder's walk floors the
+	 * hold). `run.money` is a settlement already made (`settleOpen`).
 	 */
 	const closeSegment = async (slot, run, reason, result) => {
-		if (!held(slot)) return;
-		const money = run.hold && spend !== null ? await settleHold(slot, run.hold, result) : null;
+		if (!held(slot)) return keepUnsettled(slot, run, result);
+		const money = run.money ?? (run.hold && spend !== null ? await settleHold(slot, run.hold, result) : null);
 		// Asked again after the settlement's wait: nothing more is written behind a lease that lapsed meanwhile.
-		if (!held(slot)) return;
+		if (!held(slot)) {
+			if (money === null || money.state === "held") keepUnsettled(slot, run, result);
+			return;
+		}
 		const hold = run.hold ? { day: run.hold.day, seq: run.hold.seq, reservedMicros: run.hold.reservedMicros, settledMicros: money?.settledMicros ?? null, basis: money?.basis ?? null, state: money?.state ?? "held" } : undefined;
 		const stoppedAt = iso(now());
 		try {
@@ -724,7 +747,8 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 
 	/**
 	 * The self-fence: the stop's first four steps, with the short grace (`RESIDENT_FENCE_GRACE_S`) so the container is
-	 * gone before the lease can lapse to a successor, and nothing written after them.
+	 * gone before the lease can lapse to a successor, and nothing written after them. Its signed last line is kept in
+	 * memory (`keepUnsettled`), for this same process to settle from once it holds the lease again.
 	 */
 	const selfFence = async (slot) => {
 		log("resident_lease_lost", { name: slot.name, generation: slot.lease?.generation?.() ?? null });
@@ -732,7 +756,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		if (run !== null) {
 			run.stopping = "lease-lost";
 			await withdrawFirst(slot);
-			if (run.exited === null) await haltContainer(slot, run, RESIDENT_FENCE_GRACE_S);
+			keepUnsettled(slot, run, run.exited ?? (await haltContainer(slot, run, RESIDENT_FENCE_GRACE_S)));
 			removeCredentials(slot.name);
 			await egress.close(run.venue, slot.name);
 			slot.run = null;
@@ -798,8 +822,43 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		await lease.release();
 	};
 
-	/** A segment this host left open (a crash, a lost lease): recorded `crashed` by the next holder, once it holds the lease. */
+	/** The record of a start that never ran a container goes. */
+	const discardRecord = (slot, segment) => {
+		try {
+			records.discard?.(slot.name, segment);
+		} catch (err) {
+			log("resident_record_unwritable", { name: slot.name, segment, code: codeOf(err) });
+		}
+	};
+
+	/**
+	 * A segment this host left open (a crash, a lost lease): recorded `crashed` by the next holder, once it holds the
+	 * lease. Where this process ended it itself and kept its line (`slot.unsettled`, issue #1889), its hold settles from
+	 * that line first, so a short lease loss costs the day what the segment used and not the whole rest. False when that
+	 * settlement must be asked again on the next tick, which comes before the walk: at most `UNSETTLED_TRIES_MAX` times,
+	 * after which the hold is floored, so a ledger that never takes it holds no resident down. A start that lost the lease
+	 * before its container began used nothing: its hold is given back, once, and its record goes, as any start given up.
+	 */
 	const settleOpen = async (slot) => {
+		if (!held(slot)) return false;
+		const kept = slot.unsettled;
+		let money = null;
+		if (kept?.unstarted) {
+			slot.unsettled = null;
+			await spend.release(slot.name, kept.hold);
+			if (!held(slot)) return false;
+			if (kept.segment !== null) discardRecord(slot, kept.segment);
+		} else if (kept !== null) {
+			money = await settleHold(slot, kept.hold, kept.result);
+			if (money === null || money.state === "held") {
+				kept.tries += 1;
+				if (kept.tries < UNSETTLED_TRIES_MAX) return false;
+				log("resident_unsettled_dropped", { name: slot.name, segment: kept.segment });
+				money = null;
+			}
+			slot.unsettled = null;
+			if (!held(slot)) return false;
+		}
 		let open = null;
 		try {
 			const segment = records.current(slot.name);
@@ -807,12 +866,17 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			if (record !== null && record.stoppedAt === null) open = record;
 		} catch (err) {
 			log("resident_record_unread", { name: slot.name, code: codeOf(err) });
-			return;
+			return true;
 		}
-		if (open === null) return;
+		if (open === null) return true;
+		if (money !== null && open.segment === kept.segment) {
+			await closeSegment(slot, { segment: open.segment, startedAt: Date.parse(open.startedAt), hold: kept.hold, money }, "crashed", kept.result);
+			return true;
+		}
 		// Its hold, if it held one, settles with no line: at the reservation, `settled-crashed`.
 		const hold = open.hold?.state === "held" ? { day: open.hold.day, seq: open.hold.seq, reservedMicros: open.hold.reservedMicros } : null;
 		await closeSegment(slot, { segment: open.segment, startedAt: Date.parse(open.startedAt), hold }, "crashed", null);
+		return true;
 	};
 
 	/**
@@ -932,8 +996,8 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 				log("resident_orphan_stopped", { venue: entry.venue, name: slot.name });
 			}
 		}
+		if (!(await settleOpen(slot))) return false;
 		slot.orphanChecked = true;
-		await settleOpen(slot);
 		return true;
 	};
 
@@ -1060,7 +1124,8 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	};
 
 	const startNow = async (slot, t) => {
-		if (stopping || !held(slot)) return;
+		// A line kept during this very step (`keep`) settles first, on the next tick: the look before it would take what starts here for a left container.
+		if (stopping || !held(slot) || !slot.orphanChecked) return;
 		const entry = slot.entry;
 		const venue = venues[entry.venue];
 		if (!venue) return refuse(slot, "venue-unsupported", t);
@@ -1154,17 +1219,19 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		}
 		/**
 		 * A start whose lease lapsed while it waited writes nothing more (THE GUARD): what it took is undone the fence's way,
-		 * the writer's token withdrawn and the network it made removed, and nothing else; a hold it reserved and a record
-		 * it opened are the next holder's to settle (its walk floors the hold, `settleOpen` closes the record `crashed`).
+		 * the writer's token withdrawn and the network it made removed, and nothing else. A hold it reserved and a record it
+		 * opened are kept in memory (`slot.unsettled`, issue #1889) and given back once this process holds the lease again;
+		 * another holder that comes first floors the hold, and this host's next process closes the record `crashed`.
 		 */
-		const lapsed = async ({ forge = null, network = false } = {}) => {
+		const lapsed = async ({ forge = null, network = false, segment = null } = {}) => {
+			if (money?.hold) keep(slot, { unstarted: true, segment, hold: money.hold });
 			if (forge !== null) {
 				await withdrawFirst(slot);
 				removeCredentials(slot.name);
 			}
 			if (network) await egress.close(entry.venue, slot.name);
 		};
-		if (!held(slot)) return;
+		if (!held(slot)) return lapsed();
 		// The writer side: the token from the operator's renewable profile, the drop folder and the file secrets, likewise.
 		const forge = entry.side === "writer" ? await prepareForge(slot, entry) : null;
 		if (forge?.refused) return refuse(slot, forge.refused, t);
@@ -1197,17 +1264,13 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		/** A start given up before its container: its network and grant go, its record, since nothing ran under it, and its hold. */
 		const abandon = async () => {
 			await egress.close(entry.venue, slot.name);
-			try {
-				records.discard?.(slot.name, record.segment);
-			} catch (err) {
-				log("resident_record_unwritable", { name: slot.name, segment: record.segment, code: codeOf(err) });
-			}
+			discardRecord(slot, record.segment);
 			await giveBack();
 		};
 		// The lease and the stop asked once more right before the container: a start never begins behind a fence that
 		// lapsed (what it made goes the fence's way), nor once the worker began to stop. From here to `slot.run` nothing
 		// awaits, so THE GUARD cannot act between this check and the container it then finds and stops.
-		if (!held(slot)) return lapsed({ forge, network: true });
+		if (!held(slot)) return lapsed({ forge, network: true, segment: record.segment });
 		if (stopping) {
 			await abandon();
 			return;

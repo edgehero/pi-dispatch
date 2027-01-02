@@ -411,8 +411,16 @@ test("live Valkey: list shows a model-side resident's spend today from its day l
 		assert.match(lineC, /today \(UTC 2026-11-29\): hold \$4\.00, settled \$0\.70, held \$2\.50/);
 		assert.doesNotMatch(lineD, /today/, "a resident without models holds no day ledger");
 		const json = JSON.parse((await run(["list", "--json"])).out);
-		assert.deepEqual(json.residents.find((r) => r.name === c).spend, { day: "2026-11-29", settledMicros: 700_000, heldMicros: 2_500_000, spent: false }, "the day ledger's spent mark too, the worker's word on whether the hold is spent");
+		assert.deepEqual(json.residents.find((r) => r.name === c).spend, { day: "2026-11-29", settledMicros: 700_000, heldMicros: 2_500_000, crashedMicros: 0, spent: false }, "the day ledger's spent mark too, the worker's word on whether the hold is spent");
 		assert.equal(Object.hasOwn(json.residents.find((r) => r.name === d), "spend"), false);
+		// Issue #1889: the running segment is floored after a crash, and its hold was the rest of the day.
+		assert.doesNotMatch(lineC, /after a crash/);
+		await ledger.settleCrashed(day, 3);
+		assert.equal(await ledger.nextSeq(day), 3);
+		assert.equal((await ledger.reserveHold(day, 3, { ledgers: [], amountMicros: 800_000, now: new Date(T0) })).allowed, true);
+		assert.doesNotMatch((await run(["list"])).out, /after a crash/, "some of the day is still held by a segment");
+		await ledger.settleCrashed(day, 4);
+		assert.match((await run(["list"])).out, /hold \$4\.00, settled \$4\.00, held \$0\.00, counted as spent after a crash, AI off until 00:00 UTC/);
 	} finally {
 		await redis.del(`${RESIDENT_BUDGET_PREFIX}${day}`);
 	}

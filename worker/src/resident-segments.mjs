@@ -192,30 +192,47 @@ export function residentModelSettlement({ ref, settledMicros, basis, tokens, usa
 }
 
 /**
- * A day's spend from its ledger read (`makeRunBudgetLedger`'s `read`), PURE: `{ settledMicros, heldMicros }`. A held hold
+ * A day's spend from its ledger read (`makeRunBudgetLedger`'s `read`), PURE: `{ settledMicros, heldMicros,
+ * crashedMicros }`, the last being the part of `settledMicros` counted at a reservation after a crash (issue #1889). A held hold
  * counts its reservation; a settled one what it settled at (its reservation when that was not recorded); a
  * `settled-crashed` one its reservation; a released one nothing. A hold whose amount cannot be read makes the day
  * unknown (`{ unknown: true }`), which the next reservation reads as nothing left.
  */
 export function residentDaySpendOf(read) {
-	if (read?.absent === true) return { settledMicros: 0, heldMicros: 0 };
+	if (read?.absent === true) return { settledMicros: 0, heldMicros: 0, crashedMicros: 0 };
 	if (!Array.isArray(read?.holds)) return { unknown: true };
 	let settledMicros = 0;
 	let heldMicros = 0;
+	let crashedMicros = 0;
 	for (const hold of read.holds) {
 		if (hold.state === "released") continue;
 		const reserved = hold.amountMicros;
 		if (!isCount(reserved)) return { unknown: true };
 		if (hold.state === "held") heldMicros += reserved;
 		else if (hold.state === "settled") settledMicros += isCount(hold.settledMicros) ? hold.settledMicros : reserved;
-		else settledMicros += reserved;
+		else {
+			settledMicros += reserved;
+			crashedMicros += reserved;
+		}
 	}
-	return { settledMicros, heldMicros };
+	return { settledMicros, heldMicros, crashedMicros };
 }
 
 /**
+ * Whether a day's hold (`holdMicros`) is gone because a segment that ended without its signed last line was counted at
+ * its whole reservation, and not because it was used up (issue #1889), from `readResidentDaySpend`'s answer. A day marked
+ * `spent` was used up, whatever crashed before; a day with some of its hold left, or still held, is neither.
+ */
+export function residentDayCrashed(spend, holdMicros) {
+	return Boolean(spend) && !spend.unreadable && !spend.unknown && spend.spent === false && isCount(holdMicros) && isCount(spend.settledMicros) && spend.heldMicros === 0 && spend.crashedMicros > 0 && spend.settledMicros >= holdMicros;
+}
+
+/** What a surface says of such a day. */
+export const RESIDENT_DAY_CRASHED_TEXT = "counted as spent after a crash, AI off until 00:00 UTC";
+
+/**
  * `name`'s spend on the UTC day of `now`, read from its day hash for doctor, the CLI and the console:
- * `{ day, settledMicros, heldMicros, spent }`, `{ day, unknown: true, spent }` when a hold's amount cannot be read, or
+ * `{ day, settledMicros, heldMicros, crashedMicros, spent }`, `{ day, unknown: true, spent }` when a hold's amount cannot be read, or
  * `{ day, unreadable: code }` when Valkey did not answer within `boundMs`. Never throws.
  *
  * `spent` is the day's `spent` mark (A SPENT DAY above), true or false: whether the day is spent comes from the mark the

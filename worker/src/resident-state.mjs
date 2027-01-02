@@ -739,7 +739,7 @@ export function residentElsewhereOf({ entry, lease, status = null, now = null })
  * Valkey.
  *
  * Issue #1136, spend: each name in `spendFor` (the model-side residents: only they hold a day ledger) also gets `spend`,
- * its UTC day of `now` read from the ledger itself (`readResidentDaySpend`): `{ day, settledMicros, heldMicros }`,
+ * its UTC day of `now` read from the ledger itself (`readResidentDaySpend`): `{ day, settledMicros, heldMicros, crashedMicros }`,
  * `{ day, unknown: true }` or `{ day, unreadable }`. The ledger, not the status row, so a resident whose worker has not
  * reported in a while still shows what its day holds. Loaded on first use: resident-segments.mjs reads this module's keys.
  */

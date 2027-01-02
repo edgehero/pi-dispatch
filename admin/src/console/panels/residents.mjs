@@ -25,7 +25,7 @@
  * said, never now.
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { RESIDENT_EGRESS_UNREAD_TEXT, residentEgressLostText } from "@edgehero/pi-dispatch/resident-view";
+import { RESIDENT_DAY_CRASHED_TEXT, RESIDENT_EGRESS_UNREAD_TEXT, residentEgressLostText } from "@edgehero/pi-dispatch/resident-view";
 import { RESIDENT_KEEPING_STATES, RESIDENT_NEED_KINDS, agentResidents, killSwitchOver, residentAsksText, residentLastSaid, residentNeedKinds, residentPauseWords, residentsForRole, residentsSwitchNote } from "../../residents-view.mjs";
 import { notionalBasisText } from "../../notional-basis.mjs";
 import { notOfferedRefs } from "../../held-models.mjs";
@@ -149,6 +149,8 @@ export const REFUSED_VIEWER_TEXT = "Refused: its entry or its machine cannot ser
 const LAST_SAID_TEXT = "No beat or uptime is read from a status this old.";
 /** A model side on a spent day, said once on each page: in Needs a look, and on its own page's status line. */
 export const HOLD_SPENT_TEXT = "it runs without its model key until 00:00 UTC";
+/** A day whose hold a crash took (issue #1889), in the words `resident list` and doctor say it with. */
+export const HOLD_CRASHED_TEXT = RESIDENT_DAY_CRASHED_TEXT;
 /** A name with closed segments and no status in the last day. */
 export const NO_WORD_TEXT = "No word from its worker in the last day";
 
@@ -378,7 +380,7 @@ export function residentNeeds(rows, asks = { read: false, counts: new Map() }, {
   // A spent hold is said only of a resident that runs or is about to (`RESIDENT_KEEPING_STATES`: starting, running or
   // restarting), whatever else is named of it: "it runs without its model key until 00:00 UTC" is not true of one whose
   // state is `paused`, `stopped`, `refused`, `crash-loop`, `elsewhere` or `unknown`.
-  for (const r of rows) if (holdSpent(r) && RESIDENT_KEEPING_STATES.includes(r.state)) out.push({ r, tone: "attention", icon: "key", said: `spent its ${Number.isSafeInteger(r.spend?.holdMicros) ? `${usd(r.spend.holdMicros)} ` : ""}day hold: ${HOLD_SPENT_TEXT}`, act: "open", reasoned: true });
+  for (const r of rows) if (holdSpent(r) && RESIDENT_KEEPING_STATES.includes(r.state)) out.push({ r, tone: "attention", icon: "key", said: r.spend.crashed === true ? `has its ${Number.isSafeInteger(r.spend.holdMicros) ? `${usd(r.spend.holdMicros)} ` : ""}day hold ${HOLD_CRASHED_TEXT}` : `spent its ${Number.isSafeInteger(r.spend?.holdMicros) ? `${usd(r.spend.holdMicros)} ` : ""}day hold: ${HOLD_SPENT_TEXT}`, act: "open", reasoned: true });
   return out;
 }
 

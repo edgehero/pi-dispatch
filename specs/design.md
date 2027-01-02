@@ -27731,7 +27731,9 @@ read the row as invalid).
     record, no settlement, no status, since a successor may already hold the lease. A lost lease is not a record
     reason: a next holder on the same host records that segment `crashed` from its record there (one on another host
     has no record of it and records nothing) and, built with spend, settles it at its reservation
-    (`settled-crashed`).
+    (`settled-crashed`). AMENDED 2027-01-02 (#1889): a fence keeps the container's signed last line and the segment's
+    hold in this process's memory (`slot.unsettled`), nothing stored, and the same process settles from it once it holds
+    the lease again ("Settlement", below), so a Valkey outage or a sleeping computer no longer costs a day its models.
   - The resident's own status key (`resident:status:<name>`) is written only by a script that first compares the lease
     value, so a holder that lost its lease cannot write it. The dollar reserve and the day's ledger, shared with jobs'
     code, are guarded instead by the supervisor's order (a holder that has not renewed for 15 s starts nothing and
@@ -27872,7 +27874,7 @@ read the row as invalid).
   Built with spend (2026-11-30, #1136): for each lease it holds, it first walks `resident:budget-days:<name>` and floors
   every hold of that resident still `held` on each listed day (`settleCrashed`, `settled-crashed`), so it never settles
   a segment another holder is running and never misses one left in an earlier UTC day. The walk runs once per acquire,
-  right after the orphan check and the open local segment's settlement and before any start, and a walk Valkey does not
+  right after the orphan check and the open local segment's settlement (from its kept line first, #1889) and before any start, and a walk Valkey does not
   answer (each call bounded at 2 s) refuses the start as `budget-unreadable` and is asked again on the next tick. It never touches a `pi-job-` or
   `pi-sandbox-` container, and the job reaper never touches a resident (`DES-CONCURRENCY-3`). **A backstop for a dead worker**: a worker that dies leaves its resident's container running
   (the attached client's death does not stop it), so the runner is told its segment's end and ends the segment itself,
@@ -28088,7 +28090,20 @@ read the row as invalid).
     `unresolved` count, which floors a job, and their bounds are carried nowhere.
   The settlement is never below `meteredMicros(cost)`. Without a verified line (a crash, a kill, a worker that died, a
   lost lease), the segment settles at `R` as `settled-crashed`, and the next lease holder settles any segment still
-  `held`. **A rule for every `FLOOR_COUNTERS` member** (`worker/src/dollar-budget.mjs`), each read against its meaning
+  `held`. **A lost lease, AMENDED 2027-01-02 (#1889).** The worker that loses a lease stops the container itself and
+  reads its signed line, and then counted the whole reservation, mostly the rest of the day, as spent. It now keeps the
+  line with the hold (`keepUnsettled`) and, having taken the lease again, settles from it in `settleOpen`, before the
+  walk floors what is `held`. The ledger moves a hold once (compare-and-set), so a holder that floored it in between has
+  the word and nothing moves twice. A start that lost the lease between its reservation and its container used nothing:
+  its hold is kept the same way and given back. A settlement Valkey does not take starts nothing and floors nothing, and is asked
+  again each tick, at most `UNSETTLED_TRIES_MAX` (12) times; then the hold is floored, so a ledger that never takes it
+  keeps no resident down. A worker process that ended, and a container with no signed line, floor as before. The
+  record's reason stays `crashed` (a lost lease is no reason), its `exitAuth` `verified`. **Said apart**: a day's read
+  carries `crashedMicros`, what was counted at a reservation after a crash, and `residentDayCrashed` tells a day such a
+  crash took from one used up (its `spent` mark): `resident list`, doctor and the console say "counted as spent after a
+  crash, AI off until 00:00 UTC". REJECTED: reserving the day in smaller parts, which bounds what one crash takes but
+  cuts a segment off mid-work at every part and changes what the day hold promises; the line written to this host's
+  disk, a second money record to guard for the one case of a worker that also restarted. **A rule for every `FLOOR_COUNTERS` member** (`worker/src/dollar-budget.mjs`), each read against its meaning
   in `image/runner/src/usage-meter.mjs`. CORRECTED 2026-11-30 (#1136), the table as built (`RESIDENT_FLOOR_RULES` and
   `residentSettlement` in `worker/src/resident-segments.mjs`), after the runner's build confirmed each counter. A
   counter above 0 settles by its rule; a counter, `C` or the cost absent from the line means unknown, never 0, and
@@ -29933,6 +29948,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2027-01-02 (#1889, a lost lease keeps the day) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, "Self-fence" and "Settlement": the line a fence keeps, when it settles, who has the word when another holder came first, the bound on asking, and how a day a crash took is told from one used up. |
 | 2027-01-02 (#1883, done since, past the window) | **`DES-OPERATOR-CONSOLE` AMENDED**, a NEW bullet after "A failed job whose work has since been done asks nothing": what is kept, how far back is read and the bounds, and why no key is written. That bullet's "without its own record in the window" is now "nowhere to be read". |
 | 2027-01-01 (#1876, any site for one project) | **`DES-ANY-SITE-AT-THE-PROXY` NEW**: a line in the grant, squid judging the address twice, no plain address, a log of its own, and why an older proxy stops no job. `DES-EGRESS-LISTS-IN-THE-GRANT` UNCHANGED, checked: a job without the switch has the same grant file, byte for byte |
 | 2026-12-28 (#1723, a goal is completed, and then proven) | **`DES-GOALS` AMENDED**, NEW bullets: why two steps, from which day the 7 count, why time alone proves nothing, a task that comes later, where the question stands, and how the Roadmap shows whose task it is. |

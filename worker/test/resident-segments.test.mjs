@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { test } from "node:test";
 import { FLOOR_COUNTERS, SETTLE_SCRIPT } from "../src/dollar-budget.mjs";
 import { RESIDENT_REFUSAL_REASONS } from "../src/residents.mjs";
-import { RESIDENT_BUDGET_UNREADABLE, RESIDENT_DOLLAR_CAP_REASON, RESIDENT_FLOOR_RULES, makeResidentSegments, readResidentDaySpend, residentDayOf, residentDaySpendOf, residentModelSettlement, residentSettlement } from "../src/resident-segments.mjs";
+import { RESIDENT_BUDGET_UNREADABLE, RESIDENT_DOLLAR_CAP_REASON, RESIDENT_FLOOR_RULES, makeResidentSegments, readResidentDaySpend, residentDayCrashed, residentDayOf, residentDaySpendOf, residentModelSettlement, residentSettlement } from "../src/resident-segments.mjs";
 import { RESIDENT_HOLD_BASES, RESIDENT_HOLD_STATES } from "../src/resident-records.mjs";
 import { RESIDENT_BUDGET_PREFIX, addResidentBudgetDay, residentBudgetDaysKey, residentBudgetKey } from "../src/resident-state.mjs";
 import { makeRunBudgetLedger } from "../src/run-budget-ledger.mjs";
@@ -97,12 +97,23 @@ test("a model window on the per-call branch: its own rows plus U, I and the part
 });
 
 test("a day's spend from its ledger: held at its reservation, settled at what it settled, crashed at its reservation, released at nothing, an unreadable amount unknown (#1136)", () => {
-	assert.deepEqual(residentDaySpendOf({ absent: true }), { settledMicros: 0, heldMicros: 0 });
-	assert.deepEqual(residentDaySpendOf({ holds: [{ seq: 1, state: "settled", amountMicros: 900, settledMicros: 300 }, { seq: 2, state: "settled-crashed", amountMicros: 700 }, { seq: 3, state: "released", amountMicros: 600 }, { seq: 4, state: "held", amountMicros: 500 }, { seq: 5, state: "settled", amountMicros: 400 }] }), { settledMicros: 300 + 700 + 400, heldMicros: 500 });
+	assert.deepEqual(residentDaySpendOf({ absent: true }), { settledMicros: 0, heldMicros: 0, crashedMicros: 0 });
+	assert.deepEqual(residentDaySpendOf({ holds: [{ seq: 1, state: "settled", amountMicros: 900, settledMicros: 300 }, { seq: 2, state: "settled-crashed", amountMicros: 700 }, { seq: 3, state: "released", amountMicros: 600 }, { seq: 4, state: "held", amountMicros: 500 }, { seq: 5, state: "settled", amountMicros: 400 }] }), { settledMicros: 300 + 700 + 400, heldMicros: 500, crashedMicros: 700 });
 	assert.deepEqual(residentDaySpendOf({ holds: [{ seq: 1, state: "held", amountMicros: null }] }), { unknown: true });
 	assert.equal(residentDayOf(Date.parse("2026-11-29T23:59:59.999Z")), "2026-11-29");
 	assert.equal(residentDayOf(Date.parse("2026-11-30T00:00:00.000Z")), "2026-11-30");
 	for (const reason of [RESIDENT_DOLLAR_CAP_REASON, RESIDENT_BUDGET_UNREADABLE]) assert.ok(RESIDENT_REFUSAL_REASONS.includes(reason), reason);
+});
+
+test("a day gone to a crash is told apart from a day used up, and from one with something left or still held (#1889)", () => {
+	const H = 4_000_000;
+	const day = (over) => ({ day: "2026-11-29", settledMicros: H, heldMicros: 0, crashedMicros: 3_000_000, spent: false, ...over });
+	assert.equal(residentDayCrashed(day(), H), true);
+	assert.equal(residentDayCrashed(day({ spent: true }), H), false, "used up after an earlier crash");
+	assert.equal(residentDayCrashed(day({ crashedMicros: 0 }), H), false);
+	assert.equal(residentDayCrashed(day({ settledMicros: 3_000_000 }), H), false, "some of it is left: the next segment has its key");
+	assert.equal(residentDayCrashed(day({ settledMicros: 3_000_000, heldMicros: 1_000_000 }), H), false, "a segment holds its key");
+	for (const unread of [null, undefined, { day: "2026-11-29", unreadable: "ETIMEDOUT" }, { day: "2026-11-29", unknown: true, spent: false }]) assert.equal(residentDayCrashed(unread, H), false);
 });
 
 // ── live Valkey ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -532,8 +543,8 @@ test("live Valkey: doctor's read of a resident's day: settled and held amounts f
 	await segs.settle(r.name, a.hold, verifiedLine({ costChargedMicros: 700 }));
 	await segs.open(r.entry, T + 1);
 	// A segment that holds its key reserves the rest of the hold: settled plus held is the hold, and the day is not spent.
-	assert.deepEqual(await readResidentDaySpend(redis, r.name, { now: T + 2 }), { day: "2026-11-29", settledMicros: 700, heldMicros: 4_000_000 - 700, spent: false });
-	assert.deepEqual(await readResidentDaySpend(redis, r.name, { now: Date.parse("2026-11-30T01:00:00.000Z") }), { day: "2026-11-30", settledMicros: 0, heldMicros: 0, spent: false });
+	assert.deepEqual(await readResidentDaySpend(redis, r.name, { now: T + 2 }), { day: "2026-11-29", settledMicros: 700, heldMicros: 4_000_000 - 700, crashedMicros: 0, spent: false });
+	assert.deepEqual(await readResidentDaySpend(redis, r.name, { now: Date.parse("2026-11-30T01:00:00.000Z") }), { day: "2026-11-30", settledMicros: 0, heldMicros: 0, crashedMicros: 0, spent: false });
 	const hung = { hgetall: () => new Promise(() => {}) };
 	assert.deepEqual(await readResidentDaySpend(hung, r.name, { now: T, boundMs: 20 }), { day: "2026-11-29", unreadable: "ETIMEDOUT" });
 	// A segment that ended on a spent hold and settled below its reservation: the day's mark says spent, with money left
@@ -545,4 +556,113 @@ test("live Valkey: doctor's read of a resident's day: settled and held amounts f
 	const spent = await readResidentDaySpend(redis, s.name, { now: T + 2 });
 	assert.deepEqual({ day: spent.day, spent: spent.spent, heldMicros: spent.heldMicros }, { day: "2026-11-29", spent: true, heldMicros: 0 });
 	assert.ok(spent.settledMicros < 4_000_000, `money left over on a spent day: ${spent.settledMicros}`);
+});
+
+/** A supervisor over the live day ledger and the live lease, whose container ends with `lines()` at each stop. */
+function livingOn(r, { runs, lines, at, leases, host = "mini2" }) {
+	const handles = [];
+	const open = {};
+	let segment = 0;
+	return makeResidentSupervisor({
+		entries: () => ({ [r.name]: { ...validEntry(r.name), dayHoldMicros: r.entry.dayHoldMicros } }),
+		workerName: "mini2",
+		venues: { local: { options: async () => ({}), run: (args) => (runs.push({ host, maxCostMicros: args.maxCostMicros, keyless: args.keyless === true }), handles.push(handleOf()), handles.at(-1)), stop: async () => (handles.at(-1)?.finish(143, lines()), {}), listContainers: async () => [], listNetworks: async () => [] } },
+		leaseFor: () => leases.make(host),
+		state: { readPauses: async () => ({ pauses: {}, unreadable: null }), writeStatus: async () => ({ ok: true }), pushSegment: async () => ({ ok: true }), setPaused: async () => ({ ok: true }) },
+		egress: { armed: true, ready: async () => ({ ok: true }), open: async () => ({ ok: true }), close: async () => {}, reattach: async () => ({ ok: true }) },
+		records: {
+			open: (fields) => ((segment += 1), (open[segment] = { segment, startedAt: fields.startedAt, stoppedAt: null, hold: fields.hold ?? null }), { segment }),
+			close: (name, n, fields) => Object.assign(open[n], fields),
+			current: () => (segment === 0 ? null : segment),
+			read: (name, n) => open[n] ?? null,
+			discard: () => true,
+		},
+		audit: { append: () => {} },
+		isPaused: async () => false,
+		withdraw: async () => {},
+		spend: makeResidentSegments({ redis, dollarInputs: r.dollarInputs, now: () => at.t }),
+		models: { prepare: async (entry, { keys }) => ({ keys: keys ? { OPENROUTER_API_KEY: "sk-test-live" } : {}, names: [], sessionModel: null, modelsFile: null }) },
+		residentsDir: tempDir("resident-lease-"),
+		maxTurns: 30,
+		now: () => at.t,
+		monotonic: () => at.t,
+		timers: { setInterval: () => null, clearInterval: () => {} },
+	});
+}
+/** One lease shared by the hosts of a test: `gone` lets it lapse under its holder, as an outage longer than its life does. */
+function sharedLease() {
+	const s = { holder: null, n: 0 };
+	s.gone = () => (s.holder = null);
+	s.make = (host) => {
+		let mine = null;
+		return {
+			acquire: async () => (s.holder !== null ? { held: false, holder: { generation: s.n, host: s.holder.host, token: "x" } } : ((mine = s.holder = { host }), (s.n += 1), { held: true, generation: s.n })),
+			renew: async () => (s.holder === mine ? { ok: true } : { ok: false, lost: true }),
+			release: async () => (s.holder === mine && (s.holder = null), { ok: true }),
+			heldFor: () => mine !== null,
+			generation: () => s.n,
+		};
+	};
+	return s;
+}
+
+test("live Valkey: a lease lost and taken again the same day settles at what the segment used, so its models stay on; and the day hold still bounds the day over several losses (#1889)", { skip }, async () => {
+	await live();
+	const r = resident();
+	const runs = [];
+	const at = { t: T };
+	const leases = sharedLease();
+	let used = 0;
+	const sup = livingOn(r, { runs, at, leases, lines: () => verifiedLine({ costChargedMicros: used, cost: used / 1e6, costCapMicros: runs.at(-1).maxCostMicros }).line });
+	const lose = async () => {
+		leases.gone();
+		at.t += 5_000;
+		await sup.tick();
+		at.t += 5_000;
+		await sup.tick();
+	};
+	await sup.boot();
+	assert.equal(runs[0].maxCostMicros, 4_000_000);
+	await lose();
+	assert.deepEqual(runs.at(-1), { host: "mini2", maxCostMicros: 4_000_000, keyless: false }, "nothing was spent, so the whole day is still there");
+	used = 1_500_000;
+	await lose();
+	assert.deepEqual(runs.at(-1), { host: "mini2", maxCostMicros: 2_500_000, keyless: false });
+	await lose();
+	assert.deepEqual(runs.at(-1), { host: "mini2", maxCostMicros: 1_000_000, keyless: false });
+	used = 1_000_000;
+	await lose();
+	assert.deepEqual(runs.at(-1), { host: "mini2", maxCostMicros: 0, keyless: true }, "the day's hold is used: no loss gives it back");
+	assert.deepEqual(await readResidentDaySpend(redis, r.name, { now: at.t }), { day: "2026-11-29", settledMicros: 4_000_000, heldMicros: 0, crashedMicros: 0, spent: false });
+	assert.equal(await num(`${r.scope.keyPrefix}:2026-11-29`), 4_000_000, "the folder's window holds what was used, once");
+	await sup.stop();
+});
+
+test("live Valkey: another holder that took the lease first has the word: its floor stands, and the line kept here moves nothing (#1889)", { skip }, async () => {
+	await live();
+	const r = resident();
+	const runs = [];
+	const at = { t: T };
+	const leases = sharedLease();
+	const lines = () => verifiedLine({ costChargedMicros: 500, costCapMicros: 4_000_000 }).line;
+	const here = livingOn(r, { runs, at, leases, lines });
+	const there = livingOn(r, { runs, at, leases, lines, host: "mini3" });
+	await here.boot();
+	leases.gone();
+	at.t += 5_000;
+	await here.tick();
+	await there.boot();
+	assert.deepEqual(runs.at(-1), { host: "mini3", maxCostMicros: 0, keyless: true }, "a holder without the line counts the whole reservation");
+	leases.gone();
+	at.t += 5_000;
+	await there.tick();
+	at.t += 5_000;
+	await here.tick();
+	assert.deepEqual(runs.at(-1), { host: "mini2", maxCostMicros: 0, keyless: true });
+	const day = await readResidentDaySpend(redis, r.name, { now: at.t });
+	assert.deepEqual(day, { day: "2026-11-29", settledMicros: 4_000_000, heldMicros: 0, crashedMicros: 4_000_000, spent: false });
+	assert.equal(residentDayCrashed(day, r.entry.dayHoldMicros), true);
+	assert.equal(await num(`${r.scope.keyPrefix}:2026-11-29`), 4_000_000);
+	await here.stop();
+	await there.stop();
 });

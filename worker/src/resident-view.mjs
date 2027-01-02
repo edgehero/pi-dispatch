@@ -19,6 +19,8 @@
  *                                `egressUnread` (issue #1158)
  *   where it runs elsewhere      `residentElsewhereOf`, from the lease `readResidents` gives, the rule doctor and the CLI
  *                                judge by too (issue #1153)
+ *   a day lost to a crash        `residentDayCrashed` and its words, the rule `resident list` and doctor say it by (issue
+ *                                #1889)
  *   the name rule                `residentNameProblem`, so a page refuses a name before any read
  *   its pages on this host       `readResidentPagesManifest`, the store's manifest of a resident's pages, bounded and
  *                                validated (issue #1162)
@@ -33,6 +35,7 @@ export { RESIDENT_NAME_RE, residentNameProblem } from "./container-names.mjs";
 export { RESIDENT_REFUSAL_REASONS, residentEntryDigest } from "./residents.mjs";
 export { RESIDENT_AUDIT_EVENTS, RESIDENT_HOLD_BASES, RESIDENT_LOG_CAP_BYTES, RESIDENT_LOG_LINES_SHOWN, RESIDENT_LOG_TAIL_BYTES, RESIDENT_SEGMENT_REASONS, listResidentLogs, readResidentAuditRows, readResidentLogTail } from "./resident-records.mjs";
 export { RESIDENT_AUDIT_COPY_DAYS, RESIDENT_AUDIT_COPY_ROWS_MAX, readResidentAuditCopy, readResidentAuditHosts } from "./resident-audit-copy.mjs";
+export { RESIDENT_DAY_CRASHED_TEXT, residentDayCrashed } from "./resident-segments.mjs";
 export { readResidentFeedCopy } from "./resident-feed-filter.mjs";
 export { FLEET_CHAT_PAUSE_BY, RESIDENT_EGRESS_UNREAD_TEXT, RESIDENT_PAUSE_KINDS, RESIDENT_RESTART_TTL_MS, RESIDENT_SEGMENTS_MAX, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, askResidentRestart, clearResidentPaused, parsePausedRow, readResidentPage, readResidentPauses, readResidentRestart, readResidents, residentEgressLostText, residentPauseKindWords, residentPauseWords, residentElsewhereOf, setResidentPaused } from "./resident-state.mjs";
 export { readResidentPagesManifest } from "./resident-pages.mjs";

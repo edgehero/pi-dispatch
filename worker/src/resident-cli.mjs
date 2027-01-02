@@ -38,6 +38,7 @@ import { formatMicros } from "./money.mjs";
 import { escapeControls } from "./projects.mjs";
 import { RESIDENT_LOG_LINES_SHOWN, makeResidentAudit, currentResidentSegment, readResidentLogTail } from "./resident-records.mjs";
 import { readResidentLease } from "./resident-lease.mjs";
+import { RESIDENT_DAY_CRASHED_TEXT, residentDayCrashed } from "./resident-segments.mjs";
 import { RESIDENT_EGRESS_UNREAD_TEXT, askResidentRestart, residentPauseWords, clearResidentPaused, readResidentPause, readResidentPauses, readResidentRestart, readResidents, residentEgressLostText, residentElsewhereOf, setResidentPaused } from "./resident-state.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 
@@ -74,7 +75,7 @@ const usd = (micros) => `$${formatMicros(micros)}`;
 function spendPart(entry, spend) {
 	if (spend === undefined || !Number.isSafeInteger(entry?.dayHoldMicros)) return null;
 	if (!spend || spend.unreadable || spend.unknown || !Number.isSafeInteger(spend.settledMicros) || !Number.isSafeInteger(spend.heldMicros)) return `today: its spend against its ${usd(entry.dayHoldMicros)} day hold could not be read`;
-	return `today (UTC ${spend.day}): hold ${usd(entry.dayHoldMicros)}, settled ${usd(spend.settledMicros)}, held ${usd(spend.heldMicros)}`;
+	return `today (UTC ${spend.day}): hold ${usd(entry.dayHoldMicros)}, settled ${usd(spend.settledMicros)}, held ${usd(spend.heldMicros)}${residentDayCrashed(spend, entry.dayHoldMicros) ? `, ${RESIDENT_DAY_CRASHED_TEXT}` : ""}`;
 }
 
 /** One line of `list` for a resident: its name, then what its worker last said, then its spend, its stored pause and lease. */
