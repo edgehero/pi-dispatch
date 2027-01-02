@@ -20,6 +20,22 @@ test("returnPathOf accepts the console's own pages with a query their parser tak
   for (const bad of refused) assert.equal(returnPathOf(bad), null, JSON.stringify(bad));
 });
 
+test("the address of a whole new goal comes back after a sign-in, and no other page's gets that room (issue #1912)", () => {
+  const link = (n) => `/goals?${new URLSearchParams({ form: "new", name: "é".repeat(120), why: "é".repeat(n), day: "2027-01-15", label: "billing", helps: "g00000000000a" })}`;
+  const long = link(460);
+  assert.ok(long.length > 1024 * 3 && long.length <= 4096);
+  assert.equal(returnPathOf(long), long);
+  assert.equal(returnPathOf(link(600)), null, "past the room of Goals");
+  const full = link(545);
+  assert.ok(full.length > 4000 && full.length <= 4096, String(full.length));
+  assert.equal(returnPathOf(full), full, "up to the last of that room");
+  // A page that takes an address as long as this one, by its own parser: only the room differs.
+  const draft = (n) => `/automation/triggers/new?${new URLSearchParams({ draft: JSON.stringify({ kind: "schedule", task: "a".repeat(n) }) })}`;
+  assert.notEqual(returnPathOf(draft(200)), null, "the page takes it");
+  assert.equal(returnPathOf(draft(1200)), null, "and not past 1024 characters");
+  assert.equal(returnPathOf(`/goals?form=new&name=${"a".repeat(121)}`), null, "one the page refuses is no way back");
+});
+
 /** Run the console script on a fake login-code page with fragment `hash`; the server answers `answer`. */
 async function signIn(hash, answer) {
   const posted = [];

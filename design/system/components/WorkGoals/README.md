@@ -16,7 +16,7 @@ Goals over time: every goal with its subgoals, what happened to each and when, a
 - **pi suggests**: how the goals could be organised better, the first one to look at here: tasks without a goal, a new subgoal, a link, another day. **Organise with pi** asks for a look at all of it.
 - **What pi proposes** is one set of changes, each to keep or leave out, with what it does to the goals' slack. One Confirm, one Undo. The same set comes from the Assistant.
 - **What pi may do** is a person's to set, a kind of change at a time, as a roadmap's is. Giving a task a goal is on, since it starts nothing and has an Undo. pi never says that a goal is completed or proven, and only a person ends one.
-- **New goal** asks for a name, what it is for in one sentence, a day if there is one, and the goals it helps, more than one if you like. A preview and a Confirm follow.
+- **New goal** asks for a name, what it is for in one sentence, a day if there is one, and the goals it helps, more than one if you like. A preview and a Confirm follow. A link can fill it in (#1912): the form then says so, and says what of the link could not be.
 - **Three levels** at most: a goal, its subgoals and theirs. 8 subgoals under one goal at most. There is no limit on goals.
 - **Its other states** stand under the page on this card, never on it.
 

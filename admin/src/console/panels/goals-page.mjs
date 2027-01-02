@@ -8,6 +8,7 @@
  * slack and the counts; the forms are an operator's on a console that takes changes.
  */
 import { GOAL_NAME_MAX, GOAL_SUBGOALS_MAX, GOAL_WHY_MAX, isGoalId } from "@edgehero/pi-dispatch/goals";
+import { dayNumberOf } from "@edgehero/pi-dispatch/project-goal";
 import { GOAL_NEWS_KEPT } from "@edgehero/pi-dispatch/goal-story";
 import { partsOf } from "@edgehero/pi-dispatch/project-parts";
 import { listed } from "../../words.mjs";
@@ -18,6 +19,7 @@ import * as ui from "../kit.mjs";
 import { changesOffered, count, plural } from "./common.mjs";
 import { goalsPiMay, goalsPiProposal, goalsPiTips, organiseButton } from "./goals-pi.mjs";
 import { card, line, operatorOf, projectTag } from "./project-list-parts.mjs";
+import { note, say } from "./project-parts.mjs";
 
 export const GOALS_WORDS = Object.freeze({
   sub: "What the work is for, and whether it gets there in time.",
@@ -29,7 +31,7 @@ export const GOALS_WORDS = Object.freeze({
   holds: "What holds them up", holdsNone: "Nothing waits for a person.",
   free: "without a goal", freeSay: "They count for no goal.", freeAct: "Give each one its goal on that goal's page, or say that it needs none.",
   map: "How they hang together", mapNone: "No goal helps another one yet. Open a goal and let it help one.",
-  make: "New goal", when: "When a goal moves", whenFoot: "It goes back when a part of it breaks. Its 7 days start again once the part works. A worker looks every 10 minutes.",
+  make: "New goal", linked: "A link filled this in. Nothing is made before you confirm.", when: "When a goal moves", whenFoot: "It goes back when a part of it breaks. Its 7 days start again once the part works. A worker looks every 10 minutes.",
 });
 const W = GOALS_WORDS;
 /** The rules of a goal's state, for the page, the docs and the tests. */
@@ -42,6 +44,10 @@ export const GOAL_MOVES = Object.freeze([
 export const GOAL_FILTERS = Object.freeze(["you", "late", "ontime", "noday", "unknown", "completed", "proven", "ended"]);
 /** The chips over What happened: which marks each shows. */
 export const NEWS_FILTERS = Object.freeze({ done: "Completed", reached: "Proven", moved: "Days moved", back: "Went back", you: "Waited for you" });
+/** Issue #1912: what a link may fill in of a new goal, beside `helps` and `project`. */
+export const GOAL_LINK_FIELDS = Object.freeze(["name", "why", "day", "label"]);
+/** The longest label the form takes, and so a link too; a forge may have longer ones. */
+export const GOAL_LABEL_TYPED_MAX = 100;
 const NEWS_MORE = 200;
 /** Which lines each of them shows: a goal that was completed or proven, and never an answer or a task that has the same mark. */
 const inNews = { done: (e) => e.k === "completed", reached: (e) => e.k === "proven" || (e.k === "part" && e.to === "proven"), moved: (e) => markOf(e) === "moved", back: (e) => markOf(e) === "back", you: (e) => markOf(e) === "you" };
@@ -59,8 +65,10 @@ const FILTER_WORDS = Object.freeze({ you: "Needs you", late: "Late", ontime: "On
 const chipLink = (words, n, href, on) => html`<a class="chip${on ? " chip--on" : ""}" href="${href}"${on ? html` aria-current="true"` : null}>${words}${n === null ? null : ` ${count(n)}`}</a>`;
 /** A query of the goals' pages as an address has it: `open` a list, `all` a 1. */
 export const goalQuery = (q) => Object.fromEntries(Object.entries({ ...q, ...(Array.isArray(q.open) && { open: q.open.length === 0 ? "none" : q.open.join(",") }), ...(q.all === true && { all: "1" }) }).filter(([, v]) => v !== null && v !== undefined && v !== "" && v !== false));
+/** What a link filled in stays in that one address: no tab, filter or Close carries a goal's words on. */
+const NO_WORDS = Object.freeze(Object.fromEntries(GOAL_LINK_FIELDS.map((key) => [key, null])));
 /** The address of this page with something of its query another. */
-const at = (view, more, hash = "") => `${hrefOf("goals", goalQuery({ ...view.query, ...more }))}${hash}`;
+const at = (view, more, hash = "") => `${hrefOf("goals", goalQuery({ ...view.query, ...NO_WORDS, ...more }))}${hash}`;
 const drawnFor = (view) => { const goals = goalsOf(view) ?? []; return typeof view.query?.project === "string" ? goals.filter((g) => g.projects.includes(view.query.project)) : goals; };
 
 export function goalsHeadEnd(view) {
@@ -225,20 +233,36 @@ export function goalsMap(view) {
 
 const box = (list, value, words, on) => html`<label class="wf-check"><input type="checkbox" data-in-list="${list}" name="${list}" value="${value}"${on ? html` checked` : null}> ${words}</label>`;
 const group = (words, hint, boxes) => (boxes.length === 0 ? null : html`<p class="field__l">${words}</p><div class="ae-tools" role="group" aria-label="${words}">${boxes}</div>${hint === null ? null : html`<p class="field__hint">${hint}</p>`}`);
+/**
+ * What a link filled in of a new goal (issue #1912), `{ name, why, day, label }`, and what of it could not be: a day that has gone by, a goal or a
+ * project that is not there, or that could not be read. Said, because a field that is empty or not ticked reads as if the link never named it. `filled` whether it
+ * holds a goal's words: the console's own links name a project or a goal alone.
+ */
+function linked(view, { goals, projects, known, today }) {
+  const q = view.query ?? {};
+  const past = q.day !== undefined && dayNumberOf(q.day) < today;
+  const not = [
+    past ? "Its day has gone by, so By is empty. Pick another." : null,
+    q.helps !== undefined && !goals.some((g) => g.id === q.helps) ? (view.data.goals.newer > 0 ? "The goal it was to help is not shown here: it is not there, was ended, or a newer release of pi-dispatch wrote it." : "The goal it was to help is not there, or was ended.") : null,
+    q.project !== undefined && !projects.some((p) => p.id === q.project) ? (known ? "The project it names is not there." : "The projects could not be read, so the one it names is not ticked.") : null,
+  ].filter((words) => words !== null);
+  return { name: q.name, why: q.why, label: q.label, own: past ? undefined : q.day, not, filled: GOAL_LINK_FIELDS.some((key) => q[key] !== undefined) };
+}
 /** The fields of a goal, to make one or to change `g`. Every field is sent, and an empty one goes. */
 export function goalForm(view, g = null, { parts: open = false } = {}) {
   const id = g === null ? "wgn" : "wgc";
   const goals = live(goalsOf(view) ?? []);
   const projects = Array.isArray(view.data.snapshot?.projects?.projects) ? view.data.snapshot.projects.projects : [];
   const { today } = view.data.goals;
-  const given = g ?? { helps: [], parts: [], named: typeof view.query?.project === "string" ? [view.query.project] : [], ...(isGoalId(view.query?.helps) && { helps: [view.query.helps] }) };
+  const link = g === null ? linked(view, { goals, projects, known: Array.isArray(view.data.snapshot?.projects?.projects), today }) : null;
+  const given = g ?? { ...link, helps: [], parts: [], named: typeof view.query?.project === "string" ? [view.query.project] : [], ...(isGoalId(view.query?.helps) && { helps: [view.query.helps] }) };
   const field = (key, label, hint, more) => ui.field({ label, id: `${id}-${key}`, hint, control: ui.input({ id: `${id}-${key}`, name: key, sendsEmpty: true, ...(hint === null ? {} : { describedBy: `${id}-${key}-hint` }), ...more }) });
   const helps = goals.filter((x) => x.id !== g?.id && (g === null || !x.helps.includes(g.id)));
   // A part or a project that is gone from projects.json stays on the goal until a person takes it off.
   const parts = [...projects.flatMap((p) => partsOf(p).map((part) => [`${p.id}/${part.id}`, `${part.name} of ${p.id}`])), ...given.parts.filter((p) => !projects.some((x) => x.id === p.project && partsOf(x).some((y) => y.id === p.part))).map((p) => [`${p.project}/${p.part}`, `${p.part} of ${p.project}, which is gone`])];
   const chosen = new Set(given.parts.map((p) => `${p.project}/${p.part}`));
   const own = g === null ? null : html`<input type="hidden" name="goal" value="${g.id}">`;
-  return html`<form class="act wf-cardform" data-action="${g === null ? "goal-make" : "goal-change"}" autocomplete="off">${own}${field("name", "Name", null, { value: g?.name ?? "", maxlength: GOAL_NAME_MAX, required: true })}${field("why", "What it is for", "One sentence. It stands on the goal's page and on the map.", { value: g?.why ?? "", maxlength: GOAL_WHY_MAX })}${field("day", "By", "Leave it empty for a goal with no day.", { type: "date", value: g?.own ?? "", min: g === null ? new Date(today * DAY_MS).toISOString().slice(0, 10) : null })}${group("It helps", `A goal can help several others, and has at most ${GOAL_SUBGOALS_MAX} subgoals. Goals go three levels deep.`, helps.map((x) => box("helps", x.id, x.name, given.helps.includes(x.id))))}<details class="wf-fold"${open || given.parts.length > 0 || given.named.length > 0 || g?.label !== undefined ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>What belongs to it</b><span>parts, projects or a label; you can also give it a task yourself</span></summary><div class="wf-fold__b">${group("Parts", "It is completed when each of them works and its tasks are done. A task of a part is for this goal.", parts.map(([key, words]) => box("parts", key, words, chosen.has(key))))}${group("Whole projects", "What is in Now and Next of a project counts for it, until tasks there have a goal of their own.", projects.map((p) => box("projects", p.id, p.id, given.named.includes(p.id))))}${field("label", "Label", "Every open task with this label on the forge is for this goal.", { value: g?.label ?? "", maxlength: 100 })}</div></details><div class="tk__acts">${ui.btn({ type: "submit", kind: ["primary", "sm"], icon: "eye", label: g === null ? "Preview the goal" : "Preview the change" })}</div></form>`;
+  return html`<form class="act wf-cardform" data-action="${g === null ? "goal-make" : "goal-change"}" autocomplete="off">${own}${link === null ? null : html`${link.filled ? note(W.linked) : null}${link.not.map((words) => say(words, "attention", "fix"))}`}${field("name", "Name", null, { value: given.name ?? "", maxlength: GOAL_NAME_MAX, required: true })}${field("why", "What it is for", "One sentence. It stands on the goal's page and on the map.", { value: given.why ?? "", maxlength: GOAL_WHY_MAX })}${field("day", "By", "Leave it empty for a goal with no day.", { type: "date", value: given.own ?? "", min: g === null ? new Date(today * DAY_MS).toISOString().slice(0, 10) : null })}${group("It helps", `A goal can help several others, and has at most ${GOAL_SUBGOALS_MAX} subgoals. Goals go three levels deep.`, helps.map((x) => box("helps", x.id, x.name, given.helps.includes(x.id))))}<details class="wf-fold"${open || given.parts.length > 0 || given.named.length > 0 || given.label !== undefined ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>What belongs to it</b><span>parts, projects or a label; you can also give it a task yourself</span></summary><div class="wf-fold__b">${group("Parts", "It is completed when each of them works and its tasks are done. A task of a part is for this goal.", parts.map(([key, words]) => box("parts", key, words, chosen.has(key))))}${group("Whole projects", "What is in Now and Next of a project counts for it, until tasks there have a goal of their own.", projects.map((p) => box("projects", p.id, p.id, given.named.includes(p.id))))}${field("label", "Label", "Every open task with this label on the forge is for this goal.", { value: given.label ?? "", maxlength: GOAL_LABEL_TYPED_MAX })}</div></details><div class="tk__acts">${ui.btn({ type: "submit", kind: ["primary", "sm"], icon: "eye", label: g === null ? "Preview the goal" : "Preview the change" })}</div></form>`;
 }
 export function goalsNew(view) {
   if (view.query?.form !== "new" || goalsOf(view) === null || !changesOffered(view)) return null;

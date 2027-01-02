@@ -22,6 +22,31 @@ give it a task, say that it is completed, or end it. Each shows a preview with w
 log and has an Undo. Only a signed-in operator can: no agent, job or page a job made changes a goal. pi can, as far as you
 [let it](#what-pi-may-do), and the Assistant can only ask it to look.
 
+### A link that fills in New goal
+
+Anybody who knows what the goal is can write the link for you: an agent in a terminal, a colleague, a page of your own. It opens **New goal** with everything filled in. You look, change what you like, and confirm as always. Opening it makes
+nothing and writes nothing.
+
+```
+https://<your console>/goals?form=new&name=Customers+can+pay+by+invoice&why=A+customer+without+a+card+can+still+buy.&day=2027-02-01&label=invoices&helps=g0123456789ab&project=web#p-wgl-new
+```
+
+| In the link | What it fills in |
+|---|---|
+| `form=new` | always there: it opens the form |
+| `name` | the name, at most 120 characters |
+| `why` | what it is for, at most 600 characters on one line |
+| `day` | its day, as `2027-02-01` |
+| `label` | the label whose tasks are for it, at most 100 characters |
+| `helps` | one goal it helps, by its id: the last part of the address of that goal's page, `/goals/<id>` |
+| `project` | one whole project that belongs to it, by its id |
+| `#p-wgl-new` | at the end: the page opens at the form |
+
+Each may be left out. Write each value as an address needs it (`encodeURIComponent` or `URLSearchParams` in a script). A value that no goal may have is refused, with what is wrong with it. A day that went by, or a goal or project that is not
+there, leaves that field empty, and the form says so. If you have to sign in first, you come back to the filled form, unless the link is longer than 4096 characters.
+
+The words stand in the link, so they stay in the history of your browser and wherever the link was sent. Put no secret in it.
+
 ## Subgoals
 
 A goal that helps another one is its subgoal. One subgoal can help several goals: it stands under each of them, and it is the same goal everywhere, so

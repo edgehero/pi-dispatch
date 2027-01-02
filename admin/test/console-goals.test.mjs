@@ -6,11 +6,11 @@ import { agentReadProjection } from "../src/agent-read.mjs";
 import { holdsToAnswer } from "../src/console/panels/needs.mjs";
 import { GOAL_SET_ACTION_NAMES } from "../src/console/goals-actions.mjs";
 import { eventWords } from "../src/console/goals-draw.mjs";
-import { loadPageData, pageQueryString, parsePageQuery } from "../src/console/pages.mjs";
+import { loadPageData, PAGES, pageQueryString, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { GOAL_FILTERS, goalRows, goalsHolds, holdsOf } from "../src/console/panels/goals-page.mjs";
 import { GOAL_FORMS } from "../src/console/panels/goal-page.mjs";
 import { goalsData, goalsDeps } from "./helpers/goal-reads.mjs";
-import { DECIDE, ago, dayOn, drawGoals, EVENTS, gh, goalDepsOf, GOALS, GOALS_DRAW, GOAL_PARKED, ID, LOOK, lookOf, road, SAMPLE, TITLES } from "./helpers/goals-goldens.mjs";
+import { DECIDE, ago, dayOn, drawGoals, EVENTS, gh, goalDepsOf, goalLink, GOALS, GOALS_DRAW, GOAL_PARKED, ID, LOOK, lookOf, road, SAMPLE, TITLES } from "./helpers/goals-goldens.mjs";
 import { livePanels, PAGES_NOW } from "./helpers/project-page-goldens.mjs";
 import { wentTo } from "./helpers/press.mjs";
 
@@ -192,6 +192,81 @@ test("what a person can do is one form at a time, and a console that takes no ch
   for (const form of GOAL_FORMS) assert.equal((await formOf(form, ID.exports, { readOnly: true })).includes("<form"), false, form);
   assert.deepEqual(actions(panel(await page("goals", "form=new"), "p-wgl-new")), ["goal-make"]);
   for (const name of ["goal-make", "goal-change", "goal-help", "goal-task", "goal-end", "goal-reached", "goal-place"]) assert.ok(GOAL_SET_ACTION_NAMES.includes(name));
+});
+
+test("a link fills in a new goal whole, its words are text, and no other address of the page has them (issue #1912)", async () => {
+  const fields = { name: "Customers can pay by invoice", why: "A customer without a card can still buy.", day: dayOn(60), label: "invoices" };
+  const html = panel(await page("goals", goalLink({ ...fields, helps: ID.launch, project: "api" })), "p-wgl-new");
+  for (const [key, value] of Object.entries(fields)) assert.match(html, new RegExp(`<input id="wgn-${key}"[^>]* value="${value}"`), key);
+  assert.match(html, new RegExp(`name="helps" value="${ID.launch}" checked`));
+  assert.match(html, /name="projects" value="api" checked/);
+  assert.match(html, /<details class="wf-fold" open>/, "the label stands in sight");
+  assert.match(said(html), /A link filled this in\. Nothing is made before you confirm\./);
+  assert.doesNotMatch(said(html), /gone by|is not there/);
+  // Nothing says so where nobody filled anything in.
+  assert.doesNotMatch(said(await page("goals", `form=new&helps=${ID.launch}&project=api`)), /A link filled/);
+  for (const more of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) assert.ok(!(await page("goals", goalLink(fields), more)).includes("<form class=\"act wf-cardform\""), JSON.stringify(more));
+  const whole = await page("goals", goalLink({ ...fields, show: "late", project: "api" }));
+  const links = [...whole.slice(whole.indexOf("<main")).matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+  assert.ok(links.some((href) => href.includes("form=new")), "the tabs keep the form");
+  // Reload alone is this very address again.
+  const held = links.filter((href) => /invoice|card|why=|label=|name=/.test(href));
+  assert.equal(held.length, 1, held.join(" "));
+  assert.match(whole.slice(whole.indexOf(`href="${held[0]}"`)).split("</a>")[0], /Reload$/);
+  const evil = `<img src=x onerror=alert(1)>"'&`;
+  const marked = await page("goals", goalLink({ name: evil, why: evil, label: evil }));
+  assert.ok(!marked.includes("<img src=x") && marked.includes("&lt;img src=x"));
+});
+
+test("a link with a day that went by, or a goal or project that is not there, says so beside the empty field (issue #1912)", async () => {
+  const form = async (more) => { const html = panel(await page("goals", goalLink(more)), "p-wgl-new"); return [html, said(html)]; };
+  const [late, words] = await form({ day: dayOn(-1) });
+  assert.match(words, /Its day has gone by, so By is empty\. Pick another\./);
+  assert.match(late, /<input id="wgn-day"[^>]* value=""/);
+  assert.doesNotMatch((await form({ day: dayOn(0) }))[1], /gone by/, "today is a day");
+  for (const helps of [ID.old, "g0000000000aa"]) assert.match((await form({ helps }))[1], /The goal it was to help is not there, or was ended\./, helps);
+  assert.match((await form({ project: "gone" }))[1], /The project it names is not there\./);
+  // A link that names these two alone holds no goal's words, and says the same of them.
+  const two = said(panel(await page("goals", `form=new&helps=${ID.old}&project=gone`), "p-wgl-new"));
+  assert.match(two, /The goal it was to help is not there, or was ended\. The project it names is not there\./);
+  assert.doesNotMatch(two, /A link filled/);
+  // What could not be read is not said to be gone.
+  const unsure = said(panel(await page("goals", goalLink({ helps: "g0000000000aa", project: "api" }), { data: (d) => ({ ...d, goals: { ...d.goals, newer: 1 }, snapshot: { ...d.snapshot, projects: { problem: "x" } } }) }), "p-wgl-new"));
+  assert.match(unsure, /or a newer release of pi-dispatch wrote it\. The projects could not be read, so the one it names is not ticked\./);
+});
+
+test("the Assistant beside a goal a link filled in is told the page and none of its words, in an address it takes (issue #1912)", async () => {
+  const link = goalLink({ why: "A customer without a card can still buy. ".repeat(12).trim(), helps: ID.launch });
+  const { data } = await drawGoals("goals", { query: link });
+  const { html } = await renderPage("goals", { query: parsePageQuery("goals", new URLSearchParams(link)).query, session: { name: "ops", role: "operator" }, data, readOnly: false, theme: null, flash: null, maxStreams: 4, fleetChat: { declared: true, dock: "open" } });
+  const { path: about } = JSON.parse(decodeURIComponent(/data-chat-about="([^"]*)"/.exec(String(html))[1]));
+  assert.ok(typeof about === "string" && about.startsWith("/goals?") && about.includes("form=new") && about.includes(ID.launch), String(about));
+  assert.doesNotMatch(about, /invoice|card|why|name=|label/);
+  assert.ok(about.length <= 300);
+});
+
+test("what a link fills in is held to what a goal may hold, goes with the form alone, and is never repeated (issue #1912)", () => {
+  const long = (n) => "évil".repeat(Math.ceil(n / 4)).slice(0, n);
+  const parse = (more) => parsePageQuery("goals", new URLSearchParams(goalLink(more)));
+  for (const [more, why] of [
+    [{ name: long(121) }, "name must be 1 to 120 characters"], [{ name: long(300) }, "name must be 1 to 120 characters"], [{ name: "évil\névil" }, "name must be on one line"], [{ name: "  " }, "name must be 1 to 120 characters"],
+    [{ why: long(601) }, "why is longer than 600 characters"], [{ why: "évil\névil" }, "why must be on one line"], [{ why: "évil\u0000" }, "why holds a control character"],
+    [{ day: "2027-02-30" }, "day must be a real day from 2000 to 2099, such as 2027-01-15"], [{ day: "évil" }, "day must be a real day from 2000 to 2099, such as 2027-01-15"], [{ label: long(101) }, "label must be 1 to 100 characters"], [{ label: "  " }, "label must be 1 to 100 characters"], [{ why: "évil\tévil" }, "why must be on one line"], [{ why: "évil\révil" }, "why must be on one line"],
+  ]) assert.equal(parse(more).refusal, why);
+  assert.match(parse({ name: "évil\u202e" }).refusal, /^name holds /);
+  for (const key of ["name", "why", "day", "label"]) {
+    const value = key === "day" ? "2027-01-15" : "évil";
+    for (const form of ["", "&form=pi", "&form=proposed"]) assert.equal(parsePageQuery("goals", new URLSearchParams(`${key}=${encodeURIComponent(value)}${form}`)).refusal, `${key} goes with form=new`);
+    assert.equal(parsePageQuery("goals", new URLSearchParams(`form=new&${key}=${value}&${key}=${value}`)).refusal, `${key} is given more than once`);
+  }
+  const full = { name: long(120), why: long(600), day: "2027-01-15", label: long(100), helps: ID.launch };
+  const { query } = parse(full);
+  assert.deepEqual({ ...query }, { form: "new", ...full });
+  assert.deepEqual({ ...parse({ name: "  Pay by invoice ", why: " So they buy. ", label: " invoices " }).query }, { form: "new", name: "Pay by invoice", why: "So they buy.", label: "invoices" }, "without the spaces around it");
+  // No other page gets the room of a sentence, also not for a key of the same name.
+  const refusals = Object.keys(PAGES).filter((name) => name !== "goals").flatMap((name) => ["name", "label"].map((key) => parsePageQuery(name, new URLSearchParams({ [key]: "a".repeat(300) })).refusal)).filter((why) => !/ page takes /.test(why));
+  assert.ok(refusals.length >= 10 && refusals.every((why) => /^(name|label) is longer than 256 characters$/.test(why)), refusals.join("; "));
+  assert.deepEqual(parsePageQuery("goals", new URLSearchParams(pageQueryString("goals", query))).query, query);
 });
 
 test("a goal that was made opens on its own page, and one taken out again leads back to Goals (issue #1724)", async () => {

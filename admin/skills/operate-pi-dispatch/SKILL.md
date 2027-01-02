@@ -38,6 +38,11 @@ requests, with `pi-dispatch requests list`, `show`, `answer`, `report`, `tick` a
 - An answer starts a run and counts toward the person's limit of the day. A 429 means that the day is used up: say so, and do not try again before the next day.
 - A refusal is final: tell the person, and give them the request's page. Do not use another token, and never open the tokens file.
 
+Only a person makes a goal. When they told you what it is, give them a link that fills in the form, and say that they still
+have to confirm it: `<console>/goals?form=new&name=…&why=…&day=YYYY-MM-DD&label=…&helps=<goal id>&project=<project id>#p-wgl-new`,
+each value encoded for an address, each but `form=new` left out where they did not say it. `docs/goals.md` has the bounds. Put in
+what they said, never a guess or a secret.
+
 Upgrade both the console and runtime on that host before minting an agent token: older versions reject the whole
 file containing an unknown role. Revocation ends sessions at their next request.
 

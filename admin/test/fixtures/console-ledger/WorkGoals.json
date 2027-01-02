@@ -1,7 +1,7 @@
 {
   "card": "WorkGoals",
   "pr": 1674,
-  "words":"74e9314422385548fe3410af7598e24e3810703f4e336f16596b49c06d223e35",
+  "words":"b87b14d9e135bc149953229dbfe0b9403d630183ef2c6b7de20b97d4a995278d",
   "elements": [
     {"el":"p-wgl-time","kind":"panel","status":"new","source":"admin/src/console/panels/goals-page.mjs#goalsTime","golden":["goals.operator","panels/goals.operator","panels/goals.viewer","panels/goals-none.operator"],"shows":"Over time"},
     {"el":"p-wgl-news","kind":"panel","status":"new","source":"admin/src/console/panels/goals-page.mjs#goalsNews","golden":["panels/goals.operator","panels/goals.viewer"],"shows":["What happened","Days moved","Went back"]},
@@ -25,6 +25,8 @@
     {"el":"What pi proposes is one set, each to keep or leave out, with what it does to the slack; one Confirm, one Undo","kind":"readme","status":"new","panel":"p-wgl-proposal","source":"admin/src/console/panels/goals-pi.mjs#goalsPiProposal","golden":["panels/goals-pi-proposed.operator"],"shows":["data-action=\"goals-keep\"","2 days of slack","one Undo takes all of it back"],"reason":"a new goal and what it helps are one line, since neither stands without the other"},
     {"el":"What pi may do is a person's to set, a kind of change at a time; giving a task a goal is on, reached is never pi's and ended only a person's","kind":"readme","status":"new","panel":"p-wgl-may","source":"admin/src/console/panels/goals-pi.mjs#goalsPiMay","golden":["panels/goals-pi-may.operator"],"shows":["alone, with Undo","asks you","only you"]},
     {"el":"New goal asks for a name, what it is for, a day if there is one, and the goals it helps","kind":"readme","status":"new","panel":"p-wgl-new","source":"admin/src/console/panels/goals-page.mjs#goalForm","golden":["panels/goals-new.operator"],"shows":["Leave it empty for a goal with no day.","data-action=\"goal-make\""]},
+    {"el":"New goal, from a link","kind":"state","status":"new","panel":"p-wgl-new","source":"admin/src/console/panels/goals-page.mjs#goalForm","golden":["panels/goals-new-linked.operator"],"shows":["A link filled this in. Nothing is made before you confirm.","Customers can pay by invoice"]},
+    {"el":"A link from last week","kind":"state","status":"new","panel":"p-wgl-new","source":"admin/src/console/panels/goals-page.mjs#goalForm","golden":["panels/goals-new-linked-gone.operator"],"shows":["Its day has gone by, so By is empty. Pick another.","The goal it was to help is not there, or was ended."]},
     {"el":"Three levels at most, 8 subgoals under one goal","kind":"readme","status":"new","panel":"p-wgl-new","source":"admin/src/console/panels/goals-page.mjs#goalForm","golden":["panels/goals-new.operator"],"shows":["at most 8 subgoals"],"reason":"a fourth level, a ninth subgoal and a circle are refused in the preview, which names the goals"},
     {"el":"Each goal's state, slack and path, and what changed when","kind":"provides","status":"new","panel":"p-wgl-time","source":"admin/src/console/goals-load.mjs#loadGoalsPage","golden":["panels/goals.operator"],"shows":"24 Oct"},
     {"el":"No goals yet","kind":"state","status":"new","panel":"p-wgl-time","source":"admin/src/console/panels/goals-page.mjs#goalsTime","golden":["panels/goals-none.operator"],"shows":"No goals yet."},

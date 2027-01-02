@@ -197,6 +197,8 @@ def goals_page():
         [gmark("done") + " <b>Completed</b>", "its tasks are done and its parts work, or you say so. With subgoals: all of them are completed"], [gmark("proven") + " <b>Proven</b>", "it then worked for 7 days, a test passed and nothing broke. With subgoals: all of them are proven"]]) + note("It goes back when a part of it breaks. Its 7 days start again once the part works."), id_="p-wgl-when")
     states = wcard("In every state", tile_row(
         state_tile(None, "No goals yet", "Say what everything works toward, in one line.", btn("New goal", "", "plus")),
+        state_tile(None, "New goal, from a link", "A link filled this in. Nothing is made before you confirm."),
+        state_tile("fix", "A link from last week", "Its day has gone by, so By is empty. Pick another."),
         state_tile("ready", "pi did something alone", "Cursor pagination now belongs to Exports are stable. It stands here for a day.", btn("Undo", "", "rerun")),
         state_tile(None, "Asked in the chat", "Organise the goals for the launch: the Assistant answers with the same proposal, and you confirm it here.", ""),
         state_tile(None, "A new task", "New task fills in the goal that fits. You see it before you confirm, and can pick another.", ""),
@@ -429,7 +431,7 @@ README24 = {
                     "- **pi suggests**: how the goals could be organised better, the first one to look at here: tasks without a goal, a new subgoal, a link, another day. **Organise with pi** asks for a look at all of it.\n"
                     "- **What pi proposes** is one set of changes, each to keep or leave out, with what it does to the goals' slack. One Confirm, one Undo. The same set comes from the Assistant.\n"
                     "- **What pi may do** is a person's to set, a kind of change at a time, as a roadmap's is. Giving a task a goal is on, since it starts nothing and has an Undo. pi never says that a goal is completed or proven, and only a person ends one.\n"
-                    "- **New goal** asks for a name, what it is for in one sentence, a day if there is one, and the goals it helps, more than one if you like. A preview and a Confirm follow.\n"
+                    "- **New goal** asks for a name, what it is for in one sentence, a day if there is one, and the goals it helps, more than one if you like. A preview and a Confirm follow. A link can fill it in (#1912): the form then says so, and says what of the link could not be.\n"
                     "- **Three levels** at most: a goal, its subgoals and theirs. 8 subgoals under one goal at most. There is no limit on goals.\n"
                     "- **Its other states** stand under the page on this card, never on it.",
                     ["p-wgl-time", "p-wgl-news", "p-wgl-map", "p-wgl-holds", "p-wgl-tips", "p-wgl-proposal", "p-wgl-may", "p-wgl-new", "p-wgl-when", "p-wgl-states"],

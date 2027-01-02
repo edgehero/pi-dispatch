@@ -3,9 +3,10 @@ import { awayOf } from "./away-rows.mjs";
 import { goalSharers, goalsOfProject } from "./goal-part.mjs";
 import { loadGoalPage, loadGoalsPage } from "./goals-load.mjs";
 import { GOALS_PI_FORMS } from "./panels/goals-pi.mjs";
-import { GOALS_LAYOUT, GOALS_PANELS, GOAL_FILTERS, NEWS_FILTERS, goalQuery, goalsHeadEnd, goalsHeadline, goalsTabs } from "./panels/goals-page.mjs";
+import { GOALS_LAYOUT, GOALS_PANELS, GOAL_FILTERS, GOAL_LABEL_TYPED_MAX, GOAL_LINK_FIELDS, NEWS_FILTERS, goalQuery, goalsHeadEnd, goalsHeadline, goalsTabs } from "./panels/goals-page.mjs";
 import { GOAL_FORMS, GOAL_LAYOUT, GOAL_PANELS, goalPageEnd, goalPageSub, goalPageTitle } from "./panels/goal-page.mjs";
-import { isGoalId } from "@edgehero/pi-dispatch/goals";
+import { GOAL_WHY_MAX, goalDayProblem, goalNameProblem, goalWhyProblem, isGoalId } from "@edgehero/pi-dispatch/goals";
+import { taskLabelProblem } from "@edgehero/pi-dispatch/task-kinds";
 import { workedOn } from "@edgehero/pi-dispatch/new-task";
 import { spendNumbers } from "../spend-view.mjs";
 import { signInStands } from "../sign-in-view.mjs";
@@ -1022,7 +1023,8 @@ const PAGE_PARAMS = Object.freeze({
   "project-secrets": ["id"],
   "project-repositories": ["id"],
   // Issue #1674: Map, one state or one project, the goals whose subgoals are open, one kind of what happened or all of it, and the form that is open.
-  goals: ["view", "show", "project", "open", "rows", "news", "all", "form", "helps"],
+  // Issue #1912: and what a link fills in of a new goal (`GOAL_LINK_FIELDS`).
+  goals: ["view", "show", "project", "open", "rows", "news", "all", "form", "helps", ...GOAL_LINK_FIELDS],
   goal: ["id", "form", "all"],
   // Issue #1259: the Projects section.
   projects: ["all"],
@@ -1076,6 +1078,14 @@ const PAGE_PARAMS = Object.freeze({
 
 /** The most parameters, and the longest value, a query may carry before anything looks at what they say. */
 export const QUERY_LIMITS = Object.freeze({ params: 16, valueLength: 256 });
+
+/** Issue #1912: what is wrong with each field a link fills in of a new goal, as the goal's own rules and the form's bounds say it. */
+const GOAL_LINK_PROBLEMS = Object.freeze({
+  name: goalNameProblem, day: goalDayProblem,
+  // The form has one line for it, and a browser would take the break out without a word.
+  why: (value) => (/[\r\n\t]/.test(value) ? "must be on one line" : goalWhyProblem(value)),
+  label: (value) => (value.trim() === "" || value.length > GOAL_LABEL_TYPED_MAX ? `must be 1 to ${GOAL_LABEL_TYPED_MAX} characters` : taskLabelProblem(value)),
+});
 
 /** A runs cursor: millis, a whole number (`readRunsPage`'s `before`). */
 const RUNS_BEFORE_RE = /^\d{1,16}$/;
@@ -1137,7 +1147,8 @@ export function parsePageQuery(name, searchParams) {
     // The key is checked against the screen's own list before it is named, so a refusal never echoes a stranger's key.
     if (!allowed.includes(key)) return { refusal: allowed.length === 0 ? `the ${name} page takes no query parameters` : `the ${name} page takes only ${allowed.join(", ")}` };
     // A draft of New automation (issue #1359) carries a form's fields, a schedule's task among them, so it has a bound of its own.
-    const most = name === "trigger-add" && key === "draft" ? CHAT_DRAFT_MAX : QUERY_LIMITS.valueLength;
+    // What a link fills in of a goal (issue #1912) is held to the goal's own bounds below, the longest of them here.
+    const most = name === "trigger-add" && key === "draft" ? CHAT_DRAFT_MAX : name === "goals" && GOAL_LINK_FIELDS.includes(key) ? GOAL_WHY_MAX : QUERY_LIMITS.valueLength;
     if (value.length > most) return { refusal: `${key} is longer than ${most} characters` };
   }
   for (const key of allowed) if (params.getAll(key).length > 1) return { refusal: `${key} is given more than once` };
@@ -1523,7 +1534,17 @@ export function parsePageQuery(name, searchParams) {
       // Issue #1723: a new goal that helps the one whose page it was asked on.
       const helps = one("helps");
       if (helps !== null && !isGoalId(helps)) return { refusal: "helps must be a goal's id" };
-      return { query: Object.freeze({ ...(view === null ? {} : { view }), ...(show === null ? {} : { show }), ...(project === null ? {} : { project }), ...(open === null ? {} : { open: ids }), ...(rows === null ? {} : { rows }), ...(news === null ? {} : { news }), ...(helps === null ? {} : { helps }), ...(all === null ? {} : { all: true }), ...(form === null ? {} : { form }) }) };
+      // Issue #1912: what a link fills in, held to what a goal may hold. A day that has gone by is the form's to say: this has no clock.
+      const filled = {};
+      for (const key of GOAL_LINK_FIELDS) {
+        const value = one(key);
+        if (value === null) continue;
+        if (form !== "new") return { refusal: `${key} goes with form=new` };
+        const why = GOAL_LINK_PROBLEMS[key](value);
+        if (why !== null) return { refusal: `${key} ${why}` };
+        filled[key] = value.trim();
+      }
+      return { query: Object.freeze({ ...filled, ...(view === null ? {} : { view }), ...(show === null ? {} : { show }), ...(project === null ? {} : { project }), ...(open === null ? {} : { open: ids }), ...(rows === null ? {} : { rows }), ...(news === null ? {} : { news }), ...(helps === null ? {} : { helps }), ...(all === null ? {} : { all: true }), ...(form === null ? {} : { form }) }) };
     }
     case "goal": {
       const id = one("id");
@@ -2026,11 +2047,13 @@ export function dataQueryOf(name, query) {
 
 /** The longest return path accepted: a page path and a query within `QUERY_LIMITS`, with room to spare. */
 export const RETURN_PATH_MAX = 1024;
+/** The same for Goals, whose address may hold a whole new goal (issue #1912): a name, a sentence and a label, each letter of some languages nine characters there. */
+export const GOALS_RETURN_PATH_MAX = 4096;
 
 /**
  * The page a one-time sign-in link returns to (issue #708: `login/code#<code>&next=/runs`), or null for anything that
  * is not one of THIS console's own pages. The `next` value arrives from a link anyone could have written, so it is an
- * open redirect unless it is held to the console's own pages: a string of at most `RETURN_PATH_MAX` characters,
+ * open redirect unless it is held to the console's own pages: a string of at most `RETURN_PATH_MAX` characters (Goals: `GOALS_RETURN_PATH_MAX`),
  * starting with exactly one `/` (`//evil` is a scheme-relative URL to another host), no backslash (a browser reads
  * `/\evil` as `//evil`), no control byte, no fragment, that parses to this origin, whose path is a `PAGES` path, and
  * whose query passes that page's own `parsePageQuery`. `/login` and `/login/code` are not pages, so a link cannot loop
@@ -2040,7 +2063,7 @@ export const RETURN_PATH_MAX = 1024;
  * `parseRunPath` reads it: signing in from a short link lands on the run it opens.
  */
 export function returnPathOf(raw) {
-  if (typeof raw !== "string" || raw === "" || raw.length > RETURN_PATH_MAX) return null;
+  if (typeof raw !== "string" || raw === "" || raw.length > (/^\/goals(?:\?|$)/.test(raw) ? GOALS_RETURN_PATH_MAX : RETURN_PATH_MAX)) return null;
   if (!raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\") || raw.includes("#") || /[\u0000-\u001f\u007f]/.test(raw)) return null;
   let url;
   try {

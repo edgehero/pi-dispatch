@@ -50,6 +50,7 @@
  * error pages (`error-pages.mjs`), with the one shell when there is a session to show and the sign-in frame (the pill
  * and the theme button) otherwise.
  */
+import { GOAL_LINK_FIELDS } from "./panels/goals-page.mjs";
 import { needsCountOf, needsOf, sideOf } from "./panels/overview.mjs";
 import { confirmSlotHtml, doneBannerHtml, heldNoteHtml } from "./confirm-view.mjs";
 import { html, page } from "./html.mjs";
@@ -328,6 +329,9 @@ function withoutHere(change, here) {
   const [to, at] = [href, here].map((path) => new URL(path, "http://console.invalid"));
   return to.pathname === at.pathname && [...to.searchParams].every(([key, value]) => at.searchParams.get(key) === value) ? { ...change, open: null } : change;
 }
+
+/** A query of Goals without what a link filled in (issue #1912): the Assistant is told which page is open, never a goal's words, which would also make the address longer than it takes. */
+const withoutWords = (query) => Object.fromEntries(Object.entries(query ?? {}).filter(([key]) => !GOAL_LINK_FIELDS.includes(key)));
 
 /** A page's own address with its query: what Reload opens (a GET of the same page, so it works without the script). */
 function selfHref(name, query) {
@@ -656,7 +660,7 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   const askSide = chatOn ? chatButtonHtml({ mode: dockMode, here: name === "chat", side: true }) : null;
   const aboutRef = name === "run" ? ctx?.query?.id : ["host", "host-disk", "host-settings", "host-retire", "resident", "artifact", ...PROJECT_SETTINGS_PAGES].includes(name) ? ctx?.query?.name ?? ctx?.query?.id : null;
   const aboutTitle = typeof aboutRef === "string" && aboutRef !== "" ? `${meta.title} ${aboutRef}` : meta.title;
-  const dock = chatOn && name !== "chat" ? chatDockHtml({ mode: dockMode, about: { title: aboutTitle, path: reload ?? PAGES[name].path }, canConfirm: !readOnly, waiting: ctx.fleetChat.waiting ?? null, state: ctx.fleetChat.state ?? null }) : null;
+  const dock = chatOn && name !== "chat" ? chatDockHtml({ mode: dockMode, about: { title: aboutTitle, path: name === "goals" && reload !== null ? selfHref(name, withoutWords(ctx?.query)) : reload ?? PAGES[name].path }, canConfirm: !readOnly, waiting: ctx.fleetChat.waiting ?? null, state: ctx.fleetChat.state ?? null }) : null;
   const sub = headline === null ? (description === null ? null : html`<p class="wf-sub">${description}</p>`) : name === "run" ? html`<div class="wf-sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></div>` : html`<p class="wf-sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></p>`;
   const person = personMenuHtml({ session: ctx?.session, role, theme: ctx?.theme, now: ctx?.data?.now ?? null });
   const crumbs = ownCrumbs ?? crumbsHtml(name, here, crumb ?? heading, ctx?.query);
