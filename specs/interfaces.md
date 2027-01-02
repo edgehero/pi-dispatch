@@ -19159,6 +19159,16 @@ in.
 - **Failures**: 503 where the requests, the projects or the tokens file could not be read, never an empty list.
 - **Read as it is now**: it drops the console's kept list first, so a request asked a moment ago is there.
 
+## INT-CONSOLE-FAILED-API
+
+- **ADDED 2027-01-02 (#1885).** `GET /api/failed` answers the failed jobs of every queue the deployment drains, the newest first, 1000 at most. It takes no parameter: any is a 400. **Producer**: `admin/src/console/failed-api.mjs` over `listFailedJobs` (`admin/src/job-actions.mjs`). **Consumer**: `pi-dispatch failed`, or any program with a session.
+- **Who**: an operator and an agent token, the same answer but for `reasonHeld`. A viewer is a 403.
+- **The answer**: `{ count, more?, laterRunsUnread?, jobs }`. `more` is how many failed jobs the list leaves out. One job: `{ id, queue, kind, item, flow, failedAt, reason, attempts, laterRun? }`, each null where it is not known. `reason` is the run record's closed word, null with `reasonUnread` where the record could not be read in time. One that the catalog does not hold is null with `reasonHeld` for an agent, as on its every other read. `laterRun` is the id of a later
+  run that completed the same work, or null where none was found; it is absent from every job where `laterRunsUnread` says that this could not be read.
+- **No words of a failure**: the queue's own text of one is never in it, nor a name of a variable, a path or an issue's text.
+- **The removal** is the console's action `remove-all-failed`, whose body takes `queue` and `repo`, and from now on `before` (a day, `YYYY-MM-DD`) and `replaced` (`true`), or `jobIds` (1 to 100) with nothing beside it. Its preview has `rest` for every role: `{ more, atLeast, unseen, missing }`, how many more match, whether that is the least, how many older ones `replaced` did not look at, and the ids that are no failed job.
+- **Failures**: 503 where the failed jobs could not be read, never an empty list.
+
 ## INT-CONSOLE-DEVICES-STORE
 
 - **Status**: issue #849, in `worker/src/console-devices.mjs` with its tests in `worker/test/console-devices.test.mjs`; the console reads and writes it through `admin/src/console/device-trust.mjs`, sweeps it (`reapDevices`) at start and at each remember, and `pi-dispatch-console device list` and `device revoke` act on it.
@@ -26018,6 +26028,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 
 | Date | Change |
 |---|---|
+| 2027-01-02 (#1885, failed jobs from a terminal) | **NEW `INT-CONSOLE-FAILED-API`**: the list, and the three fields that `remove-all-failed` takes from now on. |
 | 2027-01-01 (#1876, any site for one project) | **`INT-EGRESS-POLICY-CONTRACT` AMENDED**: the helper's question `anysite`, the grant's line, the order, the connection's own bound, the second log and the proof. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `anySite`, version 10. **`INT-EGRESS-REFUSALS-KEY` AMENDED**: what was reached, and the reason `not-public`. **`INT-HOST-REQUESTS` AMENDED**: `issue-writers`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `egressAnySite` |
 | 2027-01-01 (#1872, Done under the steps) | **NEW `INT-SITES-OPENED-KEY`**: `egress:opened`, who opened a site and when. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: a row of `todo-site` for each To do of a `todo-look`. UNCHANGED, checked: `INT-QUESTION-STATE-CONTRACT` and the job's data, whose versions stay. |
 | 2027-01-01 (#1875, the automation of a refusal) | **`INT-EGRESS-REFUSALS-KEY` AMENDED**, `mark`: where two automations fit a run, the one that queued its job is the one it was refused for. |

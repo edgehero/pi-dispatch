@@ -627,6 +627,11 @@ What else is different:
 
 There is nothing to move. An older worker or receiver keeps its own rule, so update them together.
 
+### Failed jobs from a terminal (#1885)
+
+`pi-dispatch failed list` and `pi-dispatch failed remove` work with an operator's or an [agent's token](console.md#failed-jobs-from-a-terminal). Update the console with the command: an older
+console says that it has no such list. There is nothing to set.
+
 ### A fix needs five runs from before it (#1652)
 
 Zero touch calls a fix Helping, No change or Worse only where at least 5 runs of the automation came before it, in the same time as after it. A fix with fewer reads

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { dayKey } from "@edgehero/pi-dispatch/budget";
@@ -15,6 +15,7 @@ import { makeQuestionStore, QUESTION_RECORD_PREFIX } from "@edgehero/pi-dispatch
 import { givenAwayKey, makeRecoveryEnqueuer, wasGivenAway } from "@edgehero/pi-dispatch/recovery-queue";
 import { makeRecordWriter } from "@edgehero/pi-dispatch/run-history";
 import { closeInbox, listInboxPublic, markState, pushSteer, registerLive, STEER_MAX_MESSAGES } from "@edgehero/pi-dispatch/steer-inbox";
+import { runFailed } from "../../worker/src/failed-cli.mjs";
 import { startElsewhere } from "../src/job-actions.mjs";
 import { deploymentOn, servedConsole } from "./helpers/console-serve.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -25,7 +26,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
  * starts nothing it should not.
  *
  * The Valkey is VALKEY_TEST_URL's database 4, which no other file takes: BullMQ's queue names are fixed, so a database of its
- * own is the isolation. No worker runs, so nothing that is queued here ever starts.
+ * own is the isolation. No worker of pi-dispatch runs, so nothing that is queued here ever starts a run.
  */
 const BASE = process.env.VALKEY_TEST_URL;
 const STORE = BASE ? String(Object.assign(new URL(BASE), { pathname: "/4" })) : null;
@@ -554,4 +555,125 @@ test("a form pressed twice at once, late, over a cap or by somebody else starts 
   } finally {
     await c.stop();
   }
+});
+
+// Issue #1885: the failed jobs from a terminal, as `pi-dispatch failed` and a session run it against the served console.
+const PRIVATE = "PRIVATE words of a failure";
+let fc, fdep, queue;
+/** When the oldest of them failed, and a day between it and the others. */
+const OLD = Date.now() - 40 * DAY, BETWEEN = iso(Date.now() - 20 * DAY).slice(0, 10);
+
+const issue = (number, over = {}) => ({ kind: "github", repo: "acme/web", target: { type: "issue", number }, flow: "fix", ...over });
+/** Jobs that ran and failed, and the records a worker would have written of them. */
+async function failed(jobs) {
+  const { Worker } = await import("bullmq");
+  for (const [id, data] of jobs) await queue.add(data.kind, data, { jobId: id, attempts: 1 });
+  const worker = new Worker("pi-jobs", async () => { throw new Error(PRIVATE); }, { connection: parseConnection(STORE) });
+  for (const [id] of jobs) for (let i = 0; i < 400 && (await (await queue.getJob(id)).getState()) !== "failed"; i += 1) await sleep(25);
+  await worker.close();
+  for (const [id, data] of jobs) record(id, data, "failed", { reason: "worker-error" });
+}
+const record = (jobId, data, outcome, over = {}) => makeRecordWriter({ logsDir: fdep.logsDir })({ jobId, kind: data.kind, target: data.kind === "local" ? "local:site" : `${data.repo}#${data.target.number}`, flow: data.flow, host: "mini1", backend: "local", provider: "openai", model: "gpt-6-luna", outcome, startedAt: new Date(Date.now() - 5_000).toISOString(), endedAt: new Date().toISOString(), ...over });
+/** The job as if it had failed at `ms`. */
+async function failedAt(id, ms) { await v.redis.hset(`bull:pi-jobs:${id}`, "finishedOn", ms); await v.redis.zadd("bull:pi-jobs:failed", ms, id); }
+const ids = async () => (await queue.getFailed(0, 500)).map((j) => j.id).sort();
+const rows = () => readdirSync(join(fdep.logsDir, "console-audit")).sort().flatMap((f) => readFileSync(join(fdep.logsDir, "console-audit", f), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))).filter((r) => r.kind === "failed-remove-all");
+async function cli(args, { role = "agent", ask = async () => assert.fail("nobody is asked") } = {}) {
+  const out = [], err = [];
+  const code = await runFailed([...args, "--console", fc.address], { env: { PI_CONSOLE_TOKEN: fc.tokens[role] }, out: (l) => out.push(l), err: (l) => err.push(l), deps: { ask, envTrust: () => null } });
+  return { code, out: out.join("\n"), err: err.join("\n") };
+}
+
+/** The failed jobs of a deployment of their own, on this file's database once it is empty again. */
+async function failedDeployment() {
+  await v.redis.flushdb();
+  fdep = deploymentOn(STORE, { prefix: "failed-jobs-", triggers: [{ on: { type: "label", any: ["pi:new"] }, run: { kind: "github", flow: "fix" } }] });
+  queue = makeQueue(parseConnection(STORE, { failFast: true }), { name: "pi-jobs" });
+  await failed([["gh-done", issue(1)], ["gh-open", issue(2)], ["gh-moved", issue(3)], ["gh-old", issue(4)], ["local-site", { kind: "local", folder: "/srv/site", flow: "tidy", task: "t" }]]);
+  await failedAt("gh-old", OLD);
+  // A later run of the first one's work completed; one that only started before the failure, or failed too, did not do it.
+  record("gh-later", issue(1), "completed", { startedAt: new Date(Date.now() + 60_000).toISOString(), endedAt: new Date(Date.now() + 120_000).toISOString() });
+  record("gh-earlier", issue(2), "completed", { startedAt: iso(OLD - DAY), endedAt: iso(OLD) });
+  record("gh-again", issue(3), "failed", { startedAt: new Date(Date.now() + 60_000).toISOString(), endedAt: new Date(Date.now() + 120_000).toISOString() });
+  fc = await servedConsole(fdep);
+  v.held.push(() => fc.stop(), () => queue.close());
+  fc.address = `127.0.0.1:${/pi-dispatch console on http:\/\/[^:]+:(\d+)\//.exec(fc.out())[1]}`;
+}
+
+test("a viewer's token reads no list and removes nothing, and an agent reads each job with the later run that did it", live, async () => {
+  await failedDeployment();
+  assert.equal((await fc.ask("/api/failed")).status, 401);
+  assert.equal((await fc.ask("/api/failed", { cookie: fc.cookies.viewer })).status, 403);
+  for (const body of [{}, { replaced: true }, { jobIds: ["gh-open"] }]) assert.equal((await fc.preview("remove-all-failed", body, { cookie: fc.cookies.viewer })).status, 403);
+  const no = await cli(["list"], { role: "viewer" });
+  assert.equal(no.code, 1);
+  assert.match(no.err, /viewer's token/);
+  assert.equal((await fc.ask("/api/failed?queue=x", { cookie: fc.cookies.agent })).status, 400);
+
+  const got = await fc.ask("/api/failed", { cookie: fc.cookies.agent });
+  assert.equal(got.status, 200, got.text);
+  assert.ok(!got.text.includes("PRIVATE"), "the words of a failure stay on the run's page");
+  assert.equal(got.text, (await fc.ask("/api/failed", { cookie: fc.cookies.operator })).text, "one list for both roles");
+  const of = Object.fromEntries(got.json.jobs.map((j) => [j.id, j]));
+  assert.equal(got.json.count, 5);
+  assert.equal(got.json.jobs.at(-1).id, "gh-old", "the newest failure first");
+  const { failedAt: when, ...done } = of["gh-done"];
+  assert.ok(Math.abs(Date.parse(when) - Date.now()) < 240_000);
+  assert.deepEqual(done, { id: "gh-done", queue: "pi-jobs", kind: "github", item: "acme/web#1", flow: "fix", reason: "worker-error", attempts: 1, laterRun: "gh-later" });
+  assert.deepEqual([of["gh-open"].laterRun, of["gh-moved"].laterRun, of["gh-old"].laterRun], [null, null, null]);
+  assert.deepEqual([of["local-site"].item, of["local-site"].flow, of["gh-old"].failedAt], ["local:site", "tidy", iso(OLD)]);
+
+  const list = await cli(["list"]);
+  assert.equal(list.code, 0, list.err);
+  assert.match(list.out, /^gh-done  acme\/web#1  fix  failed \d{4}-\d\d-\d\d \d\d:\d\d UTC\n {4}worker-error, 1 attempt\. Done since by gh-later\.$/m);
+  assert.match(list.out, /^gh-open .*\n {4}worker-error, 1 attempt\. No later run that did it was found\.$/m);
+  assert.deepEqual(JSON.parse((await cli(["list", "--json"])).out), got.json);
+});
+
+test("--preview removes nothing, --before leaves the newer ones, and --replaced takes only what a later run completed", live, async () => {
+  const all = await ids();
+  const first = await cli(["remove", "--all", "--before", BETWEEN, "--preview"]);
+  assert.equal(first.code, 0, first.err);
+  assert.match(first.out, /This would remove: 1 failed job\n {2}gh-old {2}acme\/web#4\nTheir run records stay\. A removed job can't be tried again\.\nOnly a preview: nothing was removed\./);
+  assert.deepEqual(await ids(), all);
+
+  const replaced = await cli(["remove", "--replaced"]);
+  assert.equal(replaced.code, 0, replaced.err);
+  assert.match(replaced.out, /Removed 1 failed job\.$/);
+  assert.deepEqual(await ids(), all.filter((id) => id !== "gh-done"), "a job without a later completed run stays");
+  assert.ok(existsSync(join(fdep.logsDir, "gh-done.json")), "its run record stays");
+  assert.deepEqual(rows().map((r) => [r.action, r.target, r.actor.name, r.actor.role]), [["write", "gh-done", "the-agent", "agent"], ["write-applied", "gh-done", "the-agent", "agent"]]);
+  // An agent is told that there is nothing to do, in the console's own words.
+  for (const [args, words] of [[["--replaced"], /no failed job has a later run that completed its work; nothing to do/], [["gh-nope"], /none of these is a failed job as read now; nothing to do/], [["--all", "--before", "2020-01-01"], /no failed job matches from before 2020-01-01; nothing to do/]]) {
+    const none = await cli(["remove", ...args]);
+    assert.equal(none.code, 1);
+    assert.match(none.err, words);
+  }
+
+  const old = await cli(["remove", "--all", "--before", BETWEEN, "--json"]);
+  assert.deepEqual(JSON.parse(old.out), { removed: ["gh-old"], stayed: [], left: { more: 0 } });
+  assert.deepEqual(await ids(), ["gh-moved", "gh-open", "local-site"]);
+});
+
+test("a job that was tried again in between stays and is named, one that is no failed job is left alone, and a person is asked", live, async () => {
+  // A person says yes only after the job was started again elsewhere.
+  const moved = await cli(["remove", "gh-moved", "gh-open", "gh-nowhere"], { role: "operator", ask: async () => { await (await queue.getJob("gh-moved")).retry("failed"); return true; } });
+  assert.equal(moved.code, 0, moved.err);
+  assert.match(moved.out, /To remove: 2 failed jobs/);
+  assert.match(moved.out, /Left alone, as no failed job now: gh-nowhere/);
+  assert.match(moved.out, /Removed 1 failed job\.\nStays: gh-moved, which changed since/);
+  assert.equal(await (await queue.getJob("gh-moved")).getState(), "waiting");
+  assert.deepEqual(await ids(), ["local-site"]);
+  assert.deepEqual(rows().filter((r) => r.actor.role === "operator").map((r) => [r.target, r.action, r.outcome]).sort(), [["gh-moved", "write", "failed"], ["gh-moved", "write", "ok"], ["gh-open", "write", "ok"], ["gh-open", "write-applied", "ok"]]);
+
+  // The same for a session, by the console's own two steps.
+  const as = { cookie: fc.cookies.agent };
+  const p = await fc.preview("remove-all-failed", { jobIds: ["local-site"] }, as);
+  assert.equal(p.status, 200, p.text);
+  await (await queue.getJob("local-site")).retry("failed");
+  const done = await fc.confirm("remove-all-failed", { ticket: p.json.ticket }, as);
+  assert.deepEqual([done.status, done.json.done, done.json.results[0].jobId, done.json.results[0].ok], [200, 0, "local-site", false], done.text);
+  const no = await cli(["remove", "--all"], { role: "operator", ask: async () => assert.fail("nothing to ask about") });
+  assert.equal(no.code, 1);
+  assert.match(no.err, /no failed job matches/);
 });

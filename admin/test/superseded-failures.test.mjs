@@ -332,3 +332,19 @@ test("on a real Valkey: the snapshot and a bulk Retry leave out a job whose work
     redis.disconnect();
   }
 });
+
+test("the list of failed jobs says what could not be read, and holds a reason outside the catalog back from an agent (#1885)", async () => {
+  const { getFailed } = await import("../src/console/failed-api.mjs");
+  const jobs = ["gh-a", "gh-b", "gh-c"].map((jobId, i) => ({ jobId, queue: "pi-jobs", kind: "github", attemptsMade: 1, finishedOn: 1_000 + i }));
+  const ask = async (role, { superseded = async () => new Map([["gh-a", "gh-z"]]), records = async () => Object.assign(new Map([["gh-a", { reason: "worker-error" }], ["gh-b", { reason: "acme-customer-word" }]]), { unread: new Set(["gh-c"]) }) } = {}) => {
+    const fleet = { supersededOf: superseded, recordsOfRuns: records };
+    return (await getFailed({ session: { role }, searchParams: new URLSearchParams(), deps: { actionDeps: { rm: { listFailedJobs: async () => ({ jobs, more: 2, examinedAll: true }) }, paths: { valkeyUrl: "redis://unused" }, fleet } }, json: (status, body) => ({ status, body }) })).body;
+  };
+  const why = (got) => got.jobs.map((j) => [j.reason, j.reasonHeld === true, j.reasonUnread === true]);
+  const agent = await ask("agent"), person = await ask("operator");
+  assert.deepEqual(why(agent), [["worker-error", false, false], [null, true, false], [null, false, true]]);
+  assert.deepEqual(why(person), [["worker-error", false, false], ["acme-customer-word", false, false], [null, false, true]]);
+  assert.deepEqual([agent.count, agent.more, Object.hasOwn(agent, "laterRunsUnread"), agent.jobs.map((j) => j.laterRun)], [5, 2, false, ["gh-z", null, null]]);
+  const blind = await ask("agent", { superseded: async () => null, records: async () => { throw new Error("down"); } });
+  assert.deepEqual([blind.laterRunsUnread, blind.jobs.some((j) => Object.hasOwn(j, "laterRun")), blind.jobs.every((j) => j.reasonUnread)], [true, false, true]);
+});

@@ -6994,6 +6994,33 @@ The pi tools use the same planners and policy. With a UI, every model write asks
 writes additionally require `PI_DISPATCH_AGENT_WRITES=1`. Disable pi’s own bash,
 write and edit tools for such a session; those tools are outside the dispatch action policy.
 
+#### Failed jobs from a terminal
+
+A failed job stays in the queue for up to 31 days, also when a later run did its work. You can tell a session in your terminal
+"clean up the old failed jobs", and it does that with these commands. It needs an agent token as `PI_CONSOLE_TOKEN`, and never
+the queue's address or password.
+
+```sh
+pi-dispatch failed list
+pi-dispatch failed remove --replaced --preview
+pi-dispatch failed remove --replaced
+pi-dispatch failed remove --all --before 2026-12-31
+pi-dispatch failed remove gh-7b21 gh-7b44
+```
+
+- `list` gives each failed job, the newest first: its id, its issue, pull request or folder, its skill, when and why it failed, its attempts, and the later run that
+  completed the same work. It shows 1000 at most, and says how many more there are. "No later run was found" is no proof that the work is undone: a person may have done it.
+- `--replaced` takes only the jobs whose work a later run completed. Where that can't be read, it removes nothing.
+- `--all` takes every failed job. `--before` leaves the ones alone that failed on that day or later. The day begins at 00:00 UTC.
+- One removal takes 100 jobs, as **Remove all** does, and says how many are left.
+- `--preview` names the jobs and removes nothing. `--json` is for a program.
+
+Each job is looked at once more right before it goes. One that was tried again in between stays, and the command names it. The records
+of the runs stay. A removed job can't be tried again. None of these commands tries a job again, since that starts a paid run: that stays yours, in the console.
+
+Every removal is a row in the [audit log](#the-audit-log) with the token's name. With your own operator token the command asks you
+yes or no first. A viewer's token can't use it.
+
 #### A session that handles your requests
 
 You can tell a session in your terminal "that one is done, close it", and let it do that for you. You give one agent token

@@ -269,6 +269,24 @@ export async function consoleToken({ env = {}, askHidden = null } = {}) {
 }
 
 /**
+ * What a command that works through the console does before its first request (issue #1885): which console (`consoleAddressOf`), a yes
+ * for a token that would cross the network, and the token (`consoleToken`). `{ client, ask }` or `{ refusal }`, and nothing was sent.
+ * `flag` is `--console`'s value and `yes` `--yes`'s, which answers the question about the network and no other. `deps` stands in for the terminal.
+ */
+export async function connectConsole({ flag = null, yes = false, env = process.env, deploymentEnv, cwd = process.cwd(), err = () => {}, deps = {} } = {}) {
+	const where = consoleAddressOf({ flag, env, deployment: () => (typeof deploymentEnv === "function" ? deploymentEnv(env, ["PI_CONSOLE_LISTEN"], { cwd }) : { env }), envTrust: deps.envTrust ?? (() => dotenvTrustRefusal({ dir: cwd })) });
+	if (where.refusal) return { refusal: where.refusal };
+	const ask = deps.ask ?? ((q) => askYesNo(q));
+	if (!where.loopback) {
+		err(`warning: ${where.address.shown} is not on this machine, and the console speaks plain HTTP: the console token goes over the network to it unencrypted, readable to anything on the path. A tunnel to a loopback address keeps it off the network`);
+		if (!(yes || (await ask(`Send the console token to ${where.address.shown} anyway? [y/N] `)))) return { refusal: "not signed in; nothing was sent" };
+	}
+	const token = await consoleToken({ env, askHidden: deps.askToken ?? ((q) => askHidden(q)) });
+	if (token.refusal) return { refusal: token.refusal };
+	return { client: (deps.makeClient ?? makeConsoleClient)({ address: where.address, token: token.token }), ask };
+}
+
+/**
  * Read one line from a TTY without echoing it. Returns the line, or null when `input` is not a TTY (nothing to hide
  * from, and nobody to ask) or the operator pressed Ctrl+C or Ctrl+D. At most 1024 characters are kept.
  */

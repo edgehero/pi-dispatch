@@ -118,6 +118,10 @@ answer rules, phase names/notes and raw failure messages stay outside model tool
 - `dispatch_cancel`: cancel an active, queued or held job; `allHeld` requests a bounded cancellation of held jobs.
   `dispatch_wait_cancel` remains the held-job form. Cancellation cannot restore the stopped work.
 - `dispatch_remove_failed`: remove one failed job, or `all` matching a queue/repository. Run history remains.
+  In a shell that holds an agent token as `PI_CONSOLE_TOKEN`, `pi-dispatch failed list` also says which later run completed a job's
+  work, and `pi-dispatch failed remove` takes ids, `--replaced` (only those a later run did) or `--all`, with `--before YYYY-MM-DD`. Prefer
+  `--replaced`, and use `--preview` first. A removed job can't be tried again, so remove one without a later run only when the
+  person said so, or when you saw that its item is closed or merged. Say which ones stayed, and how many are left.
 - `dispatch_trigger_edit`: unattended only when turning existing `recover`, `steer`, `progress` or `statusComment` off.
   Omitted flow and flags are preserved. Changes to a trigger's `maxTurns` still require a person.
 - `dispatch_trigger_off`: switch one trigger off by its index. Nothing starts it until a person switches it on; jobs it
