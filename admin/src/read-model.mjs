@@ -1500,7 +1500,7 @@ export { enqueueModelPoolChecks } from "./pool-check-data.mjs";
 export { keepTaskPicture } from "./task-picture-view.mjs";
 export { enqueueGoalsDraft, enqueuePartsDraft, enqueuePlanDraft, enqueueStepsDraft, enqueueTaskDraft } from "./task-draft-data.mjs";
 export { changeHeldJob, clearModelCooldown, planCooldownClear, planHeldChange, planOtherModel, planStartNow, startOnOtherModel, startNowJob, startNowRefusal, START_NOW_SKIP_OF } from "./job-actions.mjs";
-export { readOpenTodo, alreadyQueuedLine, dispatchRunAlready, goesOnUnreadLine, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, changeTodo, enqueueParkedAnswer, enqueueQuestionAnswer, planTodoChange, planTodoReport, keepTodoPhoto, todoPhotoOf, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, questionAnswerInLine, withdrawQuestion, planApprovalEnd, endApproval, planCouncilTakeOver, takeCouncil, planAnswerWithdraw, withdrawAnswer, ANSWER_WITHDRAW_REFUSALS, planRerun, startElsewhere, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
+export { readOpenTodo, alreadyQueuedLine, dispatchRunAlready, goesOnUnreadLine, LOOK_FIRST, BULK_MAX, FAILED_LIST_MAX, listFailedJobs, cancelQueuedJob, cancelQueuedRefusal, changeTodo, enqueueParkedAnswer, enqueueQuestionAnswer, planTodoChange, planTodoReport, keepTodoPhoto, todoPhotoOf, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, questionAnswerInLine, withdrawQuestion, planApprovalEnd, endApproval, planCouncilTakeOver, takeCouncil, planAnswerWithdraw, withdrawAnswer, ANSWER_WITHDRAW_REFUSALS, planRerun, startElsewhere, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
 export { planChangeApprove, planChangeTakeBack, sendChangeStep } from "./protected-change-jobs.mjs";
 export { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 
@@ -8559,6 +8559,25 @@ export function createFleetReader(
       } catch {
         return null;
       }
+    },
+    /**
+     * Issue #1885: the newest record of each run `ids` names, a Map: the wide window's where it holds them, and by id past it, a few at
+     * a time and `timeoutMs` for all. One that was not read is not in the map, which is not that the run has none. Never throws.
+     */
+    async recordsOfRuns(ids, { timeoutMs = 4_000, most = 200, atOnce = 20 } = {}) {
+      const out = new Map();
+      const wanted = new Set(ids);
+      const until = performance.now() + timeoutMs;
+      const window = await withTimeout(wideRuns(), timeoutMs, null).catch(() => null);
+      for (const r of window?.runs ?? []) if (wanted.has(r.jobId) && !out.has(r.jobId)) out.set(r.jobId, r);
+      const missing = [...wanted].filter((id) => !out.has(id)).slice(0, most);
+      for (let i = 0; i < missing.length; i += atOnce) {
+        const left = Math.ceil(until - performance.now());
+        if (left <= 0) break;
+        const got = await Promise.all(missing.slice(i, i + atOnce).map((id) => runByIdRead(id, { timeoutMs: left }).catch(() => null)));
+        for (const g of got) if (g?.record) out.set(g.record.jobId, g.record);
+      }
+      return out;
     },
     /** This reader's held client, local index and clock, for `readRunsPage`/`readRunById` off the same connection. */
     async historySources() {

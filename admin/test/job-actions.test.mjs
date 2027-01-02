@@ -18,6 +18,7 @@ import {
   enqueueSteer,
   estimateReserve,
   planFailedBulk,
+  listFailedJobs,
   cancelQueuedJob,
   planCancelQueued,
   planParkedAnswer,
@@ -370,6 +371,29 @@ test("planFailedBulk lists the failed set (filtered by queue or repo, bounded) a
     assert.deepEqual(res.results.map((r) => r.jobId), list.map((j) => j.jobId));
     assert.match((await retryFailedJobs({ url: URL12, jobs: Array.from({ length: 101 }, (_, i) => ({ jobId: `x${i}`, attemptsMade: 0, finishedOn: 0 })) })).invalid, /at most 100 jobs/);
     assert.match((await retryFailedJobs({ url: URL12, jobs: "all" })).invalid, /preview's list/);
+  } finally {
+    await v.done();
+  }
+});
+
+test("the failed jobs by id, from before an instant, and the longer list with each one's kind and flow (issue #1885)", live, async () => {
+  const v = await freshValkey();
+  try {
+    await makeFailed(v, "pi-jobs", [{ id: "gh-a", data: { kind: "github", repo: "o/a", flow: "fix", target: { type: "issue", number: 1 } } }, { id: "gh-b", data: { kind: "github", repo: "o/b", flow: "fix", target: { type: "issue", number: 2 } } }]);
+    const host = await makeFailed(v, "pi-jobs@mini1", [{ id: "local-c", data: { kind: "local", folder: "/srv/c", flow: "tidy", task: "t" } }]);
+    await v.redis.hset("bull:pi-jobs:gh-a", "finishedOn", 1000);
+    await v.redis.zadd("bull:pi-jobs:failed", 1000, "gh-a");
+    await host.add("local", { kind: "local", folder: "/srv/d", flow: "tidy", task: "t" }, { jobId: "local-waits" });
+    const some = await planFailedBulk({ url: URL12, filter: { jobIds: ["local-c", "gh-a", "gh-a", "local-waits", "gh-none"] } });
+    assert.deepEqual([some.jobs.map((j) => [j.jobId, j.queue]), some.more, some.missing], [[["local-c", "pi-jobs@mini1"], ["gh-a", "pi-jobs"]], 0, ["local-waits", "gh-none"]], "on any queue, and only as failed");
+    assert.deepEqual((await planFailedBulk({ url: URL12, filter: { before: 1001 } })).jobs.map((j) => j.jobId), ["gh-a"]);
+    assert.deepEqual((await planFailedBulk({ url: URL12, filter: { before: 1000 } })).jobs, [], "the instant itself is not before it");
+    const rest = await planFailedBulk({ url: URL12, limit: 1, filter: { before: Date.now() + 60_000 } });
+    assert.deepEqual([rest.jobs.length, rest.more, rest.examinedAll], [1, 2, true]);
+    const list = await listFailedJobs({ url: URL12 });
+    assert.deepEqual(list.jobs.map((j) => [j.jobId, j.kind, j.flow]).sort(), [["gh-a", "github", "fix"], ["gh-b", "github", "fix"], ["local-c", "local", "tidy"]]);
+    assert.equal(list.jobs.at(-1).jobId, "gh-a", "the newest first");
+    for (const filter of [{ before: "x" }, { jobIds: [] }, { jobIds: "gh-a" }, { jobIds: ["a b"] }, { jobIds: Array.from({ length: 101 }, (_, i) => `x${i}`) }]) assert.match((await planFailedBulk({ url: URL12, filter })).invalid ?? "", filter.jobIds?.length === 0 ? /^$/ : /^filter\.(before|jobIds) must be/);
   } finally {
     await v.done();
   }

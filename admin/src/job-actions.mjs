@@ -103,6 +103,9 @@ import { creditLoginIn, keepLoginPin, readLoginPin } from "@edgehero/pi-dispatch
 /** The most jobs one bulk action names, and so the most one preview lists (issue #642). */
 export const BULK_MAX = 100;
 
+/** The most failed jobs a list of them names (issue #1885): ten bulk actions' worth, so a clean-up sees past the newest hundred. */
+export const FAILED_LIST_MAX = 1000;
+
 /** How many failed jobs a bulk plan examines per queue at most, so a deployment with a huge failed set stays bounded. */
 const FAILED_EXAMINE_MAX = 2000;
 const FAILED_PAGE = 200;
@@ -516,13 +519,41 @@ async function failedBulk({ url, jobs, redisFn, queueFn, parseConnectionFn, time
  *
  * The list IS the ticket's content: the console binds every job's `attemptsMade` and `finishedOn`, and the apply refuses
  * a job that changed.
+ *
+ * Issue #1885: `filter.before` (ms) takes only the jobs that failed before that instant, by the rules of `filter.repo` (what
+ * was not examined makes `more` a floor), and `filter.jobIds` takes those jobs alone, each asked for by its id wherever in
+ * the fleet it is, so one older than every list is still found. Those no queue holds as failed come back in `missing`.
  */
-export async function planFailedBulk({ url, filter = {}, limit = BULK_MAX, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, timeoutMs = 2500, planTimeoutMs = FAILED_PLAN_TIMEOUT_MS } = {}) {
-  const cap = Number.isSafeInteger(limit) ? Math.min(Math.max(limit, 1), BULK_MAX) : BULK_MAX;
+export async function planFailedBulk(opts = {}) {
+  return readFailed({ ...opts, most: BULK_MAX });
+}
+
+/** Issue #1885: the same read for a list, at most `FAILED_LIST_MAX`, each job with the `kind` and the `flow` of its data. */
+export async function listFailedJobs({ limit = FAILED_LIST_MAX, ...opts } = {}) {
+  return readFailed({ ...opts, limit, most: FAILED_LIST_MAX, described: true });
+}
+
+/** The newest failure first, ties by queue then id, so the order is stable. */
+const newestFirst = (a, b) => (b.finishedOn ?? -Infinity) - (a.finishedOn ?? -Infinity) || (a.queue < b.queue ? -1 : a.queue > b.queue ? 1 : 0) || (a.jobId < b.jobId ? -1 : a.jobId > b.jobId ? 1 : 0);
+
+async function readFailed({ url, filter = {}, limit = BULK_MAX, most, described = false, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, timeoutMs = 2500, planTimeoutMs = FAILED_PLAN_TIMEOUT_MS } = {}) {
+  const cap = Number.isSafeInteger(limit) ? Math.min(Math.max(limit, 1), most) : most;
   const onlyQueue = filter?.queue ?? null;
   const onlyRepo = filter?.repo ?? null;
   if (onlyQueue !== null && typeof onlyQueue !== "string") return { invalid: "filter.queue must be a queue name" };
   if (onlyRepo !== null && (typeof onlyRepo !== "string" || onlyRepo === "")) return { invalid: "filter.repo must be a repository" };
+  const before = filter?.before ?? null;
+  const onlyIds = filter?.jobIds ?? null;
+  if (before !== null && !Number.isSafeInteger(before)) return { invalid: "filter.before must be an instant in ms" };
+  if (onlyIds !== null && (!Array.isArray(onlyIds) || onlyIds.length > BULK_MAX || onlyIds.some((id) => typeof id !== "string" || !JOB_ID_RE.test(id)))) return { invalid: `filter.jobIds must be at most ${BULK_MAX} job ids` };
+  // Whether a job can be left out by what it is, so that what was not examined cannot be counted as a match.
+  const choosy = onlyRepo !== null || before !== null;
+  const matches = (job) => (onlyRepo === null || job.data?.repo === onlyRepo) && (before === null || (Number.isFinite(job.finishedOn) && job.finishedOn < before));
+  const rowOf = (job, name) => {
+    const target = targetOf(job.data);
+    const flow = job.data?.flow;
+    return { jobId: job.id, queue: name, ...failedFingerprint(job), ...(Number.isSafeInteger(job.timestamp) ? { queuedAt: job.timestamp } : {}), ...(job.data?.localEvent !== undefined ? { retryRefusal: LOCAL_EVENT_RETRY_REFUSAL } : {}), ...(target !== null ? { target } : {}), ...(described ? { kind: typeof job.data?.kind === "string" ? job.data.kind : null, flow: typeof flow === "string" ? flow : null } : {}) };
+  };
   let fleet = null;
   // ONE step with its own end (issue #842, `planCancelQueued`'s pattern): the reads below have a bound each, and a
   // queue built while Valkey takes connections and answers none takes 36 to 39 s to give up (measured), so without this a
@@ -532,6 +563,17 @@ export async function planFailedBulk({ url, filter = {}, limit = BULK_MAX, redis
     fleet = await openFleet({ url, redisFn, queueFn, parseConnectionFn, timeoutMs, readOnly: true });
     if (onlyQueue !== null && !fleet.names.includes(onlyQueue)) return { invalid: `${JSON.stringify(onlyQueue)} is not a queue this deployment drains (${fleet.names.join(", ")})` };
     const candidates = [];
+    if (onlyIds !== null) {
+      const ids = [...new Set(onlyIds)];
+      for (const name of fleet.names) {
+        if (onlyQueue !== null && name !== onlyQueue) continue;
+        const q = fleet.queueOf(name);
+        for (const job of await Promise.all(ids.map((id) => q.getJob(id)))) if (job && matches(job) && (await job.isFailed())) candidates.push(rowOf(job, name));
+      }
+      const found = new Set(candidates.map((c) => c.jobId));
+      candidates.sort(newestFirst);
+      return { jobs: candidates.slice(0, cap), more: Math.max(0, candidates.length - cap), examinedAll: true, missing: ids.filter((id) => !found.has(id)) };
+    }
     let leftover = 0;
     let examinedAll = true;
     for (const name of fleet.names) {
@@ -540,15 +582,15 @@ export async function planFailedBulk({ url, filter = {}, limit = BULK_MAX, redis
       let taken = 0;
       let read = 0;
       let exhausted = false;
-      // Without a repo filter a queue gives at most `cap`, so it is read in pages of `cap`; with one, in full pages.
-      const pageSize = onlyRepo === null ? Math.min(FAILED_PAGE, cap) : FAILED_PAGE;
+      // Without a filter a queue gives at most `cap`, so it is read in pages of `cap`; with one, in full pages.
+      const pageSize = !choosy ? Math.min(FAILED_PAGE, cap) : FAILED_PAGE;
       for (let start = 0; ; start += pageSize) {
         if (start >= FAILED_EXAMINE_MAX) {
-          if (onlyRepo !== null) examinedAll = false;
+          if (choosy) examinedAll = false;
           break;
         }
-        // Without a repo filter every job matches, so this queue's newest `cap` are all it can contribute: stop there.
-        if (onlyRepo === null && taken >= cap) break;
+        // Without a filter every job matches, so this queue's newest `cap` are all it can contribute: stop there.
+        if (!choosy && taken >= cap) break;
         const page = await q.getFailed(start, start + pageSize - 1);
         if (!Array.isArray(page) || page.length === 0) {
           exhausted = true;
@@ -557,27 +599,26 @@ export async function planFailedBulk({ url, filter = {}, limit = BULK_MAX, redis
         read += page.length;
         for (const job of page) {
           if (!job || typeof job.id !== "string") continue;
-          if (onlyRepo !== null && job.data?.repo !== onlyRepo) continue;
+          if (!matches(job)) continue;
           if (taken >= cap) {
             leftover += 1; // a match past this queue's own cut: counted, never listed
             continue;
           }
           taken += 1;
-          const target = targetOf(job.data);
-          candidates.push({ jobId: job.id, queue: name, ...failedFingerprint(job), ...(Number.isSafeInteger(job.timestamp) ? { queuedAt: job.timestamp } : {}), ...(job.data?.localEvent !== undefined ? { retryRefusal: LOCAL_EVENT_RETRY_REFUSAL } : {}), ...(target !== null ? { target } : {}) });
+          candidates.push(rowOf(job, name));
         }
         if (page.length < pageSize) {
           exhausted = true;
           break;
         }
       }
-      // Without a repo filter the rest of this queue is counted exactly from its failed count, never read.
-      if (onlyRepo === null && !exhausted) {
+      // Without a filter the rest of this queue is counted exactly from its failed count, never read.
+      if (!choosy && !exhausted) {
         const total = await q.getFailedCount();
         leftover += Math.max(0, (Number.isSafeInteger(total) ? total : 0) - read);
       }
     }
-    candidates.sort((a, b) => (b.finishedOn ?? -Infinity) - (a.finishedOn ?? -Infinity) || (a.queue < b.queue ? -1 : a.queue > b.queue ? 1 : 0) || (a.jobId < b.jobId ? -1 : a.jobId > b.jobId ? 1 : 0));
+    candidates.sort(newestFirst);
     const jobs = candidates.slice(0, cap);
     return { jobs, more: candidates.length - jobs.length + leftover, examinedAll };
   })();

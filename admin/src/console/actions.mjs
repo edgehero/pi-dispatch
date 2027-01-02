@@ -2252,16 +2252,38 @@ export function supersededLeftOut(n) {
 
 /**
  * Issue #897: which of a bulk preview's failed jobs a later run has superseded, off the fleet reader's cached run window
- * (`supersededOf`), as a Set of job ids; null when the reader is not there or could not read the window. Never throws.
+ * (`supersededOf`), as a Map of job id to that run's; null when the reader is not there or could not read the window. Never throws.
  */
-async function supersededAmong(ctx, jobs) {
+export async function supersededAmong(ctx, jobs) {
   if (typeof ctx?.a?.fleet?.supersededOf !== "function") return null;
   try {
     const got = await ctx.a.fleet.supersededOf(jobs.map((j) => ({ jobId: j.jobId, endedAt: Number(j.finishedOn ?? 0) })));
-    return got instanceof Map ? new Set(got.keys()) : null;
+    return got instanceof Map ? got : null;
   } catch {
     return null;
   }
+}
+
+/** Issue #1885: `--replaced` where it cannot be said which jobs those are. Nothing goes on a guess. */
+export const REPLACED_UNREAD_SENTENCE = "whether a later run did the work of these jobs could not be read, so none is removed; try again";
+
+/**
+ * Issue #1885: which failed jobs a removal is about beside its `queue` and `repo`: `jobIds`, the jobs it names and nothing
+ * else; `replaced`, those whose work a later run completed; `before`, those that failed before that day began, in UTC.
+ */
+function failedChoice(body) {
+  const { jobIds, replaced, before } = body ?? {};
+  if (replaced !== undefined && replaced !== true) throw new BadRequest("replaced must be true, or left out");
+  if (jobIds !== undefined) {
+    if (!Array.isArray(jobIds) || jobIds.length === 0 || jobIds.length > BULK_MAX || jobIds.some((id) => typeof id !== "string" || !JOB_ID_RE.test(id))) throw new BadRequest(`jobIds must be 1 to ${BULK_MAX} job ids`);
+    if (["queue", "repo", "replaced", "before"].some((key) => body[key] !== undefined)) throw new BadRequest("jobIds names the jobs by itself: leave queue, repo, replaced and before out");
+  }
+  let beforeMs = null;
+  if (before !== undefined) {
+    beforeMs = typeof before === "string" && /^\d{4}-\d{2}-\d{2}$/.test(before) ? Date.parse(`${before}T00:00:00.000Z`) : NaN;
+    if (!Number.isSafeInteger(beforeMs) || new Date(beforeMs).toISOString().slice(0, 10) !== before) throw new BadRequest("before must be a day, YYYY-MM-DD");
+  }
+  return { jobIds: jobIds ?? null, replaced: replaced === true, beforeMs, before: before ?? null };
 }
 
 function failedAll({ name, kind, verb, fn }) {
@@ -2275,11 +2297,21 @@ function failedAll({ name, kind, verb, fn }) {
     async preview(body, ctx) {
       const queue = str(body, "queue", { max: 200 });
       const repo = str(body, "repo", { max: 512 });
-      const read = await ctx.a.rm.planFailedBulk({ url: ctx.a.paths.valkeyUrl, filter: { ...(queue ? { queue } : {}), ...(repo ? { repo } : {}) }, limit: BULK_MAX });
+      const only = verb === "Remove" ? failedChoice(body) : { jobIds: null, replaced: false, beforeMs: null, before: null };
+      const filter = { ...(queue ? { queue } : {}), ...(repo ? { repo } : {}), ...(only.beforeMs !== null ? { before: only.beforeMs } : {}), ...(only.jobIds !== null ? { jobIds: only.jobIds } : {}) };
+      // `replaced` looks past the newest hundred: the ones a later run did are the older ones as often as not.
+      const read = await ctx.a.rm[only.replaced ? "listFailedJobs" : "planFailedBulk"]({ url: ctx.a.paths.valkeyUrl, filter, ...(only.replaced ? {} : { limit: BULK_MAX }) });
       if (read?.invalid) return { refusal: String(read.invalid) };
       if (read?.unreachable) return { refusal: "the failed jobs could not be read (is Valkey reachable?); nothing was changed", status: 503 };
-      let jobs = (read?.jobs ?? []).slice(0, BULK_MAX);
-      if (jobs.length === 0) return { refusal: `no failed job matches${queue ? ` in ${queue}` : ""}${repo ? ` for ${repo}` : ""}; nothing to do` };
+      let jobs = read?.jobs ?? [];
+      const among = `${queue ? ` in ${queue}` : ""}${repo ? ` for ${repo}` : ""}${only.before !== null ? ` from before ${only.before}` : ""}`;
+      const done = only.replaced && jobs.length > 0 ? await supersededAmong(ctx, jobs) : new Map();
+      if (done === null) return { refusal: REPLACED_UNREAD_SENTENCE, status: 503 };
+      const looked = jobs.length;
+      if (only.replaced) jobs = jobs.filter((j) => done.has(j.jobId));
+      const beyond = Math.max(0, jobs.length - BULK_MAX);
+      jobs = jobs.slice(0, BULK_MAX);
+      if (jobs.length === 0) return { refusal: only.jobIds !== null ? `none of these is a failed job as read now; nothing to do` : only.replaced && looked > 0 ? `no failed job${among} has a later run that completed its work; nothing to do` : `no failed job matches${among}; nothing to do` };
       const noRetry = verb === "Retry" ? jobs.filter((j) => typeof j.retryRefusal === "string") : [];
       if (noRetry.length) jobs = jobs.filter((j) => typeof j.retryRefusal !== "string");
       if (noRetry.length && jobs.length === 0) return { refusal: noRetry[0].retryRefusal };
@@ -2293,24 +2325,30 @@ function failedAll({ name, kind, verb, fn }) {
       if (judged !== null) jobs = jobs.filter((j) => !judged.has(j.jobId));
       if (jobs.length === 0) return { refusal: `${noRetryLine ? `${noRetryLine} Every other` : "every"} failed job that matches${queue ? ` in ${queue}` : ""}${repo ? ` for ${repo}` : ""} ran again later and completed, so none needs a retry; Remove clears them` };
       const supersededLine = verb !== "Retry" ? null : judged === null ? SUPERSEDED_UNREAD_SENTENCE : leftOut > 0 ? supersededLeftOut(leftOut) : null;
-      const more = Number(read.more ?? 0);
+      const more = only.replaced ? beyond : Number(read.more ?? 0);
+      const missing = Array.isArray(read.missing) ? read.missing : [];
       const holds = verb === "Retry" ? await retryHolds(ctx, jobs) : null;
       const reserves = holds === null ? null : new Map([...holds].map(([id, h]) => [id, h.reserve]));
       const reserveOf = (j) => (reserves ? reserves.get(j.jobId) : null);
-      const lines = jobs.map((j) => `${failedLine(j)}${reserves ? reserveTail(reserveOf(j)) : ""}`);
-      const floor = read.examinedAll === false;
+      const lines = jobs.map((j) => `${failedLine(j)}${done.has(j.jobId) ? `, done since by ${done.get(j.jobId)}` : ""}${reserves ? reserveTail(reserveOf(j)) : ""}`);
+      const floor = read.examinedAll === false && !only.replaced;
+      // Issue #1885: what this removal leaves, said of the ids it was given and of the failed jobs it did not look at.
+      const unseen = only.replaced ? Number(read.more ?? 0) : 0;
+      const restLines = [...(missing.length > 0 ? [`Left alone, as no failed job now: ${missing.join(", ")}`] : []), ...(unseen > 0 ? [`Not looked at: ${read.examinedAll === false ? "at least " : ""}${plural(unseen, "older failed job")}`] : [])];
       // A count the scan stopped short of is a floor, "at least 3 more match and are", never "3 or more more".
       const past = more > 0 ? notInThisAction(`${floor ? "at least " : ""}${plural(more, "more matches and is", "more match and are")}`, ` (at most ${BULK_MAX} per action)`) : null;
       return {
         target: queue ?? repo ?? "failed",
+        // What is left, in numbers and ids alone, so an agent's preview can say it too.
+        ...(verb === "Remove" ? { rest: { more, atLeast: floor, unseen, missing } } : {}),
         targets: jobs.map((j) => ({ jobId: j.jobId, queue: j.queue, attemptsMade: j.attemptsMade, finishedOn: j.finishedOn, ...(j.target ? { target: j.target } : {}), ...(reserves ? { reserve: reserveOf(j) } : {}) })),
         // The filter rides the ticket for the banner after the write (`WRITE_RULES` `done`); the apply never reads it.
         payload: { ...(queue ? { queue } : {}), ...(repo ? { repo } : {}) },
         reserve: reserves ? bulkReserve(jobs.map(reserveOf)) : null,
         ...(holds === null ? {} : { holds: [...holds.values()] }),
         ...(verb === "Retry" && judged === null ? { supersededUnread: true } : {}),
-        summary: [`${verb} ${plural(jobs.length, "failed job")}${queue ? ` in ${queue}` : ""}${repo ? ` for ${repo}` : ""}; each is re-checked and acted on alone`, ...lines, ...(past ? [past.text] : []), ...(supersededLine ? [supersededLine] : []), ...(noRetryLine ? [noRetryLine] : []), ...(settleLine ? [settleLine] : [])],
-        barLines: [...lines, ...(past ? [past.bar] : []), ...(supersededLine ? [supersededLine] : []), ...(noRetryLine ? [noRetryLine] : []), ...(settleLine ? [settleLine] : [])],
+        summary: [`${verb} ${plural(jobs.length, "failed job")}${among}; each is re-checked and acted on alone`, ...lines, ...(past ? [past.text] : []), ...restLines, ...(supersededLine ? [supersededLine] : []), ...(noRetryLine ? [noRetryLine] : []), ...(settleLine ? [settleLine] : [])],
+        barLines: [...lines, ...(past ? [past.bar] : []), ...restLines, ...(supersededLine ? [supersededLine] : []), ...(noRetryLine ? [noRetryLine] : []), ...(settleLine ? [settleLine] : [])],
       };
     },
     async apply(entry, ctx) {
@@ -4465,7 +4503,7 @@ const WRITE_RULES = {
   "retry-failed": { fields: ["jobId", "queue"], danger: false, undo: say(UNDO_SENTENCES.retried), inverse: none, confirmLabel: (out) => paidLabel("Retry", out.reserve), done: (out) => `Retried failed job ${out.payload.jobId}` },
   "remove-failed": { fields: ["jobId", "queue"], danger: true, undo: say(UNDO_SENTENCES.removed), inverse: none, confirmLabel: () => "Remove the job", done: (out) => `Removed failed job ${out.payload.jobId}` },
   "retry-all-failed": { fields: ["queue", "repo"], danger: false, undo: say(UNDO_SENTENCES.retried), inverse: none, confirmLabel: (out) => bulkPaidLabel("Retry", out), done: bulkDone("Retried", "failed job") },
-  "remove-all-failed": { fields: ["queue", "repo"], danger: true, undo: say(UNDO_SENTENCES.removed), inverse: none, confirmLabel: (out) => `Remove ${plural(out.targets?.length ?? 0, "job")}`, done: bulkDone("Removed", "failed job") },
+  "remove-all-failed": { fields: ["queue", "repo", "jobIds", "replaced", "before"], danger: true, undo: say(UNDO_SENTENCES.removed), inverse: none, confirmLabel: (out) => `Remove ${plural(out.targets?.length ?? 0, "job")}`, done: bulkDone("Removed", "failed job") },
   "run-fork": {
     fields: ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
     danger: false,
@@ -5763,6 +5801,7 @@ export async function previewAction(ctx, action) {
     reserve: out.reserve ?? null,
     ...(left === null ? {} : { left }),
     targets: session.role === "agent" ? agentReadProjection(out.targets ?? null) : out.targets ?? null,
+    ...(out.rest === undefined ? {} : { rest: out.rest }),
     ...(Number.isSafeInteger(out.count) ? { count: out.count } : {}),
     beforeDigest: out.beforeDigest ?? null,
     afterDigest: out.afterDigest ?? null,

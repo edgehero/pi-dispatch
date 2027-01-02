@@ -1,6 +1,7 @@
 import { getTimeline } from "./history-api.mjs";
 import { getLifecycleFeed } from "./lifecycle-api.mjs";
 import { getRequests } from "./requests-api.mjs";
+import { getFailed } from "./failed-api.mjs";
 /**
  * The console's HTTP server: the route table and the one dispatcher every request goes through (issue #640,
  * DES-OPERATOR-CONSOLE, REQ-CONSOLE-SECURITY).
@@ -1559,6 +1560,8 @@ export const ROUTES = Object.freeze([
   { method: "GET", path: "/api/lifecycle-feed", auth: "viewer", write: false, handler: getLifecycleFeed },
   // Issue #1736: the requests that wait for a person, for the session they gave a grant; a viewer is refused in the handler.
   { method: "GET", path: "/api/requests", auth: "viewer", write: false, handler: getRequests },
+  // Issue #1885: the failed jobs, for a terminal that clears them; a viewer is refused in the handler.
+  { method: "GET", path: "/api/failed", auth: "viewer", write: false, handler: getFailed },
   { method: "GET", path: "/api/state", auth: "viewer", write: false, handler: getState },
   { method: "POST", path: "/api/trigger-check", auth: "viewer", write: false, readJson: true, handler: postTriggerCheck },
   // Issue #1698: the tasks that look like the one a person is writing.

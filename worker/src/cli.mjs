@@ -186,6 +186,13 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
                            - reads the text from stdin. Prints the message id and its state, never the text
   pi-dispatch steer --withdraw <jobId> <msgId>
                            take a message back: guaranteed while it is queued, best effort once written
+  pi-dispatch failed list [--json]
+  pi-dispatch failed remove <jobId> [<jobId> ...] [--preview] [--json]
+  pi-dispatch failed remove --replaced [--before YYYY-MM-DD] [--preview] [--json]
+  pi-dispatch failed remove --all [--before YYYY-MM-DD] [--preview] [--json]
+                           the failed jobs, through the operator console (PI_CONSOLE_TOKEN, else a prompt), and
+                           clearing them: --replaced takes those a later run did, --all every one, 100 at a time.
+                           Their run records stay; a removed job can't be tried again
   pi-dispatch requests list [--project <id>] [--json]
   pi-dispatch requests show <request> [--json]
   pi-dispatch requests answer <request> --choice <key> | --text "<words>" | --approve | --decline  --on-word-of "<what the person said>" [--preview] [--json]
@@ -646,6 +653,12 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 		// terminal behind an SSH tunnel needs nothing else. The fork mode reads this host's session store directly.
 		const { runChat } = await import("./chat-cli.mjs");
 		return runChat(argv.slice(1), { env, out: (line) => write(`${line}\n`), err: (line) => writeErr(`${line}\n`), deploymentEnv: cliDeploymentEnv });
+	}
+
+	if (cmd === "failed") {
+		// The failed jobs, listed and cleared through the operator console and its rules (issue #1885), never Valkey.
+		const { runFailed } = await import("./failed-cli.mjs");
+		return runFailed(argv.slice(1), { env, out: (line) => write(`${line}\n`), err: (line) => writeErr(`${line}\n`), deploymentEnv: cliDeploymentEnv });
 	}
 
 	if (cmd === "requests") {

@@ -22815,6 +22815,10 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     a deleted row's failures would pass to whatever slid into its place; any later run, where only one that completed
     did the work; and one that started before the failure ended, which can be its sibling replica or an attempt of its
     own.
+    AMENDED 2027-01-02 (#1885): a removal can be held to these jobs (`remove-all-failed` with `replaced`), for a terminal that clears them
+    (`REQ-FAILED-JOBS-TERMINAL`). It reads the newest 1000 failed jobs and not the newest hundred, since the ones a later run did are the older ones as
+    often as not. Where a Retry that could not tell leaves nothing out, this removes nothing: a job that is gone cannot be tried again. REJECTED: letting
+    the command pick the ids out of its own list and send those, which would act on what was true when the list was read.
   - **The answer does not change because newer runs came (#1883).** The wide window holds the newest `WIDE_RUNS` runs,
     less time on a busy deployment than the queue keeps a failed job, so the job's own record or the run that did its
     work fell out of it and the job asked again. `makeSuperseded` (read-model.mjs, one per reader, for the snapshot and
@@ -30009,6 +30013,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 |---|---|
 | 2027-01-02 (#1912, a link fills in a new goal) | **`DES-GOALS` AMENDED**, NEW bullet: why a link, and what was rejected. **`DES-OPERATOR-CONSOLE` AMENDED**: the longest `next` is 4096 characters on Goals. |
 | 2027-01-02 (#1648, the relay measured where it costs nothing) | **`DES-MODEL-RELAY` AMENDED**, "What it does not do": the 401 of each provider measured. The system service ran under systemd in a container, so `deploy/relay.service` is no longer an untested example. No behavior changes. |
+| 2027-01-02 (#1885, failed jobs from a terminal) | **`DES-OPERATOR-CONSOLE` AMENDED**, "A failed job whose work has since been done asks nothing": a removal may be held to those jobs, and refuses where they cannot be told. |
 | 2027-01-02 (#1652, question 8) | **`DES-FIX-DRAFT` AMENDED**, "A verdict is arithmetic": 5 runs before the fix beside the 10 after it. |
 | 2027-01-02 (#1884, built: reviews on Today and on the Timeline) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": the review lines, their colour, the shared line of waiting requests and Home's "3 more" are built. What makes a run a review, where that is worked out, how Home packs its bars, and where the Timeline differs are said there. |
 | 2027-01-02 (#1889, a lost lease keeps the day) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, "Self-fence" and "Settlement": the line a fence keeps, when it settles, who has the word when another holder came first, the bound on asking, and how a day a crash took is told from one used up. |

@@ -54,7 +54,7 @@ import { GOALS_DRAFT_ACTION_NAMES } from "../src/console/goals-draft-actions.mjs
 import { switchPartialWords, actionNamed, agentFailure, AGENT_QUEUES_SHORT, AGENT_QUEUES_SHORT_LASTING, agentShortWord, AGENT_REFUSED, AGENT_UNCONFIRMED, PAUSE_SNAPSHOT_TIMEOUT_MS, START_USED } from "../src/console/actions.mjs";
 import { GOAL_FIELDS } from "../src/goal-view.mjs";
 import { makeTaskPictureService } from "../src/task-picture-view.mjs";
-import { ACTIONS, planForCard, DELETE_LINE_MOVED, SUPERSEDED_UNREAD_SENTENCE, supersededLeftOut, CONFIG_FIX_ACTIONS, atIndex, AUDIT_FAILED, BULK_MAX, CANCEL_TIMEOUT_SENTENCE, capturingAudit, confirmAction, DIFF_LINES_MAX, diffHtmlOf, dryRunFs, lineDiff, PREVIEW_AGAIN, previewAction, previewPaid, reserveText, queueErroredRefusal, queueUnreadRefusal, RESUME_WAITING_UNKNOWN, resumeManyUndo, SNAPSHOT_TIMEOUT_MS, SNAPSHOT_TIMEOUT_SENTENCE, SNAPSHOT_UNREAD_SENTENCE, SWITCH_ERRORED_LINE, SWITCH_QUEUES_NAMED, SWITCH_SILENT_LINE, SWITCH_SHORT_LINES, SWITCH_UNREAD_LINES, switchReadLine, textHtml, TRIGGER_FORM, UNDO_SENTENCES, VALKEY_UNREACHABLE, waitingLine, START_NOW_STILL_LINE, START_NOW_OLDER_LINE, COOLDOWN_CLEAR_LINE, AUTOMATION_DELETE_AFTER, AUTOMATION_DELETE_BACK, heldChangeLines, heldLabelText } from "../src/console/actions.mjs";
+import { ACTIONS, planForCard, DELETE_LINE_MOVED, REPLACED_UNREAD_SENTENCE, SUPERSEDED_UNREAD_SENTENCE, supersededLeftOut, CONFIG_FIX_ACTIONS, atIndex, AUDIT_FAILED, BULK_MAX, CANCEL_TIMEOUT_SENTENCE, capturingAudit, confirmAction, DIFF_LINES_MAX, diffHtmlOf, dryRunFs, lineDiff, PREVIEW_AGAIN, previewAction, previewPaid, reserveText, queueErroredRefusal, queueUnreadRefusal, RESUME_WAITING_UNKNOWN, resumeManyUndo, SNAPSHOT_TIMEOUT_MS, SNAPSHOT_TIMEOUT_SENTENCE, SNAPSHOT_UNREAD_SENTENCE, SWITCH_ERRORED_LINE, SWITCH_QUEUES_NAMED, SWITCH_SILENT_LINE, SWITCH_SHORT_LINES, SWITCH_UNREAD_LINES, switchReadLine, textHtml, TRIGGER_FORM, UNDO_SENTENCES, VALKEY_UNREACHABLE, waitingLine, START_NOW_STILL_LINE, START_NOW_OLDER_LINE, COOLDOWN_CLEAR_LINE, AUTOMATION_DELETE_AFTER, AUTOMATION_DELETE_BACK, heldChangeLines, heldLabelText } from "../src/console/actions.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { makeConfirmTickets } from "../src/console/confirm.mjs";
 import { CONFIRM_SLOT_ID, doneBannerHtml, PARTIAL_NOTE } from "../src/console/confirm-view.mjs";
@@ -658,7 +658,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "folder-task-again": ["item", "n", "on", "note", "uncommitted", "pauseHours"], "folder-task-apply": ["item"], "folder-task-put-back": ["item"], "folder-task-drop": ["item"],
     "task-create": ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "pictures", "same", "back", "third", "todo", "goal", "start", "only", "flow", "model", "maxTurns", "image"], "task-add": ["project", "ref", "title", "body", "doneWhen", "pictures", "todo"],
     "plan-create": [...GOAL_FIELDS], "plan-close": ["project", "plan"], "plan-task-again": ["project", "plan", "task"],
-    "retry-failed": ["jobId", "queue"], "remove-failed": ["jobId", "queue"], "retry-all-failed": ["queue", "repo"], "remove-all-failed": ["queue", "repo"],
+    "retry-failed": ["jobId", "queue"], "remove-failed": ["jobId", "queue"], "retry-all-failed": ["queue", "repo"], "remove-all-failed": ["queue", "repo", "jobIds", "replaced", "before"],
     "run-fork": ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
     "trigger-fire": ["index", "after", "pageDigest"],
     "package-canary": ["index", "name", "version"], "package-adopt": ["name", "version"], "package-undo": ["name"],
@@ -4271,6 +4271,60 @@ test("retry-all-failed leaves out a job whose work a later run has done since, s
     const planned = await planForCard({ actionDeps: { rm, paths, env: {}, readJobsData: async () => new Map(), ...(f ? { fleet: f } : {}) }, now: () => Date.now(), config: {}, log: () => {} }, "retry-all-failed", {}, { id: null, name: "ops", role: "operator" });
     assert.equal(planned.out?.supersededUnread, true, planned.refusal);
   }
+});
+
+test("remove-all-failed takes the jobs it is given, those a later run did, or those from before a day, and says what it leaves (issue #1885)", async () => {
+  const { paths } = deployment();
+  const asked = [], acted = [];
+  const row = (jobId, finishedOn) => ({ jobId, queue: "pi-jobs", attemptsMade: 1, finishedOn });
+  const many = Array.from({ length: 130 }, (_, i) => row(`gh-${i}`, 1000 - i));
+  let plan = { jobs: [row("gh-a", 5)], more: 0, examinedAll: true }, later = new Map();
+  const rm = { ...RM,
+    planFailedBulk: async (o) => (asked.push(["plan", o.filter, o.limit]), plan),
+    listFailedJobs: async (o) => (asked.push(["list", o.filter, o.limit]), plan),
+    removeFailedJobs: async ({ jobs }) => (acted.push(jobs), { results: jobs.map((j) => ({ jobId: j.jobId, ok: true })) }) };
+  const c = await start({ paths, a: { rm, fleet: { supersededOf: async () => later } } });
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const refused = async (body, want, status = 400) => { const got = await c.act("remove-all-failed", body); assert.equal(got.status, status, `${JSON.stringify(body)}: ${got.text}`); assert.match(got.json().error, want); };
+  for (const before of ["2026-02-30", "2026-2-3", "yesterday", 5, "", "2026-12-31T00:00:00Z"]) await refused({ before }, /before must be a day, YYYY-MM-DD/);
+  for (const jobIds of [[], "gh-a", ["gh a"], [1], Array.from({ length: 101 }, (_, i) => `gh-${i}`)]) await refused({ jobIds }, /jobIds must be 1 to 100 job ids/);
+  for (const more of [{ queue: "pi-jobs" }, { repo: "o/r" }, { replaced: true }, { before: "2026-12-31" }]) await refused({ jobIds: ["gh-a"], ...more }, /leave queue, repo, replaced and before out/);
+  await refused({ replaced: false }, /replaced must be true/);
+  assert.deepEqual(asked, [], "nothing is read for a request that says nothing");
+
+  // By id: read by id, and one that is no failed job is named to every role.
+  plan = { jobs: [row("gh-a", 5)], more: 0, examinedAll: true, missing: ["gh-x"] };
+  const named = (await c.act("remove-all-failed", { jobIds: ["gh-a", "gh-x"] })).json();
+  assert.deepEqual(asked.pop(), ["plan", { jobIds: ["gh-a", "gh-x"] }, 100]);
+  assert.equal(named.summary.at(-1), "Left alone, as no failed job now: gh-x");
+  assert.deepEqual((await c.act("remove-all-failed", { jobIds: ["gh-a", "gh-x"] }, agent)).json().rest, { more: 0, atLeast: false, unseen: 0, missing: ["gh-x"] });
+  plan = { jobs: [], more: 0, examinedAll: true, missing: ["gh-x"] };
+  await refused({ jobIds: ["gh-x"] }, /none of these is a failed job as read now; nothing to do/);
+
+  // Before a day: that day's first instant, in UTC.
+  plan = { jobs: [row("gh-a", 5)], more: 7, examinedAll: false };
+  const old = (await c.act("remove-all-failed", { before: "2026-12-31" })).json();
+  assert.deepEqual(asked.pop(), ["plan", { before: Date.parse("2026-12-31T00:00:00.000Z") }, 100]);
+  assert.match(old.summary[0], /^Remove 1 failed job from before 2026-12-31;/);
+  assert.deepEqual(old.rest, { more: 7, atLeast: true, unseen: 0, missing: [] });
+
+  // Replaced: looked for past the newest hundred, at most a hundred a time, and never on a guess.
+  plan = { jobs: many, more: 40, examinedAll: true };
+  later = new Map(many.slice(20).map((j) => [j.jobId, "gh-later"]));
+  const p = (await c.act("remove-all-failed", { replaced: true })).json();
+  assert.deepEqual(asked.pop(), ["list", {}, undefined]);
+  assert.deepEqual([p.targets.length, p.targets[0].jobId, p.rest], [100, "gh-20", { more: 10, atLeast: false, unseen: 40, missing: [] }]);
+  assert.match(p.summary[1], /^gh-20 on pi-jobs, 1 attempt, done since by gh-later$/);
+  assert.deepEqual(p.summary.slice(-2), ["10 more match and are not in this action (at most 100 per action)", "Not looked at: 40 older failed jobs"]);
+  const done = await c.confirm("remove-all-failed", p.ticket);
+  assert.equal(done.status, 200, done.text);
+  assert.ok(acted[0].every((j) => later.has(j.jobId)) && acted[0].length === 100);
+  later = new Map();
+  await refused({ replaced: true }, /no failed job has a later run that completed its work; nothing to do/);
+  later = null;
+  await refused({ replaced: true }, new RegExp(REPLACED_UNREAD_SENTENCE), 503);
+  // A retry takes none of these: it would start paid runs by a list nobody read.
+  for (const body of [{ jobIds: ["gh-a"] }, { replaced: true }, { before: "2026-12-31" }]) assert.equal((await c.act("retry-all-failed", body)).status, 400);
 });
 
 test("retry-all-failed shows each job's reserve and the sum; a job whose data cannot be read is 'reserve unknown', never $0", async () => {
