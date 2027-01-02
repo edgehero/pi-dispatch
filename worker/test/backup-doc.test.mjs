@@ -245,6 +245,9 @@ const KEY_FAMILIES = new Map([
 	// Issue #1674: the goals, what each task was given to, how each stood, what is done, what happened, and the slack a day.
 	...["all", "items", "now", "done", "sorted", "events", "rev", "look"].map((k) => [`goals:${k}`, [["worker/src/goal-store.mjs", `${k}: "goals:${k}"`]]]),
 	["goals:drafts*", [["worker/src/goals-draft.mjs", 'GOALS_DRAFTS_KEY = "goals:drafts"']]],
+	// Issue #1912: what a person's session proposed, and how often it did in a day.
+	["goals:asked", [["admin/src/goals-asked.mjs", 'GOALS_ASKED_KEY = "goals:asked"']]],
+	["goals:asked:day:*", [["admin/src/agent-goals.mjs", 'GOALS_ASKED_DAY_PREFIX = "goals:asked:day:"']]],
 	["goals:pi", [["worker/src/goals-draft.mjs", 'switches: "goals:pi"']]],
 	...["no", "last", "tick"].map((k) => [`goals:pi:${k}`, [["worker/src/goals-draft.mjs", `${k}: "goals:pi:${k}"`]]]),
 	["goals:pi:day:*", [["worker/src/goals-draft.mjs", "day: (day) => `goals:pi:day:${day}`"]]],

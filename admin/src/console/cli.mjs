@@ -1396,6 +1396,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       stepsDrafts: { latest: (at) => fleet.stepsDrafts.latest(at), terms: () => stepsTermsOf(draftSettings()) },
       // Issue #1674: pi's look at the goals, with what one is made with here (goals-draft-view.mjs).
       goalsDrafts: { page: () => fleet.goalsDrafts.page(), terms: () => { const terms = goalsTerms(); return { ...terms, needsMicros: draftNeeds(terms, goalsDraftWeighed()) }; } },
+      // Issue #1912: and the new goals a person's session proposed (goals-asked.mjs).
+      goalsAsked: { page: () => fleet.goalsAsked.page() },
       learned: async ({ project = null } = {}) => {
         let doc = null;
         try { doc = JSON.parse(fs.readFileSync(side.paths.triggersPath, "utf8")); } catch { /* each pattern then says its automation is not there */ }
@@ -1556,9 +1558,13 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     pageDeps.requestLimits = requestLimits;
     // Issue #1736: what agents' sessions sent for a person today, for Home and for Settings > Access.
     pageDeps.requestsToday = () => readRequestsToday({ people: pageDeps.people(), limits: requestLimits });
+    const { makeAgentGoals } = await import("../agent-goals.mjs");
+    const agentRequests = redis ? makeAgentRequests({ loadPageData: m.pages.loadPageData, pageDeps, readTokens, readOnly: () => Boolean(config.readOnly), handled: handledRequests, limits: requestLimits, projects: grantProjects, now, log }) : null;
     actionDeps = {
       // Issue #1736: a person's grant for an agent's session, judged off the tokens file as it is at each call, and its two actions' store.
-      agentRequests: redis ? makeAgentRequests({ loadPageData: m.pages.loadPageData, pageDeps, readTokens, readOnly: () => Boolean(config.readOnly), handled: handledRequests, limits: requestLimits, projects: grantProjects, now, log }) : null,
+      agentRequests,
+      // Issue #1912: and the same grant for the goals a session proposes.
+      agentGoals: redis ? makeAgentGoals({ redis, grantOf: agentRequests.grantOf, projects: grantProjects, now }) : null,
       requestGrants: {
         snapshot: () => m.tokens.readTokensSnapshot({ path: config.tokensPath, fs, uid }),
         projects: grantProjects,
@@ -1618,6 +1624,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     planDrafts: fleet.planDrafts,
     stepsDrafts: { ...fleet.stepsDrafts, terms: () => stepsTermsOf(draftSettings()) },
     goalsDrafts: fleet.goalsDrafts,
+    goalsAsked: fleet.goalsAsked,
     folderTasks: fleet.folderTasks,
     zeroTouch,
     sandboxes,

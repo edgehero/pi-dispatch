@@ -77,7 +77,7 @@ import { HELD_CHECK_KEEP, HELD_CHECK_NONE, waitChecksOf } from "../held-change.m
 import { asWritten, parseTriggersDocument, sourceForgeOf } from "@edgehero/pi-dispatch/triggers";
 import { PAUSE_WINDOW_FIELDS, heldPauseWindows, parsePauseWindows, pauseWindowsText } from "@edgehero/pi-dispatch/pause-windows";
 import { AGENT_REFUSED, AGENT_UNCONFIRMED, auditedWrite, saidOf } from "../audited-write.mjs";
-import { REQUEST_GRANT_OF_ACTION, REQUEST_SAID_FIELDS, saidOfBody } from "../request-words.mjs";
+import { GRANT_OF_ACTION, REQUEST_GRANT_OF_ACTION, REQUEST_SAID_FIELDS, saidOfBody } from "../request-words.mjs";
 import { refOfTarget } from "./roadmap-status.mjs";
 import { pauseWindowsNewerRefusal } from "../newer-release.mjs";
 import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
@@ -5395,10 +5395,12 @@ const forOf = (ctx) => (typeof ctx.requestFor === "string" ? { forPerson: ctx.re
 /** Who an answer is signed with, as its comment says it: the session's own name, or a session's with whom it is for. */
 const whoOf = (ctx) => (typeof ctx.requestFor === "string" ? senderWords(ctx.session.name, ctx.requestFor) : ctx.session.name);
 
-/** What a person's grant says of this session's call (issue #1736, `agent-requests.mjs`): `{ none: true }` on a console without it. */
+/** What judges a grant for this action, and counts it: a request's (`agent-requests.mjs`), or new goals' (issue #1912, `agent-goals.mjs`). Null for an action no grant opens, or on a console without it. */
+const grantServiceOf = (deps, action) => (!Object.hasOwn(GRANT_OF_ACTION, action.name) ? null : (Object.hasOwn(REQUEST_GRANT_OF_ACTION, action.name) ? deps.actionDeps?.agentRequests : deps.actionDeps?.agentGoals) ?? null);
+/** What a person's grant says of this session's call (issue #1736): `{ none: true }` on a console without it. */
 async function requestOpened(ctx, action, body) {
-  const service = ctx.deps.actionDeps?.agentRequests ?? null;
-  return service === null || !Object.hasOwn(REQUEST_GRANT_OF_ACTION, action.name) ? { none: true } : service.judge(ctx.session, action.name, body);
+  const service = grantServiceOf(ctx.deps, action);
+  return service === null ? { none: true } : service.judge(ctx.session, action.name, body);
 }
 /** The forge item a question's plan stands on, as its task's page is named, or null. */
 const itemOfPlan = (plan) => refOfTarget(plan?.forge, plan?.target);
@@ -5633,7 +5635,7 @@ export async function previewAction(ctx, action) {
   const actx = actionCtx(ctx);
   actx.asked = asked;
   // Issue #1736: whose words a call about a request goes on, why and where the work was done. A session's grant asked for them already.
-  const words = Object.hasOwn(REQUEST_GRANT_OF_ACTION, action.name) ? opened.said === undefined ? saidOfBody(body) : { said: opened.said } : { said: {} };
+  const words = Object.hasOwn(GRANT_OF_ACTION, action.name) ? opened.said === undefined ? saidOfBody(body) : { said: opened.said } : { said: {} };
   if (words.refusal) return refuse(ctx, "preview", 400, words.refusal);
   if (ctx.requestOpened) actx.requestFor = opened.evidence.by;
   // A private input's preview (a setup action, a host's secret) ends with its HTTP response: a reply nobody reads holds nothing.
@@ -5696,8 +5698,8 @@ export async function previewAction(ctx, action) {
   if (ctx.requestOpened) {
     meta.forPerson = opened.evidence.by;
     // What names the request, and what kind of answer it is, for the grant's check at the confirm.
-    meta.requestBody = Object.fromEntries(["questionId", "jobId", "generation", "outcome"].filter((key) => body[key] !== undefined).map((key) => [key, body[key]]));
-    counts = await deps.actionDeps.agentRequests.weigh(session, opened.evidence, out);
+    meta.requestBody = Object.fromEntries(["questionId", "jobId", "generation", "outcome", "goals"].filter((key) => body[key] !== undefined).map((key) => [key, body[key]]));
+    counts = await grantServiceOf(deps, action).weigh(session, opened.evidence, out);
     if (counts.refusal) return refuse(ctx, "preview", counts.status, counts.refusal, null, null, true);
     // The whole call, so the confirm can price the run again: a limit or a login may have changed since.
     if (counts.micros !== undefined) Object.assign(meta, { requestMicros: counts.micros, requestAsked: body });
@@ -6010,7 +6012,7 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight, opened
     }
   };
   // Issue #1736: a session's answer is taken from its day in one step before anything is sent, and given back where nothing was.
-  const service = opened.evidence === undefined ? null : deps.actionDeps.agentRequests;
+  const service = opened.evidence === undefined ? null : grantServiceOf(deps, action);
   const priced = service === null ? null : await pricedAgain(service, session, opened.evidence, action, entry, actx);
   const day = service === null ? {} : priced ?? await service.take(session, opened.evidence, entry.meta?.requestMicros);
   if (day.refusal) {

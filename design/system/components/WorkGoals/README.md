@@ -16,11 +16,12 @@ Goals over time: every goal with its subgoals, what happened to each and when, a
 - **pi suggests**: how the goals could be organised better, the first one to look at here: tasks without a goal, a new subgoal, a link, another day. **Organise with pi** asks for a look at all of it.
 - **What pi proposes** is one set of changes, each to keep or leave out, with what it does to the goals' slack. One Confirm, one Undo. The same set comes from the Assistant.
 - **What pi may do** is a person's to set, a kind of change at a time, as a roadmap's is. Giving a task a goal is on, since it starts nothing and has an Undo. pi never says that a goal is completed or proven, and only a person ends one.
+- **Proposed by a session** (#1912) is new goals that a session in a terminal prepared for you, where you let it under Settings > Access: whose session, the words it says you gave, and a box for each goal with all it holds. Preview, Not now and one Undo, as for pi's. Only a person who changes things sees it.
 - **New goal** asks for a name, what it is for in one sentence, a day if there is one, and the goals it helps, more than one if you like. A preview and a Confirm follow. A link can fill it in (#1912): the form then says so, and says what of the link could not be.
 - **Three levels** at most: a goal, its subgoals and theirs. 8 subgoals under one goal at most. There is no limit on goals.
 - **Its other states** stand under the page on this card, never on it.
 
-**Panels.** `p-wgl-time`, `p-wgl-news`, `p-wgl-map`, `p-wgl-holds`, `p-wgl-tips`, `p-wgl-proposal`, `p-wgl-may`, `p-wgl-new`, `p-wgl-when`, `p-wgl-states`.
+**Panels.** `p-wgl-time`, `p-wgl-news`, `p-wgl-map`, `p-wgl-holds`, `p-wgl-tips`, `p-wgl-proposal`, `p-wgl-may`, `p-wgl-asked`, `p-wgl-new`, `p-wgl-when`, `p-wgl-states`.
 
 **The server provides.** Each goal with its day and the goals it helps; each goal's state from its tasks, its parts (#1668) and its subgoals; its slack over that path; the tasks that have no goal. What happened: each change of a goal's state, day or slack is kept with its time, who did it and the task behind it.
 

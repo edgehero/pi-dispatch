@@ -267,9 +267,11 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // may put the ask on a card, in the person's words, which they confirm; no agent and no kept page asks for one.
   "goals-organise": rule("chat-card", "A look sends the goals and the titles of the open tasks to a model and costs money; only a person confirms one: on Goals, or on the Assistant's card.", "dispatch_goals_organise"),
   "goals-organise-stop": rule("person", "A person stops pi's look at the goals, on Goals."),
-  "goals-keep": rule("person", "What of pi's proposal becomes so is a person's to confirm, on Goals; no tool can."),
-  "goals-leave": rule("person", "Leaving out what pi proposed is a person's to say, on Goals."),
-  "goals-undo": rule("person", "Taking back what pi changed about the goals is a person's, on Goals."),
+  "goals-keep": rule("person", "What of a proposal of pi or of a session becomes so is a person's to confirm, on Goals; no tool can."),
+  "goals-leave": rule("person", "Leaving out what pi or a session proposed is a person's to say, on Goals."),
+  "goals-undo": rule("person", "Taking back what pi changed about the goals, or what was made of a proposal, is a person's, on Goals."),
+  // Issue #1912: put before the person by a session they let, and a goal only once they confirm it (`goals-keep`).
+  "goals-propose": rule("person", "New goals are proposed by a session a person let do that on Settings > Access; a person makes one on Goals."),
   "goals-may": rule("person", "What pi may change about the goals without asking is a person's to say; no tool can."),
   "part-mark": rule("person", "Only a test of main or a person says that a part works; no tool can."),
   "project-repair": rule("person", "Which label says that a task is repair is a person's to say, on the project's Progress."),
@@ -611,8 +613,8 @@ export function evaluateAgentAction(name, { before, after, plan = null, payload 
   return base;
 }
 
-/** The actions a person's grant can open for a session (issue #1736); no grant opens another. */
-export const REQUEST_GRANT_POLICY = Object.freeze(["question-answer", "parked-answer", "todo-report", "todo-tick", "question-withdraw"]);
+/** The actions a person's grant can open for a session (issues #1736 and #1912); no grant opens another. */
+export const REQUEST_GRANT_POLICY = Object.freeze(["question-answer", "parked-answer", "todo-report", "todo-tick", "question-withdraw", "goals-propose"]);
 
 /**
  * Issue #1736: `requestGrant` is what `agent-requests.mjs` found of a person's grant for this one call: `{ action, by, until }`. It stands in

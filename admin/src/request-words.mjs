@@ -6,8 +6,12 @@ import { makeRedactor } from "@edgehero/pi-dispatch/redact-secrets";
 
 /** The console's action behind each act of a grant, and the grant's word for it. */
 export const REQUEST_GRANT_OF_ACTION = Object.freeze({ "question-answer": "answer", "parked-answer": "answer", "todo-report": "report", "todo-tick": "tick", "question-withdraw": "withdraw" });
-/** The acts a grant can name on this console, in the order its form shows them. */
+/** What a grant opens, whatever it is about: a person's requests, and new goals put before them (issue #1912). */
+export const GRANT_OF_ACTION = Object.freeze({ ...REQUEST_GRANT_OF_ACTION, "goals-propose": "propose" });
+/** The acts on a request a grant can name on this console, in the order its form shows them. */
 export const REQUEST_ACTS = Object.freeze(["answer", "report", "tick", "withdraw"]);
+/** Every act a grant can name, in that order. */
+export const GRANT_ACTS = Object.freeze([...REQUEST_ACTS, "propose"]);
 /** The acts that make pi go on, and so count toward the day's answers and dollars. */
 export const REQUEST_COUNTED = Object.freeze(["answer", "report"]);
 /**
@@ -24,7 +28,7 @@ export const REQUEST_SESSION_FIELDS = Object.freeze({
 /** The two reports that say what became of a To do. The others send pi another way, which a person picks. */
 export const REQUEST_SESSION_OUTCOMES = Object.freeze(["done", "cannot"]);
 export const utcDay = (at) => new Date(at).toISOString().slice(0, 10);
-export const REQUEST_ACT_WORDS = Object.freeze({ withdraw: "withdraw a request", answer: "answer a question", report: "report a To do", tick: "tick its steps" });
+export const REQUEST_ACT_WORDS = Object.freeze({ withdraw: "withdraw a request", answer: "answer a question", report: "report a To do", tick: "tick its steps", propose: "propose goals" });
 export const ON_WORD_OF_MAX = 500;
 export const WHY_MAX = 300;
 export const LINK_MAX = 300;

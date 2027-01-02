@@ -160,8 +160,11 @@ export function invitedByOf(file, name) {
 	return typeof by === "string" && TOKEN_NAME_RE.test(by) ? by : null;
 }
 
-/** What a grant may let an agent token do with a request, beside reading it (issue #1736). */
-export const REQUEST_GRANT_ACTIONS = Object.freeze(["withdraw", "answer", "report", "tick"]);
+/**
+ * What a grant may let an agent token do for the person, beside reading their requests (issue #1736), and `propose`: put new goals before them (issue #1912).
+ * A console from before an act reads a grant that names it as none, so nothing it does not know is ever let.
+ */
+export const REQUEST_GRANT_ACTIONS = Object.freeze(["withdraw", "answer", "report", "tick", "propose"]);
 /** Those of them that may start a run, or say something to one: they take the two limits a day. */
 export const REQUEST_GRANT_SENDS = Object.freeze(["answer", "report"]);
 /** The longest a grant lasts, in days, and the most projects and answers a day it holds. */

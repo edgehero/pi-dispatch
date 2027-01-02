@@ -9,7 +9,7 @@ import { proposalRows } from "../../goals-draft-view.mjs";
 import { draftStopSaid } from "../../task-draft-view.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { effectsHtml, moveEffects } from "../goal-moves.mjs";
-import { changeWords } from "../goals-pi-words.mjs";
+import { changeWords, quoted, quotedChanges } from "../goals-pi-words.mjs";
 import { shortOf } from "../goals-draw.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -26,6 +26,7 @@ export const GOALS_PI_WORDS = Object.freeze({
   nothing: "Nothing to organise", unread: "What pi proposes could not be read. Load the page again.",
   off: "pi does nothing by itself. Organise with pi still works, and it asks you for everything.", offShort: "pi does nothing by itself.",
   short: "pi can not look with this model",
+  asked: "Proposed by a session", askedUnread: "What a session proposed could not be read. Load the page again.", askedOld: "This proposal is out of date", askedFoot: "Nothing is made before you confirm, and one Undo takes all of it out.",
 });
 const W = GOALS_PI_WORDS;
 const PROPOSAL = "p-wgl-proposal";
@@ -153,6 +154,44 @@ export function goalsPiProposal(view) {
   });
   const asked = open.words === null ? null : line(html`You asked: ${open.words}`);
   return card({ title: W.proposal, sub: `${plural(rows.length, "change")}, each to keep or leave out`, end, body: html`${asked}<form class="act" data-action="goals-keep" data-lands="${at(view)}" autocomplete="off">${ui.hiddenFields([["draft", open.id]])}<ul class="gpp">${list}</ul>${effects.length === 0 ? line("No goal gets more or less slack from it.") : html`<p class="field__l">What all of it does</p>${effectsHtml(effects)}`}<div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm", "primary"], icon: "eye", label: "Preview" })}${ui.btn({ href: at(view, "pi"), kind: ["sm"], icon: "comment", label: W.inWords })}</div></form>${act("goals-leave", W.leave, { hidden: [["draft", open.id]], kind: ["sm", "ghost"], atOnce: true })}${line(W.foot)}` });
+}
+
+const askedOf = (view) => (changesOffered(view) && Array.isArray(view.data?.goals?.goals) ? view.data?.goalsAsked ?? null : null);
+/** How many goals a session's list of changes makes. */
+const madeIn = (changes) => changes.filter((c) => c.k === "new").length;
+/** The most open proposals drawn whole: each session has one at most. */
+const ASKED_SHOWN = 4;
+/**
+ * `p-wgl-asked` (issue #1912): the new goals a person's session proposed, each to make or leave out, on whose word it says it is, and the Undo of what was made. Nothing where there is none.
+ *
+ * What it says was said is the session's claim, so it is drawn as one: nobody here can tell whether the person said it.
+ */
+export function goalsAskedFor(view) {
+  const facts = askedOf(view);
+  if (facts === null) return null;
+  if (facts.unreadable) return card({ title: W.asked, body: line(W.askedUnread) });
+  const { open, did } = facts;
+  if (open.length + did.length === 0) return null;
+  const leave = (d) => act("goals-leave", W.leave, { hidden: [["draft", d.id]], kind: ["sm", "ghost"], atOnce: true });
+  const asks = open.slice(0, ASKED_SHOWN).map((d) => {
+    const n = madeIn(d.changes);
+    const head = html`<p class="ask1__s">${d.session} proposes ${n === 1 ? "a goal" : plural(n, "goal")} for ${d.forPerson === view.name ? "you" : d.forPerson}</p><p class="ask1__w">${timeHtml(d.at, view.now)}<span>It says it was told: ${quoted(d.said)}</span></p>`;
+    if (!d.fits) return html`<div class="ask1">${head}${tile(W.askedOld, `The goals changed since, or a day in it went by. Ask ${d.session} to propose it again.`, { acts: leave(d) })}</div>`;
+    const changes = quotedChanges(d.changes);
+    const words = wordsFor(view, { changes });
+    const list = proposalRows(changes).map(({ ns, change, helps }) => {
+      const { head: title, note, said } = words(change, helps);
+      const id = `gpa-${d.id}-${ns[0]}`;
+      return html`<li><input class="bx" type="checkbox" id="${id}" name="keep" value="${String(ns[0])}" data-in-list="keep" checked><label for="${id}"><b>${title}</b>${note === null ? null : html`<small>${note}</small>`}${said === undefined ? null : html`<small>${said}</small>`}</label></li>`;
+    });
+    const effects = moveEffects(d.got, { refs: [], operator: true, short: shortOf(view.data.snapshot) });
+    return html`<div class="ask1">${head}<form class="act" data-action="goals-keep" data-lands="${at(view)}" autocomplete="off">${ui.hiddenFields([["draft", d.id]])}<ul class="gpp">${list}</ul>${effects.length === 0 ? line("No other goal gets more or less slack from it.") : html`<p class="field__l">What all of it does</p>${effectsHtml(effects)}`}<div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm", "primary"], icon: "eye", label: "Preview" })}</div></form>${leave(d)}</div>`;
+  });
+  const made = did.map((d) => {
+    const n = madeIn(d.changes);
+    return html`<article class="stt">${ui.icon("done", { size: "sm" })}<div><b>${plural(n, "goal")} that ${d.session} proposed ${n === 1 ? "was" : "were"} made</b><p>${quotedChanges(d.changes).filter((c) => c.k === "new").map((c) => c.name).join(", ")}. ${timeHtml(d.at, view.now)}</p><div class="tk__acts">${act("goals-undo", W.undo, { hidden: [["draft", d.id], ["of", "kept"]], kind: ["sm", "ghost"] })}</div></div></article>`;
+  });
+  return card({ title: W.asked, body: html`${asks}${open.length > ASKED_SHOWN ? line(`${plural(open.length - ASKED_SHOWN, "more proposal")} after ${ASKED_SHOWN === 1 ? "this one" : "these"}.`) : null}${made}${asks.length === 0 ? null : line(W.askedFoot)}` });
 }
 
 /** The rows of what pi may do: `[what, its switch, what it says when on, when off]`. */

@@ -194,6 +194,10 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
   pi-dispatch requests withdraw <request> --on-word-of "<what the person said>" --reason "<why>" [--link <url>] [--preview] [--json]
                            the requests that wait for a person, through the operator console (PI_CONSOLE_TOKEN,
                            else a prompt): an agent's token does what a person let it on Settings > Access
+  pi-dispatch goals propose --name "<name>" [--why "<what it is for>"] [--day YYYY-MM-DD] [--label <label>] [--project <id>] [--helps <goal id>] --on-word-of "<what the person said>" [--preview] [--json]
+  pi-dispatch goals propose --from <file.json> --on-word-of "<...>" [--preview] [--json]
+                           put up to 8 new goals before the person an agent's token works for, who confirms
+                           them on Goals: Settings > Access lets it propose goals
   pi-dispatch chat <run-id | issue-url> --fork-as-job [--entry <id>] [--position before|at] [--provider <id>] [--model <id>] [--thinking <level>] [--message <text>] [--yes]
   pi-dispatch chat <run-id | issue-or-PR-url | session-key> [--fork] [--force] [--tools] [--pi <path>] [--console <addr>] [--yes]
                            open a run's chat here, through the operator console (PI_CONSOLE_TOKEN, else a prompt):
@@ -652,6 +656,12 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 		// What waits for a person, read and handled through the operator console and its rules (issue #1736), never Valkey.
 		const { runRequests } = await import("./requests-cli.mjs");
 		return runRequests(argv.slice(1), { env, out: (line) => write(`${line}\n`), err: (line) => writeErr(`${line}\n`), deploymentEnv: cliDeploymentEnv });
+	}
+
+	if (cmd === "goals") {
+		// New goals put before a person, who confirms them on Goals (issue #1912), through the operator console and its rules.
+		const { runGoals } = await import("./goals-cli.mjs");
+		return runGoals(argv.slice(1), { env, out: (line) => write(`${line}\n`), err: (line) => writeErr(`${line}\n`), deploymentEnv: cliDeploymentEnv });
 	}
 
 	write(`${USAGE}\n`);

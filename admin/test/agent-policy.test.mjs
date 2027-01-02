@@ -144,7 +144,7 @@ test("parked-answer, question-answer and a To do's report and day (#1470) are ch
   assert.equal(authorizeTransition({ actor: { role: "operator" }, action: "plan-create", surface: "api" }).ok, true, "plan-create: an operator's session");
   // Issue #1674: a look at the goals too; and what pi may do to them and what of its proposal is kept, no tool and no card at all.
   assert.deepEqual([actionAgentPolicy("goals-organise").mode, actionAgentPolicy("goals-organise").tools], ["chat-card", ["dispatch_goals_organise"]]);
-  for (const name of ["goals-organise-stop", "goals-keep", "goals-leave", "goals-undo", "goals-may"]) {
+  for (const name of ["goals-organise-stop", "goals-keep", "goals-leave", "goals-undo", "goals-may", "goals-propose"]) {
     assert.deepEqual([actionAgentPolicy(name).mode, actionAgentPolicy(name).tools], ["person", []], name);
     for (const [who, surface, extra] of [[{ role: "operator" }, "tool", { interactive: true }], [agent, "api", {}], [agent, "tool", { granted: true }], [{ role: "viewer" }, "api", {}]]) assert.equal(authorizeTransition({ actor: who, action: name, surface, ...extra }).ok, false, name);
   }

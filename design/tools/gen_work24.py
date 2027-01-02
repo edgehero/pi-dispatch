@@ -200,6 +200,8 @@ def goals_page():
         state_tile(None, "New goal, from a link", "A link filled this in. Nothing is made before you confirm."),
         state_tile("fix", "A link from last week", "Its day has gone by, so By is empty. Pick another."),
         state_tile("ready", "pi did something alone", "Cursor pagination now belongs to Exports are stable. It stands here for a day.", btn("Undo", "", "rerun")),
+        state_tile("fix", "This proposal is out of date", "The goals changed since, or a day in it went by. Ask my-terminal to propose it again.", btn("Not now", "ghost")),
+        state_tile("ready", "2 goals that my-terminal proposed were made", "Customers can pay by invoice, A late invoice gets a reminder. It stands here for a day.", btn("Undo", "", "rerun")),
         state_tile(None, "Asked in the chat", "Organise the goals for the launch: the Assistant answers with the same proposal, and you confirm it here.", ""),
         state_tile(None, "A new task", "New task fills in the goal that fits. You see it before you confirm, and can pick another.", ""),
         state_tile("fix", "The goals changed in the meantime", "The proposal is out of date. pi makes it again, and nothing of the old one is saved.", btn("Make it again", "", "rerun")),
@@ -225,7 +227,9 @@ def goals_page():
         ["<b>Give a task a goal</b>", onoff("Give a task a goal, alone", True) + " alone, with Undo"], ["<b>Link a goal to another goal</b>", onoff("Link a goal, alone", False) + " asks you"], ["<b>Make, split or join goals</b>", onoff("Make goals, alone", False) + " asks you"],
         ["<b>Change a name or a day</b>", onoff("Change a day, alone", False) + " asks you"], ["<b>Say that a goal is completed or proven</b>", "never: its tasks and parts show it"], ["<b>End a goal</b>", "only you"]]) +
         note("It looks once a day with the roadmap, after a new task, and when you ask. At most $0.40 a time."), id_="p-wgl-may")
-    return calm("Goals", "Goals", "", over + f'<div class="gl-2">{news}<div class="wf-stack">{holds}{tips}</div></div>', tabs=views(["Over time", "Map"], "Over time", "Goals views"), end=btn("Organise with pi", "ghost", "layers", sm=False) + btn("New goal", "", "plus", sm=False), below=the_map + cols2_(proposal, may) + cols2_(new, when) + states)
+    asked = wcard("Proposed by a session", '<div class="ask1"><p class="ask1__s">my-terminal proposes 2 goals for you</p><p class="ask1__w">1h ago. It says it was told: “yes, make both, the launch needs them”</p><ul class="gpp">' + "".join(f'<li>{tick(1)}<span><b>{t}</b><small>{w}</small></span></li>' for t, w in (("New subgoal: “Customers can pay by invoice”", "Helps Billing launch. By 5 Jan. For billing. Every open task with the label invoices is for it.</small><small>“A customer without a card can still buy.”"), ("New subgoal: “A late invoice gets a reminder”", "Helps “Customers can pay by invoice”. By 15 Jan."))) + "</ul></div>" +
+                  acts(btn("Preview", "primary", "eye"), btn("Not now", "ghost")) + note("Nothing is made before you confirm, and one Undo takes all of it out."), id_="p-wgl-asked")
+    return calm("Goals", "Goals", "", over + f'<div class="gl-2">{news}<div class="wf-stack">{holds}{tips}</div></div>', tabs=views(["Over time", "Map"], "Over time", "Goals views"), end=btn("Organise with pi", "ghost", "layers", sm=False) + btn("New goal", "", "plus", sm=False), below=the_map + cols2_(proposal, may) + asked + cols2_(new, when) + states)
 
 
 # ---------------------------------------------------------------- WorkGoalPage
@@ -431,10 +435,11 @@ README24 = {
                     "- **pi suggests**: how the goals could be organised better, the first one to look at here: tasks without a goal, a new subgoal, a link, another day. **Organise with pi** asks for a look at all of it.\n"
                     "- **What pi proposes** is one set of changes, each to keep or leave out, with what it does to the goals' slack. One Confirm, one Undo. The same set comes from the Assistant.\n"
                     "- **What pi may do** is a person's to set, a kind of change at a time, as a roadmap's is. Giving a task a goal is on, since it starts nothing and has an Undo. pi never says that a goal is completed or proven, and only a person ends one.\n"
+                    "- **Proposed by a session** (#1912) is new goals that a session in a terminal prepared for you, where you let it under Settings > Access: whose session, the words it says you gave, and a box for each goal with all it holds. Preview, Not now and one Undo, as for pi's. Only a person who changes things sees it.\n"
                     "- **New goal** asks for a name, what it is for in one sentence, a day if there is one, and the goals it helps, more than one if you like. A preview and a Confirm follow. A link can fill it in (#1912): the form then says so, and says what of the link could not be.\n"
                     "- **Three levels** at most: a goal, its subgoals and theirs. 8 subgoals under one goal at most. There is no limit on goals.\n"
                     "- **Its other states** stand under the page on this card, never on it.",
-                    ["p-wgl-time", "p-wgl-news", "p-wgl-map", "p-wgl-holds", "p-wgl-tips", "p-wgl-proposal", "p-wgl-may", "p-wgl-new", "p-wgl-when", "p-wgl-states"],
+                    ["p-wgl-time", "p-wgl-news", "p-wgl-map", "p-wgl-holds", "p-wgl-tips", "p-wgl-proposal", "p-wgl-may", "p-wgl-asked", "p-wgl-new", "p-wgl-when", "p-wgl-states"],
                     "Each goal with its day and the goals it helps; each goal's state from its tasks, its parts (#1668) and its subgoals; its slack over that path; the tasks that have no goal. What happened: each change of a goal's state, day or slack is kept with its time, who did it and the task behind it.",
                     "The same work often serves two goals. Drawn once with two lines, one late subgoal shows at a glance what it holds up. A task belongs to one goal, and the goal is what helps several, so nothing is counted twice.\n\nThe map led until 27 Dec. With two goals it reads well, with fourteen it is a knot, and it never said what happened or when. The owner missed exactly that, so time leads and the map is a tab.\n\n" + BOUND, PGOL),
     "WorkGoalPage": rd("One goal: what waits for you, what it still needs, what happened until now, and which goals it helps.",

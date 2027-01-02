@@ -59,6 +59,7 @@ import { WORK_FORGE_ITEM_RE, WORK_ITEM_RE, makeWorkStore } from "@edgehero/pi-di
 import { makeRoadmapService } from "./roadmap-view.mjs";
 import { makeGoalsService } from "./goals-service.mjs";
 import { makeGoalsDraftService } from "./goals-draft-view.mjs";
+import { makeGoalsAsked } from "./goals-asked.mjs";
 import { makeProjectViewsService } from "./project-views.mjs";
 import { makeHealthReads, ownProbes } from "./health-view.mjs";
 import { makeNewTaskService } from "./new-task-view.mjs";
@@ -7762,6 +7763,8 @@ export function createFleetReader(
     stepsDrafts: makeStepsDraftService({ redis }),
     // Issue #1674: and what pi would change about the goals, and what it may (goals-draft-view.mjs).
     goalsDrafts: makeGoalsDraftService({ redis, goals: goalsService, logsDir: paths.logsDir, fs, now: nowFn }),
+    // Issue #1912: and the new goals a person's session proposed (goals-asked.mjs).
+    goalsAsked: makeGoalsAsked({ redis, goals: goalsService, now: nowFn }),
     // And the tasks of a project with no forge, which stand in a store of their own (folder-task-view.mjs).
     folderTasks: folderTaskService,
     /**

@@ -108,6 +108,7 @@
     "./fix-draft": "./src/fix-draft.mjs",
     "./parts-draft": "./src/parts-draft.mjs",
     "./goal-changes": "./src/goal-changes.mjs",
+    "./draft-store": "./src/draft-store.mjs",
     "./goals-draft": "./src/goals-draft.mjs",
     "./plan-draft": "./src/plan-draft.mjs",
     "./steps-draft": "./src/steps-draft.mjs",

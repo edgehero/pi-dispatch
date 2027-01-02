@@ -100,7 +100,7 @@ const madeOver = ({ after, goals }, id) => (isOver(after.goals.get(id)?.state) ?
 const unlooked = ({ after, goals, read }, id, was) => (!isOver(after.goals.get(id)?.state) || goals.get(id).reached !== undefined ? [] : goals.get(id).parts
   .filter((p) => read.parts.get(partKey(p.project, p.part)) === null && !was.parts.some((x) => x.project === p.project && x.part === p.part))
   .map((p) => `Nobody could read ${p.project}/${p.part} yet: ${nameOf(goals.get(id))} is open again if it does not work`));
-const laterWords = (goals, id, today) => laterThan(goals, id).map((g) => `${dayWords(goals.get(id).day, today)} is after ${nameOf(g)}, ${dayWords(g.day, today)}. That goal would wait for it`);
+export const laterWords = (goals, id, today) => laterThan(goals, id).map((g) => `${dayWords(goals.get(id).day, today)} is after ${nameOf(g)}, ${dayWords(g.day, today)}. That goal would wait for it`);
 
 /** The preview every one of them shares: `build(read, who)` answers the change, or a refusal; `say(got)` its lines and what is kept for the Undo. */
 export async function preview(ctx, build, say) {

@@ -19,7 +19,7 @@ the roadmap against. No goal starts a run. One thing about goals costs money: pi
 **New goal** on Goals makes one and opens its page. That starts with **Plan its tasks**, which has pi-dispatch [open the issues](console.md#a-goal-as-several-tasks) you write for
 it and gives each to the goal, and with **Give it a task**. Everything else is on the goal's own page, under **The rest of it**: change it, let it help another goal,
 give it a task, say that it is completed, or end it. Each shows a preview with what it does to the other goals, waits for your Confirm, is in the audit
-log and has an Undo. Only a signed-in operator can: no agent, job or page a job made changes a goal. pi can, as far as you
+log and has an Undo. Only a signed-in operator can: no agent, job or page a job made changes a goal. A session can [propose new ones](#let-a-session-propose-goals) where you let it, and you confirm them. pi can, as far as you
 [let it](#what-pi-may-do), and the Assistant can only ask it to look.
 
 ### A link that fills in New goal
@@ -46,6 +46,43 @@ Each may be left out. Write each value as an address needs it (`encodeURICompone
 there, leaves that field empty, and the form says so. If you have to sign in first, you come back to the filled form, unless the link is longer than 4096 characters.
 
 The words stand in the link, so they stay in the history of your browser and wherever the link was sent. Put no secret in it.
+
+### Let a session propose goals
+
+A session in your terminal can also put goals on the page Goals itself, several at once, for you to confirm. It is off until you let it.
+
+1. In **Settings > Access**, under **Handling requests for you**, press **Let it** beside the session's token. Tick the projects and **propose goals, which you confirm on Goals**, and confirm.
+   How to make that token, and what else you can let it do, is in [the console's guide](console.md#a-session-that-handles-your-requests).
+2. Tell the session what you want. It then runs one of these:
+
+```sh
+pi-dispatch goals propose --name "Customers can pay by invoice" --why "A customer without a card can still buy." --day 2027-02-01 --label invoices --project web --helps g0123456789ab --on-word-of "yes, make it a goal under the launch"
+pi-dispatch goals propose --from goals.json --on-word-of "yes, make both"
+```
+
+`goals.json` is a list of at most 8 goals. `helps` names goals by their id, or as `#1` for the first goal of the same file:
+
+```json
+[
+  { "name": "Customers can pay by invoice", "day": "2027-02-01", "label": "invoices", "projects": ["web"], "helps": ["g0123456789ab"] },
+  { "name": "A late invoice gets a reminder", "helps": ["#1"] }
+]
+```
+
+`--preview` says what would be proposed and sends nothing. `--json` is for a program.
+
+On Goals you then see **Proposed by a session**: which session, the words it says you gave, and a box for each goal with all it holds. Take out the ticks of what you do not want. **Preview** and one Confirm
+make the rest, and one **Undo** takes them all out again, for a day. **Not now** makes none.
+
+- **It proposes new goals and nothing else.** It can't change, join, complete or end a goal, and it can't give one a task or a part.
+- **It names only projects you ticked**, and proposes at most 10 times a day, which begins at 00:00 UTC. A goal may also name no project, and a label counts in every project.
+- **A session's words stand in quotes**: the names, the sentences and what it says you told it. What is outside the quotes is the console's own.
+- **A session has one open proposal.** What it proposes next takes the place of what you did not answer yet.
+- **It fits or it is out of date.** When a goal it names changed since, a day in it went by, a name was taken or a project is gone, nothing of it can be made, and the session has to propose it again.
+- **It learns no goal's name.** It has to know the id of a goal to name it, and no answer it gets has the name of one. It is told when a name it proposes is taken. Only people who change things see what was proposed. The Assistant does not.
+- pi-dispatch can't check that you said the quoted words. So read each goal before you confirm.
+- A proposal is kept for a week. Of more than 40, the oldest goes first, and one you answered before one you did not.
+- **Stop** in Settings > Access ends what the session may do. What it proposed before that stays on Goals, for you to confirm or leave.
 
 ## Subgoals
 

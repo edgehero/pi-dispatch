@@ -19012,6 +19012,7 @@ worker/test/start-wiring.test.mjs; admin/test/settings-pages.test.mjs; admin/tes
   `withdraw`, `answer`, `report` and `tick`, or none, for reading alone; the two daily limits, null unless an act sends something; the last moment, at most 90 days after `at`; and the operator who gave it. Read strictly (`requestGrantOf`): another key, an unknown act, a longer time or a giver
   who is no operator in this file makes it no grant at all. `version` stays 1: a release that does not know the field keeps it and opens nothing, so an older console is narrower (#761's rule). `token rotate` keeps it and `token revoke` removes it with the entry. Written by `setRequestGrant` alone, against the
   file's text and the entry's digest and time that the preview read. The console gives all four, with both limits as numbers wherever `answer` or `report` is among them.
+- **AMENDED 2027-01-02 (#1912)**: a fifth act, `propose`, for new goals (`INT-GOALS-ASKED`). It sends no answer, so it needs neither limit. A release before it reads a grant with this act as no grant.
 - **AMENDED 2026-12-04 (#1191), a role only a worker writes**: `fleet-chat` (`WORKER_TOKEN_ROLES`), the fleet chat's
   console token, which its worker makes at each start (`mintWorkerToken`: an entry of that name and role is replaced, a
   person's token under the name is never touched and the mint is refused) and removes before each stop
@@ -25917,7 +25918,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
   (`goalChangeKey`) to the time, 30 days, at most 1000. **`goals:pi:last`**, what the newest look saw: `{ at, goals, free }`, a digest of what the goals say and the tasks without one it was shown. **`goals:pi:tick`**, which worker asks, 5 minutes. **`goals:pi:day:<yyyy-mm-dd>`**, how many looks pi began, at most 4.
 - **A look**, version 1: `{ v, id, at, by, auto, state, same, on, words?, before?, provider, model, capMicros, host?, startedAt?, endedAt?, proposed?, did?, back?, about?, answer?, undone?, why?, reason?, costMicros? }`. `on` is a digest of what it is about, `words` 1 to 600 characters a person asked, `before` the look those words are about. `doing`, `{ did, back }`, stands on a `running` one from just before the goals are written. With `drafted` alone: `proposed` and `did`, `about`
   (each goal's digest and each task's goal, `none` or `said`, as they were), and `back`, what an Undo of `did` puts back. `answer` is `{ at, by, no: true }` or `{ at, by, kept, back, undone? }`, `kept` places in `proposed`; it is written before the goals are, so one confirm has it, and taken off again where no goal was written. Every reader rebuilds it (`storedGoalsDraft`).
-- **A change** (`goalChangeOf`) is one of `task` `{ ref, goal }`, `goal` null for none, `help` and `join` `{ goal, on }`, `new` and `name` `{ goal, name }` and `day` `{ goal, day }`, each with `why`, a line of at most 200 characters or null. There is no change that says a goal is reached or over. At most 100, of which 8 make a goal.
+- **A change** (`goalChangeOf`) is one of `task` `{ ref, goal }`, `goal` null for none, `help` and `join` `{ goal, on }`, `new` and `name` `{ goal, name }` and `day` `{ goal, day }`, each with `why`, a line of at most 200 characters or null. There is no change that says a goal is reached or over. At most 100, of which 8 make a goal. A `new` one may also hold `for`, what the goal is for, `day`, `label` and `projects` (AMENDED 2027-01-02, #1912): only a session's proposal has them, and none is made on a day that went by.
 - **States and times** as a draft of a task's: `pending` past 10 minutes is `expired`, `running` past 15 minutes is `lost`, or where it holds `doing`, `drafted` with that as what it did, nothing `proposed` and `why: "stopped"`; a page shows a row of `did` or `kept` only while its Undo has something to take back, and says of a look that was cut off and changed nothing that it did not finish (`draft.cut`). For when pi looks and for which proposal is open, a cut off look counts as a failed one (`wentWrong`). `why` of a `failed` one is of `GOALS_DRAFT_WHY`.
 - **The job** is a draft of a task about another subject: `{ kind: "task-draft", taskDraft: { id, goals: true }, dataVersion: 31 }`, id `goals-draft-<id>`, one attempt. Resolved at pickup into a local job with no folder and of no project, on the deployment's model, `maxCostUsd` the lower of the record's cap and `PI_GOALS_LOOK_COST_USD`, 5 minutes, one turn, `packages: false`.
   It ends `task-draft-not-needed` when its record is not `pending`, looks are off, pi began it and `look` is off by then, or there is nothing to look at, and `job-image-goals-draft-unsupported` on an image without `goalsDraft` and `exitAuth`, each with nothing reserved.
@@ -25928,6 +25929,20 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 - **What it writes**: what the switches let pi do goes in one write of `INT-GOALS`, with a row a change in the roadmap audit first (`goals-pi-did`, the writer `{ kind: "pi", by: "pi" }`); the rest is `proposed`. A person's answers are `goals-kept` and `goals-undone`, a switch `goals-pi`. A row has the goal, the task and the kind, never a name or a reason.
 - **What a page reads** (`makeGoalsDraftService`, `page`): for an operator on a console that takes changes alone. An agent's copy has `goalsPi: null`, `/api/state` nothing.
 - **Traces to**: `REQ-GOALS`, `INT-GOALS`, `INT-TASK-DRAFTS`, `INT-NEW-TASK-ASKS`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-ISSUE-TEXT-IS-DATA`
+
+## INT-GOALS-ASKED
+
+**an agent's session → the console → Valkey → the page Goals** (issue #1912, `REQ-GOALS`, `REQ-AGENT-REQUESTS`, `DES-GOALS`). New goals a session puts before a person. The console alone writes and reads it: `admin/src/goals-asked.mjs`, `agent-goals.mjs`; no worker does.
+
+- **Status**: **LANDED** (2027-01-02).
+- **Asked with** `goals-propose`, `{ goals: [{ name, why?, day?, label?, projects?, helps? }], onWordOf }`: 1 to 8, `label` at most 100 characters, `helps` ids of goals or `#<n>`, the nth goal of this list. Another field, in the body or in a goal, is refused. The confirm answers `{ ok: true, proposal }`.
+- **`goals:asked`**: a HASH of an id, `s` and 16 hex digits, so never the id of one of pi's looks, to `{ v: 1, id, at, session, for, said, proposed, about, answer? }`, a week, at most 40: past that the oldest answered one goes first. `session` and `for` are names of tokens, `said` is `onWordOf`. `proposed`, `about` and `answer` are as in `INT-GOALS-DRAFTS`, `proposed` of `new` and `help` alone. Rebuilt by `storedGoalsAsked`; one that does not read is not there.
+  A new one and the removal of what the same session has without an `answer` are one script.
+- **`goals:asked:day:<yyyy-mm-dd>:<token name>`**: how many that session proposed on that UTC day, 3 days.
+- **Answered** by `goals-keep`, `goals-leave` and `goals-undo`, which take its id as `draft`. Its rows in the roadmap audit are as pi's, with its id as `draft`; `goals-propose` has a row in the console's audit log with `for` and `onWordOf`, and no goal's name.
+- **What a page reads**: `goalsAsked`, `{ open, did }` or `{ unreadable }`, for an operator on a console that takes changes alone. An agent's copy has `goalsAsked: null`.
+- **Mixed versions**: an older console shows none of it, and reads a grant that has `propose` as no grant. A worker never meets it.
+- **Traces to**: `REQ-GOALS`, `REQ-AGENT-REQUESTS`, `INT-GOALS`, `INT-GOALS-DRAFTS`, `INT-CONSOLE-TOKENS-FILE-CONTRACT`, `INT-CONSOLE-AUDIT-LOG`
 
 ## INT-BACKUP-MANIFEST
 
@@ -26018,6 +26033,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 
 | Date | Change |
 |---|---|
+| 2027-01-02 (#1912, a session proposes goals) | **NEW `INT-GOALS-ASKED`**: `goals:asked` and its count a day, what `goals-propose` takes, and who reads it. **`INT-GOALS-DRAFTS` AMENDED**: what a `new` change may hold. **`INT-CONSOLE-TOKENS-FILE-CONTRACT` AMENDED**: the act `propose`. `INT-GOALS` and `INT-CONSOLE-AUDIT-LOG` UNCHANGED, checked. |
 | 2027-01-01 (#1876, any site for one project) | **`INT-EGRESS-POLICY-CONTRACT` AMENDED**: the helper's question `anysite`, the grant's line, the order, the connection's own bound, the second log and the proof. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `anySite`, version 10. **`INT-EGRESS-REFUSALS-KEY` AMENDED**: what was reached, and the reason `not-public`. **`INT-HOST-REQUESTS` AMENDED**: `issue-writers`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `egressAnySite` |
 | 2027-01-01 (#1872, Done under the steps) | **NEW `INT-SITES-OPENED-KEY`**: `egress:opened`, who opened a site and when. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: a row of `todo-site` for each To do of a `todo-look`. UNCHANGED, checked: `INT-QUESTION-STATE-CONTRACT` and the job's data, whose versions stay. |
 | 2027-01-01 (#1875, the automation of a refusal) | **`INT-EGRESS-REFUSALS-KEY` AMENDED**, `mark`: where two automations fit a run, the one that queued its job is the one it was refused for. |

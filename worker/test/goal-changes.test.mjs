@@ -26,6 +26,9 @@ const taken = (read, changes) => changesOver(read, changes, PI).taken.map((x) =>
 test("a stored change is rebuilt from its fields; one of another kind, or that says a goal is completed or over, is none", () => {
 	for (const good of [task(1, 1, "It is about it."), task(1, null), c("help", 1, 2), c("join", 1, 2), c("new", 3, "Billing"), c("name", 1, "Refunds"), c("day", 1, "2027-01-15")]) assert.deepEqual(goalChangeOf({ ...good, extra: 1 }), good);
 	for (const bad of [null, "task", { k: "reached", goal: id(1) }, { k: "ended", goal: id(1) }, { k: "end", goal: id(1) }, { k: "lane", ref: ref(1), to: "now" }, c("help", 1, 1), c("day", 1, "2027-02-30"), c("name", 1, ""), c("new", 3, "a\nb"), { ...task(1, 1), ref: "x" }, { ...task(1, 1), goal: undefined }, task(1, 1, ""), task(1, 1, "a".repeat(201)), task(1, 1, "a\nb"), { ...c("name", 1, "x"), goal: "../x" }]) assert.equal(goalChangeOf(bad), null, JSON.stringify(bad));
+	const whole = { ...c("new", 3, "Billing"), for: "It can be paid.", day: "2027-01-15", label: "billing", projects: ["web"] };
+	assert.deepEqual(goalChangeOf({ ...whole, extra: 1 }), whole);
+	for (const bad of [{ for: "" }, { for: 3 }, { day: "2027-02-30" }, { label: "" }, { label: 3 }, { label: "a\nb" }, { projects: [] }, { projects: "web" }, { projects: ["web", "web"] }, { projects: ["../x"] }, { projects: [3] }]) assert.equal(goalChangeOf({ ...whole, ...bad }), null, JSON.stringify(bad));
 });
 
 test("a set of changes is made goals first, then links, then tasks, each held to the ones before it; what cannot be, or is so already, is left", () => {

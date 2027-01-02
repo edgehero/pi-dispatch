@@ -100,6 +100,19 @@ function* lines(value, name = "") {
 	for (const [key, v] of Object.entries(value)) yield* lines(v, Array.isArray(value) ? name : key);
 }
 
+/** The console's client for a command of this kind, `{ client }` or `{ refusal }`: the address is named and, where it is another machine's, said and asked; then the token. */
+export async function signedClient({ flag, yes = false, env, err, deploymentEnv, cwd, deps = {}, ask }) {
+	const where = consoleAddressOf({ flag: flag ?? null, env, deployment: () => (typeof deploymentEnv === "function" ? deploymentEnv(env, ["PI_CONSOLE_LISTEN"], { cwd }) : { env }), envTrust: deps.envTrust ?? (() => dotenvTrustRefusal({ dir: cwd })) });
+	if (where.refusal) return { refusal: where.refusal };
+	if (!where.loopback) {
+		err(`warning: ${where.address.shown} is not on this machine, and the console speaks plain HTTP: the console token goes over the network to it unencrypted, readable to anything on the path. A tunnel to a loopback address keeps it off the network`);
+		if (!(yes || (await ask(`Send the console token to ${where.address.shown} anyway? [y/N] `)))) return { refusal: "not signed in; nothing was sent" };
+	}
+	const token = await consoleToken({ env, askHidden: deps.askToken ?? ((q) => askHidden(q)) });
+	if (token.refusal) return { refusal: token.refusal };
+	return { client: (deps.makeClient ?? makeConsoleClient)({ address: where.address, token: token.token }) };
+}
+
 export async function runRequests(argv, { env = process.env, out = (l) => process.stdout.write(`${l}\n`), err = (l) => process.stderr.write(`${l}\n`), deploymentEnv, cwd = process.cwd(), columns = process.stdout.isTTY ? process.stdout.columns : undefined, deps = {} } = {}) {
 	const fail = (words) => { err(`error: ${plain(words)}`); return 1; };
 	const usage = (words) => { err(`error: ${words}\n${REQUESTS_USAGE.map((l) => `  ${l}`).join("\n")}`); return 1; };
@@ -125,16 +138,9 @@ export async function runRequests(argv, { env = process.env, out = (l) => proces
 	const early = changes ? sendOf(verb, { id: ref }, values) : {};
 	if (early.usage) return usage(early.usage);
 
-	const where = consoleAddressOf({ flag: values.console ?? null, env, deployment: () => (typeof deploymentEnv === "function" ? deploymentEnv(env, ["PI_CONSOLE_LISTEN"], { cwd }) : { env }), envTrust: deps.envTrust ?? (() => dotenvTrustRefusal({ dir: cwd })) });
-	if (where.refusal) return fail(where.refusal);
 	const ask = deps.ask ?? ((q) => askYesNo(q));
-	if (!where.loopback) {
-		err(`warning: ${where.address.shown} is not on this machine, and the console speaks plain HTTP: the console token goes over the network to it unencrypted, readable to anything on the path. A tunnel to a loopback address keeps it off the network`);
-		if (!(values.yes || (await ask(`Send the console token to ${where.address.shown} anyway? [y/N] `)))) return fail("not signed in; nothing was sent");
-	}
-	const token = await consoleToken({ env, askHidden: deps.askToken ?? ((q) => askHidden(q)) });
-	if (token.refusal) return fail(token.refusal);
-	const client = (deps.makeClient ?? makeConsoleClient)({ address: where.address, token: token.token });
+	const { client, refusal } = await signedClient({ flag: values.console, yes: values.yes, env, err, deploymentEnv, cwd, deps, ask });
+	if (refusal) return fail(refusal);
 	const { scrubForTerminal } = await import("./chat-view.mjs");
 	const width = Number.isSafeInteger(columns) ? Math.max(20, columns - 8) : undefined;
 	const quoted = (text) => scrubForTerminal(text, { maxBytes: 64 * 1024 }).split(/[\n\u2028\u2029]/).flatMap((l) => rowsOf(l, width)).map((l) => `    | ${l}`).join("\n");
