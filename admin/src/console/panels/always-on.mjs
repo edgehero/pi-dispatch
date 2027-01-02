@@ -14,7 +14,7 @@ import { hrefOf } from "../addresses.mjs";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { RESIDENT_KEEPING_STATES, killSwitchOver, residentAsks, residentAsksText, residentLastSaid, residentPauseWords } from "../../residents-view.mjs";
 import { canAct, changesOffered, clockHtml, NEXT_REFRESH_TEXT, plural, unreadText } from "./common.mjs";
-import { listedResidentsOf, residentNeeds, residentReservations, residentSwitch, RESIDENT_STATE_WORDS } from "./residents.mjs";
+import { dayHoldOf, listedResidentsOf, residentNeeds, residentReservations, residentSwitch, RESIDENT_STATE_WORDS } from "./residents.mjs";
 import { STARTER_CARDS } from "./starter-words.mjs";
 import { wfCard } from "./frame.mjs";
 
@@ -77,8 +77,8 @@ function lookLine(n, view, asks) {
   if (n.kind === "egress-lost") return row(ui.mark("fix"), html`${r.name} ${r.egressLost.stayed ? "may reach more than its own sites" : "reaches no site"}${since(r.egressLost.at)}`, "its own list is not in force until the next check. It keeps running", open());
   if (n.kind === "egress-unread") return row(ui.mark("fix"), html`${r.name}: its list of sites is not confirmed${since(r.egressUnread.since)}`, "the check could not look at its proxy. It keeps running", open());
   if (n.kind === "twin") return row(ui.mark("fix"), `Two machines are called ${r.elsewhere.host}`, html`only one runs ${r.name}. Give each its own <code>PI_WORKER_NAME</code>`, ui.btn({ href: hrefOf("fleet"), kind: ["sm"], icon: "fleet", label: "Open Fleet" }));
-  if (r.spend?.crashed === true) return row("spend", `${r.name}'s day${Number.isSafeInteger(r.spend.holdMicros) ? `, ${usd(r.spend.holdMicros)},` : ""} is counted as spent after a crash`, "AI off until 00:00 UTC", open());
-  return row("spend", `${r.name} spent its day${Number.isSafeInteger(r.spend?.holdMicros) ? `, ${usd(r.spend.holdMicros)}` : ""}`, "it runs on without a model until 00:00 UTC", open());
+  if (r.spend?.crashed === true) return row("spend", `${r.name}'s day${Number.isSafeInteger(r.spend.holdMicros) ? `, ${usd(dayHoldOf(r.spend))},` : ""} is counted as spent after a crash`, "AI off until 00:00 UTC", open());
+  return row("spend", `${r.name} spent its day${Number.isSafeInteger(r.spend?.holdMicros) ? `, ${usd(dayHoldOf(r.spend))}` : ""}`, "it runs on without a model until 00:00 UTC", open());
 }
 /** `p-waoc-look`: what needs a person, in `residentNeeds`' order. Not there while nothing does; what was not read is said. */
 export function residentsLook(view) {

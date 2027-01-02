@@ -51,6 +51,7 @@ import {
 	RESIDENT_RESTART_PREFIX,
 	RESIDENT_RESTART_TTL_MS,
 	askResidentRestart,
+	parseNewLimitRow,
 	parseRestartRow,
 	readResidentRestart,
 	readResidentRestarts,
@@ -271,6 +272,12 @@ test("live Valkey: a person's pause, the supervisor's fenced one, and a resume t
 	await redis.hset(RESIDENT_PAUSED_KEY, name, "garbage");
 	assert.equal((await readResidentPauses(redis)).pauses[name], undefined);
 	await assert.rejects(() => setResidentPaused(redis, name, { by: "x", kind: "fleet" }), /kind one of/);
+});
+
+test("an ask for a new limit names its day, its amount and what the day had counted, and one without any of them is none (#1906)", () => {
+	const row = { by: "ops", at: "2026-12-04T10:00:00.000Z", day: "2026-12-04", micros: 4_000_000, settled: 4_000_000 };
+	assert.deepEqual(parseNewLimitRow(row), row);
+	for (const over of [{ day: "today" }, { micros: 0 }, { micros: 1.5 }, { settled: undefined }, { settled: 0 }, { settled: "4000000" }, { by: "" }]) assert.equal(parseNewLimitRow({ ...row, ...over }), null, JSON.stringify(over));
 });
 
 test("a restart ask is { by, at } and nothing else, its key the name rule's, and it lives 2 minutes (#1191)", () => {

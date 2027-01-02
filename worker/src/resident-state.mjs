@@ -59,6 +59,8 @@ export const RESIDENT_BUDGET_PREFIX = "resident:budget:";
 export const RESIDENT_ELSEWHERE_PREFIX = "resident:elsewhere:";
 export const RESIDENT_PAGE_PREFIX = "resident:page:";
 export const RESIDENT_RESTART_PREFIX = "resident:restart:";
+/** Issue #1906: a person's ask for a new limit for today, `{ by, at, day, micros }`, beside the restart and with its life. */
+export const RESIDENT_NEW_LIMIT_PREFIX = "resident:new-limit:";
 /**
  * A restart request's life (issue #1191): its worker takes it on its next tick (5 s), or on the tick after a step that
  * waited its longest (a stop's 30 s grace); two minutes covers both several times over. Past that the worker that should
@@ -120,6 +122,7 @@ export const residentBudgetDaysKey = (name) => keyFor(RESIDENT_BUDGET_DAYS_PREFI
 export const residentElsewhereKey = (name) => keyFor(RESIDENT_ELSEWHERE_PREFIX, name);
 export const residentPageKey = (name) => keyFor(RESIDENT_PAGE_PREFIX, name);
 export const residentRestartKey = (name) => keyFor(RESIDENT_RESTART_PREFIX, name);
+export const residentNewLimitKey = (name) => keyFor(RESIDENT_NEW_LIMIT_PREFIX, name);
 
 /** `resident:budget:<name>:<YYYY-MM-DD>`, one ledger hash per resident per UTC day. */
 export function residentBudgetKey(name, day) {
@@ -351,6 +354,50 @@ export async function takeResidentRestart(lease, name, raw) {
 	return out.ok ? { ok: true, taken: Number(out.result) === 1 } : out;
 }
 
+// ── a new limit for today (issue #1906) ───────────────────────────────────────────────────────────────────────────────
+
+/** An ask for a new limit, checked: `{ by, at, day, micros }`, or null for anything that is not one. */
+export function parseNewLimitRow(value) {
+	const row = parseRestartRow(value);
+	if (row === null) return null;
+	const raw = typeof value === "string" ? JSON.parse(value) : value;
+	return typeof raw.day === "string" && DAY.test(raw.day) && [raw.micros, raw.settled].every((n) => Number.isSafeInteger(n) && n > 0) ? { ...row, day: raw.day, micros: raw.micros, settled: raw.settled } : null;
+}
+
+/**
+ * Ask `name`'s worker for a new limit for `day` after a crash took it, of `micros`, the day hold the person was shown, where
+ * `settled` is what that day had counted as they read it (so an ask left over never pays for a later crash):
+ * set only if absent and for `RESIDENT_RESTART_TTL_MS`, as a restart is asked. The answers are `askResidentRestart`'s.
+ */
+export async function askResidentNewLimit(redis, name, { by, day, micros, settled, now = () => Date.now(), boundMs = RESIDENT_STATE_BOUND_MS }) {
+	const key = residentNewLimitKey(name);
+	const row = parseNewLimitRow({ by, at: new Date(now()).toISOString(), day, micros, settled });
+	if (row === null) throw new TypeError("a new limit is { by, day, micros, settled }");
+	try {
+		const reply = await bounded(redis.set(key, JSON.stringify(row), "PX", RESIDENT_RESTART_TTL_MS, "NX"), boundMs);
+		return reply === "OK" ? { ok: true, row } : { ok: false, exists: true };
+	} catch (error) {
+		return { ok: false, unreadable: codeOf(error) };
+	}
+}
+
+/** One resident's waiting ask: `{ row, raw }` (`row` null for none or one this release cannot read), or `{ unreadable }`. */
+export async function readResidentNewLimit(redis, name, { boundMs = RESIDENT_STATE_BOUND_MS } = {}) {
+	const key = residentNewLimitKey(name);
+	try {
+		const raw = (await bounded(redis.get(key), boundMs)) ?? null;
+		return { row: raw === null ? null : parseNewLimitRow(raw), raw };
+	} catch (error) {
+		return { unreadable: codeOf(error) };
+	}
+}
+
+/** Take `name`'s waiting ask behind the lease's fence; the answers are `takeResidentRestart`'s. */
+export async function takeResidentNewLimit(lease, name, raw) {
+	const out = await lease.fenced(TAKE_RESTART, [residentNewLimitKey(name)], [raw]);
+	return out.ok ? { ok: true, taken: Number(out.result) === 1 } : out;
+}
+
 // ── the status key ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -373,6 +420,8 @@ export async function takeResidentRestart(lease, name, raw) {
  *                   where the proxy could not be taken off its network, so it stayed there without the grant. Its
  *                   container keeps running (`residentEgressLostText` says what it reaches meanwhile). A row an older
  *                   worker wrote has none, and an older reader drops it.
+ *   newLimit        left out, or `{ at, refused }` (issue #1906): a new limit a person asked for today that its worker did not
+ *                   give, and the closed word why; gone once one is given or the day ends
  *   egressUnread    null, or `{ since }` (issue #1158, the job record's `egressProxy.unread` rule): from `since`, the
  *                   first check that could not read the proxy at all (`proxy-unread`: removed, or not answering), no
  *                   check has read it, so none could confirm or restore the running segment's grant; `egress.lost`
@@ -387,7 +436,7 @@ export async function takeResidentRestart(lease, name, raw) {
  *                   builds the row from the fields it knows and drops it, so `v` stays 1. `people` is checked; any other
  *                   key inside it is dropped, never refused.
  */
-export function residentStatusRow({ state, reason = null, host, at, segment = null, heartbeatAgeMs = null, restarts = 0, spend = null, credentials = [], exchange = null, egress = null, egressUnread = null, login = null, messages = undefined }) {
+export function residentStatusRow({ state, reason = null, host, at, segment = null, heartbeatAgeMs = null, restarts = 0, spend = null, credentials = [], exchange = null, egress = null, egressUnread = null, newLimit = null, login = null, messages = undefined }) {
 	if (!RESIDENT_STATES.includes(state)) throw new TypeError("state must be one of RESIDENT_STATES");
 	// Issue #1153: the supervisor's own word for a slot whose lease another holds, which writes no status.
 	if (state === "elsewhere") throw new TypeError("a status row never says elsewhere: a worker without the lease writes none");
@@ -403,6 +452,7 @@ export function residentStatusRow({ state, reason = null, host, at, segment = nu
 	if (egress !== null && (!isPlainObject(egress) || Object.keys(egress).some((k) => k !== "lost") || !isPlainObject(lost) || typeof lost.at !== "string" || !ISO.test(lost.at) || !REATTACH_LOST_REASONS.includes(lost.why) || (lost.detach !== undefined && !DETACH_STAYED_STATES.includes(lost.detach)))) {
 		throw new TypeError("egress must be { lost: { at, why, detach? } } or null");
 	}
+	if (newLimit !== null && (!isPlainObject(newLimit) || typeof newLimit.at !== "string" || !ISO.test(newLimit.at) || typeof newLimit.refused !== "string" || !WORD.test(newLimit.refused))) throw new TypeError("newLimit must be { at, refused } or null");
 	if (egressUnread !== null && (!isPlainObject(egressUnread) || typeof egressUnread.since !== "string" || !ISO.test(egressUnread.since))) throw new TypeError("egressUnread must be { since } or null");
 	// Issue #1218: the running segment's model login, where it runs on a subscription: its providers and whether every
 	// call is notional (no paid extra usage). Null for a key, a local model, or no segment. An older reader drops it.
@@ -410,7 +460,7 @@ export function residentStatusRow({ state, reason = null, host, at, segment = nu
 		throw new TypeError("login must be { providers, notional } or null");
 	}
 	if (messages !== undefined && messages !== null && (!isPlainObject(messages) || typeof messages.people !== "boolean")) throw new TypeError("messages must be { people } or absent");
-	return { v: 1, state, reason, host, at, segment: segment === null ? null : { number: segment.number, startedAt: segment.startedAt }, heartbeatAgeMs, restarts, spend: spend === null ? null : { todayMicros: spend.todayMicros, holdMicros: spend.holdMicros }, credentials: [...credentials], exchange, egress: egress === null ? null : { lost: { at: lost.at, why: lost.why, ...(lost.detach !== undefined ? { detach: lost.detach } : {}) } }, egressUnread: egressUnread === null ? null : { since: egressUnread.since } , ...(login !== null ? { login: { providers: [...login.providers], notional: login.notional } } : {}), ...(isPlainObject(messages) ? { messages: { people: messages.people } } : {}) };
+	return { v: 1, state, reason, host, at, segment: segment === null ? null : { number: segment.number, startedAt: segment.startedAt }, heartbeatAgeMs, restarts, spend: spend === null ? null : { todayMicros: spend.todayMicros, holdMicros: spend.holdMicros }, credentials: [...credentials], exchange, egress: egress === null ? null : { lost: { at: lost.at, why: lost.why, ...(lost.detach !== undefined ? { detach: lost.detach } : {}) } }, egressUnread: egressUnread === null ? null : { since: egressUnread.since }, ...(newLimit !== null ? { newLimit: { at: newLimit.at, refused: newLimit.refused } } : {}), ...(login !== null ? { login: { providers: [...login.providers], notional: login.notional } } : {}), ...(isPlainObject(messages) ? { messages: { people: messages.people } } : {}) };
 }
 
 /**

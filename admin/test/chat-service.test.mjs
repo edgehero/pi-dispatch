@@ -258,6 +258,9 @@ test("the Assistant's state for the console: none declared, paused, quiet, the k
   assert.deepEqual(await state({ state: "running", reason: null, at, spend: { todayMicros: 120_000, holdMicros: 3_000_000 } }), { running: true, state: "running", name: "fleet-chat", entry: { models: [], dayHoldUsd: null, worker: null } });
   // Its entry's model, day hold and worker, for the page's resident panel.
   const declared = await fleetChatState({ residents: { block: () => block({ models: ["anthropic/claude-sonnet-5-5"], dayHoldUsd: "3", worker: "mini1" }), read: async () => ({ residents: [{ status: null, paused: null }] }) }, now: 1_000_000 });
+  // Issue #1906: a day given a new limit after a crash may come to more than its entry's hold, and is read against that.
+  const again = await fleetChatState({ residents: { block: () => block({ models: ["anthropic/claude-sonnet-5-5"], dayHoldUsd: "3", dayHoldMicros: 3_000_000, worker: "mini1" }), read: async () => ({ residents: [{ status: null, paused: null, spend: { settledMicros: 3_000_000, heldMicros: 3_000_000, crashedMicros: 0, moreMicros: 3_000_000 } }] }) }, now: 1_000_000 });
+  assert.deepEqual(again.spend, { todayMicros: 6_000_000, heldMicros: 3_000_000, holdMicros: 6_000_000 });
   assert.deepEqual([declared.state, declared.entry], ["stopped", { models: ["anthropic/claude-sonnet-5-5"], dayHoldUsd: "3", worker: "mini1" }]);
 });
 

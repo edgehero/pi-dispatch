@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { builtinClassifier, builtinModel } from "@edgehero/pi-dispatch/model-catalog";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
-import { FLEET_CHAT_PAUSE_BY, RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, RESIDENT_LOG_LINES_SHOWN, askResidentRestart, clearResidentPaused, listResidentLogs, readResidentAuditRows, readResidentFeedCopy, readResidentItemFiles, readResidentLogTail, readResidentPage, readResidentPagesManifest, readResidentPauses, readResidentReadsThisHour, readResidentRestart, readResidents, residentDayCrashed, residentElsewhereOf, residentEntryDigest, residentNameProblem, residentPageItemOf, residentPageQuestions, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
+import { FLEET_CHAT_PAUSE_BY, RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, RESIDENT_LOG_LINES_SHOWN, askResidentNewLimit, askResidentRestart, clearResidentPaused, listResidentLogs, readResidentAuditRows, readResidentFeedCopy, readResidentItemFiles, readResidentLogTail, readResidentPage, readResidentPagesManifest, readResidentPauses, readResidentReadsThisHour, readResidentNewLimit, readResidentRestart, readResidents, residentDayCrashed, residentDayGiven, residentDayLimit, residentElsewhereOf, residentEntryDigest, residentNameProblem, residentPageItemOf, residentPageQuestions, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
 import { makeQuestionStore, residentQuestionId, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
@@ -232,6 +232,18 @@ export function residentLastSaid(r, { now, unknown = false } = {}) {
 }
 
 /**
+ * Whether a crash took today's hold of a row of `readResidents`, so it runs with no key until 00:00 UTC and a person may give
+ * it a new limit for today (issue #1906): the ledger says so, or its worker runs it keyless on a day whose hold was raised
+ * above what the crash took.
+ */
+export function residentDayLost(row) {
+  const hold = row?.entry?.dayHoldMicros, s = row?.spend;
+  if (!Number.isSafeInteger(hold) || !s || s.unreadable || s.unknown) return false;
+  const said = row.status?.reason === "hold-spent" && typeof row.status.at === "string" && row.status.at.slice(0, 10) === s.day;
+  return residentDayCrashed(s, hold) || (said && s.spent === false && s.heldMicros === 0 && (s.crashedMicros > 0 || residentDayGiven(s)));
+}
+
+/**
  * The day's spend as each role reads it: `{ day, holdMicros, settledMicros, heldMicros, spent }`,
  * `{ day, holdMicros, unknown: true, spent }`, or null without a hold. `spent` is the worker's word, never a sum: true
  * where the day ledger's `spent` mark is set or the status says `hold-spent` on the same UTC day, false where the
@@ -251,8 +263,9 @@ function spendOf(row, { operator = false } = {}) {
   const spent = mark === true || said ? true : mark === false ? false : null;
   if (!s || s.unreadable || s.unknown || !Number.isSafeInteger(s.settledMicros) || !Number.isSafeInteger(s.heldMicros)) return { day, holdMicros: hold, unknown: true, spent };
   // `said` with no mark: still without its key for a crash, also after its day hold was raised above what the crash took.
-  const crashed = residentDayCrashed(s, hold) || (said && s.spent === false && s.heldMicros === 0 && s.crashedMicros > 0);
-  return { day, holdMicros: hold, settledMicros: s.settledMicros, heldMicros: s.heldMicros, spent: crashed ? true : spent, ...(crashed && operator ? { crashed: true } : {}) };
+  const crashed = residentDayLost(row);
+  // Issue #1906: with what a person's new limit took out of the count (`moreMicros`), so what is settled is never read against less.
+  return { day, holdMicros: residentDayLimit(s, hold), settledMicros: s.settledMicros, heldMicros: s.heldMicros, ...(s.moreMicros > 0 ? { moreMicros: s.moreMicros } : {}), spent: crashed ? true : spent, ...(crashed && operator ? { crashed: true } : {}) };
 }
 
 /**
@@ -329,6 +342,8 @@ export function residentsForRole(view, role) {
       // worker that does, while its entry declares them), or null: an earlier worker's status, or none. A closed fact.
       messages: s?.messages !== null && typeof s?.messages === "object" ? { people: s.messages.people === true } : null,
       spend: spendOf(row, { operator }),
+      // Issue #1906: a new limit an operator asked for today that its worker did not give, and the closed word why.
+      ...(operator ? { newLimit: typeof s?.newLimit?.at === "string" && ISO.test(s.newLimit.at) && word(s.newLimit.refused) !== null ? { at: s.newLimit.at, refused: s.newLimit.refused } : null } : {}),
       models: (e.models ?? []).map((m) => ({ ref: m.ref, decision: m.decision })),
       ...(operator ? { credentials: [...(e.keys ?? []), ...(e.secretsProfile ? [e.secretsProfile] : []), ...(e.forge ? [e.forge.profile] : [])], forge: e.forge ? { profile: e.forge.profile, host: e.forge.host } : null, egress: [...(e.egress ?? [])] } : { forge: e.forge ? { host: e.forge.host } : null }),
       exchange: e.exchange ? { with: e.exchange.with } : null,
@@ -724,6 +739,7 @@ export const residentNameRefusal = (name) => {
  *   resume({ name, expect })    `clearResidentPaused`: only while the field still holds `expect`
  *   restartAsked(name)          a restart waiting for its worker (issue #1191): `{ row }` (null for none) or `{ unreadable }`
  *   restart({ name, by })       `askResidentRestart`, set-if-absent: a restart already waiting is never asked twice
+ *   newLimitAsked(name), newLimit({ name, by, day, micros, settled })  the same two for a new limit after a crash (issue #1906)
  *   openFromPeople(name)        issue #1266: the messages from people open for it, the store's own read (`{ ok, records }`),
  *                               and `complete`: false where its thread holds more ids than the store reads, so the
  *                               count is at least what it is and the push decides
@@ -764,6 +780,12 @@ export function makeResidentsService({ triggersPath, redis = null, redisFn = nul
     },
     async restart({ name, by }) {
       return valkey() ? askResidentRestart(valkey(), name, { by, now, boundMs: commandMs }) : { ok: false, ...none };
+    },
+    async newLimitAsked(name) {
+      return valkey() ? readResidentNewLimit(valkey(), name, { boundMs: commandMs }) : none;
+    },
+    async newLimit({ name, by, day, micros, settled }) {
+      return valkey() ? askResidentNewLimit(valkey(), name, { by, day, micros, settled, now, boundMs: commandMs }) : { ok: false, ...none };
     },
     async openFromPeople(name) {
       if (!valkey()) return { error: "unavailable" };

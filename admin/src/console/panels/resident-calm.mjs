@@ -21,13 +21,13 @@ import { CRASH_REASONS, residentToday, residentWeek } from "../../resident-week.
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { ageText, changesOffered, timeHtml } from "./common.mjs";
+import { ageText, canAct, changesOffered, timeHtml } from "./common.mjs";
 import { wfCard } from "./frame.mjs";
 import {
   MESSAGES_PAYS_NONE_TEXT, RESIDENT_AGENT_TEXT, RESIDENT_VIEWER_TEXT, auditRowsRead, localOf, logTail, messageBox, messageLineState, messageShort, messageWho, messageWithdraw, messagesNote, missing, modelsLine, operatorOf, pageStateWords,
   residentAnswered, residentDelete, residentGetsCard, residentItsPage, residentKeptPages, residentLogs, residentMessagesState, residentNeedsYou, residentOf, residentPagesOf, standingLines, threadCounts, threadOf, unsureOf,
 } from "./resident-page.mjs";
-import { residentAction, residentHref } from "./residents.mjs";
+import { dayHoldOf, residentAction, residentHref } from "./residents.mjs";
 
 const usd = (micros) => `$${formatMicros(micros)}`;
 const list = (x) => (Array.isArray(x) ? x : []);
@@ -86,7 +86,11 @@ function residentStands(view) {
   const lines = standingLines(view, r);
   if (lines.length === 0) return html``;
   const spent = lines.some((l) => l.key === "spent");
-  const act = r.paused ? residentAction(r, view) : spent && changesOffered(view) ? ui.btn({ kind: ["sm"], icon: "edit", label: "Raise its day", href: tab("resident-edit", r.name) }) : null;
+  // Issue #1906: what a crash took is given back by a limit of its own; a higher day helps only from tomorrow.
+  // Offered only where a worker that speaks runs it or is about to: a pause, a kill switch or a silent worker would take nothing.
+  const lost = spent && r.spend?.crashed === true;
+  const offered = canAct(view) && runsNow(view, r);
+  const act = r.paused ? residentAction(r, view) : lost ? (offered ? ui.actForm({ action: "resident-new-limit", hidden: [["name", r.name]], label: "New limit for today", kind: ["sm", "paid"], icon: "spend" }) : null) : spent && changesOffered(view) ? ui.btn({ kind: ["sm"], icon: "edit", label: "Raise its day", href: tab("resident-edit", r.name) }) : null;
   const lead = lines.some((l) => l.tone === "failed") ? ui.mark("fix") : lines.some((l) => l.tone === "attention") ? html`<i class="st-i tone-attention">${ui.icon("attention", { size: "sm" })}</i>` : ui.mark();
   return html`<div class="wf-card rsc-st"><div class="rsc-st__l">${lead}<div>${lines.map((l) => html`<p>${l.text}</p>`)}</div></div>${act === null ? null : html`<div class="tk__acts">${act}</div>`}</div>`;
 }
@@ -251,7 +255,7 @@ export function residentGetsLines(view) {
   const gib = Number.isSafeInteger(r.memMiB) ? `, ${Math.round((r.memMiB / 1024) * 100) / 100} GiB` : "";
   return wfCard({ title: "What it gets", end: changesOffered(view) ? end(tab("resident-edit", r.name), "Edit") : null, body: setLines([
     ["Runs on", `${r.elsewhere?.host ?? r.host ?? "a machine not known"}${gib}`, true, all],
-    r.side !== "model" ? null : ["A day at most", Number.isSafeInteger(r.spend?.holdMicros) ? usd(r.spend.holdMicros) : "not known", Number.isSafeInteger(r.spend?.holdMicros), all],
+    r.side !== "model" ? null : ["A day at most", Number.isSafeInteger(r.spend?.holdMicros) ? usd(dayHoldOf(r.spend)) : "not known", Number.isSafeInteger(r.spend?.holdMicros), all],
     r.side !== "model" ? ["Models", "none", false, all] : ["Models", `${models.length}${on === null ? "" : `, ${on}`}`, true, all],
     operator ? ["Reaches", list(r.egress).length === 0 ? "nothing outside" : plural(list(r.egress).length, "host"), list(r.egress).length > 0, all] : null,
     ["Writes to a forge", r.side === "writer" ? r.forge?.host ?? "yes" : "nothing", r.side === "writer", all],
@@ -280,13 +284,15 @@ const WEEK_KEY = Object.freeze([["ran", "rwk-k1", "runs"], ["keyless", "rwk-k2",
 /** A line for each day: 24 hours wide, when it ran, stood still or ran without its models, what happened, and what the day cost. */
 export function weekDrawing(view, week, href) {
   const r = residentOf(view);
-  const hold = r?.spend?.holdMicros ?? null;
+  // A new limit after a crash is today's alone (issue #1906).
+  const holdOn = (dayMs) => (!Number.isSafeInteger(r?.spend?.holdMicros) ? null : sameDay(dayMs, view.now) ? r.spend.holdMicros : dayHoldOf(r.spend));
   const pct = (ms, day) => ui.svgNum(((ms - day) / DAY_MS) * 100, 0, 100);
   const wide = (p, day) => ui.svgNum(Math.max(((p.to - p.from) / DAY_MS) * 100 - 0.3, 0.4), 0, 100);
   const till = (ms, day) => (ms === day + DAY_MS ? "24:00" : hhmm(ms));
   const line = (d) => {
     const word = sameDay(d.dayMs, view.now) ? "Today" : WEEKDAYS[new Date(d.dayMs).getUTCDay()];
     const said = [...d.parts.map((p) => `${PART_WORDS[p.kind]} from ${hhmm(p.from)} to ${till(p.to, d.dayMs)}`), ...d.events.map((e) => `${EVENT[e.kind][1](e)} at ${hhmm(e.at)}`)].join(", ");
+    const hold = holdOn(d.dayMs);
     const spent = hold !== null && d.paidMicros !== null && d.paidMicros >= hold && hold > 0;
     const paid = r.side !== "model" ? null : d.paidMicros === null ? html`<span title="not known"><span aria-hidden="true">?</span><span class="sr">not known</span></span>` : html`<span class="${spent ? "rwk-all" : ""}">${usd(d.paidMicros)}</span>`;
     return html`<li><a href="${href}"><b>${word}</b><svg height="26" width="100%" role="img" aria-label="${`${word}: ${said === "" ? "it did not run" : said}`}"><rect class="rwk-t" y="4" width="100%" height="18" rx="5"/>${d.parts.map((p) => html`<rect class="${PART_CLS[p.kind]}" x="${pct(p.from, d.dayMs)}%" y="4" width="${wide(p, d.dayMs)}%" height="18" rx="5"/>`)}${d.events.map((e) => html`<circle class="rwk-e rwk-e--${EVENT[e.kind][0]}" cx="${pct(e.at, d.dayMs)}%" cy="13" r="6.5"><title>${`${hhmm(e.at)}, ${EVENT[e.kind][1](e)}`}</title></circle>`)}</svg>${paid}</a></li>`;
@@ -412,7 +418,7 @@ export function messagesTalk(view) {
   const mine = ctx.rows.filter((m) => m.from.kind === "person" && !ENDED_STATES.includes(m.state));
   const box = messageBox(view, st, { rows: 2 });
   const why = messagesNote(view, st);
-  const pays = residentOf(view)?.side === "model" ? `It may answer once, from its own ${Number.isSafeInteger(residentOf(view)?.spend?.holdMicros) ? `${usd(residentOf(view).spend.holdMicros)} ` : ""}day.` : MESSAGES_PAYS_NONE_TEXT;
+  const pays = residentOf(view)?.side === "model" ? `It may answer once, from its own ${Number.isSafeInteger(residentOf(view)?.spend?.holdMicros) ? `${usd(dayHoldOf(residentOf(view).spend))} ` : ""}day.` : MESSAGES_PAYS_NONE_TEXT;
   const talk = !ctx.read ? note("Its messages could not be read. The next refresh tries again.") : mine.length === 0 ? note("Nobody wrote to it yet.") : html`<ul class="mg">${mine.slice(0, TALK_MAX).map((m) => talkRow(m, ctx))}</ul>`;
   return wfCard({ title: "With people", end: ctx.read && ctx.records.length > 0 ? end("#p-wrmc-all", `All ${ctx.records.length}`) : null, body: html`${talk}${why === null ? null : note(why)}${box === null ? null : html`${box}${note(pays)}`}` });
 }

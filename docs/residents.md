@@ -239,7 +239,8 @@ child process it could not meter, a call it could not judge) cost the whole rese
 a kill, a worker that died), the segment costs its whole reservation. The first segment of a day reserves the whole day
 hold, so one crash can spend the rest of the day's hold and leave the resident keyless until 00:00:00 UTC. `resident
 list`, doctor and its page then say "counted as spent after a crash, AI off until 00:00 UTC", however little of the hold
-was left for the crash to take. A day that was used up with no crash never says it. A lease the worker lost and took
+was left for the crash to take. A day that was used up with no crash never says it. An operator can then give it [a new
+limit for today](#a-new-limit-after-a-crash). A lease the worker lost and took
 again costs no day (a short Valkey outage, a computer that slept): the worker stopped the container itself, kept its
 signed line in memory, and settles the segment from that line. It costs the whole reservation only where there is no
 such line, the worker process ended meanwhile, or another worker held the lease in between. A start that lost the lease
@@ -264,6 +265,23 @@ reserves the new day's hold with its keys.
 **Custom models.** A model your overlay's `models.json` defines reaches the resident as it reaches a job: the worker
 writes `<PI_RESIDENTS_DIR>/<name>/models.json` with the listed models' providers only, their definitions and overrides
 (of all three kinds) and no `apiKey`, at each start, and mounts that one file read-only where a job reads it.
+
+### A new limit after a crash
+
+When a crash took the day, the automation's page says so and offers an operator **New limit for today**. Its preview names
+the amount, the entry's `dayHoldUsd`: that is the most it can spend before 00:00:00 UTC after it, and another crash can
+take that and no more. Nobody knows what the crashed segment really cost, so its whole reservation stays counted in
+every dollar limit it went through. The new amount goes through all of them once more. On a [subscription](#on-a-subscription)
+no dollar limit counts it: the amount then bounds the day alone.
+
+The console asks the worker that runs it (`resident:new-limit:<name>`, once, for 2 minutes). That worker looks at every
+dollar limit first. Where one has no room, where the day was not lost to a crash, or where the day counted more since the
+preview (a later crash), nothing changes: the automation goes on without its models and its page says why. Otherwise it starts again with its models, in a new segment.
+
+Only a person at the console can ask: there is no command, no tool and no agent for it. It is in the console's audit
+log as `resident-new-limit` and in the worker's audit file as `new-limit`. A day that was used up gets no new limit. A
+higher **A day at most** does not help that day either: where the day's limit is gone, the higher one counts from
+00:00:00 UTC, and the page and the change's preview say so.
 
 ## On a subscription
 
@@ -1179,7 +1197,7 @@ and, while it runs, on which machine and for how long. Then:
 
 - **How it stands**, only where something is wrong or holds it, on top and with the button that helps: a crash loop, a pause and
   whose, the Assistant's pause and for whom, a refusal and what to fix, a lease held elsewhere, a spent day (an operator
-  reads here when a crash took it), a grant a check found not holding, a status that is only what its worker last said. One that runs and is fine says nothing here.
+  reads here when a crash took it, and can give it [a new limit for today](#a-new-limit-after-a-crash)), a grant a check found not holding, a status that is only what its worker last said. One that runs and is fine says nothing here.
 - **Needs you**, only while one of its questions waits: each question is the very item Home and Tasks draw, from
   the one record, so answering here, on Home or on Tasks settles it everywhere ([Its questions](#its-questions)).
   A question with a priority, a recommendation, details or links shows them; one with only its words and choices still

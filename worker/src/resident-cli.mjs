@@ -75,7 +75,7 @@ const usd = (micros) => `$${formatMicros(micros)}`;
 function spendPart(entry, spend) {
 	if (spend === undefined || !Number.isSafeInteger(entry?.dayHoldMicros)) return null;
 	if (!spend || spend.unreadable || spend.unknown || !Number.isSafeInteger(spend.settledMicros) || !Number.isSafeInteger(spend.heldMicros)) return `today: its spend against its ${usd(entry.dayHoldMicros)} day hold could not be read`;
-	return `today (UTC ${spend.day}): hold ${usd(entry.dayHoldMicros)}, settled ${usd(spend.settledMicros)}, held ${usd(spend.heldMicros)}${residentDayCrashed(spend, entry.dayHoldMicros) ? `, ${RESIDENT_DAY_CRASHED_TEXT}` : ""}`;
+	return `today (UTC ${spend.day}): hold ${usd(entry.dayHoldMicros)}${spend.moreMicros ? ` and ${usd(spend.moreMicros)} given again after a crash` : ""}, settled ${usd(spend.settledMicros)}, held ${usd(spend.heldMicros)}${residentDayCrashed(spend, entry.dayHoldMicros) ? `, ${RESIDENT_DAY_CRASHED_TEXT}` : ""}`;
 }
 
 /** One line of `list` for a resident: its name, then what its worker last said, then its spend, its stored pause and lease. */

@@ -151,6 +151,18 @@ const LAST_SAID_TEXT = "No beat or uptime is read from a status this old.";
 export const HOLD_SPENT_TEXT = "it runs without its model key until 00:00 UTC";
 /** A day whose hold a crash took (issue #1889), in the words `resident list` and doctor say it with. */
 export const HOLD_CRASHED_TEXT = RESIDENT_DAY_CRASHED_TEXT;
+/** Said beside a day that is spent: a higher limit does nothing for it before the day is over (issue #1906). */
+export const HOLD_RAISE_TEXT = "A higher day counts from 00:00 UTC.";
+/** Why a new limit for today was not given (issue #1906), by its worker's word; any other word is said as it is. */
+/** An automation's day hold as its entry has it: what a day may come to without what a person's new limit added to it (issue #1906). */
+export const dayHoldOf = (spend) => spend.holdMicros - (Number.isSafeInteger(spend.moreMicros) ? spend.moreMicros : 0);
+export const NEW_LIMIT_WORDS = Object.freeze({
+  "dollar-cap": "another dollar limit has no room for it",
+  "not-crashed": "no crash had taken its day any more",
+  changed: "its limit or what it spent changed meanwhile",
+  paused: "it was paused",
+  "budget-unreadable": "its worker could not read what was spent",
+});
 /** A name with closed segments and no status in the last day. */
 export const NO_WORD_TEXT = "No word from its worker in the last day";
 
@@ -380,7 +392,7 @@ export function residentNeeds(rows, asks = { read: false, counts: new Map() }, {
   // A spent hold is said only of a resident that runs or is about to (`RESIDENT_KEEPING_STATES`: starting, running or
   // restarting), whatever else is named of it: "it runs without its model key until 00:00 UTC" is not true of one whose
   // state is `paused`, `stopped`, `refused`, `crash-loop`, `elsewhere` or `unknown`.
-  for (const r of rows) if (holdSpent(r) && RESIDENT_KEEPING_STATES.includes(r.state)) out.push({ r, tone: "attention", icon: "key", said: r.spend.crashed === true ? `has its ${Number.isSafeInteger(r.spend.holdMicros) ? `${usd(r.spend.holdMicros)} ` : ""}day hold ${HOLD_CRASHED_TEXT}` : `spent its ${Number.isSafeInteger(r.spend?.holdMicros) ? `${usd(r.spend.holdMicros)} ` : ""}day hold: ${HOLD_SPENT_TEXT}`, act: "open", reasoned: true });
+  for (const r of rows) if (holdSpent(r) && RESIDENT_KEEPING_STATES.includes(r.state)) out.push({ r, tone: "attention", icon: "key", said: r.spend.crashed === true ? `has its ${Number.isSafeInteger(r.spend.holdMicros) ? `${usd(dayHoldOf(r.spend))} ` : ""}day hold ${HOLD_CRASHED_TEXT}` : `spent its ${Number.isSafeInteger(r.spend?.holdMicros) ? `${usd(dayHoldOf(r.spend))} ` : ""}day hold: ${HOLD_SPENT_TEXT}`, act: "open", reasoned: true });
   return out;
 }
 

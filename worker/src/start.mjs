@@ -174,7 +174,7 @@ import { makeResidentAuditCopy } from "./resident-audit-copy.mjs";
 import { currentResidentSegment, makeResidentAudit, makeResidentAuditReaper, makeResidentRecords, makeResidentRecordsReaper } from "./resident-records.mjs";
 import { fleetChatConsoleOf, makeFleetChatRelay } from "./fleet-chat-relay.mjs";
 import { tokensFilePath } from "./console-tokens.mjs";
-import { clearResidentPage, pushResidentSegment, readResidentPauses, readResidentRestarts, refuseResidentPage, setResidentPaused, takeResidentRestart, writeResidentElsewhereNote, writeResidentPage, writeResidentStatus } from "./resident-state.mjs";
+import { clearResidentPage, pushResidentSegment, readResidentPauses, readResidentNewLimit, readResidentRestarts, refuseResidentPage, setResidentPaused, takeResidentNewLimit, takeResidentRestart, writeResidentElsewhereNote, writeResidentPage, writeResidentStatus } from "./resident-state.mjs";
 import { makeResidentCredentials, revokeInstallationToken } from "./resident-credentials.mjs";
 import { FORGE_TOKEN_REVOKE_MS } from "./forge-token-end.mjs";
 import { makeResidentSegments } from "./resident-segments.mjs";
@@ -5461,6 +5461,9 @@ export async function startWorker(
 			// Issue #1191: a person's restart, read once a tick and taken behind the lease's fence.
 			readRestarts: (names) => readResidentRestarts(redis, names),
 			takeRestart: takeResidentRestart,
+			// Issue #1906: a new limit for a day a crash took, asked and taken the same way.
+			readNewLimit: (name) => readResidentNewLimit(redis, name),
+			takeNewLimit: takeResidentNewLimit,
 		},
 		hostBudget: () => residentHostBudget,
 		// Issue #1191: the fleet chat's relay: its console token in this process, its messages through Valkey.

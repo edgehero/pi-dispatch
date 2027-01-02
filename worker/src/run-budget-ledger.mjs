@@ -56,7 +56,9 @@
  * resident's settlement also records what the hold settled at (`c<seq>`, `settleHold`'s `settledMicros`), since the next
  * segment of the same day reserves the day hold less what the earlier ones settled, and the day's `spent` mark when a
  * segment ended on a spent hold, since that day's later segments start with no key whichever process reserves them; a
- * run's settle never passes either, so a run's hash keeps exactly the fields it had.
+ * run's settle never passes either, so a run's hash keeps exactly the fields it had. `more` (issue #1906, `renewDay`) is
+ * what of the day's settlements a person's ask for a new limit took out of the count; a reader that does not know it
+ * counts the day as gone.
  */
 
 import { DOLLAR_CAP_REASON, DOLLAR_KEY_PREFIX, SETTLE_KEY_LUA, dollarWindowPlan } from "./dollar-budget.mjs";
@@ -197,6 +199,24 @@ const SEQ_SCRIPT = `local n = redis.call('HINCRBY', KEYS[1], 'seq', 1)
 redis.call('HSET', KEYS[1], 'at', ARGV[2])
 redis.call('PEXPIRE', KEYS[1], ARGV[1])
 return n`;
+
+// renewDay (issue #1906): what a resident's day settled so far stops counting against its day hold, written as `more` in one
+// script that looks at the hash as it is then. Only where no hold is `held` (its segment would still spend under the old
+// count), the day is not marked `spent` (it was used up, and a person's ask never buys that back), and the amount is above
+// what an earlier ask wrote. `moreSeq` is the newest hold of that moment: only a crash after it can take the day again.
+// KEYS[1] the ledger; ARGV[1] the amount, ARGV[2] the TTL, ARGV[3] `at`.
+const RENEW_SCRIPT = `local flat = redis.call('HGETALL', KEYS[1])
+local more, seq = 0, '0'
+for i = 1, #flat, 2 do
+	if flat[i] == 'spent' then return 0 end
+	if flat[i] == 'more' then more = tonumber(flat[i + 1]) or 0 end
+	if flat[i] == 'seq' then seq = flat[i + 1] end
+	if string.match(flat[i], '^s%d+$') and flat[i + 1] == 'held' then return 0 end
+end
+if #flat == 0 or tonumber(ARGV[1]) <= more then return 0 end
+redis.call('HSET', KEYS[1], 'more', ARGV[1], 'moreSeq', seq, 'at', ARGV[3])
+redis.call('PEXPIRE', KEYS[1], ARGV[2])
+return 1`;
 
 const isSeq = (n) => Number.isSafeInteger(n) && n >= 1;
 const isDollarKey = (k) => typeof k === "string" && k.length > DOLLAR_KEY_PREFIX.length + 1 && k.length <= 256 && k.startsWith(`${DOLLAR_KEY_PREFIX}:`);
@@ -384,6 +404,20 @@ export function makeRunBudgetLedger({ redis, now = Date.now, ttlMs = RUN_BUDGET_
 		},
 
 		/**
+		 * Issue #1906: from now on `micros` of what this resident's day settled stops counting against its day hold
+		 * (RENEW_SCRIPT). `{ renewed: true }`; "not-renewed" where a hold is held, the day is marked spent, there is no such
+		 * day or an earlier ask wrote as much; or `{ error }`, when it may have been written or not.
+		 */
+		async renewDay(runId, micros) {
+			if (!Number.isSafeInteger(micros) || micros <= 0) return { error: "bad-amount" };
+			const key = keyOf(runId);
+			if (key === null) return { error: "bad-id" };
+			const r = await attempt("renewDay", () => redis.eval(RENEW_SCRIPT, 1, key, String(micros), ttl, at()));
+			if (r.error) return { error: r.error };
+			return Number(r.value) === 1 ? { renewed: true } : "not-renewed";
+		},
+
+		/**
 		 * The next container number of the run (attempt 1 is 1, attempt 2 is 2, a recovery's first container the next),
 		 * or `{ error }`: the caller cannot record a hold without one, so it throws a never-started InfraRetry before
 		 * reserving anything.
@@ -435,7 +469,9 @@ export function makeRunBudgetLedger({ redis, now = Date.now, ttlMs = RUN_BUDGET_
 			}
 			holds.sort((a, b) => a.seq - b.seq);
 			const stamp = Number(h.at);
-			return { slot: h.slot ?? null, seq: Number(h.seq) || 0, at: Number.isFinite(stamp) ? stamp : null, holds, ...(Object.hasOwn(h, "spent") ? { spent: true } : {}) };
+			// Issue #1906: one that does not parse adds nothing, so the day reads as gone.
+			const more = /^[1-9][0-9]*$/.test(h.more ?? "") && Number.isSafeInteger(Number(h.more)) ? Number(h.more) : 0;
+			return { slot: h.slot ?? null, seq: Number(h.seq) || 0, at: Number.isFinite(stamp) ? stamp : null, holds, ...(Object.hasOwn(h, "spent") ? { spent: true } : {}), ...(more > 0 && { moreMicros: more, moreSeq: Number(h.moreSeq) || 0 }) };
 		},
 
 		/** Delete the ledger at the run's final outcome: `{ ok: true }` or `{ error }` (the TTL removes it anyway). */

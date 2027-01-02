@@ -47,9 +47,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { RESIDENT_MESSAGE_TEXT_MAX_BYTES, RESIDENT_MESSAGES_KEPT, RESIDENT_MESSAGES_PEOPLE_OPEN_MAX, residentMessageExpired, residentMessageText } from "@edgehero/pi-dispatch/resident-messages";
-import { RESIDENT_DAY_CRASHED_TEXT, RESIDENT_STATUS_STALE_MS, residentDayCrashed, residentEntryDigest } from "@edgehero/pi-dispatch/resident-view";
+import { RESIDENT_DAY_CRASHED_TEXT, RESIDENT_STATUS_STALE_MS, residentDayCrashed, residentDayLimit, residentEntryDigest } from "@edgehero/pi-dispatch/resident-view";
 import { TOKEN_NAME_RE } from "@edgehero/pi-dispatch/console-tokens";
-import { killSwitchOver, residentNameRefusal, residentPauseWords } from "../residents-view.mjs";
+import { killSwitchOver, residentDayLost, residentNameRefusal, residentPauseWords } from "../residents-view.mjs";
 import { textHtml } from "./confirm-view.mjs";
 import { utcText } from "./panels/common.mjs";
 
@@ -62,6 +62,7 @@ export const RESIDENT_KILL_SWITCH_UNREAD = "the deployment's Valkey did not answ
 const KILL_SWITCH_READ_MS = 10_000;
 
 /** A restart whose read of its waiting ask Valkey did not answer: nothing is written at a preview. */
+export const RESIDENT_NEW_LIMIT_UNREAD = "the deployment's Valkey did not answer the read of what it spent today, so this could not be previewed; nothing was changed; try again";
 export const RESIDENT_RESTART_UNREAD = "the deployment's Valkey did not answer the read of the resident's restart, so this could not be previewed; nothing was changed; try again";
 /** The states a restart acts on: a resident its worker runs, or is starting, or waits to start again after a crash. */
 const RESTARTABLE = new Set(["running", "starting", "restarting"]);
@@ -156,7 +157,7 @@ function spendLine(entry, spend) {
   if (!spend || spend.unreadable || spend.unknown || !Number.isSafeInteger(spend.settledMicros) || !Number.isSafeInteger(spend.heldMicros)) {
     return `It starts spending again against today's ${usd(hold)} day hold; what is left of it could not be read (${spend?.unreadable ? codeOf(spend.unreadable) : "unknown"}), so it may spend up to ${usd(hold)} before 00:00 UTC`;
   }
-  const left = Math.max(0, hold - spend.settledMicros - spend.heldMicros);
+  const left = Math.max(0, residentDayLimit(spend, hold) - spend.settledMicros - spend.heldMicros);
   return `It can spend up to ${usd(left)} left today (UTC ${spend.day}) of its ${usd(hold)} day hold (settled ${usd(spend.settledMicros)}, held ${usd(spend.heldMicros)})`;
 }
 
@@ -174,7 +175,7 @@ function restartSpendLine(entry, spend) {
   if (!spend || spend.unreadable || spend.unknown || !Number.isSafeInteger(spend.settledMicros) || !Number.isSafeInteger(spend.heldMicros)) {
     return `It starts a new segment against today's ${usd(hold)} day hold; what is left of it could not be read (${spend?.unreadable ? codeOf(spend.unreadable) : "unknown"}), so it may spend up to ${usd(hold)} before 00:00 UTC`;
   }
-  const left = Math.max(0, hold - spend.settledMicros);
+  const left = Math.max(0, residentDayLimit(spend, hold) - spend.settledMicros);
   return `It can spend up to ${usd(left)} today (UTC ${spend.day}) of its ${usd(hold)} day hold, less what its running segment used: that segment's hold of ${usd(spend.heldMicros)} settles at its use when it stops (settled so far ${usd(spend.settledMicros)})`;
 }
 
@@ -357,6 +358,61 @@ export const RESIDENT_ACTIONS = [
     },
   },
   {
+    // Issue #1906: a day a crash took gets its limit again. Asked as a restart is: once, for 2 minutes, and its worker, which
+    // holds the lease and the ledger, decides. Nothing here writes the ledger.
+    name: "resident-new-limit",
+    kind: "resident-new-limit",
+    paid: true,
+    bulk: false,
+    needs: RESUME_NEEDS,
+    async preview(body, ctx) {
+      const named = nameOf(body);
+      if (named.refusal) return named;
+      const { name } = named;
+      const found = entryOf(ctx, name);
+      if (found.refusal) return found;
+      const { entry } = found;
+      if (entry.side !== "model") return { refusal: `${name} calls no model, so it has no limit for a day; nothing was changed` };
+      const stored = await ctx.a.residents.stored(name);
+      if (stored.unreadable) return { refusal: RESIDENT_PAUSE_UNREAD, status: 503, state: "valkey" };
+      if (stored.row) return { refusal: `${name} is stopped by a stored pause, so a new limit would start nothing: Resume it first; nothing was changed` };
+      const kill = await killSwitchRead(ctx, entry.worker);
+      if (kill.unknown) return { refusal: RESIDENT_KILL_SWITCH_UNREAD, status: 503, state: "valkey" };
+      if (kill.held.length > 0) return { refusal: `${name} is held by the fleet's kill switch (${kill.held.join(" and ")}), so a new limit would start nothing: resume it from Fleet first; nothing was changed` };
+      const waiting = await ctx.a.residents.newLimitAsked(name);
+      if (waiting.unreadable) return { refusal: RESIDENT_NEW_LIMIT_UNREAD, status: 503, state: "valkey" };
+      if (waiting.row) return { unchanged: `a new limit for ${name} is already asked, by ${waiting.row.by} at ${utcText(Date.parse(waiting.row.at))}: its worker takes it on its next tick; nothing was changed` };
+      const read = await ctx.a.residents.read([name], { spendFor: [name] });
+      const row = read?.residents?.[0] ?? null;
+      const spend = row?.spend ?? { unreadable: read?.unreadable ?? "unknown" };
+      if (spend.unreadable || spend.unknown) return { refusal: RESIDENT_NEW_LIMIT_UNREAD, status: 503, state: "valkey" };
+      if (!residentDayLost({ entry, status: row?.status ?? null, spend })) return { refusal: spend.spent === true ? `${name} used up its day (UTC ${spend.day}); only a day a crash took gets a new limit. Raise its day, which counts from 00:00 UTC; nothing was changed` : `No crash took ${name}'s day (UTC ${spend.day}), so it needs no new limit; nothing was changed` };
+      const age = (typeof ctx.now === "function" ? ctx.now() : Date.now()) - Date.parse(row?.status?.at ?? "");
+      if (!(age <= RESIDENT_STATUS_STALE_MS)) return { refusal: `${name}'s worker (${entry.worker}) has not said anything for over a minute, so nothing would take this: look at Fleet; nothing was changed` };
+      const hold = usd(entry.dayHoldMicros);
+      return {
+        target: name,
+        payload: { name, day: spend.day, micros: entry.dayHoldMicros, settled: spend.settledMicros },
+        plan: { amount: hold },
+        summary: [
+          `Give ${name} a new limit of ${hold} for today (UTC ${spend.day})`,
+          `After this it can spend at most ${hold} more before 00:00 UTC, whatever happens: another crash can take that and no more`,
+          `What the crash took stays counted wherever it was: its day stands at ${usd(spend.settledMicros)} and can come to ${usd(spend.settledMicros + entry.dayHoldMicros)}`,
+          "Its worker asks every dollar limit first. Where one has no room, nothing changes and its page says so",
+          `Starts it again with its models, in a new segment. Asked once, for 2 minutes: an ask its worker (${entry.worker}) has not taken by then lapses`,
+          "Audited as resident-new-limit",
+        ],
+      };
+    },
+    async apply(entry, ctx) {
+      const { name, day, micros, settled } = entry.payload;
+      const out = await ctx.a.residents.newLimit({ name, by: byOf(ctx), day, micros, settled });
+      if (out?.ok) return { ok: true };
+      if (out?.exists) return { invalid: `a new limit for ${name} was asked since the preview: its worker takes that one on its next tick; nothing more was asked` };
+      return { invalid: `Valkey did not answer (${codeOf(out?.unreadable)}), so ${name} may or may not get its new limit: look at its page before trying again`, partial: true };
+    },
+  },
+  {
     name: "resident-message",
     kind: "resident-message",
     // Issue #1266: paid for a model side, as `steer` is (its answer spends from the day hold its segment already holds,
@@ -516,6 +572,14 @@ export const RESIDENT_WRITE_RULES = {
     inverse: () => null,
     confirmLabel: () => "Withdraw",
     done: (out) => `Withdrew message ${out.payload.id} from resident ${out.payload.name}${out.payload.delivered === true ? ", which it may have read" : ""}`,
+  },
+  "resident-new-limit": {
+    fields: ["name"],
+    danger: false,
+    undo: () => "It cannot be taken back once its worker took it. Pause it to stop it from spending.",
+    inverse: () => null,
+    confirmLabel: () => "Give it a new limit",
+    done: (out) => `Asked a new limit for today for resident ${out.payload.name}`,
   },
   "resident-restart": {
     fields: ["name"],

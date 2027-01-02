@@ -79,7 +79,7 @@ test("the ledger records a hold only as it reserves it: no method records one a 
 	// `recordHold` did, and nothing in the worker called it after #1149; a caller that reserves first and records second
 	// leaves a reservation no record names if it dies in between. A method added to the ledger is named here on purpose.
 	const l = makeRunBudgetLedger({ redis: {}, now: clock });
-	assert.deepEqual(Object.keys(l).sort(), ["claimSlot", "nextSeq", "read", "releaseHold", "remove", "reserveHold", "settleCrashed", "settleHold"]);
+	assert.deepEqual(Object.keys(l).sort(), ["claimSlot", "nextSeq", "read", "releaseHold", "remove", "renewDay", "reserveHold", "settleCrashed", "settleHold"]);
 });
 
 test("the bound is measured, not guessed: the most windows a job with a model list or a resident can reserve in fit it, and one model row more than a list takes does not (#1163)", () => {
@@ -228,10 +228,11 @@ test("a Valkey fault returns { error } with the code and never throws, from ever
 		assert.deepEqual(await l.nextSeq("r"), { error: "ECONNREFUSED" }, mode);
 		assert.deepEqual(await l.read("r"), { error: "ECONNREFUSED" }, mode);
 		assert.deepEqual(await l.remove("r"), { error: "ECONNREFUSED" }, mode);
+		assert.deepEqual(await l.renewDay("r", 1), { error: "ECONNREFUSED" }, mode);
 		// Issue #1149: the reserve may have run before the fault, so its answer carries the hold for the caller to release.
 		const planned = dollarWindowPlan({ ledgers: [{ keyPrefix: SCOPE, caps: { day: 5_000_000, week: null, month: null } }], amountMicros: 1_000_000, now: new Date(AT_MS) }).hold;
 		assert.deepEqual(await l.reserveHold("r", 1, { ledgers: [{ keyPrefix: SCOPE, caps: { day: 5_000_000, week: null, month: null } }], amountMicros: 1_000_000, now: new Date(AT_MS) }), { error: "ECONNREFUSED", hold: planned }, mode);
-		assert.deepEqual(logs, ["claimSlot", "settleHold", "releaseHold", "settleCrashed", "nextSeq", "read", "remove", "reserveHold"].map((op) => ["run_budget_ledger_error", { op, code: "ECONNREFUSED" }]), "exactly { op, code }, nothing more");
+		assert.deepEqual(logs, ["claimSlot", "settleHold", "releaseHold", "settleCrashed", "nextSeq", "read", "remove", "renewDay", "reserveHold"].map((op) => ["run_budget_ledger_error", { op, code: "ECONNREFUSED" }]), "exactly { op, code }, nothing more");
 		assert.ok(!JSON.stringify(logs).includes("run:budget") && !JSON.stringify(logs).includes("budget:usd"), "no key and no value in a log line");
 	}
 	const noCode = makeRunBudgetLedger({ redis: { eval: () => Promise.reject(new Error("x")) }, now: clock });
@@ -309,6 +310,28 @@ test("live Valkey: a resident's day hash under its prefix holds the same fields 
 	await settle(job, run, 1);
 	assert.deepEqual((await job.read(run)).holds, [{ seq: 1, state: "settled", amountMicros: 2_000_000 }], "a run's hold reads as it always did");
 	assert.equal(await r.exists(`run:budget:${sanitizeJobId(id)}`), 0, "a resident's day never lands under run:budget:");
+});
+
+test("live Valkey: a day is renewed in one step that looks at it as it is then: never while a hold is held, never one marked spent, never a day that is not there, and only upward (#1906)", { skip: live }, async () => {
+	const r = await client();
+	const l = makeRunBudgetLedger({ redis: r, now: clock, keyPrefix: "resident:budget:" });
+	const id = `renew${++runs}:2026-11-30`, key = `resident:budget:${id}`;
+	assert.equal(await l.renewDay(id, 700_000), "not-renewed");
+	assert.equal(await r.exists(key), 0, "asking makes no day");
+	await l.nextSeq(id);
+	await held(l, id, 1);
+	assert.equal(await l.renewDay(id, 700_000), "not-renewed", "a segment that runs still spends under the old count");
+	await settle(l, id, 1, { settledMicros: 700_000 });
+	assert.deepEqual(await l.renewDay(id, 700_000), { renewed: true });
+	for (const again of [700_000, 699_999]) assert.equal(await l.renewDay(id, again), "not-renewed", "the same ask twice gives one limit");
+	assert.deepEqual([(await l.read(id)).moreMicros, (await l.read(id)).moreSeq], [700_000, 1], "and the newest hold of that moment, since only a later crash takes the day again");
+	assert.ok((await r.ttl(key)) > 34 * 24 * 3600);
+	for (const bad of [0, -1, 1.5, "5"]) assert.deepEqual(await l.renewDay(id, bad), { error: "bad-amount" });
+	await r.hset(key, "spent", "1");
+	assert.equal(await l.renewDay(id, 900_000), "not-renewed", "a day that was used up is never bought back");
+	assert.equal(await r.hget(key, "more"), "700000");
+	await r.hset(key, "more", "1e9");
+	assert.equal((await l.read(id)).moreMicros, undefined, "one that does not parse adds nothing");
 });
 
 test("live Valkey: the spent mark is written only by the settle that moved the hold, and read back as spent: true; a day without it reads as before (#1136)", { skip: live }, async () => {

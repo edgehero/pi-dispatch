@@ -456,6 +456,12 @@ nothing.
 
 **One thing starts to use a plan without a new setting**, so look at it first: [automations with `"packages": false` on a Claude login](#automations-without-packages-and-pis-small-jobs-run-on-a-login-1840).
 
+### An always-on automation can get a new limit after a crash (#1906)
+
+The worker and the console both need this release. An older worker never takes the ask: it lapses after 2 minutes and
+nothing changes. Go back to an older worker on the same day and it counts that day as spent, so the automation runs
+without its models until 00:00 UTC. It never spends more.
+
 ### One project can reach any site (#1876)
 
 A switch in a project's Settings opens every public site to its jobs, apart from what you block ([any site](egress.md#any-site-for-one-project)). It is off for every project,

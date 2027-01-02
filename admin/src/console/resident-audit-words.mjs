@@ -12,6 +12,7 @@ export function auditDid(a) {
     case "pause": return ["pause", "Paused"];
     case "resume": return ["play", "Resumed"];
     case "restart": return ["rerun", "A restart was asked"];
+    case "new-limit": return ["spend", "Got a new limit for today"];
     case "message-sent": return ["steer", a.peer ? `Sent ${a.peer} a message` : "Sent a message"];
     case "message-replied": return ["comment", a.peer ? `Answered ${a.peer}` : "Answered a message"];
     case "message-delivered": return ["comment", a.peer ? `A message from ${a.peer} reached its inbox` : "A message reached its inbox"];

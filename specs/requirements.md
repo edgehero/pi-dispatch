@@ -7724,6 +7724,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
   restarting; an ask already waiting previews as unchanged, and one written between the preview and the confirm is
   refused, nothing more asked. Its button sits on the resident's own page beside Pause while its worker runs it. Its
   tool is `dispatch_resident_restart`.
+- **AMENDED 2027-01-02 (#1906)**: `resident-new-limit`, a new limit for today after a crash took the day
+  (`residentDayCrashed`, or a resident its worker keeps keyless on such a day after its hold was raised). Its preview
+  names the amount, the entry's day hold, which is the most that can be spent after it that day, and that what the crash
+  took stays counted in every other limit. An operator's alone, with no tool, and audited. Every dollar limit is asked
+  again by the worker; where one has no room nothing changes and the page says so. An ask is for the crash its preview
+  showed and for no later one. Its button is on the resident's own page while a crash holds the day and its worker is
+  there to take it: not on a paused one, under the kill switch, or where the worker went silent. What its entry allows a
+  day is said as it is, and what this day may come to beside it. A day that was used up gets none, and the page and the edit's preview say that a
+  higher day hold counts from 00:00 UTC on a day that is gone.
 - **AMENDED 2026-12-10 (#1266)**: two actions on a resident's messages (`REQ-RESIDENT-MESSAGES`), each a person's
   (`ACTION_AGENT_POLICIES`, `person`, as `steer` and `steer-withdraw` are: no tool reaches either, an agent token is
   refused at the preview, and the fleet chat drafts neither) and audited as a `write` row of its kind whose target is
@@ -18314,6 +18323,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | Date | Change |
 |---|---|
 | 2027-01-02 (#1912, a link fills in a new goal) | **`REQ-GOALS` AMENDED**, NEW bullet "A link fills in a new goal". UNCHANGED, checked: who makes a goal (a signed-in operator, through a preview and a Confirm), what a viewer and an agent read of one, and `REQ-CONSOLE-SECURITY` (where a sign-in lands is still a page of this console that its own parser takes). |
+| 2027-01-02 (#1906, a new limit after a crash) | **The console's resident actions AMENDED**: `resident-new-limit`, its amount, who may ask and what refuses it. UNCHANGED, checked: `REQ-RESIDENT-SERVICES` on what a crashed segment costs, the kill switch and a stored pause outranking every ask. |
 | 2027-01-02 (#1652, question 8: a fix needs runs from before it) | **`REQ-ZERO-TOUCH-RATE` AMENDED**, the #1314 bullet: helping, no change and worse each need 5 runs from before the fix beside the 10 after it, the owner's answer. UNCHANGED, checked: the two rates, equal spans, and unknown where a day is not covered or the questions were read in part. A fix with no run before it was unknown and is observing. |
 | 2027-01-01 (#1876, any site for one project) | **`REQ-EGRESS-ANY-SITE` NEW**: a person lets one project's jobs reach every public site nobody blocks, what stays shut, what the preview says, and what is kept of it. **`REQ-EGRESS-ALLOWLIST` AMENDED**, which names it. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, `project-any-site` and the machines' `issue-writers`. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, Network and a project's Settings. UNCHANGED, checked: `REQ-PRIVATE-ENDPOINTS` (a declared endpoint is reached as before and no switch opens one that is not) |
 | 2027-01-01 (#1872, Done under the steps) | **`REQ-QUESTION-LIFECYCLE` AMENDED**, "A To do": NEW "How it ends stands where its steps end" and "What stopped pi has its button on its own line". **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a To do on its task: the form of three choices is gone; its end under the steps, the other answers beside them, the press in every list, and what its task says once it is reported. **`REQ-EGRESS-ALLOWLIST` AMENDED**: where a closed site stands. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW `todo-look`. UNCHANGED, checked: that nobody but a person reports a To do or opens a site, and what each answer tells pi. |

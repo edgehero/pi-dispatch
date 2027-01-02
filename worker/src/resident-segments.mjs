@@ -43,7 +43,7 @@
  * lease holder's included. The next day's hash has no mark.
  */
 
-import { DOLLAR_CAP_REASON, DOLLAR_KEY_PREFIX, FLOOR_COUNTERS, dollarLedgers, holdDeltas, logSettledKeys, meteredMicros } from "./dollar-budget.mjs";
+import { DOLLAR_CAP_REASON, DOLLAR_KEY_PREFIX, FLOOR_COUNTERS, dollarLedgers, dollarWindowFits, dollarWindowPlan, holdDeltas, logSettledKeys, meteredMicros } from "./dollar-budget.mjs";
 import { RUN_BUDGET_TOO_MANY_WINDOWS, makeRunBudgetLedger } from "./run-budget-ledger.mjs";
 import { RESIDENT_BUDGET_PREFIX, RESIDENT_STATE_BOUND_MS, addResidentBudgetDay, listResidentBudgetDays, removeResidentBudgetDay } from "./resident-state.mjs";
 import { parseExitTokens, parseExitUsage } from "./run-history.mjs";
@@ -193,7 +193,8 @@ export function residentModelSettlement({ ref, settledMicros, basis, tokens, usa
 
 /**
  * A day's spend from its ledger read (`makeRunBudgetLedger`'s `read`), PURE: `{ settledMicros, heldMicros,
- * crashedMicros }`, the last being the part of `settledMicros` counted at a reservation after a crash (issue #1889). A held hold
+ * crashedMicros }`, the last being the part of `settledMicros` counted at a reservation after a crash (issue #1889), since a
+ * person's last new limit where there is one (#1906): what a crash took before it was given back already. A held hold
  * counts its reservation; a settled one what it settled at (its reservation when that was not recorded); a
  * `settled-crashed` one its reservation; a released one nothing. A hold whose amount cannot be read makes the day
  * unknown (`{ unknown: true }`), which the next reservation reads as nothing left.
@@ -212,11 +213,14 @@ export function residentDaySpendOf(read) {
 		else if (hold.state === "settled") settledMicros += isCount(hold.settledMicros) ? hold.settledMicros : reserved;
 		else {
 			settledMicros += reserved;
-			crashedMicros += reserved;
+			if (!(hold.seq <= read.moreSeq)) crashedMicros += reserved;
 		}
 	}
-	return { settledMicros, heldMicros, crashedMicros };
+	return { settledMicros, heldMicros, crashedMicros, ...(isCount(read.moreMicros) && read.moreMicros > 0 && { moreMicros: read.moreMicros }) };
 }
+
+/** The most a day may settle and hold: its day hold, and what a person's new limit took out of the count (issue #1906). */
+export const residentDayLimit = (spend, holdMicros) => holdMicros + (isCount(spend?.moreMicros) ? spend.moreMicros : 0);
 
 /**
  * Whether a day's hold (`holdMicros`) is gone because a segment that ended without its signed last line was counted at
@@ -224,8 +228,11 @@ export function residentDaySpendOf(read) {
  * `spent` was used up, whatever crashed before; a day with some of its hold left, or still held, is neither.
  */
 export function residentDayCrashed(spend, holdMicros) {
-	return Boolean(spend) && !spend.unreadable && !spend.unknown && spend.spent === false && isCount(holdMicros) && isCount(spend.settledMicros) && spend.heldMicros === 0 && spend.crashedMicros > 0 && spend.settledMicros >= holdMicros;
+	return Boolean(spend) && !spend.unreadable && !spend.unknown && spend.spent === false && isCount(holdMicros) && isCount(spend.settledMicros) && spend.heldMicros === 0 && spend.crashedMicros > 0 && spend.settledMicros >= residentDayLimit(spend, holdMicros);
 }
+
+/** Whether a day has a new limit of which nothing was used yet (issue #1906). One that still runs keyless never got to it. */
+export const residentDayGiven = (spend) => isCount(spend?.moreMicros) && spend.moreMicros > 0 && spend.moreMicros === spend.settledMicros;
 
 /** What a surface says of such a day. */
 export const RESIDENT_DAY_CRASHED_TEXT = "counted as spent after a crash, AI off until 00:00 UTC";
@@ -355,7 +362,7 @@ export function makeResidentSegments({ redis: client, dollarInputs = () => ({}),
 			const hold = isCount(entry.dayHoldMicros) ? entry.dayHoldMicros : 0;
 			const used = spent.unknown ? hold : spent.settledMicros + spent.heldMicros;
 			// A day a segment spent stays keyless, whatever its settlement left of the hold.
-			const remaining = spent.spent ? 0 : Math.max(0, hold - used);
+			const remaining = spent.spent ? 0 : Math.max(0, residentDayLimit(spent, hold) - used);
 			if (remaining === 0) {
 				await unlistIfDone(name, day);
 				return { keyless: true, todayMicros: used };
@@ -442,6 +449,51 @@ export function makeResidentSegments({ redis: client, dollarInputs = () => ({}),
 			const released = await ledger.releaseHold(idOf(name, hold.day), hold.seq, hold.dollarHold);
 			if (released?.moved === true) logSettledKeys(hold.dollarHold.keys, released.statuses, log);
 			await unlistIfDone(name, hold.day);
+		},
+
+		/**
+		 * Issue #1906: a new limit for the day at `t` after a crash took it, `amountMicros` of it, the entry's day hold, and
+		 * `settledMicros` what the day had counted, both as the person read them: an ask made for one crash never pays for the
+		 * next. What the day settled stops counting (`renewDay`), so the next reserve has exactly the day hold, and
+		 * a second crash can take no more than that. `{ renewed: true }` or `{ refused }`, with nothing written:
+		 *   `changed`            the entry's day hold, or what the day counted, is no longer what the person read
+		 *   `not-crashed`        no crash took it: it was used up, a segment still holds some, or some is left
+		 *   `dollar-cap`         a dollar window has no room for it now. Read, never reserved: a hold made to ask and given back
+		 *                        would count in every window if this worker died between the two
+		 *   `budget-unreadable`  Valkey did not answer
+		 * `keyless`: the supervisor starts it with no key today, so a day hold raised since the crash is renewed too, and so is
+		 * a day whose new limit was written by an ask whose answer came too late: it has that limit once.
+		 */
+		async renew(entry, t, { amountMicros, settledMicros, notional = false, keyless = false } = {}) {
+			const name = entry.name;
+			const day = residentDayOf(t);
+			const unreadable = (op, code) => {
+				log("resident_renew_unreadable", { name, op, code: typeof code === "string" ? code : "valkey" });
+				return { refused: RESIDENT_BUDGET_UNREADABLE };
+			};
+			if (!isCount(entry.dayHoldMicros) || entry.dayHoldMicros === 0 || amountMicros !== entry.dayHoldMicros) return { refused: "changed" };
+			const spend = await daySpend(name, day);
+			if (spend.error) return unreadable("read", spend.error);
+			if (!spend.unknown && spend.settledMicros !== settledMicros) return { refused: "changed" };
+			const waits = keyless && spend.spent === false && spend.heldMicros === 0;
+			const given = waits && residentDayGiven(spend);
+			if (!given && !residentDayCrashed(spend, entry.dayHoldMicros) && !(waits && spend.crashedMicros > 0)) return { refused: "not-crashed" };
+			if (notional !== true) {
+				const inputs = dollarInputs(entry) ?? {};
+				const { windows } = dollarWindowPlan({ ledgers: dollarLedgers(inputs.caps ?? null, { scope: inputs.scope ?? null, project: inputs.project ?? null, other: inputs.other ?? null, models: inputs.models ?? [] }), amountMicros, now: new Date(t) });
+				let counters;
+				try {
+					counters = windows.length > 0 ? await redis.mget(...windows.map((w) => w.key)) : [];
+				} catch (error) {
+					return unreadable("windows", error?.code);
+				}
+				if (!windows.every((w, i) => dollarWindowFits(Number(counters[i] ?? 0) + amountMicros, w.cap))) return { refused: RESIDENT_DOLLAR_CAP_REASON };
+			}
+			const out = given ? { renewed: true } : await ledger.renewDay(idOf(name, day), spend.settledMicros);
+			if (out?.error) return unreadable("renew", out.error);
+			if (out?.renewed !== true) return { refused: "not-crashed" };
+			log("resident_day_renewed", { name, day, amountMicros });
+			return { renewed: true };
 		},
 
 		/** The boot settlement of a new lease holder: every hold still `held` on every listed day, floored. */

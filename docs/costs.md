@@ -794,6 +794,7 @@ cut stream:
 - Without a verified line (a crash, a kill, a worker that died), it settles at the reservation (`settled-crashed`), and
   the next holder of the resident's lease settles a hold still open the same way. The day's first segment reserves the
   whole day hold, so one crash can spend the rest of the day's hold and leave the resident keyless until 00:00:00 UTC.
+  An operator can give it [a new limit for that day](residents.md#a-new-limit-after-a-crash) (#1906).
 
 Each model's window is charged that model's own cost from the line's usage rows, plus the segment's `U` and `I` and
 the part of `C` the rows do not carry, never more than the segment settled; without a verified line it keeps the

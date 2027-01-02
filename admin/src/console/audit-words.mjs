@@ -257,6 +257,7 @@ resident-edit: changed an always-on automation
 resident-log-read: read the log of %|read the log of an always-on automation
 resident-message: sent % a message|sent a message
 resident-message-withdraw: took back a message to %|took back a message
+resident-new-limit: gave % a new limit for today|gave an always-on automation a new limit for today
 resident-pause: paused %|paused an always-on automation
 resident-restart: restarted %|restarted an always-on automation
 resident-resume: resumed %|resumed an always-on automation
@@ -494,6 +495,7 @@ export function machineDidWords(row) {
     case "pause": return say(row.by ? `was paused by ${row.by}` : "was paused");
     case "resume": return say(row.by ? `was resumed by ${row.by}` : "was resumed");
     case "restart": return say(row.by ? `was asked to start again by ${row.by}` : "was asked to start again");
+    case "new-limit": return say(row.by ? `got a new limit for the day, asked by ${row.by}` : "got a new limit for the day");
     case "message-sent": return message("sent ", row.peer ? `${row.peer} a message` : "a message");
     case "message-replied": return message("answered ", row.peer ?? "a message");
     case "message-delivered": return message("got ", row.peer ? `a message from ${row.peer}` : "a message");

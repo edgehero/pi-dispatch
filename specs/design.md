@@ -27898,7 +27898,20 @@ read the row as invalid).
   refused start keeps its backoff. An ask no holder takes lapses after 2 minutes; a read of the asks Valkey does not
   answer is no restart that tick, never a stop, and so is a tick that could not read the kill switch or the pauses: it
   takes no ask, since acting on one would leave the resident refused (`pause-unreadable`) until a read answered. Rejected: a restart as a pause then a resume, which a crash loop's
-  pause written in between would be cleared by, and which counts as two writes a person must confirm. The worker's stop against its unit's
+  pause written in between would be cleared by, and which counts as two writes a person must confirm. AMENDED 2027-01-02 (#1906): **a
+  new limit for a day a crash took** is such an ask too (`resident:new-limit:<name>`), read only for a resident that runs
+  keyless or waits out a backoff, and taken behind the fence. The worker resolves the keys, asks the subscription its
+  session is bound to, and READS every dollar window against the amount (`renew`): it reserves nothing to ask, since a
+  hold made for that and not given back by a worker that died would count in every window. Then one script
+  (`renewDay`) writes the day's `more`, what it settled so far, and `moreSeq`, its newest segment, only where no hold is
+  held and the day is not marked spent, so the next reservation is the day hold exactly and two asks give it once. Only a
+  crash of a segment after `moreSeq` takes the day again: a day used up after its new limit is used up, whatever crashed
+  before it. An ask holds what the day had counted when it was previewed, so one left over never pays for a later crash.
+  A worker that wrote `more` and never read the answer still runs keyless: the next ask finds the day given and starts it,
+  with nothing written twice. The reserve that follows goes
+  through every window as ever, and one filled in between refuses that start as it refuses any. Given, the resident
+  starts by the restart's own steps (`restart-asked`); refused, the keyless container goes on and its status says why.
+  Rejected: releasing the crashed hold, which would say that it cost nothing. The worker's stop against its unit's
   `TimeoutStopSec`: one resident's stop measured 0.4 s on Docker 27.5; several residents' stops side by side are
   unmeasured (`OQ-062`). Built: one tick at a time (a tick that comes while one runs is skipped, and a tick waits for
   the steps it began, so one step's wait holds back the next tick's steps but never a renew or a fence, which run on
@@ -30009,6 +30022,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 |---|---|
 | 2027-01-02 (#1912, a link fills in a new goal) | **`DES-GOALS` AMENDED**, NEW bullet: why a link, and what was rejected. **`DES-OPERATOR-CONSOLE` AMENDED**: the longest `next` is 4096 characters on Goals. |
 | 2027-01-02 (#1648, the relay measured where it costs nothing) | **`DES-MODEL-RELAY` AMENDED**, "What it does not do": the 401 of each provider measured. The system service ran under systemd in a container, so `deploy/relay.service` is no longer an untested example. No behavior changes. |
+| 2027-01-02 (#1906, a new limit after a crash) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, beside the restart: the ask, the windows read and not reserved, and the one script that gives the day back. |
 | 2027-01-02 (#1652, question 8) | **`DES-FIX-DRAFT` AMENDED**, "A verdict is arithmetic": 5 runs before the fix beside the 10 after it. |
 | 2027-01-02 (#1884, built: reviews on Today and on the Timeline) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": the review lines, their colour, the shared line of waiting requests and Home's "3 more" are built. What makes a run a review, where that is worked out, how Home packs its bars, and where the Timeline differs are said there. |
 | 2027-01-02 (#1889, a lost lease keeps the day) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, "Self-fence" and "Settlement": the line a fence keeps, when it settles, who has the word when another holder came first, the bound on asking, and how a day a crash took is told from one used up. |

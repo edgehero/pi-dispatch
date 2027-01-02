@@ -31,6 +31,7 @@ import * as nodeFs from "node:fs";
 import { TOKEN_NAME_RE } from "@edgehero/pi-dispatch/console-tokens";
 import { CHAT_IN_KEY, CHAT_OUT_PREFIX, CHAT_TURN_PREFIX } from "@edgehero/pi-dispatch/fleet-chat-relay";
 import { holdsTokenShape } from "@edgehero/pi-dispatch/redact-secrets";
+import { residentDayLimit } from "@edgehero/pi-dispatch/resident-view";
 import { boundAnswerText, scrubAnswerText } from "@edgehero/pi-dispatch/console-answer";
 import { approvalReply } from "@edgehero/pi-dispatch/approval-policy";
 import { AUTOMATION_NAME_MAX } from "@edgehero/pi-dispatch/automation-name";
@@ -1261,7 +1262,7 @@ function daySpendOf(row, holdMicros) {
   if (!Number.isSafeInteger(holdMicros)) return {};
   const s = row?.spend;
   const known = s && !s.unreadable && !s.unknown && Number.isSafeInteger(s.settledMicros) && Number.isSafeInteger(s.heldMicros);
-  return { spend: { todayMicros: known ? s.settledMicros + s.heldMicros : null, heldMicros: known ? s.heldMicros : null, holdMicros } };
+  return { spend: { todayMicros: known ? s.settledMicros + s.heldMicros : null, heldMicros: known ? s.heldMicros : null, holdMicros: known ? residentDayLimit(s, holdMicros) : holdMicros } };
 }
 
 function fleetChatStateOf(row, name, now, staleMs) {
