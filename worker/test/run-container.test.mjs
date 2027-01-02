@@ -1479,7 +1479,7 @@ test("issue #1850: what a stopped run waited on reaches the caller off a signed 
 	const { makeLogSink } = await import("../src/run-history.mjs");
 	const hung = { tools: ["bash"], openS: 1200, programs: [["cat", "fifo"]] };
 	const ran = async ({ key = MINTED, stop = false } = {}) => {
-		const body = JSON.stringify({ event: "exit", jobId: "j1", code: 2, reason: "idle", hung }), ac = new AbortController();
+		const body = JSON.stringify({ event: "exit", jobId: "j1", code: 2, reason: "idle", hung, ended: { ...hung, openS: 900 } }), ac = new AbortController();
 		const line = `${body.slice(0, -1)},"auth":"${createHmac("sha256", key).update(body).digest("hex")}"}\n`;
 		const spawnFn = () => {
 			const child = new EventEmitter();
@@ -1498,7 +1498,9 @@ test("issue #1850: what a stopped run waited on reaches the caller off a signed 
 	assert.deepEqual([own.exitReason, own.aborted, own.hung], ["idle", false, hung]);
 	const stopped = await ran({ stop: true });
 	assert.deepEqual([stopped.aborted, stopped.hung], [true, hung]);
-	assert.equal("hung" in (await ran({ key: "d4".repeat(32) })), false, "a line this run's key did not sign");
+	for (const got of [own, stopped]) assert.deepEqual(got.ended, { ...hung, openS: 900 });
+	const forged = await ran({ key: "d4".repeat(32) });
+	assert.deepEqual(["hung" in forged, "ended" in forged], [false, false], "a line this run's key did not sign");
 });
 
 test("exitAuth: a sink that verified nothing (or predates the field) nulls every exit field: tokens unknown, settlement at the floor", { skip }, async () => {

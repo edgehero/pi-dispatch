@@ -185,6 +185,7 @@ export const RUN_ENDED_DRAW = Object.freeze({
   "run-ended-long-names.operator": () => drawEnded({ id: LONG.id, record: longRecord(), work: { record: endedWork({ item: `github:${LONG.repo}#1234`, project: LONG.project }) }, runLog: { state: () => ({ state: "elsewhere", host: LONG.host }) }, fleet: { workTitles: async (items) => ({ titles: { [items[0]]: "W".repeat(200) }, openedBy: {} }), toolLog: async () => ({ ...TOOL_LOG, calls: [{ tool: "t".repeat(64), line: "l".repeat(200), error: "e".repeat(400), at: NOW }] }) } }),
   // Issue #1850: its idle limit ended it, and it says what it waited on.
   "run-ended-hung.operator": () => drawEnded(HUNG()),
+  "run-ended-went-on.operator": () => drawEnded({ record: endedRecord({ limits: { ...endedRecord().limits, ended: { tools: ["bash"], openS: 1200, programs: [["grep", "fifo"]] } } }) }),
   "run-ended-hung.viewer": () => drawEnded({ role: "viewer", ...HUNG() }),
   // It failed: why, and what to do, stand first; its raw log is on the machine it ran on.
   "run-ended-failed.operator": () => drawEnded({ record: FAILED({ host: "build3" }), work: { record: FAILED_WORK() }, outcome: { record: NO_CHANGE() }, runLog: { state: () => ({ state: "elsewhere", host: "build3" }) } }),

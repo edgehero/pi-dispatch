@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
+import { tempDir } from "./helpers/temp-dir.mjs";
 import { JOB_MODEL, JOB_PROVIDER, jobTree, put, runRealJob } from "./helpers/real-job.mjs";
 
 /**
@@ -24,14 +26,17 @@ try {
 if (!pi && process.env.PI_DISPATCH_REQUIRE_LOADER_TESTS === "1") throw new Error(`the activity watch is REQUIRED here but pi could not be imported.\n${importError}`);
 const skip = pi ? false : `pi not installed (node ${process.version}); CI runs these`;
 
-/** An OpenAI-compatible endpoint that answers each call with the next bash command of `commands`, then with text. */
+/** An OpenAI-compatible endpoint that answers each call with the next of `commands` (bash's, or `{ tool, args }`), then with text. */
 async function scriptedServer(commands) {
 	let calls = 0;
+	const asked = [];
 	const chunk = (res, payload) => res.write(`data: ${JSON.stringify(payload)}\n\n`);
 	const base = { id: "r", object: "chat.completion.chunk", created: 0, model: JOB_MODEL };
 	const server = createServer((req, res) => {
-		req.resume();
+		const body = [];
+		req.on("data", (part) => body.push(part));
 		req.on("end", () => {
+			asked.push(Buffer.concat(body).toString("utf8"));
 			const command = commands[calls];
 			calls += 1;
 			res.writeHead(200, { "content-type": "text/event-stream" });
@@ -39,7 +44,8 @@ async function scriptedServer(commands) {
 				chunk(res, { ...base, choices: [{ index: 0, delta: { role: "assistant", content: "done" }, finish_reason: null }] });
 				chunk(res, { ...base, choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 10, completion_tokens: 3, total_tokens: 13 } });
 			} else {
-				const call = { index: 0, id: `call_${calls}`, type: "function", function: { name: "bash", arguments: JSON.stringify({ command }) } };
+				const { tool, args } = typeof command === "string" ? { tool: "bash", args: { command } } : command;
+				const call = { index: 0, id: `call_${calls}`, type: "function", function: { name: tool, arguments: JSON.stringify(args) } };
 				chunk(res, { ...base, choices: [{ index: 0, delta: { role: "assistant", tool_calls: [call] }, finish_reason: null }] });
 				chunk(res, { ...base, choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }], usage: { prompt_tokens: 10, completion_tokens: 3, total_tokens: 13 } });
 			}
@@ -51,6 +57,7 @@ async function scriptedServer(commands) {
 	return {
 		base: `http://127.0.0.1:${server.address().port}/v1`,
 		calls: () => calls,
+		asked,
 		close: () =>
 			new Promise((resolve) => {
 				server.close(resolve);
@@ -75,24 +82,50 @@ async function runScripted(commands, limits) {
 				return null;
 			}
 		})();
-		return { ...run, elapsedMs: Date.now() - started, counters };
+		return { ...run, elapsedMs: Date.now() - started, counters, asked: server.asked };
 	} finally {
 		await server.close();
 	}
 }
 
-test("a tool that sleeps in silence is stopped as idle, and the job ends though the tool never returned", { skip, timeout: 60_000 }, async () => {
-	const { exit, lines, elapsedMs, counters, stderr } = await runScripted(["sleep 120"], { PI_JOB_IDLE_MS: "3000" });
+test("a tool that sleeps in silence is ended, and the next one that does ends the job as idle", { skip, timeout: 100_000 }, async () => {
+	const { exit, lines, elapsedMs, counters, stderr } = await runScripted(["sleep 120", "sleep 121"], { PI_JOB_IDLE_MS: "3000" });
 	assert.equal(exit?.code, 2, `${JSON.stringify(exit)}\n${stderr}`);
 	assert.equal(exit.reason, "idle");
 	assert.equal(typeof exit.activity?.sinceActivityS, "number");
-	assert.ok(elapsedMs < 40_000, `stopped in ${elapsedMs} ms, not after the 120 s sleep`);
+	assert.ok(elapsedMs < 80_000, `stopped in ${elapsedMs} ms, not after the 120 s sleep`);
 	assert.ok(lines.some((line) => line.event === "activity_stop" && line.reason === "idle"));
 	// Issue #1850: the signed line says what hung. The program is readable on Linux alone.
 	assert.deepEqual(exit.hung?.tools, ["bash"]);
+	assert.deepEqual(exit.ended?.tools, ["bash"]);
+	assert.equal(lines.filter((line) => line.event === "activity_call_ended").length, 1);
 	assert.ok(exit.hung.openS >= 2, JSON.stringify(exit.hung));
 	if (process.platform === "linux") assert.equal(exit.hung.programs[0]?.[0], "sleep", JSON.stringify(exit.hung));
 	assert.ok(counters?.v === 1 && counters.steps >= 1 && counters.active >= counters.steps, JSON.stringify(counters));
+});
+
+test("issue #1850: a command that reads a pipe nobody writes to is ended, the agent is told, and the job goes on to its end", { skip, timeout: 100_000 }, async () => {
+	const fifo = join(tempDir("hung-"), "pipe");
+	assert.equal(spawnSync("mkfifo", [fifo]).status, 0);
+	const { exit, asked, stderr } = await runScripted([`echo STARTED; cat '${fifo}'`, "echo WENT ON"], { PI_JOB_IDLE_MS: "3000" });
+	assert.equal(exit?.code, 0, `${JSON.stringify(exit)}\n${stderr}`);
+	assert.deepEqual(exit.ended?.tools, ["bash"]);
+	assert.equal("hung" in exit, false, "the job was not stopped");
+	if (process.platform === "linux") assert.equal(exit.ended.programs[0]?.[0], "cat", JSON.stringify(exit.ended));
+	assert.equal(asked.length, 3);
+	assert.match(asked[1], /STARTED/, "what it printed until then");
+	assert.match(asked[1], /gave no output and used almost no CPU or network for 3 seconds, so pi-dispatch stopped it/);
+	assert.match(asked[2], /WENT ON/);
+});
+
+test("issue #1850: pi's own read on a pipe nobody writes to, which ignores its end and holds a thread, is let go, and the job still leaves with its code", { skip, timeout: 100_000 }, async () => {
+	const fifo = join(tempDir("hung-"), "pipe");
+	assert.equal(spawnSync("mkfifo", [fifo]).status, 0);
+	const read = { tool: "read", args: { path: fifo } };
+	const went = await runScripted([read, "echo WENT ON"], { PI_JOB_IDLE_MS: "4000" });
+	assert.equal(went.exit?.code, 0, `${JSON.stringify(went.exit)}\n${went.stderr}`);
+	assert.deepEqual([went.code, went.exit.ended?.tools], [0, ["read"]]);
+	assert.match(went.asked[2], /WENT ON/);
 });
 
 test("a tool that keeps printing is not idle, but with no step it stalls at the stall limit", { skip, timeout: 60_000 }, async () => {

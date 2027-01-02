@@ -791,6 +791,13 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   nothing, and neither does a run whose runner no longer answered when the worker stopped it.
   Acceptance: `image/runner/test/hung.test.mjs` (real programs on Linux among them), `activity.test.mjs`, `activity.integration.test.mjs`,
   `exit-line.test.mjs`, `worker/test/hung.test.mjs`, `run-history.test.mjs`, `job-limits.test.mjs`, `admin/test/console-no-step.test.mjs`.
+- **The call before the run (AMENDED 2027-01-02, #1850)**: at the idle limit with a tool call at work, that call is ended and the run goes on, once in
+  a run. The agent reads what the tool had printed, that it was stopped and after how long, what it waited on, and that it may have done part of its
+  work. The next time the limit ends the run, as it does where no call is at work, and as the stall limit always does. So the longest a run
+  can hang is two idle limits. On for every job the watch judges, with no setting; not for another agent than pi. The record says it (`limits.ended`)
+  and so does the page, also of a run that is done. Acceptance: `image/runner/test/end-call.test.mjs`, `activity.test.mjs`,
+  `activity.integration.test.mjs` (an empty named pipe in a real session), `pinned-api.test.mjs`, `worker/test/hung.test.mjs`,
+  `agent-job-pickup.test.mjs`, `admin/test/console-no-step.test.mjs`.
 - **What a run with no turn limit is left with (AMENDED 2026-12-15, #1456)**: the sentence below that spend is bounded by the turn
   budget and the caps holds where they are set. Where a person lifted both (`REQ-RUNNER-TURN-BUDGET`, "No limit"), these limits are
   what ends the run. None of them changes: the idle limit stands at its default, a job on an image with no activity watch keeps
@@ -19313,3 +19320,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2027-01-01 (#1865 #1868, who pays) | **`REQ-LOGIN-LIMITS` AMENDED**, On the console: where the groups can't be read, a pool says that nobody knows who pays and names them; a comment automation of Azure DevOps is counted in every project that has a repository there. UNCHANGED, checked: `REQ-MODEL-POLICY` (#1869: the order of a list and who may be on it are as they were, and a job that may have done some of its work is not given another model), `REQ-AGENT-TRIAL` (#1867). |
 | 2027-01-01 (#1896, the limits of the jobs' sign-in) | **`REQ-AGENT-USE-SHOWN` AMENDED**: who signs in for the jobs in the console sees the limits of that sign-in, with no file to change. |
 | 2027-01-02 (#1850, a run that hung says on what) | **`REQ-JOB-ACTIVITY-LIMITS` AMENDED**, NEW bullet "A stop says what hung". `REQ-OPERATOR-CONSOLE-SCREENS` UNCHANGED, checked: a sentence under why a run ended, no new panel. |
+| 2027-01-02 (#1850, the hung call ends before the run) | **`REQ-JOB-ACTIVITY-LIMITS` AMENDED**, NEW bullet "The call before the run". |

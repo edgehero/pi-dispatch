@@ -659,6 +659,16 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   name is `other`: the record holds no string a job chose. REJECTED: any short plain name (the owner's choice); the command line or the
   environment, which can hold a secret; naming every process of the container, a leftover browser among them; asking the worker, which sees no
   process on Docker Desktop. Another agent than pi is not read: its tools are its own, and "no tool was open" would be untrue.
+- **The call before the run (NEW 2027-01-02, #1850)**: the limit is there for a job that does nothing, and most such jobs hang in one command that the
+  agent could have gone around. pi gives every tool the run's AbortSignal and cannot end one call, so the runner puts its own `execute` around each
+  tool's (`image/runner/src/end-call.mjs`), which passes on that signal or the call's own. pi's bash then kills its process tree by itself. A tool that
+  ignores the signal is let go after ten seconds, and it may still hold one of node's threads as the run ends (pi's `read` on a named pipe), for which
+  node would wait for ever. So after an ended call the runner leaves by putting a shell that exits with its code in its own place. ONCE in a run: a run
+  that can hang for ever, one limit at a time, is what the limit is against. A run that goes on after its machine went away counts anew. Ending a call is a step, so the worker's
+  backstop, two minutes after the limit, stays quiet. REJECTED: killing the programs `/proc` shows (a tool may run inside the runner, and a pid may be
+  another program's by then); aborting the run and prompting again (its other calls would be lost, and every reader of the run's end would have to know);
+  a setting for how many times (nobody asked, and two is the least that helps); a shorter limit for one command (a silent build is the case #888 is about).
+  Accepted: a silent command that really was working is ended and told so, where until now its whole run ended.
 - **Why the runner and not the worker alone**: the worker cannot see pi's events, and on Docker Desktop and a Podman
   machine the container's cgroup lives in a VM the worker does not read. The runner sees both, cheaply. It cannot be
   the only judge, because an extension can wedge its event loop; hence the counters and the backstop.
@@ -31110,3 +31120,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2027-01-01 (#1896, the limits of the jobs' sign-in) | **`DES-AGENT-USE-SHOWN` AMENDED**, NEW bullet: a page asks the sign-in of the jobs as a job does, one question at a time, and what was rejected. |
 | 2027-01-02 (#1909, who looks first when pi asks) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": one page in place of answer rules and a project's council, seats filled from a pool with plans first, no decision model, the project itself to look in, and an answer with the places it was found at. The design alone: no page of the console changes, and `REQ-PARKED-ANSWERER`, `REQ-PROJECT-COUNCIL` and `OQ-051` are UNCHANGED, checked. |
 | 2027-01-02 (#1850, a run that hung says on what) | **`DES-JOB-ACTIVITY-WATCH` AMENDED**, NEW bullet "What hung": read before the stop, from closed lists, and what was rejected. |
+| 2027-01-02 (#1850, the hung call ends before the run) | **`DES-JOB-ACTIVITY-WATCH` AMENDED**, NEW bullet "The call before the run": how one call is ended, why once, and what was rejected. |

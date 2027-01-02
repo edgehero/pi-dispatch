@@ -80,3 +80,15 @@ export function hungText(value) {
 	const programs = hungProgramsText(hung.programs);
 	return programs === "" ? open : `${open} ${sentence(programs)}`;
 }
+
+/** What a run that went on lost one call to (`limits.ended`), as `{ short, text }`: a line's words, and a sentence or two; null where its record does not say. */
+export function endedCallText(value) {
+	const ended = recordedHung(value);
+	if (ended === null || ended.tools.length === 0) return null;
+	const programs = hungProgramsText(ended.programs);
+	const names = coded(ended.tools, "another tool");
+	return {
+		short: programs === "" ? `${names} hung for ${spell(ended.openS)}` : programs,
+		text: `One time nothing happened for the idle limit, so ${names} ${ended.tools.length === 1 ? "was" : "were"} stopped after ${spell(ended.openS)} and the run went on.${programs === "" ? "" : ` ${sentence(programs)}`}`,
+	};
+}

@@ -115,6 +115,7 @@ import { ANSWERED_EVENT, answerSleptCall, assertPauseReady, createQuestionWait, 
 import { NO_TURN_LIMIT, attachTurnBudget } from "./src/turn-budget.mjs";
 import { activityFileWriter, activitySettleMs, createActivityWatch, readActivityLimits } from "./src/activity.mjs";
 import { createHungWatch } from "./src/hung.mjs";
+import { createCallEnder, endedText } from "./src/end-call.mjs";
 import { createCredentialRefresher, readCredentialRefreshWanted } from "./src/credential-refresh.mjs";
 import { createToolStartLatch, installProviderFailureObserver, providerReplaySafe } from "./src/provider-failure.mjs";
 import { LAYOUT } from "./src/layout.mjs";
@@ -202,6 +203,8 @@ let roleExitFields = () => ({});
  * without it writes the line it always did.
  */
 let activityExitFields = () => ({});
+/** Issue #1850: whether a hung call was ended, which may hold this process as it leaves (end-call.mjs). */
+let callEnded = () => false;
 let activityStopAtExit = () => null;
 /**
  * Issue #1409: the exit line's `thinkingLevel`, the level the session started at, for every path that writes a line once
@@ -1405,11 +1408,20 @@ async function main() {
 	}
 	const activityWatched = activityLimits.idleMs !== null || activityLimits.stallMs !== null;
 	const writeActivityFile = activityWatched ? activityFileWriter(cfg.sessionFile) : () => {};
+	// Issue #1850: only a job the idle limit judges has its calls ended, so any other runs pi's tools untouched.
+	const callEnder = activityLimits.idleMs !== null ? createCallEnder() : null;
+	callEnder?.attach(session.agent);
+	if (callEnder !== null) {
+		callEnded = () => callEnder.ended() > 0;
+		process.on("uncaughtExceptionMonitor", (error) => callEnder.crashed(error));
+		process.on("exit", (code) => callEnder.leave(code));
+	}
 	const activity = activityWatched
 		? createActivityWatch({
 				limits: activityLimits,
 				log,
 				hung: createHungWatch(),
+				endCalls: callEnder === null ? null : (hung) => callEnder.end(endedText({ idleMs: activityLimits.idleMs, hung })),
 				// A change in what the process-wide meter counted is a step: an in-process subagent session and a child pi
 				// process (folded in by the children hook) never reach the root bus. Calls count at start, totals at settle.
 				meterSignature: () => {
@@ -1442,8 +1454,8 @@ async function main() {
 			})
 		: null;
 	const unsubscribeActivity = activity ? session.subscribe((event) => activity.observe(event)) : () => {};
-	// Issue #1850: what it waited on goes beside it, on the line of a run this watch stopped and no other.
-	activityExitFields = () => (activity ? { activity: activity.fields(), ...(activity.state.hung === null ? {} : { hung: activity.state.hung }) } : {});
+	// Issue #1850: what it waited on goes beside it, on the line of a run this watch stopped (`hung`) and of one whose hung call it ended (`ended`).
+	activityExitFields = () => (activity ? { activity: activity.fields(), ...(activity.state.hung === null ? {} : { hung: activity.state.hung }), ...(activity.state.ended === null ? {} : { ended: activity.state.ended }) } : {});
 	activityStopAtExit = () => (activityStop === null ? null : { code: EXIT_POLICY, reason: activityStop });
 	loading = false;
 	unwatchStarts();
@@ -1720,7 +1732,7 @@ if (!nestedRunner) {
 			process.exitCode = code;
 			// Issue #1136: the decided line is out (written synchronously), and a resident's timers are not waited for. Its
 			// code is the line's, which the resident shape may have changed (exitWriter.exitCode).
-			if (residentMode) process.exit(exitWriter.exitCode());
+			if (residentMode || callEnded()) process.exit(exitWriter.exitCode());
 		})
 		.catch(async (error) => {
 			stopResidentBackstop();
@@ -1744,6 +1756,6 @@ if (!nestedRunner) {
 			const capped = capExitMessage(outcome);
 			exitWriter.writeExit({ code: capped.code, reason: capped.reason, ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), message: capped.message, ...meteredExitFields(), ...activityExitFields(), ...thinkingExitFields() });
 			process.exitCode = outcome.code ?? EXIT_INFRA;
-			if (residentMode) process.exit(exitWriter.exitCode());
+			if (residentMode || callEnded()) process.exit(exitWriter.exitCode());
 		});
 }

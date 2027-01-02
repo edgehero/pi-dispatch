@@ -441,8 +441,8 @@ export function agentReadProjection(value, key = "", depth = 0) {
   // Issue #1634: what keeps a run without a step going, or kept one: words of a closed list, which by the rules below came out as none.
   if (key === "noStep") return Number.isSafeInteger(value?.since) ? { since: value.since, by: activityKinds(value.by) } : undefined;
   if (key === "keptAliveBy") return activityKinds(value) ?? undefined;
-  // Issue #1850: what a run waited on as its limit ended it, closed words in pairs.
-  if (key === "hung") return recordedHung(value) ?? undefined;
+  // Issue #1850: what a run, or the one call that was ended for it, waited on: closed words in pairs. Other facts have an `ended` of their own (a transcript's, a trial's), which are no such reading.
+  if (key === "hung" || (key === "ended" && Array.isArray(value?.tools))) return recordedHung(value) ?? undefined;
   // Issue #1233: which candidate each model role took, ids and closed words rebuilt (`roleChoiceOf`), or nothing.
   if (key === "roleChoice") return roleChoiceOf(value) ?? undefined;
   // Issue #1605: a run's logins, or the ones a project, an automation or a resident chose: ids and closed words, or nothing.

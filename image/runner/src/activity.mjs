@@ -224,6 +224,7 @@ export function activityFileWriter(sessionFile, { fs = nodeFs } = {}) {
  *     idle limit last restarted (`sinceRestartS`, issue #1634: a sign too small to count moves the second and not the third),
  *     and whether each probe could read (`cpu`, `net`); a probe that cannot read never counts as activity.
  *   - `state.hung` is what the job waited on as it was stopped (issue #1850, hung.mjs), null until then.
+ *   - `state.ended` is the same reading of the one time a hung tool call was ended and the job went on (end-call.mjs), or null.
  *
  * Every seam is injected (`now`, `timers`, the readers, `meterSignature`, `writeCounters`) so a test drives it with a
  * fake clock and fake readers. Nothing here throws once built: a reader that throws reads as unreadable.
@@ -243,6 +244,8 @@ export function createActivityWatch({
 	writeCounters = () => {},
 	// Issue #1850: `{ observe(event), read() }` (hung.mjs), or null for a job whose tools no event of pi's names.
 	hung = null,
+	// Issue #1850: `(reading) => number`, which ends the tool calls that run now and answers how many; null where nothing can.
+	endCalls = null,
 }) {
 	const idleMs = limits?.idleMs ?? null;
 	const stallMs = limits?.stallMs ?? null;
@@ -266,6 +269,7 @@ export function createActivityWatch({
 		active: 0,
 		stopped: null,
 		hung: null,
+		ended: null,
 		cpu: null,
 		net: null,
 	};
@@ -349,16 +353,39 @@ export function createActivityWatch({
 		return counted.length > 0 ? counted : since(seenAt, ACTIVITY_GRACE_MS);
 	};
 
+	/** What the job waits on now, or null where nobody can say. Always before what ends it, which kills what this names. */
+	const readHung = () => {
+		try {
+			return hung?.read() ?? null;
+		} catch {
+			return null;
+		}
+	};
+
+	/**
+	 * Issue #1850: the idle limit with a tool call open ends that call first, and the job goes on. ONCE: a job whose next call hangs as
+	 * well is ended by the limit, so the longest a job can hang is two limits. Not at the stall limit, which a busy call reaches.
+	 */
+	function idleAt(at) {
+		if (endCalls === null || state.ended !== null) return stopFor(ACTIVITY_IDLE);
+		const reading = readHung();
+		let calls = 0;
+		try {
+			calls = reading === null ? 0 : endCalls(reading);
+		} catch {
+			calls = 0;
+		}
+		if (!(calls > 0)) return stopFor(ACTIVITY_IDLE);
+		state.ended = reading;
+		log("activity_call_ended", { calls, hung: reading });
+		markStep(at);
+	}
+
 	function stopFor(reason) {
 		if (state.stopped !== null) return;
 		state.stopped = reason;
 		const at = now();
-		// Before the callback, whose abort kills what this names.
-		try {
-			state.hung = hung?.read() ?? null;
-		} catch {
-			state.hung = null;
-		}
+		state.hung = readHung();
 		log("activity_stop", { reason, sinceStepS: Math.floor((at - state.lastStepAt) / 1000), sinceActivityS: Math.floor((at - state.lastActivityAt) / 1000), sinceRestartS: Math.floor((at - state.lastRestartAt) / 1000), ...(state.hung === null ? {} : { hung: state.hung }) });
 		try {
 			onStop?.(reason);
@@ -446,11 +473,11 @@ export function createActivityWatch({
 		const stepAt = Math.max(state.lastStepAt, state.suspendedUntil);
 		const activityAt = Math.max(state.lastActivityAt, state.suspendedUntil);
 		if (stallMs !== null && at - stepAt >= stallMs) stopFor(ACTIVITY_STALLED);
-		else if (idleMs !== null && at - activityAt >= idleMs) stopFor(ACTIVITY_IDLE);
+		else if (idleMs !== null && at - activityAt >= idleMs) idleAt(at);
 		// Issue #1634: signs of life there were, and too few of them to have restarted the limit.
 		else if (idleMs !== null) {
 			const over = at - Math.max(state.lastRestartAt, state.suspendedUntil) - idleMs;
-			if (over >= 0 && (at - activityAt >= ACTIVITY_GRACE_MS || over >= graceEndsMs(idleMs))) stopFor(ACTIVITY_IDLE);
+			if (over >= 0 && (at - activityAt >= ACTIVITY_GRACE_MS || over >= graceEndsMs(idleMs))) idleAt(at);
 		}
 	}
 

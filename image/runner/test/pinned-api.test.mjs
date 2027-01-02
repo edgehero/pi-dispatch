@@ -16,6 +16,7 @@ import { jobSettings, THINKING_LEVELS } from "../src/config.mjs";
 import { createJobModelRuntime, jobModelRuntimeOptions, loadPiAuthStorage } from "../src/model-runtime.mjs";
 import { attachTokenBudget } from "../src/token-budget.mjs";
 import { attachTurnBudget } from "../src/turn-budget.mjs";
+import { createCallEnder } from "../src/end-call.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { EXPLANATION as REFUSAL_EXPLANATION, HOSTILE_EXPLANATION, PI_AI_FALLBACK, refusalEvents } from "./fixtures/anthropic-refusal.mjs";
 // Importing the child preload runs nothing without a ledger directory.
@@ -3010,4 +3011,26 @@ test("the pinned OpenAI Responses adapter carries a policy denial to the termina
 		server.closeAllConnections();
 		server.close();
 	}
+});
+
+test("an agent's tools are one property that is read for each request and can be held, and a tool gets the run's signal third (issue #1850)", { skip }, async () => {
+	const { Agent } = await import("@earendil-works/pi-agent-core");
+	const agent = new Agent({ initialState: { tools: [{ name: "one", label: "one", description: "one", parameters: { type: "object", properties: {} }, execute: async () => ({ content: [] }) }] } });
+	const { get, set, configurable } = Object.getOwnPropertyDescriptor(agent.state, "tools");
+	assert.deepEqual([typeof get, typeof set, configurable], ["function", "function", true]);
+	assert.equal(agent.state, agent.state, "the same object each time, so what stands on it stays");
+	assert.match(agentCoreDistFile("agent.js"), /tools: this\._state\.tools\.slice\(\)/, "each request reads the property");
+	assert.match(agentCoreDistFile("agent-loop.js"), /prepared\.tool\.execute\(prepared\.toolCall\.id, prepared\.args, signal, /);
+	// A tool ended by our signal throws on, and pi makes an error result of its message: the run is not aborted by it.
+	const ender = createCallEnder();
+	ender.attach(agent);
+	const session = agentDistFile("core", "agent-session.js");
+	assert.match(session, /this\.agent\.state\.tools = /, "pi sets the list anew through the property when tools change");
+	assert.doesNotMatch(session, /this\.agent\._state/);
+	const bash = mod.createBashToolDefinition(tempDir("ended-bash-"));
+	agent.state.tools = [bash];
+	const call = agent.state.tools[0].execute("id", { command: "echo STARTED; sleep 60" }, undefined, () => {});
+	await new Promise((resolve) => setTimeout(resolve, 1_000));
+	assert.equal(ender.end("WHY"), 1);
+	await assert.rejects(call, (error) => /STARTED[\s\S]*Command aborted\n\nWHY$/.test(error.message));
 });

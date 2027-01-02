@@ -3304,8 +3304,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						// Only signed, matching terminal metadata can permit a later cross-model replay. The pessimistic
 						// marker written before spawn survives crashes and tools that terminate the runner.
 						if (r?.exitAuth === "verified" && r?.exitLineCode === r?.code && r?.aborted !== true) modelRolesRan = r.modelRoles ?? null;
-						// Issue #1850: what it waited on goes with the limits it was stopped by.
-						if (r?.hung && limitsRecord !== null) limitsRecord = { ...limitsRecord, hung: r.hung };
+						// Issue #1850: what it waited on goes with the limits that stopped it, or that ended one call of it.
+						if ((r?.hung || r?.ended) && limitsRecord !== null) limitsRecord = { ...limitsRecord, ...(r.hung ? { hung: r.hung } : {}), ...(r.ended ? { ended: r.ended } : {}) };
 						// Issue #1106: what the provider said when it refused the credential or failed the call (a used-up quota or
 						// budget among them), off the same verified, code-matched line, for the record and this log line. The words
 						// stay out of every comment, which keep their fixed sentences.

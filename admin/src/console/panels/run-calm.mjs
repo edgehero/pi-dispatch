@@ -36,6 +36,7 @@ import { operatorOf } from "./fleet-parts.mjs";
 import { wfCard } from "./frame.mjs";
 import { runRefusedHosts } from "./network-parts.mjs";
 import { ageWords, hrefTo } from "./overview.mjs";
+import { endedCallText } from "@edgehero/pi-dispatch/hung";
 import { artifactHref, capChargeMicros, continuedAs, costParts, deliveryClause, endedWord, goesOn, hungHtml, loadedText, outcomeRows, relatedText, runCould, runEndedOutcome, runEndedProps, runKeptFiles, runNoLimit, runTerminal, tookText } from "./run-ended.mjs";
 import { rerunRefusal, forkOffer, runActionsPanel, runInbox, runQuestion, waitsOnRecord } from "./run-actions.mjs";
 import { requestOfRun } from "./request.mjs";
@@ -86,7 +87,7 @@ export function runOut(view) {
   const add = open && review === "none" && operator && Number.isSafeInteger(t?.index) && reviewOfAutomation(t) === null ? hrefOf("trigger-merging", { index: t.index }) : null;
   const change = pull === null ? pairs.find(([k]) => k === "Change")?.[1] ?? null : null;
   const hosts = view.data?.refusals?.count ?? 0;
-  const never = endedBeforeContainer(r), tools = refusedToolsText(r);
+  const never = endedBeforeContainer(r), tools = refusedToolsText(r), hungCall = endedCallText(r.limits?.ended);
   const lines = ui.lineList([
     checks === null || never ? null : { mark: ui.mark(checks.mark), title: "Checks", small: checks.text, href: "#p-wr-outcome" },
     review === null || never ? null : { mark: ui.mark(reviewMark(review)), title: "Review", small: add === null ? review : "none: add one", href: add ?? (verdict ? "#p-wr-review" : "#p-wr-outcome") },
@@ -94,6 +95,7 @@ export function runOut(view) {
     after === null ? null : { mark: ui.mark(), title: "After the merge", small: after, href: "#p-wr-outcome" },
     change === null || never || !clean && r.purpose !== undefined ? null : { mark: ui.mark(), title: "Change", small: change, href: "#p-wr-outcome" },
     hosts > 0 ? { mark: ui.mark("fix"), title: `${plural(hosts, "host")} refused`, small: "by the network proxy", href: "#p-wr-hosts" } : null,
+    clean && hungCall !== null ? { mark: ui.mark(), title: "A hung call was stopped", small: html`<span>${ui.withCode(hungCall.short)}</span>`, href: "#p-wr-outcome" } : null,
     tools === null ? null : { mark: ui.mark("fix"), title: `${plural(r.refusedTools.length, "tool")} refused`, small: tools, href: "#p-wr-props" },
   ]);
   const why = clean ? null : html`${lacked === null || token ? html`<p class="ask1__t">${reasonHtml(view, { token, said, word: outcomeWord(r.outcome, token).word })}</p>` : null}${hungHtml(r, "ask1__t")}${lacked === null ? null : lacked.sentences.map((sentence) => html`<p class="ask1__t">${sentence}</p>`)}${said?.known && token !== "recovery-enqueued" ? html`<p class="ask1__t"><b>What to do:</b> ${ui.withCode(said.next)}</p>` : null}`;

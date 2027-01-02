@@ -29,7 +29,7 @@ const MIN = 60_000;
  * A watch on a fake clock with fake readers. `cpu` is the cgroup's total, `own` the runner's own CPU, `net` the bytes on
  * the interfaces; a test moves them and the clock, then calls `tick()` (one sample at the watch's interval).
  */
-function harness({ idleMs = 15 * MIN, stallMs = null, sampleMs = ACTIVITY_SAMPLE_MS, cpu = 0, own = 0, net = 0, signature = () => "0:0", hung = null } = {}) {
+function harness({ idleMs = 15 * MIN, stallMs = null, sampleMs = ACTIVITY_SAMPLE_MS, cpu = 0, own = 0, net = 0, signature = () => "0:0", hung = null, endCalls = null } = {}) {
 	const h = { t: 1_000_000, cpu, own, net, stops: [], counters: [], logs: [] };
 	h.watch = createActivityWatch({
 		limits: { idleMs, stallMs },
@@ -42,6 +42,7 @@ function harness({ idleMs = 15 * MIN, stallMs = null, sampleMs = ACTIVITY_SAMPLE
 		meterSignature: () => signature(h),
 		writeCounters: (c) => h.counters.push({ ...c }),
 		...(hung === null ? {} : { hung: hung(h) }),
+		...(endCalls === null ? {} : { endCalls }),
 		onStop: (reason) => h.stops.push(reason),
 		log: (event, fields) => h.logs.push({ event, ...fields }),
 	});
@@ -588,4 +589,41 @@ test("issue #1850: what the job waited on is read before the stop, kept, and on 
 	const broken = harness({ hung: () => ({ observe() {}, read: () => { throw new Error("no"); } }) });
 	broken.run(16 * MIN);
 	assert.deepEqual([broken.stops, broken.watch.state.hung, "hung" in broken.logs.find((line) => line.event === "activity_stop")], [["idle"], null, false], "a reading that fails stops the job all the same");
+});
+
+test("issue #1850: the idle limit ends an open call first and the job goes on; the second time it ends the job", () => {
+	const value = { tools: ["bash"], openS: 900, programs: [["cat", "pipe"]] }, ended = [];
+	const h = harness({ hung: () => ({ observe() {}, read: () => value }), endCalls: (reading) => ended.push(reading) });
+	h.run(15 * MIN);
+	assert.deepEqual([h.stops, ended, h.watch.state.ended, h.watch.state.hung], [[], [value], value, null]);
+	assert.deepEqual(h.logs.filter((line) => line.event !== "activity_watch"), [{ event: "activity_call_ended", calls: 1, hung: value }]);
+	const written = h.counters.length;
+	h.tick();
+	assert.ok(h.counters.length > written, "the worker's backstop sees it at once, as a step");
+	h.run(14 * MIN);
+	assert.deepEqual(h.stops, [], "a whole limit of its own");
+	h.run(2 * MIN);
+	assert.deepEqual([h.stops, ended.length, h.watch.state.hung], [["idle"], 1, value]);
+});
+
+test("issue #1850: with no call to end, at the stall limit, or where ending fails, the limit ends the job as before", () => {
+	const none = harness({ hung: () => ({ observe() {}, read: () => ({ tools: [], openS: 0, programs: [] }) }), endCalls: () => 0 });
+	none.run(15 * MIN);
+	const broken = harness({ hung: () => ({ observe() {}, read: () => ({ tools: ["bash"], openS: 1, programs: [] }) }), endCalls: () => { throw new Error("no"); } });
+	broken.run(15 * MIN);
+	for (const h of [none, broken]) assert.deepEqual([h.stops, h.watch.state.ended], [["idle"], null]);
+	let asked = 0;
+	const stalled = harness({ idleMs: null, stallMs: 15 * MIN, hung: () => ({ observe() {}, read: () => ({ tools: ["bash"], openS: 1, programs: [] }) }), endCalls: () => { asked += 1; return 1; } });
+	stalled.run(15 * MIN);
+	assert.deepEqual([stalled.stops, asked], [["stalled"], 0]);
+});
+
+test("issue #1850: a wait for a person ends no call", () => {
+	let asked = 0;
+	const h = harness({ hung: () => ({ observe() {}, read: () => ({ tools: ["await_human_input"], openS: 1, programs: [] }) }), endCalls: () => { asked += 1; return 1; } });
+	h.watch.hold();
+	h.run(60 * MIN);
+	h.watch.release();
+	h.run(14 * MIN);
+	assert.deepEqual([h.stops, asked], [[], 0]);
 });

@@ -101,8 +101,9 @@ export function piTheme(name) {
 /**
  * Run the job in the tree. Resolves with the exit code, the signal, the raw stdout and stderr, the parsed JSON lines and
  * the last exit line. `key` hands the exit key over as the worker does; `whenStarted(child)` lets a test stop the job.
+ * A job that is not done after `withinMs` is killed, and its test fails on the signal: a test's own timeout ends no child, which then keeps the file running.
  */
-export async function runRealJob(root, env = {}, { key = null, whenStarted = () => {} } = {}) {
+export async function runRealJob(root, env = {}, { key = null, whenStarted = () => {}, withinMs = 80_000 } = {}) {
 	const child = spawn(process.execPath, [`--import=${REMAP}`, RUN_JOB], {
 		env: {
 			PATH: process.env.PATH,
@@ -129,7 +130,9 @@ export async function runRealJob(root, env = {}, { key = null, whenStarted = () 
 	child.stdout.on("data", (chunk) => (stdout += chunk));
 	child.stderr.on("data", (chunk) => (stderr += chunk));
 	whenStarted(child);
+	const late = setTimeout(() => child.kill("SIGKILL"), withinMs);
 	const { code, signal } = await new Promise((resolve) => child.on("close", (exitCode, exitSignal) => resolve({ code: exitCode, signal: exitSignal })));
+	clearTimeout(late);
 	const lines = [];
 	for (const line of stdout.split("\n")) {
 		if (!line.startsWith("{")) continue;

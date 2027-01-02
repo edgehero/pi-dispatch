@@ -66,9 +66,10 @@ test("the same run under a limit of 30 is stopped there", { skip, timeout: 120_0
 	assert.equal(exit.tokens.turnsWarned, 1);
 });
 
-test("a run with no turn limit that goes quiet after 30 turns is stopped as idle", { skip, timeout: 120_000 }, async () => {
+test("a run with no turn limit that goes quiet after 30 turns is stopped as idle, its hung command ended once before that", { skip, timeout: 120_000 }, async () => {
 	const { exit, stderr, calls } = await run([...Array(32).fill(step), { toolCall: { name: "bash", arguments: { command: "sleep 60" } } }], { PI_MAX_TURNS: wire, PI_JOB_IDLE_MS: "3000" });
-	assert.deepEqual([exit?.code, exit?.reason, calls], [2, "idle", 33], `${JSON.stringify(exit)}\n${stderr}`);
+	// Issue #1850: the first command that hangs is ended alone and the model is asked again. It hangs the same way, and that ends the run.
+	assert.deepEqual([exit?.code, exit?.reason, calls], [2, "idle", 34], `${JSON.stringify(exit)}\n${stderr}`);
 	assert.ok(exit.turns > 30, `${exit.turns} turns`);
 });
 

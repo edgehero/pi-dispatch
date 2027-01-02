@@ -1835,13 +1835,15 @@ export function makeRunContainer({
 				let pauseSkipped = null;
 				// Issue #1850: what a run its idle or stall limit ended was waiting on, closed words off a verified line.
 				let hung = null;
+				// And of the one call that was ended so that the run could go on.
+				let ended = null;
 				let refusedTools = null;
 				try {
 					// `context = null` is a DEFAULT rather than a plain destructure: an injected sink that
 					// predates the field returns no such key, and `undefined` would then reach the record's
 					// shape where every other absence is spelled `null`.
 					// `exitReason` defaults the same way, for the same reason.
-					({ canaryLoad = null, loaded: lineLoaded = null, turns, tokens, session, usage, context = null, exitReason = null, exitLineCode = null, exitWhy = null, exitCostRefusal = null, refusedTools = null, modelRoles = null, providerFailure = null, providerRefusal = null, refusedCalls = null, providerMessage = null, toolsStarted = null, replaySafe = null, exitAuth: exitAuthResult = null, resources = null, exitOomKilled = false, recovery = null, steer: steerCounts = null, approval = null, answerDraftDigest = null, questionRefDigest = null, councilDigest = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, mainVerdictDigest = null, waitDigest = null, thinkingLevel: ranThinking = null, pauseSkipped = null, hung = null } = await sink.close().then((read) => closing?.facts ?? read));
+					({ canaryLoad = null, loaded: lineLoaded = null, turns, tokens, session, usage, context = null, exitReason = null, exitLineCode = null, exitWhy = null, exitCostRefusal = null, refusedTools = null, modelRoles = null, providerFailure = null, providerRefusal = null, refusedCalls = null, providerMessage = null, toolsStarted = null, replaySafe = null, exitAuth: exitAuthResult = null, resources = null, exitOomKilled = false, recovery = null, steer: steerCounts = null, approval = null, answerDraftDigest = null, questionRefDigest = null, councilDigest = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, mainVerdictDigest = null, waitDigest = null, thinkingLevel: ranThinking = null, pauseSkipped = null, hung = null, ended = null } = await sink.close().then((read) => closing?.facts ?? read));
 				} catch {
 					turns = null;
 					tokens = null;
@@ -1867,6 +1869,7 @@ export function makeRunContainer({
 					toolsStarted = null;
 					replaySafe = null;
 					hung = null;
+					ended = null;
 					resources = null;
 					exitOomKilled = false;
 					recovery = null;
@@ -1903,6 +1906,7 @@ export function makeRunContainer({
 					toolsStarted = null;
 					replaySafe = null;
 					hung = null;
+					ended = null;
 					resources = null;
 					exitOomKilled = false;
 					recovery = null;
@@ -1938,7 +1942,7 @@ export function makeRunContainer({
 				// Issue #1106: the provider's message only off a verified line, with every secret this attempt held taken out by its
 				// own redactor (`retainedSecrets`, renewals included) and cut to the record's bound, before it leaves this function.
 				const providerSaid = exitKey !== null && exitAuthResult === "verified" ? providerMessageOf(providerMessage, { redact, redactEnd: (text) => redactCutEnd(text, retainedSecrets) }) : null;
-				const why = { ...(exitKey !== null && exitAuthResult === "verified" && modelRoles ? { modelRoles } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(exitKey !== null && exitAuthResult === "verified" && providerFailure ? { providerFailure } : {}), ...(exitKey !== null && exitAuthResult === "verified" && providerRefusal ? { providerRefusal } : {}), ...(exitKey !== null && exitAuthResult === "verified" && refusedCalls !== null ? { refusedCalls } : {}), ...(providerSaid !== null ? { providerMessage: providerSaid } : {}), ...(exitKey !== null && exitAuthResult === "verified" && typeof toolsStarted === "boolean" ? { toolsStarted } : {}), ...(exitKey !== null && exitAuthResult === "verified" && typeof replaySafe === "boolean" ? { replaySafe } : {}), ...(exitKey !== null && exitAuthResult === "verified" && hung !== null ? { hung } : {}) };
+				const why = { ...(exitKey !== null && exitAuthResult === "verified" && modelRoles ? { modelRoles } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(exitKey !== null && exitAuthResult === "verified" && providerFailure ? { providerFailure } : {}), ...(exitKey !== null && exitAuthResult === "verified" && providerRefusal ? { providerRefusal } : {}), ...(exitKey !== null && exitAuthResult === "verified" && refusedCalls !== null ? { refusedCalls } : {}), ...(providerSaid !== null ? { providerMessage: providerSaid } : {}), ...(exitKey !== null && exitAuthResult === "verified" && typeof toolsStarted === "boolean" ? { toolsStarted } : {}), ...(exitKey !== null && exitAuthResult === "verified" && typeof replaySafe === "boolean" ? { replaySafe } : {}), ...(exitKey !== null && exitAuthResult === "verified" && hung !== null ? { hung } : {}), ...(exitKey !== null && exitAuthResult === "verified" && ended !== null ? { ended } : {}) };
 				// `resources` (issue #596) only when the exit line carried a block, so every other run resolves the object it always did.
 				// `memoryLimit` only beside the OOM report, the one place it is read, for the same reason.
 				const used = { ...(resources !== null && resources !== undefined ? { resources } : {}), ...(exitOomKilled === true ? { exitOomKilled: true, memoryLimit } : {}) };
