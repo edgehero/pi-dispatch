@@ -246,9 +246,10 @@ export const PREVIEW_ASKS = Object.freeze({
   "goal-unmake": ask(({ out }) => `Take the goal ${out.name ?? "out"}${out.name ? " out" : ""}`, "Take the goal out", [["fit", "Its story goes with it", ""], ["issue", "Its tasks stay", ""]], ["No Undo", "make the goal again"]),
   "goals-organise": ask("Ask pi to look at your goals", "Ask pi", [["eye", "It proposes, and you decide", "it does alone only what you switched on"]], ["No Undo", "what it spent is spent"]),
   "goals-organise-stop": draftStop("Stop pi's look at your goals", "Stop"),
-  "goals-keep": ask(({ p }) => `Confirm ${plural(p.n ?? 0, "change")} to your goals`, ({ p }) => `Confirm ${plural(p.n ?? 0, "change")}`, [["fit", "They count from now on", ""], NOTHING_RUNS]),
-  "goals-leave": ask("Not now for what pi proposes", "Not now", [["fit", "No goal changes", ""], ["clock", "pi does not propose it again for a while", ""]], ["No Undo", "ask pi in words for what you want"]),
-  "goals-undo": ask(({ p }) => `Take ${p.n === 1 ? "this change" : `these ${p.n ?? ""} changes`} to your goals back`, ({ p }) => (p.n === 1 ? "Take this back" : "Take these back"), [["fit", "The goals are as they were before", ""]], ["No Undo", "change a goal on its own page"]),
+  "goals-keep": ask(({ p }) => (p.session === undefined ? `Confirm ${plural(p.n ?? 0, "change")} to your goals` : `Make ${plural(p.n ?? 0, "goal")} that ${p.session} proposed`), ({ p }) => (p.session === undefined ? `Confirm ${plural(p.n ?? 0, "change")}` : `Make ${plural(p.n ?? 0, "goal")}`), [["fit", "They count from now on", ""], NOTHING_RUNS]),
+  "goals-leave": ask(({ p }) => `Not now for what ${p.session ?? "pi"} proposes`, "Not now", ({ p }) => [["fit", "No goal changes", ""], p.session === undefined ? ["clock", "pi does not propose it again for a while", ""] : ["comment", "It can propose again", ""]], ["No Undo", "ask in words for what you want"]),
+  "goals-undo": ask(({ p }) => (p.session === undefined ? `Take ${p.n === 1 ? "this change" : `these ${p.n ?? ""} changes`} to your goals back` : `Take ${p.n === 1 ? "this goal" : `these ${p.n ?? ""} goals`} out`), ({ p }) => `Take ${p.n === 1 ? "this" : "these"} ${p.session === undefined ? "back" : "out"}`, [["fit", "The goals are as they were before", ""]], ["No Undo", "change a goal on its own page"]),
+  "goals-propose": ask(null, "Propose", [["eye", "A person decides, on Goals", ""], NOTHING_RUNS], ["No Undo", "the person leaves it out"]),
   "goals-may": ask(({ p, t }) => `Switch ${p.on ? "on" : "off"} what pi may do alone with goals`, ({ p }) => (p.on ? "Switch on" : "Switch off"), ({ p }) => [["bolt", p.on ? "It does this without asking" : "It asks you first", p.on ? "each has an Undo on Goals" : ""]]),
 
   // ---- the roadmap and lists

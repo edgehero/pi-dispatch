@@ -156,7 +156,7 @@ export const SETTINGS_DRAW = Object.freeze({
   "settings-access-grant-readonly.operator": () => drawSettings("devices", "", { readOnly: true, people: { people: [...GRANTERS, { ...AGENT, name: "my-terminal", grant: GRANT }], projects: ["api", "billing", "web"] } }),
   "settings-access-grants.operator": () => drawSettings("devices", "", { people: { projects: ["api", "billing", "docs", "web"], people: [...GRANTERS, { ...AGENT, grant: null },
     { ...AGENT, name: "my-terminal", grant: { ...GRANT, projects: ["api", "billing", "docs", "web"], ownerDecisions: true } }, { ...AGENT, name: "old-laptop", grant: { ...GRANT, until: "2026-10-05T12:00:00.000Z", ended: true } },
-    { ...AGENT, name: "reader", grant: { ...GRANT, actions: [] } }, { ...AGENT, name: "from-later", grant: false }] } }),
+    { ...AGENT, name: "reader", grant: { ...GRANT, actions: [] } }, { ...AGENT, name: "planner", grant: { ...GRANT, actions: ["propose"] } }, { ...AGENT, name: "from-later", grant: false }] } }),
   "settings-access-grant-no-project.operator": () => drawSettings("devices", "", { people: { people: [...GRANTERS, AGENT], projects: [] } }),
   "settings-access-unread.operator": () => drawSettings("devices", "", { people: { problem: "The tokens file could not be read. Run pi-dispatch doctor on this console's machine" }, ownSettings: null }),
 });

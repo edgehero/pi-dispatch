@@ -40,7 +40,7 @@ export const DECISIONS_LEFT_MAX = 10;
 const DECISION_KEYS = new Set(["id", "question", "why", "choices", "suggested", "unblocks", "changed"]);
 const CHOICE_KEYS = new Set(["label", "effect"]);
 /** More marks on one letter than any script writes: they would draw over the lines around it. */
-const STACKED_MARKS = /\p{M}{9}/u;
+export const STACKED_MARKS = /\p{M}{9}/u;
 const REFUSED_CHARACTERS = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/u;
 
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);

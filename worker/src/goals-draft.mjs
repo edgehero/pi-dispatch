@@ -222,6 +222,14 @@ export function goalsWordsProblem(words) {
 	return unseen === null ? null : `hold ${unseen}`;
 }
 
+/** The proposal in a stored record, `{ proposed, about, answer? }`, or null: of a look of pi, and of goals a person's session proposed (issue #1912, the console's goals-asked.mjs). */
+export function storedProposal(a) {
+	const [proposed, about] = [changesIn(a.proposed), storedAbout(a.about)];
+	if (proposed === null || about === null) return null;
+	const answer = a.answer === undefined ? null : storedAnswer(a.answer, proposed.length);
+	return a.answer !== undefined && answer === null ? null : { proposed, about, ...(answer !== null && { answer }) };
+}
+
 /** A stored look REBUILT from its closed fields, or null for one this release does not read, which nothing acts on. */
 export function storedGoalsDraft(text) {
 	let a;
@@ -238,12 +246,11 @@ export function storedGoalsDraft(text) {
 		draft = { doing };
 	}
 	if (a.state === "drafted") {
-		const [proposed, did, about] = [changesIn(a.proposed), changesIn(a.did), storedAbout(a.about)];
+		const [said, did] = [storedProposal(a), changesIn(a.did)];
 		const back = a.back === undefined ? null : storedBack(a.back);
-		if (proposed === null || did === null || about === null || (did.length > 0) !== (back !== null)) return null;
-		const answer = a.answer === undefined ? null : storedAnswer(a.answer, proposed.length);
-		if (a.answer !== undefined && answer === null) return null;
-		draft = { proposed, did, about, ...(back !== null && { back }), ...(answer !== null && { answer }), ...(timeOf(a.undone) && { undone: a.undone }) };
+		if (said === null || did === null || (did.length > 0) !== (back !== null)) return null;
+		const { proposed, about, answer } = said;
+		draft = { proposed, did, about, ...(back !== null && { back }), ...(answer !== undefined && { answer }), ...(timeOf(a.undone) && { undone: a.undone }) };
 	}
 	return {
 		v: 1, id: a.id, at: a.at, by: a.by, auto: a.auto, state: a.state, same: a.same, on: a.on, ...(a.words !== undefined && { words: a.words }), ...(a.before !== undefined && { before: a.before }), provider: a.provider, model: a.model, capMicros: a.capMicros, ...draft,

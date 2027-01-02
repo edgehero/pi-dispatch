@@ -269,6 +269,8 @@ export const CALM_MORE = Object.freeze({
 	"panels.automation-map-drawn.operator": Object.freeze({ words: 620 }),
 	// A new goal a link filled in, with what belongs to it open so that its label is in sight (#1912).
 	"panels.goals-new-linked.operator": Object.freeze({ words: 400, phone: 3300 }), "panels.goals-new-linked-gone.operator": Object.freeze({ words: 420 }),
+	// Goals with what a session proposed, each goal with all it holds, and a second proposal that is out of date (#1912).
+	"panels.goals-asked.operator": Object.freeze({ words: 380, phone: 3300 }), "panels.goals-asked-old.operator": Object.freeze({ words: 400, phone: 3350 }), "panels.goals-asked-made.operator": Object.freeze({ phone: 3100 }),
 	// A new goal with its whole form open, and a Roadmap of eight goals.
 	"panels.goals-new.operator": Object.freeze({ words: 380 }), "panels.roadmap-by-goal-many.operator": Object.freeze({ words: 380 }),
 });

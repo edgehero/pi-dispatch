@@ -469,6 +469,14 @@ and nothing changes until a person turns it on.
   that starts does not start. To go back, take each `anySite` out and lower the version.
 - `egress:reached:*` in Valkey is new: which sites such a project reached, one hash a day for seven days ([backup](backup.md)). Nothing older reads it.
 
+### A session can propose goals, and a link can fill one in (#1912)
+
+Nothing changes until you tick **propose goals, which you confirm on Goals** for a session's token in Settings > Access ([how](goals.md#let-a-session-propose-goals)).
+
+- **Upgrade the console and the `pi-dispatch` command together**, before you tick it. Workers need nothing.
+- **An older console reads a grant with that tick as no grant at all**, so the session can't handle your requests there either. That is the safe side. Give the grant again without the tick if you go back.
+- `goals:asked` and `goals:asked:day:*` in Valkey are new ([backup](backup.md)). Nothing older reads them.
+
 ### Automations without packages, and pi's small jobs, run on a login (#1840)
 
 **An automation with `"packages": false` whose jobs use a Claude login ran nothing until now: each job was refused as `auth-adapter-disabled`. After the upgrade it runs, and it

@@ -17,7 +17,7 @@ import { DAY_MS, STORY_SHOWN, axisOf, axisRow, countedWords, dayCell, dayLine, g
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { changesOffered, count, plural } from "./common.mjs";
-import { goalsPiMay, goalsPiProposal, goalsPiTips, organiseButton } from "./goals-pi.mjs";
+import { goalsAskedFor, goalsPiMay, goalsPiProposal, goalsPiTips, organiseButton } from "./goals-pi.mjs";
 import { card, line, operatorOf, projectTag } from "./project-list-parts.mjs";
 import { note, say } from "./project-parts.mjs";
 
@@ -286,5 +286,5 @@ export function goalsHeadline(view) {
 }
 /** With a form open the page has the goals and that form: what happened and what holds them up come back with Close. */
 const beside = (draw) => (view) => (view.query?.form !== undefined && [goalsNew, goalsPiProposal, goalsPiMay].some((form) => form(view) !== null) ? null : draw(view));
-export const GOALS_PANELS = Object.freeze([["p-wgl-time", (view) => (view.query?.view === "map" ? null : goalsTime(view))], ["p-wgl-map", (view) => (view.query?.view === "map" ? goalsMap(view) : null)], ["p-wgl-new", goalsNew], ["p-wgl-proposal", goalsPiProposal], ["p-wgl-may", goalsPiMay], ["p-wgl-news", beside(goalsNews)], ["p-wgl-holds", beside(goalsHolds)], ["p-wgl-tips", beside(goalsPiTips)], ["p-wgl-when", beside(goalsWhen)]]);
-export const GOALS_LAYOUT = Object.freeze(["p-wgl-time", "p-wgl-map", "p-wgl-new", "p-wgl-proposal", "p-wgl-may", { cls: "gl-2", items: ["p-wgl-news", { cls: "wf-stack", items: ["p-wgl-holds", "p-wgl-tips", "p-wgl-when"] }] }]);
+export const GOALS_PANELS = Object.freeze([["p-wgl-time", (view) => (view.query?.view === "map" ? null : goalsTime(view))], ["p-wgl-map", (view) => (view.query?.view === "map" ? goalsMap(view) : null)], ["p-wgl-new", goalsNew], ["p-wgl-proposal", goalsPiProposal], ["p-wgl-may", goalsPiMay], ["p-wgl-asked", beside(goalsAskedFor)], ["p-wgl-news", beside(goalsNews)], ["p-wgl-holds", beside(goalsHolds)], ["p-wgl-tips", beside(goalsPiTips)], ["p-wgl-when", beside(goalsWhen)]]);
+export const GOALS_LAYOUT = Object.freeze(["p-wgl-time", "p-wgl-map", "p-wgl-new", "p-wgl-proposal", "p-wgl-may", "p-wgl-asked", { cls: "gl-2", items: ["p-wgl-news", { cls: "wf-stack", items: ["p-wgl-holds", "p-wgl-tips", "p-wgl-when"] }] }]);

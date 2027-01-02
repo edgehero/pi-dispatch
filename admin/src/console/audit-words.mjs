@@ -102,9 +102,10 @@ goal-place: moved a task on the roadmap
 goal-reached: said whether a goal is completed
 goal-task: changed which goal a task is for
 goal-unmake: took a goal out
-goals-keep: kept changes that pi proposed to the goals
-goals-leave: put off what pi proposed for the goals
+goals-keep: confirmed changes that were proposed to the goals
+goals-leave: left out what was proposed for the goals
 goals-may: changed what pi may do alone with goals
+goals-propose: proposed new goals
 goals-organise: asked pi to look at the goals
 goals-organise-stop: stopped pi's look at the goals
 goals-undo: took changes to the goals back

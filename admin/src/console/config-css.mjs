@@ -8,6 +8,7 @@ export const CONFIG_CSS = `
 .config-form .facts{grid-column:1/-1;grid-template-columns:minmax(0,1fr)}
 .config-form .field{min-width:0;max-width:100%}
 .config-form input,.config-form textarea,.config-form select{box-sizing:border-box;width:100%;min-width:0}
+.config-form .wf-check input{width:auto}
 .config-form .btn{align-self:flex-start}
 .config-editor{margin-top:14px;min-width:0}
 .config-editor>summary{cursor:pointer;color:var(--primary);font-weight:650;margin-bottom:12px}

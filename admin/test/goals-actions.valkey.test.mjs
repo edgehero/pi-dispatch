@@ -21,6 +21,7 @@ import { makeRoadmapService } from "../src/roadmap-view.mjs";
 import { GOAL_SET_ACTIONS, GOAL_SET_WRITE_RULES } from "../src/console/goals-actions.mjs";
 import { GOALS_DRAFT_ACTIONS, goalsDraftWriteRules } from "../src/console/goals-draft-actions.mjs";
 import { makeGoalsDraftService, proposalRows } from "../src/goals-draft-view.mjs";
+import { makeGoalsAsked } from "../src/goals-asked.mjs";
 import { makeGoalsService } from "../src/goals-service.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { storeRoadmap } from "../../worker/test/helpers/stored-roadmap.mjs";
@@ -893,6 +894,58 @@ test("what pi did stands on the page that waited for it at once, with the goals 
   assert.equal(free(data), true, "the read of before the look ended");
   await loadGoalsPage({ goals, goalsDrafts: { page: service.page, terms: () => ({}) } }, { data, query: {}, who: { role: "operator" }, askedOr: (fn) => fn() });
   assert.deepEqual([data.goalsPi.did.map((d) => [d.of, d.changes.length]), free(data)], [[["did", 1]], false]);
+});
+
+/** Issue #1912: the console over this file's goals as a session's call meets it, for `sam`, and as sam's own does. */
+function askedAt(goals) {
+  const asked = makeGoalsAsked({ redis, goals, now: () => clock });
+  const own = { ...ctxOf(goals), a: { goals, goalsAsked: asked, goalsDrafts: null, env: { OPENAI_API_KEY: "sk-canary-0123456789abcdef" } } };
+  return { asked, ctx: own, theirs: { ...own, session: { role: "agent", name: "my-terminal" }, requestFor: "sam" } };
+}
+
+test("a session's proposal is a person's to make in part, one Undo takes it out but for what somebody changed since, and a day gone by makes it old (issue #1912)", { skip }, async () => {
+  const goals = serviceOf();
+  const launch = await make(goals, { name: "Billing launch", day: day(30) });
+  const at = askedAt(goals);
+  const list = [{ name: "Pay by invoice", why: "So they buy.", day: day(40), label: "invoices", projects: ["api"], helps: [launch] }, { name: "VAT is right", day: day(1), helps: [launch, "#1"] }];
+  const was = await stateNow();
+  const out = await piAct("goals-propose").preview({ goals: list, onWordOf: "yes, both" }, at.theirs);
+  assert.deepEqual(out.summary.slice(0, 3), ["Propose 2 goals to sam", `#1 Pay by invoice, by 18 Jan 2027, in api, with the label invoices, helps ${launch}`, `#2 VAT is right, by 10 Dec, helps ${launch} and #1`]);
+  assert.match((await piAct("goals-propose").preview({ goals: [{ name: "x", why: "the key is sk-canary-0123456789abcdef" }], onWordOf: "yes" }, at.theirs)).refusal, /looks like a key/);
+  assert.match((await piAct("goals-propose").preview({ goals: list, onWordOf: "yes" }, at.ctx)).refusal, /Make your own on Goals/);
+  const sent = await piAct("goals-propose").apply({ payload: JSON.parse(JSON.stringify(out.payload)), target: out.target }, at.theirs);
+  assert.deepEqual([sent, await stateNow()], [{ ok: true, proposal: out.target }, was]);
+  const [open] = (await at.asked.page()).open;
+  assert.deepEqual([open.fits, open.session, open.forPerson, open.said], [true, "my-terminal", "sam", "yes, both"]);
+
+  const rows = proposalRows(open.changes);
+  assert.deepEqual(rows.map((r) => [r.change.name, r.helps.length]), [["Pay by invoice", 1], ["VAT is right", 2]]);
+  const both_ = await piAct("goals-keep").preview({ draft: open.id, keep: rows.map((r) => String(r.ns[0])) }, at.ctx);
+  assert.equal(both_.summary[0], "Make 2 goals that my-terminal proposed");
+  assert.ok(both_.summary.some((l) => /18 Jan 2027 is after Billing launch/.test(l)), both_.summary.join("\n"));
+  // The second alone: it helps the first, which is left out, and that alone goes.
+  const one = await piAct("goals-keep").preview({ draft: open.id, keep: [String(rows[1].ns[0])] }, at.ctx);
+  assert.ok(one.summary.includes("1 goal left out, and gone from here"), one.summary.join("\n"));
+  await piBoth(at, "goals-keep", { draft: open.id, keep: rows.map((r) => String(r.ns[0])) });
+  const made = (await stateNow()).goals.filter((g) => g.id !== launch);
+  assert.deepEqual(made.map((g) => [g.name, g.why ?? null, g.label ?? null, g.made.by, g.made.role]).sort(), [["Pay by invoice", "So they buy.", "invoices", "sam", "person"], ["VAT is right", null, null, "sam", "person"]]);
+  assert.equal(JSON.stringify(audited()).includes("Pay by invoice"), false, "no name in the audit file");
+  clock += 1000;
+  await piBoth(at, "goals-undo", { draft: open.id, of: "kept" });
+  assert.deepEqual((await stateNow()).goals.map((g) => g.id), [launch]);
+
+  // One nobody answered until its day went by.
+  const next = await piAct("goals-propose").preview({ goals: [list[1]].map((g) => ({ ...g, helps: [] })), onWordOf: "yes" }, at.theirs);
+  await piAct("goals-propose").apply({ payload: JSON.parse(JSON.stringify(next.payload)), target: next.target }, at.theirs);
+  clock += 3 * DAY;
+  const old = (await at.asked.page()).open[0];
+  assert.equal(old.fits, false);
+  assert.match((await piAct("goals-keep").preview({ draft: old.id, keep: ["0"] }, at.ctx)).refusal, /a day in it went by.*Ask it to propose this again/);
+  await piBoth(at, "goals-leave", { draft: old.id });
+  assert.deepEqual((await at.asked.page()).open, []);
+  // A week later none of it is kept.
+  clock += 8 * DAY;
+  assert.deepEqual(await at.asked.page(), { open: [], did: [] });
 });
 
 test("every act this file is named for had its words held to the rules of a preview (#1706)", { skip }, () => {

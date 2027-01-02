@@ -10,9 +10,11 @@ import { loadPageData, PAGES, pageQueryString, parsePageQuery, renderPage } from
 import { GOAL_FILTERS, goalRows, goalsHolds, holdsOf } from "../src/console/panels/goals-page.mjs";
 import { GOAL_FORMS } from "../src/console/panels/goal-page.mjs";
 import { goalsData, goalsDeps } from "./helpers/goal-reads.mjs";
-import { DECIDE, ago, dayOn, drawGoals, EVENTS, gh, goalDepsOf, goalLink, GOALS, GOALS_DRAW, GOAL_PARKED, ID, LOOK, lookOf, road, SAMPLE, TITLES } from "./helpers/goals-goldens.mjs";
+import { DECIDE, ago, askedOf, dayOn, drawGoals, EVENTS, gh, goalDepsOf, goalLink, GOALS, GOALS_DRAW, GOAL_PARKED, ID, LOOK, lookOf, road, SAMPLE, TITLES } from "./helpers/goals-goldens.mjs";
 import { livePanels, PAGES_NOW } from "./helpers/project-page-goldens.mjs";
 import { wentTo } from "./helpers/press.mjs";
+import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
+import { runConsoleScript } from "./helpers/script-dom.mjs";
 
 // Issue #1674 (REQ-GOALS): the page Goals and the page of one goal. How a goal stands is the worker's to say and is tested there (`goals.test.mjs`, `goal-turn.test.mjs`); here is
 // what a person reads of it, who reads whose words, and that a page of many goals costs as much as a page of few.
@@ -370,6 +372,42 @@ test("what pi suggests is an operator's on a console that takes changes: nobody 
   assert.equal(asked, 1);
   assert.equal(agentReadProjection(data).goalsPi, null);
   assert.match(said(panel((await drawGoals("goals", { deps })).html, TIPS)), /could not be read/);
+});
+
+test("what a session proposed is read for a person who changes things on the page alone: no viewer, agent or Assistant, and no agent's copy", async () => {
+  let asked = 0;
+  const deps = await goalDepsOf({}, { asked: [askedOf()] });
+  const { page } = deps.goalsAsked;
+  deps.goalsAsked = { ...deps.goalsAsked, page: async () => { asked += 1; return page(); } };
+  const query = parsePageQuery("goals", new URLSearchParams("")).query;
+  for (const who of [{ role: "viewer" }, { role: "agent" }, { role: "operator", chat: true }]) {
+    const data = await loadPageData("goals", query, deps, who);
+    assert.ok(!JSON.stringify(data).includes("the launch needs them") && !("goalsAsked" in data), JSON.stringify(who));
+  }
+  assert.equal(asked, 0);
+  const data = await loadPageData("goals", query, deps, { role: "operator" });
+  assert.deepEqual([asked, data.goalsAsked.open.length, data.goalsAsked.open[0].fits], [1, 1, true]);
+  assert.equal(agentReadProjection(data).goalsAsked, null);
+});
+
+test("four proposals of sessions are drawn whole, and the rest are counted", async () => {
+  const asked = Array.from({ length: 6 }, (_, i) => askedOf({ id: `s${String(i).repeat(16)}`, session: `session-${i}`, proposed: [{ k: "new", goal: `g0000000000f${i}`, name: `Docs ${i}`, why: null }] }));
+  const html = panel((await drawGoals("goals", { told: { asked } })).html, "p-wgl-asked");
+  assert.equal(html.match(/data-action="goals-keep"/g).length, 4);
+  assert.match(said(html), /2 more proposals after these\./);
+});
+
+test("Goals does not load again over a tick a person took out of a session's proposal", async () => {
+  const { html } = await drawGoals("goals", { told: { asked: [askedOf()], pi: { looks: [lookOf({ state: "running", proposed: undefined, startedAt: new Date(PAGES_NOW).toISOString() })] } } });
+  assert.match(html, /data-goals-draft-pending/);
+  const w = await runConsoleScript(CONSOLE_SCRIPT, html, { url: "/goals" });
+  const box = w.document.querySelector("#p-wgl-asked input[type=checkbox]");
+  box.checked = false;
+  w.tick(5_000);
+  assert.equal(w.location.reloads, 0);
+  box.checked = true;
+  w.tick(5_000);
+  assert.equal(w.location.reloads, 1);
 });
 
 test("the proposal has a box for each change, ticked, with its place, and a goal that is made stands once with what it helps", async () => {

@@ -1,13 +1,13 @@
 {
   "card": "WorkAccessCalm",
   "pr": 1722,
-  "words": "9c79936a252eaf525b2c2def175dd4b7667d40c8402af51e6203f9c4f64f8b0c",
+  "words":"a443584edab873971f4ecb2fd2748a97e07987537d47b69e0643d315e2a2fde0",
   "elements": [
     {"el":"p-wacs-who","kind":"panel","status":"new","source":"admin/src/console/panels/devices.mjs#accessWho","golden":["panels/settings-access.operator"],"shows":["Who can get in","changes things","looks along","an agent"]},
     {"el":"p-wacs-may","kind":"panel","status":"new","source":"admin/src/console/panels/devices.mjs#accessMay","golden":["panels/settings-access.operator"],"shows":["What each may do","Answer and approve"]},
     {"el":"p-wacs-agents","kind":"panel","status":"new","source":"admin/src/console/panels/devices.mjs#accessAgents","golden":["panels/settings-access.operator"],"shows":["Limits for agents","Only a person changes these."]},
     {"el":"p-wacs-req","kind":"panel","status":"new","source":"admin/src/console/panels/devices.mjs#accessRequests","golden":["panels/settings-access-grant.operator","panels/settings-access-grants.operator","panels/settings-access-grant-readonly.operator"],"shows":["Handling requests for you","What a session may do for you"]},
-    {"el":"p-wacs-xreq","kind":"panel","status":"new","source":"admin/src/console/panels/devices.mjs#accessGrant","golden":["panels/settings-access-grant.operator","panels/settings-access-grants.operator"],"shows":["It reads the requests of","And it may","It ends after","This grant limits its token, not that account."]},
+    {"el":"p-wacs-xreq","kind":"panel","status":"new","source":"admin/src/console/panels/devices.mjs#accessGrant","golden":["panels/settings-access-grant.operator","panels/settings-access-grants.operator"],"shows":["It reads the requests of","And it may","propose goals, which you confirm on Goals","It ends after","This grant limits its token, not that account."]},
     {"el":"p-wacs-rest","kind":"panel","status":"new","source":"admin/src/console/panels/devices.mjs#accessRest","golden":["panels/settings-access.operator"],"shows":["Browsers that stay signed in","Sign everyone out"]},
     {"el":"p-wacs-inv","kind":"panel","status":"new","as":"p-dev-invite","source":"admin/src/console/panels/devices.mjs#devicesInvite","golden":["panels/devices-invite.operator","panels/devices-invited.operator"],"shows":["Invite someone to look along","works once, for a day"]},
     {"el":"p-wacs-rev","kind":"panel","status":"illustrative","reason":"The preview of Revoke is the one every change has, in its slot (WorkConfirmCalm); the button for a viewer stands in p-wacs-who. An operator's and an agent's token are ended on the machine."},

@@ -10,8 +10,10 @@
  */
 import { randomBytes } from "node:crypto";
 import { standing } from "./goal-read.mjs";
-import { GOAL_HELPS_MAX, GOAL_PARTS_MAX, GOAL_PROJECTS_MAX, goalNameProblem, isEnded, isGoalId, linksProblem, storedGoalOf } from "./goals.mjs";
+import { GOAL_HELPS_MAX, GOAL_PARTS_MAX, GOAL_PROJECTS_MAX, goalNameProblem, goalWhyProblem, isEnded, isGoalId, linksProblem, storedGoalOf } from "./goals.mjs";
 import { dayNumberOf, goalKeyOf } from "./project-goal.mjs";
+import { isProjectId } from "./project-id.mjs";
+import { taskLabelProblem } from "./task-kinds.mjs";
 import { WORK_ITEM_RE } from "./work-record.mjs";
 
 export const GOAL_CHANGES_MAX = 100;
@@ -26,13 +28,25 @@ const lower = (v) => String(v).toLowerCase();
 const uniq = (list) => [...new Set(list)];
 const reasonOf = (v) => (v === null ? null : typeof v === "string" && v !== "" && v.length <= GOAL_REASON_MAX && !/\p{Cc}/u.test(v) ? v : undefined);
 
+/** What a goal that is made says beside its name, `{ for?, day?, label?, projects? }` (issue #1912), or null where one of them is none a goal may have. pi makes goals with a name alone. */
+function saidOfNew(v) {
+	const { for: text, day, label, projects } = v;
+	if ((text !== undefined && goalWhyProblem(text) !== null) || (day !== undefined && dayNumberOf(day) === null) || (label !== undefined && taskLabelProblem(label) !== null)) return null;
+	if (projects !== undefined && !(Array.isArray(projects) && projects.length > 0 && projects.length <= GOAL_PROJECTS_MAX && uniq(projects).length === projects.length && projects.every((id) => isProjectId(id)))) return null;
+	return { ...(text !== undefined && { for: text }), ...(day !== undefined && { day }), ...(label !== undefined && { label }), ...(projects !== undefined && { projects: [...projects] }) };
+}
+
 /** A stored change rebuilt from its fields, or null. `why` its reason in one line, null for none. */
 export function goalChangeOf(v) {
 	const why = reasonOf(v?.why ?? null);
 	if (why === undefined) return null;
 	if (v?.k === "task") return typeof v.ref === "string" && WORK_ITEM_RE.test(lower(v.ref)) && (v.goal === null || isGoalId(v.goal)) ? { k: "task", ref: v.ref, goal: v.goal, why } : null;
 	if (v?.k === "help" || v?.k === "join") return isGoalId(v.goal) && isGoalId(v.on) && v.goal !== v.on ? { k: v.k, goal: v.goal, on: v.on, why } : null;
-	if (v?.k === "new" || v?.k === "name") return isGoalId(v.goal) && goalNameProblem(v.name) === null ? { k: v.k, goal: v.goal, name: v.name, why } : null;
+	if (v?.k === "new") {
+		const said = isGoalId(v.goal) && goalNameProblem(v.name) === null ? saidOfNew(v) : null;
+		return said === null ? null : { k: "new", goal: v.goal, name: v.name, ...said, why };
+	}
+	if (v?.k === "name") return isGoalId(v.goal) && goalNameProblem(v.name) === null ? { k: "name", goal: v.goal, name: v.name, why } : null;
 	if (v?.k === "day") return isGoalId(v.goal) && dayNumberOf(v.day) !== null ? { k: "day", goal: v.goal, day: v.day, why } : null;
 	return null;
 }
@@ -77,7 +91,8 @@ export function changesOver(read, changes, who) {
 	const as = (id, fields) => ({ ...storedGoalOf(goals.get(id)), ...fields });
 	const taskAt = new Map([...now.tasks].map(([ref, at]) => [lower(ref), { ref, at }]));
 	const make = {
-		new: (c) => !goals.has(c.goal) && !sameName(c.name) && put([{ v: 1, id: c.goal, name: c.name, helps: [], projects: [], parts: [], made: who }]),
+		new: (c) => !goals.has(c.goal) && !sameName(c.name) && (c.day === undefined || dayNumberOf(c.day) >= read.today)
+			&& put([{ v: 1, id: c.goal, name: c.name, ...(c.for !== undefined && { why: c.for }), ...(c.day !== undefined && { day: c.day }), helps: [], projects: c.projects ?? [], parts: [], ...(c.label !== undefined && { label: c.label }), made: who }]),
 		join(c) {
 			if (!live(c.goal) || !live(c.on)) return false;
 			const [from, into] = [goals.get(c.goal), goals.get(c.on)];

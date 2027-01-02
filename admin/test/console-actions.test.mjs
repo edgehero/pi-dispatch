@@ -1,6 +1,6 @@
 import { ageText, machineWords, utcText } from "../src/console/panels/common.mjs";
 import { loginGroupDigest } from "../src/login-group-plans.mjs";
-import { REQUEST_GRANT_OF_ACTION, REQUEST_SAID_FIELDS } from "../src/request-words.mjs";
+import { GRANT_OF_ACTION, REQUEST_SAID_FIELDS } from "../src/request-words.mjs";
 import { LIMIT_ROWS } from "../src/console/panels/settings.mjs";
 import { SETUP_ACTION_NAMES } from "../src/setup-actions.mjs";
 import { MANAGER_FIELDS } from "../src/portfolio-manager.mjs";
@@ -683,7 +683,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "fault-try": ["fault"], "fault-go-on": ["fault"],
     "notify-off": ["kind"], "notify-on": ["kind"],
     "agent-grant-set": ["name", "projects", "acts", "ownerDecisions", "days", "answersADay", "usdADay"], "agent-grant-stop": ["name"],
-    "goals-organise": ["words"], "goals-organise-stop": ["draft"], "goals-keep": ["draft", "keep"], "goals-leave": ["draft"], "goals-undo": ["draft", "of"], "goals-may": ["what", "on"],
+    "goals-organise": ["words"], "goals-organise-stop": ["draft"], "goals-keep": ["draft", "keep"], "goals-leave": ["draft"], "goals-undo": ["draft", "of"], "goals-may": ["what", "on"], "goals-propose": ["goals", "onWordOf"],
     "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places", "back"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
     "roadmap-settings": ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later", "alone-now", "alone-drop"],
     // Issue #1242: the page's form is sent by place and by box; the fleet chat's narrowing has no field that could widen.
@@ -753,7 +753,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1870: a machine's sign-in to an agent, for its jobs, and its end.
   // Issue #1872: pi looks again for every To do that a site stopped.
   // Issue #1876: a project's switch for every public site.
-  assert.equal(ACTIONS.length, 349 + SETUP_ACTION_NAMES.length);
+  // Issue #1912: new goals a person's session puts before them.
+  assert.equal(ACTIONS.length, 350 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -929,6 +930,11 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["goals-organise-stop", { target: "0123456789abcdef" }, twice("Ask again on Goals."), null, "Stop it", "Stopped pi's look at the goals"],
     ["goals-keep", { target: "0123456789abcdef", payload: { n: 3 } }, twice("Take all of it back"), { action: "goals-undo", body: { draft: "0123456789abcdef", of: "kept" } }, "Confirm 3 changes", "Changed the goals: 3 changes of pi's proposal"],
     ["goals-leave", { target: "0123456789abcdef" }, twice("No undo: ask pi in words for what you want after all"), null, "Not now", "Left out what pi proposed"],
+    // Issue #1912: what a person's session proposed, which its own words say.
+    ["goals-propose", { target: "s0123456789abcdef", payload: { n: 2 } }, twice("Not now on Goals leaves it out"), null, "Propose", "Proposed 2 goals"],
+    ["goals-keep", { target: "s0123456789abcdef", payload: { n: 2, session: "my-terminal" } }, twice("Take all of it back"), { action: "goals-undo", body: { draft: "s0123456789abcdef", of: "kept" } }, "Make 2 goals", "Made 2 goals that my-terminal proposed"],
+    ["goals-leave", { target: "s0123456789abcdef", payload: { n: 2, session: "my-terminal" } }, twice("No undo: ask my-terminal to propose it again"), null, "Not now", "Left out what my-terminal proposed"],
+    ["goals-undo", { target: "s0123456789abcdef", payload: { n: 2, session: "my-terminal" } }, twice("No undo: change a goal on its own page, or ask pi in words"), null, "Take them out", "Took out 2 goals that my-terminal proposed"],
     ["goals-undo", { target: "0123456789abcdef", payload: { n: 1 } }, twice("No undo: change a goal on its own page, or ask pi in words"), null, "Take it back", "Took back 1 change to the goals"],
     ["goals-may", { target: "goals", payload: { what: "link", on: true } }, twice("Switch it off again"), { action: "goals-may", body: { what: "link", on: false } }, "Switch it on", "Link a goal to another goal: on"],
     ["parts-draft", { target: "web", reserve: r(50_000) }, twice("What it spent is spent. It names no part, and it goes from here after a day."), null, "Ask pi for up to $0.05", "Asked pi to propose the parts of web"],
@@ -1421,14 +1427,14 @@ test("every action's fields are exactly the body keys its preview reads, through
   for (const a of ACTIONS) {
     const reads = new Set();
     const body = new Proxy({}, { get: (_t, k) => (typeof k === "string" ? (reads.add(k), SAMPLE_BODY[k] ?? "x") : undefined) });
-    const ctx = { deps: anything(), a: anything(), session: { id: "s", name: "alice", role: "operator" }, now: () => T0, fs: anything(), config: anything(), log: () => {} };
+    const ctx = { deps: anything(), a: anything(), requestFor: "rob", session: { id: "s", name: "alice", role: "operator" }, now: () => T0, fs: anything(), config: anything(), log: () => {} };
     try {
       await a.preview(body, ctx);
     } catch {
       // A preview stops where it needs a real dependency; the body keys it read before that are what is counted.
     }
     // Issue #1736: what a person said is read once, before any action's own preview (`previewAction`), wherever a call is about a request.
-    const own = Object.hasOwn(REQUEST_GRANT_OF_ACTION, a.name) ? a.fields.filter((f) => !REQUEST_SAID_FIELDS.includes(f)) : a.fields;
+    const own = Object.hasOwn(GRANT_OF_ACTION, a.name) ? a.fields.filter((f) => !REQUEST_SAID_FIELDS.includes(f)) : a.fields;
     assert.deepEqual([...reads].sort(), [...own].sort(), `${a.name}: the preview reads exactly its fields`);
   }
 });
@@ -9088,7 +9094,7 @@ test("issue #1674: no viewer, agent, page a job wrote or read-only console chang
   const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
   const bodies = { "goal-make": { name: "Launch" }, "goal-change": { goal: GOAL_ID, name: "Launch" }, "goal-help": { goal: GOAL_ID, helps: "g00000000000b" }, "goal-reached": { goal: GOAL_ID, on: true }, "goal-end": { goal: GOAL_ID }, "goal-task": { ref: "github:acme/web#1", goal: GOAL_ID }, "goal-place": { project: "web", ref: "github:acme/web#1", goal: GOAL_ID, lane: "next" }, "goal-unmake": { goal: GOAL_ID },
     // And what pi may do to them, what is kept of its proposal, and a look that costs money.
-    "goals-organise": {}, "goals-organise-stop": { draft: "0123456789abcdef" }, "goals-keep": { draft: "0123456789abcdef", keep: ["0"] }, "goals-leave": { draft: "0123456789abcdef" }, "goals-undo": { draft: "0123456789abcdef", of: "did" }, "goals-may": { what: "link", on: true } };
+    "goals-organise": {}, "goals-organise-stop": { draft: "0123456789abcdef" }, "goals-keep": { draft: "0123456789abcdef", keep: ["0"] }, "goals-leave": { draft: "0123456789abcdef" }, "goals-undo": { draft: "0123456789abcdef", of: "did" }, "goals-may": { what: "link", on: true }, "goals-propose": { goals: [{ name: "Launch" }], onWordOf: "yes, make it" } };
   assert.deepEqual(Object.keys(bodies).sort(), [...GOAL_SET_ACTION_NAMES, ...GOALS_DRAFT_ACTION_NAMES].sort());
   const others = [await c.cookieFor(VIEW_TOKEN), await c.cookieFor(AGENT_TOKEN)];
   for (const [name, body] of Object.entries(bodies)) {

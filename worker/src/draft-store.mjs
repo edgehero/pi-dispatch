@@ -61,7 +61,7 @@ const contended = () => Object.assign(new Error("a draft that changes at every r
 /**
  * The drafts over one Valkey client (`hgetall`, `hget`, `get`, `eval`, `time`). Throws only where Valkey did not answer. Every
  * age is judged by Valkey's own clock, as a new task's is. `versionOf(fields)` is the version a draft of these fields is written at, for a kind whose earlier releases
- * could not read all of them: what they cannot read, their next `add` removes.
+ * could not read all of them: what they cannot read, their next `add` removes. `goesFirst(draft)` whether one that ended makes room before the others, where the most are kept.
  *   `read(id)`           one draft as it stands now, or null
  *   `sameAs(fields)`     the id of the draft this same ask has, or null
  *   `add(fields, { again })`  `{ outcome: "added", draft }`, `{ outcome: "same", id }`, or `{ outcome: "full" | "busy" | "day" }`
@@ -75,7 +75,7 @@ const contended = () => Object.assign(new Error("a draft that changes at every r
  *   `running(id, step)`  the same of one that runs
  *   `note(id, step)`     write what became of one that ended: `step(draft)` the next record, or undefined to leave it. Answers the record as written, or null
  */
-export function makeDraftStore({ redis, now = valkeyClock(redis), newId = () => randomBytes(8).toString("hex"), key, isId, recordOf, digestOf, versionOf = () => 1, standsAt, limits }) {
+export function makeDraftStore({ redis, now = valkeyClock(redis), newId = () => randomBytes(8).toString("hex"), key, isId, recordOf, digestOf, versionOf = () => 1, standsAt, limits, goesFirst = () => false }) {
 	const swap = async ({ id, raw }, next) => Number(await redis.eval(SWAP_SCRIPT, 1, key, id, raw, next === null ? "" : JSON.stringify(next), String(limits.keepMs))) === 1;
 	const rowOf = async (id) => {
 		const raw = isId(id) ? await redis.hget(key, id) : null;
@@ -104,7 +104,7 @@ export function makeDraftStore({ redis, now = valkeyClock(redis), newId = () => 
 			if (next !== row.draft || row.draft === null) await swap(row, next);
 			else kept.push(row);
 		}
-		const ended = kept.filter((row) => !DRAFT_OPEN.includes(row.draft.state)).sort((a, b) => Date.parse(a.draft.at) - Date.parse(b.draft.at));
+		const ended = kept.filter((row) => !DRAFT_OPEN.includes(row.draft.state)).sort((a, b) => Number(goesFirst(b.draft)) - Number(goesFirst(a.draft)) || Date.parse(a.draft.at) - Date.parse(b.draft.at));
 		for (const row of ended.slice(0, Math.max(0, kept.length - limits.max + 1))) await swap(row, null);
 	}
 	return {

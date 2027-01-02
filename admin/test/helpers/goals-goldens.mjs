@@ -5,6 +5,7 @@
 import { GOAL_SWITCHES, aboutNow } from "@edgehero/pi-dispatch/goals-draft";
 import { askedNow, decisionsOf } from "@edgehero/pi-dispatch/roadmap-decisions";
 import { decisionsShown } from "../../src/roadmap-view.mjs";
+import { makeGoalsAsked } from "../../src/goals-asked.mjs";
 import { makeGoalsDraftService } from "../../src/goals-draft-view.mjs";
 import { goalRead, goalsDeps } from "./goal-reads.mjs";
 import { drawProjectPage, PAGES_NOW, projectDeps } from "./project-page-goldens.mjs";
@@ -93,6 +94,24 @@ export function piDeps(sample, { looks = [], on = {}, terms = {} } = {}) {
   const service = makeGoalsDraftService({ goals: { over: async (fn) => fn(read) }, now: () => PAGES_NOW, drafts: { all: async () => stood }, pi: { switches: async () => ({ ...GOAL_SWITCHES, ...on }) } });
   return { page: service.page, terms: () => ({ provider: "anthropic", model: "claude-x", capMicros: 400_000, needsMicros: 90_000, setting: "PI_GOALS_LOOK_COST_USD", noun: "look", ...terms }) };
 }
+/** Issue #1912: two goals a session proposed for the person who looks, as they are kept; `more` changes it. */
+export const ASKED = "s0123456789abcdef";
+const PROPOSED_BY_SESSION = [
+  { k: "new", goal: "g0000000000e1", name: "Customers can pay by invoice", for: "A customer without a card can still buy.", day: dayOn(20), label: "invoices", projects: ["billing"], why: null }, { k: "new", goal: "g0000000000e2", name: "A late invoice gets a reminder", day: dayOn(30), why: null },
+  { k: "help", goal: "g0000000000e1", on: ID.launch, why: null }, { k: "help", goal: "g0000000000e2", on: "g0000000000e1", why: null },
+];
+export const askedOf = (more = {}) => ({ v: 1, id: ASKED, at: new Date(ago(0, 1)).toISOString(), session: "my-terminal", for: "ops", said: "yes, make both, the launch needs them", proposed: PROPOSED_BY_SESSION, ...more });
+/** The sample once it was confirmed, with the two goals it made, and the proposal as it then is, for its Undo. */
+export const askedMade = () => {
+  const made = { at: ago(0), by: "ops", role: "person" };
+  const goals = PROPOSED_BY_SESSION.filter((c) => c.k === "new").map((c) => ({ v: 1, id: c.goal, name: c.name, ...(c.for && { why: c.for }), day: c.day, ...(c.label && { label: c.label }), helps: PROPOSED_BY_SESSION.filter((h) => h.k === "help" && h.goal === c.goal).map((h) => h.on), projects: c.projects ?? [], parts: [], made }));
+  return { sample: { goals: [...GOALS, ...goals] }, told: { asked: [askedOf({ answer: { by: "ops", at: new Date(ago(0)).toISOString(), kept: PROPOSED_BY_SESSION.map((_, n) => n), back: { goals: goals.map((g) => [g.id, null, g]), set: [] } } })] } };
+};
+export function askedDeps(sample, list) {
+  const read = goalRead(sample);
+  const kept = Object.fromEntries(list.map((d) => [d.id, JSON.stringify({ about: aboutNow(d.proposed, read), ...d })]));
+  return { page: makeGoalsAsked({ redis: { hgetall: async () => kept }, goals: { over: async (fn) => fn(read) }, now: () => PAGES_NOW }).page };
+}
 /** What billing's roadmap asks a person (issue #1706): one that holds up a task the launch needs, one of a task no goal needs, and one that holds up none. */
 export const DECIDE = Object.freeze([
   { id: "D1", question: "Charge for exports at launch, or later?", why: "Charging at once needs a price page and a notice first.", choices: [{ label: "Free until March", effect: "The launch goes out without a price page" }, { label: "Charge from day one" }], suggested: "Free until March", unblocks: [gh("billing", 270)] },
@@ -120,12 +139,12 @@ export async function goalDepsOf(more = {}, told = {}, decide = null) {
   const sample = { ...SAMPLE, ...more };
   // `weeks` how web's parts went, `main` what a worker keeps of web's main, tested after each merge; without it nothing tests main anywhere.
   // `parked` the requests as Needs you has them, `words` what the first says, null where that was not read.
-  const { pi = {}, main = null, weeks = null, parked = null, words = GOAL_TEXT, ...said } = told;
+  const { pi = {}, asked = [], main = null, weeks = null, parked = null, words = GOAL_TEXT, ...said } = told;
   const record = decide === null ? null : askedNow(decisionsOf(null), decide, { at: ago(0, 7), jobId: "repeat:roadmap-billing:1" });
   const deps = await projectDeps({ projects: sample.projects, roadmaps: sample.roadmaps, titles: TITLES, ...(main !== null && { triggers: [WEB_TESTS] }), ...(weeks !== null && { parts: { lines: { web: weeks } } }), ...(parked !== null && { tasks: { parked, list: [], running: [], waiting: [] } }), ...(record !== null && { decisions: { rows: [{ project: "billing", open: decide.length, since: ago(0, 7) }] } }) });
   if (record !== null) deps.roadmap = { ...deps.roadmap, decisions: async (ids) => ({ rows: ids.map((project) => ({ project, ...decisionsShown(record, { items: [] }) })) }) };
   if (parked !== null) deps.fleet = { ...deps.fleet, ...askedOfGoal(words) };
-  return { ...deps, ...(main !== null && { mainCheck: mainCheckOver({ "web-works": main }) }), goals: goalsDeps(sample, { events: EVENTS, slack: SLACK, ...said }), goalsDrafts: piDeps(sample, pi) };
+  return { ...deps, ...(main !== null && { mainCheck: mainCheckOver({ "web-works": main }) }), goals: goalsDeps(sample, { events: EVENTS, slack: SLACK, ...said }), goalsDrafts: piDeps(sample, pi), goalsAsked: askedDeps(sample, asked) };
 }
 export async function drawGoals(name = "goals", { query = "", sample = {}, told = {}, decide = null, deps = null, ...rest } = {}) { return drawProjectPage(name, { query, deps: deps ?? (await goalDepsOf(sample, name === "goal" ? { parked: GOAL_PARKED, ...told } : told, decide)), ...rest }); }
 /** Issue #1724: the goals with one more that has no task yet, made an hour ago; `over` changes it. */
@@ -165,6 +184,10 @@ export const GOALS_DRAW = Object.freeze({
   // Issue #1674, pi's part of the page.
   "goals-pi.operator": draw("goals", { told: { pi: { looks: [lookOf()] } } }), "goals-pi.viewer": draw("goals", { told: { pi: { looks: [lookOf()] } }, role: "viewer" }),
   "goals-pi-proposed.operator": draw("goals", { query: "form=proposed", told: { pi: { looks: [lookOf()] } } }), "goals-pi-words.operator": draw("goals", { query: "form=proposed", told: { pi: { looks: [lookOf({ auto: false, by: "sam", words: "Put the refunds together." })] } } }),
+  // Issue #1912: what a session proposed, one that is out of date beside it, and what was confirmed of it.
+  "goals-asked.operator": draw("goals", { told: { asked: [askedOf()] } }), "goals-asked.viewer": draw("goals", { told: { asked: [askedOf()] }, role: "viewer" }),
+  "goals-asked-old.operator": draw("goals", { told: { asked: [askedOf({ about: { goals: [[ID.launch, "0".repeat(64)]], tasks: [] } }), askedOf({ id: "s0123456789abcde0", session: "ci-agent", for: "sam", said: "add one for the docs", proposed: [{ k: "new", goal: "g0000000000e3", name: "The docs say how to pay", why: null }] })] } }),
+  "goals-asked-made.operator": draw("goals", askedMade()),
   "goals-pi-did.operator": draw("goals", { told: { pi: { looks: [lookOf({ proposed: [], did: [{ k: "task", ref: gh("api", 163), goal: ID.exports, why: "It is about the same limit." }], back: { goals: [], set: [[gh("api", 163), null, ID.exports]] } })] } } }),
   "goals-pi-old.operator": draw("goals", { query: "form=proposed", told: { pi: { looks: [lookOf({ about: "of before" })] } } }),
   "goals-pi-may.operator": draw("goals", { query: "form=pi", told: { pi: {} } }), "goals-pi-off.operator": draw("goals", { query: "form=pi", told: { pi: { on: { look: false, task: false } } } }),

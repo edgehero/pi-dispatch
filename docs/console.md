@@ -4213,6 +4213,7 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | A trigger's page | Change, Put in shadow, Turn off, Turn on | Its [follow-ups](#an-automations-follow-ups) (`trigger-follow-up`, audited as `trigger-edit`). A person's action, which no tool reaches. |
 | Goals, One goal | New goal, Change it, Help another goal, Give it a task, Say it is completed or not yet, End it, Go on with it, Undo | A [goal](goals.md) in Valkey (`goal-make`, `goal-change`, `goal-help`, `goal-task`, `goal-reached`, `goal-end`, each audited under its own name), with a preview that says what it does to every other goal, and a Confirm. A circle, a fourth level and a ninth subgoal are refused in the preview. A change since the preview refuses it (preview it again). A new goal opens on its own page, which says how to begin. **Undo** puts back what was there; the Undo of a new goal takes it out again (`goal-unmake`) and leads back to Goals, unless other goals or tasks belong to it by then. Free, and it starts nothing. A person's alone: no agent token, page a job made or Assistant |
 | Goals | Organise with pi, Ask pi, Make it again, Stop it | A paid job in which pi [looks at the goals](goals.md#let-pi-organise-them) (`goals-organise`), its cap in the preview, and its stop (`goals-organise-stop`). The Assistant proposes one as a card. |
+| Goals | Preview, Not now, Undo, under Proposed by a session | The new goals a session [proposed for you](goals.md#let-a-session-propose-goals), by the same three actions as pi's (`goals-keep`, `goals-leave`, `goals-undo`). The session itself has `goals-propose` alone, where you let it in Settings > Access; it makes no goal. |
 | Goals | Confirm the ticked changes, Not now, Undo | What you keep of pi's proposal, in one write (`goals-keep`), with a preview that says what it does to each goal's slack. **Not now** leaves all of it out for 30 days (`goals-leave`). **Undo** takes back what pi did alone or what you kept, as one (`goals-undo`). A person's action, which no tool reaches. |
 | Goals | A switch under What pi may do | What pi may do to the goals without asking (`goals-may`). Off applies at once, on needs a Confirm. A person's action, which no tool reaches. |
 | A project's Settings, Health targets | Preview the change, Remove this target | A [health target](watch.md#health-targets), its source and the rule that keeps its issue (`health-set`), as forms: the file's lines first, then your Confirm. A person's action, which no tool reaches. |
@@ -7039,7 +7040,8 @@ pi-dispatch requests tick 81c04e7a92bb --step 2 --on-word-of "the second one is 
 Some requests stay yours, whatever you tick:
 
 - an approval, and a change to a protected file
-- a higher limit, a merge, a secret, a sign-in, a goal, an answer rule and who has access
+- a higher limit, a merge, a secret, a sign-in, an answer rule and who has access
+- a goal. With **propose goals** ticked, a session can put new ones on Goals for you, at most 10 times a day, and each is made only when you confirm it there ([how](goals.md#let-a-session-propose-goals))
 - opening a website for a job, how a task ends, and keeping an answer for the whole project
 - a question about a `main` branch that fails, since its answers let merges go on
 - the report of a To do that a review asked for, since a merge may follow it

@@ -7,6 +7,9 @@
  *   goals-leave           not now: none of it, and pi does not propose the same again for a month
  *   goals-undo            take back what pi did alone (`of: "did"`) or what was confirmed (`of: "kept"`), as one
  *   goals-may             what pi may do without asking, one switch at a time
+ *   goals-propose         issue #1912: new goals a person's session puts before them, within the grant they set (`agent-goals.mjs`). It makes none
+ *
+ * `goals-keep`, `goals-leave` and `goals-undo` answer a session's proposal too: its id alone says whose it is (`isGoalsAskedId`).
  *
  * ONE SPENDS MONEY, on a press, so it is previewed and confirmed as every paid action is. The others start nothing. A proposal is about the goals as they were: where one of them is another by the confirm,
  * nothing of it is written.
@@ -18,13 +21,17 @@ import { backOf, changeRows } from "@edgehero/pi-dispatch/goal-changes";
 import { publishRedactor, secretValuesIn } from "@edgehero/pi-dispatch/doctor-results";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { redactAsRead } from "@edgehero/pi-dispatch/task-draft";
+import { GOALS_PROPOSE, proposedOf } from "../agent-goals.mjs";
+import { askedFits, isGoalsAskedId, newGoalsAskedId } from "../goals-asked.mjs";
 import { backOfPlan, goalsDraftWeighed, keptOf, proposalOver, undoOver } from "../goals-draft-view.mjs";
+import { saidOfBody } from "../request-words.mjs";
 import { writeUnanswered } from "../job-actions.mjs";
 import { escapeInterpreted } from "../panel.mjs";
 import { draftShort, draftShortSaid, goalsTermsOf } from "../task-draft-view.mjs";
 import { draftLoginLive } from "./draft-login-live.mjs";
-import { STALE, UNSURE, effectWords, nameOf, preview, unwritten, whoOf } from "./goals-actions.mjs";
-import { changeText } from "./goals-pi-words.mjs";
+import { dayWords } from "./goal-part.mjs";
+import { STALE, UNSURE, effectWords, laterWords, listed, nameOf, preview, unwritten, whoOf } from "./goals-actions.mjs";
+import { changeText, quotedChanges } from "./goals-pi-words.mjs";
 import { modelKnown } from "./new-task-actions.mjs";
 import { byOf } from "./roadmap-actions.mjs";
 
@@ -43,6 +50,12 @@ const NOT = Object.freeze({
   answered: "This proposal was answered already. Reload the page; nothing was changed.",
   undone: "This was taken back already. Nothing was changed.",
 });
+/** The store an answer to the proposal `id` goes to: pi's looks, or what a session proposed. */
+const draftsOf = (ctx, id) => (isGoalsAskedId(id) ? ctx.a.goalsAsked ?? GONE_ONES : ctx.a.goalsDrafts);
+const GONE_ONES = Object.freeze({ proposal: async () => ({ not: "gone" }), undoable: async () => ({ not: "gone" }), left: async () => ({ noted: false }) });
+/** How many goals a list of changes makes: what a session proposes is new goals alone, and what they help is one line with them. */
+const madeIn = (changes) => changes.filter((c) => c.k === "new").length;
+const outOfDate = (session) => (session === null ? OUT_OF_DATE : `The goals changed since ${session} proposed this, or a day in it went by, so nothing was saved. Ask it to propose this again`);
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 /** The four changes a switch is about, as the page's table has them, and the look itself. */
 export const MAY_WORDS = Object.freeze({
@@ -152,28 +165,39 @@ const keep = {
     const [id, places] = [body?.draft, placesOf(body?.keep ?? [])];
     if (places === null) return { refusal: "keep must be the places of the changes to keep", status: 400 };
     if (places.length === 0) return { refusal: "No change is ticked. Tick the ones to keep, or press Not now", status: 400 };
-    const got = await ctx.a.goalsDrafts.proposal(id);
+    const got = await draftsOf(ctx, id).proposal(id);
     if (got.unreadable) return UNREAD;
     if (got.not) return { refusal: NOT[got.not], status: 409 };
     const { draft } = got;
+    const session = draft.session ?? null;
     const all = draft.proposed;
     if (places.some((n) => n >= all.length)) return { refusal: NOT.gone, status: 409 };
     const { kept, with: along } = keptOf(all, places);
     if (kept.length === 0) return { refusal: "What you ticked needs a goal that you left out. Tick that one too. Nothing was changed", status: 409 };
     return preview(ctx, (read, who) => {
+      // Of a session's, all of it has to fit still, whatever part of it is ticked: the page says of an old one that nothing of it can be made.
+      if (session !== null && !askedFits(draft, read, who)) return { refusal: `${outOfDate(session)}.`, status: 409 };
       const out = proposalOver(draft, kept, read, who);
       if (out.not === undefined && !undoKept(backOf(read, out))) return { refusal: "This changes more tasks than one Undo can take back. Leave out the goal that would become part of another. Nothing was changed.", status: 409 };
-      if (out.not === "old") return { refusal: `${OUT_OF_DATE}.`, status: 409 };
+      if (out.not === "old") return { refusal: `${outOfDate(session)}.`, status: 409 };
       return out.not === "clash" ? { refusal: "These changes can not all be made without the ones you left out. Tick those too, or leave more out. Nothing was changed.", status: 409 } : out;
     }, (plan) => {
-      const words = { goals: new Map([...plan.read.goals, ...plan.goals]), before: plan.read.goals, today: plan.read.today };
-      const left = all.length - kept.length;
+      const changes = kept.map((i) => all[i]);
+      const shown = session === null ? all : quotedChanges(all);
+      const names = new Map(shown.flatMap((c) => (session !== null && c.k === "new" ? [[c.goal, c.name]] : [])));
+      const words = { goals: new Map([...plan.read.goals, ...[...plan.goals].map(([goal, g]) => [goal, names.has(goal) ? { ...g, name: names.get(goal) } : g])]), before: plan.read.goals, today: plan.read.today };
+      // A goal that is made without one it was to help stays, and only that link goes: the rest of what is left out goes as a whole.
+      const loose = new Set(along.filter((i) => all[i].k === "help" && changes.some((c) => c.k === "new" && c.goal === all[i].goal)).map((i) => all[i].goal)).size;
+      const gone = along.filter((i) => !(all[i].k === "help" && changes.some((c) => c.k === "new" && c.goal === all[i].goal)));
+      const [n, left] = session === null ? [kept.length, all.length - kept.length] : [madeIn(changes), madeIn(all) - madeIn(changes)];
       return {
-        target: draft.id, kept, back: backOfPlan(plan.read, plan.payload), n: kept.length, changes: kept.map((i) => all[i]),
+        target: draft.id, kept, back: backOfPlan(plan.read, plan.payload), n, changes, ...(session !== null && { session }),
         summary: [
-          `Confirm ${plural(kept.length, "change")} to the goals`, ...kept.map((i) => changeText(all[i], words)),
-          ...(along.length === 0 ? [] : [`${plural(along.length, "ticked change")} ${along.length === 1 ? "needs" : "need"} a goal you left out, so ${along.length === 1 ? "it is" : "they are"} left out too`]),
-          ...(left === 0 ? [] : [`${plural(left, "change")} left out: pi does not propose ${left === 1 ? "it" : "them"} again for ${MONTH} days`]),
+          session === null ? `Confirm ${plural(n, "change")} to the goals` : `Make ${plural(n, "goal")} that ${session} proposed`, ...kept.map((i) => changeText(shown[i], words)),
+          ...(loose === 0 ? [] : [`${plural(loose, "ticked goal")} ${loose === 1 ? "was" : "were"} to help a goal you left out: ${loose === 1 ? "it is" : "they are"} made, and not linked to that one`]),
+          ...(gone.length === 0 ? [] : [`${plural(gone.length, "ticked change")} ${gone.length === 1 ? "needs" : "need"} a goal you left out, so ${gone.length === 1 ? "it is" : "they are"} left out too`]),
+          ...(left === 0 ? [] : [session === null ? `${plural(left, "change")} left out: pi does not propose ${left === 1 ? "it" : "them"} again for ${MONTH} days` : `${plural(left, "goal")} left out, and gone from here`]),
+          ...changes.filter((c) => c.k === "new" && c.day !== undefined).flatMap((c) => laterWords(words.goals, c.goal, plan.read.today)),
           ...effectWords(plan, []), "It starts nothing, and one Undo takes all of it back",
         ],
       };
@@ -183,31 +207,38 @@ const keep = {
     const { kept, back, changes } = entry.payload;
     const by = byOf(ctx);
     // The answer first, so one confirm alone has it; then the goals, held to the whole of what the proposal is about.
-    const claim = await ctx.a.goalsDrafts.claim(entry.target, { by, kept, back });
+    const drafts = draftsOf(ctx, entry.target);
+    if (drafts === GONE_ONES) return { invalid: NOT.gone };
+    const claim = await drafts.claim(entry.target, { by, kept, back });
     if (claim.unreadable) return { invalid: UNSURE, partial: true };
     if (claim.not) return { invalid: NOT[claim.not] };
     let old = false;
-    const out = await written(entry, ctx, changeRows(changes, { outcome: "goals-kept", draft: entry.target }), () => ctx.a.goalsDrafts.leftOut(claim.draft), {
-      still: (read) => { old = !stillAbout(claim.draft, read); return !old; },
+    const out = await written(entry, ctx, changeRows(changes, { outcome: "goals-kept", draft: entry.target }), () => drafts.leftOut(claim.draft), {
+      still: (read) => { old = !(claim.draft.session === undefined ? stillAbout(claim.draft, read) : askedFits(claim.draft, read, { ...whoOf(ctx), at: read.at })); return !old; },
       unkept: "The goals were changed. What you left out could not be written down, so pi may propose it again",
     });
     // Nothing was written: the proposal is there again, to look at anew.
-    if (out.ok !== true && out.partial !== true) await ctx.a.goalsDrafts.unclaim(entry.target, { at: claim.at, by });
-    return old ? { invalid: OUT_OF_DATE } : out;
+    if (out.ok !== true && out.partial !== true) await drafts.unclaim(entry.target, { at: claim.at, by });
+    return old ? { invalid: outOfDate(entry.payload.session ?? null) } : out;
   },
 };
 
 const leave = {
   name: "goals-leave", kind: "goals-leave", paid: false, bulk: false, needs: Object.freeze(["goalsDrafts"]),
   async preview(body, ctx) {
-    const got = await ctx.a.goalsDrafts.proposal(body?.draft);
+    const got = await draftsOf(ctx, body?.draft).proposal(body?.draft);
     if (got.unreadable) return UNREAD;
     if (got.not) return { refusal: NOT[got.not], status: 409 };
+    const { session = null } = got.draft;
+    if (session !== null) {
+      const n = madeIn(got.draft.proposed);
+      return { target: got.draft.id, payload: { n, session }, summary: [`Leave out the ${n === 1 ? "goal" : plural(n, "goal")} ${session} proposed`, `No goal is made, and the proposal is gone from here. ${session} can propose again`], extra: { atOnce: true } };
+    }
     const n = got.draft.proposed.length;
     return { target: got.draft.id, payload: { n }, summary: [`Leave out all ${plural(n, "change")} pi proposes`, `No goal changes, and pi does not propose ${n === 1 ? "it" : "them"} again for ${MONTH} days`], extra: { atOnce: true } };
   },
   async apply(entry, ctx) {
-    const got = await ctx.a.goalsDrafts.left(entry.target, { by: byOf(ctx) });
+    const got = await draftsOf(ctx, entry.target).left(entry.target, { by: byOf(ctx) });
     if (got.unreadable) return { invalid: UNSURE, partial: true };
     return got.noted ? { ok: true } : { invalid: NOT.answered };
   },
@@ -218,29 +249,34 @@ const undo = {
   async preview(body, ctx) {
     const [id, of] = [body?.draft, body?.of];
     if (!["did", "kept"].includes(of)) return { refusal: "of must be did or kept", status: 400 };
-    const got = await ctx.a.goalsDrafts.undoable(id, of);
+    const got = await draftsOf(ctx, id).undoable(id, of);
     if (got.unreadable) return UNREAD;
     if (got.not) return { refusal: NOT[got.not], status: 409 };
-    const { draft, back, changes } = got;
+    const { draft, back } = got;
+    const session = draft.session ?? null;
+    let { changes } = got;
     let kept = 0;
     return preview(ctx, (read, who) => {
       const out = undoOver(read, back, who);
       kept = out.kept;
+      // Of a session's goals, the ones somebody changed since stay, so they are none of what is taken out.
+      if (session !== null) changes = got.changes.filter((c) => out.gone.includes(c.goal));
       return out.goals.length + out.gone.length + out.set.size === 0 ? { unchanged: "Somebody changed all of this since, so nothing is left to take back; nothing was changed" } : { goals: out.goals, gone: out.gone, set: out.set };
     }, (plan) => {
       const words = { goals: new Map([...plan.goals, ...plan.read.goals]), before: new Map([...plan.read.goals, ...back.goals.flatMap(([goal, was]) => (was === null ? [] : [[goal, was]]))]), today: plan.read.today };
+      const n = session === null ? changes.length : madeIn(changes);
       return {
-        target: draft.id, of, n: changes.length, changes,
+        target: draft.id, of, n, changes, ...(session !== null && { session }),
         summary: [
-          `Take back ${plural(changes.length, "change")} ${of === "did" ? "pi made alone" : "you kept of pi's proposal"}`, ...changes.map((c) => changeText(c, words, { back: true })),
+          session !== null ? `Take out ${plural(n, "goal")} that ${session} proposed` : `Take back ${plural(n, "change")} ${of === "did" ? "pi made alone" : "you kept of pi's proposal"}`, ...(session === null ? changes : quotedChanges(changes)).map((c) => changeText(c, words, { back: true })),
           ...(kept === 0 ? [] : [`${kept} of the goals and tasks it is about ${kept === 1 ? "was" : "were"} changed by somebody since, and ${kept === 1 ? "stays" : "stay"} as ${kept === 1 ? "it is" : "they are"}`]),
-          ...effectWords(plan, []), `pi does not do or propose ${changes.length === 1 ? "it" : "them"} again for ${MONTH} days`,
+          ...effectWords(plan, []), ...(session !== null ? [] : [`pi does not do or propose ${changes.length === 1 ? "it" : "them"} again for ${MONTH} days`]),
         ],
       };
     });
   },
-  apply: (entry, ctx) => written(entry, ctx, changeRows(entry.payload.changes, { outcome: "goals-undone", draft: entry.target }), () => ctx.a.goalsDrafts.undone(entry.target, entry.payload.of), {
-    still: () => true, unkept: "It was taken back, and this could not be written on pi's look, so its Undo still stands here and finds nothing to take back",
+  apply: (entry, ctx) => written(entry, ctx, changeRows(entry.payload.changes, { outcome: "goals-undone", draft: entry.target }), () => draftsOf(ctx, entry.target).undone(entry.target, entry.payload.of), {
+    still: () => true, unkept: "It was taken back, and this could not be written on the proposal, so its Undo still stands here and finds nothing to take back",
   }),
 };
 
@@ -268,7 +304,50 @@ const may = {
   },
 };
 
-export const GOALS_DRAFT_ACTIONS = Object.freeze([organise, stop, keep, leave, undo, may]);
+/** A proposed goal as a line of its session's own preview: its words alone, and the goals it helps by what the session called them. */
+const proposedText = (goal, i, { list, today }) => {
+  const c = goal;
+  const words = [...(c.day === undefined ? [] : [`by ${dayWords(c.day, today)}`]), ...(c.projects === undefined ? [] : [`in ${listed(c.projects)}`]), ...(c.label === undefined ? [] : [`with the label ${c.label}`]), ...(helpsOf(list[i]).length === 0 ? [] : [`helps ${listed(helpsOf(list[i]))}`])];
+  return escapeInterpreted(`${list.length === 1 ? "" : `#${i + 1} `}${c.name}${words.length === 0 ? "" : `, ${words.join(", ")}`}`);
+};
+const helpsOf = (given) => (typeof given?.helps === "string" ? [given.helps] : given?.helps ?? []);
+
+const propose = {
+  name: GOALS_PROPOSE, kind: GOALS_PROPOSE, paid: false, bulk: false, needs: Object.freeze(["goals", "goalsAsked"]),
+  async preview(body, ctx) {
+    // Whom it is for stands on the grant, so a person's own call has nobody to put it before.
+    if (typeof ctx.requestFor !== "string") return { refusal: "A session proposes goals, with a token that a person let do that on Settings > Access. Make your own on Goals, or open a link that fills in New goal. Nothing was proposed.", status: 409 };
+    const list = body?.goals;
+    const redact = publishRedactor(secretValuesIn(ctx.a.env ?? {}));
+    const who = { at: ctx.now(), by: ctx.session.name, role: "agent" };
+    const got = await ctx.a.goals.over((read) => { const made = proposedOf(list, read, { hides: (text) => redactAsRead(text, redact) !== text, who }); return made.refusal ? made : { ...made, today: read.today }; }, { fresh: true });
+    if (got.unreadable) return UNREAD;
+    if (got.refusal) return got;
+    const before = await ctx.a.goalsAsked.openOf(ctx.session.name);
+    if (before.unreadable) return UNREAD;
+    const [made, person] = [got.proposed.filter((c) => c.k === "new"), ctx.requestFor];
+    return {
+      target: newGoalsAskedId(), payload: { proposed: got.proposed, about: got.about, said: saidOfBody(body, { session: true }).said?.onWordOf, n: made.length },
+      summary: [
+        `Propose ${plural(made.length, "goal")} to ${person}`, ...made.map((c, i) => proposedText(c, i, { list, today: got.today })),
+        ...(before.open ? ["It takes the place of what this session proposed before and nobody answered"] : []),
+        `It waits on Goals for a week, and is a goal only once ${person} confirms it there`,
+      ],
+    };
+  },
+  async apply(entry, ctx) {
+    const { proposed, about, said } = entry.payload;
+    const draft = { proposed, about };
+    const fits = await ctx.a.goals.over((read) => ({ ok: askedFits(draft, read, { at: read.at, by: ctx.session.name, role: "agent" }) }), { fresh: true });
+    if (fits.unreadable) return { invalid: "The goals could not be read, so nothing was proposed. Try again" };
+    if (!fits.ok) return { invalid: "The goals changed since the preview, so nothing was proposed: preview it again" };
+    const kept = await ctx.a.goalsAsked.add({ id: entry.target, session: ctx.session.name, for: ctx.requestFor, said, proposed, about });
+    if (kept.unreadable) return kept.unanswered === true ? { invalid: "Valkey did not answer the write, so this may or may not wait on Goals: look there before you propose it again", partial: true } : { invalid: "What you proposed could not be kept, so nothing was proposed. Try again" };
+    return { ok: true, proposal: entry.target };
+  },
+};
+
+export const GOALS_DRAFT_ACTIONS = Object.freeze([organise, stop, keep, leave, undo, may, propose]);
 export const GOALS_DRAFT_ACTION_NAMES = Object.freeze(GOALS_DRAFT_ACTIONS.map((a) => a.name));
 
 /** Their write rules; `paidLabel` is the table's own, so the paid confirm names its cost as every other one does. */
@@ -280,12 +359,20 @@ export const goalsDraftWriteRules = (paidLabel) => ({
   "goals-organise-stop": { fields: ["draft"], danger: false, undo: () => "Ask again on Goals.", inverse: () => null, confirmLabel: () => "Stop it", done: () => "Stopped pi's look at the goals" },
   "goals-keep": {
     fields: ["draft", "keep"], danger: false, undo: () => "Take all of it back", inverse: (out) => ({ action: "goals-undo", body: { draft: out.target, of: "kept" } }),
-    confirmLabel: (out) => `Confirm ${plural(out.payload.n, "change")}`, done: (out) => `Changed the goals: ${plural(out.payload.n, "change")} of pi's proposal`,
+    confirmLabel: (out) => (out.payload.session === undefined ? `Confirm ${plural(out.payload.n, "change")}` : `Make ${plural(out.payload.n, "goal")}`),
+    done: (out) => (out.payload.session === undefined ? `Changed the goals: ${plural(out.payload.n, "change")} of pi's proposal` : `Made ${plural(out.payload.n, "goal")} that ${out.payload.session} proposed`),
   },
-  "goals-leave": { fields: ["draft"], danger: false, undo: () => "No undo: ask pi in words for what you want after all", inverse: () => null, confirmLabel: () => "Not now", done: () => "Left out what pi proposed" },
+  "goals-leave": {
+    fields: ["draft"], danger: false, undo: (out) => (out.payload?.session === undefined ? "No undo: ask pi in words for what you want after all" : `No undo: ask ${out.payload.session} to propose it again`), inverse: () => null,
+    confirmLabel: () => "Not now", done: (out) => `Left out what ${out.payload?.session ?? "pi"} proposed`,
+  },
   "goals-undo": {
     fields: ["draft", "of"], danger: false, undo: () => "No undo: change a goal on its own page, or ask pi in words", inverse: () => null,
-    confirmLabel: (out) => (out.payload.n === 1 ? "Take it back" : "Take them back"), done: (out) => `Took back ${plural(out.payload.n, "change")} to the goals`,
+    confirmLabel: (out) => `Take ${out.payload.n === 1 ? "it" : "them"} ${out.payload.session === undefined ? "back" : "out"}`, done: (out) => (out.payload.session === undefined ? `Took back ${plural(out.payload.n, "change")} to the goals` : `Took out ${plural(out.payload.n, "goal")} that ${out.payload.session} proposed`),
+  },
+  [GOALS_PROPOSE]: {
+    fields: ["goals", "onWordOf"], danger: false, undo: () => "Not now on Goals leaves it out", inverse: () => null,
+    confirmLabel: () => "Propose", done: (out) => `Proposed ${plural(out.payload.n, "goal")}`,
   },
   "goals-may": {
     fields: ["what", "on"], danger: false, undo: (out) => `Switch it ${out.payload.on ? "off" : "on"} again`, inverse: (out) => ({ action: "goals-may", body: { what: out.payload.what, on: !out.payload.on } }),

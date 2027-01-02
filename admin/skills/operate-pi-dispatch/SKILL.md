@@ -43,6 +43,12 @@ have to confirm it: `<console>/goals?form=new&name=…&why=…&day=YYYY-MM-DD&la
 each value encoded for an address, each but `form=new` left out where they did not say it. `docs/goals.md` has the bounds. Put in
 what they said, never a guess or a secret.
 
+Where the person ticked **propose goals** for your token (Settings > Access), put them on Goals yourself instead:
+`pi-dispatch goals propose --name "…" [--why "…"] [--day YYYY-MM-DD] [--label …] [--project …] [--helps <goal id>] --on-word-of "<their words>"`,
+or `--from <file.json>` for up to 8 at once, where `"helps": ["#1"]` is the first goal of the file. Use `--preview` first. It makes no
+goal: say that it waits on Goals, and that they confirm it there. You can do this 10 times a day, and a new proposal takes the place
+of your last one that nobody answered, so put goals that belong together in one file. Propose only what they asked for.
+
 Upgrade both the console and runtime on that host before minting an agent token: older versions reject the whole
 file containing an unknown role. Revocation ends sessions at their next request.
 

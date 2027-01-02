@@ -9,10 +9,11 @@ import { HANDLED_ITEM_MAX, HANDLED_KEEP_MS, handledKey, handledOf, makeHandledRe
 import { COUNCIL_STATES } from "@edgehero/pi-dispatch/council-record";
 import { councilHas } from "../src/council-view.mjs";
 import { escapeControls } from "@edgehero/pi-dispatch/projects";
+import { REQUEST_GRANT_ACTIONS } from "@edgehero/pi-dispatch/console-tokens";
 import { billsNothing } from "@edgehero/pi-dispatch/reserve-estimate";
 import { TOOL_ACTIONS } from "../src/tool-names.mjs";
 import { countedCost, makeRequestLimits } from "../src/request-limits.mjs";
-import { LINK_MAX, ON_WORD_OF_MAX, REQUEST_ACTS, REQUEST_GRANT_OF_ACTION, WHY_MAX, saidOfBody } from "../src/request-words.mjs";
+import { GRANT_ACTS, GRANT_OF_ACTION, LINK_MAX, ON_WORD_OF_MAX, REQUEST_ACTS, REQUEST_GRANT_OF_ACTION, WHY_MAX, saidOfBody } from "../src/request-words.mjs";
 
 // What a session's call about a request says, what no grant opens, and what the pages keep of it (issue #1736, REQ-AGENT-REQUESTS).
 const ID = "a".repeat(64);
@@ -86,7 +87,9 @@ test("the policy takes a grant for the one action it was judged for, on the cons
     assert.deepEqual(authorizeTransition({ actor: agent, action: name, surface: "api", requestGrant: evidence }), without, name);
     assert.deepEqual(authorizeTransition({ actor: agent, action: name, surface: "api", requestGrant: { ...evidence, action: name } }), without, `${name}, planted as the action`);
   }
-  assert.deepEqual(Object.keys(REQUEST_GRANT_OF_ACTION).sort(), [...REQUEST_GRANT_POLICY].sort(), "the policy and the reader name the same actions");
+  assert.deepEqual(Object.keys(GRANT_OF_ACTION).sort(), [...REQUEST_GRANT_POLICY].sort(), "the policy and the reader name the same actions");
+  assert.deepEqual([...new Set(Object.values(GRANT_OF_ACTION))].sort(), [...GRANT_ACTS].sort());
+  assert.deepEqual([...REQUEST_GRANT_ACTIONS].sort(), [...GRANT_ACTS].sort(), "and the tokens file takes the same acts");
   assert.deepEqual([...new Set(Object.values(REQUEST_GRANT_OF_ACTION))].sort(), [...REQUEST_ACTS].sort());
 });
 

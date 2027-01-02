@@ -300,6 +300,8 @@ behaves as before; the rest is state that a lost or older volume takes with it.
 | `goals:done`, `goals:events`, `goals:events:*`, `goals:slack:*` | What finished for each goal and what it cost (400 days), what happened to the goals (the newest 1000 lines, and 200 a goal), and each goal's slack a day (400 days). **Back them up**: pi-dispatch keeps this history nowhere else |
 | `goals:pi`, `goals:pi:no` | What pi may do to the goals without asking, and which of its changes somebody did not want (30 days). **Back them up**: lost, the switches are as they ship, so pi looks by itself and gives tasks a goal without asking, and it may propose again what was left out |
 | `goals:drafts*` | What pi proposed about the goals and did alone, with what an Undo of it needs (a week). Lost, a proposal is gone and what pi did stays, without its one Undo |
+| `goals:asked` | The goals that a session [proposed for you](goals.md#let-a-session-propose-goals), and what an Undo of them needs (a week). Lost, a proposal is gone, and goals you made from one stay, without their one Undo |
+| `goals:asked:day:*` | How many times each session proposed goals that day, for 3 days. Lost, its 10 a day begin again |
 | `goals:pi:last`, `goals:pi:tick`, `goals:pi:day:*` | What pi saw at its last look, which worker asks for the next one, and how many it began that day. Lost, pi may look once more than it would have |
 | `goals:now`, `goals:rev`, `goals:look` | How each goal stood at the last look, a count of the writes, and which worker looks now. Lost, the next look keeps how the goals stand then, and what happened in between has no line |
 | `roadmap-list-lock:*` | One write to a list at a time, 10 seconds. Ephemeral |
