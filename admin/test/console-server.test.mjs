@@ -604,6 +604,9 @@ test("unauthenticated: a page redirects to /login, an API answers 401, a write a
 // The operator's writes, from the table (issue #642, REQ-CONSOLE-SECURITY d): every action route is one of them.
 const OPERATOR_WRITES = ROUTES.filter((r) => r.write && r.auth === "operator");
 
+/** A piece of a given file goes as bytes (issue #1895); every other write is JSON. */
+const bytesOf = (route) => (route.raw ? { "content-type": "application/octet-stream" } : {});
+
 test("a viewer's write is refused 403 and audited with the viewer's name, on EVERY operator write route; the viewer can still read", async () => {
   const c = await start();
   const { cookie } = await c.login(VIEW_TOKEN);
@@ -611,7 +614,7 @@ test("a viewer's write is refused 403 and audited with the viewer's name, on EVE
   assert.deepEqual(who.json(), { name: "vic", role: "viewer", readOnly: false });
   assert.ok(OPERATOR_WRITES.length >= 2 * ACTIONS.length, "every action's two routes are operator writes");
   for (const route of OPERATOR_WRITES) {
-    const res = await c.post(route.path, { windows: [], ticket: "x" }, { cookie });
+    const res = await c.post(route.path, { windows: [], ticket: "x" }, { cookie, ...bytesOf(route) });
     assert.equal(res.status, 403, route.path);
     assert.match(res.json().error, /operator role/);
     const row = c.audit.rows.at(-1);
@@ -632,7 +635,7 @@ test("read-only refuses an operator's write 403 and audits it on EVERY write rou
   const { res: signedIn, cookie } = await c.login();
   assert.equal(signedIn.status, 200);
   for (const route of ROUTES.filter((r) => r.write && !r.readOnlyExempt)) {
-    const res = await c.post(route.path, { windows: [], ticket: "x" }, { cookie });
+    const res = await c.post(route.path, { windows: [], ticket: "x" }, { cookie, ...bytesOf(route) });
     assert.equal(res.status, 403, route.path);
     assert.match(res.json().error, /read-only/);
     assert.match(c.audit.rows.at(-1).reason, /^read-only: /);

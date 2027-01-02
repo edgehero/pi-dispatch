@@ -34,7 +34,7 @@ test("a state's words: a title of its own, no dash, and a move that is an action
   assert.equal(new Set(titles).size, titles.length, "no two waits read the same");
   for (const title of [...titles, ...Object.values(LIFE_STATES).flatMap((s) => [s.title, s.say ?? "x"]), ...REASON_FAMILIES.map((f) => f.title)]) assert.ok(title.length > 0 && !/[\u2013\u2014]/.test(title), title);
   for (const [why, state] of Object.entries(WAIT_STATES)) {
-    const row = { jobId: "gh-1", queue: "pi-jobs", state: "delayed", bucket: DEFER_WHYS[why].bucket, known: true, why, trigger: 2, host: "mini1", holder: "gh-0", lock: "staging", connection: "chatgpt-main", scope: "0123456789abcdef", dispatcher: "work", limit: 2 };
+    const row = { jobId: "gh-1", queue: "pi-jobs", state: "delayed", bucket: DEFER_WHYS[why].bucket, known: true, why, trigger: 2, host: "mini1", owner: "mini2", holder: "gh-0", lock: "staging", connection: "chatgpt-main", scope: "0123456789abcdef", dispatcher: "work", limit: 2 };
     const pages = WAIT_REASONS[why].levers(row, { role: "operator" }).filter((l) => l.kind === "page").map((l) => l.page);
     for (const act of state.act) {
       if (act === "start-now") assert.ok(Object.hasOwn(START_NOW_WHYS, why), `${why}: Start now lifts it`);

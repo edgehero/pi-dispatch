@@ -74,6 +74,7 @@ import { htmlDocument } from "@edgehero/pi-dispatch/artifacts-record";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { isProjectViewId, PAGE_SHA_RE } from "@edgehero/pi-dispatch/project-view";
 import { isProjectId } from "@edgehero/pi-dispatch/projects";
+import { isGivenPicture } from "../given-view.mjs";
 import { CUSTOM_VIEW_OFF, customViewOff } from "./project-view-custom.mjs";
 
 export { htmlDocument };
@@ -200,6 +201,7 @@ const FILE_READS = Object.freeze({
   resident: { here: "residentPageFile", there: "hostResidentPageFile", none: "this host keeps no such page for that resident" },
   week: { here: "weekPictureFile", there: "hostWeekPictureFile", none: "this host keeps no such picture for that week" },
   ask: { here: "askPictureFile", there: "hostAskPictureFile", none: "this host keeps no such picture for that question" },
+  given: { here: "givenFile", there: "hostGivenFile", none: "this file is not kept any more" },
 });
 
 export async function getArtifact(ctx) {
@@ -226,10 +228,10 @@ async function serveArtifact(ctx, frame) {
   const params = ctx.searchParams;
   if (frame && params.has("project")) return serveViewPage(ctx, params, refuse);
   const host = params.get("host");
-  // Exactly one subject: a run (`id`), since issue #1162 a resident (`resident`), a project's week (`week`, issue #1668), or an automation's question (`ask`, issue #1704).
-  const subject = ["resident", "week", "ask"].find((key) => params.has(key) && !params.has("id")) ?? "id";
+  // Exactly one subject: a run (`id`), since issue #1162 a resident (`resident`), a project's week (`week`, issue #1668), an automation's question (`ask`, issue #1704), or a file a person gave pi (`given`, issue #1895).
+  const subject = ["resident", "week", "ask", "given"].find((key) => params.has(key) && !params.has("id")) ?? "id";
   if ([...params.keys()].some((k) => k !== subject && k !== "name" && k !== "host") || params.getAll(subject).length !== 1 || params.getAll("name").length !== 1 || params.getAll("host").length > 1 || (host !== null && !WORKER_NAME_RE.test(host))) {
-    return refuse(400, "name exactly one run id, one resident, one week or one question, one file name, and at most one host by its worker name");
+    return refuse(400, "name exactly one run id, one resident, one week, one question or one given file, one file name, and at most one host by its worker name");
   }
   const fleet = ctx.deps.pageDeps?.fleet;
   const renderHtml = ctx.deps.config?.renderHtml === true;
@@ -237,6 +239,8 @@ async function serveArtifact(ctx, frame) {
   // config built some other way can never run a script in a page that is not rendered as one.
   const scripts = renderHtml && ctx.deps.config?.scripts === true;
   const headersOf = ({ type, name, length, bytes }) => {
+    // Issue #1895: what somebody else may have sent is never opened here, whatever it says it is: a picture that was written anew is shown, and every other file is a download.
+    if (subject === "given") return frame ? null : artifactHeaders({ type: isGivenPicture({ type }) ? type : "application/octet-stream", name, length });
     const html = renderHtml && type === "text/plain" && htmlDocument(bytes);
     return frame ? artifactFrameHeaders({ type, name, length, html, scripts }) : artifactHeaders({ type, name, length, html });
   };

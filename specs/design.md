@@ -13146,7 +13146,7 @@ How the pictures of a new task reach pi (issue #1697, 2026-12-30, `REQ-NEW-TASK`
 
 - **Decision**: a picture is added before there is a task, on its own, and named by the form by an id; the task's list is written before its first run is queued; each run gets the files in `/job`, and its prompt names them.
 - **Why apart from the form.** A form's body holds 64 KB, and a person looks at a picture before they press. So it is sent when it is added and seen as it is kept. One that no task takes is gone in an hour, or a day once pi drafts from it.
-- **Why the shelf of a To do's photos.** The same reader builds both anew, both are an operator's alone, and one bound for both is one number to know. The index was a list of names already, so an earlier release counts the pictures too and drops none. REJECTED: a store of its own, whose 100 MB would come on top; and the artifacts store, which is one machine's.
+- **Why the shelf of a To do's photos.** The same reader builds both anew, both are an operator's alone, and one bound for both is one number to know. The index was a list of names already, so an earlier release counts the pictures too and drops none. REJECTED: a store of its own, whose 100 MB would come on top; and the artifacts store, which is one machine's. AMENDED 2027-01-02 (#1895): what a person gives a task later does stand there, since it can be any file of 10 MB (`DES-GIVEN-THINGS`).
 - **Why the run waits and does not go without them.** A person who adds a picture often writes less for it, so a run without it does another task than was asked. Not read is not gone: it waits. Gone is gone: it runs, and says so.
 - **Why a version on each record.** An earlier worker would open the issue and start the run without a word on the pictures. A number it does not know makes it leave the ask, the draft, the folder's task and the first job to a worker that brings them, and with it every run of a task on a folder, which names its task anyway. A later run of an issue's task, from a comment or a label, carries no such number: the receiver does not know of pictures, and asking Valkey for each
   event would make every delivery wait for it. So a mixed fleet can run one without them, which the upgrade notes say.
@@ -13158,6 +13158,28 @@ How the pictures of a new task reach pi (issue #1697, 2026-12-30, `REQ-NEW-TASK`
 - **Why $0.15.** With `claude-sonnet-5-5` the call that writes the draft can cost $0.09 with four pictures in it, and something has to be left for reading the repository (the owner's decision of 30 December). An operator who set an amount meant that amount.
 - REJECTED: pictures in the draft's words as text a cheaper model wrote from them, which is a second paid call that can be wrong unseen; and a picture of the person's screen by the browser itself, which asks for a permission most would refuse.
 - **Traces to**: `REQ-NEW-TASK`, `REQ-TASK-DRAFT`, `REQ-CONSOLE-SECURITY`, `INT-TASK-PICTURES`, `DES-TODO-PHOTO`, `DES-TASK-DRAFT`, `CONST-ISSUE-TEXT-IS-DATA`
+
+## DES-GIVEN-THINGS
+
+How what a person gives a task is kept and reaches its runs (issue #1895, 2027-01-02, `REQ-GIVEN-THINGS`, `INT-GIVEN-THINGS`). `worker/src/given.mjs` (the record), `given-text.mjs` (the words), `given-files.mjs` (the disk), `given-prompt.mjs` (what pi is told); `admin/src/given-view.mjs`, `admin/src/console/given-api.mjs`, `given-actions.mjs`, `panels/given.mjs`.
+
+- **Decision**: the record of a thing is in Valkey, its files are on the disk of one machine in the artifacts store under `.given/`, and a run on another machine reads them over the artifacts channel (`INT-ARTIFACTS-CHANNEL`).
+- **Why the disk, where the pictures of a task are in Valkey** (the owner's decision of 1 January). Valkey holds all it has in memory. Four pictures of 2 MB fit there; 25 MB for a task does not. `DES-TASK-PICTURES` turned the disk down since a store belongs to one machine. That stays true, so the machine is named on the page, and a run waits for it.
+- **Why in pieces.** The console and the worker share nothing but Valkey, and the form's body is small. So the browser sends pieces of 1 MB as bytes, the worker takes each one out as it has written it, and no more than 50 MB is on its way over all consoles. A browser that is ahead of the disk waits. A piece has its own place in the file, so one that is sent twice is the same piece.
+- **Why the machine judges the file and not the console.** What counts is what is on the disk. It reads the whole file back, takes the digest of that, looks for a key in it in whatever letters it was written, and writes a picture anew. A pasted text that is too long for a record is cleaned there too, so that whose words it is does not hang on how long it is. The console says what the machine found.
+- **Why the thing first and its run after.** A run that is asked for first could start without it. A thing that is kept while its run did not start is seen, and Try again asks for the run alone.
+- **Why the run is the comment automation's, without a comment.** The task has an automation that a person's word starts, with its limits and its author rule, and a comment would publish the mail. So the ask of Add this to it carries the thing in place of words (`INT-NEW-TASK-ASKS`), and the worker starts that automation only where the task is at rest.
+- **Why a waiting reason of its own, and no attempt.** A machine that is off is no fault of the job. `given-host` names it, and both ways out are a person's: start it, or take the file away.
+- **Why gone is said and not waited for.** A file its own machine no longer has will not come back. The run goes on and is told, as with a picture that is gone. A store that is not there or does not open says nothing of its files: the run waits. An empty folder is what a disk leaves behind that was not mounted, so the store has a mark of its own. A machine that was built anew looks the same, and nobody but a person knows which it is: the page says that its disk is not there, and taking the file away ends the wait.
+- **Why nobody gives a mail a name it lacks.** Who writes a mail chooses how they are called. Where that is nothing, too long or hidden, the mail is its domain's or somebody else's, and never the person's own words. A file is never taken for a person's own word either, since who adds one need not have made it; a mail saved as a file says who wrote it.
+- **Why things live by their task's record and not by its runs.** A task that waits for weeks is looked at and not run. So each hour a worker gives what it has the life of its record, and each thing that is added the lives of the others.
+- **Why a download and never a view.** A PDF or a page that somebody sent can hold a script, and the console's origin has an operator's session. So every file but a picture that was written anew is `application/octet-stream` and an attachment, and the frame that shows kept pages refuses it.
+- **Why an older worker stops all of it.** It would run the task without the file and say nothing, which is the fault this is to end. The run a person asks for carries a job data version it would refuse; a receiver's event carries none, so nothing else can tell it.
+- *Rejected:* the comment as the carrier, with the files beside it. The repository may be public, and a mail holds names.
+- *Rejected:* text read out of a PDF by the console. It would be a parser of files from strangers inside the process with every right. pi reads it in its container.
+- *Rejected:* a scan for viruses. It needs a service, and a clean answer would promise too much. The docs say that there is none.
+- *Rejected:* a copy of each file on every machine. It would hold a run for no machine, and keep a stranger's file in places nobody looks at.
+- **Traces to**: `REQ-GIVEN-THINGS`, `REQ-CONSOLE-SECURITY`, `INT-GIVEN-THINGS`, `INT-ARTIFACTS-STORE-CONTRACT`, `INT-ARTIFACTS-CHANNEL`, `INT-CONTAINER-JOB-INPUTS`, `INT-NEW-TASK-ASKS`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-TRIGGER-AUTHOR-GATE`
 
 ## DES-REQUEST-HISTORIES
 
@@ -21351,8 +21373,8 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     - **One list** on a task of what it was given, by whom, when, and which runs read it. A project can be given something too.
     - What somebody else wrote reaches pi between marks that say whose words they are, and gives a run no right it had not. Only
       operators and pi read it, unless the person puts the text on the issue.
-    Not built yet. The bounds the card names (20,000 characters, 10 MB a file, 25 MB together) are a proposal: these files stand
-    beside the pictures of tasks, which share 100 MB in Valkey.
+    AMENDED 2027-01-02: the box on a task's page and the list are built (`DES-GIVEN-THINGS`), with the bounds the card names. The files
+    stand on a machine's disk and not in Valkey. The other places, the wait and a project are not built yet.
     - *Rejected:* a form for each case: a mail, a parcel, a quote. Each new case would need a page, and until then have no place.
     - *Rejected:* one button with one name everywhere, such as Add something. Send, Done and Message pi say what happens.
     - *Rejected:* the To do stays open until the answer is there. It would stand in Needs you for days while nobody can do anything.
@@ -31123,3 +31145,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2027-01-02 (#1909, who looks first when pi asks) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": one page in place of answer rules and a project's council, seats filled from a pool with plans first, no decision model, the project itself to look in, and an answer with the places it was found at. The design alone: no page of the console changes, and `REQ-PARKED-ANSWERER`, `REQ-PROJECT-COUNCIL` and `OQ-051` are UNCHANGED, checked. |
 | 2027-01-02 (#1850, a run that hung says on what) | **`DES-JOB-ACTIVITY-WATCH` AMENDED**, NEW bullet "What hung": read before the stop, from closed lists, and what was rejected. |
 | 2027-01-02 (#1850, the hung call ends before the run) | **`DES-JOB-ACTIVITY-WATCH` AMENDED**, NEW bullet "The call before the run": how one call is ended, why once, and what was rejected. |
+| 2027-01-02 (#1895, give a task something) | **`DES-GIVEN-THINGS` NEW**: the record in Valkey, the files on one machine's disk, the way there in pieces, the run without a comment, and what was rejected. **`DES-TASK-PICTURES` AMENDED**: why the disk is right for these files and stays wrong for its own. **`DES-OPERATOR-CONSOLE` AMENDED**, one box: the box on a task's page is built, and its files are not in Valkey. |

@@ -1,6 +1,6 @@
 Give pi whatever you have, calm: I have something for pi, where do I put it?
 
-**Planned by #1895**, part of #1675. Today seven places take something for pi, each with its own bounds: New task and Add this to it have 4 pictures, a To do one photo where pi asked for it, the others words alone, and none a PDF or another file.
+**Planned by #1895**, part of #1675. The box on a task's page (`p-wadc-box`) and the list (`p-wadc-kept`) are built; the other places, the wait, a project and the terminal are not. Today seven places take something for pi, each with its own bounds: New task and Add this to it have 4 pictures, a To do one photo where pi asked for it, the others words alone, and none a PDF or another file.
 
 **How a person uses it.**
 - **One box takes it all**: words, pictures, a PDF, a sheet, a drawing or any other file, from you or from somebody else. It is the same in every place, with the same bounds. Only its button has another name, since that says what happens there: Send, Done, Message pi, Add it.
@@ -16,7 +16,7 @@ Give pi whatever you have, calm: I have something for pi, where do I put it?
 
 **Panels.** `p-wadc-wait`, `p-wadc-done`, `p-wadc-rest`, `p-wadc-box`, `p-wadc-where`, `p-wadc-waits`, `p-wadc-new`, `p-wadc-kept`, `p-wadc-day`, `p-wadc-two`, `p-wadc-ways`, `p-wadc-states`.
 
-**The server provides.** One record of a thing that was given (new): its text of up to 20,000 characters, its files with their bounds, from whom, who added it and when, what it belongs to, and whether it starts a run. Each field that takes words for pi today writes one. One hold of a To do in place of ordered: `waits`, for what, from whom and until which day (`docs/questions.md`). It reaches pi as files, with the text between marks that say whose words they are. Which waiting task a thing belongs to, by the domain of a mail's sender.
+**The server provides.** One record of a thing that was given (`INT-GIVEN-THINGS`): its text of up to 20,000 characters, its files with their bounds, from whom, who added it and when, what it belongs to, and whether it starts a run. Each field that takes words for pi today writes one. One hold of a To do in place of ordered: `waits`, for what, from whom and until which day (`docs/questions.md`). It reaches pi as files, with the text between marks that say whose words they are. Which waiting task a thing belongs to, by the domain of a mail's sender.
 
 **Why it works this way.** The owner, 1 Jan: a task asks me to email someone, and the response can not be added to the task, images, other files and text. And an hour later: is there a way to make it more generic, so that it solves several use cases? Seven places took something for pi, and none of them a file. A place of its own for a mail would have been the eighth.
 

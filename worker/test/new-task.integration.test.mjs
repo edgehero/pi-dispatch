@@ -1066,6 +1066,56 @@ test("Add this to it writes the person's words once, then starts the comment aut
 	assert.equal((await addTo(w, { ref: "github:acme/web#78" })).outcome, "added");
 });
 
+test("issue #1895: what a person gave a task starts its run with nothing written on the issue, and the words only where they wanted that", { skip }, async (t) => {
+	const w = await world(t, { file: TALK });
+	const given = "ab".repeat(16);
+	const { ask } = await addTo(w, { body: undefined, given });
+	assert.deepEqual([(await addTo(w, { body: undefined, given })).outcome, (await addTo(w, { body: undefined, given: "cd".repeat(16), ref: "github:acme/web#78" })).outcome], ["same", "added"]);
+	await adder(w).tick();
+	const [{ data }] = await w.jobs();
+	assert.deepEqual([w.said, data.target.body, data.flow, data.trigger.comment], [undefined, ISSUE.body, "talk", undefined]);
+	assert.deepEqual([(await w.jobs()).map((job) => job.data.trigger.given).sort(), data.dataVersion], [[given, "cd".repeat(16)], 40], "a worker from before this leaves it in line, and does not run it without the thing");
+	assert.deepEqual([(await w.state(ask.id)).state, (await w.state(ask.id)).given], ["started", given]);
+	const both = await addTo(w, { given: "ef".repeat(16), automation: undefined, ref: "github:acme/web#79" });
+	await adder(w).tick();
+	assert.deepEqual([w.said.map((c) => c.text), (await w.state(both.ask.id)).state], [[WORDS], "opened"]);
+	for (const bad of [{ body: undefined }, { given: "x" }, { given: null }]) await assert.rejects(() => addTo(w, { ref: "github:acme/web#80", ...bad }), /does not read back/, JSON.stringify(bad));
+});
+
+test("issue #1895: a task that is at work or waits for an answer starts nothing from what it was given", { skip }, async (t) => {
+	const w = await world(t, { file: TALK });
+	for (const [why, over, n] of [["busy", { busyRefs: async () => new Set([REF]) }, "1"], ["asked", { asked: async () => true }, "2"]]) {
+		const { ask } = await addTo(w, { body: undefined, given: n.repeat(32) });
+		await adder(w, over).tick();
+		assert.deepEqual([(await w.state(ask.id)).state, (await w.state(ask.id)).why], ["unstarted", why]);
+	}
+	assert.equal((await w.jobs()).length, 0);
+});
+
+test("issue #1895: what was taken away before a machine took its ask starts no run and writes no comment, and one that cannot be looked up is said", { skip }, async (t) => {
+	const w = await world(t, { file: TALK });
+	for (const [why, givenThere, n] of [["taken-away", async () => false, "3"], ["unread", async () => { throw new Error("down"); }, "4"]]) {
+		const { ask } = await addTo(w, { given: n.repeat(32) });
+		await adder(w, { givenThere }).tick();
+		assert.deepEqual([(await w.state(ask.id)).state, (await w.state(ask.id)).why, w.said], ["refused", why, undefined]);
+	}
+	assert.equal((await w.jobs()).length, 0);
+	const asked = [], { ask } = await addTo(w, { given: "5".repeat(32), body: undefined });
+	await adder(w, { givenThere: async (...args) => { asked.push(args); return true; } }).tick();
+	assert.deepEqual([(await w.state(ask.id)).state, asked], ["started", [[REF, "5".repeat(32)]]]);
+});
+
+test("issue #1895: each thing of a task has its own ask, the newest of it", { skip }, async (t) => {
+	const w = await world(t, { file: TALK });
+	const [a, b] = ["6".repeat(32), "7".repeat(32)];
+	await addTo(w, { body: undefined, given: a });
+	await adder(w, { busyRefs: async () => new Set([REF]) }).tick();
+	await addTo(w, { body: undefined, given: b });
+	assert.deepEqual((await w.tasks.givenOf(REF)).map((ask) => [ask.given, ask.state]), [[a, "unstarted"], [b, "pending"]]);
+	const again = await addTo(w, { body: undefined, given: a });
+	assert.equal((await w.tasks.givenOf(REF)).find((ask) => ask.given === a).id, again.ask.id);
+});
+
 test("Add this to it with nothing to start writes the comment alone", { skip }, async (t) => {
 	const w = await world(t, { file: TALK });
 	const { ask } = await addTo(w, { automation: undefined });

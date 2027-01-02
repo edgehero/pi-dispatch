@@ -61,6 +61,10 @@ export function makeNewTaskService({ redis, tasks = makeNewTasks({ redis }) }) {
     sameAs: (fields) => guarded(async () => ({ id: await tasks.sameAs(fields) })),
     /** The newest press of Start it on an issue, as it stands now (issue #1724): `{ ask }`, `ask` null for none, or `{ unreadable }`. */
     startOf: (ref) => guarded(async () => ({ ask: await tasks.startOf(ref) })),
+    /** The newest ask for each thing an issue was given, as they stand now (issue #1895): `{ asks }`, without the person's words, or `{ unreadable }`. */
+    givenOf: (ref) => guarded(async () => {
+      return { asks: (await tasks.givenOf(ref)).map(wordless) };
+    }),
     /** How many asks no machine took yet, of those `of(ask)` names (issue #1762): `{ waiting }`, or `{ unreadable }`. */
     waiting: (of) => guarded(async () => ({ waiting: (await tasks.rows()).filter((r) => r.ask?.state === "pending" && of(r.ask)).length })),
     /** End those asks with nothing started: their automation is gone, which is what a machine would say of them. `{ ended }`, or `{ unreadable }`. */

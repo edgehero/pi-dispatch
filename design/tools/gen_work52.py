@@ -9,7 +9,7 @@ every place, one kind of wait for what is still to come, and one list of what a 
 says what happens there."""
 from gen_work51 import *
 
-GIV = "**Planned by #1895**, part of #1675. Today seven places take something for pi, each with its own bounds: New task and Add this to it have 4 pictures, a To do one photo where pi asked for it, the others words alone, and none a PDF or another file."
+GIV = "**Planned by #1895**, part of #1675. The box on a task's page (`p-wadc-box`) and the list (`p-wadc-kept`) are built; the other places, the wait, a project and the terminal are not. Today seven places take something for pi, each with its own bounds: New task and Add this to it have 4 pictures, a To do one photo where pi asked for it, the others words alone, and none a PDF or another file."
 MAIL_TEXT = ("Hello,\n\nWe deliver from Monday to Saturday in the Netherlands and Belgium. For the other 12 countries see the table. The full list is in the file.\n\nBetween 25 and 27 December we do not deliver anywhere.\n\nKind regards,\nJo, Parcels")
 
 
@@ -121,7 +121,7 @@ README52 = {
                        "- **What this task was given** is one list, with who added it, when, and which runs read it. Each later run has it too. Take one away deletes it.\n"
                        "- **In a terminal** `pi-dispatch add` takes an item and files, and Ask pi takes them in its talk. Both show the same preview.",
                        ["p-wadc-wait", "p-wadc-done", "p-wadc-rest", "p-wadc-box", "p-wadc-where", "p-wadc-waits", "p-wadc-new", "p-wadc-kept", "p-wadc-day", "p-wadc-two", "p-wadc-ways", "p-wadc-states"],
-                       "One record of a thing that was given (new): its text of up to 20,000 characters, its files with their bounds, from whom, who added it and when, what it belongs to, and whether it starts a run. Each field that takes words for pi today writes one. "
+                       "One record of a thing that was given (`INT-GIVEN-THINGS`): its text of up to 20,000 characters, its files with their bounds, from whom, who added it and when, what it belongs to, and whether it starts a run. Each field that takes words for pi today writes one. "
                        "One hold of a To do in place of ordered: `waits`, for what, from whom and until which day (`docs/questions.md`). It reaches pi as files, with the text between marks that say whose words they are. Which waiting task a thing belongs to, by the domain of a mail's sender.",
                        "The owner, 1 Jan: a task asks me to email someone, and the response can not be added to the task, images, other files and text. And an hour later: is there a way to make it more generic, so that it solves several use cases? "
                        "Seven places took something for pi, and none of them a file. A place of its own for a mail would have been the eighth.\n\n" + BOUND, GIV),

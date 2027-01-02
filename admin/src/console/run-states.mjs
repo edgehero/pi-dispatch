@@ -120,6 +120,7 @@ export const WAIT_STATES = Object.freeze({
   "deferred-start-reread": wait("Its date came, and its issue is being read"),
   "podman-restart": wait("Waiting for Podman to restart", "host"),
   "netns-keeper": wait("Waiting for its machine's network keeper", "host"),
+  "given-host": wait("Waiting for the machine that keeps its file", "host"),
   "newer-release": wait("Waiting for its machine's upgrade", "host-upgrade", "host"),
   retry: wait("Waiting to try again"),
 });

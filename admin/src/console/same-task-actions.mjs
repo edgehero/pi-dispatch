@@ -31,7 +31,7 @@ export const TASK_ADD_ACTION = "task-add";
 export const ADDED_DONE_WHEN = "The task's own Done when stays as it is: pi reads the one you add with it, and no review goes by it";
 const refuse = (refusal, status = 409) => ({ refusal: `${refusal}. Nothing was added`, status });
 /** Why a comment alone is added, the rest of the preview's line and of the page's, or null where its automation starts. */
-const alone = (heard, lane, member) => {
+export const aloneBecause = (heard, lane, member) => {
   if (heard === null) return `no automation of ${member} starts on a comment`;
   if (heard.not === "off") return `${automationName(heard)}, which starts on a comment, is switched off`;
   if (heard.not !== null) return `${automationName(heard)}, which starts on a comment, ${heard.not === "command" ? "runs a command of pi's" : "starts several runs at once"}`;
@@ -73,7 +73,7 @@ export const makeSameTaskActions = ({ snapshotOf }) => Object.freeze([{
     const known = found[0] ?? null;
     if (known !== null && known.state !== "open" && known.state !== null) return refuse(`${shortRef(ref)} is closed since: reload the page and look at it again`);
     const lane = snapshot.snapshot?.work?.byItem?.[item] ?? null;
-    const why = alone(heard, lane, repo);
+    const why = aloneBecause(heard, lane, repo);
     const { run } = heard?.entry ?? {};
     const ask = { mode: "add", project: project.id, member, ref, body: words.body, ...(why === null && { automation: { index: heard.index, ...(heard.name !== undefined && { name: heard.name }), digest: heard.digest, flow: heard.flow } }), ...(came.pictures !== null && { pictures: came.pictures }), ...(from?.from && { todo: from.from }) };
     const same = await ctx.a.newTask.sameAs(ask);

@@ -133,6 +133,8 @@ export const REJECTED_SEEN_MAX = 1000;
 export const SCOPE_BUSY_RECHECK_MS = 5_000;
 /** How often a follow-up held for another job of its item asks again (issue #1309 part 3): nobody is waiting for it. */
 export const FOLLOW_UP_HOLD_RECHECK_MS = 60_000;
+/** How soon a job asks again for a file on a machine that did not answer (issue #1895). */
+export const GIVEN_HOST_RECHECK_MS = 60_000;
 /** The processor's question step alone for a reply that answers a paused sandbox (issue #1567), null for every other job. */
 async function answerPaused(job, deps) {
 	const { queueJobId: id, queuedAt = null } = deps;
@@ -227,6 +229,7 @@ export const NEWER_KINDS_BY_WHAT = Object.freeze({
 	"the random model policy": "model-policy",
 	"a council's record": "council",
 	"the run's logins": "logins",
+	"what the task was given": "given",
 });
 
 /** The newer-release record's `newer` field for a gate's `what`, or nothing for a `what` the table does not name. */
@@ -3772,6 +3775,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (error?.followUpHold === true || error?.itemBusyHold === true) {
 				deps?.log?.(error.itemBusyHold === true ? "todo_report_hold" : "follow_up_hold", { jobId: job.id, delayMs: FOLLOW_UP_HOLD_RECHECK_MS });
 				await deferTo(job, token, now() + FOLLOW_UP_HOLD_RECHECK_MS, "item-busy", { project });
+			}
+			// Issue #1895: a file its task was given is on a machine that does not answer. It waits for that machine, by name.
+			if (typeof error?.givenHost === "string") {
+				deps?.log?.("given_host_hold", { jobId: job.id, host: error.givenHost, delayMs: GIVEN_HOST_RECHECK_MS });
+				await deferTo(job, token, now() + GIVEN_HOST_RECHECK_MS, "given-host", { project, owner: error.givenHost });
 			}
 			// Issue #761: a free gate of the processor read something a newer pi-dispatch wrote (`NewerReleaseHold`: the live
 			// triggers file, for the one-shot, skew and approval checks, or a recovery's checkpoint), before the mint and every

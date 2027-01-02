@@ -107,6 +107,12 @@ export function parsePutBack(raw) {
 }
 
 /**
+ * Issue #1895: a row's `given`: `reads` where its runs get what their task was given, `keeps` where the machine keeps such files too. Null is a worker
+ * from before the field, whose runs would start without them and say nothing: a console then takes words and files for nobody.
+ */
+export const GIVEN_WORDS = Object.freeze(["reads", "away", "keeps"]);
+
+/**
  * Issue #1416: what a machine says of each egress proxy in its row's `egressLists`: the proof's words (`egress-held.mjs`: `held`, or why
  * not), `unreadable` where the worker cannot read everyone's blocklist, whatever the proxy holds, and `unread` where the proxy did not answer.
  */
@@ -588,6 +594,8 @@ export async function readLiveHosts(redis, { now = () => Date.now(), timeoutMs =
 				// Issue #1264: null for a worker from before the field, which the console tells to update first.
 				mcpSignIns: parseMcpSignIns(row.mcpSignIns),
 				agentJobs: parseAgentJobs(row.agentJobs),
+				// Issue #1895: whether its runs get what their task was given, null from a worker of before the field.
+				given: GIVEN_WORDS.includes(row.given) ? row.given : null,
 				// Issue #1359 (row 11): what a Put back of its triggers file would take, null for none.
 				putBack: parsePutBack(row.putBack),
 				// Issue #1321: a person's line about the machine, null for none, a worker before it, or text the rule refuses.

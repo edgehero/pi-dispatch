@@ -122,8 +122,10 @@ export function originRefusal(headers, { expectedOrigin = null } = {}) {
  * Refuse a write whose body is not JSON. A cross-origin form can send `application/x-www-form-urlencoded`,
  * `multipart/form-data` or `text/plain` without a CORS preflight; it cannot send `application/json` without one, and
  * this server never answers a preflight with an allow.
+ * `raw`: a piece of a file (issue #1895), whose `application/octet-stream` such a form cannot send either.
  */
-export function contentTypeRefusal(headers) {
+export function contentTypeRefusal(headers, { raw = false } = {}) {
+  if (raw) return String(headers["content-type"] ?? "").trim().toLowerCase() === "application/octet-stream" ? null : "a piece of a file must be sent as Content-Type: application/octet-stream";
   if (isJsonContentType(headers["content-type"])) return null;
   return "a write must send Content-Type: application/json";
 }

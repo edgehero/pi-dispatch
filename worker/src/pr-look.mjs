@@ -343,7 +343,7 @@ export function nextLookOf(record, at) {
  * (issue #1309 part 3). Under the item's lease, so two workers never decide one item at once; a fault in it costs the
  * look nothing. `said` (item-said.mjs) keeps what people wrote on it, for the story on its page.
  */
-export function makeWorkLook({ store, forges, onLook = null, said = null, now = Date.now, log = () => {}, limits = WORK_LOOK_LIMITS }) {
+export function makeWorkLook({ store, forges, onLook = null, said = null, joinGiven = async () => {}, now = Date.now, log = () => {}, limits = WORK_LOOK_LIMITS }) {
 	let running = false;
 	// One credential per repository a tick: the looks at one repository share the token its first look minted (a token
 	// lives an hour; a tick lasts seconds), and the next tick mints afresh.
@@ -388,6 +388,8 @@ export function makeWorkLook({ store, forges, onLook = null, said = null, now = 
 		if (result.join !== null && result.join !== item) {
 			await store.joinPullRequest(result.join, item);
 			await store.foldPullRequest(result.join, item, kind);
+			// Issue #1895: and what a person gave the pull request.
+			await joinGiven(result.join, item);
 		}
 		let written = null;
 		const answer = await store.update(item, (current, at) => (written = applyLookFacts(current, result.facts, at)));

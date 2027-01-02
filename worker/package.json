@@ -224,6 +224,8 @@
     "./question-record": "./src/question-record.mjs",
     "./todo-photo": "./src/todo-photo.mjs",
     "./task-pictures": "./src/task-pictures.mjs",
+    "./given": "./src/given.mjs",
+    "./given-text": "./src/given-text.mjs",
     "./question-todo": "./src/question-todo.mjs",
     "./closed-sites": "./src/closed-sites.mjs",
     "./question-set": "./src/question-set.mjs",

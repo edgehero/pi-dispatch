@@ -215,6 +215,9 @@ manifest is what it was.
 
 Since issue #1704 the store also has `.asks/`, which an earlier release leaves alone.
 
+Since issue #1895 it has `.given/`, [what a person gave a task](work.md#give-a-task-something), a folder for each file, and `.store`, which holds the id of this store and how many files it kept. An earlier release leaves it alone, and no retention of runs
+removes it: it goes with its task.
+
 The store is new, and the run record gains an optional `artifacts` field that an older reader ignores. The job image
 gains the instruction file `/opt/pi-dispatch/ARTIFACTS_PROTOCOL.md`; a job on an older image still gets the folder, but
 its agent is only told about it if the flow says so. See [upgrading](upgrading.md).

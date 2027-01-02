@@ -67,6 +67,7 @@ import { makePlanDraftService } from "./plan-draft-view.mjs";
 import { makeStepsDraftService } from "./steps-draft-view.mjs";
 import { makeTaskDraftService } from "./task-draft-view.mjs";
 import { makeTaskPictureService } from "./task-picture-view.mjs";
+import { makeGivenService } from "./given-view.mjs";
 import { makeSameTaskService } from "./same-task-view.mjs";
 import { makeTodoTaskService } from "./todo-task-view.mjs";
 import { makeFolderTaskService } from "./folder-task-view.mjs";
@@ -90,7 +91,7 @@ import { GIT_READ_FLAGS, gitFolderEnv, gitReadLimits } from "@edgehero/pi-dispat
 import { join, delimiter, sep, isAbsolute, resolve as resolvePath } from "node:path";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
-import { ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, ARTIFACT_NAME_RE, RESIDENT_PAGES_STORE, artifactFilesOf, artifactRunDirOf, artifactsManifestOf, askPicturesDirOf, recordedArtifacts, residentPagesDirOf, residentPagesManifestOf, weekPictureDirOf } from "@edgehero/pi-dispatch/artifacts-record";
+import { ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, ARTIFACT_NAME_RE, RESIDENT_PAGES_STORE, artifactFilesOf, artifactRunDirOf, artifactsManifestOf, askPicturesDirOf, givenDirOf, recordedArtifacts, residentPagesDirOf, residentPagesManifestOf, weekPictureDirOf } from "@edgehero/pi-dispatch/artifacts-record";
 import { ARTIFACTS_READ_MS, keptAhead, keptOrder, listKeptFiles, openHostArtifactTransfer, readHostArtifactsList, readHostArtifactsManifest } from "@edgehero/pi-dispatch/artifacts-channel";
 import { DEFAULT_VALKEY_URL, artifactsDirPath, logsDirPath, defaultSandboxDir, delimitedList, workerName, CHAIN_DEPTH_MAX_DEFAULT, CHAIN_MAX_PER_JOB_DEFAULT, WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_STALL_MINUTES_DEFAULT } from "@edgehero/pi-dispatch/job-limit-rules";
@@ -166,7 +167,7 @@ import { parseConnection, makeRedisClient, onValkeyError, killSwitchValkeyUrls, 
 import { pointerState } from "./deployment-pointer.mjs";
 import { COUNCIL_LISTED, makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { makeCouncilSwitches } from "@edgehero/pi-dispatch/council-decide";
-import { HELD_RUNTIMES, HELD_WORDS, HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown, hostKey, parseHostNames, parseHostRequests, readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
+import { GIVEN_WORDS, HELD_RUNTIMES, HELD_WORDS, HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown, hostKey, parseHostNames, parseHostRequests, readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
 import { parsePlainSettings } from "@edgehero/pi-dispatch/plain-settings";
 import { makeNotifySwitch } from "@edgehero/pi-dispatch/notify-switch";
 import { parseHostDescription } from "@edgehero/pi-dispatch/host-labels";
@@ -6065,6 +6066,8 @@ function hostRowOf(h) {
     plainSettings: parsePlainSettings(h?.plainSettings),
     // Issue #1717: whether its scripts hear the deployment's two switches. A worker from before says nothing and runs them whatever they say.
     notifySwitch: /^[1-9]\d{0,5}$/.test(String(h?.notifySwitch ?? "")),
+    // Issue #1895: whether it keeps the files a task is given ("keeps") or only reads them ("reads"), null for a worker from before it, which would run without them.
+    given: GIVEN_WORDS.includes(h?.given) ? h.given : null,
     sandboxes: parseSandboxes(h?.sandboxes),
     sandboxesMore: parseJobsMore(h?.sandboxesMore),
     sandboxRetentionHours: parseJobsMore(h?.sandboxRetentionHours),
@@ -6826,7 +6829,7 @@ export function createFleetReader(
     }
   };
   // One kept file from `host`'s store over its artifacts channel, for `hostArtifactFile` (a run's, `{ jobId }`) and
-  // `hostResidentPageFile` (a resident's page, `{ resident }`, issue #1162) and `hostWeekPictureFile` (a week's picture, `{ week }`) and `hostAskPictureFile` (one of an automation's question, `{ ask }`): their answers, a resident's manifest held to
+  // `hostResidentPageFile` (a resident's page, `{ resident }`, issue #1162) and `hostWeekPictureFile` (a week's picture, `{ week }`) and `hostAskPictureFile` (one of an automation's question, `{ ask }`) and `hostGivenFile` (one a person gave pi, `{ given }`): their answers, a resident's manifest held to
   // naming the resident, and a host from before the channel's resident kind `{ unavailable: "earlier" }`. A file the
   // manifest marks as a request's (issue #1405) is `{ operators: true }` unless `operator`, before a chunk is asked for.
   const hostFile = async (subject, name, host, { operator = false, asks = null } = {}) => {
@@ -6848,7 +6851,7 @@ export function createFleetReader(
       if (!(await hostLive(host))) { close(); return { unavailable: "not-running" }; }
       const got = await askHost(() => readHostArtifactsManifestFn({ redis, host, ...subject }), HOST_ARTIFACT_BUSY_WAITS_MS);
       const manifest = got?.manifest;
-      const named = resident ? manifest?.resident === subject.resident : manifest?.jobId === (subject.week ?? subject.ask ?? subject.jobId);
+      const named = resident ? manifest?.resident === subject.resident : manifest?.jobId === (subject.week ?? subject.ask ?? subject.given ?? subject.jobId);
       if (!manifest || !named || !Array.isArray(manifest.files)) {
         close();
         if (got?.missing === true) return { missing: true };
@@ -7750,6 +7753,8 @@ export function createFleetReader(
     taskDrafts: makeTaskDraftService({ redis }),
     // Issue #1697: and the pictures that come with a task (task-picture-view.mjs).
     taskPictures: makeTaskPictureService({ redis, aliasOf: makeWorkStore({ redis }).aliasOf }),
+    // Issue #1895: and what a task was given since, with the machine that keeps its files (given-view.mjs).
+    given: makeGivenService({ redis, aliasOf: makeWorkStore({ redis }).aliasOf, self: selfHostOf, hosts: async () => { const read = await fleetRead(); return read && !read.view.degraded ? read.view.hosts : null; }, within: (promise) => withTimeout(promise, FLEET_READ_TIMEOUT_MS * 2, { error: "timeout" }) }),
     // Issue #1698: the tasks that look like the one a person is writing (same-task-view.mjs).
     sameTasks: makeSameTaskService({ redis, folderTasks: folderTaskService, envOf: probeEnvFn }),
     // Issue #1860: and the tasks a To do became (todo-task-view.mjs).
@@ -9369,6 +9374,13 @@ export function createFleetReader(
     },
     async hostAskPictureFile(ask, name, host, { operator = false } = {}) {
       return askPicturesDirOf(ask) === null ? { missing: true } : hostFile({ ask }, name, host, { operator });
+    },
+    // Issue #1895: a file a person gave pi, `id` its own, by the same two rules. Each is marked, so anyone but an operator gets `{ operators: true }`.
+    givenFile(id, name, opts) {
+      return storedFile(givenDirOf(id), id, name, opts);
+    },
+    async hostGivenFile(id, name, host, { operator = false } = {}) {
+      return givenDirOf(id) === null ? { missing: true } : hostFile({ given: id }, name, host, { operator });
     },
     // One kept file of run `jobId` from `host`'s store (issue #942, INT-ARTIFACTS-CHANNEL), for `/api/artifact` where this
     // host's own store does not hold it (`artifactFile` first). Before any byte: `{ missing: true }` (the host keeps

@@ -315,6 +315,7 @@ const NEWER_WORDS = Object.freeze({
 	logins: "The record of which logins the run uses",
 	"local-event": "Its local event's record",
 	council: "Its council's record",
+	given: "What its task was given",
 });
 
 /**
@@ -438,6 +439,7 @@ function blockerOf(row, ctx) {
 		const size = misfitParts(row);
 		return [...(size === null ? [] : [...size, t("; ")]), ...(ctx?.role === "agent" ? [t("its login")] : [t(size === null ? "Login " : "login "), loginPart(row, ctx)]), t(" is on this machine alone")];
 	}
+	if (why === "given-host") return nameOf(row.owner) === null ? null : [t("Machine "), code(row.owner), t(" has a file this task was given, and does not answer or does not have its disk now. Start it or mount the disk, or take the file away on the task's page")];
 	if (why === "newer-release") return newerParts(row) ?? (nameOf(row.host) !== null ? [t("Machine "), code(row.host)] : null);
 	if (why === "lock-busy") return lockParts(row, ctx);
 	if (why === "wait-supersede" && nameOf(row.holder) !== null) return [t("Run "), code(row.holder)];
@@ -563,6 +565,8 @@ export const WAIT_REASONS = Object.freeze({
 	"deferred-start-reread": { short: "dated, their item unread", selfClears: true, levers: () => [] },
 	"podman-restart": { short: "waiting for Podman to restart", selfClears: true, levers: hostPage },
 	"netns-keeper": { short: "waiting for the network keeper", selfClears: true, levers: hostPage },
+	// Issue #1895: it goes on once that machine answers, or once a person takes the file away.
+	"given-host": { short: "waiting for the machine that keeps a file they need", selfClears: false, levers: (row) => hostPage({ host: row.owner }) },
 	"newer-release": { short: "waiting for their machine's upgrade", selfClears: false, levers: (row) => [...hostPage(row), page("See the update", "updates")] },
 	retry: { short: "in retry backoff", selfClears: true, levers: () => [] },
 });

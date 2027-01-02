@@ -333,6 +333,8 @@ task-create: created a task
 task-draft: let pi draft a task
 task-draft-stop: stopped a draft
 task-end: ended a task
+task-give: gave % something|gave a task something
+task-given-away: took away what % was given|took away what a task was given
 task-picture: added a picture to a new task
 task-start: started a task
 task-tell: changed who hears when a task is done

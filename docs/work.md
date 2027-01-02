@@ -407,6 +407,37 @@ too, and so does each task of [a goal](console.md#a-goal-as-several-tasks).
 `PI_TASK_DRAFT_COST_USD`, that stays the limit for both. pi sees as many as fit, the first ones first, and the draft says how many it saw and why no more: the limit, a model that
 cannot look at images, or a job image without [`taskDraftPictures`](job-image.md). The run gets them all.
 
+### Give a task something
+
+A supplier answers your mail, or somebody sends a price list for a task that runs already. Put it on the task (issue #1895): open the task, then **What it was
+given** under The rest of it, or drop the file anywhere on that page. Paste the mail, add files, and say under **From** who wrote it. Then choose:
+
+- **Add it, pi goes on** starts the automation that listens to comments in that repository, as a comment there would. The preview names it and the most it may
+  cost. Nothing is written on the issue.
+- **Only keep it** starts nothing. The next run of the task reads it.
+
+Where pi works on the task already, where it waits for an answer, and where no automation starts on a comment, nothing starts from it: the preview says which, and the
+thing is kept. A task on a folder and a pull request only keep it. A task that is done takes nothing, and neither does an issue that pi never worked on.
+
+- **What it takes**: a text of up to 20,000 characters, and up to 10 files of any kind, each at most 10 MB and 25 MB together. A longer text becomes a file by itself, cleaned the same way. All that one
+  task was given is at most 50 MB and 40 things.
+- **What is left out of a pasted text**: the lines on top of the mail, the mail it answers, mail addresses and phone numbers. The preview says what went, and whose words they are: the sender's name, or the site their mail comes from. **Leave nothing out of the
+  text** keeps it whole. A text or a text file with a password or a key in it is refused: add that as a [secret](secrets.md), so that pi can use it without reading it.
+- **What pi gets**: the text in its prompt, between marks that say whose words they are, and each file in `/job/given/`, which it can read and not change. Words of somebody else are data
+  to pi and give a run no right: a new site, a permission or a payment in them still takes your yes. What stands in a file is data too, also when you wrote it: write with it what pi should do. Every later run of the task gets it too, and a run of its pull request.
+  A run of a pull request from a fork gets none of it, and is told so. An automation that runs a command of its own finds it in `event.json`.
+- **Who sees it**: operators and pi. A viewer and an agent's token read how many things there are. **Also put the text on the issue** writes the text there as a comment, without addresses and
+  without files, for everybody who can read the issue.
+- **Where the files are**: on the disk of one machine, under `.given/` in its [files store](artifacts.md), and never in Valkey or on the forge. A machine without that store takes words alone. If that
+  machine is off when a run needs the file, or its disk is not mounted, the run waits and the task's page says for which machine. Start it, or take the file away. Do that too where the machine was
+  built anew and the file will not come back.
+- **How long**: as long as the record of the task. **Take it away** deletes it at once; what earlier runs made of it stays. A run that was asked for with it and that no machine took yet does not start.
+  A file you sent and gave to no task goes within the hour.
+- **A picture** (PNG, JPEG, WebP) is written anew without its hidden fields, such as the place. **Any other file is kept as it is**, a GIF too, also with the name of its author in it. pi-dispatch opens none: the page offers
+  it as a download only. It does not look for viruses either.
+
+If its run did not start, the task's page says why, with **Try again**. Nothing is given twice.
+
 ### A draft by pi
 
 You can let pi write the task from your words: **Draft it** in New task. It is a small paid job with a cap of its own, $0.05, and

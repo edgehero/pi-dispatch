@@ -1474,6 +1474,9 @@ passing, on the record — issue #80.)
   off, runs a command or starts several runs, where pi works on the issue or its pull request, or where a person is asked something on either: the comment alone is added. **It answers nothing**: its job carries no comment, so it is never taken for the answer to a
   question or for an approval. The words are data to pi as an issue's text is (`CONST-ISSUE-TEXT-IS-DATA`), and give the issue's author no rights. Once: the comment is asked for once, and one confirm starts at most one job.
 
+  **AMENDED 2027-01-02 (#1895): GIVE A TASK SOMETHING, the same start without a comment (`REQ-GIVEN-THINGS`).** A signed-in operator may give a task words and files that stand in pi-dispatch alone, and so start the one automation Add this to it would start, by the same confirm, held to the same place and digest, where pi does not work on it and
+  nobody is asked something; else it starts nothing. **The say-so is the operator's, also where the words are somebody else's**: a mail that is pasted starts nothing by itself, no tool, agent token, card or kept page gives one, and who wrote it gets no right. Nothing is written on the issue for it. What was given reaches every later run of the task as data (`CONST-ISSUE-TEXT-IS-DATA`), and no run for a pull request of a fork.
+
   **AMENDED 2026-12-20 (#1310): A GOAL, which opens issues and starts nothing.** A signed-in operator may confirm a goal of up
   to 8 tasks for one project with a roadmap, in New task or on the fleet chat's card bound to its very body (`chat-card`: the
   person's own session and ticket, never the fleet chat's or a tool's). **The say-so is the operator's**, as above. **It writes
@@ -2283,6 +2286,7 @@ passing, on the record — issue #80.)
 
 | Date | Change |
 |---|---|
+| 2027-01-02 (#1895, give a task something) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**: an operator who gives a task something starts the automation a comment there would start, without a comment. UNCHANGED, checked: **`CONST-ISSUE-TEXT-IS-DATA`**, which holds for what is given as it does for an issue's text, and **`CONST-BUDGET-BEFORE-TOKENS`**, since a run that waits for a file has reserved nothing. |
 | 2027-01-01 (#1876, any site for one project) | No term changed. **`CONST-EGRESS-POLICY-IN-THE-ARGV` UNCHANGED, checked**: the job's network and proxy stay in the argv, the switch travels in the same grant the worker writes and reads back before the job starts, and a proxy that cannot hold it gives the job its lists, so the policy is never wider than the worker can name. `CONST-TOKEN-SCOPED-PER-JOB` UNCHANGED, checked: what a job holds is the same. `CONST-VENUE-EGRESS-LAYER` UNCHANGED, checked: the OpenShell venues keep to the lists |
 | 2026-12-31 (#1698, it came back) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, Keep the goal moving: an issue that was there and takes a task's place holds up no task before it. UNCHANGED, checked: once in the plan's life, never past the Now limit, and never over what a person moved. |
 | 2027-01-01 (#1845, a limit after the tools ran, whatever the plan shows) | **`CONST-RETRY-INFRA-ONLY` AMENDED**, the Why and the Acceptance: a fresh reading that shows room no longer starts a job again whose tools ran, and another session than the root counts. |
