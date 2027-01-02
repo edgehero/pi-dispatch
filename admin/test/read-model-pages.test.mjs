@@ -67,6 +67,16 @@ async function prefixed(tag) {
   return redis;
 }
 
+/**
+ * A client of the reader's own kind whose keys all stand under `prefix` (issue #1900). Every suite shares one Valkey, and the
+ * reader looks up what each machine that went silent was doing (`host:seen`, away-reads.mjs): over plain keys it found the
+ * machines other suites had left there, and built a queue for up to ten of them.
+ */
+const ownKeys = (client, prefix) => {
+  client.options.keyPrefix = prefix;
+  return client;
+};
+
 const rec = (jobId, ms, extra = {}) => ({ jobId, kind: "github", target: "acme/web#1", flow: null, startedAt: iso(ms - MIN), endedAt: iso(ms), outcome: "completed", reason: null, host: "hosta", ...extra });
 const writeLocal = (logsDir, r) => writeFileSync(join(logsDir, `${sanitizeJobId(r.jobId)}.json`), JSON.stringify(r));
 const mirrorOf = (redis) => makeRunMirror({ redis, retentionDays: 30, now: () => AT });
@@ -1169,7 +1179,8 @@ test("createFleetReader on a real Valkey: a read-only reader reads two queues an
       const queue = makeQueue(connection, { ...opts, name: `${prefix}${name}` });
       return new Proxy(queue, { get: (target, key) => (key === "name" ? name : typeof target[key] === "function" ? target[key].bind(target) : target[key]) });
     },
-    readLiveHostsFn: async () => ({ hosts: [{ name: "mini1", routes: true }] }), discoverHostQueuesFn: async () => ({ names: [] }), nowFn: () => AT, ...seams,
+    readLiveHostsFn: async () => ({ hosts: [{ name: "mini1", routes: true }] }), discoverHostQueuesFn: async () => ({ names: [] }), nowFn: () => AT,
+    redisFn: (url, options) => ownKeys(makeRedisClient(url, options), `${prefix}own:`), ...seams,
   });
   const quiet = `pd1036r-${process.pid}-${Date.now()}-`;
   const usual = `pd1036w-${process.pid}-${Date.now()}-`;
@@ -1180,6 +1191,7 @@ test("createFleetReader on a real Valkey: a read-only reader reads two queues an
     const first = await reader.snapshot();
     assert.deepEqual(first.queueCounts.map((q) => [q.queue, q.paused]), [["pi-jobs", false], ["pi-jobs@mini1", false]]);
     assert.deepEqual(await keys(quiet), [], "two queues built and read, and no key written");
+    assert.deepEqual(await direct.keys(`${quiet}own:*`), [], "nor one by the reader's own client");
     // A pause of a queue with no meta key, through the queue the reader holds.
     assert.deepEqual(await reader.pauseQueue({ queue: "pi-jobs@mini1", paused: true }), { ok: true, paused: true, queue: "pi-jobs@mini1" });
     assert.deepEqual([await direct.hgetall(`bull:${quiet}pi-jobs@mini1:meta`), await keys(quiet)], [{ paused: "1" }, ["pi-jobs@mini1:events", "pi-jobs@mini1:meta"]]);
@@ -1197,13 +1209,14 @@ test("createFleetReader on a real Valkey: a read-only reader reads two queues an
     const running = (await reader.snapshot()).queueCounts.find((q) => q.queue === "pi-jobs@mini1");
     assert.deepEqual([running.paused, running.counts.paused, running.counts.waiting, await direct.hgetall(`bull:${quiet}pi-jobs@mini1:meta`)], [false, 0, 1, { "opts.maxLenEvents": "10000" }]);
     assert.equal(await direct.exists(`bull:${quiet}pi-jobs:meta`), 0, "the shared queue was read throughout and never written");
+    assert.deepEqual(await direct.keys(`${quiet}own:*`), [], "and the reader's own client wrote nothing to the end");
     // The panel's kind of reader builds its queues as before: each writes its meta hash.
     await writer.snapshot();
     assert.deepEqual(await keys(usual), ["pi-jobs:meta", "pi-jobs@mini1:meta"]);
   } finally {
     await reader.dispose();
     await writer.dispose();
-    const left = [...(await direct.keys(`bull:${quiet}*`)), ...(await direct.keys(`bull:${usual}*`))];
+    const left = (await Promise.all([`bull:${quiet}*`, `bull:${usual}*`, `${quiet}own:*`, `${usual}own:*`].map((of) => direct.keys(of)))).flat();
     if (left.length > 0) await direct.del(...left);
     direct.disconnect();
   }
@@ -4011,7 +4024,7 @@ async function readerOverProxy(tag) {
   const reader = createFleetReader({ valkeyUrl: proxy.url, logsDir, triggersPath: join(logsDir, "triggers.json") }, {
     makeQueueFn: asked,
     parseConnectionFn: (url, options) => parseConnection(url, bounded(options)),
-    redisFn: (url, options) => makeRedisClient(url, bounded(options)),
+    redisFn: (url, options) => ownKeys(makeRedisClient(url, bounded(options)), `${prefix}own:`),
     readLiveHostsFn: () => fleet.registry(),
     discoverHostQueuesFn: async () => ({ names: [] }),
     nowFn: () => AT,
@@ -4028,12 +4041,14 @@ async function readerOverProxy(tag) {
   const cleanup = async () => {
     proxy.thaw();
     await reader.dispose();
-    let cursor = "0";
-    do {
-      const [next, keys] = await direct.scan(cursor, "MATCH", `bull:${prefix}*`, "COUNT", 500);
-      cursor = String(next);
-      if (keys.length > 0) await direct.del(...keys);
-    } while (cursor !== "0");
+    for (const own of [`bull:${prefix}*`, `${prefix}own:*`]) {
+      let cursor = "0";
+      do {
+        const [next, keys] = await direct.scan(cursor, "MATCH", own, "COUNT", 500);
+        cursor = String(next);
+        if (keys.length > 0) await direct.del(...keys);
+      } while (cursor !== "0");
+    }
     direct.disconnect();
     proxy.close();
   };
