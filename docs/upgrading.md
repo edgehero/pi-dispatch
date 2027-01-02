@@ -262,6 +262,7 @@ for what an older receiver queued, and run those jobs again.
 | An older worker, receiver, poller or console, a grant with `classes`, `together` or a mode for each class, `mergeFloor`, an After a merge automation, or `run.followUp` without `run.resume` | `triggers.json` needs version 25 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it. A test of main and a follow-up without a session are job data version 29, which an older worker holds (`newer-release`) | Upgrade every host, and the job image before an After a merge automation with a skill, before anyone writes one ([5.9.0](#merge-classes-main-after-a-merge-and-changes-in-several-repositories-1315-1581-1319-1569)) |
 | An older worker, receiver, poller or console, a project or an automation held to [only this login or a group](subscription-auth.md#only-this-login) | `onlyLogins` needs `projects.json` version 9 or `triggers.json` version 28, so an older release refuses the file rather than move the work to another login: a running worker keeps its last good projects and holds every job while it reads such a triggers file, and one that restarts does not start. A job of such an automation is job data version 35, which an older worker holds (`newer-release`). `loginGroups` alone needs no version | Upgrade every host before anyone ticks it. Before you go back, take each `onlyLogins` out |
 | An older worker, receiver, poller or console, a model or review that names a [shared pool](model-pools.md), or a pool whose models go to [another agent](agents.md) | `triggers.json` needs version 27 for a pool's name and version 29 for `modelAgents` or a pool's `agents`, so an older worker holds every job while it reads the file, and an older receiver or poller keeps the triggers it had. Their jobs are job data version 30 and 36, which an older worker holds (`newer-release`). The block `modelPools` alone needs no version | Upgrade every host before an automation names one |
+| An older worker, receiver, poller or console, a [command that writes a roadmap](roadmaps.md#a-command-that-writes-it) | `projects.json` needs version 11 and `triggers.json` version 30 for it, so a running worker keeps its last good projects and holds every job while it reads such a triggers file, and one that restarts does not start. An older receiver or poller keeps the triggers it had. An older job image is refused before it spends (`job-image-command-source-unsupported`) | Upgrade every host and the job image before a project names a command |
 | An older worker, a new task or a draft [with pictures](work.md) | Its job is job data version 37, which an older worker holds (`newer-release`) until one of 5.9.1 takes it, spending nothing. An older job image drafts from the words alone, and New task says so | Upgrade every worker, then the consoles |
 | An older worker or console, a request with a [table, a picture](questions.md#a-table-in-a-request), a photo or steps you can do | It is a question record of version 6 to 9. An older worker or console leaves it alone and says that a newer release wrote it, so nobody can answer it there | Upgrade the workers and the consoles in one window, and an always-on automation's page only after that |
 | An older worker, pi's look at the goals, its draft of a goal's tasks or of a To do's steps, and an answer that sends pi another way | Job data version 31 to 34, which an older worker holds (`newer-release`) without spending. An older job image is refused before it spends, with a reason that ends in `-draft-unsupported` | Upgrade the job image with the workers |
@@ -618,6 +619,16 @@ What else is different:
 - **A failed folder run that an event started leaves Needs you** once the same automation worked there again.
 
 There is nothing to move. An older worker or receiver keeps its own rule, so update them together.
+
+### A command of yours can write a roadmap (#1848)
+
+A project may name one command of your deployment that writes its roadmap, in `projects.json`: `"roadmap": { ..., "command": "<name>" }`. A cron
+entry may then hold `run.roadmap` beside `run.command` ([how](roadmaps.md#a-command-that-writes-it)). Nothing changes for a project that
+names none.
+
+- **Before you use it**, upgrade every worker, receiver, poller and console, and the job image.
+- **`PI_COMMAND_SOURCE` is pi-dispatch's own name from now on.** A secret called that, in `run.secrets`, a secret profile or a project's
+  secrets, is refused: give yours another name.
 
 ### A fix needs five runs from before it (#1652)
 

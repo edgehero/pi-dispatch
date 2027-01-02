@@ -1136,13 +1136,14 @@ export const ALLOWANCE_UNREAD = "The dispatch_run hourly allowance could not be 
  * before enqueue. Neither a preview nor a page load may spend that allowance.
  */
 export async function checkDispatchRun({
-  folder, flow, aiInvoked = true, consumeRate = true, env = process.env,
+  folder, flow, command = undefined, aiInvoked = true, consumeRate = true, env = process.env,
   readFlowGateFn = readFlowGate, gitDirtyFn = gitDirty, localRepoProblemFn = localRepoProblem,
   revParseHeadFn = revParseHead, redisFn = makeRedisClient, now = () => Date.now(), connectTimeoutMs = VALKEY_COMMAND_TIMEOUT_MS,
 }) {
   // 1. flow required (both paths). Cheapest and most definitive: a flowless AI trigger is refused, and the
   // tool's `flow` is mandatory even though the CLI's `--flow` is optional.
-  if (typeof flow !== "string" || flow.trim() === "") {
+  // `command` (issue #1848) is Update now's alone, for a roadmap that a command of the deployment keeps: there is no flow to name or to gate.
+  if (command === undefined && (typeof flow !== "string" || flow.trim() === "")) {
     return { refused: "no flow — a flow is required to trigger a run" };
   }
 
@@ -1153,7 +1154,7 @@ export async function checkDispatchRun({
   // of a job the runner would refuse. Everywhere else the exclusion is STRUCTURAL, not a check:
   // dispatch_run's params are exactly {folder, flow, task} and dispatch_trigger_add/_edit carry no
   // command parameter, so this refusal exists only to catch a command smuggled into the flow field.
-  if (flow.trim().startsWith("/")) {
+  if (command === undefined && flow.trim().startsWith("/")) {
     return {
       refused: `flow '${flow}' names a command, not a flow — commands are not AI-triggerable; a registered extension command runs only from a reviewed triggers.json entry (run.command)`,
     };
@@ -1183,7 +1184,7 @@ export async function checkDispatchRun({
   // 4. aiInvoked ONLY -- committed flow gate at the pre-agent SHA. The sha is resolved here and NOT pinned
   // into job data: the worker re-resolves at prepare, and the enqueue->run TOCTOU window is accepted
   // (DES-AI-TRIGGER-FLOW-GATE). Only an exact `ai-trigger: allow` passes.
-  if (aiInvoked) {
+  if (aiInvoked && command === undefined) {
     const notTriggerable = `flow '${flow}' is not AI-triggerable (.pi/skills/${flow}/SKILL.md needs ai-trigger: allow at HEAD)`;
     const sha = revParseHeadFn(folder);
     if (typeof sha !== "string" || sha.trim() === "") return { refused: notTriggerable };

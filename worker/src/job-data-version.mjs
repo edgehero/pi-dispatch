@@ -19,7 +19,7 @@ import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 import { neededVersion, valueNeededVersion } from "./store-version.mjs";
 
 /** The highest job data version this build reads. */
-export const JOB_DATA_VERSION = 39;
+export const JOB_DATA_VERSION = 40;
 
 /** What makes a job the recovery of a lost run (recovery-queue.mjs `recoveryDataOf`). A job made of a run's data for anything else is no recovery. */
 export const RECOVERY_FIELDS = Object.freeze(["recoveryOf", "recovery", "recoverBy", "recoveryOfCreatedAt"]);
@@ -110,6 +110,8 @@ export const JOB_DATA_FIELD_VERSIONS = Object.freeze({ onlyLoginsAsked: 35, fixD
  * same reason: an older worker knows no pool by its name.
  */
 export const JOB_DATA_VALUE_VERSIONS = Object.freeze({
+	// Issue #1848: a command that keeps a roadmap, at 40. An older worker runs it as any command, and nothing checks that its project names it.
+	command: (command, data) => (command !== undefined && data?.roadmap !== undefined ? 40 : 1),
 	// Issue #1843: work that another agent than pi began, at 39. An older worker has none to go on with, and would refuse it.
 	agent: (agent) => agent === undefined || agent === "pi" ? 1 : 39,
 	// Issue #1778: a pool that splits a model between its agents, at 36. An older worker refuses the pool as one it cannot read.

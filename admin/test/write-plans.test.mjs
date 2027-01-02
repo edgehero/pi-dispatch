@@ -1107,3 +1107,23 @@ test("auxiliary billing grants and their near misses remain hand-authored, inclu
     }
   }
 });
+
+test("every write of the projects file keeps the command a person let write a roadmap, and no roadmap settings set one (#1848)", () => {
+  const { paths, restore } = deployment();
+  try {
+    writeFileSync(paths.projectsFile, JSON.stringify({ version: 11, projects: [{ id: "shop", members: ["github:acme/shop"], roadmap: { mode: "keep", command: "plan" } }, { id: "tools", members: ["github:acme/tools"], roadmap: { mode: "keep" } }] }));
+    const roadmaps = () => { const doc = JSON.parse(readFileSync(paths.projectsFile, "utf8")); return [doc.version, ...doc.projects.map((p) => p.roadmap.command)]; };
+    for (const step of [
+      () => plans.planProjectEdit({ params: { id: "shop", name: "Shop" }, paths, env: {} }),
+      () => plans.planRoadmapSettings({ params: { id: "shop", mode: "advise" }, paths, env: {} }),
+      () => plans.planRoadmapSettings({ params: { id: "tools", mode: "advise", command: "plan" }, paths, env: {} }),
+    ]) {
+      const made = step();
+      assert.ok(made.plan, made.refusal);
+      assert.ok(writeProjects({ ...made.plan.writeArgs, expect: null }).ok);
+      assert.deepEqual(roadmaps(), [11, "plan", undefined]);
+    }
+  } finally {
+    restore();
+  }
+});

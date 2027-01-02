@@ -31,7 +31,7 @@ import { DECISIONS_MAX, DECISION_CHOICES } from "@edgehero/pi-dispatch/roadmap-d
 import { councilFlagged } from "../../council-view.mjs";
 import { clockHtml, durText, moneyHtml } from "./common.mjs";
 import { projectSlot } from "./overview.mjs";
-import { ROADMAP_LANE_LABELS, roadmapModel } from "./roadmap.mjs";
+import { ROADMAP_LANE_LABELS, roadmapModel, updateCommand } from "./roadmap.mjs";
 import { ROADMAP_PARTS, councilAt, councilLine, refHtml, roadmapHeadEnd, roadmapItemHref, whyWaits } from "./roadmap-tab.mjs";
 import { itemMark } from "../needs-you.mjs";
 
@@ -141,7 +141,7 @@ export function roadmapUpdateModel(view) {
   if (view && models.has(view)) return models.get(view);
   const m = roadmapModel(view);
   const newestRow = m.log.find(isFlow) ?? null;
-  const last = m.last ?? (newestRow === null ? null : { at: newestRow.at, outcome: newestRow.outcome, reason: null, jobId: newestRow.writer?.jobId ?? null });
+  const last = m.last ?? (newestRow === null ? null : { at: newestRow.at, outcome: newestRow.outcome, reason: null, jobId: newestRow.writer?.jobId ?? null, command: newestRow.writer?.command });
   const jobId = typeof last?.jobId === "string" ? last.jobId : null;
   const at = atOf(last?.at);
   // The log row a kept update wrote (keep and drive modes); a refused update and an advise one write none.
@@ -238,7 +238,8 @@ export function roadmapUpdateHeadline(view) {
   const tag = html`<span class="wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}">${m.id}</span>`;
   if (u.last === null) return html`${tag} ${u.running ? "Its first update is running." : "No update has run yet."}`;
   const spent = Number.isSafeInteger(u.record?.dollars?.settledMicros) ? html` It paid ${moneyHtml(u.record.dollars.settledMicros)}.` : null;
-  return html`${tag} ${Number.isFinite(u.at) ? html`At ${clockHtml(u.at, m.now)}` : "At a time not recorded"}${u.last.outcome === "refused" ? ", and it was refused" : null}.${spent}`;
+  const by = updateCommand(u.last) === null ? null : html` The command <span class="code">${updateCommand(u.last)}</span> ran it.`;
+  return html`${tag} ${Number.isFinite(u.at) ? html`At ${clockHtml(u.at, m.now)}` : "At a time not recorded"}${u.last.outcome === "refused" ? ", and it was refused" : null}.${by}${spent}`;
 }
 
 /** At the head's end: the way back to the roadmap. */

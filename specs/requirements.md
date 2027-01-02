@@ -17895,6 +17895,22 @@ it needs, and what its Confirm opens, places, links and starts. Nothing is made 
 plans because text from outside asks it to. Tests: `admin/test/console-goal.test.mjs`, `chat-service.test.mjs`,
 `agent-policy.test.mjs`.
 
+## REQ-ROADMAP-COMMAND
+
+Issue #1848. A command of the deployment may write a project's roadmap, where a person says which one.
+
+- **Behavior**: a cron entry on a folder may hold `run.roadmap` beside `run.command`. Its job runs only where the project names that command
+  as `roadmap.command` in projects.json; each other command is refused before its container and spends nothing. The command is the
+  deployment's own, from a staged package or the overlay's extensions, and never one the repository registered. The update is then
+  judged, bounded and kept as a flow's is, and the pages say which command wrote it.
+- **Why**: where a project's order follows from facts, a model is paid to copy a list that a script already made.
+- **Who may allow it**: the person who writes projects.json. No tool, no agent, no job and no console action writes the name.
+- **Acceptance**: the named command writes a roadmap and the page names it; another command, another project's, one in other letters and `name:1`
+  are refused with a sentence that names the setting; the name taken away while the job runs refuses its update; a repository's own command of
+  that name is refused, alone and beside the deployment's; an image that cannot tell where a command comes from is refused before the job spends;
+  doctor and the Roadmap tab say that a schedule's command is not named; a job that runs a command and keeps no roadmap is as it was.
+- **Not covered**: an extension in the folder runs inside the job and can write its outbox, as it can in a flow's job.
+
 ## REQ-ROADMAPS
 
 - **AMENDED 2026-12-28 (#1674)**: a project's goals are `REQ-GOALS`'. The first item below, that a goal is a name and a day in `projects.json` and shared by its name, says how the goals of that file are read, and no longer what a goal is; that nothing
@@ -18304,6 +18320,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2027-01-02 (#1848, a command that writes a roadmap) | NEW **`REQ-ROADMAP-COMMAND`**. **`REQ-ROADMAPS`** is UNCHANGED for a flow. |
 | 2027-01-02 (#1652, question 8: a fix needs runs from before it) | **`REQ-ZERO-TOUCH-RATE` AMENDED**, the #1314 bullet: helping, no change and worse each need 5 runs from before the fix beside the 10 after it, the owner's answer. UNCHANGED, checked: the two rates, equal spans, and unknown where a day is not covered or the questions were read in part. A fix with no run before it was unknown and is observing. |
 | 2027-01-01 (#1876, any site for one project) | **`REQ-EGRESS-ANY-SITE` NEW**: a person lets one project's jobs reach every public site nobody blocks, what stays shut, what the preview says, and what is kept of it. **`REQ-EGRESS-ALLOWLIST` AMENDED**, which names it. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, `project-any-site` and the machines' `issue-writers`. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, Network and a project's Settings. UNCHANGED, checked: `REQ-PRIVATE-ENDPOINTS` (a declared endpoint is reached as before and no switch opens one that is not) |
 | 2027-01-01 (#1872, Done under the steps) | **`REQ-QUESTION-LIFECYCLE` AMENDED**, "A To do": NEW "How it ends stands where its steps end" and "What stopped pi has its button on its own line". **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a To do on its task: the form of three choices is gone; its end under the steps, the other answers beside them, the press in every list, and what its task says once it is reported. **`REQ-EGRESS-ALLOWLIST` AMENDED**: where a closed site stands. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW `todo-look`. UNCHANGED, checked: that nobody but a person reports a To do or opens a site, and what each answer tells pi. |

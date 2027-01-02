@@ -36,7 +36,7 @@ import { parseTaskKinds } from "./task-kinds.mjs";
 import { hiddenCharacter, outOfSight, SHAPING, withoutHidden } from "./unseen.mjs";
 
 /** The highest schema version this build reads. A file declaring a higher one is refused loudly. */
-export const PROJECTS_VERSION = 10;
+export const PROJECTS_VERSION = 11;
 
 /**
  * Each project field whose ABSENCE an older build would misread, with the version that introduced it (issue #761,
@@ -98,8 +98,20 @@ export const ROADMAP_ALONE_VERSIONS = Object.freeze({ "into-now": 5, "out-of-now
 export const ROADMAP_GOALS_MAX = 600;
 export const ROADMAP_DEFAULTS = Object.freeze({ mode: "off", goals: null, hour: null, nowLimit: 2, movesPerUpdate: 3, alone: ROADMAP_ALONE_DEFAULT });
 
-/** The version a project's roadmap settings need: the field's own, or a word's of its `alone`. */
-export const roadmapVersionFor = (roadmap) => Math.max(PROJECTS_FIELD_VERSIONS.roadmap, ...(Array.isArray(roadmap?.alone) ? roadmap.alone : []).map((word) => ROADMAP_ALONE_VERSIONS[word] ?? 1));
+/** The version that brought a roadmap's `command` (issue #1848): an older build refuses the key, so the file says it first. */
+export const ROADMAP_COMMAND_VERSION = 11;
+/**
+ * The name of a command that may write a roadmap (issue #1848): letters, digits, `.`, `_` and `-`. No `:`, since pi tells two commands of one name apart as
+ * `name:1` and `name:2`, and a name with one could mean a repository's own.
+ */
+export const ROADMAP_COMMAND_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+/** The name in a `run.command` line, by pi's own parse: the text before the first space. */
+export const commandNameOf = (command) => (typeof command === "string" ? command.split(" ", 1)[0] : null);
+/** Whether `settings`, a project's roadmap, lets the command line `command` write it. */
+export const roadmapTakesCommand = (settings, command) => typeof settings?.command === "string" && settings.command === commandNameOf(command);
+
+/** The version a project's roadmap settings need: the field's own, its command's, or a word's of its `alone`. */
+export const roadmapVersionFor = (roadmap) => Math.max(PROJECTS_FIELD_VERSIONS.roadmap, typeof roadmap?.command === "string" ? ROADMAP_COMMAND_VERSION : 1, ...(Array.isArray(roadmap?.alone) ? roadmap.alone : []).map((word) => ROADMAP_ALONE_VERSIONS[word] ?? 1));
 
 /**
  * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps?, council?, goal?, egress?, optOut?, taskKinds?, progress?, logins?, onlyLogins?, anySite? }`) needs: the LOWEST that expresses
@@ -248,6 +260,9 @@ function parseProjectsText(text, path, write) {
 	// Issue #1363: and for a goal, and for a word of a roadmap's `alone` an older build does not know.
 	const goal = projects.findIndex((project) => project.goal !== undefined);
 	if (goal !== -1 && version < PROJECTS_FIELD_VERSIONS.goal) throw configError(`project at index ${goal} ("${projects[goal].id}"): goal needs "version": ${PROJECTS_FIELD_VERSIONS.goal} in this file, so that an older console refuses the file rather than drop the field: ${path}`);
+	// Issue #1848: and for the command that may write a roadmap.
+	const commanded = projects.findIndex((project) => typeof project.roadmap?.command === "string");
+	if (commanded !== -1 && version < ROADMAP_COMMAND_VERSION) throw configError(`project at index ${commanded} ("${projects[commanded].id}") roadmap: command needs "version": ${ROADMAP_COMMAND_VERSION} in this file, so that an older release refuses the file rather than drop the field: ${path}`);
 	const wide = projects.findIndex((project) => (project.roadmap?.alone ?? []).some((word) => (ROADMAP_ALONE_VERSIONS[word] ?? 1) > version));
 	if (wide !== -1) throw configError(`project at index ${wide} ("${projects[wide].id}") roadmap: alone needs "version": ${roadmapVersionFor(projects[wide].roadmap)} in this file for ${projects[wide].roadmap.alone.filter((word) => Object.hasOwn(ROADMAP_ALONE_VERSIONS, word)).join(", ")}, so that an older build says the file is newer than it: ${path}`);
 	// Issue #1416: the same for a project's egress lists: a block an older build does not know is a host that opens again.
@@ -445,12 +460,13 @@ export function mergeShadowFreed(before, after) {
  * (the daily update's UTC hour), `nowLimit` (1 to 10, default 2), `movesPerUpdate` (0 to 20 moves from one lane to
  * another an update may make alone, default 3) and `alone` (what keep mode changes alone, of `ROADMAP_SETTING_ALONE`;
  * reorder, next-later and add-later where it is absent). `into-now` and `out-of-now` go together or not at all: a flow that
- * could only fill Now would stop at its limit, and one that could only empty it would. Any other key refuses the file; an absent one takes its default (`ROADMAP_DEFAULTS`). Goals are never
+ * could only fill Now would stop at its limit, and one that could only empty it would. `command` (issue #1848) names the one command of the
+ * deployment that may write it beside a flow, absent for none; a person writes it in the file, and no tool does. Any other key refuses the file; an absent one takes its default (`ROADMAP_DEFAULTS`). Goals are never
  * echoed in a refusal: they are free text.
  */
 export function parseRoadmapSettings(raw, at, path, { write = false } = {}) {
 	if (raw === null || typeof raw !== "object" || Array.isArray(raw)) throw configError(`${at}: must be an object: ${path}`);
-	const known = new Set(["mode", "goals", "hour", "nowLimit", "movesPerUpdate", "alone"]);
+	const known = new Set(["mode", "goals", "hour", "nowLimit", "movesPerUpdate", "alone", "command"]);
 	for (const key of Object.keys(raw)) if (!known.has(key)) throw configError(`${at}: unknown key ${JSON.stringify(key).slice(0, 40)} (roadmap takes ${[...known].join(", ")}): ${path}`);
 	if (!ROADMAP_SETTING_MODES.includes(raw.mode)) throw configError(`${at}: mode must be one of ${ROADMAP_SETTING_MODES.join(", ")}: ${path}`);
 	const out = { ...ROADMAP_DEFAULTS, mode: raw.mode };
@@ -473,6 +489,10 @@ export function parseRoadmapSettings(raw, at, path, { write = false } = {}) {
 		if (half.length === 1) throw configError(`${at}: alone lists ${half[0]} without ${ROADMAP_ALONE_NOW.find((k) => k !== half[0])}; the two go together: ${path}`);
 		out.alone = Object.freeze([...raw.alone]);
 	}
+	if (raw.command !== undefined) {
+		if (typeof raw.command !== "string" || !ROADMAP_COMMAND_RE.test(raw.command)) throw configError(`${at}: command must be the name of one command, 1 to 64 letters, digits, ".", "_" or "-", with no "/" and no arguments: ${path}`);
+		out.command = raw.command;
+	}
 	return Object.freeze(out);
 }
 
@@ -489,6 +509,7 @@ export function storedRoadmap(r) {
 		...(Number.isSafeInteger(r.nowLimit) && { nowLimit: r.nowLimit }),
 		...(Number.isSafeInteger(r.movesPerUpdate) && { movesPerUpdate: r.movesPerUpdate }),
 		...(Array.isArray(r.alone) && { alone: [...r.alone] }),
+		...(typeof r.command === "string" && { command: r.command }),
 	};
 }
 

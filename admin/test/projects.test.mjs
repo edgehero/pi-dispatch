@@ -134,7 +134,7 @@ test("writeProjects refuses what the worker would refuse, and writes nothing", (
     assert.equal(fs.files.get("p.json"), before);
     assert.deepEqual(fs.ops, []);
   }
-  const newer = memFs({ "p.json": JSON.stringify({ version: 11, projects: [] }) });
+  const newer = memFs({ "p.json": JSON.stringify({ version: 12, projects: [] }) });
   assert.match(writeProjects({ projectsPath: "p.json", fs: newer, mutate: (l) => l }).invalid, /newer pi-dispatch/, "a newer file is never re-stamped");
   assert.match(writeProjects({ projectsPath: null, fs: memFs(), mutate: (l) => l }).invalid, /PI_PROJECTS_FILE is unset/);
   const missing = memFs();

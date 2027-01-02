@@ -49,7 +49,7 @@ request as too long (`container-infra-exit` with `context-overflow`) is not one 
 | `provider` | an AI provider, or the plan or key that pays for it | `container-infra-exit`, `provider-auth-refused`, `provider-unconfigured`, `credential-expired`, `subscription-usage-unread`, `auth-reauth-required`, `auth-refresh-uncertain`, `auth-store-unavailable`, `auth-usage-unavailable`, `auth-snapshot-too-short`, `auth-adapter-unavailable`, `agent-signed-out` |
 | `secrets` | the source of a secret, on a machine, or what one automation asks of it | `secret-unresolved`, `secret-resolver-unreachable` |
 | `forge` | a forge | none of its own, only where the worker knows it |
-| `setup` | the setup of a machine, for what one automation asks for; a broken settings file and a container runtime that may not be used, for every job there | `config-refused`, `model-relay-refused`, `settings-overlay-invalid`, `backend-unblessed`, `backend-floor-unobserved`, `job-user-unmappable`, `podman-conf-widens-job`, `egress-lists-unenforced`, `egress-helper-outdated`, `private-endpoint-unknown`, `private-endpoint-proxy-outdated`, `openshell-gateway-not-local`, `openshell-global-policy`, `openshell-landlock-missing`, `openshell-gateway-untested`, `openshell-bind-mounts-disabled`, `openshell-ptrace-scope-unprotected`, `openshell-ptrace-scope-too-strict`, `secret-profile-unknown`, `secret-profile-ambiguous`, `secret-bundle-profile-unknown`, `secret-bundle-profile-ambiguous`, `sessions-dir-unset`, `recover-store-unset`, `skills-dir-missing`, `skills-dir-unreadable`, `mcp-config-invalid`, `mcp-server-unknown`, `mcp-sign-in-needed`, `mcp-sign-in-ended`, `mcp-sign-in-changed`, `mcp-sign-in-unconfirmed`, `mcp-unavailable`, `mcp-command-missing`, `job-image-forge-unsupported`, `job-image-replicas-unsupported`, `job-image-commands-unsupported`, `job-image-exclude-tools-unsupported`, `job-image-load-exclusions-unsupported`, `job-image-model-policy-unsupported`, `job-image-model-failover-unsupported`, `job-image-model-roles-unsupported`, `job-image-merge-policy-unsupported`, `job-image-subscription-auth-unsupported`, `job-image-subscription-roles-unsupported`, `job-image-subscription-allowance-unsupported`, `job-image-cost-cap-unsupported`, `job-image-any-uid-unsupported`, `job-image-mcp-unsupported`, `job-image-mcp-sign-in-unsupported`, `job-image-forge-mcp-unsupported`, `job-image-notes-unsupported`, `job-image-view-propose-unsupported`, `job-image-await-input-unsupported`, `job-image-questions-unsupported`, `job-image-approval-gates-unsupported`, `job-image-approval-auth-unsupported`, `job-image-model-relay-unsupported`, `job-image-progress-unsupported`, `job-image-recover-unsupported`, `job-image-secret-files-unsupported`, `job-image-steer-unsupported`, `job-image-main-check-unsupported`, `job-image-run-thinking-level-unsupported`, `job-image-sandbox-layout-unsupported`, `job-image-observable-runner-unsupported`, `agent-trial-failed` |
+| `setup` | the setup of a machine, for what one automation asks for; a broken settings file and a container runtime that may not be used, for every job there | `config-refused`, `model-relay-refused`, `settings-overlay-invalid`, `backend-unblessed`, `backend-floor-unobserved`, `job-user-unmappable`, `podman-conf-widens-job`, `egress-lists-unenforced`, `egress-helper-outdated`, `private-endpoint-unknown`, `private-endpoint-proxy-outdated`, `openshell-gateway-not-local`, `openshell-global-policy`, `openshell-landlock-missing`, `openshell-gateway-untested`, `openshell-bind-mounts-disabled`, `openshell-ptrace-scope-unprotected`, `openshell-ptrace-scope-too-strict`, `secret-profile-unknown`, `secret-profile-ambiguous`, `secret-bundle-profile-unknown`, `secret-bundle-profile-ambiguous`, `sessions-dir-unset`, `recover-store-unset`, `skills-dir-missing`, `skills-dir-unreadable`, `mcp-config-invalid`, `mcp-server-unknown`, `mcp-sign-in-needed`, `mcp-sign-in-ended`, `mcp-sign-in-changed`, `mcp-sign-in-unconfirmed`, `mcp-unavailable`, `mcp-command-missing`, `job-image-forge-unsupported`, `job-image-replicas-unsupported`, `job-image-commands-unsupported`, `job-image-command-source-unsupported`, `job-image-exclude-tools-unsupported`, `job-image-load-exclusions-unsupported`, `job-image-model-policy-unsupported`, `job-image-model-failover-unsupported`, `job-image-model-roles-unsupported`, `job-image-merge-policy-unsupported`, `job-image-subscription-auth-unsupported`, `job-image-subscription-roles-unsupported`, `job-image-subscription-allowance-unsupported`, `job-image-cost-cap-unsupported`, `job-image-any-uid-unsupported`, `job-image-mcp-unsupported`, `job-image-mcp-sign-in-unsupported`, `job-image-forge-mcp-unsupported`, `job-image-notes-unsupported`, `job-image-view-propose-unsupported`, `job-image-await-input-unsupported`, `job-image-questions-unsupported`, `job-image-approval-gates-unsupported`, `job-image-approval-auth-unsupported`, `job-image-model-relay-unsupported`, `job-image-progress-unsupported`, `job-image-recover-unsupported`, `job-image-secret-files-unsupported`, `job-image-steer-unsupported`, `job-image-main-check-unsupported`, `job-image-run-thinking-level-unsupported`, `job-image-sandbox-layout-unsupported`, `job-image-observable-runner-unsupported`, `agent-trial-failed` |
 | `unknown` | something the worker has no word for | `worker-error` |
 
 Where the worker knows more, the cause is a more exact one: a `worker-error` of a forge that did not answer is `forge`.
@@ -471,6 +471,14 @@ A roadmap job's project has its roadmap off in projects.json. Nothing was spent.
 
 What to do: turn the project's roadmap on (`mode` advise, keep or drive), or remove the trigger. See
 [roadmaps.md](roadmaps.md).
+
+### roadmap-command-not-allowed
+
+A roadmap job runs a command, and its project does not name that command as `roadmap.command` in projects.json. Nothing was
+spent.
+
+What to do: name the command there, or have the trigger run a flow. See
+[roadmaps.md](roadmaps.md#a-command-that-writes-it).
 
 ### roadmap-snapshot-oversize
 
@@ -1131,6 +1139,13 @@ The image does not declare replica support, so its guardrails would name the wro
 ### job-image-commands-unsupported
 
 The image does not declare command support, so its runner would not dispatch `run.command`.
+
+### job-image-command-source-unsupported
+
+A command writes this project's roadmap, and the image does not declare `commandSource`. Its runner would not check that the
+command is the deployment's own and not one of the same name from the repository. Nothing was spent.
+
+What to do: rebuild the job image from this release. See [roadmaps.md](roadmaps.md#a-command-that-writes-it).
 
 ### job-image-load-exclusions-unsupported
 
@@ -2312,6 +2327,7 @@ and if refused, why. See [roadmaps.md](roadmaps.md).
 | `plan-not-regular-file` | The update was not a plain file. | Check the flow. |
 | `plan-unreadable` | The update file could not be read. | Check the worker log. |
 | `roadmap-no-project` | The project left projects.json while the job ran. | Nothing, if it is gone for good. |
+| `roadmap-command-not-allowed` | The project stopped naming the command that wrote it (`roadmap.command`) while the job ran. | Name it again if its updates should apply. |
 | `roadmap-off` | The project's roadmap was turned off while the job ran. | Turn it on again if updates should apply. |
 | `roadmap-unreadable` | The stored roadmap could not be read; nothing was written over it. | Check the worker log and the roadmap audit file. |
 | `plan-invalid` | The update broke a rule of the roadmap format; nothing applied. | The run page names the field and rule. |

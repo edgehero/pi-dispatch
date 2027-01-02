@@ -80,6 +80,8 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		// command this job dispatches instead of a prompt. `null` (the overwhelmingly common state)
 		// means a prompt job, byte-identical to every job before the feature.
 		command,
+		// Issue #1848: whether that command must be the deployment's own, a staged package's or the overlay's.
+		deploymentCommand: parseCommandSource(env, command),
 		// INT-CONTAINER-JOB-INPUTS (issue #291): the trigger's run.excludeTools -- the pi tool names to
 		// withhold from createAgentSession. `[]` (the overwhelmingly common state) means the full pinned
 		// default set, byte-identical to every job before the feature.
@@ -774,6 +776,15 @@ function parseExcludeToolsStrict(env, name) {
 	throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to stop a job on a tool name no staged package or overlay extension brought, or leave it unset)`);
 }
 
+// env-internal PI_COMMAND_SOURCE: the worker's own per-job input (INT-CONTAINER-JOB-INPUTS), set only for a command that writes a roadmap.
+export function parseCommandSource(env, command) {
+	const raw = env.PI_COMMAND_SOURCE;
+	if (raw === undefined || raw === "") return false;
+	if (raw !== "deployment") throw configError('invalid PI_COMMAND_SOURCE: want "deployment", or leave it unset');
+	if (command === null) throw configError("PI_COMMAND_SOURCE is set on a job with no PI_COMMAND");
+	return true;
+}
+
 /**
  * The command NAME inside a run.command string -- pi's own parse, verbatim (text to the first space,
  * dist/core/agent-session.js _tryExecuteExtensionCommand). Exported so run-job's pre-prompt
@@ -1045,7 +1056,7 @@ function parseAgent(env, { resident, layout }) {
 	if (agent === undefined) return null;
 	if (!OTHER_AGENTS.includes(agent)) throw configError("PI_AGENT names an agent this image has no adapter for");
 	if (resident || layout !== "mounts") throw configError("a job of another agent runs in a container of its own on this machine");
-	for (const name of ["PI_COMMAND", "PI_PACKAGES", "PI_STEER", "PI_RECOVER", "PI_RECOVERING", "PI_QUESTION_PAUSE", "PI_FORK_ENTRY", "PI_MAX_COST_MICROS", "PI_ALLOWED_MODELS", "PI_SUBSCRIPTION_ALLOWANCE_MICROS", "PI_SUBSCRIPTION_AUTH"]) if (env[name] !== undefined && env[name] !== "") throw configError(`${name} is set, which a job of ${agent} can't have`);
+	for (const name of ["PI_COMMAND", "PI_COMMAND_SOURCE", "PI_PACKAGES", "PI_STEER", "PI_RECOVER", "PI_RECOVERING", "PI_QUESTION_PAUSE", "PI_FORK_ENTRY", "PI_MAX_COST_MICROS", "PI_ALLOWED_MODELS", "PI_SUBSCRIPTION_ALLOWANCE_MICROS", "PI_SUBSCRIPTION_AUTH"]) if (env[name] !== undefined && env[name] !== "") throw configError(`${name} is set, which a job of ${agent} can't have`);
 	return agent;
 }
 

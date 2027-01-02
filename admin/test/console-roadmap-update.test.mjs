@@ -6,6 +6,8 @@ import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.m
 import { ROADMAP_PLAN_WORDS, ROADMAP_SNAPSHOT_ITEM_WORDS, ROADMAP_SNAPSHOT_WORDS, UPDATE_ROWS_MAX, roadmapChangeWords, roadmapUpdateModel } from "../src/console/panels/roadmap-update.mjs";
 import { ROADMAP_CHANGE_OUTCOMES, ROADMAP_PLAN_KEYS, roadmapId } from "@edgehero/pi-dispatch/roadmap-plan";
 import { buildRoadmapSnapshot } from "../../worker/src/roadmap-snapshot.mjs";
+import { roadmapModel, writerText } from "../src/console/panels/roadmap.mjs";
+import { roadmapHeadEnd, roadmapKeep, statesHtml } from "../src/console/panels/roadmap-tab.mjs";
 import { ROADMAP_ITEM_LOG_ROWS } from "../src/roadmap-view.mjs";
 
 // Issue #1363: the newest update of a project's roadmap on its own page, as the WorkRoadmapRunCalm card draws it (#1720): what waits for
@@ -306,4 +308,26 @@ test("its load reads the newest update's run record, and drive's last started ru
   assert.equal(none.roadmapUpdateRun, undefined);
   const failing = { now: () => NOW, fleet: { snapshot: async () => data().snapshot, runById: async () => { throw new Error("down"); } }, roadmap: { read: async () => read() } };
   assert.deepEqual((await loadPageData("project-roadmap-update", { id: "web" }, failing, { role: "operator" })).roadmapUpdateRun, { unreadable: true }, "a record that does not answer is said");
+});
+
+test("a command that wrote the roadmap is named wherever a flow would be, and one the project does not name is said to be refused (#1848)", async () => {
+  const wrote = { kind: "roadmap-job", jobId: JOB, command: "plan" };
+  const html = await page(data({ r: read({ log: [{ ...row, writer: wrote }], last: { at: AT, outcome: "applied", reason: null, jobId: JOB, command: "plan" } }) }));
+  assert.match(text(html), /The command plan ran it\./);
+  assert.doesNotMatch(text(await page(data())), /The command/);
+  assert.match(text(String(writerText({ writer: wrote }))), /^the command plan ?, run /);
+  assert.match(text(String(writerText({ writer: { ...wrote, command: undefined } }))), /^the flow, run /);
+  assert.match(text(String(writerText({ writer: { ...wrote, command: "<b>x" } }))), /^the flow/, "a stored word that is no command's name is not drawn");
+  const d = data();
+  const [project] = d.snapshot.projects.projects, [trigger] = d.snapshot.triggers.triggers;
+  const view = (command, line = "plan web") => ({ query: { id: "web" }, role: "operator", data: { ...d, snapshot: { ...d.snapshot, projects: { projects: [{ ...project, roadmap: { ...project.roadmap, command } }] }, triggers: { triggers: [{ ...trigger, command: line, folder: "/srv/roadmap" }] } } } });
+  const states = (v) => text(String(statesHtml(v, roadmapModel(v)) ?? ""));
+  assert.match(states(view(undefined)), /runs the command plan , which this project does not name, so each run is refused/);
+  assert.doesNotMatch(states(view("plan")), /does not name/);
+  assert.match(states(view(undefined)), /A person adds it to projects\.json/);
+  assert.match(states(view(undefined, "wf:plan web")), /projects\.json cannot hold that name/);
+  assert.match(String(roadmapHeadEnd(view("plan"))), /roadmap-update-now/);
+  for (const v of [view(undefined), view("other")]) assert.equal(roadmapHeadEnd(v), null, "no button for a start that is refused");
+  const keep = text(String(roadmapKeep(view("plan"))));
+  assert.match(keep, /Command plan web in \/srv\/roadmap , a command of this deployment/);
 });

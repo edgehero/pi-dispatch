@@ -410,6 +410,10 @@ test("the trigger's command reaches the container env, and a commandless job emi
 	assert.ok(withCmd.includes("PI_COMMAND=wf run nightly"), "run.command must reach the runner structurally, args and all");
 	const without = await argvFor(JOB);
 	assert.ok(!without.some((a) => String(a).startsWith("PI_COMMAND")), "a commandless job emits no PI_COMMAND at all");
+	// Issue #1848: where the command writes a roadmap, the runner is told to take the deployment's own and no other.
+	assert.ok((await argvFor({ ...JOB, command: "plan web", roadmap: { project: "web" } })).includes("PI_COMMAND_SOURCE=deployment"));
+	assert.ok(!(await argvFor({ ...JOB, flow: "keep", roadmap: { project: "web" } })).some((a) => String(a).startsWith("PI_COMMAND")));
+	assert.ok(!withCmd.some((a) => String(a).startsWith("PI_COMMAND_SOURCE")), "every other command job is as it was");
 	// A blank string is treated as absent, the same guard the flow line keeps -- never PI_COMMAND=.
 	const blank = await argvFor({ ...JOB, command: "   " });
 	assert.ok(!blank.some((a) => String(a).startsWith("PI_COMMAND")));

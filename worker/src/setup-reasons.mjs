@@ -33,7 +33,7 @@ export const SETUP_REASONS = Object.freeze([
 	"auth-mixed-billing", "auth-binding-changed", "auth-usage-unavailable", "login-sign-in-expired", "login-not-allowed", "login-group-unknown", "plan-credit-closed", "subscription-usage-unread", "subscription-extra-usage",
 	// The job image: one to fetch, or one too old for what the trigger asks.
 	"job-image-missing", "job-image-forge-unsupported", "job-image-merge-policy-unsupported",
-	"job-image-replicas-unsupported", "job-image-commands-unsupported", "job-image-load-exclusions-unsupported",
+	"job-image-replicas-unsupported", "job-image-commands-unsupported", "job-image-command-source-unsupported", "job-image-load-exclusions-unsupported",
 	"job-image-exclude-tools-unsupported", "job-image-model-policy-unsupported",
 	"job-image-model-failover-unsupported", "job-image-model-roles-unsupported",
 	"job-image-subscription-roles-unsupported", "job-image-subscription-auth-unsupported",

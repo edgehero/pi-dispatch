@@ -786,6 +786,7 @@ a lock written as an object ([while a question waits](locks.md#while-a-question-
 `run.onlyWhenOff` ([only while a health target is off](#only-while-a-health-target-is-off)) needs version 26. A
 [shared model pool](model-pools.md) named by `run.modelSelection` or by a review needs version 27; the `modelPools` block alone needs none. `run.onlyLogins` ([only this login](subscription-auth.md#only-this-login)) needs version 28, and the `loginGroups` block alone needs none.
 `modelAgents` ([which agent runs a model](agents.md#which-agent-runs-a-model)) and `agents` in a pool, an automation's own or a shared one, need version 29.
+`run.roadmap` beside `run.command` ([a command that writes a roadmap](roadmaps.md#a-command-that-writes-it)) needs version 30.
 A file without a field or value
 needing a newer version still needs only version 1. A
 file that uses such a field or value with a lower `version`, or with none, is refused like any malformed file.

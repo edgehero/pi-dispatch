@@ -45,7 +45,7 @@ export function resolveJobImage(job, defaultImage) {
  *   { unavailable: image} -- docker itself did not answer              => INFRA, retry
  *   { forgeUnsupported }  -- present, but declares it cannot serve this job's forge => POLICY, refuse
  *   { <gate.result>, declared } -- present, but does not declare a capability this job needs, one key per
- *                            CAPABILITY_GATES row (replicaUnsupported, commandUnsupported,
+ *                            CAPABILITY_GATES row (replicaUnsupported, commandUnsupported, commandSourceUnsupported,
  *                            excludeToolsUnsupported, loadExclusionsUnsupported, modelPolicyUnsupported, costCapUnsupported, mcpUnsupported,
  *                            forgeMcpUnsupported, awaitInputUnsupported, progressUnsupported, recoverUnsupported,
  *                            steerUnsupported, subscriptionAllowanceUnsupported, subscriptionRolesUnsupported,
@@ -597,6 +597,16 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		comment: (image, declared) => `Refused: the job image "${image}" does not declare small jobs on a subscription (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner would refuse this job's one call to the login it runs on. Rebuild the image from a version that has this feature. Not run.`,
 	}),
 
+	// Issue #1848: a runner that predates it runs whichever extension registered the name, a repository's own too, and a roadmap is
+	// written by the deployment's command alone.
+	Object.freeze({
+		token: "commandSource",
+		needed: (job) => job?.command !== undefined && job?.roadmap !== undefined,
+		result: "commandSourceUnsupported",
+		reason: "job-image-command-source-unsupported",
+		event: "refused_image_command_source_unsupported",
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare command sources (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner would not check that the command writing this roadmap is the deployment's own. Rebuild the image from a version that has this feature. Not run.`,
+	}),
 ]);
 
 /**

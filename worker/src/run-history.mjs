@@ -2350,7 +2350,7 @@ function viewProposalOf(u) {
  * anything else. Nothing of the plan's text.
  */
 const ROADMAP_UPDATE_OUTCOMES = Object.freeze(["applied", "proposed", "refused"]);
-export const ROADMAP_UPDATE_REASONS = Object.freeze(["plan-absent", "plan-not-roadmap", "plan-oversize", "plan-not-regular-file", "plan-unreadable", "roadmap-no-project", "roadmap-off", "roadmap-unreadable", "plan-invalid", "plan-stale", "plan-too-soon", "plan-busy", "plan-collect-error"]);
+export const ROADMAP_UPDATE_REASONS = Object.freeze(["plan-absent", "plan-not-roadmap", "plan-oversize", "plan-not-regular-file", "plan-unreadable", "roadmap-no-project", "roadmap-off", "roadmap-command-not-allowed", "roadmap-unreadable", "plan-invalid", "plan-stale", "plan-too-soon", "plan-busy", "plan-collect-error"]);
 const TOKEN_RE = /^[a-z][a-zA-Z0-9.-]{0,63}$/;
 function roadmapUpdateOf(u) {
 	if (u === null || typeof u !== "object" || !ROADMAP_UPDATE_OUTCOMES.includes(u.outcome) || typeof u.project !== "string" || !/^[a-z0-9][a-z0-9-]{0,31}$/.test(u.project)) return null;

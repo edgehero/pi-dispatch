@@ -7,7 +7,7 @@
  * THE LADDER, each rung a refusal the run record names and nothing of the plan's text: the file is absent
  * (`plan-absent`); the live triggers file no longer flags this job's trigger for this project (`plan-not-roadmap`); the
  * file is too large or not a regular file (`plan-oversize`, `plan-not-regular-file`); the project or its roadmap is
- * gone or off (`roadmap-no-project`, `roadmap-off`); the plan does not judge (`plan-invalid`, with its field and rule);
+ * gone or off (`roadmap-no-project`, `roadmap-off`), or no longer names the command that wrote it (`roadmap-command-not-allowed`); the plan does not judge (`plan-invalid`, with its field and rule);
  * it is stale or too soon (`plan-stale`, `plan-too-soon`); another write holds the store (`plan-busy`).
  *
  * WHAT IT KEEPS: in advise mode the whole plan as the project's proposal, which a person applies; in keep and drive mode
@@ -18,6 +18,7 @@
  */
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
+import { commandNameOf, roadmapTakesCommand } from "./projects.mjs";
 import { readOutboxFile } from "./outbox-plan.mjs";
 import { ROADMAP_PLAN_MAX_BYTES, applyRoadmapPlan, mirrorReported, parseRoadmapPlan, positionsOf, roadmapId, roadmapRefusal } from "./roadmap-plan.mjs";
 import { DRIVE_MACHINE_WAITS, driveCandidate, servedMembersOf } from "./roadmap-drive.mjs";
@@ -154,6 +155,8 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 	return async function collectRoadmap({ job, prepared, project }) {
 		if (typeof project !== "string") return null;
 		const jobId = job?.id ?? null;
+		// Issue #1848: the deployment's command that wrote it, for what the pages say; null for a flow.
+		const command = job?.command === undefined ? null : commandNameOf(job.command);
 		const at = now();
 		// `keptAt` is when an update was last kept (applied or proposed): the too-soon gap counts from it, and a refusal in
 		// between carries it over rather than resetting the gap.
@@ -171,7 +174,7 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 				// writes that issue again rather than opening a second.
 				const prior = before?.mirror && typeof before.mirror === "object" ? before.mirror : null;
 				const mirrorKept = mirror ? { ref: mirror.ref ?? prior?.ref ?? null, outcome: mirror.outcome } : prior;
-				await store.setLast(project, { at: new Date(at).toISOString(), outcome, reason, jobId, ...(typeof kept === "string" && { keptAt: kept }), ...(mirrorKept !== null && { mirror: mirrorKept }) });
+				await store.setLast(project, { at: new Date(at).toISOString(), outcome, reason, jobId, ...(command !== null && { command }), ...(typeof kept === "string" && { keptAt: kept }), ...(mirrorKept !== null && { mirror: mirrorKept }) });
 			} catch {
 				log("roadmap_last_unwritten", { jobId, project });
 			}
@@ -237,6 +240,7 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 			if (!entry) return await done("refused", "roadmap-no-project");
 			const settings = entry.roadmap;
 			if (!settings || settings.mode === "off") return await done("refused", "roadmap-off");
+			if (command !== null && !roadmapTakesCommand(settings, job.command)) return await done("refused", "roadmap-command-not-allowed");
 			const [stored, last, pins] = await Promise.all([store.current(project), store.last(project), store.pins(project)]);
 			lastRead = last && !last.corrupt ? last : null;
 			if (!last?.corrupt && typeof last?.keptAt === "string") keptAt = last.keptAt;
@@ -272,7 +276,7 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 			const known = Object.keys(forGoal).length === 0 ? new Set() : await Promise.resolve().then(() => goalIds(project)).catch((error) => { log("roadmap_goals_unread", { jobId, project, code: typeof error?.code === "string" ? error.code : "error" }); return new Set(); });
 			const goalOf = (ref) => (Object.hasOwn(forGoal, ref) && known.has(forGoal[ref]) ? { goal: forGoal[ref] } : {});
 			const changed = applied.changes.slice(0, 40).map(({ ref, from, to, kind, outcome }) => ({ ref, from, to, kind, outcome, ...goalOf(ref) }));
-			const write = await store.write(project, { roadmap: applied.roadmap, expectedId: stored?.id ?? null, writer: { kind: "roadmap-job", jobId }, row: { outcome: "applied", ...counts, changes: changed }, now: at });
+			const write = await store.write(project, { roadmap: applied.roadmap, expectedId: stored?.id ?? null, writer: { kind: "roadmap-job", jobId, ...(command !== null && { command }) }, row: { outcome: "applied", ...counts, changes: changed }, now: at });
 			if (write.outcome === "stale") return await done("refused", "plan-stale");
 			if (write.outcome === "busy") return await done("refused", "plan-busy");
 			// This update's requests replace the last one's; an update that asks nothing clears them, since the flow that asked

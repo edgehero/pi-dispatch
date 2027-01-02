@@ -6,6 +6,7 @@
 import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
 import { makeQueue, QUEUE, closeWithin, consoleQueueConnection, hostQueueName, manualCanaryJobId, manualTriggerJobId, enqueueTriggerRunReporting, swallowedRunSentence } from "@edgehero/pi-dispatch/queue";
+import { commandNameOf } from "@edgehero/pi-dispatch/projects";
 import { parseConnection, makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { loadSchedules } from "@edgehero/pi-dispatch/schedules";
 import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
@@ -86,7 +87,9 @@ export async function planTriggerFire({
   if (!schedule || schedule.unserved) return { refusal: "This cron trigger is served on another host. Fire it from that host's console. Nothing was queued.", why: "elsewhere" };
   // Issue #834: the admission below is a local flow's, which a cron run on a repository does not have.
   if (schedule.data?.kind !== "local") return { refusal: "A cron run on a repository is fired by its schedule, or by a person with pi-dispatch run --trigger on its worker host. Nothing was queued." };
-  if (schedule.data?.command !== undefined) return { refusal: "A run.command trigger cannot be fired from the console or a tool. Nothing was queued." };
+  // Issue #1848: but for a command that keeps a roadmap, started by a person's Update now alone; its worker checks that the project names it.
+  const command = allowRoadmap && schedule.data?.roadmap !== undefined ? schedule.data.command : undefined;
+  if (schedule.data?.command !== undefined && command === undefined) return { refusal: "A run.command trigger cannot be fired from the console or a tool. Nothing was queued." };
   if (schedule.data?.portfolio === true) return { refusal: "A portfolio trigger can only be fired by a person with pi-dispatch run --trigger. Nothing was queued." };
   // Issue #1254: a roadmap update is a person's to start by hand: the Roadmap tab's Update now (`allowRoadmap`, its own
   // action, policy person), or pi-dispatch run --trigger. Fire now and a tool never start one.
@@ -113,7 +116,7 @@ export async function planTriggerFire({
       release();
     }
     // Capability grants come from the caller process only, never the deployment's .env/pointer.
-    const admission = await admissionFn({ folder: schedule.data.folder, flow: schedule.data.flow, aiInvoked: true, consumeRate: false, env: { ...grantsEnv, VALKEY_URL: url }, now });
+    const admission = await admissionFn({ folder: schedule.data.folder, flow: schedule.data.flow, ...(command === undefined ? {} : { command }), aiInvoked: true, consumeRate: false, env: { ...grantsEnv, VALKEY_URL: url }, now });
     if (admission.refused) return { refusal: admission.refused };
     if (admission.unreachable) return { unreachable: ALLOWANCE_UNREAD };
     return null;
@@ -136,9 +139,10 @@ export async function planTriggerFire({
   const dated = Number.isSafeInteger(after) ? { at: after, source: "console" } : null;
   // Issue #1359: by its own name where it has one, beside the id its runs carry.
   const named = automationNameProblem(raw.name) === null ? `${raw.name.trim()} (cron trigger row ${index + 1}, ${schedule.schedulerId})` : `cron trigger row ${index + 1} (${schedule.schedulerId})`;
+  const runs = command === undefined ? `Flow ${schedule.data.flow}` : `Command ${commandNameOf(command)}`;
   const summary = dated
-    ? [`Fire ${named} once, held until ${new Date(after).toISOString()}`, `Flow ${schedule.data.flow}, on queue ${queueName}; its schedule stays unchanged`, "At that moment the worker reads the trigger again and runs it as the triggers file says then; another dated fire of it moves this one"]
-    : [`Fire ${named} now, once`, `Flow ${schedule.data.flow}, on queue ${queueName}; its schedule stays unchanged`];
+    ? [`Fire ${named} once, held until ${new Date(after).toISOString()}`, `${runs}, on queue ${queueName}; its schedule stays unchanged`, "At that moment the worker reads the trigger again and runs it as the triggers file says then; another dated fire of it moves this one"]
+    : [`Fire ${named} now, once`, `${runs}, on queue ${queueName}; its schedule stays unchanged`];
   return { plan: { index, ...(automationNameProblem(raw.name) === null ? { name: raw.name.trim() } : {}), schedulerId: schedule.schedulerId, queue: queueName, schedule, reserve, fileDigest: digest(source), ...(allowRoadmap && typeof schedule.data?.roadmap?.project === "string" ? { roadmap: schedule.data.roadmap.project } : {}), title: dated ? "Fire cron trigger later" : "Fire cron trigger now", summary, message: summary.join("\n"), ...(dated ? { deferredStart: dated } : {}) }, already };
 }
 
@@ -176,7 +180,7 @@ export async function enqueueTriggerFire(plan, options = {}) {
   const canary = options.packageCanary ?? null;
   const [who, minutes] = firedAs(canary);
   try {
-    const admission = await admissionFn({ folder: current.schedule.data.folder, flow: current.schedule.data.flow, aiInvoked: true, consumeRate: true, env: { ...grantsEnv, VALKEY_URL: url }, now });
+    const admission = await admissionFn({ folder: current.schedule.data.folder, flow: current.schedule.data.flow, ...(typeof plan.roadmap === "string" && current.schedule.data.command !== undefined ? { command: current.schedule.data.command } : {}), aiInvoked: true, consumeRate: true, env: { ...grantsEnv, VALKEY_URL: url }, now });
     if (admission.allowanceMayBeUsed) return { invalid: "Nothing was queued and one start of this hour may have been used: the dispatch_run hourly allowance was sent this fire and did not answer.", partial: true };
     if (admission.refused) return { refusal: admission.refused };
     if (admission.unreachable) return { unreachable: ALLOWANCE_UNREAD };

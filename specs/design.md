@@ -29256,6 +29256,13 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 - **One store, compare and set.** The roadmap is `roadmap:<project>` with its id beside it; a write takes the
   project's lock, appends the audit row, then sets the roadmap only if the stored id is still the one the writer read
   (one Lua script). A person's change and an update never overwrite each other: the second is `plan-stale`.
+- **A command may write it where the project names it (AMENDED 2027-01-02, #1848).** The refusal of `run.command` beside `run.roadmap` rested on a command having no
+  committed skill to review. A person who names one command for one project has reviewed it, and the host judges its update as it does a flow's. The
+  name stands in projects.json and not in the triggers file, which an agent may edit. So the triggers loader, which reads one file, cannot refuse a wrong
+  name; the snapshot does, where `roadmap-off` is refused, and doctor says it earlier. Where the command comes from only the runner sees, so it
+  refuses the repository's. REJECTED: refusing the triggers file, since an edit of projects.json would then stop every automation; taking the repository's
+  extensions away from such a job, since a flow's job has them too and the folder is the operator's own; a writer kind of its own, since
+  drive and every reader know the placers they have, and one they do not know reads as unknown.
 - **Settings in projects.json at version 2.** A project's `roadmap` block is a field an older admin would drop on its
   next write (`DES-STORE-VERSION-WHEN-NEEDED`), so it raised the file's version; both admin writers carry it whole
   (`storedRoadmap`).
@@ -29997,6 +30004,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | Date | Change |
 |---|---|
 | 2027-01-02 (#1648, the relay measured where it costs nothing) | **`DES-MODEL-RELAY` AMENDED**, "What it does not do": the 401 of each provider measured. The system service ran under systemd in a container, so `deploy/relay.service` is no longer an untested example. No behavior changes. |
+| 2027-01-02 (#1848, a command that writes a roadmap) | **`DES-ROADMAPS` AMENDED**: why a project names the command, where a wrong one is refused, and that the runner refuses the repository's. |
 | 2027-01-02 (#1652, question 8) | **`DES-FIX-DRAFT` AMENDED**, "A verdict is arithmetic": 5 runs before the fix beside the 10 after it. |
 | 2027-01-02 (#1884, built: reviews on Today and on the Timeline) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": the review lines, their colour, the shared line of waiting requests and Home's "3 more" are built. What makes a run a review, where that is worked out, how Home packs its bars, and where the Timeline differs are said there. |
 | 2027-01-02 (#1889, a lost lease keeps the day) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, "Self-fence" and "Settlement": the line a fence keeps, when it settles, who has the word when another holder came first, the bound on asking, and how a day a crash took is told from one used up. |
