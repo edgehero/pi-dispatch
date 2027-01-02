@@ -1823,8 +1823,9 @@ Home's Needs you and its day's spend:
   after it failed: the next run of the same cron trigger (scheduled or run by hand), or a run of the same issue or pull
   request with the same flow. The card leaves it out of the count, the rows and the line under the title, and says how
   many it left out ("2 failed jobs are not counted: the same work ran again later and completed. Fleet still lists
-  them."). The console decides this from the run records it reads; when they cannot settle it (the failed job's own
-  record or the later run is not among them, or it was a `run --task` job), the job is still to fix. Nothing is removed
+  them."). The console decides this from the run records, and looks back as far as the failure, however many runs
+  came after. When they cannot settle it (the failed job's own record or the later run is gone or could not be read, or it
+  was a `run --task` job), the job is still to fix. Nothing is removed
   from the queue: the job stays until it expires or you remove it, and the last-24-hours line still counts it, since
   that line is what happened that day. A durable run that was lost and could not be continued (`recovery-cap`,
   `recovery-checkpoint-absent`, `recovery-unsafe-extensions`) counts as failed, as the console calls it, though its

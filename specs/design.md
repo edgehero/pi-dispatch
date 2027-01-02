@@ -22748,7 +22748,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     the reader's `supersededOf` over the same cached window), or that it could not tell (`SUPERSEDED_UNREAD_SENTENCE`)
     and leaves none out; the `/dispatch` panel dims the row with that run's id and paints its header's count red only
     for what is left to fix; `/api/state` and the agent's failed read carry the id. What the records cannot settle is
-    NOT JUDGED and keeps asking: a forge job without its own record in the window (its target and flow are its
+    NOT JUDGED and keeps asking: a forge job whose own record is nowhere to be read (its target and flow are its
     record's), a failed job with no end, the rows past the failed list's bound (`more`), a local `run --task`, and a
     record a newer release wrote (cut to its core, which has no target). Nothing is written: the job stays in the
     failed set until it expires or an operator removes it. REJECTED: removing a superseded job from the queue, from the
@@ -22757,6 +22757,21 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     a deleted row's failures would pass to whatever slid into its place; any later run, where only one that completed
     did the work; and one that started before the failure ended, which can be its sibling replica or an attempt of its
     own.
+  - **The answer does not change because newer runs came (#1883).** The wide window holds the newest `WIDE_RUNS` runs,
+    less time on a busy deployment than the queue keeps a failed job, so the job's own record or the run that did its
+    work fell out of it and the job asked again. `makeSuperseded` (read-model.mjs, one per reader, for the snapshot and
+    `supersededOf` alike) keeps the newest completed run of each work across windows, which is enough: only a run that
+    started after the failure ended counts, and nothing later takes that back. A job's own record is read by its id
+    where the window lacks it, this host's file first, then the mirror. For a job still not judged done it reads the
+    mirror's index on from the window's end, back to the oldest such failure and no further, `SUPERSEDED_PAGES_MAX`
+    pages of `SUPERSEDED_PAGE` runs per question; the next question goes on from there, and a span read once is not read
+    again. Questions take turns, each with `FLEET_READ_TIMEOUT_MS` from when it was asked. A span counts as read only
+    where the mirror itself was read, and never the last `SUPERSEDED_SETTLED_MS` (5 minutes), where a run may still
+    arrive or a clock be ahead. A read that fails (not tried again for `FAILED_READ_KEEP_MS`), and what a bound left
+    unread, keep the job asking. Nothing is written. ACCEPTED: a run a machine mirrors more than those 5 minutes late,
+    into a span already read, is heard of only by a console started after it; and one whose records have expired is
+    forgotten when the console restarts, so its failed job asks again. REJECTED: a key the worker writes per finished work, which helps no run from before the upgrade
+    and is one more thing to keep and trim; a wider window, which every page pays for and a busier deployment outgrows.
   - **When to suggest a retry** (2026-12-20). A failure can ask nothing for now without its work being done.
     The reader recomputes `retryAside` from the reads it already makes. A switched-off automation matches a cron
     ID (`cronRunOf`, including roadmap and manual fires) and its job fields where available, or the worker's
@@ -29918,6 +29933,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2027-01-02 (#1883, done since, past the window) | **`DES-OPERATOR-CONSOLE` AMENDED**, a NEW bullet after "A failed job whose work has since been done asks nothing": what is kept, how far back is read and the bounds, and why no key is written. That bullet's "without its own record in the window" is now "nowhere to be read". |
 | 2027-01-01 (#1876, any site for one project) | **`DES-ANY-SITE-AT-THE-PROXY` NEW**: a line in the grant, squid judging the address twice, no plain address, a log of its own, and why an older proxy stops no job. `DES-EGRESS-LISTS-IN-THE-GRANT` UNCHANGED, checked: a job without the switch has the same grant file, byte for byte |
 | 2026-12-28 (#1723, a goal is completed, and then proven) | **`DES-GOALS` AMENDED**, NEW bullets: why two steps, from which day the 7 count, why time alone proves nothing, a task that comes later, where the question stands, and how the Roadmap shows whose task it is. |
 | 2027-01-01 (#1845, #1846, limits of a subscription) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, the bullet "A limit after the tools ran": the three answers of `observe` no longer decide about a second start, and a refusal in words becomes the coded one. **`DES-CONTAINER-BACKEND-REGISTRY` AMENDED** (#1864): what `started` is read from. |
