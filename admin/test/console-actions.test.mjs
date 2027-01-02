@@ -583,6 +583,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "workflow-pause": "workflow-pause", "workflow-resume": "workflow-resume", "workflow-cancel": "workflow-cancel",
     "resident-resume": "resident-resume",
     "resident-restart": "resident-restart",
+    "resident-new-limit": "resident-new-limit",
     "resident-message": "resident-message", "resident-message-withdraw": "resident-message-withdraw",
     "pause-windows": "pause-windows-set",
     "trigger-add": "trigger-add",
@@ -617,7 +618,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
   // Issue #1359: a dispatcher's resume and a workflow's spend again (the WorkWatchCalm card's paid Resume).
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "dispatcher-start-on", "dispatcher-starts-resume", "egress-answer", "fault-go-on", "fault-try", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "goals-organise", "host-canary", "main-set", "main-test", "model-pool-check", "package-canary", "parked-answer", "parts-draft", "plan-create", "plan-draft", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-elsewhere", "start-now", "start-other-model", "starter-apply", "starter-upgrade", "steer", "steps-draft", "task-add", "task-create", "task-draft", "task-end", "task-start", "todo-look", "todo-report", "todo-site", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-draft", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "dispatcher-start-on", "dispatcher-starts-resume", "egress-answer", "fault-go-on", "fault-try", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "goals-organise", "host-canary", "main-set", "main-test", "model-pool-check", "package-canary", "parked-answer", "parts-draft", "plan-create", "plan-draft", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-new-limit", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-elsewhere", "start-now", "start-other-model", "starter-apply", "starter-upgrade", "steer", "steps-draft", "task-add", "task-create", "task-draft", "task-end", "task-start", "todo-look", "todo-report", "todo-site", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-draft", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "fleet-upgrade-rerun", "remove-all-failed", "retry-all-failed", "todo-look"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -667,7 +668,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "change-approve": ["requestId", "digest"], "change-take-back": ["kind", "repo", "branch", "requestId", "commit"],
     "todo-report": ["questionId", "generation", "outcome", "reference", "date", "note", "photo", "keep", "rule", "fromFolder", "fromEarlier", "uncommitted", "onWordOf", "why", "link"], "todo-tick": ["questionId", "generation", "steps", "done", "over", "onWordOf", "why", "link"], "todo-hold": ["questionId", "generation", "hold", "day", "until", "note"], "todo-release": ["questionId", "generation"], "approval-end": ["requestId"], "council-take-over": ["council"], "council-decide-on": ["project"], "council-decide-off": ["project"], "answer-withdraw": ["jobId", "queue"],
     "fleet-pause": [], "fleet-resume": [], "fleet-resume-deployment": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
-    "resident-pause": ["name"], "resident-resume": ["name"], "resident-restart": ["name"], "resident-message": ["name", "text"], "resident-message-withdraw": ["name", "id"],
+    "resident-pause": ["name"], "resident-resume": ["name"], "resident-restart": ["name"], "resident-new-limit": ["name"], "resident-message": ["name", "text"], "resident-message-withdraw": ["name", "id"],
     "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
     "model-pool-check": ["index", "capUsd"],
     "dispatcher-pause": ["id"], "dispatcher-resume": ["id"],
@@ -753,7 +754,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1870: a machine's sign-in to an agent, for its jobs, and its end.
   // Issue #1872: pi looks again for every To do that a site stopped.
   // Issue #1876: a project's switch for every public site.
-  assert.equal(ACTIONS.length, 349 + SETUP_ACTION_NAMES.length);
+  // Issue #1906: a new limit for a day a crash took.
+  assert.equal(ACTIONS.length, 350 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -1316,6 +1318,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["workflow-resume", { payload: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, twice("Pause it again, until its step starts"), { action: "workflow-pause", body: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, "Resume workflow wf-aaaaaa", "Resumed workflow wf-aaaaaa of release-watch"],
     ["workflow-cancel", { payload: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, twice("a cancelled workflow cannot be brought back: its checkpoint is gone. The next event its watch rules admit starts a new workflow."), null, "Cancel workflow wf-aaaaaa", "Cancelled workflow wf-aaaaaa of release-watch"],
     ["resident-restart", { payload: { name: "triage" } }, twice("A restart cannot be taken back: the stopped container is gone. Pause it to keep it stopped."), null, "Restart triage", "Asked resident triage to restart"],
+    ["resident-new-limit", { payload: { name: "triage" } }, twice("It cannot be taken back once its worker took it. Pause it to stop it from spending."), null, "Give it a new limit", "Asked a new limit for today for resident triage"],
     // Issue #1266: a person's message to a resident, and its withdrawal, which says a delivered message may have been read.
     ["resident-message", { payload: { name: "triage", id: "c".repeat(32), text: "x" } }, twice(`Withdraw message ${"c".repeat(32)} while it is queued or delivered; once delivered, triage may have read it`), { action: "resident-message-withdraw", body: { name: "triage", id: "c".repeat(32) } }, "Send to triage", "Sent a message to resident triage"],
     ["resident-message-withdraw", { payload: { name: "triage", id: "c".repeat(32), delivered: true } }, twice(U.withdrawn), null, "Withdraw", `Withdrew message ${"c".repeat(32)} from resident triage, which it may have read`],
@@ -5860,6 +5863,66 @@ test("resident-restart over its route: confirm and paid, its preview says what i
   // An agent's session previews no restart (confirm).
   const agent = await c.cookieFor(AGENT_TOKEN);
   assert.equal((await c.act("resident-restart", { name: w.name }, agent)).status, 403);
+});
+
+test("resident-new-limit over its route: a day a crash took gets its limit again once, with the amount named first, by an operator alone (#1906)", live, async () => {
+  const { makeResidentsService } = await import("../src/residents-view.mjs");
+  const { readResidentNewLimit, setResidentPaused } = await import("@edgehero/pi-dispatch/resident-view");
+  const w = residentWorld();
+  const real = makeResidentsService({ triggersPath: w.paths.triggersPath, redis: w.redis, now: () => T0 });
+  let status = { state: "running", reason: "hold-spent", at: new Date(T0 - 5_000).toISOString() };
+  let spend = { day: "2026-10-15", settledMicros: 4_000_000, heldMicros: 0, crashedMicros: 2_800_000, spent: false };
+  const residents = { ...real, read: async (names) => ({ residents: [{ name: names[0], status, spend }], unreadable: null }) };
+  const c = await start({ paths: w.paths, a: { residents, fleet: residentQueues() } });
+  const ask = (...who) => c.act("resident-new-limit", { name: w.name }, ...who);
+  const key = `resident:new-limit:${w.name}`;
+  const p = await ask();
+  assert.equal(p.status, 200, p.text);
+  const pj = p.json();
+  assert.deepEqual([pj.agent.mode, pj.paid, pj.danger], ["person", true, false]);
+  assert.equal(pj.summary[0], `Give ${w.name} a new limit of $4.00 for today (UTC 2026-10-15)`);
+  assert.match(pj.summary[1], /can spend at most \$4\.00 more before 00:00 UTC, whatever happens/);
+  assert.match(pj.summary[2], /stays counted wherever it was: its day stands at \$4\.00 and can come to \$8\.00/);
+  const ok = await c.confirm("resident-new-limit", pj.ticket);
+  assert.equal(ok.status, 200, ok.text);
+  assert.deepEqual((await readResidentNewLimit(w.redis, w.name)).row, { by: "alice", at: new Date(T0).toISOString(), day: "2026-10-15", micros: 4_000_000, settled: 4_000_000 });
+  assert.ok((await w.redis.pttl(key)) <= 120_000);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["resident-new-limit", w.name, "ok"]);
+  // Pressed twice, and asked by another person between the preview and the confirm: one ask.
+  assert.equal((await ask()).json().unchanged, true);
+  await w.redis.del(key);
+  const raced = await ask();
+  await real.newLimit({ name: w.name, by: "bob", day: "2026-10-15", micros: 4_000_000, settled: 4_000_000 });
+  const lost = await c.confirm("resident-new-limit", raced.json().ticket);
+  assert.equal(lost.status, 409, lost.text);
+  assert.equal((await readResidentNewLimit(w.redis, w.name)).row.by, "bob");
+  await w.redis.del(key);
+  // No agent's session asks it, whatever its grants.
+  assert.equal((await ask(await c.cookieFor(AGENT_TOKEN))).status, 403);
+  // A day raised since the crash still has no key today, which its worker's word says.
+  spend = { ...spend, settledMicros: 2_000_000, crashedMicros: 2_000_000 };
+  assert.equal((await ask()).status, 200);
+  for (const [change, words] of [
+    [() => (spend = { ...spend, settledMicros: 4_000_000, spent: true }), /used up its day .* Raise its day, which counts from 00:00 UTC/],
+    [() => (spend = { ...spend, spent: false, settledMicros: 4_000_000, crashedMicros: 0 }), /No crash took .* so it needs no new limit/],
+    [() => (spend = { ...spend, settledMicros: 4_000_000, crashedMicros: 0, moreMicros: 4_000_000 }, status = { ...status, reason: null }), /No crash took/],
+    [() => (spend = { day: "2026-10-15", unreadable: "ETIMEDOUT" }), /did not answer the read of what it spent today/],
+    [() => (spend = { day: "2026-10-15", settledMicros: 4_000_000, heldMicros: 0, crashedMicros: 4_000_000, spent: false }, status = { ...status, at: new Date(T0 - 61_000).toISOString() }), /has not said anything for over a minute/],
+  ]) {
+    change();
+    assert.match((await ask()).json().error, words);
+  }
+  status = { ...status, at: new Date(T0).toISOString() };
+  assert.equal((await ask()).status, 200);
+  // Given, and its answer lost on the way: its worker still runs it with no key, so it may be asked again.
+  spend = { ...spend, crashedMicros: 0, moreMicros: 4_000_000 };
+  status = { ...status, reason: "hold-spent" };
+  assert.equal((await ask()).status, 200);
+  await setResidentPaused(w.redis, w.name, { by: "alice", kind: "person", now: () => T0 });
+  assert.match((await ask()).json().error, /stopped by a stored pause, so a new limit would start nothing/);
+  await w.redis.hdel("resident:paused", w.name);
+  const k = await start({ paths: w.paths, a: { residents, fleet: { snapshot: async () => ({ queue: {}, queueCounts: [{ queue: "pi-jobs", paused: true }, { queue: "pi-jobs@build3", paused: false }] }) } } });
+  assert.match((await k.act("resident-new-limit", { name: w.name })).json().error, /held by the fleet's kill switch/);
 });
 
 test("resident-pause is set-if-absent: a crash loop's row written between the preview and the confirm is never written over, and the refusal names its kind (#1136)", live, async () => {

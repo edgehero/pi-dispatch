@@ -37,7 +37,7 @@ import { pinControl } from "./pins.mjs";
 import { ELSEWHERE_WORDS, askLines, elsewhereAskOf } from "./elsewhere-parts.mjs";
 import { ELSEWHERE_LIMITS } from "@edgehero/pi-dispatch/setup-contract";
 import { NEXT_REFRESH_TEXT, RESIDENT_WORDS_WHOLE, ageText, canAct, changesOffered, clockHtml, count, dayText, exactTimeHtml, residentAuditUnread, residentWordsOf, residentWordsWhole, timeHtml, unreadText } from "./common.mjs";
-import { EGRESS_OFF_TEXT, EGRESS_STAYED_TEXT, HOLD_CRASHED_TEXT, HOLD_SPENT_TEXT, PAGE_STATE_WORDS, PAGE_TONE_VIEWER, RESIDENT_LOGIN_WORDS, RESIDENT_STATE_WORDS, residentAction, residentNotionalWords, residentRestart, residentsOf, stateSentence } from "./residents.mjs";
+import { EGRESS_OFF_TEXT, EGRESS_STAYED_TEXT, HOLD_CRASHED_TEXT, HOLD_RAISE_TEXT, HOLD_SPENT_TEXT, NEW_LIMIT_WORDS, PAGE_STATE_WORDS, PAGE_TONE_VIEWER, RESIDENT_LOGIN_WORDS, RESIDENT_STATE_WORDS, residentAction, residentNotionalWords, residentRestart, residentsOf, stateSentence } from "./residents.mjs";
 
 /** The four pages of one always-on automation, by their `PAGES` keys, in the order its views name them. */
 export const RESIDENT_PAGES = Object.freeze(["resident", "resident-messages", "resident-edit", "resident-history"]);
@@ -137,11 +137,12 @@ const LINE_TONE = Object.freeze({ running: "ok", idle: null, attention: "attenti
 export function standingLines(view, r) {
   const unsure = unsureOf(view, r);
   const lines = [];
+  const raise = changesOffered(view) ? ` ${HOLD_RAISE_TEXT}` : "";
   const sentence = stateSentence(r, view, unsure, { running: false });
   if (sentence !== null) lines.push({ key: "state", tone: LINE_TONE[sentence.tone] ?? null, text: sentence.text });
   // Said once: running, what it does without its key; stopped, only until when (no second "its day hold is spent").
-  if (r.side === "model" && r.spend?.crashed === true) lines.push({ key: "spent", tone: "attention", text: html`<b>Its day is ${HOLD_CRASHED_TEXT.split(", ")[0]}</b>, ${HOLD_CRASHED_TEXT.split(", ")[1]}.` });
-  else if (r.side === "model" && r.spend?.spent === true) lines.push({ key: "spent", tone: "attention", text: RESIDENT_KEEPING_STATES.includes(r.state) ? html`<b>Its day is spent.</b> ${HOLD_SPENT_TEXT.charAt(0).toUpperCase()}${HOLD_SPENT_TEXT.slice(1)}.` : html`<b>Its day is spent</b> until 00:00 UTC.` });
+  if (r.side === "model" && r.spend?.crashed === true) lines.push({ key: "spent", tone: "attention", text: html`<b>Its day is ${HOLD_CRASHED_TEXT.split(", ")[0]}</b>, ${HOLD_CRASHED_TEXT.split(", ")[1]}.${r.newLimit ? html` The new limit asked ${timeOf(r.newLimit.at)} was not given: ${NEW_LIMIT_WORDS[r.newLimit.refused] ?? html`<code>${r.newLimit.refused}</code>`}.` : null}` });
+  else if (r.side === "model" && r.spend?.spent === true) lines.push({ key: "spent", tone: "attention", text: RESIDENT_KEEPING_STATES.includes(r.state) ? html`<b>Its day is spent.</b> ${HOLD_SPENT_TEXT.charAt(0).toUpperCase()}${HOLD_SPENT_TEXT.slice(1)}.${raise}` : html`<b>Its day is spent</b> until 00:00 UTC.${raise}` });
   const lost = grantLine(r, view, unsure);
   if (lost !== null) lines.push(lost);
   return lines;

@@ -353,3 +353,24 @@ test("#1712 a console that takes no change draws no box for a question in words"
   assert.match(await draw(false), /data-action="question-answer"/);
   assert.doesNotMatch(await draw(true), /data-action=|<textarea/);
 });
+
+test("a day a crash took offers a new limit for today and says why one was not given; a day that is used up says a higher one counts from tomorrow (#1906)", async () => {
+  const day = (over) => ({ day: at(NOW).slice(0, 10), settledMicros: 2_000_000, heldMicros: 0, crashedMicros: 2_000_000, spent: false, ...over });
+  const draw = async (spend, status = {}, role = "operator") => { const view = await viewFor("resident", role); return String(residentAsk(withRow(view, { spend: day(spend), status: { ...rowOf(view).status, reason: "hold-spent", at: at(NOW - 1000), ...status } }))); };
+  const lost = await draw({});
+  assert.match(lost, /data-action="resident-new-limit"|action="[^"]*resident-new-limit/);
+  assert.match(textOf(lost), /New limit for today/);
+  assert.doesNotMatch(textOf(lost), /Raise its day|was not given/);
+  assert.match(textOf(await draw({}, { newLimit: { at: at(NOW - 60_000), refused: "dollar-cap" } })), /The new limit asked .* was not given: another dollar limit has no room for it\./);
+  // Nothing would take the ask of one whose worker is silent, or that everything being paused holds.
+  for (const over of [{ status: { at: at(NOW - 10 * MIN) } }, { status: { state: "paused", reason: "kill-switch" } }]) assert.doesNotMatch(await draw({}, over.status), /resident-new-limit/);
+  // What the entry allows a day stays what it is, beside a day that may come to more.
+  const gets = async (spend) => textOf(residentGetsLines(withRow(await viewFor("resident"), { spend: day(spend) })));
+  const own = /A day at most (\$[0-9.]+)/.exec(await gets({}))[1];
+  assert.equal(/A day at most (\$[0-9.]+)/.exec(await gets({ crashedMicros: 0, moreMicros: 2_000_000 }))[1], own);
+  const spent = await draw({ spent: true });
+  assert.doesNotMatch(spent, /resident-new-limit/);
+  assert.match(textOf(spent), /A higher day counts from 00:00 UTC\..*Raise its day/);
+  assert.doesNotMatch(textOf(await draw({ spent: true }, {}, "viewer")), /A higher day/, "who cannot raise it is not told how");
+  assert.doesNotMatch(await draw({}, { newLimit: { at: at(NOW - 60_000), refused: "dollar-cap" } }, "viewer"), /resident-new-limit|was not given|crash/);
+});

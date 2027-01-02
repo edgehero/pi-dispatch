@@ -297,7 +297,8 @@ export function makeResidentEntriesReader({ triggersPath, fs = nodeFs, log = () 
  *                 readRestarts, takeRestart }`, `resident-state.mjs`'s, bound to the client (`noteElsewhere` is
  *                 `writeResidentElsewhereNote`; without it no note is left; the page's three, issue #1164, each behind the
  *                 fence, and without them no page is kept; `readRestarts` and `takeRestart`, issue #1191, a person's
- *                 restart, read once a tick and taken behind the fence, and without them no restart is acted on)
+ *                 restart, read once a tick and taken behind the fence, and without them no restart is acted on;
+ *                 `readNewLimit` and `takeNewLimit`, issue #1906, a new limit for a day a crash took, likewise)
  *   hostBudget    `() => budget | null`: `residentFits(extra)` and `refresh()` (`makeHostBudget`'s)
  *   egress        `makeResidentEgress`'s: `armed`, `ready`, `open`, `close`, `reattach`
  *   records       `makeResidentRecords`'s, with `current(name)`, the newest segment this host holds
@@ -591,7 +592,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	const slotFor = (name) => {
 		let slot = slots.get(name);
 		if (!slot) {
-			slot = { name, entry: null, digest: null, lease: null, leaseLost: false, orphanChecked: false, walked: false, state: "stopped", reason: null, fitted: false, elsewhereHere: false, noteSeen: null, run: null, restarts: [], backoffMs: 0, refusalBackoffMs: 0, notBefore: 0, egressCheckedAt: 0, pagesReadAt: 0, pagePublished: null, pageCleared: false, pageUnread: null, questionsSynced: null, questionsSyncedAt: 0, questionsWithdrawn: false, messagesFailed: null, outboxFailed: null, outboxCleared: false, refusalSaid: null, heartbeatAgeMs: null, pendingPause: null, pauseFresh: false, busy: null, guarding: null, fencing: null, unsettled: null, holdSpentDay: null, today: null };
+			slot = { name, entry: null, digest: null, lease: null, leaseLost: false, orphanChecked: false, walked: false, state: "stopped", reason: null, fitted: false, elsewhereHere: false, noteSeen: null, run: null, restarts: [], newLimit: null, backoffMs: 0, refusalBackoffMs: 0, notBefore: 0, egressCheckedAt: 0, pagesReadAt: 0, pagePublished: null, pageCleared: false, pageUnread: null, questionsSynced: null, questionsSyncedAt: 0, questionsWithdrawn: false, messagesFailed: null, outboxFailed: null, outboxCleared: false, refusalSaid: null, heartbeatAgeMs: null, pendingPause: null, pauseFresh: false, busy: null, guarding: null, fencing: null, unsettled: null, holdSpentDay: null, today: null };
 			slots.set(name, slot);
 		}
 		return slot;
@@ -1590,7 +1591,10 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		// the stop would leave the resident refused (`pause-unreadable`) until a read answers, where an unread flag never
 		// stops a running resident; left, the ask waits for a tick that reads both.
 		const readable = ctx.kill !== "unreadable" && ctx.pauses !== null;
-		const restart = await takeRestart(slot, readable ? (ctx.restarts?.[slot.name] ?? null) : null);
+		const asked = await takeRestart(slot, readable ? (ctx.restarts?.[slot.name] ?? null) : null);
+		// Issue #1906: a new limit for a day a crash took starts it again with its keys, by the restart's own steps.
+		const restart = (await takeNewLimit(slot, entry, t, { free: readable && ctx.kill !== "paused" && pause === null, readable })) || asked;
+		if (slot.lease === null) return set(slot, "elsewhere", "lease-lost");
 		let restartUsed = false;
 		if (slot.run !== null) {
 			const run = slot.run;
@@ -1694,6 +1698,46 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		return false;
 	};
 
+	/**
+	 * Issue #1906: a person's ask for a new limit for today, looked for only while `slot` has no key to spend with. Taken
+	 * behind the fence before it is acted on, as a restart is. True where the day has its limit again: the caller then
+	 * stops the keyless container and starts it. Where it is refused nothing changes, the container goes on, and its
+	 * status says why until the day ends (`newLimit`), since the person who asked is not here to be told.
+	 */
+	const takeNewLimit = async (slot, entry, t, { free, readable }) => {
+		if (!readable || spend === null || models === null || typeof spend.renew !== "function" || typeof state.readNewLimit !== "function") return false;
+		// Waiting out a backoff, or running with no key: nobody asks for one that starts now or spends its day.
+		if (entry.side !== "model" || !(slot.run === null ? t < slot.notBefore : slot.run.keyless) || !held(slot)) return false;
+		const read = await state.readNewLimit(slot.name);
+		if (!read?.row || !held(slot)) return false;
+		const out = await state.takeNewLimit(slot.lease, slot.name, read.raw);
+		if (!out?.ok || !out.taken) return false;
+		const day = residentDayOf(t);
+		const answer = async () => {
+			if (!free) return { why: "paused" };
+			if (read.row.day !== day) return { why: "changed" };
+			let prepared;
+			try {
+				prepared = await models.prepare(entry, { keys: true });
+			} catch (err) {
+				log("resident_models_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
+				return { refused: "runtime-unavailable" };
+			}
+			if (prepared.refused) return { refused: prepared.refused };
+			const sub = prepared.sessionModel ? await checkSubscription(slot, entry, prepared.sessionModel) : null;
+			if (sub?.wait || sub?.refused) return { refused: sub.wait ?? sub.refused };
+			if (!held(slot)) return { why: "lease-lost" };
+			return spend.renew(entry, t, { amountMicros: read.row.micros, settledMicros: read.row.settled, notional: sub?.notional === true, keyless: slot.holdSpentDay === day });
+		};
+		const { renewed = false, refused: refusal = null, why = refusal } = await answer();
+		log(renewed ? "resident_new_limit_taken" : "resident_new_limit_refused", { name: slot.name, by: read.row.by, ...(why !== null && { reason: why }) });
+		slot.newLimit = renewed ? null : { day, at: iso(t), refused: why };
+		if (!renewed) return false;
+		auditSafe({ event: "new-limit", name: slot.name, by: read.row.by, generation: slot.lease?.generation() ?? undefined });
+		slot.holdSpentDay = null;
+		return true;
+	};
+
 	const writeStatus = async (slot, t) => {
 		// Issue #1153: `elsewhere` is never a status row; a slot that has just taken the lease says its next state first.
 		if (!held(slot) || slot.state === "elsewhere") return;
@@ -1719,6 +1763,8 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			egress: run?.egressLost ? { lost: run.egressLost } : null,
 			// Issue #1158: since when no check could read the proxy, where none has read it since.
 			egressUnread: run?.egressUnread ?? null,
+			// Issue #1906: why the new limit a person asked for today was not given.
+			newLimit: slot.newLimit?.day === residentDayOf(t) ? { at: slot.newLimit.at, refused: slot.newLimit.refused } : null,
 			// Issue #1218: the running segment's subscription login, where it has one.
 			login: run?.login ?? null,
 			// Issue #1266: while its entry declares messages, whether people may send them: a console reads its presence as

@@ -88,6 +88,17 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 			if (h.restartsUnreadable) return { restarts: null, unreadable: "ETIMEDOUT" };
 			return { restarts: Object.fromEntries(names.filter((n) => h.restarts[n]).map((n) => [n, h.restarts[n]])), unreadable: null };
 		},
+		// Issue #1906: a new limit for today, the same way.
+		async readNewLimit(name) {
+			calls.push(["limit-read", name]);
+			return { row: h.newLimits?.[name] ?? null, raw: h.newLimits?.[name]?.raw ?? null };
+		},
+		async takeNewLimit(l, name, raw) {
+			if (h.takeFenced) return { ok: false, fenced: true };
+			if (h.newLimits?.[name]?.raw !== raw) return { ok: true, taken: false };
+			delete h.newLimits[name];
+			return { ok: true, taken: true };
+		},
 		async takeRestart(l, name, raw) {
 			calls.push(["restart-take", name, l === lease]);
 			if (h.takeFenced) return { ok: false, fenced: true };
@@ -203,6 +214,10 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 			},
 			async release(name, hold) {
 				calls.push(["spend-release", hold.seq]);
+			},
+			async renew(entry, t, { amountMicros, settledMicros, keyless }) {
+				calls.push(["spend-renew", amountMicros, settledMicros, keyless]);
+				return h.renewAnswer ?? { renewed: true };
 			},
 			async walk() {
 				calls.push(["spend-walk"]);
@@ -2148,6 +2163,76 @@ test("a spent hold restarts keyless for the rest of the UTC day (no key, no sess
 	assert.deepEqual(h.runArgs[2].keys, { OPENROUTER_API_KEY: "sk-test-start-2" });
 	assert.equal(h.runArgs[2].maxCostMicros, 1_500_000);
 	assert.deepEqual([h.statusWrites.at(-1).state, h.statusWrites.at(-1).reason], ["running", null]);
+});
+
+/** Issue #1906: a day a crash took, so its container runs with no key; `ask` leaves a person's ask for its worker. */
+async function crashedDay() {
+	const h = harness({ entries: modelBlock(), money: true });
+	await h.sup.boot();
+	h.openAnswer = () => ({ keyless: true });
+	h.handles.at(-1).finish(137, null);
+	await flush();
+	for (let i = 0; i < 3 && h.runArgs.length < 2; i += 1) {
+		h.t += RESIDENT_TICK_MS;
+		await h.sup.tick();
+	}
+	assert.deepEqual([h.runArgs[1].keyless, h.statusWrites.at(-1).reason], [true, "hold-spent"]);
+	delete h.openAnswer;
+	h.ask = (over = {}) => {
+		const row = { by: "ops", at: new Date(h.t).toISOString(), day: "2026-11-29", micros: 4_000_000, settled: 4_000_000, ...over };
+		h.newLimits = { triage: { ...row, raw: JSON.stringify(row) } };
+	};
+	h.step = async () => {
+		h.t += RESIDENT_TICK_MS;
+		await h.sup.tick();
+	};
+	return h;
+}
+
+test("a new limit for a day a crash took: given, the keyless container is stopped and it starts with its keys the same tick, no restart counted and who asked in the audit file (#1906)", async () => {
+	const h = await crashedDay();
+	h.ask();
+	const before = h.sup.snapshot()[0].restarts;
+	await h.step();
+	assert.deepEqual(h.calls.filter((c) => c[0] === "spend-renew"), [["spend-renew", 4_000_000, 4_000_000, true]]);
+	assert.deepEqual([h.runArgs.length, h.runArgs[2].keyless === true, Object.keys(h.runArgs[2].keys)], [3, false, ["OPENROUTER_API_KEY"]]);
+	assert.deepEqual([h.sup.snapshot()[0].restarts, h.statusWrites.at(-1).state, h.statusWrites.at(-1).reason, h.statusWrites.at(-1).newLimit], [before, "running", null, null]);
+	assert.deepEqual(h.auditRows.filter((a) => a.event === "new-limit").map((a) => a.by), ["ops"]);
+	const reads = h.calls.filter((c) => c[0] === "limit-read").length;
+	await h.step();
+	assert.deepEqual([h.runArgs.length, h.calls.filter((c) => c[0] === "limit-read").length], [3, reads], "one that runs with its key asks nothing more");
+});
+
+test("a new limit that cannot be given changes nothing: the container goes on and the status says why, until one is given or the day ends (#1906)", async () => {
+	for (const [answer, ask, word] of [[{ refused: "dollar-cap" }, {}, "dollar-cap"], [{ refused: "not-crashed" }, {}, "not-crashed"], [{ renewed: true }, { day: "2026-11-28" }, "changed"]]) {
+		const h = await crashedDay();
+		h.renewAnswer = answer;
+		h.ask(ask);
+		await h.step();
+		assert.deepEqual([h.runArgs.length, h.statusWrites.at(-1).reason, h.statusWrites.at(-1).newLimit.refused], [2, "hold-spent", word]);
+		await h.step();
+		assert.equal(h.statusWrites.at(-1).newLimit.refused, word, "it stays said");
+		h.renewAnswer = { renewed: true };
+		h.ask();
+		await h.step();
+		assert.deepEqual([h.runArgs.length, h.statusWrites.at(-1).newLimit], [3, null]);
+	}
+});
+
+test("a stored pause or the kill switch outranks a new limit, an unread one takes nothing, and a fence that refuses leaves the ask for the next holder (#1906)", async () => {
+	for (const stop of [(h) => (h.kill = true), (h) => (h.pauses = { triage: { by: "ops", at: new Date(h.t).toISOString(), kind: "person", raw: "{}" } })]) {
+		const h = await crashedDay();
+		stop(h);
+		h.ask();
+		await h.step();
+		assert.ok(!h.calls.some((c) => c[0] === "spend-renew"));
+		assert.deepEqual([h.runArgs.length, h.newLimits], [2, {}]);
+	}
+	const h = await crashedDay();
+	h.takeFenced = true;
+	h.ask();
+	await h.step();
+	assert.ok(!h.calls.some((c) => c[0] === "spend-renew") && h.newLimits.triage);
 });
 
 test("nothing left of the day hold at a reserve is a keyless start too; a keyless container that still ends on a spent hold starts again after the backoff, counted toward no crash loop, still shown hold-spent (#1136)", async () => {

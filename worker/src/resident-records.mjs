@@ -49,6 +49,7 @@ export const RESIDENT_HOLD_STATES = Object.freeze(["held", "settled", "released"
  * (`reason` the check's word, `kind` `blocked` or `failed` where the proxy stayed on its network), written when that fact
  * begins or changes; `egress-reattached` when a later check wrote the grant again. `restart` (issue #1191): the CLI's
  * ask of a restart, `by` its person; the stop it causes is the supervisor's own `stop` row, reason `restart-asked`.
+ * `new-limit` (issue #1906): a day a crash took has its limit again, `by` the person who asked; its `stop` row likewise.
  * Issue #1266: a message its worker carried, `message-sent` (its outbox sent one to another resident),
  * `message-replied` (it answered one), `message-delivered` (one reached its `/inbox`) and `message-refused` (an outbox
  * entry or a message refused, `reason` the store's word), each with `peer` (the other resident's name, or a person's
@@ -56,7 +57,7 @@ export const RESIDENT_HOLD_STATES = Object.freeze(["held", "settled", "released"
  * sha256), never the text. Issue #1263: `item-read` and `item-read-refused`, an item's text its worker read for it,
  * with `item` (its reference). A reader from before an event drops its row.
  */
-export const RESIDENT_AUDIT_EVENTS = Object.freeze(["start", "stop", "pause", "resume", "restart", "egress-reattached", "egress-lost", "renewal", "withdrawal", "message-sent", "message-replied", "message-delivered", "message-refused", "item-read", "item-read-refused"]);
+export const RESIDENT_AUDIT_EVENTS = Object.freeze(["start", "stop", "pause", "resume", "restart", "new-limit", "egress-reattached", "egress-lost", "renewal", "withdrawal", "message-sent", "message-replied", "message-delivered", "message-refused", "item-read", "item-read-refused"]);
 /** The most credential names one record lists (a provider's variables, or the forge profile's name). */
 const CREDENTIALS_MAX = 16;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;

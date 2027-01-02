@@ -44,7 +44,7 @@ test("its Edit tab draws every field of its entry as a line with its value in th
   const said = Object.fromEntries(form.querySelectorAll(".sets > li").map((li) => [textOf(li.querySelector("span")), textOf(li.querySelector("[data-setting-value]"))]));
   assert.deepEqual(said, {
     Name: "triage", "Is for": "Reads new issues and decides which job to queue next", Runs: "/triage", For: "web", "Keeps a page": "yes, and may ask you", "May propose notes": "no",
-    Models: "drex-max-v2, gpt-5.5", "A day at most": "$4.00", "Once it is spent": "it goes on without its keys until 00:00 UTC",
+    Models: "drex-max-v2, gpt-5.5", "A day at most": "$4.00", "Once it is spent": "it goes on without its keys until 00:00 UTC, also with a higher limit",
     Machine: "build3, local", Image: "by its digest", Size: "1 GiB, 0.5 cores", "No beat for": "2 minutes is missed", "Stops after": "5 restarts in 10m",
     Hosts: "none", Keys: "2, by name", "Private endpoints": "none", "Writes to a forge": "no",
     Repositories: "web, api", Folders: "none", "Rules it follows": "nightly-tidy", "Text of an issue": "not read", "Messages from": "people, labeler", "May message": "labeler", "Shares files with": "labeler",

@@ -461,6 +461,8 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
       // Issue #1359: each change in words (the WorkResidentEditCalm card); issue #1293 (PR 7): then what the change lets it reach or
       // run that it could not, each on its own line.
       ...(op === "resident-edit" ? [...residentChanges(block[name], entry), ...residentWidenings(block[name], entry)] : []),
+      // Issue #1906: a higher day gives nothing back to a day that is gone.
+      ...(op === "resident-edit" && block[name]?.dayHoldUsd !== undefined && entry?.dayHoldUsd !== undefined && String(block[name].dayHoldUsd) !== String(entry.dayHoldUsd) ? ["Where today's limit is gone already, the new one counts from 00:00 UTC."] : []),
       // Issue #1605: whether the login it names is on the one machine it runs on, before a person confirms whose plan pays.
       ...(op === "resident-delete" || typeof ctx.loginNotes !== "function" || sameLogins(op === "resident-edit" ? block[name] : {}, entry) ? [] : await ctx.loginNotes(entry)),
       ...(chat ? ["Asked by the Assistant, in your conversation: read every field before you confirm."] : []),

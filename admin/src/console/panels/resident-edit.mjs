@@ -41,7 +41,7 @@ export const RESIDENT_EDIT_WORDS = Object.freeze({
   person: "Only a person changes this.",
   noScript: "Changing an entry needs JavaScript: each change is counted and previewed here before it is written.",
   then: "It restarts.",
-  spentDay: "it goes on without its keys until 00:00 UTC",
+  spentDay: "it goes on without its keys until 00:00 UTC, also with a higher limit",
   secretNever: "A secret is never shown back: write them again, as JSON, to change them. An entry with models takes no forge token and no file secrets.",
   imageDigest: "By its digest only. Its folder keeps its memory across restarts.",
   pair: "Its partner's entry must name it back with the two folders swapped, so a change here to one side alone is refused.",

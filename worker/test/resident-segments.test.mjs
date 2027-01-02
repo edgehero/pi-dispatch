@@ -666,3 +666,73 @@ test("live Valkey: another holder that took the lease first has the word: its fl
 	await here.stop();
 	await there.stop();
 });
+
+test("live Valkey: a new limit after a crash took the day is exactly the day hold, and no crash, segment or second ask after it can take more (#1906)", { skip }, async () => {
+	await live();
+	const r = resident({ dayCap: 20_000_000, modelCap: 20_000_000 });
+	const segs = makeResidentSegments({ redis, dollarInputs: r.dollarInputs, now: () => T });
+	const ask = { amountMicros: 4_000_000, settledMicros: 4_000_000, keyless: true };
+	const today = () => readResidentDaySpend(redis, r.name, { now: T });
+	for (const settledMicros of [0, 4_000_000]) assert.ok((await segs.renew(r.entry, T, { ...ask, settledMicros })).refused, "a day nobody opened");
+	const first = await segs.open(r.entry, T);
+	assert.deepEqual(await segs.renew(r.entry, T, { ...ask, settledMicros: 0 }), { refused: "not-crashed" }, "its segment still holds it");
+	await segs.settle(r.name, first.hold, null);
+	assert.equal(residentDayCrashed(await today(), 4_000_000), true);
+	assert.equal((await segs.open(r.entry, T)).keyless, true);
+	assert.deepEqual(await segs.renew(r.entry, T, { ...ask, amountMicros: 3_000_000 }), { refused: "changed" }, "not the amount its entry has now");
+	assert.deepEqual(await segs.renew(r.entry, T, { ...ask, settledMicros: 3_999_999 }), { refused: "changed" }, "not what the day had counted");
+	assert.deepEqual(await segs.renew(r.entry, T, ask), { renewed: true });
+	assert.deepEqual(await segs.renew(r.entry, T, { ...ask, keyless: false }), { refused: "not-crashed" }, "asked twice, given once");
+	assert.deepEqual(await segs.renew(r.entry, T, ask), { renewed: true }, "written, and its answer lost: the one that still waits for it gets that limit, and no second");
+	assert.equal((await today()).moreMicros, 4_000_000);
+	assert.equal(residentDayCrashed(await today(), 4_000_000), false);
+	// What can be spent after it: a segment that settles some leaves the rest, and a crash of that takes the day again.
+	const second = await segs.open(r.entry, T);
+	assert.equal(second.cap, 4_000_000);
+	await segs.settle(r.name, second.hold, verifiedLine({ costChargedMicros: 1_000_000 }));
+	const third = await segs.open(r.entry, T);
+	assert.equal(third.cap, 3_000_000);
+	await segs.settle(r.name, third.hold, null);
+	assert.equal((await segs.open(r.entry, T)).keyless, true);
+	assert.deepEqual(await today(), { day: "2026-11-29", settledMicros: 8_000_000, heldMicros: 0, crashedMicros: 3_000_000, moreMicros: 4_000_000, spent: false });
+	assert.equal(await num(`${r.scope.keyPrefix}:2026-11-29`), 8_000_000, "and every window holds both");
+	// An ask made for the first crash and left over never pays for this one. A person may ask again, and a day that was then used up stays used up.
+	assert.deepEqual(await segs.renew(r.entry, T, ask), { refused: "changed" });
+	assert.deepEqual(await segs.renew(r.entry, T, { ...ask, settledMicros: 8_000_000 }), { renewed: true });
+	const last = await segs.open(r.entry, T);
+	assert.equal(last.cap, 4_000_000);
+	const spent = verifiedLine({ costChargedMicros: 3_900_000, costRefused: 1 });
+	await segs.settle(r.name, last.hold, { ...spent, line: { ...spent.line, code: 2, reason: "resident-hold-spent" } });
+	assert.deepEqual(await segs.renew(r.entry, T, { ...ask, settledMicros: (await today()).settledMicros }), { refused: "not-crashed" });
+	assert.equal((await segs.open(r.entry, T)).keyless, true);
+	assert.equal((await segs.open(r.entry, Date.parse("2026-11-30T00:00:05.000Z"))).cap, 4_000_000, "the next day is a day like any other");
+});
+
+test("live Valkey: a day used up to its last cent after its new limit is used up, whatever crashed before it (#1906)", { skip }, async () => {
+	await live();
+	const r = resident({ dayCap: 20_000_000, modelCap: 20_000_000 });
+	const segs = makeResidentSegments({ redis, dollarInputs: r.dollarInputs, now: () => T });
+	await segs.settle(r.name, (await segs.open(r.entry, T)).hold, null);
+	assert.deepEqual(await segs.renew(r.entry, T, { amountMicros: 4_000_000, settledMicros: 4_000_000 }), { renewed: true });
+	await segs.settle(r.name, (await segs.open(r.entry, T)).hold, verifiedLine({ costChargedMicros: 4_000_000 }));
+	const day = await readResidentDaySpend(redis, r.name, { now: T });
+	assert.deepEqual([day.settledMicros, day.crashedMicros, day.spent, residentDayCrashed(day, 4_000_000)], [8_000_000, 0, false, false]);
+	for (const keyless of [true, false]) assert.deepEqual(await segs.renew(r.entry, T, { amountMicros: 4_000_000, settledMicros: 8_000_000, keyless }), { refused: "not-crashed" });
+});
+
+test("live Valkey: a new limit no dollar window has room for is refused and writes nothing, one that just fits is given, and an unpaid session asks no window (#1906)", { skip }, async () => {
+	await live();
+	for (const [dayCap, notional, want] of [[7_999_999, false, { refused: "dollar-cap" }], [8_000_000, false, { renewed: true }], [4_000_000, true, { renewed: true }]]) {
+		const r = resident({ dayCap });
+		const segs = makeResidentSegments({ redis, dollarInputs: r.dollarInputs, now: () => T });
+		await segs.settle(r.name, (await segs.open(r.entry, T)).hold, null);
+		const before = await redis.hgetall(residentBudgetKey(r.name, "2026-11-29"));
+		assert.deepEqual(await segs.renew(r.entry, T, { amountMicros: 4_000_000, settledMicros: 4_000_000, notional }), want, String(dayCap));
+		const after = await redis.hgetall(residentBudgetKey(r.name, "2026-11-29"));
+		assert.equal(after.more, want.renewed ? "4000000" : undefined);
+		if (want.refused) assert.deepEqual(after, before);
+		assert.equal(await num(`${r.scope.keyPrefix}:2026-11-29`), 4_000_000, "asking reserves nothing");
+	}
+	const down = makeResidentSegments({ redis: { ...redis, hgetall: async () => { throw Object.assign(new Error("down"), { code: "ECONNREFUSED" }); } }, now: () => T });
+	assert.deepEqual(await down.renew(resident().entry, T, { amountMicros: 4_000_000 }), { refused: RESIDENT_BUDGET_UNREADABLE });
+});

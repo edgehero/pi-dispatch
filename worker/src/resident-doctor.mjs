@@ -151,7 +151,7 @@ function spendLine(entry, spend) {
 	if (!spend || spend.unreadable || spend.unknown || !Number.isSafeInteger(spend.settledMicros) || !Number.isSafeInteger(spend.heldMicros)) {
 		return { ok: false, warn: true, label: `${head}: today's spend against its ${usd(hold)} day hold could not be read`, fix: "check Valkey: the supervisor keeps each model-side resident's day in resident:budget:<name>:<day>" };
 	}
-	return { ok: true, label: `${head}: today (UTC ${spend.day}) hold ${usd(hold)}, settled ${usd(spend.settledMicros)}, held ${usd(spend.heldMicros)}${residentDayCrashed(spend, hold) ? `, ${RESIDENT_DAY_CRASHED_TEXT}` : ""}` };
+	return { ok: true, label: `${head}: today (UTC ${spend.day}) hold ${usd(hold)}${spend.moreMicros ? ` and ${usd(spend.moreMicros)} given again after a crash` : ""}, settled ${usd(spend.settledMicros)}, held ${usd(spend.heldMicros)}${residentDayCrashed(spend, hold) ? `, ${RESIDENT_DAY_CRASHED_TEXT}` : ""}` };
 }
 
 /**
