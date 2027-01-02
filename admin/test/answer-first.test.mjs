@@ -121,6 +121,12 @@ test("an answer whose item could not be looked at is refused as unread", async (
   assert.match((await planQuestionAnswer({ url: "redis://unused", id, generation: 1, text: "left", by: "ops", redisFn: down, now: () => 2 })).refusal, /could not be read; try again\. Nothing was queued$/);
 });
 
+test("a request whose run is on no list says that a review asked it, by its skill, and another run's does not (#1884)", { skip }, withWorld(async ({ p, ask, fleet }) => {
+  const [look, fix] = [await ask(), await ask({ key: "fix", flow: "fix", runId: `gh-fixes-${p.repo.slice(6)}` })];
+  const rows = (await fleet.snapshot()).parked;
+  assert.deepEqual([look, fix].map((q) => rows.find((r) => r.question?.id === q.id)?.review), [true, undefined]);
+}));
+
 test("the snapshot's rows carry what comes first for the question it holds and for no other, and the fleet's chat drafts none", { skip }, withWorld(async ({ p, ask, fleet, park }) => {
   const q = await ask();
   const plain = await ask({ key: "plain", continueJob: { kind: "github" } });

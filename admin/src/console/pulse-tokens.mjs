@@ -25,7 +25,7 @@
  */
 
 /** The sha256 of `tokens.json`, which `JSON.stringify(PULSE_TOKENS, null, 1)` reproduces (see the header). */
-export const PULSE_TOKENS_SHA256 = "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868";
+export const PULSE_TOKENS_SHA256 = "26415b9bffb7d068fe78215f3db45cb147262eeec0cf18e0aa76bec76c4cb2a4";
 
 /** `tokens.json`, verbatim and deep-frozen. Generated from the file; never edit a value by hand. */
 export const PULSE_TOKENS = deepFreeze({
@@ -113,6 +113,16 @@ export const PULSE_TOKENS = deepFreeze({
         name: "on-running",
         value: { light: "#ffffff", dark: "#0b1330" },
         usage: "Text on a solid `running` fill.",
+      },
+      {
+        name: "review",
+        value: { light: "#006d77", dark: "#5fd8d8" },
+        usage: "A review, done or at work, as a bar on the charts of runs and in their keys: 3:1 on `surface`. One that failed is red, and one that waits for a person violet.",
+      },
+      {
+        name: "on-review",
+        value: { light: "#ffffff", dark: "#06292b" },
+        usage: "Text on a solid `review` fill.",
       },
       {
         name: "parked",

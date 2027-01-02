@@ -135,6 +135,14 @@ export const TIMELINE_DEFAULTS = Object.freeze({ rows: "project", zoom: "24h" })
 
 /** The most lanes one row draws; the items that fit in none are counted in the row's `more`. */
 export const TIMELINE_LANES_MAX = 4;
+/** The most lanes a row's reviews take under those (issue #1884); the rest are counted in the same `more`. */
+export const TIMELINE_REVIEW_LANES_MAX = 2;
+/** The most lanes of a row with no labels (`titles: false`), whose lanes are a few pixels high: one for each run at work and one for what waits for a person. */
+export const TIMELINE_BARE_LANES_MAX = 12;
+/** How wide a job in line is there, percent: a short mark at when it is due. */
+const WAIT_BARE_PCT = 6;
+/** The most jobs in line of a row that are laid out there; more than fit in its lanes. */
+const WAITS_BARE_MAX = 40;
 
 /** The most rows the timeline draws; the rest are counted in one line (`rowsMore`). */
 export const TIMELINE_ROWS_MAX = 12;
@@ -391,25 +399,30 @@ function rowsOf(rows) {
  *     too). `active`: `snapshot.active`. `hostJobs`: `snapshot.hostBudgets` (each `{ name, jobs }`). `waiting`:
  *     `snapshot.waiting` (`readWaiting`'s `{ rows }`; `{ unreachable: true }` or null draw no waiting job). `parked`:
  *     `snapshot.parked` (unanswered parks; an entry marked `answered` is left out, and one may carry its `project`).
+ *   - `titles: false` (issue #1884) is a chart that draws no label: each item takes the room of its bar alone.
  *
  * Returns `start`/`end` (ms), `nowX` and every `x`/`w` as percent strings (`svgNum`, two decimals), `axis` as `[{ x,
  * label }]` (a tick whose time is not written, beside now or an end, has a null label), and `rows` as `[{ key, label,
  * tag, sub, lanes, counts, more }]`: `key` the project id or host name (null for the "no project", "any host" or "host
  * not known" row), `tag` how the head draws `label` (`project`, `host` or null), `lanes` at most `TIMELINE_LANES_MAX`
- * lists of items in drawing order, `counts` every item of the row by what it is, and `more` how many fit in no lane;
+ * lists of items in drawing order, and after them at most `TIMELINE_REVIEW_LANES_MAX` of its reviews (`reviewLanes`, how many), `counts` every item of the row by what it is, and `more` how many fit in no lane;
  * at most `TIMELINE_ROWS_MAX` rows, and `rowsMore` `{ rows, items }` the rows left out and the items they hold.
  * `chips` is `[{ project, count, on }]` over the projects in the window, before the filter, plus the filtered one when
  * it has nothing (count 0), so a page can always offer the way back: at most `TIMELINE_CHIPS_MAX`, the filtered one
  * always among them, and `chipsMore` `{ projects, count }` the projects left out and their items. `empty` is true when
  * no row is drawn.
  *
- * An item is `{ kind, jobId, target, project, host, word, startAt, endAt, x, w, pill, title, label, dep, depX, tailX,
+ * REVIEWS HAVE THEIR PLACE (issue #1884): the reviews of a row are packed on their own, under its other runs, so a busy row never
+ * drops them first and their place says what they are to a person who does not see their colour. The parks of a row share one
+ * lane where their pills leave room: each one's tail runs to the next park, and the last one's to now.
+ *
+ * An item is `{ kind, review, jobId, target, project, host, word, startAt, endAt, x, w, pill, title, label, dep, depX, tailX,
  * tailText, glyph, bucket }`: `kind` one of `TIMELINE_KINDS`; `label` `{ text, sub, side }` with `side` `in`, `before`
  * or `after` its pill, or null; `dep` `arrow` (from `depX`) or `gap` (from now) for a waiting job, else null; `tailText`
  * a park's words over its tail (from `tailX`), null where they would reach now (its label carries them then, or
  * nothing does) and for every other kind.
  */
-export function timelineModel({ now, anchor = now, recorded = false, zoom = null, rows = null, project = null, runs = [], active = [], hostJobs = [], waiting = null, parked = [] } = {}) {
+export function timelineModel({ now, anchor = now, recorded = false, zoom = null, rows = null, project = null, runs = [], active = [], hostJobs = [], waiting = null, parked = [], titles = true } = {}) {
   if (!Number.isFinite(now)) throw new TypeError(`timeline: now is an instant in ms, not ${JSON.stringify(now)}`);
   const zoomKey = zoomOf(zoom);
   const by = rowsOf(rows);
@@ -426,7 +439,7 @@ export function timelineModel({ now, anchor = now, recorded = false, zoom = null
   const { chips, chipsMore } = chipsOf(items, filter);
   const shown = filter === null ? items : items.filter((i) => i.project === filter);
   const { rows: grouped, rowsMore } = groupRows(shown, by);
-  const rowList = grouped.map((row) => layRow(row, { by, now, start, nowX, xOf }));
+  const rowList = grouped.map((row) => layRow(row, { by, now, start, nowX, xOf, titles }));
 
   const axis = [];
   for (let t = Math.ceil(start / z.tickMs) * z.tickMs; t <= end; t += z.tickMs) {
@@ -495,6 +508,7 @@ export function collect({ now, start, recorded, runs, active, hostJobs, waiting,
     const ended = rec === null ? null : ms(rec.endedAt) ?? ms(rec.startedAt);
     out.push({
       kind: "held",
+      ...(rec?.review === true ? { review: true } : {}),
       jobId: o.id,
       target: rec === null ? null : str(rec.target),
       project: o.project ?? (rec === null ? null : str(rec.project)),
@@ -509,7 +523,7 @@ export function collect({ now, start, recorded, runs, active, hostJobs, waiting,
   for (const a of activeRows) {
     const reg = live.get(a.jobId) ?? null;
     const started = ms(a.startedAt) ?? reg?.at ?? now;
-    out.push({ kind: "run", jobId: a.jobId, target: null, project: reg?.project ?? null, host: str(a.host) ?? reg?.host ?? null, word: "running", startAt: Math.min(started, now), endAt: now });
+    out.push({ kind: "run", ...(a.review === true ? { review: true } : {}), jobId: a.jobId, target: a.review === true ? str(a.reviewed) : null, project: reg?.project ?? null, host: str(a.host) ?? reg?.host ?? null, word: "running", startAt: Math.min(started, now), endAt: now });
   }
 
   for (const r of records) {
@@ -519,7 +533,7 @@ export function collect({ now, start, recorded, runs, active, hostJobs, waiting,
     const endAt = Math.min(e ?? s ?? Number.NaN, now);
     if (!Number.isFinite(endAt)) continue;
     const startAt = Math.min(s ?? endAt, endAt);
-    const base = { jobId: r.jobId, target: str(r.target), project: str(r.project), host: str(r.host), startAt, endAt };
+    const base = { ...(r.review === true ? { review: true } : {}), jobId: r.jobId, target: str(r.target), project: str(r.project), host: str(r.host), startAt, endAt };
     if (r.outcome === "completed" && ["awaiting-input", "awaiting-approval"].includes(r.reason)) {
       // An archive page has no live parked-state read. It can say what the run asked for, never whether it was answered.
       if (recorded) {
@@ -553,7 +567,7 @@ export function collect({ now, start, recorded, runs, active, hostJobs, waiting,
   for (const p of unanswered.values()) {
     if (todoHeld(p.question, now) !== null) continue;
     const at = Math.min(ms(p.parkedAt) ?? now, now);
-    out.push({ kind: "parked", jobId: p.jobId, target: str(p.target), project: str(p.project), host: null, word: parkedWord(p), startAt: at, endAt: at });
+    out.push({ kind: "parked", ...(p.review === true || p.question?.review === true ? { review: true } : {}), jobId: p.jobId, target: str(p.target), project: str(p.project), host: null, word: parkedWord(p), startAt: at, endAt: at });
   }
 
   const waitRows = list(Array.isArray(waiting) ? waiting : waiting?.rows);
@@ -688,13 +702,13 @@ export function groupRows(items, by, max = TIMELINE_ROWS_MAX) {
 const byThenId = (d, a, b) => d || (a.jobId < b.jobId ? -1 : a.jobId > b.jobId ? 1 : 0);
 
 /**
- * Lanes for a row's shaped items, at most `TIMELINE_LANES_MAX` of them: `{ placed: Map(item -> { lane, v }), lanes,
+ * Lanes for a row's shaped items, at most `max` of them: `{ placed: Map(item -> { lane, v }), lanes,
  * more }`. Each item tries its blocker's lane first (a waiting job beside what it waits on), then every lane in order,
  * with each of its labelled placements; then a new lane while under the cap; then, with the lanes full, its placement
  * without a label; else it is counted in `more`. With `fit` (the first pass) nothing is placed without its label or
  * counted: the first item with no labelled place returns null, since the row must be packed again by rank.
  */
-function pack(order, { fit = false } = {}) {
+function pack(order, { fit = false, max = TIMELINE_LANES_MAX } = {}) {
   const lanes = [];
   const placed = new Map();
   let more = 0;
@@ -705,13 +719,28 @@ function pack(order, { fit = false } = {}) {
     placed.set(s, { lane, v });
   };
   for (const s of order) {
-    const holderLane = s.holder === null ? null : placed.get(s.holder)?.lane ?? null;
+    if (placed.has(s)) continue;
+    // Parks that share a lane take it together, so nothing is laid between them first.
+    if (s.chain !== undefined) {
+      const free = lanes.findIndex((lane) => s.chain.every((c) => fits(lane, c.variants[0]))), lane = free >= 0 ? free : lanes.length < max ? lanes.length : null;
+      if (lane !== null) {
+        for (const c of s.chain) put(c, lane, c.variants[0]);
+        continue;
+      }
+      if (fit) return null;
+      // No lane takes them together, so each goes where it can by itself, and its dots reach now again: one that stopped short would look answered.
+      for (const c of s.chain) {
+        c.variants = c.whole;
+        delete c.tailEnd;
+      }
+    }
+    const beside = s.holder ?? null, holderLane = beside === null ? null : placed.get(beside)?.lane ?? null;
     const tries = holderLane === null ? lanes.map((_, i) => i) : [holderLane, ...lanes.map((_, i) => i).filter((i) => i !== holderLane)];
     const pick = (variants) => {
       for (const lane of tries) for (const v of variants) if (fits(lanes[lane], v)) return { lane, v };
       return null;
     };
-    const got = pick(s.variants) ?? (lanes.length < TIMELINE_LANES_MAX ? { lane: lanes.length, v: s.variants[0] } : fit || s.bare === null ? null : pick([s.bare]));
+    const got = pick(s.variants) ?? (lanes.length < max ? { lane: lanes.length, v: s.variants[0] } : fit || s.bare === null ? null : pick([s.bare]));
     if (got !== null) {
       put(s, got.lane, got.v);
       continue;
@@ -729,7 +758,9 @@ function pack(order, { fit = false } = {}) {
  */
 function layRow(row, ctx) {
   const { now, nowX } = ctx;
-  const shaped = row.items.filter((i) => i.kind !== "wait").map((i) => shape(i, ctx));
+  const shaped = row.items.filter((i) => i.kind !== "wait").map((i) => shapeFor(i, ctx));
+  const parkLanes = shareParks(shaped.filter((s) => s.src.review !== true), ctx);
+  shareParks(shaped.filter((s) => s.src.review === true), ctx);
   const byId = new Map(shaped.map((s) => [s.jobId, s]));
   // The slot a job waiting for its full host waits on: the oldest held slot on that host, found once for the row.
   const heldOn = new Map();
@@ -747,34 +778,30 @@ function layRow(row, ctx) {
   // Among equals, a job that waits on something on this row goes first, so it reaches its blocker's lane before a job
   // that waits on nothing here takes that lane.
   const dependent = (a, b) => (a.holder === null ? 1 : 0) - (b.holder === null ? 1 : 0);
-  // Every waiting job takes a lane of its own right of now, so at most `TIMELINE_LANES_MAX` are drawn: the first by
+  // With a label every waiting job takes a lane of its own right of now, so at most `TIMELINE_LANES_MAX` are drawn: the first by
   // `dependent`, as both passes take them, then the next to start (its due, or now for one already due), then the id.
   // The rest are counted, never shaped or packed (see the header), and with more than the lanes hold the first pass
   // cannot fit the row. By the id alone, a queue's four lowest ids were drawn and the job due in a minute was counted.
   const waits = firstOf(
     row.items.filter((i) => i.kind === "wait").map((i) => ({ i, holder: blockerOf(i), jobId: i.jobId })),
-    TIMELINE_LANES_MAX,
+    ctx.titles ? TIMELINE_LANES_MAX : WAITS_BARE_MAX,
     (a, b) => byThenId(dependent(a, b) || a.i.startAt - b.i.startAt, a, b),
   );
   for (const w of waits.first) {
-    const s = shape(w.i, ctx);
+    const s = shapeFor(w.i, ctx);
     s.holder = w.holder;
     shaped.push(s);
   }
-  const byStart = waits.cut > 0 ? null : [...shaped].sort((a, b) => byThenId(a.variants[0].e0 - b.variants[0].e0 || dependent(a, b) || RANK[a.kind] - RANK[b.kind], a, b));
-  let packed = byStart === null ? null : pack(byStart, { fit: true });
-  if (packed === null) {
-    const byRank = [...shaped].sort((a, b) => byThenId(RANK[a.kind] - RANK[b.kind] || dependent(a, b) || a.variants[0].e0 - b.variants[0].e0, a, b));
-    packed = pack(byRank);
-  }
-  const lanes = Array.from({ length: packed.lanes }, () => []);
+  const packed = packLanes(shaped.filter((s) => s.src.review !== true), { dependent, cut: waits.cut > 0, max: ctx.titles ? TIMELINE_LANES_MAX : bareLanes(shaped, parkLanes) });
+  const looks = packLanes(shaped.filter((s) => s.src.review === true), { dependent, max: TIMELINE_REVIEW_LANES_MAX });
+  const lanes = Array.from({ length: packed.lanes + looks.lanes }, () => []);
   for (const s of shaped) {
-    const got = packed.placed.get(s);
+    const got = packed.placed.get(s) ?? looks.placed.get(s);
     if (got === undefined) continue;
-    s.lane = got.lane;
+    s.lane = got.lane + (looks.placed.has(s) ? packed.lanes : 0);
     s.label = got.v.label;
     s.tailText = got.v.tail;
-    lanes[got.lane].push(s);
+    lanes[s.lane].push(s);
   }
   // A waiting job's lead: the arrow from its blocker when the two share a lane, else the gap to a due time to come.
   for (const s of shaped) {
@@ -786,7 +813,7 @@ function layRow(row, ctx) {
       s.dep = "gap";
       s.depX = nowX;
     }
-    s.label = waitLabel(s, now);
+    s.label = ctx.titles ? waitLabel(s, now) : null;
   }
   const counts = { completed: 0, cancelled: 0, failed: 0, refused: 0, parked: 0, running: 0, held: 0, waiting: 0 };
   for (const i of row.items) counts[countOf(i)] += 1;
@@ -796,9 +823,74 @@ function layRow(row, ctx) {
     tag: row.tag,
     sub: row.sub,
     lanes: lanes.map((lane) => lane.sort((a, b) => byThenId(a.x0 - b.x0, a, b)).map(itemOut)),
+    reviewLanes: looks.lanes,
     counts,
-    more: packed.more + waits.cut,
+    more: packed.more + looks.more + waits.cut,
   };
+}
+
+/**
+ * Lanes for a row's runs, or for its reviews: by start where everything fits with its label, else by rank under `max` (`layRow`). `cut` is
+ * that something is left out already, which the first pass can never mend.
+ */
+function packLanes(shaped, { dependent, cut = false, max = TIMELINE_LANES_MAX }) {
+  const byStart = cut ? null : [...shaped].sort((a, b) => byThenId(a.variants[0].e0 - b.variants[0].e0 || dependent(a, b) || RANK[a.kind] - RANK[b.kind], a, b));
+  return (byStart === null ? null : pack(byStart, { fit: true, max }))
+    ?? pack([...shaped].sort((a, b) => byThenId(RANK[a.kind] - RANK[b.kind] || dependent(a, b) || a.variants[0].e0 - b.variants[0].e0, a, b)), { max });
+}
+
+/** A row's most lanes with no labels: one for each run at work and those its parks need (`shareParks`), never under `TIMELINE_LANES_MAX` (issue #1884). */
+function bareLanes(shaped, parkLanes) {
+  const working = shaped.filter((s) => s.src.review !== true && (s.kind === "run" || s.kind === "held")).length;
+  return Math.min(TIMELINE_BARE_LANES_MAX, Math.max(TIMELINE_LANES_MAX, working + parkLanes));
+}
+
+/** An item's shape, or on a chart with no labels its bar alone: no room is kept for a label, and a job in line is a short mark at when it is due. */
+function shapeFor(i, ctx) {
+  const s = shape(i, ctx);
+  if (ctx.titles) return s;
+  if (i.kind === "wait") {
+    s.x0 = Math.max(ctx.nowX + PAD_PCT, Math.min(ctx.xOf(i.startAt), 100 - WAIT_BARE_PCT));
+    s.x1 = Math.min(100, s.x0 + WAIT_BARE_PCT);
+  }
+  const r = i.kind === "refused" ? PILL_MIN_PCT / 2 : 0;
+  Object.assign(s, { bare: null, variants: [placement(null, s.x0 - r, i.kind === "parked" && i.recorded !== true ? Math.max(s.x1, ctx.nowX) : s.x1 + r)] });
+  return s;
+}
+
+/**
+ * The parks of a row on one lane (issue #1884): each one's tail ends where the next one's pill begins, and the last one's at now, so they take
+ * one lane and not one each. Of several from before the window each has a small pill at its start, one after the other, since tails alone
+ * would be one line for them all; their titles say when. Pills that are in each other's way take another lane, shared the same way. Returns how
+ * many lanes they need.
+ */
+function shareParks(shaped, { nowX, titles }) {
+  const parks = shaped.filter((s) => s.kind === "parked" && s.src.recorded !== true).sort((a, b) => byThenId(a.src.endAt - b.src.endAt, a, b));
+  if (parks.length < 2) return parks.length;
+  const before = parks.filter((s) => !s.pill), step = PILL_MIN_PCT + PAD_PCT;
+  if (before.length > 1) for (const [k, s] of before.entries()) {
+    const x0 = Math.min(k * step, nowX - PILL_MIN_PCT), x1 = x0 + PILL_MIN_PCT, words = titles && x1 + pct(6 + PARKED_TAIL_TEXT.length * TAIL_PX) <= nowX;
+    Object.assign(s, { pill: true, x0, x1, tailX: x1, variants: [placement(null, x0, nowX, words ? PARKED_TAIL_TEXT : null)] });
+  }
+  const chains = [];
+  for (const s of parks) {
+    const chain = chains.find((c) => s.x0 >= c.at(-1).x1 + PAD_PCT);
+    if (chain === undefined) chains.push([s]);
+    else chain.push(s);
+  }
+  for (const chain of chains) {
+    if (chain.length < 2) continue;
+    chain[0].chain = chain;
+    for (const [k, s] of chain.entries()) {
+      const next = chain[k + 1];
+      s.whole = s.variants;
+      if (next === undefined) { s.variants = s.variants.filter((v) => v.e0 >= s.x0); continue; }
+      const own = s.pill && s.variants[0].label?.side === "in" ? s.variants[0].label : null;
+      s.tailEnd = next.x0 - PAD_PCT;
+      s.variants = [placement(own, s.x0, next.x0 - PAD_PCT)];
+    }
+  }
+  return chains.length;
 }
 
 /**
@@ -853,7 +945,9 @@ const placement = (label, e0, e1, tail = null) => ({ label, tail, e0, e1: e1 + P
 function shape(i, { by, now, start, nowX, xOf }) {
   const s = { src: i, kind: i.kind, jobId: i.jobId, holder: null, dep: null, depX: null, tailX: null, tailText: null, pill: true, glyph: null, label: null, bare: null };
   const id = idLabel(i.jobId);
-  const target = i.target ? ` ${i.target.startsWith("local:") ? shortRef(i.target) : i.target}` : "";
+  const named = i.target ? ` ${i.target.startsWith("local:") ? shortRef(i.target) : i.target}` : "";
+  // Issue #1884: a review says that it is one, and of what.
+  const target = i.review !== true ? named : named === "" ? ", a review" : `, a review of${named}`;
   if (i.kind === "refused") {
     const cx = xOf(i.startAt);
     s.x0 = cx;
@@ -915,7 +1009,7 @@ function shape(i, { by, now, start, nowX, xOf }) {
       s.bare = own(null);
       if (s.variants.length === 0) s.variants.push(s.bare);
     }
-    s.title = () => `${i.jobId}: running${i.host ? ` on ${i.host}` : ""} since ${whenText(i.startAt, now)} UTC${i.host ? "" : ", machine not known"}`;
+    s.title = () => `${i.jobId}${i.review === true ? target : ""}: running${i.host ? ` on ${i.host}` : ""} since ${whenText(i.startAt, now)} UTC${i.host ? "" : ", machine not known"}`;
   } else if (i.kind === "parked") {
     if (i.recorded) {
       s.variants = [own(inner(12 + labelPx(id) + 8) ? { text: id, sub: null, side: "in" } : null)];
@@ -954,7 +1048,7 @@ function shape(i, { by, now, start, nowX, xOf }) {
     if (inner(14 + labelPx(id, sub) + 8)) label = { text: id, sub, side: "in" };
     else if (inner(14 + labelPx(id) + 8)) label = { text: id, sub: null, side: "in" };
     s.variants = [own(label)];
-    s.title = () => ended ? `${i.jobId}${target}: ${unknown ? `ended at ${at} UTC, ${i.word}` : `${i.word} at ${at} UTC`}; still holds a ${i.host} slot` : `${i.jobId}: still holds a ${i.host} slot, since ${whenText(i.startAt, now)} UTC`;
+    s.title = () => ended ? `${i.jobId}${target}: ${unknown ? `ended at ${at} UTC, ${i.word}` : `${i.word} at ${at} UTC`}; still holds a ${i.host} slot` : `${i.jobId}${i.review === true ? target : ""}: still holds a ${i.host} slot, since ${whenText(i.startAt, now)} UTC`;
   }
   return s;
 }
@@ -1060,6 +1154,7 @@ function itemOut(s) {
   const i = s.src;
   return {
     kind: s.kind,
+    ...(i.review === true ? { review: true } : {}),
     jobId: s.jobId,
     target: i.target,
     project: i.project,
@@ -1076,6 +1171,7 @@ function itemOut(s) {
     dep: s.dep,
     depX: s.depX === null ? null : pc(s.depX),
     tailX: s.tailX === null ? null : pc(s.tailX),
+    ...(s.tailEnd === undefined ? {} : { tailEnd: pc(s.tailEnd) }),
     tailText: s.tailText,
     glyph: s.glyph,
     bucket: i.kind === "wait" ? i.bucket : null,
@@ -1115,7 +1211,7 @@ function labelAt(it, { inDx, outDx = 8 }) {
  * and is then its shape alone.
  */
 const LABEL_HTML = Object.freeze({
-  ok: (it, l) => html`<text class="tp-l" ${labelAt(it, { inDx: 12 })}>${l.text}</text>`,
+  ok: (it, l) => html`<text class="tp-l${it.review === true ? " tp-l--rv" : ""}" ${labelAt(it, { inDx: 12 })}>${l.text}</text>`,
   failed: (it, l) => html`<text class="tp-l tp-l--out-failed" ${labelAt(it, { inDx: 12 })}>${l.text}<tspan class="tp-sub3" dx="6">${l.sub}</tspan></text>`,
   refused: (it, l) => {
     const text = l.side === "before" ? html`x="${it.x}%" dx="-${REF_R + 6}" y="${TEXT_Y}" text-anchor="end"` : html`x="${it.x}%" dx="${REF_R + 6}" y="${TEXT_Y}"`;
@@ -1123,7 +1219,7 @@ const LABEL_HTML = Object.freeze({
   },
   run: (it, l) =>
     l.side === "in"
-      ? html`<text class="tp-l tp-l--run" ${labelAt(it, { inDx: 12 })}>${l.text}${l.sub === null ? null : html`<tspan class="tp-sub" dx="8">${l.sub}</tspan>`}</text>`
+      ? html`<text class="tp-l ${it.review === true ? "tp-l--rv" : "tp-l--run"}" ${labelAt(it, { inDx: 12 })}>${l.text}${l.sub === null ? null : html`<tspan class="tp-sub" dx="8">${l.sub}</tspan>`}</text>`
       : html`<text class="tp-l tp-l--out-run" ${labelAt(it, { inDx: 12 })}>${l.text}${l.sub === null ? null : html`<tspan class="tp-sub2" dx="6">${l.sub}</tspan>`}</text>`,
   // Outside its pill the label is in the parked ink, the id and the tail's words, as a failure's is drawn.
   parked: (it, l) => (l.side === "in" ? html`<text class="tp-l tp-l--parked" ${labelAt(it, { inDx: 12 })}>${l.text}</text>` : html`<text class="tp-l tp-l--out-parked" ${labelAt(it, { inDx: 12 })}>${l.text}<tspan class="tp-sub3" dx="6">${l.sub}</tspan></text>`),
@@ -1137,15 +1233,16 @@ function itemHtml(it, nowX, lead) {
   const label = it.label === null || it.label === undefined ? null : LABEL_HTML[it.kind](it, it.label);
   switch (it.kind) {
     case "ok":
-      return html`${rect("tp--ok", it)}${label}`;
+      return html`${rect(it.review === true ? "tp--rv" : "tp--ok", it)}${label}`;
     case "failed":
       return html`${rect("tp--failed", it)}${label}`;
     case "refused":
       return html`<circle class="tp-ref" cx="${it.x}%" cy="${MID_Y}" r="${REF_R}"><title>${it.title}</title></circle><g transform="translate(-7 15)"><use class="tp-ref-g" href="#i-refused" x="${it.x}%" width="14" height="14"></use></g>${label}`;
     case "run":
-      return html`${rect("tp--run", it)}${label}`;
+      return html`${rect(it.review === true ? "tp--rv" : "tp--run", it)}${label}`;
     case "parked": {
-      const tail = it.tailX !== null && Number(it.tailX) < Number(nowX) ? (it.pill ? html`<line class="tail" x1="${it.tailX}%" x2="${nowX}%" y1="${TAIL_Y}" y2="${TAIL_Y}"/>` : html`<line class="tail" x1="${it.tailX}%" x2="${nowX}%" y1="${TAIL_Y}" y2="${TAIL_Y}"><title>${it.title}</title></line>`) : null;
+      const tailEnd = it.tailEnd ?? nowX;
+      const tail = it.tailX !== null && Number(it.tailX) < Number(tailEnd) ? (it.pill ? html`<line class="tail" x1="${it.tailX}%" x2="${tailEnd}%" y1="${TAIL_Y}" y2="${TAIL_Y}"/>` : html`<line class="tail" x1="${it.tailX}%" x2="${tailEnd}%" y1="${TAIL_Y}" y2="${TAIL_Y}"><title>${it.title}</title></line>`) : null;
       const words = it.tailText === null ? null : html`<text class="tail-t" x="${it.tailX}%" dx="6" y="${TAIL_TEXT_Y}">${it.tailText}</text>`;
       return html`${it.pill ? rect("tp--parked", it) : null}${label}${tail}${words}`;
     }
@@ -1234,6 +1331,7 @@ function rowsMoreText({ rows, items }) {
 export const TIMELINE_LEGEND = Object.freeze([
   Object.freeze({ swatch: "lg--ok", word: "Completed" }),
   Object.freeze({ swatch: "lg--run", word: "Running" }),
+  Object.freeze({ swatch: "lg--rv", word: "Review" }),
   Object.freeze({ swatch: "lg--parked", word: "Awaiting input" }),
   Object.freeze({ swatch: "lg--failed", word: "Failed" }),
   Object.freeze({ swatch: "lg--ref", word: "Refused" }),

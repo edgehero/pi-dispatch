@@ -1016,12 +1016,6 @@ HOME_REVIEWS = [("api", "14:22", "14:29", "gh-1f0c", "a review of api#118"), ("w
                 ("billing", "14:50", "14:57", "gh-c418", "a review of billing#259")]
 
 
-# The colour of a review (#1884), on the cards that draw one until the build adds `review` and `on-review` to tokens.json and to the console's copy of it.
-REVIEW_CSS = """
-:root, [data-theme="light"] { --review: #006d77; --on-review: #ffffff; } [data-theme="dark"] { --review: #5fd8d8; --on-review: #06292b; }
-"""
-
-
 def run_summary(runs=HOME_RUNS, reviews=(), more=None):
     """The run timeline as a summary (#1476): one row per project, each run a thin bar on its lane, no words on the bars.
     Left of now what ran, right of now what is in line, dashed. A bar is a link to its run, and says what it was on hover
@@ -1073,7 +1067,7 @@ def run_summary(runs=HOME_RUNS, reviews=(), more=None):
     projects = len(dict.fromkeys(r[0] for r in runs))
     say = (f'<p class="rsum__sum"><b>Since 13:15, {ran} runs in {projects} projects.</b> {n("run")} running, {n("parked")} waiting for you, '
            f'{n("done")} done, {n("failed")} failed, {n("ref")} refused. Next: ' + "; ".join(f"{a} {w}" for a, w in nxt) + ".</p>")
-    key = ('<p class="keyrow"><span><i class="lg lg--ok"></i>Done</span><span><i class="lg lg--run"></i>Running</span>'
+    key = ('<p class="keyrow"><span><i class="lg lg--done"></i>Done</span><span><i class="lg lg--run"></i>Running</span><span><i class="lg lg--rv"></i>Review</span>'
            '<span><i class="lg lg--parked"></i>Waits for you</span><span><i class="lg lg--failed"></i>Failed</span>'
            '<span><i class="lg lg--ref"></i>Refused</span><span><i class="lg lg--wait"></i>In line</span></p>')
     return f'<div class="rsum">{"".join(rows)}</div>{say}{key}'

@@ -1,6 +1,7 @@
 import { constants, promises as fsPromises } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
+import { isReviewRun, reviewFlowsOf } from "./review-stage.mjs";
 import { recordReadable, recordVersionOf, sanitizeJobId } from "./run-history.mjs";
 
 // Directory handles are cursors, not offsets into a fresh readdir: a new run must not shift every later page.
@@ -27,7 +28,8 @@ export function historyQuery(q) {
 }
 
 // Deliberately metadata only. No loaded tool names, transcript, failure text, path or extension data crosses this wire.
-export function historyRow(r) {
+// `review` (issue #1884) is that a run was a review, worked out where its record is, by `flows`: never the skill's name.
+export function historyRow(r, flows = undefined) {
 	if (!r || typeof r.jobId !== "string" || !ID.test(r.jobId) || recordVersionOf(r) === null) return null;
 	const readable = recordReadable(r);
 	const startedAt = instant(r.startedAt), endedAt = instant(r.endedAt);
@@ -40,10 +42,13 @@ export function historyRow(r) {
 		outcome: ["completed", "policy", "failed"].includes(r.outcome) ? r.outcome : null,
 		reason: readable && typeof r.reason === "string" && /^[a-z][a-z0-9-]{0,63}$/.test(r.reason) ? r.reason : null,
 		attempt: Number.isSafeInteger(r.attempt) ? r.attempt : 0,
+		...(r.review === true || (readable && isReviewRun(r, flows)) ? { review: true } : {}),
 	};
 }
 
-export function makeHistoryReader({ logsDir, fs = fsPromises, now = () => Date.now(), random = token } = {}) {
+/** `reviewFlows()` is the skills that review here now (`reviewFlowsOf`), asked once a page; one that throws leaves the skill `review` alone. */
+export function makeHistoryReader({ logsDir, fs = fsPromises, now = () => Date.now(), random = token, reviewFlows = () => reviewFlowsOf(null) } = {}) {
+	const flowsNow = () => { try { return reviewFlows(); } catch { return undefined; } };
 	const cursors = new Map();
 	let opening = 0;
 	async function drop(id) { const c = cursors.get(id); cursors.delete(id); try { await c?.dir.close(); } catch {} }
@@ -83,7 +88,7 @@ export function makeHistoryReader({ logsDir, fs = fsPromises, now = () => Date.n
 			cursors.set(cursor, c);
 		}
 		c.busy = true;
-		const runs = [];
+		const runs = [], flows = flowsNow();
 		let done = false;
 		try {
 			for (let n = 0; n < HISTORY_SCAN_SIZE && runs.length < HISTORY_PAGE_SIZE; n++) {
@@ -99,7 +104,7 @@ export function makeHistoryReader({ logsDir, fs = fsPromises, now = () => Date.n
 					const bytes = Buffer.alloc(Math.min(st.size + 1, HISTORY_FILE_MAX + 1));
 					const { bytesRead } = await file.read(bytes, 0, bytes.length, 0);
 					if (bytesRead > HISTORY_FILE_MAX) { c.partial = true; continue; }
-					const r = historyRow(JSON.parse(bytes.subarray(0, bytesRead).toString("utf8")));
+					const r = historyRow(JSON.parse(bytes.subarray(0, bytesRead).toString("utf8")), flows);
 					if (!r) { c.partial = true; continue; }
 					if (q.project !== null && r.project !== q.project) continue;
 					const end = r.endedAt ?? r.startedAt, start = r.startedAt ?? end;

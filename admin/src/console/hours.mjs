@@ -11,6 +11,9 @@
  * LINES: a job in line, one at work and one that waits for a person always say their title, and take a line of their own for it; a finished
  * run says it where there is room. A row draws as many lines as leaves the page its length (`lanesOf`), what a person acts on first, and counts
  * the rest; `every` gives each run a line, at most `HOURS_EVERY_MAX`. Past `HOURS_ROWS_MAX` rows the others are counted.
+ *
+ * REVIEWS (issue #1884) are laid on their own, on the last line or two of their project, so a busy project never drops them first and their
+ * place says what they are to a person who does not see their colour.
  */
 import { html } from "./html.mjs";
 import { ptag, svgNum } from "./kit.mjs";
@@ -27,6 +30,8 @@ export const HOURS_ROWS_MAX = 8;
 export const HOURS_EVERY_MAX = 25;
 /** How many lines a row may have: four where a few projects ran, two where many did. */
 export const lanesOf = (rows) => (rows <= 4 ? 4 : rows <= 6 ? 3 : 2);
+/** And how many of its reviews, under those: two, or one where many projects ran. */
+export const reviewLanesOf = (rows) => (rows <= 6 ? 2 : 1);
 
 const TRACK_PX = 596;
 const PHONE_PX = 300;
@@ -73,7 +78,7 @@ export function hoursModel({ now, anchor = null, zoom = "24h", rows = "project",
     const x = xOf(t);
     axis.push({ at: t, x: pc(x), day: z.tickMs >= DAY, label: (current && Math.abs(x - nowX) < 5) || x < 3 || x > 97 ? null : z.tickMs >= DAY ? dayWord(t) : new Date(t).toISOString().slice(11, 16) });
   }
-  return { now, current, zoom, by: rows, project, every, start, end, nowX: pc(nowX), axis, rows: grouped.map((row) => ({ key: row.key, label: row.label, tag: row.tag, said: rowSaid(row), ...layLines(row.items, ctx, every ? HOURS_EVERY_MAX : lanesOf(grouped.length), every) })), rowsMore, counts, total: all.length, items };
+  return { now, current, zoom, by: rows, project, every, start, end, nowX: pc(nowX), axis, rows: grouped.map((row) => ({ key: row.key, label: row.label, tag: row.tag, said: rowSaid(row), ...layRow(row.items, ctx, grouped.length, every) })), rowsMore, counts, total: all.length, items };
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -81,12 +86,16 @@ const dayWord = (t) => { const d = new Date(t); return `${d.getUTCDate()} ${MONT
 
 /** What a row holds, for a screen reader: only what is there. */
 const SAID = Object.freeze([["run", "at work"], ["parked", "waiting for a person"], ["held", "holding a slot"], ["failed", "failed"], ["refused", "refused"], ["ok", "done"], ["wait", "in line"]]);
-const rowSaid = (row) => `${row.label}: ${SAID.map(([kind, word]) => [row.items.filter((i) => i.kind === kind).length, word]).filter(([n]) => n > 0).map(([n, word]) => `${n} ${word}`).join(", ")}`;
+const rowSaid = (row) => {
+  const looks = row.items.filter((i) => i.review === true), said = (items, kinds) => kinds.map(([kind, word]) => [items.filter((i) => i.kind === kind).length, word]).filter(([n]) => n > 0).map(([n, word]) => `${n} ${word}`);
+  const wrong = said(looks, SAID.filter(([kind]) => ["parked", "failed", "refused"].includes(kind)));
+  return `${row.label}: ${[...said(row.items.filter((i) => i.review !== true), SAID), ...(looks.length === 0 ? [] : [`${looks.length} ${looks.length === 1 ? "review" : "reviews"}${wrong.length === 0 ? "" : ` (${wrong.join(", ")})`}`])].join(", ")}`;
+};
 
 /** One bar with the places its title may stand: `variants`, the best first, each with the room it takes. */
 function shapeOf(item, { nowX, xOf, start, nameOf, current }) {
   const name = nameOf(item), text = cut(name, TITLE_MAX);
-  const s = { item, name, kind: item.kind, pill: true, tail: false, x0: 0, x1: 0, variants: [] };
+  const s = { item, name, kind: item.kind, review: item.review === true, pill: true, tail: false, x0: 0, x1: 0, variants: [] };
   const place = (label, e0, e1) => ({ label, e0, e1: e1 + GAP_PCT });
   if (item.kind === "wait") {
     // From when it is due, and never so late that its title has no room; what it waits for stands under the chart too.
@@ -109,14 +118,24 @@ function shapeOf(item, { nowX, xOf, start, nameOf, current }) {
   }
   const far = s.tail ? Math.max(s.x1, nowX) : s.x1;
   const wide = titlePct(text) + (BAR_DX * 2 * 100) / TRACK_PX, out = titlePct(text) + (TITLE_DX * 100) / TRACK_PX;
-  if (s.pill && !s.tail && wide <= s.x1 - s.x0) s.variants.push(place({ text, side: "in" }, s.x0, far));
+  // No title stands in the grey of a finished run, where its ink would be too faint: before the bar, or after it.
+  const plain = item.kind === "ok" && !s.review;
+  if (s.pill && !s.tail && !plain && wide <= s.x1 - s.x0) s.variants.push(place({ text, side: "in" }, s.x0, far));
   if (s.x0 - out >= 0) s.variants.push(place({ text, side: "before" }, s.x0 - out, far));
   if (s.tail && s.x1 + out <= nowX) s.variants.push(place({ text, side: "after" }, s.x0, far));
+  if (plain && s.x1 + out <= hi) s.variants.push(place({ text, side: "after" }, s.x0, s.x1 + out));
   s.variants.push(place(null, s.x0, far));
   return s;
 }
 
-/** The lines of one row: by start while they fit, else what a person acts on first; what fits in none is counted. */
+/** A row's lines, its reviews last. `reviewLanes` is how many of them are. */
+function layRow(items, ctx, rows, every) {
+  const own = layLines(items.filter((i) => i.review !== true), ctx, every ? HOURS_EVERY_MAX : lanesOf(rows), every);
+  const looks = layLines(items.filter((i) => i.review === true), ctx, every ? Math.max(reviewLanesOf(rows), HOURS_EVERY_MAX - own.lanes.length) : reviewLanesOf(rows), every);
+  return { more: own.more + looks.more, lanes: [...own.lanes, ...looks.lanes], reviewLanes: looks.lanes.length };
+}
+
+/** The lines of some runs: by start while they fit, else what a person acts on first; what fits in none is counted. */
 function layLines(items, ctx, max, every) {
   const shaped = items.map((item) => shapeOf(item, ctx));
   const run = (order) => {
@@ -144,22 +163,25 @@ function layLines(items, ctx, max, every) {
       const text = label?.text ?? null;
       const phone = text !== null && s.x0 - phonePct(text) - (TITLE_DX * 100) / PHONE_PX >= edge;
       edge = s.tail ? Number(ctx.nowX) : s.x1;
-      return { item: s.item, kind: s.kind, name: s.name, pill: s.pill, tail: s.tail, label, phone, x: pc(s.x0), w: pc(s.x1 - s.x0), end: pc(s.x1) };
+      return { item: s.item, kind: s.kind, review: s.review, name: s.name, pill: s.pill, tail: s.tail, label, phone, x: pc(s.x0), w: pc(s.x1 - s.x0), end: pc(s.x1) };
     });
   }) };
 }
 
 const BAR = Object.freeze({ ok: "ok", run: "run", parked: "you", failed: "bad", refused: "ref", held: "held", wait: "to" });
 
+/** A review that is done or at work has the colour of a review; one that failed is red, and one that waits for a person violet. */
+const REVIEW_KINDS = new Set(["ok", "run"]);
+
 function barHtml(b, { nowX, hrefOf, saidOf, picked }) {
-  const kind = BAR[b.kind], side = b.label?.side ?? null, said = saidOf(b.item, b.name);
+  const kind = b.review && REVIEW_KINDS.has(b.kind) ? "rv" : BAR[b.kind], side = b.label?.side ?? null, said = saidOf(b.item, b.name);
   const rect = b.pill ? html`<rect class="hrl-b hrl-b--${kind}${picked === b.item.jobId ? " hrl-b--on" : ""}" x="${b.x}%" width="${b.w}%" y="2" height="22" rx="8"/>` : null;
   const tail = b.tail && Number(b.end) < Number(nowX) ? html`<line class="hrl-w" x1="${b.end}%" x2="${nowX}%" y1="13" y2="13"/>` : null;
   const you = b.kind === "parked" ? " hrl-t--you" : "";
   const before = (cls) => html`<text class="hrl-t${you}${cls}" x="${b.x}%" dx="-${TITLE_DX}" y="18" text-anchor="end">${b.label.text}</text>`;
   const label = b.label === null ? null
     : side === "in" ? html`<text class="hrl-in hrl-in--${kind}" x="${b.x}%" dx="${BAR_DX}" y="18">${b.label.text}</text>${b.phone ? before(" hrl-p") : null}`
-      : side === "after" ? html`<text class="hrl-t${you}${b.phone ? "" : " hrl-far"}" x="${b.end}%" dx="${TITLE_DX}" y="18">${b.label.text}</text>`
+      : side === "after" ? html`<text class="hrl-t${you}${b.phone && b.tail ? "" : " hrl-far"}" x="${b.end}%" dx="${TITLE_DX}" y="18">${b.label.text}</text>${b.phone && !b.tail ? before(" hrl-p") : null}`
         : before(b.phone ? "" : " hrl-far");
   const href = hrefOf(b.item);
   const inner = html`<title>${said}</title>${rect}${tail}${label}`;
@@ -178,16 +200,16 @@ export function hoursHtml(model, { hrefOf, saidOf, rowHref = () => null, moreHre
     const name = row.tag === "project" ? ptag(row.label, { title: row.label }) : row.tag === "host" ? html`<b>${row.label}</b>` : html`<span class="muted">${row.label}</span>`;
     const href = rowHref(row), every = row.more > 0 ? moreHref(row) : null;
     const more = row.more === 0 ? null : every === null ? html`<span class="hrl-m">and ${row.more} more</span>` : html`<a class="hrl-m" href="${every}">and ${row.more} more</a>`;
-    return html`<div class="hrl-r"><h3>${href === null ? name : html`<a href="${href}">${name}</a>`}${more}</h3><ul aria-label="${row.said}">${row.lanes.map((lane) => html`<li><svg height="26" width="100%" role="group" aria-label="${row.label}, ${lane.length} ${lane.length === 1 ? "run" : "runs"}">${lane.map((b) => barHtml(b, { nowX: model.nowX, hrefOf, saidOf, picked }))}</svg></li>`)}</ul></div>`;
+    return html`<div class="hrl-r"><h3>${href === null ? name : html`<a href="${href}">${name}</a>`}${more}</h3><ul aria-label="${row.said}">${row.lanes.map((lane, i) => html`<li${i >= row.lanes.length - row.reviewLanes ? html` class="hrl-rv"` : null}><svg height="26" width="100%" role="group" aria-label="${row.label}, ${lane.length} ${i >= row.lanes.length - row.reviewLanes ? "review" : "run"}${lane.length === 1 ? "" : "s"}">${lane.map((b) => barHtml(b, { nowX: model.nowX, hrefOf, saidOf, picked }))}</svg></li>`)}</ul></div>`;
   });
   const axis = html`<svg class="hrl-x" height="18" width="100%" aria-hidden="true">${model.axis.filter((t) => t.label !== null).map((t) => html`<text x="${t.x}%" y="13" text-anchor="middle" data-axis-at="${t.at}"${t.day ? html` data-axis="day"` : null}>${t.label}</text>`)}${model.current ? html`<text class="hrl-now" x="${model.nowX}%" y="13" text-anchor="middle">now</text>` : null}</svg>`;
   return html`<div class="hrl">${grid}${rows}</div>${axis}`;
 }
 
-const KEY = Object.freeze([["ok", "done"], ["run", "at work"], ["parked", "needs you"], ["failed", "failed"], ["wait", "in line"]]);
+const KEY = Object.freeze([["ok", "done"], ["run", "at work"], ["review", "review"], ["parked", "needs you"], ["failed", "failed"], ["wait", "in line"]]);
 const KEY_WHERE = Object.freeze([["refused", "refused, nothing spent"], ["held", "over, and still holds a slot"]]);
 /** What each colour is. The two that are rare stand only where the window has one. */
 export function hoursKey(model, { you = "needs you" } = {}) {
   const has = new Set(model.items.map((i) => i.kind));
-  return html`<p class="sl-k">${[...KEY, ...KEY_WHERE.filter(([kind]) => has.has(kind))].map(([kind, word]) => html`<span><i class="hrl-k hrl-k--${BAR[kind]}"></i>${kind === "parked" ? you : word}</span>`)}</p>`;
+  return html`<p class="sl-k">${[...KEY, ...KEY_WHERE.filter(([kind]) => has.has(kind))].map(([kind, word]) => html`<span><i class="hrl-k hrl-k--${kind === "review" ? "rv" : BAR[kind]}"></i>${kind === "parked" ? you : word}</span>`)}</p>`;
 }

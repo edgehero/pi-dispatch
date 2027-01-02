@@ -41,6 +41,18 @@ export const hoursSnapshot = (over = {}) => snapshot({
   ...over,
 });
 
+/** The same day with its reviews (issue #1884), the card's `p-wrtc-rv`: two that found something or not, and one at work; and the work record of the one that is picked. */
+export const reviewsSnapshot = (over = {}) => {
+  const day = hoursSnapshot(), look = (jobId, id, n, from, to) => ({ ...run(jobId, id, n, from, to, { kind: "merge-review", host: "build3" }), review: true });
+  return hoursSnapshot({
+    runsDay: { ...day.runsDay, runs: [...day.runsDay.runs, look("gh-v1", "web", 408, at(14, 10), at(14, 16)), look("gh-v2", "billing", 77, at(14, 50), at(14, 57))] },
+    active: [...day.active, { jobId: "gh-v3", queue: "pi-jobs@mini2", startedAt: at(15, 33), host: "mini2", project: "web", review: true, reviewed: "acme/web#433" }],
+    hostBudgets: day.hostBudgets.map((h) => (h.name === "mini2" ? { ...h, jobs: [...h.jobs, { id: "gh-v3", p: "web", at: at(15, 33), o: false }] } : h)),
+    ...over,
+  });
+};
+const REVIEW_WORK = Object.freeze({ record: { item: "github:acme/billing#77", verdicts: [{ of: "gh-b2", runId: "gh-v2", head: "a1b2c3d", verdict: "reject", count: 2 }, { of: "gh-b3", runId: "gh-v4", head: "e4f5a6b", verdict: "approve", count: 0 }], followUps: null } });
+
 /** The retained history as a machine hands it over: rows of the reader's own shape, in pages of 100. */
 const kept = (rows, { partial = false, fail = false } = {}) => ({
   historySources: async () => { if (fail) throw new Error("no history"); return { hosts: [], partial }; },
@@ -69,12 +81,12 @@ const many = () => {
 };
 const longTitles = async (items) => ({ titles: Object.fromEntries(items.map((item) => [item, `Make the export of ${item.split("#")[1]} say which rows it left out, and why, for every customer`])), openedBy: {} });
 
-async function page(snap, { role = "operator", query = "", fleet = {}, titles = async (items) => ({ titles: Object.fromEntries(items.flatMap((i) => (HOURS_TITLES[i] ? [[i, HOURS_TITLES[i]]] : []))), openedBy: {} }) } = {}) {
+async function page(snap, { role = "operator", query = "", fleet = {}, titles = async (items) => ({ titles: Object.fromEntries(items.flatMap((i) => (HOURS_TITLES[i] ? [[i, HOURS_TITLES[i]]] : []))), openedBy: {} }), work = null } = {}) {
   const parsed = parsePageQuery("timeline", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   const progress = { state: "running", startedAt: at(14, 58), phases: ["Read", "Reproduce", "Change", "Test", "Open"], phase: { index: 2, count: 5 } };
   const reader = { snapshot: async () => snap, workTitles: titles, progressOfRuns: async (ids) => Object.fromEntries(ids.filter((id) => id === "gh-w9").map((id) => [id, progress])), ...fleet };
-  const data = await loadPageData("timeline", parsed.query, { fleet: reader, now: () => NOW, deployment: { folder: "pi-dispatch" } }, { role });
+  const data = await loadPageData("timeline", parsed.query, { fleet: reader, now: () => NOW, deployment: { folder: "pi-dispatch" }, ...(work && { work: { ofRun: async ({ kind, target }) => (`${kind}:${target}` === work.record.item ? work : { none: true }) } }) }, { role });
   const ctx = { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly: false, theme: null, flash: null, maxStreams: 8 };
   const got = await renderPage("timeline", ctx);
   assert.equal(got.status, 200);
@@ -87,6 +99,8 @@ export const keptHistory = kept;
 export const HOURS_DRAW = Object.freeze({
   "hours-titles.operator": () => page(hoursSnapshot(), { query: "zoom=3h&run=gh-w9" }),
   "hours-titles.viewer": () => page(hoursSnapshot(), { role: "viewer", query: "zoom=3h&run=gh-w9" }),
+  "hours-review.operator": () => page(reviewsSnapshot(), { query: "zoom=3h&run=gh-v2", work: REVIEW_WORK }),
+  "hours-review.viewer": () => page(reviewsSnapshot(), { role: "viewer", query: "zoom=3h&run=gh-v2", work: REVIEW_WORK }),
   "hours-waits.operator": () => page(hoursSnapshot(), { query: "zoom=3h&run=gh-q4" }),
   "hours-machines.operator": () => page(hoursSnapshot(), { query: "zoom=3h&rows=host" }),
   "hours-week.operator": () => page(hoursSnapshot(), { query: "zoom=7d", fleet: kept(olderRuns(120)) }),

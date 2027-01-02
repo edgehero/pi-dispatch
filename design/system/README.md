@@ -173,7 +173,7 @@ The original #753 proposals are implemented by #770 (Zero touch), #771 (native s
 | `ok` (green) | check | Completed, healthy, under the soft hold |
 | `idle` (grey) | clock, hourglass, stop | Held, delayed, cancelled, free, in line |
 
-- **One kind of work has a colour: a review is teal** (`review`, `#006d77` in light and `#5fd8d8` in dark), on the two timelines alone (#1884). It is measured against every other mark there, also as each kind of colour blindness sees it. It joins `tokens.json` with the build, since the console keeps a copy of that file.
+- **One kind of work has a colour: a review is teal** (`review`, `#006d77` in light and `#5fd8d8` in dark), on the two timelines alone (#1884). It is measured against every other mark there, also as each kind of colour blindness sees it. It is in `tokens.json`, with `on-review` for the text on it, and the console keeps a copy of that file.
 - Colour is never the only cue: every badge, tag and row carries a glyph and a word.
 - Caps follow one rule. Under the 80% soft hold they are `ok`. From the soft hold they are `attention`, and a job-count window refuses new starts. At the cap they are `failed`, and new jobs are refused.
 - Charts by category (flow, model, project) use one hue with labels, never a rainbow.

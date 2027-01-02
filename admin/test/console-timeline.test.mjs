@@ -1164,7 +1164,7 @@ test("the card's labelled park and its run labelled outside, from parts that fit
 
 test("the legend is the card's key", () => {
   const card = onCard("TimelineAndWaitlists", `<p class="keyrow">
-  <span><i class="lg lg--ok"></i>Completed</span><span><i class="lg lg--run"></i>Running</span><span><i class="lg lg--parked"></i>Awaiting input</span>
+  <span><i class="lg lg--ok"></i>Completed</span><span><i class="lg lg--run"></i>Running</span><span><i class="lg lg--rv"></i>Review</span><span><i class="lg lg--parked"></i>Awaiting input</span>
   <span><i class="lg lg--failed"></i>Failed</span><span><i class="lg lg--ref"></i>Refused</span><span><i class="lg lg--hold"></i>Slot held</span>
   <span><i class="lg lg--wait"></i>In line</span><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"/></svg>waits for a run</span></p>`);
   const out = timelineLegend();

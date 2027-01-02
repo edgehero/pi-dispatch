@@ -114,3 +114,23 @@ test("a remote page and an old record are read over transient pub/sub, with clie
 	} finally { await service.close(); redis.disconnect(); }
 	assert.equal(clients.size, 0);
 });
+
+test("a retained run says that it was a review, by the skills that review now, and never the skill's name (#1884)", async () => {
+	const dir = tempDir("history-reviews-");
+	seed(dir, record("gh-own", { kind: "merge-review", target: "acme/web#4" }));
+	seed(dir, record("gh-named", { flow: "look-again" }));
+	seed(dir, record("gh-fix", { flow: "fix" }));
+	seed(dir, record("gh-newer", { v: 99, flow: "review" }));
+	const reviews = async (options) => {
+		const reader = makeHistoryReader({ logsDir: dir, now: () => NOW, ...options });
+		try {
+			const { runs } = await reader.page(query);
+			assert.equal(runs.length, 4); assert.ok(!JSON.stringify(runs).includes("look-again"));
+			assert.ok(runs.every((r) => r.review === true || !("review" in r)));
+			return runs.filter((r) => r.review).map((r) => r.jobId).sort();
+		} finally { await reader.close(); }
+	};
+	assert.deepEqual(await reviews({ reviewFlows: () => new Set(["review", "look-again"]) }), ["gh-named", "gh-own"]);
+	assert.deepEqual(await reviews({}), ["gh-own"]);
+	assert.deepEqual(await reviews({ reviewFlows: () => { throw new Error("no triggers file"); } }), ["gh-own"]);
+});

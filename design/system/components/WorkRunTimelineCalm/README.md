@@ -1,6 +1,6 @@
 Home > Timeline, calm: what has been worked on, and what comes next?
 
-**Built (#1721), by the rules of #1675**, at `/timeline`. It took the place of the card of #1356, whose anchor still opens the chart. Where the console differs: at most 8 lines of projects or machines, each with at most four rows of bars, then a line that says how many more and leads to them; a title is an operator's, and everyone else reads the task's number; a time of your own opens the old browser of all runs in the same place. **Not built yet (#1884)**: the line of reviews, and what a review found under the bar you pick.
+**Built (#1721), by the rules of #1675**, at `/timeline`. It took the place of the card of #1356, whose anchor still opens the chart. Where the console differs: at most 8 lines of projects or machines, each with at most four rows of bars, then a line that says how many more and leads to them; a title is an operator's, and everyone else reads the task's number; a time of your own opens the old browser of all runs in the same place. A project has at most two lines of reviews under its others, or one where more than six projects ran; each request that waits has its own line here, for its title (#1884).
 
 **How a person uses it.**
 - **The chart** has a line for each run, by project or by machine, each with its title and never with its id alone. Left of now it ran, right of now it is in line.

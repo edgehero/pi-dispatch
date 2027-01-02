@@ -1,12 +1,12 @@
 {
   "card": "WorkViewerCalm",
   "pr": 1734,
-  "words": "da08007dcb05c4db14577c78e62d5a19e730921565854e7e01933d0979bfff1d",
+  "words": "ecc64a2af2a68bd6408b2f733620c62287bc5e7351d0a86e3c00a03a6a0e93a9",
   "elements": [
     {"el":"p-wvwc-work","kind":"panel","status":"new","as":"p-whc-work","source":"admin/src/console/panels/home.mjs#homeFlow","golden":["panels/overview-looks.viewer"],"shows":["In line","Waits","Ready to merge"]},
     {"el":"p-wvwc-goals","kind":"panel","status":"new","as":"p-whc-goals","source":"admin/src/console/panels/home.mjs#homeGoals","golden":["panels/overview-looks.viewer"],"shows":["A goal by 14 Nov","days of slack"]},
     {"el":"p-wvwc-waits","kind":"panel","status":"new","as":"p-whc-you","source":"admin/src/console/panels/home.mjs#homeYou","golden":["panels/overview-looks.viewer"],"shows":["Waits for ops or sam","you have nothing to do"]},
-    {"el":"p-wvwc-today","kind":"panel","status":"new","as":"p-whc-today","source":"admin/src/console/panels/home.mjs#homeRuns","golden":["panels/overview-looks.viewer"],"shows":"Today","reason":"The line of reviews comes with #1884."},
+    {"el":"p-wvwc-today","kind":"panel","status":"new","as":"p-whc-today","source":"admin/src/console/panels/home.mjs#homeRuns","golden":["panels/overview-looks.viewer"],"shows":"Today","reason":"The reviews of a project are its last line, with no title for a viewer (#1884)."},
     {"el":"p-wvwc-week","kind":"panel","status":"new","as":"p-whc-week","source":"admin/src/console/panels/home.mjs#homeWeek","golden":["panels/overview-looks.viewer"],"shows":"Last 7 days"},
     {"el":"p-wvwc-may","kind":"panel","status":"new","source":"admin/src/console/panels/looks-along.mjs#homeLooks","golden":["panels/overview-looks.viewer"],"shows":["You look along","You see where work is","You do not see what it says","To do more, ask ops or sam","ops invited you on"]},
     {"el":"p-wvwc-door","kind":"panel","status":"illustrative","reason":"A state of the sign-in page, which draws no panel of a page: the lines below name the stored page that holds its words."},

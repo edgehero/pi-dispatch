@@ -1,6 +1,6 @@
 What someone who looks along sees, calm: where is the work, and who do I ask?
 
-**Built (#1734).** Home has its own order for a viewer, and every page of the console the same rule. As built, Sign out stands with their name in the sidebar, the page after an access was ended does not say who ended it, since no record does, and Pinned stays on Home. The line of reviews on Today comes with #1884.
+**Built (#1734).** Home has its own order for a viewer, and every page of the console the same rule. As built, Sign out stands with their name in the sidebar, the page after an access was ended does not say who ended it, since no record does, and Pinned stays on Home.
 
 **How a person uses it.**
 - **Where the work is** leads, as six numbers. The lane is called Waits and has no purple: nothing here needs the person who looks.

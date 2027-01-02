@@ -1,6 +1,6 @@
 Home, calm: what needs you, whether the goals are on time, and today.
 
-**Built (#1706, #1724, #1734), by the rules of #1675**, at `/`. It took the place of WorkHome. As built, a goal's slack and subgoals are as Goals draws them today, a machine that does not answer has its button on System, and Home before the first task has the one line of WorkFirstRunCalm. **Not built yet (#1884)**: on Today, the line of reviews, one line for the requests that wait, and the number of runs that had no room.
+**Built (#1706, #1724, #1734), by the rules of #1675**, at `/`. It took the place of WorkHome. As built, a goal's slack and subgoals are as Goals draws them today, a machine that does not answer has its button on System, and Home before the first task has the one line of WorkFirstRunCalm. On Today a project has at most two lines of reviews beside its others (#1884).
 
 **How a person uses it.**
 - **One sentence** under the greeting: the goal that ends first, and what it needs from you.

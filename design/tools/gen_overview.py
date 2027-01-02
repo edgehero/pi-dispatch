@@ -61,6 +61,7 @@ button.rt-run{display:flex;align-items:center;align-content:flex-start;flex-wrap
 button.rt-run:focus-visible,.rt-group:focus-visible,.rt-chart:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
 button.rt-run[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}
 .run-timeline .vis-item.rt-run{background:var(--running);color:var(--on-running)}
+.run-timeline .vis-item.rt-review{background:var(--review);color:var(--on-review)}
 .run-timeline .vis-item.rt-failed{background:var(--failed);color:var(--on-failed)}
 .run-timeline .vis-item.rt-refused{background:var(--refused-tint);color:var(--refused-ink);box-shadow:inset 0 0 0 1.5px var(--refused)}
 .run-timeline .vis-item.rt-parked{background:var(--parked);color:var(--on-parked)}
@@ -170,7 +171,7 @@ def timeline(rows):
     return f'<div class="tl-wrap"><div class="tl">{"".join(out)}</div></div>'
 
 KEY = f"""<p class="keyrow">
-  <span><i class="lg lg--ok"></i>Completed</span><span><i class="lg lg--run"></i>Running</span><span><i class="lg lg--parked"></i>Awaiting input</span>
+  <span><i class="lg lg--ok"></i>Completed</span><span><i class="lg lg--run"></i>Running</span><span><i class="lg lg--rv"></i>Review</span><span><i class="lg lg--parked"></i>Awaiting input</span>
   <span><i class="lg lg--failed"></i>Failed</span><span><i class="lg lg--ref"></i>Refused</span><span><i class="lg lg--hold"></i>Slot held</span>
   <span><i class="lg lg--wait"></i>In line</span><span>{ic('chain', 'ic ic--sm')}waits for a run</span></p>"""
 

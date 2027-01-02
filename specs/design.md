@@ -21294,10 +21294,21 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     review as any other run, since a day's run row carries neither its flow nor its purpose. With 3 runs at work and 2 requests that
     wait, Home left out 6 of 11 finished runs and never drew `row.more`. Reviews are teal and the last
     line of their project, at most two rows of bars beside the four the project has. The requests that wait share one, and Home
-    says "3 more". Done is drawn in `--line-strong`, in the key too. Not built yet.
+    says "3 more". Done is drawn in `--line-strong`, in the key too.
+    BUILT 2027-01-02. **When a run is a review** (`isReviewRun`, `worker/src/review-stage.mjs`): `purpose` or `kind` is `merge-review`, or
+    its flow is `review` or one an entry names under `review` or `mergeGrant.review` (`reviewFlowsOf`). `dayRunOf`, the history reader's
+    row and a job at work carry `review: true` and never the flow. A job at work is judged from its own job data, so no host publishes
+    anything new; only a host's kept runs of before the last day, read over its own worker, need that worker to be as new as the console.
+    What a review at work looks at is `reviewed`, apart from `target`: a review works on no item, so no board says that one is being worked.
+    `timelineModel` with `titles: false` (Home) packs bars with no room for a title, gives each run at work a line (12 at most) and the
+    waiting requests one, or as many as they need where their bars are in each other's way, and `row.more` is always written, as a link to
+    the Timeline with that project, those hours and a line for each run (the runs of no project: to the list of runs). The Timeline
+    keeps a line for each request, since each has its title there; its reviews have two lines at most, or one where more than six projects ran. No title stands inside a finished run's bar: `ink` on `line-strong` is 4.39 to 1 in dark. The picked review's sentence comes
+    from its pull request's work record (`verdictOf`, `reviewSaid`), the verdict and a count for every role and never a finding's words. It
+    says "pi made them" only where the work of a later run was approved; where a person pushed the change it says "they were made since".
     The colour is for a review that is done or at work. One that failed stays red and one that waits for a person violet. `review` is
     `#006d77` in light and `#5fd8d8` in dark: at least 9 (OKLab x 100) from every other mark of these charts, also with protanopia,
-    deuteranopia and tritanopia, and 6.1 and 10.5 to 1 against the page. It joins `tokens.json` and the console's copy with the build.
+    deuteranopia and tritanopia, and 6.1 and 10.5 to 1 against the page. It is in `tokens.json` and the console's copy, with `on-review`.
     - *Rejected:* amber, which the lane In review has. It is Held on these charts.
     - *Rejected:* pink, magenta and a lighter teal. With deuteranopia each comes within 2 to 8 of the grey of a finished run.
     - *Rejected:* the colour without the line. A person who does not see it would be where he is today, and a busy project would drop them.
@@ -29948,6 +29959,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2027-01-02 (#1884, built: reviews on Today and on the Timeline) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": the review lines, their colour, the shared line of waiting requests and Home's "3 more" are built. What makes a run a review, where that is worked out, how Home packs its bars, and where the Timeline differs are said there. |
 | 2027-01-02 (#1889, a lost lease keeps the day) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, "Self-fence" and "Settlement": the line a fence keeps, when it settles, who has the word when another holder came first, the bound on asking, and how a day a crash took is told from one used up. |
 | 2027-01-02 (#1883, done since, past the window) | **`DES-OPERATOR-CONSOLE` AMENDED**, a NEW bullet after "A failed job whose work has since been done asks nothing": what is kept, how far back is read and the bounds, and why no key is written. That bullet's "without its own record in the window" is now "nowhere to be read". |
 | 2027-01-01 (#1876, any site for one project) | **`DES-ANY-SITE-AT-THE-PROXY` NEW**: a line in the grant, squid judging the address twice, no plain address, a log of its own, and why an older proxy stops no job. `DES-EGRESS-LISTS-IN-THE-GRANT` UNCHANGED, checked: a job without the switch has the same grant file, byte for byte |

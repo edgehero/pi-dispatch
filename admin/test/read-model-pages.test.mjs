@@ -778,6 +778,30 @@ test("createFleetReader: a run of a task pi-dispatch keeps itself names the task
   }
 });
 
+test("createFleetReader: a run of the last day and one at work say that they are reviews, never their skill; one at work names what it looks at apart from its item (#1884)", { skip: live, timeout: 30_000 }, async () => {
+  const redis = await prefixed("fleet-reviews");
+  const logsDir = tempDir("pd-1884-fleet-");
+  try {
+    const now = Date.now(), ended = { outcome: "completed", kind: "github" };
+    for (const [id, over] of [["gh-v1", { kind: "merge-review", target: "acme/web#4" }], ["gh-v2", { flow: "look-again" }], ["gh-v3", { flow: "review" }], ["gh-w1", { flow: "fix" }]]) writeLocal(logsDir, rec(id, now - 30 * MIN, { ...ended, ...over }));
+    const triggersPath = join(logsDir, "triggers.json");
+    writeFileSync(triggersPath, JSON.stringify({ version: 23, triggers: [{ on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", resume: true, maxCostUsd: "2.00", review: { flow: "look-again", maxCostUsd: "0.30" } } }] }));
+    const job = (id, data) => ({ id, processedOn: now - 3 * MIN, data });
+    const list = [job("gh-a1", { kind: "merge-review", mergeReview: { subject: { repo: "acme/web" }, pullRequest: 4 } }), job("gh-a2", { kind: "github", repo: "acme/web", target: { type: "issue", number: 5 }, flow: "look-again" }), job("gh-a3", { kind: "github", repo: "acme/web", target: { type: "issue", number: 6 }, flow: "fix" }), job("local-a4", { kind: "local", folder: "/srv/SECRET", flow: "review" })];
+    const mk = (_c, opts) => ({
+      name: opts?.name ?? "pi-jobs", async isPaused() { return false; }, async getJobCounts() { return { waiting: 0, active: 4, paused: 0, delayed: 0, failed: 0 }; }, async getWorkers() { return []; },
+      async getJobSchedulers() { return []; }, async getActive() { return (opts?.name ?? "pi-jobs") === "pi-jobs" ? list : []; }, async getFailed() { return []; }, async close() {},
+    });
+    const reader = createFleetReader({ valkeyUrl: URL_, logsDir, triggersPath }, { makeQueueFn: mk, parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], activeLimit: 50 });
+    const snap = await reader.snapshot();
+    assert.deepEqual(snap.runsDay.runs.map((r) => [r.jobId, r.review]).sort(), [["gh-v1", true], ["gh-v2", true], ["gh-v3", true], ["gh-w1", undefined]]);
+    assert.deepEqual(snap.active.map((r) => [r.jobId, r.review, r.target, r.reviewed]), [["gh-a1", true, undefined, "acme/web#4"], ["gh-a2", true, "acme/web#5", "acme/web#5"], ["gh-a3", undefined, "acme/web#6", undefined], ["local-a4", true, undefined, undefined]]);
+    for (const part of [snap.runsDay, snap.active]) assert.ok(!/look-again|SECRET/.test(JSON.stringify(part)), "the skill and the folder stay out");
+  } finally {
+    await redis.cleanup();
+  }
+});
+
 test("createFleetReader: a logs dir it cannot read makes the parked list unknown, never a short list said to be whole", { skip: live, timeout: 30_000 }, async () => {
   const redis = await prefixed("fleet-partial");
   const logsDir = tempDir("pd-641-partial-");
