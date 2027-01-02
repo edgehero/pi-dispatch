@@ -80,6 +80,30 @@ The relay takes the paths pi uses and refuses every other one, so the token open
 A job that [waits for an answer](questions.md) has no working token while it waits. It gets a new one when it goes on, and the relay counts on from
 where it was. Where its sandbox was closed meanwhile, the new one starts with what is left of the cap.
 
+## What was tried for real
+
+On 2027-01-02, without an account at any provider:
+
+**A job's token sent straight to the provider** is refused with a 401, each time for a made-up `pdr_` token:
+
+| Provider | Address | Its answer |
+|---|---|---|
+| OpenAI | `/v1/responses` | `invalid_api_key` |
+| Anthropic | `/v1/messages` | `authentication_error`, as `x-api-key` and as a bearer token |
+| OpenRouter | `/api/v1/chat/completions` | "Missing Authentication header" |
+
+**The system service** under systemd 252, in a Debian 12 container that boots with it, installed with the commands that `pi-dispatch service install --system --relay` prints:
+
+- It starts, runs as the worker's user and not as root, and comes back after a restart, a `kill -9` and a restart of the whole container.
+- A `PI_MODEL_RELAY_PORT` it cannot use stops it with exit 2, and systemd does not try again.
+- With no call under way it stops within a second.
+- Uninstalling it prints the `sudo` commands for the unit. After those, no unit, no process and no line in the egress proxy's rules is left.
+
+**Not measured yet**: what the relay counts beside pi's own meter on a real provider's answers, what a provider bills for a PDF, a thread
+it keeps and reasoning it keeps, how fast GitHub refuses a GitHub App's token after a job, a job's call through the system service, and the
+service of a user on Linux or macOS. The relay was tried with real job containers
+and a stand-in for the provider.
+
 ## What it does not cover
 
 - **A subscription** keeps working as it did: the job holds a short-lived access token that the machine renews

@@ -1,4 +1,4 @@
-# UNTESTED EXAMPLE (DES-MODEL-RELAY) -- a starting point, not a shipped, verified unit. Adapt it.
+# TEMPLATE (DES-MODEL-RELAY), tried on systemd 252 in a Debian 12 container (2027-01-02). Set the placeholders for your host.
 #
 # The model relay (`pi-dispatch relay`, issue #1311) as a service beside the worker: it holds the model keys of this
 # machine's jobs, so that a job gets a token of its own instead (docs/model-relay.md).

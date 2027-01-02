@@ -12999,7 +12999,7 @@ A job's model calls go through a small process on its machine, which holds the p
 - **The token ends with the attempt and with a wait**, as a forge token does (`DES-FORGE-TOKEN-END`). A sandbox that goes on gets a new one through its credential drop (`INT-CREDENTIAL-DROP`). A grant also has an end of its own, renewed
   while the job lives, so a worker that died leaves none for longer than a day.
 - **What it does not do.** It limits no use inside the cap: an injected agent may spend what the job may. A retried job's grant counts from zero, as its meter does, and the attempts before it stand in the worker's own window. A sandbox started again after a question gets what is left of the cap. A program that
-  calls the provider's own address with the token gets a 401.
+  calls the provider's own address with the token gets a 401 (measured 2027-01-02 at all three, #1648).
 - **What cannot be priced is refused, where there is a cap.** The bound reads a closed list of fields and takes any other for endless. The other way round, one new field of a provider would open the cap without anybody noticing.
 - **What the relay did not see is not small.** A few bytes can name another job's long answer, or hold a hundred pages. So a kind of content it does not know, and an answer it did not count itself, is priced as all the model can read.
 - **One process for every job reads bodies an agent wrote.** So it counts a body's parts in the bytes and parses none that would take its memory or hold the other jobs up.
@@ -29983,6 +29983,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2027-01-02 (#1648, the relay measured where it costs nothing) | **`DES-MODEL-RELAY` AMENDED**, "What it does not do": the 401 of each provider measured. The system service ran under systemd in a container, so `deploy/relay.service` is no longer an untested example. No behavior changes. |
 | 2027-01-02 (#1652, question 8) | **`DES-FIX-DRAFT` AMENDED**, "A verdict is arithmetic": 5 runs before the fix beside the 10 after it. |
 | 2027-01-02 (#1884, built: reviews on Today and on the Timeline) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": the review lines, their colour, the shared line of waiting requests and Home's "3 more" are built. What makes a run a review, where that is worked out, how Home packs its bars, and where the Timeline differs are said there. |
 | 2027-01-02 (#1889, a lost lease keeps the day) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, "Self-fence" and "Settlement": the line a fence keeps, when it settles, who has the word when another holder came first, the bound on asking, and how a day a crash took is told from one used up. |
